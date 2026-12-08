@@ -59,7 +59,7 @@ const text: Dict<
     reload: "Reload",
     journeysTab: "Journeys",
     runsTab: "Runs",
-    latest: " · {passed} of {total} passed {when}",
+    latest: " · {passed} of {total} passed · {when}",
   },
   ko: {
     journeyOne: "사용 흐름 {n}개",
@@ -99,7 +99,7 @@ const text: Dict<
     reload: "다시 불러오기",
     journeysTab: "사용 흐름",
     runsTab: "실행 기록",
-    latest: " · {total}단계 중 {passed} 통과 {when}",
+    latest: " · {total}단계 중 {passed}단계 통과 · {when}",
   },
 };
 
