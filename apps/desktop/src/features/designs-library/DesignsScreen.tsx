@@ -1,5 +1,5 @@
 import type { RepoInfo, ScreenView } from "@threadline/api-client";
-import { Icon } from "@threadline/ui";
+import { Button, Icon } from "@threadline/ui";
 import { DesignFrame } from "../../shared/DesignFrame";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
@@ -36,10 +36,11 @@ function Card({ repo, screen }: { repo: string; screen: ScreenView }) {
 
 export function DesignsScreen({ repo }: { repo: RepoInfo }) {
   const library = useLibrary(repo.path);
+  const go = useRoute((s) => s.go);
   const screens = library.data ?? [];
   return (
     <>
-      <ScreenHeader crumbs={[{ label: "Designs" }]} />
+      <ScreenHeader crumbs={[{ label: "Designs" }]} right={<Button onClick={() => go({ name: "system" })}>Design system</Button>} />
       <div className={styles.body}>
         <div className={styles.main}>
           {library.error && <Notice>{library.error.message}</Notice>}

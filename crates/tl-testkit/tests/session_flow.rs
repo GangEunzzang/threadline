@@ -5,7 +5,7 @@ use tl_app::{App, Ports};
 use tl_core::ports::AgentEvent;
 use tl_core::{EventKind, FeatureGroup, ShipMethod, StageStatus};
 use tl_store::SqliteEventStore;
-use tl_testkit::{FakeCaptures, FakeChecks, FakeDesigns, FakePrs, FakeProject, FakeVcs, FixedClock, MemoryConfig, MemorySpecs, Prompts, ScriptedAgent};
+use tl_testkit::{FakeSystems, FakeCaptures, FakeChecks, FakeDesigns, FakePrs, FakeProject, FakeVcs, FixedClock, MemoryConfig, MemorySpecs, Prompts, ScriptedAgent};
 
 fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
     let prompts = Arc::new(Mutex::new(Vec::new()));
@@ -23,6 +23,7 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
         config: Arc::new(MemoryConfig::default()),
         designs: Arc::new(FakeDesigns),
         captures: Arc::new(FakeCaptures),
+        systems: Arc::new(FakeSystems::default()),
     };
     let publish = Arc::new(move |_: &tl_core::Event| {
         if let Ok(mut n) = counter.lock() {
@@ -192,4 +193,16 @@ fn building_without_designing_skips_design() {
     app.send_message(&f.id, "Just build it", SendOptions::default()).expect("builds");
     let view = app.feature(&f.id).expect("loads");
     assert_eq!(view.stages[1].status, StageStatus::Skipped);
+}
+
+#[test]
+fn design_system_edits_need_a_managed_system_and_fixes_start_a_feature() {
+    let (app, _, _) = app(vec![]);
+    let token = tl_core::TokenValue { name: "--brand".into(), value: "#E8590C".into() };
+    assert!(app.save_design_tokens(std::slice::from_ref(&token)).is_err(), "your own token files are never rewritten");
+    app.fork_design_system("carbon", "Acme").expect("forks");
+    let saved = app.save_design_tokens(&[token]).expect("saves");
+    assert_eq!(saved.tokens[0].value, "#E8590C");
+    let fix = app.fix_off_system().expect("starts a feature");
+    assert!(fix.spec.contains("#222222 in src/App.tsx:3 (closest token: --ink)"));
 }

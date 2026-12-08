@@ -3,10 +3,12 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { DaemonEvent } from "./generated/DaemonEvent";
 import type { Capture } from "./generated/Capture";
 import type { DaemonInfo } from "./generated/DaemonInfo";
+import type { DesignSystemView } from "./generated/DesignSystemView";
 import type { DesignVariant } from "./generated/DesignVariant";
 import type { Detection } from "./generated/Detection";
 import type { Event } from "./generated/Event";
 import type { FeatureView } from "./generated/FeatureView";
+import type { PresetInfo } from "./generated/PresetInfo";
 import type { RepoInfo } from "./generated/RepoInfo";
 import type { SampleCreated } from "./generated/SampleCreated";
 import type { SetupReport } from "./generated/SetupReport";
@@ -44,6 +46,12 @@ type Results = {
   "designs.library": ScreenView[];
   "designs.capture": Capture;
   "designs.last_capture": Capture | null;
+  "ds.get": DesignSystemView;
+  "ds.presets": PresetInfo[];
+  "ds.fork": DesignSystemView;
+  "ds.save": DesignSystemView;
+  "ds.import": DesignSystemView;
+  "ds.fix": FeatureView;
   "run.stop": null;
 };
 

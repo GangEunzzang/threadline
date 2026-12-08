@@ -1,3 +1,4 @@
+pub mod design_system;
 pub mod event;
 pub mod feature;
 pub mod ids;
@@ -6,6 +7,7 @@ pub mod ports;
 pub mod setup;
 pub mod stage;
 
+pub use design_system::{ComponentInfo, DesignSystemView, OffSystem, PresetInfo, SystemSource, Token, TokenKind, TokenValue};
 pub use event::{DesignVariant, Event, EventKind, FileChange, RunPurpose, ShipMethod};
 pub use feature::{ChecksView, DesignRound, DesignView, FeatureGroup, FeatureView, RunState, ShipOptions, ShipView};
 pub use ids::{FeatureId, RunId};

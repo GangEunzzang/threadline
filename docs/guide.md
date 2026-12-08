@@ -81,6 +81,18 @@ To compare:
 
 **Ask an agent to match this design** starts a new feature whose goal is to make the screen match.
 
+## Design system
+
+**Designs → Design system** shows the tokens and components Threadline found in your code, with how often each is used. It also lists hard-coded colors that bypass the system. **Ask an agent to fix these** starts a feature that swaps them for the closest tokens.
+
+**Change starting point** lets you fork an open-source system or import your own tokens:
+- Systems you can fork: Material 3, Carbon, Primer, Fluent 2 or Ant Design.
+- Import: a CSS file with custom properties, or a design tokens JSON file.
+
+The result lives in `threadline/design-system/` (`tokens.css`, `tokens.json`, and a `NOTICE` with the original license). Edit it in the token editor. It has a live preview and a contrast check that can darken a color until it passes. Agents read it first for every new design.
+
+Only token values are copied from open-source systems. Logos, icons and component code are not, and forks are not affiliated with the original authors. Your own token files are never rewritten.
+
 ## Repository setup
 
 The first time you open a repository, Threadline checks it and fills in what it can:

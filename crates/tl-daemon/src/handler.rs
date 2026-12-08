@@ -65,6 +65,12 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DesignsLibrary { repo } => json(repos.get(&repo)?.design_library().map_err(e)?),
         Request::DesignsCapture { repo, screen, url } => json(repos.get(&repo)?.capture_screen(&screen, &url).map_err(e)?),
         Request::DesignsLastCapture { repo, screen } => json(repos.get(&repo)?.last_capture(&screen)),
+        Request::DsGet { repo } => json(repos.get(&repo)?.design_system()),
+        Request::DsPresets => json(tl_project::design_presets()),
+        Request::DsFork { repo, preset, name } => json(repos.get(&repo)?.fork_design_system(&preset, &name).map_err(e)?),
+        Request::DsSave { repo, tokens } => json(repos.get(&repo)?.save_design_tokens(&tokens).map_err(e)?),
+        Request::DsImport { repo, file } => json(repos.get(&repo)?.import_design_tokens(&file).map_err(e)?),
+        Request::DsFix { repo } => json(repos.get(&repo)?.fix_off_system().map_err(e)?),
         Request::RunStop { repo, id } => json(repos.get(&repo)?.stop_run(&id).map_err(e)?),
     }
 }
