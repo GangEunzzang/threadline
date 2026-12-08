@@ -21,10 +21,7 @@ impl AgentDriver for ClaudeCode {
     }
 
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
-        let mut args: Vec<String> = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
+        let mut args = run_args(req.allow_commands);
         if let Some(session) = &req.resume_session {
             args.push("--resume".into());
             args.push(session.clone());
@@ -36,6 +33,20 @@ impl AgentDriver for ClaudeCode {
             done
         })
     }
+}
+
+fn run_args(allow_commands: bool) -> Vec<String> {
+    // User-level settings carry personal hooks that rewrite replies; project settings still apply.
+    let mut args: Vec<String> =
+        ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--setting-sources", "project,local"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+    if allow_commands {
+        args.push("--allowedTools".into());
+        args.push("Bash".into());
+    }
+    args
 }
 
 pub fn parse_line(line: &str) -> Vec<AgentEvent> {
@@ -84,6 +95,14 @@ fn block_event(b: &Value) -> Option<AgentEvent> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn commands_are_allowed_only_when_asked() {
+        let with = run_args(true);
+        assert!(with.windows(2).any(|w| w[0] == "--allowedTools" && w[1] == "Bash"));
+        assert!(!run_args(false).iter().any(|a| a == "--allowedTools"));
+        assert!(with.windows(2).any(|w| w[0] == "--setting-sources" && w[1] == "project,local"));
+    }
 
     #[test]
     fn parses_session_text_tools_and_result() {

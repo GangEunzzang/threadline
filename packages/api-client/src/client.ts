@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { DaemonEvent } from "./generated/DaemonEvent";
+import type { DaemonInfo } from "./generated/DaemonInfo";
 import type { Detection } from "./generated/Detection";
 import type { Event } from "./generated/Event";
 import type { FeatureView } from "./generated/FeatureView";
@@ -8,6 +9,8 @@ import type { RepoInfo } from "./generated/RepoInfo";
 import type { Request } from "./generated/Request";
 
 type Results = {
+  "daemon.info": DaemonInfo;
+  "daemon.shutdown": null;
   "repo.open": RepoInfo;
   "repo.recent": RepoInfo[];
   "agents.detect": Detection[];

@@ -50,6 +50,10 @@ impl App {
         })
     }
 
+    pub fn running_runs(&self) -> usize {
+        self.inner.runs.lock().map(|r| r.len()).unwrap_or(0)
+    }
+
     pub fn repo(&self) -> &Path {
         &self.inner.repo
     }

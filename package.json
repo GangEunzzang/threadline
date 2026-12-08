@@ -8,6 +8,8 @@
     "gen:api": "cargo test -q -p tl-api -p tl-core --features tl-core/ts",
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint",
-    "test": "cargo test -q --workspace && pnpm -r test"
+    "test": "cargo test -q --workspace && pnpm -r test",
+    "app:build": "pnpm --filter @threadline/desktop tauri build --bundles app",
+    "app:install": "pnpm app:build && rm -rf ~/Applications/Threadline.app && mkdir -p ~/Applications && cp -R target/release/bundle/macos/Threadline.app ~/Applications/"
   }
 }

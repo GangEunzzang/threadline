@@ -23,12 +23,13 @@ pub struct Repos {
     data_dir: PathBuf,
     apps: Mutex<HashMap<PathBuf, App>>,
     pub events: broadcast::Sender<String>,
+    pub started_ms: i64,
 }
 
 impl Repos {
     pub fn new(data_dir: PathBuf) -> Self {
         let (events, _) = broadcast::channel(1024);
-        Self { data_dir, apps: Mutex::new(HashMap::new()), events }
+        Self { data_dir, apps: Mutex::new(HashMap::new()), events, started_ms: SystemClock.now_ms() }
     }
 
     pub fn open(&self, path: &str) -> Result<(App, RepoInfo), String> {
@@ -46,6 +47,10 @@ impl Repos {
         };
         self.remember(&info);
         Ok((app, info))
+    }
+
+    pub fn running(&self) -> usize {
+        self.apps.lock().map(|a| a.values().map(App::running_runs).sum()).unwrap_or(0)
     }
 
     pub fn get(&self, path: &str) -> Result<App, String> {
