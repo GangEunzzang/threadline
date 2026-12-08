@@ -13,6 +13,7 @@ import { useGuide } from "../shared/guide";
 import { keys } from "../shared/queryKeys";
 import { useRoute } from "../shared/route";
 import { CommandPalette } from "./CommandPalette";
+import { useSetupDialog } from "../shared/setupDialog";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useCommands } from "./useCommands";
 import { FeatureScreen } from "./FeatureScreen";
@@ -33,7 +34,8 @@ function Screens() {
   const showTab = useGuide((s) => s.show);
   const [shortcuts, setShortcuts] = useState(false);
   const [palette, setPalette] = useState(false);
-  const [setupOpen, setSetupOpen] = useState(false);
+  const setupOpen = useSetupDialog((s) => s.open);
+  const setSetupOpen = useSetupDialog((s) => s.setOpen);
   const connected = connection === "connected";
   const setup = useQuery({
     queryKey: keys.setup(repo?.path ?? ""),

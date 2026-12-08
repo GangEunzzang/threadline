@@ -34,3 +34,4 @@
 .nextBad .nextKicker { color: var(--tl-bad); }
 .nextOk .nextKicker { color: var(--tl-ok); }
 .nextWork .nextKicker { color: var(--tl-accent); }
+.tools { display: inline-flex; gap: 6px; }

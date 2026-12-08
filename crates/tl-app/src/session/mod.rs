@@ -11,12 +11,21 @@ pub const DEFAULT_AGENT: &str = "claude_code";
 pub struct SendOptions {
     pub agent: Option<String>,
     pub allow_commands: bool,
+    pub attachments: Vec<String>,
 }
 
 impl Default for SendOptions {
     fn default() -> Self {
-        Self { agent: None, allow_commands: true }
+        Self { agent: None, allow_commands: true, attachments: Vec::new() }
     }
+}
+
+fn with_attachments(text: &str, files: &[String]) -> String {
+    if files.is_empty() {
+        return text.to_string();
+    }
+    let list = files.iter().map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n");
+    format!("{text}\n\nAttached files (read them as part of this message):\n{list}")
 }
 
 impl App {
@@ -32,7 +41,8 @@ impl App {
             }
             self.record(id, EventKind::DesignSkipped)?;
         }
-        let sent = self.record(id, EventKind::MessageSent { text: text.into() })?;
+        let text = &with_attachments(text, &options.attachments);
+        let sent = self.record(id, EventKind::MessageSent { text: text.clone() })?;
         let prompt = match &feature.last_run {
             Some(run) if feature.build_started && run.session_id.is_some() => format!("{text}{}", prompt::criteria_reminder(&feature)),
             _ => prompt::first_run(&feature, text),
@@ -136,7 +146,8 @@ impl App {
             let _ = app.record(&feature_id, kind);
         });
         let read_only = purpose == RunPurpose::SpecReview;
-        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only };
+        let extra_dirs = options.attachments.iter().filter_map(|f| std::path::Path::new(f).parent().map(|p| p.to_path_buf())).collect();
+        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only, extra_dirs };
         let handle = driver.start(request, sink)?;
         if let Ok(mut runs) = self.inner.runs.lock() {
             runs.insert(id.clone(), handle);

@@ -73,6 +73,13 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - While building, the agent reports each Done-when item as done, partly done or not done. You see this on the Changes tab.
 - **Check against the spec** on the Checks tab has the agent verify each item. When all of them pass, QA is done.
 
+## Preview, terminal and review comments
+
+- **Preview** (top right of a feature) runs your app from the feature's own folder, with the command and address from Repository setup. It appears once the address answers. Reload, open in the browser, or stop it from there.
+- **Terminal** runs a command in the feature's folder and keeps the output. **Open in Terminal** opens that folder in macOS Terminal. **Continue this chat in Terminal** opens the agent's session there, so you can keep talking to it in the CLI.
+- On the Build step, click a line number (or the **+** at the end of a line) to leave a comment. Comments collect at the top of the panel. **Send to the agent** sends them all as one message.
+- Drop files or images on the chat, or press **+** next to the message box, to attach them. The agent can read them.
+
 ## Staying on top of things
 
 - **Features** opens with what is waiting on you: specs to approve, designs to pick, failed runs or checks, and features ready to ship. Each row has a button for the next step, and the sidebar shows the count.

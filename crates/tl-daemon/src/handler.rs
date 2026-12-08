@@ -47,8 +47,17 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::SpecAnswer { repo, id, question, answer } => json(repos.get(&repo)?.answer_question(&id, &question, &answer).map_err(e)?),
         Request::SpecVerify { repo, id } => json(repos.get(&repo)?.verify_spec(&id).map_err(e)?),
         Request::SpecApprove { repo, id } => json(repos.get(&repo)?.approve_spec(&id).map_err(e)?),
-        Request::MessageSend { repo, id, text, agent, allow_commands } => {
-            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true) };
+        Request::TermRun { repo, id, command } => json(repos.get(&repo)?.run_command(&id, &command).map_err(e)?),
+        Request::ProcessGet { repo, id, kind } => json(repos.get(&repo)?.process(&id, kind)),
+        Request::ProcessStop { repo, id, kind } => {
+            repos.get(&repo)?.stop_process(&id, kind);
+            json(())
+        }
+        Request::PreviewGet { repo, id } => json(repos.get(&repo)?.preview(&id).map_err(e)?),
+        Request::PreviewStart { repo, id } => json(repos.get(&repo)?.start_preview(&id).map_err(e)?),
+        Request::TermOpen { repo, id, resume } => json(repos.get(&repo)?.open_terminal(&id, resume).map_err(e)?),
+        Request::MessageSend { repo, id, text, agent, allow_commands, attachments } => {
+            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments };
             json(repos.get(&repo)?.send_message(&id, &text, options).map_err(e)?)
         }
         Request::FeatureDiff { repo, id, path } => json(repos.get(&repo)?.file_diff(&id, &path).map_err(e)?),
@@ -58,7 +67,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ShipOptions { repo, id } => json(repos.get(&repo)?.ship_options(&id).map_err(e)?),
         Request::ShipRun { repo, id, method } => json(repos.get(&repo)?.ship(&id, method).map_err(e)?),
         Request::DesignStart { repo, id, brief, allow_commands } => {
-            let options = SendOptions { agent: None, allow_commands: allow_commands.unwrap_or(true) };
+            let options = SendOptions { allow_commands: allow_commands.unwrap_or(true), ..SendOptions::default() };
             json(repos.get(&repo)?.request_design(&id, &brief, options).map_err(e)?)
         }
         Request::DesignVariants { repo, id, round } => json(repos.get(&repo)?.design_variants(&id, round).map_err(e)?),

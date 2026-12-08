@@ -20,7 +20,7 @@ export function useVerify(repo: string, id: FeatureId) {
 }
 
 export function useAskForFix(repo: string, id: FeatureId) {
-  return useFeatureMutation(repo, id, (text: string) => call("message.send", { repo, id, text, agent: null, allow_commands: true }));
+  return useFeatureMutation(repo, id, (text: string) => call("message.send", { repo, id, text, agent: null, allow_commands: true, attachments: [] }));
 }
 
 export function useVerifySpec(repo: string, id: FeatureId) {

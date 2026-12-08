@@ -24,6 +24,7 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
         designs: Arc::new(FakeDesigns),
         captures: Arc::new(FakeCaptures),
         systems: Arc::new(FakeSystems::default()),
+        processes: Arc::new(tl_testkit::FakeProcesses::default()),
     };
     let publish = Arc::new(move |_: &tl_core::Event| {
         if let Ok(mut n) = counter.lock() {
@@ -234,4 +235,21 @@ fn build_replies_report_progress_per_criterion() {
     let progress = view.progress.expect("progress");
     assert_eq!(progress.items[0].status, tl_core::CriterionState::Done);
     app.verify_spec(&f.id).expect("verifies");
+}
+
+#[test]
+fn terminal_preview_and_attachments() {
+    let (app, prompts, _) = app(vec![AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    assert!(app.run_command(&f.id, "  ").is_err());
+    let view = app.run_command(&f.id, "npm test").expect("runs");
+    assert_eq!(view.command, "npm test");
+    assert!(app.start_preview(&f.id).is_err(), "needs a preview command first");
+    assert!(app.open_terminal(&f.id, true).is_err(), "nothing to resume before the agent starts");
+    app.open_terminal(&f.id, false).expect("opens a plain terminal");
+    app.approve_spec(&f.id).expect("approves");
+    let options = SendOptions { attachments: vec!["/tmp/shots/login.png".into()], ..SendOptions::default() };
+    app.send_message(&f.id, "Match this screenshot", options).expect("sends");
+    let prompt = prompts.lock().expect("lock")[0].0.clone();
+    assert!(prompt.contains("Attached files") && prompt.contains("/tmp/shots/login.png"));
 }

@@ -41,7 +41,19 @@ pub enum Request {
     #[serde(rename = "spec.approve")]
     SpecApprove { repo: String, id: FeatureId },
     #[serde(rename = "message.send")]
-    MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String>, allow_commands: Option<bool> },
+    MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String>, allow_commands: Option<bool>, #[serde(default)] attachments: Vec<String> },
+    #[serde(rename = "term.run")]
+    TermRun { repo: String, id: FeatureId, command: String },
+    #[serde(rename = "process.get")]
+    ProcessGet { repo: String, id: FeatureId, kind: tl_core::workspace::ProcessKind },
+    #[serde(rename = "process.stop")]
+    ProcessStop { repo: String, id: FeatureId, kind: tl_core::workspace::ProcessKind },
+    #[serde(rename = "preview.get")]
+    PreviewGet { repo: String, id: FeatureId },
+    #[serde(rename = "preview.start")]
+    PreviewStart { repo: String, id: FeatureId },
+    #[serde(rename = "term.open")]
+    TermOpen { repo: String, id: FeatureId, resume: bool },
     #[serde(rename = "feature.diff")]
     FeatureDiff { repo: String, id: FeatureId, path: String },
     #[serde(rename = "checks.suggest")]

@@ -24,12 +24,13 @@ pub struct Repos {
     apps: Mutex<HashMap<PathBuf, App>>,
     pub events: broadcast::Sender<String>,
     pub started_ms: i64,
+    processes: Arc<tl_checks::ShellProcesses>,
 }
 
 impl Repos {
     pub fn new(data_dir: PathBuf) -> Self {
         let (events, _) = broadcast::channel(1024);
-        Self { data_dir, apps: Mutex::new(HashMap::new()), events, started_ms: SystemClock.now_ms() }
+        Self { data_dir, apps: Mutex::new(HashMap::new()), events, started_ms: SystemClock.now_ms(), processes: Arc::new(tl_checks::ShellProcesses::default()) }
     }
 
     pub fn open(&self, path: &str) -> Result<(App, RepoInfo), String> {
@@ -82,6 +83,7 @@ impl Repos {
             designs: Arc::new(RepoDesignFiles),
             captures: Arc::new(tl_project::ChromeCaptures::new(&self.data_dir)),
             systems: Arc::new(tl_project::LocalDesignSystems),
+            processes: self.processes.clone(),
         };
         let tx = self.events.clone();
         let repo = root.to_string_lossy().into_owned();

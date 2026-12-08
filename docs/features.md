@@ -44,13 +44,13 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | WK-0 | Start a feature by describing it in chat (text, screenshot, issue link, map screen) | 12 · New feature | built | v0.1 |
 | WK-1 | Chat with the agent through every stage, with plan, steps and file changes inline | 13 · Workspace | prototype (build stage only; no plan card yet) | v0.1 |
 | WK-2 | Agent questions as click-to-answer cards that pause the run | 13 · Workspace | built (answers become spec decisions) | v0.1 |
-| WK-3 | Live preview of the app running from the feature branch | 13 · Workspace | mockup | v0.1 |
+| WK-3 | Live preview of the app running from the feature branch | 13 · Workspace | built (runs the preview command in the feature folder, shown once it answers) | v0.1 |
 | WK-4 | Pick an element in the preview and talk about it | 13 · Workspace | mockup | later |
-| WK-5 | Code tab: changed files, diff, agent notes on lines | 14 · Workspace code | mockup | v0.1 |
+| WK-5 | Code tab: changed files, diff, agent notes on lines | 14 · Workspace code | built (comments on lines; agent notes on lines later) | v0.1 |
 | WK-6 | Design tab: canvas of variants, edited by chat | 15 · Workspace design | mockup | later |
-| WK-7 | Terminal tab | 21 · Terminal | mockup | v0.1 |
-| WK-8 | Switch a chat to the raw terminal and back | 21 · Terminal | mockup | v0.1 |
-| WK-9 | Drag files and images into the chat | 22 · Drop files | mockup | v0.1 |
+| WK-7 | Terminal tab | 21 · Terminal | built (command runner with output; full shell in Terminal.app) | v0.1 |
+| WK-8 | Switch a chat to the raw terminal and back | 21 · Terminal | built (Continue this chat in Terminal resumes the agent session) | v0.1 |
+| WK-9 | Drag files and images into the chat | 22 · Drop files | built (drop or attach; the agent gets read access to their folders) | v0.1 |
 
 ## SP · Spec
 
@@ -86,7 +86,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | BD-5 | Changed files and diff | 4 · Build | built | v0.1 |
 | BD-6 | Message the agent while it works | 4 · Build | mockup | later |
 | BD-7 | Stop a run | 4 · Build | built | v0.1 |
-| BD-8 | Comment on diff lines and send them to the agent as one batch | 23 · Review comments | mockup | v0.1 |
+| BD-8 | Comment on diff lines and send them to the agent as one batch | 23 · Review comments | built | v0.1 |
 
 ## QA · Check
 
