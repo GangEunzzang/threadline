@@ -47,3 +47,13 @@
 .noticeWrap { padding: 0 14px; }
 .stepsToggle { max-width: 100%; }
 .stepsLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.column { position: relative; }
+.dropping .composer { outline: 2px dashed var(--tl-accent); outline-offset: 2px; }
+.dropHint { position: absolute; inset: 12px 12px auto; z-index: 2; padding: 10px 14px; border-radius: 12px; background: var(--tl-accent); color: var(--tl-accent-ink); font-weight: 600; text-align: center; pointer-events: none; }
+.files { list-style: none; margin: 0; padding: 8px 10px 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.file { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 4px 0 8px; border-radius: 8px; background: var(--tl-soft); font-size: 12px; max-width: 220px; }
+.fileName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fileRemove { width: 18px; height: 18px; border: 0; border-radius: 5px; background: none; color: var(--tl-muted); display: grid; place-items: center; }
+.fileRemove:hover { background: var(--tl-line); color: var(--tl-ink); }
+.attach { width: 26px; height: 26px; border: 0; border-radius: 8px; background: var(--tl-soft); color: var(--tl-sub); display: grid; place-items: center; flex: none; }
+.attach:hover { color: var(--tl-ink); }

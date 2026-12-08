@@ -1,0 +1,21 @@
+use crate::ports::ProcessView;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum ProcessKind {
+    Terminal,
+    Preview,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct PreviewView {
+    pub configured: bool,
+    pub command: String,
+    pub url: String,
+    pub ready: bool,
+    pub process: Option<ProcessView>,
+}
+

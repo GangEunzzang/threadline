@@ -20,3 +20,6 @@
 .empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 64px 32px; text-align: center; color: var(--tl-muted); line-height: 1.5; }
 .empty p { margin: 0; max-width: 300px; }
 .note { margin: 0; font-size: 12px; color: var(--tl-muted); }
+.review { display: flex; align-items: center; gap: 8px; padding: 10px 12px 10px 16px; border-radius: 14px; background: var(--tl-panel); box-shadow: var(--tl-shadow); }
+.reviewText { flex: 1; font-weight: 600; }
+

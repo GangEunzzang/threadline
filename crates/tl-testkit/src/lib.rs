@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use tl_core::ports::{
@@ -221,5 +221,29 @@ impl AgentDriver for ScriptedAgent {
             sink(e.clone());
         }
         Ok(Box::new(NoopHandle))
+    }
+}
+
+#[derive(Default)]
+pub struct FakeProcesses {
+    pub started: Mutex<Vec<(String, PathBuf, String)>>,
+    pub terminals: Mutex<Vec<(PathBuf, Option<String>)>>,
+}
+
+impl tl_core::ports::Processes for FakeProcesses {
+    fn start(&self, key: &str, dir: &Path, command: &str) -> PortResult<()> {
+        self.started.lock().expect("lock").push((key.into(), dir.into(), command.into()));
+        Ok(())
+    }
+    fn view(&self, key: &str) -> Option<tl_core::ports::ProcessView> {
+        let started = self.started.lock().expect("lock");
+        started.iter().rev().find(|s| s.0 == key).map(|s| tl_core::ports::ProcessView { command: s.2.clone(), running: true, exit_code: None, output: String::new() })
+    }
+    fn stop(&self, key: &str) {
+        self.started.lock().expect("lock").retain(|s| s.0 != key);
+    }
+    fn open_terminal(&self, dir: &Path, command: Option<&str>) -> PortResult<()> {
+        self.terminals.lock().expect("lock").push((dir.into(), command.map(String::from)));
+        Ok(())
     }
 }

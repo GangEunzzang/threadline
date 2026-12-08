@@ -12,6 +12,8 @@ import { useGuide } from "../shared/guide";
 import { Notice } from "../shared/Notice";
 import { keys } from "../shared/queryKeys";
 import { ScreenHeader } from "../shared/ScreenHeader";
+import { useSetupDialog } from "../shared/setupDialog";
+import { PreviewPanel, TerminalPanel } from "../features/tools";
 import styles from "./FeatureScreen.module.css";
 
 type Tab = "spec" | "design" | "changes" | "checks" | "ship";
@@ -89,7 +91,13 @@ export function FeatureScreen({ repo, id }: { repo: RepoInfo; id: FeatureId }) {
 
 function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
   const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), staleTime: 300_000 });
-  const [active, setTab] = useState<Tab>(() => defaultTab(f));
+  const [active, setActive] = useState<Tab>(() => defaultTab(f));
+  const [tool, setTool] = useState<"preview" | "terminal" | null>(null);
+  const setTab = (t: Tab) => {
+    setTool(null);
+    setActive(t);
+  };
+  const openSetup = useSetupDialog((s) => s.setOpen);
   const requested = useGuide((s) => s.tab);
   const [seen, setSeen] = useState(requested?.at ?? 0);
   if (requested && requested.at !== seen) {
@@ -99,7 +107,19 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
 
   return (
     <>
-      <ScreenHeader crumbs={[{ label: "Features", to: { name: "features" } }, { label: `${f.id} · ${f.title}` }]} />
+      <ScreenHeader
+        crumbs={[{ label: "Features", to: { name: "features" } }, { label: `${f.id} · ${f.title}` }]}
+        right={
+          <span className={styles.tools}>
+            <Button kind={tool === "preview" ? "primary" : "secondary"} aria-pressed={tool === "preview"} onClick={() => setTool(tool === "preview" ? null : "preview")}>
+              Preview
+            </Button>
+            <Button kind={tool === "terminal" ? "primary" : "secondary"} aria-pressed={tool === "terminal"} onClick={() => setTool(tool === "terminal" ? null : "terminal")}>
+              Terminal
+            </Button>
+          </span>
+        }
+      />
       <div className={styles.body}>
         <section className={styles.chat} aria-label="Chat with the agent">
           <ChatColumn
@@ -124,7 +144,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
               const stage = f.stages.find((s) => s.id === t.stage);
               const status = stage?.status ?? "waiting";
               return (
-                <button key={t.id} role="tab" aria-selected={active === t.id} className={`${styles.step} ${active === t.id ? styles.stepOn : ""}`} onClick={() => setTab(t.id)}>
+                <button key={t.id} role="tab" aria-selected={!tool && active === t.id} className={`${styles.step} ${!tool && active === t.id ? styles.stepOn : ""}`} onClick={() => setTab(t.id)}>
                   <span className={`${styles.stepMark} ${styles[`mark_${status}`] ?? ""}`}>
                     {status === "done" ? <Icon name="check" size={12} /> : status === "failed" ? <Icon name="x" size={12} /> : status === "skipped" ? "–" : i + 1}
                   </span>
@@ -139,13 +159,15 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
               );
             })}
           </div>
-          <NextStep f={f} active={active} onOpen={setTab} />
+          {!tool && <NextStep f={f} active={active} onOpen={setTab} />}
           <div className={styles.sideBody} role="tabpanel">
-            {active === "spec" && <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} />}
-            {active === "design" && <DesignPanel repo={repo.path} feature={f} />}
-            {active === "changes" && <ChangesPanel repo={repo.path} feature={f} />}
-            {active === "checks" && <ChecksPanel key={f.id} repo={repo.path} feature={f} />}
-            {active === "ship" && <ShipPanel repo={repo.path} feature={f} />}
+            {tool === "preview" && <PreviewPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
+            {tool === "terminal" && <TerminalPanel repo={repo.path} feature={f} />}
+            {!tool && active === "spec" && <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} />}
+            {!tool && active === "design" && <DesignPanel repo={repo.path} feature={f} />}
+            {!tool && active === "changes" && <ChangesPanel repo={repo.path} feature={f} />}
+            {!tool && active === "checks" && <ChecksPanel key={f.id} repo={repo.path} feature={f} />}
+            {!tool && active === "ship" && <ShipPanel repo={repo.path} feature={f} />}
           </div>
         </section>
       </div>

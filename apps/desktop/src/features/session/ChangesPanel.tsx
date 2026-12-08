@@ -1,12 +1,20 @@
 import type { FeatureView } from "@threadline/api-client";
-import { Icon } from "@threadline/ui";
+import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
 import { CriteriaList } from "../../entities/feature";
+import { Notice } from "../../shared/Notice";
+import { useSend } from "./api";
+import { commentsMessage, useComments } from "./comments";
 import { DiffView } from "./DiffView";
+import { useAllowCommands } from "./useAllowCommands";
 import styles from "./Changes.module.css";
 
 export function ChangesPanel({ repo, feature }: { repo: string; feature: FeatureView }) {
   const run = feature.last_run;
+  const comments = useComments((s) => s.byFeature[feature.id]) ?? [];
+  const clearComments = useComments((s) => s.clear);
+  const send = useSend(repo, feature.id);
+  const [allowCommands] = useAllowCommands();
   const [open, setOpen] = useState<Set<string>>(() => new Set(feature.files.length === 1 ? [feature.files[0]!.path] : []));
   const toggle = (path: string) =>
     setOpen((prev) => {
@@ -28,6 +36,24 @@ export function ChangesPanel({ repo, feature }: { repo: string; feature: Feature
   }
   return (
     <div className={styles.panel}>
+      {comments.length > 0 && (
+        <div className={styles.review} role="status">
+          <span className={styles.reviewText}>
+            {comments.length} comment{comments.length === 1 ? "" : "s"} on the diff, not sent yet
+          </span>
+          <Button kind="ghost" onClick={() => clearComments(feature.id)}>
+            Discard
+          </Button>
+          <Button
+            kind="primary"
+            disabled={send.isPending || !!run?.running}
+            onClick={() => send.mutate({ text: commentsMessage(comments), allowCommands }, { onSuccess: () => clearComments(feature.id) })}
+          >
+            Send to the agent
+          </Button>
+        </div>
+      )}
+      {send.error && <Notice onDismiss={() => send.reset()}>{send.error.message}</Notice>}
       <CriteriaList feature={feature} only="build" />
       <dl className={styles.meta}>
         <dt>Branch</dt>

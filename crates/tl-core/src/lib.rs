@@ -6,6 +6,7 @@ pub mod library;
 pub mod ports;
 pub mod setup;
 pub mod spec;
+pub mod workspace;
 pub mod stage;
 
 pub use design_system::{ComponentInfo, DesignSystemView, OffSystem, PresetInfo, SystemSource, Token, TokenKind, TokenValue};

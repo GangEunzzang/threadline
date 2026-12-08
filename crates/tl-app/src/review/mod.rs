@@ -10,7 +10,7 @@ impl App {
             return Err(AppError::Rejected("The spec is already approved.".into()));
         }
         let sent = self.record(id, EventKind::MessageSent { text: "Review the spec and ask about anything unclear.".into() })?;
-        let options = SendOptions { agent: None, allow_commands: false };
+        let options = SendOptions { allow_commands: false, ..SendOptions::default() };
         self.launch(id, &feature, sent.seq, prompt::review(&feature), RunPurpose::SpecReview, None, &options)
     }
 
@@ -43,7 +43,7 @@ impl App {
             return Err(AppError::Rejected("Nothing has been built yet.".into()));
         }
         let sent = self.record(id, EventKind::MessageSent { text: "Check the work against each \"Done when\" item.".into() })?;
-        let options = SendOptions { agent: None, allow_commands: true };
+        let options = SendOptions::default();
         self.launch(id, &feature, sent.seq, prompt::verify(&feature), RunPurpose::Verify, None, &options)
     }
 }

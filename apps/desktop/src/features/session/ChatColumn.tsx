@@ -6,6 +6,8 @@ import { Markdown } from "../../shared/Markdown";
 import { Notice } from "../../shared/Notice";
 import { duration } from "../../shared/time";
 import { useDraft } from "../../shared/useDraft";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { open } from "@tauri-apps/plugin-dialog";
 import { useSend, useStop, useThread } from "./api";
 import styles from "./Chat.module.css";
 import { useAllowCommands } from "./useAllowCommands";
@@ -120,6 +122,32 @@ export function ChatColumn({
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const [pinned, setPinned] = useState(true);
+  const [files, setFiles] = useState<string[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const addFiles = (paths: string[]) => setFiles((prev) => [...prev, ...paths.filter((p) => !prev.includes(p))].slice(0, 10));
+
+  useEffect(() => {
+    const unlisten = getCurrentWebview().onDragDropEvent((e) => {
+      const over = (x: number, y: number) => {
+        const r = scroller.current?.parentElement?.getBoundingClientRect();
+        return !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+      };
+      if (e.payload.type === "over") setDragging(over(e.payload.position.x / devicePixelRatio, e.payload.position.y / devicePixelRatio));
+      else if (e.payload.type === "drop") {
+        setDragging(false);
+        if (over(e.payload.position.x / devicePixelRatio, e.payload.position.y / devicePixelRatio)) addFiles(e.payload.paths);
+      } else setDragging(false);
+    });
+    return () => {
+      void unlisten.then((fn) => fn());
+    };
+  }, []);
+
+  const pickFiles = async () => {
+    const picked = await open({ multiple: true, title: "Attach files for the agent" });
+    if (Array.isArray(picked)) addFiles(picked);
+    else if (typeof picked === "string") addFiles([picked]);
+  };
 
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -142,10 +170,11 @@ export function ChatColumn({
     const message = text.trim();
     if (!message || running || send.isPending) return;
     send.mutate(
-      { text: message, agent, allowCommands },
+      { text: message, agent, allowCommands, attachments: files },
       {
         onSuccess: () => {
           clearText();
+          setFiles([]);
           setPinned(true);
         },
       },
@@ -165,7 +194,8 @@ export function ChatColumn({
           : "Starts a new branch and folder for this feature";
 
   return (
-    <div className={styles.column}>
+    <div className={`${styles.column} ${dragging ? styles.dropping : ""}`}>
+      {dragging && <div className={styles.dropHint}>Drop files to attach them to your message</div>}
       <div className={styles.scroll} ref={scroller} onScroll={onScroll} aria-live="polite">
         {thread.isPending && <span className={styles.system}>Loading the thread…</span>}
         {items.map((item) => (
@@ -187,6 +217,19 @@ export function ChatColumn({
       ) : (
         <div className={styles.composerWrap}>
           <div className={styles.composer}>
+            {files.length > 0 && (
+              <ul className={styles.files} aria-label="Attached files">
+                {files.map((f) => (
+                  <li key={f} className={styles.file} title={f}>
+                    <Icon name="docs" size={12} />
+                    <span className={styles.fileName}>{f.split("/").pop()}</span>
+                    <button className={styles.fileRemove} aria-label={`Remove ${f.split("/").pop() ?? f}`} onClick={() => setFiles(files.filter((x) => x !== f))}>
+                      <Icon name="x" size={10} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
             <label htmlFor="composer" className="tl-sr-only">
               Message the agent
             </label>
@@ -206,6 +249,9 @@ export function ChatColumn({
               }}
             />
             <div className={styles.bar}>
+              <button type="button" className={styles.attach} onClick={() => void pickFiles()} aria-label="Attach files" title="Attach files, or drop them here">
+                <Icon name="plus" size={13} />
+              </button>
               <span className={styles.hint}>{hint}</span>
               {installed.length > 1 && !feature.last_run && (
                 <select className={styles.select} value={agent} onChange={(e) => setAgent(e.target.value)} aria-label="Agent">

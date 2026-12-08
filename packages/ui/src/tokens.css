@@ -29,6 +29,13 @@
   --tl-shadow-pop: 0 20px 48px rgb(25 31 40 / 0.18);
   --tl-font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", system-ui, sans-serif;
   --tl-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --tl-term-bg: #15141b;
+  --tl-term-ink: #e6e4ee;
+  --tl-term-muted: #b9b6c4;
+  --tl-term-line: #2a2833;
+  --tl-term-run: #9d86ff;
+  --tl-term-ok: #2bd6a6;
+  --tl-term-bad: #ff6b6f;
   --tl-radius-control: 12px;
   --tl-radius-card: 16px;
   --tl-size-meta: 12px;

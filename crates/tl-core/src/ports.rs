@@ -114,6 +114,24 @@ pub struct RunRequest {
     pub resume_session: Option<String>,
     pub allow_commands: bool,
     pub read_only: bool,
+    pub extra_dirs: Vec<PathBuf>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ProcessView {
+    pub command: String,
+    pub running: bool,
+    pub exit_code: Option<i32>,
+    pub output: String,
+}
+
+/// Long-running commands the person starts: previews and terminal commands.
+pub trait Processes: Send + Sync {
+    fn start(&self, key: &str, dir: &Path, command: &str) -> PortResult<()>;
+    fn view(&self, key: &str) -> Option<ProcessView>;
+    fn stop(&self, key: &str);
+    fn open_terminal(&self, dir: &Path, command: Option<&str>) -> PortResult<()>;
 }
 
 #[derive(Clone, Debug, PartialEq)]

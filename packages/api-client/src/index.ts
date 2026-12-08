@@ -42,3 +42,6 @@ export type { CriterionState } from "./generated/CriterionState";
 export type { CriterionStatus } from "./generated/CriterionStatus";
 export type { Question } from "./generated/Question";
 export type { QuestionView } from "./generated/QuestionView";
+export type { PreviewView } from "./generated/PreviewView";
+export type { ProcessKind } from "./generated/ProcessKind";
+export type { ProcessView } from "./generated/ProcessView";

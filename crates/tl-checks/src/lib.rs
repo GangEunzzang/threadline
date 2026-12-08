@@ -146,3 +146,5 @@ mod tests {
         assert!(fail.output.contains("code 3"));
     }
 }
+mod processes;
+pub use processes::ShellProcesses;
