@@ -1,0 +1,31 @@
+import type { ReactNode } from "react";
+import { useRoute, type View } from "./route";
+import styles from "./Screen.module.css";
+
+type Crumb = { label: string; to?: View };
+
+export function ScreenHeader({ crumbs, right }: { crumbs: Crumb[]; right?: ReactNode }) {
+  const go = useRoute((s) => s.go);
+  return (
+    <header className={styles.header} data-tauri-drag-region>
+      <nav className={styles.crumbs} aria-label="Breadcrumb">
+        {crumbs.map((c, i) => (
+          <span key={i} style={{ display: "contents" }}>
+            {i > 0 && <span className={styles.sep}>/</span>}
+            {c.to ? (
+              <button className={styles.crumb} onClick={() => c.to && go(c.to)}>
+                {c.label}
+              </button>
+            ) : (
+              <span className={styles.crumbCurrent}>{c.label}</span>
+            )}
+          </span>
+        ))}
+      </nav>
+      <span className={styles.grow} data-tauri-drag-region />
+      {right}
+    </header>
+  );
+}
+
+export { styles as screenStyles };

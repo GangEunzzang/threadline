@@ -1,0 +1,8 @@
+.header { height: 44px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px 0 18px; border-bottom: 1px solid var(--tl-soft); }
+.crumbs { display: flex; align-items: center; gap: 8px; color: var(--tl-sub); min-width: 0; }
+.crumb { border: 0; background: none; padding: 2px 4px; margin: 0 -4px; border-radius: 4px; color: var(--tl-sub); }
+.crumb:hover { color: var(--tl-ink); background: var(--tl-soft); }
+.crumbCurrent { color: var(--tl-ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sep { color: var(--tl-line-strong); }
+.grow { flex: 1; }
+.body { flex: 1; min-height: 0; overflow: auto; }
