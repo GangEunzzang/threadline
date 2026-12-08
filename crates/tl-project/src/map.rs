@@ -36,9 +36,44 @@ fn names(route: &str) -> (String, String) {
     }
 }
 
+/// Folders holding an Expo Router `app/`: packages whose package.json depends on `expo-router`.
+fn expo_app_dirs(repo: &Path, files: &[PathBuf]) -> Vec<String> {
+    let mut dirs: Vec<String> = files
+        .iter()
+        .filter(|f| f.file_name().is_some_and(|n| n == "package.json"))
+        .filter(|f| fs::read_to_string(f).is_ok_and(|t| t.contains("\"expo-router\"")))
+        .filter_map(|f| f.parent())
+        .flat_map(|pkg| [pkg.join("src/app"), pkg.join("app")])
+        .filter(|d| d.is_dir())
+        .map(|d| format!("{}/", rel(repo, &d).trim_start_matches('/')))
+        .collect();
+    dirs.sort();
+    dirs.dedup();
+    dirs
+}
+
+/// `(tabs)/budget.tsx` → `/budget`, `history/index.tsx` → `/history`, `[id].tsx` stays `/[id]`.
+fn expo_route(inside: &str) -> Option<String> {
+    let (path, ext) = inside.rsplit_once('.')?;
+    if !matches!(ext, "tsx" | "jsx" | "ts" | "js") || path.contains('.') {
+        return None;
+    }
+    let parts: Vec<&str> = path.split('/').collect();
+    let last = *parts.last()?;
+    if last.starts_with('_') || last.starts_with('+') || parts.iter().any(|p| p.starts_with("__")) {
+        return None;
+    }
+    let mut segs: Vec<&str> = parts.into_iter().filter(|p| !(p.starts_with('(') && p.ends_with(')'))).collect();
+    if segs.last() == Some(&"index") {
+        segs.pop();
+    }
+    Some(format!("/{}", segs.join("/")))
+}
+
 /// Routes found in the code, with the file that defines each.
 pub(crate) fn routes(repo: &Path, files: &[PathBuf]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
+    let expo = expo_app_dirs(repo, files);
     let mut add = |route: String, file: String| {
         if !out.iter().any(|(r, _)| *r == route) {
             out.push((route, file));
@@ -53,7 +88,11 @@ pub(crate) fn routes(repo: &Path, files: &[PathBuf]) -> Vec<(String, String)> {
         let stem = name.split('.').next().unwrap_or_default();
         let ext = name.rsplit('.').next().unwrap_or_default();
         let code = matches!(ext, "tsx" | "jsx" | "ts" | "js" | "vue" | "svelte");
-        if let Some(i) = path.find("app/").filter(|_| code && stem == "page") {
+        if let Some(route) = expo.iter().find(|d| path.starts_with(d.as_str())).and_then(|d| expo_route(&path[d.len()..])) {
+            if !path.contains(".test.") && !path.contains(".spec.") {
+                add(route, path.clone());
+            }
+        } else if let Some(i) = path.find("app/").filter(|_| code && stem == "page") {
             let dir = path[i + 4..].rsplit_once('/').map(|(d, _)| d).unwrap_or("");
             add(format!("/{dir}"), path.clone());
         } else if let Some(i) = path.find("pages/").filter(|_| code && !stem.starts_with('_') && !path.contains("pages/api/")) {
@@ -185,6 +224,23 @@ mod tests {
         assert_eq!(billing.journeys[0].command.as_deref(), Some("npx playwright test"));
         LocalMaps.write(&d, &map).expect("writes");
         assert_eq!(LocalMaps.read(&d).expect("reads"), Some(map));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn drafts_screens_from_expo_router_files() {
+        let d = std::env::temp_dir().join(format!("tl-map-expo-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        for f in ["mobile/src/app/(tabs)/index.tsx", "mobile/src/app/(tabs)/history.tsx", "mobile/src/app/_layout.tsx", "mobile/src/app/+not-found.tsx", "mobile/src/app/transaction/[id].tsx", "mobile/src/app/stats/index.tsx"] {
+            let p = d.join(f);
+            fs::create_dir_all(p.parent().expect("parent")).expect("dir");
+            fs::write(p, "export default function S() {}").expect("w");
+        }
+        fs::write(d.join("mobile/package.json"), r#"{"dependencies":{"expo-router":"6"}}"#).expect("w");
+        let routes: Vec<String> = draft(&d, None).areas.iter().flat_map(|a| a.screens.iter().map(|s| s.route.clone())).collect();
+        let mut routes = routes;
+        routes.sort();
+        assert_eq!(routes, vec!["/", "/history", "/stats", "/transaction/[id]"]);
         let _ = fs::remove_dir_all(&d);
     }
 }
