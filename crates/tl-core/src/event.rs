@@ -36,6 +36,24 @@ pub enum EventKind {
         cost_usd: Option<f64>,
     },
     FilesChanged { run_id: RunId, files: Vec<FileChange> },
+    ChecksStarted { command: String },
+    ChecksFinished {
+        command: String,
+        ok: bool,
+        output: String,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        duration_ms: u64,
+    },
+    QaVerified,
+    Shipped { method: ShipMethod, commit: String, target: String, url: Option<String> },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum ShipMethod {
+    Merge,
+    PullRequest,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

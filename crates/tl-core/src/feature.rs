@@ -1,4 +1,4 @@
-use crate::event::{Event, EventKind, FileChange};
+use crate::event::{Event, EventKind, FileChange, ShipMethod};
 use crate::ids::{FeatureId, RunId};
 use crate::stage::{registry, StageStatus, StageView};
 use serde::{Deserialize, Serialize};
@@ -10,9 +10,21 @@ pub struct ThreadFacts {
     pub last_run_ok: Option<bool>,
     pub files_changed: usize,
     pub agent: Option<String>,
+    pub checks_running: bool,
+    pub checks_ok: Option<bool>,
+    pub qa_verified: bool,
+    pub shipped: Option<(ShipMethod, String)>,
 }
 
 impl ThreadFacts {
+    pub fn build_done(&self) -> bool {
+        !self.run_running && self.last_run_ok == Some(true) && self.files_changed > 0
+    }
+
+    pub fn qa_done(&self) -> bool {
+        self.build_done() && (self.qa_verified || self.checks_ok == Some(true))
+    }
+
     pub fn agent_label(&self) -> &str {
         match self.agent.as_deref() {
             Some("codex") => "Codex",
@@ -42,6 +54,42 @@ pub struct RunState {
     pub base: String,
 }
 
+/// `stale` marks results recorded before the latest code change.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ChecksView {
+    pub command: String,
+    pub running: bool,
+    pub ok: Option<bool>,
+    pub output: String,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub duration_ms: u64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
+    pub stale: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ShipView {
+    pub method: ShipMethod,
+    pub commit: String,
+    pub target: String,
+    pub url: Option<String>,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
+    pub stale: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ShipOptions {
+    pub branch: String,
+    pub target: String,
+    pub merge_blocked: Option<String>,
+    pub pull_request_blocked: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct FeatureView {
@@ -54,6 +102,9 @@ pub struct FeatureView {
     pub status_line: String,
     pub last_run: Option<RunState>,
     pub files: Vec<FileChange>,
+    pub checks: Option<ChecksView>,
+    pub qa_verified: bool,
+    pub shipped: Option<ShipView>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub created_ms: i64,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
@@ -66,7 +117,9 @@ impl FeatureView {
         let mut spec = String::new();
         let mut facts = ThreadFacts::default();
         let mut last_run: Option<RunState> = None;
-        let mut files = Vec::new();
+        let mut files: Vec<FileChange> = Vec::new();
+        let mut checks: Option<ChecksView> = None;
+        let mut shipped: Option<ShipView> = None;
         let created_ms = events.first()?.at_ms;
         let updated_ms = events.last()?.at_ms;
 
@@ -104,8 +157,56 @@ impl FeatureView {
                     }
                 }
                 EventKind::FilesChanged { files: f, .. } => {
+                    if *f != files {
+                        facts.checks_ok = None;
+                        facts.qa_verified = false;
+                        facts.shipped = None;
+                        if let Some(c) = checks.as_mut() {
+                            c.stale = true;
+                        }
+                        if let Some(s) = shipped.as_mut() {
+                            s.stale = true;
+                        }
+                    }
                     facts.files_changed = f.len();
                     files = f.clone();
+                }
+                EventKind::ChecksStarted { command } => {
+                    facts.checks_running = true;
+                    checks = Some(ChecksView {
+                        command: command.clone(),
+                        running: true,
+                        ok: None,
+                        output: String::new(),
+                        duration_ms: 0,
+                        at_ms: e.at_ms,
+                        stale: false,
+                    });
+                }
+                EventKind::ChecksFinished { command, ok, output, duration_ms } => {
+                    facts.checks_running = false;
+                    facts.checks_ok = Some(*ok);
+                    checks = Some(ChecksView {
+                        command: command.clone(),
+                        running: false,
+                        ok: Some(*ok),
+                        output: output.clone(),
+                        duration_ms: *duration_ms,
+                        at_ms: e.at_ms,
+                        stale: false,
+                    });
+                }
+                EventKind::QaVerified => facts.qa_verified = true,
+                EventKind::Shipped { method, commit, target, url } => {
+                    facts.shipped = Some((*method, target.clone()));
+                    shipped = Some(ShipView {
+                        method: *method,
+                        commit: commit.clone(),
+                        target: target.clone(),
+                        url: url.clone(),
+                        at_ms: e.at_ms,
+                        stale: false,
+                    });
                 }
                 EventKind::MessageSent { .. } | EventKind::AgentText { .. } | EventKind::AgentTool { .. } => {}
             }
@@ -135,6 +236,9 @@ impl FeatureView {
             status_line,
             last_run,
             files,
+            checks,
+            qa_verified: facts.qa_verified,
+            shipped,
             created_ms,
             updated_ms,
         })

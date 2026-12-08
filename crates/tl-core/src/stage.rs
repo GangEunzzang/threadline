@@ -1,3 +1,4 @@
+use crate::event::ShipMethod;
 use crate::feature::ThreadFacts;
 use serde::{Deserialize, Serialize};
 
@@ -108,8 +109,20 @@ impl Stage for QaStage {
     fn id(&self) -> StageId {
         StageId::Qa
     }
-    fn view(&self, _: &ThreadFacts) -> StageView {
-        view(self.id(), StageStatus::Waiting, "Waiting")
+    fn view(&self, f: &ThreadFacts) -> StageView {
+        if !f.build_done() {
+            view(self.id(), StageStatus::Waiting, "Waiting")
+        } else if f.checks_running {
+            view(self.id(), StageStatus::Active, "Running checks")
+        } else if f.qa_verified {
+            view(self.id(), StageStatus::Done, "Verified by you")
+        } else {
+            match f.checks_ok {
+                Some(true) => view(self.id(), StageStatus::Done, "Checks passed"),
+                Some(false) => view(self.id(), StageStatus::Failed, "Checks failed"),
+                None => view(self.id(), StageStatus::NeedsYou, "Run checks"),
+            }
+        }
     }
 }
 
@@ -118,7 +131,12 @@ impl Stage for ShipStage {
     fn id(&self) -> StageId {
         StageId::Ship
     }
-    fn view(&self, _: &ThreadFacts) -> StageView {
-        view(self.id(), StageStatus::Waiting, "Waiting")
+    fn view(&self, f: &ThreadFacts) -> StageView {
+        match &f.shipped {
+            Some((ShipMethod::Merge, target)) => view(self.id(), StageStatus::Done, format!("Merged into {target}")),
+            Some((ShipMethod::PullRequest, _)) => view(self.id(), StageStatus::Done, "Pull request open"),
+            None if f.qa_done() => view(self.id(), StageStatus::NeedsYou, "Ready to ship"),
+            None => view(self.id(), StageStatus::Waiting, "Waiting"),
+        }
     }
 }

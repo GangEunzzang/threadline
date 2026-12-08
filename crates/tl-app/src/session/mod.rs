@@ -29,6 +29,9 @@ impl App {
         if !feature.spec_approved {
             return Err(AppError::Rejected("Approve the spec before the agent starts building.".into()));
         }
+        if feature.checks.as_ref().is_some_and(|c| c.running) {
+            return Err(AppError::Rejected("Checks are running. Wait for them to finish first.".into()));
+        }
         if feature.last_run.as_ref().is_some_and(|r| r.running) {
             return Err(AppError::Rejected("The agent is still working. Wait for it or stop it first.".into()));
         }

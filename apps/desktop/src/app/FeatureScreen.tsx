@@ -1,27 +1,56 @@
 import { useQuery } from "@tanstack/react-query";
-import { call, type FeatureId, type RepoInfo } from "@threadline/api-client";
-import { Button, Icon } from "@threadline/ui";
+import { call, type FeatureId, type FeatureView, type RepoInfo } from "@threadline/api-client";
+import { Button, Icon, type IconName } from "@threadline/ui";
 import { useState } from "react";
 import { StageBar } from "../entities/feature";
 import { ChangesPanel, ChatColumn, useFeature } from "../features/session";
+import { ChecksPanel } from "../features/qa";
+import { ShipPanel } from "../features/ship";
 import { SpecPanel } from "../features/spec";
 import { Notice } from "../shared/Notice";
 import { keys } from "../shared/queryKeys";
 import { ScreenHeader } from "../shared/ScreenHeader";
 import styles from "./FeatureScreen.module.css";
 
-type Tab = "spec" | "changes";
+type Tab = "spec" | "changes" | "checks" | "ship";
+
+const TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: "spec", label: "Spec", icon: "docs" },
+  { id: "changes", label: "Changes", icon: "branch" },
+  { id: "checks", label: "Checks", icon: "check" },
+  { id: "ship", label: "Ship", icon: "send" },
+];
+
+function defaultTab(f: FeatureView): Tab {
+  if (!f.spec_approved) return "spec";
+  const status = (id: string) => f.stages.find((s) => s.id === id)?.status;
+  const ship = status("ship");
+  if (ship === "done" || ship === "needs_you") return "ship";
+  const qa = status("qa");
+  if (qa === "needs_you" || qa === "failed" || qa === "active") return "checks";
+  return "changes";
+}
 
 export function FeatureScreen({ repo, id }: { repo: RepoInfo; id: FeatureId }) {
   const feature = useFeature(repo.path, id);
+  if (feature.error)
+    return (
+      <div className={styles.error}>
+        <Notice>{feature.error.message}</Notice>
+      </div>
+    );
+  if (!feature.data) return <div className={styles.loading}>Loading…</div>;
+  return <Workspace repo={repo} f={feature.data} />;
+}
+
+function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
   const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), staleTime: 300_000 });
-  const [tab, setTab] = useState<Tab | null>(null);
-
-  if (feature.error) return <div style={{ padding: 24 }}><Notice>{feature.error.message}</Notice></div>;
-  const f = feature.data;
-  if (!f) return <div className={styles.loading}>Loading…</div>;
-
-  const active: Tab = tab ?? (f.spec_approved ? "changes" : "spec");
+  const [active, setTab] = useState<Tab>(() => defaultTab(f));
+  const stageOf: Partial<Record<Tab, string>> = { checks: "qa", ship: "ship" };
+  const dot = (t: Tab) => {
+    const status = f.stages.find((s) => s.id === stageOf[t])?.status;
+    return status === "needs_you" || status === "failed" ? status : null;
+  };
 
   return (
     <>
@@ -46,18 +75,26 @@ export function FeatureScreen({ repo, id }: { repo: RepoInfo; id: FeatureId }) {
         </section>
         <section className={styles.side} aria-label="Feature details">
           <div className={styles.tabs} role="tablist">
-            <button role="tab" aria-selected={active === "spec"} className={`${styles.tab} ${active === "spec" ? styles.tabOn : ""}`} onClick={() => setTab("spec")}>
-              <Icon name="docs" size={13} />
-              Spec
-            </button>
-            <button role="tab" aria-selected={active === "changes"} className={`${styles.tab} ${active === "changes" ? styles.tabOn : ""}`} onClick={() => setTab("changes")}>
-              <Icon name="branch" size={13} />
-              Changes
-              {f.files.length > 0 && <span className={styles.count}>{f.files.length}</span>}
-            </button>
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                role="tab"
+                aria-selected={active === t.id}
+                className={`${styles.tab} ${active === t.id ? styles.tabOn : ""}`}
+                onClick={() => setTab(t.id)}
+              >
+                <Icon name={t.icon} size={13} />
+                {t.label}
+                {t.id === "changes" && f.files.length > 0 && <span className={styles.count}>{f.files.length}</span>}
+                {dot(t.id) && <span className={dot(t.id) === "failed" ? styles.dotBad : styles.dotYou} aria-label={dot(t.id) === "failed" ? "failed" : "needs you"} />}
+              </button>
+            ))}
           </div>
-          <div className={styles.sideBody}>
-            {active === "spec" ? <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} /> : <ChangesPanel repo={repo.path} feature={f} />}
+          <div className={styles.sideBody} role="tabpanel">
+            {active === "spec" && <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} />}
+            {active === "changes" && <ChangesPanel repo={repo.path} feature={f} />}
+            {active === "checks" && <ChecksPanel key={f.id} repo={repo.path} feature={f} />}
+            {active === "ship" && <ShipPanel repo={repo.path} feature={f} />}
           </div>
         </section>
       </div>

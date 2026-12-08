@@ -1,6 +1,6 @@
 use rusqlite::{params, Connection};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Mutex;
 use tl_core::event::EVENT_VERSION;
 use tl_core::ports::{EventStore, PortError, PortResult, SpecFiles};
@@ -87,22 +87,14 @@ impl EventStore for SqliteEventStore {
     }
 }
 
-pub struct RepoSpecFiles {
-    dir: PathBuf,
-}
-
-impl RepoSpecFiles {
-    pub fn new(repo_root: &Path) -> Self {
-        Self { dir: repo_root.join("threadline").join("specs") }
-    }
-}
+pub struct RepoSpecFiles;
 
 impl SpecFiles for RepoSpecFiles {
-    fn write(&self, feature: &FeatureId, title: &str, body: &str, approved: bool) -> PortResult<()> {
-        fs::create_dir_all(&self.dir).map_err(err)?;
-        let status = if approved { "approved" } else { "draft" };
-        let text = format!("---\nid: {feature}\ntitle: {title}\nstatus: {status}\n---\n\n{}\n", body.trim_end());
-        fs::write(self.dir.join(format!("{feature}.md")), text).map_err(err)
+    fn write(&self, root: &Path, feature: &FeatureId, title: &str, body: &str) -> PortResult<()> {
+        let dir = root.join("threadline").join("specs");
+        fs::create_dir_all(&dir).map_err(err)?;
+        let text = format!("---\nid: {feature}\ntitle: {title}\nstatus: approved\n---\n\n{}\n", body.trim_end());
+        fs::write(dir.join(format!("{feature}.md")), text).map_err(err)
     }
 }
 

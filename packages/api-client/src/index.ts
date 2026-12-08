@@ -12,3 +12,7 @@ export type { RunState } from "./generated/RunState";
 export type { StageId } from "./generated/StageId";
 export type { StageStatus } from "./generated/StageStatus";
 export type { StageView } from "./generated/StageView";
+export type { ChecksView } from "./generated/ChecksView";
+export type { ShipMethod } from "./generated/ShipMethod";
+export type { ShipOptions } from "./generated/ShipOptions";
+export type { ShipView } from "./generated/ShipView";

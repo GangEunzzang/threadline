@@ -41,6 +41,11 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             json(repos.get(&repo)?.send_message(&id, &text, options).map_err(e)?)
         }
         Request::FeatureDiff { repo, id, path } => json(repos.get(&repo)?.file_diff(&id, &path).map_err(e)?),
+        Request::ChecksSuggest { repo, id } => json(repos.get(&repo)?.suggest_checks(&id).map_err(e)?),
+        Request::ChecksRun { repo, id, command } => json(repos.get(&repo)?.run_checks(&id, &command).map_err(e)?),
+        Request::QaVerify { repo, id } => json(repos.get(&repo)?.verify_qa(&id).map_err(e)?),
+        Request::ShipOptions { repo, id } => json(repos.get(&repo)?.ship_options(&id).map_err(e)?),
+        Request::ShipRun { repo, id, method } => json(repos.get(&repo)?.ship(&id, method).map_err(e)?),
         Request::RunStop { repo, id } => json(repos.get(&repo)?.stop_run(&id).map_err(e)?),
     }
 }

@@ -16,7 +16,7 @@ function Steps({ steps }: { steps: { tool: string; target: string }[] }) {
   return (
     <div className={styles.steps}>
       <button className={styles.stepsToggle} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span style={{ transform: open ? "rotate(90deg)" : "none", display: "inline-flex", transition: "transform 120ms ease" }}>
+        <span className={styles.stepsChev}>
           <Icon name="chev" size={12} />
         </span>
         {steps.length === 1 ? `${steps[0]?.tool} ${steps[0]?.target}`.trim() : `Worked through ${steps.length} steps`}
@@ -88,9 +88,10 @@ function Row({ item, running }: { item: Item; running: boolean }) {
   if (item.kind === "user") return <div className={styles.user} data-selectable>{item.text}</div>;
   if (item.kind === "system")
     return (
-      <div className={`${styles.system} ${item.tone === "ok" ? styles.systemOk : ""}`}>
+      <div className={`${styles.system} ${item.tone === "ok" ? styles.systemOk : item.tone === "bad" ? styles.systemBad : ""}`}>
         {item.tone === "ok" && <Icon name="check" size={12} />}
-        {item.text}
+        {item.tone === "bad" && <Icon name="x" size={12} />}
+        <span className={styles.systemText}>{item.text}</span>
       </div>
     );
   return <AgentMessage item={item} running={running} />;

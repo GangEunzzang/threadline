@@ -4,12 +4,12 @@ Threadline is a desktop app for building software with AI coding agents, one fea
 
 1. **Describe it.** Write what you want and approve the spec.
 2. **Build it.** An agent you already use (Claude Code or Codex) works on its own branch and folder. You can chat with it while it works.
-3. **Check it.** QA runs against the spec's criteria. (coming)
-4. **Ship it.** Merge it, with the whole trail recorded. (coming)
+3. **Check it.** Run your tests on the feature branch. Failures go back to the agent in one click.
+4. **Ship it.** Merge it locally or open a pull request. The spec is committed with the code.
 
 It runs on your machine, with your own agent sign-in. Your code and specs stay local.
 
-> Status: early. The spec → build loop works end to end. Design, QA and ship are next. See [docs/features.md](docs/features.md).
+> Status: early. Spec → build → QA → ship works end to end. The design stage is next. See [docs/features.md](docs/features.md).
 
 ## Run it
 

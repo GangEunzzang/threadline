@@ -6,6 +6,7 @@ import type { Detection } from "./generated/Detection";
 import type { Event } from "./generated/Event";
 import type { FeatureView } from "./generated/FeatureView";
 import type { RepoInfo } from "./generated/RepoInfo";
+import type { ShipOptions } from "./generated/ShipOptions";
 import type { Request } from "./generated/Request";
 
 type Results = {
@@ -22,6 +23,11 @@ type Results = {
   "spec.approve": FeatureView;
   "message.send": FeatureView;
   "feature.diff": string;
+  "checks.suggest": string | null;
+  "checks.run": FeatureView;
+  "qa.verify": FeatureView;
+  "ship.options": ShipOptions;
+  "ship.run": FeatureView;
   "run.stop": null;
 };
 
