@@ -1,8 +1,9 @@
-use crate::walk_files;
+use crate::scan_files;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use tl_core::map::{FeatureMap, Journey, MapArea, MapScreen};
+use tl_core::ScanScope;
 use tl_core::ports::{FeatureMaps, PortError, PortResult};
 
 const FILE: &str = "threadline/map.json";
@@ -149,9 +150,8 @@ pub(crate) fn tests(repo: &Path, files: &[PathBuf]) -> Vec<(String, Vec<String>)
     out
 }
 
-pub(crate) fn draft(repo: &Path, test_command: Option<&str>) -> FeatureMap {
-    let mut files = Vec::new();
-    walk_files(repo, 8, &mut files);
+pub(crate) fn draft(repo: &Path, test_command: Option<&str>, scope: &ScanScope) -> FeatureMap {
+    let files = scan_files(repo, scope, 8);
     let found = routes(repo, &files);
     let tests = tests(repo, &files);
     let mut areas: BTreeMap<String, Vec<MapScreen>> = BTreeMap::new();
@@ -194,8 +194,8 @@ impl FeatureMaps for LocalMaps {
         fs::write(path, format!("{text}\n")).map_err(|e| PortError(e.to_string()))
     }
 
-    fn draft(&self, repo: &Path, test_command: Option<&str>) -> FeatureMap {
-        draft(repo, test_command)
+    fn draft(&self, repo: &Path, test_command: Option<&str>, scope: &ScanScope) -> FeatureMap {
+        draft(repo, test_command, scope)
     }
 }
 
@@ -214,7 +214,7 @@ mod tests {
         fs::write(d.join("src/router/index.ts"), "const routes = [{ path: '/orders/:id', component: Order }]").expect("w");
         fs::create_dir_all(d.join("e2e")).expect("dir");
         fs::write(d.join("e2e/billing.spec.ts"), "test('changes the card', async () => {}); test(\"shows invoices\", () => {})").expect("w");
-        let map = draft(&d, Some("npx playwright test"));
+        let map = draft(&d, Some("npx playwright test"), &ScanScope::default());
         let screens: Vec<(&str, &str, &str)> = map.areas.iter().flat_map(|a| a.screens.iter().map(move |s| (a.name.as_str(), s.name.as_str(), s.route.as_str()))).collect();
         assert!(screens.contains(&("Home", "Home", "/")));
         assert!(screens.contains(&("Settings", "Billing", "/settings/billing")));
@@ -237,10 +237,34 @@ mod tests {
             fs::write(p, "export default function S() {}").expect("w");
         }
         fs::write(d.join("mobile/package.json"), r#"{"dependencies":{"expo-router":"6"}}"#).expect("w");
-        let routes: Vec<String> = draft(&d, None).areas.iter().flat_map(|a| a.screens.iter().map(|s| s.route.clone())).collect();
+        let routes: Vec<String> = draft(&d, None, &ScanScope::default()).areas.iter().flat_map(|a| a.screens.iter().map(|s| s.route.clone())).collect();
         let mut routes = routes;
         routes.sort();
         assert_eq!(routes, vec!["/", "/history", "/stats", "/transaction/[id]"]);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_app_folder_keeps_other_apps_out_of_the_draft() {
+        let d = std::env::temp_dir().join(format!("tl-map-scope-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        for f in ["mobile/src/app/(tabs)/index.tsx", "mobile/src/app/budget.tsx", "frontend/src/views/Budget.vue", "frontend/src/router/index.js"] {
+            let p = d.join(f);
+            fs::create_dir_all(p.parent().expect("parent")).expect("dir");
+            fs::write(p, "export default {}").expect("w");
+        }
+        fs::write(d.join("mobile/package.json"), r#"{"dependencies":{"expo-router":"6"}}"#).expect("w");
+        fs::write(d.join("frontend/src/router/index.js"), "export default [{ path: '/login' }, { path: '/budget' }]").expect("w");
+        let files = |scope: &ScanScope| -> Vec<String> {
+            let mut f: Vec<String> = draft(&d, None, scope).areas.iter().flat_map(|a| a.screens.iter().flat_map(|s| s.files.clone())).collect();
+            f.sort();
+            f
+        };
+        assert!(files(&ScanScope::default()).iter().any(|f| f.starts_with("frontend/")), "without a setting the web app mixes in");
+        let app = files(&ScanScope { app: Some("mobile".into()), ignore: vec![] });
+        assert_eq!(app, vec!["mobile/src/app/(tabs)/index.tsx", "mobile/src/app/budget.tsx"]);
+        let ignored = files(&ScanScope { app: None, ignore: vec!["frontend/**".into()] });
+        assert_eq!(ignored, app);
         let _ = fs::remove_dir_all(&d);
     }
 }

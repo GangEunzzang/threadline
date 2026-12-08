@@ -24,6 +24,37 @@ pub struct RepoConfig {
     /// Untracked files (like `.env`) copied from the repository into each new feature folder.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub copy: Vec<String>,
+    /// The folder the app lives in when the repository holds more than one, e.g. `mobile`. Map drafts and design scans look only there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    /// Paths that map drafts and design scans leave out, e.g. `frontend/**`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ignore: Vec<String>,
+}
+
+/// Which part of the repository the map draft and design scans read.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ScanScope {
+    pub app: Option<String>,
+    pub ignore: Vec<String>,
+}
+
+impl RepoConfig {
+    pub fn scope(&self) -> ScanScope {
+        let app = self.app.as_deref().map(|a| a.trim().trim_matches('/').to_string()).filter(|a| !a.is_empty() && a != ".");
+        ScanScope { app, ignore: self.ignore.iter().map(|i| i.trim().to_string()).filter(|i| !i.is_empty()).collect() }
+    }
+}
+
+impl ScanScope {
+    /// `path` is relative to the repository root. A pattern matches the path itself or anything under it; a trailing `/**` or `/` is the same as none.
+    pub fn ignores(&self, path: &str) -> bool {
+        let path = path.trim_start_matches("./");
+        self.ignore.iter().any(|pattern| {
+            let prefix = pattern.trim_start_matches("./").trim_end_matches("**").trim_end_matches('/');
+            !prefix.is_empty() && (path == prefix || path.starts_with(&format!("{prefix}/")))
+        })
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -44,4 +75,23 @@ pub struct SetupReport {
     pub agents: Vec<Detection>,
     pub design: DesignSources,
     pub github_blocked: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scope_trims_the_app_folder_and_matches_ignored_paths() {
+        let config = RepoConfig { app: Some(" mobile/ ".into()), ignore: vec!["frontend/**".into(), " ".into(), "docs/".into()], ..RepoConfig::default() };
+        let scope = config.scope();
+        assert_eq!(scope.app.as_deref(), Some("mobile"));
+        assert_eq!(scope.ignore, vec!["frontend/**".to_string(), "docs/".to_string()]);
+        assert!(scope.ignores("frontend/src/App.vue"));
+        assert!(scope.ignores("frontend"));
+        assert!(scope.ignores("docs/a.md"));
+        assert!(!scope.ignores("frontend-old/x.ts"));
+        assert!(!scope.ignores("mobile/src/app/index.tsx"));
+        assert_eq!(RepoConfig { app: Some(".".into()), ..RepoConfig::default() }.scope().app, None);
+    }
 }

@@ -109,7 +109,7 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 ## Map
 
 - **Map** lists your app's screens by area. Each screen shows its health: passing, failing, being changed by a feature in progress, or not run yet.
-- **Draft the map from code** reads your routes and pages (Next.js, React Router, Vue Router, plain HTML) and turns your test names into journeys. Review it, then save it as `threadline/map.json` for the team.
+- **Draft the map from code** reads your routes and pages (Next.js, React Router, Vue Router, Expo Router, plain HTML) inside the app folder from **Repository setup** and turns your test names into journeys. Review it, then save it as `threadline/map.json` for the team.
 - Open a screen to see its journeys (steps, when it passes, what to watch out for, the command that checks it) and the features that changed it. **Run** runs its journey commands.
 - **Edit map** edits the JSON directly.
 
@@ -176,6 +176,7 @@ The first time you open a repository, Threadline checks it and fills in what it 
 - **Agent**: which installed agent to use by default.
 - **Checks**: the command QA runs, for example `npm test` or `cargo test`. It is read from `package.json`, `Cargo.toml`, `go.mod`, `pytest` settings or a `Makefile`.
 - **App preview**: how to start your app and where it runs. Used to show and capture screens.
+- **App folder**: when the repository holds more than one app (say `mobile/` and an older `frontend/`), the folder Threadline maps and scans for design, and paths to leave out such as `frontend/**`. Empty means the whole repository.
 - **Design system**: CSS files that define design tokens, and your components folder.
 - **GitHub**: whether pull requests can be opened from here.
 

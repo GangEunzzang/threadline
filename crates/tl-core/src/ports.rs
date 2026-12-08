@@ -71,7 +71,7 @@ pub trait PullRequests: Send + Sync {
 
 pub trait Project: Send + Sync {
     fn preview(&self, dir: &Path) -> Option<crate::setup::Preview>;
-    fn design_sources(&self, dir: &Path) -> crate::setup::DesignSources;
+    fn design_sources(&self, dir: &Path, scope: &crate::setup::ScanScope) -> crate::setup::DesignSources;
 }
 
 pub trait DesignFiles: Send + Sync {
@@ -88,7 +88,7 @@ pub trait Captures: Send + Sync {
 }
 
 pub trait DesignSystems: Send + Sync {
-    fn read(&self, repo: &Path) -> crate::design_system::DesignSystemView;
+    fn read(&self, repo: &Path, scope: &crate::setup::ScanScope) -> crate::design_system::DesignSystemView;
     fn presets(&self) -> Vec<crate::design_system::PresetInfo>;
     fn fork(&self, repo: &Path, preset: &str, name: &str) -> PortResult<()>;
     fn save(&self, repo: &Path, tokens: &[crate::design_system::TokenValue]) -> PortResult<()>;
@@ -136,7 +136,7 @@ pub trait FeatureMaps: Send + Sync {
     fn read(&self, repo: &Path) -> PortResult<Option<crate::map::FeatureMap>>;
     fn write(&self, repo: &Path, map: &crate::map::FeatureMap) -> PortResult<()>;
     /// A first map from the code: routes and pages become screens, tests become journeys.
-    fn draft(&self, repo: &Path, test_command: Option<&str>) -> crate::map::FeatureMap;
+    fn draft(&self, repo: &Path, test_command: Option<&str>, scope: &crate::setup::ScanScope) -> crate::map::FeatureMap;
 }
 
 pub trait IssueTrackers: Send + Sync {

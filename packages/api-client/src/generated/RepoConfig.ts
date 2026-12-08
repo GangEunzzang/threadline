@@ -12,4 +12,12 @@ setup?: string | null,
 /**
  * Untracked files (like `.env`) copied from the repository into each new feature folder.
  */
-copy?: Array<string>, };
+copy?: Array<string>, 
+/**
+ * The folder the app lives in when the repository holds more than one, e.g. `mobile`. Map drafts and design scans look only there.
+ */
+app?: string | null, 
+/**
+ * Paths that map drafts and design scans leave out, e.g. `frontend/**`.
+ */
+ignore?: Array<string>, };
