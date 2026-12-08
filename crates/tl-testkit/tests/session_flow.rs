@@ -25,6 +25,7 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
         captures: Arc::new(FakeCaptures),
         systems: Arc::new(FakeSystems::default()),
         processes: Arc::new(tl_testkit::FakeProcesses::default()),
+        issues: Arc::new(tl_testkit::FakeTrackers),
     };
     let publish = Arc::new(move |_: &tl_core::Event| {
         if let Ok(mut n) = counter.lock() {
@@ -293,4 +294,17 @@ fn worktrees_can_be_kept_removed_and_come_back() {
     let runs = app.runs().expect("runs");
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0].ok, Some(true));
+}
+
+#[test]
+fn features_start_from_issues_and_close_them() {
+    let (app, _, _) = app(vec![AgentEvent::Session("s".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);
+    let issue = app.issues(tl_core::IssueSource::Github, "").expect("lists").remove(0);
+    let f = app.feature_from_issue(issue).expect("creates");
+    assert_eq!(f.title, "Cancel reasons");
+    assert!(f.spec.contains("From GitHub #7"));
+    assert_eq!(f.issue.as_ref().map(|i| i.key.as_str()), Some("#7"));
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
+    assert!(app.pr_draft(&f.id).expect("drafts").body.ends_with("Closes #7"));
 }

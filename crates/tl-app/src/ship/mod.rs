@@ -77,6 +77,9 @@ impl App {
             _ => {}
         }
         body.push_str(&format!("Spec: `threadline/specs/{id}.md`"));
+        if let Some(issue) = &feature.issue {
+            body.push_str(&format!("\n\n{}", issue.closing_line()));
+        }
         Ok(PrDraft { title: feature.title.clone(), body })
     }
 

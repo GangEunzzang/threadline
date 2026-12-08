@@ -95,6 +95,17 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - **Agents**: what's running now (with Stop), spend per agent today and over 7 days, and recent runs with their duration, cost and result.
 - **Clone from GitHub** on the welcome screen takes `owner/repo` or a URL, asks where to put it, then opens it.
 
+## Issues
+
+- **New feature → From an issue** lists open GitHub issues for the repository, or Linear and Jira issues assigned to you. Pick one to start a feature with the issue as its spec.
+- The pull request links back to the issue: `Closes #12` for GitHub, `Fixes ENG-12` for Linear, the key for Jira. The issue's key also shows at the top of the feature.
+- Connect them in **Settings → Issues**:
+  - GitHub uses the GitHub CLI.
+  - Linear needs a personal API key.
+  - Jira needs your site, email and an API token.
+
+  Keys are saved in the macOS keychain and checked when you save.
+
 ## Staying on top of things
 
 - **Features** opens with what is waiting on you: specs to approve, designs to pick, failed runs or checks, and features ready to ship. Each row has a button for the next step, and the sidebar shows the count.

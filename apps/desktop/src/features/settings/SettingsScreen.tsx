@@ -7,6 +7,7 @@ import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useSetupDialog } from "../../shared/setupDialog";
 import { useTheme, type Theme } from "../../shared/theme";
 import { relativeTime } from "../../shared/time";
+import { Integrations } from "./Integrations";
 import styles from "./Settings.module.css";
 
 const ALLOW_KEY = "threadline.allowCommands";
@@ -150,6 +151,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
             </div>
           </div>
         </section>
+        <Integrations repo={repo} />
         <Folders repo={repo} />
       </div>
     </>

@@ -84,6 +84,7 @@ impl Repos {
             captures: Arc::new(tl_project::ChromeCaptures::new(&self.data_dir)),
             systems: Arc::new(tl_project::LocalDesignSystems),
             processes: self.processes.clone(),
+            issues: Arc::new(tl_project::Trackers),
         };
         let tx = self.events.clone();
         let repo = root.to_string_lossy().into_owned();

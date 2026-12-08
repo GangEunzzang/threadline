@@ -76,6 +76,14 @@ pub enum Request {
     RunsList { repo: String },
     #[serde(rename = "repo.clone")]
     RepoClone { url: String, parent: String },
+    #[serde(rename = "issues.trackers")]
+    IssuesTrackers { repo: String },
+    #[serde(rename = "issues.list")]
+    IssuesList { repo: String, source: tl_core::IssueSource, query: String },
+    #[serde(rename = "issues.connect")]
+    IssuesConnect { repo: String, source: tl_core::IssueSource, fields: std::collections::BTreeMap<String, String> },
+    #[serde(rename = "feature.from_issue")]
+    FeatureFromIssue { repo: String, issue: tl_core::Issue },
     #[serde(rename = "ship.draft")]
     ShipDraft { repo: String, id: FeatureId },
     #[serde(rename = "pr.status")]

@@ -160,8 +160,8 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
-| INT-1 | GitHub: start from an issue, link PRs and checks | 26 · Issue picker | mockup | v0.1 |
-| INT-2 | Linear and Jira issues | 26 · Issue picker | mockup | v0.1 |
+| INT-1 | GitHub: start from an issue, link PRs and checks | 26 · Issue picker | built (pick an open issue; the spec links back and the pull request closes it) | v0.1 |
+| INT-2 | Linear and Jira issues | 26 · Issue picker | built (Linear API key or Jira site, email and token, kept in the keychain; issues assigned to you) | v0.1 |
 
 ## OPS · Running the open-source project
 
