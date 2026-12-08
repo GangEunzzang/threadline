@@ -1,0 +1,124 @@
+use crate::feature::ThreadFacts;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum StageId {
+    Spec,
+    Design,
+    Build,
+    Qa,
+    Ship,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum StageStatus {
+    Done,
+    Active,
+    NeedsYou,
+    Failed,
+    Waiting,
+    Skipped,
+}
+
+impl StageStatus {
+    pub fn wants_attention(self) -> bool {
+        matches!(self, Self::NeedsYou | Self::Failed)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct StageView {
+    pub id: StageId,
+    pub status: StageStatus,
+    pub note: String,
+}
+
+pub trait Stage: Send + Sync {
+    fn id(&self) -> StageId;
+    fn view(&self, facts: &ThreadFacts) -> StageView;
+}
+
+pub fn registry() -> Vec<Box<dyn Stage>> {
+    vec![
+        Box::new(SpecStage),
+        Box::new(DesignStage),
+        Box::new(BuildStage),
+        Box::new(QaStage),
+        Box::new(ShipStage),
+    ]
+}
+
+fn view(id: StageId, status: StageStatus, note: impl Into<String>) -> StageView {
+    StageView { id, status, note: note.into() }
+}
+
+struct SpecStage;
+impl Stage for SpecStage {
+    fn id(&self) -> StageId {
+        StageId::Spec
+    }
+    fn view(&self, f: &ThreadFacts) -> StageView {
+        if f.spec_approved {
+            view(self.id(), StageStatus::Done, "Approved")
+        } else {
+            view(self.id(), StageStatus::NeedsYou, "Draft · approve to build")
+        }
+    }
+}
+
+struct DesignStage;
+impl Stage for DesignStage {
+    fn id(&self) -> StageId {
+        StageId::Design
+    }
+    fn view(&self, f: &ThreadFacts) -> StageView {
+        if f.spec_approved {
+            view(self.id(), StageStatus::Skipped, "Skipped")
+        } else {
+            view(self.id(), StageStatus::Waiting, "Waiting")
+        }
+    }
+}
+
+struct BuildStage;
+impl Stage for BuildStage {
+    fn id(&self) -> StageId {
+        StageId::Build
+    }
+    fn view(&self, f: &ThreadFacts) -> StageView {
+        let files = f.files_changed;
+        match (f.spec_approved, f.run_running, f.last_run_ok) {
+            (false, false, _) => view(self.id(), StageStatus::Waiting, "Waiting"),
+            (_, true, _) => view(self.id(), StageStatus::Active, format!("{} working", f.agent_label())),
+            (true, false, None) => view(self.id(), StageStatus::NeedsYou, "Ready · message the agent"),
+            (_, false, Some(false)) => view(self.id(), StageStatus::Failed, "Last run failed"),
+            (_, false, Some(true)) if files > 0 => view(self.id(), StageStatus::Done, format!("{files} files changed")),
+            (_, false, Some(true)) => view(self.id(), StageStatus::NeedsYou, "No changes yet"),
+        }
+    }
+}
+
+struct QaStage;
+impl Stage for QaStage {
+    fn id(&self) -> StageId {
+        StageId::Qa
+    }
+    fn view(&self, _: &ThreadFacts) -> StageView {
+        view(self.id(), StageStatus::Waiting, "Waiting")
+    }
+}
+
+struct ShipStage;
+impl Stage for ShipStage {
+    fn id(&self) -> StageId {
+        StageId::Ship
+    }
+    fn view(&self, _: &ThreadFacts) -> StageView {
+        view(self.id(), StageStatus::Waiting, "Waiting")
+    }
+}

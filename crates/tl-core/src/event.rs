@@ -1,0 +1,47 @@
+use crate::ids::{FeatureId, RunId};
+use serde::{Deserialize, Serialize};
+
+pub const EVENT_VERSION: u16 = 1;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct Event {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub seq: i64,
+    pub feature_id: FeatureId,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
+    pub v: u16,
+    pub kind: EventKind,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum EventKind {
+    FeatureCreated { title: String, description: String },
+    SpecEdited { body: String },
+    SpecApproved,
+    MessageSent { text: String },
+    RunStarted { run_id: RunId, agent: String, branch: String, worktree: String, base: String },
+    AgentSession { run_id: RunId, session_id: String },
+    AgentText { run_id: RunId, text: String },
+    AgentTool { run_id: RunId, tool: String, target: String },
+    RunFinished {
+        run_id: RunId,
+        ok: bool,
+        summary: Option<String>,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        duration_ms: u64,
+        cost_usd: Option<f64>,
+    },
+    FilesChanged { run_id: RunId, files: Vec<FileChange> },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct FileChange {
+    pub path: String,
+    pub added: u32,
+    pub removed: u32,
+}
