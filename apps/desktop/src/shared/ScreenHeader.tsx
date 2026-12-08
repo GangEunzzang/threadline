@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { ReactNode } from "react";
 import { useRoute, type View } from "./route";
 import styles from "./Screen.module.css";
@@ -10,7 +11,7 @@ export function ScreenHeader({ crumbs, right }: { crumbs: Crumb[]; right?: React
     <header className={styles.header} data-tauri-drag-region>
       <nav className={styles.crumbs} aria-label="Breadcrumb">
         {crumbs.map((c, i) => (
-          <span key={i} style={{ display: "contents" }}>
+          <Fragment key={i}>
             {i > 0 && <span className={styles.sep}>/</span>}
             {c.to ? (
               <button className={styles.crumb} onClick={() => c.to && go(c.to)}>
@@ -19,7 +20,7 @@ export function ScreenHeader({ crumbs, right }: { crumbs: Crumb[]; right?: React
             ) : (
               <span className={styles.crumbCurrent}>{c.label}</span>
             )}
-          </span>
+          </Fragment>
         ))}
       </nav>
       <span className={styles.grow} data-tauri-drag-region />

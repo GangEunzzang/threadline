@@ -9,8 +9,6 @@ import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { relativeTime } from "../../shared/time";
 import styles from "./FeatureList.module.css";
 
-const GROUP_COLOR = { needs_you: "var(--tl-you)", in_progress: "var(--tl-accent)", shipped: "var(--tl-ok)" } as const;
-const TONE_COLOR = { you: "var(--tl-you)", bad: "var(--tl-bad)", accent: "var(--tl-sub)", ok: "var(--tl-ok)", neutral: "var(--tl-sub)" } as const;
 
 function Row({ f }: { f: FeatureView }) {
   const go = useRoute((s) => s.go);
@@ -21,7 +19,7 @@ function Row({ f }: { f: FeatureView }) {
       <span className={styles.id}>{f.id}</span>
       <MiniThread states={knots(f)} label={threadLabel(f)} />
       <span className={styles.name}>{f.title}</span>
-      <span className={styles.status} style={{ color: TONE_COLOR[line.tone] }}>
+      <span className={`${styles.status} ${styles[`tone_${line.tone}`]}`}>
         {line.text}
       </span>
       <span>
@@ -65,7 +63,7 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
           </div>
         )}
         {features.error && (
-          <div style={{ padding: "0 24px 12px" }}>
+          <div className={styles.error}>
             <Notice>{features.error.message}</Notice>
           </div>
         )}
@@ -82,7 +80,7 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
             <Button kind="primary" size="large" icon={<Icon name="plus" size={14} />} onClick={() => go({ name: "new" })}>
               New feature
             </Button>
-            <span style={{ fontSize: 12 }}>
+            <span className={styles.hint}>
               or press <Kbd>⌘N</Kbd>
             </span>
           </div>
@@ -93,7 +91,7 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
           return (
             <section key={group} aria-label={GROUP_LABEL[group]}>
               <div className={styles.groupHead}>
-                <span className={styles.groupDot} style={{ background: GROUP_COLOR[group] }} />
+                <span className={`${styles.groupDot} ${styles[`group_${group}`]}`} />
                 <span className={styles.groupName}>{GROUP_LABEL[group]}</span>
                 <span className={styles.groupCount}>{rows.length}</span>
               </div>

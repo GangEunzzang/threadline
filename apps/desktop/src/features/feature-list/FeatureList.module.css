@@ -19,3 +19,12 @@
 .emptyTitle { margin: 0; font-size: 16px; font-weight: 600; color: var(--tl-ink); }
 .skeletonRow { height: 44px; margin: 0 24px; border-top: 1px solid var(--tl-soft); display: flex; align-items: center; }
 .skeletonBar { height: 12px; width: 40%; border-radius: 4px; background: var(--tl-soft); }
+.tone_you { color: var(--tl-you); }
+.tone_bad { color: var(--tl-bad); }
+.tone_accent, .tone_neutral { color: var(--tl-sub); }
+.tone_ok { color: var(--tl-ok); }
+.group_needs_you { background: var(--tl-you); }
+.group_in_progress { background: var(--tl-accent); }
+.group_shipped { background: var(--tl-ok); }
+.error { padding: 0 24px 12px; }
+.hint { font-size: 12px; }

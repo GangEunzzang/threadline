@@ -44,3 +44,4 @@
 .systemBad { color: var(--tl-bad); }
 .stepsChev { display: inline-flex; transition: transform 120ms ease; }
 .stepsToggle[aria-expanded="true"] .stepsChev { transform: rotate(90deg); }
+.noticeWrap { padding: 0 14px; }

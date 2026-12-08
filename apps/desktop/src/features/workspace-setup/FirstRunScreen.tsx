@@ -72,7 +72,7 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
               {recent.data?.map((r) => (
                 <button key={r.path} className={styles.recent} onClick={() => openRepo.mutate(r.path)} disabled={openRepo.isPending}>
                   <Icon name="folder" color="var(--tl-sub)" />
-                  <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+                  <span className={styles.recentText}>
                     <span className={styles.recentName}>{r.name}</span>
                     <span className={styles.recentPath}>{r.path}</span>
                   </span>
@@ -89,12 +89,12 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
                 <div key={i} className={styles.agentRow}>
                   <span className={styles.skeleton} />
                   <span className={styles.skeleton} />
-                  <span className={styles.skeleton} style={{ width: "40%" }} />
+                  <span className={`${styles.skeleton} ${styles.skeletonShort}`} />
                 </div>
               ))}
             {agents.data?.map((a) => (
               <div key={a.agent} className={styles.agentRow}>
-                <span className={styles.check} style={{ background: a.installed ? "var(--tl-ok-soft)" : "var(--tl-soft)" }}>
+                <span className={`${styles.check} ${a.installed ? styles.checkOk : ""}`}>
                   <Icon name={a.installed ? "check" : "x"} size={10} color={a.installed ? "var(--tl-ok)" : "var(--tl-muted)"} />
                 </span>
                 <span className={styles.agentName}>{a.label}</span>

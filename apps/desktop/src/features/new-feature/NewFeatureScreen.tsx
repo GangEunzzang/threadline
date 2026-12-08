@@ -12,10 +12,10 @@ import styles from "./NewFeature.module.css";
 
 const STEPS = [
   { name: "Spec", text: "You describe it. Edit the spec, then approve it.", agent: false },
-  { name: "Design", text: "Attach mockups. Coming soon — skipped for now.", agent: false },
+  { name: "Design", text: "Attach mockups. Not available yet, so it’s skipped.", agent: false },
   { name: "Build", text: "The agent codes on its own branch while you chat.", agent: true },
-  { name: "QA", text: "Tests and journeys run. Coming soon.", agent: true },
-  { name: "Ship", text: "You approve the merge. Coming soon.", agent: false },
+  { name: "QA", text: "Run your tests on its branch. Failures go back to the agent.", agent: false },
+  { name: "Ship", text: "Merge it, or open a pull request.", agent: false },
 ];
 
 export function NewFeatureScreen({ repo }: { repo: RepoInfo }) {
@@ -50,7 +50,7 @@ export function NewFeatureScreen({ repo }: { repo: RepoInfo }) {
               <p className={styles.lead}>Describe it like you would to a teammate. The first line becomes the title.</p>
             </div>
             <div className={styles.box}>
-              <label htmlFor="idea" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden" }}>
+              <label htmlFor="idea" className="tl-sr-only">
                 Describe the feature
               </label>
               <textarea
@@ -81,18 +81,12 @@ export function NewFeatureScreen({ repo }: { repo: RepoInfo }) {
             <ol className={styles.steps} aria-label="How a feature moves">
               {STEPS.map((s, i) => (
                 <li key={s.name} className={styles.step}>
-                  <span
-                    className={styles.num}
-                    style={{
-                      background: s.agent ? "var(--tl-accent-soft)" : "var(--tl-you-soft)",
-                      color: s.agent ? "var(--tl-accent)" : "var(--tl-you)",
-                    }}
-                  >
+                  <span className={`${styles.num} ${s.agent ? styles.numAgent : styles.numYou}`}>
                     {i + 1}
                   </span>
                   <span className={styles.stepName}>{s.name}</span>
                   <span className={styles.stepText}>{s.text}</span>
-                  <span className={styles.who} style={{ color: s.agent ? "var(--tl-accent)" : "var(--tl-you)" }}>
+                  <span className={`${styles.who} ${s.agent ? styles.whoAgent : styles.whoYou}`}>
                     {s.agent ? "Agent does it" : "You decide"}
                   </span>
                 </li>
