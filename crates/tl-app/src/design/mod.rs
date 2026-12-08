@@ -1,0 +1,78 @@
+use crate::session::prompt;
+use crate::session::{design_open, slug, SendOptions};
+use crate::{App, AppError, AppResult};
+use std::path::Path;
+use tl_core::{DesignVariant, EventKind, FeatureId, FeatureView, RunPurpose};
+
+pub fn round_dir(screen: &str, round: u32) -> String {
+    format!("threadline/designs/{screen}/v{round}")
+}
+
+impl App {
+    pub fn request_design(&self, id: &FeatureId, brief: &str, options: SendOptions) -> AppResult<FeatureView> {
+        let feature = self.ready_to_run(id)?;
+        if !design_open(&feature) {
+            return Err(AppError::Rejected("Design is closed for this feature. It was approved, skipped, or building has started.".into()));
+        }
+        let round = feature.design.as_ref().map_or(0, |d| d.rounds.len() as u32) + 1;
+        let screen = feature.design.as_ref().map_or_else(|| slug(&feature.title), |d| d.screen.clone());
+        let dir = round_dir(&screen, round);
+        let previous = feature
+            .design
+            .as_ref()
+            .and_then(|d| d.rounds.iter().rev().find(|r| !r.variants.is_empty()))
+            .map(|r| round_dir(&screen, r.round));
+        let brief = brief.trim().to_string();
+        let sent = self.record(id, EventKind::DesignRequested { round, screen, brief: brief.clone() })?;
+        if !brief.is_empty() {
+            self.record(id, EventKind::MessageSent { text: brief.clone() })?;
+        }
+        let worktree_hint = feature.last_run.as_ref().map(|r| r.worktree.clone());
+        let sources = self.inner.ports.project.design_sources(worktree_hint.as_deref().map(Path::new).unwrap_or(&self.inner.repo));
+        let text = prompt::design(&feature, &dir, previous.as_deref(), &brief, &sources);
+        self.launch(id, &feature, sent.seq, text, RunPurpose::Design, Some((round, dir)), &options).inspect_err(|_| {
+            let _ = self.record(id, EventKind::DesignRoundFinished { round, variants: Vec::new() });
+        })
+    }
+
+    pub fn approve_design(&self, id: &FeatureId, round: u32, key: &str) -> AppResult<FeatureView> {
+        let feature = self.load(id)?;
+        let found = feature
+            .design
+            .as_ref()
+            .and_then(|d| d.rounds.iter().find(|r| r.round == round))
+            .is_some_and(|r| r.variants.iter().any(|v| v.key == key));
+        if !found {
+            return Err(AppError::Rejected(format!("There is no design {key} in round {round}.")));
+        }
+        if !design_open(&feature) {
+            return Err(AppError::Rejected("A design is already approved, or building has started.".into()));
+        }
+        self.record(id, EventKind::DesignApproved { round, key: key.into() })?;
+        self.load(id)
+    }
+
+    pub fn skip_design(&self, id: &FeatureId) -> AppResult<FeatureView> {
+        let feature = self.load(id)?;
+        if design_open(&feature) {
+            self.record(id, EventKind::DesignSkipped)?;
+        }
+        self.load(id)
+    }
+
+    /// While a round runs, options show up here as soon as the agent writes them.
+    pub fn design_variants(&self, id: &FeatureId, round: u32) -> AppResult<Vec<DesignVariant>> {
+        let feature = self.load(id)?;
+        let (Some(design), Some(run)) = (&feature.design, &feature.last_run) else { return Ok(Vec::new()) };
+        Ok(self.inner.ports.designs.variants(Path::new(&run.worktree), &round_dir(&design.screen, round)))
+    }
+
+    pub fn design_file(&self, id: &FeatureId, path: &str) -> AppResult<String> {
+        let feature = self.load(id)?;
+        let run = feature.last_run.ok_or_else(|| AppError::Rejected("No designs yet.".into()))?;
+        if !path.starts_with("threadline/designs/") || path.contains("..") {
+            return Err(AppError::Rejected("Only design files can be opened here.".into()));
+        }
+        Ok(self.inner.ports.designs.read(Path::new(&run.worktree), path)?)
+    }
+}
