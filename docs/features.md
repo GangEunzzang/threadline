@@ -32,7 +32,7 @@ The single list of what Threadline does. Every screen, issue and PR points back 
 |---|---|---|---|---|
 | FL-1 | Features grouped by Needs you / In progress / Shipped | 2 · Features | built | v0.1 |
 | FL-2 | Five-step thread on every row | 2 · Features | built | v0.1 |
-| FL-3 | Tabs: All, Needs you, Agents running, Shipped | 2 · Features | mockup | v0.1 |
+| FL-3 | Tabs: All, Needs you, Agents running, Shipped | 2 · Features | built | v0.1 |
 | FL-4 | Pinned features in the sidebar | all screens | mockup | later |
 
 ## WK · Workspace
@@ -146,13 +146,13 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
 | APP-1 | Design foundations: colors, type, thread states, components | Foundations | mockup | v0.1 |
-| APP-2 | Dark mode | 10 · Settings, 11 · Build dark | mockup | v0.1 |
-| APP-3 | Inbox: questions, approvals and failures waiting on you | 16 · Inbox | mockup | v0.1 |
+| APP-2 | Dark mode | 10 · Settings, 11 · Build dark | built (system, light or dark from ⌘K) | v0.1 |
+| APP-3 | Inbox: questions, approvals and failures waiting on you | 16 · Inbox | built | v0.1 |
 | APP-4 | Agents: running and past runs, pause reasons, stop | 17 · Agents | mockup | v0.1 |
 | APP-5 | Settings: agents, who does what, agent permissions | 10 · Settings | mockup | v0.1 |
-| APP-7 | Restore windows, chats and tabs after restart | 20 · Notifications | mockup | v0.1 |
-| APP-8 | Notifications: agent done or needs you; Dock badge, sound, mute per feature | 20 · Notifications, 28 · Settings app | mockup | v0.1 |
-| APP-9 | Command palette and quick jump (⌘K) | 19 · Palette | mockup | v0.1 |
+| APP-7 | Restore windows, chats and tabs after restart | 20 · Notifications | prototype (last screen per repository; no tabs or chats yet) | v0.1 |
+| APP-8 | Notifications: agent done or needs you; Dock badge, sound, mute per feature | 20 · Notifications, 28 · Settings app | prototype (system notification when away, Dock badge; no per-feature mute yet) | v0.1 |
+| APP-9 | Command palette and quick jump (⌘K) | 19 · Palette | built | v0.1 |
 | APP-10 | Rate limits and reset time per agent account | 17 · Agents | mockup | v0.1 |
 | APP-6 | Paid team features: sync, shared workspaces, SSO (separate private code) | — | later | later |
 

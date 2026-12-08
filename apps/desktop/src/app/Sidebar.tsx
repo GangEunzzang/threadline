@@ -6,22 +6,16 @@ import { useRoute } from "../shared/route";
 import styles from "./Shell.module.css";
 import { keys } from "../shared/queryKeys";
 
-type Props = { connection: "connecting" | "connected" | "lost"; onSetup: () => void; onShortcuts: () => void };
+type Props = { connection: "connecting" | "connected" | "lost"; waiting: number; onSetup: () => void; onShortcuts: () => void; onPalette: () => void };
 
-export function Sidebar({ connection, onSetup, onShortcuts }: Props) {
+export function Sidebar({ connection, waiting, onSetup, onShortcuts, onPalette }: Props) {
   const guideOpen = useGuide((s) => s.open);
   const setGuide = useGuide((s) => s.setOpen);
   const repo = useRoute((s) => s.repo);
   const view = useRoute((s) => s.view);
   const go = useRoute((s) => s.go);
   const setRepo = useRoute((s) => s.setRepo);
-  const features = useQuery({
-    queryKey: keys.features(repo?.path ?? ""),
-    queryFn: () => call("features.list", { repo: repo?.path ?? "" }),
-    enabled: !!repo && connection === "connected",
-  });
   const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), enabled: connection === "connected", staleTime: 300_000 });
-  const needsYou = features.data?.filter((f) => f.group === "needs_you").length ?? 0;
   const ready = agents.data?.filter((a) => a.installed).map((a) => a.label) ?? [];
   const onFeatures = view.name === "features";
 
@@ -40,15 +34,24 @@ export function Sidebar({ connection, onSetup, onShortcuts }: Props) {
         </span>
         <Icon name="down" size={14} color="var(--tl-muted)" />
       </button>
+      <button className={styles.search} onClick={onPalette}>
+        <Icon name="search" size={14} />
+        <span className={styles.searchText}>Jump to…</span>
+        <span className={styles.kbdHint}>⌘K</span>
+      </button>
       <nav className={styles.nav}>
+        <button className={`${styles.navItem} ${view.name === "inbox" ? styles.navActive : ""}`} onClick={() => go({ name: "inbox" })}>
+          <Icon name="check" />
+          Inbox
+          {waiting > 0 && (
+            <span className={styles.count} aria-label={`${waiting} waiting on you`}>
+              {waiting}
+            </span>
+          )}
+        </button>
         <button className={`${styles.navItem} ${onFeatures ? styles.navActive : ""}`} onClick={() => go({ name: "features" })}>
           <Icon name="features" />
           Features
-          {needsYou > 0 && (
-            <span className={styles.count} aria-label={`${needsYou} need you`}>
-              {needsYou}
-            </span>
-          )}
         </button>
         <button className={`${styles.navItem} ${["designs", "screen", "system", "system-start", "system-edit"].includes(view.name) ? styles.navActive : ""}`} onClick={() => go({ name: "designs" })}>
           <Icon name="image" />

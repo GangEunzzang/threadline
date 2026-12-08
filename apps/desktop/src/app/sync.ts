@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { onDaemonEvent, type DaemonEvent, type Event } from "@threadline/api-client";
 import { keys } from "../shared/queryKeys";
+import { notifyIfAway } from "./notify";
 
 
 export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
@@ -12,6 +13,8 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
   if (event.kind.type === "agent_text" || event.kind.type === "agent_tool") return;
   void client.invalidateQueries({ queryKey: keys.features(repo) });
   void client.invalidateQueries({ queryKey: keys.feature(repo, event.feature_id) });
+  if (event.kind.type.startsWith("design") || event.kind.type === "shipped") void client.invalidateQueries({ queryKey: keys.library(repo) });
+  notifyIfAway(client, repo, event);
 }
 
 export function startSync(client: QueryClient) {

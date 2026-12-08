@@ -1,7 +1,7 @@
 import type { FeatureId, RepoInfo } from "@threadline/api-client";
 import { create } from "zustand";
 
-export type View = { name: "features" } | { name: "new" } | { name: "feature"; id: FeatureId } | { name: "designs" } | { name: "screen"; screen: string } | { name: "system" } | { name: "system-start" } | { name: "system-edit" };
+export type View = { name: "features" } | { name: "new" } | { name: "feature"; id: FeatureId } | { name: "designs" } | { name: "screen"; screen: string } | { name: "system" } | { name: "system-start" } | { name: "system-edit" } | { name: "inbox" };
 
 type RouteState = {
   repo: RepoInfo | null;
@@ -23,16 +23,38 @@ function savedRepo(): RepoInfo | null {
   }
 }
 
+const viewKey = (repo: string) => `threadline.view.${repo}`;
+
+function savedView(repo: RepoInfo | null): View {
+  if (!repo) return { name: "features" };
+  try {
+    const raw = localStorage.getItem(viewKey(repo.path));
+    return raw ? (JSON.parse(raw) as View) : { name: "features" };
+  } catch {
+    return { name: "features" };
+  }
+}
+
+function remember(repo: RepoInfo | null, view: View) {
+  if (repo && view.name !== "new") localStorage.setItem(viewKey(repo.path), JSON.stringify(view));
+}
+
+const initialRepo = savedRepo();
+
 export const useRoute = create<RouteState>((set) => ({
-  repo: savedRepo(),
-  view: { name: "features" },
+  repo: initialRepo,
+  view: savedView(initialRepo),
   history: [],
   setRepo: (repo) => {
     if (repo) localStorage.setItem(REPO_KEY, JSON.stringify(repo));
     else localStorage.removeItem(REPO_KEY);
-    set({ repo, view: { name: "features" }, history: [] });
+    set({ repo, view: savedView(repo), history: [] });
   },
-  go: (view) => set((s) => ({ view, history: [...s.history, s.view].slice(-20) })),
+  go: (view) =>
+    set((s) => {
+      remember(s.repo, view);
+      return { view, history: [...s.history, s.view].slice(-20) };
+    }),
   back: () =>
     set((s) => {
       const prev = s.history[s.history.length - 1];

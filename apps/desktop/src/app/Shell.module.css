@@ -23,3 +23,6 @@
 .screen { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .help { display: flex; flex-direction: column; gap: 1px; }
 .kbdHint { margin-left: auto; font-size: 11px; color: var(--tl-muted); font-family: var(--tl-mono); }
+.search { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border: 1px solid var(--tl-line); border-radius: 7px; background: var(--tl-raised); color: var(--tl-muted); width: 100%; cursor: pointer; }
+.search:hover { border-color: var(--tl-line-strong); }
+.searchText { flex: 1; text-align: left; }

@@ -1,16 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { call } from "@threadline/api-client";
 import { useEffect, useState } from "react";
 import { EditorScreen, StartScreen, SystemScreen } from "../features/design-system";
 import { DesignsScreen, ScreenDetail } from "../features/designs-library";
+import { needOf } from "../entities/feature";
 import { FeatureListScreen } from "../features/feature-list";
+import { InboxScreen } from "../features/inbox";
 import { GuidePanel } from "../features/guide";
 import { NewFeatureScreen } from "../features/new-feature";
 import { FirstRunScreen, SetupScreen } from "../features/workspace-setup";
 import { useGuide } from "../shared/guide";
 import { keys } from "../shared/queryKeys";
 import { useRoute } from "../shared/route";
+import { CommandPalette } from "./CommandPalette";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { useCommands } from "./useCommands";
 import { FeatureScreen } from "./FeatureScreen";
 import { Providers } from "./providers";
 import styles from "./Shell.module.css";
@@ -28,6 +33,7 @@ function Screens() {
   const guideOpen = useGuide((s) => s.open);
   const showTab = useGuide((s) => s.show);
   const [shortcuts, setShortcuts] = useState(false);
+  const [palette, setPalette] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const connected = connection === "connected";
   const setup = useQuery({
@@ -43,11 +49,26 @@ function Screens() {
     enabled: !!repo && !!featureId && connected,
   });
   useShortcuts();
+  const features = useQuery({
+    queryKey: keys.features(repo?.path ?? ""),
+    queryFn: () => call("features.list", { repo: repo?.path ?? "" }),
+    enabled: !!repo && connected,
+  });
+  const waiting = (features.data ?? []).filter((f) => needOf(f) !== null).length;
+  useEffect(() => {
+    void getCurrentWindow()
+      .setBadgeCount(waiting > 0 ? waiting : undefined)
+      .catch(() => undefined);
+  }, [waiting]);
+  const commands = useCommands({ onSetup: () => setSetupOpen(true), onShortcuts: () => setShortcuts(true), features: features.data ?? [] });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "/") {
         e.preventDefault();
         setShortcuts((v) => !v);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPalette((v) => !v);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -70,7 +91,7 @@ function Screens() {
 
   return (
     <div className={styles.shell}>
-      <Sidebar connection={connection} onSetup={() => setSetupOpen(true)} onShortcuts={() => setShortcuts(true)} />
+      <Sidebar connection={connection} waiting={waiting} onSetup={() => setSetupOpen(true)} onShortcuts={() => setShortcuts(true)} onPalette={() => setPalette(true)} />
       <main className={styles.panel}>
         {connection === "lost" && (
           <div className={styles.banner} role="alert">
@@ -87,11 +108,13 @@ function Screens() {
             {view.name === "system" && <SystemScreen repo={repo} />}
             {view.name === "system-start" && <StartScreen repo={repo} />}
             {view.name === "system-edit" && <EditorScreen repo={repo} />}
+            {view.name === "inbox" && <InboxScreen repo={repo} />}
           </div>
           {guideOpen && <GuidePanel feature={view.name === "feature" ? (feature.data ?? null) : null} onShow={view.name === "feature" ? showTab : undefined} onShortcuts={() => setShortcuts(true)} />}
         </div>
       </main>
       {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
+      {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
     </div>
   );
 }
