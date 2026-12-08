@@ -53,6 +53,10 @@ export function Sidebar({ connection, waiting, onSetup, onShortcuts, onPalette }
           <Icon name="image" />
           Designs
         </button>
+        <button className={`${styles.navItem} ${view.name === "map" ? styles.navActive : ""}`} onClick={() => go({ name: "map" })}>
+          <Icon name="branch" />
+          Map
+        </button>
         <button className={`${styles.navItem} ${view.name === "new" ? styles.navActive : ""}`} onClick={() => go({ name: "new" })}>
           <Icon name="plus" />
           New feature

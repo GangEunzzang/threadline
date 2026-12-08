@@ -143,3 +143,5 @@ mod tests {
 }
 mod issues;
 pub use issues::Trackers;
+mod map;
+pub use map::LocalMaps;

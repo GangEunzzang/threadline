@@ -130,6 +130,13 @@ pub struct ProcessView {
     pub output: String,
 }
 
+pub trait FeatureMaps: Send + Sync {
+    fn read(&self, repo: &Path) -> PortResult<Option<crate::map::FeatureMap>>;
+    fn write(&self, repo: &Path, map: &crate::map::FeatureMap) -> PortResult<()>;
+    /// A first map from the code: routes and pages become screens, tests become journeys.
+    fn draft(&self, repo: &Path, test_command: Option<&str>) -> crate::map::FeatureMap;
+}
+
 pub trait IssueTrackers: Send + Sync {
     fn status(&self, repo: &Path) -> Vec<crate::issues::TrackerStatus>;
     fn list(&self, repo: &Path, source: crate::issues::IssueSource, query: &str) -> PortResult<Vec<crate::issues::Issue>>;

@@ -279,3 +279,31 @@ impl tl_core::ports::IssueTrackers for FakeTrackers {
         Ok(())
     }
 }
+
+#[derive(Default)]
+pub struct MemoryMaps(pub Mutex<Option<tl_core::map::FeatureMap>>);
+
+impl tl_core::ports::FeatureMaps for MemoryMaps {
+    fn read(&self, _repo: &Path) -> PortResult<Option<tl_core::map::FeatureMap>> {
+        Ok(self.0.lock().expect("lock").clone())
+    }
+    fn write(&self, _repo: &Path, map: &tl_core::map::FeatureMap) -> PortResult<()> {
+        *self.0.lock().expect("lock") = Some(map.clone());
+        Ok(())
+    }
+    fn draft(&self, _repo: &Path, test_command: Option<&str>) -> tl_core::map::FeatureMap {
+        use tl_core::map::*;
+        FeatureMap {
+            areas: vec![MapArea {
+                name: "Home".into(),
+                screens: vec![MapScreen {
+                    id: "home".into(),
+                    name: "Home".into(),
+                    route: "/".into(),
+                    files: vec!["src".into()],
+                    journeys: vec![Journey { name: "adds a todo".into(), command: test_command.map(String::from), ..Journey::default() }],
+                }],
+            }],
+        }
+    }
+}
