@@ -4,3 +4,9 @@
 .dot { width: 8px; height: 8px; border-radius: 50%; }
 .link { width: 10px; height: 1.5px; background: var(--tl-line-strong); }
 .linkDone { background: var(--tl-ok); }
+.step { display: inline-flex; align-items: center; gap: 2px; }
+.dot_done { background: var(--tl-ok); }
+.dot_active { background: var(--tl-accent); }
+.dot_needs_you { background: var(--tl-you); }
+.dot_failed { background: var(--tl-bad); }
+.dot_waiting, .dot_skipped { background: transparent; border: 1.5px solid var(--tl-line-strong); }

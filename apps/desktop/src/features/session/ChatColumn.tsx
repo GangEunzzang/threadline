@@ -172,7 +172,7 @@ export function ChatColumn({
         )}
       </div>
       {send.error && (
-        <div style={{ padding: "0 14px" }}>
+        <div className={styles.noticeWrap}>
           <Notice onDismiss={() => send.reset()}>{send.error.message}</Notice>
         </div>
       )}
@@ -181,7 +181,7 @@ export function ChatColumn({
       ) : (
         <div className={styles.composerWrap}>
           <div className={styles.composer}>
-            <label htmlFor="composer" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden" }}>
+            <label htmlFor="composer" className="tl-sr-only">
               Message the agent
             </label>
             <textarea

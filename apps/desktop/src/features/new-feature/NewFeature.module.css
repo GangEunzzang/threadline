@@ -15,3 +15,7 @@
 .stepName { font-weight: 600; }
 .stepText { font-size: 12px; color: var(--tl-sub); line-height: 1.5; }
 .who { font-size: 11px; }
+.numAgent { background: var(--tl-accent-soft); color: var(--tl-accent); }
+.numYou { background: var(--tl-you-soft); color: var(--tl-you); }
+.whoAgent { color: var(--tl-accent); }
+.whoYou { color: var(--tl-you); }

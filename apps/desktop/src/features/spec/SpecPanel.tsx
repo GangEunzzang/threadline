@@ -64,7 +64,7 @@ export function SpecPanel({ repo, feature }: { repo: string; feature: FeatureVie
           Write what it should do and how you’ll know it works. Approving locks the spec and lets the agent start.
         </span>
       )}
-      <label htmlFor="spec-body" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden" }}>
+      <label htmlFor="spec-body" className="tl-sr-only">
         Spec
       </label>
       <textarea
