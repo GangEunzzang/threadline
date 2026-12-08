@@ -20,17 +20,29 @@ pub fn first_run(feature: &FeatureView, message: &str) -> String {
     )
 }
 
-pub fn design(feature: &FeatureView, dir: &str, previous: Option<&str>, brief: &str, sources: &DesignSources) -> String {
-    let system = if sources.tokens.is_empty() && sources.components.is_none() {
-        "No design tokens were found. Match the look of the existing screens: read the main stylesheet and a few screens first.".to_string()
-    } else {
-        let mut lines = vec!["Read the design system first and use its exact values (colors, fonts, sizes, spacing, radii):".to_string()];
-        lines.extend(sources.tokens.iter().map(|t| format!("- tokens: {t}")));
-        if let Some(c) = &sources.components {
-            lines.push(format!("- components: {c} (draw them as they look, with the same names)"));
-        }
-        lines.join("\n")
-    };
+pub fn design(feature: &FeatureView, dir: &str, previous: Option<&str>, brief: &str, sources: &DesignSources, references: &[String]) -> String {
+    let mut lines = vec![
+        "These options must look like they already belong in this app. Before drawing anything:".to_string(),
+        "1. Find the 2-3 existing screens closest to this feature (same kind of user, same area of the navigation) and read their source, plus the layout around them (sidebar, header, page title, content width).".to_string(),
+        "2. Draw every option inside that same layout, built from the same components the app uses there, with their real spacing, font sizes, colors, borders and radii. Copy values from the source; don't guess them.".to_string(),
+        "3. Don't invent navigation, icons, colors or components the app doesn't have. If something new is truly needed, make it from existing pieces.".to_string(),
+    ];
+    if !sources.libraries.is_empty() {
+        lines.push(format!(
+            "UI kit: {}. Draw its components the way they actually render (read their styles in node_modules if needed) and keep their names in class names.",
+            sources.libraries.join(", ")
+        ));
+    }
+    lines.extend(sources.tokens.iter().map(|t| format!("Design tokens: {t} (use the exact values)")));
+    if let Some(c) = &sources.components {
+        lines.push(format!("App components: {c}"));
+    }
+    if !references.is_empty() {
+        lines.push("Screenshots of the existing app are attached. The options must look like these screens (same shell, density, type and colors):".to_string());
+        lines.extend(references.iter().map(|r| format!("- {r}")));
+    }
+    lines.push("In each option's <head>, add <meta name=\"threadline:reference\" content=\"path/to/ClosestScreen.tsx\"> naming the existing screens it follows.".to_string());
+    let system = lines.join("\n");
     let round = match previous {
         Some(prev) => format!("This is a new round. The previous options are in {prev}. Keep what works and change what the feedback asks for."),
         None => "This is the first round.".to_string(),

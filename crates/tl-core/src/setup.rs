@@ -62,6 +62,8 @@ impl ScanScope {
 pub struct DesignSources {
     pub tokens: Vec<String>,
     pub components: Option<String>,
+    /// UI packages the app's screens are built with, from package.json (e.g. @mui/material, an in-house kit).
+    pub libraries: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

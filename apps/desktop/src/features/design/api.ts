@@ -16,7 +16,23 @@ function useFeatureMutation<T>(repo: string, id: FeatureId, fn: (arg: T) => Prom
 }
 
 export function useStartDesign(repo: string, id: FeatureId) {
-  return useFeatureMutation(repo, id, (brief: string) => call("design.start", { repo, id, brief, allow_commands: true }));
+  return useFeatureMutation(repo, id, ({ brief, references }: { brief: string; references: string[] }) =>
+    call("design.start", { repo, id, brief, allow_commands: true, references }),
+  );
+}
+
+export async function pickImages(title: string): Promise<string[]> {
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const picked = await open({ title, multiple: true, filters: [{ name: tr(text)("images"), extensions: ["png", "jpg", "jpeg", "webp", "gif"] }] });
+  return Array.isArray(picked) ? picked : typeof picked === "string" ? [picked] : [];
+}
+
+export function useCaptureFeature(repo: string, id: FeatureId) {
+  return useMutation({ mutationFn: ({ url, reference }: { url: string; reference: boolean }) => call("design.capture", { repo, id, url, reference }) });
+}
+
+export function useSignIn(repo: string) {
+  return useMutation({ mutationFn: (url: string) => call("designs.sign_in", { repo, url }) });
 }
 
 export function useApproveDesign(repo: string, id: FeatureId) {
@@ -56,4 +72,10 @@ export function useImportDesign(repo: string, id: FeatureId) {
 
 export function useReopenDesign(repo: string, id: FeatureId) {
   return useFeatureMutation(repo, id, () => call("design.reopen", { repo, id }));
+}
+
+export function useMatchDesign(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, ({ text, shot }: { text: string; shot: string }) =>
+    call("message.send", { repo, id, text, agent: null, allow_commands: true, attachments: [shot] }),
+  );
 }

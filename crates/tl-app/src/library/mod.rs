@@ -14,6 +14,23 @@ impl App {
         Ok(self.inner.ports.captures.capture(&self.inner.repo, screen, url.trim())?)
     }
 
+    /// Captures the running app for this feature's design screen.
+    /// A reference shot gets its own name each time; the built screen replaces the last capture of the design screen.
+    pub fn capture_feature(&self, id: &tl_core::FeatureId, url: &str, reference: bool) -> AppResult<Capture> {
+        let feature = self.load(id)?;
+        let design = feature.design.as_ref().map(|d| d.screen.clone());
+        let screen = match (reference, design) {
+            (true, screen) => format!("{}-ref-{}", screen.unwrap_or_else(|| crate::session::slug(&feature.title)), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis())),
+            (false, Some(screen)) => screen,
+            (false, None) => return Err(AppError::Rejected(t!("This feature has no design to compare with.", "이 기능에는 비교할 디자인이 없어요."))),
+        };
+        Ok(self.inner.ports.captures.capture(&self.inner.repo, &screen, url.trim())?)
+    }
+
+    pub fn sign_in_for_captures(&self, url: &str) -> AppResult<()> {
+        Ok(self.inner.ports.captures.sign_in(url.trim())?)
+    }
+
     pub fn last_capture(&self, screen: &str) -> Option<Capture> {
         self.inner.ports.captures.last(&self.inner.repo, screen)
     }

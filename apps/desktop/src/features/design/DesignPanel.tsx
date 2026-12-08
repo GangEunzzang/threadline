@@ -6,6 +6,8 @@ import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { NO_IMAGE, useImportDesign, useApproveDesign, useLiveVariants, useSkipDesign, useStartDesign, useReopenDesign } from "./api";
+import { Compare } from "./Compare";
+import { References } from "./References";
 import styles from "./Design.module.css";
 import { DesignFrame } from "./DesignFrame";
 
@@ -14,7 +16,7 @@ const text: Dict<
   | "noTokens" | "direction" | "optional" | "briefPlaceholder" | "draft3" | "addImage" | "skip" | "hint" | "approved" | "ready"
   | "open" | "covers" | "misses" | "option" | "drafting" | "noDesigns" | "approveSpecFirst" | "skipped" | "rounds"
   | "isApproved" | "buildFollows" | "tellAgent" | "allOptions" | "approveThis" | "ownDesign" | "askedFor" | "saved" | "committed" | "tip"
-  | "designAgain" | "designAgainHint"
+  | "designAgain" | "designAgainHint" | "uiKit"
 > = {
   en: {
     stepRead: "Read design system",
@@ -45,6 +47,7 @@ const text: Dict<
     approveSpecFirst: "Approve the spec first. Then the agent can draft designs for it.",
     skipped: "Design was skipped for this feature.",
     designAgain: "Design again",
+    uiKit: " · UI kit: ",
     designAgainHint: "Opens the design step again. When you approve a new design, the next build message tells the agent to follow it.",
     rounds: "Rounds",
     isApproved: " is approved.",
@@ -87,6 +90,7 @@ const text: Dict<
     approveSpecFirst: "스펙을 먼저 승인하세요. 그러면 에이전트가 디자인 시안을 그려요.",
     skipped: "이 기능은 디자인을 건너뛰었어요.",
     designAgain: "디자인 다시 하기",
+    uiKit: " · UI 키트: ",
     designAgainHint: "디자인 단계를 다시 열어요. 새 시안을 승인하면, 다음 빌드 메시지에서 에이전트가 그 시안을 따르게 해요.",
     rounds: "회차",
     isApproved: " 시안을 승인했어요.",
@@ -131,6 +135,7 @@ function Progress({ feature }: { feature: FeatureView }) {
 function Start({ repo, feature }: { repo: string; feature: FeatureView }) {
   const t = useT(text);
   const [brief, setBrief] = useState("");
+  const [references, setReferences] = useState<string[]>([]);
   const start = useStartDesign(repo, feature.id);
   const skip = useSkipDesign(repo, feature.id);
   const importDesign = useImportDesign(repo, feature.id);
@@ -141,7 +146,7 @@ function Start({ repo, feature }: { repo: string; feature: FeatureView }) {
       <h2 className={styles.startTitle}>{t("startTitle")}</h2>
       <p className={styles.lead}>{t("lead")}</p>
       <p className={styles.sources}>
-        {tokens.length > 0 ? (
+        {tokens.length > 0 || (setup.data?.design.libraries.length ?? 0) > 0 ? (
           <>
             {t("designSystem")}
             {tokens.map((tok, i) => (
@@ -150,6 +155,11 @@ function Start({ repo, feature }: { repo: string; feature: FeatureView }) {
                 <code>{tok}</code>
               </span>
             ))}
+            {(setup.data?.design.libraries.length ?? 0) > 0 && (
+              <>
+                {" "}{t("uiKit")}<code>{setup.data?.design.libraries.join(", ")}</code>
+              </>
+            )}
             {setup.data?.design.components && (
               <>
                 {" "}{t("componentsIn")}<code>{setup.data.design.components}</code>
@@ -171,8 +181,9 @@ function Start({ repo, feature }: { repo: string; feature: FeatureView }) {
         onChange={(e) => setBrief(e.target.value)}
         placeholder={t("briefPlaceholder")}
       />
+      <References repo={repo} feature={feature} value={references} onChange={setReferences} />
       <div className={styles.startActions}>
-        <Button kind="primary" icon={<Icon name="agents" size={14} />} disabled={start.isPending} onClick={() => start.mutate(brief)}>
+        <Button kind="primary" icon={<Icon name="agents" size={14} />} disabled={start.isPending} onClick={() => start.mutate({ brief, references })}>
           {t("draft3")}
         </Button>
         <Button disabled={importDesign.isPending} onClick={() => importDesign.mutate(undefined)}>
@@ -316,6 +327,7 @@ export function DesignPanel({ repo, feature }: { repo: string; feature: FeatureV
           </span>
         </div>
       )}
+      {design?.approved && feature.build_started && <Compare repo={repo} feature={feature} />}
 
       {open ? (
         <div className={styles.focus}>

@@ -102,7 +102,11 @@ pub fn design_sources(dir: &Path, scope: &ScanScope) -> DesignSources {
         tokens.insert(0, "threadline/design-system/tokens.css".into());
     }
     tokens.truncate(8);
-    DesignSources { tokens, components: components_dir(dir, scope) }
+    let app = scope.app.as_deref().map(|a| dir.join(a)).filter(|d| d.is_dir());
+    let mut libraries = app.as_deref().map(ui_libraries).unwrap_or_default();
+    libraries.extend(ui_libraries(dir).into_iter().filter(|l| !libraries.contains(l)).collect::<Vec<_>>());
+    libraries.truncate(6);
+    DesignSources { tokens, components: components_dir(dir, scope), libraries }
 }
 
 fn component_count(dir: &Path) -> usize {
@@ -142,6 +146,34 @@ fn components_dir(dir: &Path, scope: &ScanScope) -> Option<String> {
     found.into_iter().next().map(|(_, rel)| rel)
 }
 
+const KNOWN_UI: &[&str] = &[
+    "@mui/material", "@mui/joy", "antd", "@chakra-ui/react", "@mantine/core", "react-bootstrap", "bootstrap", "@radix-ui/themes",
+    "@headlessui/react", "@nextui-org/react", "@heroui/react", "@fluentui/react-components", "@blueprintjs/core", "primereact",
+    "semantic-ui-react", "vuetify", "element-plus", "naive-ui", "quasar", "@angular/material", "devextreme-react", "tailwindcss",
+];
+
+/// UI kits in package.json: well-known ones, plus scoped in-house packages named like a UI kit.
+fn ui_libraries(dir: &Path) -> Vec<String> {
+    let Some(pkg) = fs::read_to_string(dir.join("package.json")).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()) else { return Vec::new() };
+    let mut names: Vec<String> = ["dependencies", "devDependencies"]
+        .iter()
+        .filter_map(|k| pkg.get(k).and_then(Value::as_object))
+        .flat_map(|deps| deps.keys().cloned())
+        .filter(|name| {
+            KNOWN_UI.contains(&name.as_str())
+                || name.split_once('/').is_some_and(|(scope, part)| {
+                    scope.starts_with('@')
+                        && !KNOWN_UI.iter().any(|k| k.starts_with(scope))
+                        && ["ui", "ui-web", "design-system", "ds", "components", "react-ui", "tokens"].iter().any(|w| part == *w || part.starts_with(&format!("{w}-")))
+                })
+        })
+        .collect();
+    names.sort_by_key(|n| (KNOWN_UI.contains(&n.as_str()), n.clone()));
+    names.dedup();
+    names.truncate(6);
+    names
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,7 +208,9 @@ mod tests {
                 ("src/components/Button.tsx", "export function Button() {}"),
             ],
         );
+        fs::write(d.join("package.json"), r#"{"dependencies":{"@acme/ui-web":"1","@acme/api":"1","@mui/material":"5","react":"19"},"devDependencies":{"tailwindcss":"4"}}"#).expect("write");
         let found = design_sources(&d, &ScanScope::default());
+        assert_eq!(found.libraries, vec!["@acme/ui-web", "@mui/material", "tailwindcss"]);
         assert_eq!(found.tokens, vec!["src/styles/tokens.css".to_string()]);
         assert_eq!(found.components.as_deref(), Some("src/components"));
 

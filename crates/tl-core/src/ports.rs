@@ -85,6 +85,8 @@ pub trait DesignFiles: Send + Sync {
 pub trait Captures: Send + Sync {
     fn capture(&self, repo: &Path, screen: &str, url: &str) -> PortResult<crate::library::Capture>;
     fn last(&self, repo: &Path, screen: &str) -> Option<crate::library::Capture>;
+    /// Opens a visible browser sharing the captures' profile, so a person can sign in once for later captures.
+    fn sign_in(&self, url: &str) -> PortResult<()>;
 }
 
 pub trait DesignSystems: Send + Sync {

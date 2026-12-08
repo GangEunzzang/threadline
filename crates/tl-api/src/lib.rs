@@ -105,7 +105,7 @@ pub enum Request {
     #[serde(rename = "pr.feedback")]
     PrFeedback { repo: String, id: FeatureId },
     #[serde(rename = "design.start")]
-    DesignStart { repo: String, id: FeatureId, brief: String, allow_commands: Option<bool> },
+    DesignStart { repo: String, id: FeatureId, brief: String, allow_commands: Option<bool>, references: Option<Vec<String>> },
     #[serde(rename = "design.variants")]
     DesignVariants { repo: String, id: FeatureId, round: u32 },
     #[serde(rename = "design.file")]
@@ -118,6 +118,10 @@ pub enum Request {
     DesignsLibrary { repo: String },
     #[serde(rename = "designs.capture")]
     DesignsCapture { repo: String, screen: String, url: String },
+    #[serde(rename = "design.capture")]
+    DesignCapture { repo: String, id: FeatureId, url: String, reference: Option<bool> },
+    #[serde(rename = "designs.sign_in")]
+    DesignsSignIn { repo: String, url: String },
     #[serde(rename = "designs.last_capture")]
     DesignsLastCapture { repo: String, screen: String },
     #[serde(rename = "ds.get")]
