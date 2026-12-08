@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type RepoConfig, type RepoInfo, type SetupReport } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useState, type ReactNode } from "react";
+import { useT, type Dict } from "../../shared/i18n";
 import { GUIDE_URL } from "../../shared/links";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
@@ -11,10 +12,130 @@ import styles from "./Setup.module.css";
 
 type State = "ok" | "fix" | "optional";
 
+const text: Dict<
+  | "ready" | "needsAttention" | "optional" | "progress" | "count"
+  | "repository" | "detached" | "onBranch" | "branchAfter" | "clean" | "dirty" | "stays"
+  | "agent" | "defaultAgent" | "and" | "installedOne" | "installedMany" | "noAgent"
+  | "checks" | "checksBody" | "checksLabel"
+  | "preview" | "previewBody" | "previewCommand" | "previewUrl"
+  | "folders" | "foldersBody" | "foldersSetup" | "foldersCopy" | "foldersHint"
+  | "design" | "found" | "tokensAfter" | "andComponents" | "componentsAfter" | "foundEndTokens" | "foundEndComponents" | "noTokens"
+  | "signedIn" | "runIt" | "trySample" | "startOwn" | "savedBefore" | "savedAfter"
+  | "guide" | "close" | "settingUp" | "setupTitle" | "almost" | "lead" | "looking"
+> = {
+  en: {
+    ready: "Ready",
+    needsAttention: "Needs attention",
+    optional: "Optional",
+    progress: "Setup progress",
+    count: "{done} of {total} ready",
+    repository: "Repository",
+    detached: "{name} is on a detached HEAD",
+    onBranch: "{name} on ",
+    branchAfter: "",
+    clean: ".",
+    dirty: ", with uncommitted changes.",
+    stays: " Your main checkout stays as it is. Agents work in their own folders.",
+    agent: "Agent",
+    defaultAgent: "Default agent",
+    and: " and ",
+    installedOne: "{list} is installed.",
+    installedMany: "{list} are installed.",
+    noAgent: "No agent found. Install Claude Code or Codex, sign in once in a terminal, then reopen Threadline.",
+    checks: "Checks",
+    checksBody: "The command QA runs on each feature’s branch.",
+    checksLabel: "Checks command",
+    preview: "App preview",
+    previewBody: "How to start your app, so Threadline can show and capture screens.",
+    previewCommand: "Command that starts the app",
+    previewUrl: "Address of the running app",
+    folders: "Feature folders",
+    foldersBody: "Each feature gets its own folder. Prepare it the way your app needs before the agent starts.",
+    foldersSetup: "Setup command for new feature folders",
+    foldersCopy: "Untracked files to copy into each feature folder",
+    foldersHint: "The command runs once in each new folder. Listed files (comma-separated) are copied from your repository, since git doesn’t carry them.",
+    design: "Design system",
+    found: "Found ",
+    tokensAfter: "",
+    andComponents: " and components in ",
+    componentsAfter: "",
+    foundEndTokens: ". Agents design with these.",
+    foundEndComponents: ". Agents design with these.",
+    noTokens: "No design tokens found. Agents will follow the look of your existing screens.",
+    signedIn: "Signed in. You can open pull requests from Threadline.",
+    runIt: "Run it in a terminal, then come back.",
+    trySample: "Try it with a sample feature",
+    startOwn: "Start my own feature",
+    savedBefore: "Saved to ",
+    savedAfter: ", so your team gets the same setup.",
+    guide: "Read the guide",
+    close: "Close",
+    settingUp: "Setting up {name}",
+    setupTitle: "Repository setup",
+    almost: "Almost ready. Here’s what Threadline found.",
+    lead: "We checked your repository and filled in what we could. Change anything that looks wrong.",
+    looking: "Looking at your repository…",
+  },
+  ko: {
+    ready: "준비됨",
+    needsAttention: "확인 필요",
+    optional: "선택",
+    progress: "설정 진행 상황",
+    count: "{total}개 중 {done}개 준비됨",
+    repository: "저장소",
+    detached: "{name} · 분리된 HEAD",
+    onBranch: "{name} · ",
+    branchAfter: " 브랜치",
+    clean: "예요.",
+    dirty: "이고, 커밋하지 않은 변경이 있어요.",
+    stays: " 원래 작업 폴더는 그대로 두고, 에이전트는 각자 폴더에서 작업해요.",
+    agent: "에이전트",
+    defaultAgent: "기본 에이전트",
+    and: ", ",
+    installedOne: "설치돼 있어요: {list}",
+    installedMany: "설치돼 있어요: {list}",
+    noAgent: "에이전트를 찾지 못했어요. Claude Code나 Codex를 설치하고 터미널에서 한 번 로그인한 뒤 Threadline을 다시 열어요.",
+    checks: "점검",
+    checksBody: "QA가 기능 브랜치마다 실행하는 명령이에요.",
+    checksLabel: "점검 명령",
+    preview: "앱 미리보기",
+    previewBody: "앱을 띄우는 방법이에요. Threadline이 화면을 보여 주고 캡처할 때 써요.",
+    previewCommand: "앱을 띄우는 명령",
+    previewUrl: "실행 중인 앱 주소",
+    folders: "기능 폴더",
+    foldersBody: "기능마다 폴더가 따로 생겨요. 에이전트가 시작하기 전에 앱에 필요한 대로 준비해요.",
+    foldersSetup: "새 기능 폴더 준비 명령",
+    foldersCopy: "기능 폴더마다 복사할, git이 추적하지 않는 파일",
+    foldersHint: "명령은 새 폴더마다 한 번 실행돼요. 적은 파일(쉼표로 구분)은 git이 옮기지 않아서 저장소에서 복사해요.",
+    design: "디자인 시스템",
+    found: "",
+    tokensAfter: " 토큰",
+    andComponents: ", ",
+    componentsAfter: " 컴포넌트",
+    foundEndTokens: "을 찾았어요. 에이전트가 이걸로 디자인해요.",
+    foundEndComponents: "를 찾았어요. 에이전트가 이걸로 디자인해요.",
+    noTokens: "디자인 토큰을 찾지 못했어요. 에이전트가 지금 화면 모양을 따라 디자인해요.",
+    signedIn: "로그인돼 있어요. Threadline에서 PR을 열 수 있어요.",
+    runIt: "터미널에서 실행한 뒤 돌아와요.",
+    trySample: "샘플 기능으로 해 보기",
+    startOwn: "내 기능 시작하기",
+    savedBefore: "",
+    savedAfter: "에 저장돼 팀도 같은 설정을 써요.",
+    guide: "가이드 보기",
+    close: "닫기",
+    settingUp: "{name} 설정",
+    setupTitle: "저장소 설정",
+    almost: "거의 다 됐어요. Threadline이 찾은 내용이에요.",
+    lead: "저장소를 살펴보고 채울 수 있는 건 채웠어요. 틀린 게 있으면 고쳐요.",
+    looking: "저장소를 살펴보는 중…",
+  },
+};
+
 function Row({ state, title, children, action }: { state: State; title: string; children: ReactNode; action?: ReactNode }) {
+  const t = useT(text);
   return (
     <li className={styles.row}>
-      <span className={`${styles.mark} ${styles[state]}`} aria-label={state === "ok" ? "Ready" : state === "fix" ? "Needs attention" : "Optional"}>
+      <span className={`${styles.mark} ${styles[state]}`} aria-label={state === "ok" ? t("ready") : state === "fix" ? t("needsAttention") : t("optional")}>
         {state === "ok" ? <Icon name="check" size={12} /> : state === "fix" ? "!" : null}
       </span>
       <span className={styles.rowText}>
@@ -27,6 +148,7 @@ function Row({ state, title, children, action }: { state: State; title: string; 
 }
 
 function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; onDone: (next: "sample" | "feature" | "list") => void }) {
+  const t = useT(text);
   const client = useQueryClient();
   const [config, setConfig] = useState<RepoConfig>(report.config);
   const save = useMutation({
@@ -45,26 +167,35 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
   return (
     <>
       <div className={styles.progress}>
-        <span role="progressbar" aria-valuenow={done} aria-valuemin={0} aria-valuemax={ready.length} aria-label="Setup progress" className={styles.track}>
+        <span role="progressbar" aria-valuenow={done} aria-valuemin={0} aria-valuemax={ready.length} aria-label={t("progress")} className={styles.track}>
           <span className={`${styles.fill} ${styles[`fill${done}`]}`} />
         </span>
         <span className={styles.count}>
-          {done} of {ready.length} ready
+          {t("count", { done, total: ready.length })}
         </span>
       </div>
       <ul className={styles.list}>
-        <Row state="ok" title="Repository">
+        <Row state="ok" title={t("repository")}>
           <span>
-            {report.name} {report.branch === "HEAD" ? "is on a detached HEAD" : <>on <code>{report.branch}</code></>}
-            {report.clean ? "." : ", with uncommitted changes."} Your main checkout stays as it is. Agents work in their own folders.
+            {report.branch === "HEAD" ? (
+              t("detached", { name: report.name })
+            ) : (
+              <>
+                {t("onBranch", { name: report.name })}
+                <code>{report.branch}</code>
+                {t("branchAfter")}
+              </>
+            )}
+            {report.clean ? t("clean") : t("dirty")}
+            {t("stays")}
           </span>
         </Row>
         <Row
           state={installed.length > 0 ? "ok" : "fix"}
-          title="Agent"
+          title={t("agent")}
           action={
             installed.length > 1 && (
-              <select className={styles.select} value={config.agent ?? ""} onChange={(e) => set({ agent: e.target.value })} aria-label="Default agent">
+              <select className={styles.select} value={config.agent ?? ""} onChange={(e) => set({ agent: e.target.value })} aria-label={t("defaultAgent")}>
                 {installed.map((a) => (
                   <option key={a.agent} value={a.agent}>
                     {a.label}
@@ -75,22 +206,22 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
           }
         >
           {installed.length > 0
-            ? `${installed.map((a) => `${a.label} ${a.version ?? ""}`.trim()).join(" and ")} ${installed.length > 1 ? "are" : "is"} installed.`
-            : "No agent found. Install Claude Code or Codex, sign in once in a terminal, then reopen Threadline."}
+            ? t.plural(installed.length, "installedOne", "installedMany", { list: installed.map((a) => `${a.label} ${a.version ?? ""}`.trim()).join(t("and")) })
+            : t("noAgent")}
         </Row>
-        <Row state={config.checks?.trim() ? "ok" : "fix"} title="Checks">
-          <span>The command QA runs on each feature’s branch.</span>
+        <Row state={config.checks?.trim() ? "ok" : "fix"} title={t("checks")}>
+          <span>{t("checksBody")}</span>
           <input
             className={styles.input}
             value={config.checks ?? ""}
             onChange={(e) => set({ checks: e.target.value })}
             placeholder="npm test"
             spellCheck={false}
-            aria-label="Checks command"
+            aria-label={t("checksLabel")}
           />
         </Row>
-        <Row state={config.preview?.url ? "ok" : "optional"} title="App preview">
-          <span>How to start your app, so Threadline can show and capture screens.</span>
+        <Row state={config.preview?.url ? "ok" : "optional"} title={t("preview")}>
+          <span>{t("previewBody")}</span>
           <span className={styles.pair}>
             <input
               className={styles.input}
@@ -98,7 +229,7 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
               onChange={(e) => set({ preview: { ...preview, command: e.target.value } })}
               placeholder="npm run dev"
               spellCheck={false}
-              aria-label="Command that starts the app"
+              aria-label={t("previewCommand")}
             />
             <input
               className={styles.input}
@@ -106,12 +237,12 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
               onChange={(e) => set({ preview: { ...preview, url: e.target.value } })}
               placeholder="http://localhost:3000"
               spellCheck={false}
-              aria-label="Address of the running app"
+              aria-label={t("previewUrl")}
             />
           </span>
         </Row>
-        <Row state={config.setup?.trim() || (config.copy?.length ?? 0) > 0 ? "ok" : "optional"} title="Feature folders">
-          <span>Each feature gets its own folder. Prepare it the way your app needs before the agent starts.</span>
+        <Row state={config.setup?.trim() || (config.copy?.length ?? 0) > 0 ? "ok" : "optional"} title={t("folders")}>
+          <span>{t("foldersBody")}</span>
           <span className={styles.pair}>
             <input
               className={styles.input}
@@ -119,7 +250,7 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
               onChange={(e) => set({ setup: e.target.value || null })}
               placeholder="npm install"
               spellCheck={false}
-              aria-label="Setup command for new feature folders"
+              aria-label={t("foldersSetup")}
             />
             <input
               className={styles.input}
@@ -127,47 +258,53 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
               onChange={(e) => set({ copy: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
               placeholder=".env, .env.local"
               spellCheck={false}
-              aria-label="Untracked files to copy into each feature folder"
+              aria-label={t("foldersCopy")}
             />
           </span>
-          <span className={styles.hint}>The command runs once in each new folder. Listed files (comma-separated) are copied from your repository, since git doesn’t carry them.</span>
+          <span className={styles.hint}>{t("foldersHint")}</span>
         </Row>
-        <Row state={report.design.tokens.length > 0 ? "ok" : "optional"} title="Design system">
+        <Row state={report.design.tokens.length > 0 ? "ok" : "optional"} title={t("design")}>
           {report.design.tokens.length > 0 ? (
             <span>
-              Found {report.design.tokens.map((t, i) => (
-                <span key={t}>
+              {t("found")}
+              {report.design.tokens.map((tok, i) => (
+                <span key={tok}>
                   {i > 0 && ", "}
-                  <code>{t}</code>
+                  <code>{tok}</code>
                 </span>
               ))}
+              {t("tokensAfter")}
               {report.design.components && (
                 <>
-                  {" "}and components in <code>{report.design.components}</code>
+                  {t("andComponents")}
+                  <code>{report.design.components}</code>
+                  {t("componentsAfter")}
                 </>
               )}
-              . Agents design with these.
+              {report.design.components ? t("foundEndComponents") : t("foundEndTokens")}
             </span>
           ) : (
-            "No design tokens found. Agents will follow the look of your existing screens."
+            t("noTokens")
           )}
         </Row>
         <Row state={report.github_blocked ? "optional" : "ok"} title="GitHub">
-          <span>{report.github_blocked ?? "Signed in. You can open pull requests from Threadline."}</span>
-          {report.github_blocked?.includes("gh auth login") && <span className={styles.hint}>Run it in a terminal, then come back.</span>}
+          <span>{report.github_blocked ?? t("signedIn")}</span>
+          {report.github_blocked?.includes("gh auth login") && <span className={styles.hint}>{t("runIt")}</span>}
         </Row>
       </ul>
       {save.error && <Notice onDismiss={() => save.reset()}>{save.error.message}</Notice>}
       <div className={styles.actions}>
         <Button kind="primary" onClick={() => save.mutate("sample")} disabled={save.isPending}>
-          Try it with a sample feature
+          {t("trySample")}
         </Button>
         <Button onClick={() => save.mutate("feature")} disabled={save.isPending}>
-          Start my own feature
+          {t("startOwn")}
         </Button>
         <span className={styles.spacer} />
         <span className={styles.note}>
-          Saved to <code>threadline/config.json</code>, so your team gets the same setup.
+          {t("savedBefore")}
+          <code>threadline/config.json</code>
+          {t("savedAfter")}
         </span>
       </div>
     </>
@@ -175,6 +312,7 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
 }
 
 export function SetupScreen({ repo, onClose }: { repo: RepoInfo; onClose?: () => void }) {
+  const t = useT(text);
   const report = useQuery({ queryKey: keys.setup(repo.path), queryFn: () => call("repo.setup", { repo: repo.path }) });
   const go = useRoute((s) => s.go);
   const sample = useTrySample();
@@ -188,23 +326,23 @@ export function SetupScreen({ repo, onClose }: { repo: RepoInfo; onClose?: () =>
     <div className={styles.screen}>
       <div className={styles.top} data-tauri-drag-region>
         <a className={styles.link} href={GUIDE_URL} target="_blank" rel="noreferrer">
-          Read the guide
+          {t("guide")}
         </a>
         {onClose && (
           <Button kind="ghost" onClick={onClose}>
-            Close
+            {t("close")}
           </Button>
         )}
       </div>
       <main className={styles.main}>
         <div className={styles.column}>
           <div className={styles.intro}>
-            <span className={styles.eyebrow}>Setting up {repo.name}</span>
-            <h1 className={styles.title}>{report.data?.configured ? "Repository setup" : "Almost ready. Here’s what Threadline found."}</h1>
-            <p className={styles.lead}>We checked your repository and filled in what we could. Change anything that looks wrong.</p>
+            <span className={styles.eyebrow}>{t("settingUp", { name: repo.name })}</span>
+            <h1 className={styles.title}>{report.data?.configured ? t("setupTitle") : t("almost")}</h1>
+            <p className={styles.lead}>{t("lead")}</p>
           </div>
           {report.error && <Notice>{report.error.message}</Notice>}
-          {!report.data && !report.error && <p className={styles.note}>Looking at your repository…</p>}
+          {!report.data && !report.error && <p className={styles.note}>{t("looking")}</p>}
           {report.data && <Form repo={repo} report={report.data} onDone={done} />}
           {sample.error && <Notice onDismiss={() => sample.reset()}>{sample.error.message}</Notice>}
         </div>

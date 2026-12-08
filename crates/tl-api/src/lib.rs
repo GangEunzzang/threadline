@@ -86,6 +86,8 @@ pub enum Request {
     FeatureFromIssue { repo: String, issue: tl_core::Issue },
     #[serde(rename = "design.import")]
     DesignImport { repo: String, id: FeatureId, image: String },
+    #[serde(rename = "settings.locale")]
+    SettingsLocale { lang: String },
     #[serde(rename = "map.get")]
     MapGet { repo: String },
     #[serde(rename = "map.draft")]

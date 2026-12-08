@@ -2,7 +2,31 @@ import { isPermissionGranted, requestPermission, sendNotification } from "@tauri
 import type { QueryClient } from "@tanstack/react-query";
 import type { Event, FeatureView } from "@threadline/api-client";
 import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
+import { tr, type Dict } from "../shared/i18n";
 import { keys } from "../shared/queryKeys";
+
+const text: Dict<"runDone" | "runFailed" | "designsReady" | "noDesigns" | "checksPassed" | "checksFailed" | "merged" | "prOpened"> = {
+  en: {
+    runDone: "The agent finished. Take a look.",
+    runFailed: "The agent’s run failed.",
+    designsReady: "{n} designs are ready to pick.",
+    noDesigns: "No designs came back.",
+    checksPassed: "Checks passed.",
+    checksFailed: "Checks failed.",
+    merged: "Merged into {target}.",
+    prOpened: "Pull request opened.",
+  },
+  ko: {
+    runDone: "에이전트가 작업을 마쳤어요. 확인해 보세요.",
+    runFailed: "에이전트 작업이 실패했어요.",
+    designsReady: "디자인 시안 {n}개를 고를 수 있어요.",
+    noDesigns: "디자인 시안이 오지 않았어요.",
+    checksPassed: "점검을 통과했어요.",
+    checksFailed: "점검에 실패했어요.",
+    merged: "{target}에 병합했어요.",
+    prOpened: "PR을 열었어요.",
+  },
+};
 
 let allowed: boolean | null = null;
 
@@ -14,15 +38,16 @@ async function canNotify(): Promise<boolean> {
 
 function message(event: Event): string | null {
   const k = event.kind;
+  const t = tr(text);
   switch (k.type) {
     case "run_finished":
-      return k.ok ? "The agent finished. Take a look." : "The agent’s run failed.";
+      return k.ok ? t("runDone") : t("runFailed");
     case "design_round_finished":
-      return k.variants.length > 0 ? `${k.variants.length} designs are ready to pick.` : "No designs came back.";
+      return k.variants.length > 0 ? t("designsReady", { n: k.variants.length }) : t("noDesigns");
     case "checks_finished":
-      return k.ok ? "Checks passed." : "Checks failed.";
+      return k.ok ? t("checksPassed") : t("checksFailed");
     case "shipped":
-      return k.method === "merge" ? `Merged into ${k.target}.` : "Pull request opened.";
+      return k.method === "merge" ? t("merged", { target: k.target }) : t("prOpened");
     default:
       return null;
   }

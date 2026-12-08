@@ -1,6 +1,9 @@
 import type { Event } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
+import { useLang } from "../../shared/i18n";
 import { steps } from "./Timeline";
+
+useLang.getState().setPref("en");
 
 const ev = (seq: number, kind: unknown) => ({ seq, at_ms: seq * 1000, feature_id: "FEAT-1", kind }) as unknown as Event;
 

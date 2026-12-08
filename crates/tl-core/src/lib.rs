@@ -6,6 +6,7 @@ pub mod library;
 pub mod ports;
 pub mod setup;
 pub mod housekeeping;
+pub mod i18n;
 pub mod issues;
 pub mod map;
 pub mod pr;

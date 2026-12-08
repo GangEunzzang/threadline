@@ -1,8 +1,37 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useT, type Dict } from "../shared/i18n";
 import styles from "./CommandPalette.module.css";
 import { filterCommands, type Command } from "./palette";
 
+const text: Dict<"palette" | "placeholder" | "search" | "none" | "move" | "open" | "close" | "Features" | "Go to" | "Actions"> = {
+  en: {
+    palette: "Command palette",
+    placeholder: "Jump to a feature, page or action…",
+    search: "Search commands",
+    none: "Nothing matches “{query}”.",
+    move: "↑↓ to move",
+    open: "Enter to open",
+    close: "Esc to close",
+    Features: "Features",
+    "Go to": "Go to",
+    Actions: "Actions",
+  },
+  ko: {
+    palette: "명령 팔레트",
+    placeholder: "기능, 화면, 동작으로 바로 가기…",
+    search: "명령 검색",
+    none: "“{query}”와 맞는 항목이 없어요.",
+    move: "↑↓ 이동",
+    open: "Enter 열기",
+    close: "Esc 닫기",
+    Features: "기능",
+    "Go to": "이동",
+    Actions: "동작",
+  },
+};
+
 export function CommandPalette({ commands, onClose }: { commands: Command[]; onClose: () => void }) {
+  const t = useT(text);
   const ref = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
@@ -16,14 +45,14 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
     c.run();
   };
   return (
-    <dialog ref={ref} className={styles.dialog} onClose={onClose} aria-label="Command palette">
+    <dialog ref={ref} className={styles.dialog} onClose={onClose} aria-label={t("palette")}>
       <input
         className={styles.input}
         autoFocus
         autoComplete="off"
         autoCorrect="off"
         spellCheck={false}
-        placeholder="Jump to a feature, page or action…"
+        placeholder={t("placeholder")}
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);
@@ -41,19 +70,19 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
             run(results[index]);
           }
         }}
-        aria-label="Search commands"
+        aria-label={t("search")}
         role="combobox"
         aria-expanded="true"
         aria-controls="palette-list"
         aria-activedescendant={results[index] ? `cmd-${results[index].id}` : undefined}
       />
       <ul id="palette-list" className={styles.list} role="listbox">
-        {results.length === 0 && <li className={styles.none}>Nothing matches “{query}”.</li>}
+        {results.length === 0 && <li className={styles.none}>{t("none", { query })}</li>}
         {results.map((c, i) => {
           const header = results[i - 1]?.group !== c.group ? c.group : null;
           return (
             <li key={c.id} role="presentation">
-              {header && <span className={styles.group}>{header}</span>}
+              {header && <span className={styles.group}>{t(header)}</span>}
               <button
                 id={`cmd-${c.id}`}
                 role="option"
@@ -70,9 +99,9 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
         })}
       </ul>
       <div className={styles.foot}>
-        <span>↑↓ to move</span>
-        <span>Enter to open</span>
-        <span>Esc to close</span>
+        <span>{t("move")}</span>
+        <span>{t("open")}</span>
+        <span>{t("close")}</span>
       </div>
     </dialog>
   );

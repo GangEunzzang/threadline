@@ -24,12 +24,16 @@ use tl_core::{Event, EventKind, FeatureId, FeatureView};
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
-    #[error("{0} was not found")]
+    #[error("{}", not_found(.0))]
     NotFound(FeatureId),
     #[error("{0}")]
     Rejected(String),
     #[error(transparent)]
     Port(#[from] PortError),
+}
+
+fn not_found(id: &FeatureId) -> String {
+    tl_core::t!("{id} was not found", "{id} 기능을 찾지 못했어요")
 }
 
 pub type AppResult<T> = Result<T, AppError>;

@@ -1,3 +1,4 @@
+use tl_core::t;
 use crate::{App, AppError, AppResult};
 use std::collections::HashMap;
 use std::path::Path;
@@ -34,12 +35,12 @@ impl App {
 
     /// Removes the feature's folder; its branch and thread stay, and the folder comes back when the agent runs again.
     pub fn remove_worktree(&self, id: &FeatureId) -> AppResult<()> {
-        let info = self.worktrees()?.into_iter().find(|w| &w.feature == id).ok_or_else(|| AppError::Rejected("This feature has no folder.".into()))?;
+        let info = self.worktrees()?.into_iter().find(|w| &w.feature == id).ok_or_else(|| AppError::Rejected(t!("This feature has no folder.", "이 기능에는 기능 폴더가 없어요.")))?;
         if info.running {
-            return Err(AppError::Rejected("The agent or checks are still running in this folder.".into()));
+            return Err(AppError::Rejected(t!("The agent or checks are still running in this folder.", "이 폴더에서 에이전트나 점검이 아직 실행 중이에요.")));
         }
         if info.kept {
-            return Err(AppError::Rejected("This folder is marked to keep. Unmark it first.".into()));
+            return Err(AppError::Rejected(t!("This folder is marked to keep. Unmark it first.", "보관하도록 표시한 폴더예요. 먼저 표시를 해제해 주세요.")));
         }
         if info.exists {
             self.inner.ports.vcs.remove_worktree(self.repo(), Path::new(&info.path))?;

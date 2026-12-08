@@ -1,3 +1,4 @@
+use tl_core::t;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
@@ -35,10 +36,10 @@ impl Repos {
 
     pub fn open(&self, path: &str) -> Result<(App, RepoInfo), String> {
         let root = tl_git::repo_root(Path::new(path))
-            .map_err(|_| "That folder isn’t inside a git repository.".to_string())?;
+            .map_err(|_| t!("That folder isn’t inside a git repository.", "그 폴더는 git 저장소 안에 있지 않아요."))?;
         let root = PathBuf::from(root);
         if tl_core::ports::Vcs::head(&GitCli, &root).is_err() {
-            return Err("This repository has no commits yet. Make a first commit, then open it again.".into());
+            return Err(t!("This repository has no commits yet. Make a first commit, then open it again.", "이 저장소에는 아직 커밋이 없어요. 첫 커밋을 만든 뒤 다시 열어 주세요."));
         }
         let app = self.app_for(&root)?;
         let info = RepoInfo {

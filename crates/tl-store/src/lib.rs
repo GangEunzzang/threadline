@@ -1,3 +1,4 @@
+use tl_core::t;
 use rusqlite::{params, Connection};
 use std::fs;
 use std::path::Path;
@@ -170,11 +171,11 @@ impl DesignFiles for RepoDesignFiles {
             Some("jpg" | "jpeg") => "image/jpeg",
             Some("webp") => "image/webp",
             Some("gif") => "image/gif",
-            _ => return Err(err("Pick a PNG, JPEG, WebP or GIF image.")),
+            _ => return Err(err(t!("Pick a PNG, JPEG, WebP or GIF image.", "PNG, JPEG, WebP, GIF 이미지를 골라 주세요."))),
         };
         let bytes = fs::read(image).map_err(err)?;
         if bytes.len() as u64 > MAX_DESIGN_BYTES * 3 / 4 {
-            return Err(err("That image is too large. Use one under 1.5 MB."));
+            return Err(err(t!("That image is too large. Use one under 1.5 MB.", "이미지가 너무 커요. 1.5 MB보다 작은 이미지를 써 주세요.")));
         }
         let name = image.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "mockup".into());
         let title = format!("{key} · {name}");
@@ -194,7 +195,7 @@ impl DesignFiles for RepoDesignFiles {
         let full = worktree.join(path);
         let size = fs::metadata(&full).map_err(err)?.len();
         if size > MAX_DESIGN_BYTES {
-            return Err(err("This design file is larger than 2 MB."));
+            return Err(err(t!("This design file is larger than 2 MB.", "이 디자인 파일은 2 MB보다 커요.")));
         }
         fs::read_to_string(full).map_err(err)
     }

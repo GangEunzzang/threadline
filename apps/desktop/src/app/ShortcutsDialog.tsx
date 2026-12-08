@@ -1,20 +1,53 @@
 import { Kbd } from "@threadline/ui";
 import { useEffect, useRef } from "react";
+import { useT, type Dict } from "../shared/i18n";
 import styles from "./ShortcutsDialog.module.css";
 
-const SHORTCUTS: [string, string[]][] = [
-  ["Jump to anything", ["⌘", "K"]],
-  ["New feature", ["⌘", "N"]],
-  ["All features", ["⌘", "1"]],
-  ["Go back", ["⌘", "["]],
-  ["Open a repository", ["⌘", "O"]],
-  ["Send a message", ["Enter"]],
-  ["New line in a message", ["Shift", "Enter"]],
-  ["Start a spec", ["⌘", "Enter"]],
-  ["Show this list", ["⌘", "/"]],
+type Key = "jump" | "newFeature" | "all" | "back" | "open" | "send" | "newLine" | "spec" | "list";
+
+const text: Dict<Key | "title" | "done"> = {
+  en: {
+    jump: "Jump to anything",
+    newFeature: "New feature",
+    all: "All features",
+    back: "Go back",
+    open: "Open a repository",
+    send: "Send a message",
+    newLine: "New line in a message",
+    spec: "Start a spec",
+    list: "Show this list",
+    title: "Keyboard shortcuts",
+    done: "Done",
+  },
+  ko: {
+    jump: "어디로든 바로 가기",
+    newFeature: "새 기능",
+    all: "모든 기능",
+    back: "뒤로 가기",
+    open: "저장소 열기",
+    send: "메시지 보내기",
+    newLine: "메시지 줄 바꾸기",
+    spec: "스펙 시작",
+    list: "이 목록 보기",
+    title: "키보드 단축키",
+    done: "완료",
+  },
+};
+
+const SHORTCUTS: [Key, string[]][] = [
+  ["jump", ["⌘", "K"]],
+  ["newFeature", ["⌘", "N"]],
+  ["all", ["⌘", "1"]],
+  ["back", ["⌘", "["]],
+  ["open", ["⌘", "O"]],
+  ["send", ["Enter"]],
+  ["newLine", ["Shift", "Enter"]],
+  ["spec", ["⌘", "Enter"]],
+  ["list", ["⌘", "/"]],
 ];
 
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+  const t = useT(text);
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     ref.current?.showModal();
@@ -22,12 +55,12 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   return (
     <dialog ref={ref} className={styles.dialog} onClose={onClose} aria-labelledby="shortcuts-title">
       <h2 id="shortcuts-title" className={styles.title}>
-        Keyboard shortcuts
+        {t("title")}
       </h2>
       <dl className={styles.list}>
         {SHORTCUTS.map(([label, keys]) => (
           <div key={label} className={styles.row}>
-            <dt>{label}</dt>
+            <dt>{t(label)}</dt>
             <dd>
               {keys.map((k) => (
                 <Kbd key={k}>{k}</Kbd>
@@ -37,7 +70,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
         ))}
       </dl>
       <form method="dialog" className={styles.foot}>
-        <button className={styles.done}>Done</button>
+        <button className={styles.done}>{t("done")}</button>
       </form>
     </dialog>
   );

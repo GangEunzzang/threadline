@@ -1,13 +1,65 @@
 import type { FeatureView } from "@threadline/api-client";
 import { useGuide } from "../shared/guide";
+import { useT, type Dict } from "../shared/i18n";
 import { useRoute } from "../shared/route";
 import { useTheme } from "../shared/theme";
 import { useTrySample } from "../shared/useTrySample";
 import type { Command } from "./palette";
 
+const text: Dict<
+  | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "agents" | "agentsHint" | "settings" | "settingsHint"
+  | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
+> = {
+  en: {
+    features: "Features",
+    newFeature: "New feature",
+    designs: "Designs",
+    system: "Design system",
+    map: "Map",
+    mapHint: "Screens, journeys and health",
+    agents: "Agents",
+    agentsHint: "Running, spend, history",
+    settings: "Settings",
+    settingsHint: "Theme, notifications, folders",
+    setup: "Repository setup",
+    switchTo: "Switch to {name}",
+    addRepo: "Add a repository",
+    hideGuide: "Hide getting started",
+    showGuide: "Show getting started",
+    shortcuts: "Keyboard shortcuts",
+    sample: "Try a sample project",
+    themeSystem: "Theme: match the system",
+    themeLight: "Theme: light",
+    themeDark: "Theme: dark",
+  },
+  ko: {
+    features: "기능",
+    newFeature: "새 기능",
+    designs: "디자인",
+    system: "디자인 시스템",
+    map: "지도",
+    mapHint: "화면, 사용 흐름, 상태",
+    agents: "에이전트",
+    agentsHint: "실행 중, 사용량, 기록",
+    settings: "설정",
+    settingsHint: "테마, 알림, 폴더",
+    setup: "저장소 설정",
+    switchTo: "{name} 저장소로 전환",
+    addRepo: "저장소 추가",
+    hideGuide: "시작 가이드 숨기기",
+    showGuide: "시작 가이드 보기",
+    shortcuts: "키보드 단축키",
+    sample: "샘플 프로젝트로 해 보기",
+    themeSystem: "테마: 시스템 설정 따르기",
+    themeLight: "테마: 밝게",
+    themeDark: "테마: 어둡게",
+  },
+};
+
 type Options = { onSetup: () => void; onShortcuts: () => void; features: FeatureView[] };
 
 export function useCommands({ onSetup, onShortcuts, features }: Options): Command[] {
+  const t = useT(text);
   const go = useRoute((s) => s.go);
   const setRepo = useRoute((s) => s.setRepo);
   const repos = useRoute((s) => s.repos);
@@ -17,21 +69,21 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
   const sample = useTrySample();
   return [
     ...features.map((f) => ({ id: `f-${f.id}`, label: `${f.id} · ${f.title}`, hint: f.status_line, group: "Features" as const, run: () => go({ name: "feature", id: f.id }) })),
-    { id: "go-features", label: "Features", hint: "⌘1", group: "Go to", run: () => go({ name: "features" }) },
-    { id: "go-new", label: "New feature", hint: "⌘N", group: "Go to", run: () => go({ name: "new" }) },
-    { id: "go-designs", label: "Designs", group: "Go to", run: () => go({ name: "designs" }) },
-    { id: "go-system", label: "Design system", group: "Go to", run: () => go({ name: "system" }) },
-    { id: "go-map", label: "Map", hint: "Screens, journeys and health", group: "Go to", run: () => go({ name: "map" }) },
-    { id: "go-agents", label: "Agents", hint: "Running, spend, history", group: "Go to", run: () => go({ name: "agents" }) },
-    { id: "go-settings", label: "Settings", hint: "Theme, notifications, folders", group: "Go to", run: () => go({ name: "settings" }) },
-    { id: "a-setup", label: "Repository setup", group: "Actions", run: onSetup },
-    ...repos.filter((r) => r.path !== current?.path).map((r) => ({ id: `repo-${r.path}`, label: `Switch to ${r.name}`, hint: r.branch, group: "Go to" as const, run: () => setRepo(r) })),
-    { id: "a-switch", label: "Add a repository", group: "Actions", run: () => setRepo(null) },
-    { id: "a-guide", label: guide.open ? "Hide getting started" : "Show getting started", group: "Actions", run: () => guide.setOpen(!guide.open) },
-    { id: "a-shortcuts", label: "Keyboard shortcuts", hint: "⌘/", group: "Actions", run: onShortcuts },
-    { id: "a-sample", label: "Try a sample project", group: "Actions", run: () => sample.mutate() },
-    { id: "t-system", label: "Theme: match the system", group: "Actions", run: () => setTheme("system") },
-    { id: "t-light", label: "Theme: light", group: "Actions", run: () => setTheme("light") },
-    { id: "t-dark", label: "Theme: dark", group: "Actions", run: () => setTheme("dark") },
+    { id: "go-features", label: t("features"), hint: "⌘1", group: "Go to", run: () => go({ name: "features" }) },
+    { id: "go-new", label: t("newFeature"), hint: "⌘N", group: "Go to", run: () => go({ name: "new" }) },
+    { id: "go-designs", label: t("designs"), group: "Go to", run: () => go({ name: "designs" }) },
+    { id: "go-system", label: t("system"), group: "Go to", run: () => go({ name: "system" }) },
+    { id: "go-map", label: t("map"), hint: t("mapHint"), group: "Go to", run: () => go({ name: "map" }) },
+    { id: "go-agents", label: t("agents"), hint: t("agentsHint"), group: "Go to", run: () => go({ name: "agents" }) },
+    { id: "go-settings", label: t("settings"), hint: t("settingsHint"), group: "Go to", run: () => go({ name: "settings" }) },
+    { id: "a-setup", label: t("setup"), group: "Actions", run: onSetup },
+    ...repos.filter((r) => r.path !== current?.path).map((r) => ({ id: `repo-${r.path}`, label: t("switchTo", { name: r.name }), hint: r.branch, group: "Go to" as const, run: () => setRepo(r) })),
+    { id: "a-switch", label: t("addRepo"), group: "Actions", run: () => setRepo(null) },
+    { id: "a-guide", label: guide.open ? t("hideGuide") : t("showGuide"), group: "Actions", run: () => guide.setOpen(!guide.open) },
+    { id: "a-shortcuts", label: t("shortcuts"), hint: "⌘/", group: "Actions", run: onShortcuts },
+    { id: "a-sample", label: t("sample"), group: "Actions", run: () => sample.mutate() },
+    { id: "t-system", label: t("themeSystem"), group: "Actions", run: () => setTheme("system") },
+    { id: "t-light", label: t("themeLight"), group: "Actions", run: () => setTheme("light") },
+    { id: "t-dark", label: t("themeDark"), group: "Actions", run: () => setTheme("dark") },
   ];
 }

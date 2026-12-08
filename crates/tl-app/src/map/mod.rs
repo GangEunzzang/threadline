@@ -1,3 +1,4 @@
+use tl_core::t;
 use crate::{App, AppError, AppResult};
 use tl_core::map::{health, FeatureMap, MapView, ScreenChange, MapScreenView};
 
@@ -38,10 +39,10 @@ impl App {
         let mut ids = std::collections::HashSet::new();
         for s in map.areas.iter().flat_map(|a| &a.screens) {
             if s.name.trim().is_empty() || s.id.trim().is_empty() {
-                return Err(AppError::Rejected("Every screen needs a name and an id.".into()));
+                return Err(AppError::Rejected(t!("Every screen needs a name and an id.", "모든 화면에 이름과 id가 있어야 해요.")));
             }
             if !ids.insert(s.id.clone()) {
-                return Err(AppError::Rejected(format!("Two screens share the id {}.", s.id)));
+                return Err(AppError::Rejected(t!("Two screens share the id {}.", "두 화면이 같은 id {}를 쓰고 있어요.", s.id)));
             }
         }
         self.inner.ports.maps.write(self.repo(), map)?;
@@ -51,8 +52,8 @@ impl App {
     /// Runs the screen's journey commands from the repository root.
     pub fn run_screen(&self, screen: &str) -> AppResult<MapView> {
         let view = self.feature_map()?;
-        let s = view.map.areas.iter().flat_map(|a| &a.screens).find(|s| s.id == screen).ok_or_else(|| AppError::Rejected("No such screen on the map.".into()))?;
-        let command = s.command().ok_or_else(|| AppError::Rejected("Give a journey a command first, such as an end-to-end test.".into()))?;
+        let s = view.map.areas.iter().flat_map(|a| &a.screens).find(|s| s.id == screen).ok_or_else(|| AppError::Rejected(t!("No such screen on the map.", "지도에 그런 화면이 없어요.")))?;
+        let command = s.command().ok_or_else(|| AppError::Rejected(t!("Give a journey a command first, such as an end-to-end test.", "먼저 사용 흐름에 명령을 정해 주세요. 예: end-to-end 테스트")))?;
         self.inner.ports.processes.start(&self.map_key(screen), self.repo(), &command)?;
         self.feature_map()
     }

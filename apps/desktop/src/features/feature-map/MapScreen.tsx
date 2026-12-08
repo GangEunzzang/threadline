@@ -2,19 +2,107 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type FeatureMap, type Health, type MapScreen as Screen, type MapView, type RepoInfo, type MapScreenView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
+import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import styles from "./Map.module.css";
 
-const HEALTH: Record<Health, string> = { passing: "Passing", failing: "Failing", running: "Running", changing: "Being changed", untested: "Not run yet" };
+const health: Dict<Health> = {
+  en: { passing: "Passing", failing: "Failing", running: "Running", changing: "Being changed", untested: "Not run yet" },
+  ko: { passing: "통과", failing: "실패", running: "실행 중", changing: "바뀌는 중", untested: "아직 실행 안 함" },
+};
+
+const text: Dict<
+  | "journeyOne" | "journeyMany" | "changedBy" | "run" | "noJourneys" | "passWhen" | "watchOut" | "checkedBy" | "changedThis" | "shipped"
+  | "inProgress" | "lastRun" | "running" | "exit" | "noOutput" | "editHelp" | "editHelpEnd" | "jsonLabel" | "cancel" | "invalidJson" | "saveMap"
+  | "map" | "draftAgain" | "editMap" | "heroEmpty" | "emptyHelp" | "emptyHelpEnd" | "reading" | "draft" | "screenOne" | "screenMany"
+  | "failingCount" | "summary" | "empty" | "reload"
+> = {
+  en: {
+    journeyOne: "{n} journey",
+    journeyMany: "{n} journeys",
+    changedBy: " · changed by {features}",
+    run: "Run",
+    noJourneys: "No journeys yet. Add them with Edit map: how to get there, the steps, when it passes and what to watch out for.",
+    passWhen: "Pass when",
+    watchOut: "Watch out",
+    checkedBy: "Checked by",
+    changedThis: "Features that changed this screen",
+    shipped: "(shipped)",
+    inProgress: "(in progress)",
+    lastRun: "Last run: ",
+    running: "running",
+    exit: "exit {code}",
+    noOutput: "No output.",
+    editHelp: "Edit ",
+    editHelpEnd: ". Each screen has a name, route, the files that make it up, and journeys with steps, a pass condition, things to watch out for and an optional command.",
+    jsonLabel: "Map as JSON",
+    cancel: "Cancel",
+    invalidJson: "That isn’t valid JSON: {error}",
+    saveMap: "Save map",
+    map: "Map",
+    draftAgain: "Draft again from code",
+    editMap: "Edit map",
+    heroEmpty: "Map your app’s screens",
+    emptyHelp: "Threadline reads your routes and pages to list the screens, and your tests to suggest journeys for each. You review it, then it’s saved as ",
+    emptyHelpEnd: " for the team. Each screen shows whether its journeys pass and which features changed it.",
+    reading: "Reading the code…",
+    draft: "Draft the map from code",
+    screenOne: "{n} screen",
+    screenMany: "{n} screens",
+    failingCount: " · {n} failing",
+    summary: "{passing} passing · {changing} being changed · {untested} not run yet",
+    empty: "The map is empty.",
+    reload: "Reload",
+  },
+  ko: {
+    journeyOne: "사용 흐름 {n}개",
+    journeyMany: "사용 흐름 {n}개",
+    changedBy: " · {features}에서 바꾸는 중",
+    run: "실행",
+    noJourneys: "아직 사용 흐름이 없어요. 지도 고치기에서 가는 길, 단계, 통과 기준, 조심할 점을 넣으세요.",
+    passWhen: "통과 기준",
+    watchOut: "조심할 점",
+    checkedBy: "점검 명령",
+    changedThis: "이 화면을 바꾼 기능",
+    shipped: "(출시됨)",
+    inProgress: "(진행 중)",
+    lastRun: "마지막 실행: ",
+    running: "실행 중",
+    exit: "종료 코드 {code}",
+    noOutput: "출력이 없어요.",
+    editHelp: "",
+    editHelpEnd: " 파일을 고쳐요. 화면마다 이름, 경로, 이루는 파일, 사용 흐름(단계, 통과 기준, 조심할 점, 선택 명령)이 있어요.",
+    jsonLabel: "JSON으로 본 지도",
+    cancel: "취소",
+    invalidJson: "올바른 JSON이 아니에요: {error}",
+    saveMap: "지도 저장",
+    map: "지도",
+    draftAgain: "코드에서 다시 그리기",
+    editMap: "지도 고치기",
+    heroEmpty: "앱 화면을 지도로 그려 보세요",
+    emptyHelp: "Threadline이 라우트와 페이지를 읽어 화면 목록을 만들고, 테스트를 읽어 화면마다 사용 흐름을 제안해요. 검토하고 나면 팀이 함께 보도록 ",
+    emptyHelpEnd: "에 저장돼요. 화면마다 사용 흐름 통과 여부와 그 화면을 바꾼 기능이 보여요.",
+    reading: "코드를 읽는 중…",
+    draft: "코드에서 지도 그리기",
+    screenOne: "화면 {n}개",
+    screenMany: "화면 {n}개",
+    failingCount: " · 실패 {n}개",
+    summary: "통과 {passing} · 바뀌는 중 {changing} · 아직 실행 안 함 {untested}",
+    empty: "지도가 비어 있어요.",
+    reload: "다시 불러오기",
+  },
+};
 
 function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?: MapScreenView }) {
+  const t = useT(text);
+  const h = useT(health);
   const [open, setOpen] = useState(false);
   const client = useQueryClient();
   const go = useRoute((s) => s.go);
   const run = useMutation({ mutationFn: () => call("map.run", { repo, screen: screen.id }), onSuccess: (v) => client.setQueryData(["map", repo], v) });
-  const health = view?.health ?? "untested";
+  const state = view?.health ?? "untested";
   const runnable = screen.journeys.some((j) => j.command?.trim());
   const active = view?.changed_by.filter((c) => !c.shipped) ?? [];
   return (
@@ -27,22 +115,22 @@ function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?
           <span className={styles.screenText}>
             <span className={styles.screenName}>{screen.name}</span>
             <span className={styles.screenMeta}>
-              <code>{screen.route}</code> · {screen.journeys.length} journey{screen.journeys.length === 1 ? "" : "s"}
-              {active.length > 0 && ` · changed by ${active.map((c) => c.feature).join(", ")}`}
+              <code>{screen.route}</code> · {t.plural(screen.journeys.length, "journeyOne", "journeyMany")}
+              {active.length > 0 && t("changedBy", { features: active.map((c) => c.feature).join(", ") })}
             </span>
           </span>
         </button>
-        <span className={`${styles.health} ${styles[health]}`}>{HEALTH[health]}</span>
+        <span className={`${styles.health} ${styles[state]}`}>{h(state)}</span>
         {runnable && (
-          <Button kind="ghost" disabled={health === "running" || run.isPending} onClick={() => run.mutate()}>
-            Run
+          <Button kind="ghost" disabled={state === "running" || run.isPending} onClick={() => run.mutate()}>
+            {t("run")}
           </Button>
         )}
       </div>
       {run.error && <Notice onDismiss={() => run.reset()}>{run.error.message}</Notice>}
       {open && (
         <div className={styles.detail}>
-          {screen.journeys.length === 0 && <p className={styles.help}>No journeys yet. Add them with Edit map: how to get there, the steps, when it passes and what to watch out for.</p>}
+          {screen.journeys.length === 0 && <p className={styles.help}>{t("noJourneys")}</p>}
           {screen.journeys.map((j, i) => (
             <div key={i} className={styles.journey}>
               <span className={styles.journeyName}>{j.name}</span>
@@ -56,19 +144,19 @@ function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?
               <dl className={styles.facts}>
                 {j.pass_when && (
                   <>
-                    <dt>Pass when</dt>
+                    <dt>{t("passWhen")}</dt>
                     <dd>{j.pass_when}</dd>
                   </>
                 )}
                 {j.watch_out && (
                   <>
-                    <dt>Watch out</dt>
+                    <dt>{t("watchOut")}</dt>
                     <dd>{j.watch_out}</dd>
                   </>
                 )}
                 {j.command && (
                   <>
-                    <dt>Checked by</dt>
+                    <dt>{t("checkedBy")}</dt>
                     <dd>
                       <code>{j.command}</code>
                     </dd>
@@ -79,10 +167,10 @@ function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?
           ))}
           {(view?.changed_by.length ?? 0) > 0 && (
             <div className={styles.changes}>
-              <span className={styles.label}>Features that changed this screen</span>
+              <span className={styles.label}>{t("changedThis")}</span>
               {view?.changed_by.map((c) => (
                 <button key={c.feature} className={styles.link} onClick={() => go({ name: "feature", id: c.feature })}>
-                  {c.feature} · {c.title} {c.shipped ? "(shipped)" : "(in progress)"}
+                  {c.feature} · {c.title} {c.shipped ? t("shipped") : t("inProgress")}
                 </button>
               ))}
             </div>
@@ -90,9 +178,10 @@ function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?
           {view?.last_run && (
             <details className={styles.output}>
               <summary>
-                Last run: <code>{view.last_run.command}</code> · {view.last_run.running ? "running" : `exit ${view.last_run.exit_code ?? "?"}`}
+                {t("lastRun")}
+                <code>{view.last_run.command}</code> · {view.last_run.running ? t("running") : t("exit", { code: view.last_run.exit_code ?? "?" })}
               </summary>
-              <pre data-selectable>{view.last_run.output.slice(-6000) || "No output."}</pre>
+              <pre data-selectable>{view.last_run.output.slice(-6000) || t("noOutput")}</pre>
             </details>
           )}
         </div>
@@ -102,8 +191,9 @@ function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?
 }
 
 function Editor({ repo, map, onDone }: { repo: string; map: FeatureMap; onDone: () => void }) {
+  const t = useT(text);
   const client = useQueryClient();
-  const [text, setText] = useState(() => JSON.stringify(map, null, 2));
+  const [json, setJson] = useState(() => JSON.stringify(map, null, 2));
   const [parseError, setParseError] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: (m: FeatureMap) => call("map.save", { repo, map: m }),
@@ -115,26 +205,28 @@ function Editor({ repo, map, onDone }: { repo: string; map: FeatureMap; onDone: 
   return (
     <section className={styles.editor}>
       <p className={styles.help}>
-        Edit <code>threadline/map.json</code>. Each screen has a name, route, the files that make it up, and journeys with steps, a pass condition, things to watch out for and an optional command.
+        {t("editHelp")}
+        <code>threadline/map.json</code>
+        {t("editHelpEnd")}
       </p>
-      <textarea className={styles.json} value={text} spellCheck={false} onChange={(e) => setText(e.target.value)} aria-label="Map as JSON" />
+      <textarea className={styles.json} value={json} spellCheck={false} onChange={(e) => setJson(e.target.value)} aria-label={t("jsonLabel")} />
       {(parseError || save.error) && <Notice onDismiss={() => (setParseError(null), save.reset())}>{parseError ?? save.error?.message ?? ""}</Notice>}
       <span className={styles.editorActions}>
         <Button kind="ghost" onClick={onDone}>
-          Cancel
+          {t("cancel")}
         </Button>
         <Button
           kind="primary"
           disabled={save.isPending}
           onClick={() => {
             try {
-              save.mutate(JSON.parse(text) as FeatureMap);
+              save.mutate(JSON.parse(json) as FeatureMap);
             } catch (e) {
-              setParseError(`That isn’t valid JSON: ${(e as Error).message}`);
+              setParseError(t("invalidJson", { error: (e as Error).message }));
             }
           }}
         >
-          Save map
+          {t("saveMap")}
         </Button>
       </span>
     </section>
@@ -142,6 +234,7 @@ function Editor({ repo, map, onDone }: { repo: string; map: FeatureMap; onDone: 
 }
 
 export function MapScreen({ repo }: { repo: RepoInfo }) {
+  const t = useT(text);
   const client = useQueryClient();
   const map = useQuery({
     queryKey: ["map", repo.path],
@@ -157,15 +250,15 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
   return (
     <>
       <ScreenHeader
-        crumbs={[{ label: "Map" }]}
+        crumbs={[{ label: t("map") }]}
         right={
           v?.exists &&
           !editing && (
             <span className={styles.headActions}>
               <Button kind="ghost" onClick={() => draft.mutate()} disabled={draft.isPending}>
-                Draft again from code
+                {t("draftAgain")}
               </Button>
-              <Button onClick={() => setEditing(v.map)}>Edit map</Button>
+              <Button onClick={() => setEditing(v.map)}>{t("editMap")}</Button>
             </span>
           )
         }
@@ -177,12 +270,14 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
           <Editor key={JSON.stringify(editing).length} repo={repo.path} map={editing} onDone={() => setEditing(null)} />
         ) : v && !v.exists ? (
           <div className={styles.empty}>
-            <h1 className={styles.hero}>Map your app’s screens</h1>
+            <h1 className={styles.hero}>{t("heroEmpty")}</h1>
             <p className={styles.help}>
-              Threadline reads your routes and pages to list the screens, and your tests to suggest journeys for each. You review it, then it’s saved as <code>threadline/map.json</code> for the team. Each screen shows whether its journeys pass and which features changed it.
+              {t("emptyHelp")}
+              <code>threadline/map.json</code>
+              {t("emptyHelpEnd")}
             </p>
             <Button kind="primary" onClick={() => draft.mutate()} disabled={draft.isPending}>
-              {draft.isPending ? "Reading the code…" : "Draft the map from code"}
+              {draft.isPending ? t("reading") : t("draft")}
             </Button>
           </div>
         ) : (
@@ -190,11 +285,11 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
             <>
               <section>
                 <h1 className={styles.hero}>
-                  {all.length} screen{all.length === 1 ? "" : "s"}
-                  {count("failing") > 0 && <span className={styles.failing}> · {count("failing")} failing</span>}
+                  {t.plural(all.length, "screenOne", "screenMany")}
+                  {count("failing") > 0 && <span className={styles.failing}>{t("failingCount", { n: count("failing") })}</span>}
                 </h1>
                 <p className={styles.help}>
-                  {count("passing")} passing · {count("changing")} being changed · {count("untested")} not run yet
+                  {t("summary", { passing: count("passing"), changing: count("changing"), untested: count("untested") })}
                 </p>
               </section>
               {v.map.areas.map((a) => (
@@ -209,8 +304,8 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
               ))}
               {v.map.areas.length === 0 && (
                 <div className={styles.empty}>
-                  <p className={styles.help}>The map is empty.</p>
-                  <Button onClick={() => void client.invalidateQueries({ queryKey: ["map", repo.path] })}>Reload</Button>
+                  <p className={styles.help}>{t("empty")}</p>
+                  <Button onClick={() => void client.invalidateQueries({ queryKey: ["map", repo.path] })}>{t("reload")}</Button>
                 </div>
               )}
             </>

@@ -1,6 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type FeatureId, type FeatureView } from "@threadline/api-client";
+import { tr, type Dict } from "../../shared/i18n";
 import { keys } from "../../shared/queryKeys";
+
+const text: Dict<"dialogTitle" | "images"> = {
+  en: { dialogTitle: "Add your own design", images: "Images" },
+  ko: { dialogTitle: "직접 만든 디자인 추가", images: "이미지" },
+};
+
+export const NO_IMAGE = "No image picked.";
 
 function useFeatureMutation<T>(repo: string, id: FeatureId, fn: (arg: T) => Promise<FeatureView>) {
   const client = useQueryClient();
@@ -39,8 +47,9 @@ export function useDesignHtml(repo: string, id: FeatureId, path: string, version
 export function useImportDesign(repo: string, id: FeatureId) {
   return useFeatureMutation(repo, id, async () => {
     const { open } = await import("@tauri-apps/plugin-dialog");
-    const image = await open({ title: "Add your own design", filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }] });
-    if (typeof image !== "string") throw new Error("No image picked.");
+    const t = tr(text);
+    const image = await open({ title: t("dialogTitle"), filters: [{ name: t("images"), extensions: ["png", "jpg", "jpeg", "webp", "gif"] }] });
+    if (typeof image !== "string") throw new Error(NO_IMAGE);
     return call("design.import", { repo, id, image });
   });
 }

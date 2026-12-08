@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
+import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
@@ -8,12 +9,74 @@ import { relativeTime } from "../../shared/time";
 import styles from "./Agents.module.css";
 import { spend } from "./summary";
 
+const text: Dict<
+  | "agents" | "workingOne" | "workingMany" | "noneWorking" | "started" | "stop" | "spendIn" | "version" | "installed" | "notInstalled"
+  | "today" | "week" | "runs" | "spendHelp" | "recent" | "noRuns" | "running" | "done" | "failed" | "secs" | "mins"
+  | "build" | "design" | "specReview" | "specCheck"
+> = {
+  en: {
+    agents: "Agents",
+    workingOne: "{n} agent is working",
+    workingMany: "{n} agents are working",
+    noneWorking: "No agents working right now",
+    started: "started {when}",
+    stop: "Stop",
+    spendIn: "Spend in {name}",
+    version: "Version {v}",
+    installed: "Installed",
+    notInstalled: "Not installed",
+    today: "Today",
+    week: "7 days",
+    runs: "Runs",
+    spendHelp: "Costs are what each agent reports for its runs here. Plan limits and reset times stay in each agent’s own account, since the CLIs don’t report them.",
+    recent: "Recent runs",
+    noRuns: "No runs yet.",
+    running: "Running",
+    done: "Done",
+    failed: "Failed",
+    secs: "{n}s",
+    mins: "{n}m",
+    build: "Build",
+    design: "Design",
+    specReview: "Spec review",
+    specCheck: "Spec check",
+  },
+  ko: {
+    agents: "에이전트",
+    workingOne: "에이전트 {n}개가 작업하고 있어요",
+    workingMany: "에이전트 {n}개가 작업하고 있어요",
+    noneWorking: "지금 작업 중인 에이전트가 없어요",
+    started: "{when} 시작",
+    stop: "중지",
+    spendIn: "{name} 비용",
+    version: "버전 {v}",
+    installed: "설치됨",
+    notInstalled: "설치 안 됨",
+    today: "오늘",
+    week: "7일",
+    runs: "실행",
+    spendHelp: "비용은 여기서 실행한 만큼 에이전트가 알려 준 값이에요. 요금제 한도와 초기화 시각은 CLI가 알려 주지 않아서 각 에이전트 계정에서 확인해요.",
+    recent: "최근 실행",
+    noRuns: "아직 실행한 적이 없어요.",
+    running: "실행 중",
+    done: "완료",
+    failed: "실패",
+    secs: "{n}초",
+    mins: "{n}분",
+    build: "빌드",
+    design: "디자인",
+    specReview: "스펙 검토",
+    specCheck: "스펙 점검",
+  },
+};
+
 const NAME: Record<string, string> = { claude_code: "Claude Code", codex: "Codex" };
-const PURPOSE = { build: "Build", design: "Design", spec_review: "Spec review", verify: "Spec check" } as const;
+const PURPOSE = { build: "build", design: "design", spec_review: "specReview", verify: "specCheck" } as const;
 const money = (n: number) => `$${n.toFixed(2)}`;
-const secs = (ms: number | null) => (ms == null ? "" : ms < 60_000 ? `${Math.round(ms / 1000)}s` : `${Math.round(ms / 60_000)}m`);
 
 export function AgentsScreen({ repo }: { repo: RepoInfo }) {
+  const t = useT(text);
+  const secs = (ms: number | null) => (ms == null ? "" : ms < 60_000 ? t("secs", { n: Math.round(ms / 1000) }) : t("mins", { n: Math.round(ms / 60_000) }));
   const client = useQueryClient();
   const go = useRoute((s) => s.go);
   const runs = useQuery({ queryKey: ["runs", repo.path], queryFn: () => call("runs.list", { repo: repo.path }), refetchInterval: 5000 });
@@ -26,10 +89,10 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
 
   return (
     <>
-      <ScreenHeader crumbs={[{ label: "Agents" }]} />
+      <ScreenHeader crumbs={[{ label: t("agents") }]} />
       <div className={styles.page}>
         <section className={styles.section}>
-          <h1 className={styles.hero}>{running.length > 0 ? `${running.length} agent${running.length === 1 ? " is" : "s are"} working` : "No agents working right now"}</h1>
+          <h1 className={styles.hero}>{running.length > 0 ? t.plural(running.length, "workingOne", "workingMany") : t("noneWorking")}</h1>
           {running.length > 0 && (
             <div className={styles.card}>
               {running.map((r) => (
@@ -40,11 +103,11 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
                       {r.feature} · {r.title}
                     </span>
                     <span className={styles.rowMeta}>
-                      {NAME[r.agent] ?? r.agent} · {PURPOSE[r.purpose]} · started {relativeTime(r.started_ms)}
+                      {NAME[r.agent] ?? r.agent} · {t(PURPOSE[r.purpose])} · {t("started", { when: relativeTime(r.started_ms) })}
                     </span>
                   </button>
                   <Button icon={<Icon name="stop" size={12} />} onClick={() => stop.mutate(r.feature)} disabled={stop.isPending}>
-                    Stop
+                    {t("stop")}
                   </Button>
                 </div>
               ))}
@@ -53,32 +116,32 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
           {stop.error && <Notice onDismiss={() => stop.reset()}>{stop.error.message}</Notice>}
         </section>
         <section className={styles.section}>
-          <h2 className={styles.sectionTitle}>Spend in {repo.name}</h2>
+          <h2 className={styles.sectionTitle}>{t("spendIn", { name: repo.name })}</h2>
           <div className={styles.spend}>
             {(agents.data ?? []).map((a) => {
-              const s = totals.find((t) => t.agent === a.agent);
+              const s = totals.find((x) => x.agent === a.agent);
               return (
                 <div key={a.agent} className={styles.spendCard}>
                   <span className={styles.rowTitle}>{a.label}</span>
-                  <span className={styles.rowMeta}>{a.installed ? (a.version ? `Version ${a.version}` : "Installed") : "Not installed"}</span>
+                  <span className={styles.rowMeta}>{a.installed ? (a.version ? t("version", { v: a.version }) : t("installed")) : t("notInstalled")}</span>
                   <dl className={styles.figures}>
-                    <dt>Today</dt>
+                    <dt>{t("today")}</dt>
                     <dd>{money(s?.today ?? 0)}</dd>
-                    <dt>7 days</dt>
+                    <dt>{t("week")}</dt>
                     <dd>{money(s?.week ?? 0)}</dd>
-                    <dt>Runs</dt>
+                    <dt>{t("runs")}</dt>
                     <dd>{s?.runs ?? 0}</dd>
                   </dl>
                 </div>
               );
             })}
           </div>
-          <p className={styles.help}>Costs are what each agent reports for its runs here. Plan limits and reset times stay in each agent’s own account, since the CLIs don’t report them.</p>
+          <p className={styles.help}>{t("spendHelp")}</p>
         </section>
         <section className={styles.section}>
-          <h2 className={styles.sectionTitle}>Recent runs</h2>
+          <h2 className={styles.sectionTitle}>{t("recent")}</h2>
           <div className={styles.card}>
-            {list.length === 0 && <p className={styles.none}>No runs yet.</p>}
+            {list.length === 0 && <p className={styles.none}>{t("noRuns")}</p>}
             {list.slice(0, 50).map((r) => (
               <div key={`${r.feature}-${r.started_ms}`} className={styles.row}>
                 <button className={styles.rowText} onClick={() => go({ name: "feature", id: r.feature })}>
@@ -86,12 +149,12 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
                     {r.feature} · {r.title}
                   </span>
                   <span className={styles.rowMeta}>
-                    {NAME[r.agent] ?? r.agent} · {PURPOSE[r.purpose]} · {relativeTime(r.started_ms)}
+                    {NAME[r.agent] ?? r.agent} · {t(PURPOSE[r.purpose])} · {relativeTime(r.started_ms)}
                   </span>
                 </button>
                 <span className={styles.num}>{secs(r.duration_ms)}</span>
                 <span className={styles.num}>{r.cost_usd != null ? money(r.cost_usd) : ""}</span>
-                <span className={r.ok === null ? styles.stateRun : r.ok ? styles.stateOk : styles.stateBad}>{r.ok === null ? "Running" : r.ok ? "Done" : "Failed"}</span>
+                <span className={r.ok === null ? styles.stateRun : r.ok ? styles.stateOk : styles.stateBad}>{r.ok === null ? t("running") : r.ok ? t("done") : t("failed")}</span>
               </div>
             ))}
           </div>

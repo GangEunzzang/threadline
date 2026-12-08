@@ -120,6 +120,10 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - **+** adds another (open, clone or sample). Hover a repository and press **×** to take it off the list. Nothing is deleted.
 - ⌘K also has **Switch to …** for each repository.
 
+## Language
+
+Threadline speaks English and Korean. It follows your Mac's language until you pick one in **Settings → Appearance → Language**. When it's set to Korean, agents reply to you in Korean too, while code, commit messages and pull requests stay in English.
+
 ## Staying on top of things
 
 - **Features** opens with what is waiting on you: specs to approve, designs to pick, failed runs or checks, and features ready to ship. Each row has a button for the next step, and the sidebar shows the count.

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { call, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon, Kbd } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
+import { useT, type Dict } from "../../shared/i18n";
 import { isSendKey } from "../../shared/isSendKey";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
@@ -11,15 +12,80 @@ import { useDraft } from "../../shared/useDraft";
 import { IssuePicker } from "./IssuePicker";
 import styles from "./NewFeature.module.css";
 
-const STEPS = [
-  { name: "Spec", text: "You describe it. The agent asks about gaps, then you approve.", agent: false },
-  { name: "Design", text: "The agent drafts three options. Pick one, or skip.", agent: true },
-  { name: "Build", text: "The agent codes on its own branch while you chat.", agent: true },
-  { name: "Checks", text: "Run your tests, or have the agent check each done-when item.", agent: false },
-  { name: "Ship", text: "Merge it, or open a pull request.", agent: false },
+type Step = "spec" | "design" | "build" | "checks" | "ship";
+
+const copy: Dict<
+  | Step | `${Step}Text` | "features" | "newFeature" | "title" | "lead" | "startFrom" | "describe" | "fromIssue" | "label" | "placeholder"
+  | "draftSaved" | "toStart" | "starting" | "startSpec" | "how" | "agentDoes" | "youDecide"
+> = {
+  en: {
+    spec: "Spec",
+    specText: "You describe it. The agent asks about gaps, then you approve.",
+    design: "Design",
+    designText: "The agent drafts three options. Pick one, or skip.",
+    build: "Build",
+    buildText: "The agent codes on its own branch while you chat.",
+    checks: "Checks",
+    checksText: "Run your tests, or have the agent check each done-when item.",
+    ship: "Ship",
+    shipText: "Merge it, or open a pull request.",
+    features: "Features",
+    newFeature: "New feature",
+    title: "What do you want to build?",
+    lead: "Describe it like you would to a teammate. The first line becomes the title.",
+    startFrom: "Start from",
+    describe: "Describe it",
+    fromIssue: "From an issue",
+    label: "Describe the feature",
+    placeholder: "Let customers pick a reason when they cancel an order\nOps should see which reasons come up most",
+    draftSaved: "Draft saved · ",
+    toStart: " to start",
+    starting: "Starting…",
+    startSpec: "Start spec",
+    how: "How a feature moves",
+    agentDoes: "Agent does it",
+    youDecide: "You decide",
+  },
+  ko: {
+    spec: "스펙",
+    specText: "내가 설명하면 에이전트가 빠진 부분을 묻고, 내가 승인해요.",
+    design: "디자인",
+    designText: "에이전트가 디자인 시안 3개를 그려요. 하나를 고르거나 건너뛰어요.",
+    build: "빌드",
+    buildText: "채팅하는 동안 에이전트가 자기 브랜치에서 코드를 짜요.",
+    checks: "점검",
+    checksText: "테스트를 실행하거나, 에이전트에게 완료 조건을 하나씩 확인하게 해요.",
+    ship: "출시",
+    shipText: "병합하거나 PR을 열어요.",
+    features: "기능",
+    newFeature: "새 기능",
+    title: "무엇을 만들고 싶나요?",
+    lead: "동료에게 말하듯 설명해 주세요. 첫 줄이 제목이 돼요.",
+    startFrom: "시작 방법",
+    describe: "직접 설명",
+    fromIssue: "이슈에서 시작",
+    label: "기능 설명",
+    placeholder: "주문을 취소할 때 고객이 이유를 고를 수 있게 해 주세요\n운영팀은 어떤 이유가 많은지 봐야 해요",
+    draftSaved: "초안 저장됨 · ",
+    toStart: "로 시작",
+    starting: "시작하는 중…",
+    startSpec: "스펙 시작",
+    how: "기능이 진행되는 순서",
+    agentDoes: "에이전트가 해요",
+    youDecide: "내가 정해요",
+  },
+};
+
+const STEPS: { name: Step; agent: boolean }[] = [
+  { name: "spec", agent: false },
+  { name: "design", agent: true },
+  { name: "build", agent: true },
+  { name: "checks", agent: false },
+  { name: "ship", agent: false },
 ];
 
 export function NewFeatureScreen({ repo }: { repo: RepoInfo }) {
+  const t = useT(copy);
   const go = useRoute((s) => s.go);
   const client = useQueryClient();
   const [text, setText, clear] = useDraft(`new:${repo.path}`);
@@ -43,20 +109,20 @@ export function NewFeatureScreen({ repo }: { repo: RepoInfo }) {
 
   return (
     <>
-      <ScreenHeader crumbs={[{ label: "Features", to: { name: "features" } }, { label: "New feature" }]} />
+      <ScreenHeader crumbs={[{ label: t("features"), to: { name: "features" } }, { label: t("newFeature") }]} />
       <div className={screenStyles.body}>
         <div className={styles.wrap}>
           <div className={styles.column}>
             <div className={styles.heading}>
-              <h1 className={styles.title}>What do you want to build?</h1>
-              <p className={styles.lead}>Describe it like you would to a teammate. The first line becomes the title.</p>
+              <h1 className={styles.title}>{t("title")}</h1>
+              <p className={styles.lead}>{t("lead")}</p>
             </div>
-            <span className={styles.modes} role="tablist" aria-label="Start from">
+            <span className={styles.modes} role="tablist" aria-label={t("startFrom")}>
               <button role="tab" aria-selected={mode === "write"} className={mode === "write" ? styles.modeOn : styles.mode} onClick={() => setMode("write")}>
-                Describe it
+                {t("describe")}
               </button>
               <button role="tab" aria-selected={mode === "issue"} className={mode === "issue" ? styles.modeOn : styles.mode} onClick={() => setMode("issue")}>
-                From an issue
+                {t("fromIssue")}
               </button>
             </span>
             {mode === "issue" ? (
@@ -64,14 +130,14 @@ export function NewFeatureScreen({ repo }: { repo: RepoInfo }) {
             ) : (
             <div className={styles.box}>
               <label htmlFor="idea" className="tl-sr-only">
-                Describe the feature
+                {t("label")}
               </label>
               <textarea
                 id="idea"
                 ref={input}
                 className={styles.input}
                 value={text}
-                placeholder={"Let customers pick a reason when they cancel an order\nOps should see which reasons come up most"}
+                placeholder={t("placeholder")}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => {
                   if (isSendKey(e) && (e.metaKey || e.ctrlKey)) {
@@ -82,26 +148,27 @@ export function NewFeatureScreen({ repo }: { repo: RepoInfo }) {
               />
               <div className={styles.actions}>
                 <span className={styles.hint}>
-                  {text ? "Draft saved · " : ""}
-                  <Kbd>⌘</Kbd> <Kbd>Enter</Kbd> to start
+                  {text ? t("draftSaved") : ""}
+                  <Kbd>⌘</Kbd> <Kbd>Enter</Kbd>
+                  {t("toStart")}
                 </span>
                 <Button kind="primary" icon={<Icon name="send" size={14} />} disabled={!text.trim() || create.isPending} onClick={submit}>
-                  {create.isPending ? "Starting…" : "Start spec"}
+                  {create.isPending ? t("starting") : t("startSpec")}
                 </Button>
               </div>
             </div>
             )}
             {create.error && <Notice onDismiss={() => create.reset()}>{create.error.message}</Notice>}
-            <ol className={styles.steps} aria-label="How a feature moves">
+            <ol className={styles.steps} aria-label={t("how")}>
               {STEPS.map((s, i) => (
                 <li key={s.name} className={styles.step}>
                   <span className={`${styles.num} ${s.agent ? styles.numAgent : styles.numYou}`}>
                     {i + 1}
                   </span>
-                  <span className={styles.stepName}>{s.name}</span>
-                  <span className={styles.stepText}>{s.text}</span>
+                  <span className={styles.stepName}>{t(s.name)}</span>
+                  <span className={styles.stepText}>{t(`${s.name}Text`)}</span>
                   <span className={`${styles.who} ${s.agent ? styles.whoAgent : styles.whoYou}`}>
-                    {s.agent ? "Agent does it" : "You decide"}
+                    {s.agent ? t("agentDoes") : t("youDecide")}
                   </span>
                 </li>
               ))}

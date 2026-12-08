@@ -1,3 +1,4 @@
+use tl_core::t;
 use crate::{design_sources, walk_files};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -214,7 +215,7 @@ pub fn scan(repo: &Path) -> DesignSystemView {
             m.get("name").and_then(Value::as_str).unwrap_or("My design system").to_string(),
             m.get("base").and_then(Value::as_str).and_then(|id| presets().into_iter().find(|p| p.id == id)),
         ),
-        None => ("Found in this repository".to_string(), None),
+        None => (t!("Found in this repository", "이 저장소에서 찾았어요"), None),
     };
     DesignSystemView {
         source: SystemSource { managed: managed.is_some(), name, base },
@@ -287,7 +288,7 @@ impl DesignSystems for LocalDesignSystems {
     fn import(&self, repo: &Path, file: &Path) -> PortResult<()> {
         let text = fs::read_to_string(file).map_err(err)?;
         let tokens: Vec<TokenValue> = if file.extension().is_some_and(|e| e == "json") {
-            let v: Value = serde_json::from_str(&text).map_err(|e| err(format!("That JSON file couldn't be read: {e}")))?;
+            let v: Value = serde_json::from_str(&text).map_err(|e| err(t!("That JSON file couldn't be read: {e}", "그 JSON 파일을 읽지 못했어요: {e}")))?;
             let mut out = Vec::new();
             flatten(&v, String::new(), &mut out);
             out
@@ -295,7 +296,7 @@ impl DesignSystems for LocalDesignSystems {
             parse_tokens(&text).into_iter().map(|(name, value)| TokenValue { name, value }).collect()
         };
         if tokens.is_empty() {
-            return Err(err("No tokens found. Use a CSS file with --custom-properties or a design tokens JSON file."));
+            return Err(err(t!("No tokens found. Use a CSS file with --custom-properties or a design tokens JSON file.", "토큰을 찾지 못했어요. --custom-properties가 있는 CSS 파일이나 디자인 토큰 JSON 파일을 써 주세요.")));
         }
         let name = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Imported".into());
         write_managed(repo, &name, None, &tokens)

@@ -1,5 +1,6 @@
 pub(crate) mod prompt;
 
+use tl_core::t;
 use crate::{App, AppError, AppResult};
 use std::sync::Arc;
 use tl_core::ports::{AgentEvent, RunRequest};
@@ -32,7 +33,7 @@ impl App {
     pub fn send_message(&self, id: &FeatureId, text: &str, options: SendOptions) -> AppResult<FeatureView> {
         let text = text.trim();
         if text.is_empty() {
-            return Err(AppError::Rejected("Type a message first.".into()));
+            return Err(AppError::Rejected(t!("Type a message first.", "먼저 메시지를 입력해 주세요.")));
         }
         let feature = self.ready_to_run(id)?;
         if design_open(&feature) {
@@ -53,7 +54,7 @@ impl App {
     pub(crate) fn ready_to_run(&self, id: &FeatureId) -> AppResult<FeatureView> {
         let feature = self.idle(id)?;
         if !feature.spec_approved {
-            return Err(AppError::Rejected("Approve the spec before the agent starts.".into()));
+            return Err(AppError::Rejected(t!("Approve the spec before the agent starts.", "에이전트가 시작하기 전에 스펙을 승인해 주세요.")));
         }
         Ok(feature)
     }
@@ -62,10 +63,10 @@ impl App {
     pub(crate) fn idle(&self, id: &FeatureId) -> AppResult<FeatureView> {
         let feature = self.load(id)?;
         if feature.checks.as_ref().is_some_and(|c| c.running) {
-            return Err(AppError::Rejected("Checks are running. Wait for them to finish first.".into()));
+            return Err(AppError::Rejected(t!("Checks are running. Wait for them to finish first.", "점검이 실행 중이에요. 끝날 때까지 기다려 주세요.")));
         }
         if feature.last_run.as_ref().is_some_and(|r| r.running) {
-            return Err(AppError::Rejected("The agent is still working. Wait for it or stop it first.".into()));
+            return Err(AppError::Rejected(t!("The agent is still working. Wait for it or stop it first.", "에이전트가 아직 작업 중이에요. 끝날 때까지 기다리거나 먼저 멈춰 주세요.")));
         }
         Ok(feature)
     }
@@ -90,7 +91,7 @@ impl App {
             .iter()
             .find(|a| a.id() == agent_id)
             .cloned()
-            .ok_or_else(|| AppError::Rejected(format!("Unknown agent: {agent_id}")))?;
+            .ok_or_else(|| AppError::Rejected(t!("Unknown agent: {agent_id}", "알 수 없는 에이전트예요: {agent_id}")))?;
         let (branch, worktree, base, resume) = self.ensure_worktree(id, feature)?;
         let run_id = RunId::new(id, seq);
         self.record(
@@ -147,6 +148,11 @@ impl App {
         });
         let read_only = purpose == RunPurpose::SpecReview;
         let extra_dirs = options.attachments.iter().filter_map(|f| std::path::Path::new(f).parent().map(|p| p.to_path_buf())).collect();
+        let prompt = if tl_core::i18n::korean() {
+            format!("{prompt}\n\n(Write your replies to me in Korean. Keep code, identifiers, file names, commit messages and any JSON blocks in English.)")
+        } else {
+            prompt
+        };
         let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only, extra_dirs };
         let handle = driver.start(request, sink)?;
         if let Ok(mut runs) = self.inner.runs.lock() {

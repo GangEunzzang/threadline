@@ -16,6 +16,7 @@ import { useGuide } from "../shared/guide";
 import { keys } from "../shared/queryKeys";
 import { useRoute } from "../shared/route";
 import { CommandPalette } from "./CommandPalette";
+import { useLang, useT, type Dict } from "../shared/i18n";
 import { useSetupDialog } from "../shared/setupDialog";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useCommands } from "./useCommands";
@@ -28,7 +29,13 @@ import { useConnection } from "./useConnection";
 import { useRestoreRepo } from "./useRestoreRepo";
 import { useShortcuts } from "./useShortcuts";
 
+const text: Dict<"lost"> = {
+  en: { lost: "The background service isn’t responding. Threadline keeps retrying; your work is saved." },
+  ko: { lost: "백그라운드 서비스가 응답하지 않아요. 계속 다시 연결하고 있고, 작업은 저장돼 있어요." },
+};
+
 function Screens() {
+  const t = useT(text);
   const repo = useRoute((s) => s.repo);
   const view = useRoute((s) => s.view);
   const connection = useConnection();
@@ -54,6 +61,10 @@ function Screens() {
     queryFn: () => call("feature.get", { repo: repo?.path ?? "", id: featureId ?? "" }),
     enabled: !!repo && !!featureId && connected,
   });
+  const lang = useLang((s) => s.lang);
+  useEffect(() => {
+    if (connected) void call("settings.locale", { lang }).catch(() => undefined);
+  }, [lang, connected]);
   useShortcuts();
   const features = useQuery({
     queryKey: keys.features(repo?.path ?? ""),
@@ -98,7 +109,7 @@ function Screens() {
       <main className={styles.panel}>
         {connection === "lost" && (
           <div className={styles.banner} role="alert">
-            The background service isn’t responding. Threadline keeps retrying; your work is saved.
+            {t("lost")}
           </div>
         )}
         <div className={styles.content}>

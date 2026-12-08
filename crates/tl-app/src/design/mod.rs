@@ -1,3 +1,4 @@
+use tl_core::t;
 use crate::session::prompt;
 use crate::session::{design_open, slug, SendOptions};
 use crate::{App, AppError, AppResult};
@@ -12,7 +13,7 @@ impl App {
     pub fn request_design(&self, id: &FeatureId, brief: &str, options: SendOptions) -> AppResult<FeatureView> {
         let feature = self.ready_to_run(id)?;
         if !design_open(&feature) {
-            return Err(AppError::Rejected("Design is closed for this feature. It was approved, skipped, or building has started.".into()));
+            return Err(AppError::Rejected(t!("Design is closed for this feature. It was approved, skipped, or building has started.", "이 기능은 디자인이 닫혔어요. 승인했거나 건너뛰었거나 빌드를 시작했어요.")));
         }
         let round = feature.design.as_ref().map_or(0, |d| d.rounds.len() as u32) + 1;
         let screen = feature.design.as_ref().map_or_else(|| slug(&feature.title), |d| d.screen.clone());
@@ -39,7 +40,7 @@ impl App {
     pub fn import_design(&self, id: &FeatureId, image: &str) -> AppResult<FeatureView> {
         let feature = self.ready_to_run(id)?;
         if !design_open(&feature) {
-            return Err(AppError::Rejected("Design is closed for this feature. It was approved, skipped, or building has started.".into()));
+            return Err(AppError::Rejected(t!("Design is closed for this feature. It was approved, skipped, or building has started.", "이 기능은 디자인이 닫혔어요. 승인했거나 건너뛰었거나 빌드를 시작했어요.")));
         }
         let round = feature.design.as_ref().map_or(0, |d| d.rounds.len() as u32) + 1;
         let screen = feature.design.as_ref().map_or_else(|| slug(&feature.title), |d| d.screen.clone());
@@ -59,10 +60,10 @@ impl App {
             .and_then(|d| d.rounds.iter().find(|r| r.round == round))
             .is_some_and(|r| r.variants.iter().any(|v| v.key == key));
         if !found {
-            return Err(AppError::Rejected(format!("There is no design {key} in round {round}.")));
+            return Err(AppError::Rejected(t!("There is no design {key} in round {round}.", "{round}회차에 디자인 시안 {key}가 없어요.")));
         }
         if !design_open(&feature) {
-            return Err(AppError::Rejected("A design is already approved, or building has started.".into()));
+            return Err(AppError::Rejected(t!("A design is already approved, or building has started.", "이미 승인한 디자인이 있거나 빌드를 시작했어요.")));
         }
         self.record(id, EventKind::DesignApproved { round, key: key.into() })?;
         self.load(id)
@@ -86,10 +87,10 @@ impl App {
     pub fn design_file(&self, id: &FeatureId, path: &str) -> AppResult<String> {
         let feature = self.load(id)?;
         if feature.design.is_none() {
-            return Err(AppError::Rejected("No designs yet.".into()));
+            return Err(AppError::Rejected(t!("No designs yet.", "아직 디자인 시안이 없어요.")));
         }
         if !path.starts_with("threadline/designs/") || path.contains("..") {
-            return Err(AppError::Rejected("Only design files can be opened here.".into()));
+            return Err(AppError::Rejected(t!("Only design files can be opened here.", "여기서는 디자인 파일만 열 수 있어요.")));
         }
         Ok(self.inner.ports.designs.read(&self.worktree_path(id, &feature), path)?)
     }

@@ -1,3 +1,4 @@
+use tl_core::t;
 use crate::{App, AppError, AppResult};
 use std::path::{Path, PathBuf};
 use tl_core::{EventKind, FeatureId, FeatureView, RunState};
@@ -18,12 +19,12 @@ impl App {
     pub fn run_checks(&self, id: &FeatureId, command: &str) -> AppResult<FeatureView> {
         let command = command.trim().to_string();
         if command.is_empty() {
-            return Err(AppError::Rejected("Type the command that runs your checks, such as npm test.".into()));
+            return Err(AppError::Rejected(t!("Type the command that runs your checks, such as npm test.", "점검을 실행할 명령을 입력해 주세요. 예: npm test")));
         }
         let feature = self.load(id)?;
         let run = idle_run(&feature)?;
         if feature.checks.as_ref().is_some_and(|c| c.running) {
-            return Err(AppError::Rejected("Checks are already running.".into()));
+            return Err(AppError::Rejected(t!("Checks are already running.", "점검이 이미 실행 중이에요.")));
         }
         self.record(id, EventKind::ChecksStarted { command: command.clone() })?;
         let app = self.clone();
@@ -42,7 +43,7 @@ impl App {
         let feature = self.load(id)?;
         idle_run(&feature)?;
         if feature.files.is_empty() {
-            return Err(AppError::Rejected("There are no changes to verify yet.".into()));
+            return Err(AppError::Rejected(t!("There are no changes to verify yet.", "아직 확인할 변경이 없어요.")));
         }
         self.record(id, EventKind::QaVerified)?;
         self.load(id)
@@ -53,9 +54,9 @@ pub(crate) fn idle_run(feature: &FeatureView) -> AppResult<RunState> {
     let run = feature
         .last_run
         .clone()
-        .ok_or_else(|| AppError::Rejected("Nothing has been built yet. Ask the agent to build it first.".into()))?;
+        .ok_or_else(|| AppError::Rejected(t!("Nothing has been built yet. Ask the agent to build it first.", "아직 빌드한 게 없어요. 먼저 에이전트에게 빌드를 맡겨 주세요.")))?;
     if run.running {
-        return Err(AppError::Rejected("The agent is still working. Wait for it to finish first.".into()));
+        return Err(AppError::Rejected(t!("The agent is still working. Wait for it to finish first.", "에이전트가 아직 작업 중이에요. 끝날 때까지 기다려 주세요.")));
     }
     Ok(run)
 }

@@ -1,3 +1,4 @@
+use tl_core::t;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -46,7 +47,7 @@ pub fn spawn_lines(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| PortError::new(format!("could not start {bin}: {e}")))?;
+        .map_err(|e| PortError::new(t!("could not start {bin}: {e}", "{bin}을 시작하지 못했어요: {e}")))?;
     if let Some(mut input) = child.stdin.take() {
         input.write_all(stdin.as_bytes()).map_err(|e| PortError::new(e.to_string()))?;
     }

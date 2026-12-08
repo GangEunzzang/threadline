@@ -1,48 +1,99 @@
 import type { FeatureView, PrStatus } from "@threadline/api-client";
 import { Icon } from "@threadline/ui";
+import { tr, useT, type Dict } from "../../shared/i18n";
 import styles from "./Ship.module.css";
+
+const text: Dict<
+  | "spec" | "design" | "criteria" | "ofTotal" | "noReport" | "checks" | "lastFailed" | "notRun" | "ci" | "failing" | "running"
+  | "noneSetUp" | "review" | "toLook" | "none" | "title" | "done" | "notDone" | "waiting"
+> = {
+  en: {
+    spec: "Spec approved",
+    design: "Design picked or skipped",
+    criteria: "Every done-when item met",
+    ofTotal: "{met} of {total}",
+    noReport: "No report yet",
+    checks: "Checks passed or verified",
+    lastFailed: "Last run failed",
+    notRun: "Not run yet",
+    ci: "CI checks on the pull request",
+    failing: "{n} failing",
+    running: "{n} running",
+    noneSetUp: "None set up",
+    review: "Review comments",
+    toLook: "{n} to look at",
+    none: "None",
+    title: "Ready to merge",
+    done: "Done",
+    notDone: "Not done",
+    waiting: "Waiting",
+  },
+  ko: {
+    spec: "스펙 승인",
+    design: "디자인 시안 선택 또는 건너뛰기",
+    criteria: "완료 조건 모두 충족",
+    ofTotal: "{total}개 중 {met}개",
+    noReport: "아직 보고 없음",
+    checks: "점검 통과 또는 직접 확인",
+    lastFailed: "최근 실행 실패",
+    notRun: "아직 실행 안 함",
+    ci: "PR의 CI 점검",
+    failing: "{n}개 실패",
+    running: "{n}개 실행 중",
+    noneSetUp: "설정 없음",
+    review: "리뷰 의견",
+    toLook: "{n}개 확인 필요",
+    none: "없음",
+    title: "병합 준비",
+    done: "완료",
+    notDone: "안 됨",
+    waiting: "기다리는 중",
+  },
+};
 
 type Item = { label: string; ok: boolean | null; note?: string };
 
 export function checklist(f: FeatureView, pr: PrStatus | undefined): Item[] {
+  const t = tr(text);
   const status = (id: string) => f.stages.find((s) => s.id === id)?.status;
   const design = status("design");
   const items: Item[] = [
-    { label: "Spec approved", ok: f.spec_approved },
-    { label: "Design picked or skipped", ok: design === "done" || design === "skipped" },
+    { label: t("spec"), ok: f.spec_approved },
+    { label: t("design"), ok: design === "done" || design === "skipped" },
   ];
   if (f.criteria.length > 0) {
     const met = f.progress?.items.filter((i) => i.status === "done").length ?? 0;
-    items.push({ label: "Every done-when item met", ok: f.progress ? met >= f.criteria.length : null, note: f.progress ? `${met} of ${f.criteria.length}` : "No report yet" });
+    items.push({ label: t("criteria"), ok: f.progress ? met >= f.criteria.length : null, note: f.progress ? t("ofTotal", { met, total: f.criteria.length }) : t("noReport") });
   }
-  items.push({ label: "Checks passed or verified", ok: status("qa") === "done" ? true : f.checks?.ok === false && !f.checks.stale ? false : null, note: status("qa") === "done" ? undefined : f.checks?.ok === false ? "Last run failed" : "Not run yet" });
+  items.push({ label: t("checks"), ok: status("qa") === "done" ? true : f.checks?.ok === false && !f.checks.stale ? false : null, note: status("qa") === "done" ? undefined : f.checks?.ok === false ? t("lastFailed") : t("notRun") });
   if (pr) {
     const failing = pr.checks.filter((c) => c.state === "fail").length;
     const pending = pr.checks.filter((c) => c.state === "pending").length;
     items.push({
-      label: "CI checks on the pull request",
+      label: t("ci"),
       ok: failing > 0 ? false : pending > 0 ? null : true,
-      note: failing > 0 ? `${failing} failing` : pending > 0 ? `${pending} running` : pr.checks.length === 0 ? "None set up" : undefined,
+      note: failing > 0 ? t("failing", { n: failing }) : pending > 0 ? t("running", { n: pending }) : pr.checks.length === 0 ? t("noneSetUp") : undefined,
     });
-    items.push({ label: "Review comments", ok: pr.comments.length === 0 ? true : null, note: pr.comments.length > 0 ? `${pr.comments.length} to look at` : "None" });
+    items.push({ label: t("review"), ok: pr.comments.length === 0 ? true : null, note: pr.comments.length > 0 ? t("toLook", { n: pr.comments.length }) : t("none") });
   }
   return items;
 }
 
 export function Checklist({ items }: { items: Item[] }) {
+  const t = useT(text);
   const done = items.filter((i) => i.ok === true).length;
   return (
-    <section className={styles.card} aria-label="Ready to merge">
+    <section className={styles.card} aria-label={t("title")}>
       <div className={styles.cardHead}>
-        <h3 className={styles.cardTitle}>Ready to merge</h3>
+        <h3 className={styles.cardTitle}>{t("title")}</h3>
         <span className={styles.count}>
-          {done} of {items.length}
+          {t("ofTotal", { met: done, total: items.length })}
         </span>
       </div>
       <ul className={styles.checklist}>
         {items.map((i) => (
           <li key={i.label} className={styles.checkItem}>
-            <span className={`${styles.mark} ${i.ok === true ? styles.markOk : i.ok === false ? styles.markBad : styles.markWait}`} aria-label={i.ok === true ? "Done" : i.ok === false ? "Not done" : "Waiting"}>
+            <span className={`${styles.mark} ${i.ok === true ? styles.markOk : i.ok === false ? styles.markBad : styles.markWait}`} aria-label={t(i.ok === true ? "done" : i.ok === false ? "notDone" : "waiting")}>
               {i.ok === true ? <Icon name="check" size={11} /> : i.ok === false ? <Icon name="x" size={10} /> : null}
             </span>
             <span className={styles.checkLabel}>{i.label}</span>

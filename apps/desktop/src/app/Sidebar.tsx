@@ -2,14 +2,56 @@ import { useQuery } from "@tanstack/react-query";
 import { call } from "@threadline/api-client";
 import { Icon } from "@threadline/ui";
 import { useGuide } from "../shared/guide";
+import { useT, type Dict } from "../shared/i18n";
 import { useRoute } from "../shared/route";
 import { RepoList } from "./RepoList";
 import styles from "./Shell.module.css";
 import { keys } from "../shared/queryKeys";
 
+const text: Dict<
+  | "main" | "jump" | "features" | "waiting" | "designs" | "map" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts"
+  | "starting" | "ready" | "noAgent"
+> = {
+  en: {
+    main: "Main",
+    jump: "Jump to…",
+    features: "Features",
+    waiting: "{n} waiting on you",
+    designs: "Designs",
+    map: "Map",
+    newFeature: "New feature",
+    guide: "Getting started",
+    agents: "Agents",
+    settings: "Settings",
+    setup: "Repository setup",
+    shortcuts: "Shortcuts",
+    starting: "Starting background service…",
+    ready: "{agents} ready",
+    noAgent: "No agent found",
+  },
+  ko: {
+    main: "메인",
+    jump: "바로 가기…",
+    features: "기능",
+    waiting: "{n}개가 나를 기다려요",
+    designs: "디자인",
+    map: "지도",
+    newFeature: "새 기능",
+    guide: "시작 가이드",
+    agents: "에이전트",
+    settings: "설정",
+    setup: "저장소 설정",
+    shortcuts: "단축키",
+    starting: "백그라운드 서비스를 시작하는 중…",
+    ready: "{agents} 준비됐어요",
+    noAgent: "에이전트를 찾지 못했어요",
+  },
+};
+
 type Props = { connection: "connecting" | "connected" | "lost"; waiting: number; onSetup: () => void; onShortcuts: () => void; onPalette: () => void };
 
 export function Sidebar({ connection, waiting, onSetup, onShortcuts, onPalette }: Props) {
+  const t = useT(text);
   const guideOpen = useGuide((s) => s.open);
   const setGuide = useGuide((s) => s.setOpen);
   const view = useRoute((s) => s.view);
@@ -19,68 +61,68 @@ export function Sidebar({ connection, waiting, onSetup, onShortcuts, onPalette }
   const onFeatures = view.name === "features" || view.name === "inbox" || view.name === "feature";
 
   return (
-    <aside className={styles.sidebar} aria-label="Main">
+    <aside className={styles.sidebar} aria-label={t("main")}>
       <div className={styles.dragTop} data-tauri-drag-region />
       <RepoList connected={connection === "connected"} />
       <button className={styles.search} onClick={onPalette}>
         <Icon name="search" size={14} />
-        <span className={styles.searchText}>Jump to…</span>
+        <span className={styles.searchText}>{t("jump")}</span>
         <span className={styles.kbdHint}>⌘K</span>
       </button>
       <nav className={styles.nav}>
         <button className={`${styles.navItem} ${onFeatures ? styles.navActive : ""}`} onClick={() => go({ name: "features" })}>
           <Icon name="features" />
-          Features
+          {t("features")}
           {waiting > 0 && (
-            <span className={styles.count} aria-label={`${waiting} waiting on you`}>
+            <span className={styles.count} aria-label={t("waiting", { n: waiting })}>
               {waiting}
             </span>
           )}
         </button>
         <button className={`${styles.navItem} ${["designs", "screen", "system", "system-start", "system-edit"].includes(view.name) ? styles.navActive : ""}`} onClick={() => go({ name: "designs" })}>
           <Icon name="image" />
-          Designs
+          {t("designs")}
         </button>
         <button className={`${styles.navItem} ${view.name === "map" ? styles.navActive : ""}`} onClick={() => go({ name: "map" })}>
           <Icon name="branch" />
-          Map
+          {t("map")}
         </button>
         <button className={`${styles.navItem} ${view.name === "new" ? styles.navActive : ""}`} onClick={() => go({ name: "new" })}>
           <Icon name="plus" />
-          New feature
+          {t("newFeature")}
         </button>
       </nav>
       <div className={styles.spacer} />
       <div className={styles.help}>
         <button className={`${styles.navItem} ${guideOpen ? styles.navActive : ""}`} onClick={() => setGuide(!guideOpen)} aria-pressed={guideOpen}>
           <Icon name="docs" />
-          Getting started
+          {t("guide")}
         </button>
         <button className={`${styles.navItem} ${view.name === "agents" ? styles.navActive : ""}`} onClick={() => go({ name: "agents" })}>
           <Icon name="agents" />
-          Agents
+          {t("agents")}
         </button>
         <button className={`${styles.navItem} ${view.name === "settings" ? styles.navActive : ""}`} onClick={() => go({ name: "settings" })}>
           <Icon name="docs" />
-          Settings
+          {t("settings")}
         </button>
         <button className={styles.navItem} onClick={onSetup}>
           <Icon name="folder" />
-          Repository setup
+          {t("setup")}
         </button>
         <button className={styles.navItem} onClick={onShortcuts}>
           <Icon name="agents" />
-          Shortcuts
+          {t("shortcuts")}
           <span className={styles.kbdHint}>⌘/</span>
         </button>
       </div>
       <div className={styles.footer}>
         <span className={`${styles.statusDot} ${connection !== "connected" || ready.length === 0 ? styles.statusDotOff : ""}`} />
         {connection !== "connected"
-          ? "Starting background service…"
+          ? t("starting")
           : ready.length > 0
-            ? `${ready.join(" · ")} ready`
-            : "No agent found"}
+            ? t("ready", { agents: ready.join(" · ") })
+            : t("noAgent")}
       </div>
     </aside>
   );

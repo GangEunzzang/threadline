@@ -8,7 +8,7 @@ Threadline is a desktop app for building software with AI coding agents, one fea
 4. **Check it.** Run your tests, or have the agent check each done-when item. Failures go back to the agent in one click.
 5. **Ship it.** Merge it locally or open a pull request with the text drafted for you. CI failures and review comments go back to the agent.
 
-It runs on your machine, with your own agent sign-in. Your code and specs stay local.
+It runs on your machine, with your own agent sign-in. Your code and specs stay local. The interface is in English and Korean.
 
 > Status: early (0.1). Spec, design, build, checks and ship work end to end, with issues from GitHub, Linear or Jira, a feature map, and a design system you can fork. See [docs/features.md](docs/features.md).
 

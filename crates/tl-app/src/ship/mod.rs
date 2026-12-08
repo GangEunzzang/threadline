@@ -1,3 +1,4 @@
+use tl_core::t;
 use crate::qa::idle_run;
 use crate::{App, AppError, AppResult};
 use std::path::Path;
@@ -11,14 +12,14 @@ impl App {
         let ports = &self.inner.ports;
         let target = ports.vcs.current_branch(&self.inner.repo)?;
         let merge_blocked = if target == "HEAD" {
-            Some("Your main checkout isn’t on a branch. Check out the branch to merge into, then try again.".into())
+            Some(t!("Your main checkout isn’t on a branch. Check out the branch to merge into, then try again.", "메인 작업 폴더가 브랜치에 있지 않아요. 병합할 브랜치로 체크아웃한 뒤 다시 시도해 주세요."))
         } else if ports.vcs.has_uncommitted(&self.inner.repo)? {
-            Some(format!("Your main checkout has uncommitted changes on {target}. Commit or stash them, then merge."))
+            Some(t!("Your main checkout has uncommitted changes on {target}. Commit or stash them, then merge.", "메인 작업 폴더의 {target} 브랜치에 커밋하지 않은 변경이 있어요. 커밋하거나 stash한 뒤 병합해 주세요."))
         } else {
             None
         };
         let pull_request_blocked = if !ports.vcs.has_remote(&self.inner.repo) {
-            Some("This repository has no origin remote to push to.".into())
+            Some(t!("This repository has no origin remote to push to.", "이 저장소에는 푸시할 origin 원격이 없어요."))
         } else {
             ports.prs.unavailable_reason()
         };
@@ -85,7 +86,7 @@ impl App {
 
     pub fn pr_status(&self, id: &FeatureId) -> AppResult<PrStatus> {
         let feature = self.load(id)?;
-        let url = feature.shipped.as_ref().and_then(|s| s.url.clone()).ok_or_else(|| AppError::Rejected("There's no pull request for this feature yet.".into()))?;
+        let url = feature.shipped.as_ref().and_then(|s| s.url.clone()).ok_or_else(|| AppError::Rejected(t!("There's no pull request for this feature yet.", "이 기능에는 아직 PR이 없어요.")))?;
         let run = idle_run(&feature)?;
         Ok(self.inner.ports.prs.status(Path::new(&run.worktree), &url)?)
     }
@@ -93,7 +94,7 @@ impl App {
     /// Sends failing checks and review comments to the agent as one message.
     pub fn pr_feedback(&self, id: &FeatureId) -> AppResult<FeatureView> {
         let status = self.pr_status(id)?;
-        let message = status.feedback().ok_or_else(|| AppError::Rejected("Nothing to fix: no failing checks or comments.".into()))?;
+        let message = status.feedback().ok_or_else(|| AppError::Rejected(t!("Nothing to fix: no failing checks or comments.", "고칠 게 없어요. 실패한 점검이나 코멘트가 없어요.")))?;
         self.send_message(id, &message, crate::session::SendOptions::default())
     }
 
@@ -104,10 +105,10 @@ impl App {
     pub fn ship_with(&self, id: &FeatureId, method: ShipMethod, text: Option<PrDraft>) -> AppResult<FeatureView> {
         let feature = self.load(id)?;
         if feature.files.is_empty() {
-            return Err(AppError::Rejected("There’s nothing to ship yet.".into()));
+            return Err(AppError::Rejected(t!("There’s nothing to ship yet.", "아직 출시할 게 없어요.")));
         }
         if feature.checks.as_ref().is_some_and(|c| c.running) {
-            return Err(AppError::Rejected("Checks are running. Wait for them to finish first.".into()));
+            return Err(AppError::Rejected(t!("Checks are running. Wait for them to finish first.", "점검이 실행 중이에요. 끝날 때까지 기다려 주세요.")));
         }
         let options = self.ship_options(id)?;
         let blocked = match method {
@@ -132,8 +133,9 @@ impl App {
         let (commit, url) = match method {
             ShipMethod::Merge => {
                 let commit = ports.vcs.merge(&self.inner.repo, &run.branch, &format!("Merge {title}")).map_err(|e| {
-                    AppError::Rejected(format!(
+                    AppError::Rejected(t!(
                         "Couldn’t merge {} into {}. Ask the agent to merge {} into its branch and resolve any conflicts, then ship again. ({e})",
+                        "{} 브랜치를 {} 브랜치에 병합하지 못했어요. 에이전트에게 {} 브랜치를 기능 브랜치에 병합하고 충돌을 해결해 달라고 한 뒤 다시 출시해 주세요. ({e})",
                         run.branch, options.target, options.target
                     ))
                 })?;

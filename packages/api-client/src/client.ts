@@ -48,6 +48,7 @@ type Results = {
   "term.run": ProcessView;
   "ship.draft": PrDraft;
   "design.import": FeatureView;
+  "settings.locale": null;
   "map.get": MapView;
   "map.draft": FeatureMap;
   "map.save": MapView;

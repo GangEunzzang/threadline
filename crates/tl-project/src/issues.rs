@@ -1,3 +1,4 @@
+use tl_core::t;
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
@@ -115,20 +116,20 @@ impl IssueTrackers for Trackers {
         let has_remote = Command::new("git").args(["remote"]).current_dir(repo).output().is_ok_and(|o| !o.stdout.is_empty());
         let gh = Command::new("gh").args(["auth", "status"]).current_dir(repo).output();
         let github = match gh {
-            _ if !has_remote => TrackerStatus { source: IssueSource::Github, connected: false, detail: "This repository has no GitHub remote.".into() },
-            Err(_) => TrackerStatus { source: IssueSource::Github, connected: false, detail: "Install the GitHub CLI (gh).".into() },
-            Ok(o) if !o.status.success() => TrackerStatus { source: IssueSource::Github, connected: false, detail: "Run gh auth login in a terminal.".into() },
-            Ok(_) => TrackerStatus { source: IssueSource::Github, connected: true, detail: "Through the GitHub CLI.".into() },
+            _ if !has_remote => TrackerStatus { source: IssueSource::Github, connected: false, detail: t!("This repository has no GitHub remote.", "이 저장소에는 GitHub 원격이 없어요.") },
+            Err(_) => TrackerStatus { source: IssueSource::Github, connected: false, detail: t!("Install the GitHub CLI (gh).", "GitHub CLI(gh)를 설치해 주세요.") },
+            Ok(o) if !o.status.success() => TrackerStatus { source: IssueSource::Github, connected: false, detail: t!("Run gh auth login in a terminal.", "터미널에서 gh auth login을 실행해 주세요.") },
+            Ok(_) => TrackerStatus { source: IssueSource::Github, connected: true, detail: t!("Through the GitHub CLI.", "GitHub CLI로 연결했어요.") },
         };
         let linear = secret(IssueSource::Linear).is_some();
         let jira = secret(IssueSource::Jira).and_then(|s| serde_json::from_str::<BTreeMap<String, String>>(&s).ok());
         vec![
             github,
-            TrackerStatus { source: IssueSource::Linear, connected: linear, detail: if linear { "API key in the keychain.".into() } else { "Add a personal API key.".into() } },
+            TrackerStatus { source: IssueSource::Linear, connected: linear, detail: if linear { t!("API key in the keychain.", "키체인에 API 키가 있어요.") } else { t!("Add a personal API key.", "개인 API 키를 추가해 주세요.") } },
             TrackerStatus {
                 source: IssueSource::Jira,
                 connected: jira.is_some(),
-                detail: jira.and_then(|j| j.get("site").cloned()).unwrap_or_else(|| "Add your site, email and API token.".into()),
+                detail: jira.and_then(|j| j.get("site").cloned()).unwrap_or_else(|| t!("Add your site, email and API token.", "사이트, 이메일, API 토큰을 추가해 주세요.")),
             },
         ]
     }
@@ -143,12 +144,12 @@ impl IssueTrackers for Trackers {
                 let out = Command::new("gh").args(&args).current_dir(repo).output().map_err(|e| PortError(format!("gh: {e}")))?;
                 if !out.status.success() {
                     let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                    return Err(PortError(if err.contains("no git remotes") { "This repository has no GitHub remote, so there are no GitHub issues to show.".into() } else { err }));
+                    return Err(PortError(if err.contains("no git remotes") { t!("This repository has no GitHub remote, so there are no GitHub issues to show.", "이 저장소에는 GitHub 원격이 없어서 보여 줄 GitHub 이슈가 없어요.") } else { err }));
                 }
                 parse_github(&serde_json::from_slice(&out.stdout).map_err(|e| PortError(e.to_string()))?)
             }
             IssueSource::Linear => {
-                let key = secret(source).ok_or_else(|| PortError("Connect Linear in Settings first.".into()))?;
+                let key = secret(source).ok_or_else(|| PortError(t!("Connect Linear in Settings first.", "먼저 설정에서 Linear를 연결해 주세요.")))?;
                 let body = r#"{"query":"{ issues(first: 100, orderBy: updatedAt, filter: { assignee: { isMe: { eq: true } }, state: { type: { nin: [\"completed\", \"canceled\"] } } }) { nodes { identifier title description url labels { nodes { name } } } } }"}"#;
                 let config = format!("url = \"https://api.linear.app/graphql\"\nheader = {}\nheader = \"Content-Type: application/json\"\n", quoted(&format!("Authorization: {key}")));
                 let v = curl(&config, Some(body))?;
@@ -158,7 +159,7 @@ impl IssueTrackers for Trackers {
                 parse_linear(&v).into_iter().filter(|i| matches(i, query)).collect()
             }
             IssueSource::Jira => {
-                let saved = secret(source).ok_or_else(|| PortError("Connect Jira in Settings first.".into()))?;
+                let saved = secret(source).ok_or_else(|| PortError(t!("Connect Jira in Settings first.", "먼저 설정에서 Jira를 연결해 주세요.")))?;
                 let j: BTreeMap<String, String> = serde_json::from_str(&saved).map_err(|e| PortError(e.to_string()))?;
                 let (site, email, token) = (j.get("site").cloned().unwrap_or_default(), j.get("email").cloned().unwrap_or_default(), j.get("token").cloned().unwrap_or_default());
                 let mut jql = "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC".to_string();
@@ -203,7 +204,7 @@ impl IssueTrackers for Trackers {
         }
         if let Err(e) = self.list(Path::new("."), source, "") {
             let _ = Command::new("security").args(["delete-generic-password", "-a", "threadline", "-s", &service(source)]).output();
-            return Err(PortError(format!("Couldn't sign in with those details: {}", e.0)));
+            return Err(PortError(t!("Couldn't sign in with those details: {}", "입력한 정보로 로그인하지 못했어요: {}", e.0)));
         }
         Ok(())
     }

@@ -1,3 +1,4 @@
+use tl_core::t;
 use std::collections::HashMap;
 use std::io::Read;
 use std::os::unix::process::CommandExt;
@@ -38,7 +39,7 @@ impl Processes for ShellProcesses {
             .stderr(Stdio::null())
             .process_group(0)
             .spawn()
-            .map_err(|e| PortError(format!("Could not start the command: {e}")))?;
+            .map_err(|e| PortError(t!("Could not start the command: {e}", "명령을 시작하지 못했어요: {e}")))?;
         let output = Arc::new(Mutex::new(Vec::new()));
         if let Some(mut out) = child.stdout.take() {
             let sink = output.clone();
@@ -97,7 +98,7 @@ impl Processes for ShellProcesses {
         };
         match status {
             Ok(s) if s.success() => Ok(()),
-            Ok(_) => Err(PortError("Terminal didn't open.".into())),
+            Ok(_) => Err(PortError(t!("Terminal didn't open.", "터미널이 열리지 않았어요."))),
             Err(e) => Err(PortError(e.to_string())),
         }
     }
