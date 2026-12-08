@@ -5,7 +5,7 @@ use tl_app::{App, Ports};
 use tl_core::ports::AgentEvent;
 use tl_core::{EventKind, FeatureGroup, ShipMethod, StageStatus};
 use tl_store::SqliteEventStore;
-use tl_testkit::{FakeChecks, FakePrs, FakeProject, FakeVcs, FixedClock, MemoryConfig, MemorySpecs, Prompts, ScriptedAgent};
+use tl_testkit::{FakeChecks, FakeDesigns, FakePrs, FakeProject, FakeVcs, FixedClock, MemoryConfig, MemorySpecs, Prompts, ScriptedAgent};
 
 fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
     let prompts = Arc::new(Mutex::new(Vec::new()));
@@ -21,6 +21,7 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
         prs: Arc::new(FakePrs),
         project: Arc::new(FakeProject),
         config: Arc::new(MemoryConfig::default()),
+        designs: Arc::new(FakeDesigns),
     };
     let publish = Arc::new(move |_: &tl_core::Event| {
         if let Ok(mut n) = counter.lock() {
@@ -143,4 +144,45 @@ fn setup_detects_then_saves_the_team_config() {
     let f = app.create_feature("Anything").expect("creates");
     app.approve_spec(&f.id).expect("approves");
     assert_eq!(app.suggest_checks(&f.id).expect("suggests").as_deref(), Some("npm test"));
+}
+
+#[test]
+fn design_rounds_then_approval_hand_the_design_to_build() {
+    let script = vec![
+        AgentEvent::Session("s-1".into()),
+        AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None },
+    ];
+    let (app, prompts, _) = app(script);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let view = app.request_design(&f.id, "", SendOptions::default()).expect("designs");
+    let design = view.design.expect("design");
+    assert_eq!(design.screen, "cancel-reasons");
+    assert_eq!(design.rounds[0].variants.len(), 2);
+    assert_eq!(design.rounds[0].variants[0].path, "threadline/designs/cancel-reasons/v1/A.html");
+    assert_eq!(view.stages[1].note, "Pick a design");
+
+    app.send_message(&f.id, "Make B calmer", SendOptions::default()).expect("revises");
+    let view = app.feature(&f.id).expect("loads");
+    assert_eq!(view.design.as_ref().expect("design").rounds.len(), 2, "messages during design start a new round");
+    assert!(prompts.lock().expect("lock")[1].0.contains("previous options are in threadline/designs/cancel-reasons/v1"));
+
+    app.approve_design(&f.id, 2, "B").expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
+    let last = prompts.lock().expect("lock").last().cloned().expect("prompt");
+    assert!(last.0.contains("Approved design: threadline/designs/cancel-reasons/v2/B.html"));
+    let view = app.feature(&f.id).expect("loads");
+    assert_eq!(view.stages[1].status, StageStatus::Done);
+    assert_eq!(view.stages[2].status, StageStatus::Done);
+    assert!(app.design_file(&f.id, "../secrets").is_err());
+}
+
+#[test]
+fn building_without_designing_skips_design() {
+    let (app, _, _) = app(vec![AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);
+    let f = app.create_feature("Quick fix").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Just build it", SendOptions::default()).expect("builds");
+    let view = app.feature(&f.id).expect("loads");
+    assert_eq!(view.stages[1].status, StageStatus::Skipped);
 }

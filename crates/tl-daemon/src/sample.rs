@@ -19,7 +19,7 @@ pub const FEATURE: &str = "Let people mark a todo as done\n\nClicking a todo mar
 pub fn create(data_dir: &Path) -> Result<PathBuf, String> {
     let root = data_dir.join("samples");
     fs::create_dir_all(&root).map_err(|e| e.to_string())?;
-    let n = (1..1000).find(|n| !root.join(format!("sample-todos-{n}")).exists()).ok_or("Too many samples. Delete some in Settings.")?;
+    let n = (1..1000).find(|n| !root.join(format!("sample-todos-{n}")).exists()).ok_or("Too many sample projects. Delete some from the samples folder in Threadline's data folder.")?;
     let dir = root.join(format!("sample-todos-{n}"));
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     for (name, body) in FILES {

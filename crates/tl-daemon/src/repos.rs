@@ -8,7 +8,7 @@ use tl_api::{DaemonEvent, RepoInfo, ServerMessage};
 use tl_app::{App, Ports};
 use tl_core::ports::Clock;
 use tl_git::GitCli;
-use tl_store::{RepoConfigFile, RepoSpecFiles, SqliteEventStore};
+use tl_store::{RepoConfigFile, RepoDesignFiles, RepoSpecFiles, SqliteEventStore};
 use tokio::sync::broadcast;
 
 pub struct SystemClock;
@@ -79,6 +79,7 @@ impl Repos {
             prs: Arc::new(tl_git::GhCli),
             project: Arc::new(tl_project::LocalProject),
             config: Arc::new(RepoConfigFile),
+            designs: Arc::new(RepoDesignFiles),
         };
         let tx = self.events.clone();
         let repo = root.to_string_lossy().into_owned();

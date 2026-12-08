@@ -11,7 +11,7 @@ describe("buildTimeline", () => {
     const items = buildTimeline([
       ev({ type: "feature_created", title: "t", description: "d" }),
       ev({ type: "message_sent", text: "go" }),
-      ev({ type: "run_started", run_id, agent: "claude_code", branch: "b", worktree: "w", base: "c" }),
+      ev({ type: "run_started", run_id, agent: "claude_code", branch: "b", worktree: "w", base: "c", purpose: "build" }),
       ev({ type: "agent_tool", run_id, tool: "Read", target: "a.rs" }),
       ev({ type: "agent_tool", run_id, tool: "Edit", target: "a.rs" }),
       ev({ type: "agent_text", run_id, text: "Done" }),

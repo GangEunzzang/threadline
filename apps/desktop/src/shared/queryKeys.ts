@@ -7,5 +7,7 @@ export const keys = {
   thread: (repo: string, id: string) => ["thread", repo, id] as const,
   checks: (repo: string, id: string) => ["checks", repo, id] as const,
   shipOptions: (repo: string, id: string, version: number) => ["ship-options", repo, id, version] as const,
+  designVariants: (repo: string, id: string, round: number) => ["design-variants", repo, id, round] as const,
+  designFile: (repo: string, id: string, path: string, version: number) => ["design-file", repo, id, path, version] as const,
   diff: (repo: string, id: string, path: string, version: number) => ["diff", repo, id, path, version] as const,
 };

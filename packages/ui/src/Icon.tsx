@@ -13,6 +13,7 @@ const paths = {
   docs: "M4 2.5h5.5L12 5v8.5H4zM6 8h4M6 10.5h4",
   agents: "M3 4.5h10v8H3zM8 2v2.5M6 8.5h.01M10 8.5h.01",
   back: "M10 4L6 8l4 4",
+  image: "M2.5 3h11v10h-11zM3 12l3.5-3.5 2.5 2.5 2-2 2.5 2.5M6 6.5h.01",
 } as const;
 
 export type IconName = keyof typeof paths;

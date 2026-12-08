@@ -2,10 +2,10 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use tl_core::ports::{
-    AgentDriver, AgentEvent, AgentSink, CheckOutcome, Checks, Clock, ConfigFile, Detection, PortResult, Project, PullRequest,
+    AgentDriver, AgentEvent, AgentSink, CheckOutcome, Checks, Clock, ConfigFile, DesignFiles, Detection, PortResult, Project, PullRequest,
     PullRequests, RunHandle, RunRequest, SpecFiles, Vcs,
 };
-use tl_core::{DesignSources, FeatureId, FileChange, Preview, RepoConfig};
+use tl_core::{DesignSources, DesignVariant, FeatureId, FileChange, Preview, RepoConfig};
 
 #[derive(Default)]
 pub struct FixedClock(AtomicI64);
@@ -65,6 +65,18 @@ impl ConfigFile for MemoryConfig {
             *c = Some(config.clone());
         }
         Ok(())
+    }
+}
+
+#[derive(Default)]
+pub struct FakeDesigns;
+
+impl DesignFiles for FakeDesigns {
+    fn variants(&self, _worktree: &Path, dir: &str) -> Vec<DesignVariant> {
+        ["A", "B"].iter().map(|k| DesignVariant { key: (*k).into(), title: format!("{k} · Option"), path: format!("{dir}/{k}.html") }).collect()
+    }
+    fn read(&self, _worktree: &Path, path: &str) -> PortResult<String> {
+        Ok(format!("<title>{path}</title>"))
     }
 }
 

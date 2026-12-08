@@ -23,7 +23,15 @@ pub enum EventKind {
     SpecEdited { body: String },
     SpecApproved,
     MessageSent { text: String },
-    RunStarted { run_id: RunId, agent: String, branch: String, worktree: String, base: String },
+    RunStarted {
+        run_id: RunId,
+        agent: String,
+        branch: String,
+        worktree: String,
+        base: String,
+        #[serde(default)]
+        purpose: RunPurpose,
+    },
     AgentSession { run_id: RunId, session_id: String },
     AgentText { run_id: RunId, text: String },
     AgentTool { run_id: RunId, tool: String, target: String },
@@ -45,7 +53,28 @@ pub enum EventKind {
         duration_ms: u64,
     },
     QaVerified,
+    DesignRequested { round: u32, screen: String, brief: String },
+    DesignRoundFinished { round: u32, variants: Vec<DesignVariant> },
+    DesignApproved { round: u32, key: String },
+    DesignSkipped,
     Shipped { method: ShipMethod, commit: String, target: String, url: Option<String> },
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum RunPurpose {
+    #[default]
+    Build,
+    Design,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct DesignVariant {
+    pub key: String,
+    pub title: String,
+    pub path: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -27,7 +27,7 @@ export function buildTimeline(events: Event[]): Item[] {
         items.push({ kind: "system", key: `s${e.seq}`, text: "Feature created. Edit the spec on the right, then approve it.", tone: "neutral" });
         break;
       case "spec_approved":
-        items.push({ kind: "system", key: `s${e.seq}`, text: "Spec approved. Tell the agent what to build first.", tone: "ok" });
+        items.push({ kind: "system", key: `s${e.seq}`, text: "Spec approved. Draft designs on the Design tab, or tell the agent what to build.", tone: "ok" });
         break;
       case "message_sent":
         items.push({ kind: "user", key: `u${e.seq}`, text: k.text, at: e.at_ms });
@@ -78,6 +78,23 @@ export function buildTimeline(events: Event[]): Item[] {
           text: k.method === "merge" ? `Merged into ${k.target} as ${k.commit.slice(0, 7)}.` : `Pull request opened against ${k.target}.`,
           tone: "ok",
         });
+        break;
+      case "design_requested":
+        items.push({ kind: "system", key: `s${e.seq}`, text: `Drafting designs · round ${k.round}`, tone: "neutral" });
+        break;
+      case "design_round_finished":
+        items.push({
+          kind: "system",
+          key: `s${e.seq}`,
+          text: k.variants.length > 0 ? `${k.variants.length} designs ready. Open the Design tab to pick one.` : "No designs came back this round.",
+          tone: k.variants.length > 0 ? "ok" : "bad",
+        });
+        break;
+      case "design_approved":
+        items.push({ kind: "system", key: `s${e.seq}`, text: `Design ${k.key} approved. Tell the agent to build it.`, tone: "ok" });
+        break;
+      case "design_skipped":
+        items.push({ kind: "system", key: `s${e.seq}`, text: "Design skipped.", tone: "neutral" });
         break;
       case "agent_session":
       case "spec_edited":

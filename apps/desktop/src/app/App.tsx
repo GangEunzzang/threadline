@@ -8,6 +8,7 @@ import { FirstRunScreen, SetupScreen } from "../features/workspace-setup";
 import { useGuide } from "../shared/guide";
 import { keys } from "../shared/queryKeys";
 import { useRoute } from "../shared/route";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { FeatureScreen } from "./FeatureScreen";
 import { Providers } from "./providers";
 import styles from "./Shell.module.css";
@@ -93,7 +94,9 @@ const sessionSkipped = new Set<string>();
 export function App() {
   return (
     <Providers>
-      <Screens />
+      <ErrorBoundary>
+        <Screens />
+      </ErrorBoundary>
     </Providers>
   );
 }
