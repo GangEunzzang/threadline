@@ -10,7 +10,61 @@ import { useRoute } from "../../shared/route";
 import { useTrySample } from "../../shared/useTrySample";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { relativeTime } from "../../shared/time";
+import { useT, type Dict } from "../../shared/i18n";
 import styles from "./FeatureList.module.css";
+
+const text: Dict<
+  | "features" | "newFeature" | "newFeatureTitle" | "emptyTitle" | "emptyBody" | "orPress" | "trySample" | "settingUp"
+  | "needOne" | "needMany" | "working" | "nothing" | "summary" | "others" | "inProgress" | "shipped" | "all"
+  | "noneWaiting" | "noneYet" | "workingBadge" | "waitingLabel"
+> = {
+  en: {
+    features: "Features",
+    newFeature: "New feature",
+    newFeatureTitle: "New feature (⌘N)",
+    emptyTitle: "Start your first feature",
+    emptyBody: "Describe it, approve the spec, and an agent builds it on its own branch.",
+    orPress: "or press",
+    trySample: "try a sample project",
+    settingUp: "Setting up the sample…",
+    needOne: " feature needs you",
+    needMany: " features need you",
+    working: "Agents are working on {n}",
+    nothing: "Nothing needs you",
+    summary: "{active} in progress · {working} working · {shipped} shipped",
+    others: "Others in progress",
+    inProgress: "In progress",
+    shipped: "Shipped",
+    all: "All",
+    noneWaiting: "Everything in progress is waiting on you, above.",
+    noneYet: "Nothing here yet.",
+    workingBadge: "Working",
+    waitingLabel: "Filter features",
+  },
+  ko: {
+    features: "기능",
+    newFeature: "새 기능",
+    newFeatureTitle: "새 기능 (⌘N)",
+    emptyTitle: "첫 기능을 시작해 보세요",
+    emptyBody: "만들 걸 적고 스펙을 승인하면, 에이전트가 자기 브랜치에서 만들어요.",
+    orPress: "또는",
+    trySample: "샘플 프로젝트로 해 보기",
+    settingUp: "샘플을 준비하는 중…",
+    needOne: "개 기능이 나를 기다려요",
+    needMany: "개 기능이 나를 기다려요",
+    working: "에이전트가 {n}개를 작업하고 있어요",
+    nothing: "기다리는 일이 없어요",
+    summary: "진행 중 {active} · 작업 중 {working} · 출시 {shipped}",
+    others: "나머지 진행 중",
+    inProgress: "진행 중",
+    shipped: "출시됨",
+    all: "전체",
+    noneWaiting: "진행 중인 기능은 모두 위에서 나를 기다리고 있어요.",
+    noneYet: "아직 없어요.",
+    workingBadge: "작업 중",
+    waitingLabel: "기능 걸러 보기",
+  },
+};
 
 
 
@@ -40,6 +94,7 @@ function NeedRow({ f, need }: { f: FeatureView; need: Need }) {
 
 function Row({ f }: { f: FeatureView }) {
   const go = useRoute((s) => s.go);
+  const t = useT(text);
   const line = headline(f);
   const running = f.last_run?.running || f.checks?.running;
   return (
@@ -53,7 +108,7 @@ function Row({ f }: { f: FeatureView }) {
       {running && (
         <span className={styles.agent}>
           <span className={styles.pulse} />
-          Working
+          {t("workingBadge")}
         </span>
       )}
       <span className={styles.when}>{relativeTime(f.updated_ms)}</span>
@@ -64,6 +119,7 @@ function Row({ f }: { f: FeatureView }) {
 type Tab = "active" | "shipped" | "all";
 
 export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
+  const t = useT(text);
   const sample = useTrySample();
   const go = useRoute((s) => s.go);
   const features = useQuery({ queryKey: keys.features(repo.path), queryFn: () => call("features.list", { repo: repo.path }) });
@@ -83,11 +139,11 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
   return (
     <>
       <ScreenHeader
-        crumbs={[{ label: "Features" }]}
+        crumbs={[{ label: t("features") }]}
         right={
           all.length > 0 && (
-            <Button kind="primary" icon={<Icon name="plus" size={14} />} onClick={() => go({ name: "new" })} title="New feature (⌘N)">
-              New feature
+            <Button kind="primary" icon={<Icon name="plus" size={14} />} onClick={() => go({ name: "new" })} title={t("newFeatureTitle")}>
+              {t("newFeature")}
             </Button>
           )
         }
@@ -108,15 +164,15 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
             <span className={styles.emptyIcon}>
               <Icon name="plus" size={22} />
             </span>
-            <p className={styles.emptyTitle}>Start your first feature</p>
-            <span>Describe it, approve the spec, and an agent builds it on its own branch.</span>
+            <p className={styles.emptyTitle}>{t("emptyTitle")}</p>
+            <span>{t("emptyBody")}</span>
             <Button kind="primary" size="large" onClick={() => go({ name: "new" })}>
-              New feature
+              {t("newFeature")}
             </Button>
             <span className={styles.hint}>
-              or press <Kbd>⌘N</Kbd> ·{" "}
+              {t("orPress")} <Kbd>⌘N</Kbd> ·{" "}
               <button className={styles.inlineLink} onClick={() => sample.mutate()} disabled={sample.isPending}>
-                {sample.isPending ? "Setting up the sample…" : "try a sample project"}
+                {sample.isPending ? t("settingUp") : t("trySample")}
               </button>
             </span>
             {sample.error && <Notice onDismiss={() => sample.reset()}>{sample.error.message}</Notice>}
@@ -124,24 +180,25 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
         )}
         {all.length > 0 && (
           <>
-            <section className={styles.hero} aria-label="Summary">
+            <section className={styles.hero} aria-label={t("features")}>
               <h1 className={styles.heroTitle}>
                 {needs.length > 0 ? (
                   <>
-                    <span className={styles.heroNum}>{needs.length}</span> {needs.length === 1 ? "feature needs" : "features need"} you
+                    <span className={styles.heroNum}>{needs.length}</span>
+                    {t.plural(needs.length, "needOne", "needMany")}
                   </>
                 ) : working > 0 ? (
-                  <>Agents are working on {working}</>
+                  <>{t("working", { n: working })}</>
                 ) : (
-                  <>Nothing needs you</>
+                  <>{t("nothing")}</>
                 )}
               </h1>
               <p className={styles.heroSub}>
-                {all.length - shipped.length} in progress · {working} agent{working === 1 ? "" : "s"} working · {shipped.length} shipped
+                {t("summary", { active: all.length - shipped.length, working, shipped: shipped.length })}
               </p>
             </section>
             {needs.length > 0 && (
-              <section className={styles.listSection} aria-label="Needs you">
+              <section className={styles.listSection} aria-label={t("nothing")}>
                 <div className={styles.card}>
                   {needs.map(({ f, need }) => (
                     <NeedRow key={f.id} f={f} need={need} />
@@ -149,15 +206,15 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
                 </div>
               </section>
             )}
-            <section className={styles.listSection} aria-label="All features">
+            <section className={styles.listSection} aria-label={t("all")}>
               <div className={styles.listHead}>
-                <h2 className={styles.sectionTitle}>Features</h2>
-                <div className={styles.pills} role="tablist" aria-label="Filter features">
+                <h2 className={styles.sectionTitle}>{t("features")}</h2>
+                <div className={styles.pills} role="tablist" aria-label={t("waitingLabel")}>
                   {(
                     [
-                      ["active", needs.length > 0 ? "Others in progress" : "In progress"],
-                      ["shipped", "Shipped"],
-                      ["all", "All"],
+                      ["active", needs.length > 0 ? t("others") : t("inProgress")],
+                      ["shipped", t("shipped")],
+                      ["all", t("all")],
                     ] as const
                   ).map(([id, label]) => (
                     <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? styles.pillOn : styles.pill} onClick={() => setTab(id)}>
@@ -167,7 +224,7 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
                 </div>
               </div>
               <div className={styles.card}>
-                {list.length === 0 && <p className={styles.noneInTab}>{tab === "active" && needs.length > 0 ? "Everything in progress is waiting on you, above." : "Nothing here yet."}</p>}
+                {list.length === 0 && <p className={styles.noneInTab}>{tab === "active" && needs.length > 0 ? t("noneWaiting") : t("noneYet")}</p>}
                 {list.map((f) => (
                   <Row key={f.id} f={f} />
                 ))}

@@ -3,13 +3,72 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { call, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon, Kbd } from "@threadline/ui";
 import { useEffect, useState } from "react";
+import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { useTrySample } from "../../shared/useTrySample";
 import styles from "./FirstRun.module.css";
 
+const text: Dict<
+  | "chooseParent" | "openDialog" | "back" | "addRepo" | "welcome" | "lead" | "opening" | "openLocal" | "openLocalText"
+  | "clone" | "clonePlaceholder" | "cloning" | "cloneGo" | "cloneText" | "settingUp" | "trySample" | "sampleText"
+  | "recent" | "machine" | "version" | "installed" | "notFound" | "note"
+> = {
+  en: {
+    chooseParent: "Choose where to put the repository",
+    openDialog: "Open a git repository",
+    back: "← Back to {name}",
+    addRepo: "Add a repository",
+    welcome: "Welcome to Threadline",
+    lead: "Write a spec, let an agent build it on its own branch, check it, and ship it — with every step linked in one thread.",
+    opening: "Opening…",
+    openLocal: "Open a local repository",
+    openLocalText: "Pick a git folder on this machine.",
+    clone: "Clone from GitHub",
+    clonePlaceholder: "owner/repo or https://github.com/owner/repo",
+    cloning: "Cloning…",
+    cloneGo: "Choose folder and clone",
+    cloneText: "Copy a repository to this machine with git, then open it.",
+    settingUp: "Setting up the sample…",
+    trySample: "Try it with a sample project",
+    sampleText: "A tiny todo app on this machine. Walk through spec, build, checks and ship without touching your own code.",
+    recent: "Recent",
+    machine: "This machine",
+    version: "Version {v}",
+    installed: "Installed",
+    notFound: "Not found on your PATH",
+    note: "Threadline runs the agents you already have, with your own sign-in. Your code and specs stay on this machine.",
+  },
+  ko: {
+    chooseParent: "저장소를 둘 폴더를 골라요",
+    openDialog: "git 저장소 열기",
+    back: "← {name} 저장소로 돌아가기",
+    addRepo: "저장소 추가",
+    welcome: "Threadline에 오신 걸 환영해요",
+    lead: "스펙을 쓰면 에이전트가 자기 브랜치에서 만들고, 점검하고, 출시해요. 모든 단계가 한 흐름으로 이어져요.",
+    opening: "여는 중…",
+    openLocal: "로컬 저장소 열기",
+    openLocalText: "이 컴퓨터에 있는 git 폴더를 골라요.",
+    clone: "GitHub에서 클론",
+    clonePlaceholder: "owner/repo 또는 https://github.com/owner/repo",
+    cloning: "클론하는 중…",
+    cloneGo: "폴더 고르고 클론",
+    cloneText: "git으로 저장소를 이 컴퓨터에 복사한 뒤 열어요.",
+    settingUp: "샘플을 준비하는 중…",
+    trySample: "샘플 프로젝트로 해 보기",
+    sampleText: "이 컴퓨터에 작은 할 일 앱을 만들어요. 내 코드는 건드리지 않고 스펙·빌드·점검·출시를 해 볼 수 있어요.",
+    recent: "최근",
+    machine: "이 컴퓨터",
+    version: "버전 {v}",
+    installed: "설치됨",
+    notFound: "PATH에서 찾지 못했어요",
+    note: "Threadline은 이미 설치한 에이전트를 내 로그인으로 실행해요. 코드와 스펙은 이 컴퓨터에만 있어요.",
+  },
+};
+
 export function FirstRunScreen({ connected }: { connected: boolean }) {
+  const t = useT(text);
   const setRepo = useRoute((s) => s.setRepo);
   const kept = useRoute((s) => s.repos);
   const client = useQueryClient();
@@ -29,7 +88,7 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
   const [cloning, setCloning] = useState(false);
   const clone = useMutation({
     mutationFn: async (url: string) => {
-      const parent = await open({ directory: true, title: "Choose where to put the repository" });
+      const parent = await open({ directory: true, title: t("chooseParent") });
       if (typeof parent !== "string") return null;
       return call("repo.clone", { url, parent });
     },
@@ -40,7 +99,7 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
     },
   });
   const pick = async () => {
-    const path = await open({ directory: true, title: "Open a git repository" });
+    const path = await open({ directory: true, title: t("openDialog") });
     if (typeof path === "string") openRepo.mutate(path);
   };
 
@@ -68,12 +127,12 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
             </span>
             {kept.length > 0 && (
               <button className={styles.back} onClick={() => setRepo(kept[kept.length - 1]!)}>
-                ← Back to {kept[kept.length - 1]!.name}
+                {t("back", { name: kept[kept.length - 1]!.name })}
               </button>
             )}
-            <h1 className={styles.title}>{kept.length > 0 ? "Add a repository" : "Welcome to Threadline"}</h1>
+            <h1 className={styles.title}>{kept.length > 0 ? t("addRepo") : t("welcome")}</h1>
             <p className={styles.lead}>
-              Write a spec, let an agent build it on its own branch, check it, and ship it — with every step linked in one thread.
+              {t("lead")}
             </p>
           </div>
 
@@ -81,8 +140,8 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
             <span className={styles.optionIcon}>
               <Icon name="folder" />
             </span>
-            <span className={styles.optionTitle}>{openRepo.isPending ? "Opening…" : "Open a local repository"}</span>
-            <span className={styles.optionText}>Pick a git folder on this machine.</span>
+            <span className={styles.optionTitle}>{openRepo.isPending ? t("opening") : t("openLocal")}</span>
+            <span className={styles.optionText}>{t("openLocalText")}</span>
             <Kbd>⌘O</Kbd>
           </button>
 
@@ -95,12 +154,12 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
               }}
             >
               <label className={styles.cloneLabel} htmlFor="clone-url">
-                Clone from GitHub
+                {t("clone")}
               </label>
               <span className={styles.cloneRow}>
-                <input id="clone-url" className={styles.cloneInput} autoFocus value={cloneUrl} onChange={(e) => setCloneUrl(e.target.value)} placeholder="owner/repo or https://github.com/owner/repo" spellCheck={false} />
+                <input id="clone-url" className={styles.cloneInput} autoFocus value={cloneUrl} onChange={(e) => setCloneUrl(e.target.value)} placeholder={t("clonePlaceholder")} spellCheck={false} />
                 <Button type="submit" kind="primary" disabled={!cloneUrl.trim() || clone.isPending}>
-                  {clone.isPending ? "Cloning…" : "Choose folder and clone"}
+                  {clone.isPending ? t("cloning") : t("cloneGo")}
                 </Button>
               </span>
               {clone.error && <Notice onDismiss={() => clone.reset()}>{clone.error.message}</Notice>}
@@ -110,8 +169,8 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
               <span className={styles.optionIcon}>
                 <Icon name="branch" />
               </span>
-              <span className={styles.optionTitle}>Clone from GitHub</span>
-              <span className={styles.optionText}>Copy a repository to this machine with git, then open it.</span>
+              <span className={styles.optionTitle}>{t("clone")}</span>
+              <span className={styles.optionText}>{t("cloneText")}</span>
             </button>
           )}
 
@@ -119,8 +178,8 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
             <span className={styles.optionIcon}>
               <Icon name="agents" />
             </span>
-            <span className={styles.optionTitle}>{sample.isPending ? "Setting up the sample…" : "Try it with a sample project"}</span>
-            <span className={styles.optionText}>A tiny todo app on this machine. Walk through spec, build, checks and ship without touching your own code.</span>
+            <span className={styles.optionTitle}>{sample.isPending ? t("settingUp") : t("trySample")}</span>
+            <span className={styles.optionText}>{t("sampleText")}</span>
           </button>
 
           {openRepo.error && <Notice onDismiss={() => openRepo.reset()}>{openRepo.error.message}</Notice>}
@@ -128,7 +187,7 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
 
           {(recent.data?.length ?? 0) > 0 && (
             <section className={styles.section}>
-              <h2 className={styles.label}>Recent</h2>
+              <h2 className={styles.label}>{t("recent")}</h2>
               {recent.data?.map((r) => (
                 <button key={r.path} className={styles.recent} onClick={() => openRepo.mutate(r.path)} disabled={openRepo.isPending}>
                   <Icon name="folder" color="var(--tl-sub)" />
@@ -143,7 +202,7 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
           )}
 
           <section className={styles.machine} aria-busy={!agents.data}>
-            <h2 className={styles.label}>This machine</h2>
+            <h2 className={styles.label}>{t("machine")}</h2>
             {!agents.data &&
               [0, 1].map((i) => (
                 <div key={i} className={styles.agentRow}>
@@ -158,11 +217,11 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
                   <Icon name={a.installed ? "check" : "x"} size={10} color={a.installed ? "var(--tl-ok)" : "var(--tl-muted)"} />
                 </span>
                 <span className={styles.agentName}>{a.label}</span>
-                <span className={styles.agentState}>{a.installed ? (a.version ? `Version ${a.version}` : "Installed") : "Not found on your PATH"}</span>
+                <span className={styles.agentState}>{a.installed ? (a.version ? t("version", { v: a.version }) : t("installed")) : t("notFound")}</span>
               </div>
             ))}
             <p className={styles.note}>
-              Threadline runs the agents you already have, with your own sign-in. Your code and specs stay on this machine.
+              {t("note")}
             </p>
           </section>
         </div>

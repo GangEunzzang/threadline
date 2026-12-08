@@ -4,9 +4,36 @@ import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
+import { useT, type Dict } from "../../shared/i18n";
 import styles from "./Spec.module.css";
 
+const text: Dict<"suggested" | "ownPh" | "yourAnswer" | "answer" | "label" | "openOne" | "open" | "allAnswered" | "decisions"> = {
+  en: {
+    suggested: "Suggested",
+    ownPh: "Or write your own answer",
+    yourAnswer: "Your answer to: {q}",
+    answer: "Answer",
+    label: "Questions from the agent",
+    openOne: "{n} question from the agent",
+    open: "{n} questions from the agent",
+    allAnswered: "All questions answered",
+    decisions: "Answers are added to the spec under Decisions.",
+  },
+  ko: {
+    suggested: "추천",
+    ownPh: "또는 직접 답을 적어 주세요",
+    yourAnswer: "내 답: {q}",
+    answer: "답하기",
+    label: "에이전트의 질문",
+    openOne: "에이전트의 질문 {n}개",
+    open: "에이전트의 질문 {n}개",
+    allAnswered: "질문에 모두 답했어요",
+    decisions: "답은 스펙의 Decisions 항목에 들어가요.",
+  },
+};
+
 function Card({ repo, feature, q }: { repo: string; feature: FeatureView; q: QuestionView }) {
+  const t = useT(text);
   const client = useQueryClient();
   const [other, setOther] = useState("");
   const answer = useMutation({
@@ -30,7 +57,7 @@ function Card({ repo, feature, q }: { repo: string; feature: FeatureView; q: Que
         {q.options.map((o, i) => (
           <button key={o} className={i === 0 ? styles.optionFirst : styles.option} disabled={answer.isPending} onClick={() => answer.mutate(o)}>
             {o}
-            {i === 0 && <span className={styles.recommended}>Suggested</span>}
+            {i === 0 && <span className={styles.recommended}>{t("suggested")}</span>}
           </button>
         ))}
       </span>
@@ -41,10 +68,10 @@ function Card({ repo, feature, q }: { repo: string; feature: FeatureView; q: Que
           if (other.trim()) answer.mutate(other);
         }}
       >
-        <input className={styles.otherInput} value={other} onChange={(e) => setOther(e.target.value)} placeholder="Or write your own answer" aria-label={`Your answer to: ${q.question}`} />
+        <input className={styles.otherInput} value={other} onChange={(e) => setOther(e.target.value)} placeholder={t("ownPh")} aria-label={t("yourAnswer", { q: q.question })} />
         {other.trim() && (
           <Button type="submit" disabled={answer.isPending}>
-            Answer
+            {t("answer")}
           </Button>
         )}
       </form>
@@ -54,17 +81,18 @@ function Card({ repo, feature, q }: { repo: string; feature: FeatureView; q: Que
 }
 
 export function Questions({ repo, feature }: { repo: string; feature: FeatureView }) {
+  const t = useT(text);
   const open = feature.questions.filter((q) => !q.answer).length;
   if (feature.questions.length === 0) return null;
   return (
-    <section className={styles.questions} aria-label="Questions from the agent">
-      <h3 className={styles.questionsTitle}>{open > 0 ? `${open} question${open === 1 ? "" : "s"} from the agent` : "All questions answered"}</h3>
+    <section className={styles.questions} aria-label={t("label")}>
+      <h3 className={styles.questionsTitle}>{open > 0 ? t.plural(open, "openOne", "open") : t("allAnswered")}</h3>
       <ul className={styles.questionList}>
         {feature.questions.map((q) => (
           <Card key={q.id} repo={repo} feature={feature} q={q} />
         ))}
       </ul>
-      {open > 0 && <p className={styles.help}>Answers are added to the spec under Decisions.</p>}
+      {open > 0 && <p className={styles.help}>{t("decisions")}</p>}
     </section>
   );
 }

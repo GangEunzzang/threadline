@@ -1,3 +1,4 @@
+use tl_core::t;
 use crate::{App, AppResult};
 use tl_core::{RepoConfig, SetupReport};
 
@@ -23,7 +24,7 @@ impl App {
             config.agent = agents.iter().find(|a| a.installed).map(|a| a.agent.clone());
         }
         let github_blocked = if !ports.vcs.has_remote(repo) {
-            Some("This repository has no origin remote. You can still merge on this machine.".into())
+            Some(t!("This repository has no origin remote. You can still merge on this machine.", "이 저장소에는 origin 원격이 없어요. 이 컴퓨터에서 병합은 할 수 있어요."))
         } else {
             ports.prs.unavailable_reason()
         };

@@ -1,3 +1,4 @@
+use tl_core::t;
 use crate::session::{prompt, SendOptions};
 use crate::{App, AppError, AppResult};
 use tl_core::{EventKind, FeatureId, FeatureView, RunPurpose};
@@ -7,7 +8,7 @@ impl App {
     pub fn review_spec(&self, id: &FeatureId) -> AppResult<FeatureView> {
         let feature = self.idle(id)?;
         if feature.spec_approved {
-            return Err(AppError::Rejected("The spec is already approved.".into()));
+            return Err(AppError::Rejected(t!("The spec is already approved.", "스펙을 이미 승인했어요.")));
         }
         let sent = self.record(id, EventKind::MessageSent { text: "Review the spec and ask about anything unclear.".into() })?;
         let options = SendOptions { allow_commands: false, ..SendOptions::default() };
@@ -17,17 +18,17 @@ impl App {
     pub fn answer_question(&self, id: &FeatureId, question: &str, answer: &str) -> AppResult<FeatureView> {
         let answer = answer.trim();
         if answer.is_empty() {
-            return Err(AppError::Rejected("Pick or type an answer first.".into()));
+            return Err(AppError::Rejected(t!("Pick or type an answer first.", "먼저 답을 고르거나 입력해 주세요.")));
         }
         let feature = self.load(id)?;
         if feature.spec_approved {
-            return Err(AppError::Rejected("The spec is already approved.".into()));
+            return Err(AppError::Rejected(t!("The spec is already approved.", "스펙을 이미 승인했어요.")));
         }
         let q = feature
             .questions
             .iter()
             .find(|q| q.id == question && q.answer.is_none())
-            .ok_or_else(|| AppError::Rejected("That question was already answered.".into()))?;
+            .ok_or_else(|| AppError::Rejected(t!("That question was already answered.", "이미 답한 질문이에요.")))?;
         self.record(id, EventKind::SpecAnswered { id: question.into(), answer: answer.into() })?;
         let body = with_decision(&feature.spec, &q.question, answer);
         self.record(id, EventKind::SpecEdited { body })?;
@@ -37,10 +38,10 @@ impl App {
     pub fn verify_spec(&self, id: &FeatureId) -> AppResult<FeatureView> {
         let feature = self.ready_to_run(id)?;
         if feature.criteria.is_empty() {
-            return Err(AppError::Rejected("Add items under \"Done when\" in the spec first.".into()));
+            return Err(AppError::Rejected(t!("Add items under \"Done when\" in the spec first.", "먼저 스펙의 \"Done when\" 아래에 완료 조건을 추가해 주세요.")));
         }
         if !feature.build_started {
-            return Err(AppError::Rejected("Nothing has been built yet.".into()));
+            return Err(AppError::Rejected(t!("Nothing has been built yet.", "아직 빌드한 게 없어요.")));
         }
         let sent = self.record(id, EventKind::MessageSent { text: "Check the work against each \"Done when\" item.".into() })?;
         let options = SendOptions::default();

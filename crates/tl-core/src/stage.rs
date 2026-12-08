@@ -1,4 +1,5 @@
 use crate::event::ShipMethod;
+use crate::t;
 use crate::feature::ThreadFacts;
 use serde::{Deserialize, Serialize};
 
@@ -65,13 +66,16 @@ impl Stage for SpecStage {
     }
     fn view(&self, f: &ThreadFacts) -> StageView {
         if f.spec_approved {
-            view(self.id(), StageStatus::Done, "Approved")
+            view(self.id(), StageStatus::Done, t!("Approved", "승인했어요"))
         } else if f.run_running && f.run_purpose == crate::event::RunPurpose::SpecReview {
-            view(self.id(), StageStatus::Active, format!("{} reviewing the spec", f.agent_label()))
+            view(self.id(), StageStatus::Active, t!("{} reviewing the spec", "{}가 스펙을 검토하고 있어요", f.agent_label()))
         } else if f.open_questions > 0 {
-            view(self.id(), StageStatus::NeedsYou, format!("Answer {} question{}", f.open_questions, if f.open_questions == 1 { "" } else { "s" }))
+            view(self.id(), StageStatus::NeedsYou, {
+                let n = f.open_questions;
+                if n == 1 { t!("Answer {n} question", "질문 {n}개에 답해 주세요") } else { t!("Answer {n} questions", "질문 {n}개에 답해 주세요") }
+            })
         } else {
-            view(self.id(), StageStatus::NeedsYou, "Draft · approve to build")
+            view(self.id(), StageStatus::NeedsYou, t!("Draft · approve to build", "초안이에요 · 승인하면 빌드해요"))
         }
     }
 }
@@ -83,19 +87,19 @@ impl Stage for DesignStage {
     }
     fn view(&self, f: &ThreadFacts) -> StageView {
         if !f.spec_approved {
-            view(self.id(), StageStatus::Waiting, "Waiting")
+            view(self.id(), StageStatus::Waiting, t!("Waiting", "대기 중이에요"))
         } else if let Some(key) = &f.design_approved {
-            view(self.id(), StageStatus::Done, format!("Design {key} approved"))
+            view(self.id(), StageStatus::Done, t!("Design {key} approved", "디자인 시안 {key} 승인했어요"))
         } else if f.designing() {
-            view(self.id(), StageStatus::Active, format!("{} drafting designs", f.agent_label()))
+            view(self.id(), StageStatus::Active, t!("{} drafting designs", "{}가 디자인 시안을 만들고 있어요", f.agent_label()))
         } else if !f.design_open() {
-            view(self.id(), StageStatus::Skipped, "Skipped")
+            view(self.id(), StageStatus::Skipped, t!("Skipped", "건너뛰었어요"))
         } else if f.design_ready {
-            view(self.id(), StageStatus::NeedsYou, "Pick a design")
+            view(self.id(), StageStatus::NeedsYou, t!("Pick a design", "디자인 시안을 골라 주세요"))
         } else if f.design_rounds > 0 {
-            view(self.id(), StageStatus::Failed, "No designs came back")
+            view(self.id(), StageStatus::Failed, t!("No designs came back", "디자인 시안이 오지 않았어요"))
         } else {
-            view(self.id(), StageStatus::NeedsYou, "Draft designs, or skip to build")
+            view(self.id(), StageStatus::NeedsYou, t!("Draft designs, or skip to build", "디자인 시안을 만들거나 건너뛰고 빌드해 주세요"))
         }
     }
 }
@@ -108,16 +112,16 @@ impl Stage for BuildStage {
     fn view(&self, f: &ThreadFacts) -> StageView {
         let files = f.files_changed;
         if f.spec_approved && f.design_open() {
-            return view(self.id(), StageStatus::Waiting, "Waiting for design");
+            return view(self.id(), StageStatus::Waiting, t!("Waiting for design", "디자인을 기다리고 있어요"));
         }
         let running = f.run_running && f.run_purpose == crate::event::RunPurpose::Build;
         match (f.spec_approved, running, f.last_run_ok) {
-            (false, false, _) => view(self.id(), StageStatus::Waiting, "Waiting"),
-            (_, true, _) => view(self.id(), StageStatus::Active, format!("{} working", f.agent_label())),
-            (true, false, None) => view(self.id(), StageStatus::NeedsYou, "Ready · message the agent"),
-            (_, false, Some(false)) => view(self.id(), StageStatus::Failed, "Last run failed"),
-            (_, false, Some(true)) if files > 0 => view(self.id(), StageStatus::Done, format!("{files} files changed")),
-            (_, false, Some(true)) => view(self.id(), StageStatus::NeedsYou, "No changes yet"),
+            (false, false, _) => view(self.id(), StageStatus::Waiting, t!("Waiting", "대기 중이에요")),
+            (_, true, _) => view(self.id(), StageStatus::Active, t!("{} working", "{}가 작업하고 있어요", f.agent_label())),
+            (true, false, None) => view(self.id(), StageStatus::NeedsYou, t!("Ready · message the agent", "준비됐어요 · 에이전트에게 메시지를 보내 주세요")),
+            (_, false, Some(false)) => view(self.id(), StageStatus::Failed, t!("Last run failed", "마지막 실행이 실패했어요")),
+            (_, false, Some(true)) if files > 0 => view(self.id(), StageStatus::Done, t!("{files} files changed", "파일 {files}개를 바꿨어요")),
+            (_, false, Some(true)) => view(self.id(), StageStatus::NeedsYou, t!("No changes yet", "아직 바뀐 게 없어요")),
         }
     }
 }
@@ -129,20 +133,20 @@ impl Stage for QaStage {
     }
     fn view(&self, f: &ThreadFacts) -> StageView {
         if !f.build_done() {
-            view(self.id(), StageStatus::Waiting, "Waiting")
+            view(self.id(), StageStatus::Waiting, t!("Waiting", "대기 중이에요"))
         } else if f.checks_running {
-            view(self.id(), StageStatus::Active, "Running checks")
+            view(self.id(), StageStatus::Active, t!("Running checks", "점검하고 있어요"))
         } else if f.run_running && f.run_purpose == crate::event::RunPurpose::Verify {
-            view(self.id(), StageStatus::Active, format!("{} checking the spec", f.agent_label()))
+            view(self.id(), StageStatus::Active, t!("{} checking the spec", "{}가 스펙대로인지 확인하고 있어요", f.agent_label()))
         } else if f.verified_ok == Some(true) && f.checks_ok != Some(false) {
-            view(self.id(), StageStatus::Done, "Meets every done-when item")
+            view(self.id(), StageStatus::Done, t!("Meets every done-when item", "완료 조건을 모두 채웠어요"))
         } else if f.qa_verified {
-            view(self.id(), StageStatus::Done, "Verified by you")
+            view(self.id(), StageStatus::Done, t!("Verified by you", "직접 확인했어요"))
         } else {
             match f.checks_ok {
-                Some(true) => view(self.id(), StageStatus::Done, "Checks passed"),
-                Some(false) => view(self.id(), StageStatus::Failed, "Checks failed"),
-                None => view(self.id(), StageStatus::NeedsYou, "Run checks"),
+                Some(true) => view(self.id(), StageStatus::Done, t!("Checks passed", "점검을 통과했어요")),
+                Some(false) => view(self.id(), StageStatus::Failed, t!("Checks failed", "점검에 실패했어요")),
+                None => view(self.id(), StageStatus::NeedsYou, t!("Run checks", "점검을 실행해 주세요")),
             }
         }
     }
@@ -155,10 +159,10 @@ impl Stage for ShipStage {
     }
     fn view(&self, f: &ThreadFacts) -> StageView {
         match &f.shipped {
-            Some((ShipMethod::Merge, target)) => view(self.id(), StageStatus::Done, format!("Merged into {target}")),
-            Some((ShipMethod::PullRequest, _)) => view(self.id(), StageStatus::Done, "Pull request open"),
-            None if f.qa_done() => view(self.id(), StageStatus::NeedsYou, "Ready to ship"),
-            None => view(self.id(), StageStatus::Waiting, "Waiting"),
+            Some((ShipMethod::Merge, target)) => view(self.id(), StageStatus::Done, t!("Merged into {target}", "{target}에 병합했어요")),
+            Some((ShipMethod::PullRequest, _)) => view(self.id(), StageStatus::Done, t!("Pull request open", "PR을 열었어요")),
+            None if f.qa_done() => view(self.id(), StageStatus::NeedsYou, t!("Ready to ship", "출시할 준비가 됐어요")),
+            None => view(self.id(), StageStatus::Waiting, t!("Waiting", "대기 중이에요")),
         }
     }
 }

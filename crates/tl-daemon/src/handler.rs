@@ -1,3 +1,4 @@
+use tl_core::t;
 use crate::repos::Repos;
 use serde::Serialize;
 use serde_json::Value;
@@ -19,7 +20,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         }),
         Request::DaemonShutdown => {
             if repos.running() > 0 {
-                return Err("Agents are still working.".into());
+                return Err(t!("Agents are still working.", "에이전트가 아직 작업 중이에요."));
             }
             std::thread::spawn(|| {
                 std::thread::sleep(std::time::Duration::from_millis(150));
@@ -79,6 +80,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::IssuesConnect { repo, source, fields } => json(repos.get(&repo)?.connect_tracker(source, &fields).map_err(e)?),
         Request::FeatureFromIssue { repo, issue } => json(repos.get(&repo)?.feature_from_issue(issue).map_err(e)?),
         Request::DesignImport { repo, id, image } => json(repos.get(&repo)?.import_design(&id, &image).map_err(e)?),
+        Request::SettingsLocale { lang } => {
+            tl_core::i18n::set_korean(lang == "ko");
+            json(())
+        }
         Request::MapGet { repo } => json(repos.get(&repo)?.feature_map().map_err(e)?),
         Request::MapDraft { repo } => json(repos.get(&repo)?.draft_map().map_err(e)?),
         Request::MapSave { repo, map } => json(repos.get(&repo)?.save_map(&map).map_err(e)?),

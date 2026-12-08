@@ -7,6 +7,7 @@ import {
 } from "@threadline/api-client";
 import { Button } from "@threadline/ui";
 import { useState } from "react";
+import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
@@ -18,7 +19,39 @@ const LABEL: Record<IssueSource, string> = {
   jira: "Jira",
 };
 
+const text: Dict<
+  "connect" | "openSettings" | "tracker" | "searchOpen" | "searchYours" | "search" | "loading" | "noneMatch" | "none" | "noneAssigned" | "start"
+> = {
+  en: {
+    connect: "Connect GitHub, Linear or Jira to start features from issues.",
+    openSettings: "Open Settings",
+    tracker: "Issue tracker",
+    searchOpen: "Search open issues",
+    searchYours: "Search your open issues",
+    search: "Search issues",
+    loading: "Loading issues…",
+    noneMatch: "No open issues match “{query}”.",
+    none: "No open issues.",
+    noneAssigned: "No open issues assigned to you.",
+    start: "Start",
+  },
+  ko: {
+    connect: "GitHub, Linear, Jira를 연결하면 이슈에서 기능을 시작할 수 있어요.",
+    openSettings: "설정 열기",
+    tracker: "이슈 트래커",
+    searchOpen: "열린 이슈 검색",
+    searchYours: "내 열린 이슈 검색",
+    search: "이슈 검색",
+    loading: "이슈를 불러오는 중…",
+    noneMatch: "“{query}”와 맞는 열린 이슈가 없어요.",
+    none: "열린 이슈가 없어요.",
+    noneAssigned: "나에게 배정된 열린 이슈가 없어요.",
+    start: "시작",
+  },
+};
+
 export function IssuePicker({ repo }: { repo: RepoInfo }) {
+  const t = useT(text);
   const client = useQueryClient();
   const go = useRoute((s) => s.go);
   const trackers = useQuery({
@@ -54,8 +87,8 @@ export function IssuePicker({ repo }: { repo: RepoInfo }) {
   if (trackers.isSuccess && connected.length === 0) {
     return (
       <div className={styles.issueEmpty}>
-        <p>Connect GitHub, Linear or Jira to start features from issues.</p>
-        <Button onClick={() => go({ name: "settings" })}>Open Settings</Button>
+        <p>{t("connect")}</p>
+        <Button onClick={() => go({ name: "settings" })}>{t("openSettings")}</Button>
       </div>
     );
   }
@@ -66,7 +99,7 @@ export function IssuePicker({ repo }: { repo: RepoInfo }) {
           <span
             className={styles.sources}
             role="radiogroup"
-            aria-label="Issue tracker"
+            aria-label={t("tracker")}
           >
             {connected.map((t) => (
               <button
@@ -96,10 +129,10 @@ export function IssuePicker({ repo }: { repo: RepoInfo }) {
             onChange={(e) => setQuery(e.target.value)}
             placeholder={
               source === "github"
-                ? "Search open issues"
-                : "Search your open issues"
+                ? t("searchOpen")
+                : t("searchYours")
             }
-            aria-label="Search issues"
+            aria-label={t("search")}
           />
         </form>
       </div>
@@ -110,17 +143,15 @@ export function IssuePicker({ repo }: { repo: RepoInfo }) {
       {!issues.error && (
         <ul className={styles.issueList}>
           {issues.isPending && source && (
-            <li className={styles.issueNone}>Loading issues…</li>
+            <li className={styles.issueNone}>{t("loading")}</li>
           )}
           {issues.isSuccess && issues.data.length === 0 && (
             <li className={styles.issueNone}>
-              No open issues
               {submitted
-                ? ` match “${submitted}”`
+                ? t("noneMatch", { query: submitted })
                 : source === "github"
-                  ? ""
-                  : " assigned to you"}
-              .
+                  ? t("none")
+                  : t("noneAssigned")}
             </li>
           )}
           {issues.data?.map((i) => (
@@ -139,7 +170,7 @@ export function IssuePicker({ repo }: { repo: RepoInfo }) {
                     </span>
                   )}
                 </span>
-                <span className={styles.issueGo}>Start</span>
+                <span className={styles.issueGo}>{t("start")}</span>
               </button>
             </li>
           ))}

@@ -1,3 +1,4 @@
+use tl_core::t;
 use std::path::Path;
 use std::process::Command;
 use tl_core::ports::{PortError, PortResult, PullRequest, PullRequests, Vcs};
@@ -116,8 +117,8 @@ pub struct GhCli;
 impl PullRequests for GhCli {
     fn unavailable_reason(&self) -> Option<String> {
         match Command::new("gh").args(["auth", "status"]).output() {
-            Err(_) => Some("Install the GitHub CLI (gh) to open pull requests from here.".into()),
-            Ok(out) if !out.status.success() => Some("Sign in to the GitHub CLI first: run gh auth login.".into()),
+            Err(_) => Some(t!("Install the GitHub CLI (gh) to open pull requests from here.", "여기서 PR을 열려면 GitHub CLI(gh)를 설치해 주세요.")),
+            Ok(out) if !out.status.success() => Some(t!("Sign in to the GitHub CLI first: run gh auth login.", "먼저 GitHub CLI에 로그인해 주세요. gh auth login을 실행하면 돼요.")),
             Ok(_) => None,
         }
     }
@@ -233,11 +234,11 @@ pub fn clone_repo(url: &str, parent: &Path) -> PortResult<std::path::PathBuf> {
     let shorthand = !url.contains("://") && !url.starts_with("git@") && url.split('/').count() == 2;
     let name = url.trim_end_matches('/').trim_end_matches(".git").rsplit(['/', ':']).next().unwrap_or_default().to_string();
     if name.is_empty() {
-        return Err(PortError::new("That doesn't look like a repository address."));
+        return Err(PortError::new(t!("That doesn't look like a repository address.", "저장소 주소가 아닌 것 같아요.")));
     }
     let target = parent.join(&name);
     if target.exists() {
-        return Err(PortError::new(format!("{} already exists. Open it instead, or pick another folder.", target.display())));
+        return Err(PortError::new(t!("{} already exists. Open it instead, or pick another folder.", "{} 폴더가 이미 있어요. 그 폴더를 열거나 다른 폴더를 골라 주세요.", target.display())));
     }
     let source = if shorthand { format!("https://github.com/{url}.git") } else { url.to_string() };
     git(parent, &["clone", "--quiet", &source, &target.to_string_lossy()])?;

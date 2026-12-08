@@ -1,3 +1,4 @@
+use tl_core::t;
 use crate::{App, AppError, AppResult};
 use tl_core::feature::title_from_description;
 use tl_core::{EventKind, FeatureId, FeatureView};
@@ -6,7 +7,7 @@ impl App {
     pub fn create_feature(&self, description: &str) -> AppResult<FeatureView> {
         let description = description.trim();
         if description.is_empty() {
-            return Err(AppError::Rejected("Describe the feature first.".into()));
+            return Err(AppError::Rejected(t!("Describe the feature first.", "먼저 기능을 설명해 주세요.")));
         }
         let id = self.next_feature_id()?;
         let title = title_from_description(description);
@@ -17,7 +18,7 @@ impl App {
     pub fn edit_spec(&self, id: &FeatureId, body: &str) -> AppResult<FeatureView> {
         let feature = self.load(id)?;
         if feature.spec_approved {
-            return Err(AppError::Rejected("The spec is approved. Reopen it before editing.".into()));
+            return Err(AppError::Rejected(t!("The spec is approved. Reopen it before editing.", "스펙을 승인했어요. 고치려면 먼저 다시 열어 주세요.")));
         }
         self.record(id, EventKind::SpecEdited { body: body.into() })?;
         self.load(id)
@@ -29,13 +30,13 @@ impl App {
             return Ok(feature);
         }
         if feature.questions.iter().any(|q| q.answer.is_none()) {
-            return Err(AppError::Rejected("Answer the agent's questions first. Their answers go into the spec.".into()));
+            return Err(AppError::Rejected(t!("Answer the agent's questions first. Their answers go into the spec.", "먼저 에이전트의 질문에 답해 주세요. 답은 스펙에 들어가요.")));
         }
         if feature.reviewing {
-            return Err(AppError::Rejected("The agent is still reviewing the spec.".into()));
+            return Err(AppError::Rejected(t!("The agent is still reviewing the spec.", "에이전트가 아직 스펙을 검토하고 있어요.")));
         }
         if feature.spec.trim().is_empty() {
-            return Err(AppError::Rejected("Write the spec before approving it.".into()));
+            return Err(AppError::Rejected(t!("Write the spec before approving it.", "승인하기 전에 스펙을 써 주세요.")));
         }
         self.record(id, EventKind::SpecApproved)?;
         self.load(id)

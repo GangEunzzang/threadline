@@ -1,3 +1,4 @@
+use tl_core::t;
 use base64::Engine;
 use std::collections::hash_map::DefaultHasher;
 use std::fs;
@@ -47,9 +48,9 @@ fn safe(screen: &str) -> String {
 impl Captures for ChromeCaptures {
     fn capture(&self, repo: &Path, screen: &str, url: &str) -> PortResult<Capture> {
         if !(url.starts_with("http://") || url.starts_with("https://")) {
-            return Err(PortError::new("Use an address that starts with http:// or https://"));
+            return Err(PortError::new(t!("Use an address that starts with http:// or https://", "http:// 또는 https://로 시작하는 주소를 써 주세요.")));
         }
-        let chrome = browser().ok_or_else(|| PortError::new("Capturing needs Google Chrome, Chromium, Edge or Brave installed."))?;
+        let chrome = browser().ok_or_else(|| PortError::new(t!("Capturing needs Google Chrome, Chromium, Edge or Brave installed.", "화면을 캡처하려면 Google Chrome, Chromium, Edge, Brave 중 하나를 설치해 주세요.")))?;
         let folder = self.folder(repo);
         fs::create_dir_all(&folder).map_err(|e| PortError::new(e.to_string()))?;
         let png = folder.join(format!("{}.png", safe(screen)));
@@ -59,10 +60,10 @@ impl Captures for ChromeCaptures {
             .arg(format!("--screenshot={}", png.display()))
             .arg(url)
             .output()
-            .map_err(|e| PortError::new(format!("Could not start the browser: {e}")))?;
+            .map_err(|e| PortError::new(t!("Could not start the browser: {e}", "브라우저를 시작하지 못했어요: {e}")))?;
         let bytes = fs::read(&png).map_err(|_| {
             let err = String::from_utf8_lossy(&out.stderr);
-            PortError::new(format!("The browser didn’t produce a screenshot. Is the app running at {url}? {}", err.lines().last().unwrap_or("")))
+            PortError::new(t!("The browser didn’t produce a screenshot. Is the app running at {url}? {}", "브라우저가 스크린샷을 만들지 못했어요. 앱이 {url}에서 실행 중인지 확인해 주세요. {}", err.lines().last().unwrap_or("")))
         })?;
         let capture = Capture { url: url.into(), at_ms: now_ms(), png_base64: base64::engine::general_purpose::STANDARD.encode(bytes) };
         let meta = serde_json::json!({ "url": url, "at_ms": capture.at_ms });

@@ -1,15 +1,22 @@
 import { Fragment } from "react";
 import type { ReactNode } from "react";
+import { useT, type Dict } from "./i18n";
 import { useRoute, type View } from "./route";
 import styles from "./Screen.module.css";
+
+const text: Dict<"breadcrumb"> = {
+  en: { breadcrumb: "Breadcrumb" },
+  ko: { breadcrumb: "경로" },
+};
 
 type Crumb = { label: string; to?: View };
 
 export function ScreenHeader({ crumbs, right }: { crumbs: Crumb[]; right?: ReactNode }) {
   const go = useRoute((s) => s.go);
+  const t = useT(text);
   return (
     <header className={styles.header} data-tauri-drag-region>
-      <nav className={styles.crumbs} aria-label="Breadcrumb">
+      <nav className={styles.crumbs} aria-label={t("breadcrumb")}>
         {crumbs.map((c, i) => (
           <Fragment key={i}>
             {i > 0 && <span className={styles.sep}>/</span>}

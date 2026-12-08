@@ -1,4 +1,52 @@
 import type { Event, FileChange } from "@threadline/api-client";
+import { tr, type Dict } from "../../shared/i18n";
+
+const text: Dict<
+  | "created" | "specApproved" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "imageAdded"
+  | "drafting" | "designsReadyOne" | "designsReady" | "noDesigns" | "designApproved" | "designSkipped"
+  | "questionsOne" | "questions" | "noGaps" | "criteria"
+> = {
+  en: {
+    created: "Feature created. Edit the spec on the right, then approve it.",
+    specApproved: "Spec approved. Draft designs on the Design tab, or tell the agent what to build.",
+    checksPassed: "Checks passed · {command}",
+    checksFailed: "Checks failed · {command}",
+    verified: "You marked the changes as verified.",
+    merged: "Merged into {target} as {commit}.",
+    prOpened: "Pull request opened against {target}.",
+    imageAdded: "You added an image as a design option.",
+    drafting: "Drafting designs · round {round}",
+    designsReadyOne: "{n} design ready. Open the Design tab to pick one.",
+    designsReady: "{n} designs ready. Open the Design tab to pick one.",
+    noDesigns: "No designs came back this round.",
+    designApproved: "Design {key} approved. Tell the agent to build it.",
+    designSkipped: "Design skipped.",
+    questionsOne: "The agent asked {n} question about the spec.",
+    questions: "The agent asked {n} questions about the spec.",
+    noGaps: "The agent found no gaps in the spec.",
+    criteria: "{met} of {total} done-when items met",
+  },
+  ko: {
+    created: "기능을 만들었어요. 오른쪽에서 스펙을 고친 뒤 승인해 주세요.",
+    specApproved: "스펙을 승인했어요. 디자인 탭에서 시안을 그리거나, 에이전트에게 만들 걸 알려 주세요.",
+    checksPassed: "점검 통과 · {command}",
+    checksFailed: "점검 실패 · {command}",
+    verified: "변경을 확인했다고 표시했어요.",
+    merged: "{target}에 병합했어요 ({commit}).",
+    prOpened: "{target} 대상으로 PR을 열었어요.",
+    imageAdded: "이미지를 디자인 시안으로 추가했어요.",
+    drafting: "디자인 시안을 그리는 중 · {round}회차",
+    designsReadyOne: "디자인 시안 {n}개가 나왔어요. 디자인 탭에서 하나를 골라 주세요.",
+    designsReady: "디자인 시안 {n}개가 나왔어요. 디자인 탭에서 하나를 골라 주세요.",
+    noDesigns: "이번 회차에는 디자인 시안이 나오지 않았어요.",
+    designApproved: "디자인 시안 {key} 승인했어요. 에이전트에게 만들어 달라고 해 주세요.",
+    designSkipped: "디자인을 건너뛰었어요.",
+    questionsOne: "에이전트가 스펙에 대해 질문 {n}개를 남겼어요.",
+    questions: "에이전트가 스펙에 대해 질문 {n}개를 남겼어요.",
+    noGaps: "에이전트가 스펙에서 빠진 곳을 찾지 못했어요.",
+    criteria: "완료 조건 {total}개 중 {met}개 충족",
+  },
+};
 
 export type PlanItem = { state: "done" | "doing" | "todo"; text: string };
 export type Block = { type: "text"; text: string } | { type: "steps"; steps: { tool: string; target: string }[] } | { type: "plan"; items: PlanItem[] };
@@ -27,6 +75,7 @@ export type Item =
   | AgentItem;
 
 export function buildTimeline(events: Event[]): Item[] {
+  const t = tr(text);
   const items: Item[] = [];
   const runs = new Map<string, AgentItem>();
   const imported = new Set<number>();
@@ -34,10 +83,10 @@ export function buildTimeline(events: Event[]): Item[] {
     const k = e.kind;
     switch (k.type) {
       case "feature_created":
-        items.push({ kind: "system", key: `s${e.seq}`, text: "Feature created. Edit the spec on the right, then approve it.", tone: "neutral" });
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("created"), tone: "neutral" });
         break;
       case "spec_approved":
-        items.push({ kind: "system", key: `s${e.seq}`, text: "Spec approved. Draft designs on the Design tab, or tell the agent what to build.", tone: "ok" });
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("specApproved"), tone: "ok" });
         break;
       case "message_sent":
         items.push({ kind: "user", key: `u${e.seq}`, text: k.text, at: e.at_ms });
@@ -80,53 +129,53 @@ export function buildTimeline(events: Event[]): Item[] {
         items.push({
           kind: "system",
           key: `s${e.seq}`,
-          text: `${k.ok ? "Checks passed" : "Checks failed"} · ${k.command}`,
+          text: t(k.ok ? "checksPassed" : "checksFailed", { command: k.command }),
           tone: k.ok ? "ok" : "bad",
         });
         break;
       case "qa_verified":
-        items.push({ kind: "system", key: `s${e.seq}`, text: "You marked the changes as verified.", tone: "ok" });
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("verified"), tone: "ok" });
         break;
       case "shipped":
         items.push({
           kind: "system",
           key: `s${e.seq}`,
-          text: k.method === "merge" ? `Merged into ${k.target} as ${k.commit.slice(0, 7)}.` : `Pull request opened against ${k.target}.`,
+          text: k.method === "merge" ? t("merged", { target: k.target, commit: k.commit.slice(0, 7) }) : t("prOpened", { target: k.target }),
           tone: "ok",
         });
         break;
       case "design_requested":
         if (k.brief.startsWith("Imported ")) {
           imported.add(k.round);
-          items.push({ kind: "system", key: `s${e.seq}`, text: "You added an image as a design option.", tone: "neutral" });
-        } else items.push({ kind: "system", key: `s${e.seq}`, text: `Drafting designs · round ${k.round}`, tone: "neutral" });
+          items.push({ kind: "system", key: `s${e.seq}`, text: t("imageAdded"), tone: "neutral" });
+        } else items.push({ kind: "system", key: `s${e.seq}`, text: t("drafting", { round: k.round }), tone: "neutral" });
         break;
       case "design_round_finished":
         if (imported.has(k.round)) break;
         items.push({
           kind: "system",
           key: `s${e.seq}`,
-          text: k.variants.length > 0 ? `${k.variants.length} design${k.variants.length === 1 ? "" : "s"} ready. Open the Design tab to pick one.` : "No designs came back this round.",
+          text: k.variants.length > 0 ? t.plural(k.variants.length, "designsReadyOne", "designsReady") : t("noDesigns"),
           tone: k.variants.length > 0 ? "ok" : "bad",
         });
         break;
       case "design_approved":
-        items.push({ kind: "system", key: `s${e.seq}`, text: `Design ${k.key} approved. Tell the agent to build it.`, tone: "ok" });
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("designApproved", { key: k.key }), tone: "ok" });
         break;
       case "design_skipped":
-        items.push({ kind: "system", key: `s${e.seq}`, text: "Design skipped.", tone: "neutral" });
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("designSkipped"), tone: "neutral" });
         break;
       case "spec_questions":
         items.push({
           kind: "system",
           key: `s${e.seq}`,
-          text: k.questions.length > 0 ? `The agent asked ${k.questions.length} question${k.questions.length === 1 ? "" : "s"} about the spec.` : "The agent found no gaps in the spec.",
+          text: k.questions.length > 0 ? t.plural(k.questions.length, "questionsOne", "questions") : t("noGaps"),
           tone: k.questions.length > 0 ? "neutral" : "ok",
         });
         break;
       case "criteria_report": {
         const met = k.items.filter((i) => i.status === "done").length;
-        items.push({ kind: "system", key: `s${e.seq}`, text: `${met} of ${k.items.length} done-when items met`, tone: met === k.items.length ? "ok" : "neutral" });
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("criteria", { met, total: k.items.length }), tone: met === k.items.length ? "ok" : "neutral" });
         break;
       }
       case "spec_answered":

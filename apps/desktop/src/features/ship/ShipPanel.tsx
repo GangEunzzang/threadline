@@ -3,6 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { Button, Icon } from "@threadline/ui";
 import { Notice } from "../../shared/Notice";
 import { ago } from "../../shared/time";
+import { useT, type Dict } from "../../shared/i18n";
 import { useState } from "react";
 import { useDraft, usePrStatus, useShip, useShipOptions } from "./api";
 import { Checklist, checklist } from "./Checklist";
@@ -10,32 +11,110 @@ import { PrPanel } from "./PrPanel";
 import { Timeline } from "./Timeline";
 import styles from "./Ship.module.css";
 
+const text: Dict<
+  | "shipped" | "mergedInto" | "prAgainst" | "mergeCommit" | "nothingPushed" | "pushed" | "openPr" | "reopensPr" | "reopens"
+  | "shipping" | "prText" | "title" | "description" | "prTitle" | "prDescription" | "drafted" | "branch" | "changes"
+  | "filesOne" | "files" | "stale" | "mergeTitle" | "mergeAction" | "mergeBody" | "updatePr" | "openPrTitle" | "pushChanges"
+  | "openPrAction" | "updateBody" | "openBody" | "stillWorking" | "nothingYet"
+> = {
+  en: {
+    shipped: "Shipped",
+    mergedInto: "Merged into {target}",
+    prAgainst: "Pull request opened against {target}",
+    mergeCommit: "Merge commit",
+    nothingPushed: " · {ago}. Nothing was pushed.",
+    pushed: "Pushed {ago}. Review and merge it on GitHub.",
+    openPr: "Open the pull request",
+    reopensPr: "If the agent changes the code again, Ship opens up again and pushes to the same pull request.",
+    reopens: "If the agent changes the code again, Ship opens up again.",
+    shipping: "Shipping…",
+    prText: "Pull request text",
+    title: "Title",
+    description: "Description",
+    prTitle: "Pull request title",
+    prDescription: "Pull request description",
+    drafted: "Drafted from the agent’s summary, the done-when progress, decisions and checks. {id} is added to the title, and the spec is linked from the description.",
+    branch: "Branch",
+    changes: "Changes",
+    filesOne: "{n} file",
+    files: "{n} files",
+    stale: "You shipped an earlier version. Ship again to include the latest changes.",
+    mergeTitle: "Merge on this machine",
+    mergeAction: "Merge into {target}",
+    mergeBody: "Commits the changes on {branch} and merges them into {target} in this repository. Nothing is pushed.",
+    updatePr: "Update the pull request",
+    openPrTitle: "Open a pull request",
+    pushChanges: "Push changes",
+    openPrAction: "Open pull request",
+    updateBody: "Commits the new changes on {branch} and pushes them to the open pull request.",
+    openBody: "Commits and pushes {branch} to origin, then opens a pull request against {target}.",
+    stillWorking: "The agent is still working. You can ship when it finishes.",
+    nothingYet: "Nothing to ship yet. Ship opens once the agent has changed something.",
+  },
+  ko: {
+    shipped: "출시함",
+    mergedInto: "{target}에 병합했어요",
+    prAgainst: "{target} 대상으로 PR을 열었어요",
+    mergeCommit: "병합 커밋",
+    nothingPushed: " · {ago}. 푸시는 하지 않았어요.",
+    pushed: "{ago} 푸시했어요. GitHub에서 리뷰하고 병합하세요.",
+    openPr: "PR 열기",
+    reopensPr: "에이전트가 코드를 다시 바꾸면 출시가 다시 열리고, 같은 PR에 푸시해요.",
+    reopens: "에이전트가 코드를 다시 바꾸면 출시가 다시 열려요.",
+    shipping: "출시하는 중…",
+    prText: "PR 내용",
+    title: "제목",
+    description: "설명",
+    prTitle: "PR 제목",
+    prDescription: "PR 설명",
+    drafted: "에이전트 요약, 완료 조건 진행, 결정 사항, 점검 결과로 초안을 썼어요. 제목에 {id}가 붙고, 설명에 스펙 링크가 들어가요.",
+    branch: "브랜치",
+    changes: "변경",
+    filesOne: "파일 {n}개",
+    files: "파일 {n}개",
+    stale: "이전 버전을 출시했어요. 최신 변경을 넣으려면 다시 출시하세요.",
+    mergeTitle: "이 컴퓨터에서 병합",
+    mergeAction: "{target}에 병합",
+    mergeBody: "{branch}의 변경을 커밋하고 이 저장소의 {target}에 병합해요. 푸시는 하지 않아요.",
+    updatePr: "PR 갱신",
+    openPrTitle: "PR 열기",
+    pushChanges: "변경 푸시",
+    openPrAction: "PR 열기",
+    updateBody: "{branch}의 새 변경을 커밋하고 열린 PR에 푸시해요.",
+    openBody: "{branch}를 커밋해 origin에 푸시한 뒤, {target} 대상으로 PR을 열어요.",
+    stillWorking: "에이전트가 아직 작업 중이에요. 끝나면 출시할 수 있어요.",
+    nothingYet: "아직 출시할 게 없어요. 에이전트가 무언가를 바꾸면 출시가 열려요.",
+  },
+};
+
 function Shipped({ feature }: { feature: FeatureView }) {
+  const t = useT(text);
   const s = feature.shipped;
   if (!s || s.stale) return null;
   return (
-    <section className={styles.shipped} aria-label="Shipped">
+    <section className={styles.shipped} aria-label={t("shipped")}>
       <p className={styles.shippedTitle}>
         <Icon name="check" size={14} />
-        {s.method === "merge" ? `Merged into ${s.target}` : `Pull request opened against ${s.target}`}
+        {s.method === "merge" ? t("mergedInto", { target: s.target }) : t("prAgainst", { target: s.target })}
       </p>
       <p className={styles.help}>
         {s.method === "merge" ? (
           <>
-            Merge commit <code data-selectable>{s.commit.slice(0, 7)}</code> · {ago(s.at_ms)}. Nothing was pushed.
+            {t("mergeCommit")} <code data-selectable>{s.commit.slice(0, 7)}</code>
+            {t("nothingPushed", { ago: ago(s.at_ms) })}
           </>
         ) : (
-          <>Pushed {ago(s.at_ms)}. Review and merge it on GitHub.</>
+          <>{t("pushed", { ago: ago(s.at_ms) })}</>
         )}
       </p>
       {s.url && (
         <span>
           <Button icon={<Icon name="branch" size={13} />} onClick={() => void openUrl(s.url!)}>
-            Open the pull request
+            {t("openPr")}
           </Button>
         </span>
       )}
-      <p className={styles.help}>If the agent changes the code again, Ship opens up again{s.url ? " and pushes to the same pull request" : ""}.</p>
+      <p className={styles.help}>{t(s.url ? "reopensPr" : "reopens")}</p>
     </section>
   );
 }
@@ -57,6 +136,7 @@ function Option({
   busy: boolean;
   onClick: () => void;
 }) {
+  const t = useT(text);
   return (
     <div className={styles.option}>
       <div className={styles.optionText}>
@@ -65,32 +145,34 @@ function Option({
         {blocked && <p className={styles.blocked}>{blocked}</p>}
       </div>
       <Button kind={primary ? "primary" : "secondary"} disabled={!!blocked || busy} onClick={onClick}>
-        {busy ? "Shipping…" : action}
+        {busy ? t("shipping") : action}
       </Button>
     </div>
   );
 }
 
 function PrText({ feature, title, body, setTitle, setBody }: { feature: FeatureView; title: string; body: string; setTitle: (t: string) => void; setBody: (b: string) => void }) {
+  const t = useT(text);
   return (
     <details className={styles.prText}>
-      <summary>Pull request text</summary>
+      <summary>{t("prText")}</summary>
       <label className={styles.field}>
-        <span>Title</span>
-        <input className={styles.input} value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Pull request title" />
+        <span>{t("title")}</span>
+        <input className={styles.input} value={title} onChange={(e) => setTitle(e.target.value)} aria-label={t("prTitle")} />
       </label>
       <label className={styles.field}>
-        <span>Description</span>
-        <textarea className={styles.textarea} value={body} rows={10} onChange={(e) => setBody(e.target.value)} aria-label="Pull request description" />
+        <span>{t("description")}</span>
+        <textarea className={styles.textarea} value={body} rows={10} onChange={(e) => setBody(e.target.value)} aria-label={t("prDescription")} />
       </label>
       <p className={styles.help}>
-        Drafted from the agent’s summary, the done-when progress, decisions and checks. {feature.id} is added to the title, and the spec is linked from the description.
+        {t("drafted", { id: feature.id })}
       </p>
     </details>
   );
 }
 
 function Options({ repo, feature, options }: { repo: string; feature: FeatureView; options: ShipOptions }) {
+  const t = useT(text);
   const ship = useShip(repo, feature.id);
   const reopen = feature.shipped?.url ?? null;
   const draft = useDraft(repo, feature.id, feature.updated_ms, !reopen);
@@ -105,31 +187,31 @@ function Options({ repo, feature, options }: { repo: string; feature: FeatureVie
   return (
     <>
       <dl className={styles.summary}>
-        <dt>Branch</dt>
+        <dt>{t("branch")}</dt>
         <dd data-selectable>
           {options.branch} <span className={styles.arrow}>→</span> {options.target}
         </dd>
-        <dt>Changes</dt>
+        <dt>{t("changes")}</dt>
         <dd>
-          {feature.files.length} file{feature.files.length === 1 ? "" : "s"} · <span className={styles.add}>+{added}</span>{" "}
+          {t.plural(feature.files.length, "filesOne", "files")} · <span className={styles.add}>+{added}</span>{" "}
           <span className={styles.del}>−{removed}</span>
         </dd>
       </dl>
-      {feature.shipped?.stale && <p className={styles.notice}>You shipped an earlier version. Ship again to include the latest changes.</p>}
+      {feature.shipped?.stale && <p className={styles.notice}>{t("stale")}</p>}
       <div className={styles.options}>
         <Option
-          title="Merge on this machine"
-          action={`Merge into ${options.target}`}
-          body={`Commits the changes on ${options.branch} and merges them into ${options.target} in this repository. Nothing is pushed.`}
+          title={t("mergeTitle")}
+          action={t("mergeAction", { target: options.target })}
+          body={t("mergeBody", { branch: options.branch, target: options.target })}
           blocked={options.merge_blocked}
           primary
           busy={busy && ship.variables?.method === "merge"}
           onClick={() => ship.mutate({ method: "merge" })}
         />
         <Option
-          title={reopen ? "Update the pull request" : "Open a pull request"}
-          action={reopen ? "Push changes" : "Open pull request"}
-          body={reopen ? `Commits the new changes on ${options.branch} and pushes them to the open pull request.` : `Commits and pushes ${options.branch} to origin, then opens a pull request against ${options.target}.`}
+          title={reopen ? t("updatePr") : t("openPrTitle")}
+          action={reopen ? t("pushChanges") : t("openPrAction")}
+          body={reopen ? t("updateBody", { branch: options.branch }) : t("openBody", { branch: options.branch, target: options.target })}
           blocked={options.pull_request_blocked}
           primary={!!reopen}
           busy={busy && ship.variables?.method === "pull_request"}
@@ -143,6 +225,7 @@ function Options({ repo, feature, options }: { repo: string; feature: FeatureVie
 }
 
 export function ShipPanel({ repo, feature }: { repo: string; feature: FeatureView }) {
+  const t = useT(text);
   const run = feature.last_run;
   const ready = !!run && !run.running && feature.files.length > 0;
   const options = useShipOptions(repo, feature.id, feature.updated_ms, ready && !(feature.shipped && !feature.shipped.stale));
@@ -152,7 +235,7 @@ export function ShipPanel({ repo, feature }: { repo: string; feature: FeatureVie
     return (
       <div className={styles.empty}>
         <Icon name="branch" size={20} color="var(--tl-muted)" />
-        <p>{run?.running ? "The agent is still working. You can ship when it finishes." : "Nothing to ship yet. Ship opens once the agent has changed something."}</p>
+        <p>{run?.running ? t("stillWorking") : t("nothingYet")}</p>
       </div>
     );
   }

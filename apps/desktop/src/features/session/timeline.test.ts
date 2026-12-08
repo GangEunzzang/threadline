@@ -1,6 +1,9 @@
 import type { Event, EventKind } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
+import { useLang } from "../../shared/i18n";
 import { buildTimeline, type AgentItem } from "./timeline";
+
+useLang.getState().setPref("en");
 
 let seq = 0;
 const ev = (kind: EventKind): Event => ({ seq: ++seq, feature_id: "FEAT-1", at_ms: seq * 1000, v: 1, kind });

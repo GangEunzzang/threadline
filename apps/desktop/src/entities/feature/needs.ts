@@ -1,28 +1,77 @@
 import type { FeatureView } from "@threadline/api-client";
+import { tr, type Dict } from "../../shared/i18n";
 
 export type NeedTab = "spec" | "design" | "changes" | "checks" | "ship";
 export type Need = { kind: "approve" | "decide" | "failed" | "ready"; text: string; action: string; tab: NeedTab; chat?: boolean };
+
+const text: Dict<
+  | "specWaiting" | "reviewSpec" | "noDesigns" | "openDesign" | "designsReady" | "pickDesign" | "designOrSkip" | "decide"
+  | "runFailed" | "replyInChat" | "tellAgent" | "writeInChat" | "checksFailed" | "seeChecks" | "runChecksOn" | "runChecks"
+  | "readyToShip" | "shipIt"
+> = {
+  en: {
+    specWaiting: "Spec waiting for your approval",
+    reviewSpec: "Review spec",
+    noDesigns: "No designs came back",
+    openDesign: "Open design",
+    designsReady: "Designs ready to pick",
+    pickDesign: "Pick a design",
+    designOrSkip: "Design it, or skip to build",
+    decide: "Decide",
+    runFailed: "The agent’s last run failed",
+    replyInChat: "Reply in chat",
+    tellAgent: "Tell the agent what to build",
+    writeInChat: "Write in chat",
+    checksFailed: "Checks failed",
+    seeChecks: "See checks",
+    runChecksOn: "Run checks on the changes",
+    runChecks: "Run checks",
+    readyToShip: "Ready to ship",
+    shipIt: "Ship it",
+  },
+  ko: {
+    specWaiting: "스펙 승인을 기다려요",
+    reviewSpec: "스펙 보기",
+    noDesigns: "디자인 시안이 오지 않았어요",
+    openDesign: "디자인 열기",
+    designsReady: "디자인 시안을 고를 수 있어요",
+    pickDesign: "시안 고르기",
+    designOrSkip: "디자인하거나 빌드로 넘어가요",
+    decide: "정하기",
+    runFailed: "에이전트의 마지막 작업이 실패했어요",
+    replyInChat: "채팅으로 답하기",
+    tellAgent: "에이전트에게 만들 걸 알려 주세요",
+    writeInChat: "채팅에 쓰기",
+    checksFailed: "점검에 실패했어요",
+    seeChecks: "점검 보기",
+    runChecksOn: "변경 사항을 점검해요",
+    runChecks: "점검 실행",
+    readyToShip: "출시할 수 있어요",
+    shipIt: "출시하기",
+  },
+};
 
 const status = (f: FeatureView, id: string) => f.stages.find((s) => s.id === id);
 
 /** What a feature is waiting on from you right now, if anything. */
 export function needOf(f: FeatureView): Need | null {
+  const t = tr(text);
   const spec = status(f, "spec");
   const design = status(f, "design");
   const build = status(f, "build");
   const qa = status(f, "qa");
   const ship = status(f, "ship");
-  if (spec?.status === "needs_you") return { kind: "approve", text: "Spec waiting for your approval", action: "Review spec", tab: "spec" };
-  if (design?.status === "failed") return { kind: "failed", text: "No designs came back", action: "Open design", tab: "design" };
+  if (spec?.status === "needs_you") return { kind: "approve", text: t("specWaiting"), action: t("reviewSpec"), tab: "spec" };
+  if (design?.status === "failed") return { kind: "failed", text: t("noDesigns"), action: t("openDesign"), tab: "design" };
   if (design?.status === "needs_you") {
-    return f.design ? { kind: "decide", text: "Designs ready to pick", action: "Pick a design", tab: "design" } : { kind: "decide", text: "Design it, or skip to build", action: "Decide", tab: "design" };
+    return f.design ? { kind: "decide", text: t("designsReady"), action: t("pickDesign"), tab: "design" } : { kind: "decide", text: t("designOrSkip"), action: t("decide"), tab: "design" };
   }
-  if (build?.status === "failed") return { kind: "failed", text: "The agent’s last run failed", action: "Reply in chat", tab: "changes", chat: true };
+  if (build?.status === "failed") return { kind: "failed", text: t("runFailed"), action: t("replyInChat"), tab: "changes", chat: true };
   if (build?.status === "needs_you") {
-    return { kind: "decide", text: build.note.startsWith("Ready") ? "Tell the agent what to build" : build.note, action: "Write in chat", tab: "changes", chat: true };
+    return { kind: "decide", text: f.build_started ? build.note : t("tellAgent"), action: t("writeInChat"), tab: "changes", chat: true };
   }
-  if (qa?.status === "failed") return { kind: "failed", text: "Checks failed", action: "See checks", tab: "checks" };
-  if (qa?.status === "needs_you") return { kind: "decide", text: "Run checks on the changes", action: "Run checks", tab: "checks" };
-  if (ship?.status === "needs_you") return { kind: "ready", text: "Ready to ship", action: "Ship it", tab: "ship" };
+  if (qa?.status === "failed") return { kind: "failed", text: t("checksFailed"), action: t("seeChecks"), tab: "checks" };
+  if (qa?.status === "needs_you") return { kind: "decide", text: t("runChecksOn"), action: t("runChecks"), tab: "checks" };
+  if (ship?.status === "needs_you") return { kind: "ready", text: t("readyToShip"), action: t("shipIt"), tab: "ship" };
   return null;
 }

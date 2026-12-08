@@ -1,3 +1,4 @@
+use tl_core::t;
 use crate::{App, AppError, AppResult};
 use std::path::Path;
 use tl_core::{DesignSystemView, FeatureView, PresetInfo, TokenValue};
@@ -18,7 +19,7 @@ impl App {
 
     pub fn save_design_tokens(&self, tokens: &[TokenValue]) -> AppResult<DesignSystemView> {
         if !self.design_system().source.managed {
-            return Err(AppError::Rejected("Fork a system or import tokens first. Threadline doesn't rewrite your own token files.".into()));
+            return Err(AppError::Rejected(t!("Fork a system or import tokens first. Threadline doesn't rewrite your own token files.", "먼저 디자인 시스템을 복제하거나 토큰을 가져와 주세요. Threadline은 직접 만든 토큰 파일을 고쳐 쓰지 않아요.")));
         }
         self.inner.ports.systems.save(&self.inner.repo, tokens)?;
         Ok(self.design_system())
@@ -33,7 +34,7 @@ impl App {
     pub fn fix_off_system(&self) -> AppResult<FeatureView> {
         let view = self.design_system();
         if view.off_system.is_empty() {
-            return Err(AppError::Rejected("Everything already uses the design system.".into()));
+            return Err(AppError::Rejected(t!("Everything already uses the design system.", "이미 모두 디자인 시스템을 쓰고 있어요.")));
         }
         let list: Vec<String> = view
             .off_system

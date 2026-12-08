@@ -1,11 +1,57 @@
 import type { Event, FeatureId } from "@threadline/api-client";
 import { ago } from "../../shared/time";
+import { tr, useT, type Dict } from "../../shared/i18n";
 import { useThreadEvents } from "./api";
 import styles from "./Ship.module.css";
+
+const text: Dict<
+  | "created" | "questionsOne" | "questions" | "specApproved" | "drafted" | "designApproved" | "designSkipped" | "checksPassed"
+  | "checksFailed" | "verified" | "specChecked" | "merged" | "pr" | "runsOne" | "runs" | "label" | "title"
+> = {
+  en: {
+    created: "Feature created",
+    questionsOne: "Agent asked {n} question about the spec",
+    questions: "Agent asked {n} questions about the spec",
+    specApproved: "Spec approved",
+    drafted: "{n} designs drafted (round {round})",
+    designApproved: "Design {key} approved",
+    designSkipped: "Design skipped",
+    checksPassed: "Checks passed",
+    checksFailed: "Checks failed",
+    verified: "Verified by hand",
+    specChecked: "Agent checked the spec: {met} of {total} met",
+    merged: "Merged into {target}",
+    pr: "Pull request opened or updated",
+    runsOne: "Agent built it over {n} run",
+    runs: "Agent built it over {n} runs",
+    label: "How this feature got here",
+    title: "How it got here",
+  },
+  ko: {
+    created: "기능을 만들었어요",
+    questionsOne: "에이전트가 스펙에 대해 질문 {n}개를 남겼어요",
+    questions: "에이전트가 스펙에 대해 질문 {n}개를 남겼어요",
+    specApproved: "스펙을 승인했어요",
+    drafted: "디자인 시안 {n}개가 나왔어요 ({round}회차)",
+    designApproved: "디자인 시안 {key} 승인했어요",
+    designSkipped: "디자인을 건너뛰었어요",
+    checksPassed: "점검을 통과했어요",
+    checksFailed: "점검에 실패했어요",
+    verified: "직접 확인했어요",
+    specChecked: "에이전트가 스펙을 점검했어요: {total}개 중 {met}개 충족",
+    merged: "{target}에 병합했어요",
+    pr: "PR을 열거나 갱신했어요",
+    runsOne: "에이전트가 {n}번 작업해서 만들었어요",
+    runs: "에이전트가 {n}번 작업해서 만들었어요",
+    label: "이 기능이 여기까지 온 과정",
+    title: "지나온 과정",
+  },
+};
 
 type Step = { key: string; at: number; text: string };
 
 export function steps(events: Event[]): Step[] {
+  const t = tr(text);
   const out: Step[] = [];
   let runs = 0;
   let cost = 0;
@@ -15,22 +61,22 @@ export function steps(events: Event[]): Step[] {
     const push = (text: string) => out.push({ key: `${e.seq}`, at: e.at_ms, text });
     switch (k.type) {
       case "feature_created":
-        push("Feature created");
+        push(t("created"));
         break;
       case "spec_questions":
-        if (k.questions.length > 0) push(`Agent asked ${k.questions.length} question${k.questions.length === 1 ? "" : "s"} about the spec`);
+        if (k.questions.length > 0) push(t.plural(k.questions.length, "questionsOne", "questions"));
         break;
       case "spec_approved":
-        push("Spec approved");
+        push(t("specApproved"));
         break;
       case "design_round_finished":
-        if (k.variants.length > 0) push(`${k.variants.length} designs drafted (round ${k.round})`);
+        if (k.variants.length > 0) push(t("drafted", { n: k.variants.length, round: k.round }));
         break;
       case "design_approved":
-        push(`Design ${k.key} approved`);
+        push(t("designApproved", { key: k.key }));
         break;
       case "design_skipped":
-        push("Design skipped");
+        push(t("designSkipped"));
         break;
       case "run_started":
         if (k.purpose === "build") {
@@ -42,37 +88,38 @@ export function steps(events: Event[]): Step[] {
         cost += k.cost_usd ?? 0;
         break;
       case "checks_finished":
-        push(k.ok ? "Checks passed" : "Checks failed");
+        push(t(k.ok ? "checksPassed" : "checksFailed"));
         break;
       case "qa_verified":
-        push("Verified by hand");
+        push(t("verified"));
         break;
       case "criteria_report": {
         const met = k.items.filter((i) => i.status === "done").length;
-        if (k.purpose === "verify") push(`Agent checked the spec: ${met} of ${k.items.length} met`);
+        if (k.purpose === "verify") push(t("specChecked", { met, total: k.items.length }));
         break;
       }
       case "shipped":
-        push(k.method === "merge" ? `Merged into ${k.target}` : "Pull request opened or updated");
+        push(k.method === "merge" ? t("merged", { target: k.target }) : t("pr"));
         break;
       default:
         break;
     }
   }
   if (runs > 0) {
-    out.push({ key: "runs", at: firstRun, text: `Agent built it over ${runs} run${runs === 1 ? "" : "s"}${cost > 0 ? ` · $${cost.toFixed(2)}` : ""}` });
+    out.push({ key: "runs", at: firstRun, text: `${t.plural(runs, "runsOne", "runs")}${cost > 0 ? ` · $${cost.toFixed(2)}` : ""}` });
     out.sort((a, b) => a.at - b.at);
   }
   return out;
 }
 
 export function Timeline({ repo, id }: { repo: string; id: FeatureId }) {
+  const t = useT(text);
   const thread = useThreadEvents(repo, id);
   const list = steps(thread.data ?? []);
   if (list.length === 0) return null;
   return (
-    <section className={styles.card} aria-label="How this feature got here">
-      <h3 className={styles.cardTitle}>How it got here</h3>
+    <section className={styles.card} aria-label={t("label")}>
+      <h3 className={styles.cardTitle}>{t("title")}</h3>
       <ol className={styles.timeline}>
         {list.map((s) => (
           <li key={s.key} className={styles.tlItem}>
