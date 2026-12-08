@@ -1,0 +1,80 @@
+use serde::{Deserialize, Serialize};
+use tl_core::{Event, FeatureId};
+use ts_rs::TS;
+
+#[derive(Debug, Deserialize, Serialize, TS)]
+#[ts(export)]
+#[serde(tag = "method", content = "params")]
+pub enum Request {
+    #[serde(rename = "repo.open")]
+    RepoOpen { path: String },
+    #[serde(rename = "repo.recent")]
+    RepoRecent,
+    #[serde(rename = "agents.detect")]
+    AgentsDetect,
+    #[serde(rename = "features.list")]
+    FeaturesList { repo: String },
+    #[serde(rename = "feature.get")]
+    FeatureGet { repo: String, id: FeatureId },
+    #[serde(rename = "feature.thread")]
+    FeatureThread { repo: String, id: FeatureId },
+    #[serde(rename = "feature.create")]
+    FeatureCreate { repo: String, description: String },
+    #[serde(rename = "spec.edit")]
+    SpecEdit { repo: String, id: FeatureId, body: String },
+    #[serde(rename = "spec.approve")]
+    SpecApprove { repo: String, id: FeatureId },
+    #[serde(rename = "message.send")]
+    MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String> },
+    #[serde(rename = "run.stop")]
+    RunStop { repo: String, id: FeatureId },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RepoInfo {
+    pub path: String,
+    pub name: String,
+    pub branch: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum DaemonEvent {
+    Thread { repo: String, event: Event },
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ServerMessage {
+    Reply { id: u64, ok: bool, result: serde_json::Value },
+    Event { event: DaemonEvent },
+}
+
+pub fn split_request(line: &str) -> Result<(u64, Request), String> {
+    let mut value: serde_json::Value = serde_json::from_str(line).map_err(|e| e.to_string())?;
+    let id = value.get("id").and_then(serde_json::Value::as_u64).ok_or("missing id")?;
+    if let Some(obj) = value.as_object_mut() {
+        obj.remove("id");
+    }
+    let request = serde_json::from_value(value).map_err(|e| format!("bad request: {e}"))?;
+    Ok((id, request))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_requests_with_and_without_params() {
+        let (id, req) = split_request(r#"{"id":7,"method":"repo.recent"}"#).expect("parses");
+        assert_eq!(id, 7);
+        assert!(matches!(req, Request::RepoRecent));
+        let (_, req) =
+            split_request(r#"{"id":8,"method":"message.send","params":{"repo":"/r","id":"FEAT-2","text":"hi","agent":null}}"#)
+                .expect("parses");
+        assert!(matches!(req, Request::MessageSend { .. }));
+        assert!(split_request(r#"{"method":"repo.recent"}"#).is_err());
+    }
+}

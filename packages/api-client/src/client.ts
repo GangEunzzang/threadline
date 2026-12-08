@@ -1,0 +1,50 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { DaemonEvent } from "./generated/DaemonEvent";
+import type { Detection } from "./generated/Detection";
+import type { Event } from "./generated/Event";
+import type { FeatureView } from "./generated/FeatureView";
+import type { RepoInfo } from "./generated/RepoInfo";
+import type { Request } from "./generated/Request";
+
+type Results = {
+  "repo.open": RepoInfo;
+  "repo.recent": RepoInfo[];
+  "agents.detect": Detection[];
+  "features.list": FeatureView[];
+  "feature.get": FeatureView;
+  "feature.thread": Event[];
+  "feature.create": FeatureView;
+  "spec.edit": FeatureView;
+  "spec.approve": FeatureView;
+  "message.send": FeatureView;
+  "run.stop": null;
+};
+
+export type Method = Request["method"];
+type ParamsOf<M extends Method> = Extract<Request, { method: M }> extends { params: infer P } ? P : undefined;
+
+export class RpcError extends Error {}
+
+export async function call<M extends Method>(
+  method: M,
+  ...params: ParamsOf<M> extends undefined ? [] : [ParamsOf<M>]
+): Promise<Results[M]> {
+  try {
+    return await invoke<Results[M]>("rpc", { method, params: params[0] ?? null });
+  } catch (e) {
+    throw new RpcError(typeof e === "string" ? e : e instanceof Error ? e.message : "Something went wrong.");
+  }
+}
+
+export function onDaemonEvent(handler: (event: DaemonEvent) => void): Promise<UnlistenFn> {
+  return listen<DaemonEvent>("daemon://event", (e) => handler(e.payload));
+}
+
+export function onDaemonStatus(handler: (status: { connected: boolean; failed?: boolean }) => void): Promise<UnlistenFn> {
+  return listen<{ connected: boolean; failed?: boolean }>("daemon://status", (e) => handler(e.payload));
+}
+
+export function daemonConnected(): Promise<boolean> {
+  return invoke<boolean>("daemon_connected").catch(() => false);
+}
