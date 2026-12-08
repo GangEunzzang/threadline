@@ -45,6 +45,8 @@ pub struct Capture {
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub at_ms: i64,
     pub png_base64: String,
+    /// Where the screenshot is on disk, so it can be attached to a message.
+    pub path: String,
 }
 
 fn status_of(f: &FeatureView) -> ScreenStatus {

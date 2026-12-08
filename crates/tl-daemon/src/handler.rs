@@ -92,8 +92,8 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ShipDraft { repo, id } => json(repos.get(&repo)?.pr_draft(&id).map_err(e)?),
         Request::PrStatus { repo, id } => json(repos.get(&repo)?.pr_status(&id).map_err(e)?),
         Request::PrFeedback { repo, id } => json(repos.get(&repo)?.pr_feedback(&id).map_err(e)?),
-        Request::DesignStart { repo, id, brief, allow_commands } => {
-            let options = SendOptions { allow_commands: allow_commands.unwrap_or(true), ..SendOptions::default() };
+        Request::DesignStart { repo, id, brief, allow_commands, references } => {
+            let options = SendOptions { allow_commands: allow_commands.unwrap_or(true), attachments: references.unwrap_or_default(), ..SendOptions::default() };
             json(repos.get(&repo)?.request_design(&id, &brief, options).map_err(e)?)
         }
         Request::DesignVariants { repo, id, round } => json(repos.get(&repo)?.design_variants(&id, round).map_err(e)?),
@@ -102,6 +102,8 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DesignSkip { repo, id } => json(repos.get(&repo)?.skip_design(&id).map_err(e)?),
         Request::DesignsLibrary { repo } => json(repos.get(&repo)?.design_library().map_err(e)?),
         Request::DesignsCapture { repo, screen, url } => json(repos.get(&repo)?.capture_screen(&screen, &url).map_err(e)?),
+        Request::DesignCapture { repo, id, url, reference } => json(repos.get(&repo)?.capture_feature(&id, &url, reference.unwrap_or(false)).map_err(e)?),
+        Request::DesignsSignIn { repo, url } => json(repos.get(&repo)?.sign_in_for_captures(&url).map_err(e)?),
         Request::DesignsLastCapture { repo, screen } => json(repos.get(&repo)?.last_capture(&screen)),
         Request::DsGet { repo } => json(repos.get(&repo)?.design_system()),
         Request::DsPresets => json(tl_project::design_presets()),

@@ -49,7 +49,7 @@ impl Project for FakeProject {
         Some(Preview { command: "pnpm dev".into(), url: "http://localhost:5173".into() })
     }
     fn design_sources(&self, _dir: &Path) -> DesignSources {
-        DesignSources { tokens: vec!["src/tokens.css".into()], components: Some("src/ui".into()) }
+        DesignSources { tokens: vec!["src/tokens.css".into()], components: Some("src/ui".into()), libraries: vec!["@acme/ui".into()] }
     }
 }
 
@@ -89,10 +89,14 @@ pub struct FakeCaptures;
 
 impl Captures for FakeCaptures {
     fn capture(&self, _repo: &Path, _screen: &str, url: &str) -> PortResult<Capture> {
-        Ok(Capture { url: url.into(), at_ms: 1, png_base64: "iVBOR".into() })
+        Ok(Capture { url: url.into(), at_ms: 1, png_base64: "iVBOR".into(), path: "/tmp/capture.png".into() })
     }
     fn last(&self, _repo: &Path, _screen: &str) -> Option<Capture> {
         None
+    }
+
+    fn sign_in(&self, _url: &str) -> PortResult<()> {
+        Ok(())
     }
 }
 

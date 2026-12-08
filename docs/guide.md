@@ -133,6 +133,13 @@ Threadline speaks English and Korean. It follows your Mac's language until you p
 - When Threadline isn't the window you're using, it sends a notification when an agent finishes, designs are ready, checks finish or a feature ships. The Dock icon shows how many features are waiting on you.
 - Threadline reopens the screen you were on for each repository.
 
+## Matching your existing screens
+
+Options are drawn to fit the app you already have. Threadline finds your UI kit in package.json (and any token files), and the agent reads the closest existing screens before drawing.
+
+- **Existing screens to match** on the Design step: add screenshots, or capture a page from the running app. If the page needs a login, press **Sign in first** and sign in once in the window that opens; later captures stay signed in.
+- After building, the Design step shows **Does the built screen match the design?** Capture the running page next to the approved design, and press **Ask the agent to match the design** to send both with what to fix.
+
 ## Designing after you skipped
 
 If you skipped design or already approved one, press **Design again** on the Design step. Design opens again and Build waits. When you approve a new design, your next message to the agent tells it to follow that design.

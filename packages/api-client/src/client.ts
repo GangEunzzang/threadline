@@ -83,6 +83,8 @@ type Results = {
   "design.skip": FeatureView;
   "designs.library": ScreenView[];
   "designs.capture": Capture;
+  "design.capture": Capture;
+  "designs.sign_in": null;
   "designs.last_capture": Capture | null;
   "ds.get": DesignSystemView;
   "ds.presets": PresetInfo[];

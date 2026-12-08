@@ -95,7 +95,35 @@ pub fn design_sources(dir: &Path) -> DesignSources {
     }
     tokens.truncate(8);
     let components = COMPONENT_DIRS.iter().find(|d| dir.join(d).is_dir()).map(|d| d.to_string());
-    DesignSources { tokens, components }
+    DesignSources { tokens, components, libraries: ui_libraries(dir) }
+}
+
+const KNOWN_UI: &[&str] = &[
+    "@mui/material", "@mui/joy", "antd", "@chakra-ui/react", "@mantine/core", "react-bootstrap", "bootstrap", "@radix-ui/themes",
+    "@headlessui/react", "@nextui-org/react", "@heroui/react", "@fluentui/react-components", "@blueprintjs/core", "primereact",
+    "semantic-ui-react", "vuetify", "element-plus", "naive-ui", "quasar", "@angular/material", "devextreme-react", "tailwindcss",
+];
+
+/// UI kits in package.json: well-known ones, plus scoped in-house packages named like a UI kit.
+fn ui_libraries(dir: &Path) -> Vec<String> {
+    let Some(pkg) = fs::read_to_string(dir.join("package.json")).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()) else { return Vec::new() };
+    let mut names: Vec<String> = ["dependencies", "devDependencies"]
+        .iter()
+        .filter_map(|k| pkg.get(k).and_then(Value::as_object))
+        .flat_map(|deps| deps.keys().cloned())
+        .filter(|name| {
+            KNOWN_UI.contains(&name.as_str())
+                || name.split_once('/').is_some_and(|(scope, part)| {
+                    scope.starts_with('@')
+                        && !KNOWN_UI.iter().any(|k| k.starts_with(scope))
+                        && ["ui", "ui-web", "design-system", "ds", "components", "react-ui", "tokens"].iter().any(|w| part == *w || part.starts_with(&format!("{w}-")))
+                })
+        })
+        .collect();
+    names.sort_by_key(|n| (KNOWN_UI.contains(&n.as_str()), n.clone()));
+    names.dedup();
+    names.truncate(6);
+    names
 }
 
 #[cfg(test)]
@@ -132,7 +160,9 @@ mod tests {
                 ("src/components/Button.tsx", "export function Button() {}"),
             ],
         );
+        fs::write(d.join("package.json"), r#"{"dependencies":{"@acme/ui-web":"1","@acme/api":"1","@mui/material":"5","react":"19"},"devDependencies":{"tailwindcss":"4"}}"#).expect("write");
         let found = design_sources(&d);
+        assert_eq!(found.libraries, vec!["@acme/ui-web", "@mui/material", "tailwindcss"]);
         assert_eq!(found.tokens, vec!["src/styles/tokens.css".to_string()]);
         assert_eq!(found.components.as_deref(), Some("src/components"));
 

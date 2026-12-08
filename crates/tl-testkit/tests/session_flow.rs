@@ -361,3 +361,17 @@ fn design_can_reopen_after_building_and_the_next_build_follows_it() {
     assert!(last.starts_with("(The design for this feature changed."), "{last}");
     assert!(!app.feature(&f.id).expect("loads").design_to_build);
 }
+
+#[test]
+fn design_prompt_points_at_existing_screens_ui_kit_and_reference_shots() {
+    let (app, prompts, _) = app(vec![AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);
+    let f = app.create_feature("Tutor screen").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let options = SendOptions { attachments: vec!["/tmp/shots/self-leader.png".into()], ..SendOptions::default() };
+    app.request_design(&f.id, "", options).expect("designs");
+    let prompt = prompts.lock().expect("lock").last().expect("prompt").0.clone();
+    assert!(prompt.contains("closest to this feature"), "{prompt}");
+    assert!(prompt.contains("UI kit: @acme/ui"), "{prompt}");
+    assert!(prompt.contains("- /tmp/shots/self-leader.png"), "{prompt}");
+    assert!(prompt.contains("threadline:reference"), "{prompt}");
+}

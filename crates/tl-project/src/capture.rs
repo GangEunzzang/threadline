@@ -19,11 +19,12 @@ const CHROME: &[&str] = &[
 /// Screenshots of the running app, kept in Threadline's data folder rather than the repository.
 pub struct ChromeCaptures {
     dir: PathBuf,
+    profile: PathBuf,
 }
 
 impl ChromeCaptures {
     pub fn new(data_dir: &Path) -> Self {
-        Self { dir: data_dir.join("captures") }
+        Self { dir: data_dir.join("captures"), profile: data_dir.join("browser-profile") }
     }
 
     fn folder(&self, repo: &Path) -> PathBuf {
@@ -56,7 +57,8 @@ impl Captures for ChromeCaptures {
         let png = folder.join(format!("{}.png", safe(screen)));
         let _ = fs::remove_file(&png);
         let out = Command::new(chrome)
-            .args(["--headless=new", "--disable-gpu", "--hide-scrollbars", "--window-size=1280,800", "--virtual-time-budget=3000"])
+            .args(["--headless=new", "--disable-gpu", "--hide-scrollbars", "--window-size=1440,900", "--virtual-time-budget=15000"])
+            .arg(format!("--user-data-dir={}", self.profile.display()))
             .arg(format!("--screenshot={}", png.display()))
             .arg(url)
             .output()
@@ -65,7 +67,7 @@ impl Captures for ChromeCaptures {
             let err = String::from_utf8_lossy(&out.stderr);
             PortError::new(t!("The browser didn’t produce a screenshot. Is the app running at {url}? {}", "브라우저가 스크린샷을 만들지 못했어요. 앱이 {url}에서 실행 중인지 확인해 주세요. {}", err.lines().last().unwrap_or("")))
         })?;
-        let capture = Capture { url: url.into(), at_ms: now_ms(), png_base64: base64::engine::general_purpose::STANDARD.encode(bytes) };
+        let capture = Capture { url: url.into(), at_ms: now_ms(), png_base64: base64::engine::general_purpose::STANDARD.encode(bytes), path: png.to_string_lossy().into_owned() };
         let meta = serde_json::json!({ "url": url, "at_ms": capture.at_ms });
         let _ = fs::write(folder.join(format!("{}.json", safe(screen))), meta.to_string());
         Ok(capture)
@@ -73,12 +75,28 @@ impl Captures for ChromeCaptures {
 
     fn last(&self, repo: &Path, screen: &str) -> Option<Capture> {
         let folder = self.folder(repo);
-        let bytes = fs::read(folder.join(format!("{}.png", safe(screen)))).ok()?;
+        let png = folder.join(format!("{}.png", safe(screen)));
+        let bytes = fs::read(&png).ok()?;
         let meta: serde_json::Value = serde_json::from_str(&fs::read_to_string(folder.join(format!("{}.json", safe(screen)))).ok()?).ok()?;
         Some(Capture {
             url: meta.get("url")?.as_str()?.to_string(),
             at_ms: meta.get("at_ms")?.as_i64()?,
             png_base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+            path: png.to_string_lossy().into_owned(),
         })
+    }
+
+    fn sign_in(&self, url: &str) -> PortResult<()> {
+        if !(url.starts_with("http://") || url.starts_with("https://")) {
+            return Err(PortError::new(t!("Use an address that starts with http:// or https://", "http:// 또는 https://로 시작하는 주소를 써 주세요.")));
+        }
+        let chrome = browser().ok_or_else(|| PortError::new(t!("Signing in needs Google Chrome, Chromium, Edge or Brave installed.", "로그인하려면 Google Chrome, Chromium, Edge, Brave 중 하나를 설치해 주세요.")))?;
+        Command::new(chrome)
+            .arg(format!("--user-data-dir={}", self.profile.display()))
+            .args(["--no-first-run", "--no-default-browser-check", "--new-window"])
+            .arg(url)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| PortError::new(t!("Could not start the browser: {e}", "브라우저를 시작하지 못했어요: {e}")))
     }
 }
