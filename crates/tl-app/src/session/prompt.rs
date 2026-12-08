@@ -96,3 +96,14 @@ pub fn verify(feature: &FeatureView) -> String {
         title = feature.title,
     )
 }
+
+/// After a design is approved mid-build, the next message tells the agent to follow it.
+pub fn design_update(feature: &FeatureView) -> String {
+    match feature.design.as_ref().and_then(|d| d.approved.as_ref()) {
+        Some(v) if feature.design_to_build => format!(
+            "(The design for this feature changed. Follow the approved design in {} ({}): compare the running screens with it and change the code until they match, using the project's components and design tokens.)\n\n",
+            v.path, v.title
+        ),
+        _ => String::new(),
+    }
+}

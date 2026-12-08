@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
-import { NO_IMAGE, useImportDesign, useApproveDesign, useLiveVariants, useSkipDesign, useStartDesign } from "./api";
+import { NO_IMAGE, useImportDesign, useApproveDesign, useLiveVariants, useSkipDesign, useStartDesign, useReopenDesign } from "./api";
 import styles from "./Design.module.css";
 import { DesignFrame } from "./DesignFrame";
 
@@ -14,6 +14,7 @@ const text: Dict<
   | "noTokens" | "direction" | "optional" | "briefPlaceholder" | "draft3" | "addImage" | "skip" | "hint" | "approved" | "ready"
   | "open" | "covers" | "misses" | "option" | "drafting" | "noDesigns" | "approveSpecFirst" | "skipped" | "rounds"
   | "isApproved" | "buildFollows" | "tellAgent" | "allOptions" | "approveThis" | "ownDesign" | "askedFor" | "saved" | "committed" | "tip"
+  | "designAgain" | "designAgainHint"
 > = {
   en: {
     stepRead: "Read design system",
@@ -43,6 +44,8 @@ const text: Dict<
     noDesigns: "The agent didn’t write any designs this round. Ask again in the chat, or skip design.",
     approveSpecFirst: "Approve the spec first. Then the agent can draft designs for it.",
     skipped: "Design was skipped for this feature.",
+    designAgain: "Design again",
+    designAgainHint: "Opens the design step again. When you approve a new design, the next build message tells the agent to follow it.",
     rounds: "Rounds",
     isApproved: " is approved.",
     buildFollows: "The build follows it.",
@@ -83,6 +86,8 @@ const text: Dict<
     noDesigns: "이번 회차에 에이전트가 시안을 하나도 못 그렸어요. 채팅에서 다시 요청하거나 디자인을 건너뛰세요.",
     approveSpecFirst: "스펙을 먼저 승인하세요. 그러면 에이전트가 디자인 시안을 그려요.",
     skipped: "이 기능은 디자인을 건너뛰었어요.",
+    designAgain: "디자인 다시 하기",
+    designAgainHint: "디자인 단계를 다시 열어요. 새 시안을 승인하면, 다음 빌드 메시지에서 에이전트가 그 시안을 따르게 해요.",
     rounds: "회차",
     isApproved: " 시안을 승인했어요.",
     buildFollows: "빌드가 이 시안을 따라가요.",
@@ -245,7 +250,19 @@ export function DesignPanel({ repo, feature }: { repo: string; feature: FeatureV
   const approve = useApproveDesign(repo, feature.id);
   const skip = useSkipDesign(repo, feature.id);
   const current = rounds.find((r) => r.round === picked) ?? rounds[rounds.length - 1];
-  const locked = !!design?.approved || feature.build_started;
+  const reopen = useReopenDesign(repo, feature.id);
+  const stage = feature.stages.find((s) => s.id === "design")?.status;
+  const designOpen = stage === "needs_you" || stage === "failed" || stage === "active";
+  const locked = !designOpen;
+  const again = (
+    <div className={styles.again}>
+      <Button icon={<Icon name="image" size={13} />} disabled={reopen.isPending || !!feature.last_run?.running} onClick={() => reopen.mutate(undefined)}>
+        {t("designAgain")}
+      </Button>
+      <span className={styles.againHint}>{t("designAgainHint")}</span>
+      {reopen.error && <Notice onDismiss={() => reopen.reset()}>{reopen.error.message}</Notice>}
+    </div>
+  );
 
   if (!feature.spec_approved) {
     return (
@@ -256,11 +273,12 @@ export function DesignPanel({ repo, feature }: { repo: string; feature: FeatureV
     );
   }
   if (rounds.length === 0) {
-    if (design?.skipped || feature.build_started) {
+    if (!designOpen) {
       return (
         <div className={styles.empty}>
           <Icon name="image" size={20} color="var(--tl-muted)" />
           <p>{t("skipped")}</p>
+          {again}
         </div>
       );
     }
@@ -274,6 +292,7 @@ export function DesignPanel({ repo, feature }: { repo: string; feature: FeatureV
 
   return (
     <div className={styles.panel}>
+      {locked && again}
       <div className={styles.toolbar}>
         <Progress feature={feature} />
         <span className={styles.spacer} />

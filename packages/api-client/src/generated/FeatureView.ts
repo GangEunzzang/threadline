@@ -11,4 +11,8 @@ import type { RunState } from "./RunState";
 import type { ShipView } from "./ShipView";
 import type { StageView } from "./StageView";
 
-export type FeatureView = { id: FeatureId, title: string, spec: string, spec_approved: boolean, stages: Array<StageView>, group: FeatureGroup, status_line: string, last_run: RunState | null, files: Array<FileChange>, build_started: boolean, worktree_kept: boolean, issue: Issue | null, criteria: Array<string>, questions: Array<QuestionView>, reviewing: boolean, progress: CriteriaView | null, design: DesignView | null, checks: ChecksView | null, qa_verified: boolean, shipped: ShipView | null, created_ms: number, updated_ms: number, };
+export type FeatureView = { id: FeatureId, title: string, spec: string, spec_approved: boolean, stages: Array<StageView>, group: FeatureGroup, status_line: string, last_run: RunState | null, files: Array<FileChange>, build_started: boolean, 
+/**
+ * A design was approved after building started; the next build message points the agent at it.
+ */
+design_to_build: boolean, worktree_kept: boolean, issue: Issue | null, criteria: Array<string>, questions: Array<QuestionView>, reviewing: boolean, progress: CriteriaView | null, design: DesignView | null, checks: ChecksView | null, qa_verified: boolean, shipped: ShipView | null, created_ms: number, updated_ms: number, };

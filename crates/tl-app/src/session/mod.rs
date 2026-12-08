@@ -45,7 +45,9 @@ impl App {
         let text = &with_attachments(text, &options.attachments);
         let sent = self.record(id, EventKind::MessageSent { text: text.clone() })?;
         let prompt = match &feature.last_run {
-            Some(run) if feature.build_started && run.session_id.is_some() => format!("{text}{}", prompt::criteria_reminder(&feature)),
+            Some(run) if feature.build_started && run.session_id.is_some() => {
+                format!("{}{text}{}", prompt::design_update(&feature), prompt::criteria_reminder(&feature))
+            }
             _ => prompt::first_run(&feature, text),
         };
         self.launch(id, &feature, sent.seq, prompt, RunPurpose::Build, None, &options)

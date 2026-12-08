@@ -133,6 +133,10 @@ Threadline speaks English and Korean. It follows your Mac's language until you p
 - When Threadline isn't the window you're using, it sends a notification when an agent finishes, designs are ready, checks finish or a feature ships. The Dock icon shows how many features are waiting on you.
 - Threadline reopens the screen you were on for each repository.
 
+## Designing after you skipped
+
+If you skipped design or already approved one, press **Design again** on the Design step. Design opens again and Build waits. When you approve a new design, your next message to the agent tells it to follow that design.
+
 ## Your own mockups
 
 On the Design step, **Add an image** adds a screenshot or a Figma export as an option, which you approve like the agent's options. To have the agent follow a Figma file, paste its link in the direction. When the spec has Done-when items, each option says which of them it shows.

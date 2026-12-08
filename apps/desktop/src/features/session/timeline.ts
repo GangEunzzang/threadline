@@ -3,7 +3,7 @@ import { tr, type Dict } from "../../shared/i18n";
 
 const text: Dict<
   | "created" | "specApproved" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "imageAdded"
-  | "drafting" | "designsReadyOne" | "designsReady" | "noDesigns" | "designApproved" | "designSkipped"
+  | "drafting" | "designsReadyOne" | "designsReady" | "noDesigns" | "designApproved" | "designSkipped" | "designReopened"
   | "questionsOne" | "questions" | "noGaps" | "criteria"
 > = {
   en: {
@@ -21,6 +21,7 @@ const text: Dict<
     noDesigns: "No designs came back this round.",
     designApproved: "Design {key} approved. Tell the agent to build it.",
     designSkipped: "Design skipped.",
+    designReopened: "Design opened again. Draft or add designs on the Design step.",
     questionsOne: "The agent asked {n} question about the spec.",
     questions: "The agent asked {n} questions about the spec.",
     noGaps: "The agent found no gaps in the spec.",
@@ -41,6 +42,7 @@ const text: Dict<
     noDesigns: "이번 회차에는 디자인 시안이 나오지 않았어요.",
     designApproved: "디자인 시안 {key} 승인했어요. 에이전트에게 만들어 달라고 해 주세요.",
     designSkipped: "디자인을 건너뛰었어요.",
+    designReopened: "디자인을 다시 열었어요. 디자인 단계에서 시안을 그리거나 추가해 주세요.",
     questionsOne: "에이전트가 스펙에 대해 질문 {n}개를 남겼어요.",
     questions: "에이전트가 스펙에 대해 질문 {n}개를 남겼어요.",
     noGaps: "에이전트가 스펙에서 빠진 곳을 찾지 못했어요.",
@@ -164,6 +166,9 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       case "design_skipped":
         items.push({ kind: "system", key: `s${e.seq}`, text: t("designSkipped"), tone: "neutral" });
+        break;
+      case "design_reopened":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("designReopened"), tone: "neutral" });
         break;
       case "spec_questions":
         items.push({

@@ -79,6 +79,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::IssuesList { repo, source, query } => json(repos.get(&repo)?.issues(source, &query).map_err(e)?),
         Request::IssuesConnect { repo, source, fields } => json(repos.get(&repo)?.connect_tracker(source, &fields).map_err(e)?),
         Request::FeatureFromIssue { repo, issue } => json(repos.get(&repo)?.feature_from_issue(issue).map_err(e)?),
+        Request::DesignReopen { repo, id } => json(repos.get(&repo)?.reopen_design(&id).map_err(e)?),
         Request::DesignImport { repo, id, image } => json(repos.get(&repo)?.import_design(&id, &image).map_err(e)?),
         Request::SettingsLocale { lang } => {
             tl_core::i18n::set_korean(lang == "ko");

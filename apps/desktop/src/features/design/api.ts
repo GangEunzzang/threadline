@@ -53,3 +53,7 @@ export function useImportDesign(repo: string, id: FeatureId) {
     return call("design.import", { repo, id, image });
   });
 }
+
+export function useReopenDesign(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, () => call("design.reopen", { repo, id }));
+}

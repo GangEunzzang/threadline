@@ -36,6 +36,16 @@ impl App {
         })
     }
 
+    /// Opens the design step again after it was skipped or approved, even once building has started.
+    pub fn reopen_design(&self, id: &FeatureId) -> AppResult<FeatureView> {
+        let feature = self.ready_to_run(id)?;
+        if design_open(&feature) {
+            return Err(AppError::Rejected(tl_core::t!("Design is already open for this feature.", "이 기능의 디자인 단계가 이미 열려 있어요.")));
+        }
+        self.record(id, EventKind::DesignReopened)?;
+        self.load(id)
+    }
+
     /// Adds an image as a design round of its own, so it can be approved like an agent's option.
     pub fn import_design(&self, id: &FeatureId, image: &str) -> AppResult<FeatureView> {
         let feature = self.ready_to_run(id)?;
