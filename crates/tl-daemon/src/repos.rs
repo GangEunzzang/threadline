@@ -71,10 +71,12 @@ impl Repos {
         let store = SqliteEventStore::open(&db).map_err(|e| e.to_string())?;
         let ports = Ports {
             store: Arc::new(store),
-            specs: Arc::new(RepoSpecFiles::new(root)),
+            specs: Arc::new(RepoSpecFiles),
             vcs: Arc::new(GitCli),
             clock: Arc::new(SystemClock),
             agents: tl_agents::builtin(),
+            checks: Arc::new(tl_checks::ShellChecks),
+            prs: Arc::new(tl_git::GhCli),
         };
         let tx = self.events.clone();
         let repo = root.to_string_lossy().into_owned();

@@ -23,7 +23,7 @@ pub trait EventStore: Send + Sync {
 }
 
 pub trait SpecFiles: Send + Sync {
-    fn write(&self, feature: &FeatureId, title: &str, body: &str, approved: bool) -> PortResult<()>;
+    fn write(&self, root: &Path, feature: &FeatureId, title: &str, body: &str) -> PortResult<()>;
 }
 
 pub trait Vcs: Send + Sync {
@@ -32,6 +32,37 @@ pub trait Vcs: Send + Sync {
     fn changed_files(&self, worktree: &Path, base: &str) -> PortResult<Vec<FileChange>>;
     fn ignore_locally(&self, repo: &Path, pattern: &str) -> PortResult<()>;
     fn file_diff(&self, worktree: &Path, base: &str, path: &str) -> PortResult<String>;
+    fn current_branch(&self, repo: &Path) -> PortResult<String>;
+    fn has_uncommitted(&self, repo: &Path) -> PortResult<bool>;
+    fn commit_all(&self, worktree: &Path, message: &str) -> PortResult<()>;
+    fn merge(&self, repo: &Path, branch: &str, message: &str) -> PortResult<String>;
+    fn has_remote(&self, repo: &Path) -> bool;
+    fn push(&self, worktree: &Path, branch: &str) -> PortResult<()>;
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckOutcome {
+    pub ok: bool,
+    pub output: String,
+    pub duration_ms: u64,
+}
+
+pub trait Checks: Send + Sync {
+    fn suggest(&self, dir: &Path) -> Option<String>;
+    fn run(&self, dir: &Path, command: &str) -> CheckOutcome;
+}
+
+pub struct PullRequest<'a> {
+    pub dir: &'a Path,
+    pub branch: &'a str,
+    pub base: &'a str,
+    pub title: &'a str,
+    pub body: &'a str,
+}
+
+pub trait PullRequests: Send + Sync {
+    fn unavailable_reason(&self) -> Option<String>;
+    fn open(&self, pr: PullRequest<'_>) -> PortResult<String>;
 }
 
 pub trait Clock: Send + Sync {

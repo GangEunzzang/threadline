@@ -14,7 +14,7 @@ export type AgentItem = {
 
 export type Item =
   | { kind: "user"; key: string; text: string; at: number }
-  | { kind: "system"; key: string; text: string; tone: "ok" | "neutral" }
+  | { kind: "system"; key: string; text: string; tone: "ok" | "bad" | "neutral" }
   | AgentItem;
 
 export function buildTimeline(events: Event[]): Item[] {
@@ -60,8 +60,28 @@ export function buildTimeline(events: Event[]): Item[] {
         if (run) run.finished = { ok: k.ok, summary: k.summary, durationMs: k.duration_ms, costUsd: k.cost_usd };
         break;
       }
+      case "checks_finished":
+        items.push({
+          kind: "system",
+          key: `s${e.seq}`,
+          text: `${k.ok ? "Checks passed" : "Checks failed"} · ${k.command}`,
+          tone: k.ok ? "ok" : "bad",
+        });
+        break;
+      case "qa_verified":
+        items.push({ kind: "system", key: `s${e.seq}`, text: "You marked the changes as verified.", tone: "ok" });
+        break;
+      case "shipped":
+        items.push({
+          kind: "system",
+          key: `s${e.seq}`,
+          text: k.method === "merge" ? `Merged into ${k.target} as ${k.commit.slice(0, 7)}.` : `Pull request opened against ${k.target}.`,
+          tone: "ok",
+        });
+        break;
       case "agent_session":
       case "spec_edited":
+      case "checks_started":
         break;
     }
   }

@@ -1,6 +1,6 @@
 use std::path::Path;
 use std::process::Command;
-use tl_core::ports::{PortError, PortResult, Vcs};
+use tl_core::ports::{PortError, PortResult, PullRequest, PullRequests, Vcs};
 use tl_core::FileChange;
 
 pub struct GitCli;
@@ -55,6 +55,38 @@ impl Vcs for GitCli {
         git(worktree, &["diff", "--cached", "--no-color", "--no-ext-diff", base, "--", path])
     }
 
+    fn current_branch(&self, repo: &Path) -> PortResult<String> {
+        current_branch(repo)
+    }
+
+    fn has_uncommitted(&self, repo: &Path) -> PortResult<bool> {
+        Ok(!git(repo, &["status", "--porcelain", "--untracked-files=no"])?.is_empty())
+    }
+
+    fn commit_all(&self, worktree: &Path, message: &str) -> PortResult<()> {
+        git(worktree, &["add", "-A"])?;
+        if git(worktree, &["diff", "--cached", "--quiet"]).is_ok() {
+            return Ok(());
+        }
+        git(worktree, &["commit", "--quiet", "-m", message]).map(|_| ())
+    }
+
+    fn merge(&self, repo: &Path, branch: &str, message: &str) -> PortResult<String> {
+        if let Err(e) = git(repo, &["merge", "--no-ff", "--quiet", "-m", message, branch]) {
+            let _ = git(repo, &["merge", "--abort"]);
+            return Err(e);
+        }
+        git(repo, &["rev-parse", "HEAD"])
+    }
+
+    fn has_remote(&self, repo: &Path) -> bool {
+        git(repo, &["remote"]).is_ok_and(|r| r.lines().any(|l| l == "origin"))
+    }
+
+    fn push(&self, worktree: &Path, branch: &str) -> PortResult<()> {
+        git(worktree, &["push", "--quiet", "-u", "origin", branch]).map(|_| ())
+    }
+
     fn ignore_locally(&self, repo: &Path, pattern: &str) -> PortResult<()> {
         let git_dir = git(repo, &["rev-parse", "--git-common-dir"])?;
         let info = repo.join(git_dir).join("info");
@@ -66,6 +98,35 @@ impl Vcs for GitCli {
         }
         let sep = if current.is_empty() || current.ends_with('\n') { "" } else { "\n" };
         std::fs::write(&file, format!("{current}{sep}{pattern}\n")).map_err(|e| PortError::new(e.to_string()))
+    }
+}
+
+pub struct GhCli;
+
+impl PullRequests for GhCli {
+    fn unavailable_reason(&self) -> Option<String> {
+        match Command::new("gh").args(["auth", "status"]).output() {
+            Err(_) => Some("Install the GitHub CLI (gh) to open pull requests from here.".into()),
+            Ok(out) if !out.status.success() => Some("Sign in to the GitHub CLI first: run gh auth login.".into()),
+            Ok(_) => None,
+        }
+    }
+
+    fn open(&self, pr: PullRequest<'_>) -> PortResult<String> {
+        let out = Command::new("gh")
+            .args(["pr", "create", "--head", pr.branch, "--base", pr.base, "--title", pr.title, "--body", pr.body])
+            .current_dir(pr.dir)
+            .output()
+            .map_err(|e| PortError::new(format!("gh: {e}")))?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        if !out.status.success() {
+            return Err(PortError::new(String::from_utf8_lossy(&out.stderr).trim().to_string()));
+        }
+        text.lines()
+            .rev()
+            .find(|l| l.starts_with("http"))
+            .map(str::to_string)
+            .ok_or_else(|| PortError::new("gh did not return a pull request link"))
     }
 }
 

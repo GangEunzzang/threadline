@@ -1,6 +1,6 @@
 use tl_core::event::{Event, EventKind, FileChange};
 use tl_core::feature::title_from_description;
-use tl_core::{FeatureGroup, FeatureId, FeatureView, RunId, StageStatus};
+use tl_core::{FeatureGroup, FeatureId, FeatureView, RunId, ShipMethod, StageStatus};
 
 fn ev(seq: i64, kind: EventKind) -> Event {
     Event { seq, feature_id: FeatureId::from_number(1), at_ms: seq * 1000, v: 1, kind }
@@ -43,7 +43,61 @@ fn finished_run_with_changes_completes_build() {
     ];
     let f = FeatureView::project(&FeatureId::from_number(1), &events).expect("projects");
     assert_eq!(f.stages[2].status, StageStatus::Done);
-    assert_eq!(f.status_line, "Waiting");
+    assert_eq!(f.stages[3].status, StageStatus::NeedsYou);
+    assert_eq!(f.status_line, "Run checks");
+}
+
+fn built(files: &[(&str, u32)]) -> Vec<Event> {
+    let run = RunId::new(&FeatureId::from_number(1), 3);
+    let files = files.iter().map(|(p, n)| FileChange { path: (*p).into(), added: *n, removed: 0 }).collect();
+    vec![
+        created(),
+        ev(2, EventKind::SpecApproved),
+        ev(3, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into() }),
+        ev(4, EventKind::FilesChanged { run_id: run.clone(), files }),
+        ev(5, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 10, cost_usd: None }),
+    ]
+}
+
+fn project(events: &[Event]) -> FeatureView {
+    FeatureView::project(&FeatureId::from_number(1), events).expect("projects")
+}
+
+#[test]
+fn checks_move_qa_through_active_failed_and_done() {
+    let mut events = built(&[("a.rs", 3)]);
+    events.push(ev(6, EventKind::ChecksStarted { command: "cargo test".into() }));
+    assert_eq!(project(&events).stages[3].status, StageStatus::Active);
+    events.push(ev(7, EventKind::ChecksFinished { command: "cargo test".into(), ok: false, output: "boom".into(), duration_ms: 5 }));
+    let f = project(&events);
+    assert_eq!(f.stages[3].status, StageStatus::Failed);
+    assert_eq!(f.group, FeatureGroup::NeedsYou);
+    events.push(ev(8, EventKind::ChecksFinished { command: "cargo test".into(), ok: true, output: String::new(), duration_ms: 5 }));
+    let f = project(&events);
+    assert_eq!(f.stages[3].status, StageStatus::Done);
+    assert_eq!(f.stages[4].status, StageStatus::NeedsYou);
+}
+
+#[test]
+fn shipping_completes_the_feature_until_the_code_changes() {
+    let mut events = built(&[("a.rs", 3)]);
+    events.push(ev(6, EventKind::QaVerified));
+    events.push(ev(7, EventKind::Shipped { method: ShipMethod::Merge, commit: "abc".into(), target: "main".into(), url: None }));
+    let f = project(&events);
+    assert_eq!(f.stages[4].note, "Merged into main");
+    assert_eq!(f.group, FeatureGroup::Shipped);
+
+    let run = RunId::new(&FeatureId::from_number(1), 8);
+    events.push(ev(8, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into() }));
+    events.push(ev(9, EventKind::FilesChanged { run_id: run.clone(), files: vec![FileChange { path: "a.rs".into(), added: 3, removed: 0 }] }));
+    events.push(ev(10, EventKind::RunFinished { run_id: run.clone(), ok: true, summary: None, duration_ms: 1, cost_usd: None }));
+    assert_eq!(project(&events).group, FeatureGroup::Shipped, "a run that changes nothing keeps it shipped");
+
+    events.push(ev(11, EventKind::FilesChanged { run_id: run, files: vec![FileChange { path: "a.rs".into(), added: 5, removed: 0 }] }));
+    let f = project(&events);
+    assert_eq!(f.stages[3].status, StageStatus::NeedsYou);
+    assert_eq!(f.stages[4].status, StageStatus::Waiting);
+    assert!(f.shipped.expect("kept").stale);
 }
 
 #[test]

@@ -1,12 +1,14 @@
 pub mod changes;
 pub mod features;
+pub mod qa;
 pub mod session;
+pub mod ship;
 pub mod spec;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use tl_core::ports::{AgentDriver, Clock, EventStore, PortError, RunHandle, SpecFiles, Vcs};
+use tl_core::ports::{AgentDriver, Checks, Clock, EventStore, PortError, PullRequests, RunHandle, SpecFiles, Vcs};
 use tl_core::{Event, EventKind, FeatureId, FeatureView};
 
 #[derive(Debug, thiserror::Error)]
@@ -29,6 +31,8 @@ pub struct Ports {
     pub vcs: Arc<dyn Vcs>,
     pub clock: Arc<dyn Clock>,
     pub agents: Vec<Arc<dyn AgentDriver>>,
+    pub checks: Arc<dyn Checks>,
+    pub prs: Arc<dyn PullRequests>,
 }
 
 struct Inner {

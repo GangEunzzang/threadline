@@ -34,3 +34,18 @@ describe("buildTimeline", () => {
     expect(items).toEqual([]);
   });
 });
+
+describe("buildTimeline · QA and ship", () => {
+  it("shows check results and shipping as system lines", () => {
+    const at = (seq: number, kind: Event["kind"]): Event => ({ seq, feature_id: "FEAT-1", at_ms: seq, v: 1, kind });
+    const items = buildTimeline([
+      at(1, { type: "checks_started", command: "npm test" }),
+      at(2, { type: "checks_finished", command: "npm test", ok: false, output: "1 failed", duration_ms: 900 }),
+      at(3, { type: "shipped", method: "merge", commit: "abcdef1234", target: "main", url: null }),
+    ]);
+    expect(items).toEqual([
+      { kind: "system", key: "s2", text: "Checks failed · npm test", tone: "bad" },
+      { kind: "system", key: "s3", text: "Merged into main as abcdef1.", tone: "ok" },
+    ]);
+  });
+});

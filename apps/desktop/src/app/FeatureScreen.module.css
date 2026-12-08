@@ -11,3 +11,7 @@
 .title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .id { color: var(--tl-muted); }
 .loading { padding: 48px; color: var(--tl-muted); }
+.error { padding: 24px; }
+.dotYou, .dotBad { width: 6px; height: 6px; border-radius: 50%; }
+.dotYou { background: var(--tl-you); }
+.dotBad { background: var(--tl-bad); }

@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use tl_core::{Event, FeatureId};
+use tl_core::{Event, FeatureId, ShipMethod};
 use ts_rs::TS;
 
 #[derive(Debug, Deserialize, Serialize, TS)]
@@ -32,6 +32,16 @@ pub enum Request {
     MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String>, allow_commands: Option<bool> },
     #[serde(rename = "feature.diff")]
     FeatureDiff { repo: String, id: FeatureId, path: String },
+    #[serde(rename = "checks.suggest")]
+    ChecksSuggest { repo: String, id: FeatureId },
+    #[serde(rename = "checks.run")]
+    ChecksRun { repo: String, id: FeatureId, command: String },
+    #[serde(rename = "qa.verify")]
+    QaVerify { repo: String, id: FeatureId },
+    #[serde(rename = "ship.options")]
+    ShipOptions { repo: String, id: FeatureId },
+    #[serde(rename = "ship.run")]
+    ShipRun { repo: String, id: FeatureId, method: ShipMethod },
     #[serde(rename = "run.stop")]
     RunStop { repo: String, id: FeatureId },
 }

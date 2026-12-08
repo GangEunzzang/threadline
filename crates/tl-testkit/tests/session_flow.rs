@@ -3,9 +3,9 @@ use std::sync::{Arc, Mutex};
 use tl_app::session::SendOptions;
 use tl_app::{App, Ports};
 use tl_core::ports::AgentEvent;
-use tl_core::{EventKind, FeatureGroup, StageStatus};
+use tl_core::{EventKind, FeatureGroup, ShipMethod, StageStatus};
 use tl_store::SqliteEventStore;
-use tl_testkit::{FakeVcs, FixedClock, MemorySpecs, Prompts, ScriptedAgent};
+use tl_testkit::{FakeChecks, FakePrs, FakeVcs, FixedClock, MemorySpecs, Prompts, ScriptedAgent};
 
 fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
     let prompts = Arc::new(Mutex::new(Vec::new()));
@@ -17,6 +17,8 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
         vcs: Arc::new(FakeVcs::default()),
         clock: Arc::new(FixedClock::default()),
         agents: vec![Arc::new(ScriptedAgent { script, prompts: prompts.clone() })],
+        checks: Arc::new(FakeChecks { ok: true }),
+        prs: Arc::new(FakePrs),
     };
     let publish = Arc::new(move |_: &tl_core::Event| {
         if let Ok(mut n) = counter.lock() {
@@ -69,4 +71,55 @@ fn feature_numbers_increase() {
     let second = app.create_feature("two").expect("two");
     assert_eq!(second.id.as_str(), "FEAT-2");
     assert!(app.create_feature("   ").is_err());
+}
+
+fn built_app() -> (App, tl_core::FeatureId) {
+    let script = vec![
+        AgentEvent::Session("s-1".into()),
+        AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None },
+    ];
+    let (app, _, _) = app(script);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    (app, f.id)
+}
+
+fn wait_for_checks(app: &App, id: &tl_core::FeatureId) -> tl_core::FeatureView {
+    for _ in 0..100 {
+        let view = app.feature(id).expect("loads");
+        if view.checks.as_ref().is_some_and(|c| !c.running) {
+            return view;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("checks never finished");
+}
+
+#[test]
+fn checks_then_merge_ships_the_feature() {
+    let (app, id) = built_app();
+    assert_eq!(app.suggest_checks(&id).expect("suggests").as_deref(), Some("cargo test"));
+    app.run_checks(&id, "cargo test").expect("starts");
+    let view = wait_for_checks(&app, &id);
+    assert_eq!(view.checks.expect("checks").output, "ran cargo test");
+    assert_eq!(view.stages[3].status, StageStatus::Done);
+    assert_eq!(view.stages[4].status, StageStatus::NeedsYou);
+
+    let options = app.ship_options(&id).expect("options");
+    assert_eq!(options.target, "main");
+    assert!(options.merge_blocked.is_none());
+    let shipped = app.ship(&id, ShipMethod::Merge).expect("ships");
+    assert_eq!(shipped.group, FeatureGroup::Shipped);
+    assert_eq!(shipped.shipped.expect("record").commit, "m3rg3");
+}
+
+#[test]
+fn pull_requests_record_their_link() {
+    let (app, id) = built_app();
+    app.verify_qa(&id).expect("verifies");
+    let shipped = app.ship(&id, ShipMethod::PullRequest).expect("ships");
+    let record = shipped.shipped.expect("record");
+    assert!(record.url.expect("url").contains("/pull/1"));
+    assert_eq!(shipped.stages[4].note, "Pull request open");
 }

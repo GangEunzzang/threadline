@@ -1,8 +1,9 @@
 use std::path::Path;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use tl_core::ports::{
-    AgentDriver, AgentEvent, AgentSink, Clock, Detection, PortResult, RunHandle, RunRequest, SpecFiles, Vcs,
+    AgentDriver, AgentEvent, AgentSink, CheckOutcome, Checks, Clock, Detection, PortResult, PullRequest, PullRequests,
+    RunHandle, RunRequest, SpecFiles, Vcs,
 };
 use tl_core::{FeatureId, FileChange};
 
@@ -16,20 +17,47 @@ impl Clock for FixedClock {
 }
 
 #[derive(Default)]
-pub struct MemorySpecs(pub Mutex<Vec<(FeatureId, String, bool)>>);
+pub struct MemorySpecs(pub Mutex<Vec<(FeatureId, String)>>);
 
 impl SpecFiles for MemorySpecs {
-    fn write(&self, feature: &FeatureId, _title: &str, body: &str, approved: bool) -> PortResult<()> {
+    fn write(&self, _root: &Path, feature: &FeatureId, _title: &str, body: &str) -> PortResult<()> {
         if let Ok(mut v) = self.0.lock() {
-            v.push((feature.clone(), body.into(), approved));
+            v.push((feature.clone(), body.into()));
         }
         Ok(())
+    }
+}
+
+pub struct FakeChecks {
+    pub ok: bool,
+}
+
+impl Checks for FakeChecks {
+    fn suggest(&self, _dir: &Path) -> Option<String> {
+        Some("cargo test".into())
+    }
+    fn run(&self, _dir: &Path, command: &str) -> CheckOutcome {
+        CheckOutcome { ok: self.ok, output: format!("ran {command}"), duration_ms: 5 }
+    }
+}
+
+pub struct FakePrs;
+
+impl PullRequests for FakePrs {
+    fn unavailable_reason(&self) -> Option<String> {
+        None
+    }
+    fn open(&self, pr: PullRequest<'_>) -> PortResult<String> {
+        Ok(format!("https://example.test/{}/pull/1", pr.branch))
     }
 }
 
 #[derive(Default)]
 pub struct FakeVcs {
     pub worktrees: Mutex<Vec<String>>,
+    pub commits: Mutex<Vec<String>>,
+    pub merges: Mutex<Vec<String>>,
+    pub dirty: AtomicBool,
 }
 
 impl Vcs for FakeVcs {
@@ -50,6 +78,30 @@ impl Vcs for FakeVcs {
     }
     fn file_diff(&self, _worktree: &Path, _base: &str, path: &str) -> PortResult<String> {
         Ok(format!("--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-old\n+new"))
+    }
+    fn current_branch(&self, _repo: &Path) -> PortResult<String> {
+        Ok("main".into())
+    }
+    fn has_uncommitted(&self, _repo: &Path) -> PortResult<bool> {
+        Ok(self.dirty.load(Ordering::SeqCst))
+    }
+    fn commit_all(&self, _worktree: &Path, message: &str) -> PortResult<()> {
+        if let Ok(mut c) = self.commits.lock() {
+            c.push(message.into());
+        }
+        Ok(())
+    }
+    fn merge(&self, _repo: &Path, branch: &str, _message: &str) -> PortResult<String> {
+        if let Ok(mut m) = self.merges.lock() {
+            m.push(branch.into());
+        }
+        Ok("m3rg3".into())
+    }
+    fn has_remote(&self, _repo: &Path) -> bool {
+        true
+    }
+    fn push(&self, _worktree: &Path, _branch: &str) -> PortResult<()> {
+        Ok(())
     }
 }
 

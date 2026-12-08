@@ -10,8 +10,7 @@ impl App {
         }
         let id = self.next_feature_id()?;
         let title = title_from_description(description);
-        self.record(&id, EventKind::FeatureCreated { title: title.clone(), description: description.into() })?;
-        self.inner.ports.specs.write(&id, &title, description, false)?;
+        self.record(&id, EventKind::FeatureCreated { title, description: description.into() })?;
         self.load(&id)
     }
 
@@ -21,7 +20,6 @@ impl App {
             return Err(AppError::Rejected("The spec is approved. Reopen it before editing.".into()));
         }
         self.record(id, EventKind::SpecEdited { body: body.into() })?;
-        self.inner.ports.specs.write(id, &feature.title, body, false)?;
         self.load(id)
     }
 
@@ -34,7 +32,6 @@ impl App {
             return Err(AppError::Rejected("Write the spec before approving it.".into()));
         }
         self.record(id, EventKind::SpecApproved)?;
-        self.inner.ports.specs.write(id, &feature.title, &feature.spec, true)?;
         self.load(id)
     }
 }

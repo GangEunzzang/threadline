@@ -85,21 +85,21 @@ Where people actually work: chat with the agent on the left, the work itself on 
 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
-| QA-1 | Run the repository's test command on the feature branch | 5 · QA | prototype | v0.1 |
+| QA-1 | Run the repository's test command on the feature branch | 5 · QA | built (suggests npm/pnpm/yarn/cargo/go/pytest/make) | v0.1 |
 | QA-2 | Results grouped by done-when criterion | 5 · QA | mockup | v0.1 |
 | QA-3 | Screen checks with screenshots | 5 · QA | mockup | later |
-| QA-4 | Send a failure back to the agent | 5 · QA | mockup | v0.1 |
-| QA-5 | Accept a failed check by hand | 5 · QA | mockup | v0.1 |
+| QA-4 | Send a failure back to the agent | 5 · QA | built | v0.1 |
+| QA-5 | Accept a failed check by hand | 5 · QA | built (mark as verified) | v0.1 |
 
 ## SH · Ship
 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
 | SH-1 | Trace timeline linking spec, design, build and QA | 6 · Ship | prototype (basic) | v0.1 |
-| SH-2 | Ready-to-merge checklist | 6 · Ship | mockup | v0.1 |
-| SH-3 | Merge into main from the app | 6 · Ship | prototype (shows the command) | v0.1 |
+| SH-2 | Ready-to-merge checklist | 6 · Ship | prototype (summary and QA state, no checklist yet) | v0.1 |
+| SH-3 | Merge into main from the app | 6 · Ship | built (local merge, no push) | v0.1 |
 | SH-4 | Release note drafted from the thread | 6 · Ship | mockup | later |
-| SH-5 | AI-drafted commit and PR text, open the PR on GitHub | 24 · Open PR | mockup | v0.1 |
+| SH-5 | AI-drafted commit and PR text, open the PR on GitHub | 24 · Open PR | prototype (opens the PR with gh; title and body from the spec, not AI-drafted) | v0.1 |
 | SH-6 | Failing CI checks and PR review comments go back to the agent | 25 · PR checks | mockup | v0.1 |
 
 ## MAP · Feature map
