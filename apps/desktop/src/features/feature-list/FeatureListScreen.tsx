@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { call, type FeatureView, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon, Kbd, MiniThread } from "@threadline/ui";
 import { GROUP_LABEL, GROUP_ORDER, headline, knots, threadLabel } from "../../entities/feature";
@@ -36,12 +37,29 @@ function Row({ f }: { f: FeatureView }) {
   );
 }
 
+type Tab = "all" | "needs" | "running" | "shipped";
+const TABS: [Tab, string][] = [
+  ["all", "All"],
+  ["needs", "Needs you"],
+  ["running", "Agents working"],
+  ["shipped", "Shipped"],
+];
+
 export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
   const sample = useTrySample();
   const go = useRoute((s) => s.go);
   const features = useQuery({ queryKey: keys.features(repo.path), queryFn: () => call("features.list", { repo: repo.path }) });
-  const list = features.data ?? [];
-  const needs = list.filter((f) => f.group === "needs_you").length;
+  const all = features.data ?? [];
+  const [tab, setTab] = useState<Tab>("all");
+  const counts: Record<Tab, number> = {
+    all: all.length,
+    needs: all.filter((f) => f.group === "needs_you").length,
+    running: all.filter((f) => f.last_run?.running || f.checks?.running).length,
+    shipped: all.filter((f) => f.group === "shipped").length,
+  };
+  const list = all.filter((f) =>
+    tab === "all" ? true : tab === "needs" ? f.group === "needs_you" : tab === "running" ? f.last_run?.running || f.checks?.running : f.group === "shipped",
+  );
 
   return (
     <>
@@ -56,14 +74,17 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
         }
       />
       <div className={screenStyles.body}>
-        {list.length > 0 && (
-          <div className={styles.toolbar}>
-            <span className={styles.summary}>
-              {list.length} feature{list.length === 1 ? "" : "s"}
-              {needs > 0 ? ` · ${needs} need${needs === 1 ? "s" : ""} you` : ""}
-            </span>
+        {all.length > 0 && (
+          <div className={styles.toolbar} role="tablist" aria-label="Filter features">
+            {TABS.map(([id, label]) => (
+              <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? styles.tabOn : styles.tab} onClick={() => setTab(id)}>
+                {label}
+                <span className={styles.tabCount}>{counts[id]}</span>
+              </button>
+            ))}
           </div>
         )}
+        {all.length > 0 && list.length === 0 && <p className={styles.noneInTab}>Nothing here right now.</p>}
         {features.error && (
           <div className={styles.error}>
             <Notice>{features.error.message}</Notice>

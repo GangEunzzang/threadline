@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import styles from "./ShortcutsDialog.module.css";
 
 const SHORTCUTS: [string, string[]][] = [
+  ["Jump to anything", ["⌘", "K"]],
   ["New feature", ["⌘", "N"]],
   ["All features", ["⌘", "1"]],
   ["Go back", ["⌘", "["]],
