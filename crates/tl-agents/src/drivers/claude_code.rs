@@ -83,6 +83,28 @@ fn block_event(b: &Value) -> Option<AgentEvent> {
         }
         "tool_use" => {
             let input = b.get("input");
+            let name = b.get("name")?.as_str()?.to_string();
+            if name == "TodoWrite" {
+                let plan = input
+                    .and_then(|i| i.get("todos"))
+                    .and_then(Value::as_array)
+                    .map(|todos| {
+                        todos
+                            .iter()
+                            .filter_map(|t| {
+                                let mark = match t.get("status").and_then(Value::as_str) {
+                                    Some("completed") => "[x]",
+                                    Some("in_progress") => "[~]",
+                                    _ => "[ ]",
+                                };
+                                t.get("content").and_then(Value::as_str).map(|c| format!("{mark} {c}"))
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    })
+                    .unwrap_or_default();
+                return Some(AgentEvent::Tool { name, target: plan });
+            }
             let target = ["file_path", "path", "command", "pattern", "description"]
                 .iter()
                 .find_map(|k| input.and_then(|i| i.get(*k)).and_then(Value::as_str))
@@ -90,7 +112,7 @@ fn block_event(b: &Value) -> Option<AgentEvent> {
                 .chars()
                 .take(160)
                 .collect();
-            Some(AgentEvent::Tool { name: b.get("name")?.as_str()?.to_string(), target })
+            Some(AgentEvent::Tool { name, target })
         }
         _ => None,
     }
@@ -123,6 +145,8 @@ mod tests {
         );
         assert!(matches!(parse_line(result)[0], AgentEvent::Finished { ok: true, duration_ms: 1200, .. }));
         assert!(parse_line("not json").is_empty());
+        let plan = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"TodoWrite","input":{"todos":[{"content":"Add delete button","status":"completed"},{"content":"Update count","status":"in_progress"},{"content":"Test it","status":"pending"}]}}]}}"#;
+        assert_eq!(parse_line(plan), vec![AgentEvent::Tool { name: "TodoWrite".into(), target: "[x] Add delete button\n[~] Update count\n[ ] Test it".into() }]);
         assert!(parse_line(r#"{"type":"system","subtype":"hook_started"}"#).is_empty());
     }
 }

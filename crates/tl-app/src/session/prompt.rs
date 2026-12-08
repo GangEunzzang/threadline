@@ -46,10 +46,19 @@ pub fn design(feature: &FeatureView, dir: &str, previous: Option<&str>, brief: &
          - inline <style> only, no scripts, no external URLs, realistic content (no lorem ipsum)\n\
          - a <title> like \"A · Inline search\" naming the idea\n\
          - lay it out for a desktop window about 1280px wide\n\
+         {covers}\
          Write the files one at a time so I can watch them appear. Then reply with one short line per option.",
         id = feature.id,
         title = feature.title,
         spec = feature.spec.trim(),
+        covers = if feature.criteria.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "- in <head>, <meta name=\"threadline:covers\" content=\"1,3\"> listing which of these done-when items the option visibly shows:\n{}\n",
+                feature.criteria.iter().enumerate().map(|(i, c)| format!("  {}. {c}", i + 1)).collect::<Vec<_>>().join("\n")
+            )
+        },
     )
 }
 

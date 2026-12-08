@@ -35,3 +35,12 @@ export function useDesignHtml(repo: string, id: FeatureId, path: string, version
     staleTime: Infinity,
   });
 }
+
+export function useImportDesign(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, async () => {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const image = await open({ title: "Add your own design", filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }] });
+    if (typeof image !== "string") throw new Error("No image picked.");
+    return call("design.import", { repo, id, image });
+  });
+}

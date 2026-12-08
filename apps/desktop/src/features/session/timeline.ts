@@ -1,6 +1,15 @@
 import type { Event, FileChange } from "@threadline/api-client";
 
-export type Block = { type: "text"; text: string } | { type: "steps"; steps: { tool: string; target: string }[] };
+export type PlanItem = { state: "done" | "doing" | "todo"; text: string };
+export type Block = { type: "text"; text: string } | { type: "steps"; steps: { tool: string; target: string }[] } | { type: "plan"; items: PlanItem[] };
+
+export function parsePlan(target: string): PlanItem[] {
+  return target
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => ({ state: l.startsWith("[x]") ? "done" : l.startsWith("[~]") ? "doing" : "todo", text: l.replace(/^\[[ x~]\]\s*/, "") }) as PlanItem);
+}
 
 export type AgentItem = {
   kind: "agent";
@@ -20,6 +29,7 @@ export type Item =
 export function buildTimeline(events: Event[]): Item[] {
   const items: Item[] = [];
   const runs = new Map<string, AgentItem>();
+  const imported = new Set<number>();
   for (const e of events) {
     const k = e.kind;
     switch (k.type) {
@@ -45,6 +55,12 @@ export function buildTimeline(events: Event[]): Item[] {
       case "agent_tool": {
         const run = runs.get(k.run_id);
         if (!run) break;
+        if (k.tool === "TodoWrite") {
+          const plan = run.blocks.find((b) => b.type === "plan");
+          if (plan && plan.type === "plan") plan.items = parsePlan(k.target);
+          else run.blocks.push({ type: "plan", items: parsePlan(k.target) });
+          break;
+        }
         const last = run.blocks[run.blocks.length - 1];
         if (last?.type === "steps") last.steps.push({ tool: k.tool, target: k.target });
         else run.blocks.push({ type: "steps", steps: [{ tool: k.tool, target: k.target }] });
@@ -80,13 +96,17 @@ export function buildTimeline(events: Event[]): Item[] {
         });
         break;
       case "design_requested":
-        items.push({ kind: "system", key: `s${e.seq}`, text: `Drafting designs · round ${k.round}`, tone: "neutral" });
+        if (k.brief.startsWith("Imported ")) {
+          imported.add(k.round);
+          items.push({ kind: "system", key: `s${e.seq}`, text: "You added an image as a design option.", tone: "neutral" });
+        } else items.push({ kind: "system", key: `s${e.seq}`, text: `Drafting designs · round ${k.round}`, tone: "neutral" });
         break;
       case "design_round_finished":
+        if (imported.has(k.round)) break;
         items.push({
           kind: "system",
           key: `s${e.seq}`,
-          text: k.variants.length > 0 ? `${k.variants.length} designs ready. Open the Design tab to pick one.` : "No designs came back this round.",
+          text: k.variants.length > 0 ? `${k.variants.length} design${k.variants.length === 1 ? "" : "s"} ready. Open the Design tab to pick one.` : "No designs came back this round.",
           tone: k.variants.length > 0 ? "ok" : "bad",
         });
         break;

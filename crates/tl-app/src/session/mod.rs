@@ -155,6 +155,19 @@ impl App {
         self.load(id)
     }
 
+    /// Where the feature's folder is, whether or not the agent has run there yet.
+    pub(crate) fn worktree_path(&self, id: &FeatureId, feature: &FeatureView) -> std::path::PathBuf {
+        feature
+            .last_run
+            .as_ref()
+            .map(|r| std::path::PathBuf::from(&r.worktree))
+            .unwrap_or_else(|| self.inner.repo.join(".threadline").join("worktrees").join(id.as_str()))
+    }
+
+    pub(crate) fn ensure_worktree_for(&self, id: &FeatureId, feature: &FeatureView) -> AppResult<(String, String, String, Option<String>)> {
+        self.ensure_worktree(id, feature)
+    }
+
     fn ensure_worktree(&self, id: &FeatureId, feature: &FeatureView) -> AppResult<(String, String, String, Option<String>)> {
         if let Some(run) = &feature.last_run {
             let path = std::path::Path::new(&run.worktree);
@@ -167,6 +180,9 @@ impl App {
         let branch = format!("thread/{}-{}", id.as_str().to_lowercase(), slug(&feature.title));
         let path = self.inner.repo.join(".threadline").join("worktrees").join(id.as_str());
         let base = self.inner.ports.vcs.head(&self.inner.repo)?;
+        if path.exists() {
+            return Ok((branch, path.to_string_lossy().into_owned(), base, None));
+        }
         self.inner.ports.vcs.create_worktree(&self.inner.repo, &path, &branch, &base)?;
         self.prepare_worktree(&path);
         Ok((branch, path.to_string_lossy().into_owned(), base, None))

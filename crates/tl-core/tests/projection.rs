@@ -128,7 +128,7 @@ fn design_is_offered_then_picked_or_skipped() {
     assert_eq!(f.stages[1].status, StageStatus::Active);
     assert_eq!(f.stages[2].status, StageStatus::Waiting);
 
-    let variant = tl_core::DesignVariant { key: "A".into(), title: "A · List".into(), path: "threadline/designs/todo-list/v1/A.html".into() };
+    let variant = tl_core::DesignVariant { key: "A".into(), title: "A · List".into(), path: "threadline/designs/todo-list/v1/A.html".into(), covers: vec![] };
     events.push(ev(5, EventKind::DesignRoundFinished { round: 1, variants: vec![variant.clone()] }));
     events.push(ev(6, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 1, cost_usd: None }));
     let f = project(&events);
@@ -154,7 +154,7 @@ fn skipping_design_goes_straight_to_build() {
 #[test]
 fn library_groups_design_rounds_by_screen_and_tracks_status() {
     let run = RunId::new(&FeatureId::from_number(1), 3);
-    let variant = |k: &str| tl_core::DesignVariant { key: k.into(), title: format!("{k} · Idea"), path: format!("threadline/designs/cart/v1/{k}.html") };
+    let variant = |k: &str| tl_core::DesignVariant { key: k.into(), title: format!("{k} · Idea"), path: format!("threadline/designs/cart/v1/{k}.html"), covers: vec![] };
     let mut events = vec![
         created(),
         ev(2, EventKind::SpecApproved),

@@ -82,6 +82,9 @@ pub struct DesignVariant {
     pub key: String,
     pub title: String,
     pub path: String,
+    /// Done-when items (1-based) the option shows, from its `threadline:covers` meta tag.
+    #[serde(default)]
+    pub covers: Vec<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

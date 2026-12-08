@@ -328,3 +328,16 @@ fn the_map_drafts_saves_runs_and_shows_what_changed_a_screen() {
     twice.areas[0].screens.push(draft.areas[0].screens[0].clone());
     assert!(app.save_map(&twice).is_err(), "ids must be unique");
 }
+
+#[test]
+fn an_imported_image_becomes_a_design_to_approve() {
+    let (app, _, _) = app(vec![]);
+    let f = app.create_feature("Login screen").expect("creates");
+    assert!(app.import_design(&f.id, "/tmp/Login.png").is_err(), "the spec comes first");
+    app.approve_spec(&f.id).expect("approves");
+    let view = app.import_design(&f.id, "/tmp/Login.png").expect("imports");
+    let round = &view.design.as_ref().expect("design").rounds[0];
+    assert_eq!(round.variants[0].title, "A · Login");
+    let approved = app.approve_design(&f.id, round.round, "A").expect("approves the image");
+    assert!(approved.design.expect("design").approved.is_some());
+}

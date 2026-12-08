@@ -42,7 +42,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
 | WK-0 | Start a feature by describing it in chat (text, screenshot, issue link, map screen) | 12 · New feature | built | v0.1 |
-| WK-1 | Chat with the agent through every stage, with plan, steps and file changes inline | 13 · Workspace | prototype (build stage only; no plan card yet) | v0.1 |
+| WK-1 | Chat with the agent through every stage, with plan, steps and file changes inline | 13 · Workspace | built (spec review, design and build in one chat; the agent’s plan shows as a checklist) | v0.1 |
 | WK-2 | Agent questions as click-to-answer cards that pause the run | 13 · Workspace | built (answers become spec decisions) | v0.1 |
 | WK-3 | Live preview of the app running from the feature branch | 13 · Workspace | built (runs the preview command in the feature folder, shown once it answers) | v0.1 |
 | WK-4 | Pick an element in the preview and talk about it | 13 · Workspace | mockup | later |
@@ -65,8 +65,8 @@ Where people actually work: chat with the agent on the left, the work itself on 
 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
-| DS-1 | Add mockup variants from an image, a Figma link, or have an agent generate one | 7 · Design | prototype (agent-generated options only; no image or Figma import yet) | v0.1 |
-| DS-2 | Spec coverage: which done-when criteria each variant shows | 7 · Design | mockup | v0.1 |
+| DS-1 | Add mockup variants from an image, a Figma link, or have an agent generate one | 7 · Design | built (agent options, or an image such as a screenshot or Figma export; Figma links go in the direction) | v0.1 |
+| DS-2 | Spec coverage: which done-when criteria each variant shows | 7 · Design | built (each option says which done-when items it shows) | v0.1 |
 | DS-3 | Pinned comments on a mockup, from people and agents | 7 · Design | mockup | later |
 | DS-4 | Approve one variant; it becomes the build reference | 7 · Design | built | v0.1 |
 | DS-6 | Designs library: every designed screen in the repo, grouped by status | 31 · Designs | built | v0.1 |
@@ -145,12 +145,12 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
-| APP-1 | Design foundations: colors, type, thread states, components | Foundations | mockup | v0.1 |
+| APP-1 | Design foundations: colors, type, thread states, components | Foundations | built ([design-foundations.md](design-foundations.md)) | v0.1 |
 | APP-2 | Dark mode | 10 · Settings, 11 · Build dark | built (system, light or dark from ⌘K) | v0.1 |
 | APP-3 | Inbox: questions, approvals and failures waiting on you | 16 · Inbox | built (top of the Features screen) | v0.1 |
 | APP-4 | Agents: running and past runs, pause reasons, stop | 17 · Agents | built (running now with stop, recent runs with duration, cost and result) | v0.1 |
 | APP-5 | Settings: agents, who does what, agent permissions | 10 · Settings | built (theme, notifications, default command permission; team defaults in Repository setup) | v0.1 |
-| APP-7 | Restore windows, chats and tabs after restart | 20 · Notifications | prototype (last screen per repository; no tabs or chats yet) | v0.1 |
+| APP-7 | Restore windows, chats and tabs after restart | 20 · Notifications | built (last screen per repository, last tab per feature, chat and spec drafts) | v0.1 |
 | APP-8 | Notifications: agent done or needs you; Dock badge, sound, mute per feature | 20 · Notifications, 28 · Settings app | built (notify when away, sound, mute per feature, Dock badge) | v0.1 |
 | APP-9 | Command palette and quick jump (⌘K) | 19 · Palette | built | v0.1 |
 | APP-10 | Rate limits and reset time per agent account | 17 · Agents | prototype (spend per agent; plan limits and reset times are not reported by the CLIs) | v0.1 |

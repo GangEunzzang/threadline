@@ -73,10 +73,14 @@ pub struct FakeDesigns;
 
 impl DesignFiles for FakeDesigns {
     fn variants(&self, _worktree: &Path, dir: &str) -> Vec<DesignVariant> {
-        ["A", "B"].iter().map(|k| DesignVariant { key: (*k).into(), title: format!("{k} · Option"), path: format!("{dir}/{k}.html") }).collect()
+        ["A", "B"].iter().map(|k| DesignVariant { key: (*k).into(), title: format!("{k} · Option"), path: format!("{dir}/{k}.html"), covers: vec![] }).collect()
     }
     fn read(&self, _worktree: &Path, path: &str) -> PortResult<String> {
         Ok(format!("<title>{path}</title>"))
+    }
+    fn import_image(&self, _worktree: &Path, dir: &str, key: &str, image: &Path) -> PortResult<DesignVariant> {
+        let name = image.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        Ok(DesignVariant { key: key.into(), title: format!("{key} · {name}"), path: format!("{dir}/{key}.html"), covers: vec![] })
     }
 }
 
