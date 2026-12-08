@@ -26,6 +26,7 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
         systems: Arc::new(FakeSystems::default()),
         processes: Arc::new(tl_testkit::FakeProcesses::default()),
         issues: Arc::new(tl_testkit::FakeTrackers),
+        maps: Arc::new(tl_testkit::MemoryMaps::default()),
     };
     let publish = Arc::new(move |_: &tl_core::Event| {
         if let Ok(mut n) = counter.lock() {
@@ -307,4 +308,23 @@ fn features_start_from_issues_and_close_them() {
     app.approve_spec(&f.id).expect("approves");
     app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
     assert!(app.pr_draft(&f.id).expect("drafts").body.ends_with("Closes #7"));
+}
+
+#[test]
+fn the_map_drafts_saves_runs_and_shows_what_changed_a_screen() {
+    let (app, id) = built_app();
+    let empty = app.feature_map().expect("map");
+    assert!(!empty.exists);
+    let draft = app.draft_map().expect("drafts");
+    assert_eq!(draft.areas[0].screens[0].journeys[0].command.as_deref(), Some("cargo test"));
+    let view = app.save_map(&draft).expect("saves");
+    assert!(view.exists);
+    let screen = &view.screens[0];
+    assert!(screen.changed_by.iter().any(|c| c.feature == id), "the built feature touched src/");
+    assert_eq!(screen.health, tl_core::map::Health::Changing);
+    let ran = app.run_screen("home").expect("runs");
+    assert_eq!(ran.screens[0].health, tl_core::map::Health::Running);
+    let mut twice = draft.clone();
+    twice.areas[0].screens.push(draft.areas[0].screens[0].clone());
+    assert!(app.save_map(&twice).is_err(), "ids must be unique");
 }

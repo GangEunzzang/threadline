@@ -7,6 +7,7 @@ pub mod ports;
 pub mod setup;
 pub mod housekeeping;
 pub mod issues;
+pub mod map;
 pub mod pr;
 pub mod spec;
 pub mod workspace;

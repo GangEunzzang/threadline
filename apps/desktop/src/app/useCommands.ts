@@ -19,6 +19,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     { id: "go-new", label: "New feature", hint: "⌘N", group: "Go to", run: () => go({ name: "new" }) },
     { id: "go-designs", label: "Designs", group: "Go to", run: () => go({ name: "designs" }) },
     { id: "go-system", label: "Design system", group: "Go to", run: () => go({ name: "system" }) },
+    { id: "go-map", label: "Map", hint: "Screens, journeys and health", group: "Go to", run: () => go({ name: "map" }) },
     { id: "go-agents", label: "Agents", hint: "Running, spend, history", group: "Go to", run: () => go({ name: "agents" }) },
     { id: "go-settings", label: "Settings", hint: "Theme, notifications, folders", group: "Go to", run: () => go({ name: "settings" }) },
     { id: "a-setup", label: "Repository setup", group: "Actions", run: onSetup },

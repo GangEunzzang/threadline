@@ -115,11 +115,11 @@ The map of the user's own app: every screen, how to reach it, and what "working"
 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
-| MAP-1 | Map of screens grouped by area, with health per screen | 8 · Feature map | mockup | v0.1 |
-| MAP-2 | Journeys per screen: get there, steps, pass when, watch out | 8 · Feature map | mockup | v0.1 |
-| MAP-3 | Draft the map from routes and tests | 8 · Feature map | mockup | v0.1 |
-| MAP-4 | Show which features changed a screen | 8 · Feature map | mockup | v0.1 |
-| MAP-5 | Run a screen's journeys, or all of them | 8 · Feature map | mockup | v0.1 |
+| MAP-1 | Map of screens grouped by area, with health per screen | 8 · Feature map | built | v0.1 |
+| MAP-2 | Journeys per screen: get there, steps, pass when, watch out | 8 · Feature map | built | v0.1 |
+| MAP-3 | Draft the map from routes and tests | 8 · Feature map | built (Next.js app and pages routers, React Router and Vue Router paths, root HTML pages; test names become journeys) | v0.1 |
+| MAP-4 | Show which features changed a screen | 8 · Feature map | built | v0.1 |
+| MAP-5 | Run a screen's journeys, or all of them | 8 · Feature map | built (runs each screen’s journey commands; last result this session) | v0.1 |
 
 ## DP · Releases
 

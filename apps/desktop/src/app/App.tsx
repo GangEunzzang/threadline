@@ -8,6 +8,7 @@ import { needOf } from "../entities/feature";
 import { AgentsScreen } from "../features/agents";
 import { FeatureListScreen } from "../features/feature-list";
 import { SettingsScreen } from "../features/settings";
+import { MapScreen } from "../features/feature-map";
 import { GuidePanel } from "../features/guide";
 import { NewFeatureScreen } from "../features/new-feature";
 import { FirstRunScreen, SetupScreen } from "../features/workspace-setup";
@@ -113,6 +114,7 @@ function Screens() {
             {view.name === "system-edit" && <EditorScreen repo={repo} />}
             {view.name === "settings" && <SettingsScreen repo={repo} />}
             {view.name === "agents" && <AgentsScreen repo={repo} />}
+            {view.name === "map" && <MapScreen repo={repo} />}
           </div>
           {guideOpen && <GuidePanel feature={view.name === "feature" ? (feature.data ?? null) : null} onShow={view.name === "feature" ? showTab : undefined} onShortcuts={() => setShortcuts(true)} />}
         </div>

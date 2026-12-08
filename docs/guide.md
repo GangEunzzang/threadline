@@ -106,6 +106,13 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 
   Keys are saved in the macOS keychain and checked when you save.
 
+## Map
+
+- **Map** lists your app's screens by area. Each screen shows its health: passing, failing, being changed by a feature in progress, or not run yet.
+- **Draft the map from code** reads your routes and pages (Next.js, React Router, Vue Router, plain HTML) and turns your test names into journeys. Review it, then save it as `threadline/map.json` for the team.
+- Open a screen to see its journeys (steps, when it passes, what to watch out for, the command that checks it) and the features that changed it. **Run** runs its journey commands.
+- **Edit map** edits the JSON directly.
+
 ## Staying on top of things
 
 - **Features** opens with what is waiting on you: specs to approve, designs to pick, failed runs or checks, and features ready to ship. Each row has a button for the next step, and the sidebar shows the count.

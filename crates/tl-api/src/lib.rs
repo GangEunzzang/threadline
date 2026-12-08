@@ -84,6 +84,14 @@ pub enum Request {
     IssuesConnect { repo: String, source: tl_core::IssueSource, fields: std::collections::BTreeMap<String, String> },
     #[serde(rename = "feature.from_issue")]
     FeatureFromIssue { repo: String, issue: tl_core::Issue },
+    #[serde(rename = "map.get")]
+    MapGet { repo: String },
+    #[serde(rename = "map.draft")]
+    MapDraft { repo: String },
+    #[serde(rename = "map.save")]
+    MapSave { repo: String, map: tl_core::map::FeatureMap },
+    #[serde(rename = "map.run")]
+    MapRun { repo: String, screen: String },
     #[serde(rename = "ship.draft")]
     ShipDraft { repo: String, id: FeatureId },
     #[serde(rename = "pr.status")]
