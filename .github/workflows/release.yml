@@ -1,0 +1,56 @@
+name: Release
+
+# Run by hand: Actions → Release → Run workflow. Builds the macOS app and drafts a GitHub release.
+# Signing and notarization happen only when the Apple secrets below are set; otherwise the app is unsigned.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version without the v, e.g. 0.1.0
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --frozen-lockfile
+      - name: Set the version
+        run: |
+          sed -i '' "s/\"version\": \"[^\"]*\"/\"version\": \"${{ inputs.version }}\"/" apps/desktop/src-tauri/tauri.conf.json
+      - name: Build the daemon for the bundle
+        run: |
+          cargo build --release -p tl-daemon --target ${{ matrix.target }}
+          mkdir -p target/release
+          cp target/${{ matrix.target }}/release/threadline-daemon target/release/threadline-daemon
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          projectPath: apps/desktop
+          tagName: v${{ inputs.version }}
+          releaseName: Threadline ${{ inputs.version }}
+          releaseBody: See CHANGELOG.md for what changed.
+          releaseDraft: true
+          args: --target ${{ matrix.target }} --config '{"build":{"beforeBuildCommand":"pnpm build"}}'

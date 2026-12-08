@@ -167,14 +167,14 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
-| OPS-1 | Hand-started release workflow: channel, version guard, tag, per-OS builds | [operations.md](operations.md) | planned | v0.1 |
-| OPS-2 | macOS signing and notarization; Windows signing (SignPath) | [operations.md](operations.md) | planned | v0.1 |
-| OPS-3 | Auto-update with visible Stable and Beta channels | 28 · Settings app | mockup | v0.1 |
-| OPS-4 | Opt-in telemetry, "never sent" list, DO_NOT_TRACK | 28 · Settings app | mockup | v0.1 |
-| OPS-5 | Crash and hang capture with opt-in scrubbed upload | 28 · Settings app | mockup | v0.1 |
-| OPS-6 | Issue templates, SECURITY.md, CONTRIBUTING, Dependabot | [operations.md](operations.md) | planned | v0.1 |
-| OPS-7 | Homebrew cask and beta cask, bumped by CI | [operations.md](operations.md) | planned | v0.1 |
-| OPS-8 | Docs site with a "first feature in 10 minutes" page | 29 · Docs website | mockup | v0.1 |
-| OPS-9 | Curated CHANGELOG.md | [operations.md](operations.md) | planned | v0.1 |
+| OPS-1 | Hand-started release workflow: channel, version guard, tag, per-OS builds | [releasing.md](releasing.md) | prototype (manual workflow with a version input, Apple silicon and Intel builds, a draft release; no beta channel yet) | v0.1 |
+| OPS-2 | macOS signing and notarization; Windows signing (SignPath) | [releasing.md](releasing.md) | prepared (signs and notarizes when the Apple secrets are set; needs an Apple Developer account) | v0.1 |
+| OPS-3 | Auto-update with visible Stable and Beta channels | [releasing.md](releasing.md) | prepared (steps written; needs an update signing key) | v0.1 |
+| OPS-4 | Opt-in telemetry, "never sent" list, DO_NOT_TRACK | 28 · Settings app | built (no telemetry at all; Settings → Privacy says so) | v0.1 |
+| OPS-5 | Crash and hang capture with opt-in scrubbed upload | 28 · Settings app | prototype (daemon crashes logged locally; no upload) | v0.1 |
+| OPS-6 | Issue templates, SECURITY.md, CONTRIBUTING, Dependabot | [operations.md](operations.md) | built | v0.1 |
+| OPS-7 | Homebrew cask and beta cask, bumped by CI | [releasing.md](releasing.md) | prepared (cask template; needs a tap repository) | v0.1 |
+| OPS-8 | Docs site with a "first feature in 10 minutes" page | 29 · Docs website | prototype (docs/guide.md in the repository; no website yet) | v0.1 |
+| OPS-9 | Curated CHANGELOG.md | [operations.md](operations.md) | built | v0.1 |
 
 Benchmark notes: [benchmark-orca.md](benchmark-orca.md)
