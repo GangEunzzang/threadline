@@ -45,3 +45,8 @@ export type { QuestionView } from "./generated/QuestionView";
 export type { PreviewView } from "./generated/PreviewView";
 export type { ProcessKind } from "./generated/ProcessKind";
 export type { ProcessView } from "./generated/ProcessView";
+export type { CheckState } from "./generated/CheckState";
+export type { PrCheck } from "./generated/PrCheck";
+export type { PrComment } from "./generated/PrComment";
+export type { PrDraft } from "./generated/PrDraft";
+export type { PrStatus } from "./generated/PrStatus";

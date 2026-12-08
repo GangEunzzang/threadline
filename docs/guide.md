@@ -80,6 +80,13 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - On the Build step, click a line number (or the **+** at the end of a line) to leave a comment. Comments collect at the top of the panel. **Send to the agent** sends them all as one message.
 - Drop files or images on the chat, or press **+** next to the message box, to attach them. The agent can read them.
 
+## Shipping
+
+- **Ready to merge** lists what's done: the spec, the design, each Done-when item and the checks. After a pull request, it also shows the CI checks and review comments.
+- **Pull request text** is drafted from the agent's summary, the Done-when progress, the decisions and the checks. Edit the title and description before you open it.
+- Once the pull request is open, its CI checks and review comments appear on the Ship step. **Send to the agent** hands failures and comments over in one message. When it's done, **Push changes** updates the same pull request.
+- **How it got here** shows the feature's history: spec, questions, designs, agent runs and their cost, checks and shipping.
+
 ## Staying on top of things
 
 - **Features** opens with what is waiting on you: specs to approve, designs to pick, failed runs or checks, and features ready to ship. Each row has a button for the next step, and the sidebar shows the count.

@@ -5,6 +5,7 @@ pub mod ids;
 pub mod library;
 pub mod ports;
 pub mod setup;
+pub mod pr;
 pub mod spec;
 pub mod workspace;
 pub mod stage;
@@ -15,5 +16,6 @@ pub use feature::{CriteriaView, QuestionView, ChecksView, DesignRound, DesignVie
 pub use ids::{FeatureId, RunId};
 pub use library::{Capture, ScreenStatus, ScreenVersion, ScreenView};
 pub use setup::{DesignSources, Preview, RepoConfig, SetupReport};
+pub use pr::{CheckState, PrCheck, PrComment, PrDraft, PrStatus};
 pub use spec::{CriterionState, CriterionStatus, Question};
 pub use stage::{StageId, StageStatus, StageView};

@@ -2,7 +2,7 @@ use crate::qa::idle_run;
 use crate::{App, AppError, AppResult};
 use std::path::Path;
 use tl_core::ports::PullRequest;
-use tl_core::{EventKind, FeatureId, FeatureView, ShipMethod, ShipOptions};
+use tl_core::{EventKind, FeatureId, FeatureView, PrDraft, PrStatus, RunPurpose, ShipMethod, ShipOptions};
 
 impl App {
     pub fn ship_options(&self, id: &FeatureId) -> AppResult<ShipOptions> {
@@ -25,7 +25,80 @@ impl App {
         Ok(ShipOptions { branch: run.branch, target, merge_blocked, pull_request_blocked })
     }
 
+    /// Pull request text from what happened: the agent's last summary, done-when progress, decisions and checks.
+    pub fn pr_draft(&self, id: &FeatureId) -> AppResult<PrDraft> {
+        let feature = self.load(id)?;
+        let events = self.inner.ports.store.events(id)?;
+        let mut build_runs = std::collections::HashSet::new();
+        let mut summary = String::new();
+        for e in &events {
+            match &e.kind {
+                EventKind::RunStarted { run_id, purpose: RunPurpose::Build, .. } => {
+                    build_runs.insert(run_id.clone());
+                }
+                EventKind::RunFinished { run_id, summary: Some(s), .. } if build_runs.contains(run_id) && !s.trim().is_empty() => {
+                    summary = tl_core::spec::without_blocks(s);
+                }
+                _ => {}
+            }
+        }
+        let mut body = String::new();
+        if !summary.is_empty() {
+            body.push_str(&format!("## What changed
+
+{summary}
+
+"));
+        }
+        if !feature.criteria.is_empty() {
+            body.push_str("## Done when
+
+");
+            for c in &feature.criteria {
+                let state = feature.progress.as_ref().and_then(|p| p.items.iter().find(|i| i.criterion.trim().eq_ignore_ascii_case(c.trim())));
+                let mark = if state.is_some_and(|s| s.status == tl_core::CriterionState::Done) { "x" } else { " " };
+                body.push_str(&format!("- [{mark}] {c}
+"));
+            }
+            body.push('\n');
+        }
+        if let Some(at) = feature.spec.find("## Decisions") {
+            let section = &feature.spec[at..];
+            let end = section[3..].find("\n## ").map(|i| i + 3).unwrap_or(section.len());
+            body.push_str(section[..end].trim());
+            body.push_str("\n\n");
+        }
+        if let Some(design) = feature.design.as_ref().and_then(|d| d.approved.as_ref()) {
+            body.push_str(&format!("Design: `{}`\n\n", design.path));
+        }
+        match feature.checks.as_ref() {
+            Some(c) if c.ok == Some(true) && !c.stale => body.push_str(&format!("Checks: `{}` passed.\n\n", c.command)),
+            Some(c) if c.ok == Some(false) => body.push_str(&format!("Checks: `{}` failed on the last run.\n\n", c.command)),
+            _ => {}
+        }
+        body.push_str(&format!("Spec: `threadline/specs/{id}.md`"));
+        Ok(PrDraft { title: feature.title.clone(), body })
+    }
+
+    pub fn pr_status(&self, id: &FeatureId) -> AppResult<PrStatus> {
+        let feature = self.load(id)?;
+        let url = feature.shipped.as_ref().and_then(|s| s.url.clone()).ok_or_else(|| AppError::Rejected("There's no pull request for this feature yet.".into()))?;
+        let run = idle_run(&feature)?;
+        Ok(self.inner.ports.prs.status(Path::new(&run.worktree), &url)?)
+    }
+
+    /// Sends failing checks and review comments to the agent as one message.
+    pub fn pr_feedback(&self, id: &FeatureId) -> AppResult<FeatureView> {
+        let status = self.pr_status(id)?;
+        let message = status.feedback().ok_or_else(|| AppError::Rejected("Nothing to fix: no failing checks or comments.".into()))?;
+        self.send_message(id, &message, crate::session::SendOptions::default())
+    }
+
     pub fn ship(&self, id: &FeatureId, method: ShipMethod) -> AppResult<FeatureView> {
+        self.ship_with(id, method, None)
+    }
+
+    pub fn ship_with(&self, id: &FeatureId, method: ShipMethod, text: Option<PrDraft>) -> AppResult<FeatureView> {
         let feature = self.load(id)?;
         if feature.files.is_empty() {
             return Err(AppError::Rejected("There’s nothing to ship yet.".into()));
@@ -44,7 +117,12 @@ impl App {
         let run = idle_run(&feature)?;
         let ports = &self.inner.ports;
         let worktree = Path::new(&run.worktree);
-        let title = format!("{id}: {}", feature.title);
+        let draft = match text {
+            Some(t) if !t.title.trim().is_empty() => t,
+            _ => self.pr_draft(id)?,
+        };
+        let title = format!("{id}: {}", draft.title.trim());
+        let open_pr = feature.shipped.as_ref().filter(|s| s.method == ShipMethod::PullRequest).and_then(|s| s.url.clone());
         ports.specs.write(worktree, id, &feature.title, &feature.spec)?;
         ports.vcs.commit_all(worktree, &format!("{title}\n\nSpec: threadline/specs/{id}.md"))?;
 
@@ -58,9 +136,13 @@ impl App {
                 })?;
                 (commit, None)
             }
+            ShipMethod::PullRequest if open_pr.is_some() => {
+                ports.vcs.push(worktree, &run.branch)?;
+                (ports.vcs.head(worktree)?, open_pr)
+            }
             ShipMethod::PullRequest => {
                 ports.vcs.push(worktree, &run.branch)?;
-                let body = format!("{}\n\n---\nShipped from Threadline · {id}", feature.spec.trim());
+                let body = format!("{}\n\n---\nShipped from Threadline · {id}", draft.body.trim());
                 let url = ports.prs.open(PullRequest {
                     dir: worktree,
                     branch: &run.branch,

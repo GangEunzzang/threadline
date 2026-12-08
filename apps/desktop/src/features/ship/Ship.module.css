@@ -21,3 +21,39 @@
 .shippedTitle { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 600; color: var(--tl-ok); }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 64px 32px; text-align: center; color: var(--tl-muted); line-height: 1.5; }
 .empty p { margin: 0; max-width: 320px; }
+.card { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }
+.cardHead { display: flex; align-items: center; gap: 6px; }
+.cardTitle { flex: 1; margin: 0; font-size: 13px; font-weight: 650; }
+.count { font-size: 12px; color: var(--tl-muted); }
+.checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.checkItem { display: flex; align-items: center; gap: 10px; }
+.mark { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; flex: none; box-sizing: border-box; }
+.markOk { background: var(--tl-ok); color: var(--tl-accent-ink); }
+.markBad { background: var(--tl-bad); color: var(--tl-accent-ink); }
+.markWait { border: 1.5px solid var(--tl-line-strong); }
+.checkLabel { flex: 1; }
+.checkNote { font-size: 12px; color: var(--tl-muted); }
+.timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.tlItem { display: flex; align-items: center; gap: 10px; padding: 5px 0; position: relative; }
+.tlDot { width: 7px; height: 7px; border-radius: 50%; background: var(--tl-line-strong); flex: none; }
+.tlText { flex: 1; }
+.tlWhen { font-size: 12px; color: var(--tl-muted); }
+.prText { border-radius: 12px; background: var(--tl-panel); box-shadow: var(--tl-shadow); padding: 10px 14px; }
+.prText summary { cursor: pointer; font-weight: 600; }
+.prText[open] { display: flex; flex-direction: column; gap: 10px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--tl-sub); font-weight: 600; }
+.input, .textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--tl-line); border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 13px; font-weight: 400; background: var(--tl-panel); color: var(--tl-ink); outline: none; }
+.textarea { resize: vertical; font-family: var(--tl-mono); font-size: 12px; line-height: 1.55; }
+.input:focus, .textarea:focus { border-color: var(--tl-accent); }
+.prChecks, .prComments { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.prCheck { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.prCheck > span:first-child { width: 60px; font-size: 12px; font-weight: 600; }
+.prCheckName { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prComment { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--tl-sunken); }
+.prCommentWho { font-size: 12px; color: var(--tl-muted); font-weight: 600; }
+.prCommentBody { white-space: pre-wrap; line-height: 1.5; }
+.prAction { display: flex; align-items: center; gap: 12px; }
+.prAction .help { flex: 1; }
+.bad { color: var(--tl-bad); }
+.muted { color: var(--tl-muted); }
+.link { border: 0; background: none; padding: 0; font: inherit; font-size: 12px; color: var(--tl-accent); cursor: pointer; }

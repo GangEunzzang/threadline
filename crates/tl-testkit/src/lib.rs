@@ -136,6 +136,14 @@ impl PullRequests for FakePrs {
     fn open(&self, pr: PullRequest<'_>) -> PortResult<String> {
         Ok(format!("https://example.test/{}/pull/1", pr.branch))
     }
+    fn status(&self, _dir: &Path, url: &str) -> PortResult<tl_core::PrStatus> {
+        Ok(tl_core::PrStatus {
+            url: url.into(),
+            state: "OPEN".into(),
+            checks: vec![tl_core::PrCheck { name: "test".into(), state: tl_core::CheckState::Fail, url: None }],
+            comments: vec![tl_core::PrComment { author: "ana".into(), body: "Use the token".into(), path: Some("style.css".into()), line: Some(4) }],
+        })
+    }
 }
 
 #[derive(Default)]

@@ -102,12 +102,12 @@ Where people actually work: chat with the agent on the left, the work itself on 
 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
-| SH-1 | Trace timeline linking spec, design, build and QA | 6 · Ship | prototype (basic) | v0.1 |
-| SH-2 | Ready-to-merge checklist | 6 · Ship | prototype (summary and QA state, no checklist yet) | v0.1 |
+| SH-1 | Trace timeline linking spec, design, build and QA | 6 · Ship | built | v0.1 |
+| SH-2 | Ready-to-merge checklist | 6 · Ship | built | v0.1 |
 | SH-3 | Merge into main from the app | 6 · Ship | built (local merge, no push) | v0.1 |
 | SH-4 | Release note drafted from the thread | 6 · Ship | mockup | later |
-| SH-5 | AI-drafted commit and PR text, open the PR on GitHub | 24 · Open PR | prototype (opens the PR with gh; title and body from the spec, not AI-drafted) | v0.1 |
-| SH-6 | Failing CI checks and PR review comments go back to the agent | 25 · PR checks | mockup | v0.1 |
+| SH-5 | AI-drafted commit and PR text, open the PR on GitHub | 24 · Open PR | built (drafted from the agent summary, done-when progress, decisions and checks; editable) | v0.1 |
+| SH-6 | Failing CI checks and PR review comments go back to the agent | 25 · PR checks | built (failing checks and review comments in one message; ship again pushes to the same PR) | v0.1 |
 
 ## MAP · Feature map
 
