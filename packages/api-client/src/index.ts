@@ -1,0 +1,14 @@
+export { call, daemonConnected, onDaemonEvent, onDaemonStatus, RpcError, type Method } from "./client";
+export type { DaemonEvent } from "./generated/DaemonEvent";
+export type { Detection } from "./generated/Detection";
+export type { Event } from "./generated/Event";
+export type { EventKind } from "./generated/EventKind";
+export type { FeatureGroup } from "./generated/FeatureGroup";
+export type { FeatureId } from "./generated/FeatureId";
+export type { FeatureView } from "./generated/FeatureView";
+export type { FileChange } from "./generated/FileChange";
+export type { RepoInfo } from "./generated/RepoInfo";
+export type { RunState } from "./generated/RunState";
+export type { StageId } from "./generated/StageId";
+export type { StageStatus } from "./generated/StageStatus";
+export type { StageView } from "./generated/StageView";

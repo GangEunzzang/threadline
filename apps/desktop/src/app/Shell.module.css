@@ -1,0 +1,21 @@
+.shell { height: 100%; display: flex; background: var(--tl-chrome); }
+.sidebar { width: 232px; flex: none; display: flex; flex-direction: column; gap: 14px; padding: 0 10px 12px; }
+.dragTop { height: 44px; flex: none; }
+.repo { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px; border: 0; background: none; border-radius: 7px; text-align: left; width: 100%; }
+.repo:hover { background: var(--tl-soft); }
+.logo { width: 22px; height: 22px; border-radius: 6px; background: var(--tl-ink); display: grid; place-items: center; flex: none; }
+.repoText { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.repoName { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.repoBranch { font-size: 11px; color: var(--tl-muted); font-family: var(--tl-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav { display: flex; flex-direction: column; gap: 1px; }
+.navItem { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 8px; border-radius: 6px; border: 0; background: none; color: var(--tl-sub); text-align: left; width: 100%; }
+.navItem:hover { background: var(--tl-soft); color: var(--tl-ink); }
+.navActive { background: var(--tl-line); color: var(--tl-ink); font-weight: 500; }
+.navActive:hover { background: var(--tl-line); }
+.count { margin-left: auto; font-size: 12px; color: var(--tl-you); font-weight: 500; }
+.spacer { flex: 1; }
+.footer { display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-size: 12px; color: var(--tl-muted); }
+.statusDot { width: 6px; height: 6px; border-radius: 50%; background: var(--tl-ok); flex: none; }
+.statusDotOff { background: var(--tl-you); }
+.panel { flex: 1; min-width: 0; margin: 8px 8px 8px 0; background: var(--tl-panel); border: 1px solid var(--tl-line); border-radius: 10px; display: flex; flex-direction: column; overflow: hidden; }
+.banner { padding: 8px 16px; background: var(--tl-you-soft); color: var(--tl-you); font-size: 12px; border-bottom: 1px solid var(--tl-you-line); }

@@ -1,0 +1,13 @@
+{
+  "name": "threadline",
+  "private": true,
+  "packageManager": "pnpm@11.24.0",
+  "scripts": {
+    "dev": "pnpm --filter @threadline/desktop tauri dev",
+    "build": "pnpm --filter @threadline/desktop tauri build",
+    "gen:api": "cargo test -q -p tl-api -p tl-core --features tl-core/ts",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "cargo test -q --workspace && pnpm -r test"
+  }
+}

@@ -1,0 +1,110 @@
+use std::collections::hash_map::DefaultHasher;
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tl_api::{DaemonEvent, RepoInfo, ServerMessage};
+use tl_app::{App, Ports};
+use tl_core::ports::Clock;
+use tl_git::GitCli;
+use tl_store::{RepoSpecFiles, SqliteEventStore};
+use tokio::sync::broadcast;
+
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now_ms(&self) -> i64 {
+        SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    }
+}
+
+pub struct Repos {
+    data_dir: PathBuf,
+    apps: Mutex<HashMap<PathBuf, App>>,
+    pub events: broadcast::Sender<String>,
+}
+
+impl Repos {
+    pub fn new(data_dir: PathBuf) -> Self {
+        let (events, _) = broadcast::channel(1024);
+        Self { data_dir, apps: Mutex::new(HashMap::new()), events }
+    }
+
+    pub fn open(&self, path: &str) -> Result<(App, RepoInfo), String> {
+        let root = tl_git::repo_root(Path::new(path))
+            .map_err(|_| "That folder isn’t inside a git repository.".to_string())?;
+        let root = PathBuf::from(root);
+        if tl_core::ports::Vcs::head(&GitCli, &root).is_err() {
+            return Err("This repository has no commits yet. Make a first commit, then open it again.".into());
+        }
+        let app = self.app_for(&root)?;
+        let info = RepoInfo {
+            name: root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+            branch: tl_git::current_branch(&root).unwrap_or_else(|_| "HEAD".into()),
+            path: root.to_string_lossy().into_owned(),
+        };
+        self.remember(&info);
+        Ok((app, info))
+    }
+
+    pub fn get(&self, path: &str) -> Result<App, String> {
+        if let Some(app) = self.apps.lock().ok().and_then(|a| a.get(Path::new(path)).cloned()) {
+            return Ok(app);
+        }
+        self.open(path).map(|(app, _)| app)
+    }
+
+    fn app_for(&self, root: &Path) -> Result<App, String> {
+        let mut apps = self.apps.lock().map_err(|_| "state lock poisoned".to_string())?;
+        if let Some(app) = apps.get(root) {
+            return Ok(app.clone());
+        }
+        let mut h = DefaultHasher::new();
+        root.hash(&mut h);
+        let db = self.data_dir.join("repos").join(format!("{:016x}.db", h.finish()));
+        let store = SqliteEventStore::open(&db).map_err(|e| e.to_string())?;
+        let ports = Ports {
+            store: Arc::new(store),
+            specs: Arc::new(RepoSpecFiles::new(root)),
+            vcs: Arc::new(GitCli),
+            clock: Arc::new(SystemClock),
+            agents: tl_agents::builtin(),
+        };
+        let tx = self.events.clone();
+        let repo = root.to_string_lossy().into_owned();
+        let publish = Arc::new(move |event: &tl_core::Event| {
+            let msg = ServerMessage::Event { event: DaemonEvent::Thread { repo: repo.clone(), event: event.clone() } };
+            if let Ok(line) = serde_json::to_string(&msg) {
+                let _ = tx.send(line);
+            }
+        });
+        let app = App::new(root, ports, publish).map_err(|e| e.to_string())?;
+        apps.insert(root.to_path_buf(), app.clone());
+        Ok(app)
+    }
+
+    fn recent_file(&self) -> PathBuf {
+        self.data_dir.join("recent.json")
+    }
+
+    pub fn recent(&self) -> Vec<RepoInfo> {
+        std::fs::read_to_string(self.recent_file())
+            .ok()
+            .and_then(|s| serde_json::from_str::<Vec<RepoInfo>>(&s).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|r| Path::new(&r.path).join(".git").exists())
+            .collect()
+    }
+
+    fn remember(&self, info: &RepoInfo) {
+        let mut list = self.recent();
+        list.retain(|r| r.path != info.path);
+        list.insert(0, info.clone());
+        list.truncate(8);
+        if let Ok(json) = serde_json::to_string_pretty(&list) {
+            let _ = std::fs::write(self.recent_file(), json);
+        }
+    }
+}

@@ -1,0 +1,173 @@
+# Threadline features
+
+The single list of what Threadline does. Every screen, issue and PR points back to an ID here.
+
+**Status**
+- `mockup` — designed on the canvas, no code yet
+- `built` — works end to end in the app
+- `prototype` — partly built; the note says what is missing
+- `planned` — agreed, not designed yet
+- `later` — after v0.1
+
+**Mockup canvas:** https://claude.ai/artifact/29S9x6NjDgC6RPkXAz54jG
+(The canvas uses an imaginary shop, `my-shop-api`, as sample data. "Coupons in cart", "Low-stock alerts" and the like are that shop's features, not Threadline's.)
+
+## WS · Workspace
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| WS-1 | Open a local git repository | 1 · First run | built | v0.1 |
+| WS-2 | Clone a repository from GitHub | 1 · First run | mockup | v0.1 |
+| WS-3 | Recent repositories | 1 · First run | built | v0.1 |
+| WS-4 | Detect installed agents (Claude Code, Codex, Gemini CLI) | 1 · First run | built (Claude Code, Codex) | v0.1 |
+| WS-5 | Repository settings: default agent, QA command | — | prototype | v0.1 |
+| WS-6 | Per-repo config file: setup script, gitignored files to copy, default commands | 27 · Settings repo | mockup | v0.1 |
+| WS-7 | Clean up old worktrees, keep marked ones | 27 · Settings repo | mockup | v0.1 |
+
+## FL · Feature list
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| FL-1 | Features grouped by Needs you / In progress / Shipped | 2 · Features | built | v0.1 |
+| FL-2 | Five-step thread on every row | 2 · Features | built | v0.1 |
+| FL-3 | Tabs: All, Needs you, Agents running, Shipped | 2 · Features | mockup | v0.1 |
+| FL-4 | Pinned features in the sidebar | all screens | mockup | later |
+
+## WK · Workspace
+
+Where people actually work: chat with the agent on the left, the work itself on the right. Every stage happens here; the stage screens summarize it.
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| WK-0 | Start a feature by describing it in chat (text, screenshot, issue link, map screen) | 12 · New feature | built | v0.1 |
+| WK-1 | Chat with the agent through every stage, with plan, steps and file changes inline | 13 · Workspace | prototype (build stage only; no plan card yet) | v0.1 |
+| WK-2 | Agent questions as click-to-answer cards that pause the run | 13 · Workspace | mockup | v0.1 |
+| WK-3 | Live preview of the app running from the feature branch | 13 · Workspace | mockup | v0.1 |
+| WK-4 | Pick an element in the preview and talk about it | 13 · Workspace | mockup | later |
+| WK-5 | Code tab: changed files, diff, agent notes on lines | 14 · Workspace code | mockup | v0.1 |
+| WK-6 | Design tab: canvas of variants, edited by chat | 15 · Workspace design | mockup | later |
+| WK-7 | Terminal tab | 21 · Terminal | mockup | v0.1 |
+| WK-8 | Switch a chat to the raw terminal and back | 21 · Terminal | mockup | v0.1 |
+| WK-9 | Drag files and images into the chat | 22 · Drop files | mockup | v0.1 |
+
+## SP · Spec
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| SP-1 | Spec document: problem, who, done-when criteria, out of scope | 3 · Spec | prototype (free text, no sections yet) | v0.1 |
+| SP-2 | Agent reads spec and code, asks about gaps as click-to-answer questions | 3 · Spec | mockup | v0.1 |
+| SP-3 | Approve spec; blocked while questions are open | 3 · Spec | mockup | v0.1 |
+| SP-4 | Ask the agent about the spec | 3 · Spec | mockup | later |
+
+## DS · Design
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| DS-1 | Add mockup variants from an image, a Figma link, or have an agent generate one | 7 · Design | mockup | v0.1 |
+| DS-2 | Spec coverage: which done-when criteria each variant shows | 7 · Design | mockup | v0.1 |
+| DS-3 | Pinned comments on a mockup, from people and agents | 7 · Design | mockup | later |
+| DS-4 | Approve one variant; it becomes the build reference | 7 · Design | mockup | v0.1 |
+
+## BD · Build
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| BD-1 | Run the agent on its own branch and worktree | 4 · Build | built | v0.1 |
+| BD-2 | Choose the agent: Claude Code or Codex | 4 · Build | built | v0.1 |
+| BD-3 | Run log with steps and durations | 4 · Build | built (steps grouped in chat) | v0.1 |
+| BD-4 | Progress per done-when criterion | 4 · Build | mockup | v0.1 |
+| BD-5 | Changed files and diff | 4 · Build | prototype (file list, no diff yet) | v0.1 |
+| BD-6 | Message the agent while it works | 4 · Build | mockup | later |
+| BD-7 | Stop a run | 4 · Build | built | v0.1 |
+| BD-8 | Comment on diff lines and send them to the agent as one batch | 23 · Review comments | mockup | v0.1 |
+
+## QA · Check
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| QA-1 | Run the repository's test command on the feature branch | 5 · QA | prototype | v0.1 |
+| QA-2 | Results grouped by done-when criterion | 5 · QA | mockup | v0.1 |
+| QA-3 | Screen checks with screenshots | 5 · QA | mockup | later |
+| QA-4 | Send a failure back to the agent | 5 · QA | mockup | v0.1 |
+| QA-5 | Accept a failed check by hand | 5 · QA | mockup | v0.1 |
+
+## SH · Ship
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| SH-1 | Trace timeline linking spec, design, build and QA | 6 · Ship | prototype (basic) | v0.1 |
+| SH-2 | Ready-to-merge checklist | 6 · Ship | mockup | v0.1 |
+| SH-3 | Merge into main from the app | 6 · Ship | prototype (shows the command) | v0.1 |
+| SH-4 | Release note drafted from the thread | 6 · Ship | mockup | later |
+| SH-5 | AI-drafted commit and PR text, open the PR on GitHub | 24 · Open PR | mockup | v0.1 |
+| SH-6 | Failing CI checks and PR review comments go back to the agent | 25 · PR checks | mockup | v0.1 |
+
+## MAP · Feature map
+
+The map of the user's own app: every screen, how to reach it, and what "working" means there. QA and smoke runs drive it; shipped features update it.
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| MAP-1 | Map of screens grouped by area, with health per screen | 8 · Feature map | mockup | v0.1 |
+| MAP-2 | Journeys per screen: get there, steps, pass when, watch out | 8 · Feature map | mockup | v0.1 |
+| MAP-3 | Draft the map from routes and tests | 8 · Feature map | mockup | v0.1 |
+| MAP-4 | Show which features changed a screen | 8 · Feature map | mockup | v0.1 |
+| MAP-5 | Run a screen's journeys, or all of them | 8 · Feature map | mockup | v0.1 |
+
+## DP · Releases
+
+Threadline runs the user's own deploy commands. It never hosts the app.
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| DP-1 | Environments: preview per branch, staging, production | 9 · Releases | mockup | later |
+| DP-2 | Release pipeline: build, deploy, smoke run, promote | 9 · Releases | mockup | later |
+| DP-3 | Smoke run on each environment using feature-map journeys | 9 · Releases | mockup | later |
+| DP-4 | Promote to production with approval | 9 · Releases | mockup | later |
+| DP-5 | Release history and roll back | 9 · Releases | mockup | later |
+
+## DC · Docs
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| DC-1 | Docs as Markdown in the repo, browsable in the app | 18 · Docs | mockup | later |
+| DC-2 | Doc changes drafted from merged features, shown inline | 18 · Docs | mockup | later |
+| DC-3 | Accept or edit pending doc changes | 18 · Docs | mockup | later |
+
+## APP · App-wide
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| APP-1 | Design foundations: colors, type, thread states, components | Foundations | mockup | v0.1 |
+| APP-2 | Dark mode | 10 · Settings, 11 · Build dark | mockup | v0.1 |
+| APP-3 | Inbox: questions, approvals and failures waiting on you | 16 · Inbox | mockup | v0.1 |
+| APP-4 | Agents: running and past runs, pause reasons, stop | 17 · Agents | mockup | v0.1 |
+| APP-5 | Settings: agents, who does what, agent permissions | 10 · Settings | mockup | v0.1 |
+| APP-7 | Restore windows, chats and tabs after restart | 20 · Notifications | mockup | v0.1 |
+| APP-8 | Notifications: agent done or needs you; Dock badge, sound, mute per feature | 20 · Notifications, 28 · Settings app | mockup | v0.1 |
+| APP-9 | Command palette and quick jump (⌘K) | 19 · Palette | mockup | v0.1 |
+| APP-10 | Rate limits and reset time per agent account | 17 · Agents | mockup | v0.1 |
+| APP-6 | Paid team features: sync, shared workspaces, SSO (separate private code) | — | later | later |
+
+## INT · Integrations
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| INT-1 | GitHub: start from an issue, link PRs and checks | 26 · Issue picker | mockup | v0.1 |
+| INT-2 | Linear and Jira issues | 26 · Issue picker | mockup | v0.1 |
+
+## OPS · Running the open-source project
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| OPS-1 | Hand-started release workflow: channel, version guard, tag, per-OS builds | [operations.md](operations.md) | planned | v0.1 |
+| OPS-2 | macOS signing and notarization; Windows signing (SignPath) | [operations.md](operations.md) | planned | v0.1 |
+| OPS-3 | Auto-update with visible Stable and Beta channels | 28 · Settings app | mockup | v0.1 |
+| OPS-4 | Opt-in telemetry, "never sent" list, DO_NOT_TRACK | 28 · Settings app | mockup | v0.1 |
+| OPS-5 | Crash and hang capture with opt-in scrubbed upload | 28 · Settings app | mockup | v0.1 |
+| OPS-6 | Issue templates, SECURITY.md, CONTRIBUTING, Dependabot | [operations.md](operations.md) | planned | v0.1 |
+| OPS-7 | Homebrew cask and beta cask, bumped by CI | [operations.md](operations.md) | planned | v0.1 |
+| OPS-8 | Docs site with a "first feature in 10 minutes" page | 29 · Docs website | mockup | v0.1 |
+| OPS-9 | Curated CHANGELOG.md | [operations.md](operations.md) | planned | v0.1 |
+
+Benchmark notes: [benchmark-orca.md](benchmark-orca.md)

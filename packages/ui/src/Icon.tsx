@@ -1,0 +1,26 @@
+const paths = {
+  features: "M3 4h10M3 8h10M3 12h6",
+  plus: "M8 3v10M3 8h10",
+  search: "M7 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM10 10l3 3",
+  branch: "M5 2.5v5M5 10.5v3M11 7.5c0 2-3 2-6 3M5 4a1.5 1.5 0 1 0 0-3M11 6a1.5 1.5 0 1 0 0-3",
+  folder: "M2.5 4.5h4l1.5 1.5h5.5v6.5h-11z",
+  check: "M3.5 8.5l3 3 6-7",
+  x: "M4.5 4.5l7 7M11.5 4.5l-7 7",
+  send: "M3 8h9M8.5 4.5 12 8l-3.5 3.5",
+  stop: "M4.5 4.5h7v7h-7z",
+  chev: "M6 4l4 4-4 4",
+  down: "M4 6l4 4 4-4",
+  docs: "M4 2.5h5.5L12 5v8.5H4zM6 8h4M6 10.5h4",
+  agents: "M3 4.5h10v8H3zM8 2v2.5M6 8.5h.01M10 8.5h.01",
+  back: "M10 4L6 8l4 4",
+} as const;
+
+export type IconName = keyof typeof paths;
+
+export function Icon({ name, size = 16, color = "currentColor" }: { name: IconName; size?: number; color?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke={color} strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: "none" }}>
+      <path d={paths[name]} />
+    </svg>
+  );
+}

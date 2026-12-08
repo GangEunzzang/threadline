@@ -1,0 +1,88 @@
+use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Instant;
+use tl_core::ports::{AgentEvent, AgentSink, PortError, PortResult, RunHandle};
+
+pub fn version(bin: &str, args: &[&str]) -> Option<String> {
+    let out = Command::new(bin).args(args).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let first = text.lines().next()?.trim();
+    let token = first.split_whitespace().find(|t| t.chars().next().is_some_and(|c| c.is_ascii_digit()));
+    Some(token.unwrap_or(first).trim_start_matches('v').to_string())
+}
+
+pub struct ChildHandle {
+    child: Arc<Mutex<Option<Child>>>,
+}
+
+impl RunHandle for ChildHandle {
+    fn cancel(&self) {
+        if let Ok(mut guard) = self.child.lock()
+            && let Some(child) = guard.as_mut()
+        {
+            let _ = child.kill();
+        }
+    }
+}
+
+pub fn spawn_lines(
+    bin: &str,
+    args: &[String],
+    cwd: &Path,
+    stdin: &str,
+    sink: AgentSink,
+    mut on_line: impl FnMut(&str, &AgentSink) -> bool + Send + 'static,
+) -> PortResult<Box<dyn RunHandle>> {
+    let mut child = Command::new(bin)
+        .args(args)
+        .current_dir(cwd)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| PortError::new(format!("could not start {bin}: {e}")))?;
+    if let Some(mut input) = child.stdin.take() {
+        input.write_all(stdin.as_bytes()).map_err(|e| PortError::new(e.to_string()))?;
+    }
+    let stdout = child.stdout.take().ok_or_else(|| PortError::new("no stdout"))?;
+    let stderr = child.stderr.take();
+    let shared = Arc::new(Mutex::new(Some(child)));
+    let waiter = shared.clone();
+    let started = Instant::now();
+    thread::spawn(move || {
+        let mut finished = false;
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if on_line(&line, &sink) {
+                finished = true;
+            }
+        }
+        let mut err_text = String::new();
+        if let Some(stderr) = stderr {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok).take(20) {
+                err_text.push_str(&line);
+                err_text.push('\n');
+            }
+        }
+        let ok = waiter
+            .lock()
+            .ok()
+            .and_then(|mut g| g.as_mut().map(|c| c.wait().map(|s| s.success()).unwrap_or(false)))
+            .unwrap_or(false);
+        if !finished {
+            let summary = (!err_text.trim().is_empty()).then(|| err_text.trim().to_string());
+            sink(AgentEvent::Finished {
+                ok,
+                summary,
+                duration_ms: started.elapsed().as_millis() as u64,
+                cost_usd: None,
+            });
+        }
+    });
+    Ok(Box::new(ChildHandle { child: shared }))
+}

@@ -1,0 +1,32 @@
+use crate::process::{spawn_lines, version};
+use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortResult, RunHandle, RunRequest};
+
+pub struct Codex;
+
+const BIN: &str = "codex";
+
+impl AgentDriver for Codex {
+    fn id(&self) -> &'static str {
+        "codex"
+    }
+
+    fn label(&self) -> &'static str {
+        "Codex"
+    }
+
+    fn detect(&self) -> Detection {
+        let version = version(BIN, &["--version"]);
+        Detection { agent: self.id().into(), label: self.label().into(), installed: version.is_some(), version }
+    }
+
+    fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
+        let args: Vec<String> = ["exec", "--full-auto", "-"].iter().map(|s| s.to_string()).collect();
+        spawn_lines(BIN, &args, &req.cwd, &req.prompt, sink, |line, sink| {
+            let text = line.trim();
+            if !text.is_empty() {
+                sink(AgentEvent::Text(text.to_string()));
+            }
+            false
+        })
+    }
+}

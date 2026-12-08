@@ -1,0 +1,8 @@
+.md { display: flex; flex-direction: column; gap: 8px; line-height: 1.6; word-break: break-word; }
+.md p { margin: 0; }
+.md ul, .md ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 2px; }
+.md h3 { margin: 4px 0 0; font-size: 13px; font-weight: 600; }
+.md hr { border: 0; border-top: 1px solid var(--tl-soft); margin: 4px 0; width: 100%; }
+.md code { font-family: var(--tl-mono); font-size: 12px; background: var(--tl-soft); padding: 1px 4px; border-radius: 4px; }
+.md pre { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--tl-raised); border: 1px solid var(--tl-soft); overflow-x: auto; }
+.md pre code { background: none; padding: 0; }

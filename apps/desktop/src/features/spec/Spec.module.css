@@ -1,0 +1,9 @@
+.panel { display: flex; flex-direction: column; gap: 14px; padding: 20px 24px 24px; height: 100%; }
+.head { display: flex; align-items: center; gap: 10px; }
+.title { margin: 0; font-size: var(--tl-size-section); font-weight: 600; flex: 1; }
+.saved { font-size: 12px; color: var(--tl-muted); }
+.editor { flex: 1; min-height: 240px; width: 100%; resize: none; border: 1px solid var(--tl-line); border-radius: 10px; padding: 14px 16px; font-size: var(--tl-size-doc); line-height: 1.7; background: var(--tl-panel); outline: none; }
+.editor:focus { border-color: var(--tl-accent); }
+.editor:read-only { background: var(--tl-sunken); color: var(--tl-sub); }
+.help { font-size: 12px; color: var(--tl-muted); line-height: 1.5; }
+.approved { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--tl-ok-soft); color: var(--tl-ok); font-size: 12px; }
