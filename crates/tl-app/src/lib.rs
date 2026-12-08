@@ -1,0 +1,67 @@
+pub mod features;
+pub mod session;
+pub mod spec;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use tl_core::ports::{AgentDriver, Clock, EventStore, PortError, RunHandle, SpecFiles, Vcs};
+use tl_core::{Event, EventKind, FeatureId, FeatureView};
+
+#[derive(Debug, thiserror::Error)]
+pub enum AppError {
+    #[error("{0} was not found")]
+    NotFound(FeatureId),
+    #[error("{0}")]
+    Rejected(String),
+    #[error(transparent)]
+    Port(#[from] PortError),
+}
+
+pub type AppResult<T> = Result<T, AppError>;
+
+pub type Publish = Arc<dyn Fn(&Event) + Send + Sync>;
+
+pub struct Ports {
+    pub store: Arc<dyn EventStore>,
+    pub specs: Arc<dyn SpecFiles>,
+    pub vcs: Arc<dyn Vcs>,
+    pub clock: Arc<dyn Clock>,
+    pub agents: Vec<Arc<dyn AgentDriver>>,
+}
+
+struct Inner {
+    repo: PathBuf,
+    ports: Ports,
+    publish: Publish,
+    runs: Mutex<HashMap<FeatureId, Box<dyn RunHandle>>>,
+}
+
+#[derive(Clone)]
+pub struct App {
+    inner: Arc<Inner>,
+}
+
+impl App {
+    pub fn new(repo: &Path, ports: Ports, publish: Publish) -> AppResult<Self> {
+        ports.vcs.ignore_locally(repo, ".threadline/")?;
+        Ok(Self {
+            inner: Arc::new(Inner { repo: repo.to_path_buf(), ports, publish, runs: Mutex::new(HashMap::new()) }),
+        })
+    }
+
+    pub fn repo(&self) -> &Path {
+        &self.inner.repo
+    }
+
+    fn record(&self, feature: &FeatureId, kind: EventKind) -> AppResult<Event> {
+        let event = self.inner.ports.store.append(feature, kind, self.inner.ports.clock.now_ms())?;
+        (self.inner.publish)(&event);
+        Ok(event)
+    }
+
+    fn load(&self, feature: &FeatureId) -> AppResult<FeatureView> {
+        let events = self.inner.ports.store.events(feature)?;
+        FeatureView::project(feature, &events).ok_or_else(|| AppError::NotFound(feature.clone()))
+    }
+}
