@@ -2,10 +2,10 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use tl_core::ports::{
-    AgentDriver, AgentEvent, AgentSink, CheckOutcome, Checks, Clock, Detection, PortResult, PullRequest, PullRequests,
-    RunHandle, RunRequest, SpecFiles, Vcs,
+    AgentDriver, AgentEvent, AgentSink, CheckOutcome, Checks, Clock, ConfigFile, Detection, PortResult, Project, PullRequest,
+    PullRequests, RunHandle, RunRequest, SpecFiles, Vcs,
 };
-use tl_core::{FeatureId, FileChange};
+use tl_core::{DesignSources, FeatureId, FileChange, Preview, RepoConfig};
 
 #[derive(Default)]
 pub struct FixedClock(AtomicI64);
@@ -38,6 +38,33 @@ impl Checks for FakeChecks {
     }
     fn run(&self, _dir: &Path, command: &str) -> CheckOutcome {
         CheckOutcome { ok: self.ok, output: format!("ran {command}"), duration_ms: 5 }
+    }
+}
+
+#[derive(Default)]
+pub struct FakeProject;
+
+impl Project for FakeProject {
+    fn preview(&self, _dir: &Path) -> Option<Preview> {
+        Some(Preview { command: "pnpm dev".into(), url: "http://localhost:5173".into() })
+    }
+    fn design_sources(&self, _dir: &Path) -> DesignSources {
+        DesignSources { tokens: vec!["src/tokens.css".into()], components: Some("src/ui".into()) }
+    }
+}
+
+#[derive(Default)]
+pub struct MemoryConfig(pub Mutex<Option<RepoConfig>>);
+
+impl ConfigFile for MemoryConfig {
+    fn read(&self, _root: &Path) -> PortResult<Option<RepoConfig>> {
+        Ok(self.0.lock().ok().and_then(|c| c.clone()))
+    }
+    fn write(&self, _root: &Path, config: &RepoConfig) -> PortResult<()> {
+        if let Ok(mut c) = self.0.lock() {
+            *c = Some(config.clone());
+        }
+        Ok(())
     }
 }
 

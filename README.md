@@ -28,6 +28,8 @@ To install it as a normal Mac app in `~/Applications`:
 pnpm app:install
 ```
 
+New to it? Choose **Try it with a sample project** on the welcome screen, or read the [user guide](docs/guide.md).
+
 The first time you open a repository under Desktop or Documents, macOS asks whether Threadline may access that folder.
 
 ## How it is built
@@ -38,6 +40,8 @@ The first time you open a repository under Desktop or Documents, macOS asks whet
 - **`crates/tl-agents`, `tl-git`, `tl-store`**: adapters behind the ports defined in `tl-core`.
 - **`packages/ui`**: the design system.
 - **`packages/api-client`**: typed RPC, generated from the Rust contract.
+
+New here? Read the [user guide](docs/guide.md).
 
 Read [docs/architecture.md](docs/architecture.md) and [docs/ux-principles.md](docs/ux-principles.md) before contributing.
 

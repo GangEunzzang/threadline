@@ -29,6 +29,14 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         }
         Request::RepoOpen { path } => json(repos.open(&path)?.1),
         Request::RepoRecent => json(repos.recent()),
+        Request::RepoSetup { repo } => json(repos.get(&repo)?.setup_report().map_err(e)?),
+        Request::ConfigSave { repo, config } => json(repos.get(&repo)?.save_config(&config).map_err(e)?),
+        Request::SampleCreate => {
+            let dir = crate::sample::create(&repos.data_dir)?;
+            let (app, info) = repos.open(&dir.to_string_lossy())?;
+            let feature = app.create_feature(crate::sample::FEATURE).map_err(e)?;
+            json(tl_api::SampleCreated { repo: info, feature: feature.id })
+        }
         Request::AgentsDetect => json(tl_agents::builtin().iter().map(|a| a.detect()).collect::<Vec<_>>()),
         Request::FeaturesList { repo } => json(repos.get(&repo)?.list_features().map_err(e)?),
         Request::FeatureGet { repo, id } => json(repos.get(&repo)?.feature(&id).map_err(e)?),

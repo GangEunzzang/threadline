@@ -3,7 +3,8 @@ use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
 use tl_core::event::EVENT_VERSION;
-use tl_core::ports::{EventStore, PortError, PortResult, SpecFiles};
+use tl_core::ports::{ConfigFile, EventStore, PortError, PortResult, SpecFiles};
+use tl_core::RepoConfig;
 use tl_core::{Event, EventKind, FeatureId};
 
 pub struct SqliteEventStore {
@@ -98,6 +99,29 @@ impl SpecFiles for RepoSpecFiles {
     }
 }
 
+pub struct RepoConfigFile;
+
+const CONFIG: &str = "threadline/config.json";
+
+impl ConfigFile for RepoConfigFile {
+    fn read(&self, root: &Path) -> PortResult<Option<RepoConfig>> {
+        match fs::read_to_string(root.join(CONFIG)) {
+            Ok(text) => serde_json::from_str(&text).map(Some).map_err(|e| err(format!("{CONFIG}: {e}"))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(err(e)),
+        }
+    }
+
+    fn write(&self, root: &Path, config: &RepoConfig) -> PortResult<()> {
+        let path = root.join(CONFIG);
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir).map_err(err)?;
+        }
+        let text = serde_json::to_string_pretty(config).map_err(err)?;
+        fs::write(path, format!("{text}\n")).map_err(err)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,5 +138,15 @@ mod tests {
         assert_eq!(events.len(), 2);
         assert_eq!(events[1].kind, EventKind::SpecApproved);
         assert_eq!(store.feature_ids().expect("ids"), vec![a, b]);
+    }
+
+    #[test]
+    fn config_round_trips_and_is_optional() {
+        let root = std::env::temp_dir().join(format!("tl-store-config-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(RepoConfigFile.read(&root).expect("reads"), None);
+        let config = RepoConfig { checks: Some("npm test".into()), ..RepoConfig::default() };
+        RepoConfigFile.write(&root, &config).expect("writes");
+        assert_eq!(RepoConfigFile.read(&root).expect("reads"), Some(config));
     }
 }

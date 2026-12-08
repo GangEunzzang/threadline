@@ -1,0 +1,120 @@
+# Threadline user guide
+
+Threadline keeps one thread per feature, from the first sentence you write to the merged code. AI coding agents you already use (Claude Code or Codex) do the work. You decide what gets built and what ships.
+
+- [Install](#install)
+- [Your first five minutes](#your-first-five-minutes)
+- [How a feature moves](#how-a-feature-moves)
+- [Repository setup](#repository-setup)
+- [What Threadline writes to your repository](#what-threadline-writes-to-your-repository)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Troubleshooting](#troubleshooting)
+
+## Install
+
+You need:
+
+- macOS 12 or later
+- git
+- At least one agent CLI, installed and signed in once from a terminal:
+  - [Claude Code](https://docs.claude.com/en/docs/claude-code): `claude`
+  - [Codex](https://github.com/openai/codex): `codex`
+- Optional: the [GitHub CLI](https://cli.github.com) (`gh auth login`), to open pull requests from Threadline
+
+Build and install the app from source:
+
+```sh
+pnpm install
+pnpm app:install   # builds Threadline.app into ~/Applications
+```
+
+Open **Threadline** from Applications or Spotlight.
+
+## Your first five minutes
+
+The fastest way to learn Threadline is the sample project.
+
+1. On the welcome screen, choose **Try it with a sample project**.
+   - Threadline makes a tiny todo app in its own folder, so nothing touches your code.
+   - It opens a feature that is ready to go.
+2. The **Getting started** panel on the right tracks where you are. **Show me where** jumps to the right tab.
+3. Follow the five steps below once. Then open your own repository with **⌘O**.
+
+## How a feature moves
+
+Every feature has five stages. They show as dots at the top of the feature and in the feature list:
+
+- **Orange** means it needs you.
+- **Blue** means an agent is working.
+- **Green** means the stage is done.
+
+| Stage | What happens | Where |
+|---|---|---|
+| **1. Spec** | You describe the feature. Edit the text until it says what "done" means, then **Approve**. Nothing is built before that. | Spec tab |
+| **2. Design** | Optional for now. It is skipped automatically. | — |
+| **3. Build** | Tell the agent what to build in the chat on the left. It works in its own folder on its own branch (`thread/feat-n-…`) and you can keep talking to it. Each changed file and its diff shows up as it finishes. | Chat, Changes tab |
+| **4. QA** | Run your checks (tests, lint, build) on the feature's branch. If they fail, **Ask the agent to fix it** sends the command and its output back to the agent. Checked by hand? **Mark as verified**. | Checks tab |
+| **5. Ship** | **Merge into main** commits the work and merges it on your machine (nothing is pushed). **Open pull request** pushes the branch and opens a PR with the spec as its description. | Ship tab |
+
+If the agent changes the code after QA or Ship, those stages open up again, so you never ship something you didn't check.
+
+### Talking to the agent
+
+- **Enter** sends. **Shift+Enter** adds a new line.
+- Later messages continue the same session, so the agent remembers what it did.
+- **Can run commands** (on by default) lets the agent run tests and builds in its folder. Turn it off for edit-only runs.
+- **Stop** ends the current run. Your changes so far stay in the feature's folder.
+
+## Repository setup
+
+The first time you open a repository, Threadline checks it and fills in what it can:
+
+- **Agent**: which installed agent to use by default.
+- **Checks**: the command QA runs, for example `npm test` or `cargo test`. It is read from `package.json`, `Cargo.toml`, `go.mod`, `pytest` settings or a `Makefile`.
+- **App preview**: how to start your app and where it runs. Used to show and capture screens.
+- **Design system**: CSS files that define design tokens, and your components folder.
+- **GitHub**: whether pull requests can be opened from here.
+
+Change anything that looks wrong and continue. You can reopen this screen at any time from **Repository setup** in the sidebar.
+
+## What Threadline writes to your repository
+
+| Path | What it is | Committed? |
+|---|---|---|
+| `threadline/config.json` | The repository setup above, shared with your team | Yes, if you commit it |
+| `threadline/specs/FEAT-n.md` | The approved spec, committed on the feature branch when you ship | Yes, with the feature |
+| `.threadline/worktrees/FEAT-n/` | Each feature's working folder | No. Ignored locally through `.git/info/exclude` |
+
+Threadline's own history (the threads, runs and check results) lives on your machine in `~/Library/Application Support/dev.threadline/`.
+
+## Keyboard shortcuts
+
+Press **⌘/** in the app to see this list.
+
+| Action | Keys |
+|---|---|
+| New feature | ⌘N |
+| All features | ⌘1 |
+| Go back | ⌘[ |
+| Open a repository | ⌘O |
+| Send a message | Enter |
+| Start a spec | ⌘Enter |
+
+## Troubleshooting
+
+**macOS asks whether Threadline may access your Desktop or Documents folder.**
+Choose **Allow**. Threadline needs it to read repositories stored there. Builds from source are not signed yet, so macOS may ask again after you reinstall.
+
+**"No agent found".**
+Threadline looks for `claude` and `codex` using your login shell's `PATH`.
+- Check that `claude --version` works in a new terminal window.
+- Then quit and reopen Threadline.
+
+**The agent says a command needs approval.**
+Turn on **Can run commands** under the message box. Codex always runs in its own sandbox.
+
+**Merge is disabled.**
+Your main checkout has uncommitted changes, or it isn't on a branch. Commit or stash them, then try again.
+
+**Something else.**
+[Open an issue](https://github.com/GangEunzzang/threadline/issues/new). Include the last lines of `~/Library/Application Support/dev.threadline/daemon.log`.

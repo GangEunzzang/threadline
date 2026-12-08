@@ -1,11 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { call } from "@threadline/api-client";
 import { Icon } from "@threadline/ui";
+import { useGuide } from "../shared/guide";
 import { useRoute } from "../shared/route";
 import styles from "./Shell.module.css";
 import { keys } from "../shared/queryKeys";
 
-export function Sidebar({ connection }: { connection: "connecting" | "connected" | "lost" }) {
+type Props = { connection: "connecting" | "connected" | "lost"; onSetup: () => void; onShortcuts: () => void };
+
+export function Sidebar({ connection, onSetup, onShortcuts }: Props) {
+  const guideOpen = useGuide((s) => s.open);
+  const setGuide = useGuide((s) => s.setOpen);
   const repo = useRoute((s) => s.repo);
   const view = useRoute((s) => s.view);
   const go = useRoute((s) => s.go);
@@ -51,6 +56,21 @@ export function Sidebar({ connection }: { connection: "connecting" | "connected"
         </button>
       </nav>
       <div className={styles.spacer} />
+      <div className={styles.help}>
+        <button className={`${styles.navItem} ${guideOpen ? styles.navActive : ""}`} onClick={() => setGuide(!guideOpen)} aria-pressed={guideOpen}>
+          <Icon name="docs" />
+          Getting started
+        </button>
+        <button className={styles.navItem} onClick={onSetup}>
+          <Icon name="folder" />
+          Repository setup
+        </button>
+        <button className={styles.navItem} onClick={onShortcuts}>
+          <Icon name="agents" />
+          Shortcuts
+          <span className={styles.kbdHint}>⌘/</span>
+        </button>
+      </div>
       <div className={styles.footer}>
         <span className={`${styles.statusDot} ${connection !== "connected" || ready.length === 0 ? styles.statusDotOff : ""}`} />
         {connection !== "connected"

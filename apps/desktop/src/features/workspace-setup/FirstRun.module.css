@@ -27,3 +27,4 @@
 .recentText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .skeletonShort { width: 40%; }
 .checkOk { background: var(--tl-ok-soft); }
+.optionQuiet { background: var(--tl-sunken); }

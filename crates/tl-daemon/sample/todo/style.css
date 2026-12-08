@@ -1,0 +1,8 @@
+body { margin: 0; font-family: system-ui, sans-serif; font-size: var(--text-body); color: var(--ink); background: var(--surface); }
+.app { max-width: 420px; margin: 48px auto; padding: 0 var(--space); }
+.add { display: flex; gap: 8px; }
+.add input { flex: 1; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); font: inherit; }
+.add button { padding: 8px 14px; border: 0; border-radius: var(--radius); background: var(--brand); color: #fff; font: inherit; }
+.list { list-style: none; padding: 0; margin: var(--space) 0 0; }
+.list li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

@@ -16,6 +16,8 @@ The single list of what Threadline does. Every screen, issue and PR points back 
 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
+| WS-8 | Setup assistant: detect agents, checks, preview, design system and GitHub; save to threadline/config.json | 34 · Setup | built | v0.1 |
+| WS-9 | Sample project with a getting-started guide panel, shortcuts sheet and user guide | 35 · Guide | built | v0.1 |
 | WS-1 | Open a local git repository | 1 · First run | built | v0.1 |
 | WS-2 | Clone a repository from GitHub | 1 · First run | mockup | v0.1 |
 | WS-3 | Recent repositories | 1 · First run | built | v0.1 |

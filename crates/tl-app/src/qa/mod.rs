@@ -8,6 +8,9 @@ impl App {
         if let Some(checks) = &feature.checks {
             return Ok(Some(checks.command.clone()));
         }
+        if let Some(command) = self.repo_config()?.and_then(|c| c.checks) {
+            return Ok(Some(command));
+        }
         let dir = feature.last_run.map(|r| PathBuf::from(r.worktree)).unwrap_or_else(|| self.inner.repo.clone());
         Ok(self.inner.ports.checks.suggest(&dir))
     }

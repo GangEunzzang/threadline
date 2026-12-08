@@ -130,6 +130,12 @@ impl PullRequests for GhCli {
     }
 }
 
+pub fn init_repo(dir: &Path, message: &str) -> PortResult<()> {
+    git(dir, &["init", "--quiet", "-b", "main"])?;
+    git(dir, &["add", "-A"])?;
+    git(dir, &["-c", "user.name=Threadline", "-c", "user.email=sample@threadline.dev", "commit", "--quiet", "-m", message]).map(|_| ())
+}
+
 pub fn current_branch(repo: &Path) -> PortResult<String> {
     git(repo, &["rev-parse", "--abbrev-ref", "HEAD"])
 }

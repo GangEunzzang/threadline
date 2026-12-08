@@ -30,6 +30,7 @@ fn crate_dependencies_point_inward() {
         ("tl-git", &["tl-core"]),
         ("tl-agents", &["tl-core"]),
         ("tl-checks", &["tl-core"]),
+        ("tl-project", &["tl-core"]),
         ("tl-app", &["tl-core"]),
         ("tl-testkit", &["tl-core"]),
     ];
