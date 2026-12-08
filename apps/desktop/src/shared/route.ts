@@ -8,6 +8,9 @@ type RouteState = {
   view: View;
   history: View[];
   setRepo: (repo: RepoInfo | null) => void;
+  /** Repositories kept in the sidebar, in the order they were added. */
+  repos: RepoInfo[];
+  removeRepo: (path: string) => void;
   go: (view: View) => void;
   back: () => void;
 };
@@ -39,17 +42,47 @@ function remember(repo: RepoInfo | null, view: View) {
   if (repo && view.name !== "new") localStorage.setItem(viewKey(repo.path), JSON.stringify(view));
 }
 
+const REPOS_KEY = "threadline.repos";
+
+function savedRepos(current: RepoInfo | null): RepoInfo[] {
+  let list: RepoInfo[] = [];
+  try {
+    list = JSON.parse(localStorage.getItem(REPOS_KEY) ?? "[]") as RepoInfo[];
+  } catch {
+    list = [];
+  }
+  return current && !list.some((r) => r.path === current.path) ? [...list, current] : list;
+}
+
+function keepRepos(list: RepoInfo[]) {
+  localStorage.setItem(REPOS_KEY, JSON.stringify(list));
+}
+
 const initialRepo = savedRepo();
 
 export const useRoute = create<RouteState>((set) => ({
   repo: initialRepo,
   view: savedView(initialRepo),
   history: [],
-  setRepo: (repo) => {
-    if (repo) localStorage.setItem(REPO_KEY, JSON.stringify(repo));
-    else localStorage.removeItem(REPO_KEY);
-    set({ repo, view: savedView(repo), history: [] });
-  },
+  repos: savedRepos(initialRepo),
+  setRepo: (repo) =>
+    set((s) => {
+      if (repo) localStorage.setItem(REPO_KEY, JSON.stringify(repo));
+      else localStorage.removeItem(REPO_KEY);
+      const repos = repo ? (s.repos.some((r) => r.path === repo.path) ? s.repos.map((r) => (r.path === repo.path ? repo : r)) : [...s.repos, repo]) : s.repos;
+      keepRepos(repos);
+      return { repo, view: savedView(repo), history: [], repos };
+    }),
+  removeRepo: (path) =>
+    set((s) => {
+      const repos = s.repos.filter((r) => r.path !== path);
+      keepRepos(repos);
+      if (s.repo?.path !== path) return { repos };
+      const next = repos[0] ?? null;
+      if (next) localStorage.setItem(REPO_KEY, JSON.stringify(next));
+      else localStorage.removeItem(REPO_KEY);
+      return { repos, repo: next, view: savedView(next), history: [] };
+    }),
   go: (view) =>
     set((s) => {
       remember(s.repo, view);

@@ -3,6 +3,7 @@ import { call } from "@threadline/api-client";
 import { Icon } from "@threadline/ui";
 import { useGuide } from "../shared/guide";
 import { useRoute } from "../shared/route";
+import { RepoList } from "./RepoList";
 import styles from "./Shell.module.css";
 import { keys } from "../shared/queryKeys";
 
@@ -11,10 +12,8 @@ type Props = { connection: "connecting" | "connected" | "lost"; waiting: number;
 export function Sidebar({ connection, waiting, onSetup, onShortcuts, onPalette }: Props) {
   const guideOpen = useGuide((s) => s.open);
   const setGuide = useGuide((s) => s.setOpen);
-  const repo = useRoute((s) => s.repo);
   const view = useRoute((s) => s.view);
   const go = useRoute((s) => s.go);
-  const setRepo = useRoute((s) => s.setRepo);
   const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), enabled: connection === "connected", staleTime: 300_000 });
   const ready = agents.data?.filter((a) => a.installed).map((a) => a.label) ?? [];
   const onFeatures = view.name === "features" || view.name === "inbox" || view.name === "feature";
@@ -22,18 +21,7 @@ export function Sidebar({ connection, waiting, onSetup, onShortcuts, onPalette }
   return (
     <aside className={styles.sidebar} aria-label="Main">
       <div className={styles.dragTop} data-tauri-drag-region />
-      <button className={styles.repo} onClick={() => setRepo(null)} title="Switch repository">
-        <span className={styles.logo}>
-          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M1.5 11c2.5 0 2.5-6 5-6s2.5 6 5 6 2-4 3-4" stroke="var(--tl-panel)" strokeWidth="1.8" fill="none" strokeLinecap="round" />
-          </svg>
-        </span>
-        <span className={styles.repoText}>
-          <span className={styles.repoName}>{repo?.name}</span>
-          <span className={styles.repoBranch}>{repo?.branch}</span>
-        </span>
-        <Icon name="down" size={14} color="var(--tl-muted)" />
-      </button>
+      <RepoList connected={connection === "connected"} />
       <button className={styles.search} onClick={onPalette}>
         <Icon name="search" size={14} />
         <span className={styles.searchText}>Jump to…</span>

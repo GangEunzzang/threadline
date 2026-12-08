@@ -10,6 +10,8 @@ type Options = { onSetup: () => void; onShortcuts: () => void; features: Feature
 export function useCommands({ onSetup, onShortcuts, features }: Options): Command[] {
   const go = useRoute((s) => s.go);
   const setRepo = useRoute((s) => s.setRepo);
+  const repos = useRoute((s) => s.repos);
+  const current = useRoute((s) => s.repo);
   const setTheme = useTheme((s) => s.setTheme);
   const guide = useGuide();
   const sample = useTrySample();
@@ -23,7 +25,8 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     { id: "go-agents", label: "Agents", hint: "Running, spend, history", group: "Go to", run: () => go({ name: "agents" }) },
     { id: "go-settings", label: "Settings", hint: "Theme, notifications, folders", group: "Go to", run: () => go({ name: "settings" }) },
     { id: "a-setup", label: "Repository setup", group: "Actions", run: onSetup },
-    { id: "a-switch", label: "Switch repository", group: "Actions", run: () => setRepo(null) },
+    ...repos.filter((r) => r.path !== current?.path).map((r) => ({ id: `repo-${r.path}`, label: `Switch to ${r.name}`, hint: r.branch, group: "Go to" as const, run: () => setRepo(r) })),
+    { id: "a-switch", label: "Add a repository", group: "Actions", run: () => setRepo(null) },
     { id: "a-guide", label: guide.open ? "Hide getting started" : "Show getting started", group: "Actions", run: () => guide.setOpen(!guide.open) },
     { id: "a-shortcuts", label: "Keyboard shortcuts", hint: "⌘/", group: "Actions", run: onShortcuts },
     { id: "a-sample", label: "Try a sample project", group: "Actions", run: () => sample.mutate() },

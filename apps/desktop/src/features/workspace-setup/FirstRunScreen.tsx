@@ -11,6 +11,7 @@ import styles from "./FirstRun.module.css";
 
 export function FirstRunScreen({ connected }: { connected: boolean }) {
   const setRepo = useRoute((s) => s.setRepo);
+  const kept = useRoute((s) => s.repos);
   const client = useQueryClient();
   const sample = useTrySample();
   const recent = useQuery({ queryKey: keys.recent, queryFn: () => call("repo.recent"), enabled: connected, staleTime: 0, refetchOnMount: "always" });
@@ -65,7 +66,12 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
                 <path d="M1.5 11c2.5 0 2.5-6 5-6s2.5 6 5 6 2-4 3-4" stroke="var(--tl-panel)" strokeWidth="1.6" fill="none" strokeLinecap="round" />
               </svg>
             </span>
-            <h1 className={styles.title}>Welcome to Threadline</h1>
+            {kept.length > 0 && (
+              <button className={styles.back} onClick={() => setRepo(kept[kept.length - 1]!)}>
+                ← Back to {kept[kept.length - 1]!.name}
+              </button>
+            )}
+            <h1 className={styles.title}>{kept.length > 0 ? "Add a repository" : "Welcome to Threadline"}</h1>
             <p className={styles.lead}>
               Write a spec, let an agent build it on its own branch, check it, and ship it — with every step linked in one thread.
             </p>
