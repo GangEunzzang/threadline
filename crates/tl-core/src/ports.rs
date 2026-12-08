@@ -130,6 +130,13 @@ pub struct ProcessView {
     pub output: String,
 }
 
+pub trait IssueTrackers: Send + Sync {
+    fn status(&self, repo: &Path) -> Vec<crate::issues::TrackerStatus>;
+    fn list(&self, repo: &Path, source: crate::issues::IssueSource, query: &str) -> PortResult<Vec<crate::issues::Issue>>;
+    /// Saves credentials in the system keychain; an empty map disconnects.
+    fn connect(&self, source: crate::issues::IssueSource, fields: &std::collections::BTreeMap<String, String>) -> PortResult<()>;
+}
+
 /// Long-running commands the person starts: previews and terminal commands.
 pub trait Processes: Send + Sync {
     fn start(&self, key: &str, dir: &Path, command: &str) -> PortResult<()>;

@@ -52,3 +52,6 @@ export type { PrDraft } from "./generated/PrDraft";
 export type { PrStatus } from "./generated/PrStatus";
 export type { RunRecord } from "./generated/RunRecord";
 export type { WorktreeInfo } from "./generated/WorktreeInfo";
+export type { Issue } from "./generated/Issue";
+export type { IssueSource } from "./generated/IssueSource";
+export type { TrackerStatus } from "./generated/TrackerStatus";

@@ -58,6 +58,7 @@ pub enum EventKind {
     DesignApproved { round: u32, key: String },
     DesignSkipped,
     WorktreeKept { keep: bool },
+    IssueLinked { issue: crate::issues::Issue },
     SpecQuestions { questions: Vec<crate::spec::Question> },
     SpecAnswered { id: String, answer: String },
     CriteriaReport { purpose: RunPurpose, items: Vec<crate::spec::CriterionStatus> },

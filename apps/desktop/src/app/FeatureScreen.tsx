@@ -13,6 +13,7 @@ import { Notice } from "../shared/Notice";
 import { keys } from "../shared/queryKeys";
 import { ScreenHeader } from "../shared/ScreenHeader";
 import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useSetupDialog } from "../shared/setupDialog";
 import { PreviewPanel, TerminalPanel } from "../features/tools";
 import styles from "./FeatureScreen.module.css";
@@ -114,6 +115,11 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
         crumbs={[{ label: "Features", to: { name: "features" } }, { label: `${f.id} · ${f.title}` }]}
         right={
           <span className={styles.tools}>
+            {f.issue && (
+              <Button kind="ghost" title={f.issue.title} onClick={() => void openUrl(f.issue!.url)}>
+                {f.issue.key}
+              </Button>
+            )}
             <Button
               kind="ghost"
               aria-pressed={muted}

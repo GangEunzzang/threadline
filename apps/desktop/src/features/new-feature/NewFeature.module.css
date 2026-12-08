@@ -19,3 +19,26 @@
 .numYou { background: var(--tl-you-soft); color: var(--tl-you); }
 .whoAgent { color: var(--tl-accent); }
 .whoYou { color: var(--tl-you); }
+.modes { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--tl-soft); gap: 2px; align-self: flex-start; }
+.mode, .modeOn { height: 30px; padding: 0 14px; border: 0; border-radius: 8px; background: none; color: var(--tl-sub); font-weight: 500; }
+.modeOn { background: var(--tl-panel); color: var(--tl-ink); box-shadow: var(--tl-shadow); }
+.issues { display: flex; flex-direction: column; gap: 10px; }
+.issueBar { display: flex; gap: 8px; align-items: center; }
+.sources { display: inline-flex; gap: 4px; }
+.source, .sourceOn { height: 30px; padding: 0 12px; border-radius: 999px; border: 0; background: var(--tl-panel); color: var(--tl-sub); font-size: 12px; font-weight: 500; box-shadow: var(--tl-shadow); }
+.sourceOn { background: var(--tl-ink); color: var(--tl-panel); }
+.search { flex: 1; }
+.searchInput { width: 100%; height: 34px; padding: 0 12px; border: 1px solid var(--tl-line); border-radius: 10px; font: inherit; background: var(--tl-panel); color: var(--tl-ink); outline: none; box-sizing: border-box; }
+.searchInput:focus { border-color: var(--tl-accent); }
+.issueList { list-style: none; margin: 0; padding: 4px 8px; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); max-height: 420px; overflow: auto; }
+.issue { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 8px; border: 0; border-radius: 10px; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.issue:hover { background: var(--tl-sunken); }
+.issue:hover .issueGo { opacity: 1; }
+.issueKey { width: 64px; flex: none; font-size: 12px; color: var(--tl-muted); font-variant-numeric: tabular-nums; }
+.issueText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.issueTitle { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.issueLabels { font-size: 12px; color: var(--tl-muted); }
+.issueGo { font-size: 12px; font-weight: 600; color: var(--tl-accent); opacity: 0; }
+.issueNone { padding: 14px 8px; color: var(--tl-muted); font-size: 12px; }
+.issueEmpty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 18px 20px; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }
+.issueEmpty p { margin: 0; color: var(--tl-sub); }

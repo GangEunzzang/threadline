@@ -265,3 +265,17 @@ impl tl_core::ports::Processes for FakeProcesses {
         Ok(())
     }
 }
+
+pub struct FakeTrackers;
+
+impl tl_core::ports::IssueTrackers for FakeTrackers {
+    fn status(&self, _repo: &Path) -> Vec<tl_core::TrackerStatus> {
+        vec![tl_core::TrackerStatus { source: tl_core::IssueSource::Github, connected: true, detail: String::new() }]
+    }
+    fn list(&self, _repo: &Path, source: tl_core::IssueSource, _query: &str) -> PortResult<Vec<tl_core::Issue>> {
+        Ok(vec![tl_core::Issue { source, key: "#7".into(), title: "Cancel reasons".into(), body: "Ask why people cancel.".into(), url: "https://github.com/o/r/issues/7".into(), labels: vec![] }])
+    }
+    fn connect(&self, _source: tl_core::IssueSource, _fields: &std::collections::BTreeMap<String, String>) -> PortResult<()> {
+        Ok(())
+    }
+}
