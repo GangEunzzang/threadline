@@ -1,6 +1,6 @@
 import type { Event, EventKind } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { buildTimeline } from "./timeline";
+import { buildTimeline, type AgentItem } from "./timeline";
 
 let seq = 0;
 const ev = (kind: EventKind): Event => ({ seq: ++seq, feature_id: "FEAT-1", at_ms: seq * 1000, v: 1, kind });
@@ -47,5 +47,21 @@ describe("buildTimeline · QA and ship", () => {
       { kind: "system", key: "s2", text: "Checks failed · npm test", tone: "bad" },
       { kind: "system", key: "s3", text: "Merged into main as abcdef1.", tone: "ok" },
     ]);
+  });
+});
+
+describe("plans", () => {
+  it("keeps one plan per run and updates it", () => {
+    const run = { run_id: "r1", agent: "claude_code", branch: "b", worktree: "w", base: "c", purpose: "build" };
+    const items = buildTimeline([
+      { seq: 1, at_ms: 1, feature_id: "FEAT-1", kind: { type: "run_started", ...run } },
+      { seq: 2, at_ms: 2, feature_id: "FEAT-1", kind: { type: "agent_tool", run_id: "r1", tool: "TodoWrite", target: "[~] Add button\n[ ] Test" } },
+      { seq: 3, at_ms: 3, feature_id: "FEAT-1", kind: { type: "agent_tool", run_id: "r1", tool: "Edit", target: "a.js" } },
+      { seq: 4, at_ms: 4, feature_id: "FEAT-1", kind: { type: "agent_tool", run_id: "r1", tool: "TodoWrite", target: "[x] Add button\n[~] Test" } },
+    ] as unknown as Event[]);
+    const agent = items[0] as AgentItem;
+    const plans = agent.blocks.filter((b) => b.type === "plan");
+    expect(plans).toHaveLength(1);
+    expect(plans[0]).toEqual({ type: "plan", items: [{ state: "done", text: "Add button" }, { state: "doing", text: "Test" }] });
   });
 });

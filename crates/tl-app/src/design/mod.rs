@@ -35,6 +35,22 @@ impl App {
         })
     }
 
+    /// Adds an image as a design round of its own, so it can be approved like an agent's option.
+    pub fn import_design(&self, id: &FeatureId, image: &str) -> AppResult<FeatureView> {
+        let feature = self.ready_to_run(id)?;
+        if !design_open(&feature) {
+            return Err(AppError::Rejected("Design is closed for this feature. It was approved, skipped, or building has started.".into()));
+        }
+        let round = feature.design.as_ref().map_or(0, |d| d.rounds.len() as u32) + 1;
+        let screen = feature.design.as_ref().map_or_else(|| slug(&feature.title), |d| d.screen.clone());
+        let dir = round_dir(&screen, round);
+        let (_, worktree, _, _) = self.ensure_worktree_for(id, &feature)?;
+        let variant = self.inner.ports.designs.import_image(Path::new(&worktree), &dir, "A", Path::new(image))?;
+        self.record(id, EventKind::DesignRequested { round, screen, brief: format!("Imported {}", variant.title) })?;
+        self.record(id, EventKind::DesignRoundFinished { round, variants: vec![variant] })?;
+        self.load(id)
+    }
+
     pub fn approve_design(&self, id: &FeatureId, round: u32, key: &str) -> AppResult<FeatureView> {
         let feature = self.load(id)?;
         let found = feature
@@ -63,16 +79,18 @@ impl App {
     /// While a round runs, options show up here as soon as the agent writes them.
     pub fn design_variants(&self, id: &FeatureId, round: u32) -> AppResult<Vec<DesignVariant>> {
         let feature = self.load(id)?;
-        let (Some(design), Some(run)) = (&feature.design, &feature.last_run) else { return Ok(Vec::new()) };
-        Ok(self.inner.ports.designs.variants(Path::new(&run.worktree), &round_dir(&design.screen, round)))
+        let Some(design) = &feature.design else { return Ok(Vec::new()) };
+        Ok(self.inner.ports.designs.variants(&self.worktree_path(id, &feature), &round_dir(&design.screen, round)))
     }
 
     pub fn design_file(&self, id: &FeatureId, path: &str) -> AppResult<String> {
         let feature = self.load(id)?;
-        let run = feature.last_run.ok_or_else(|| AppError::Rejected("No designs yet.".into()))?;
+        if feature.design.is_none() {
+            return Err(AppError::Rejected("No designs yet.".into()));
+        }
         if !path.starts_with("threadline/designs/") || path.contains("..") {
             return Err(AppError::Rejected("Only design files can be opened here.".into()));
         }
-        Ok(self.inner.ports.designs.read(Path::new(&run.worktree), path)?)
+        Ok(self.inner.ports.designs.read(&self.worktree_path(id, &feature), path)?)
     }
 }

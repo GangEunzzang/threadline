@@ -47,6 +47,7 @@ type Results = {
   "message.send": FeatureView;
   "term.run": ProcessView;
   "ship.draft": PrDraft;
+  "design.import": FeatureView;
   "map.get": MapView;
   "map.draft": FeatureMap;
   "map.save": MapView;

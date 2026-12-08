@@ -122,6 +122,10 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - When Threadline isn't the window you're using, it sends a notification when an agent finishes, designs are ready, checks finish or a feature ships. The Dock icon shows how many features are waiting on you.
 - Threadline reopens the screen you were on for each repository.
 
+## Your own mockups
+
+On the Design step, **Add an image** adds a screenshot or a Figma export as an option, which you approve like the agent's options. To have the agent follow a Figma file, paste its link in the direction. When the spec has Done-when items, each option says which of them it shows.
+
 ## Designs
 
 **Designs** in the sidebar collects every screen that has been designed in this repository, from all features. They are grouped as in design, approved, built, or shipped.

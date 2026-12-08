@@ -126,6 +126,17 @@ pub struct RepoDesignFiles;
 
 const MAX_DESIGN_BYTES: u64 = 2 * 1024 * 1024;
 
+fn html_covers(text: &str) -> Vec<u32> {
+    let Some(at) = text.find("threadline:covers") else { return Vec::new() };
+    let rest = &text[at..];
+    let Some(start) = rest.find("content=\"").map(|i| i + 9) else { return Vec::new() };
+    let end = rest[start..].find('"').unwrap_or(0) + start;
+    let mut out: Vec<u32> = rest[start..end].split(',').filter_map(|n| n.trim().parse().ok()).collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
 fn html_title(text: &str) -> Option<String> {
     let start = text.find("<title>")? + "<title>".len();
     let end = text[start..].find("</title>")? + start;
@@ -143,12 +154,40 @@ impl DesignFiles for RepoDesignFiles {
             .filter_map(|p| {
                 let key = p.file_stem()?.to_string_lossy().into_owned();
                 let name = p.file_name()?.to_string_lossy().into_owned();
-                let title = fs::read_to_string(&p).ok().and_then(|t| html_title(&t)).unwrap_or_else(|| key.clone());
-                Some(DesignVariant { key, title, path: format!("{dir}/{name}") })
+                let text = fs::read_to_string(&p).unwrap_or_default();
+                let title = html_title(&text).unwrap_or_else(|| key.clone());
+                Some(DesignVariant { key, title, path: format!("{dir}/{name}"), covers: html_covers(&text) })
             })
             .collect();
         out.sort_by(|a, b| a.key.cmp(&b.key));
         out
+    }
+
+    fn import_image(&self, worktree: &Path, dir: &str, key: &str, image: &Path) -> PortResult<DesignVariant> {
+        use base64::Engine;
+        let mime = match image.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
+            Some("png") => "image/png",
+            Some("jpg" | "jpeg") => "image/jpeg",
+            Some("webp") => "image/webp",
+            Some("gif") => "image/gif",
+            _ => return Err(err("Pick a PNG, JPEG, WebP or GIF image.")),
+        };
+        let bytes = fs::read(image).map_err(err)?;
+        if bytes.len() as u64 > MAX_DESIGN_BYTES * 3 / 4 {
+            return Err(err("That image is too large. Use one under 1.5 MB."));
+        }
+        let name = image.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "mockup".into());
+        let title = format!("{key} · {name}");
+        let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        let html = format!(
+            "<!doctype html>\n<html><head><meta charset=\"utf-8\"><title>{}</title>\n<style>html,body{{margin:0;background:#fff}}img{{display:block;width:100%;height:auto}}</style></head>\n<body><img alt=\"{}\" src=\"data:{mime};base64,{data}\"></body></html>\n",
+            title.replace('<', "&lt;"),
+            name.replace('"', "&quot;"),
+        );
+        let folder = worktree.join(dir);
+        fs::create_dir_all(&folder).map_err(err)?;
+        fs::write(folder.join(format!("{key}.html")), html).map_err(err)?;
+        Ok(DesignVariant { key: key.into(), title, path: format!("{dir}/{key}.html"), covers: Vec::new() })
     }
 
     fn read(&self, worktree: &Path, path: &str) -> PortResult<String> {
@@ -164,6 +203,28 @@ impl DesignFiles for RepoDesignFiles {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wraps_an_image_as_an_option() {
+        let d = std::env::temp_dir().join(format!("tl-img-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).expect("dir");
+        let img = d.join("Login screen.png");
+        fs::write(&img, [137u8, 80, 78, 71]).expect("img");
+        let v = RepoDesignFiles.import_image(&d, "threadline/designs/login/v1", "A", &img).expect("imports");
+        assert_eq!(v.title, "A · Login screen");
+        let html = RepoDesignFiles.read(&d, &v.path).expect("reads");
+        assert!(html.contains("data:image/png;base64,iVBORw=="));
+        assert_eq!(RepoDesignFiles.variants(&d, "threadline/designs/login/v1")[0].title, "A · Login screen");
+        assert!(RepoDesignFiles.import_image(&d, "x", "A", &d.join("a.txt")).is_err());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn reads_which_criteria_an_option_covers() {
+        assert_eq!(html_covers(r#"<head><meta name="threadline:covers" content="3, 1,1"></head>"#), vec![1, 3]);
+        assert!(html_covers("<head></head>").is_empty());
+    }
 
     #[test]
     fn appends_and_reads_back_in_order() {

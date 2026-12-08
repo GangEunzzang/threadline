@@ -84,6 +84,8 @@ pub enum Request {
     IssuesConnect { repo: String, source: tl_core::IssueSource, fields: std::collections::BTreeMap<String, String> },
     #[serde(rename = "feature.from_issue")]
     FeatureFromIssue { repo: String, issue: tl_core::Issue },
+    #[serde(rename = "design.import")]
+    DesignImport { repo: String, id: FeatureId, image: String },
     #[serde(rename = "map.get")]
     MapGet { repo: String },
     #[serde(rename = "map.draft")]

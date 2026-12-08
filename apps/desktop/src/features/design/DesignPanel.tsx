@@ -4,7 +4,7 @@ import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
-import { useApproveDesign, useLiveVariants, useSkipDesign, useStartDesign } from "./api";
+import { useImportDesign, useApproveDesign, useLiveVariants, useSkipDesign, useStartDesign } from "./api";
 import styles from "./Design.module.css";
 import { DesignFrame } from "./DesignFrame";
 
@@ -37,6 +37,7 @@ function Start({ repo, feature }: { repo: string; feature: FeatureView }) {
   const [brief, setBrief] = useState("");
   const start = useStartDesign(repo, feature.id);
   const skip = useSkipDesign(repo, feature.id);
+  const importDesign = useImportDesign(repo, feature.id);
   const setup = useQuery({ queryKey: keys.setup(repo), queryFn: () => call("repo.setup", { repo }), staleTime: 60_000 });
   const tokens = setup.data?.design.tokens ?? [];
   return (
@@ -73,17 +74,23 @@ function Start({ repo, feature }: { repo: string; feature: FeatureView }) {
         rows={3}
         value={brief}
         onChange={(e) => setBrief(e.target.value)}
-        placeholder="e.g. Keep it calm. Most people use this on a laptop."
+        placeholder="e.g. Keep it calm. Most people use this on a laptop. Paste a Figma link to follow it."
       />
       <div className={styles.startActions}>
         <Button kind="primary" icon={<Icon name="agents" size={14} />} disabled={start.isPending} onClick={() => start.mutate(brief)}>
           Draft 3 designs
         </Button>
+        <Button disabled={importDesign.isPending} onClick={() => importDesign.mutate(undefined)}>
+          Add an image
+        </Button>
         <Button kind="ghost" disabled={skip.isPending} onClick={() => skip.mutate(undefined)}>
           Skip design
         </Button>
       </div>
-      {(start.error ?? skip.error) && <Notice onDismiss={() => (start.reset(), skip.reset())}>{(start.error ?? skip.error)?.message ?? ""}</Notice>}
+      <p className={styles.hint}>Already have a mockup? Add a screenshot or a Figma export as an option, then approve it like any other.</p>
+      {(start.error ?? skip.error ?? (importDesign.error?.message !== "No image picked." ? importDesign.error : null)) && (
+        <Notice onDismiss={() => (start.reset(), skip.reset(), importDesign.reset())}>{(start.error ?? skip.error ?? importDesign.error)?.message ?? ""}</Notice>
+      )}
     </div>
   );
 }
@@ -110,6 +117,16 @@ function Round({ repo, feature, round, onOpen }: { repo: string; feature: Featur
           <button className={styles.open} onClick={() => onOpen(v)} aria-label={`Open ${v.title}`}>
             <DesignFrame repo={repo} id={feature.id} path={v.path} title={v.title} version={feature.updated_ms} />
           </button>
+          {feature.criteria.length > 0 && v.covers.length > 0 && (
+            <p className={styles.covers} title={feature.criteria.map((c, i) => `${v.covers.includes(i + 1) ? "✓" : "–"} ${c}`).join("\n")}>
+              Shows {v.covers.filter((n) => n >= 1 && n <= feature.criteria.length).length} of {feature.criteria.length} done-when items
+              {v.covers.length < feature.criteria.length && (
+                <span className={styles.missing}>
+                  {" "}· misses {feature.criteria.filter((_, i) => !v.covers.includes(i + 1)).map((c) => `“${c}”`).join(", ")}
+                </span>
+              )}
+            </p>
+          )}
         </figure>
       ))}
       {Array.from({ length: pending }, (_, i) => (
@@ -208,7 +225,7 @@ export function DesignPanel({ repo, feature }: { repo: string; feature: FeatureV
       ) : (
         current && <Round repo={repo} feature={feature} round={current} onOpen={setOpen} />
       )}
-      {current?.brief && !open && <p className={styles.brief2}>Asked for: “{current.brief}”</p>}
+      {current?.brief && !open && <p className={styles.brief2}>{current.brief.startsWith("Imported ") ? "Your own design, added as an image." : `Asked for: “${current.brief}”`}</p>}
       {(approve.error ?? skip.error) && <Notice onDismiss={() => (approve.reset(), skip.reset())}>{(approve.error ?? skip.error)?.message ?? ""}</Notice>}
 
       <footer className={styles.footer}>

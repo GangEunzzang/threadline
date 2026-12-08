@@ -11,7 +11,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useSend, useStop, useThread } from "./api";
 import styles from "./Chat.module.css";
 import { useAllowCommands } from "./useAllowCommands";
-import { agentLabel, buildTimeline, type AgentItem, type Item } from "./timeline";
+import { agentLabel, buildTimeline, type AgentItem, type Item, type PlanItem } from "./timeline";
 
 function Steps({ steps }: { steps: { tool: string; target: string }[] }) {
   const [open, setOpen] = useState(false);
@@ -37,6 +37,27 @@ function Steps({ steps }: { steps: { tool: string; target: string }[] }) {
   );
 }
 
+function Plan({ items }: { items: PlanItem[] }) {
+  const done = items.filter((i) => i.state === "done").length;
+  return (
+    <div className={styles.plan} aria-label="The agent's plan">
+      <span className={styles.planTitle}>
+        Plan · {done} of {items.length} done
+      </span>
+      <ul className={styles.planList}>
+        {items.map((it, i) => (
+          <li key={i} className={styles.planItem}>
+            <span className={`${styles.planMark} ${it.state === "done" ? styles.planDone : it.state === "doing" ? styles.planDoing : ""}`} aria-label={it.state === "done" ? "Done" : it.state === "doing" ? "In progress" : "To do"}>
+              {it.state === "done" && <Icon name="check" size={9} />}
+            </span>
+            <span className={it.state === "done" ? styles.planItemDone : undefined}>{it.text}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function AgentMessage({ item, running }: { item: AgentItem; running: boolean }) {
   const lastText = [...item.blocks].reverse().find((b) => b.type === "text");
   return (
@@ -50,6 +71,8 @@ function AgentMessage({ item, running }: { item: AgentItem; running: boolean }) 
       {item.blocks.map((b, i) =>
         b.type === "text" ? (
           <Markdown key={i} text={b.text} />
+        ) : b.type === "plan" ? (
+          <Plan key={i} items={b.items} />
         ) : (
           <Steps key={i} steps={b.steps} />
         ),
@@ -218,9 +241,9 @@ export function ChatColumn({
         <div className={styles.composerWrap}>
           <div className={styles.composer}>
             {files.length > 0 && (
-              <ul className={styles.files} aria-label="Attached files">
+              <ul className={styles.attachments} aria-label="Attached files">
                 {files.map((f) => (
-                  <li key={f} className={styles.file} title={f}>
+                  <li key={f} className={styles.attachment} title={f}>
                     <Icon name="docs" size={12} />
                     <span className={styles.fileName}>{f.split("/").pop()}</span>
                     <button className={styles.fileRemove} aria-label={`Remove ${f.split("/").pop() ?? f}`} onClick={() => setFiles(files.filter((x) => x !== f))}>

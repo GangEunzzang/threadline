@@ -93,7 +93,12 @@ export function FeatureScreen({ repo, id }: { repo: RepoInfo; id: FeatureId }) {
 
 function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
   const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), staleTime: 300_000 });
-  const [active, setActive] = useState<Tab>(() => defaultTab(f));
+  const tabKey = `threadline.tab.${repo.path}.${f.id}`;
+  const [active, setActiveState] = useState<Tab>(() => (localStorage.getItem(tabKey) as Tab | null) ?? defaultTab(f));
+  const setActive = (t: Tab) => {
+    localStorage.setItem(tabKey, t);
+    setActiveState(t);
+  };
   const [tool, setTool] = useState<"preview" | "terminal" | null>(null);
   const setTab = (t: Tab) => {
     setTool(null);

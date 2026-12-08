@@ -78,6 +78,8 @@ pub trait DesignFiles: Send + Sync {
     /// Options an agent wrote under `dir` (relative to the worktree), as `<key>.html` files.
     fn variants(&self, worktree: &Path, dir: &str) -> Vec<crate::event::DesignVariant>;
     fn read(&self, worktree: &Path, path: &str) -> PortResult<String>;
+    /// Wraps an image (a screenshot or an export from Figma) as `<dir>/<key>.html` so it can be compared and approved like any option.
+    fn import_image(&self, worktree: &Path, dir: &str, key: &str, image: &Path) -> PortResult<crate::event::DesignVariant>;
 }
 
 pub trait Captures: Send + Sync {
