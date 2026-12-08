@@ -1,0 +1,232 @@
+# Architecture
+
+Status: **accepted** (2026-12-08) as D-4 to D-8 in [decisions.md](decisions.md).
+
+Threadline is a Tauri 2 desktop app (Rust + React) that runs agent CLIs on git worktrees and keeps one thread per feature from spec to ship. This page fixes how the code is split so that:
+
+1. A new stage, agent, issue tracker, check type or deploy target is a new module behind an existing interface, not an edit across the app.
+2. The UI never blocks on agents, git or the network.
+3. Agent runs survive closing the window.
+4. Every folder maps to an area in [features.md](features.md), so a feature ID tells you where its code lives.
+
+## 1. Processes
+
+```
+┌──────────── Threadline.app ────────────┐        ┌──────── threadline-daemon ────────┐
+│ React UI (webview)                     │  RPC   │ Supervisor: agent runs, checks,   │
+│   ⇅ typed client (generated)           │◀──────▶│ git, preview servers, schedules   │
+│ Tauri shell: windows, tray, menus,     │ events │ Event bus · SQLite · repo files   │
+│ OS notifications, updater, deep links  │        │ Ports → adapters (git, agents…)   │
+└────────────────────────────────────────┘        └───────────────────────────────────┘
+                                                      ▲ same RPC
+                                               threadline CLI (later)
+```
+
+- **The daemon owns every long-running thing:** agent processes, test runs, preview servers, watchers. The window is a client.
+  - Closing the window does not stop agents.
+  - Reopening it restores everything (APP-7).
+  - A crash in the UI cannot kill a run.
+  - This avoids Orca's "reboot ends agents" and "frozen main process" problems.
+- **One contract for every client:** JSON-RPC over a local socket (Unix socket, or a named pipe on Windows). Requests are typed, and events stream over the same connection. The desktop app, a future CLI, and future plugins all speak it.
+- **The Tauri process stays thin:** windows, tray, menus, OS notifications, the updater and deep links (`threadline://feat-24`). It holds no business logic.
+- The daemon is a Tauri sidecar binary. The app starts it, and it exits after 10 minutes with no window open and no runs.
+
+## 2. Repository layout
+
+```
+threadline/
+├─ apps/
+│  ├─ desktop/                 Tauri shell (src-tauri/) + React UI (src/)
+│  └─ docs/                    Docs site (OPS-8)
+├─ crates/                     Rust, dependencies point downward only
+│  ├─ tl-api/                  RPC contract: requests, responses, events → exports TS types
+│  ├─ tl-daemon/               Process host: RPC server, supervisor, event bus, wiring
+│  ├─ tl-app/                  Use cases, one module per area (see §4)
+│  ├─ tl-core/                 Domain model + ports (traits). No IO, no async runtime
+│  ├─ tl-store/                SQLite (events, runs) + repo files (specs, map, config)
+│  ├─ tl-git/                  Worktrees, diff, commit, branch (port: Vcs)
+│  ├─ tl-agents/               Port AgentDriver + drivers/{claude_code, codex, generic}
+│  ├─ tl-checks/               Port CheckRunner + runners/{command, screen}
+│  ├─ tl-integrations/         Ports IssueSource, PrHost + github/, linear/, jira/
+│  ├─ tl-deploy/               Port Deployer + command/ (runs the user's deploy script)
+│  └─ tl-testkit/              Fakes for every port, contract test suites
+├─ packages/                   TypeScript
+│  ├─ api-client/              Generated types + typed RPC client + event stream
+│  ├─ ui/                      Design system: tokens, components (Foundations board)
+│  └─ config/                  tsconfig, eslint (with boundary rules), prettier
+├─ threadline.yaml             Threadline builds Threadline (dogfood)
+└─ docs/
+```
+
+**Dependency rule (Rust):** `tl-daemon → tl-app → tl-core ← adapters (tl-git, tl-agents, …)`.
+
+- `tl-core` depends on nothing in this repo.
+- Adapters depend only on `tl-core`.
+- Only `tl-daemon` knows about every adapter, and it wires them in at startup.
+- A test in `tl-testkit` reads `cargo metadata` and fails if an arrow points the wrong way.
+
+**Dependency rule (TS):** `app → features → entities → shared`, and never sideways between features. This is enforced with `eslint-plugin-boundaries` (§5).
+
+## 3. The domain in one picture (`tl-core`)
+
+```
+Feature ──has──▶ Thread ──is a log of──▶ Event (append-only)
+   │                │
+   │                └─ projected into ─▶ StageState × 5, Trace, Inbox items
+   ├─ Spec (criteria, decisions, open questions)
+   ├─ Variants (design)
+   ├─ Runs (agent sessions) ──▶ Steps, FileChanges
+   ├─ CheckResults ──linked to──▶ Criterion
+   └─ Release membership
+Screen (feature map) ──has──▶ Journeys ──used by──▶ checks + smoke runs
+```
+
+- **The thread is an event log.** Examples: `SpecDrafted`, `QuestionAsked`, `QuestionAnswered`, `SpecApproved`, `VariantApproved`, `RunStarted`, `StepRecorded`, `CheckFailed`, `PrOpened`, `Merged`, `Released`.
+  - Every screen (stage view, trace, inbox, notifications) is a projection of this log. A new screen does not need a new table.
+  - The trace view is exact by construction, because it is the log itself.
+  - Events are versioned (`v` field). Old events are upcast when read, never rewritten.
+- **Stages are a registry, not an enum.** Each stage is a module implementing one trait:
+
+```rust
+pub trait Stage {
+    fn id(&self) -> StageId;                                // "spec", "design", …
+    fn status(&self, thread: &ThreadView) -> StageStatus;   // done / active / needs_you / failed / waiting
+    fn gate(&self, thread: &ThreadView) -> Gate;            // can the next stage start? why not?
+}
+```
+
+  v0.1 registers the five stages. A later "Security review" stage is one new module plus a registry line, with no edits elsewhere.
+- **Ports are traits in `tl-core::ports`:** `AgentDriver`, `Vcs`, `CheckRunner`, `IssueSource`, `PrHost`, `Deployer`, `Clock`, `Notifier`, `Store`.
+
+## 4. Areas: one module per feature area, the same name everywhere
+
+The area code in features.md is the folder name in Rust and in TS. A feature ID tells you where to look.
+
+| Area | features.md | Rust (`tl-app/src/…`) | TS (`apps/desktop/src/features/…`) |
+|---|---|---|---|
+| Workspace setup | WS | `workspace/` | `workspace/` |
+| Feature list | FL | `features/` | `feature-list/` |
+| Spec | SP | `spec/` | `spec/` |
+| Design | DS | `design/` | `design/` |
+| Build | BD | `build/` | `build/` |
+| QA | QA | `qa/` | `qa/` |
+| Ship | SH | `ship/` | `ship/` |
+| Releases | DP | `release/` | `releases/` |
+| Feature map | MAP | `map/` | `feature-map/` |
+| Docs | DC | `docs/` | `docs/` |
+| Workspace screen (chat + tabs) | WK | `session/` | `workspace/` |
+| Integrations | INT | `integrations/` | `integrations/` |
+| App-wide | APP | `inbox/`, `notify/`, `usage/` | `inbox/`, `palette/`, `notifications/`, `settings/`, `agents/` |
+
+### Inside one Rust area (example: `tl-app/src/qa/`)
+
+```
+qa/
+├─ mod.rs          public surface: the use cases below, nothing else
+├─ run_checks.rs   use case: RunChecks { feature_id } → emits CheckStarted/Passed/Failed
+├─ send_back.rs    use case: SendFailureToAgent { check_id } → starts a fix run
+├─ accept.rs       use case: AcceptFailure { check_id, reason }
+├─ policy.rs       pure rules, e.g. "a criterion is verified when ≥1 linked check passed"
+└─ tests.rs        use-case tests against tl-testkit fakes
+```
+
+- Each use case is one struct with one `execute`. It takes ports by trait, emits events, and returns a result. It never touches SQLite, files or processes directly.
+
+### Inside one TS area (example: `features/qa/`)
+
+```
+qa/
+├─ index.ts              the only import path for other code (routes + public hooks)
+├─ routes.tsx            /features/:id/qa
+├─ screens/QaScreen.tsx  composes components; no data fetching inside components
+├─ components/           CriterionGroup, CheckRow, ScreenCheckViewer, …
+├─ model/                useChecks(featureId), selectors, local UI state
+├─ api.ts                queries/mutations over api-client (TanStack Query keys live here)
+├─ copy.ts               every user-facing string for this area (i18n-ready)
+└─ qa.test.tsx
+```
+
+Shared TS layers:
+
+- `apps/desktop/src/app/`: the shell, router, providers, keyboard map, window chrome and sidebar.
+- `apps/desktop/src/entities/`: small shared models used by several areas, such as feature, run, screen and criterion. They hold types, formatters and tiny badge components.
+- `packages/ui`: design-system components only. No business words appear here.
+
+## 5. Rules that keep it clean
+
+1. **Areas talk through events, not imports.**
+   - When QA fails, `qa` emits `CheckFailed`.
+   - `inbox`, `notify` and `build` react to that event. QA does not call them.
+   - In TS, features never import each other. Shared needs move down to `entities/` or `shared/`.
+2. **Everything long-running is a supervised job in the daemon.** Every job has:
+   - an ID,
+   - a state (`queued`, `running`, `waiting_for_user`, `done`, `failed`, `cancelled`),
+   - a log stream,
+   - cancellation.
+
+   The UI renders job state; it never manages processes.
+3. **One contract, generated.** Rust types in `tl-api` (and `tl-core` with the `ts` feature) are the source. `ts-rs` generates the TS types into `packages/api-client/src/generated` when `pnpm gen:api` runs. CI fails if the generated files are stale.
+4. **Storage is split by who owns the data:**
+
+   | Where | What | Why |
+   |---|---|---|
+   | Repo, committed (`threadline/`) | specs, decisions, the feature map, `threadline.yaml` | Reviewable in PRs; shared through git; later team sync builds on it |
+   | Repo, git-ignored (`.threadline/`) | worktrees, screenshots, run artifacts | Large, per machine |
+   | App data (SQLite per repo) | event log, runs, inbox state, settings | Fast queries; private to this machine |
+
+5. **Agents are plug-ins behind `AgentDriver`:**
+
+```rust
+pub trait AgentDriver {
+    fn id(&self) -> AgentId;
+    fn detect(&self) -> Detection;                         // installed? version? signed in?
+    fn start(&self, req: RunRequest) -> RunHandle;        // prompt, cwd, permissions
+    fn send(&self, run: &RunHandle, msg: UserMessage);
+    fn events(&self, run: &RunHandle) -> AgentEventStream; // text, tool use, question, done
+    fn usage(&self) -> Option<UsageReport>;               // APP-10
+}
+```
+
+   - Claude Code and Codex get native drivers, which parse their structured output.
+   - A `generic` driver is configured in YAML: command, args, prompt via stdin, and output format. Adding the 3rd to 30th agent is then a config entry.
+   - Every driver must pass one contract test suite in `tl-testkit`.
+6. **The same pattern holds for checks, issue trackers and deploy targets:** one trait, one contract suite, one folder per implementation.
+7. **Plugins (later) run out of process and speak the same RPC.** No in-process dynamic libraries. A plugin crash never takes down a run.
+
+## 6. Frontend stack
+
+- React 19 + TypeScript (strict) + Vite.
+- **Data from the daemon:** TanStack Query. A daemon event invalidates or patches the matching query keys, so no screen polls.
+- **UI-only state** (panels, selection, composer drafts): Zustand stores, kept per area.
+- **Router:** TanStack Router (typed params).
+- **Large data:** long lists and logs are virtualized with TanStack Virtual. The terminal is xterm.js. The code view is CodeMirror 6, which is lighter than Monaco.
+- **Styling:** CSS variables from `packages/ui/tokens` (light and dark), plus CSS modules. No inline style values outside the tokens.
+
+## 7. Testing
+
+| Layer | How | Speed |
+|---|---|---|
+| `tl-core` rules, projections | Plain unit tests | ms |
+| `tl-app` use cases | Fakes from `tl-testkit` | ms |
+| Adapters (git, drivers, GitHub) | Contract suites against real tools in CI | seconds |
+| UI areas | Vitest + Testing Library | seconds |
+| App journeys | Playwright through `tauri-driver`, driven by Threadline's own feature map | minutes |
+
+## 8. What this makes cheap later
+
+| Later need | Where it goes |
+|---|---|
+| New agent | Config entry for `generic`, or a new driver folder |
+| New stage | New `Stage` module + registry line + TS area |
+| Linear, Jira, GitLab | New folder under `tl-integrations` |
+| CLI (`threadline run qa FEAT-24`) | New `tl-cli` crate on the same RPC |
+| Team sync (paid) | Sync the event log and the `threadline/` files; the private repo adds a sync adapter |
+| Mobile or web viewer | Another RPC client |
+
+## 9. Decisions
+
+- **D-4:** Monorepo with the layout in §2. Rust dependencies point inward, and TS dependencies follow `app → features → entities → shared`.
+- **D-5:** A separate daemon owns all long-running work. The app is a client over JSON-RPC.
+- **D-6:** Each feature's thread is an append-only event log. Screens are projections of it.
+- **D-7:** Storage is split: committed `threadline/`, git-ignored `.threadline/`, and per-repo SQLite in app data.
+- **D-8:** Agents, checks, trackers and deploy targets are traits with contract test suites. A `generic` agent driver is configured in YAML.

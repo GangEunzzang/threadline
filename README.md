@@ -1,0 +1,38 @@
+# Threadline
+
+Threadline is a desktop app for building software with AI coding agents, one feature at a time. Each feature keeps one thread from spec to shipped code.
+
+1. **Describe it.** Write what you want and approve the spec.
+2. **Build it.** An agent you already use (Claude Code or Codex) works on its own branch and folder. You can chat with it while it works.
+3. **Check it.** QA runs against the spec's criteria. (coming)
+4. **Ship it.** Merge it, with the whole trail recorded. (coming)
+
+It runs on your machine, with your own agent sign-in. Your code and specs stay local.
+
+> Status: early. The spec → build loop works end to end. Design, QA and ship are next. See [docs/features.md](docs/features.md).
+
+## Run it
+
+Requirements: Rust (stable), Node 24, pnpm, git, and at least one agent CLI (`claude` or `codex`) signed in.
+
+```sh
+pnpm install
+pnpm dev
+```
+
+`pnpm dev` builds the background daemon and opens the app.
+
+## How it is built
+
+- **`apps/desktop`**: the Tauri shell and the React UI.
+- **`crates/tl-daemon`**: the background process. It runs agents, git and checks, and keeps runs alive when the window closes.
+- **`crates/tl-core`**: the domain. Each feature's thread is an append-only event log, and screens are projections of it.
+- **`crates/tl-agents`, `tl-git`, `tl-store`**: adapters behind the ports defined in `tl-core`.
+- **`packages/ui`**: the design system.
+- **`packages/api-client`**: typed RPC, generated from the Rust contract.
+
+Read [docs/architecture.md](docs/architecture.md) and [docs/ux-principles.md](docs/ux-principles.md) before contributing.
+
+## License
+
+[AGPL-3.0](LICENSE)

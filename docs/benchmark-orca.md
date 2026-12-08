@@ -1,0 +1,63 @@
+# Benchmark: Orca
+
+Orca (`stablyai/orca`, MIT, Electron, v1.4.296 on 2026-12-08) runs many agent CLIs on git worktrees. It is the closest open-source app to Threadline. This page lists what to take from it, and where Threadline should be different. Ideas only; no code is copied.
+
+Feature IDs point to [features.md](features.md).
+
+## Where Threadline wins
+
+1. **One thread from spec to ship.** Orca links issues and PRs to a workspace and lets agents post free-form checkpoint notes. Nothing follows one feature through spec, design, build, QA and ship. That is Threadline's whole point.
+2. **Small and reliable.** Orca has 34+ agents, bots, plugins, cloud VMs, mobile apps and 500+ open issues. Its most-discussed issues are freezes, broken updates and chats stuck on "Working…". Threadline ships a small core that does one job well.
+3. **Light.** Tauri instead of Electron (see D-3). Orca's docs have their own sections for RAM leaks and freezes.
+4. **Easy first run.** Orca has 21 settings panes, plus tours and tips to explain them. Threadline's first run is "describe a feature" (WK-0).
+5. **Crash reports that reach us.** Orca keeps crash dumps on the user's machine only. Threadline offers an opt-in, scrubbed upload.
+6. **Clear release channels.** Orca's release candidates are reached by Shift-clicking a button. Threadline shows Stable and Beta channels, with a written changelog.
+
+## Take before v0.1
+
+| Idea from Orca | Threadline ID |
+|---|---|
+| Per-repo config file: setup script, gitignored files to copy (`.env`), default commands | WS-6 |
+| Clean up old worktrees, with a "keep" mark | WS-7 |
+| Restore windows, chats and tabs after a restart | APP-7 |
+| Notify when an agent finishes or needs you: OS notification, Dock badge, sound, mute per feature | APP-8 |
+| Command palette and quick jump (⌘K) | APP-9 |
+| Show each agent account's rate limit and reset time | APP-10 |
+| Switch a chat to the raw terminal and back | WK-8 |
+| Drag files and images into the chat | WK-9 |
+| Comment on diff lines, send them to the agent as one batch | BD-8 |
+| AI-drafted commit message and PR text, then open the PR on GitHub | SH-5 |
+| Failing CI checks and PR review comments go back to the agent | SH-6 |
+| GitHub: start a feature from an issue, link PRs and checks | INT-1 |
+
+## Take for operations before the first public release
+
+| Idea from Orca | Threadline ID |
+|---|---|
+| Release by hand-started workflow: pick beta/patch/minor, refuse a lower version, tag, build per OS | OPS-1 |
+| macOS signing and notarization; Windows signing via SignPath Foundation (free for open source) | OPS-2 |
+| Auto-update with visible Stable/Beta channels; wait for running agents before installing | OPS-3 |
+| Opt-in telemetry with a written "never sent" list; honour `DO_NOT_TRACK=1` | OPS-4 |
+| Crash and hang capture; opt-in scrubbed upload (Orca keeps them local only) | OPS-5 |
+| Issue templates (bug asks for OS and agent versions), SECURITY.md, CONTRIBUTING, Dependabot | OPS-6 |
+| Homebrew cask (and beta cask), updated by CI | OPS-7 |
+| Docs site with a "first feature in 10 minutes" page | OPS-8 |
+| Curated CHANGELOG.md (Orca's README says the changelog is the real feature list but has none) | OPS-9 |
+
+## Later
+
+- Linear and Jira issues (INT-2).
+- Multiple accounts per agent, with one-click switching.
+- One shared MCP server list for every agent.
+- Hibernating idle agents.
+- Agents keep running in a background process while the app is closed.
+- Design Mode in the preview (WK-4).
+- SSH and remote machines.
+- Plugins and themes.
+- i18n.
+
+## Not doing
+
+- Bots in Slack, GitHub and Linear. This is Orca's least stable area, and it is not Threadline's job.
+- Mobile apps, cloud VMs, desktop pet, computer use.
+- Supporting 34 agents at launch. Start with Claude Code and Codex, and add more through a small adapter interface.
