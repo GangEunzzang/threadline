@@ -21,7 +21,7 @@ impl AgentDriver for ClaudeCode {
     }
 
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
-        let mut args = run_args(req.allow_commands);
+        let mut args = run_args(req.allow_commands, req.read_only);
         if let Some(session) = &req.resume_session {
             args.push("--resume".into());
             args.push(session.clone());
@@ -35,14 +35,14 @@ impl AgentDriver for ClaudeCode {
     }
 }
 
-fn run_args(allow_commands: bool) -> Vec<String> {
+fn run_args(allow_commands: bool, read_only: bool) -> Vec<String> {
+    let mode = if read_only { "plan" } else { "acceptEdits" };
     // User-level settings carry personal hooks that rewrite replies; project settings still apply.
-    let mut args: Vec<String> =
-        ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--setting-sources", "project,local"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
-    if allow_commands {
+    let mut args: Vec<String> = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", mode, "--setting-sources", "project,local"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    if allow_commands && !read_only {
         args.push("--allowedTools".into());
         args.push("Bash".into());
     }
@@ -98,9 +98,12 @@ mod tests {
 
     #[test]
     fn commands_are_allowed_only_when_asked() {
-        let with = run_args(true);
+        let with = run_args(true, false);
         assert!(with.windows(2).any(|w| w[0] == "--allowedTools" && w[1] == "Bash"));
-        assert!(!run_args(false).iter().any(|a| a == "--allowedTools"));
+        assert!(!run_args(false, false).iter().any(|a| a == "--allowedTools"));
+        let review = run_args(true, true);
+        assert!(review.windows(2).any(|w| w[0] == "--permission-mode" && w[1] == "plan"));
+        assert!(!review.iter().any(|a| a == "--allowedTools"), "read-only runs never get shell access");
         assert!(with.windows(2).any(|w| w[0] == "--setting-sources" && w[1] == "project,local"));
     }
 

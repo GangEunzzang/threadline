@@ -13,7 +13,7 @@ const FILES: &[(&str, &str)] = &[
     ("threadline/config.json", include_str!("../sample/todo/threadline/config.json")),
 ];
 
-pub const FEATURE: &str = "Let people mark a todo as done\n\nClicking a todo marks it done and crosses it out. Clicking it again undoes that. Show how many are left under the list.";
+pub const FEATURE: &str = "Let people mark a todo as done\n\nPeople lose track of what they finished.\n\n## Done when\n- Clicking a todo marks it done and crosses it out\n- Clicking it again undoes that\n- The list shows how many are left\n\n## Out of scope\n- Saving todos between visits\n";
 
 /// Each call makes a fresh copy, so trying the sample twice starts clean.
 pub fn create(data_dir: &Path) -> Result<PathBuf, String> {

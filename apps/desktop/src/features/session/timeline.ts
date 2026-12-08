@@ -96,6 +96,20 @@ export function buildTimeline(events: Event[]): Item[] {
       case "design_skipped":
         items.push({ kind: "system", key: `s${e.seq}`, text: "Design skipped.", tone: "neutral" });
         break;
+      case "spec_questions":
+        items.push({
+          kind: "system",
+          key: `s${e.seq}`,
+          text: k.questions.length > 0 ? `The agent asked ${k.questions.length} question${k.questions.length === 1 ? "" : "s"} about the spec.` : "The agent found no gaps in the spec.",
+          tone: k.questions.length > 0 ? "neutral" : "ok",
+        });
+        break;
+      case "criteria_report": {
+        const met = k.items.filter((i) => i.status === "done").length;
+        items.push({ kind: "system", key: `s${e.seq}`, text: `${met} of ${k.items.length} done-when items met`, tone: met === k.items.length ? "ok" : "neutral" });
+        break;
+      }
+      case "spec_answered":
       case "agent_session":
       case "spec_edited":
       case "checks_started":

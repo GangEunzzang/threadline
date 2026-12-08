@@ -1,6 +1,7 @@
 import type { FeatureView } from "@threadline/api-client";
 import { Icon } from "@threadline/ui";
 import { useState } from "react";
+import { CriteriaList } from "../../entities/feature";
 import { DiffView } from "./DiffView";
 import styles from "./Changes.module.css";
 
@@ -27,6 +28,7 @@ export function ChangesPanel({ repo, feature }: { repo: string; feature: Feature
   }
   return (
     <div className={styles.panel}>
+      <CriteriaList feature={feature} only="build" />
       <dl className={styles.meta}>
         <dt>Branch</dt>
         <dd data-selectable>{run.branch}</dd>

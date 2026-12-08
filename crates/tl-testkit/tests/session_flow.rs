@@ -206,3 +206,32 @@ fn design_system_edits_need_a_managed_system_and_fixes_start_a_feature() {
     let fix = app.fix_off_system().expect("starts a feature");
     assert!(fix.spec.contains("#222222 in src/App.tsx:3 (closest token: --ink)"));
 }
+
+#[test]
+fn spec_review_questions_block_approval_until_answered() {
+    let reply = "One gap.\n```questions\n[{\"id\":\"q1\",\"question\":\"Should the reason be required?\",\"options\":[\"Yes\",\"No\"]}]\n```";
+    let (app, prompts, _) = app(vec![AgentEvent::Finished { ok: true, summary: Some(reply.into()), duration_ms: 1, cost_usd: None }]);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    assert!(f.spec.contains("## Done when"));
+    let view = app.review_spec(&f.id).expect("reviews");
+    assert!(prompts.lock().expect("lock")[0].0.contains("Do not change any files"));
+    assert_eq!(view.questions.len(), 1);
+    assert!(app.approve_spec(&f.id).is_err(), "open questions block approval");
+    let view = app.answer_question(&f.id, "q1", "Yes").expect("answers");
+    assert!(view.spec.contains("## Decisions\n- Should the reason be required? → Yes"));
+    app.approve_spec(&f.id).expect("approves once answered");
+    assert_eq!(view.stages[2].status, StageStatus::Waiting);
+}
+
+#[test]
+fn build_replies_report_progress_per_criterion() {
+    let reply = "Done.\n```criteria\n[{\"criterion\":\"People pick a reason\",\"status\":\"done\",\"note\":\"\"}]\n```";
+    let (app, prompts, _) = app(vec![AgentEvent::Finished { ok: true, summary: Some(reply.into()), duration_ms: 1, cost_usd: None }]);
+    let f = app.create_feature("Cancel reasons\n\n## Done when\n- People pick a reason\n").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let view = app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
+    assert!(prompts.lock().expect("lock")[0].0.contains("```criteria"));
+    let progress = view.progress.expect("progress");
+    assert_eq!(progress.items[0].status, tl_core::CriterionState::Done);
+    app.verify_spec(&f.id).expect("verifies");
+}

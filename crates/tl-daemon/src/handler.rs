@@ -43,6 +43,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::FeatureThread { repo, id } => json(repos.get(&repo)?.thread(&id).map_err(e)?),
         Request::FeatureCreate { repo, description } => json(repos.get(&repo)?.create_feature(&description).map_err(e)?),
         Request::SpecEdit { repo, id, body } => json(repos.get(&repo)?.edit_spec(&id, &body).map_err(e)?),
+        Request::SpecReview { repo, id } => json(repos.get(&repo)?.review_spec(&id).map_err(e)?),
+        Request::SpecAnswer { repo, id, question, answer } => json(repos.get(&repo)?.answer_question(&id, &question, &answer).map_err(e)?),
+        Request::SpecVerify { repo, id } => json(repos.get(&repo)?.verify_spec(&id).map_err(e)?),
         Request::SpecApprove { repo, id } => json(repos.get(&repo)?.approve_spec(&id).map_err(e)?),
         Request::MessageSend { repo, id, text, agent, allow_commands } => {
             let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true) };

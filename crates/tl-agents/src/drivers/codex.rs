@@ -20,7 +20,8 @@ impl AgentDriver for Codex {
     }
 
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
-        let args: Vec<String> = ["exec", "--full-auto", "-"].iter().map(|s| s.to_string()).collect();
+        let sandbox: &[&str] = if req.read_only { &["exec", "--sandbox", "read-only", "-"] } else { &["exec", "--full-auto", "-"] };
+        let args: Vec<String> = sandbox.iter().map(|s| s.to_string()).collect();
         spawn_lines(BIN, &args, &req.cwd, &req.prompt, sink, |line, sink| {
             let text = line.trim();
             if !text.is_empty() {

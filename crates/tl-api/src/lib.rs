@@ -32,6 +32,12 @@ pub enum Request {
     FeatureCreate { repo: String, description: String },
     #[serde(rename = "spec.edit")]
     SpecEdit { repo: String, id: FeatureId, body: String },
+    #[serde(rename = "spec.review")]
+    SpecReview { repo: String, id: FeatureId },
+    #[serde(rename = "spec.answer")]
+    SpecAnswer { repo: String, id: FeatureId, question: String, answer: String },
+    #[serde(rename = "spec.verify")]
+    SpecVerify { repo: String, id: FeatureId },
     #[serde(rename = "spec.approve")]
     SpecApprove { repo: String, id: FeatureId },
     #[serde(rename = "message.send")]

@@ -113,6 +113,7 @@ pub struct RunRequest {
     pub prompt: String,
     pub resume_session: Option<String>,
     pub allow_commands: bool,
+    pub read_only: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

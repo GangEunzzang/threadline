@@ -34,17 +34,23 @@ impl App {
         }
         let sent = self.record(id, EventKind::MessageSent { text: text.into() })?;
         let prompt = match &feature.last_run {
-            Some(run) if feature.build_started && run.session_id.is_some() => text.to_string(),
+            Some(run) if feature.build_started && run.session_id.is_some() => format!("{text}{}", prompt::criteria_reminder(&feature)),
             _ => prompt::first_run(&feature, text),
         };
         self.launch(id, &feature, sent.seq, prompt, RunPurpose::Build, None, &options)
     }
 
     pub(crate) fn ready_to_run(&self, id: &FeatureId) -> AppResult<FeatureView> {
-        let feature = self.load(id)?;
+        let feature = self.idle(id)?;
         if !feature.spec_approved {
             return Err(AppError::Rejected("Approve the spec before the agent starts.".into()));
         }
+        Ok(feature)
+    }
+
+    /// Nothing else is running for this feature; the spec may still be a draft.
+    pub(crate) fn idle(&self, id: &FeatureId) -> AppResult<FeatureView> {
+        let feature = self.load(id)?;
         if feature.checks.as_ref().is_some_and(|c| c.running) {
             return Err(AppError::Rejected("Checks are running. Wait for them to finish first.".into()));
         }
@@ -93,12 +99,32 @@ impl App {
         let feature_id = id.clone();
         let sink_run = run_id.clone();
         let sink_worktree = worktree.clone();
+        let last_text = Arc::new(std::sync::Mutex::new(String::new()));
         let sink = Arc::new(move |ev: AgentEvent| {
             let kind = match ev {
                 AgentEvent::Session(session_id) => EventKind::AgentSession { run_id: sink_run.clone(), session_id },
-                AgentEvent::Text(text) => EventKind::AgentText { run_id: sink_run.clone(), text },
+                AgentEvent::Text(text) => {
+                    if let Ok(mut last) = last_text.lock() {
+                        last.push_str(&text);
+                        last.push('\n');
+                    }
+                    EventKind::AgentText { run_id: sink_run.clone(), text }
+                }
                 AgentEvent::Tool { name, target } => EventKind::AgentTool { run_id: sink_run.clone(), tool: name, target },
                 AgentEvent::Finished { ok, summary, duration_ms, cost_usd } => {
+                    let said = summary.clone().unwrap_or_else(|| last_text.lock().map(|t| t.clone()).unwrap_or_default());
+                    match purpose {
+                        RunPurpose::SpecReview => {
+                            let questions = tl_core::spec::questions_block(&said).unwrap_or_default();
+                            let _ = app.record(&feature_id, EventKind::SpecQuestions { questions });
+                        }
+                        RunPurpose::Build | RunPurpose::Verify => {
+                            if let Some(items) = tl_core::spec::criteria_block(&said) {
+                                let _ = app.record(&feature_id, EventKind::CriteriaReport { purpose, items });
+                            }
+                        }
+                        RunPurpose::Design => {}
+                    }
                     if let Some((round, dir)) = &design_dir {
                         let variants = app.inner.ports.designs.variants(std::path::Path::new(&sink_worktree), dir);
                         let _ = app.record(&feature_id, EventKind::DesignRoundFinished { round: *round, variants });
@@ -109,7 +135,8 @@ impl App {
             };
             let _ = app.record(&feature_id, kind);
         });
-        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands };
+        let read_only = purpose == RunPurpose::SpecReview;
+        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only };
         let handle = driver.start(request, sink)?;
         if let Ok(mut runs) = self.inner.runs.lock() {
             runs.insert(id.clone(), handle);

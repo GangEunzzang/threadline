@@ -12,10 +12,11 @@ pub fn first_run(feature: &FeatureView, message: &str) -> String {
          Approved spec:\n{spec}\n\n\
          {design}Work directly in this folder. It is a git worktree on its own branch. Do not commit; Threadline records your changes.\n\
          Keep replies short: say what you changed and anything you need from me.\n\n\
-         My message:\n{message}",
+         My message:\n{message}{reminder}",
         id = feature.id,
         title = feature.title,
         spec = feature.spec.trim(),
+        reminder = criteria_reminder(feature),
     )
 }
 
@@ -49,5 +50,40 @@ pub fn design(feature: &FeatureView, dir: &str, previous: Option<&str>, brief: &
         id = feature.id,
         title = feature.title,
         spec = feature.spec.trim(),
+    )
+}
+
+const CRITERIA_FORMAT: &str = "```criteria\n[{\"criterion\": \"<the item, as written>\", \"status\": \"done\" | \"partial\" | \"todo\", \"note\": \"<one short line>\"}]\n```";
+
+pub fn criteria_reminder(feature: &FeatureView) -> String {
+    if feature.criteria.is_empty() {
+        return String::new();
+    }
+    format!("\n\n(When you finish, end your reply with a criteria block for each \"Done when\" item:\n{CRITERIA_FORMAT})")
+}
+
+pub fn review(feature: &FeatureView) -> String {
+    format!(
+        "Review the spec for {id}: {title}. Read the code it touches so your questions are concrete. Do not change any files.\n\n\
+         Spec:\n{spec}\n\n\
+         Find the gaps that would make you guess while building: unclear behavior, edge cases, missing \"Done when\" items, and decisions the spec doesn't make.\n\
+         Ask at most 5 questions. Each has 2 to 4 short answers to pick from, with the one you'd recommend first.\n\
+         Reply with one or two sentences, then end with:\n\
+         ```questions\n[{{\"id\": \"q1\", \"question\": \"...\", \"options\": [\"...\", \"...\"]}}]\n```\n\
+         If nothing is unclear, return an empty list.",
+        id = feature.id,
+        title = feature.title,
+        spec = feature.spec.trim(),
+    )
+}
+
+pub fn verify(feature: &FeatureView) -> String {
+    let items = feature.criteria.iter().map(|c| format!("- {c}")).collect::<Vec<_>>().join("\n");
+    format!(
+        "Check whether the work on this branch meets each \"Done when\" item of {id}: {title}. Read the code, and run the tests or the app if that helps. Do not change any files.\n\n\
+         Done when:\n{items}\n\n\
+         Reply with a short summary, then end with:\n{CRITERIA_FORMAT}",
+        id = feature.id,
+        title = feature.title,
     )
 }

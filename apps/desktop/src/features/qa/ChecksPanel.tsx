@@ -3,7 +3,8 @@ import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
 import { Notice } from "../../shared/Notice";
 import { ago, duration } from "../../shared/time";
-import { useAskForFix, useRunChecks, useSuggestedChecks, useVerify } from "./api";
+import { CriteriaList } from "../../entities/feature";
+import { useAskForFix, useRunChecks, useSuggestedChecks, useVerify, useVerifySpec } from "./api";
 import styles from "./Checks.module.css";
 import { fixPrompt } from "./fixPrompt";
 
@@ -92,6 +93,27 @@ function Result({ repo, feature }: { repo: string; feature: FeatureView }) {
   );
 }
 
+function Verify2({ repo, feature }: { repo: string; feature: FeatureView }) {
+  const verify = useVerifySpec(repo, feature.id);
+  if (feature.criteria.length === 0) return null;
+  const running = feature.last_run?.running;
+  return (
+    <section className={styles.spec} aria-label="Check against the spec">
+      <div className={styles.specHead}>
+        <div>
+          <p className={styles.manualTitle}>Check against the spec</p>
+          <p className={styles.help}>The agent goes through each “Done when” item, reading the code and running it where useful. It doesn’t change files.</p>
+        </div>
+        <Button icon={<Icon name="agents" size={13} />} disabled={verify.isPending || running} onClick={() => verify.mutate(undefined)}>
+          {running ? "Checking…" : feature.progress?.purpose === "verify" ? "Check again" : "Check against the spec"}
+        </Button>
+      </div>
+      <CriteriaList feature={feature} only="verify" />
+      {verify.error && <Notice onDismiss={() => verify.reset()}>{verify.error.message}</Notice>}
+    </section>
+  );
+}
+
 function Verify({ repo, feature }: { repo: string; feature: FeatureView }) {
   const verify = useVerify(repo, feature.id);
   if (feature.qa_verified) {
@@ -138,6 +160,7 @@ export function ChecksPanel({ repo, feature }: { repo: string; feature: FeatureV
     <div className={styles.panel}>
       {suggestion.isSuccess && <CommandForm repo={repo} feature={feature} initial={suggestion.data ?? ""} />}
       <Result repo={repo} feature={feature} />
+      <Verify2 repo={repo} feature={feature} />
       <Verify repo={repo} feature={feature} />
     </div>
   );
