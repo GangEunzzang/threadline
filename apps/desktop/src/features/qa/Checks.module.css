@@ -1,4 +1,4 @@
-.panel { display: flex; flex-direction: column; gap: 20px; padding: 20px 24px 24px; }
+.panel { display: flex; flex-direction: column; gap: 20px; padding: 16px 16px 24px; }
 .form { display: flex; flex-direction: column; gap: 6px; }
 .label { font-size: 12px; font-weight: 600; color: var(--tl-sub); }
 .row { display: flex; gap: 8px; }

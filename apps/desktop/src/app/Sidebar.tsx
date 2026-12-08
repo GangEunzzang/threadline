@@ -17,7 +17,7 @@ export function Sidebar({ connection, waiting, onSetup, onShortcuts, onPalette }
   const setRepo = useRoute((s) => s.setRepo);
   const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), enabled: connection === "connected", staleTime: 300_000 });
   const ready = agents.data?.filter((a) => a.installed).map((a) => a.label) ?? [];
-  const onFeatures = view.name === "features";
+  const onFeatures = view.name === "features" || view.name === "inbox" || view.name === "feature";
 
   return (
     <aside className={styles.sidebar} aria-label="Main">
@@ -40,18 +40,14 @@ export function Sidebar({ connection, waiting, onSetup, onShortcuts, onPalette }
         <span className={styles.kbdHint}>⌘K</span>
       </button>
       <nav className={styles.nav}>
-        <button className={`${styles.navItem} ${view.name === "inbox" ? styles.navActive : ""}`} onClick={() => go({ name: "inbox" })}>
-          <Icon name="check" />
-          Inbox
+        <button className={`${styles.navItem} ${onFeatures ? styles.navActive : ""}`} onClick={() => go({ name: "features" })}>
+          <Icon name="features" />
+          Features
           {waiting > 0 && (
             <span className={styles.count} aria-label={`${waiting} waiting on you`}>
               {waiting}
             </span>
           )}
-        </button>
-        <button className={`${styles.navItem} ${onFeatures ? styles.navActive : ""}`} onClick={() => go({ name: "features" })}>
-          <Icon name="features" />
-          Features
         </button>
         <button className={`${styles.navItem} ${["designs", "screen", "system", "system-start", "system-edit"].includes(view.name) ? styles.navActive : ""}`} onClick={() => go({ name: "designs" })}>
           <Icon name="image" />

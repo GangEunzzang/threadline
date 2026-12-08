@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { call, type FeatureView, type RepoInfo } from "@threadline/api-client";
-import { Button, Icon, Kbd, MiniThread } from "@threadline/ui";
-import { GROUP_LABEL, GROUP_ORDER, headline, knots, threadLabel } from "../../entities/feature";
+import { Button, Icon, Kbd } from "@threadline/ui";
+import { headline, needOf, type Need } from "../../entities/feature";
+import { useGuide } from "../../shared/guide";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
@@ -12,125 +13,168 @@ import { relativeTime } from "../../shared/time";
 import styles from "./FeatureList.module.css";
 
 
+
+function NeedRow({ f, need }: { f: FeatureView; need: Need }) {
+  const go = useRoute((s) => s.go);
+  const show = useGuide((s) => s.show);
+  const open = () => {
+    go({ name: "feature", id: f.id });
+    show(need.tab);
+  };
+  const tone = need.kind === "failed" ? "bad" : need.kind === "ready" ? "ok" : "you";
+  return (
+    <div className={styles.row}>
+      <button className={styles.rowText} onClick={open}>
+        <span className={`${styles.name} ${styles[`tone_${tone}`]}`}>{need.text}</span>
+        <span className={styles.meta}>
+          {f.id} · {f.title}
+        </span>
+      </button>
+      <span className={styles.when}>{relativeTime(f.updated_ms)}</span>
+      <Button kind={need.kind === "failed" ? "primary" : "secondary"} onClick={open}>
+        {need.action}
+      </Button>
+    </div>
+  );
+}
+
 function Row({ f }: { f: FeatureView }) {
   const go = useRoute((s) => s.go);
   const line = headline(f);
-  const running = f.last_run?.running;
+  const running = f.last_run?.running || f.checks?.running;
   return (
     <button className={styles.row} onClick={() => go({ name: "feature", id: f.id })}>
-      <span className={styles.id}>{f.id}</span>
-      <MiniThread states={knots(f)} label={threadLabel(f)} />
-      <span className={styles.name}>{f.title}</span>
-      <span className={`${styles.status} ${styles[`tone_${line.tone}`]}`}>
-        {line.text}
+      <span className={styles.rowText}>
+        <span className={styles.name}>{f.title}</span>
+        <span className={styles.meta}>
+          {f.id} · <span className={styles[`tone_${line.tone}`]}>{line.text}</span>
+        </span>
       </span>
-      <span>
-        {running && (
-          <span className={styles.agent}>
-            <span className={styles.pulse} />
-            {f.last_run?.agent === "codex" ? "Codex" : "Claude Code"}
-          </span>
-        )}
-      </span>
+      {running && (
+        <span className={styles.agent}>
+          <span className={styles.pulse} />
+          Working
+        </span>
+      )}
       <span className={styles.when}>{relativeTime(f.updated_ms)}</span>
     </button>
   );
 }
 
-type Tab = "all" | "needs" | "running" | "shipped";
-const TABS: [Tab, string][] = [
-  ["all", "All"],
-  ["needs", "Needs you"],
-  ["running", "Agents working"],
-  ["shipped", "Shipped"],
-];
+type Tab = "active" | "shipped" | "all";
 
 export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
   const sample = useTrySample();
   const go = useRoute((s) => s.go);
   const features = useQuery({ queryKey: keys.features(repo.path), queryFn: () => call("features.list", { repo: repo.path }) });
   const all = features.data ?? [];
-  const [tab, setTab] = useState<Tab>("all");
-  const counts: Record<Tab, number> = {
-    all: all.length,
-    needs: all.filter((f) => f.group === "needs_you").length,
-    running: all.filter((f) => f.last_run?.running || f.checks?.running).length,
-    shipped: all.filter((f) => f.group === "shipped").length,
-  };
-  const list = all.filter((f) =>
-    tab === "all" ? true : tab === "needs" ? f.group === "needs_you" : tab === "running" ? f.last_run?.running || f.checks?.running : f.group === "shipped",
-  );
+  const [tab, setTab] = useState<Tab>("active");
+  const needs = all.flatMap((f) => {
+    const need = needOf(f);
+    return need ? [{ f, need }] : [];
+  });
+  const order = { failed: 0, approve: 1, decide: 2, ready: 3 } as const;
+  needs.sort((a, b) => order[a.need.kind] - order[b.need.kind] || b.f.updated_ms - a.f.updated_ms);
+  const working = all.filter((f) => f.last_run?.running || f.checks?.running).length;
+  const shipped = all.filter((f) => f.group === "shipped");
+  const waiting = new Set(needs.map((n) => n.f.id));
+  const list = tab === "all" ? all : tab === "shipped" ? shipped : all.filter((f) => f.group !== "shipped" && !waiting.has(f.id));
 
   return (
     <>
       <ScreenHeader
         crumbs={[{ label: "Features" }]}
         right={
-          list.length > 0 && (
-          <Button kind="primary" icon={<Icon name="plus" size={14} />} onClick={() => go({ name: "new" })} title="New feature (⌘N)">
-            New feature
-          </Button>
+          all.length > 0 && (
+            <Button kind="primary" icon={<Icon name="plus" size={14} />} onClick={() => go({ name: "new" })} title="New feature (⌘N)">
+              New feature
+            </Button>
           )
         }
       />
-      <div className={screenStyles.body}>
-        {all.length > 0 && (
-          <div className={styles.toolbar} role="tablist" aria-label="Filter features">
-            {TABS.map(([id, label]) => (
-              <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? styles.tabOn : styles.tab} onClick={() => setTab(id)}>
-                {label}
-                <span className={styles.tabCount}>{counts[id]}</span>
-              </button>
+      <div className={`${screenStyles.body} ${styles.page}`}>
+        {features.error && <Notice>{features.error.message}</Notice>}
+        {features.isPending && (
+          <div className={styles.card}>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className={styles.skeletonRow}>
+                <span className={styles.skeletonBar} />
+              </div>
             ))}
           </div>
         )}
-        {all.length > 0 && list.length === 0 && <p className={styles.noneInTab}>Nothing here right now.</p>}
-        {features.error && (
-          <div className={styles.error}>
-            <Notice>{features.error.message}</Notice>
-          </div>
-        )}
-        {features.isPending &&
-          [0, 1, 2].map((i) => (
-            <div key={i} className={styles.skeletonRow}>
-              <span className={styles.skeletonBar} />
-            </div>
-          ))}
-        {features.isSuccess && list.length === 0 && (
+        {features.isSuccess && all.length === 0 && (
           <div className={styles.empty}>
-            <p className={styles.emptyTitle}>No features yet</p>
-            <span>Describe what you want to build, approve the spec, and an agent builds it on its own branch while you chat with it.</span>
-            <Button kind="primary" size="large" icon={<Icon name="plus" size={14} />} onClick={() => go({ name: "new" })}>
+            <span className={styles.emptyIcon}>
+              <Icon name="plus" size={22} />
+            </span>
+            <p className={styles.emptyTitle}>Start your first feature</p>
+            <span>Describe it, approve the spec, and an agent builds it on its own branch.</span>
+            <Button kind="primary" size="large" onClick={() => go({ name: "new" })}>
               New feature
             </Button>
             <span className={styles.hint}>
-              or press <Kbd>⌘N</Kbd>
-            </span>
-            <span className={styles.hint}>
-              New to Threadline?{" "}
+              or press <Kbd>⌘N</Kbd> ·{" "}
               <button className={styles.inlineLink} onClick={() => sample.mutate()} disabled={sample.isPending}>
-                {sample.isPending ? "Setting up the sample…" : "Try it with a sample project"}
+                {sample.isPending ? "Setting up the sample…" : "try a sample project"}
               </button>
             </span>
             {sample.error && <Notice onDismiss={() => sample.reset()}>{sample.error.message}</Notice>}
           </div>
         )}
-        {GROUP_ORDER.map((group) => {
-          const rows = list.filter((f) => f.group === group);
-          if (rows.length === 0) return null;
-          return (
-            <section key={group} aria-label={GROUP_LABEL[group]}>
-              <div className={styles.groupHead}>
-                <span className={`${styles.groupDot} ${styles[`group_${group}`]}`} />
-                <span className={styles.groupName}>{GROUP_LABEL[group]}</span>
-                <span className={styles.groupCount}>{rows.length}</span>
-              </div>
-              {rows.map((f) => (
-                <Row key={f.id} f={f} />
-              ))}
+        {all.length > 0 && (
+          <>
+            <section className={styles.hero} aria-label="Summary">
+              <h1 className={styles.heroTitle}>
+                {needs.length > 0 ? (
+                  <>
+                    <span className={styles.heroNum}>{needs.length}</span> {needs.length === 1 ? "feature needs" : "features need"} you
+                  </>
+                ) : working > 0 ? (
+                  <>Agents are working on {working}</>
+                ) : (
+                  <>Nothing needs you</>
+                )}
+              </h1>
+              <p className={styles.heroSub}>
+                {all.length - shipped.length} in progress · {working} agent{working === 1 ? "" : "s"} working · {shipped.length} shipped
+              </p>
             </section>
-          );
-        })}
+            {needs.length > 0 && (
+              <section className={styles.listSection} aria-label="Needs you">
+                <div className={styles.card}>
+                  {needs.map(({ f, need }) => (
+                    <NeedRow key={f.id} f={f} need={need} />
+                  ))}
+                </div>
+              </section>
+            )}
+            <section className={styles.listSection} aria-label="All features">
+              <div className={styles.listHead}>
+                <h2 className={styles.sectionTitle}>Features</h2>
+                <div className={styles.pills} role="tablist" aria-label="Filter features">
+                  {(
+                    [
+                      ["active", needs.length > 0 ? "Others in progress" : "In progress"],
+                      ["shipped", "Shipped"],
+                      ["all", "All"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? styles.pillOn : styles.pill} onClick={() => setTab(id)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className={styles.card}>
+                {list.length === 0 && <p className={styles.noneInTab}>{tab === "active" && needs.length > 0 ? "Everything in progress is waiting on you, above." : "Nothing here yet."}</p>}
+                {list.map((f) => (
+                  <Row key={f.id} f={f} />
+                ))}
+              </div>
+            </section>
+          </>
+        )}
       </div>
     </>
   );

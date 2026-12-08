@@ -6,7 +6,6 @@ import { EditorScreen, StartScreen, SystemScreen } from "../features/design-syst
 import { DesignsScreen, ScreenDetail } from "../features/designs-library";
 import { needOf } from "../entities/feature";
 import { FeatureListScreen } from "../features/feature-list";
-import { InboxScreen } from "../features/inbox";
 import { GuidePanel } from "../features/guide";
 import { NewFeatureScreen } from "../features/new-feature";
 import { FirstRunScreen, SetupScreen } from "../features/workspace-setup";
@@ -100,7 +99,7 @@ function Screens() {
         )}
         <div className={styles.content}>
           <div className={styles.screen}>
-            {view.name === "features" && <FeatureListScreen repo={repo} />}
+            {(view.name === "features" || view.name === "inbox") && <FeatureListScreen repo={repo} />}
             {view.name === "new" && <NewFeatureScreen repo={repo} />}
             {view.name === "feature" && <FeatureScreen key={view.id} repo={repo} id={view.id} />}
             {view.name === "designs" && <DesignsScreen repo={repo} />}
@@ -108,7 +107,6 @@ function Screens() {
             {view.name === "system" && <SystemScreen repo={repo} />}
             {view.name === "system-start" && <StartScreen repo={repo} />}
             {view.name === "system-edit" && <EditorScreen repo={repo} />}
-            {view.name === "inbox" && <InboxScreen repo={repo} />}
           </div>
           {guideOpen && <GuidePanel feature={view.name === "feature" ? (feature.data ?? null) : null} onShow={view.name === "feature" ? showTab : undefined} onShortcuts={() => setShortcuts(true)} />}
         </div>

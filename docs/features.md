@@ -147,7 +147,7 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 |---|---|---|---|---|
 | APP-1 | Design foundations: colors, type, thread states, components | Foundations | mockup | v0.1 |
 | APP-2 | Dark mode | 10 · Settings, 11 · Build dark | built (system, light or dark from ⌘K) | v0.1 |
-| APP-3 | Inbox: questions, approvals and failures waiting on you | 16 · Inbox | built | v0.1 |
+| APP-3 | Inbox: questions, approvals and failures waiting on you | 16 · Inbox | built (top of the Features screen) | v0.1 |
 | APP-4 | Agents: running and past runs, pause reasons, stop | 17 · Agents | mockup | v0.1 |
 | APP-5 | Settings: agents, who does what, agent permissions | 10 · Settings | mockup | v0.1 |
 | APP-7 | Restore windows, chats and tabs after restart | 20 · Notifications | prototype (last screen per repository; no tabs or chats yet) | v0.1 |

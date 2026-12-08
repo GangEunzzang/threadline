@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureId, type FeatureView, type RepoInfo } from "@threadline/api-client";
-import { Button, Icon, type IconName } from "@threadline/ui";
+import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
-import { StageBar } from "../entities/feature";
+import { needOf } from "../entities/feature";
 import { ChangesPanel, ChatColumn, useFeature } from "../features/session";
 import { DesignPanel } from "../features/design";
 import { ChecksPanel } from "../features/qa";
@@ -16,13 +16,52 @@ import styles from "./FeatureScreen.module.css";
 
 type Tab = "spec" | "design" | "changes" | "checks" | "ship";
 
-const TABS: { id: Tab; label: string; icon: IconName }[] = [
-  { id: "spec", label: "Spec", icon: "docs" },
-  { id: "design", label: "Design", icon: "image" },
-  { id: "changes", label: "Changes", icon: "branch" },
-  { id: "checks", label: "Checks", icon: "check" },
-  { id: "ship", label: "Ship", icon: "send" },
+const TABS: { id: Tab; label: string; stage: string }[] = [
+  { id: "spec", label: "Spec", stage: "spec" },
+  { id: "design", label: "Design", stage: "design" },
+  { id: "changes", label: "Build", stage: "build" },
+  { id: "checks", label: "Checks", stage: "qa" },
+  { id: "ship", label: "Ship", stage: "ship" },
 ];
+
+function NextStep({ f, onOpen, active }: { f: FeatureView; onOpen: (t: Tab) => void; active: Tab }) {
+  const need = needOf(f);
+  const working = f.last_run?.running || f.checks?.running || f.reviewing;
+  const shipped = f.stages.find((s) => s.id === "ship")?.status === "done";
+  if (!need && !working && !shipped) return null;
+  const tone = need?.kind === "failed" ? styles.nextBad : need ? styles.nextYou : shipped ? styles.nextOk : styles.nextWork;
+  const title = need ? need.text : shipped ? "Shipped" : `${f.last_run?.agent === "codex" ? "Codex" : "Claude Code"} is working`;
+  const here = need && (need.chat || need.tab === active);
+  const sub = need
+    ? need.chat
+      ? "Type in the chat on the left. The agent works on its own branch."
+      : need.tab === active
+        ? "It's in the panel below."
+        : null
+    : shipped
+      ? "This feature is done."
+      : "You can keep chatting. You'll get a notification when it finishes.";
+  return (
+    <div className={`${styles.next} ${tone}`} role="status">
+      <span className={styles.nextText}>
+        <span className={styles.nextKicker}>{need ? "Next step" : shipped ? "Done" : "In progress"}</span>
+        <span className={styles.nextTitle}>{title}</span>
+        {sub && <span className={styles.nextSub}>{sub}</span>}
+      </span>
+      {need && (need.chat || !here) && (
+        <Button
+          kind="primary"
+          onClick={() => {
+            onOpen(need.tab);
+            if (need.chat) document.getElementById("composer")?.focus();
+          }}
+        >
+          {need.action}
+        </Button>
+      )}
+    </div>
+  );
+}
 
 function defaultTab(f: FeatureView): Tab {
   if (!f.spec_approved) return "spec";
@@ -57,15 +96,10 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
     setSeen(requested.at);
     setTab(requested.name);
   }
-  const stageOf: Partial<Record<Tab, string>> = { design: "design", checks: "qa", ship: "ship" };
-  const dot = (t: Tab) => {
-    const status = f.stages.find((s) => s.id === stageOf[t])?.status;
-    return status === "needs_you" || status === "failed" ? status : null;
-  };
 
   return (
     <>
-      <ScreenHeader crumbs={[{ label: "Features", to: { name: "features" } }, { label: `${f.id} · ${f.title}` }]} right={<StageBar feature={f} />} />
+      <ScreenHeader crumbs={[{ label: "Features", to: { name: "features" } }, { label: `${f.id} · ${f.title}` }]} />
       <div className={styles.body}>
         <section className={styles.chat} aria-label="Chat with the agent">
           <ChatColumn
@@ -85,22 +119,27 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
           />
         </section>
         <section className={styles.side} aria-label="Feature details">
-          <div className={styles.tabs} role="tablist">
-            {TABS.map((t) => (
-              <button
-                key={t.id}
-                role="tab"
-                aria-selected={active === t.id}
-                className={`${styles.tab} ${active === t.id ? styles.tabOn : ""}`}
-                onClick={() => setTab(t.id)}
-              >
-                <Icon name={t.icon} size={13} />
-                {t.label}
-                {t.id === "changes" && f.files.length > 0 && <span className={styles.count}>{f.files.length}</span>}
-                {dot(t.id) && <span className={dot(t.id) === "failed" ? styles.dotBad : styles.dotYou} aria-label={dot(t.id) === "failed" ? "failed" : "needs you"} />}
-              </button>
-            ))}
+          <div className={styles.steps} role="tablist" aria-label="Stages">
+            {TABS.map((t, i) => {
+              const stage = f.stages.find((s) => s.id === t.stage);
+              const status = stage?.status ?? "waiting";
+              return (
+                <button key={t.id} role="tab" aria-selected={active === t.id} className={`${styles.step} ${active === t.id ? styles.stepOn : ""}`} onClick={() => setTab(t.id)}>
+                  <span className={`${styles.stepMark} ${styles[`mark_${status}`] ?? ""}`}>
+                    {status === "done" ? <Icon name="check" size={12} /> : status === "failed" ? <Icon name="x" size={12} /> : status === "skipped" ? "–" : i + 1}
+                  </span>
+                  <span className={styles.stepText}>
+                    <span className={styles.stepLabel}>
+                      {t.label}
+                      {t.id === "changes" && f.files.length > 0 && <span className={styles.count}>{f.files.length}</span>}
+                    </span>
+                    <span className={`${styles.stepNote} ${status === "needs_you" ? styles.noteYou : status === "failed" ? styles.noteBad : ""}`}>{stage?.note || "Waiting"}</span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
+          <NextStep f={f} active={active} onOpen={setTab} />
           <div className={styles.sideBody} role="tabpanel">
             {active === "spec" && <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} />}
             {active === "design" && <DesignPanel repo={repo.path} feature={f} />}

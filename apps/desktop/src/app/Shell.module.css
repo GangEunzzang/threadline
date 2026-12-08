@@ -1,28 +1,29 @@
 .shell { height: 100%; display: flex; background: var(--tl-chrome); }
-.sidebar { width: 232px; flex: none; display: flex; flex-direction: column; gap: 14px; padding: 0 10px 12px; }
+.sidebar { width: 240px; flex: none; display: flex; flex-direction: column; gap: 16px; padding: 0 12px 14px; }
 .dragTop { height: 44px; flex: none; }
-.repo { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px; border: 0; background: none; border-radius: 7px; text-align: left; width: 100%; }
-.repo:hover { background: var(--tl-soft); }
-.logo { width: 22px; height: 22px; border-radius: 6px; background: var(--tl-ink); display: grid; place-items: center; flex: none; }
+.repo { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 8px; border: 0; background: none; border-radius: 14px; text-align: left; width: 100%; }
+.repo:hover { background: var(--tl-panel); }
+.logo { width: 32px; height: 32px; border-radius: 10px; background: var(--tl-accent); display: grid; place-items: center; flex: none; }
 .repoText { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.repoName { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.repoName { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .repoBranch { font-size: 11px; color: var(--tl-muted); font-family: var(--tl-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav { display: flex; flex-direction: column; gap: 1px; }
-.navItem { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 8px; border-radius: 6px; border: 0; background: none; color: var(--tl-sub); text-align: left; width: 100%; }
-.navItem:hover { background: var(--tl-soft); color: var(--tl-ink); }
-.navActive { background: var(--tl-line); color: var(--tl-ink); font-weight: 500; }
-.navActive:hover { background: var(--tl-line); }
-.count { margin-left: auto; font-size: 12px; color: var(--tl-you); font-weight: 500; }
+.nav { display: flex; flex-direction: column; gap: 2px; }
+.navItem { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 10px; border: 0; background: none; color: var(--tl-sub); font-weight: 500; text-align: left; width: 100%; }
+.navItem:hover { background: rgb(255 255 255 / 0.6); color: var(--tl-ink); }
+.navActive { background: var(--tl-panel); color: var(--tl-ink); font-weight: 600; box-shadow: var(--tl-shadow); }
+.navActive svg { color: var(--tl-accent); }
+.navActive:hover { background: var(--tl-panel); }
+.count { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--tl-you); color: #fff; font-size: 11px; font-weight: 600; display: grid; place-items: center; }
 .spacer { flex: 1; }
 .footer { display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-size: 12px; color: var(--tl-muted); }
 .statusDot { width: 6px; height: 6px; border-radius: 50%; background: var(--tl-ok); flex: none; }
 .statusDotOff { background: var(--tl-you); }
-.panel { flex: 1; min-width: 0; margin: 8px 8px 8px 0; background: var(--tl-panel); border: 1px solid var(--tl-line); border-radius: 10px; display: flex; flex-direction: column; overflow: hidden; }
+.panel { flex: 1; min-width: 0; margin: 10px 10px 10px 0; background: var(--tl-panel); border-radius: 20px; box-shadow: var(--tl-shadow); display: flex; flex-direction: column; overflow: hidden; }
 .banner { padding: 8px 16px; background: var(--tl-you-soft); color: var(--tl-you); font-size: 12px; border-bottom: 1px solid var(--tl-you-line); }
 .content { flex: 1; min-height: 0; display: flex; }
 .screen { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .help { display: flex; flex-direction: column; gap: 1px; }
 .kbdHint { margin-left: auto; font-size: 11px; color: var(--tl-muted); font-family: var(--tl-mono); }
-.search { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border: 1px solid var(--tl-line); border-radius: 7px; background: var(--tl-raised); color: var(--tl-muted); width: 100%; cursor: pointer; }
-.search:hover { border-color: var(--tl-line-strong); }
+.search { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--tl-panel); color: var(--tl-muted); width: 100%; cursor: pointer; box-shadow: var(--tl-shadow); }
+.search:hover { color: var(--tl-sub); }
 .searchText { flex: 1; text-align: left; }
