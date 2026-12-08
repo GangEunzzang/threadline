@@ -7,10 +7,10 @@ use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 use tl_core::ports::Project;
-use tl_core::{DesignSources, Preview};
+use tl_core::{DesignSources, Preview, ScanScope};
 
 const SKIP: &[&str] = &["node_modules", ".git", "target", "dist", "build", ".next", ".threadline", "coverage", "vendor"];
-const COMPONENT_DIRS: &[&str] = &["src/components", "src/ui", "components", "app/components", "src/lib/components", "ui"];
+const COMPONENT_DIRS: &[&str] = &["src/components", "src/ui", "src/shared/ui", "components", "app/components", "src/lib/components", "ui"];
 
 pub struct LocalProject;
 
@@ -19,8 +19,8 @@ impl Project for LocalProject {
         preview(dir)
     }
 
-    fn design_sources(&self, dir: &Path) -> DesignSources {
-        design_sources(dir)
+    fn design_sources(&self, dir: &Path, scope: &ScanScope) -> DesignSources {
+        design_sources(dir, scope)
     }
 }
 
@@ -74,13 +74,21 @@ pub(crate) fn walk_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// Files under the app folder (or the whole repository), minus the ignored paths. Paths stay absolute.
+pub(crate) fn scan_files(repo: &Path, scope: &ScanScope, depth: usize) -> Vec<PathBuf> {
+    let root = scope.app.as_deref().map(|a| repo.join(a)).filter(|p| p.is_dir()).unwrap_or_else(|| repo.to_path_buf());
+    let mut files = Vec::new();
+    walk_files(&root, depth, &mut files);
+    files.retain(|f| f.strip_prefix(repo).map(|r| !scope.ignores(&r.to_string_lossy())).unwrap_or(true));
+    files
+}
+
 fn defines_tokens(text: &str) -> bool {
     text.lines().filter(|l| l.trim_start().starts_with("--") && l.contains(':')).count() >= 3
 }
 
-pub fn design_sources(dir: &Path) -> DesignSources {
-    let mut files = Vec::new();
-    walk_files(dir, 5, &mut files);
+pub fn design_sources(dir: &Path, scope: &ScanScope) -> DesignSources {
+    let files = scan_files(dir, scope, 5);
     let managed = dir.join("threadline/design-system/tokens.css");
     let mut tokens: Vec<String> = files
         .iter()
@@ -94,8 +102,48 @@ pub fn design_sources(dir: &Path) -> DesignSources {
         tokens.insert(0, "threadline/design-system/tokens.css".into());
     }
     tokens.truncate(8);
-    let components = COMPONENT_DIRS.iter().find(|d| dir.join(d).is_dir()).map(|d| d.to_string());
-    DesignSources { tokens, components, libraries: ui_libraries(dir) }
+    let app = scope.app.as_deref().map(|a| dir.join(a)).filter(|d| d.is_dir());
+    let mut libraries = app.as_deref().map(ui_libraries).unwrap_or_default();
+    libraries.extend(ui_libraries(dir).into_iter().filter(|l| !libraries.contains(l)).collect::<Vec<_>>());
+    libraries.truncate(6);
+    DesignSources { tokens, components: components_dir(dir, scope), libraries }
+}
+
+fn component_count(dir: &Path) -> usize {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let (stem, ext) = name.rsplit_once('.').unwrap_or((&name, ""));
+            ["tsx", "jsx", "vue", "svelte"].contains(&ext) && !stem.contains('.') && stem.starts_with(|c: char| c.is_ascii_uppercase())
+        })
+        .count()
+}
+
+/// The repository root first. In a monorepo (`mobile/`, `web/` …) the package folder with the most components wins.
+fn components_dir(dir: &Path, scope: &ScanScope) -> Option<String> {
+    if let Some(app) = scope.app.as_deref().filter(|a| dir.join(a).is_dir()) {
+        let inner = ScanScope { app: None, ignore: Vec::new() };
+        return components_dir(&dir.join(app), &inner).map(|d| format!("{app}/{d}"));
+    }
+    if let Some(d) = COMPONENT_DIRS.iter().find(|d| dir.join(d).is_dir() && !scope.ignores(d)) {
+        return Some(d.to_string());
+    }
+    let mut found: Vec<(usize, String)> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| !SKIP.contains(&n.as_str()) && !n.starts_with('.') && n != "threadline")
+        .flat_map(|p| COMPONENT_DIRS.iter().map(move |d| format!("{p}/{d}")))
+        .filter(|rel| dir.join(rel).is_dir() && !scope.ignores(rel))
+        .map(|rel| (component_count(&dir.join(&rel)), rel))
+        .collect();
+    found.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    found.into_iter().next().map(|(_, rel)| rel)
 }
 
 const KNOWN_UI: &[&str] = &[
@@ -161,14 +209,55 @@ mod tests {
             ],
         );
         fs::write(d.join("package.json"), r#"{"dependencies":{"@acme/ui-web":"1","@acme/api":"1","@mui/material":"5","react":"19"},"devDependencies":{"tailwindcss":"4"}}"#).expect("write");
-        let found = design_sources(&d);
+        let found = design_sources(&d, &ScanScope::default());
         assert_eq!(found.libraries, vec!["@acme/ui-web", "@mui/material", "tailwindcss"]);
         assert_eq!(found.tokens, vec!["src/styles/tokens.css".to_string()]);
         assert_eq!(found.components.as_deref(), Some("src/components"));
 
         fs::create_dir_all(d.join("threadline/design-system")).expect("dir");
         fs::write(d.join("threadline/design-system/tokens.css"), ":root {\n  --a: 1;\n  --b: 2;\n  --c: 3;\n}\n").expect("write");
-        assert_eq!(design_sources(&d).tokens[0], "threadline/design-system/tokens.css", "a forked system comes first for agents");
+        assert_eq!(design_sources(&d, &ScanScope::default()).tokens[0], "threadline/design-system/tokens.css", "a forked system comes first for agents");
+    }
+
+    #[test]
+    fn finds_components_in_the_busiest_monorepo_package() {
+        let d = dir(
+            "mono",
+            &[
+                ("web/src/components/Header.vue", ""),
+                ("mobile/src/shared/ui/Button.tsx", ""),
+                ("mobile/src/shared/ui/Sheet.tsx", ""),
+                ("mobile/src/shared/ui/index.ts", ""),
+            ],
+        );
+        assert_eq!(design_sources(&d, &ScanScope::default()).components.as_deref(), Some("mobile/src/shared/ui"));
+    }
+
+    #[test]
+    fn the_app_folder_and_ignored_paths_limit_the_scan() {
+        let d = dir(
+            "scoped",
+            &[
+                ("frontend/src/styles/tokens.css", ":root {\n  --a: 1;\n  --b: 2;\n  --c: 3;\n}\n"),
+                ("frontend/src/components/Header.vue", ""),
+                ("frontend/src/components/Footer.vue", ""),
+                ("frontend/src/components/Nav.vue", ""),
+                ("mobile/src/shared/ui/Button.tsx", ""),
+                ("mobile/theme.css", ":root {\n  --ink: #111;\n  --line: #eee;\n  --brand: #36c;\n}\n"),
+            ],
+        );
+        let whole = design_sources(&d, &ScanScope::default());
+        assert_eq!(whole.components.as_deref(), Some("frontend/src/components"), "the busier package wins without a setting");
+
+        let app = ScanScope { app: Some("mobile".into()), ignore: vec![] };
+        let scoped = design_sources(&d, &app);
+        assert_eq!(scoped.tokens, vec!["mobile/theme.css".to_string()]);
+        assert_eq!(scoped.components.as_deref(), Some("mobile/src/shared/ui"));
+
+        let ignored = ScanScope { app: None, ignore: vec!["frontend/**".into()] };
+        let rest = design_sources(&d, &ignored);
+        assert_eq!(rest.tokens, vec!["mobile/theme.css".to_string()]);
+        assert_eq!(rest.components.as_deref(), Some("mobile/src/shared/ui"));
     }
 }
 mod issues;

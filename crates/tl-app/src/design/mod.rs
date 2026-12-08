@@ -29,7 +29,7 @@ impl App {
             self.record(id, EventKind::MessageSent { text: brief.clone() })?;
         }
         let worktree_hint = feature.last_run.as_ref().map(|r| r.worktree.clone());
-        let sources = self.inner.ports.project.design_sources(worktree_hint.as_deref().map(Path::new).unwrap_or(&self.inner.repo));
+        let sources = self.inner.ports.project.design_sources(worktree_hint.as_deref().map(Path::new).unwrap_or(&self.inner.repo), &self.scan_scope());
         let text = prompt::design(&feature, &dir, previous.as_deref(), &brief, &sources, &options.attachments);
         self.launch(id, &feature, sent.seq, text, RunPurpose::Design, Some((round, dir)), &options).inspect_err(|_| {
             let _ = self.record(id, EventKind::DesignRoundFinished { round, variants: Vec::new() });

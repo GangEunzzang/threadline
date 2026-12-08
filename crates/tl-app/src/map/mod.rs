@@ -32,7 +32,7 @@ impl App {
 
     pub fn draft_map(&self) -> AppResult<FeatureMap> {
         let checks = self.inner.ports.config.read(self.repo())?.and_then(|c| c.checks).or_else(|| self.inner.ports.checks.suggest(self.repo()));
-        Ok(self.inner.ports.maps.draft(self.repo(), checks.as_deref()))
+        Ok(self.inner.ports.maps.draft(self.repo(), checks.as_deref(), &self.scan_scope()))
     }
 
     pub fn save_map(&self, map: &FeatureMap) -> AppResult<MapView> {

@@ -16,7 +16,7 @@ The single list of what Threadline does. Every screen, issue and PR points back 
 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
-| WS-8 | Setup assistant: detect agents, checks, preview, design system and GitHub; save to threadline/config.json | 34 · Setup | built | v0.1 |
+| WS-8 | Setup assistant: detect agents, checks, preview, app folder, design system and GitHub; save to threadline/config.json | 34 · Setup | built (app folder and paths to leave out limit the map draft and design scans) | v0.1 |
 | WS-9 | Sample project with a getting-started guide panel, shortcuts sheet and user guide | 35 · Guide | built | v0.1 |
 | WS-1 | Open a local git repository | 1 · First run | built | v0.1 |
 | WS-2 | Clone a repository from GitHub | 1 · First run | built (owner/repo or URL, then pick a folder) | v0.1 |
@@ -117,7 +117,7 @@ The map of the user's own app: every screen, how to reach it, and what "working"
 |---|---|---|---|---|
 | MAP-1 | Map of screens grouped by area, with health per screen | 8 · Feature map | built | v0.1 |
 | MAP-2 | Journeys per screen: get there, steps, pass when, watch out | 8 · Feature map | built | v0.1 |
-| MAP-3 | Draft the map from routes and tests | 8 · Feature map | built (Next.js app and pages routers, React Router and Vue Router paths, root HTML pages; test names become journeys) | v0.1 |
+| MAP-3 | Draft the map from routes and tests | 8 · Feature map | built (Next.js app and pages routers, React Router and Vue Router paths, Expo Router files, root HTML pages; test names become journeys) | v0.1 |
 | MAP-4 | Show which features changed a screen | 8 · Feature map | built | v0.1 |
 | MAP-5 | Run a screen's journeys, or all of them | 8 · Feature map | built (runs each screen’s journey commands; last result this session) | v0.1 |
 

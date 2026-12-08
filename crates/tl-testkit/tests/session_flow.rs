@@ -149,6 +149,16 @@ fn setup_detects_then_saves_the_team_config() {
     let f = app.create_feature("Anything").expect("creates");
     app.approve_spec(&f.id).expect("approves");
     assert_eq!(app.suggest_checks(&f.id).expect("suggests").as_deref(), Some("npm test"));
+
+    let mut missing = saved.config.clone();
+    missing.app = Some("no-such-folder".into());
+    assert!(app.save_config(&missing).is_err(), "an app folder that isn't there is refused");
+    let mut tidy = saved.config.clone();
+    tidy.app = Some(" . ".into());
+    tidy.ignore = vec![" frontend/** ".into(), String::new()];
+    let saved = app.save_config(&tidy).expect("saves");
+    assert_eq!(saved.config.app, None);
+    assert_eq!(saved.config.ignore, vec!["frontend/**".to_string()]);
 }
 
 #[test]

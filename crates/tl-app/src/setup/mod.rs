@@ -1,10 +1,15 @@
 use tl_core::t;
-use crate::{App, AppResult};
-use tl_core::{RepoConfig, SetupReport};
+use crate::{App, AppError, AppResult};
+use tl_core::{RepoConfig, ScanScope, SetupReport};
 
 impl App {
     pub fn repo_config(&self) -> AppResult<Option<RepoConfig>> {
         Ok(self.inner.ports.config.read(&self.inner.repo)?)
+    }
+
+    /// The part of the repository that map drafts and design scans read. An unreadable config falls back to the whole repository.
+    pub(crate) fn scan_scope(&self) -> ScanScope {
+        self.repo_config().ok().flatten().map(|c| c.scope()).unwrap_or_default()
     }
 
     pub fn setup_report(&self) -> AppResult<SetupReport> {
@@ -23,6 +28,7 @@ impl App {
         if config.agent.is_none() {
             config.agent = agents.iter().find(|a| a.installed).map(|a| a.agent.clone());
         }
+        let design = ports.project.design_sources(repo, &config.scope());
         let github_blocked = if !ports.vcs.has_remote(repo) {
             Some(t!("This repository has no origin remote. You can still merge on this machine.", "이 저장소에는 origin 원격이 없어요. 이 컴퓨터에서 병합은 할 수 있어요."))
         } else {
@@ -35,7 +41,7 @@ impl App {
             configured,
             config,
             agents,
-            design: ports.project.design_sources(repo),
+            design,
             github_blocked,
         })
     }
@@ -43,6 +49,12 @@ impl App {
     pub fn save_config(&self, config: &RepoConfig) -> AppResult<SetupReport> {
         let mut config = config.clone();
         config.checks = config.checks.map(|c| c.trim().to_string()).filter(|c| !c.is_empty());
+        let scope = config.scope();
+        if let Some(app) = scope.app.as_ref().filter(|a| !self.inner.repo.join(a).is_dir()) {
+            return Err(AppError::Rejected(t!("There is no folder {} in this repository.", "이 저장소에 {} 폴더가 없어요.", app)));
+        }
+        config.app = scope.app;
+        config.ignore = scope.ignore;
         self.inner.ports.config.write(&self.inner.repo, &config)?;
         self.setup_report()
     }

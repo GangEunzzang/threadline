@@ -5,7 +5,7 @@ use tl_core::{DesignSystemView, FeatureView, PresetInfo, TokenValue};
 
 impl App {
     pub fn design_system(&self) -> DesignSystemView {
-        self.inner.ports.systems.read(&self.inner.repo)
+        self.inner.ports.systems.read(&self.inner.repo, &self.scan_scope())
     }
 
     pub fn design_presets(&self) -> Vec<PresetInfo> {

@@ -48,7 +48,7 @@ impl Project for FakeProject {
     fn preview(&self, _dir: &Path) -> Option<Preview> {
         Some(Preview { command: "pnpm dev".into(), url: "http://localhost:5173".into() })
     }
-    fn design_sources(&self, _dir: &Path) -> DesignSources {
+    fn design_sources(&self, _dir: &Path, _scope: &tl_core::ScanScope) -> DesignSources {
         DesignSources { tokens: vec!["src/tokens.css".into()], components: Some("src/ui".into()), libraries: vec!["@acme/ui".into()] }
     }
 }
@@ -104,7 +104,7 @@ impl Captures for FakeCaptures {
 pub struct FakeSystems(pub Mutex<Vec<TokenValue>>);
 
 impl DesignSystems for FakeSystems {
-    fn read(&self, _repo: &Path) -> DesignSystemView {
+    fn read(&self, _repo: &Path, _scope: &tl_core::ScanScope) -> DesignSystemView {
         let tokens = self.0.lock().map(|t| t.clone()).unwrap_or_default();
         DesignSystemView {
             source: SystemSource { managed: !tokens.is_empty(), name: "Test".into(), base: None },
@@ -299,7 +299,7 @@ impl tl_core::ports::FeatureMaps for MemoryMaps {
         *self.0.lock().expect("lock") = Some(map.clone());
         Ok(())
     }
-    fn draft(&self, _repo: &Path, test_command: Option<&str>) -> tl_core::map::FeatureMap {
+    fn draft(&self, _repo: &Path, test_command: Option<&str>, _scope: &tl_core::ScanScope) -> tl_core::map::FeatureMap {
         use tl_core::map::*;
         FeatureMap {
             areas: vec![MapArea {
