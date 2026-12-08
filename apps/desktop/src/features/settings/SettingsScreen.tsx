@@ -151,6 +151,25 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
             </div>
           </div>
         </section>
+        <section className={styles.section}>
+          <h2 className={styles.sectionTitle}>Privacy</h2>
+          <div className={styles.card}>
+            <div className={styles.row}>
+              <span className={styles.rowText}>
+                <span className={styles.rowTitle}>Threadline sends no usage data</span>
+                <span className={styles.rowMeta}>No analytics and no crash uploads. Your code, specs and chats stay on this Mac and in your repository.</span>
+              </span>
+            </div>
+            <div className={styles.row}>
+              <span className={styles.rowText}>
+                <span className={styles.rowTitle}>Crash logs</span>
+                <span className={styles.rowMeta} data-selectable>
+                  Kept on this Mac in ~/Library/Application Support/dev.threadline/logs. Attach them to a bug report if you like.
+                </span>
+              </span>
+            </div>
+          </div>
+        </section>
         <Integrations repo={repo} />
         <Folders repo={repo} />
       </div>

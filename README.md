@@ -2,14 +2,15 @@
 
 Threadline is a desktop app for building software with AI coding agents, one feature at a time. Each feature keeps one thread from spec to shipped code.
 
-1. **Describe it.** Write what you want and approve the spec.
-2. **Build it.** An agent you already use (Claude Code or Codex) works on its own branch and folder. You can chat with it while it works.
-3. **Check it.** Run your tests on the feature branch. Failures go back to the agent in one click.
-4. **Ship it.** Merge it locally or open a pull request. The spec is committed with the code.
+1. **Describe it.** Write what you want, or start from an issue. The agent asks about gaps, then you approve the spec.
+2. **Design it.** The agent drafts three options with your design system. Pick one, or skip.
+3. **Build it.** An agent you already use (Claude Code or Codex) works on its own branch and folder. Chat with it, preview the app, comment on the diff.
+4. **Check it.** Run your tests, or have the agent check each done-when item. Failures go back to the agent in one click.
+5. **Ship it.** Merge it locally or open a pull request with the text drafted for you. CI failures and review comments go back to the agent.
 
 It runs on your machine, with your own agent sign-in. Your code and specs stay local.
 
-> Status: early. Spec → build → QA → ship works end to end. The design stage is next. See [docs/features.md](docs/features.md).
+> Status: early (0.1). Spec, design, build, checks and ship work end to end, with issues from GitHub, Linear or Jira, a feature map, and a design system you can fork. See [docs/features.md](docs/features.md).
 
 ## Run it
 
@@ -44,6 +45,10 @@ The first time you open a repository under Desktop or Documents, macOS asks whet
 New here? Read the [user guide](docs/guide.md).
 
 Read [docs/architecture.md](docs/architecture.md) and [docs/ux-principles.md](docs/ux-principles.md) before contributing.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get set up, [SECURITY.md](SECURITY.md) to report a security problem, and [docs/releasing.md](docs/releasing.md) for how releases are made.
 
 ## License
 

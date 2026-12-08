@@ -1,0 +1,33 @@
+name: Something isn't working
+description: Report a bug
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a repository
+        2. …
+  - type: input
+    id: version
+    attributes:
+      label: Threadline version and macOS version
+      placeholder: 0.1.0 on macOS 15.4
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      options: [Claude Code, Codex, Not related to an agent]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error text or screenshot
+      description: Leave out keys, tokens and private code.
