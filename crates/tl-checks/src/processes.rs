@@ -27,13 +27,14 @@ fn kill_group(child: &Child) {
 }
 
 impl Processes for ShellProcesses {
-    fn start(&self, key: &str, dir: &Path, command: &str) -> PortResult<()> {
+    fn start_with(&self, key: &str, dir: &Path, command: &str, env: &[(String, String)]) -> PortResult<()> {
         self.stop(key);
         let mut child = Command::new("sh")
             .arg("-c")
             .arg(format!("{{ {command}\n}} 2>&1"))
             .current_dir(dir)
             .env("FORCE_COLOR", "0")
+            .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -135,6 +136,14 @@ mod tests {
         let v = p.view("a").expect("view");
         assert_eq!(v.exit_code, Some(0));
         assert!(v.output.contains("hello") && v.output.contains("oops"));
+        p.start_with("e", &dir, "echo \"$TL_X\"", &[("TL_X".into(), "seen".into())]).expect("starts");
+        for _ in 0..50 {
+            if p.view("e").is_some_and(|v| !v.running) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(p.view("e").expect("view").output.contains("seen"));
         p.start("b", &dir, "sleep 30").expect("starts");
         assert!(p.view("b").expect("view").running);
         p.stop("b");

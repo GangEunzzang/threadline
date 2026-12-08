@@ -70,6 +70,8 @@ pub struct MapScreenView {
     pub health: Health,
     pub changed_by: Vec<ScreenChange>,
     pub last_run: Option<ProcessView>,
+    /// The newest recorded run, with its cover screenshot.
+    pub latest: Option<crate::evidence::RunSummary>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -98,12 +100,15 @@ impl MapScreen {
     }
 }
 
-pub fn health(last: Option<&ProcessView>, changing: bool) -> Health {
-    match last {
-        Some(p) if p.running => Health::Running,
-        Some(p) if p.exit_code != Some(0) => Health::Failing,
+/// A screen's health from its newest run, or from the process when no run was recorded.
+pub fn health(last: Option<&ProcessView>, latest: Option<&crate::evidence::RunSummary>, changing: bool) -> Health {
+    let running = last.is_some_and(|p| p.running) || latest.is_some_and(|r| r.running);
+    let passed = latest.map(|r| r.passed).or_else(|| last.map(|p| p.exit_code == Some(0)));
+    match passed {
+        _ if running => Health::Running,
+        Some(false) => Health::Failing,
         _ if changing => Health::Changing,
-        Some(_) => Health::Passing,
+        Some(true) => Health::Passing,
         None => Health::Untested,
     }
 }
@@ -119,8 +124,13 @@ mod tests {
         assert!(s.touches("src/app/page.tsx") && s.touches("index.html") && !s.touches("src/apple.ts"));
         assert_eq!(s.command().as_deref(), Some("npm test && npx playwright test home"));
         let done = |code| ProcessView { command: "c".into(), running: false, exit_code: Some(code), output: String::new() };
-        assert_eq!(health(Some(&done(1)), false), Health::Failing);
-        assert_eq!(health(Some(&done(0)), true), Health::Changing);
-        assert_eq!(health(None, false), Health::Untested);
+        assert_eq!(health(Some(&done(1)), None, false), Health::Failing);
+        assert_eq!(health(Some(&done(0)), None, true), Health::Changing);
+        assert_eq!(health(None, None, false), Health::Untested);
+        let run = |passed, running| crate::evidence::RunSummary { id: "r".into(), started_ms: 0, running, passed, steps: 0, steps_passed: 0, cover: None };
+        assert_eq!(health(None, Some(&run(false, false)), false), Health::Failing, "a recorded run outlives the process");
+        assert_eq!(health(Some(&done(0)), Some(&run(false, false)), false), Health::Failing, "steps can fail with exit 0");
+        assert_eq!(health(None, Some(&run(true, false)), false), Health::Passing);
+        assert_eq!(health(None, Some(&run(false, true)), false), Health::Running);
     }
 }

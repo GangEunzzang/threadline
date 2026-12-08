@@ -253,17 +253,23 @@ impl AgentDriver for ScriptedAgent {
 #[derive(Default)]
 pub struct FakeProcesses {
     pub started: Mutex<Vec<(String, PathBuf, String)>>,
+    pub envs: Mutex<Vec<Vec<(String, String)>>>,
+    /// Keys whose process has ended, with the exit code.
+    pub finished: Mutex<Vec<(String, i32)>>,
     pub terminals: Mutex<Vec<(PathBuf, Option<String>)>>,
 }
 
 impl tl_core::ports::Processes for FakeProcesses {
-    fn start(&self, key: &str, dir: &Path, command: &str) -> PortResult<()> {
+    fn start_with(&self, key: &str, dir: &Path, command: &str, env: &[(String, String)]) -> PortResult<()> {
         self.started.lock().expect("lock").push((key.into(), dir.into(), command.into()));
+        self.envs.lock().expect("lock").push(env.to_vec());
+        self.finished.lock().expect("lock").retain(|f| f.0 != key);
         Ok(())
     }
     fn view(&self, key: &str) -> Option<tl_core::ports::ProcessView> {
         let started = self.started.lock().expect("lock");
-        started.iter().rev().find(|s| s.0 == key).map(|s| tl_core::ports::ProcessView { command: s.2.clone(), running: true, exit_code: None, output: String::new() })
+        let exit = self.finished.lock().expect("lock").iter().find(|f| f.0 == key).map(|f| f.1);
+        started.iter().rev().find(|s| s.0 == key).map(|s| tl_core::ports::ProcessView { command: s.2.clone(), running: exit.is_none(), exit_code: exit, output: String::new() })
     }
     fn stop(&self, key: &str) {
         self.started.lock().expect("lock").retain(|s| s.0 != key);
@@ -313,5 +319,42 @@ impl tl_core::ports::FeatureMaps for MemoryMaps {
                 }],
             }],
         }
+    }
+}
+
+/// Map runs in memory. Tests put a manifest or files in `files` under `(run id, name)`.
+#[derive(Default)]
+pub struct MemoryRuns {
+    pub runs: Mutex<Vec<tl_core::MapRun>>,
+    pub files: Mutex<Vec<((String, String), String)>>,
+}
+
+impl tl_core::ports::MapRuns for MemoryRuns {
+    fn folder(&self, _repo: &Path, id: &str) -> PortResult<PathBuf> {
+        Ok(PathBuf::from(format!("/repo/.threadline/runs/{id}")))
+    }
+    fn save(&self, _repo: &Path, run: &tl_core::MapRun) -> PortResult<()> {
+        let mut runs = self.runs.lock().expect("lock");
+        runs.retain(|r| r.id != run.id);
+        runs.push(run.clone());
+        Ok(())
+    }
+    fn list(&self, _repo: &Path, screen: &str) -> Vec<tl_core::MapRun> {
+        let mut runs: Vec<tl_core::MapRun> = self.runs.lock().expect("lock").iter().filter(|r| r.screen == screen).cloned().collect();
+        runs.sort_by(|a, b| b.started_ms.cmp(&a.started_ms).then_with(|| b.id.cmp(&a.id)));
+        runs
+    }
+    fn manifest(&self, repo: &Path, id: &str) -> Option<tl_core::evidence::Manifest> {
+        tl_core::evidence::parse_manifest(&self.file(repo, id, "manifest.json").ok()?)
+    }
+    fn file(&self, _repo: &Path, id: &str, name: &str) -> PortResult<String> {
+        let files = self.files.lock().expect("lock");
+        files.iter().find(|f| f.0 .0 == id && f.0 .1 == name).map(|f| f.1.clone()).ok_or_else(|| tl_core::ports::PortError("missing".into()))
+    }
+    fn path(&self, _repo: &Path, id: &str, name: &str) -> Option<PathBuf> {
+        self.file(Path::new("/repo"), id, name).ok().map(|_| PathBuf::from(format!("/repo/.threadline/runs/{id}/{name}")))
+    }
+    fn remove(&self, _repo: &Path, id: &str) {
+        self.runs.lock().expect("lock").retain(|r| r.id != id);
     }
 }

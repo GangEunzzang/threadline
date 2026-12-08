@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type FeatureMap, type Health, type MapScreen as Screen, type MapView, type RepoInfo, type MapScreenView } from "@threadline/api-client";
+import { call, type FeatureId, type FeatureMap, type Health, type MapScreen as Screen, type MapView, type RepoInfo, type MapScreenView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
+import { ago } from "../../shared/time";
+import { RunsPanel, Shot } from "./Runs";
 import styles from "./Map.module.css";
 
 const health: Dict<Health> = {
@@ -17,7 +19,7 @@ const text: Dict<
   | "journeyOne" | "journeyMany" | "changedBy" | "run" | "noJourneys" | "passWhen" | "watchOut" | "checkedBy" | "changedThis" | "shipped"
   | "inProgress" | "lastRun" | "running" | "exit" | "noOutput" | "editHelp" | "editHelpEnd" | "jsonLabel" | "cancel" | "invalidJson" | "saveMap"
   | "map" | "draftAgain" | "editMap" | "heroEmpty" | "emptyHelp" | "emptyHelpEnd" | "reading" | "draft" | "screenOne" | "screenMany"
-  | "failingCount" | "summary" | "empty" | "reload"
+  | "failingCount" | "summary" | "empty" | "reload" | "journeysTab" | "runsTab" | "latest"
 > = {
   en: {
     journeyOne: "{n} journey",
@@ -55,6 +57,9 @@ const text: Dict<
     summary: "{passing} passing · {changing} being changed · {untested} not run yet",
     empty: "The map is empty.",
     reload: "Reload",
+    journeysTab: "Journeys",
+    runsTab: "Runs",
+    latest: " · {passed} of {total} passed {when}",
   },
   ko: {
     journeyOne: "사용 흐름 {n}개",
@@ -92,6 +97,9 @@ const text: Dict<
     summary: "통과 {passing} · 바뀌는 중 {changing} · 아직 실행 안 함 {untested}",
     empty: "지도가 비어 있어요.",
     reload: "다시 불러오기",
+    journeysTab: "사용 흐름",
+    runsTab: "실행 기록",
+    latest: " · {total}단계 중 {passed} 통과 {when}",
   },
 };
 
@@ -99,9 +107,19 @@ function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?
   const t = useT(text);
   const h = useT(health);
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<"journeys" | "runs">("journeys");
   const client = useQueryClient();
   const go = useRoute((s) => s.go);
-  const run = useMutation({ mutationFn: () => call("map.run", { repo, screen: screen.id }), onSuccess: (v) => client.setQueryData(["map", repo], v) });
+  const run = useMutation({
+    mutationFn: () => call("map.run", { repo, screen: screen.id }),
+    onSuccess: (v) => {
+      client.setQueryData(["map", repo], v);
+      void client.invalidateQueries({ queryKey: ["mapRuns", repo, screen.id] });
+      setOpen(true);
+      setTab("runs");
+    },
+  });
+  const latest = view?.latest;
   const state = view?.health ?? "untested";
   const runnable = screen.journeys.some((j) => j.command?.trim());
   const active = view?.changed_by.filter((c) => !c.shipped) ?? [];
@@ -112,11 +130,13 @@ function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?
           <span className={styles.chev} aria-hidden>
             <Icon name="chev" size={12} />
           </span>
+          {latest?.cover && <Shot repo={repo} run={latest.id} name={latest.cover} className={styles.cover} alt="" />}
           <span className={styles.screenText}>
             <span className={styles.screenName}>{screen.name}</span>
             <span className={styles.screenMeta}>
               <code>{screen.route}</code> · {t.plural(screen.journeys.length, "journeyOne", "journeyMany")}
               {active.length > 0 && t("changedBy", { features: active.map((c) => c.feature).join(", ") })}
+              {latest && !latest.running && latest.steps > 0 && t("latest", { passed: latest.steps_passed, total: latest.steps, when: ago(Number(latest.started_ms)) })}
             </span>
           </span>
         </button>
@@ -130,8 +150,17 @@ function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?
       {run.error && <Notice onDismiss={() => run.reset()}>{run.error.message}</Notice>}
       {open && (
         <div className={styles.detail}>
-          {screen.journeys.length === 0 && <p className={styles.help}>{t("noJourneys")}</p>}
-          {screen.journeys.map((j, i) => (
+          <div className={styles.tabs} role="tablist">
+            <button role="tab" aria-selected={tab === "journeys"} className={styles.tab} onClick={() => setTab("journeys")}>
+              {t("journeysTab")}
+            </button>
+            <button role="tab" aria-selected={tab === "runs"} className={styles.tab} onClick={() => setTab("runs")}>
+              {t("runsTab")}
+            </button>
+          </div>
+          {tab === "runs" && <RunsPanel repo={repo} screen={screen.id} onSent={(id: FeatureId) => go({ name: "feature", id })} />}
+          {tab === "journeys" && screen.journeys.length === 0 && <p className={styles.help}>{t("noJourneys")}</p>}
+          {tab === "journeys" && screen.journeys.map((j, i) => (
             <div key={i} className={styles.journey}>
               <span className={styles.journeyName}>{j.name}</span>
               {j.steps.length > 0 && (
@@ -165,7 +194,7 @@ function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?
               </dl>
             </div>
           ))}
-          {(view?.changed_by.length ?? 0) > 0 && (
+          {tab === "journeys" && (view?.changed_by.length ?? 0) > 0 && (
             <div className={styles.changes}>
               <span className={styles.label}>{t("changedThis")}</span>
               {view?.changed_by.map((c) => (
@@ -175,7 +204,7 @@ function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?
               ))}
             </div>
           )}
-          {view?.last_run && (
+          {tab === "journeys" && view?.last_run && (
             <details className={styles.output}>
               <summary>
                 {t("lastRun")}

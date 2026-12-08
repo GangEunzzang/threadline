@@ -87,6 +87,7 @@ impl Repos {
             processes: self.processes.clone(),
             issues: Arc::new(tl_project::Trackers),
             maps: Arc::new(tl_project::LocalMaps),
+            runs: Arc::new(tl_project::LocalRuns),
         };
         let tx = self.events.clone();
         let repo = root.to_string_lossy().into_owned();
