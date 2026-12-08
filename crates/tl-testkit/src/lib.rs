@@ -2,10 +2,10 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use tl_core::ports::{
-    AgentDriver, AgentEvent, AgentSink, Captures, CheckOutcome, Checks, Clock, ConfigFile, DesignFiles, Detection, PortResult, Project, PullRequest,
+    AgentDriver, AgentEvent, AgentSink, Captures, CheckOutcome, Checks, Clock, ConfigFile, DesignFiles, DesignSystems, Detection, PortResult, Project, PullRequest,
     PullRequests, RunHandle, RunRequest, SpecFiles, Vcs,
 };
-use tl_core::{Capture, DesignSources, DesignVariant, FeatureId, FileChange, Preview, RepoConfig};
+use tl_core::{Capture, DesignSystemView, OffSystem, PresetInfo, SystemSource, Token, TokenKind, TokenValue, DesignSources, DesignVariant, FeatureId, FileChange, Preview, RepoConfig};
 
 #[derive(Default)]
 pub struct FixedClock(AtomicI64);
@@ -89,6 +89,41 @@ impl Captures for FakeCaptures {
     }
     fn last(&self, _repo: &Path, _screen: &str) -> Option<Capture> {
         None
+    }
+}
+
+#[derive(Default)]
+pub struct FakeSystems(pub Mutex<Vec<TokenValue>>);
+
+impl DesignSystems for FakeSystems {
+    fn read(&self, _repo: &Path) -> DesignSystemView {
+        let tokens = self.0.lock().map(|t| t.clone()).unwrap_or_default();
+        DesignSystemView {
+            source: SystemSource { managed: !tokens.is_empty(), name: "Test".into(), base: None },
+            files: vec!["src/tokens.css".into()],
+            components_dir: None,
+            tokens: tokens.into_iter().map(|t| Token { name: t.name, value: t.value, kind: TokenKind::Other, uses: 0, file: String::new() }).collect(),
+            components: Vec::new(),
+            off_system: vec![OffSystem { value: "#222222".into(), file: "src/App.tsx".into(), line: 3, nearest: Some("--ink".into()) }],
+        }
+    }
+    fn presets(&self) -> Vec<PresetInfo> {
+        Vec::new()
+    }
+    fn fork(&self, _repo: &Path, _preset: &str, _name: &str) -> PortResult<()> {
+        if let Ok(mut t) = self.0.lock() {
+            *t = vec![TokenValue { name: "--brand".into(), value: "#0F62FE".into() }];
+        }
+        Ok(())
+    }
+    fn save(&self, _repo: &Path, tokens: &[TokenValue]) -> PortResult<()> {
+        if let Ok(mut t) = self.0.lock() {
+            *t = tokens.to_vec();
+        }
+        Ok(())
+    }
+    fn import(&self, repo: &Path, _file: &Path) -> PortResult<()> {
+        self.fork(repo, "", "")
     }
 }
 

@@ -11,5 +11,7 @@ export const keys = {
   designFile: (repo: string, id: string, path: string, version: number) => ["design-file", repo, id, path, version] as const,
   library: (repo: string) => ["library", repo] as const,
   capture: (repo: string, screen: string) => ["capture", repo, screen] as const,
+  system: (repo: string) => ["system", repo] as const,
+  presets: ["presets"] as const,
   diff: (repo: string, id: string, path: string, version: number) => ["diff", repo, id, path, version] as const,
 };

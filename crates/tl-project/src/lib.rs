@@ -1,6 +1,8 @@
 mod capture;
+mod design_system;
 
 pub use capture::ChromeCaptures;
+pub use design_system::{presets as design_presets, LocalDesignSystems};
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -54,7 +56,7 @@ pub fn preview(dir: &Path) -> Option<Preview> {
     Some(Preview { command, url: format!("http://localhost:{port}") })
 }
 
-fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+pub(crate) fn walk_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     if depth == 0 {
         return;
     }
@@ -64,7 +66,7 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
         let name = entry.file_name().to_string_lossy().into_owned();
         if path.is_dir() {
             if !SKIP.contains(&name.as_str()) && !name.starts_with('.') {
-                walk(&path, depth - 1, out);
+                walk_files(&path, depth - 1, out);
             }
         } else {
             out.push(path);
@@ -78,7 +80,8 @@ fn defines_tokens(text: &str) -> bool {
 
 pub fn design_sources(dir: &Path) -> DesignSources {
     let mut files = Vec::new();
-    walk(dir, 5, &mut files);
+    walk_files(dir, 5, &mut files);
+    let managed = dir.join("threadline/design-system/tokens.css");
     let mut tokens: Vec<String> = files
         .iter()
         .filter(|p| p.extension().is_some_and(|e| e == "css" || e == "scss"))
@@ -86,6 +89,10 @@ pub fn design_sources(dir: &Path) -> DesignSources {
         .filter_map(|p| p.strip_prefix(dir).ok().map(|r| r.to_string_lossy().into_owned()))
         .collect();
     tokens.sort();
+    if managed.exists() {
+        tokens.retain(|t| t != "threadline/design-system/tokens.css");
+        tokens.insert(0, "threadline/design-system/tokens.css".into());
+    }
     tokens.truncate(8);
     let components = COMPONENT_DIRS.iter().find(|d| dir.join(d).is_dir()).map(|d| d.to_string());
     DesignSources { tokens, components }
@@ -128,5 +135,9 @@ mod tests {
         let found = design_sources(&d);
         assert_eq!(found.tokens, vec!["src/styles/tokens.css".to_string()]);
         assert_eq!(found.components.as_deref(), Some("src/components"));
+
+        fs::create_dir_all(d.join("threadline/design-system")).expect("dir");
+        fs::write(d.join("threadline/design-system/tokens.css"), ":root {\n  --a: 1;\n  --b: 2;\n  --c: 3;\n}\n").expect("write");
+        assert_eq!(design_sources(&d).tokens[0], "threadline/design-system/tokens.css", "a forked system comes first for agents");
     }
 }

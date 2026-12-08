@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use tl_core::{Event, FeatureId, RepoConfig, ShipMethod};
+use tl_core::{Event, FeatureId, RepoConfig, ShipMethod, TokenValue};
 use ts_rs::TS;
 
 #[derive(Debug, Deserialize, Serialize, TS)]
@@ -64,6 +64,18 @@ pub enum Request {
     DesignsCapture { repo: String, screen: String, url: String },
     #[serde(rename = "designs.last_capture")]
     DesignsLastCapture { repo: String, screen: String },
+    #[serde(rename = "ds.get")]
+    DsGet { repo: String },
+    #[serde(rename = "ds.presets")]
+    DsPresets,
+    #[serde(rename = "ds.fork")]
+    DsFork { repo: String, preset: String, name: String },
+    #[serde(rename = "ds.save")]
+    DsSave { repo: String, tokens: Vec<TokenValue> },
+    #[serde(rename = "ds.import")]
+    DsImport { repo: String, file: String },
+    #[serde(rename = "ds.fix")]
+    DsFix { repo: String },
     #[serde(rename = "run.stop")]
     RunStop { repo: String, id: FeatureId },
 }

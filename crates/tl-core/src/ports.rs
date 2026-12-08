@@ -81,6 +81,14 @@ pub trait Captures: Send + Sync {
     fn last(&self, repo: &Path, screen: &str) -> Option<crate::library::Capture>;
 }
 
+pub trait DesignSystems: Send + Sync {
+    fn read(&self, repo: &Path) -> crate::design_system::DesignSystemView;
+    fn presets(&self) -> Vec<crate::design_system::PresetInfo>;
+    fn fork(&self, repo: &Path, preset: &str, name: &str) -> PortResult<()>;
+    fn save(&self, repo: &Path, tokens: &[crate::design_system::TokenValue]) -> PortResult<()>;
+    fn import(&self, repo: &Path, file: &Path) -> PortResult<()>;
+}
+
 pub trait ConfigFile: Send + Sync {
     fn read(&self, root: &Path) -> PortResult<Option<crate::setup::RepoConfig>>;
     fn write(&self, root: &Path, config: &crate::setup::RepoConfig) -> PortResult<()>;

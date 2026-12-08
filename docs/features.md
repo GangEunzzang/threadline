@@ -71,6 +71,9 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | DS-4 | Approve one variant; it becomes the build reference | 7 · Design | built | v0.1 |
 | DS-6 | Designs library: every designed screen in the repo, grouped by status | 31 · Designs | built | v0.1 |
 | DS-7 | Screen history and design vs the running app, captured with a local browser | 32 · Screen | built (side by side; differences are not listed yet) | v0.1 |
+| DS-8 | Design system learned from the code: tokens, components, usage, values outside the system | 33 · Design system | built | v0.1 |
+| DS-9 | Start from an open-source system (Material, Carbon, Primer, Fluent, Ant) or import tokens | 36 · Starting point | built | v0.1 |
+| DS-10 | Token editor with live preview and contrast check | 37 · Editor | built | v0.1 |
 
 ## BD · Build
 
