@@ -87,6 +87,16 @@ impl Vcs for GitCli {
         git(worktree, &["push", "--quiet", "-u", "origin", branch]).map(|_| ())
     }
 
+    fn remove_worktree(&self, repo: &Path, path: &Path) -> PortResult<()> {
+        git(repo, &["worktree", "remove", "--force", &path.to_string_lossy()])?;
+        git(repo, &["worktree", "prune"]).map(|_| ())
+    }
+
+    fn restore_worktree(&self, repo: &Path, path: &Path, branch: &str) -> PortResult<()> {
+        let _ = git(repo, &["worktree", "prune"]);
+        git(repo, &["worktree", "add", &path.to_string_lossy(), branch]).map(|_| ())
+    }
+
     fn ignore_locally(&self, repo: &Path, pattern: &str) -> PortResult<()> {
         let git_dir = git(repo, &["rev-parse", "--git-common-dir"])?;
         let info = repo.join(git_dir).join("info");
@@ -215,6 +225,23 @@ pub fn init_repo(dir: &Path, message: &str) -> PortResult<()> {
     git(dir, &["init", "--quiet", "-b", "main"])?;
     git(dir, &["add", "-A"])?;
     git(dir, &["-c", "user.name=Threadline", "-c", "user.email=sample@threadline.dev", "commit", "--quiet", "-m", message]).map(|_| ())
+}
+
+/// Clones into `parent/<name>` and returns the new folder.
+pub fn clone_repo(url: &str, parent: &Path) -> PortResult<std::path::PathBuf> {
+    let url = url.trim();
+    let shorthand = !url.contains("://") && !url.starts_with("git@") && url.split('/').count() == 2;
+    let name = url.trim_end_matches('/').trim_end_matches(".git").rsplit(['/', ':']).next().unwrap_or_default().to_string();
+    if name.is_empty() {
+        return Err(PortError::new("That doesn't look like a repository address."));
+    }
+    let target = parent.join(&name);
+    if target.exists() {
+        return Err(PortError::new(format!("{} already exists. Open it instead, or pick another folder.", target.display())));
+    }
+    let source = if shorthand { format!("https://github.com/{url}.git") } else { url.to_string() };
+    git(parent, &["clone", "--quiet", &source, &target.to_string_lossy()])?;
+    Ok(target)
 }
 
 pub fn current_branch(repo: &Path) -> PortResult<String> {

@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { open } from "@tauri-apps/plugin-dialog";
 import { call, type RepoInfo } from "@threadline/api-client";
-import { Icon, Kbd } from "@threadline/ui";
-import { useEffect } from "react";
+import { Button, Icon, Kbd } from "@threadline/ui";
+import { useEffect, useState } from "react";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
@@ -24,6 +24,20 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
     },
   });
 
+  const [cloneUrl, setCloneUrl] = useState("");
+  const [cloning, setCloning] = useState(false);
+  const clone = useMutation({
+    mutationFn: async (url: string) => {
+      const parent = await open({ directory: true, title: "Choose where to put the repository" });
+      if (typeof parent !== "string") return null;
+      return call("repo.clone", { url, parent });
+    },
+    onSuccess: (repo) => {
+      if (!repo) return;
+      void client.invalidateQueries({ queryKey: keys.recent });
+      setRepo(repo);
+    },
+  });
   const pick = async () => {
     const path = await open({ directory: true, title: "Open a git repository" });
     if (typeof path === "string") openRepo.mutate(path);
@@ -65,6 +79,35 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
             <span className={styles.optionText}>Pick a git folder on this machine.</span>
             <Kbd>⌘O</Kbd>
           </button>
+
+          {cloning ? (
+            <form
+              className={styles.clone}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (cloneUrl.trim()) clone.mutate(cloneUrl.trim());
+              }}
+            >
+              <label className={styles.cloneLabel} htmlFor="clone-url">
+                Clone from GitHub
+              </label>
+              <span className={styles.cloneRow}>
+                <input id="clone-url" className={styles.cloneInput} autoFocus value={cloneUrl} onChange={(e) => setCloneUrl(e.target.value)} placeholder="owner/repo or https://github.com/owner/repo" spellCheck={false} />
+                <Button type="submit" kind="primary" disabled={!cloneUrl.trim() || clone.isPending}>
+                  {clone.isPending ? "Cloning…" : "Choose folder and clone"}
+                </Button>
+              </span>
+              {clone.error && <Notice onDismiss={() => clone.reset()}>{clone.error.message}</Notice>}
+            </form>
+          ) : (
+            <button className={`${styles.option} ${styles.optionQuiet}`} onClick={() => setCloning(true)} disabled={!connected}>
+              <span className={styles.optionIcon}>
+                <Icon name="branch" />
+              </span>
+              <span className={styles.optionTitle}>Clone from GitHub</span>
+              <span className={styles.optionText}>Copy a repository to this machine with git, then open it.</span>
+            </button>
+          )}
 
           <button className={`${styles.option} ${styles.optionQuiet}`} onClick={() => sample.mutate()} disabled={!connected || sample.isPending}>
             <span className={styles.optionIcon}>

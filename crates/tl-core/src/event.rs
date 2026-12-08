@@ -57,6 +57,7 @@ pub enum EventKind {
     DesignRoundFinished { round: u32, variants: Vec<DesignVariant> },
     DesignApproved { round: u32, key: String },
     DesignSkipped,
+    WorktreeKept { keep: bool },
     SpecQuestions { questions: Vec<crate::spec::Question> },
     SpecAnswered { id: String, answer: String },
     CriteriaReport { purpose: RunPurpose, items: Vec<crate::spec::CriterionStatus> },

@@ -5,6 +5,7 @@ pub mod ids;
 pub mod library;
 pub mod ports;
 pub mod setup;
+pub mod housekeeping;
 pub mod pr;
 pub mod spec;
 pub mod workspace;

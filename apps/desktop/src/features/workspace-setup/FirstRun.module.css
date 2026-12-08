@@ -28,3 +28,8 @@
 .skeletonShort { width: 40%; }
 .checkOk { background: var(--tl-ok-soft); }
 .optionQuiet { background: var(--tl-sunken); }
+.clone { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 14px; background: var(--tl-panel); box-shadow: var(--tl-shadow); }
+.cloneLabel { font-weight: 600; }
+.cloneRow { display: flex; gap: 8px; }
+.cloneInput { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--tl-line); border-radius: 10px; font: inherit; background: var(--tl-panel); color: var(--tl-ink); outline: none; }
+.cloneInput:focus { border-color: var(--tl-accent); }

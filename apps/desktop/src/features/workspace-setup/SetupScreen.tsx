@@ -110,6 +110,28 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
             />
           </span>
         </Row>
+        <Row state={config.setup?.trim() || (config.copy?.length ?? 0) > 0 ? "ok" : "optional"} title="Feature folders">
+          <span>Each feature gets its own folder. Prepare it the way your app needs before the agent starts.</span>
+          <span className={styles.pair}>
+            <input
+              className={styles.input}
+              value={config.setup ?? ""}
+              onChange={(e) => set({ setup: e.target.value || null })}
+              placeholder="npm install"
+              spellCheck={false}
+              aria-label="Setup command for new feature folders"
+            />
+            <input
+              className={styles.input}
+              value={(config.copy ?? []).join(", ")}
+              onChange={(e) => set({ copy: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
+              placeholder=".env, .env.local"
+              spellCheck={false}
+              aria-label="Untracked files to copy into each feature folder"
+            />
+          </span>
+          <span className={styles.hint}>The command runs once in each new folder. Listed files (comma-separated) are copied from your repository, since git doesn’t carry them.</span>
+        </Row>
         <Row state={report.design.tokens.length > 0 ? "ok" : "optional"} title="Design system">
           {report.design.tokens.length > 0 ? (
             <span>

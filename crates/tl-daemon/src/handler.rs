@@ -66,6 +66,14 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::QaVerify { repo, id } => json(repos.get(&repo)?.verify_qa(&id).map_err(e)?),
         Request::ShipOptions { repo, id } => json(repos.get(&repo)?.ship_options(&id).map_err(e)?),
         Request::ShipRun { repo, id, method, text } => json(repos.get(&repo)?.ship_with(&id, method, text).map_err(e)?),
+        Request::WorktreesList { repo } => json(repos.get(&repo)?.worktrees().map_err(e)?),
+        Request::WorktreesKeep { repo, id, keep } => json(repos.get(&repo)?.keep_worktree(&id, keep).map_err(e)?),
+        Request::WorktreesRemove { repo, id } => json(repos.get(&repo)?.remove_worktree(&id).map_err(e)?),
+        Request::RunsList { repo } => json(repos.get(&repo)?.runs().map_err(e)?),
+        Request::RepoClone { url, parent } => {
+            let path = tl_git::clone_repo(&url, std::path::Path::new(&parent)).map_err(|err| err.to_string())?;
+            json(repos.open(&path.to_string_lossy())?.1)
+        }
         Request::ShipDraft { repo, id } => json(repos.get(&repo)?.pr_draft(&id).map_err(e)?),
         Request::PrStatus { repo, id } => json(repos.get(&repo)?.pr_status(&id).map_err(e)?),
         Request::PrFeedback { repo, id } => json(repos.get(&repo)?.pr_feedback(&id).map_err(e)?),
