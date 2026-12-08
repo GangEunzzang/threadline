@@ -75,9 +75,10 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 
 ## Staying on top of things
 
-- **Inbox** lists what is waiting on you across features: specs to approve, designs to pick, failed runs or checks, and features ready to ship. Each item has a button that opens the right tab.
+- **Features** opens with what is waiting on you: specs to approve, designs to pick, failed runs or checks, and features ready to ship. Each row has a button for the next step, and the sidebar shows the count.
 - **⌘K** jumps to any feature, page or action, including switching between light, dark and system themes.
-- The feature list has tabs for All, Needs you, Agents working and Shipped.
+- Below that, the rest of the features, filtered by Others in progress, Shipped or All.
+- On a feature, one stepper (Spec, Design, Build, Checks, Ship) shows every stage, and the Next step line above the panel says what to do now.
 - When Threadline isn't the window you're using, it sends a notification when an agent finishes, designs are ready, checks finish or a feature ships. The Dock icon shows how many features are waiting on you.
 - Threadline reopens the screen you were on for each repository.
 

@@ -15,7 +15,6 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
   const sample = useTrySample();
   return [
     ...features.map((f) => ({ id: `f-${f.id}`, label: `${f.id} · ${f.title}`, hint: f.status_line, group: "Features" as const, run: () => go({ name: "feature", id: f.id }) })),
-    { id: "go-inbox", label: "Inbox", hint: "What needs you", group: "Go to", run: () => go({ name: "inbox" }) },
     { id: "go-features", label: "Features", hint: "⌘1", group: "Go to", run: () => go({ name: "features" }) },
     { id: "go-new", label: "New feature", hint: "⌘N", group: "Go to", run: () => go({ name: "new" }) },
     { id: "go-designs", label: "Designs", group: "Go to", run: () => go({ name: "designs" }) },

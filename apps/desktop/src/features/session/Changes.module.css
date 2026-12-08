@@ -1,4 +1,4 @@
-.panel { padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; }
+.panel { padding: 16px; display: flex; flex-direction: column; gap: 16px; }
 .meta { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 6px 12px; margin: 0; font-size: 12px; }
 .meta dt { color: var(--tl-muted); }
 .meta dd { margin: 0; font-family: var(--tl-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
