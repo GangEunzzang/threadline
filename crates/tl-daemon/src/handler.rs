@@ -62,6 +62,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DesignFile { repo, id, path } => json(repos.get(&repo)?.design_file(&id, &path).map_err(e)?),
         Request::DesignApprove { repo, id, round, key } => json(repos.get(&repo)?.approve_design(&id, round, &key).map_err(e)?),
         Request::DesignSkip { repo, id } => json(repos.get(&repo)?.skip_design(&id).map_err(e)?),
+        Request::DesignsLibrary { repo } => json(repos.get(&repo)?.design_library().map_err(e)?),
+        Request::DesignsCapture { repo, screen, url } => json(repos.get(&repo)?.capture_screen(&screen, &url).map_err(e)?),
+        Request::DesignsLastCapture { repo, screen } => json(repos.get(&repo)?.last_capture(&screen)),
         Request::RunStop { repo, id } => json(repos.get(&repo)?.stop_run(&id).map_err(e)?),
     }
 }

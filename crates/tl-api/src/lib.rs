@@ -58,6 +58,12 @@ pub enum Request {
     DesignApprove { repo: String, id: FeatureId, round: u32, key: String },
     #[serde(rename = "design.skip")]
     DesignSkip { repo: String, id: FeatureId },
+    #[serde(rename = "designs.library")]
+    DesignsLibrary { repo: String },
+    #[serde(rename = "designs.capture")]
+    DesignsCapture { repo: String, screen: String, url: String },
+    #[serde(rename = "designs.last_capture")]
+    DesignsLastCapture { repo: String, screen: String },
     #[serde(rename = "run.stop")]
     RunStop { repo: String, id: FeatureId },
 }

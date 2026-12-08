@@ -1,0 +1,83 @@
+use base64::Engine;
+use std::collections::hash_map::DefaultHasher;
+use std::fs;
+use std::hash::{Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
+use tl_core::ports::{Captures, PortError, PortResult};
+use tl_core::Capture;
+
+const CHROME: &[&str] = &[
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+];
+
+/// Screenshots of the running app, kept in Threadline's data folder rather than the repository.
+pub struct ChromeCaptures {
+    dir: PathBuf,
+}
+
+impl ChromeCaptures {
+    pub fn new(data_dir: &Path) -> Self {
+        Self { dir: data_dir.join("captures") }
+    }
+
+    fn folder(&self, repo: &Path) -> PathBuf {
+        let mut h = DefaultHasher::new();
+        repo.hash(&mut h);
+        self.dir.join(format!("{:016x}", h.finish()))
+    }
+}
+
+fn browser() -> Option<PathBuf> {
+    std::env::var_os("THREADLINE_CHROME").map(PathBuf::from).into_iter().chain(CHROME.iter().map(PathBuf::from)).find(|p| p.exists())
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+fn safe(screen: &str) -> String {
+    screen.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' }).collect()
+}
+
+impl Captures for ChromeCaptures {
+    fn capture(&self, repo: &Path, screen: &str, url: &str) -> PortResult<Capture> {
+        if !(url.starts_with("http://") || url.starts_with("https://")) {
+            return Err(PortError::new("Use an address that starts with http:// or https://"));
+        }
+        let chrome = browser().ok_or_else(|| PortError::new("Capturing needs Google Chrome, Chromium, Edge or Brave installed."))?;
+        let folder = self.folder(repo);
+        fs::create_dir_all(&folder).map_err(|e| PortError::new(e.to_string()))?;
+        let png = folder.join(format!("{}.png", safe(screen)));
+        let _ = fs::remove_file(&png);
+        let out = Command::new(chrome)
+            .args(["--headless=new", "--disable-gpu", "--hide-scrollbars", "--window-size=1280,800", "--virtual-time-budget=3000"])
+            .arg(format!("--screenshot={}", png.display()))
+            .arg(url)
+            .output()
+            .map_err(|e| PortError::new(format!("Could not start the browser: {e}")))?;
+        let bytes = fs::read(&png).map_err(|_| {
+            let err = String::from_utf8_lossy(&out.stderr);
+            PortError::new(format!("The browser didn’t produce a screenshot. Is the app running at {url}? {}", err.lines().last().unwrap_or("")))
+        })?;
+        let capture = Capture { url: url.into(), at_ms: now_ms(), png_base64: base64::engine::general_purpose::STANDARD.encode(bytes) };
+        let meta = serde_json::json!({ "url": url, "at_ms": capture.at_ms });
+        let _ = fs::write(folder.join(format!("{}.json", safe(screen))), meta.to_string());
+        Ok(capture)
+    }
+
+    fn last(&self, repo: &Path, screen: &str) -> Option<Capture> {
+        let folder = self.folder(repo);
+        let bytes = fs::read(folder.join(format!("{}.png", safe(screen)))).ok()?;
+        let meta: serde_json::Value = serde_json::from_str(&fs::read_to_string(folder.join(format!("{}.json", safe(screen)))).ok()?).ok()?;
+        Some(Capture {
+            url: meta.get("url")?.as_str()?.to_string(),
+            at_ms: meta.get("at_ms")?.as_i64()?,
+            png_base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+        })
+    }
+}

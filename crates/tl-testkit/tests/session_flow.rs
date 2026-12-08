@@ -5,7 +5,7 @@ use tl_app::{App, Ports};
 use tl_core::ports::AgentEvent;
 use tl_core::{EventKind, FeatureGroup, ShipMethod, StageStatus};
 use tl_store::SqliteEventStore;
-use tl_testkit::{FakeChecks, FakeDesigns, FakePrs, FakeProject, FakeVcs, FixedClock, MemoryConfig, MemorySpecs, Prompts, ScriptedAgent};
+use tl_testkit::{FakeCaptures, FakeChecks, FakeDesigns, FakePrs, FakeProject, FakeVcs, FixedClock, MemoryConfig, MemorySpecs, Prompts, ScriptedAgent};
 
 fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
     let prompts = Arc::new(Mutex::new(Vec::new()));
@@ -22,6 +22,7 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
         project: Arc::new(FakeProject),
         config: Arc::new(MemoryConfig::default()),
         designs: Arc::new(FakeDesigns),
+        captures: Arc::new(FakeCaptures),
     };
     let publish = Arc::new(move |_: &tl_core::Event| {
         if let Ok(mut n) = counter.lock() {
@@ -175,6 +176,12 @@ fn design_rounds_then_approval_hand_the_design_to_build() {
     assert_eq!(view.stages[1].status, StageStatus::Done);
     assert_eq!(view.stages[2].status, StageStatus::Done);
     assert!(app.design_file(&f.id, "../secrets").is_err());
+
+    let library = app.design_library().expect("library");
+    assert_eq!(library.len(), 1);
+    assert_eq!(library[0].versions.len(), 2);
+    assert!(app.capture_screen("cancel-reasons", "http://localhost:5173").is_ok());
+    assert!(app.capture_screen("nope", "http://localhost:5173").is_err());
 }
 
 #[test]

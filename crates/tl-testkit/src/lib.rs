@@ -2,10 +2,10 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use tl_core::ports::{
-    AgentDriver, AgentEvent, AgentSink, CheckOutcome, Checks, Clock, ConfigFile, DesignFiles, Detection, PortResult, Project, PullRequest,
+    AgentDriver, AgentEvent, AgentSink, Captures, CheckOutcome, Checks, Clock, ConfigFile, DesignFiles, Detection, PortResult, Project, PullRequest,
     PullRequests, RunHandle, RunRequest, SpecFiles, Vcs,
 };
-use tl_core::{DesignSources, DesignVariant, FeatureId, FileChange, Preview, RepoConfig};
+use tl_core::{Capture, DesignSources, DesignVariant, FeatureId, FileChange, Preview, RepoConfig};
 
 #[derive(Default)]
 pub struct FixedClock(AtomicI64);
@@ -77,6 +77,18 @@ impl DesignFiles for FakeDesigns {
     }
     fn read(&self, _worktree: &Path, path: &str) -> PortResult<String> {
         Ok(format!("<title>{path}</title>"))
+    }
+}
+
+#[derive(Default)]
+pub struct FakeCaptures;
+
+impl Captures for FakeCaptures {
+    fn capture(&self, _repo: &Path, _screen: &str, url: &str) -> PortResult<Capture> {
+        Ok(Capture { url: url.into(), at_ms: 1, png_base64: "iVBOR".into() })
+    }
+    fn last(&self, _repo: &Path, _screen: &str) -> Option<Capture> {
+        None
     }
 }
 

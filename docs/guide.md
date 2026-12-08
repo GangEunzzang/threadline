@@ -65,6 +65,22 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - **Can run commands** (on by default) lets the agent run tests and builds in its folder. Turn it off for edit-only runs.
 - **Stop** ends the current run. Your changes so far stay in the feature's folder.
 
+## Designs
+
+**Designs** in the sidebar collects every screen that has been designed in this repository, from all features. They are grouped as in design, approved, built, or shipped.
+
+Open a screen to see:
+- every version (each design round and which one was approved)
+- the feature each version came from
+- a side-by-side comparison with your running app
+
+To compare:
+1. Start your app.
+2. Enter the page's address.
+3. Choose **Capture**. Threadline takes a screenshot with Chrome, Chromium, Edge or Brave and keeps it on your machine, not in the repository.
+
+**Ask an agent to match this design** starts a new feature whose goal is to make the screen match.
+
 ## Repository setup
 
 The first time you open a repository, Threadline checks it and fills in what it can:
