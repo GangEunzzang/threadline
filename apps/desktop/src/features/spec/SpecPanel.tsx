@@ -57,7 +57,7 @@ export function SpecPanel({ repo, feature }: { repo: string; feature: FeatureVie
       {feature.spec_approved ? (
         <div className={styles.approved}>
           <Icon name="check" size={14} />
-          Approved — the agent builds against this. Saved to threadline/specs/{feature.id}.md
+          Approved. Designs and the build follow this, and it is committed as threadline/specs/{feature.id}.md when you ship.
         </div>
       ) : (
         <span className={styles.help}>

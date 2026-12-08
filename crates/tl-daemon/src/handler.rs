@@ -54,6 +54,14 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::QaVerify { repo, id } => json(repos.get(&repo)?.verify_qa(&id).map_err(e)?),
         Request::ShipOptions { repo, id } => json(repos.get(&repo)?.ship_options(&id).map_err(e)?),
         Request::ShipRun { repo, id, method } => json(repos.get(&repo)?.ship(&id, method).map_err(e)?),
+        Request::DesignStart { repo, id, brief, allow_commands } => {
+            let options = SendOptions { agent: None, allow_commands: allow_commands.unwrap_or(true) };
+            json(repos.get(&repo)?.request_design(&id, &brief, options).map_err(e)?)
+        }
+        Request::DesignVariants { repo, id, round } => json(repos.get(&repo)?.design_variants(&id, round).map_err(e)?),
+        Request::DesignFile { repo, id, path } => json(repos.get(&repo)?.design_file(&id, &path).map_err(e)?),
+        Request::DesignApprove { repo, id, round, key } => json(repos.get(&repo)?.approve_design(&id, round, &key).map_err(e)?),
+        Request::DesignSkip { repo, id } => json(repos.get(&repo)?.skip_design(&id).map_err(e)?),
         Request::RunStop { repo, id } => json(repos.get(&repo)?.stop_run(&id).map_err(e)?),
     }
 }

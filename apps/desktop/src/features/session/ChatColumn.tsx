@@ -152,11 +152,17 @@ export function ChatColumn({
     );
   };
 
+  const designStatus = feature.stages.find((s) => s.id === "design")?.status;
+  const designOpen = designStatus === "needs_you" || designStatus === "failed";
   const hint = running
     ? `${agentLabel(feature.last_run?.agent ?? agent)} is working. Type your next message.`
-    : feature.last_run
-      ? `Continues on ${feature.last_run.branch}`
-      : "Starts a new branch and folder for this feature";
+    : designOpen && feature.design
+      ? "Starts a new design round"
+      : designOpen
+        ? "Skips design and builds"
+        : feature.last_run
+          ? `Continues on ${feature.last_run.branch}`
+          : "Starts a new branch and folder for this feature";
 
   return (
     <div className={styles.column}>
@@ -190,7 +196,7 @@ export function ChatColumn({
               rows={2}
               className={styles.input}
               value={text}
-              placeholder={feature.last_run ? "Tell the agent what to change…" : "What should the agent build first?"}
+              placeholder={designOpen && feature.design ? "Describe what to change in the designs…" : feature.last_run ? "Tell the agent what to change…" : "What should the agent build first?"}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
                 if (isSendKey(e)) {

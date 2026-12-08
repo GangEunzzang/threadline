@@ -3,7 +3,7 @@ import { stepStates } from "./steps";
 
 describe("stepStates", () => {
   it("starts at describe and follows the stages", () => {
-    expect(stepStates(null)).toEqual(["current", "todo", "todo", "todo", "todo"]);
+    expect(stepStates(null)).toEqual(["current", "todo", "todo", "todo", "todo", "todo"]);
     const feature = {
       spec_approved: true,
       stages: [
@@ -14,6 +14,6 @@ describe("stepStates", () => {
         { id: "ship", status: "waiting", note: "" },
       ],
     } as never;
-    expect(stepStates(feature)).toEqual(["done", "done", "done", "current", "todo"]);
+    expect(stepStates(feature)).toEqual(["done", "done", "done", "done", "current", "todo"]);
   });
 });

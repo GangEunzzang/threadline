@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 const KEY = "threadline.guide";
 
-export type GuideTab = "spec" | "changes" | "checks" | "ship";
+export type GuideTab = "spec" | "design" | "changes" | "checks" | "ship";
 
 type GuideState = {
   open: boolean;

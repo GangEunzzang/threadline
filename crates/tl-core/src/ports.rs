@@ -70,6 +70,12 @@ pub trait Project: Send + Sync {
     fn design_sources(&self, dir: &Path) -> crate::setup::DesignSources;
 }
 
+pub trait DesignFiles: Send + Sync {
+    /// Options an agent wrote under `dir` (relative to the worktree), as `<key>.html` files.
+    fn variants(&self, worktree: &Path, dir: &str) -> Vec<crate::event::DesignVariant>;
+    fn read(&self, worktree: &Path, path: &str) -> PortResult<String>;
+}
+
 pub trait ConfigFile: Send + Sync {
     fn read(&self, root: &Path) -> PortResult<Option<crate::setup::RepoConfig>>;
     fn write(&self, root: &Path, config: &crate::setup::RepoConfig) -> PortResult<()>;

@@ -78,10 +78,20 @@ impl Stage for DesignStage {
         StageId::Design
     }
     fn view(&self, f: &ThreadFacts) -> StageView {
-        if f.spec_approved {
-            view(self.id(), StageStatus::Skipped, "Skipped")
-        } else {
+        if !f.spec_approved {
             view(self.id(), StageStatus::Waiting, "Waiting")
+        } else if let Some(key) = &f.design_approved {
+            view(self.id(), StageStatus::Done, format!("Design {key} approved"))
+        } else if f.designing() {
+            view(self.id(), StageStatus::Active, format!("{} drafting designs", f.agent_label()))
+        } else if !f.design_open() {
+            view(self.id(), StageStatus::Skipped, "Skipped")
+        } else if f.design_ready {
+            view(self.id(), StageStatus::NeedsYou, "Pick a design")
+        } else if f.design_rounds > 0 {
+            view(self.id(), StageStatus::Failed, "No designs came back")
+        } else {
+            view(self.id(), StageStatus::NeedsYou, "Draft designs, or skip to build")
         }
     }
 }
@@ -93,7 +103,11 @@ impl Stage for BuildStage {
     }
     fn view(&self, f: &ThreadFacts) -> StageView {
         let files = f.files_changed;
-        match (f.spec_approved, f.run_running, f.last_run_ok) {
+        if f.spec_approved && f.design_open() {
+            return view(self.id(), StageStatus::Waiting, "Waiting for design");
+        }
+        let running = f.run_running && f.run_purpose == crate::event::RunPurpose::Build;
+        match (f.spec_approved, running, f.last_run_ok) {
             (false, false, _) => view(self.id(), StageStatus::Waiting, "Waiting"),
             (_, true, _) => view(self.id(), StageStatus::Active, format!("{} working", f.agent_label())),
             (true, false, None) => view(self.id(), StageStatus::NeedsYou, "Ready · message the agent"),

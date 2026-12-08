@@ -1,4 +1,4 @@
-use crate::event::{Event, EventKind, FileChange, ShipMethod};
+use crate::event::{DesignVariant, Event, EventKind, FileChange, RunPurpose, ShipMethod};
 use crate::ids::{FeatureId, RunId};
 use crate::stage::{registry, StageStatus, StageView};
 use serde::{Deserialize, Serialize};
@@ -7,7 +7,13 @@ use serde::{Deserialize, Serialize};
 pub struct ThreadFacts {
     pub spec_approved: bool,
     pub run_running: bool,
+    pub run_purpose: RunPurpose,
     pub last_run_ok: Option<bool>,
+    pub build_started: bool,
+    pub design_rounds: usize,
+    pub design_ready: bool,
+    pub design_approved: Option<String>,
+    pub design_skipped: bool,
     pub files_changed: usize,
     pub agent: Option<String>,
     pub checks_running: bool,
@@ -18,7 +24,16 @@ pub struct ThreadFacts {
 
 impl ThreadFacts {
     pub fn build_done(&self) -> bool {
-        !self.run_running && self.last_run_ok == Some(true) && self.files_changed > 0
+        !self.run_running && self.build_started && self.last_run_ok == Some(true) && self.files_changed > 0
+    }
+
+    pub fn designing(&self) -> bool {
+        self.run_running && self.run_purpose == RunPurpose::Design
+    }
+
+    /// Design is open until a design is approved or the feature moves on without one.
+    pub fn design_open(&self) -> bool {
+        self.design_approved.is_none() && !self.design_skipped && !self.build_started
     }
 
     pub fn qa_done(&self) -> bool {
@@ -83,6 +98,24 @@ pub struct ShipView {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct DesignRound {
+    pub round: u32,
+    pub brief: String,
+    pub running: bool,
+    pub variants: Vec<DesignVariant>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct DesignView {
+    pub screen: String,
+    pub rounds: Vec<DesignRound>,
+    pub approved: Option<DesignVariant>,
+    pub skipped: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct ShipOptions {
     pub branch: String,
     pub target: String,
@@ -102,6 +135,8 @@ pub struct FeatureView {
     pub status_line: String,
     pub last_run: Option<RunState>,
     pub files: Vec<FileChange>,
+    pub build_started: bool,
+    pub design: Option<DesignView>,
     pub checks: Option<ChecksView>,
     pub qa_verified: bool,
     pub shipped: Option<ShipView>,
@@ -119,6 +154,7 @@ impl FeatureView {
         let mut last_run: Option<RunState> = None;
         let mut files: Vec<FileChange> = Vec::new();
         let mut checks: Option<ChecksView> = None;
+        let mut design: Option<DesignView> = None;
         let mut shipped: Option<ShipView> = None;
         let created_ms = events.first()?.at_ms;
         let updated_ms = events.last()?.at_ms;
@@ -131,8 +167,12 @@ impl FeatureView {
                 }
                 EventKind::SpecEdited { body } => spec = body.clone(),
                 EventKind::SpecApproved => facts.spec_approved = true,
-                EventKind::RunStarted { run_id, agent, branch, worktree, base } => {
+                EventKind::RunStarted { run_id, agent, branch, worktree, base, purpose } => {
                     facts.run_running = true;
+                    facts.run_purpose = *purpose;
+                    if *purpose == RunPurpose::Build {
+                        facts.build_started = true;
+                    }
                     facts.agent = Some(agent.clone());
                     last_run = Some(RunState {
                         run_id: run_id.clone(),
@@ -151,7 +191,13 @@ impl FeatureView {
                 }
                 EventKind::RunFinished { ok, .. } => {
                     facts.run_running = false;
-                    facts.last_run_ok = Some(*ok);
+                    if facts.run_purpose == RunPurpose::Design {
+                        if let Some(r) = design.as_mut().and_then(|d| d.rounds.last_mut()) {
+                            r.running = false;
+                        }
+                    } else {
+                        facts.last_run_ok = Some(*ok);
+                    }
                     if let Some(r) = last_run.as_mut() {
                         r.running = false;
                     }
@@ -197,6 +243,30 @@ impl FeatureView {
                     });
                 }
                 EventKind::QaVerified => facts.qa_verified = true,
+                EventKind::DesignRequested { round, screen, brief } => {
+                    facts.design_rounds += 1;
+                    let d = design.get_or_insert_with(|| DesignView { screen: screen.clone(), rounds: Vec::new(), approved: None, skipped: false });
+                    d.rounds.push(DesignRound { round: *round, brief: brief.clone(), running: true, variants: Vec::new() });
+                }
+                EventKind::DesignRoundFinished { round, variants } => {
+                    facts.design_ready = !variants.is_empty();
+                    if let Some(r) = design.as_mut().and_then(|d| d.rounds.iter_mut().find(|r| r.round == *round)) {
+                        r.variants = variants.clone();
+                        r.running = false;
+                    }
+                }
+                EventKind::DesignApproved { round, key } => {
+                    facts.design_approved = Some(key.clone());
+                    if let Some(d) = design.as_mut() {
+                        d.approved = d.rounds.iter().find(|r| r.round == *round).and_then(|r| r.variants.iter().find(|v| v.key == *key)).cloned();
+                    }
+                }
+                EventKind::DesignSkipped => {
+                    facts.design_skipped = true;
+                    if let Some(d) = design.as_mut() {
+                        d.skipped = true;
+                    }
+                }
                 EventKind::Shipped { method, commit, target, url } => {
                     facts.shipped = Some((*method, target.clone()));
                     shipped = Some(ShipView {
@@ -236,6 +306,8 @@ impl FeatureView {
             status_line,
             last_run,
             files,
+            build_started: facts.build_started,
+            design,
             checks,
             qa_verified: facts.qa_verified,
             shipped,

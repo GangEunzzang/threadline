@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { DaemonEvent } from "./generated/DaemonEvent";
 import type { DaemonInfo } from "./generated/DaemonInfo";
+import type { DesignVariant } from "./generated/DesignVariant";
 import type { Detection } from "./generated/Detection";
 import type { Event } from "./generated/Event";
 import type { FeatureView } from "./generated/FeatureView";
@@ -33,6 +34,11 @@ type Results = {
   "qa.verify": FeatureView;
   "ship.options": ShipOptions;
   "ship.run": FeatureView;
+  "design.start": FeatureView;
+  "design.variants": DesignVariant[];
+  "design.file": string;
+  "design.approve": FeatureView;
+  "design.skip": FeatureView;
   "run.stop": null;
 };
 

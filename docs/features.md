@@ -65,10 +65,10 @@ Where people actually work: chat with the agent on the left, the work itself on 
 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
-| DS-1 | Add mockup variants from an image, a Figma link, or have an agent generate one | 7 · Design | mockup | v0.1 |
+| DS-1 | Add mockup variants from an image, a Figma link, or have an agent generate one | 7 · Design | prototype (agent-generated options only; no image or Figma import yet) | v0.1 |
 | DS-2 | Spec coverage: which done-when criteria each variant shows | 7 · Design | mockup | v0.1 |
 | DS-3 | Pinned comments on a mockup, from people and agents | 7 · Design | mockup | later |
-| DS-4 | Approve one variant; it becomes the build reference | 7 · Design | mockup | v0.1 |
+| DS-4 | Approve one variant; it becomes the build reference | 7 · Design | built | v0.1 |
 
 ## BD · Build
 

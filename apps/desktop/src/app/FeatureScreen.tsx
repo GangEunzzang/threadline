@@ -4,6 +4,7 @@ import { Button, Icon, type IconName } from "@threadline/ui";
 import { useState } from "react";
 import { StageBar } from "../entities/feature";
 import { ChangesPanel, ChatColumn, useFeature } from "../features/session";
+import { DesignPanel } from "../features/design";
 import { ChecksPanel } from "../features/qa";
 import { ShipPanel } from "../features/ship";
 import { SpecPanel } from "../features/spec";
@@ -13,10 +14,11 @@ import { keys } from "../shared/queryKeys";
 import { ScreenHeader } from "../shared/ScreenHeader";
 import styles from "./FeatureScreen.module.css";
 
-type Tab = "spec" | "changes" | "checks" | "ship";
+type Tab = "spec" | "design" | "changes" | "checks" | "ship";
 
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: "spec", label: "Spec", icon: "docs" },
+  { id: "design", label: "Design", icon: "image" },
   { id: "changes", label: "Changes", icon: "branch" },
   { id: "checks", label: "Checks", icon: "check" },
   { id: "ship", label: "Ship", icon: "send" },
@@ -25,6 +27,8 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 function defaultTab(f: FeatureView): Tab {
   if (!f.spec_approved) return "spec";
   const status = (id: string) => f.stages.find((s) => s.id === id)?.status;
+  const design = status("design");
+  if (design === "needs_you" || design === "active" || design === "failed") return "design";
   const ship = status("ship");
   if (ship === "done" || ship === "needs_you") return "ship";
   const qa = status("qa");
@@ -53,7 +57,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
     setSeen(requested.at);
     setTab(requested.name);
   }
-  const stageOf: Partial<Record<Tab, string>> = { checks: "qa", ship: "ship" };
+  const stageOf: Partial<Record<Tab, string>> = { design: "design", checks: "qa", ship: "ship" };
   const dot = (t: Tab) => {
     const status = f.stages.find((s) => s.id === stageOf[t])?.status;
     return status === "needs_you" || status === "failed" ? status : null;
@@ -99,6 +103,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
           </div>
           <div className={styles.sideBody} role="tabpanel">
             {active === "spec" && <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} />}
+            {active === "design" && <DesignPanel repo={repo.path} feature={f} />}
             {active === "changes" && <ChangesPanel repo={repo.path} feature={f} />}
             {active === "checks" && <ChecksPanel key={f.id} repo={repo.path} feature={f} />}
             {active === "ship" && <ShipPanel repo={repo.path} feature={f} />}

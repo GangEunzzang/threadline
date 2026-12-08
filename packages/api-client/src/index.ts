@@ -21,3 +21,7 @@ export type { Preview } from "./generated/Preview";
 export type { RepoConfig } from "./generated/RepoConfig";
 export type { SampleCreated } from "./generated/SampleCreated";
 export type { SetupReport } from "./generated/SetupReport";
+export type { DesignRound } from "./generated/DesignRound";
+export type { DesignVariant } from "./generated/DesignVariant";
+export type { DesignView } from "./generated/DesignView";
+export type { RunPurpose } from "./generated/RunPurpose";

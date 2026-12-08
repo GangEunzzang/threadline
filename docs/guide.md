@@ -51,7 +51,7 @@ Every feature has five stages. They show as dots at the top of the feature and i
 | Stage | What happens | Where |
 |---|---|---|
 | **1. Spec** | You describe the feature. Edit the text until it says what "done" means, then **Approve**. Nothing is built before that. | Spec tab |
-| **2. Design** | Optional for now. It is skipped automatically. | — |
+| **2. Design** | Optional. **Draft 3 designs** has the agent read your design system and write 3 different options as HTML files. Open one to see it full size and **Approve** it, or describe changes in the chat for another round. The approved design goes to the agent when it builds. **Skip design** (or just asking the agent to build) skips it. | Design tab |
 | **3. Build** | Tell the agent what to build in the chat on the left. It works in its own folder on its own branch (`thread/feat-n-…`) and you can keep talking to it. Each changed file and its diff shows up as it finishes. | Chat, Changes tab |
 | **4. QA** | Run your checks (tests, lint, build) on the feature's branch. If they fail, **Ask the agent to fix it** sends the command and its output back to the agent. Checked by hand? **Mark as verified**. | Checks tab |
 | **5. Ship** | **Merge into main** commits the work and merges it on your machine (nothing is pushed). **Open pull request** pushes the branch and opens a PR with the spec as its description. | Ship tab |
@@ -83,6 +83,7 @@ Change anything that looks wrong and continue. You can reopen this screen at any
 |---|---|---|
 | `threadline/config.json` | The repository setup above, shared with your team | Yes, if you commit it |
 | `threadline/specs/FEAT-n.md` | The approved spec, committed on the feature branch when you ship | Yes, with the feature |
+| `threadline/designs/<screen>/vN/*.html` | Every design option, one folder per round | Yes, with the feature |
 | `.threadline/worktrees/FEAT-n/` | Each feature's working folder | No. Ignored locally through `.git/info/exclude` |
 
 Threadline's own history (the threads, runs and check results) lives on your machine in `~/Library/Application Support/dev.threadline/`.

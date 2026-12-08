@@ -1,6 +1,6 @@
 use tl_core::event::{Event, EventKind, FileChange};
 use tl_core::feature::title_from_description;
-use tl_core::{FeatureGroup, FeatureId, FeatureView, RunId, ShipMethod, StageStatus};
+use tl_core::{FeatureGroup, FeatureId, FeatureView, RunId, RunPurpose, ShipMethod, StageStatus};
 
 fn ev(seq: i64, kind: EventKind) -> Event {
     Event { seq, feature_id: FeatureId::from_number(1), at_ms: seq * 1000, v: 1, kind }
@@ -23,7 +23,7 @@ fn running_agent_marks_build_active_and_feature_in_progress() {
     let events = vec![
         created(),
         ev(2, EventKind::SpecApproved),
-        ev(3, EventKind::RunStarted { run_id: run, agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into() }),
+        ev(3, EventKind::RunStarted { run_id: run, agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into(), purpose: RunPurpose::Build }),
     ];
     let f = FeatureView::project(&FeatureId::from_number(1), &events).expect("projects");
     assert_eq!(f.stages[1].status, StageStatus::Skipped);
@@ -37,7 +37,7 @@ fn finished_run_with_changes_completes_build() {
     let events = vec![
         created(),
         ev(2, EventKind::SpecApproved),
-        ev(3, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into() }),
+        ev(3, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into(), purpose: RunPurpose::Build }),
         ev(4, EventKind::RunFinished { run_id: run.clone(), ok: true, summary: None, duration_ms: 10, cost_usd: None }),
         ev(5, EventKind::FilesChanged { run_id: run, files: vec![FileChange { path: "a.rs".into(), added: 3, removed: 1 }] }),
     ];
@@ -53,7 +53,7 @@ fn built(files: &[(&str, u32)]) -> Vec<Event> {
     vec![
         created(),
         ev(2, EventKind::SpecApproved),
-        ev(3, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into() }),
+        ev(3, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into(), purpose: RunPurpose::Build }),
         ev(4, EventKind::FilesChanged { run_id: run.clone(), files }),
         ev(5, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 10, cost_usd: None }),
     ]
@@ -88,7 +88,7 @@ fn shipping_completes_the_feature_until_the_code_changes() {
     assert_eq!(f.group, FeatureGroup::Shipped);
 
     let run = RunId::new(&FeatureId::from_number(1), 8);
-    events.push(ev(8, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into() }));
+    events.push(ev(8, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into(), purpose: RunPurpose::Build }));
     events.push(ev(9, EventKind::FilesChanged { run_id: run.clone(), files: vec![FileChange { path: "a.rs".into(), added: 3, removed: 0 }] }));
     events.push(ev(10, EventKind::RunFinished { run_id: run.clone(), ok: true, summary: None, duration_ms: 1, cost_usd: None }));
     assert_eq!(project(&events).group, FeatureGroup::Shipped, "a run that changes nothing keeps it shipped");
@@ -112,4 +112,41 @@ fn feature_ids_round_trip() {
     let id = FeatureId::parse("FEAT-24").expect("parses");
     assert_eq!(id.number(), 24);
     assert!(FeatureId::parse("FEAT-x").is_none());
+}
+
+#[test]
+fn design_is_offered_then_picked_or_skipped() {
+    let run = RunId::new(&FeatureId::from_number(1), 3);
+    let mut events = vec![created(), ev(2, EventKind::SpecApproved)];
+    let f = project(&events);
+    assert_eq!(f.stages[1].status, StageStatus::NeedsYou);
+    assert_eq!(f.stages[2].note, "Waiting for design");
+
+    events.push(ev(3, EventKind::DesignRequested { round: 1, screen: "todo-list".into(), brief: String::new() }));
+    events.push(ev(4, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into(), purpose: RunPurpose::Design }));
+    let f = project(&events);
+    assert_eq!(f.stages[1].status, StageStatus::Active);
+    assert_eq!(f.stages[2].status, StageStatus::Waiting);
+
+    let variant = tl_core::DesignVariant { key: "A".into(), title: "A · List".into(), path: "threadline/designs/todo-list/v1/A.html".into() };
+    events.push(ev(5, EventKind::DesignRoundFinished { round: 1, variants: vec![variant.clone()] }));
+    events.push(ev(6, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 1, cost_usd: None }));
+    let f = project(&events);
+    assert_eq!(f.stages[1].note, "Pick a design");
+    assert_eq!(f.last_run.as_ref().map(|r| r.running), Some(false));
+    assert_eq!(f.stages[2].note, "Waiting for design", "a design run is not a build");
+
+    events.push(ev(7, EventKind::DesignApproved { round: 1, key: "A".into() }));
+    let f = project(&events);
+    assert_eq!(f.stages[1].status, StageStatus::Done);
+    assert_eq!(f.design.expect("design").approved, Some(variant));
+    assert_eq!(f.stages[2].status, StageStatus::NeedsYou);
+}
+
+#[test]
+fn skipping_design_goes_straight_to_build() {
+    let events = vec![created(), ev(2, EventKind::SpecApproved), ev(3, EventKind::DesignSkipped)];
+    let f = project(&events);
+    assert_eq!(f.stages[1].status, StageStatus::Skipped);
+    assert_eq!(f.stages[2].note, "Ready · message the agent");
 }

@@ -48,6 +48,16 @@ pub enum Request {
     ShipOptions { repo: String, id: FeatureId },
     #[serde(rename = "ship.run")]
     ShipRun { repo: String, id: FeatureId, method: ShipMethod },
+    #[serde(rename = "design.start")]
+    DesignStart { repo: String, id: FeatureId, brief: String, allow_commands: Option<bool> },
+    #[serde(rename = "design.variants")]
+    DesignVariants { repo: String, id: FeatureId, round: u32 },
+    #[serde(rename = "design.file")]
+    DesignFile { repo: String, id: FeatureId, path: String },
+    #[serde(rename = "design.approve")]
+    DesignApprove { repo: String, id: FeatureId, round: u32, key: String },
+    #[serde(rename = "design.skip")]
+    DesignSkip { repo: String, id: FeatureId },
     #[serde(rename = "run.stop")]
     RunStop { repo: String, id: FeatureId },
 }

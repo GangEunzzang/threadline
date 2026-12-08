@@ -1,9 +1,9 @@
-mod prompt;
+pub(crate) mod prompt;
 
 use crate::{App, AppError, AppResult};
 use std::sync::Arc;
 use tl_core::ports::{AgentEvent, RunRequest};
-use tl_core::{EventKind, FeatureId, FeatureView, RunId};
+use tl_core::{EventKind, FeatureId, FeatureView, RunId, RunPurpose, StageId, StageStatus};
 
 pub const DEFAULT_AGENT: &str = "claude_code";
 
@@ -25,9 +25,25 @@ impl App {
         if text.is_empty() {
             return Err(AppError::Rejected("Type a message first.".into()));
         }
+        let feature = self.ready_to_run(id)?;
+        if design_open(&feature) {
+            if feature.design.is_some() {
+                return self.request_design(id, text, options);
+            }
+            self.record(id, EventKind::DesignSkipped)?;
+        }
+        let sent = self.record(id, EventKind::MessageSent { text: text.into() })?;
+        let prompt = match &feature.last_run {
+            Some(run) if feature.build_started && run.session_id.is_some() => text.to_string(),
+            _ => prompt::first_run(&feature, text),
+        };
+        self.launch(id, &feature, sent.seq, prompt, RunPurpose::Build, None, &options)
+    }
+
+    pub(crate) fn ready_to_run(&self, id: &FeatureId) -> AppResult<FeatureView> {
         let feature = self.load(id)?;
         if !feature.spec_approved {
-            return Err(AppError::Rejected("Approve the spec before the agent starts building.".into()));
+            return Err(AppError::Rejected("Approve the spec before the agent starts.".into()));
         }
         if feature.checks.as_ref().is_some_and(|c| c.running) {
             return Err(AppError::Rejected("Checks are running. Wait for them to finish first.".into()));
@@ -35,6 +51,20 @@ impl App {
         if feature.last_run.as_ref().is_some_and(|r| r.running) {
             return Err(AppError::Rejected("The agent is still working. Wait for it or stop it first.".into()));
         }
+        Ok(feature)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn launch(
+        &self,
+        id: &FeatureId,
+        feature: &FeatureView,
+        seq: i64,
+        prompt: String,
+        purpose: RunPurpose,
+        design_dir: Option<(u32, String)>,
+        options: &SendOptions,
+    ) -> AppResult<FeatureView> {
         let configured = self.repo_config().ok().flatten().and_then(|c| c.agent);
         let agent_id = options.agent.as_deref().or(configured.as_deref()).unwrap_or(DEFAULT_AGENT);
         let driver = self
@@ -45,23 +75,8 @@ impl App {
             .find(|a| a.id() == agent_id)
             .cloned()
             .ok_or_else(|| AppError::Rejected(format!("Unknown agent: {agent_id}")))?;
-
-        let sent = self.record(id, EventKind::MessageSent { text: text.into() })?;
-        let (branch, worktree, base, resume) = match &feature.last_run {
-            Some(run) => (run.branch.clone(), run.worktree.clone(), run.base.clone(), run.session_id.clone()),
-            None => {
-                let branch = format!("thread/{}-{}", id.as_str().to_lowercase(), slug(&feature.title));
-                let path = self.inner.repo.join(".threadline").join("worktrees").join(id.as_str());
-                let base = self.inner.ports.vcs.head(&self.inner.repo)?;
-                self.inner.ports.vcs.create_worktree(&self.inner.repo, &path, &branch, &base)?;
-                (branch, path.to_string_lossy().into_owned(), base, None)
-            }
-        };
-        let prompt = match resume {
-            Some(_) => text.to_string(),
-            None => prompt::first_run(&feature, text),
-        };
-        let run_id = RunId::new(id, sent.seq);
+        let (branch, worktree, base, resume) = self.ensure_worktree(id, feature)?;
+        let run_id = RunId::new(id, seq);
         self.record(
             id,
             EventKind::RunStarted {
@@ -70,6 +85,7 @@ impl App {
                 branch,
                 worktree: worktree.clone(),
                 base: base.clone(),
+                purpose,
             },
         )?;
 
@@ -83,17 +99,33 @@ impl App {
                 AgentEvent::Text(text) => EventKind::AgentText { run_id: sink_run.clone(), text },
                 AgentEvent::Tool { name, target } => EventKind::AgentTool { run_id: sink_run.clone(), tool: name, target },
                 AgentEvent::Finished { ok, summary, duration_ms, cost_usd } => {
+                    if let Some((round, dir)) = &design_dir {
+                        let variants = app.inner.ports.designs.variants(std::path::Path::new(&sink_worktree), dir);
+                        let _ = app.record(&feature_id, EventKind::DesignRoundFinished { round: *round, variants });
+                    }
                     app.finish_run(&feature_id, &sink_run, &sink_worktree, &base, ok, summary, duration_ms, cost_usd);
                     return;
                 }
             };
             let _ = app.record(&feature_id, kind);
         });
-        let handle = driver.start(RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands }, sink)?;
+        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands };
+        let handle = driver.start(request, sink)?;
         if let Ok(mut runs) = self.inner.runs.lock() {
             runs.insert(id.clone(), handle);
         }
         self.load(id)
+    }
+
+    fn ensure_worktree(&self, id: &FeatureId, feature: &FeatureView) -> AppResult<(String, String, String, Option<String>)> {
+        if let Some(run) = &feature.last_run {
+            return Ok((run.branch.clone(), run.worktree.clone(), run.base.clone(), run.session_id.clone()));
+        }
+        let branch = format!("thread/{}-{}", id.as_str().to_lowercase(), slug(&feature.title));
+        let path = self.inner.repo.join(".threadline").join("worktrees").join(id.as_str());
+        let base = self.inner.ports.vcs.head(&self.inner.repo)?;
+        self.inner.ports.vcs.create_worktree(&self.inner.repo, &path, &branch, &base)?;
+        Ok((branch, path.to_string_lossy().into_owned(), base, None))
     }
 
     pub fn stop_run(&self, id: &FeatureId) -> AppResult<()> {
@@ -125,7 +157,15 @@ impl App {
     }
 }
 
-fn slug(title: &str) -> String {
+pub(crate) fn design_open(feature: &FeatureView) -> bool {
+    feature
+        .stages
+        .iter()
+        .find(|s| s.id == StageId::Design)
+        .is_some_and(|s| matches!(s.status, StageStatus::NeedsYou | StageStatus::Failed))
+}
+
+pub(crate) fn slug(title: &str) -> String {
     let s: String = title
         .to_lowercase()
         .chars()

@@ -3,8 +3,8 @@ use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
 use tl_core::event::EVENT_VERSION;
-use tl_core::ports::{ConfigFile, EventStore, PortError, PortResult, SpecFiles};
-use tl_core::RepoConfig;
+use tl_core::ports::{ConfigFile, DesignFiles, EventStore, PortError, PortResult, SpecFiles};
+use tl_core::{DesignVariant, RepoConfig};
 use tl_core::{Event, EventKind, FeatureId};
 
 pub struct SqliteEventStore {
@@ -122,6 +122,45 @@ impl ConfigFile for RepoConfigFile {
     }
 }
 
+pub struct RepoDesignFiles;
+
+const MAX_DESIGN_BYTES: u64 = 2 * 1024 * 1024;
+
+fn html_title(text: &str) -> Option<String> {
+    let start = text.find("<title>")? + "<title>".len();
+    let end = text[start..].find("</title>")? + start;
+    let title = text[start..end].trim();
+    (!title.is_empty()).then(|| title.to_string())
+}
+
+impl DesignFiles for RepoDesignFiles {
+    fn variants(&self, worktree: &Path, dir: &str) -> Vec<DesignVariant> {
+        let Ok(entries) = fs::read_dir(worktree.join(dir)) else { return Vec::new() };
+        let mut out: Vec<DesignVariant> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "html"))
+            .filter_map(|p| {
+                let key = p.file_stem()?.to_string_lossy().into_owned();
+                let name = p.file_name()?.to_string_lossy().into_owned();
+                let title = fs::read_to_string(&p).ok().and_then(|t| html_title(&t)).unwrap_or_else(|| key.clone());
+                Some(DesignVariant { key, title, path: format!("{dir}/{name}") })
+            })
+            .collect();
+        out.sort_by(|a, b| a.key.cmp(&b.key));
+        out
+    }
+
+    fn read(&self, worktree: &Path, path: &str) -> PortResult<String> {
+        let full = worktree.join(path);
+        let size = fs::metadata(&full).map_err(err)?.len();
+        if size > MAX_DESIGN_BYTES {
+            return Err(err("This design file is larger than 2 MB."));
+        }
+        fs::read_to_string(full).map_err(err)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,6 +177,21 @@ mod tests {
         assert_eq!(events.len(), 2);
         assert_eq!(events[1].kind, EventKind::SpecApproved);
         assert_eq!(store.feature_ids().expect("ids"), vec![a, b]);
+    }
+
+    #[test]
+    fn lists_design_options_with_their_titles() {
+        let root = std::env::temp_dir().join(format!("tl-store-designs-{}", std::process::id()));
+        let dir = root.join("threadline/designs/cart/v1");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&dir).expect("dir");
+        fs::write(dir.join("B.html"), "<html><title> B · Map </title></html>").expect("write");
+        fs::write(dir.join("A.html"), "<p>no title</p>").expect("write");
+        fs::write(dir.join("notes.md"), "x").expect("write");
+        let found = RepoDesignFiles.variants(&root, "threadline/designs/cart/v1");
+        assert_eq!(found.iter().map(|v| (v.key.as_str(), v.title.as_str())).collect::<Vec<_>>(), vec![("A", "A"), ("B", "B · Map")]);
+        assert_eq!(found[1].path, "threadline/designs/cart/v1/B.html");
+        assert!(RepoDesignFiles.read(&root, &found[1].path).expect("reads").contains("Map"));
     }
 
     #[test]
