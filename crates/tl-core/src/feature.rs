@@ -14,6 +14,8 @@ pub struct ThreadFacts {
     pub design_ready: bool,
     pub design_approved: Option<String>,
     pub design_skipped: bool,
+    pub design_reopened: bool,
+    pub design_to_build: bool,
     pub open_questions: usize,
     pub verified_ok: Option<bool>,
     pub files_changed: usize,
@@ -36,7 +38,7 @@ impl ThreadFacts {
 
     /// Design is open until a design is approved or the feature moves on without one.
     pub fn design_open(&self) -> bool {
-        self.design_approved.is_none() && !self.design_skipped && !self.build_started
+        self.design_approved.is_none() && !self.design_skipped && (!self.build_started || self.design_reopened)
     }
 
     pub fn qa_done(&self) -> bool {
@@ -159,6 +161,8 @@ pub struct FeatureView {
     pub last_run: Option<RunState>,
     pub files: Vec<FileChange>,
     pub build_started: bool,
+    /// A design was approved after building started; the next build message points the agent at it.
+    pub design_to_build: bool,
     pub worktree_kept: bool,
     pub issue: Option<crate::issues::Issue>,
     pub criteria: Vec<String>,
@@ -205,6 +209,7 @@ impl FeatureView {
                     facts.run_purpose = *purpose;
                     if *purpose == RunPurpose::Build {
                         facts.build_started = true;
+                        facts.design_to_build = false;
                     }
                     facts.agent = Some(agent.clone());
                     last_run = Some(RunState {
@@ -293,6 +298,8 @@ impl FeatureView {
                 }
                 EventKind::DesignApproved { round, key } => {
                     facts.design_approved = Some(key.clone());
+                    facts.design_to_build = facts.build_started;
+                    facts.design_reopened = false;
                     if let Some(d) = design.as_mut() {
                         d.approved = d.rounds.iter().find(|r| r.round == *round).and_then(|r| r.variants.iter().find(|v| v.key == *key)).cloned();
                     }
@@ -314,8 +321,19 @@ impl FeatureView {
                 }
                 EventKind::WorktreeKept { keep } => worktree_kept = *keep,
                 EventKind::IssueLinked { issue: i } => issue = Some(i.clone()),
+                EventKind::DesignReopened => {
+                    facts.design_approved = None;
+                    facts.design_skipped = false;
+                    facts.design_ready = false;
+                    facts.design_reopened = true;
+                    if let Some(d) = design.as_mut() {
+                        d.approved = None;
+                        d.skipped = false;
+                    }
+                }
                 EventKind::DesignSkipped => {
                     facts.design_skipped = true;
+                    facts.design_reopened = false;
                     if let Some(d) = design.as_mut() {
                         d.skipped = true;
                     }
@@ -362,6 +380,7 @@ impl FeatureView {
             last_run,
             files,
             build_started: facts.build_started,
+            design_to_build: facts.design_to_build,
             worktree_kept,
             issue,
             criteria,

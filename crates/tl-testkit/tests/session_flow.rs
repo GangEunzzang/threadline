@@ -341,3 +341,23 @@ fn an_imported_image_becomes_a_design_to_approve() {
     let approved = app.approve_design(&f.id, round.round, "A").expect("approves the image");
     assert!(approved.design.expect("design").approved.is_some());
 }
+
+#[test]
+fn design_can_reopen_after_building_and_the_next_build_follows_it() {
+    let (app, prompts, _) = app(vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);
+    let f = app.create_feature("Tutor screen").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
+    assert_eq!(app.feature(&f.id).expect("loads").stages[1].status, StageStatus::Skipped);
+    let reopened = app.reopen_design(&f.id).expect("reopens");
+    assert_eq!(reopened.stages[1].status, StageStatus::NeedsYou);
+    assert!(app.reopen_design(&f.id).is_err(), "already open");
+    let view = app.import_design(&f.id, "/tmp/Tutor.png").expect("adds a design");
+    let round = view.design.as_ref().expect("design").rounds.last().expect("round").round;
+    let approved = app.approve_design(&f.id, round, "A").expect("approves");
+    assert!(approved.design_to_build);
+    app.send_message(&f.id, "Update the screen", SendOptions::default()).expect("builds again");
+    let last = prompts.lock().expect("lock").last().expect("prompt").0.clone();
+    assert!(last.starts_with("(The design for this feature changed."), "{last}");
+    assert!(!app.feature(&f.id).expect("loads").design_to_build);
+}
