@@ -65,7 +65,13 @@ pub enum Request {
     #[serde(rename = "ship.options")]
     ShipOptions { repo: String, id: FeatureId },
     #[serde(rename = "ship.run")]
-    ShipRun { repo: String, id: FeatureId, method: ShipMethod },
+    ShipRun { repo: String, id: FeatureId, method: ShipMethod, #[serde(default)] text: Option<tl_core::PrDraft> },
+    #[serde(rename = "ship.draft")]
+    ShipDraft { repo: String, id: FeatureId },
+    #[serde(rename = "pr.status")]
+    PrStatus { repo: String, id: FeatureId },
+    #[serde(rename = "pr.feedback")]
+    PrFeedback { repo: String, id: FeatureId },
     #[serde(rename = "design.start")]
     DesignStart { repo: String, id: FeatureId, brief: String, allow_commands: Option<bool> },
     #[serde(rename = "design.variants")]

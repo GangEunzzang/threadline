@@ -3,7 +3,11 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { Button, Icon } from "@threadline/ui";
 import { Notice } from "../../shared/Notice";
 import { ago } from "../../shared/time";
-import { useShip, useShipOptions } from "./api";
+import { useState } from "react";
+import { useDraft, usePrStatus, useShip, useShipOptions } from "./api";
+import { Checklist, checklist } from "./Checklist";
+import { PrPanel } from "./PrPanel";
+import { Timeline } from "./Timeline";
 import styles from "./Ship.module.css";
 
 function Shipped({ feature }: { feature: FeatureView }) {
@@ -31,7 +35,7 @@ function Shipped({ feature }: { feature: FeatureView }) {
           </Button>
         </span>
       )}
-      <p className={styles.help}>If the agent changes the code again, QA and Ship open up again.</p>
+      <p className={styles.help}>If the agent changes the code again, Ship opens up again{s.url ? " and pushes to the same pull request" : ""}.</p>
     </section>
   );
 }
@@ -67,9 +71,34 @@ function Option({
   );
 }
 
+function PrText({ feature, title, body, setTitle, setBody }: { feature: FeatureView; title: string; body: string; setTitle: (t: string) => void; setBody: (b: string) => void }) {
+  return (
+    <details className={styles.prText}>
+      <summary>Pull request text</summary>
+      <label className={styles.field}>
+        <span>Title</span>
+        <input className={styles.input} value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Pull request title" />
+      </label>
+      <label className={styles.field}>
+        <span>Description</span>
+        <textarea className={styles.textarea} value={body} rows={10} onChange={(e) => setBody(e.target.value)} aria-label="Pull request description" />
+      </label>
+      <p className={styles.help}>
+        Drafted from the agent’s summary, the done-when progress, decisions and checks. {feature.id} is added to the title, and the spec is linked from the description.
+      </p>
+    </details>
+  );
+}
+
 function Options({ repo, feature, options }: { repo: string; feature: FeatureView; options: ShipOptions }) {
   const ship = useShip(repo, feature.id);
-  const qa = feature.stages.find((s) => s.id === "qa");
+  const reopen = feature.shipped?.url ?? null;
+  const draft = useDraft(repo, feature.id, feature.updated_ms, !reopen);
+  const [edits, setEdits] = useState<{ title?: string; body?: string }>({});
+  const title = edits.title ?? draft.data?.title ?? "";
+  const body = edits.body ?? draft.data?.body ?? "";
+  const setTitle = (t: string) => setEdits((e) => ({ ...e, title: t }));
+  const setBody = (b: string) => setEdits((e) => ({ ...e, body: b }));
   const added = feature.files.reduce((n, f) => n + f.added, 0);
   const removed = feature.files.reduce((n, f) => n + f.removed, 0);
   const busy = ship.isPending;
@@ -85,10 +114,7 @@ function Options({ repo, feature, options }: { repo: string; feature: FeatureVie
           {feature.files.length} file{feature.files.length === 1 ? "" : "s"} · <span className={styles.add}>+{added}</span>{" "}
           <span className={styles.del}>−{removed}</span>
         </dd>
-        <dt>QA</dt>
-        <dd className={qa?.status === "done" ? styles.ok : styles.warn}>{qa?.status === "done" ? qa.note : "Not checked yet"}</dd>
       </dl>
-      {qa?.status !== "done" && <p className={styles.notice}>The checks haven’t passed and nobody has verified the changes. You can still ship.</p>}
       {feature.shipped?.stale && <p className={styles.notice}>You shipped an earlier version. Ship again to include the latest changes.</p>}
       <div className={styles.options}>
         <Option
@@ -97,19 +123,20 @@ function Options({ repo, feature, options }: { repo: string; feature: FeatureVie
           body={`Commits the changes on ${options.branch} and merges them into ${options.target} in this repository. Nothing is pushed.`}
           blocked={options.merge_blocked}
           primary
-          busy={busy && ship.variables === "merge"}
-          onClick={() => ship.mutate("merge")}
+          busy={busy && ship.variables?.method === "merge"}
+          onClick={() => ship.mutate({ method: "merge" })}
         />
         <Option
-          title="Open a pull request"
-          action="Open pull request"
-          body={`Commits and pushes ${options.branch} to origin, then opens a pull request against ${options.target} with the spec as its description.`}
+          title={reopen ? "Update the pull request" : "Open a pull request"}
+          action={reopen ? "Push changes" : "Open pull request"}
+          body={reopen ? `Commits the new changes on ${options.branch} and pushes them to the open pull request.` : `Commits and pushes ${options.branch} to origin, then opens a pull request against ${options.target}.`}
           blocked={options.pull_request_blocked}
-          primary={false}
-          busy={busy && ship.variables === "pull_request"}
-          onClick={() => ship.mutate("pull_request")}
+          primary={!!reopen}
+          busy={busy && ship.variables?.method === "pull_request"}
+          onClick={() => ship.mutate({ method: "pull_request", text: reopen ? undefined : { title, body } })}
         />
       </div>
+      {!reopen && !options.pull_request_blocked && <PrText feature={feature} title={title} body={body} setTitle={setTitle} setBody={setBody} />}
       {ship.error && <Notice onDismiss={() => ship.reset()}>{ship.error.message}</Notice>}
     </>
   );
@@ -119,6 +146,7 @@ export function ShipPanel({ repo, feature }: { repo: string; feature: FeatureVie
   const run = feature.last_run;
   const ready = !!run && !run.running && feature.files.length > 0;
   const options = useShipOptions(repo, feature.id, feature.updated_ms, ready && !(feature.shipped && !feature.shipped.stale));
+  const pr = usePrStatus(repo, feature.id, feature.shipped?.url ?? null);
 
   if (!ready) {
     return (
@@ -131,8 +159,11 @@ export function ShipPanel({ repo, feature }: { repo: string; feature: FeatureVie
   return (
     <div className={styles.panel}>
       <Shipped feature={feature} />
+      <PrPanel repo={repo} feature={feature} status={pr.data} loading={pr.isFetching} error={pr.error} onRefresh={() => void pr.refetch()} />
+      <Checklist items={checklist(feature, pr.data)} />
       {options.error && <Notice>{options.error.message}</Notice>}
       {options.data && <Options repo={repo} feature={feature} options={options.data} />}
+      <Timeline repo={repo} id={feature.id} />
     </div>
   );
 }

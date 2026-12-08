@@ -128,6 +128,87 @@ impl PullRequests for GhCli {
             .map(str::to_string)
             .ok_or_else(|| PortError::new("gh did not return a pull request link"))
     }
+
+    fn status(&self, dir: &Path, url: &str) -> PortResult<tl_core::PrStatus> {
+        let view = gh_json(dir, &["pr", "view", url, "--json", "state,statusCheckRollup,reviews,comments"])?;
+        let mut status = parse_status(url, &view);
+        if let Some(api) = review_comments_path(url)
+            && let Ok(lines) = gh_json(dir, &["api", &api])
+        {
+            status.comments.extend(parse_line_comments(&lines));
+        }
+        Ok(status)
+    }
+}
+
+fn gh_json(dir: &Path, args: &[&str]) -> PortResult<serde_json::Value> {
+    let out = Command::new("gh").args(args).current_dir(dir).output().map_err(|e| PortError::new(format!("gh: {e}")))?;
+    if !out.status.success() {
+        return Err(PortError::new(String::from_utf8_lossy(&out.stderr).trim().to_string()));
+    }
+    serde_json::from_slice(&out.stdout).map_err(|e| PortError::new(format!("gh returned something unexpected: {e}")))
+}
+
+/// `https://github.com/o/r/pull/7` → `repos/o/r/pulls/7/comments`
+fn review_comments_path(url: &str) -> Option<String> {
+    let rest = url.split("github.com/").nth(1)?;
+    let parts: Vec<&str> = rest.split('/').collect();
+    match parts.as_slice() {
+        [owner, repo, "pull", n, ..] => Some(format!("repos/{owner}/{repo}/pulls/{n}/comments")),
+        _ => None,
+    }
+}
+
+fn text(v: &serde_json::Value, key: &str) -> String {
+    v.get(key).and_then(|x| x.as_str()).unwrap_or_default().to_string()
+}
+
+fn parse_status(url: &str, v: &serde_json::Value) -> tl_core::PrStatus {
+    use tl_core::{CheckState, PrCheck, PrComment};
+    let checks = v["statusCheckRollup"]
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .map(|c| {
+                    let name = if c.get("name").is_some() { text(c, "name") } else { text(c, "context") };
+                    let verdict = if c.get("conclusion").is_some() { text(c, "conclusion") } else { text(c, "state") };
+                    let state = match verdict.to_ascii_uppercase().as_str() {
+                        "SUCCESS" | "NEUTRAL" => CheckState::Pass,
+                        "FAILURE" | "ERROR" | "TIMED_OUT" | "CANCELLED" | "ACTION_REQUIRED" | "STARTUP_FAILURE" => CheckState::Fail,
+                        "SKIPPED" => CheckState::Skipped,
+                        _ => CheckState::Pending,
+                    };
+                    let link = if c.get("detailsUrl").is_some() { text(c, "detailsUrl") } else { text(c, "targetUrl") };
+                    PrCheck { name, state, url: (!link.is_empty()).then_some(link) }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut comments = Vec::new();
+    for key in ["reviews", "comments"] {
+        for c in v[key].as_array().into_iter().flatten() {
+            let body = text(c, "body");
+            if body.trim().is_empty() {
+                continue;
+            }
+            comments.push(PrComment { author: text(&c["author"], "login"), body, path: None, line: None });
+        }
+    }
+    tl_core::PrStatus { url: url.into(), state: text(v, "state"), checks, comments }
+}
+
+fn parse_line_comments(v: &serde_json::Value) -> Vec<tl_core::PrComment> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .map(|c| tl_core::PrComment {
+            author: text(&c["user"], "login"),
+            body: text(c, "body"),
+            path: c.get("path").and_then(|p| p.as_str()).map(String::from),
+            line: c.get("line").and_then(|l| l.as_u64()).map(|l| l as u32),
+        })
+        .collect()
 }
 
 pub fn init_repo(dir: &Path, message: &str) -> PortResult<()> {
@@ -143,6 +224,26 @@ pub fn current_branch(repo: &Path) -> PortResult<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_pr_checks_and_comments() {
+        let view = serde_json::json!({
+            "state": "OPEN",
+            "statusCheckRollup": [
+                {"__typename": "CheckRun", "name": "rust", "conclusion": "FAILURE", "detailsUrl": "https://ci/1"},
+                {"__typename": "CheckRun", "name": "web", "conclusion": "", "status": "IN_PROGRESS"},
+                {"__typename": "StatusContext", "context": "deploy", "state": "SUCCESS", "targetUrl": ""}
+            ],
+            "reviews": [{"author": {"login": "ana"}, "body": "Looks close", "state": "COMMENTED"}, {"author": {"login": "bo"}, "body": "", "state": "APPROVED"}],
+            "comments": []
+        });
+        let s = parse_status("https://github.com/o/r/pull/7", &view);
+        assert_eq!(s.checks.iter().map(|c| c.state).collect::<Vec<_>>(), vec![tl_core::CheckState::Fail, tl_core::CheckState::Pending, tl_core::CheckState::Pass]);
+        assert_eq!(s.comments.len(), 1);
+        assert_eq!(review_comments_path("https://github.com/o/r/pull/7").as_deref(), Some("repos/o/r/pulls/7/comments"));
+        let lines = parse_line_comments(&serde_json::json!([{"user": {"login": "cy"}, "body": "Nit", "path": "a.rs", "line": 4}]));
+        assert_eq!(lines[0].line, Some(4));
+    }
 
     #[test]
     fn parses_numstat_including_binary_files() {

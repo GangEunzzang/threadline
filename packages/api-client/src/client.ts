@@ -9,6 +9,8 @@ import type { Detection } from "./generated/Detection";
 import type { Event } from "./generated/Event";
 import type { FeatureView } from "./generated/FeatureView";
 import type { PresetInfo } from "./generated/PresetInfo";
+import type { PrDraft } from "./generated/PrDraft";
+import type { PrStatus } from "./generated/PrStatus";
 import type { PreviewView } from "./generated/PreviewView";
 import type { ProcessView } from "./generated/ProcessView";
 import type { RepoInfo } from "./generated/RepoInfo";
@@ -38,6 +40,9 @@ type Results = {
   "spec.verify": FeatureView;
   "message.send": FeatureView;
   "term.run": ProcessView;
+  "ship.draft": PrDraft;
+  "pr.status": PrStatus;
+  "pr.feedback": FeatureView;
   "term.open": null;
   "process.get": ProcessView | null;
   "process.stop": null;

@@ -63,6 +63,7 @@ pub struct PullRequest<'a> {
 pub trait PullRequests: Send + Sync {
     fn unavailable_reason(&self) -> Option<String>;
     fn open(&self, pr: PullRequest<'_>) -> PortResult<String>;
+    fn status(&self, dir: &Path, url: &str) -> PortResult<crate::pr::PrStatus>;
 }
 
 pub trait Project: Send + Sync {

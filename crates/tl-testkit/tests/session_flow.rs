@@ -253,3 +253,29 @@ fn terminal_preview_and_attachments() {
     let prompt = prompts.lock().expect("lock")[0].0.clone();
     assert!(prompt.contains("Attached files") && prompt.contains("/tmp/shots/login.png"));
 }
+
+#[test]
+fn pull_request_text_status_feedback_and_repush() {
+    let reply = "Added reasons.\n```criteria\n[{\"criterion\":\"People pick a reason\",\"status\":\"done\"}]\n```";
+    let (app, prompts, _) = app(vec![
+        AgentEvent::Session("s-1".into()),
+        AgentEvent::Finished { ok: true, summary: Some(reply.into()), duration_ms: 1, cost_usd: None },
+    ]);
+    let f = app.create_feature("Cancel reasons\n\n## Done when\n- People pick a reason\n").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
+    let draft = app.pr_draft(&f.id).expect("drafts");
+    assert!(draft.body.contains("## What changed\n\nAdded reasons.") && draft.body.contains("- [x] People pick a reason"), "{}", draft.body);
+    assert!(!draft.body.contains("```criteria"));
+    assert!(app.pr_status(&f.id).is_err(), "no pull request yet");
+    let custom = tl_core::PrDraft { title: "Reasons for cancelling".into(), body: "Short body".into() };
+    let shipped = app.ship_with(&f.id, ShipMethod::PullRequest, Some(custom)).expect("opens");
+    let url = shipped.shipped.and_then(|s| s.url).expect("url");
+    let status = app.pr_status(&f.id).expect("status");
+    assert_eq!(status.url, url);
+    app.pr_feedback(&f.id).expect("sends feedback");
+    let last = prompts.lock().expect("lock").last().expect("prompt").0.clone();
+    assert!(last.contains("Failing checks") && last.contains("style.css:4"));
+    let again = app.ship(&f.id, ShipMethod::PullRequest).expect("pushes again");
+    assert_eq!(again.shipped.and_then(|s| s.url), Some(url), "reuses the open pull request");
+}

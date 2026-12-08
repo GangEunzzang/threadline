@@ -65,7 +65,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ChecksRun { repo, id, command } => json(repos.get(&repo)?.run_checks(&id, &command).map_err(e)?),
         Request::QaVerify { repo, id } => json(repos.get(&repo)?.verify_qa(&id).map_err(e)?),
         Request::ShipOptions { repo, id } => json(repos.get(&repo)?.ship_options(&id).map_err(e)?),
-        Request::ShipRun { repo, id, method } => json(repos.get(&repo)?.ship(&id, method).map_err(e)?),
+        Request::ShipRun { repo, id, method, text } => json(repos.get(&repo)?.ship_with(&id, method, text).map_err(e)?),
+        Request::ShipDraft { repo, id } => json(repos.get(&repo)?.pr_draft(&id).map_err(e)?),
+        Request::PrStatus { repo, id } => json(repos.get(&repo)?.pr_status(&id).map_err(e)?),
+        Request::PrFeedback { repo, id } => json(repos.get(&repo)?.pr_feedback(&id).map_err(e)?),
         Request::DesignStart { repo, id, brief, allow_commands } => {
             let options = SendOptions { allow_commands: allow_commands.unwrap_or(true), ..SendOptions::default() };
             json(repos.get(&repo)?.request_design(&id, &brief, options).map_err(e)?)
