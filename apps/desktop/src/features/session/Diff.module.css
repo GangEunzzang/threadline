@@ -1,0 +1,11 @@
+.diff { font-family: var(--tl-mono); font-variant-ligatures: none; font-size: 12px; line-height: 20px; overflow-x: auto; border-top: 1px solid var(--tl-soft); background: var(--tl-panel); }
+.hunk { padding: 2px 12px; color: var(--tl-muted); background: var(--tl-raised); white-space: pre; }
+.line { display: grid; grid-template-columns: 40px 40px 16px max-content; min-width: 100%; }
+.no { padding-right: 8px; text-align: right; color: var(--tl-muted); user-select: none; }
+.mark { text-align: center; user-select: none; }
+.code { font-family: inherit; white-space: pre; padding-right: 16px; }
+.add { background: var(--tl-ok-soft); }
+.add .mark { color: var(--tl-ok); }
+.del { background: var(--tl-bad-soft); }
+.del .mark { color: var(--tl-bad); }
+.note { margin: 0; padding: 10px 12px; font-size: 12px; color: var(--tl-muted); border-top: 1px solid var(--tl-soft); }

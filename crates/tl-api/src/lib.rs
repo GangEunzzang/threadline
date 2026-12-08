@@ -30,6 +30,8 @@ pub enum Request {
     SpecApprove { repo: String, id: FeatureId },
     #[serde(rename = "message.send")]
     MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String>, allow_commands: Option<bool> },
+    #[serde(rename = "feature.diff")]
+    FeatureDiff { repo: String, id: FeatureId, path: String },
     #[serde(rename = "run.stop")]
     RunStop { repo: String, id: FeatureId },
 }

@@ -4,9 +4,17 @@
 .meta dd { margin: 0; font-family: var(--tl-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .head { display: flex; justify-content: space-between; font-size: 12px; color: var(--tl-muted); }
 .list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--tl-line); border-radius: 10px; overflow: hidden; }
-.file { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; font-family: var(--tl-mono); font-size: 12px; border-top: 1px solid var(--tl-soft); }
-.file:first-child { border-top: 0; }
-.path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item { border-top: 1px solid var(--tl-line); }
+.item:first-child { border-top: 0; }
+.file { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border: 0; background: var(--tl-panel); font-family: var(--tl-mono); font-size: 12px; text-align: left; cursor: pointer; }
+.file:hover { background: var(--tl-raised); }
+.file:focus-visible { outline: 2px solid var(--tl-accent); outline-offset: -2px; }
+.path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chev { display: inline-flex; flex: none; color: var(--tl-muted); transition: transform 120ms ease; }
+.file[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.headRight { display: inline-flex; align-items: center; gap: 12px; }
+.link { border: 0; background: none; padding: 0; font-size: 12px; color: var(--tl-accent); cursor: pointer; }
+.link:hover { text-decoration: underline; }
 .add { color: var(--tl-ok); }
 .del { color: var(--tl-bad); }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 64px 32px; text-align: center; color: var(--tl-muted); line-height: 1.5; }

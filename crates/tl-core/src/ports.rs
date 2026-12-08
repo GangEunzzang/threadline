@@ -31,6 +31,7 @@ pub trait Vcs: Send + Sync {
     fn create_worktree(&self, repo: &Path, path: &Path, branch: &str, base: &str) -> PortResult<()>;
     fn changed_files(&self, worktree: &Path, base: &str) -> PortResult<Vec<FileChange>>;
     fn ignore_locally(&self, repo: &Path, pattern: &str) -> PortResult<()>;
+    fn file_diff(&self, worktree: &Path, base: &str, path: &str) -> PortResult<String>;
 }
 
 pub trait Clock: Send + Sync {

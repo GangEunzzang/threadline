@@ -40,6 +40,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true) };
             json(repos.get(&repo)?.send_message(&id, &text, options).map_err(e)?)
         }
+        Request::FeatureDiff { repo, id, path } => json(repos.get(&repo)?.file_diff(&id, &path).map_err(e)?),
         Request::RunStop { repo, id } => json(repos.get(&repo)?.stop_run(&id).map_err(e)?),
     }
 }
