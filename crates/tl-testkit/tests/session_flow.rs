@@ -58,6 +58,8 @@ fn a_full_run_records_the_thread_and_resumes_the_session() {
     let kinds: Vec<_> = app.thread(&f.id).expect("thread").into_iter().map(|e| e.kind).collect();
     assert!(kinds.iter().any(|k| matches!(k, EventKind::AgentText { text, .. } if text == "Added the dialog.")));
     assert_eq!(*published.lock().expect("lock"), kinds.len());
+    assert!(app.file_diff(&f.id, "src/lib.rs").expect("diff").contains("+new"));
+    assert!(app.file_diff(&f.id, "../etc/passwd").is_err());
 }
 
 #[test]

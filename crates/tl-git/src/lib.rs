@@ -50,6 +50,11 @@ impl Vcs for GitCli {
         Ok(parse_numstat(&out))
     }
 
+    fn file_diff(&self, worktree: &Path, base: &str, path: &str) -> PortResult<String> {
+        git(worktree, &["add", "-A"])?;
+        git(worktree, &["diff", "--cached", "--no-color", "--no-ext-diff", base, "--", path])
+    }
+
     fn ignore_locally(&self, repo: &Path, pattern: &str) -> PortResult<()> {
         let git_dir = git(repo, &["rev-parse", "--git-common-dir"])?;
         let info = repo.join(git_dir).join("info");

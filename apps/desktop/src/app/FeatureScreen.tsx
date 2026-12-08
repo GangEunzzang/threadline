@@ -57,7 +57,7 @@ export function FeatureScreen({ repo, id }: { repo: RepoInfo; id: FeatureId }) {
             </button>
           </div>
           <div className={styles.sideBody}>
-            {active === "spec" ? <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} /> : <ChangesPanel feature={f} />}
+            {active === "spec" ? <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} /> : <ChangesPanel repo={repo.path} feature={f} />}
           </div>
         </section>
       </div>

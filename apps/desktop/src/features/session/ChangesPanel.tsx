@@ -1,9 +1,20 @@
 import type { FeatureView } from "@threadline/api-client";
 import { Icon } from "@threadline/ui";
+import { useState } from "react";
+import { DiffView } from "./DiffView";
 import styles from "./Changes.module.css";
 
-export function ChangesPanel({ feature }: { feature: FeatureView }) {
+export function ChangesPanel({ repo, feature }: { repo: string; feature: FeatureView }) {
   const run = feature.last_run;
+  const [open, setOpen] = useState<Set<string>>(() => new Set(feature.files.length === 1 ? [feature.files[0]!.path] : []));
+  const toggle = (path: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+  const allOpen = feature.files.length > 0 && feature.files.every((f) => open.has(f.path));
   const added = feature.files.reduce((n, f) => n + f.added, 0);
   const removed = feature.files.reduce((n, f) => n + f.removed, 0);
   if (!run) {
@@ -30,8 +41,15 @@ export function ChangesPanel({ feature }: { feature: FeatureView }) {
         <span>
           {feature.files.length} file{feature.files.length === 1 ? "" : "s"} changed
         </span>
-        <span>
-          <span className={styles.add}>+{added}</span> <span className={styles.del}>−{removed}</span>
+        <span className={styles.headRight}>
+          <span>
+            <span className={styles.add}>+{added}</span> <span className={styles.del}>−{removed}</span>
+          </span>
+          {feature.files.length > 1 && (
+            <button className={styles.link} onClick={() => setOpen(allOpen ? new Set() : new Set(feature.files.map((f) => f.path)))}>
+              {allOpen ? "Collapse all" : "Expand all"}
+            </button>
+          )}
         </span>
       </div>
       {feature.files.length === 0 && (
@@ -40,11 +58,17 @@ export function ChangesPanel({ feature }: { feature: FeatureView }) {
       {feature.files.length > 0 && (
       <ul className={styles.list}>
         {feature.files.map((f) => (
-          <li key={f.path} className={styles.file} title={f.path}>
-            <span className={styles.path}>{f.path}</span>
-            <span>
-              <span className={styles.add}>+{f.added}</span> <span className={styles.del}>−{f.removed}</span>
-            </span>
+          <li key={f.path} className={styles.item}>
+            <button className={styles.file} title={f.path} aria-expanded={open.has(f.path)} onClick={() => toggle(f.path)}>
+              <span className={styles.chev} aria-hidden>
+                <Icon name="chev" size={12} />
+              </span>
+              <span className={styles.path}>{f.path}</span>
+              <span>
+                <span className={styles.add}>+{f.added}</span> <span className={styles.del}>−{f.removed}</span>
+              </span>
+            </button>
+            {open.has(f.path) && <DiffView repo={repo} id={feature.id} path={f.path} version={feature.updated_ms} />}
           </li>
         ))}
       </ul>

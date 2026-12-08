@@ -21,6 +21,7 @@ type Results = {
   "spec.edit": FeatureView;
   "spec.approve": FeatureView;
   "message.send": FeatureView;
+  "feature.diff": string;
   "run.stop": null;
 };
 

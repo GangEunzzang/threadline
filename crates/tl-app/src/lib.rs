@@ -1,3 +1,4 @@
+pub mod changes;
 pub mod features;
 pub mod session;
 pub mod spec;

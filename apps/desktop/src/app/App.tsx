@@ -7,14 +7,17 @@ import { useRoute } from "../shared/route";
 import styles from "./Shell.module.css";
 import { Sidebar } from "./Sidebar";
 import { useConnection } from "./useConnection";
+import { useRestoreRepo } from "./useRestoreRepo";
 import { useShortcuts } from "./useShortcuts";
 
 function Screens() {
   const repo = useRoute((s) => s.repo);
   const view = useRoute((s) => s.view);
   const connection = useConnection();
+  const restored = useRestoreRepo(connection);
   useShortcuts();
 
+  if (!repo && !restored) return null;
   if (!repo) return <FirstRunScreen connected={connection === "connected"} />;
 
   return (

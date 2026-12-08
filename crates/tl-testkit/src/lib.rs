@@ -48,6 +48,9 @@ impl Vcs for FakeVcs {
     fn ignore_locally(&self, _repo: &Path, _pattern: &str) -> PortResult<()> {
         Ok(())
     }
+    fn file_diff(&self, _worktree: &Path, _base: &str, path: &str) -> PortResult<String> {
+        Ok(format!("--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-old\n+new"))
+    }
 }
 
 pub type Prompts = Arc<Mutex<Vec<(String, Option<String>)>>>;
