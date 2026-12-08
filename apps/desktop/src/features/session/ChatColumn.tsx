@@ -19,7 +19,7 @@ function Steps({ steps }: { steps: { tool: string; target: string }[] }) {
         <span className={styles.stepsChev}>
           <Icon name="chev" size={12} />
         </span>
-        {steps.length === 1 ? `${steps[0]?.tool} ${steps[0]?.target}`.trim() : `Worked through ${steps.length} steps`}
+        <span className={styles.stepsLabel}>{steps.length === 1 ? `${steps[0]?.tool} ${steps[0]?.target}`.trim() : `Worked through ${steps.length} steps`}</span>
       </button>
       {open && (
         <ol className={styles.stepList}>

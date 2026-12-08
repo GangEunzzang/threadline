@@ -66,6 +66,10 @@ impl Stage for SpecStage {
     fn view(&self, f: &ThreadFacts) -> StageView {
         if f.spec_approved {
             view(self.id(), StageStatus::Done, "Approved")
+        } else if f.run_running && f.run_purpose == crate::event::RunPurpose::SpecReview {
+            view(self.id(), StageStatus::Active, format!("{} reviewing the spec", f.agent_label()))
+        } else if f.open_questions > 0 {
+            view(self.id(), StageStatus::NeedsYou, format!("Answer {} question{}", f.open_questions, if f.open_questions == 1 { "" } else { "s" }))
         } else {
             view(self.id(), StageStatus::NeedsYou, "Draft · approve to build")
         }
@@ -128,6 +132,10 @@ impl Stage for QaStage {
             view(self.id(), StageStatus::Waiting, "Waiting")
         } else if f.checks_running {
             view(self.id(), StageStatus::Active, "Running checks")
+        } else if f.run_running && f.run_purpose == crate::event::RunPurpose::Verify {
+            view(self.id(), StageStatus::Active, format!("{} checking the spec", f.agent_label()))
+        } else if f.verified_ok == Some(true) && f.checks_ok != Some(false) {
+            view(self.id(), StageStatus::Done, "Meets every done-when item")
         } else if f.qa_verified {
             view(self.id(), StageStatus::Done, "Verified by you")
         } else {

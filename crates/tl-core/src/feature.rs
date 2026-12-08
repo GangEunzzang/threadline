@@ -14,6 +14,8 @@ pub struct ThreadFacts {
     pub design_ready: bool,
     pub design_approved: Option<String>,
     pub design_skipped: bool,
+    pub open_questions: usize,
+    pub verified_ok: Option<bool>,
     pub files_changed: usize,
     pub agent: Option<String>,
     pub checks_running: bool,
@@ -24,7 +26,8 @@ pub struct ThreadFacts {
 
 impl ThreadFacts {
     pub fn build_done(&self) -> bool {
-        !self.run_running && self.build_started && self.last_run_ok == Some(true) && self.files_changed > 0
+        let building = self.run_running && self.run_purpose == RunPurpose::Build;
+        !building && self.build_started && self.last_run_ok == Some(true) && self.files_changed > 0
     }
 
     pub fn designing(&self) -> bool {
@@ -37,7 +40,7 @@ impl ThreadFacts {
     }
 
     pub fn qa_done(&self) -> bool {
-        self.build_done() && (self.qa_verified || self.checks_ok == Some(true))
+        self.build_done() && (self.qa_verified || self.checks_ok == Some(true) || self.verified_ok == Some(true))
     }
 
     pub fn agent_label(&self) -> &str {
@@ -98,6 +101,24 @@ pub struct ShipView {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct QuestionView {
+    pub id: String,
+    pub question: String,
+    pub options: Vec<String>,
+    pub answer: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct CriteriaView {
+    pub purpose: RunPurpose,
+    pub items: Vec<crate::spec::CriterionStatus>,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct DesignRound {
     pub round: u32,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
@@ -138,6 +159,10 @@ pub struct FeatureView {
     pub last_run: Option<RunState>,
     pub files: Vec<FileChange>,
     pub build_started: bool,
+    pub criteria: Vec<String>,
+    pub questions: Vec<QuestionView>,
+    pub reviewing: bool,
+    pub progress: Option<CriteriaView>,
     pub design: Option<DesignView>,
     pub checks: Option<ChecksView>,
     pub qa_verified: bool,
@@ -157,6 +182,8 @@ impl FeatureView {
         let mut files: Vec<FileChange> = Vec::new();
         let mut checks: Option<ChecksView> = None;
         let mut design: Option<DesignView> = None;
+        let mut questions: Vec<QuestionView> = Vec::new();
+        let mut progress: Option<CriteriaView> = None;
         let mut shipped: Option<ShipView> = None;
         let created_ms = events.first()?.at_ms;
         let updated_ms = events.last()?.at_ms;
@@ -193,12 +220,14 @@ impl FeatureView {
                 }
                 EventKind::RunFinished { ok, .. } => {
                     facts.run_running = false;
-                    if facts.run_purpose == RunPurpose::Design {
-                        if let Some(r) = design.as_mut().and_then(|d| d.rounds.last_mut()) {
-                            r.running = false;
+                    match facts.run_purpose {
+                        RunPurpose::Design => {
+                            if let Some(r) = design.as_mut().and_then(|d| d.rounds.last_mut()) {
+                                r.running = false;
+                            }
                         }
-                    } else {
-                        facts.last_run_ok = Some(*ok);
+                        RunPurpose::Build => facts.last_run_ok = Some(*ok),
+                        RunPurpose::SpecReview | RunPurpose::Verify => {}
                     }
                     if let Some(r) = last_run.as_mut() {
                         r.running = false;
@@ -207,6 +236,7 @@ impl FeatureView {
                 EventKind::FilesChanged { files: f, .. } => {
                     if *f != files {
                         facts.checks_ok = None;
+                        facts.verified_ok = None;
                         facts.qa_verified = false;
                         facts.shipped = None;
                         if let Some(c) = checks.as_mut() {
@@ -263,6 +293,21 @@ impl FeatureView {
                         d.approved = d.rounds.iter().find(|r| r.round == *round).and_then(|r| r.variants.iter().find(|v| v.key == *key)).cloned();
                     }
                 }
+                EventKind::SpecQuestions { questions: qs } => {
+                    questions.retain(|q| q.answer.is_some());
+                    questions.extend(qs.iter().map(|q| QuestionView { id: q.id.clone(), question: q.question.clone(), options: q.options.clone(), answer: None }));
+                }
+                EventKind::SpecAnswered { id, answer } => {
+                    if let Some(q) = questions.iter_mut().find(|q| q.id == *id && q.answer.is_none()) {
+                        q.answer = Some(answer.clone());
+                    }
+                }
+                EventKind::CriteriaReport { purpose, items } => {
+                    if *purpose == RunPurpose::Verify {
+                        facts.verified_ok = Some(!items.is_empty() && items.iter().all(|i| i.status == crate::spec::CriterionState::Done));
+                    }
+                    progress = Some(CriteriaView { purpose: *purpose, items: items.clone(), at_ms: e.at_ms });
+                }
                 EventKind::DesignSkipped => {
                     facts.design_skipped = true;
                     if let Some(d) = design.as_mut() {
@@ -284,6 +329,8 @@ impl FeatureView {
             }
         }
 
+        facts.open_questions = questions.iter().filter(|q| q.answer.is_none()).count();
+        let criteria = crate::spec::criteria(&spec);
         let stages: Vec<StageView> = registry().iter().map(|s| s.view(&facts)).collect();
         let group = if stages.iter().any(|s| s.status.wants_attention()) {
             FeatureGroup::NeedsYou
@@ -309,6 +356,10 @@ impl FeatureView {
             last_run,
             files,
             build_started: facts.build_started,
+            criteria,
+            reviewing: facts.run_running && facts.run_purpose == RunPurpose::SpecReview,
+            questions,
+            progress,
             design,
             checks,
             qa_verified: facts.qa_verified,

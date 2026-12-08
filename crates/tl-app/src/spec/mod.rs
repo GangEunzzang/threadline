@@ -10,7 +10,7 @@ impl App {
         }
         let id = self.next_feature_id()?;
         let title = title_from_description(description);
-        self.record(&id, EventKind::FeatureCreated { title, description: description.into() })?;
+        self.record(&id, EventKind::FeatureCreated { title, description: tl_core::spec::template(description) })?;
         self.load(&id)
     }
 
@@ -27,6 +27,12 @@ impl App {
         let feature = self.load(id)?;
         if feature.spec_approved {
             return Ok(feature);
+        }
+        if feature.questions.iter().any(|q| q.answer.is_none()) {
+            return Err(AppError::Rejected("Answer the agent's questions first. Their answers go into the spec.".into()));
+        }
+        if feature.reviewing {
+            return Err(AppError::Rejected("The agent is still reviewing the spec.".into()));
         }
         if feature.spec.trim().is_empty() {
             return Err(AppError::Rejected("Write the spec before approving it.".into()));

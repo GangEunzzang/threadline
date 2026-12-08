@@ -57,6 +57,9 @@ pub enum EventKind {
     DesignRoundFinished { round: u32, variants: Vec<DesignVariant> },
     DesignApproved { round: u32, key: String },
     DesignSkipped,
+    SpecQuestions { questions: Vec<crate::spec::Question> },
+    SpecAnswered { id: String, answer: String },
+    CriteriaReport { purpose: RunPurpose, items: Vec<crate::spec::CriterionStatus> },
     Shipped { method: ShipMethod, commit: String, target: String, url: Option<String> },
 }
 
@@ -67,6 +70,8 @@ pub enum RunPurpose {
     #[default]
     Build,
     Design,
+    SpecReview,
+    Verify,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

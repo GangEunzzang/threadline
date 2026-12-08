@@ -31,6 +31,9 @@ type Results = {
   "feature.create": FeatureView;
   "spec.edit": FeatureView;
   "spec.approve": FeatureView;
+  "spec.review": FeatureView;
+  "spec.answer": FeatureView;
+  "spec.verify": FeatureView;
   "message.send": FeatureView;
   "feature.diff": string;
   "checks.suggest": string | null;

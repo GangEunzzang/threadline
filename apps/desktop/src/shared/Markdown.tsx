@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { withoutBlocks } from "./agentText";
 import { parseMarkdown, type Inline } from "./parseMarkdown";
 import styles from "./Markdown.module.css";
 
@@ -11,7 +12,7 @@ function Spans({ parts }: { parts: Inline[] }) {
 }
 
 export function Markdown({ text }: { text: string }) {
-  const blocks = useMemo(() => parseMarkdown(text), [text]);
+  const blocks = useMemo(() => parseMarkdown(withoutBlocks(text)), [text]);
   return (
     <div className={styles.md} data-selectable>
       {blocks.map((b, i) => {

@@ -1,0 +1,76 @@
+use crate::session::{prompt, SendOptions};
+use crate::{App, AppError, AppResult};
+use tl_core::{EventKind, FeatureId, FeatureView, RunPurpose};
+
+impl App {
+    /// The agent reads the draft spec and the code, read-only, and asks about gaps.
+    pub fn review_spec(&self, id: &FeatureId) -> AppResult<FeatureView> {
+        let feature = self.idle(id)?;
+        if feature.spec_approved {
+            return Err(AppError::Rejected("The spec is already approved.".into()));
+        }
+        let sent = self.record(id, EventKind::MessageSent { text: "Review the spec and ask about anything unclear.".into() })?;
+        let options = SendOptions { agent: None, allow_commands: false };
+        self.launch(id, &feature, sent.seq, prompt::review(&feature), RunPurpose::SpecReview, None, &options)
+    }
+
+    pub fn answer_question(&self, id: &FeatureId, question: &str, answer: &str) -> AppResult<FeatureView> {
+        let answer = answer.trim();
+        if answer.is_empty() {
+            return Err(AppError::Rejected("Pick or type an answer first.".into()));
+        }
+        let feature = self.load(id)?;
+        if feature.spec_approved {
+            return Err(AppError::Rejected("The spec is already approved.".into()));
+        }
+        let q = feature
+            .questions
+            .iter()
+            .find(|q| q.id == question && q.answer.is_none())
+            .ok_or_else(|| AppError::Rejected("That question was already answered.".into()))?;
+        self.record(id, EventKind::SpecAnswered { id: question.into(), answer: answer.into() })?;
+        let body = with_decision(&feature.spec, &q.question, answer);
+        self.record(id, EventKind::SpecEdited { body })?;
+        self.load(id)
+    }
+
+    pub fn verify_spec(&self, id: &FeatureId) -> AppResult<FeatureView> {
+        let feature = self.ready_to_run(id)?;
+        if feature.criteria.is_empty() {
+            return Err(AppError::Rejected("Add items under \"Done when\" in the spec first.".into()));
+        }
+        if !feature.build_started {
+            return Err(AppError::Rejected("Nothing has been built yet.".into()));
+        }
+        let sent = self.record(id, EventKind::MessageSent { text: "Check the work against each \"Done when\" item.".into() })?;
+        let options = SendOptions { agent: None, allow_commands: true };
+        self.launch(id, &feature, sent.seq, prompt::verify(&feature), RunPurpose::Verify, None, &options)
+    }
+}
+
+/// Answers become part of the spec, under a Decisions heading.
+pub fn with_decision(spec: &str, question: &str, answer: &str) -> String {
+    let line = format!("- {} → {}", question.trim(), answer);
+    match spec.find("## Decisions") {
+        Some(at) => {
+            let end = spec[at..].find("\n## ").map(|rel| at + rel).unwrap_or(spec.len());
+            let (head, tail) = spec.split_at(end);
+            format!("{}\n{line}{tail}", head.trim_end())
+        }
+        None => format!("{}\n\n## Decisions\n{line}\n", spec.trim_end()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_decision;
+
+    #[test]
+    fn decisions_collect_under_one_heading() {
+        let once = with_decision("Spec\n\n## Done when\n- a\n", "Required?", "Yes");
+        assert!(once.ends_with("## Decisions\n- Required? → Yes\n"));
+        let twice = with_decision(&once, "Max length?", "40");
+        assert_eq!(twice.matches("## Decisions").count(), 1);
+        assert!(twice.contains("- Required? → Yes\n- Max length? → 40"));
+    }
+}

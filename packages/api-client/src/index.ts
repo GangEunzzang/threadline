@@ -37,3 +37,8 @@ export type { SystemSource } from "./generated/SystemSource";
 export type { Token } from "./generated/Token";
 export type { TokenKind } from "./generated/TokenKind";
 export type { TokenValue } from "./generated/TokenValue";
+export type { CriteriaView } from "./generated/CriteriaView";
+export type { CriterionState } from "./generated/CriterionState";
+export type { CriterionStatus } from "./generated/CriterionStatus";
+export type { Question } from "./generated/Question";
+export type { QuestionView } from "./generated/QuestionView";

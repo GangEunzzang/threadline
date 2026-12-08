@@ -43,7 +43,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 |---|---|---|---|---|
 | WK-0 | Start a feature by describing it in chat (text, screenshot, issue link, map screen) | 12 · New feature | built | v0.1 |
 | WK-1 | Chat with the agent through every stage, with plan, steps and file changes inline | 13 · Workspace | prototype (build stage only; no plan card yet) | v0.1 |
-| WK-2 | Agent questions as click-to-answer cards that pause the run | 13 · Workspace | mockup | v0.1 |
+| WK-2 | Agent questions as click-to-answer cards that pause the run | 13 · Workspace | built (answers become spec decisions) | v0.1 |
 | WK-3 | Live preview of the app running from the feature branch | 13 · Workspace | mockup | v0.1 |
 | WK-4 | Pick an element in the preview and talk about it | 13 · Workspace | mockup | later |
 | WK-5 | Code tab: changed files, diff, agent notes on lines | 14 · Workspace code | mockup | v0.1 |
@@ -56,9 +56,9 @@ Where people actually work: chat with the agent on the left, the work itself on 
 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
-| SP-1 | Spec document: problem, who, done-when criteria, out of scope | 3 · Spec | prototype (free text, no sections yet) | v0.1 |
-| SP-2 | Agent reads spec and code, asks about gaps as click-to-answer questions | 3 · Spec | mockup | v0.1 |
-| SP-3 | Approve spec; blocked while questions are open | 3 · Spec | mockup | v0.1 |
+| SP-1 | Spec document: problem, who, done-when criteria, out of scope | 3 · Spec | built (Done when · Out of scope · Decisions) | v0.1 |
+| SP-2 | Agent reads spec and code, asks about gaps as click-to-answer questions | 3 · Spec | built | v0.1 |
+| SP-3 | Approve spec; blocked while questions are open | 3 · Spec | built | v0.1 |
 | SP-4 | Ask the agent about the spec | 3 · Spec | mockup | later |
 
 ## DS · Design
@@ -82,7 +82,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | BD-1 | Run the agent on its own branch and worktree | 4 · Build | built | v0.1 |
 | BD-2 | Choose the agent: Claude Code or Codex | 4 · Build | built | v0.1 |
 | BD-3 | Run log with steps and durations | 4 · Build | built (steps grouped in chat) | v0.1 |
-| BD-4 | Progress per done-when criterion | 4 · Build | mockup | v0.1 |
+| BD-4 | Progress per done-when criterion | 4 · Build | built | v0.1 |
 | BD-5 | Changed files and diff | 4 · Build | built | v0.1 |
 | BD-6 | Message the agent while it works | 4 · Build | mockup | later |
 | BD-7 | Stop a run | 4 · Build | built | v0.1 |
@@ -93,7 +93,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
 | QA-1 | Run the repository's test command on the feature branch | 5 · QA | built (suggests npm/pnpm/yarn/cargo/go/pytest/make) | v0.1 |
-| QA-2 | Results grouped by done-when criterion | 5 · QA | mockup | v0.1 |
+| QA-2 | Results grouped by done-when criterion | 5 · QA | built (agent checks each Done when item, read-only) | v0.1 |
 | QA-3 | Screen checks with screenshots | 5 · QA | mockup | later |
 | QA-4 | Send a failure back to the agent | 5 · QA | built | v0.1 |
 | QA-5 | Accept a failed check by hand | 5 · QA | built (mark as verified) | v0.1 |

@@ -175,3 +175,25 @@ fn library_groups_design_rounds_by_screen_and_tracks_status() {
     assert!(screens[0].latest.approved);
     assert_eq!(screens[0].latest.path, "threadline/designs/cart/v1/B.html");
 }
+
+#[test]
+fn open_questions_hold_the_spec_and_verify_reports_finish_qa() {
+    let q = tl_core::Question { id: "q1".into(), question: "Required?".into(), options: vec!["Yes".into(), "No".into()] };
+    let mut events = vec![created(), ev(2, EventKind::SpecQuestions { questions: vec![q] })];
+    let f = project(&events);
+    assert_eq!(f.stages[0].note, "Answer 1 question");
+    assert_eq!(f.questions[0].answer, None);
+    events.push(ev(3, EventKind::SpecAnswered { id: "q1".into(), answer: "Yes".into() }));
+    assert_eq!(project(&events).stages[0].note, "Draft · approve to build");
+
+    let mut built = built(&[("a.rs", 3)]);
+    let run = RunId::new(&FeatureId::from_number(1), 6);
+    built.push(ev(6, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into(), purpose: RunPurpose::Verify }));
+    assert_eq!(project(&built).stages[3].status, StageStatus::Active);
+    let done = tl_core::CriterionStatus { criterion: "x".into(), status: tl_core::CriterionState::Done, note: String::new() };
+    built.push(ev(7, EventKind::CriteriaReport { purpose: RunPurpose::Verify, items: vec![done] }));
+    built.push(ev(8, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 1, cost_usd: None }));
+    let f = project(&built);
+    assert_eq!(f.stages[3].status, StageStatus::Done);
+    assert_eq!(f.stages[2].status, StageStatus::Done, "a verify run is not a build");
+}
