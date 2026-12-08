@@ -38,6 +38,8 @@ function Screens() {
   const [shortcuts, setShortcuts] = useState(false);
   const [palette, setPalette] = useState(false);
   const setupOpen = useSetupDialog((s) => s.open);
+  const skipped = useSetupDialog((s) => s.skipped);
+  const skipSetup = useSetupDialog((s) => s.skip);
   const setSetupOpen = useSetupDialog((s) => s.setOpen);
   const connected = connection === "connected";
   const setup = useQuery({
@@ -81,14 +83,11 @@ function Screens() {
 
   if (!repo && !restored) return null;
   if (!repo) return <FirstRunScreen connected={connected} />;
-  if (setupOpen || (setup.data && !setup.data.configured && !sessionSkipped.has(repo.path))) {
+  if (setupOpen || (setup.data && !setup.data.configured && !skipped.includes(repo.path))) {
     return (
       <SetupScreen
         repo={repo}
-        onClose={() => {
-          sessionSkipped.add(repo.path);
-          setSetupOpen(false);
-        }}
+        onClose={() => skipSetup(repo.path)}
       />
     );
   }
@@ -125,7 +124,6 @@ function Screens() {
   );
 }
 
-const sessionSkipped = new Set<string>();
 
 export function App() {
   return (

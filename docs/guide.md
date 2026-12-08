@@ -113,6 +113,13 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - Open a screen to see its journeys (steps, when it passes, what to watch out for, the command that checks it) and the features that changed it. **Run** runs its journey commands.
 - **Edit map** edits the JSON directly.
 
+## Several repositories
+
+- The sidebar lists the repositories you've added, each with how many features are waiting on you.
+- Click one to switch; each reopens where you left it.
+- **+** adds another (open, clone or sample). Hover a repository and press **×** to take it off the list. Nothing is deleted.
+- ⌘K also has **Switch to …** for each repository.
+
 ## Staying on top of things
 
 - **Features** opens with what is waiting on you: specs to approve, designs to pick, failed runs or checks, and features ready to ship. Each row has a button for the next step, and the sidebar shows the count.
