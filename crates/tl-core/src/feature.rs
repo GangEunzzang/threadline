@@ -159,6 +159,7 @@ pub struct FeatureView {
     pub last_run: Option<RunState>,
     pub files: Vec<FileChange>,
     pub build_started: bool,
+    pub worktree_kept: bool,
     pub criteria: Vec<String>,
     pub questions: Vec<QuestionView>,
     pub reviewing: bool,
@@ -184,6 +185,7 @@ impl FeatureView {
         let mut design: Option<DesignView> = None;
         let mut questions: Vec<QuestionView> = Vec::new();
         let mut progress: Option<CriteriaView> = None;
+        let mut worktree_kept = false;
         let mut shipped: Option<ShipView> = None;
         let created_ms = events.first()?.at_ms;
         let updated_ms = events.last()?.at_ms;
@@ -308,6 +310,7 @@ impl FeatureView {
                     }
                     progress = Some(CriteriaView { purpose: *purpose, items: items.clone(), at_ms: e.at_ms });
                 }
+                EventKind::WorktreeKept { keep } => worktree_kept = *keep,
                 EventKind::DesignSkipped => {
                     facts.design_skipped = true;
                     if let Some(d) = design.as_mut() {
@@ -356,6 +359,7 @@ impl FeatureView {
             last_run,
             files,
             build_started: facts.build_started,
+            worktree_kept,
             criteria,
             reviewing: facts.run_running && facts.run_purpose == RunPurpose::SpecReview,
             questions,

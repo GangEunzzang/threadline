@@ -279,3 +279,18 @@ fn pull_request_text_status_feedback_and_repush() {
     let again = app.ship(&f.id, ShipMethod::PullRequest).expect("pushes again");
     assert_eq!(again.shipped.and_then(|s| s.url), Some(url), "reuses the open pull request");
 }
+
+#[test]
+fn worktrees_can_be_kept_removed_and_come_back() {
+    let (app, id) = built_app();
+    let list = app.worktrees().expect("lists");
+    assert_eq!(list.len(), 1);
+    app.keep_worktree(&id, true).expect("keeps");
+    assert!(app.worktrees().expect("lists")[0].kept);
+    assert!(app.remove_worktree(&id).is_err(), "kept folders stay");
+    app.keep_worktree(&id, false).expect("unkeeps");
+    app.remove_worktree(&id).expect("removes");
+    let runs = app.runs().expect("runs");
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].ok, Some(true));
+}

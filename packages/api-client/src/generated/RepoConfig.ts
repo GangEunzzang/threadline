@@ -4,4 +4,12 @@ import type { Preview } from "./Preview";
 /**
  * Shared by the team through `threadline/config.json`.
  */
-export type RepoConfig = { agent?: string | null, checks?: string | null, preview?: Preview | null, };
+export type RepoConfig = { agent?: string | null, checks?: string | null, preview?: Preview | null, 
+/**
+ * Runs once in each new feature folder, e.g. `npm install`.
+ */
+setup?: string | null, 
+/**
+ * Untracked files (like `.env`) copied from the repository into each new feature folder.
+ */
+copy?: Array<string>, };

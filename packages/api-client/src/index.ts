@@ -50,3 +50,5 @@ export type { PrCheck } from "./generated/PrCheck";
 export type { PrComment } from "./generated/PrComment";
 export type { PrDraft } from "./generated/PrDraft";
 export type { PrStatus } from "./generated/PrStatus";
+export type { RunRecord } from "./generated/RunRecord";
+export type { WorktreeInfo } from "./generated/WorktreeInfo";

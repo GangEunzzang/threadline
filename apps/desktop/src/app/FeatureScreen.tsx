@@ -12,6 +12,7 @@ import { useGuide } from "../shared/guide";
 import { Notice } from "../shared/Notice";
 import { keys } from "../shared/queryKeys";
 import { ScreenHeader } from "../shared/ScreenHeader";
+import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
 import { useSetupDialog } from "../shared/setupDialog";
 import { PreviewPanel, TerminalPanel } from "../features/tools";
 import styles from "./FeatureScreen.module.css";
@@ -98,6 +99,8 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
     setActive(t);
   };
   const openSetup = useSetupDialog((s) => s.setOpen);
+  const muted = useNotifyPrefs((s) => s.muted.includes(muteKey(repo.path, f.id)));
+  const toggleMute = useNotifyPrefs((s) => s.toggleMute);
   const requested = useGuide((s) => s.tab);
   const [seen, setSeen] = useState(requested?.at ?? 0);
   if (requested && requested.at !== seen) {
@@ -111,6 +114,14 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
         crumbs={[{ label: "Features", to: { name: "features" } }, { label: `${f.id} · ${f.title}` }]}
         right={
           <span className={styles.tools}>
+            <Button
+              kind="ghost"
+              aria-pressed={muted}
+              title={muted ? "Notifications for this feature are off" : "Mute notifications for this feature"}
+              onClick={() => toggleMute(muteKey(repo.path, f.id))}
+            >
+              {muted ? "Muted" : "Mute"}
+            </Button>
             <Button kind={tool === "preview" ? "primary" : "secondary"} aria-pressed={tool === "preview"} onClick={() => setTool(tool === "preview" ? null : "preview")}>
               Preview
             </Button>

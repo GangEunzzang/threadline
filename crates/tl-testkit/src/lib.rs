@@ -148,6 +148,8 @@ impl PullRequests for FakePrs {
 
 #[derive(Default)]
 pub struct FakeVcs {
+    pub removed: Mutex<Vec<String>>,
+    pub restored: Mutex<Vec<String>>,
     pub worktrees: Mutex<Vec<String>>,
     pub commits: Mutex<Vec<String>>,
     pub merges: Mutex<Vec<String>>,
@@ -155,6 +157,14 @@ pub struct FakeVcs {
 }
 
 impl Vcs for FakeVcs {
+    fn remove_worktree(&self, _repo: &Path, path: &Path) -> PortResult<()> {
+        self.removed.lock().expect("lock").push(path.to_string_lossy().into_owned());
+        Ok(())
+    }
+    fn restore_worktree(&self, _repo: &Path, path: &Path, _branch: &str) -> PortResult<()> {
+        self.restored.lock().expect("lock").push(path.to_string_lossy().into_owned());
+        Ok(())
+    }
     fn head(&self, _repo: &Path) -> PortResult<String> {
         Ok("c0ffee".into())
     }

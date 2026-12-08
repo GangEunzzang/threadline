@@ -38,6 +38,9 @@ pub trait Vcs: Send + Sync {
     fn merge(&self, repo: &Path, branch: &str, message: &str) -> PortResult<String>;
     fn has_remote(&self, repo: &Path) -> bool;
     fn push(&self, worktree: &Path, branch: &str) -> PortResult<()>;
+    fn remove_worktree(&self, repo: &Path, path: &Path) -> PortResult<()>;
+    /// Checks an existing branch out again at `path`, after its folder was removed.
+    fn restore_worktree(&self, repo: &Path, path: &Path, branch: &str) -> PortResult<()>;
 }
 
 #[derive(Clone, Debug, PartialEq)]

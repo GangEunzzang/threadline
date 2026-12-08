@@ -87,6 +87,14 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - Once the pull request is open, its CI checks and review comments appear on the Ship step. **Send to the agent** hands failures and comments over in one message. When it's done, **Push changes** updates the same pull request.
 - **How it got here** shows the feature's history: spec, questions, designs, agent runs and their cost, checks and shipping.
 
+## Settings and agents
+
+- **Settings**: theme, notifications (with sound) and whether new chats can run commands by default. Mute a single feature with **Mute** at the top of its screen.
+- **Feature folders** (in Settings): keep a folder, remove one, or remove every shipped one at once. Removing keeps the branch and history. The folder comes back the next time the agent runs.
+- **Repository setup → Feature folders**: a command that runs once in each new folder (such as `npm install`) and untracked files to copy in (such as `.env`).
+- **Agents**: what's running now (with Stop), spend per agent today and over 7 days, and recent runs with their duration, cost and result.
+- **Clone from GitHub** on the welcome screen takes `owner/repo` or a URL, asks where to put it, then opens it.
+
 ## Staying on top of things
 
 - **Features** opens with what is waiting on you: specs to approve, designs to pick, failed runs or checks, and features ready to ship. Each row has a button for the next step, and the sidebar shows the count.

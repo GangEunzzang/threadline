@@ -157,13 +157,37 @@ impl App {
 
     fn ensure_worktree(&self, id: &FeatureId, feature: &FeatureView) -> AppResult<(String, String, String, Option<String>)> {
         if let Some(run) = &feature.last_run {
+            let path = std::path::Path::new(&run.worktree);
+            if !path.exists() {
+                self.inner.ports.vcs.restore_worktree(&self.inner.repo, path, &run.branch)?;
+                self.prepare_worktree(path);
+            }
             return Ok((run.branch.clone(), run.worktree.clone(), run.base.clone(), run.session_id.clone()));
         }
         let branch = format!("thread/{}-{}", id.as_str().to_lowercase(), slug(&feature.title));
         let path = self.inner.repo.join(".threadline").join("worktrees").join(id.as_str());
         let base = self.inner.ports.vcs.head(&self.inner.repo)?;
         self.inner.ports.vcs.create_worktree(&self.inner.repo, &path, &branch, &base)?;
+        self.prepare_worktree(&path);
         Ok((branch, path.to_string_lossy().into_owned(), base, None))
+    }
+
+    /// Copies the configured untracked files in and runs the setup command, as the team configured.
+    fn prepare_worktree(&self, path: &std::path::Path) {
+        let Ok(Some(config)) = self.inner.ports.config.read(&self.inner.repo) else { return };
+        for file in &config.copy {
+            let from = self.inner.repo.join(file);
+            let to = path.join(file);
+            if from.is_file() {
+                if let Some(dir) = to.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                let _ = std::fs::copy(&from, &to);
+            }
+        }
+        if let Some(setup) = config.setup.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let _ = self.inner.ports.checks.run(path, setup);
+        }
     }
 
     pub fn stop_run(&self, id: &FeatureId) -> AppResult<()> {

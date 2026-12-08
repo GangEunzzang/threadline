@@ -64,6 +64,14 @@ export function Sidebar({ connection, waiting, onSetup, onShortcuts, onPalette }
           <Icon name="docs" />
           Getting started
         </button>
+        <button className={`${styles.navItem} ${view.name === "agents" ? styles.navActive : ""}`} onClick={() => go({ name: "agents" })}>
+          <Icon name="agents" />
+          Agents
+        </button>
+        <button className={`${styles.navItem} ${view.name === "settings" ? styles.navActive : ""}`} onClick={() => go({ name: "settings" })}>
+          <Icon name="docs" />
+          Settings
+        </button>
         <button className={styles.navItem} onClick={onSetup}>
           <Icon name="folder" />
           Repository setup

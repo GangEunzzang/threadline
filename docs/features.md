@@ -19,12 +19,12 @@ The single list of what Threadline does. Every screen, issue and PR points back 
 | WS-8 | Setup assistant: detect agents, checks, preview, design system and GitHub; save to threadline/config.json | 34 · Setup | built | v0.1 |
 | WS-9 | Sample project with a getting-started guide panel, shortcuts sheet and user guide | 35 · Guide | built | v0.1 |
 | WS-1 | Open a local git repository | 1 · First run | built | v0.1 |
-| WS-2 | Clone a repository from GitHub | 1 · First run | mockup | v0.1 |
+| WS-2 | Clone a repository from GitHub | 1 · First run | built (owner/repo or URL, then pick a folder) | v0.1 |
 | WS-3 | Recent repositories | 1 · First run | built | v0.1 |
 | WS-4 | Detect installed agents (Claude Code, Codex, Gemini CLI) | 1 · First run | built (Claude Code, Codex) | v0.1 |
-| WS-5 | Repository settings: default agent, QA command | — | prototype | v0.1 |
-| WS-6 | Per-repo config file: setup script, gitignored files to copy, default commands | 27 · Settings repo | mockup | v0.1 |
-| WS-7 | Clean up old worktrees, keep marked ones | 27 · Settings repo | mockup | v0.1 |
+| WS-5 | Repository settings: default agent, QA command | — | built | v0.1 |
+| WS-6 | Per-repo config file: setup script, gitignored files to copy, default commands | 27 · Settings repo | built (setup command and files to copy into each new feature folder) | v0.1 |
+| WS-7 | Clean up old worktrees, keep marked ones | 27 · Settings repo | built (keep, remove one, remove all shipped; folders come back on the next run) | v0.1 |
 
 ## FL · Feature list
 
@@ -148,12 +148,12 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 | APP-1 | Design foundations: colors, type, thread states, components | Foundations | mockup | v0.1 |
 | APP-2 | Dark mode | 10 · Settings, 11 · Build dark | built (system, light or dark from ⌘K) | v0.1 |
 | APP-3 | Inbox: questions, approvals and failures waiting on you | 16 · Inbox | built (top of the Features screen) | v0.1 |
-| APP-4 | Agents: running and past runs, pause reasons, stop | 17 · Agents | mockup | v0.1 |
-| APP-5 | Settings: agents, who does what, agent permissions | 10 · Settings | mockup | v0.1 |
+| APP-4 | Agents: running and past runs, pause reasons, stop | 17 · Agents | built (running now with stop, recent runs with duration, cost and result) | v0.1 |
+| APP-5 | Settings: agents, who does what, agent permissions | 10 · Settings | built (theme, notifications, default command permission; team defaults in Repository setup) | v0.1 |
 | APP-7 | Restore windows, chats and tabs after restart | 20 · Notifications | prototype (last screen per repository; no tabs or chats yet) | v0.1 |
-| APP-8 | Notifications: agent done or needs you; Dock badge, sound, mute per feature | 20 · Notifications, 28 · Settings app | prototype (system notification when away, Dock badge; no per-feature mute yet) | v0.1 |
+| APP-8 | Notifications: agent done or needs you; Dock badge, sound, mute per feature | 20 · Notifications, 28 · Settings app | built (notify when away, sound, mute per feature, Dock badge) | v0.1 |
 | APP-9 | Command palette and quick jump (⌘K) | 19 · Palette | built | v0.1 |
-| APP-10 | Rate limits and reset time per agent account | 17 · Agents | mockup | v0.1 |
+| APP-10 | Rate limits and reset time per agent account | 17 · Agents | prototype (spend per agent; plan limits and reset times are not reported by the CLIs) | v0.1 |
 | APP-6 | Paid team features: sync, shared workspaces, SSO (separate private code) | — | later | later |
 
 ## INT · Integrations

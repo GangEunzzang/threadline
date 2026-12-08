@@ -4,6 +4,7 @@ pub mod design_system;
 pub mod features;
 pub mod library;
 pub mod qa;
+pub mod housekeeping;
 pub mod review;
 pub mod workspace;
 pub mod session;

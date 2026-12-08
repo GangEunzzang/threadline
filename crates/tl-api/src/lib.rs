@@ -66,6 +66,16 @@ pub enum Request {
     ShipOptions { repo: String, id: FeatureId },
     #[serde(rename = "ship.run")]
     ShipRun { repo: String, id: FeatureId, method: ShipMethod, #[serde(default)] text: Option<tl_core::PrDraft> },
+    #[serde(rename = "worktrees.list")]
+    WorktreesList { repo: String },
+    #[serde(rename = "worktrees.keep")]
+    WorktreesKeep { repo: String, id: FeatureId, keep: bool },
+    #[serde(rename = "worktrees.remove")]
+    WorktreesRemove { repo: String, id: FeatureId },
+    #[serde(rename = "runs.list")]
+    RunsList { repo: String },
+    #[serde(rename = "repo.clone")]
+    RepoClone { url: String, parent: String },
     #[serde(rename = "ship.draft")]
     ShipDraft { repo: String, id: FeatureId },
     #[serde(rename = "pr.status")]
