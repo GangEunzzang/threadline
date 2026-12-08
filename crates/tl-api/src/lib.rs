@@ -6,6 +6,10 @@ use ts_rs::TS;
 #[ts(export)]
 #[serde(tag = "method", content = "params")]
 pub enum Request {
+    #[serde(rename = "daemon.info")]
+    DaemonInfo,
+    #[serde(rename = "daemon.shutdown")]
+    DaemonShutdown,
     #[serde(rename = "repo.open")]
     RepoOpen { path: String },
     #[serde(rename = "repo.recent")]
@@ -25,9 +29,20 @@ pub enum Request {
     #[serde(rename = "spec.approve")]
     SpecApprove { repo: String, id: FeatureId },
     #[serde(rename = "message.send")]
-    MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String> },
+    MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String>, allow_commands: Option<bool> },
     #[serde(rename = "run.stop")]
     RunStop { repo: String, id: FeatureId },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DaemonInfo {
+    pub version: String,
+    pub exe: String,
+    #[ts(type = "number")]
+    pub started_ms: i64,
+    #[ts(type = "number")]
+    pub running: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -72,7 +87,7 @@ mod tests {
         assert_eq!(id, 7);
         assert!(matches!(req, Request::RepoRecent));
         let (_, req) =
-            split_request(r#"{"id":8,"method":"message.send","params":{"repo":"/r","id":"FEAT-2","text":"hi","agent":null}}"#)
+            split_request(r#"{"id":8,"method":"message.send","params":{"repo":"/r","id":"FEAT-2","text":"hi","agent":null,"allow_commands":true}}"#)
                 .expect("parses");
         assert!(matches!(req, Request::MessageSend { .. }));
         assert!(split_request(r#"{"method":"repo.recent"}"#).is_err());

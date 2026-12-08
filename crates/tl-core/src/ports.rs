@@ -51,6 +51,7 @@ pub struct RunRequest {
     pub cwd: PathBuf,
     pub prompt: String,
     pub resume_session: Option<String>,
+    pub allow_commands: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

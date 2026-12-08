@@ -13,7 +13,8 @@ export function useThread(repo: string, id: FeatureId) {
 export function useSend(repo: string, id: FeatureId) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ text, agent }: { text: string; agent: string }) => call("message.send", { repo, id, text, agent }),
+    mutationFn: ({ text, agent, allowCommands }: { text: string; agent: string; allowCommands: boolean }) =>
+      call("message.send", { repo, id, text, agent, allow_commands: allowCommands }),
     onSuccess: (view) => client.setQueryData(keys.feature(repo, id), view),
   });
 }

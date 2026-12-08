@@ -1,5 +1,6 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use tl_app::session::SendOptions;
 use tl_app::{App, Ports};
 use tl_core::ports::AgentEvent;
 use tl_core::{EventKind, FeatureGroup, StageStatus};
@@ -31,7 +32,7 @@ fn building_requires_an_approved_spec() {
     let f = app.create_feature("Let customers pick a cancel reason").expect("creates");
     assert_eq!(f.id.as_str(), "FEAT-1");
     assert_eq!(f.group, FeatureGroup::NeedsYou);
-    assert!(app.send_message(&f.id, "start", None).is_err());
+    assert!(app.send_message(&f.id, "start", SendOptions::default()).is_err());
 }
 
 #[test]
@@ -45,8 +46,8 @@ fn a_full_run_records_the_thread_and_resumes_the_session() {
     let (app, prompts, published) = app(script);
     let f = app.create_feature("Cancel reasons\nAsk why customers cancel").expect("creates");
     app.approve_spec(&f.id).expect("approves");
-    app.send_message(&f.id, "Build it", None).expect("runs");
-    app.send_message(&f.id, "Now add a test", None).expect("runs again");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    app.send_message(&f.id, "Now add a test", SendOptions::default()).expect("runs again");
 
     let view = app.feature(&f.id).expect("loads");
     assert_eq!(view.stages[2].status, StageStatus::Done);

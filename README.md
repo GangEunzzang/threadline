@@ -22,6 +22,14 @@ pnpm dev
 
 `pnpm dev` builds the background daemon and opens the app.
 
+To install it as a normal Mac app in `~/Applications`:
+
+```sh
+pnpm app:install
+```
+
+The first time you open a repository under Desktop or Documents, macOS asks whether Threadline may access that folder.
+
 ## How it is built
 
 - **`apps/desktop`**: the Tauri shell and the React UI.

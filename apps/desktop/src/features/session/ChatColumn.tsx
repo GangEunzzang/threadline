@@ -8,6 +8,7 @@ import { duration } from "../../shared/time";
 import { useDraft } from "../../shared/useDraft";
 import { useSend, useStop, useThread } from "./api";
 import styles from "./Chat.module.css";
+import { useAllowCommands } from "./useAllowCommands";
 import { agentLabel, buildTimeline, type AgentItem, type Item } from "./timeline";
 
 function Steps({ steps }: { steps: { tool: string; target: string }[] }) {
@@ -114,6 +115,7 @@ export function ChatColumn({
   const [text, setText, clearText] = useDraft(`chat:${repo}:${feature.id}`);
   const installed = agents.filter((a) => a.installed);
   const [agent, setAgent] = useState(feature.last_run?.agent ?? installed[0]?.agent ?? "claude_code");
+  const [allowCommands, setAllowCommands] = useAllowCommands();
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const [pinned, setPinned] = useState(true);
@@ -139,7 +141,7 @@ export function ChatColumn({
     const message = text.trim();
     if (!message || running || send.isPending) return;
     send.mutate(
-      { text: message, agent },
+      { text: message, agent, allowCommands },
       {
         onSuccess: () => {
           clearText();
@@ -206,6 +208,18 @@ export function ChatColumn({
                     </option>
                   ))}
                 </select>
+              )}
+              {agent === "claude_code" && (
+                <button
+                  type="button"
+                  className={styles.toggle}
+                  aria-pressed={allowCommands}
+                  onClick={() => setAllowCommands(!allowCommands)}
+                  title={allowCommands ? "The agent can run commands such as tests and builds in its folder." : "The agent can only edit files."}
+                >
+                  <span className={styles.check} aria-hidden>{allowCommands ? "✓" : ""}</span>
+                  Can run commands
+                </button>
               )}
               {running ? (
                 <Button icon={<Icon name="stop" size={13} />} onClick={() => stop.mutate()} disabled={stop.isPending}>

@@ -7,8 +7,20 @@ use tl_core::{EventKind, FeatureId, FeatureView, RunId};
 
 pub const DEFAULT_AGENT: &str = "claude_code";
 
+#[derive(Clone, Debug)]
+pub struct SendOptions {
+    pub agent: Option<String>,
+    pub allow_commands: bool,
+}
+
+impl Default for SendOptions {
+    fn default() -> Self {
+        Self { agent: None, allow_commands: true }
+    }
+}
+
 impl App {
-    pub fn send_message(&self, id: &FeatureId, text: &str, agent: Option<&str>) -> AppResult<FeatureView> {
+    pub fn send_message(&self, id: &FeatureId, text: &str, options: SendOptions) -> AppResult<FeatureView> {
         let text = text.trim();
         if text.is_empty() {
             return Err(AppError::Rejected("Type a message first.".into()));
@@ -20,7 +32,7 @@ impl App {
         if feature.last_run.as_ref().is_some_and(|r| r.running) {
             return Err(AppError::Rejected("The agent is still working. Wait for it or stop it first.".into()));
         }
-        let agent_id = agent.unwrap_or(DEFAULT_AGENT);
+        let agent_id = options.agent.as_deref().unwrap_or(DEFAULT_AGENT);
         let driver = self
             .inner
             .ports
@@ -73,7 +85,7 @@ impl App {
             };
             let _ = app.record(&feature_id, kind);
         });
-        let handle = driver.start(RunRequest { cwd: worktree.into(), prompt, resume_session: resume }, sink)?;
+        let handle = driver.start(RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands }, sink)?;
         if let Ok(mut runs) = self.inner.runs.lock() {
             runs.insert(id.clone(), handle);
         }
