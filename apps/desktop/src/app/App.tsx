@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { call } from "@threadline/api-client";
 import { useEffect, useState } from "react";
+import { DesignsScreen, ScreenDetail } from "../features/designs-library";
 import { FeatureListScreen } from "../features/feature-list";
 import { GuidePanel } from "../features/guide";
 import { NewFeatureScreen } from "../features/new-feature";
@@ -80,6 +81,8 @@ function Screens() {
             {view.name === "features" && <FeatureListScreen repo={repo} />}
             {view.name === "new" && <NewFeatureScreen repo={repo} />}
             {view.name === "feature" && <FeatureScreen key={view.id} repo={repo} id={view.id} />}
+            {view.name === "designs" && <DesignsScreen repo={repo} />}
+            {view.name === "screen" && <ScreenDetail key={view.screen} repo={repo} screen={view.screen} />}
           </div>
           {guideOpen && <GuidePanel feature={view.name === "feature" ? (feature.data ?? null) : null} onShow={view.name === "feature" ? showTab : undefined} onShortcuts={() => setShortcuts(true)} />}
         </div>

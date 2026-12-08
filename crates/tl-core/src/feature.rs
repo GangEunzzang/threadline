@@ -100,6 +100,8 @@ pub struct ShipView {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct DesignRound {
     pub round: u32,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
     pub brief: String,
     pub running: bool,
     pub variants: Vec<DesignVariant>,
@@ -246,7 +248,7 @@ impl FeatureView {
                 EventKind::DesignRequested { round, screen, brief } => {
                     facts.design_rounds += 1;
                     let d = design.get_or_insert_with(|| DesignView { screen: screen.clone(), rounds: Vec::new(), approved: None, skipped: false });
-                    d.rounds.push(DesignRound { round: *round, brief: brief.clone(), running: true, variants: Vec::new() });
+                    d.rounds.push(DesignRound { round: *round, at_ms: e.at_ms, brief: brief.clone(), running: true, variants: Vec::new() });
                 }
                 EventKind::DesignRoundFinished { round, variants } => {
                     facts.design_ready = !variants.is_empty();

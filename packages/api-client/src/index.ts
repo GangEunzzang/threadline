@@ -25,3 +25,7 @@ export type { DesignRound } from "./generated/DesignRound";
 export type { DesignVariant } from "./generated/DesignVariant";
 export type { DesignView } from "./generated/DesignView";
 export type { RunPurpose } from "./generated/RunPurpose";
+export type { Capture } from "./generated/Capture";
+export type { ScreenStatus } from "./generated/ScreenStatus";
+export type { ScreenVersion } from "./generated/ScreenVersion";
+export type { ScreenView } from "./generated/ScreenView";

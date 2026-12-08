@@ -76,6 +76,11 @@ pub trait DesignFiles: Send + Sync {
     fn read(&self, worktree: &Path, path: &str) -> PortResult<String>;
 }
 
+pub trait Captures: Send + Sync {
+    fn capture(&self, repo: &Path, screen: &str, url: &str) -> PortResult<crate::library::Capture>;
+    fn last(&self, repo: &Path, screen: &str) -> Option<crate::library::Capture>;
+}
+
 pub trait ConfigFile: Send + Sync {
     fn read(&self, root: &Path) -> PortResult<Option<crate::setup::RepoConfig>>;
     fn write(&self, root: &Path, config: &crate::setup::RepoConfig) -> PortResult<()>;

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { DaemonEvent } from "./generated/DaemonEvent";
+import type { Capture } from "./generated/Capture";
 import type { DaemonInfo } from "./generated/DaemonInfo";
 import type { DesignVariant } from "./generated/DesignVariant";
 import type { Detection } from "./generated/Detection";
@@ -9,6 +10,7 @@ import type { FeatureView } from "./generated/FeatureView";
 import type { RepoInfo } from "./generated/RepoInfo";
 import type { SampleCreated } from "./generated/SampleCreated";
 import type { SetupReport } from "./generated/SetupReport";
+import type { ScreenView } from "./generated/ScreenView";
 import type { ShipOptions } from "./generated/ShipOptions";
 import type { Request } from "./generated/Request";
 
@@ -39,6 +41,9 @@ type Results = {
   "design.file": string;
   "design.approve": FeatureView;
   "design.skip": FeatureView;
+  "designs.library": ScreenView[];
+  "designs.capture": Capture;
+  "designs.last_capture": Capture | null;
   "run.stop": null;
 };
 

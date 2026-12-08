@@ -50,6 +50,10 @@ export function Sidebar({ connection, onSetup, onShortcuts }: Props) {
             </span>
           )}
         </button>
+        <button className={`${styles.navItem} ${view.name === "designs" || view.name === "screen" ? styles.navActive : ""}`} onClick={() => go({ name: "designs" })}>
+          <Icon name="image" />
+          Designs
+        </button>
         <button className={`${styles.navItem} ${view.name === "new" ? styles.navActive : ""}`} onClick={() => go({ name: "new" })}>
           <Icon name="plus" />
           New feature

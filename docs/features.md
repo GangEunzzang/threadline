@@ -69,6 +69,8 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | DS-2 | Spec coverage: which done-when criteria each variant shows | 7 · Design | mockup | v0.1 |
 | DS-3 | Pinned comments on a mockup, from people and agents | 7 · Design | mockup | later |
 | DS-4 | Approve one variant; it becomes the build reference | 7 · Design | built | v0.1 |
+| DS-6 | Designs library: every designed screen in the repo, grouped by status | 31 · Designs | built | v0.1 |
+| DS-7 | Screen history and design vs the running app, captured with a local browser | 32 · Screen | built (side by side; differences are not listed yet) | v0.1 |
 
 ## BD · Build
 

@@ -150,3 +150,28 @@ fn skipping_design_goes_straight_to_build() {
     assert_eq!(f.stages[1].status, StageStatus::Skipped);
     assert_eq!(f.stages[2].note, "Ready · message the agent");
 }
+
+#[test]
+fn library_groups_design_rounds_by_screen_and_tracks_status() {
+    let run = RunId::new(&FeatureId::from_number(1), 3);
+    let variant = |k: &str| tl_core::DesignVariant { key: k.into(), title: format!("{k} · Idea"), path: format!("threadline/designs/cart/v1/{k}.html") };
+    let mut events = vec![
+        created(),
+        ev(2, EventKind::SpecApproved),
+        ev(3, EventKind::DesignRequested { round: 1, screen: "cart".into(), brief: String::new() }),
+        ev(4, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into(), purpose: RunPurpose::Design }),
+        ev(5, EventKind::DesignRoundFinished { round: 1, variants: vec![variant("A"), variant("B")] }),
+        ev(6, EventKind::RunFinished { run_id: run, ok: true, summary: None, duration_ms: 1, cost_usd: None }),
+    ];
+    let screens = tl_core::library::library(&[project(&events)]);
+    assert_eq!(screens.len(), 1);
+    assert_eq!(screens[0].status, tl_core::ScreenStatus::InDesign);
+    assert_eq!(screens[0].latest.path, "threadline/designs/cart/v1/A.html");
+    assert_eq!(screens[0].latest.options, 2);
+
+    events.push(ev(7, EventKind::DesignApproved { round: 1, key: "B".into() }));
+    let screens = tl_core::library::library(&[project(&events)]);
+    assert_eq!(screens[0].status, tl_core::ScreenStatus::ReadyToBuild);
+    assert!(screens[0].latest.approved);
+    assert_eq!(screens[0].latest.path, "threadline/designs/cart/v1/B.html");
+}

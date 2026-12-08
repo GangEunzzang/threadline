@@ -1,7 +1,7 @@
 import type { FeatureId, RepoInfo } from "@threadline/api-client";
 import { create } from "zustand";
 
-export type View = { name: "features" } | { name: "new" } | { name: "feature"; id: FeatureId };
+export type View = { name: "features" } | { name: "new" } | { name: "feature"; id: FeatureId } | { name: "designs" } | { name: "screen"; screen: string };
 
 type RouteState = {
   repo: RepoInfo | null;
