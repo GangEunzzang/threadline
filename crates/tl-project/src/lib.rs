@@ -10,7 +10,7 @@ use tl_core::ports::Project;
 use tl_core::{DesignSources, Preview};
 
 const SKIP: &[&str] = &["node_modules", ".git", "target", "dist", "build", ".next", ".threadline", "coverage", "vendor"];
-const COMPONENT_DIRS: &[&str] = &["src/components", "src/ui", "components", "app/components", "src/lib/components", "ui"];
+const COMPONENT_DIRS: &[&str] = &["src/components", "src/ui", "src/shared/ui", "components", "app/components", "src/lib/components", "ui"];
 
 pub struct LocalProject;
 
@@ -94,8 +94,40 @@ pub fn design_sources(dir: &Path) -> DesignSources {
         tokens.insert(0, "threadline/design-system/tokens.css".into());
     }
     tokens.truncate(8);
-    let components = COMPONENT_DIRS.iter().find(|d| dir.join(d).is_dir()).map(|d| d.to_string());
-    DesignSources { tokens, components }
+    DesignSources { tokens, components: components_dir(dir) }
+}
+
+fn component_count(dir: &Path) -> usize {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let (stem, ext) = name.rsplit_once('.').unwrap_or((&name, ""));
+            ["tsx", "jsx", "vue", "svelte"].contains(&ext) && !stem.contains('.') && stem.starts_with(|c: char| c.is_ascii_uppercase())
+        })
+        .count()
+}
+
+/// The repository root first. In a monorepo (`mobile/`, `web/` …) the package folder with the most components wins.
+fn components_dir(dir: &Path) -> Option<String> {
+    if let Some(d) = COMPONENT_DIRS.iter().find(|d| dir.join(d).is_dir()) {
+        return Some(d.to_string());
+    }
+    let mut found: Vec<(usize, String)> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| !SKIP.contains(&n.as_str()) && !n.starts_with('.') && n != "threadline")
+        .flat_map(|p| COMPONENT_DIRS.iter().map(move |d| format!("{p}/{d}")))
+        .filter(|rel| dir.join(rel).is_dir())
+        .map(|rel| (component_count(&dir.join(&rel)), rel))
+        .collect();
+    found.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    found.into_iter().next().map(|(_, rel)| rel)
 }
 
 #[cfg(test)]
@@ -139,6 +171,20 @@ mod tests {
         fs::create_dir_all(d.join("threadline/design-system")).expect("dir");
         fs::write(d.join("threadline/design-system/tokens.css"), ":root {\n  --a: 1;\n  --b: 2;\n  --c: 3;\n}\n").expect("write");
         assert_eq!(design_sources(&d).tokens[0], "threadline/design-system/tokens.css", "a forked system comes first for agents");
+    }
+
+    #[test]
+    fn finds_components_in_the_busiest_monorepo_package() {
+        let d = dir(
+            "mono",
+            &[
+                ("web/src/components/Header.vue", ""),
+                ("mobile/src/shared/ui/Button.tsx", ""),
+                ("mobile/src/shared/ui/Sheet.tsx", ""),
+                ("mobile/src/shared/ui/index.ts", ""),
+            ],
+        );
+        assert_eq!(design_sources(&d).components.as_deref(), Some("mobile/src/shared/ui"));
     }
 }
 mod issues;
