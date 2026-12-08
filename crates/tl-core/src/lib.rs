@@ -19,7 +19,7 @@ pub use event::{DesignVariant, Event, EventKind, FileChange, RunPurpose, ShipMet
 pub use feature::{CriteriaView, QuestionView, ChecksView, DesignRound, DesignView, FeatureGroup, FeatureView, RunState, ShipOptions, ShipView};
 pub use ids::{FeatureId, RunId};
 pub use library::{Capture, ScreenStatus, ScreenVersion, ScreenView};
-pub use setup::{DesignSources, Preview, RepoConfig, SetupReport};
+pub use setup::{DesignSources, Preview, RepoConfig, ScanScope, SetupReport};
 pub use issues::{Issue, IssueSource, TrackerStatus};
 pub use pr::{CheckState, PrCheck, PrComment, PrDraft, PrStatus};
 pub use spec::{CriterionState, CriterionStatus, Question};

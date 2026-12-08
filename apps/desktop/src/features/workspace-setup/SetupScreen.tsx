@@ -19,6 +19,7 @@ const text: Dict<
   | "checks" | "checksBody" | "checksLabel"
   | "preview" | "previewBody" | "previewCommand" | "previewUrl"
   | "folders" | "foldersBody" | "foldersSetup" | "foldersCopy" | "foldersHint"
+  | "scope" | "scopeBody" | "scopeApp" | "scopeIgnore" | "scopeHint"
   | "design" | "found" | "tokensAfter" | "andComponents" | "componentsAfter" | "foundEndTokens" | "foundEndComponents" | "noTokens"
   | "signedIn" | "runIt" | "trySample" | "startOwn" | "savedBefore" | "savedAfter"
   | "guide" | "close" | "settingUp" | "setupTitle" | "almost" | "lead" | "looking"
@@ -54,6 +55,11 @@ const text: Dict<
     foldersSetup: "Setup command for new feature folders",
     foldersCopy: "Untracked files to copy into each feature folder",
     foldersHint: "The command runs once in each new folder. Listed files (comma-separated) are copied from your repository, since git doesn’t carry them.",
+    scope: "App folder",
+    scopeBody: "If this repository holds more than one app, say which one Threadline maps and checks for design.",
+    scopeApp: "Folder the app lives in",
+    scopeIgnore: "Paths to leave out",
+    scopeHint: "Leave the folder empty to use the whole repository. Paths to leave out are comma-separated, like frontend/**.",
     design: "Design system",
     found: "Found ",
     tokensAfter: "",
@@ -107,6 +113,11 @@ const text: Dict<
     foldersSetup: "새 기능 폴더 준비 명령",
     foldersCopy: "기능 폴더마다 복사할, git이 추적하지 않는 파일",
     foldersHint: "명령은 새 폴더마다 한 번 실행돼요. 적은 파일(쉼표로 구분)은 git이 옮기지 않아서 저장소에서 복사해요.",
+    scope: "앱 폴더",
+    scopeBody: "저장소에 앱이 여러 개 있으면 Threadline이 지도를 만들고 디자인을 살필 앱을 골라요.",
+    scopeApp: "앱이 있는 폴더",
+    scopeIgnore: "뺄 경로",
+    scopeHint: "폴더를 비워 두면 저장소 전체를 봐요. 뺄 경로는 쉼표로 구분해요. 예: frontend/**",
     design: "디자인 시스템",
     found: "",
     tokensAfter: " 토큰",
@@ -262,6 +273,28 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
             />
           </span>
           <span className={styles.hint}>{t("foldersHint")}</span>
+        </Row>
+        <Row state={config.app?.trim() || (config.ignore?.length ?? 0) > 0 ? "ok" : "optional"} title={t("scope")}>
+          <span>{t("scopeBody")}</span>
+          <span className={styles.pair}>
+            <input
+              className={styles.input}
+              value={config.app ?? ""}
+              onChange={(e) => set({ app: e.target.value || null })}
+              placeholder="mobile"
+              spellCheck={false}
+              aria-label={t("scopeApp")}
+            />
+            <input
+              className={styles.input}
+              value={(config.ignore ?? []).join(", ")}
+              onChange={(e) => set({ ignore: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
+              placeholder="frontend/**"
+              spellCheck={false}
+              aria-label={t("scopeIgnore")}
+            />
+          </span>
+          <span className={styles.hint}>{t("scopeHint")}</span>
         </Row>
         <Row state={report.design.tokens.length > 0 ? "ok" : "optional"} title={t("design")}>
           {report.design.tokens.length > 0 ? (
