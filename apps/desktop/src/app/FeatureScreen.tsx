@@ -7,6 +7,7 @@ import { ChangesPanel, ChatColumn, useFeature } from "../features/session";
 import { ChecksPanel } from "../features/qa";
 import { ShipPanel } from "../features/ship";
 import { SpecPanel } from "../features/spec";
+import { useGuide } from "../shared/guide";
 import { Notice } from "../shared/Notice";
 import { keys } from "../shared/queryKeys";
 import { ScreenHeader } from "../shared/ScreenHeader";
@@ -46,6 +47,12 @@ export function FeatureScreen({ repo, id }: { repo: RepoInfo; id: FeatureId }) {
 function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
   const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), staleTime: 300_000 });
   const [active, setTab] = useState<Tab>(() => defaultTab(f));
+  const requested = useGuide((s) => s.tab);
+  const [seen, setSeen] = useState(requested?.at ?? 0);
+  if (requested && requested.at !== seen) {
+    setSeen(requested.at);
+    setTab(requested.name);
+  }
   const stageOf: Partial<Record<Tab, string>> = { checks: "qa", ship: "ship" };
   const dot = (t: Tab) => {
     const status = f.stages.find((s) => s.id === stageOf[t])?.status;

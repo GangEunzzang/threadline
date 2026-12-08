@@ -1,10 +1,17 @@
+import { useQuery } from "@tanstack/react-query";
+import { call } from "@threadline/api-client";
+import { useEffect, useState } from "react";
 import { FeatureListScreen } from "../features/feature-list";
+import { GuidePanel } from "../features/guide";
 import { NewFeatureScreen } from "../features/new-feature";
-import { FirstRunScreen } from "../features/workspace-setup";
+import { FirstRunScreen, SetupScreen } from "../features/workspace-setup";
+import { useGuide } from "../shared/guide";
+import { keys } from "../shared/queryKeys";
+import { useRoute } from "../shared/route";
 import { FeatureScreen } from "./FeatureScreen";
 import { Providers } from "./providers";
-import { useRoute } from "../shared/route";
 import styles from "./Shell.module.css";
+import { ShortcutsDialog } from "./ShortcutsDialog";
 import { Sidebar } from "./Sidebar";
 import { useConnection } from "./useConnection";
 import { useRestoreRepo } from "./useRestoreRepo";
@@ -15,27 +22,73 @@ function Screens() {
   const view = useRoute((s) => s.view);
   const connection = useConnection();
   const restored = useRestoreRepo(connection);
+  const guideOpen = useGuide((s) => s.open);
+  const showTab = useGuide((s) => s.show);
+  const [shortcuts, setShortcuts] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const connected = connection === "connected";
+  const setup = useQuery({
+    queryKey: keys.setup(repo?.path ?? ""),
+    queryFn: () => call("repo.setup", { repo: repo?.path ?? "" }),
+    enabled: !!repo && connected,
+    staleTime: 60_000,
+  });
+  const featureId = view.name === "feature" ? view.id : null;
+  const feature = useQuery({
+    queryKey: keys.feature(repo?.path ?? "", featureId ?? ""),
+    queryFn: () => call("feature.get", { repo: repo?.path ?? "", id: featureId ?? "" }),
+    enabled: !!repo && !!featureId && connected,
+  });
   useShortcuts();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "/") {
+        e.preventDefault();
+        setShortcuts((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   if (!repo && !restored) return null;
-  if (!repo) return <FirstRunScreen connected={connection === "connected"} />;
+  if (!repo) return <FirstRunScreen connected={connected} />;
+  if (setupOpen || (setup.data && !setup.data.configured && !sessionSkipped.has(repo.path))) {
+    return (
+      <SetupScreen
+        repo={repo}
+        onClose={() => {
+          sessionSkipped.add(repo.path);
+          setSetupOpen(false);
+        }}
+      />
+    );
+  }
 
   return (
     <div className={styles.shell}>
-      <Sidebar connection={connection} />
+      <Sidebar connection={connection} onSetup={() => setSetupOpen(true)} onShortcuts={() => setShortcuts(true)} />
       <main className={styles.panel}>
         {connection === "lost" && (
           <div className={styles.banner} role="alert">
             The background service isn’t responding. Threadline keeps retrying; your work is saved.
           </div>
         )}
-        {view.name === "features" && <FeatureListScreen repo={repo} />}
-        {view.name === "new" && <NewFeatureScreen repo={repo} />}
-        {view.name === "feature" && <FeatureScreen key={view.id} repo={repo} id={view.id} />}
+        <div className={styles.content}>
+          <div className={styles.screen}>
+            {view.name === "features" && <FeatureListScreen repo={repo} />}
+            {view.name === "new" && <NewFeatureScreen repo={repo} />}
+            {view.name === "feature" && <FeatureScreen key={view.id} repo={repo} id={view.id} />}
+          </div>
+          {guideOpen && <GuidePanel feature={view.name === "feature" ? (feature.data ?? null) : null} onShow={view.name === "feature" ? showTab : undefined} onShortcuts={() => setShortcuts(true)} />}
+        </div>
       </main>
+      {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
     </div>
   );
 }
+
+const sessionSkipped = new Set<string>();
 
 export function App() {
   return (

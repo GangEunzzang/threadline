@@ -35,7 +35,8 @@ impl App {
         if feature.last_run.as_ref().is_some_and(|r| r.running) {
             return Err(AppError::Rejected("The agent is still working. Wait for it or stop it first.".into()));
         }
-        let agent_id = options.agent.as_deref().unwrap_or(DEFAULT_AGENT);
+        let configured = self.repo_config().ok().flatten().and_then(|c| c.agent);
+        let agent_id = options.agent.as_deref().or(configured.as_deref()).unwrap_or(DEFAULT_AGENT);
         let driver = self
             .inner
             .ports

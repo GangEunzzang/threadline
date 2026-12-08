@@ -1,0 +1,8 @@
+{
+  "name": "threadline-sample-todos",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}

@@ -16,3 +16,8 @@ export type { ChecksView } from "./generated/ChecksView";
 export type { ShipMethod } from "./generated/ShipMethod";
 export type { ShipOptions } from "./generated/ShipOptions";
 export type { ShipView } from "./generated/ShipView";
+export type { DesignSources } from "./generated/DesignSources";
+export type { Preview } from "./generated/Preview";
+export type { RepoConfig } from "./generated/RepoConfig";
+export type { SampleCreated } from "./generated/SampleCreated";
+export type { SetupReport } from "./generated/SetupReport";

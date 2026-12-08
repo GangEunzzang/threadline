@@ -1,6 +1,7 @@
 mod env;
 mod handler;
 mod repos;
+mod sample;
 mod server;
 
 use std::path::PathBuf;

@@ -65,6 +65,16 @@ pub trait PullRequests: Send + Sync {
     fn open(&self, pr: PullRequest<'_>) -> PortResult<String>;
 }
 
+pub trait Project: Send + Sync {
+    fn preview(&self, dir: &Path) -> Option<crate::setup::Preview>;
+    fn design_sources(&self, dir: &Path) -> crate::setup::DesignSources;
+}
+
+pub trait ConfigFile: Send + Sync {
+    fn read(&self, root: &Path) -> PortResult<Option<crate::setup::RepoConfig>>;
+    fn write(&self, root: &Path, config: &crate::setup::RepoConfig) -> PortResult<()>;
+}
+
 pub trait Clock: Send + Sync {
     fn now_ms(&self) -> i64;
 }

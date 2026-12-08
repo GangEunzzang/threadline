@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Todos</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <h1>Todos</h1>
+    <form id="add" class="add">
+      <label for="title" class="sr-only">New todo</label>
+      <input id="title" placeholder="What needs doing?" autocomplete="off">
+      <button type="submit">Add</button>
+    </form>
+    <ul id="list" class="list"></ul>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

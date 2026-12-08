@@ -1,0 +1,9 @@
+.dialog { width: 420px; max-width: calc(100% - 48px); border: 1px solid var(--tl-line); border-radius: 14px; padding: 20px 22px; box-shadow: var(--tl-shadow-pop); color: var(--tl-ink); background: var(--tl-panel); }
+.dialog::backdrop { background: var(--tl-scrim); }
+.title { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+.list { margin: 0; display: flex; flex-direction: column; }
+.row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-top: 1px solid var(--tl-soft); }
+.row dt { color: var(--tl-sub); }
+.row dd { margin: 0; display: inline-flex; gap: 4px; }
+.foot { display: flex; justify-content: flex-end; padding-top: 14px; }
+.done { height: 30px; padding: 0 14px; border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); background: var(--tl-panel); font: inherit; }

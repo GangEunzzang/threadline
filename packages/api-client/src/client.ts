@@ -6,6 +6,8 @@ import type { Detection } from "./generated/Detection";
 import type { Event } from "./generated/Event";
 import type { FeatureView } from "./generated/FeatureView";
 import type { RepoInfo } from "./generated/RepoInfo";
+import type { SampleCreated } from "./generated/SampleCreated";
+import type { SetupReport } from "./generated/SetupReport";
 import type { ShipOptions } from "./generated/ShipOptions";
 import type { Request } from "./generated/Request";
 
@@ -14,6 +16,9 @@ type Results = {
   "daemon.shutdown": null;
   "repo.open": RepoInfo;
   "repo.recent": RepoInfo[];
+  "repo.setup": SetupReport;
+  "config.save": SetupReport;
+  "sample.create": SampleCreated;
   "agents.detect": Detection[];
   "features.list": FeatureView[];
   "feature.get": FeatureView;

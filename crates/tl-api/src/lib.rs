@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use tl_core::{Event, FeatureId, ShipMethod};
+use tl_core::{Event, FeatureId, RepoConfig, ShipMethod};
 use ts_rs::TS;
 
 #[derive(Debug, Deserialize, Serialize, TS)]
@@ -14,6 +14,12 @@ pub enum Request {
     RepoOpen { path: String },
     #[serde(rename = "repo.recent")]
     RepoRecent,
+    #[serde(rename = "repo.setup")]
+    RepoSetup { repo: String },
+    #[serde(rename = "config.save")]
+    ConfigSave { repo: String, config: RepoConfig },
+    #[serde(rename = "sample.create")]
+    SampleCreate,
     #[serde(rename = "agents.detect")]
     AgentsDetect,
     #[serde(rename = "features.list")]
@@ -55,6 +61,13 @@ pub struct DaemonInfo {
     pub started_ms: i64,
     #[ts(type = "number")]
     pub running: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SampleCreated {
+    pub repo: RepoInfo,
+    pub feature: FeatureId,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

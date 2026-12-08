@@ -3888,6 +3888,7 @@ dependencies = [
  "tl-checks",
  "tl-core",
  "tl-git",
+ "tl-project",
  "tl-store",
  "tokio",
 ]
@@ -3897,6 +3898,14 @@ name = "tl-git"
 version = "0.1.0"
 dependencies = [
  "thiserror 2.0.21",
+ "tl-core",
+]
+
+[[package]]
+name = "tl-project"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
  "tl-core",
 ]
 

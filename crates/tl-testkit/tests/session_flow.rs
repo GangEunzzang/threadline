@@ -5,7 +5,7 @@ use tl_app::{App, Ports};
 use tl_core::ports::AgentEvent;
 use tl_core::{EventKind, FeatureGroup, ShipMethod, StageStatus};
 use tl_store::SqliteEventStore;
-use tl_testkit::{FakeChecks, FakePrs, FakeVcs, FixedClock, MemorySpecs, Prompts, ScriptedAgent};
+use tl_testkit::{FakeChecks, FakePrs, FakeProject, FakeVcs, FixedClock, MemoryConfig, MemorySpecs, Prompts, ScriptedAgent};
 
 fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
     let prompts = Arc::new(Mutex::new(Vec::new()));
@@ -19,6 +19,8 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
         agents: vec![Arc::new(ScriptedAgent { script, prompts: prompts.clone() })],
         checks: Arc::new(FakeChecks { ok: true }),
         prs: Arc::new(FakePrs),
+        project: Arc::new(FakeProject),
+        config: Arc::new(MemoryConfig::default()),
     };
     let publish = Arc::new(move |_: &tl_core::Event| {
         if let Ok(mut n) = counter.lock() {
@@ -122,4 +124,23 @@ fn pull_requests_record_their_link() {
     let record = shipped.shipped.expect("record");
     assert!(record.url.expect("url").contains("/pull/1"));
     assert_eq!(shipped.stages[4].note, "Pull request open");
+}
+
+#[test]
+fn setup_detects_then_saves_the_team_config() {
+    let (app, _, _) = app(vec![]);
+    let report = app.setup_report().expect("report");
+    assert!(!report.configured);
+    assert_eq!(report.config.checks.as_deref(), Some("cargo test"));
+    assert_eq!(report.config.preview.as_ref().expect("preview").url, "http://localhost:5173");
+    assert_eq!(report.design.components.as_deref(), Some("src/ui"));
+
+    let mut config = report.config.clone();
+    config.checks = Some("  npm test ".into());
+    let saved = app.save_config(&config).expect("saves");
+    assert!(saved.configured);
+    assert_eq!(saved.config.checks.as_deref(), Some("npm test"));
+    let f = app.create_feature("Anything").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    assert_eq!(app.suggest_checks(&f.id).expect("suggests").as_deref(), Some("npm test"));
 }

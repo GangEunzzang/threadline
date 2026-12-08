@@ -8,7 +8,7 @@ use tl_api::{DaemonEvent, RepoInfo, ServerMessage};
 use tl_app::{App, Ports};
 use tl_core::ports::Clock;
 use tl_git::GitCli;
-use tl_store::{RepoSpecFiles, SqliteEventStore};
+use tl_store::{RepoConfigFile, RepoSpecFiles, SqliteEventStore};
 use tokio::sync::broadcast;
 
 pub struct SystemClock;
@@ -20,7 +20,7 @@ impl Clock for SystemClock {
 }
 
 pub struct Repos {
-    data_dir: PathBuf,
+    pub data_dir: PathBuf,
     apps: Mutex<HashMap<PathBuf, App>>,
     pub events: broadcast::Sender<String>,
     pub started_ms: i64,
@@ -77,6 +77,8 @@ impl Repos {
             agents: tl_agents::builtin(),
             checks: Arc::new(tl_checks::ShellChecks),
             prs: Arc::new(tl_git::GhCli),
+            project: Arc::new(tl_project::LocalProject),
+            config: Arc::new(RepoConfigFile),
         };
         let tx = self.events.clone();
         let repo = root.to_string_lossy().into_owned();

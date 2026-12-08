@@ -5,6 +5,7 @@ import { GROUP_LABEL, GROUP_ORDER, headline, knots, threadLabel } from "../../en
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
+import { useTrySample } from "../../shared/useTrySample";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { relativeTime } from "../../shared/time";
 import styles from "./FeatureList.module.css";
@@ -36,6 +37,7 @@ function Row({ f }: { f: FeatureView }) {
 }
 
 export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
+  const sample = useTrySample();
   const go = useRoute((s) => s.go);
   const features = useQuery({ queryKey: keys.features(repo.path), queryFn: () => call("features.list", { repo: repo.path }) });
   const list = features.data ?? [];
@@ -83,6 +85,13 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
             <span className={styles.hint}>
               or press <Kbd>⌘N</Kbd>
             </span>
+            <span className={styles.hint}>
+              New to Threadline?{" "}
+              <button className={styles.inlineLink} onClick={() => sample.mutate()} disabled={sample.isPending}>
+                {sample.isPending ? "Setting up the sample…" : "Try it with a sample project"}
+              </button>
+            </span>
+            {sample.error && <Notice onDismiss={() => sample.reset()}>{sample.error.message}</Notice>}
           </div>
         )}
         {GROUP_ORDER.map((group) => {

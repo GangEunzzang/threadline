@@ -6,11 +6,13 @@ import { useEffect } from "react";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
+import { useTrySample } from "../../shared/useTrySample";
 import styles from "./FirstRun.module.css";
 
 export function FirstRunScreen({ connected }: { connected: boolean }) {
   const setRepo = useRoute((s) => s.setRepo);
   const client = useQueryClient();
+  const sample = useTrySample();
   const recent = useQuery({ queryKey: keys.recent, queryFn: () => call("repo.recent"), enabled: connected, staleTime: 0, refetchOnMount: "always" });
   const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), enabled: connected, staleTime: 300_000 });
 
@@ -64,7 +66,16 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
             <Kbd>⌘O</Kbd>
           </button>
 
+          <button className={`${styles.option} ${styles.optionQuiet}`} onClick={() => sample.mutate()} disabled={!connected || sample.isPending}>
+            <span className={styles.optionIcon}>
+              <Icon name="agents" />
+            </span>
+            <span className={styles.optionTitle}>{sample.isPending ? "Setting up the sample…" : "Try it with a sample project"}</span>
+            <span className={styles.optionText}>A tiny todo app on this machine. Walk through spec, build, checks and ship without touching your own code.</span>
+          </button>
+
           {openRepo.error && <Notice onDismiss={() => openRepo.reset()}>{openRepo.error.message}</Notice>}
+          {sample.error && <Notice onDismiss={() => sample.reset()}>{sample.error.message}</Notice>}
 
           {(recent.data?.length ?? 0) > 0 && (
             <section className={styles.section}>
