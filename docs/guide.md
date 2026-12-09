@@ -85,6 +85,17 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - Drop files or images on the chat, or press **+** next to the message box, to attach them. The agent can read them.
 - **Pick an element** in the preview, then click any part of your running app. It is outlined as you hover; Esc stops. The element goes into the message box as a chip, and the agent gets its CSS selector, text, position and a screenshot of it as it looks right now (an open menu, text you typed) with your message. Picking works for `http://` and `https://` preview addresses; Threadline serves the preview through a small local proxy that adds the picker.
 
+## Files
+
+**Files** (top right of a feature) shows the feature's own folder: the explorer on the left, open files as tabs on the right.
+
+- The explorer leaves out what `.gitignore` ignores. **A** marks added files and **M** changed ones; a dot on a folder means something inside changed. **Changed** lists only those files.
+- Press **⌘P** anywhere on the feature to find a file by name. Type parts of the path in any order (`cart sum`), add `:12` to jump to line 12, or type just `:12` for the open file.
+- Edit and press **⌘S** to save. The agent works in the same folder, so it sees your edit. If the agent changed the file while you were editing, choose **Keep mine** or **Use theirs**. A file you didn't touch reloads by itself.
+- Files over 1 MB open read-only. Before the agent has started building, the feature has no folder yet, so Files shows the repository, read-only.
+- **Add to chat** puts the file, or the lines you selected, into the message box as a chip. The agent gets the path and the selected code with your message.
+- Images, PDFs, Markdown, Mermaid diagrams (`.mmd`) and CSV or TSV tables open in a viewer. Markdown, diagrams and tables have a **Source** switch for editing.
+
 ## Shipping
 
 - **Ready to merge** lists what's done: the spec, the design, each Done-when item and the checks. After a pull request, it also shows the CI checks and review comments.
@@ -299,6 +310,8 @@ Press **⌘/** in the app to see this list.
 | Open a repository | ⌘O |
 | Send a message | Enter |
 | Start a spec | ⌘Enter |
+| Open a file in the feature | ⌘P |
+| Save the file | ⌘S |
 
 ## Troubleshooting
 

@@ -562,3 +562,56 @@ impl tl_core::ports::DocFiles for MemoryDocs {
         Ok(format!("data:image/png;base64,{path}"))
     }
 }
+
+/// Files in memory under any root; `folders` are the roots that exist on "disk".
+#[derive(Default)]
+pub struct MemoryFiles {
+    pub files: Mutex<std::collections::BTreeMap<String, String>>,
+    pub folders: Mutex<Vec<PathBuf>>,
+    pub roots: Mutex<Vec<PathBuf>>,
+}
+
+impl MemoryFiles {
+    pub fn with(files: &[(&str, &str)]) -> Self {
+        let f = Self::default();
+        f.files.lock().expect("lock").extend(files.iter().map(|(p, t)| (p.to_string(), t.to_string())));
+        f
+    }
+}
+
+impl tl_core::ports::WorkFiles for MemoryFiles {
+    fn is_folder(&self, path: &Path) -> bool {
+        self.folders.lock().expect("lock").iter().any(|f| f == path)
+    }
+    fn index(&self, root: &Path) -> PortResult<Arc<Vec<String>>> {
+        self.roots.lock().expect("lock").push(root.into());
+        Ok(Arc::new(self.files.lock().expect("lock").keys().cloned().collect()))
+    }
+    fn changes(&self, _root: &Path, _base: Option<&str>) -> Vec<tl_core::ChangedPath> {
+        Vec::new()
+    }
+    fn read(&self, root: &Path, path: &str) -> PortResult<tl_core::FileContent> {
+        self.roots.lock().expect("lock").push(root.into());
+        let text = self.files.lock().expect("lock").get(path).cloned().ok_or_else(|| tl_core::ports::PortError::new("missing"))?;
+        Ok(tl_core::FileContent {
+            path: path.into(),
+            kind: tl_core::FileKind::Text,
+            version: tl_core::files::version_of(text.as_bytes()),
+            size: text.len() as u64,
+            body: Some(text),
+            read_only: false,
+            truncated: false,
+            pages: None,
+        })
+    }
+    fn write(&self, _root: &Path, path: &str, text: &str, version: &str) -> PortResult<tl_core::FileWrite> {
+        let mut files = self.files.lock().expect("lock");
+        let current = files.get(path).cloned().unwrap_or_default();
+        let now = tl_core::files::version_of(current.as_bytes());
+        if now != version {
+            return Ok(tl_core::FileWrite::Conflict { version: now, body: current });
+        }
+        files.insert(path.into(), text.into());
+        Ok(tl_core::FileWrite::Saved { version: tl_core::files::version_of(text.as_bytes()) })
+    }
+}

@@ -41,6 +41,10 @@ import type { ReleasesView } from "./generated/ReleasesView";
 import type { MachineView } from "./generated/MachineView";
 import type { OpenApp } from "./generated/OpenApp";
 import type { AgentToolsView } from "./generated/AgentToolsView";
+import type { FileContent } from "./generated/FileContent";
+import type { FileDir } from "./generated/FileDir";
+import type { FileHit } from "./generated/FileHit";
+import type { FileWrite } from "./generated/FileWrite";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -155,6 +159,10 @@ type Results = {
   "release.note": ReleasesView;
   "pins.list": FeatureId[];
   "pins.set": FeatureId[];
+  "files.list": FileDir;
+  "files.read": FileContent;
+  "files.write": FileWrite;
+  "files.search": FileHit[];
   "crash.list": CrashList;
   "crash.delete": null;
 };

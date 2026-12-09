@@ -1,7 +1,7 @@
 import type { Detection, FeatureView, SpecSuggestion } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { elementLabel, refShots, refTarget, useComposerRefs, withRefs } from "../../shared/composerRefs";
+import { elementLabel, fileLabel, refShots, refTarget, useComposerRefs, withRefs } from "../../shared/composerRefs";
 import { isSendKey } from "../../shared/isSendKey";
 import { Markdown } from "../../shared/Markdown";
 import { Notice } from "../../shared/Notice";
@@ -338,6 +338,7 @@ export function ChatColumn({
   const [dragging, setDragging] = useState(false);
   const refs = useComposerRefs((s) => s.byFeature[feature.id]) ?? [];
   const removeRef = useComposerRefs((s) => s.remove);
+  const shownRefs = asking ? refs.filter((r) => r.kind === "file") : refs;
   const clearRefs = useComposerRefs((s) => s.clear);
   const target = refTarget(refs);
   const addFiles = (paths: string[]) => setFiles((prev) => [...prev, ...paths.filter((p) => !prev.includes(p))].slice(0, 10));
@@ -386,9 +387,10 @@ export function ChatColumn({
     const message = draft.trim();
     if (!message || readingSpec || send.isPending || ask.isPending) return;
     if (asking) {
-      ask.mutate(message, {
+      ask.mutate(withRefs(message, shownRefs), {
         onSuccess: () => {
           clearDraft();
+          shownRefs.forEach((r) => removeRef(feature.id, r.id));
           setPinned(true);
         },
       });
@@ -478,13 +480,14 @@ export function ChatColumn({
       {asking && locked && <div className={styles.locked}>{locked}</div>}
       <div className={`${styles.composerWrap} ${asking ? styles.composerAsk : ""}`}>
         <div className={styles.composer}>
-          {!asking && refs.length > 0 && (
+          {shownRefs.length > 0 && (
             <ul className={styles.attachments} aria-label={t("refs")}>
-              {refs.map((r) => {
-                const label = r.kind === "variant" ? t("optionRef", { key: r.key }) : elementLabel(r);
+              {shownRefs.map((r) => {
+                const label = r.kind === "variant" ? t("optionRef", { key: r.key }) : r.kind === "file" ? fileLabel(r) : elementLabel(r);
+                const title = r.kind === "variant" ? r.title : r.kind === "file" ? r.path : `${r.selector}\n${r.url}`;
                 return (
-                  <li key={r.id} className={`${styles.attachment} ${styles.ref}`} title={r.kind === "variant" ? r.title : `${r.selector}\n${r.url}`}>
-                    <Icon name={r.kind === "variant" ? "image" : "search"} size={12} />
+                  <li key={r.id} className={`${styles.attachment} ${styles.ref}`} title={title}>
+                    <Icon name={r.kind === "variant" ? "image" : r.kind === "file" ? "docs" : "search"} size={12} />
                     <span className={styles.fileName}>{label}</span>
                     <button className={styles.fileRemove} aria-label={t("remove", { name: label })} onClick={() => removeRef(feature.id, r.id)}>
                       <Icon name="x" size={10} />

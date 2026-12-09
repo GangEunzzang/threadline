@@ -378,3 +378,5 @@ mod share_tests {
         let _ = fs::remove_dir_all(&root);
     }
 }
+mod files;
+pub use files::LocalFiles;

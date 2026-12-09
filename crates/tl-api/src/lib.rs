@@ -230,6 +230,15 @@ pub enum Request {
     PinsList { repo: String },
     #[serde(rename = "pins.set")]
     PinsSet { repo: String, ids: Vec<FeatureId> },
+    #[serde(rename = "files.list")]
+    FilesList { repo: String, id: FeatureId, dir: String },
+    #[serde(rename = "files.read")]
+    FilesRead { repo: String, id: FeatureId, path: String },
+    #[serde(rename = "files.write")]
+    FilesWrite { repo: String, id: FeatureId, path: String, text: String, version: String },
+    /// Fuzzy file search over a feature's folder, or the repository without `id`; for quick open and file mentions.
+    #[serde(rename = "files.search")]
+    FilesSearch { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId>, query: String, #[serde(default)] #[ts(optional)] limit: Option<u32> },
     #[serde(rename = "crash.list")]
     CrashList,
     #[serde(rename = "crash.delete")]

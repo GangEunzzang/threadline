@@ -200,6 +200,18 @@ pub trait DocFiles: Send + Sync {
     fn image(&self, root: &Path, path: &str) -> PortResult<String>;
 }
 
+/// Files in a working folder, as the Files tab and file mentions see them.
+pub trait WorkFiles: Send + Sync {
+    fn is_folder(&self, path: &Path) -> bool;
+    /// Every file git doesn't ignore, relative to `root`. Cached briefly, so repeated searches are cheap.
+    fn index(&self, root: &Path) -> PortResult<Arc<Vec<String>>>;
+    /// Files that differ from `base` (or from HEAD), with untracked files as added.
+    fn changes(&self, root: &Path, base: Option<&str>) -> Vec<crate::files::ChangedPath>;
+    fn read(&self, root: &Path, path: &str) -> PortResult<crate::files::FileContent>;
+    /// Writes only when the file on disk is still `version`.
+    fn write(&self, root: &Path, path: &str, text: &str, version: &str) -> PortResult<crate::files::FileWrite>;
+}
+
 pub trait IssueTrackers: Send + Sync {
     fn status(&self, repo: &Path) -> Vec<crate::issues::TrackerStatus>;
     fn list(&self, repo: &Path, source: crate::issues::IssueSource, query: &str) -> PortResult<Vec<crate::issues::Issue>>;

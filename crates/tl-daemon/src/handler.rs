@@ -172,6 +172,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ReleaseNote { repo, id, note } => json(repos.get(&repo)?.edit_release_note(id, &note).map_err(e)?),
         Request::PinsList { repo } => json(repos.get(&repo)?.pins().map_err(e)?),
         Request::PinsSet { repo, ids } => json(repos.get(&repo)?.set_pins(&ids).map_err(e)?),
+        Request::FilesList { repo, id, dir } => json(repos.get(&repo)?.list_files(&id, &dir).map_err(e)?),
+        Request::FilesRead { repo, id, path } => json(repos.get(&repo)?.read_file(&id, &path).map_err(e)?),
+        Request::FilesWrite { repo, id, path, text, version } => json(repos.get(&repo)?.write_file(&id, &path, &text, &version).map_err(e)?),
+        Request::FilesSearch { repo, id, query, limit } => json(repos.get(&repo)?.search_files(id.as_ref(), &query, limit).map_err(e)?),
         Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
         Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),
     }

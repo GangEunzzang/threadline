@@ -10,6 +10,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - Keep the Mac awake while agents work, always, or never; the background service holds `caffeinate` and the sidebar says when (APP-11).
 - Heavy folders such as `node_modules` are cloned (APFS) or linked into each new feature folder before the setup command runs (WS-11).
 - Agent runs keep your MCP servers, skills, subagents and commands while leaving out your hooks, plugins and permission rules; Settings lists what agents can use and can bring in everything. Tools the agent was refused show in the chat with Allow once and Always in this repository (APP-12).
+- Files on each feature (FI-1 to FI-5): an explorer of the feature's folder with changed-file badges, ⌘P quick open with fuzzy search and `path:line`, a CodeMirror editor that saves with ⌘S and asks before overwriting the agent's changes, Add to chat for a file or selected lines, and viewers for images, PDF, Markdown, Mermaid and CSV.
 
 ## 0.1.0
 

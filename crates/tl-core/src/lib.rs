@@ -2,6 +2,7 @@ pub mod design;
 pub mod crash;
 pub mod design_system;
 pub mod docs;
+pub mod files;
 pub mod event;
 pub mod evidence;
 pub mod feature;
@@ -40,3 +41,4 @@ pub use release::{DeployConfig, EnvKind, Environment, Release, ReleaseKind, Rele
 pub use pr::{CheckState, PrCheck, PrComment, PrDraft, PrStatus};
 pub use spec::{CriterionState, CriterionStatus, Question};
 pub use stage::{StageId, StageStatus, StageView};
+pub use files::{ChangedPath, FileContent, FileDir, FileHit, FileKind, FileNode, FileRoot, FileStatus, FileWrite};

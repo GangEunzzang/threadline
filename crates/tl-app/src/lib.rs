@@ -2,6 +2,7 @@ pub mod changes;
 pub mod design;
 pub mod design_system;
 pub mod docs;
+pub mod files;
 pub mod features;
 pub mod library;
 pub mod qa;
@@ -60,6 +61,7 @@ pub struct Ports {
     pub maps: Arc<dyn FeatureMaps>,
     pub runs: Arc<dyn MapRuns>,
     pub docs: Arc<dyn DocFiles>,
+    pub files: Arc<dyn tl_core::ports::WorkFiles>,
     pub deployer: Arc<dyn tl_core::ports::Deployer>,
     pub releases: Arc<dyn tl_core::ports::ReleaseStore>,
 }
