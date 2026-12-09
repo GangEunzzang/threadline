@@ -193,7 +193,10 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
   const toolRef = useRef<HTMLDivElement>(null);
   const focusTerminal = () =>
     requestAnimationFrame(() =>
-      requestAnimationFrame(() => toolRef.current?.querySelector<HTMLElement>("textarea, input, [contenteditable='true'], [tabindex='0']")?.focus()),
+      requestAnimationFrame(() => {
+        const box = toolRef.current;
+        (box?.querySelector<HTMLElement>("textarea, input, [contenteditable='true']") ?? box)?.focus();
+      }),
     );
   const cycle = (step: number) => {
     const at = TABS.findIndex((tab) => tab.id === active);
@@ -315,7 +318,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
           </div>
           {!tool && <NextStep f={f} active={active} onOpen={setTab} />}
           {!tool && <BehindBar repo={repo.path} feature={f} />}
-          <div ref={toolRef} className={reviewing ? styles.sideBodyFill : styles.sideBody} role="tabpanel">
+          <div ref={toolRef} tabIndex={-1} className={reviewing ? styles.sideBodyFill : styles.sideBody} role="tabpanel">
             {tool === "preview" && <PreviewPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
             {tool === "terminal" && <TerminalPanel repo={repo.path} feature={f} />}
             {!tool && active === "spec" && <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} />}
