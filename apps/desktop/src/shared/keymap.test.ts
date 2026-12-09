@@ -39,6 +39,7 @@ describe("keymap", () => {
     expect(problemWith("nextTab", "G", {})).toEqual({ kind: "needsModifier" });
     expect(problemWith("nextFile", "G", {})).toBeNull();
     expect(problemWith("nextFile", "J", {})).toEqual({ kind: "taken", by: "nextChange", fixed: false });
+    expect(problemWith("nextTab", "Mod+D", {})).toBeNull();
   });
 
   it("ignores letter shortcuts while typing", () => {

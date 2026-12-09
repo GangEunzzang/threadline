@@ -6,6 +6,9 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Added
 
+- Codex is a first-class agent: its steps, file changes, plan and token use show in the chat, the next message resumes the same Codex session, and **Continue in Terminal** opens it in Codex.
+- Switching the agent mid-thread hands the new agent a short summary of the thread, built from the thread itself.
+- A Codex command that failed because its sandbox had no network shows under **Not allowed yet**, where you can allow the network once or always in the repository.
 - Open a feature's folder in VS Code, Cursor, Zed, Xcode, JetBrains IDEs (IntelliJ IDEA, WebStorm, PyCharm, GoLand, RustRover, Android Studio), a terminal (Terminal, iTerm, Ghostty, Warp) or Finder from the top of the feature or ⌘K, with a default app in Settings → This Mac (WS-10).
 - Keep the Mac awake while agents work, always, or never; the background service holds `caffeinate` and the sidebar says when (APP-11).
 - Heavy folders such as `node_modules` go into each new feature folder before the setup command runs, each as a clone (APFS) or a link (WS-11).
@@ -16,6 +19,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - The daemon watches open pull requests and marks the feature shipped when GitHub merges it, even with the Ship step closed.
 - Notifications and inbox items when the agent asks a question or needs permission mid-run, when CI fails on a pull request, and when it's merged or closed. Inbox rows can be marked unread.
 - Plan limits per agent account (APP-10): the 5-hour and weekly limits of Claude Code and Codex with their reset times on the Agents screen, a short reading next to the agent in the message box, and runs stopped by a limit say "Hit the rate limit, resumes 14:20" and go on by themselves after the reset.
+- A real terminal in the workspace: shells in the feature folder with tabs and split panes, find, clickable links and the text size from Settings. The background service owns them, so they keep running when the window closes, and tabs come back after a restart with each pane's earlier output shown dimmed above the new shell.
+- Continue a chat's agent session in a terminal pane, or start another Claude Code or Codex session next to it in the same folder.
 
 - A better diff on the Build step (BD-5): split or unified, colours by language, wrap, unchanged lines folded with expand, hide whitespace, a file tree with Viewed marks kept per feature, and ] [ J K V to move through files and changes. Big diffs only draw the lines on screen. Line comments work in both layouts (BD-8).
 - Commit by hand from the Build step (BD-9): staged and unstaged files, stage a file or single parts of it, amend the last commit, and **Write it for me** following a commit recipe set per repository. Branches not yet pushed are renamed after the feature title (Korean titles spelled out in Latin letters), or kept as `thread/feat-n` when that's turned off. Ship still commits whatever is left.

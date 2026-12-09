@@ -2,13 +2,13 @@ import { call } from "@threadline/api-client";
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
 
-export type Scope = "global" | "feature" | "review" | "composer" | "commit";
+export type Scope = "global" | "feature" | "review" | "composer" | "commit" | "terminal";
 
 export type CommandId =
   | "palette" | "shortcuts" | "jumpFeature" | "newFeature" | "allFeatures" | "back" | "settings" | "nextNeedsYou"
   | "nextTab" | "prevTab" | "toggleTerminal" | "chatTerminal"
   | "nextFile" | "prevFile" | "nextChange" | "prevChange" | "markViewed"
-  | "send" | "newLine" | "startSpec" | "commit";
+  | "send" | "newLine" | "startSpec" | "commit" | "splitRight" | "splitDown" | "termFind" | "termClear";
 
 export type CommandDef = { id: CommandId; scope: Scope; keys: string | null; fixed?: boolean };
 
@@ -35,6 +35,10 @@ export const COMMANDS: CommandDef[] = [
   { id: "newLine", scope: "composer", keys: "Shift+Enter", fixed: true },
   { id: "startSpec", scope: "composer", keys: "Mod+Enter", fixed: true },
   { id: "commit", scope: "commit", keys: "Mod+Enter", fixed: true },
+  { id: "splitRight", scope: "terminal", keys: "Mod+D", fixed: true },
+  { id: "splitDown", scope: "terminal", keys: "Mod+Shift+D", fixed: true },
+  { id: "termFind", scope: "terminal", keys: "Mod+F", fixed: true },
+  { id: "termClear", scope: "terminal", keys: "Mod+K", fixed: true },
 ];
 
 const BY_ID = new Map(COMMANDS.map((c) => [c.id, c]));
@@ -84,8 +88,14 @@ const commandKey = (chord: string) => /(^|\+)(Mod|Ctrl)\+/.test(chord);
 
 const RESERVED = new Set(["Mod+Q", "Mod+W", "Mod+C", "Mod+V", "Mod+X", "Mod+A", "Mod+Z", "Mod+Shift+Z", "Mod+H", "Mod+M", "Mod+R", "Mod+F", "Mod+O", "Mod+Enter", "Enter", "Shift+Enter", "Escape", "Tab", "Shift+Tab"]);
 
-const overlaps = (a: Scope, b: Scope) =>
-  a === b || a === "global" || b === "global" || ((a === "feature" || b === "feature") && (a === "review" || b === "review" || a === "commit" || b === "commit" || a === "composer" || b === "composer"));
+/** The terminal keeps its own keys while it has focus, so only its own shortcuts clash with them. */
+function overlaps(a: Scope, b: Scope): boolean {
+  if (a === b) return true;
+  if (a === "terminal" || b === "terminal") return false;
+  if (a === "global" || b === "global") return true;
+  const inFeature = (s: Scope) => s === "review" || s === "commit" || s === "composer";
+  return (a === "feature" && inFeature(b)) || (b === "feature" && inFeature(a));
+}
 
 export type Bindings = Record<string, string | null>;
 

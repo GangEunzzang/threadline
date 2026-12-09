@@ -12,6 +12,10 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
     (app, prompts, published)
 }
 
+thread_local! {
+    static TERMINALS: Arc<tl_testkit::FakeTerminals> = Arc::new(tl_testkit::FakeTerminals::default());
+}
+
 type Parts = (App, Prompts, Arc<Mutex<usize>>, Arc<tl_testkit::FakeProcesses>, Arc<tl_testkit::MemoryRuns>);
 
 fn app_parts(script: Vec<AgentEvent>) -> Parts {
@@ -64,6 +68,7 @@ fn app_at(repo: &Path, agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompt
         deployer,
         releases: Arc::new(tl_testkit::MemoryReleases::default()),
         docs,
+        terminals: TERMINALS.with(|t| t.clone()),
     };
     let publish = Arc::new(move |_: &tl_core::Event| {
         if let Ok(mut n) = counter.lock() {
@@ -1210,6 +1215,45 @@ fn opening_a_repo_closes_runs_no_daemon_owns() {
     assert_eq!(app.close_unowned_runs().expect("checks again"), 0, "closing twice changes nothing");
 }
 
+#[test]
+fn terminal_panes_restore_their_agent_session_and_close_with_the_layout() {
+    use tl_core::ports::Terminals;
+    use tl_core::terminal::{PaneKind, PaneNode, SplitDir, TermLayout, TermPane, TermTab};
+    let (app, _, _) = app(vec![]);
+    let f = app.create_feature("Coupons in cart").expect("creates");
+    assert_eq!(app.term_layout(&f.id).expect("layout"), TermLayout::default());
+    let claude = TermPane { id: "p-claude".into(), kind: PaneKind::Agent { agent: "claude_code".into(), session: Some("5d1c-aa".into()), started: false } };
+    let shell = TermPane { id: "p-shell".into(), kind: PaneKind::Shell };
+    let split = PaneNode::Split { dir: SplitDir::Right, ratio: 0.5, a: Box::new(PaneNode::Pane { pane: claude.clone() }), b: Box::new(PaneNode::Pane { pane: shell }) };
+    let layout = TermLayout { tabs: vec![TermTab { id: "t1".into(), root: split, focus: "p-claude".into() }], active: Some("t1".into()) };
+    app.save_term_layout(&f.id, layout.clone()).expect("saves");
+
+    let attached = app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("attaches");
+    assert!(attached.running);
+    app.attach_pane(&f.id, "p-shell", 100, 30, false).expect("attaches");
+    app.write_pane("p-shell", "ls\r").expect("types");
+    assert_eq!(app.attach_pane(&f.id, "p-shell", 100, 30, false).expect("attaches again").data, "bHMN");
+    let terminals = TERMINALS.with(|t| t.clone());
+    let opened = terminals.opened.lock().expect("lock").clone();
+    assert_eq!(opened.len(), 2, "attaching twice doesn't start a second shell");
+    assert_eq!(opened[0].2.as_deref(), Some("claude --session-id 5d1c-aa"));
+    assert_eq!(opened[1].2, None);
+
+    app.save_term_layout(&f.id, layout.clone()).expect("the app saves its own copy again");
+    terminals.close("p-claude");
+    app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("restores after a restart");
+    assert_eq!(terminals.opened.lock().expect("lock").last().and_then(|o| o.2.clone()).as_deref(), Some("claude --resume 5d1c-aa"));
+
+    let only_agent = TermLayout { tabs: vec![TermTab { id: "t1".into(), root: PaneNode::Pane { pane: claude }, focus: "p-claude".into() }], active: Some("t1".into()) };
+    app.save_term_layout(&f.id, only_agent).expect("closes the shell pane");
+    assert!(app.write_pane("p-shell", "x").is_err());
+    assert!(app.attach_pane(&f.id, "p-shell", 100, 30, false).is_err());
+
+    assert_eq!(app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("attaches").restored, None);
+    *terminals.before.lock().expect("lock") = b"\x1b[32m12 passed\x1b[0m\r\n".to_vec();
+    assert_eq!(app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("attaches").restored.as_deref(), Some("12 passed"));
+}
+
 /// Replays `script` on every run and keeps the extra tool rules each run was given.
 struct RuleWatcher {
     script: Vec<AgentEvent>,
@@ -1271,6 +1315,104 @@ fn a_refused_tool_shows_in_the_thread_and_can_be_allowed_once_or_always() {
     assert_eq!(app.remember_tool("mcp__pencil__*").expect("remembers"), ["WebFetch(domain:docs.rs)", "mcp__pencil__*"]);
     assert_eq!(app.forget_tool("WebFetch(domain:docs.rs)").expect("forgets"), ["mcp__pencil__*"]);
     assert!(app.allow_tool(&f.id, "  ", true, true).is_err());
+}
+
+struct AsCodex(ScriptedAgent);
+
+impl tl_core::ports::AgentDriver for AsCodex {
+    fn id(&self) -> &'static str {
+        "codex"
+    }
+    fn label(&self) -> &'static str {
+        "Codex"
+    }
+    fn detect(&self) -> tl_core::ports::Detection {
+        self.0.detect()
+    }
+    fn start(&self, req: tl_core::ports::RunRequest, sink: tl_core::ports::AgentSink) -> tl_core::ports::PortResult<Box<dyn tl_core::ports::RunHandle>> {
+        self.0.start(req, sink)
+    }
+}
+
+#[test]
+fn switching_agents_hands_over_the_thread_and_each_agent_resumes_its_own_session() {
+    let claude_prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let codex_prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let claude = ScriptedAgent {
+        script: vec![
+            AgentEvent::Session("s-1".into()),
+            AgentEvent::Text("Added the dialog.".into()),
+            AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: Some(0.02) },
+        ],
+        prompts: claude_prompts.clone(),
+    };
+    let usage = tl_core::ports::TokenUsage { input_tokens: 1200, cached_input_tokens: 800, output_tokens: 40 };
+    let limits = vec![tl_core::usage::LimitWindow::new(300, 12.0, Some(1_000))];
+    let codex = AsCodex(ScriptedAgent {
+        script: vec![
+            AgentEvent::Session("t-1".into()),
+            AgentEvent::Tool { name: "Bash".into(), target: "npm test".into() },
+            AgentEvent::Usage(usage),
+            AgentEvent::Limits { windows: limits, hit: false, resets_ms: None },
+            AgentEvent::Finished { ok: true, summary: Some("Tests added.".into()), duration_ms: 1, cost_usd: None },
+        ],
+        prompts: codex_prompts.clone(),
+    });
+    let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(claude), Arc::new(codex)];
+    let (app, _, _, _, _) = app_from(agents, Arc::new(Mutex::new(Vec::new())), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()));
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let with = |agent: &str| SendOptions { agent: Some(agent.into()), ..SendOptions::default() };
+    app.send_message(&f.id, "Build the dialog", with("claude_code")).expect("claude runs");
+    app.send_message(&f.id, "Now add tests", with("codex")).expect("codex runs");
+    app.send_message(&f.id, "Make them faster", with("codex")).expect("codex resumes");
+    app.send_message(&f.id, "Polish the copy", with("claude_code")).expect("claude takes it back");
+
+    let codex_prompts = codex_prompts.lock().expect("lock");
+    let (handover, resume) = &codex_prompts[0];
+    assert_eq!(resume, &None, "Claude Code's session can't be resumed by Codex");
+    assert!(handover.contains("taking over this thread from Scripted"));
+    assert!(handover.contains("- Build the dialog"));
+    assert!(handover.contains("The last reply:\nAdded the dialog."));
+    assert!(handover.contains("Approved spec:"), "a new session gets the whole brief");
+    assert!(handover.contains("My message:\nNow add tests"));
+    assert!(!handover.contains("- Now add tests"), "the message being sent is not repeated as history");
+    assert_eq!(codex_prompts[1].1.as_deref(), Some("t-1"), "Codex resumes its own thread");
+    assert!(!codex_prompts[1].0.contains("taking over"));
+
+    let claude_prompts = claude_prompts.lock().expect("lock");
+    assert_eq!(claude_prompts[1].1, None, "switching back starts a new Claude Code session");
+    assert!(claude_prompts[1].0.contains("taking over this thread from Codex"));
+    assert!(claude_prompts[1].0.contains("The last reply:\nTests added."));
+
+    let kinds: Vec<_> = app.thread(&f.id).expect("thread").into_iter().map(|e| e.kind).collect();
+    assert_eq!(kinds.iter().filter(|k| matches!(k, EventKind::AgentUsage { input_tokens: 1200, output_tokens: 40, .. })).count(), 2);
+    assert_eq!(app.feature(&f.id).expect("loads").last_run.and_then(|r| r.session_id), Some("s-1".into()));
+}
+
+#[test]
+fn a_codex_command_refused_the_network_asks_for_permission_like_claude() {
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let codex = AsCodex(ScriptedAgent {
+        script: vec![
+            AgentEvent::Session("t-1".into()),
+            AgentEvent::Refused { name: "Bash".into(), target: "curl https://example.com".into(), rule: "codex:network".into() },
+            AgentEvent::Finished { ok: true, summary: Some("6".into()), duration_ms: 1, cost_usd: None },
+        ],
+        prompts: prompts.clone(),
+    });
+    let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(codex)];
+    let (app, _, _, _, _) = app_from(agents, prompts.clone(), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()));
+    let f = app.create_feature("Fetch rates").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Get today's rates", SendOptions { agent: Some("codex".into()), allow_commands: false, ..SendOptions::default() }).expect("runs");
+    let asked = app.feature(&f.id).expect("loads").asked.expect("needs permission");
+    assert_eq!(asked.kind, tl_core::feature::AskKind::Permission);
+    assert_eq!(asked.text, "curl https://example.com");
+    app.allow_tool(&f.id, "codex:network", false, false).expect("allows");
+    let kinds: Vec<_> = app.thread(&f.id).expect("thread").into_iter().map(|e| e.kind).collect();
+    assert!(kinds.iter().any(|k| matches!(k, EventKind::ToolAllowed { rule, always: false } if rule == "codex:network")));
+    assert_eq!(prompts.lock().expect("lock").len(), 2, "allowing asks Codex to try again");
 }
 
 /// Stops at the plan limit on its first run, then works normally.

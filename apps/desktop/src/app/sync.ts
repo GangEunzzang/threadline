@@ -10,7 +10,7 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
   client.setQueryData<Event[]>(keys.thread(repo, event.feature_id), (prev) =>
     prev && !prev.some((e) => e.seq === event.seq) ? [...prev, event] : prev,
   );
-  if (event.kind.type === "agent_text" || event.kind.type === "agent_tool") return;
+  if (event.kind.type === "agent_text" || event.kind.type === "agent_tool" || event.kind.type === "agent_usage") return;
   void client.invalidateQueries({ queryKey: keys.features(repo) });
   void client.invalidateQueries({ queryKey: keys.feature(repo, event.feature_id) });
   if (event.kind.type.startsWith("design") || event.kind.type === "shipped") void client.invalidateQueries({ queryKey: keys.library(repo) });

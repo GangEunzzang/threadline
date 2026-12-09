@@ -135,6 +135,13 @@ export function parsePlan(target: string): PlanItem[] {
     .map((l) => ({ state: l.startsWith("[x]") ? "done" : l.startsWith("[~]") ? "doing" : "todo", text: l.replace(/^\[[ x~]\]\s*/, "") }) as PlanItem);
 }
 
+export function tokenCount(n: number): string {
+  const short = (v: number, unit: string) => `${v >= 100 ? Math.round(v) : Number(v.toFixed(1))}${unit}`;
+  if (n >= 1_000_000) return short(n / 1_000_000, "M");
+  if (n >= 1_000) return short(n / 1_000, "k");
+  return String(n);
+}
+
 export type Refusal = { tool: string; target: string; rule: string; allowed: null | "once" | "always" };
 
 /** `mcp__pencil__get_guidelines` reads as `pencil · get_guidelines`. */
@@ -158,6 +165,8 @@ export type AgentItem = {
   blocks: Block[];
   files: FileChange[];
   finished: null | { ok: boolean; summary: string | null; durationMs: number; costUsd: number | null };
+  /** Input plus output tokens, when the agent reports them. */
+  tokens: number | null;
   suggestions: SpecSuggestion[];
   refused: Refusal[];
   /** The run went on after a message sent mid-run; the rest shows below that message. */
@@ -201,7 +210,7 @@ export function buildTimeline(events: Event[]): Item[] {
         const left = current ? runs.get(current) : undefined;
         if (left && !left.finished && left.blocks.length === 0 && left.key.endsWith("c")) items.splice(items.indexOf(left), 1);
         current = k.run_id;
-        const item: AgentItem = { kind: "agent", key: `r${e.seq}`, agent: k.agent, branch: k.branch, blocks: [], files: [], finished: null, suggestions: [], refused: [], continued: false };
+        const item: AgentItem = { kind: "agent", key: `r${e.seq}`, agent: k.agent, branch: k.branch, blocks: [], files: [], finished: null, tokens: null, suggestions: [], refused: [], continued: false };
         runs.set(k.run_id, item);
         items.push(item);
         break;
@@ -227,6 +236,11 @@ export function buildTimeline(events: Event[]): Item[] {
         const last = run.blocks[run.blocks.length - 1];
         if (last?.type === "steps") last.steps.push({ tool: k.tool, target: k.target });
         else run.blocks.push({ type: "steps", steps: [{ tool: k.tool, target: k.target }] });
+        break;
+      }
+      case "agent_usage": {
+        const run = runs.get(k.run_id);
+        if (run) run.tokens = (run.tokens ?? 0) + k.input_tokens + k.output_tokens;
         break;
       }
       case "tool_refused": {

@@ -191,6 +191,8 @@ pub trait RunHandle {
 ```
 
    - Claude Code and Codex get native drivers, which parse their structured output.
+   - Codex runs `codex exec --json` (`exec resume <thread id>` for later turns). `thread.started` gives the session; `command_execution`, `file_change`, `todo_list`, `mcp_tool_call` and `web_search` items map to the same `Tool` events as Claude Code (`Bash`, `Edit`/`Write`/`Delete`, `TodoWrite`, …); `turn.completed` gives `Usage` (Codex reports the thread's total, so the driver subtracts what the thread had used before) and the end. Plan limits come from the thread's session log (its last `rate_limits` record) at the end of each run and go out as `Limits`, which update the usage book; a failed turn that says a limit ran out sets `hit`. Permissions map to sandbox modes: read-only for spec runs, workspace-write otherwise, with network access only when commands are allowed or `codex:network` was allowed from a refused command (the same `Refused` event and card as Claude Code).
+   - A session is resumed only by the agent that started it. When another agent takes a thread over, its first prompt starts with a summary built from the thread's events (`tl_core::handoff`): what was asked, files changed, the last reply, open done-when items and failing checks.
    - Messages sent during a run (BD-6): Claude Code runs with `--input-format stream-json --replay-user-messages`, so `send` writes into the live session; the run ends at the first result after every message was echoed back, and stdin closes. Codex (`codex exec`) takes no input mid-run, so its `send` fails and the app records `MessageQueued`; queued messages go out together as the next turn when the run ends on its own; after **Stop** they stay queued until sent by hand (`Detection.live_input` tells the UI which).
    - A `generic` driver is configured in YAML: command, args, prompt via stdin, and output format. Adding the 3rd to 30th agent is then a config entry.
    - Every driver must pass one contract test suite in `tl-testkit`.
@@ -204,6 +206,7 @@ pub trait RunHandle {
 - **UI-only state** (panels, selection, composer drafts): Zustand stores, kept per area.
 - **Router:** TanStack Router (typed params).
 - **Large data:** long lists and logs are virtualized with TanStack Virtual. The terminal is xterm.js. The code view is CodeMirror 6, which is lighter than Monaco.
+- **Terminals:** panes are PTYs the daemon owns (portable-pty), so they outlive the window. Output reaches the app as `term_data` events with a byte offset, so a pane that opens late loads what it missed; typing and resizes go back as `term.write` and `term.resize`, which the daemon handles in the order they arrive. Tabs and splits are saved per feature in the repository database; each pane's output (up to 512 KB) is written to `terminals/` in the app data every 20 seconds and when the daemon stops, and comes back as plain text after a restart.
 - **Styling:** CSS variables from `packages/ui/tokens` (light and dark), plus CSS modules. No inline style values outside the tokens.
 
 ## 7. Testing

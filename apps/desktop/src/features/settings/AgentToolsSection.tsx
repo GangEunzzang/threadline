@@ -13,7 +13,7 @@ const SHOWN = 6;
 const text: Dict<
   | "title" | "mode" | "tools" | "all" | "off" | "toolsMeta" | "allMeta" | "offMeta" | "leftOut" | "hooks" | "plugins" | "rules"
   | "servers" | "skills" | "noServers" | "noSkills" | "yours" | "repo" | "showAll" | "showLess" | "mcpNote" | "loading" | "failed"
-  | "allowedTitle" | "noAllowed" | "remove" | "pluginList" | "upFront" | "upFrontMeta" | "allowAll" | "allowAllLabel" | "allAllowed" | "allAllowedLabel"
+  | "allowedTitle" | "noAllowed" | "remove" | "pluginList" | "codex" | "codexMeta" | "upFront" | "upFrontMeta" | "allowAll" | "allowAllLabel" | "allAllowed" | "allAllowedLabel"
 > = {
   en: {
     title: "What agents can use",
@@ -43,6 +43,8 @@ const text: Dict<
     noAllowed: "Nothing yet. Tools you allow for good from the chat show here.",
     remove: "Remove",
     pluginList: "Plugins: {list}",
+    codex: "Your Codex setup",
+    codexMeta: "Codex uses ~/.codex as it is, with its MCP servers, skills and AGENTS.md. Its sandbox lets it write only in the feature’s folder, and reach the network only with Can run commands on or once you allow it from the chat.",
     upFront: "Allow all my MCP servers without asking",
     upFrontMeta: "Every tool of the servers in ~/.claude.json, on every repository. Read-only runs still can't use them.",
     allowAll: "Allow all",
@@ -78,6 +80,8 @@ const text: Dict<
     noAllowed: "아직 없어요. 대화에서 항상 허용한 도구가 여기 보여요.",
     remove: "지우기",
     pluginList: "플러그인: {list}",
+    codex: "내 Codex 설정",
+    codexMeta: "~/.codex 설정을 그대로 써요. MCP 서버·스킬·AGENTS.md 포함. 샌드박스 안에서 기능 폴더에만 쓰고, 네트워크는 명령 실행 허용이 켜져 있거나 대화에서 허용했을 때만 써요.",
     upFront: "내 MCP 서버 전부 묻지 않고 허용",
     upFrontMeta: "~/.claude.json에 있는 서버의 모든 도구를 모든 저장소에서 써요. 읽기만 하는 실행에서는 여전히 못 써요.",
     allowAll: "전부 허용",
@@ -212,6 +216,14 @@ export function AgentToolsSection({ repo }: { repo: RepoInfo }) {
         )}
       </div>
       <p className={styles.help}>{t("mcpNote")}</p>
+      <div className={styles.card}>
+        <div className={styles.row}>
+          <span className={styles.rowText}>
+            <span className={styles.rowTitle}>{t("codex")}</span>
+            <span className={styles.rowMetaWrap}>{t("codexMeta")}</span>
+          </span>
+        </div>
+      </div>
       <h3 className={styles.subTitle}>{t("allowedTitle", { name: repo.name })}</h3>
       <div className={styles.card}>
         {v && v.allowed.length === 0 && <p className={styles.none}>{t("noAllowed")}</p>}
