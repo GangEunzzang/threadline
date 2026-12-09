@@ -60,6 +60,11 @@ import type { FileDir } from "./generated/FileDir";
 import type { FileHit } from "./generated/FileHit";
 import type { FileWrite } from "./generated/FileWrite";
 import type { FileTrashed } from "./generated/FileTrashed";
+import type { Project } from "./generated/Project";
+import type { LinkedStatus } from "./generated/LinkedStatus";
+import type { HostsView } from "./generated/HostsView";
+import type { HostView } from "./generated/HostView";
+import type { HostTest } from "./generated/HostTest";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -222,6 +227,24 @@ type Results = {
   "files.import": string[];
   "crash.list": CrashList;
   "crash.delete": null;
+  "projects.list": Project[];
+  "projects.create": Project;
+  "projects.rename": Project[];
+  "projects.add_repo": Project[];
+  "projects.remove_repo": Project[];
+  "projects.delete": Project[];
+  "linked.add": FeatureView;
+  "linked.remove": FeatureView;
+  "linked.status": LinkedStatus[];
+  "linked.diff": string;
+  "linked.checks": FeatureView;
+  "hosts.list": HostsView;
+  "hosts.test": HostTest;
+  "hosts.add": HostView;
+  "hosts.remove": null;
+  "hosts.connect": HostView;
+  "hosts.disconnect": HostView;
+  "hosts.recent": RepoInfo[];
   "session.rewind_preview": RewindPreview;
   "session.rewind": FeatureView;
   "session.undo_rewind": FeatureView;

@@ -12,6 +12,8 @@ import { relativeTime } from "../../shared/time";
 import { AccountsSection } from "./AccountsSection";
 import { AgentToolsSection } from "./AgentToolsSection";
 import { CrashReports } from "./CrashReports";
+import { HostsSection } from "./HostsSection";
+import { ProjectsSection } from "./ProjectsSection";
 import { Integrations } from "./Integrations";
 import { MachineSection } from "./MachineSection";
 import { Toggle } from "./Toggle";
@@ -268,6 +270,8 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
             </div>
           </div>
         </section>
+        <ProjectsSection repo={repo} />
+        <HostsSection />
         <AccountsSection />
         <AgentToolsSection repo={repo} />
         <section className={styles.section}>

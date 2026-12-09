@@ -264,6 +264,22 @@ Threadline runs your own build and deploy commands. It never hosts your app.
 - **+** adds another (open, clone or sample). Hover a repository and press **×** to take it off the list. Nothing is deleted.
 - ⌘K also has **Switch to …** for each repository.
 
+### Projects: one feature across repositories
+
+- **Settings → Projects → New project** groups repositories you build together, such as a web app and its API. The sidebar shows a project's repositories together under its name. A repository belongs to one project at a time.
+- On a feature's **Build** step, **Add a repo from …** takes another repository of the project into the feature. It gets its own folder on the feature's branch (in that repository's `.threadline/worktrees/`, prepared with its own setup), and the agent works in every folder in the same chat.
+- Each repository's row shows its branch, changed files and diffs. **Run checks** runs that repository's own check command in its folder. **Take out** removes it from the feature and leaves its folder and branch.
+- **Ship** commits each folder. A local merge merges every repository; a pull request opens one per repository, each linking to the others, and merging the feature's pull request merges them together.
+
+### Remote hosts (SSH)
+
+- **Settings → Remote hosts → Add host** takes a host from `~/.ssh/config` or `user@host`. **Test** logs in with your SSH keys and agent and shows the host's system and the agents installed there.
+- On the first connect Threadline copies a small helper (its background service) to `~/.threadline/bin` on the host and starts it under your account; a newer build replaces it when nothing is running there. The app reaches it through a socket forwarded by `ssh`.
+- **Open repository…** on a connected host opens a repository by its path on the host. It joins the sidebar with the host's name and a dot: green connected, blue connecting or reconnecting, red failed.
+- Agents, terminals and checks of a remote repository run on the host. They keep going if the connection drops; Threadline reconnects by itself (waiting longer after each failed try, up to 30 seconds) and the screens catch up.
+- Settings shows each host's state and round-trip time. **Disconnect** stops reconnecting; **Remove** forgets the host. A rejected key or a changed host key stops retrying until you **Connect** again.
+- Not on remote repositories yet: **Open in** an editor or Terminal.app, the live preview, and dropping files from this Mac into the chat.
+
 ## Pinned features
 
 - Pin the features you come back to. They show in the sidebar under the repository, on every screen.

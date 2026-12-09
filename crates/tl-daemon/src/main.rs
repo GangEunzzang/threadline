@@ -2,6 +2,8 @@ mod crashes;
 mod env;
 mod handler;
 mod machine;
+mod projects;
+mod remote;
 mod repos;
 mod sample;
 mod server;

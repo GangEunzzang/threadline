@@ -142,6 +142,11 @@ pub enum EventKind {
     PinsSent { ids: Vec<String> },
     WorktreeKept { keep: bool },
     IssueLinked { issue: crate::issues::Issue },
+    /// Another repository of the project joins the feature, with its own folder on the same branch.
+    RepoLinked { repo: String, name: String, folder: String, branch: String, base: String },
+    RepoUnlinked { repo: String },
+    LinkedChecksFinished { repo: String, command: String, ok: bool, output: String },
+    LinkedShipped { repo: String, commit: String, url: Option<String> },
     SpecQuestions { questions: Vec<crate::spec::Question> },
     SpecAnswered { id: String, answer: String },
     SpecSuggestions { run_id: RunId, items: Vec<crate::spec::SpecSuggestion> },

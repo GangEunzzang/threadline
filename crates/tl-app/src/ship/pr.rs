@@ -46,6 +46,7 @@ impl App {
         if feature.shipped.as_ref().is_some_and(|s| s.stale) {
             return Err(AppError::Rejected(t!("The feature changed after the last push. Push the changes first.", "마지막 푸시 뒤에 기능이 바뀌었어요. 먼저 변경을 푸시해 주세요.")));
         }
+        self.merge_linked_prs(&feature, style, auto)?;
         self.inner.ports.prs.merge(&self.inner.repo, &url, style, auto)?;
         self.pr_status(id)
     }

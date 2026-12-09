@@ -45,6 +45,8 @@ pub struct Repos {
     pub machine: Arc<crate::machine::Machine>,
     pub claude: Arc<tl_agents::ClaudeSetup>,
     terminals: Arc<tl_checks::PtyTerminals>,
+    pub projects: crate::projects::Projects,
+    pub remotes: Arc<crate::remote::Remotes>,
 }
 
 impl Repos {
@@ -56,7 +58,11 @@ impl Repos {
         let terminals = Arc::new(tl_checks::PtyTerminals::saving_to(term_sink(events.clone()), data_dir.join("terminals")));
         claude.set_allow_user_mcp(machine.prefs().allow_user_mcp);
         let accounts = Arc::new(tl_agents::LocalAccounts::new(&data_dir));
+        let remotes = crate::remote::Remotes::new(data_dir.clone(), events.clone(), tokio::runtime::Handle::current());
+        let projects = crate::projects::Projects::new(&data_dir);
         Self {
+            projects,
+            remotes,
             data_dir,
             apps: Mutex::new(HashMap::new()),
             events,
@@ -210,11 +216,11 @@ impl Repos {
             .and_then(|s| serde_json::from_str::<Vec<RepoInfo>>(&s).ok())
             .unwrap_or_default()
             .into_iter()
-            .filter(|r| Path::new(&r.path).join(".git").exists())
+            .filter(|r| tl_core::remote::split_key(&r.path).is_some() || Path::new(&r.path).join(".git").exists())
             .collect()
     }
 
-    fn remember(&self, info: &RepoInfo) {
+    pub fn remember(&self, info: &RepoInfo) {
         let mut list = self.recent();
         list.retain(|r| r.path != info.path);
         list.insert(0, info.clone());

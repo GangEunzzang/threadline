@@ -10,6 +10,7 @@ pub mod release;
 pub mod housekeeping;
 pub mod issues;
 pub mod map;
+pub mod projects;
 pub mod review;
 pub mod workspace;
 pub mod session;

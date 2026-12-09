@@ -154,6 +154,9 @@ pub trait PullRequests: Send + Sync {
         Err(PortError::new("not supported"))
     }
     /// Takes a draft pull request out of draft.
+    fn edit_body(&self, _dir: &Path, _url: &str, _body: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
     fn mark_ready(&self, _dir: &Path, _url: &str) -> PortResult<()> {
         Err(PortError::new("not supported"))
     }

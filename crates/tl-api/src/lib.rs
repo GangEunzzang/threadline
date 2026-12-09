@@ -346,6 +346,44 @@ pub enum Request {
     /// Fuzzy file search over a feature's folder, or the repository without `id`; for quick open and file mentions.
     #[serde(rename = "files.search")]
     FilesSearch { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId>, query: String, #[serde(default)] #[ts(optional)] limit: Option<u32> },
+    #[serde(rename = "projects.list")]
+    ProjectsList,
+    #[serde(rename = "projects.create")]
+    ProjectsCreate { name: String, repos: Vec<String> },
+    #[serde(rename = "projects.rename")]
+    ProjectsRename { project: String, name: String },
+    #[serde(rename = "projects.add_repo")]
+    ProjectsAddRepo { project: String, other: String },
+    #[serde(rename = "projects.remove_repo")]
+    ProjectsRemoveRepo { project: String, other: String },
+    #[serde(rename = "projects.delete")]
+    ProjectsDelete { project: String },
+    /// Adds another repository of the project to a feature (`other` is its key).
+    #[serde(rename = "linked.add")]
+    LinkedAdd { repo: String, id: FeatureId, other: String },
+    #[serde(rename = "linked.remove")]
+    LinkedRemove { repo: String, id: FeatureId, other: String },
+    #[serde(rename = "linked.status")]
+    LinkedStatus { repo: String, id: FeatureId },
+    #[serde(rename = "linked.diff")]
+    LinkedDiff { repo: String, id: FeatureId, other: String, path: String },
+    #[serde(rename = "linked.checks")]
+    LinkedChecks { repo: String, id: FeatureId, other: String, #[serde(default)] #[ts(optional)] command: Option<String> },
+    #[serde(rename = "hosts.list")]
+    HostsList,
+    #[serde(rename = "hosts.test")]
+    HostsTest { alias: String },
+    #[serde(rename = "hosts.add")]
+    HostsAdd { alias: String },
+    #[serde(rename = "hosts.remove")]
+    HostsRemove { alias: String },
+    #[serde(rename = "hosts.connect")]
+    HostsConnect { alias: String },
+    #[serde(rename = "hosts.disconnect")]
+    HostsDisconnect { alias: String },
+    /// Repositories the host opened lately, keyed `ssh://`.
+    #[serde(rename = "hosts.recent")]
+    HostsRecent { alias: String },
     #[serde(rename = "crash.list")]
     CrashList,
     #[serde(rename = "crash.delete")]
@@ -383,6 +421,19 @@ pub struct AccountSignIn {
     pub error: Option<String>,
 }
 
+/// What a try of an SSH host found, before it's added.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HostTest {
+    pub ok: bool,
+    pub platform: Option<String>,
+    pub agents: Vec<tl_core::remote::HostAgent>,
+    pub latency_ms: Option<u32>,
+    pub error: Option<String>,
+    /// This build can run its service there.
+    pub supported: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SampleCreated {
@@ -406,6 +457,8 @@ pub enum DaemonEvent {
     /// Live output of a terminal pane, base64; `at` is the pane's byte count before it.
     TermData { pane: String, #[ts(type = "number")] at: u64, data: String },
     TermExit { pane: String, code: Option<i32> },
+    /// An SSH host's connection changed: state, latency, agents.
+    Host { host: tl_core::remote::HostView },
 }
 
 impl Request {

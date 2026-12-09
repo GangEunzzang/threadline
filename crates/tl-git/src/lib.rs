@@ -345,6 +345,10 @@ impl PullRequests for GhCli {
     fn mark_ready(&self, dir: &Path, url: &str) -> PortResult<()> {
         gh(dir, &["pr", "ready", url])
     }
+
+    fn edit_body(&self, dir: &Path, url: &str, body: &str) -> PortResult<()> {
+        gh(dir, &["pr", "edit", url, "--body", body])
+    }
 }
 
 fn gh(dir: &Path, args: &[&str]) -> PortResult<()> {

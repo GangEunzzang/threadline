@@ -403,8 +403,13 @@ impl App {
         });
         let read_only = matches!(purpose, RunPurpose::SpecReview | RunPurpose::SpecAsk);
         let mut extra_dirs: Vec<std::path::PathBuf> = options.attachments.iter().filter_map(|f| std::path::Path::new(f).parent().map(|p| p.to_path_buf())).collect();
+        extra_dirs.extend(feature.linked.iter().map(|l| std::path::PathBuf::from(&l.folder)));
         extra_dirs.sort();
         extra_dirs.dedup();
+        let prompt = match tl_core::project::agent_note(&self.home_name(), &feature.linked) {
+            Some(note) if purpose != RunPurpose::Compact => format!("{note}\n\n{prompt}"),
+            _ => prompt,
+        };
         let prompt = if tl_core::i18n::korean() && purpose != RunPurpose::Compact {
             format!("{prompt}\n\n(Write your replies to me in Korean. Keep code, identifiers, file names, commit messages and any JSON blocks in English.)")
         } else {
@@ -546,33 +551,8 @@ impl App {
         Ok((branch, path.to_string_lossy().into_owned(), base, None))
     }
 
-    /// Shares the heavy folders, copies the configured untracked files in and runs the setup command, as the team configured.
     fn prepare_worktree(&self, path: &std::path::Path) {
-        let Ok(Some(config)) = self.inner.ports.config.read(&self.inner.repo) else { return };
-        for shared in &config.shared {
-            let Some(folder) = tl_core::setup::clean_relative(&shared.path) else { continue };
-            let from = self.inner.repo.join(&folder);
-            let to = path.join(&folder);
-            if from.is_dir() && !to.exists() {
-                if let Some(dir) = to.parent() {
-                    let _ = std::fs::create_dir_all(dir);
-                }
-                let _ = self.inner.ports.project.share(&from, &to, shared.link);
-            }
-        }
-        for file in &config.copy {
-            let from = self.inner.repo.join(file);
-            let to = path.join(file);
-            if from.is_file() {
-                if let Some(dir) = to.parent() {
-                    let _ = std::fs::create_dir_all(dir);
-                }
-                let _ = std::fs::copy(&from, &to);
-            }
-        }
-        if let Some(setup) = config.setup.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            let _ = self.inner.ports.checks.run(path, setup);
-        }
+        self.prepare_folder(&self.inner.repo.clone(), path);
     }
 
     pub fn stop_run(&self, id: &FeatureId) -> AppResult<()> {

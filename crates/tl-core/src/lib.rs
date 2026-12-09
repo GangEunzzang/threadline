@@ -21,6 +21,8 @@ pub mod map;
 pub mod model;
 pub mod pins;
 pub mod prompts;
+pub mod project;
+pub mod remote;
 pub mod pr;
 pub mod release;
 pub mod prototype;

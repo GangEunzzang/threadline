@@ -42,3 +42,11 @@
 .report { margin: 0 0 12px; padding: 12px; max-height: 280px; overflow: auto; border-radius: 10px; background: var(--tl-sunken); color: var(--tl-ink); font-family: var(--tl-mono); font-size: 11px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
 .select { height: 32px; min-width: 160px; padding: 0 10px; border: 1px solid var(--tl-line); border-radius: 10px; background: var(--tl-panel); color: var(--tl-ink); font: inherit; font-size: 12px; }
 .select:focus { outline: none; border-color: var(--tl-accent); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.found { display: flex; flex-direction: column; gap: 4px; }
+.skeleton { height: 40px; margin: 8px 0; border-radius: 8px; background: var(--tl-soft); }
+.grow { flex: 1; min-width: 0; }
+.memberList { list-style: none; margin: 0; padding: 0 0 4px 12px; border-left: 2px solid var(--tl-soft); }
+.member { display: flex; align-items: center; gap: 12px; min-height: 40px; }
+.memberName { font-size: 13px; font-weight: 500; }
+.memberAdd { padding: 6px 0 12px 14px; }

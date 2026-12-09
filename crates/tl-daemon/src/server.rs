@@ -42,6 +42,7 @@ fn save_terminals_on_stop(repos: Arc<Repos>) {
             _ = hup.recv() => {}
         }
         repos.save_terminals();
+        repos.remotes.shutdown();
         std::process::exit(0);
     });
 }
@@ -94,6 +95,12 @@ async fn connection(stream: UnixStream, repos: Arc<Repos>) {
     };
     let mut lines = BufReader::new(read).lines();
     while let Ok(Some(line)) = lines.next_line().await {
+        if let Ok(msg) = serde_json::from_str::<serde_json::Value>(&line)
+            && let Some(host) = crate::remote::target(&msg)
+        {
+            pass_on(&repos, &tx, host, msg).await;
+            continue;
+        }
         match split_request(&line) {
             Ok((id, req)) if req.ordered() => {
                 let _ = ordered_tx.send((id, req));
@@ -109,6 +116,37 @@ async fn connection(stream: UnixStream, repos: Arc<Repos>) {
     forward.abort();
     ordered.abort();
     writer.abort();
+}
+
+/// Sent on in the order it came, so typing reaches a remote terminal in order; the reply is awaited apart.
+async fn pass_on(repos: &Arc<Repos>, tx: &mpsc::UnboundedSender<String>, host: String, mut msg: serde_json::Value) {
+    let Some(id) = msg.get("id").and_then(serde_json::Value::as_u64) else { return };
+    let method = msg.get("method").and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
+    if let Some(obj) = msg.as_object_mut() {
+        obj.remove("id");
+    }
+    match repos.remotes.forward(&host, msg).await {
+        Ok(rx) => {
+            let repos = repos.clone();
+            let tx = tx.clone();
+            tokio::spawn(async move {
+                let reply = match rx.await {
+                    Ok((ok, mut result)) => {
+                        repos.remotes.localize(&host, &method, &mut result);
+                        if ok && method == "repo.open"
+                            && let Ok(info) = serde_json::from_value::<tl_api::RepoInfo>(result.clone())
+                        {
+                            repos.remember(&info);
+                        }
+                        ServerMessage::Reply { id, ok, result }
+                    }
+                    Err(_) => ServerMessage::Reply { id, ok: false, result: serde_json::Value::String(tl_core::t!("Lost the connection to the host.", "호스트와 연결이 끊겼어요.")) },
+                };
+                send(&tx, reply);
+            });
+        }
+        Err(err) => send(tx, ServerMessage::Reply { id, ok: false, result: serde_json::Value::String(err) }),
+    }
 }
 
 async fn answer(repos: Arc<Repos>, id: u64, req: Request) -> ServerMessage {

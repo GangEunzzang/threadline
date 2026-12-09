@@ -24,6 +24,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
                 return Err(t!("Agents are still working.", "에이전트가 아직 작업 중이에요."));
             }
             repos.save_terminals();
+            repos.remotes.shutdown();
             std::thread::spawn(|| {
                 std::thread::sleep(std::time::Duration::from_millis(150));
                 std::process::exit(0);
@@ -259,6 +260,24 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::FilesImport { repo, id, paths, dir } => json(repos.get(&repo)?.import_files(&id, &paths, &dir).map_err(e)?),
         Request::FilesBase { repo, id, path } => json(repos.get(&repo)?.base_file(&id, &path).map_err(e)?),
         Request::FilesSearch { repo, id, query, limit } => json(repos.get(&repo)?.search_files(id.as_ref(), &query, limit).map_err(e)?),
+        Request::ProjectsList => json(repos.projects.list()),
+        Request::ProjectsCreate { name, repos: members } => json(repos.projects.create(&name, &members)?),
+        Request::ProjectsRename { project, name } => json(repos.projects.rename(&project, &name)?),
+        Request::ProjectsAddRepo { project, other } => json(repos.projects.add_repo(&project, &other)?),
+        Request::ProjectsRemoveRepo { project, other } => json(repos.projects.remove_repo(&project, &other)?),
+        Request::ProjectsDelete { project } => json(repos.projects.delete(&project)?),
+        Request::LinkedAdd { repo, id, other } => json(repos.get(&repo)?.link_repo(&id, &other).map_err(e)?),
+        Request::LinkedRemove { repo, id, other } => json(repos.get(&repo)?.unlink_repo(&id, &other).map_err(e)?),
+        Request::LinkedStatus { repo, id } => json(repos.get(&repo)?.linked_status(&id).map_err(e)?),
+        Request::LinkedDiff { repo, id, other, path } => json(repos.get(&repo)?.linked_diff(&id, &other, &path).map_err(e)?),
+        Request::LinkedChecks { repo, id, other, command } => json(repos.get(&repo)?.run_linked_checks(&id, &other, command.as_deref()).map_err(e)?),
+        Request::HostsList => json(repos.remotes.list()),
+        Request::HostsTest { alias } => json(repos.remotes.test(&alias)?),
+        Request::HostsAdd { alias } => json(repos.remotes.add(&alias)?),
+        Request::HostsRemove { alias } => json(repos.remotes.remove(&alias)?),
+        Request::HostsConnect { alias } => json(repos.remotes.connect(&alias)?),
+        Request::HostsDisconnect { alias } => json(repos.remotes.disconnect(&alias)?),
+        Request::HostsRecent { alias } => json(repos.remotes.recent(&alias)?),
         Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
         Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),
     }
