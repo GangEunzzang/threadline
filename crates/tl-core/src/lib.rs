@@ -1,3 +1,4 @@
+pub mod design;
 pub mod design_system;
 pub mod event;
 pub mod evidence;
@@ -15,10 +16,11 @@ pub mod spec;
 pub mod workspace;
 pub mod stage;
 
+pub use design::{Pin, PinAuthor, VariantTarget};
 pub use design_system::{ComponentInfo, DesignSystemView, OffSystem, PresetInfo, SystemSource, Token, TokenKind, TokenValue};
 pub use evidence::{EvidenceStep, MapRun, RunSummary, StepStatus};
 pub use event::{DesignVariant, Event, EventKind, FileChange, LiveOption, RunPurpose, ShipMethod};
-pub use feature::{CriteriaView, QuestionView, ChecksView, DesignRound, DesignView, FeatureGroup, FeatureView, RunState, ShipOptions, ShipView};
+pub use feature::{CriteriaView, QuestionView, ChecksView, DesignRound, DesignView, PinView, VariantVersion, FeatureGroup, FeatureView, RunState, ShipOptions, ShipView};
 pub use ids::{FeatureId, RunId};
 pub use library::{Capture, ScreenStatus, ScreenVersion, ScreenView};
 pub use setup::{DesignSources, Preview, RepoConfig, ScanScope, SetupReport};

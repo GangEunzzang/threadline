@@ -74,6 +74,18 @@ export function useReopenDesign(repo: string, id: FeatureId) {
   return useFeatureMutation(repo, id, () => call("design.reopen", { repo, id }));
 }
 
+export function useAddPin(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, (p: { round: number; key: string; x: number; y: number; text: string }) => call("design.pin_add", { repo, id, ...p }));
+}
+
+export function useResolvePin(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, (pin: string) => call("design.pin_resolve", { repo, id, pin }));
+}
+
+export function useSendPins(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, (allowCommands: boolean) => call("design.pins_send", { repo, id, allow_commands: allowCommands }));
+}
+
 export function useMatchDesign(repo: string, id: FeatureId) {
   return useFeatureMutation(repo, id, ({ text, shot }: { text: string; shot: string }) =>
     call("message.send", { repo, id, text, agent: null, allow_commands: true, attachments: [shot] }),

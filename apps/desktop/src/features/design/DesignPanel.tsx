@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { call, type DesignRound, type DesignVariant, type FeatureView } from "@threadline/api-client";
+import { call, type DesignVariant, type FeatureView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
-import { NO_IMAGE, useImportDesign, useApproveDesign, useLiveVariants, useSkipDesign, useStartDesign, useReopenDesign } from "./api";
+import { NO_IMAGE, useImportDesign, useApproveDesign, useSkipDesign, useStartDesign, useReopenDesign } from "./api";
+import { Canvas } from "./Canvas";
 import { Compare } from "./Compare";
 import { References } from "./References";
 import styles from "./Design.module.css";
@@ -13,8 +14,8 @@ import { DesignFrame } from "./DesignFrame";
 
 const text: Dict<
   | "stepRead" | "stepDraft" | "stepPick" | "stepBuild" | "progress" | "startTitle" | "lead" | "designSystem" | "componentsIn"
-  | "noTokens" | "direction" | "optional" | "briefPlaceholder" | "draft3" | "addImage" | "skip" | "hint" | "approved" | "ready"
-  | "open" | "covers" | "misses" | "option" | "drafting" | "noDesigns" | "approveSpecFirst" | "skipped" | "rounds"
+  | "noTokens" | "direction" | "optional" | "briefPlaceholder" | "draft3" | "addImage" | "skip" | "hint" | "approved"
+  | "noDesigns" | "approveSpecFirst" | "skipped" | "rounds"
   | "isApproved" | "buildFollows" | "tellAgent" | "allOptions" | "approveThis" | "ownDesign" | "askedFor" | "saved" | "committed" | "tip"
   | "designAgain" | "designAgainHint" | "uiKit" | "rules"
 > = {
@@ -37,12 +38,6 @@ const text: Dict<
     skip: "Skip design",
     hint: "Already have a mockup? Add a screenshot or a Figma export as an option, then approve it like any other.",
     approved: "Approved",
-    ready: "Ready",
-    open: "Open {title}",
-    covers: "Shows {n} of {total} done-when items",
-    misses: " · misses {list}",
-    option: "Option {letter}",
-    drafting: "Drafting",
     noDesigns: "The agent didn’t write any designs this round. Ask again in the chat, or skip design.",
     approveSpecFirst: "Approve the spec first. Then the agent can draft designs for it.",
     skipped: "Design was skipped for this feature.",
@@ -81,12 +76,6 @@ const text: Dict<
     skip: "디자인 건너뛰기",
     hint: "이미 목업이 있나요? 스크린샷이나 Figma 내보내기를 시안으로 추가하고, 다른 시안처럼 승인하면 돼요.",
     approved: "승인됨",
-    ready: "준비됨",
-    open: "{title} 열기",
-    covers: "완료 조건 {total}개 중 {n}개를 보여줘요",
-    misses: " · 빠진 것 {list}",
-    option: "시안 {letter}",
-    drafting: "그리는 중",
     noDesigns: "이번 회차에 에이전트가 시안을 하나도 못 그렸어요. 채팅에서 다시 요청하거나 디자인을 건너뛰세요.",
     approveSpecFirst: "스펙을 먼저 승인하세요. 그러면 에이전트가 디자인 시안을 그려요.",
     skipped: "이 기능은 디자인을 건너뛰었어요.",
@@ -208,57 +197,6 @@ function Start({ repo, feature }: { repo: string; feature: FeatureView }) {
   );
 }
 
-function Round({ repo, feature, round, onOpen }: { repo: string; feature: FeatureView; round: DesignRound; onOpen: (v: DesignVariant) => void }) {
-  const t = useT(text);
-  const live = useLiveVariants(repo, feature.id, round.round, round.running);
-  const variants = round.running ? (live.data ?? []) : round.variants;
-  const pending = round.running ? Math.max(0, 3 - variants.length) : 0;
-  const approved = feature.design?.approved?.path;
-  return (
-    <div className={styles.grid}>
-      {variants.map((v) => (
-        <figure key={v.path} className={`${styles.card} ${approved === v.path ? styles.cardApproved : ""}`}>
-          <figcaption className={styles.cardHead}>
-            <span className={styles.cardTitle}>{v.title}</span>
-            {approved === v.path ? (
-              <span className={styles.ok}>
-                <Icon name="check" size={12} /> {t("approved")}
-              </span>
-            ) : (
-              <span className={styles.ready}>{t("ready")}</span>
-            )}
-          </figcaption>
-          <button className={styles.open} onClick={() => onOpen(v)} aria-label={t("open", { title: v.title })}>
-            <DesignFrame repo={repo} id={feature.id} path={v.path} title={v.title} version={feature.updated_ms} />
-          </button>
-          {feature.criteria.length > 0 && v.covers.length > 0 && (
-            <p className={styles.covers} title={feature.criteria.map((c, i) => `${v.covers.includes(i + 1) ? "✓" : "–"} ${c}`).join("\n")}>
-              {t("covers", { n: v.covers.filter((n) => n >= 1 && n <= feature.criteria.length).length, total: feature.criteria.length })}
-              {v.covers.length < feature.criteria.length && (
-                <span className={styles.missing}>
-                  {t("misses", { list: feature.criteria.filter((_, i) => !v.covers.includes(i + 1)).map((c) => `“${c}”`).join(", ") })}
-                </span>
-              )}
-            </p>
-          )}
-        </figure>
-      ))}
-      {Array.from({ length: pending }, (_, i) => (
-        <figure key={`p${i}`} className={`${styles.card} ${styles.cardDrafting}`}>
-          <figcaption className={styles.cardHead}>
-            <span className={styles.cardTitle}>{t("option", { letter: String.fromCharCode(65 + variants.length + i) })}</span>
-            <span className={styles.drafting}>
-              <span className={styles.pulse} /> {t("drafting")}
-            </span>
-          </figcaption>
-          <div className={styles.placeholder} aria-hidden />
-        </figure>
-      ))}
-      {!round.running && variants.length === 0 && <Notice>{t("noDesigns")}</Notice>}
-    </div>
-  );
-}
-
 export function DesignPanel({ repo, feature }: { repo: string; feature: FeatureView }) {
   const t = useT(text);
   const design = feature.design;
@@ -353,7 +291,12 @@ export function DesignPanel({ repo, feature }: { repo: string; feature: FeatureV
           <DesignFrame repo={repo} id={feature.id} path={open.path} title={open.title} version={feature.updated_ms} large />
         </div>
       ) : (
-        current && <Round repo={repo} feature={feature} round={current} onOpen={setOpen} />
+        current &&
+        (!current.running && current.variants.length === 0 ? (
+          <Notice>{t("noDesigns")}</Notice>
+        ) : (
+          <Canvas repo={repo} feature={feature} round={current} locked={locked} onOpen={setOpen} />
+        ))
       )}
       {current?.brief && !open && <p className={styles.brief2}>{current.brief.startsWith("Imported ") ? t("ownDesign") : t("askedFor", { brief: current.brief })}</p>}
       {(approve.error ?? skip.error) && <Notice onDismiss={() => (approve.reset(), skip.reset())}>{(approve.error ?? skip.error)?.message ?? ""}</Notice>}

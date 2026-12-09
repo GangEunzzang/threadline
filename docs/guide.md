@@ -79,6 +79,7 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - **Terminal** runs a command in the feature's folder and keeps the output. **Open in Terminal** opens that folder in macOS Terminal. **Continue this chat in Terminal** opens the agent's session there, so you can keep talking to it in the CLI.
 - On the Build step, click a line number (or the **+** at the end of a line) to leave a comment. Comments collect at the top of the panel. **Send to the agent** sends them all as one message.
 - Drop files or images on the chat, or press **+** next to the message box, to attach them. The agent can read them.
+- **Pick an element** in the preview, then click any part of your running app. It is outlined as you hover; Esc stops. The element goes into the message box as a chip, and the agent gets its CSS selector, text, position and a cropped screenshot with your message. Picking works for `http://` preview addresses; Threadline serves the preview through a small local proxy that adds the picker.
 
 ## Shipping
 
@@ -151,6 +152,13 @@ Options are drawn to fit the app you already have. Threadline finds your UI kit 
 - **Design rules**: in Repository setup, list your design system's rule documents (for example `DESIGN-LANGUAGE.md`), even if they live in another repository. Threadline also finds `DESIGN*.md` and `UX-*.md` at the root, in `docs/` and in your UI kit's package. The agent reads them before drawing and follows them over its own taste.
 - **Existing screens to match** on the Design step: add screenshots, or capture a page from the running app. If the page needs a login, press **Sign in first** and sign in once in the window that opens; later captures stay signed in.
 - After building, the Design step shows **Does the built screen match the design?** Capture the running page next to the approved design, and press **Ask the agent to match the design** to send both with what to fix.
+
+## The design canvas
+
+The Design step shows a round's options side by side on a canvas. Drag or scroll to move, ⌘ + scroll (or + and −) to zoom, and **Fit** (or 0) to see them all; in a narrow window they wrap into rows.
+
+- **Revise one option**: click an option, then **Talk about it**. Your next message changes only that option, and the agent's new version replaces it. Naming it works too: "make option B's header sticky" or "B안 헤더 고정". Earlier versions stay; pick one from the version list to look at it again.
+- **Pins**: turn on **Add pin** and click a spot on an option to leave a numbered comment there. Agents can leave pins too, when they want your eye on something. Resolve a pin when it's done. **Send pins** sends every open pin of the latest round as one message: pins on one option revise that option, pins on several start a new round.
 
 ## Designing after you skipped
 

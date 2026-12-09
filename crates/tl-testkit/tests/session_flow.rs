@@ -469,3 +469,84 @@ fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
     assert_eq!((done.current, done.pending.len(), done.live), (None, 0, None), "progress goes away when the run ends");
     assert_eq!(done.video.as_deref(), Some("run.mp4"));
 }
+
+#[test]
+fn a_message_aimed_at_one_option_revises_only_it_and_keeps_its_history() {
+    let reply = "Made the header sticky.\n```pins\n[{\"x\": 640, \"y\": 30, \"text\": \"Sticky on scroll only?\"}]\n```";
+    let script = vec![AgentEvent::Text(reply.into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
+    let (app, prompts, _) = app(script);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.request_design(&f.id, "", SendOptions::default()).expect("designs");
+    assert!(prompts.lock().expect("lock")[0].0.contains("```pins"), "the design round asks for pins");
+    assert!(app.feature(&f.id).expect("loads").design.expect("design").pins.is_empty(), "round pins without a key are dropped when several options came back");
+
+    let view = app.send_message(&f.id, "Make option B's header sticky", SendOptions::default()).expect("revises");
+    let design = view.design.expect("design");
+    assert_eq!(design.rounds.len(), 1, "an aimed message doesn't start a new round");
+    let round = &design.rounds[0];
+    assert_eq!(round.variants[1].path, "threadline/designs/cancel-reasons/v1/B.r2.html");
+    assert_eq!(round.variants[0].path, "threadline/designs/cancel-reasons/v1/A.html", "other options stay");
+    assert_eq!(round.versions.iter().map(|v| (v.key.as_str(), v.revision)).collect::<Vec<_>>(), vec![("B", 1), ("B", 2)]);
+    assert_eq!(round.versions[1].brief, "Make option B's header sticky");
+    assert!(round.revising.is_none());
+    let prompt = prompts.lock().expect("lock").last().cloned().expect("prompt").0;
+    assert!(prompt.contains("Change only option B") && prompt.contains("to threadline/designs/cancel-reasons/v1/B.r2.html"), "{prompt}");
+    let agent_pin = design.pins.iter().find(|p| p.key == "B").expect("the agent's pin lands on the revised option");
+    assert_eq!((agent_pin.x, agent_pin.y, agent_pin.by), (640, 30, tl_core::PinAuthor::Agent));
+
+    let target = tl_core::VariantTarget { round: 1, key: "A".into() };
+    app.send_message(&f.id, "Calmer colors", SendOptions { target: Some(target), ..SendOptions::default() }).expect("revises A from the composer chip");
+    let view = app.feature(&f.id).expect("loads");
+    assert_eq!(view.design.as_ref().expect("design").rounds[0].variants[0].path, "threadline/designs/cancel-reasons/v1/A.r2.html");
+    app.send_message(&f.id, "Make option B even calmer", SendOptions::default()).expect("revises B again");
+    let view = app.feature(&f.id).expect("loads");
+    assert_eq!(view.design.as_ref().expect("design").rounds[0].variants[1].path, "threadline/designs/cancel-reasons/v1/B.r3.html");
+    app.approve_design(&f.id, 1, "B").expect("approves the revised option");
+    assert_eq!(app.feature(&f.id).expect("loads").design.expect("design").approved.expect("approved").path, "threadline/designs/cancel-reasons/v1/B.r3.html");
+}
+
+#[test]
+fn pinned_comments_resolve_and_go_to_the_agent_as_one_batch() {
+    let script = vec![AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
+    let (app, prompts, _) = app(script);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let a = tl_core::VariantTarget { round: 1, key: "A".into() };
+    assert!(app.add_pin(&f.id, &a, 1, 1, "x").is_err(), "no designs yet");
+    app.request_design(&f.id, "", SendOptions::default()).expect("designs");
+    assert!(app.send_pins(&f.id, SendOptions::default()).is_err(), "nothing to send");
+    assert!(app.add_pin(&f.id, &a, 10, 10, "  ").is_err(), "a pin needs words");
+    assert!(app.add_pin(&f.id, &tl_core::VariantTarget { round: 1, key: "Z".into() }, 10, 10, "x").is_err());
+    app.add_pin(&f.id, &a, 120, 5000, "Too tall").expect("pins");
+    let view = app.add_pin(&f.id, &a, 300, 200, "Bigger button").expect("pins");
+    let pins = view.design.expect("design").pins;
+    assert_eq!(pins.len(), 2);
+    assert_eq!(pins[0].y, 3200, "pins stay near the option");
+    let view = app.resolve_pin(&f.id, &pins[0].id).expect("resolves");
+    assert!(view.design.expect("design").pins[0].resolved);
+    assert!(app.resolve_pin(&f.id, "pin-99").is_err());
+
+    let view = app.send_pins(&f.id, SendOptions::default()).expect("sends");
+    let design = view.design.expect("design");
+    assert_eq!(design.rounds.len(), 1, "pins on one option revise that option");
+    assert_eq!(design.rounds[0].variants[0].path, "threadline/designs/cancel-reasons/v1/A.r2.html");
+    assert!(design.pins[1].sent && !design.pins[0].sent);
+    let prompt = prompts.lock().expect("lock").last().cloned().expect("prompt").0;
+    assert!(prompt.contains("1. at (300, 200): Bigger button") && !prompt.contains("Too tall"), "{prompt}");
+
+    app.add_pin(&f.id, &a, 1, 1, "One").expect("pins");
+    app.add_pin(&f.id, &tl_core::VariantTarget { round: 1, key: "B".into() }, 2, 2, "Two").expect("pins");
+    let view = app.send_pins(&f.id, SendOptions::default()).expect("sends");
+    assert_eq!(view.design.expect("design").rounds.len(), 2, "pins on several options start a new round");
+}
+
+#[test]
+fn picked_elements_need_a_running_preview_and_are_saved_for_the_agent() {
+    let (app, _, _) = app(vec![]);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    assert!(app.pick_shot(&f.id, "http://localhost:5173/", 800, 600).is_err(), "no preview running");
+    let saved = app.save_pick(&f.id, "iVBORw0KGgo=").expect("saves");
+    assert!(saved.starts_with("/repo/.threadline/picks/FEAT-1/pick-") && saved.ends_with(".png"), "{saved}");
+    assert!(app.save_pick(&f.id, "").is_err());
+}

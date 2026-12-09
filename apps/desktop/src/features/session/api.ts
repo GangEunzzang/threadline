@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type FeatureId } from "@threadline/api-client";
+import { call, type FeatureId, type VariantTarget } from "@threadline/api-client";
 import { keys } from "../../shared/queryKeys";
 
 export function useFeature(repo: string, id: FeatureId) {
@@ -13,8 +13,8 @@ export function useThread(repo: string, id: FeatureId) {
 export function useSend(repo: string, id: FeatureId) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ text, agent, allowCommands, attachments = [] }: { text: string; agent?: string | null; allowCommands: boolean; attachments?: string[] }) =>
-      call("message.send", { repo, id, text, agent: agent ?? null, allow_commands: allowCommands, attachments }),
+    mutationFn: ({ text, agent, allowCommands, attachments = [], target }: { text: string; agent?: string | null; allowCommands: boolean; attachments?: string[]; target?: VariantTarget }) =>
+      call("message.send", { repo, id, text, agent: agent ?? null, allow_commands: allowCommands, attachments, target }),
     onSuccess: (view) => client.setQueryData(keys.feature(repo, id), view),
   });
 }

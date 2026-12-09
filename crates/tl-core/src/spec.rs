@@ -59,7 +59,7 @@ pub fn criteria(spec: &str) -> Vec<String> {
     out
 }
 
-fn fenced<'a>(text: &'a str, lang: &str) -> Option<&'a str> {
+pub(crate) fn fenced<'a>(text: &'a str, lang: &str) -> Option<&'a str> {
     let open = format!("```{lang}");
     let start = text.rfind(&open)? + open.len();
     let end = text[start..].find("```")? + start;
@@ -87,7 +87,7 @@ pub fn criteria_block(text: &str) -> Option<Vec<CriterionStatus>> {
 /// Text to show people: the JSON blocks are for Threadline, not for reading.
 pub fn without_blocks(text: &str) -> String {
     let mut out = text.to_string();
-    for lang in ["questions", "criteria"] {
+    for lang in ["questions", "criteria", "pins"] {
         let open = format!("```{lang}");
         while let Some(start) = out.find(&open) {
             let Some(rel) = out[start + open.len()..].find("```") else { break };

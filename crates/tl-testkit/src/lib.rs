@@ -87,8 +87,12 @@ impl DesignFiles for FakeDesigns {
         Vec::new()
     }
 
-    fn save_live(&self, _worktree: &Path, _dir: &str, _option: &tl_core::LiveOption, _shot: Option<&Path>, _note: &str) -> PortResult<()> {
+    fn save_live(&self, _worktree: &Path, _path: &str, _option: &tl_core::LiveOption, _shot: Option<&Path>, _note: &str) -> PortResult<()> {
         Ok(())
+    }
+
+    fn variant_at(&self, _worktree: &Path, path: &str, key: &str) -> Option<DesignVariant> {
+        Some(DesignVariant { key: key.into(), title: format!("{key} · Revised"), path: path.into(), covers: vec![], route: None, files: vec![] })
     }
 }
 
@@ -109,6 +113,17 @@ impl Captures for FakeCaptures {
 
     fn capture_to(&self, _url: &str, out: &Path) -> PortResult<()> {
         std::fs::write(out, [0x89, b'P', b'N', b'G']).map_err(|e| tl_core::ports::PortError::new(e.to_string()))
+    }
+
+    fn capture_sized(&self, url: &str, width: u32, height: u32, _out: &Path) -> PortResult<String> {
+        Ok(format!("{url}@{width}x{height}"))
+    }
+
+    fn write_png(&self, _out: &Path, png_base64: &str) -> PortResult<()> {
+        if png_base64.is_empty() {
+            return Err(tl_core::ports::PortError::new("empty"));
+        }
+        Ok(())
     }
 }
 

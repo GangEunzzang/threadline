@@ -1,15 +1,18 @@
-import type { FeatureView } from "@threadline/api-client";
+import { call, type FeatureView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { elementLabel, useComposerRefs, type ElementRef } from "../../shared/composerRefs";
 import { Notice } from "../../shared/Notice";
 import { useT, type Dict } from "../../shared/i18n";
 import { useStartPreview, usePreview, useStopProcess } from "./api";
+import { crop, cropRect, readPicked, shotSize, type Picked } from "./pick";
 import styles from "./Tools.module.css";
 
 const text: Dict<
   | "setupTitle" | "setupBefore" | "setupAfter" | "openSetup" | "preview" | "running" | "stopped" | "hideLog" | "log"
   | "reload" | "openBrowser" | "stop" | "start" | "waiting" | "frameTitle" | "runsFromBranch" | "runsFromRepo"
+  | "pick" | "picking" | "pickHint" | "capturing" | "added" | "noShot" | "noPicker"
 > = {
   en: {
     setupTitle: "Set up a preview",
@@ -29,6 +32,13 @@ const text: Dict<
     frameTitle: "Preview of {title}",
     runsFromBranch: "Runs your app from this feature’s branch at {url}.",
     runsFromRepo: "Runs your app from the repository at {url}.",
+    pick: "Pick an element",
+    picking: "Stop picking",
+    pickHint: "Click an element in the preview to talk about it. Esc to stop.",
+    capturing: "Capturing {label}…",
+    added: "Added to the chat: {label}",
+    noShot: "Added {label} to the chat without a screenshot: {error}",
+    noPicker: "Picking needs an http:// preview address.",
   },
   ko: {
     setupTitle: "미리보기 설정",
@@ -48,6 +58,13 @@ const text: Dict<
     frameTitle: "{title} 미리보기",
     runsFromBranch: "이 기능의 브랜치에서 앱을 {url}로 띄워요.",
     runsFromRepo: "저장소에서 앱을 {url}로 띄워요.",
+    pick: "요소 고르기",
+    picking: "고르기 그만",
+    pickHint: "미리보기에서 얘기할 요소를 누르세요. Esc로 그만두기.",
+    capturing: "{label} 캡처하는 중…",
+    added: "채팅에 넣었어요: {label}",
+    noShot: "스크린샷 없이 {label}을 채팅에 넣었어요: {error}",
+    noPicker: "요소 고르기는 http:// 미리보기 주소에서만 돼요.",
   },
 };
 
@@ -60,6 +77,50 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
   const [showLog, setShowLog] = useState(false);
   const v = preview.data;
   const running = !!v?.process?.running;
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [picking, setPicking] = useState(false);
+  const [pickNote, setPickNote] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+  const addRef = useComposerRefs((s) => s.add);
+  const src = v?.picker ?? v?.url ?? "";
+  const pickerOrigin = v?.picker ? new URL(v.picker).origin : null;
+
+  const tell = (on: boolean) => {
+    if (pickerOrigin) frame.current?.contentWindow?.postMessage({ threadline: "pick", on }, pickerOrigin);
+  };
+
+  const onPicked = async (p: Picked) => {
+    const label = elementLabel({ selector: p.selector, tag: p.tag, text: p.text } as ElementRef);
+    setPicking(false);
+    setPickNote({ tone: "info", text: t("capturing", { label }) });
+    const url = pickerOrigin && v ? p.url.replace(pickerOrigin, new URL(v.url).origin) : p.url;
+    const ref: ElementRef = { kind: "element", id: `el-${Date.now()}`, selector: p.selector, tag: p.tag, text: p.text, box: p.box, viewport: p.viewport, url, shot: null };
+    try {
+      const size = shotSize(p);
+      const full = await call("preview.pick_shot", { repo, id: feature.id, url, width: size.width, height: size.height });
+      const cut = await crop(full, cropRect(p, { width: size.width, height: size.height }));
+      ref.shot = await call("preview.save_pick", { repo, id: feature.id, png_base64: cut });
+      setPickNote({ tone: "info", text: t("added", { label }) });
+    } catch (e) {
+      setPickNote({ tone: "error", text: t("noShot", { label, error: e instanceof Error ? e.message : String(e) }) });
+    }
+    addRef(feature.id, ref);
+    document.getElementById("composer")?.focus();
+  };
+
+  useEffect(() => {
+    const listen = (e: MessageEvent) => {
+      if (!frame.current || e.source !== frame.current.contentWindow) return;
+      const data = e.data as { threadline?: string } | null;
+      if (data?.threadline === "pick-cancel") setPicking(false);
+      else if (data?.threadline === "ready" && picking) tell(true);
+      else {
+        const p = readPicked(e.data);
+        if (p) void onPicked(p);
+      }
+    };
+    window.addEventListener("message", listen);
+    return () => window.removeEventListener("message", listen);
+  });
 
   if (v && !v.configured) {
     return (
@@ -92,6 +153,22 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
             <Button kind="ghost" onClick={() => setShowLog(!showLog)}>
               {showLog ? t("hideLog") : t("log")}
             </Button>
+            {v?.ready && (
+              <Button
+                kind={picking ? "primary" : "secondary"}
+                aria-pressed={picking}
+                disabled={!v.picker}
+                title={v.picker ? undefined : t("noPicker")}
+                icon={<Icon name="search" size={12} />}
+                onClick={() => {
+                  tell(!picking);
+                  setPicking(!picking);
+                  setPickNote(null);
+                }}
+              >
+                {picking ? t("picking") : t("pick")}
+              </Button>
+            )}
             <Button kind="ghost" onClick={() => setReload((n) => n + 1)}>
               {t("reload")}
             </Button>
@@ -125,7 +202,19 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
           {t("waiting", { url: v.url })}
         </p>
       )}
-      {running && v?.ready && <iframe key={reload} className={styles.frame} src={v.url} title={t("frameTitle", { title: feature.title })} />}
+      {picking && (
+        <p className={styles.pickHint} role="status">
+          {t("pickHint")}
+        </p>
+      )}
+      {pickNote && (
+        <Notice tone={pickNote.tone} onDismiss={() => setPickNote(null)}>
+          {pickNote.text}
+        </Notice>
+      )}
+      {running && v?.ready && (
+        <iframe ref={frame} key={reload} className={`${styles.frame} ${picking ? styles.framePicking : ""}`} src={src} title={t("frameTitle", { title: feature.title })} />
+      )}
       {!running && !v?.process && <p className={styles.empty}>{t(feature.last_run ? "runsFromBranch" : "runsFromRepo", { url: v?.url ?? "" })}</p>}
     </div>
   );

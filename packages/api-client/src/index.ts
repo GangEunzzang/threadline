@@ -66,3 +66,8 @@ export type { MapRun } from "./generated/MapRun";
 export type { EvidenceStep } from "./generated/EvidenceStep";
 export type { RunSummary } from "./generated/RunSummary";
 export type { StepStatus } from "./generated/StepStatus";
+export type { Pin } from "./generated/Pin";
+export type { PinAuthor } from "./generated/PinAuthor";
+export type { PinView } from "./generated/PinView";
+export type { VariantTarget } from "./generated/VariantTarget";
+export type { VariantVersion } from "./generated/VariantVersion";

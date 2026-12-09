@@ -1,4 +1,5 @@
-use tl_core::{DesignSources, FeatureView};
+use tl_core::design::PINS_CONTRACT;
+use tl_core::{DesignSources, DesignVariant, FeatureView};
 
 pub fn first_run(feature: &FeatureView, message: &str) -> String {
     let design = feature
@@ -67,7 +68,8 @@ pub fn design(feature: &FeatureView, dir: &str, previous: Option<&str>, brief: &
              - build it from the app's existing components; put realistic sample data in the option's own file (no API calls, no lorem ipsum)\n\
              - don't change shared code, existing screens or routes; keep each option's code in new files only\n\
              Then write {dir}/options.json, a JSON array like [{{\"key\": \"A\", \"title\": \"A · Inline search\", \"route\": \"/threadline-preview/...\", \"files\": [\"src/...\"], \"covers\": [1, 3]}}]. covers lists which done-when items the option visibly shows:\n{covers_list}\n\
-             Don't start the dev server yourself; Threadline runs the app and screenshots each route after you finish. Make sure the pages compile (run the type checker on your new files). Then reply with one short line per option.",
+             Don't start the dev server yourself; Threadline runs the app and screenshots each route after you finish. Make sure the pages compile (run the type checker on your new files). Then reply with one short line per option.\n\n{pins}",
+            pins = PINS_CONTRACT,
             id = feature.id,
             title = feature.title,
             spec = feature.spec.trim(),
@@ -85,7 +87,8 @@ pub fn design(feature: &FeatureView, dir: &str, previous: Option<&str>, brief: &
          - a <title> like \"A · Inline search\" naming the idea\n\
          - lay it out for a desktop window about 1280px wide\n\
          {covers}\
-         Write the files one at a time so I can watch them appear. Then reply with one short line per option.",
+         Write the files one at a time so I can watch them appear. Then reply with one short line per option.\n\n{pins}",
+        pins = PINS_CONTRACT,
         id = feature.id,
         title = feature.title,
         spec = feature.spec.trim(),
@@ -97,6 +100,41 @@ pub fn design(feature: &FeatureView, dir: &str, previous: Option<&str>, brief: &
                 feature.criteria.iter().enumerate().map(|(i, c)| format!("  {}. {c}", i + 1)).collect::<Vec<_>>().join("\n")
             )
         },
+    )
+}
+
+/// One option changes; the others and the app's own screens stay as they are.
+pub fn revision(feature: &FeatureView, variant: &DesignVariant, new_path: &str, brief: &str, sources: &DesignSources) -> String {
+    let rules = if sources.guides.is_empty() {
+        String::new()
+    } else {
+        format!("Design rules to keep following:\n{}\n\n", sources.guides.iter().map(|g| format!("- {g}")).collect::<Vec<_>>().join("\n"))
+    };
+    let how = match &variant.route {
+        Some(route) => format!(
+            "Option {key} is a real, temporary page of this app at {route}, built from: {files}.\n\
+             Change only those files. Don't change shared code, other options or existing screens. Make sure it still compiles (run the type checker on those files). Don't start the dev server; Threadline screenshots {route} again after you finish.",
+            key = variant.key,
+            files = if variant.files.is_empty() { "its own files".to_string() } else { variant.files.join(", ") },
+        ),
+        None => format!(
+            "The current version is {current}. Write the revised option to {new_path} as ONE self-contained HTML file: start from a copy of the current file, keep inline <style> only, no scripts, no external URLs, the same <title>, and update <meta name=\"threadline:covers\"> if what it shows changes. Don't edit the current file, the other options or any application code.",
+            current = variant.path,
+        ),
+    };
+    format!(
+        "You are revising ONE design option for {id}: {title}. Change only option {key} ({vtitle}), and only as I ask; keep everything else about it.\n\n\
+         Approved spec:\n{spec}\n\n\
+         {rules}{how}\n\n\
+         My request for option {key}:\n{brief}\n\n\
+         {pins}\n\n\
+         Then reply with one short line saying what changed.",
+        id = feature.id,
+        title = feature.title,
+        key = variant.key,
+        vtitle = variant.title,
+        spec = feature.spec.trim(),
+        pins = PINS_CONTRACT,
     )
 }
 

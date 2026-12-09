@@ -82,8 +82,10 @@ pub trait DesignFiles: Send + Sync {
     fn import_image(&self, worktree: &Path, dir: &str, key: &str, image: &Path) -> PortResult<crate::event::DesignVariant>;
     /// Real-page options the agent listed in `<dir>/options.json`.
     fn live_options(&self, worktree: &Path, dir: &str) -> Vec<crate::event::LiveOption>;
-    /// Saves a screenshot of a real-page option as `<dir>/<key>.html`, or a note when there is no screenshot.
-    fn save_live(&self, worktree: &Path, dir: &str, option: &crate::event::LiveOption, shot: Option<&Path>, note: &str) -> PortResult<()>;
+    /// Saves a screenshot of a real-page option as the HTML file at `path`, or a note when there is no screenshot.
+    fn save_live(&self, worktree: &Path, path: &str, option: &crate::event::LiveOption, shot: Option<&Path>, note: &str) -> PortResult<()>;
+    /// The option in one HTML file, such as a revised version, when the file exists.
+    fn variant_at(&self, worktree: &Path, path: &str, key: &str) -> Option<crate::event::DesignVariant>;
 }
 
 pub trait Captures: Send + Sync {
@@ -93,6 +95,9 @@ pub trait Captures: Send + Sync {
     fn sign_in(&self, url: &str) -> PortResult<()>;
     /// Screenshots a page of the running app into a file, signed in like `capture`.
     fn capture_to(&self, url: &str, out: &Path) -> PortResult<()>;
+    /// Like `capture_to`, in a window of the given size in CSS pixels; returns the PNG as base64.
+    fn capture_sized(&self, url: &str, width: u32, height: u32, out: &Path) -> PortResult<String>;
+    fn write_png(&self, out: &Path, png_base64: &str) -> PortResult<()>;
 }
 
 pub trait DesignSystems: Send + Sync {
@@ -179,6 +184,10 @@ pub trait Processes: Send + Sync {
     fn view(&self, key: &str) -> Option<ProcessView>;
     fn stop(&self, key: &str);
     fn open_terminal(&self, dir: &Path, command: Option<&str>) -> PortResult<()>;
+    /// An address that shows `upstream` with Threadline's element picker added to its pages.
+    fn picker(&self, upstream: &str) -> PortResult<String> {
+        Ok(upstream.to_string())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

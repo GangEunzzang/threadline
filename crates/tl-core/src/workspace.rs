@@ -17,5 +17,7 @@ pub struct PreviewView {
     pub url: String,
     pub ready: bool,
     pub process: Option<ProcessView>,
+    /// The same app with the element picker added, when it could be set up.
+    pub picker: Option<String>,
 }
 

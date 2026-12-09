@@ -57,8 +57,8 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::PreviewGet { repo, id } => json(repos.get(&repo)?.preview(&id).map_err(e)?),
         Request::PreviewStart { repo, id } => json(repos.get(&repo)?.start_preview(&id).map_err(e)?),
         Request::TermOpen { repo, id, resume } => json(repos.get(&repo)?.open_terminal(&id, resume).map_err(e)?),
-        Request::MessageSend { repo, id, text, agent, allow_commands, attachments } => {
-            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments };
+        Request::MessageSend { repo, id, text, agent, allow_commands, attachments, target } => {
+            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target };
             json(repos.get(&repo)?.send_message(&id, &text, options).map_err(e)?)
         }
         Request::FeatureDiff { repo, id, path } => json(repos.get(&repo)?.file_diff(&id, &path).map_err(e)?),
@@ -95,6 +95,14 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ShipDraft { repo, id } => json(repos.get(&repo)?.pr_draft(&id).map_err(e)?),
         Request::PrStatus { repo, id } => json(repos.get(&repo)?.pr_status(&id).map_err(e)?),
         Request::PrFeedback { repo, id } => json(repos.get(&repo)?.pr_feedback(&id).map_err(e)?),
+        Request::DesignPinAdd { repo, id, round, key, x, y, text } => json(repos.get(&repo)?.add_pin(&id, &tl_core::VariantTarget { round, key }, x, y, &text).map_err(e)?),
+        Request::DesignPinResolve { repo, id, pin } => json(repos.get(&repo)?.resolve_pin(&id, &pin).map_err(e)?),
+        Request::DesignPinsSend { repo, id, allow_commands } => {
+            let options = SendOptions { allow_commands: allow_commands.unwrap_or(true), ..SendOptions::default() };
+            json(repos.get(&repo)?.send_pins(&id, options).map_err(e)?)
+        }
+        Request::PreviewPickShot { repo, id, url, width, height } => json(repos.get(&repo)?.pick_shot(&id, &url, width, height).map_err(e)?),
+        Request::PreviewSavePick { repo, id, png_base64 } => json(repos.get(&repo)?.save_pick(&id, &png_base64).map_err(e)?),
         Request::DesignStart { repo, id, brief, allow_commands, references } => {
             let options = SendOptions { allow_commands: allow_commands.unwrap_or(true), attachments: references.unwrap_or_default(), ..SendOptions::default() };
             json(repos.get(&repo)?.request_design(&id, &brief, options).map_err(e)?)

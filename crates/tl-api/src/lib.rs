@@ -41,7 +41,7 @@ pub enum Request {
     #[serde(rename = "spec.approve")]
     SpecApprove { repo: String, id: FeatureId },
     #[serde(rename = "message.send")]
-    MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String>, allow_commands: Option<bool>, #[serde(default)] attachments: Vec<String> },
+    MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String>, allow_commands: Option<bool>, #[serde(default)] attachments: Vec<String>, #[serde(default)] #[ts(optional)] target: Option<tl_core::VariantTarget> },
     #[serde(rename = "term.run")]
     TermRun { repo: String, id: FeatureId, command: String },
     #[serde(rename = "process.get")]
@@ -142,6 +142,16 @@ pub enum Request {
     DsImport { repo: String, file: String },
     #[serde(rename = "ds.fix")]
     DsFix { repo: String },
+    #[serde(rename = "design.pin_add")]
+    DesignPinAdd { repo: String, id: FeatureId, round: u32, key: String, x: u32, y: u32, text: String },
+    #[serde(rename = "design.pin_resolve")]
+    DesignPinResolve { repo: String, id: FeatureId, pin: String },
+    #[serde(rename = "design.pins_send")]
+    DesignPinsSend { repo: String, id: FeatureId, allow_commands: Option<bool> },
+    #[serde(rename = "preview.pick_shot")]
+    PreviewPickShot { repo: String, id: FeatureId, url: String, width: u32, height: u32 },
+    #[serde(rename = "preview.save_pick")]
+    PreviewSavePick { repo: String, id: FeatureId, png_base64: String },
     #[serde(rename = "run.stop")]
     RunStop { repo: String, id: FeatureId },
 }

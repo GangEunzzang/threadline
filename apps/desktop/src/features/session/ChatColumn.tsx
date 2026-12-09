@@ -1,6 +1,7 @@
 import type { Detection, FeatureView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { elementLabel, refShots, refTarget, useComposerRefs, withRefs } from "../../shared/composerRefs";
 import { isSendKey } from "../../shared/isSendKey";
 import { Markdown } from "../../shared/Markdown";
 import { Notice } from "../../shared/Notice";
@@ -11,14 +12,15 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useSend, useStop, useThread } from "./api";
 import styles from "./Chat.module.css";
-import { useAllowCommands } from "./useAllowCommands";
+import { useAllowCommands } from "../../shared/useAllowCommands";
 import { agentLabel, buildTimeline, type AgentItem, type Item, type PlanItem } from "./timeline";
 
 const text: Dict<
   | "workedThrough" | "planLabel" | "planTitle" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn"
   | "stopped" | "attachTitle" | "hintRunning" | "hintNewRound" | "hintSkipDesign" | "hintContinue" | "hintNew" | "dropHint"
   | "loading" | "jump" | "attached" | "remove" | "messageAgent" | "phDesign" | "phChange" | "phFirst" | "attachFiles"
-  | "attachFilesTitle" | "agent" | "canRunTitle" | "editOnlyTitle" | "canRun" | "stop" | "send"
+  | "attachFilesTitle" | "agent" | "canRunTitle" | "editOnlyTitle" | "canRun" | "stop" | "send" | "hintTarget" | "refs" | "optionRef"
+  | "phTarget" | "phElement"
 > = {
   en: {
     workedThrough: "Worked through {n} steps",
@@ -54,6 +56,11 @@ const text: Dict<
     canRun: "Can run commands",
     stop: "Stop",
     send: "Send (Enter)",
+    hintTarget: "Revises option {key} only",
+    refs: "What this message is about",
+    optionRef: "Option {key}",
+    phTarget: "What should change in option {key}?",
+    phElement: "What about this element?",
   },
   ko: {
     workedThrough: "{n}단계를 진행했어요",
@@ -89,6 +96,11 @@ const text: Dict<
     canRun: "명령 실행 허용",
     stop: "중지",
     send: "보내기 (Enter)",
+    hintTarget: "시안 {key}만 고쳐요",
+    refs: "이 메시지가 가리키는 것",
+    optionRef: "시안 {key}",
+    phTarget: "시안 {key}에서 무엇을 바꿀까요?",
+    phElement: "이 요소에 대해 무엇을 할까요?",
   },
 };
 
@@ -232,6 +244,10 @@ export function ChatColumn({
   const [pinned, setPinned] = useState(true);
   const [files, setFiles] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
+  const refs = useComposerRefs((s) => s.byFeature[feature.id]) ?? [];
+  const removeRef = useComposerRefs((s) => s.remove);
+  const clearRefs = useComposerRefs((s) => s.clear);
+  const target = refTarget(refs);
   const addFiles = (paths: string[]) => setFiles((prev) => [...prev, ...paths.filter((p) => !prev.includes(p))].slice(0, 10));
 
   useEffect(() => {
@@ -278,11 +294,12 @@ export function ChatColumn({
     const message = draft.trim();
     if (!message || running || send.isPending) return;
     send.mutate(
-      { text: message, agent, allowCommands, attachments: files },
+      { text: withRefs(message, refs), agent, allowCommands, attachments: [...files, ...refShots(refs)], target },
       {
         onSuccess: () => {
           clearDraft();
           setFiles([]);
+          clearRefs(feature.id);
           setPinned(true);
         },
       },
@@ -293,7 +310,9 @@ export function ChatColumn({
   const designOpen = designStatus === "needs_you" || designStatus === "failed";
   const hint = running
     ? t("hintRunning", { agent: agentLabel(feature.last_run?.agent ?? agent) })
-    : designOpen && feature.design
+    : designOpen && target
+      ? t("hintTarget", { key: target.key })
+      : designOpen && feature.design
       ? t("hintNewRound")
       : designOpen
         ? t("hintSkipDesign")
@@ -325,6 +344,22 @@ export function ChatColumn({
       ) : (
         <div className={styles.composerWrap}>
           <div className={styles.composer}>
+            {refs.length > 0 && (
+              <ul className={styles.attachments} aria-label={t("refs")}>
+                {refs.map((r) => {
+                  const label = r.kind === "variant" ? t("optionRef", { key: r.key }) : elementLabel(r);
+                  return (
+                    <li key={r.id} className={`${styles.attachment} ${styles.ref}`} title={r.kind === "variant" ? r.title : `${r.selector}\n${r.url}`}>
+                      <Icon name={r.kind === "variant" ? "image" : "search"} size={12} />
+                      <span className={styles.fileName}>{label}</span>
+                      <button className={styles.fileRemove} aria-label={t("remove", { name: label })} onClick={() => removeRef(feature.id, r.id)}>
+                        <Icon name="x" size={10} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
             {files.length > 0 && (
               <ul className={styles.attachments} aria-label={t("attached")}>
                 {files.map((f) => (
@@ -347,7 +382,17 @@ export function ChatColumn({
               rows={2}
               className={styles.input}
               value={draft}
-              placeholder={designOpen && feature.design ? t("phDesign") : feature.last_run ? t("phChange") : t("phFirst")}
+              placeholder={
+                designOpen && target
+                  ? t("phTarget", { key: target.key })
+                  : refs.some((r) => r.kind === "element")
+                    ? t("phElement")
+                    : designOpen && feature.design
+                      ? t("phDesign")
+                      : feature.last_run
+                        ? t("phChange")
+                        : t("phFirst")
+              }
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
                 if (isSendKey(e)) {

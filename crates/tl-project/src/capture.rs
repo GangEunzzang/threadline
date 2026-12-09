@@ -63,11 +63,13 @@ fn safe(screen: &str) -> String {
 
 /// A screenshot this small is almost always a blank page or a loading spinner.
 const LOADING_BYTES: u64 = 20_000;
+const WINDOW: (u32, u32) = (1440, 900);
 
 impl ChromeCaptures {
-    fn run_chrome(&self, chrome: &Path, url: &str, png: &Path, budget_ms: u32) -> PortResult<std::process::Output> {
+    fn run_chrome(&self, chrome: &Path, url: &str, png: &Path, budget_ms: u32, size: (u32, u32)) -> PortResult<std::process::Output> {
         Command::new(chrome)
-            .args(["--headless=new", "--disable-gpu", "--hide-scrollbars", "--window-size=1440,900"])
+            .args(["--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1"])
+            .arg(format!("--window-size={},{}", size.0, size.1))
             .arg(format!("--virtual-time-budget={budget_ms}"))
             .arg(format!("--user-data-dir={}", self.profile.display()))
             .arg(format!("--screenshot={}", png.display()))
@@ -76,16 +78,16 @@ impl ChromeCaptures {
             .map_err(|e| PortError::new(t!("Could not start the browser: {e}", "브라우저를 시작하지 못했어요: {e}")))
     }
 
-    fn shoot(&self, url: &str, png: &Path) -> PortResult<()> {
+    fn shoot(&self, url: &str, png: &Path, size: (u32, u32), retry_blank: bool) -> PortResult<()> {
         if !(url.starts_with("http://") || url.starts_with("https://")) {
             return Err(PortError::new(t!("Use an address that starts with http:// or https://", "http:// 또는 https://로 시작하는 주소를 써 주세요.")));
         }
         let chrome = browser().ok_or_else(|| PortError::new(t!("Capturing needs Google Chrome, Chromium, Edge or Brave installed.", "화면을 캡처하려면 Google Chrome, Chromium, Edge, Brave 중 하나를 설치해 주세요.")))?;
         let _ = fs::remove_file(png);
         warm_up(url);
-        let mut out = self.run_chrome(&chrome, url, png, 30_000)?;
-        if fs::metadata(png).is_ok_and(|m| m.len() < LOADING_BYTES) {
-            out = self.run_chrome(&chrome, url, png, 60_000)?;
+        let mut out = self.run_chrome(&chrome, url, png, 30_000, size)?;
+        if retry_blank && fs::metadata(png).is_ok_and(|m| m.len() < LOADING_BYTES) {
+            out = self.run_chrome(&chrome, url, png, 60_000, size)?;
         }
         if png.exists() {
             Ok(())
@@ -101,14 +103,34 @@ impl Captures for ChromeCaptures {
         if let Some(dir) = out.parent() {
             fs::create_dir_all(dir).map_err(|e| PortError::new(e.to_string()))?;
         }
-        self.shoot(url, out)
+        self.shoot(url, out, WINDOW, true)
+    }
+
+    fn capture_sized(&self, url: &str, width: u32, height: u32, out: &Path) -> PortResult<String> {
+        if let Some(dir) = out.parent() {
+            fs::create_dir_all(dir).map_err(|e| PortError::new(e.to_string()))?;
+        }
+        self.shoot(url, out, (width.clamp(320, 3840), height.clamp(240, 8000)), false)?;
+        let bytes = fs::read(out).map_err(|e| PortError::new(e.to_string()))?;
+        Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+    }
+
+    fn write_png(&self, out: &Path, png_base64: &str) -> PortResult<()> {
+        let bytes = base64::engine::general_purpose::STANDARD.decode(png_base64.trim()).map_err(|e| PortError::new(e.to_string()))?;
+        if !bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+            return Err(PortError::new(t!("That isn't a PNG image.", "PNG 이미지가 아니에요.")));
+        }
+        if let Some(dir) = out.parent() {
+            fs::create_dir_all(dir).map_err(|e| PortError::new(e.to_string()))?;
+        }
+        fs::write(out, bytes).map_err(|e| PortError::new(e.to_string()))
     }
 
     fn capture(&self, repo: &Path, screen: &str, url: &str) -> PortResult<Capture> {
         let folder = self.folder(repo);
         fs::create_dir_all(&folder).map_err(|e| PortError::new(e.to_string()))?;
         let png = folder.join(format!("{}.png", safe(screen)));
-        self.shoot(url, &png)?;
+        self.shoot(url, &png, WINDOW, true)?;
         let bytes = fs::read(&png).map_err(|e| PortError::new(e.to_string()))?;
         let capture = Capture { url: url.into(), at_ms: now_ms(), png_base64: base64::engine::general_purpose::STANDARD.encode(bytes), path: png.to_string_lossy().into_owned() };
         let meta = serde_json::json!({ "url": url, "at_ms": capture.at_ms });

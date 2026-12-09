@@ -4,7 +4,7 @@ use tl_core::t;
 use crate::{App, AppError, AppResult};
 use std::sync::Arc;
 use tl_core::ports::{AgentEvent, RunRequest};
-use tl_core::{EventKind, FeatureId, FeatureView, RunId, RunPurpose, StageId, StageStatus};
+use tl_core::{EventKind, FeatureId, FeatureView, RunId, RunPurpose, StageId, StageStatus, VariantTarget};
 
 pub const DEFAULT_AGENT: &str = "claude_code";
 
@@ -13,12 +13,21 @@ pub struct SendOptions {
     pub agent: Option<String>,
     pub allow_commands: bool,
     pub attachments: Vec<String>,
+    /// The design option the message is about; only that option is revised.
+    pub target: Option<VariantTarget>,
 }
 
 impl Default for SendOptions {
     fn default() -> Self {
-        Self { agent: None, allow_commands: true, attachments: Vec::new() }
+        Self { agent: None, allow_commands: true, attachments: Vec::new(), target: None }
     }
+}
+
+/// What a design run produces, so its end can be recorded.
+#[derive(Clone, Debug)]
+pub(crate) enum DesignJob {
+    Round { round: u32, dir: String },
+    Revision { round: u32, key: String, revision: u32, path: String, live: Option<tl_core::LiveOption> },
 }
 
 fn with_attachments(text: &str, files: &[String]) -> String {
@@ -37,7 +46,15 @@ impl App {
         }
         let feature = self.ready_to_run(id)?;
         if design_open(&feature) {
-            if feature.design.is_some() {
+            if let Some(design) = &feature.design {
+                let target = options.target.clone().or_else(|| {
+                    let round = design.rounds.iter().rev().find(|r| !r.variants.is_empty())?;
+                    let keys: Vec<String> = round.variants.iter().map(|v| v.key.clone()).collect();
+                    tl_core::design::aimed_variant(text, &keys).map(|key| VariantTarget { round: round.round, key })
+                });
+                if let Some(target) = target {
+                    return self.revise_design(id, &target, text, options);
+                }
                 return self.request_design(id, text, options);
             }
             self.record(id, EventKind::DesignSkipped)?;
@@ -81,7 +98,7 @@ impl App {
         seq: i64,
         prompt: String,
         purpose: RunPurpose,
-        design_dir: Option<(u32, String)>,
+        design_job: Option<DesignJob>,
         options: &SendOptions,
     ) -> AppResult<FeatureView> {
         let configured = self.repo_config().ok().flatten().and_then(|c| c.agent);
@@ -138,10 +155,8 @@ impl App {
                         }
                         RunPurpose::Design => {}
                     }
-                    if let Some((round, dir)) = &design_dir {
-                        app.render_live_options(&feature_id, std::path::Path::new(&sink_worktree), dir);
-                        let variants = app.inner.ports.designs.variants(std::path::Path::new(&sink_worktree), dir);
-                        let _ = app.record(&feature_id, EventKind::DesignRoundFinished { round: *round, variants });
+                    if let Some(job) = &design_job {
+                        app.finish_design(&feature_id, std::path::Path::new(&sink_worktree), job, &said);
                     }
                     app.finish_run(&feature_id, &sink_run, &sink_worktree, &base, ok, summary, duration_ms, cost_usd);
                     return;

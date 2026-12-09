@@ -20,6 +20,7 @@ struct Proc {
 #[derive(Default)]
 pub struct ShellProcesses {
     procs: Mutex<HashMap<String, Proc>>,
+    pickers: crate::picker::Pickers,
 }
 
 fn kill_group(child: &Child) {
@@ -27,6 +28,10 @@ fn kill_group(child: &Child) {
 }
 
 impl Processes for ShellProcesses {
+    fn picker(&self, upstream: &str) -> PortResult<String> {
+        self.pickers.picker(upstream)
+    }
+
     fn start_with(&self, key: &str, dir: &Path, command: &str, env: &[(String, String)]) -> PortResult<()> {
         self.stop(key);
         let mut child = Command::new("sh")

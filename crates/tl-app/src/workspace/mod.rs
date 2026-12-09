@@ -38,7 +38,8 @@ impl App {
         let preview = self.inner.ports.config.read(self.repo())?.and_then(|c| c.preview).unwrap_or_default();
         let process = self.process(id, ProcessKind::Preview);
         let ready = process.as_ref().is_some_and(|p| p.running) && answers(&preview.url);
-        Ok(PreviewView { configured: !preview.command.trim().is_empty(), command: preview.command, url: preview.url, ready, process })
+        let picker = if ready { self.inner.ports.processes.picker(&preview.url).ok().filter(|p| *p != preview.url) } else { None };
+        Ok(PreviewView { configured: !preview.command.trim().is_empty(), command: preview.command, url: preview.url, ready, process, picker })
     }
 
     pub fn start_preview(&self, id: &FeatureId) -> AppResult<PreviewView> {
@@ -48,6 +49,35 @@ impl App {
         }
         self.inner.ports.processes.start(&self.process_key(id, ProcessKind::Preview), &self.feature_dir(id)?, &view.command)?;
         self.preview(id)
+    }
+
+    /// A screenshot of the preview page the person is looking at, in a window their size, so a picked element can be cut out of it.
+    pub fn pick_shot(&self, id: &FeatureId, url: &str, width: u32, height: u32) -> AppResult<String> {
+        let preview = self.preview(id)?;
+        if !preview.ready {
+            return Err(AppError::Rejected(t!("Start the preview first.", "먼저 미리보기를 시작해 주세요.")));
+        }
+        let page = match &preview.picker {
+            Some(picker) => upstream_url(url, picker, &preview.url),
+            None => url.to_string(),
+        };
+        if !page.starts_with(origin(&preview.url)) {
+            return Err(AppError::Rejected(t!("Only pages of the preview can be captured here.", "여기서는 미리보기 화면만 캡처할 수 있어요.")));
+        }
+        let out = self.picks_dir(id).join("page.png");
+        Ok(self.inner.ports.captures.capture_sized(&page, width, height, &out)?)
+    }
+
+    /// Saves the cut-out of a picked element where the agent can read it.
+    pub fn save_pick(&self, id: &FeatureId, png_base64: &str) -> AppResult<String> {
+        self.load(id)?;
+        let out = self.picks_dir(id).join(format!("pick-{}.png", self.inner.ports.clock.now_ms()));
+        self.inner.ports.captures.write_png(&out, png_base64)?;
+        Ok(out.to_string_lossy().into_owned())
+    }
+
+    fn picks_dir(&self, id: &FeatureId) -> PathBuf {
+        self.repo().join(".threadline").join("picks").join(id.as_str())
     }
 
     /// Opens Terminal in the feature's folder, optionally picking the agent's chat back up there.
@@ -61,6 +91,19 @@ impl App {
             None
         };
         Ok(self.inner.ports.processes.open_terminal(&dir, command.as_deref())?)
+    }
+}
+
+fn origin(url: &str) -> &str {
+    let after = url.find("://").map_or(0, |i| i + 3);
+    url[after..].find('/').map_or(url, |i| &url[..after + i])
+}
+
+/// The picker serves the preview from its own address; captures go to the app itself.
+fn upstream_url(url: &str, picker: &str, upstream: &str) -> String {
+    match url.strip_prefix(origin(picker)) {
+        Some(rest) => format!("{}{rest}", origin(upstream)),
+        None => url.to_string(),
     }
 }
 
@@ -78,6 +121,12 @@ pub(crate) fn answers(url: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn picked_pages_map_back_to_the_app() {
+        assert_eq!(super::upstream_url("http://localhost:5501/cart?x=1", "http://localhost:5501/", "http://localhost:3000"), "http://localhost:3000/cart?x=1");
+        assert_eq!(super::origin("http://localhost:3000/app"), "http://localhost:3000");
+    }
+
     #[test]
     fn checks_the_port_in_the_url() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("binds");

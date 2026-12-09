@@ -90,6 +90,8 @@ impl Stage for DesignStage {
             view(self.id(), StageStatus::Waiting, t!("Waiting", "대기 중이에요"))
         } else if let Some(key) = &f.design_approved {
             view(self.id(), StageStatus::Done, t!("Design {key} approved", "디자인 시안 {key} 승인했어요"))
+        } else if let (true, Some(key)) = (f.designing(), &f.design_revising) {
+            view(self.id(), StageStatus::Active, t!("{} revising option {key}", "{}가 시안 {key}를 고치고 있어요", f.agent_label()))
         } else if f.designing() {
             view(self.id(), StageStatus::Active, t!("{} drafting designs", "{}가 디자인 시안을 만들고 있어요", f.agent_label()))
         } else if !f.design_open() {
