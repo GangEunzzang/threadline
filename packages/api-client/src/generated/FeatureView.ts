@@ -31,4 +31,8 @@ screen_checks: Array<ScreenCheckView>, qa_verified: boolean, shipped: ShipView |
 /**
  * The branch the feature starts from, when it isn't the repository's default.
  */
-branch_from: string | null, asked: AgentAsk | null, created_ms: number, updated_ms: number, };
+branch_from: string | null, 
+/**
+ * The feature whose branch this one builds on, until that one lands.
+ */
+stacked_on: FeatureId | null, asked: AgentAsk | null, created_ms: number, updated_ms: number, };

@@ -1,0 +1,9 @@
+{
+  "pagelen": 100,
+  "size": 2,
+  "page": 1,
+  "values": [
+    { "type": "build", "key": "build-1", "name": "build", "state": "SUCCESSFUL", "url": "https://ci.example.com/1", "commit": { "hash": "abc123" } },
+    { "type": "build", "key": "test-1", "name": "test", "state": "FAILED", "url": "https://ci.example.com/2", "commit": { "hash": "abc123" } }
+  ]
+}

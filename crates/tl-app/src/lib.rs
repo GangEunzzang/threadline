@@ -136,6 +136,9 @@ impl App {
         if matches!(event.kind, EventKind::Shipped { .. }) {
             self.draft_docs_after_ship(&event.feature_id);
         }
+        if matches!(event.kind, EventKind::PrMerged { .. } | EventKind::Shipped { method: tl_core::ShipMethod::Merge, .. }) {
+            self.restack_children(&event.feature_id);
+        }
     }
 
     fn load(&self, feature: &FeatureId) -> AppResult<FeatureView> {

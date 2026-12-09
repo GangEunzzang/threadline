@@ -10,6 +10,7 @@ import { useTheme, type Theme } from "../../shared/theme";
 import { relativeTime } from "../../shared/time";
 import { AgentToolsSection } from "./AgentToolsSection";
 import { CrashReports } from "./CrashReports";
+import { GitHosts } from "./GitHosts";
 import { Integrations } from "./Integrations";
 import { MachineSection } from "./MachineSection";
 import { UpdatesSection } from "./UpdatesSection";
@@ -268,6 +269,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
           </div>
           <CrashReports />
         </section>
+        <GitHosts repo={repo} />
         <Integrations repo={repo} />
         <Folders repo={repo} />
       </div>

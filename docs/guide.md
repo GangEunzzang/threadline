@@ -64,6 +64,8 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 
 - A new feature folder starts from the latest `origin/main` (or whatever the remote's default branch is). Threadline fetches it first, so a main checkout you haven't pulled in a while doesn't matter. Without a remote, it starts from the branch your main checkout is on.
 - **Branch from** on the New feature screen picks another starting point: a local branch, or a branch on origin (handy for stacking work on a pull request still in review). A pull request for that feature goes into the branch it started from. **A commit…** takes a commit SHA instead (Threadline fetches first and checks the commit exists); such a feature follows the default branch afterwards.
+- **Branch from → On top of a feature** stacks the new feature on another feature's branch, so you can keep going while that one is in review. Threadline commits what the other feature's agent left first. The new feature's pull request goes into the other feature's branch (its branch is pushed too), and merging it on this machine waits until the one below lands. The feature list marks it **on FEAT-21**.
+- When the feature below merges, the ones on top move by themselves: their own commits are replayed onto main and pushed (with anything the agent did since the last push), and their pull requests are pointed at main, so their checks run again. If the replay conflicts, nothing changes and **Update** takes it from there.
 - When the starting branch moves on, the feature shows **N commits behind main · Update**. **Update** commits the work so far and merges main into the feature's branch. If files conflict, nothing changes: the merge is undone, the files are listed, and **Send to the agent** asks the agent to do the merge and resolve them.
 
 ### Talking to the agent
@@ -97,10 +99,26 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - **Pull request text** is drafted from the agent's summary, the Done-when progress, the decisions and the checks. Edit the title and description before you open it.
 - **Open as a draft** opens the pull request as a draft. **Ready for review** on the Ship step takes it out of draft.
 - Once the pull request is open, its CI checks and review comments appear on the Ship step. **Send to the agent** hands failures and comments over in one message. When it's done, **Push changes** updates the same pull request.
-- **Merge** merges the pull request on GitHub after you confirm, with **Squash and merge**, **Merge commit** or **Rebase and merge**. Only the methods the repository allows are offered, and the one you used last is picked next time.
+- **Merge** merges the pull request on its host after you confirm, with **Squash and merge**, **Merge commit** or **Rebase and merge**. Only the methods the repository allows are offered, and the one you used last is picked next time.
 - **Merge when checks pass** turns on GitHub's auto-merge while checks or required reviews still hold the merge back (the repository has to allow auto-merge). **Turn off** cancels it.
 - Threadline keeps checking open pull requests in the background, every 30 seconds while checks run and every 2 minutes otherwise, backing off when GitHub can't be reached. When GitHub merges the pull request, the feature moves to Shipped, even if you never opened the Ship step. A pull request closed without merging asks you to open a new one.
+- **Review comments** on the Ship step shows each conversation from the pull request: the file and line, who said what, and whether it's resolved. Reply in a thread, comment on the pull request, **Resolve** or **Reopen**, and add or take back reactions (icons). **Ask agent to change it** sends that one conversation to the agent. Resolved conversations fold away at the bottom.
+- **Stacked pull requests** on the Ship step lists the features stacked with this one, top first, and what happens when the one below merges. Click one to open it.
 - **How it got here** shows the feature's history: spec, questions, designs, agent runs and their cost, checks and shipping.
+
+### Git hosts
+
+Threadline reads the repository's `origin` to know where pull requests live. Connect hosts in **Settings → Git hosts**; tokens are saved in the macOS keychain and checked when you save.
+
+| Host | Connect with | Opens | Notes |
+|---|---|---|---|
+| GitHub | The GitHub CLI (`gh auth login`) | Pull requests | Every feature above |
+| GitLab | Server address (gitlab.com or your own) and a personal access token with the `api` scope | Merge requests | Auto-merge is GitLab's "merge when pipeline succeeds"; a draft gets the `Draft:` prefix |
+| Bitbucket Cloud | Atlassian account email and an API token | Pull requests | No auto-merge and no reactions; Bitbucket's API has neither |
+| Azure DevOps | Organization address and a personal access token (Code read and write) | Pull requests | Auto-merge is auto-complete; reactions are likes only |
+| Gitea / Forgejo | Server address and an access token | Pull requests | A draft gets the `WIP:` prefix; conversations can't be resolved through Gitea's API |
+
+GitHub and Gitea have been run end to end against real servers. GitLab, Bitbucket and Azure DevOps are built from their API documentation and tested against recorded answers, not yet against a live server; Settings says so next to them. A self-hosted GitLab or Gitea is recognized once its address is saved.
 
 ## Settings and agents
 

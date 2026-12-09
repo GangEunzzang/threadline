@@ -68,3 +68,43 @@
 .mergeActions { display: inline-flex; gap: 8px; margin-left: auto; }
 .methodSelect { height: 30px; padding: 0 8px; border: 1px solid var(--tl-line); border-radius: 8px; background: var(--tl-panel); color: var(--tl-ink); font: inherit; font-size: 12px; }
 .methodSelect:focus-visible { outline: 2px solid var(--tl-accent); outline-offset: 1px; }
+
+.stack { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.stackRow, .stackRowOn { width: 100%; display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--tl-ink); font: inherit; text-align: left; cursor: pointer; }
+.stackRow:hover { background: var(--tl-sunken); }
+.stackRowOn { background: var(--tl-accent-soft); cursor: default; }
+.stackDot { width: 9px; height: 9px; border-radius: 50%; justify-self: center; background: currentColor; }
+.stackText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stackName { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stackOn { font-size: 12px; color: var(--tl-muted); }
+.stackBadge { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px; font-size: 12px; white-space: nowrap; background: var(--tl-sunken); }
+.stackMuted { color: var(--tl-sub); }
+.stackOpen { color: var(--tl-accent); }
+.stackMerged { color: var(--tl-ok); }
+.stackBadge.stackOpen { background: var(--tl-accent-soft); }
+.stackBadge.stackMerged { background: var(--tl-ok-soft); }
+
+.thread { display: flex; flex-direction: column; gap: 10px; padding: 12px 0 4px; border-top: 1px solid var(--tl-line); }
+.threadHead { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--tl-sub); }
+.threadWhere { flex: 1; min-width: 0; font-family: var(--tl-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badgeOpen, .badgeOk { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 12px; }
+.badgeOpen { background: var(--tl-you-soft); color: var(--tl-you); }
+.badgeOk { background: var(--tl-ok-soft); color: var(--tl-ok); }
+.comment { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; }
+.avatar { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--tl-sunken); color: var(--tl-sub); font-size: 11px; font-weight: 600; }
+.commentMain { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.commentHead { font-size: 12px; }
+.commentBody { line-height: 1.5; overflow-wrap: anywhere; }
+.reactions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.reaction, .reactionOn { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 1px solid var(--tl-line); border-radius: 12px; background: var(--tl-panel); color: var(--tl-sub); font: inherit; font-size: 12px; cursor: pointer; }
+.reactionOn { border-color: var(--tl-accent); background: var(--tl-accent-soft); color: var(--tl-accent); }
+.picker { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 14px; background: var(--tl-sunken); }
+.pick { display: grid; place-items: center; width: 26px; height: 24px; border: 0; border-radius: 12px; background: none; color: var(--tl-sub); cursor: pointer; }
+.pick:hover { background: var(--tl-panel); color: var(--tl-ink); }
+.replyInput { width: 100%; box-sizing: border-box; border: 1px solid var(--tl-line); border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 13px; line-height: 1.5; background: var(--tl-panel); color: var(--tl-ink); outline: none; resize: vertical; }
+.replyInput:focus { border-color: var(--tl-accent); }
+.threadActions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.resolvedList summary { cursor: pointer; font-size: 12px; color: var(--tl-sub); padding: 8px 0; }
+.commentFolded { max-height: 140px; overflow: hidden; mask-image: linear-gradient(to bottom, #000 60%, transparent); }
+.commentBody :global(p), .commentFolded :global(p) { margin: 0 0 6px; }
+.commentMain > .link { align-self: flex-start; }

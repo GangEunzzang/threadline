@@ -34,7 +34,7 @@ impl App {
         let github_blocked = if !ports.vcs.has_remote(repo) {
             Some(t!("This repository has no origin remote. You can still merge on this machine.", "이 저장소에는 origin 원격이 없어요. 이 컴퓨터에서 병합은 할 수 있어요."))
         } else {
-            ports.prs.unavailable_reason()
+            ports.prs.unavailable_at(repo)
         };
         Ok(SetupReport {
             name: repo.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),

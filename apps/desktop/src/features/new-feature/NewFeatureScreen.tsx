@@ -9,7 +9,7 @@ import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { useDraft } from "../../shared/useDraft";
-import { BranchFrom } from "./BranchFrom";
+import { BranchFrom, startParams } from "./BranchFrom";
 import { IssuePicker } from "./IssuePicker";
 import styles from "./NewFeature.module.css";
 
@@ -97,7 +97,7 @@ export function NewFeatureScreen({ repo }: { repo: RepoInfo }) {
   useEffect(() => input.current?.focus(), []);
 
   const create = useMutation({
-    mutationFn: () => call("feature.create", { repo: repo.path, description: text, from: from || undefined }),
+    mutationFn: () => call("feature.create", { repo: repo.path, description: text, ...startParams(from) }),
     onSuccess: (feature) => {
       clear();
       void client.invalidateQueries({ queryKey: keys.features(repo.path) });

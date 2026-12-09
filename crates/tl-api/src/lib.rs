@@ -32,7 +32,7 @@ pub enum Request {
     #[serde(rename = "feature.thread")]
     FeatureThread { repo: String, id: FeatureId },
     #[serde(rename = "feature.create")]
-    FeatureCreate { repo: String, description: String, #[serde(default)] #[ts(optional)] from: Option<String> },
+    FeatureCreate { repo: String, description: String, #[serde(default)] #[ts(optional)] from: Option<String>, #[serde(default)] #[ts(optional)] on: Option<FeatureId> },
     #[serde(rename = "spec.edit")]
     SpecEdit { repo: String, id: FeatureId, body: String },
     #[serde(rename = "spec.review")]
@@ -94,7 +94,7 @@ pub enum Request {
     #[serde(rename = "issues.connect")]
     IssuesConnect { repo: String, source: tl_core::IssueSource, fields: std::collections::BTreeMap<String, String> },
     #[serde(rename = "feature.from_issue")]
-    FeatureFromIssue { repo: String, issue: tl_core::Issue, #[serde(default)] #[ts(optional)] from: Option<String> },
+    FeatureFromIssue { repo: String, issue: tl_core::Issue, #[serde(default)] #[ts(optional)] from: Option<String>, #[serde(default)] #[ts(optional)] on: Option<FeatureId> },
     #[serde(rename = "design.reopen")]
     DesignReopen { repo: String, id: FeatureId },
     #[serde(rename = "design.import")]
@@ -159,6 +159,22 @@ pub enum Request {
     PrAutoOff { repo: String, id: FeatureId },
     #[serde(rename = "pr.ready")]
     PrReady { repo: String, id: FeatureId },
+    #[serde(rename = "pr.threads")]
+    PrThreads { repo: String, id: FeatureId },
+    #[serde(rename = "pr.reply")]
+    PrReply { repo: String, id: FeatureId, thread: Option<String>, body: String },
+    #[serde(rename = "pr.resolve")]
+    PrResolve { repo: String, id: FeatureId, thread: String, resolved: bool },
+    #[serde(rename = "pr.react")]
+    PrReact { repo: String, id: FeatureId, comment: String, reaction: tl_core::Reaction, on: bool },
+    #[serde(rename = "pr.thread_to_agent")]
+    PrThreadToAgent { repo: String, id: FeatureId, thread: String },
+    #[serde(rename = "feature.stack")]
+    FeatureStack { repo: String, id: FeatureId },
+    #[serde(rename = "hosts.list")]
+    HostsList { repo: String },
+    #[serde(rename = "hosts.connect")]
+    HostsConnect { repo: String, host: tl_core::GitHost, fields: std::collections::BTreeMap<String, String> },
     #[serde(rename = "branches.list")]
     BranchesList { repo: String },
     #[serde(rename = "branch.status")]

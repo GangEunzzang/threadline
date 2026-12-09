@@ -46,7 +46,7 @@ impl App {
         self.load(id)
     }
 
-    fn default_upstream(&self) -> String {
+    pub(crate) fn default_upstream(&self) -> String {
         let vcs = &self.inner.ports.vcs;
         if vcs.has_remote(&self.inner.repo)
             && let Some(branch) = vcs.default_branch(&self.inner.repo)

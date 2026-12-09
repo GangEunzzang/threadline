@@ -129,6 +129,10 @@ pub enum EventKind {
     PrChecks { url: String, commit: String, failing: Vec<String> },
     PrMerged { url: String },
     PrClosed { url: String },
+    /// The feature builds on `parent`'s branch: it starts there, keeps up with it and opens its pull request into it.
+    StackedOn { parent: FeatureId, branch: String },
+    /// The feature it built on landed; it follows the default branch `onto` now, and its pull request was moved there.
+    Restacked { onto: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -14,6 +14,9 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - "N commits behind main · Update" on a feature merges main into its branch; conflicts undo the merge and can be sent to the agent with the files listed.
 - Finish pull requests in the app: merge (squash, merge commit or rebase, remembered per repository), merge when checks pass, open as a draft and mark ready for review.
 - The daemon watches open pull requests and marks the feature shipped when GitHub merges it, even with the Ship step closed.
+- Stacked pull requests (SH-8): **Branch from → On top of a feature** starts a feature on another feature's branch and opens its pull request into it. When the one below merges, the ones on top are replayed onto main, pushed and retargeted by themselves. The feature list marks stacked features and the Ship step shows the stack.
+- Review comments on the Ship step (SH-9): conversations with file and line, reply, comment, resolve and reopen, reactions, and **Ask agent to change it** for one conversation.
+- GitLab, Bitbucket Cloud, Azure DevOps and Gitea / Forgejo next to GitHub (INT-3), picked from the `origin` remote and connected in **Settings → Git hosts** with tokens kept in the keychain.
 - Notifications and inbox items when the agent asks a question or needs permission mid-run, when CI fails on a pull request, and when it's merged or closed. Inbox rows can be marked unread.
 - Plan limits per agent account (APP-10): the 5-hour and weekly limits of Claude Code and Codex with their reset times on the Agents screen, a short reading next to the agent in the message box, and runs stopped by a limit say "Hit the rate limit, resumes 14:20" and go on by themselves after the reset.
 

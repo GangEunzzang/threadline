@@ -40,7 +40,7 @@ pub use setup::{DesignSources, Preview, RepoConfig, ScanScope, SetupReport};
 pub use issues::{Issue, IssueSource, TrackerStatus};
 pub use release::{DeployConfig, EnvKind, Environment, Release, ReleaseKind, ReleaseState, ReleaseStep, ReleasesView, StepKind, StepState};
 pub use branch::{BranchList, BranchStatus, BranchUpdate, MergeIn};
-pub use pr::{CheckState, MergeStyle, PrCheck, PrComment, PrDraft, PrStatus};
+pub use pr::{CheckState, GitHost, HostField, HostStatus, MergeStyle, PrCheck, PrComment, PrDraft, PrStatus, PrThreads, Reaction, ReactionCount, ReviewThread, StackEntry, StackState, ThreadComment};
 pub use spec::{CriterionState, CriterionStatus, Question};
 pub use stage::{StageId, StageStatus, StageView};
 pub use usage::{LimitKind, LimitWindow, UsageReport, UsageSource, UsageStatus};

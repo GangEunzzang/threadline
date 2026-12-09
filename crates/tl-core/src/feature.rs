@@ -263,6 +263,8 @@ pub struct ShipOptions {
     pub pr_base: String,
     pub merge_blocked: Option<String>,
     pub pull_request_blocked: Option<String>,
+    #[serde(default)]
+    pub host: crate::pr::GitHost,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -297,6 +299,8 @@ pub struct FeatureView {
     pub shipped: Option<ShipView>,
     /// The branch the feature starts from, when it isn't the repository's default.
     pub branch_from: Option<String>,
+    /// The feature whose branch this one builds on, until that one lands.
+    pub stacked_on: Option<FeatureId>,
     pub asked: Option<AgentAsk>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub created_ms: i64,
@@ -322,6 +326,7 @@ impl FeatureView {
         let mut issue = None;
         let mut shipped: Option<ShipView> = None;
         let mut branch_from = None;
+        let mut stacked_on = None;
         let mut asked: Option<AgentAsk> = None;
         let created_ms = events.first()?.at_ms;
         let updated_ms = events.last()?.at_ms;
@@ -526,6 +531,14 @@ impl FeatureView {
                     }
                 }
                 EventKind::BranchFromChosen { from } => branch_from = Some(from.clone()),
+                EventKind::StackedOn { parent, branch } => {
+                    branch_from = Some(branch.clone());
+                    stacked_on = Some(parent.clone());
+                }
+                EventKind::Restacked { .. } => {
+                    branch_from = None;
+                    stacked_on = None;
+                }
                 EventKind::BranchUpdated { commit, .. } => {
                     if let Some(r) = last_run.as_mut() {
                         r.base = commit.clone();
@@ -675,6 +688,7 @@ impl FeatureView {
             qa_verified: facts.qa_verified,
             shipped,
             branch_from,
+            stacked_on,
             asked,
             created_ms,
             updated_ms,

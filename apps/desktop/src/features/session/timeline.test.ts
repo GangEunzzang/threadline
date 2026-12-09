@@ -72,6 +72,28 @@ describe("buildTimeline · QA and ship", () => {
       { kind: "system", key: "s3", text: "Merged into main as abcdef1.", tone: "ok" },
     ]);
   });
+
+  it("tells when a stacked feature moves onto main, without a second 'opened' line", () => {
+    const at = (seq: number, kind: Event["kind"]): Event => ({ seq, feature_id: "FEAT-2", at_ms: seq, v: 1, kind });
+    const pr = (seq: number, target: string) => at(seq, { type: "shipped", method: "pull_request", commit: "c", target, url: "https://github.com/o/r/pull/2" });
+    const items = buildTimeline([
+      at(1, { type: "stacked_on", parent: "FEAT-1", branch: "thread/feat-1" }),
+      pr(2, "thread/feat-1"),
+      at(3, { type: "restacked", onto: "main" }),
+      at(4, { type: "branch_updated", from: "main", commit: "t" }),
+      pr(5, "main"),
+      at(6, { type: "spec_approved" }),
+      pr(7, "main"),
+    ]).map((i) => (i.kind === "system" ? i.text : i.kind));
+    expect(items).toEqual([
+      "Builds on FEAT-1, starting from its branch.",
+      "Pull request opened against thread/feat-1.",
+      "FEAT-1 landed. Moved onto main; the pull request goes there now.",
+      "Brought in the latest main.",
+      expect.stringContaining("Spec approved"),
+      "Pull request opened against main.",
+    ]);
+  });
 });
 
 describe("plans", () => {

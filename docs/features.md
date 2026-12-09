@@ -116,7 +116,9 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | SH-4 | Release note drafted from the thread | 6 · Ship | built (spec summary, decisions, done-when and checks of each feature shipped since the last release; editable before and after) | v0.3 |
 | SH-5 | AI-drafted commit and PR text, open the PR on GitHub | 24 · Open PR | built (drafted from the agent summary, done-when progress, decisions and checks; editable) | v0.1 |
 | SH-6 | Failing CI checks and PR review comments go back to the agent | 25 · PR checks | built (failing checks and review comments in one message; ship again pushes to the same PR) | v0.1 |
-| SH-7 | Finish the pull request in the app: draft → ready, merge, auto-merge when checks pass; shipped when GitHub reports it merged | 25 · PR checks | built (the daemon polls open pull requests: 30 s while checks run, 2 min otherwise, backing off to 15 min on errors; GitHub only, through `gh`) | v0.4 |
+| SH-7 | Finish the pull request in the app: draft → ready, merge, auto-merge when checks pass; shipped when the host reports it merged | 25 · PR checks | built (the daemon polls open pull requests: 30 s while checks run, 2 min otherwise, backing off to 15 min on errors; on every host in INT-3) | v0.4 |
+| SH-8 | Stacked pull requests: start a feature on top of another feature's branch; its pull request goes into that branch; when the one below merges, it moves onto main (its own commits replayed, force-pushed with lease, pull request retargeted); the stack shows in the feature list and on the Ship step | 47 · Finish the pull request | built (a replay that conflicts is left for Update from main; draft and auto-merge state of other features in the stack isn't shown, only open, merged or closed) | v0.4 |
+| SH-9 | Pull request comments in the app: review threads with file and line, reply, comment, resolve and reopen, reactions as icons, one thread to the agent | 56 · Integrations and PR comments | built (the agent doesn't draft replies yet; Bitbucket has no reactions and Gitea can't resolve, because their APIs don't) | v0.4 |
 
 ## MAP · Feature map
 
@@ -181,6 +183,7 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 |---|---|---|---|---|
 | INT-1 | GitHub: start from an issue, link PRs and checks | 26 · Issue picker | built (pick an open issue; the spec links back and the pull request closes it) | v0.1 |
 | INT-2 | Linear and Jira issues | 26 · Issue picker | built (Linear API key or Jira site, email and token, kept in the keychain; issues assigned to you) | v0.1 |
+| INT-3 | More git hosts behind the pull request port: GitLab (merge requests), Bitbucket Cloud, Azure DevOps, Gitea and Forgejo; open, checks, merge, auto-merge, comments; picked from the origin remote, tokens in the keychain, set in Settings → Git hosts | 56 · Integrations and PR comments | built (GitHub and Gitea run end to end against real servers; GitLab, Bitbucket and Azure DevOps pass the same contract suite on recorded answers but haven't met a live server; Bitbucket Data Center and Azure DevOps Server aren't covered; GitLab goes through its REST API, not `glab`) | v0.4 |
 
 ## OPS · Running the open-source project
 

@@ -74,6 +74,14 @@ pub trait Vcs: Send + Sync {
     fn is_ancestor(&self, _dir: &Path, _ancestor: &str, _of: &str) -> bool {
         false
     }
+    /// Replays the commits after `old_base` onto `onto`; on conflicts the rebase is undone and the files are listed.
+    fn rebase_onto(&self, _dir: &Path, _onto: &str, _old_base: &str) -> PortResult<crate::branch::MergeIn> {
+        Err(PortError::new("not supported"))
+    }
+    /// Pushes a branch whose history was rewritten, unless the remote moved since the last fetch.
+    fn force_push(&self, worktree: &Path, branch: &str) -> PortResult<()> {
+        self.push(worktree, branch)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -110,6 +118,40 @@ pub trait PullRequests: Send + Sync {
     }
     /// Takes a draft pull request out of draft.
     fn mark_ready(&self, _dir: &Path, _url: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Why pull requests can't be opened for the repository at `dir`; None when they can.
+    fn unavailable_at(&self, _dir: &Path) -> Option<String> {
+        self.unavailable_reason()
+    }
+    /// The host the repository at `dir` pushes to.
+    fn host(&self, _dir: &Path) -> crate::pr::GitHost {
+        crate::pr::GitHost::Github
+    }
+    /// Points the pull request at another base branch.
+    fn retarget(&self, _dir: &Path, _url: &str, _base: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    fn threads(&self, _dir: &Path, _url: &str) -> PortResult<crate::pr::PrThreads> {
+        Err(PortError::new("not supported"))
+    }
+    /// Replies in a review thread, or comments on the pull request when `thread` is None.
+    fn reply(&self, _dir: &Path, _url: &str, _thread: Option<&str>, _body: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    fn resolve(&self, _dir: &Path, _url: &str, _thread: &str, _resolved: bool) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Adds (`on`) or takes back your reaction on a comment.
+    fn react(&self, _dir: &Path, _url: &str, _comment: &str, _reaction: crate::pr::Reaction, _on: bool) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Every host, whether it's connected, and what connecting it asks for.
+    fn hosts(&self, _dir: &Path) -> Vec<crate::pr::HostStatus> {
+        Vec::new()
+    }
+    /// Checks and saves a host's credentials in the system keychain; an empty map disconnects.
+    fn connect(&self, _host: crate::pr::GitHost, _fields: &std::collections::BTreeMap<String, String>) -> PortResult<()> {
         Err(PortError::new("not supported"))
     }
 }
