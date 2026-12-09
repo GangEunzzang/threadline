@@ -120,6 +120,7 @@ impl Stage for BuildStage {
             (_, true, _) => view(self.id(), StageStatus::Active, t!("{} working", "{}가 작업하고 있어요", f.agent_label())),
             (true, false, None) => view(self.id(), StageStatus::NeedsYou, t!("Ready · message the agent", "준비됐어요 · 에이전트에게 메시지를 보내 주세요")),
             (_, false, Some(false)) => view(self.id(), StageStatus::Failed, t!("Last run failed", "마지막 실행이 실패했어요")),
+            (_, false, Some(true)) if files == 1 => view(self.id(), StageStatus::Done, t!("1 file changed", "파일 1개를 바꿨어요")),
             (_, false, Some(true)) if files > 0 => view(self.id(), StageStatus::Done, t!("{files} files changed", "파일 {files}개를 바꿨어요")),
             (_, false, Some(true)) => view(self.id(), StageStatus::NeedsYou, t!("No changes yet", "아직 바뀐 게 없어요")),
         }

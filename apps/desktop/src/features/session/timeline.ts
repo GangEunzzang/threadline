@@ -4,7 +4,7 @@ import { tr, type Dict } from "../../shared/i18n";
 const text: Dict<
   | "created" | "specApproved" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "imageAdded"
   | "drafting" | "designsReadyOne" | "designsReady" | "noDesigns" | "designApproved" | "designSkipped" | "designReopened"
-  | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenRuns"
+  | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenPassedOne" | "screenFailedOne" | "screenRuns"
 > = {
   en: {
     created: "Feature created. Edit the spec on the right, then approve it.",
@@ -28,6 +28,8 @@ const text: Dict<
     criteria: "{met} of {total} done-when items met",
     screenPassed: "Screen check passed · {name} · {passed} of {total} steps",
     screenFailed: "Screen check failed · {name} · {passed} of {total} steps",
+    screenPassedOne: "Screen check passed · {name} · {passed} of {total} step",
+    screenFailedOne: "Screen check failed · {name} · {passed} of {total} step",
     screenRuns: " · run {n} times",
   },
   ko: {
@@ -52,6 +54,8 @@ const text: Dict<
     criteria: "완료 조건 {total}개 중 {met}개 충족",
     screenPassed: "화면 점검 통과 · {name} · {total}단계 중 {passed}단계",
     screenFailed: "화면 점검 실패 · {name} · {total}단계 중 {passed}단계",
+    screenPassedOne: "화면 점검 통과 · {name} · {total}단계 중 {passed}단계",
+    screenFailedOne: "화면 점검 실패 · {name} · {total}단계 중 {passed}단계",
     screenRuns: " · {n}번 실행",
   },
 };
@@ -152,7 +156,7 @@ export function buildTimeline(events: Event[]): Item[] {
         const item: Item = {
           kind: "system",
           key: `screen-${k.screen}`,
-          text: t(k.passed ? "screenPassed" : "screenFailed", { name: k.name, passed: k.steps_passed, total: k.steps }) + (count > 1 ? t("screenRuns", { n: count }) : ""),
+          text: t.plural(k.steps, k.passed ? "screenPassedOne" : "screenFailedOne", k.passed ? "screenPassed" : "screenFailed", { name: k.name, passed: k.steps_passed, total: k.steps }) + (count > 1 ? t("screenRuns", { n: count }) : ""),
           tone: k.passed ? "ok" : "bad",
         };
         screenRuns.set(k.screen, { item, count });

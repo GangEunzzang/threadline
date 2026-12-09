@@ -71,6 +71,7 @@ fn a_full_run_records_the_thread_and_resumes_the_session() {
 
     let view = app.feature(&f.id).expect("loads");
     assert_eq!(view.stages[2].status, StageStatus::Done);
+    assert_eq!(view.stages[2].note, "1 file changed");
     assert_eq!(view.files.len(), 1);
     let prompts = prompts.lock().expect("lock");
     assert!(prompts[0].0.contains("Approved spec:"));

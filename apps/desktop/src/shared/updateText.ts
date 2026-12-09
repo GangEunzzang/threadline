@@ -7,9 +7,9 @@ export const releaseUrl = (version: string) => `${REPO}/releases/tag/v${version}
 export const compareUrl = (from: string) => `${REPO}/compare/${from}...main`;
 
 export const updateText: Dict<
-  | "updates" | "pillAvailable" | "pillSource" | "pillWaiting" | "pillDownloading" | "pillBuilding" | "pillRestarting" | "pillReady" | "pillError"
+  | "updates" | "pillAvailable" | "pillSource" | "pillWaitingOne" | "pillWaiting" | "pillDownloading" | "pillBuilding" | "pillRestarting" | "pillReady" | "pillError"
   | "readyTitle" | "now" | "stable" | "beta" | "sourceTitle" | "sourceNow" | "later" | "restartToUpdate" | "buildRestart"
-  | "waitTitle" | "waitMeta" | "notThisTime" | "downloadTitle" | "buildTitle" | "buildMeta"
+  | "waitTitleOne" | "waitTitle" | "waitMeta" | "notThisTime" | "downloadTitle" | "buildTitle" | "buildMeta"
   | "restartTitle" | "restartMeta" | "restart" | "restarting"
   | "errorTitle" | "errorMeta" | "dirtyTitle" | "dirtyMeta" | "branchTitle" | "branchMeta" | "buildFailTitle" | "buildFailMeta" | "close" | "retry"
   | "upToDate" | "sourceUpToDate" | "current" | "checked" | "neverChecked" | "whatsNew" | "changes" | "checkNow" | "checking"
@@ -19,6 +19,7 @@ export const updateText: Dict<
     updates: "Updates",
     pillAvailable: "Update {version}",
     pillSource: "{n} new commits on main",
+    pillWaitingOne: "Updating after {n} job",
     pillWaiting: "Updating after {n} jobs",
     pillDownloading: "Downloading",
     pillBuilding: "Building update",
@@ -34,6 +35,7 @@ export const updateText: Dict<
     later: "Later",
     restartToUpdate: "Restart to update",
     buildRestart: "Build and restart",
+    waitTitleOne: "Updating after {n} job finishes",
     waitTitle: "Updating after {n} jobs finish",
     waitMeta: "Your work won't be cut off.",
     notThisTime: "Not this time",
@@ -77,6 +79,7 @@ export const updateText: Dict<
     updates: "업데이트",
     pillAvailable: "업데이트 {version}",
     pillSource: "main 새 커밋 {n}개",
+    pillWaitingOne: "작업 {n}개 끝나면 업데이트",
     pillWaiting: "작업 {n}개 끝나면 업데이트",
     pillDownloading: "받는 중",
     pillBuilding: "새 버전 만드는 중",
@@ -92,6 +95,7 @@ export const updateText: Dict<
     later: "나중에",
     restartToUpdate: "다시 시작해서 업데이트",
     buildRestart: "빌드하고 다시 시작",
+    waitTitleOne: "작업 {n}개가 끝나면 업데이트해요",
     waitTitle: "작업 {n}개가 끝나면 업데이트해요",
     waitMeta: "하던 일은 끊기지 않아요.",
     notThisTime: "이번엔 안 함",

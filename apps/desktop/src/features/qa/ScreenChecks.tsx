@@ -10,7 +10,7 @@ import styles from "./Checks.module.css";
 
 const text: Dict<
   | "title" | "help" | "autoOn" | "run" | "queued" | "loading" | "noMap" | "openMap" | "noScreens" | "noCommand" | "notRun" | "passed" | "failed"
-  | "running" | "stepsOf" | "auto"
+  | "running" | "stepsOfOne" | "stepsOf" | "auto"
 > = {
   en: {
     title: "Screen checks",
@@ -27,6 +27,7 @@ const text: Dict<
     passed: "Passed",
     failed: "Failed",
     running: "Running",
+    stepsOfOne: "{passed} of {total} step",
     stepsOf: "{passed} of {total} steps",
     auto: "auto-run",
   },
@@ -45,6 +46,7 @@ const text: Dict<
     passed: "통과",
     failed: "실패",
     running: "실행 중",
+    stepsOfOne: "{total}단계 중 {passed}단계",
     stepsOf: "{total}단계 중 {passed}단계",
     auto: "자동 실행",
   },
@@ -65,7 +67,7 @@ function Screen({ repo, feature, screen }: { repo: string; feature: FeatureView;
         <span className={styles.screenName}>{screen.name}</span>
         <code className={styles.meta}>{screen.route}</code>
         <span className={`${styles.screenState} ${STATE_CLASS[state]}`}>{t(state)}</span>
-        {latest && latest.steps.length > 0 && <span className={styles.meta}>{t("stepsOf", { passed, total: latest.steps.length })}</span>}
+        {latest && latest.steps.length > 0 && <span className={styles.meta}>{t.plural(latest.steps.length, "stepsOfOne", "stepsOf", { passed, total: latest.steps.length })}</span>}
         {latest && <span className={styles.meta}>· {ago(latest.started_ms)}{latest.auto ? ` · ${t("auto")}` : ""}</span>}
       </summary>
       {screen.runnable ? (

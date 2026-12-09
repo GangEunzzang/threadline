@@ -9,11 +9,12 @@ import { Swatch } from "./Swatch";
 import styles from "./System.module.css";
 
 const text: Dict<
-  | "uses" | "designs" | "designSystem" | "changeStart" | "editTokens" | "forkedFrom" | "tokensFrom" | "componentsIn" | "agentsRead"
+  | "usesOne" | "uses" | "designs" | "designSystem" | "changeStart" | "editTokens" | "forkedFrom" | "tokensFrom" | "componentsIn" | "agentsRead"
   | "noTokens" | "pickStart" | "chooseStart" | "colors" | "other" | "components" | "outsideLabel" | "outsideOne" | "outsideMany" | "checking"
   | "allInSystem" | "closest" | "more" | "askFix" | "askFixHint"
 > = {
   en: {
+    usesOne: "{n} use",
     uses: "{n} uses",
     designs: "Designs",
     designSystem: "Design system",
@@ -40,6 +41,7 @@ const text: Dict<
     askFixHint: "Starts a feature that swaps them for the closest tokens.",
   },
   ko: {
+    usesOne: "{n}곳에서 사용",
     uses: "{n}곳에서 사용",
     designs: "디자인",
     designSystem: "디자인 시스템",
@@ -73,7 +75,7 @@ function TokenRow({ token }: { token: Token }) {
     <div className={styles.tokenRow}>
       <span className={styles.tokenName}>{token.name}</span>
       <span className={styles.tokenValue}>{token.value}</span>
-      <span className={styles.uses}>{t("uses", { n: token.uses })}</span>
+      <span className={styles.uses}>{t.plural(token.uses, "usesOne", "uses")}</span>
     </div>
   );
 }
@@ -153,7 +155,7 @@ export function SystemScreen({ repo }: { repo: RepoInfo }) {
                         <Swatch color={tok.value} large />
                         <span className={styles.tokenName}>{tok.name}</span>
                         <span className={styles.uses}>
-                          {tok.value} · {t("uses", { n: tok.uses })}
+                          {tok.value} · {t.plural(tok.uses, "usesOne", "uses")}
                         </span>
                       </div>
                     ))}
@@ -177,7 +179,7 @@ export function SystemScreen({ repo }: { repo: RepoInfo }) {
                     {v.components.map((c) => (
                       <div key={c.file} className={styles.component} title={c.file}>
                         <span className={styles.componentName}>{c.name}</span>
-                        <span className={styles.uses}>{t("uses", { n: c.uses })}</span>
+                        <span className={styles.uses}>{t.plural(c.uses, "usesOne", "uses")}</span>
                       </div>
                     ))}
                   </div>

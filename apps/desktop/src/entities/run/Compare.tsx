@@ -8,12 +8,13 @@ import { changedPairs, sharePercent } from "./runModel";
 import styles from "./Compare.module.css";
 
 const text: Dict<
-  | "loading" | "noBaseline" | "summary" | "summaryNone" | "before" | "now" | "changed" | "same" | "noShot" | "missing" | "pass" | "fail" | "skip"
+  | "loading" | "noBaseline" | "summaryOne" | "summary" | "summaryNone" | "before" | "now" | "changed" | "same" | "noShot" | "missing" | "pass" | "fail" | "skip"
   | "status" | "screen" | "screenBy" | "new" | "gone" | "rule" | "stepN" | "pairs" | "notBefore"
 > = {
   en: {
     loading: "Comparing…",
     noBaseline: "No earlier run of this screen passed, so there is nothing to compare with yet.",
+    summaryOne: "{n} of {total} step changed since the last pass ({when})",
     summary: "{n} of {total} steps changed since the last pass ({when})",
     summaryNone: "Nothing changed since the last pass ({when})",
     before: "Last pass",
@@ -38,6 +39,7 @@ const text: Dict<
   ko: {
     loading: "비교하는 중…",
     noBaseline: "이 화면은 앞서 통과한 실행이 없어서 아직 비교할 게 없어요.",
+    summaryOne: "마지막 통과({when}) 뒤로 {total}단계 중 {n}단계 바뀜",
     summary: "마지막 통과({when}) 뒤로 {total}단계 중 {n}단계 바뀜",
     summaryNone: "마지막 통과({when}) 뒤로 바뀐 단계 없음",
     before: "마지막 통과",
@@ -86,7 +88,7 @@ export function Compare({ repo, screen, run }: { repo: string; screen: string; r
     change === "screen" && share !== null && share < 1 ? t("screenBy", { pct: sharePercent(share) }) : change === "same" ? t("same") : t(change);
   return (
     <section className={styles.compare} aria-label={t("pairs")}>
-      <p className={styles.summary}>{changed > 0 ? t("summary", { n: changed, total: pairs.length, when }) : t("summaryNone", { when })}</p>
+      <p className={styles.summary}>{changed > 0 ? t.plural(pairs.length, "summaryOne", "summary", { n: changed, total: pairs.length, when }) : t("summaryNone", { when })}</p>
       <p className={styles.help}>{t("rule")}</p>
       <div className={styles.heads} aria-hidden>
         <span>{t("before")}</span>
