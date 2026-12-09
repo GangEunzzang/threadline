@@ -2,6 +2,8 @@
 
 Threadline keeps one thread per feature, from the first sentence you write to the merged code. AI coding agents you already use (Claude Code or Codex) do the work. You decide what gets built and what ships.
 
+New here? [Your first feature in 10 minutes](first-feature.md) walks one small change from a sentence to merged code.
+
 - [Install](#install)
 - [Your first five minutes](#your-first-five-minutes)
 - [How a feature moves](#how-a-feature-moves)
@@ -64,12 +66,14 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - Later messages continue the same session, so the agent remembers what it did.
 - **Can run commands** (on by default) lets the agent run tests and builds in its folder. Turn it off for edit-only runs.
 - **Stop** ends the current run. Your changes so far stay in the feature's folder.
+- You can send a message while the agent works. Claude Code gets it right away, in the same run. Codex can't take messages mid-run, so the message waits under the chat as **Queued** and goes out as the next turn when the run ends; **Cancel** drops it. Messages with attached files always wait for the next turn. Several queued messages go out together. If you press **Stop**, queued messages stay unsent; **Send now** sends them, **Cancel** drops one.
 
 ## Spec review and done-when
 
 - New specs start with **Done when** and **Out of scope** sections.
 - **Ask the agent to review** has it read the spec and the code (without changing files). It comes back with up to 5 questions, each with answers to click.
 - Approve stays locked until every question is answered. Answers are added to the spec under **Decisions**.
+- Before approving, the chat box asks the agent about the spec instead of starting a build. The agent answers from the spec and the code without changing files. When its answer means the spec should change, it lists the lines to add; **Add to spec** puts each one under **Done when** or **Decisions**.
 - While building, the agent reports each Done-when item as done, partly done or not done. You see this on the Changes tab.
 - **Check against the spec** on the Checks tab has the agent verify each item. When all of them pass, QA is done.
 
@@ -129,6 +133,13 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - Click one to switch; each reopens where you left it.
 - **+** adds another (open, clone or sample). Hover a repository and press **×** to take it off the list. Nothing is deleted.
 - ⌘K also has **Switch to …** for each repository.
+
+## Pinned features
+
+- Pin the features you come back to. They show in the sidebar under the repository, on every screen.
+- Pin from a feature row in the list (the pin on the right), with **Pin** at the top of a feature, or from ⌘K while a feature is open.
+- Drag a pinned feature to reorder, or press ⌥↑ and ⌥↓. Hover one and press **×** to unpin it.
+- A dot means the feature is waiting on you. Pins are kept on this Mac for each repository, not in the repository.
 
 ## Language
 
@@ -249,3 +260,11 @@ Your main checkout has uncommitted changes, or it isn't on a branch. Commit or s
 
 **Something else.**
 [Open an issue](https://github.com/GangEunzzang/threadline/issues/new). Include the last lines of `~/Library/Application Support/dev.threadline/daemon.log`.
+
+## Crash reports and privacy
+
+Threadline sends no usage data. When the background service or the app crashes, hits an error, or the window freezes for 5 seconds or more (even if it never recovers or has to reload), a report is kept on this Mac in `~/Library/Application Support/dev.threadline/logs/crashes/` (the last 50).
+
+**Settings → Privacy → Crash reports** lists them. Each says what it contains (the message, a stack trace, the app version, macOS and chip) and what was removed before you see it: your home folder in paths becomes `~`, and repository names, emails and tokens are replaced. **Show** shows the exact text. **Report** opens a GitHub issue with that text filled in; nothing is sent until you submit it there. **Delete** removes a report.
+
+With `DO_NOT_TRACK` set (to anything but `0` or `false`) in the environment Threadline starts from, **Report** is hidden.

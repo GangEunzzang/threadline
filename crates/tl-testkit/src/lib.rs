@@ -262,7 +262,7 @@ impl AgentDriver for ScriptedAgent {
         "Scripted"
     }
     fn detect(&self) -> Detection {
-        Detection { agent: "claude_code".into(), label: "Scripted".into(), installed: true, version: Some("test".into()) }
+        Detection { agent: "claude_code".into(), label: "Scripted".into(), installed: true, version: Some("test".into()), live_input: false }
     }
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
         if let Ok(mut p) = self.prompts.lock() {
@@ -272,6 +272,67 @@ impl AgentDriver for ScriptedAgent {
             sink(e.clone());
         }
         Ok(Box::new(NoopHandle))
+    }
+}
+
+/// An agent whose run stays open until the test ends it, to send messages while it works.
+#[derive(Default)]
+pub struct HeldAgent {
+    pub live: bool,
+    pub prompts: Prompts,
+    /// Messages the running session received mid-run.
+    pub received: Arc<Mutex<Vec<String>>>,
+    sink: Mutex<Option<AgentSink>>,
+}
+
+impl HeldAgent {
+    pub fn new(live: bool) -> Self {
+        Self { live, ..Self::default() }
+    }
+
+    pub fn finish(&self, summary: &str) {
+        let sink = self.sink.lock().ok().and_then(|mut s| s.take());
+        if let Some(sink) = sink {
+            sink(AgentEvent::Finished { ok: true, summary: Some(summary.into()), duration_ms: 1, cost_usd: None });
+        }
+    }
+}
+
+struct HeldHandle {
+    live: bool,
+    received: Arc<Mutex<Vec<String>>>,
+}
+
+impl RunHandle for HeldHandle {
+    fn cancel(&self) {}
+    fn send(&self, text: &str) -> PortResult<()> {
+        if !self.live {
+            return Err(tl_core::ports::PortError::new("not live"));
+        }
+        self.received.lock().map_err(|_| tl_core::ports::PortError::new("lock"))?.push(text.into());
+        Ok(())
+    }
+}
+
+impl AgentDriver for HeldAgent {
+    fn id(&self) -> &'static str {
+        "claude_code"
+    }
+    fn label(&self) -> &'static str {
+        "Held"
+    }
+    fn detect(&self) -> Detection {
+        Detection { agent: "claude_code".into(), label: "Held".into(), installed: true, version: None, live_input: self.live }
+    }
+    fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
+        if let Ok(mut p) = self.prompts.lock() {
+            p.push((req.prompt, req.resume_session));
+        }
+        sink(AgentEvent::Session("held".into()));
+        if let Ok(mut s) = self.sink.lock() {
+            *s = Some(sink);
+        }
+        Ok(Box::new(HeldHandle { live: self.live, received: self.received.clone() }))
     }
 }
 

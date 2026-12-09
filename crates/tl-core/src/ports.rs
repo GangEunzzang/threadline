@@ -20,6 +20,9 @@ pub trait EventStore: Send + Sync {
     fn append(&self, feature: &FeatureId, kind: EventKind, at_ms: i64) -> PortResult<Event>;
     fn events(&self, feature: &FeatureId) -> PortResult<Vec<Event>>;
     fn feature_ids(&self) -> PortResult<Vec<FeatureId>>;
+    /// Features pinned to the sidebar, in the order shown. Private to this machine.
+    fn pins(&self) -> PortResult<Vec<FeatureId>>;
+    fn set_pins(&self, ids: &[FeatureId]) -> PortResult<()>;
 }
 
 pub trait SpecFiles: Send + Sync {
@@ -124,6 +127,9 @@ pub struct Detection {
     pub label: String,
     pub installed: bool,
     pub version: Option<String>,
+    /// Messages sent during a run reach it right away; otherwise they wait for the next turn.
+    #[serde(default)]
+    pub live_input: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -200,6 +206,10 @@ pub type AgentSink = Arc<dyn Fn(AgentEvent) + Send + Sync>;
 
 pub trait RunHandle: Send + Sync {
     fn cancel(&self);
+    /// Hands a message to the running session. Fails when the agent can't take input mid-run or the run is ending.
+    fn send(&self, _text: &str) -> PortResult<()> {
+        Err(PortError::new("this agent can't take messages while it works"))
+    }
 }
 
 pub trait AgentDriver: Send + Sync {

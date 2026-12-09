@@ -1,7 +1,7 @@
 use tl_core::t;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Instant;
@@ -38,8 +38,23 @@ pub fn spawn_lines(
     cwd: &Path,
     stdin: &str,
     sink: AgentSink,
-    mut on_line: impl FnMut(&str, &AgentSink) -> bool + Send + 'static,
+    on_line: impl FnMut(&str, &AgentSink) -> bool + Send + 'static,
 ) -> PortResult<Box<dyn RunHandle>> {
+    let (handle, input) = spawn(bin, args, cwd, sink, on_line)?;
+    if let Some(mut input) = input {
+        input.write_all(stdin.as_bytes()).map_err(|e| PortError::new(e.to_string()))?;
+    }
+    Ok(Box::new(handle))
+}
+
+/// Starts the process and hands back its stdin open, for agents that take more input while they run.
+pub fn spawn(
+    bin: &str,
+    args: &[String],
+    cwd: &Path,
+    sink: AgentSink,
+    mut on_line: impl FnMut(&str, &AgentSink) -> bool + Send + 'static,
+) -> PortResult<(ChildHandle, Option<ChildStdin>)> {
     let mut child = Command::new(bin)
         .args(args)
         .current_dir(cwd)
@@ -48,9 +63,7 @@ pub fn spawn_lines(
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| PortError::new(t!("could not start {bin}: {e}", "{bin}을 시작하지 못했어요: {e}")))?;
-    if let Some(mut input) = child.stdin.take() {
-        input.write_all(stdin.as_bytes()).map_err(|e| PortError::new(e.to_string()))?;
-    }
+    let input = child.stdin.take();
     let stdout = child.stdout.take().ok_or_else(|| PortError::new("no stdout"))?;
     let stderr = child.stderr.take();
     let shared = Arc::new(Mutex::new(Some(child)));
@@ -85,5 +98,5 @@ pub fn spawn_lines(
             });
         }
     });
-    Ok(Box::new(ChildHandle { child: shared }))
+    Ok((ChildHandle { child: shared }, input))
 }

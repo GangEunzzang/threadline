@@ -36,12 +36,20 @@ pub enum Request {
     SpecReview { repo: String, id: FeatureId },
     #[serde(rename = "spec.answer")]
     SpecAnswer { repo: String, id: FeatureId, question: String, answer: String },
+    #[serde(rename = "spec.ask")]
+    SpecAsk { repo: String, id: FeatureId, question: String },
+    #[serde(rename = "spec.add")]
+    SpecAdd { repo: String, id: FeatureId, suggestion: tl_core::spec::SpecSuggestion },
     #[serde(rename = "spec.verify")]
     SpecVerify { repo: String, id: FeatureId },
     #[serde(rename = "spec.approve")]
     SpecApprove { repo: String, id: FeatureId },
     #[serde(rename = "message.send")]
     MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String>, allow_commands: Option<bool>, #[serde(default)] attachments: Vec<String> },
+    #[serde(rename = "message.send_queued")]
+    MessageSendQueued { repo: String, id: FeatureId },
+    #[serde(rename = "message.cancel")]
+    MessageCancel { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64 },
     #[serde(rename = "term.run")]
     TermRun { repo: String, id: FeatureId, command: String },
     #[serde(rename = "process.get")]
@@ -152,6 +160,14 @@ pub enum Request {
     DsFix { repo: String },
     #[serde(rename = "run.stop")]
     RunStop { repo: String, id: FeatureId },
+    #[serde(rename = "pins.list")]
+    PinsList { repo: String },
+    #[serde(rename = "pins.set")]
+    PinsSet { repo: String, ids: Vec<FeatureId> },
+    #[serde(rename = "crash.list")]
+    CrashList,
+    #[serde(rename = "crash.delete")]
+    CrashDelete { id: String },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

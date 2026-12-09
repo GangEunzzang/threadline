@@ -29,13 +29,14 @@ To install it as a normal Mac app in `~/Applications`:
 pnpm app:install
 ```
 
-New to it? Choose **Try it with a sample project** on the welcome screen, or read the [user guide](docs/guide.md).
+New to it? Choose **Try it with a sample project** on the welcome screen, follow [your first feature in 10 minutes](docs/first-feature.md), or read the [user guide](docs/guide.md).
 
 The first time you open a repository under Desktop or Documents, macOS asks whether Threadline may access that folder.
 
 ## How it is built
 
 - **`apps/desktop`**: the Tauri shell and the React UI.
+- **`apps/docs`**: the docs site, built from `docs/` with `pnpm --filter @threadline/docs build`.
 - **`crates/tl-daemon`**: the background process. It runs agents, git and checks, and keeps runs alive when the window closes.
 - **`crates/tl-core`**: the domain. Each feature's thread is an append-only event log, and screens are projections of it.
 - **`crates/tl-agents`, `tl-git`, `tl-store`**: adapters behind the ports defined in `tl-core`.

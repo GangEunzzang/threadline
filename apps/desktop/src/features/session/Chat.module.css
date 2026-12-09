@@ -65,3 +65,14 @@
 .planDone { background: var(--tl-ok); border-color: var(--tl-ok); color: var(--tl-accent-ink); }
 .planDoing { border-color: var(--tl-accent); }
 .planItemDone { color: var(--tl-muted); text-decoration: line-through; }
+.composerAsk { padding-top: 0; }
+.queuedItem { align-self: flex-end; max-width: 86%; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.userQueued { max-width: 100%; background: var(--tl-panel); border: 1px dashed var(--tl-line-strong); color: var(--tl-sub); }
+.queuedMeta { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--tl-muted); }
+.queuedCancel { border: 0; background: none; padding: 0; font-size: 12px; color: var(--tl-sub); text-decoration: underline; text-underline-offset: 2px; }
+.queuedCancel:hover { color: var(--tl-ink); }
+.suggestions { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--tl-sunken); }
+.suggestion { display: flex; align-items: center; justify-content: space-between; gap: 10px; line-height: 1.45; }
+.suggestionText { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.suggestionKind { margin-right: 6px; font-size: 11px; font-weight: 600; color: var(--tl-muted); }
+.suggestionAdded { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--tl-ok); }

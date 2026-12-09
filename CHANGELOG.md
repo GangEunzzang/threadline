@@ -10,6 +10,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 - Spec → design → build → checks → ship for each feature, with Claude Code or Codex working on its own branch and folder.
 - Agent spec review with questions to click, done-when progress, and an agent check against the spec.
+- Ask the agent about the spec before approving it; suggested done-when items and decisions go into the spec with one click.
+- Message the agent while it works: Claude Code gets the message in the running session, Codex gets it as the next turn, with queued messages you can cancel.
 - Design stage: three options per round, a designs library per repository, and a design system you can learn from code, fork from Material 3, Carbon, Primer, Fluent 2 or Ant Design, and edit.
 - Preview, terminal, diff line comments and file attachments in the workspace.
 - Pull request text drafted from the work, CI and review feedback sent back to the agent, a ready-to-merge checklist and a timeline.
@@ -20,3 +22,6 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - Starter journey commands in Repository setup: Playwright for web, plus iOS Simulator, Android and Maestro scripts, each writing step screenshots and `manifest.json`.
 - ⌘K palette, light and dark themes, notifications and a Dock badge.
 - Automatic updates with Stable and Beta channels, and updates from source for apps built with `pnpm app:install`.
+- Pinned features in the sidebar, per repository, reordered by dragging.
+- Crash and hang reports kept on this Mac, listed in Settings → Privacy with what each contains, scrubbed of paths, repository names, emails and tokens, and reported only through a GitHub issue you submit.
+- A docs site built from docs/ with a "first feature in 10 minutes" page, published to GitHub Pages.

@@ -46,6 +46,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::SpecEdit { repo, id, body } => json(repos.get(&repo)?.edit_spec(&id, &body).map_err(e)?),
         Request::SpecReview { repo, id } => json(repos.get(&repo)?.review_spec(&id).map_err(e)?),
         Request::SpecAnswer { repo, id, question, answer } => json(repos.get(&repo)?.answer_question(&id, &question, &answer).map_err(e)?),
+        Request::SpecAsk { repo, id, question } => json(repos.get(&repo)?.ask_spec(&id, &question).map_err(e)?),
+        Request::SpecAdd { repo, id, suggestion } => json(repos.get(&repo)?.add_to_spec(&id, &suggestion).map_err(e)?),
+        Request::MessageSendQueued { repo, id } => json(repos.get(&repo)?.send_queued(&id).map_err(e)?),
+        Request::MessageCancel { repo, id, seq } => json(repos.get(&repo)?.cancel_queued(&id, seq).map_err(e)?),
         Request::SpecVerify { repo, id } => json(repos.get(&repo)?.verify_spec(&id).map_err(e)?),
         Request::SpecApprove { repo, id } => json(repos.get(&repo)?.approve_spec(&id).map_err(e)?),
         Request::TermRun { repo, id, command } => json(repos.get(&repo)?.run_command(&id, &command).map_err(e)?),
@@ -119,5 +123,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DsImport { repo, file } => json(repos.get(&repo)?.import_design_tokens(&file).map_err(e)?),
         Request::DsFix { repo } => json(repos.get(&repo)?.fix_off_system().map_err(e)?),
         Request::RunStop { repo, id } => json(repos.get(&repo)?.stop_run(&id).map_err(e)?),
+        Request::PinsList { repo } => json(repos.get(&repo)?.pins().map_err(e)?),
+        Request::PinsSet { repo, ids } => json(repos.get(&repo)?.set_pins(&ids).map_err(e)?),
+        Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
+        Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),
     }
 }

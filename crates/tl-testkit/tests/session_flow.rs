@@ -5,7 +5,7 @@ use tl_app::{App, Ports};
 use tl_core::ports::AgentEvent;
 use tl_core::{EventKind, FeatureGroup, ShipMethod, StageStatus};
 use tl_store::SqliteEventStore;
-use tl_testkit::{FakeSystems, FakeCaptures, FakeChecks, FakeDesigns, FakePrs, FakeProject, FakeVcs, FixedClock, MemoryConfig, MemorySpecs, Prompts, ScriptedAgent};
+use tl_testkit::{HeldAgent, FakeSystems, FakeCaptures, FakeChecks, FakeDesigns, FakePrs, FakeProject, FakeVcs, FixedClock, MemoryConfig, MemorySpecs, Prompts, ScriptedAgent};
 
 fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
     let (app, prompts, published, _, _) = app_parts(script);
@@ -15,9 +15,13 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
 type Parts = (App, Prompts, Arc<Mutex<usize>>, Arc<tl_testkit::FakeProcesses>, Arc<tl_testkit::MemoryRuns>);
 
 fn app_parts(script: Vec<AgentEvent>) -> Parts {
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    app_with(Arc::new(ScriptedAgent { script, prompts: prompts.clone() }), prompts)
+}
+
+fn app_with(agent: Arc<dyn tl_core::ports::AgentDriver>, prompts: Prompts) -> Parts {
     let processes = Arc::new(tl_testkit::FakeProcesses::default());
     let runs = Arc::new(tl_testkit::MemoryRuns::default());
-    let prompts = Arc::new(Mutex::new(Vec::new()));
     let published = Arc::new(Mutex::new(0usize));
     let counter = published.clone();
     let ports = Ports {
@@ -25,7 +29,7 @@ fn app_parts(script: Vec<AgentEvent>) -> Parts {
         specs: Arc::new(MemorySpecs::default()),
         vcs: Arc::new(FakeVcs::default()),
         clock: Arc::new(FixedClock::default()),
-        agents: vec![Arc::new(ScriptedAgent { script, prompts: prompts.clone() })],
+        agents: vec![agent],
         checks: Arc::new(FakeChecks { ok: true }),
         prs: Arc::new(FakePrs),
         project: Arc::new(FakeProject::default()),
@@ -472,6 +476,96 @@ fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
     assert_eq!(done.video.as_deref(), Some("run.mp4"));
 }
 
+fn held(live: bool) -> (App, Arc<HeldAgent>, tl_core::FeatureId) {
+    let agent = Arc::new(HeldAgent::new(live));
+    let (app, ..) = app_with(agent.clone(), agent.prompts.clone());
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    (app, agent, f.id)
+}
+
+#[test]
+fn a_message_sent_while_working_reaches_a_live_session() {
+    let (app, agent, id) = held(true);
+    let view = app.send_message(&id, "Use a dropdown", SendOptions::default()).expect("sends mid-run");
+    assert!(view.queued.is_empty());
+    assert_eq!(*agent.received.lock().expect("lock"), vec!["Use a dropdown".to_string()]);
+    assert_eq!(agent.prompts.lock().expect("lock").len(), 1, "no new run");
+    let with_file = SendOptions { attachments: vec!["/tmp/shot.png".into()], ..SendOptions::default() };
+    let view = app.send_message(&id, "Like this", with_file).expect("queues");
+    assert_eq!(view.queued.len(), 1, "files need a new turn, so they wait");
+    agent.finish("done");
+    assert!(app.feature(&id).expect("loads").queued.is_empty());
+    let prompts = agent.prompts.lock().expect("lock");
+    assert_eq!(prompts.len(), 2);
+    assert!(prompts[1].0.starts_with("Like this") && prompts[1].0.contains("/tmp/shot.png"));
+}
+
+#[test]
+fn queued_messages_go_out_together_when_the_run_ends_unless_cancelled() {
+    let (app, agent, id) = held(false);
+    app.send_message(&id, "Add a test", SendOptions::default()).expect("queues");
+    app.send_message(&id, "Never mind", SendOptions::default()).expect("queues");
+    let view = app.send_message(&id, "And a docs line", SendOptions::default()).expect("queues");
+    assert_eq!(view.queued.iter().map(|q| q.text.as_str()).collect::<Vec<_>>(), ["Add a test", "Never mind", "And a docs line"]);
+    let view = app.cancel_queued(&id, view.queued[1].seq).expect("cancels");
+    assert_eq!(view.queued.len(), 2);
+    assert!(app.cancel_queued(&id, 999).is_err());
+    agent.finish("done");
+    let view = app.feature(&id).expect("loads");
+    assert!(view.queued.is_empty());
+    assert!(view.last_run.as_ref().is_some_and(|r| r.running), "the queue became the next run");
+    let prompts = agent.prompts.lock().expect("lock");
+    assert_eq!(prompts[1], ("Add a test\n\nAnd a docs line".into(), Some("held".into())));
+}
+
+#[test]
+fn asking_about_the_spec_answers_read_only_and_suggestions_go_into_the_spec() {
+    let reply = "Yes, the reason is required.\n```suggestions\n[{\"kind\":\"criterion\",\"text\":\"Saving without a reason shows an error\"},{\"kind\":\"decision\",\"text\":\"The reason list is fixed\"}]\n```";
+    let (app, prompts, _) = app(vec![AgentEvent::Finished { ok: true, summary: Some(reply.into()), duration_ms: 1, cost_usd: None }]);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    assert!(app.ask_spec(&f.id, "  ").is_err());
+    app.ask_spec(&f.id, "Is the reason required?").expect("asks");
+    let prompt = prompts.lock().expect("lock")[0].0.clone();
+    assert!(prompt.contains("Is the reason required?") && prompt.contains("Do not change any files") && prompt.contains("```suggestions"));
+    let thread = app.thread(&f.id).expect("thread");
+    let items = thread
+        .iter()
+        .find_map(|e| match &e.kind {
+            EventKind::SpecSuggestions { items, .. } => Some(items.clone()),
+            _ => None,
+        })
+        .expect("suggestions");
+    assert_eq!(items.len(), 2);
+    assert!(thread.iter().any(|e| matches!(&e.kind, EventKind::RunStarted { purpose: tl_core::RunPurpose::SpecAsk, .. })));
+    let view = app.add_to_spec(&f.id, &items[0]).expect("adds a criterion");
+    assert_eq!(view.criteria, vec!["Saving without a reason shows an error"]);
+    let view = app.add_to_spec(&f.id, &items[1]).expect("adds a decision");
+    assert!(view.spec.contains("## Decisions\n- The reason list is fixed"));
+    app.approve_spec(&f.id).expect("approves");
+    assert!(app.ask_spec(&f.id, "Anything else?").is_err(), "after approval, questions go to the chat");
+    assert!(app.add_to_spec(&f.id, &items[0]).is_err());
+}
+
+#[test]
+fn stopping_keeps_queued_messages_until_sent_by_hand() {
+    let (app, agent, id) = held(false);
+    app.send_message(&id, "Add a test", SendOptions::default()).expect("queues");
+    assert!(app.send_queued(&id).is_err(), "nothing goes out by hand while the run works");
+    app.stop_run(&id).expect("stops");
+    agent.finish("stopped");
+    let view = app.feature(&id).expect("loads");
+    assert_eq!(view.queued.len(), 1, "a stopped run does not send what waited");
+    assert!(!view.last_run.as_ref().is_some_and(|r| r.running));
+    let view = app.send_queued(&id).expect("sends now");
+    assert!(view.queued.is_empty());
+    assert!(view.last_run.as_ref().is_some_and(|r| r.running));
+    assert_eq!(agent.prompts.lock().expect("lock")[1].0, "Add a test");
+    agent.finish("done");
+    assert!(app.send_queued(&id).is_err(), "nothing left to send");
+}
+
 #[test]
 fn stopping_a_run_that_no_daemon_owns_closes_it() {
     let (app, _, _) = app(vec![AgentEvent::Session("s-1".into())]);
@@ -535,4 +629,18 @@ fn a_starter_journey_command_is_written_once_and_used_on_the_map() {
     assert_eq!(view.map.areas[0].screens[0].journeys[0].command.as_deref(), Some("node threadline/journeys/web.mjs"));
     assert!(app.starters().expect("starters")[0].exists);
     assert!(app.write_starter(tl_core::StarterKind::Playwright, true).is_err(), "an existing file is never replaced");
+}
+
+#[test]
+fn pinned_features_keep_their_order_and_drop_unknown_ids() {
+    let (app, _, _) = app(vec![]);
+    let a = app.create_feature("Coupons in cart").expect("creates").id;
+    let b = app.create_feature("Low-stock alerts").expect("creates").id;
+    assert!(app.pins().expect("pins").is_empty());
+    let ghost = tl_core::FeatureId::from_number(99);
+    let saved = app.set_pins(&[b.clone(), ghost, a.clone(), b.clone()]).expect("pins");
+    assert_eq!(saved, vec![b.clone(), a.clone()]);
+    assert_eq!(app.pins().expect("pins"), vec![b.clone(), a]);
+    app.set_pins(std::slice::from_ref(&b)).expect("unpins");
+    assert_eq!(app.pins().expect("pins"), vec![b]);
 }

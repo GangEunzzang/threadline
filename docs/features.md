@@ -33,7 +33,7 @@ The single list of what Threadline does. Every screen, issue and PR points back 
 | FL-1 | Features grouped by Needs you / In progress / Shipped | 2 · Features | built | v0.1 |
 | FL-2 | Five-step thread on every row | 2 · Features | built | v0.1 |
 | FL-3 | Tabs: All, Needs you, Agents running, Shipped | 2 · Features | built | v0.1 |
-| FL-4 | Pinned features in the sidebar | all screens | mockup | later |
+| FL-4 | Pinned features in the sidebar | all screens | built (pin from a feature row, the feature screen or ⌘K; drag or ⌥↑/⌥↓ to reorder; saved per repository in app data) | v0.1 |
 
 ## WK · Workspace
 
@@ -59,7 +59,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | SP-1 | Spec document: problem, who, done-when criteria, out of scope | 3 · Spec | built (Done when · Out of scope · Decisions) | v0.1 |
 | SP-2 | Agent reads spec and code, asks about gaps as click-to-answer questions | 3 · Spec | built | v0.1 |
 | SP-3 | Approve spec; blocked while questions are open | 3 · Spec | built | v0.1 |
-| SP-4 | Ask the agent about the spec | 3 · Spec | mockup | later |
+| SP-4 | Ask the agent about the spec | 3 · Spec | built (before approval; read-only answer in the chat, suggested done-when items and decisions added with one click) | v0.1 |
 
 ## DS · Design
 
@@ -84,7 +84,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | BD-3 | Run log with steps and durations | 4 · Build | built (steps grouped in chat) | v0.1 |
 | BD-4 | Progress per done-when criterion | 4 · Build | built | v0.1 |
 | BD-5 | Changed files and diff | 4 · Build | built | v0.1 |
-| BD-6 | Message the agent while it works | 4 · Build | mockup | later |
+| BD-6 | Message the agent while it works | 4 · Build | built (Claude Code: delivered into the running session; Codex and messages with files: queued as the next turn, cancelable; Stop keeps them with Send now; not during spec review) | v0.1 |
 | BD-7 | Stop a run | 4 · Build | built | v0.1 |
 | BD-8 | Comment on diff lines and send them to the agent as one batch | 23 · Review comments | built | v0.1 |
 
@@ -182,10 +182,10 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 | OPS-2 | macOS signing and notarization; Windows signing (SignPath) | [releasing.md](releasing.md) | prepared (signs and notarizes when the Apple secrets are set; needs an Apple Developer account) | v0.1 |
 | OPS-3 | Auto-update with visible Stable and Beta channels | [releasing.md](releasing.md) | built (Settings → Updates: Automatically / Ask first / Off and Stable / Beta; waits for agent and journey runs; restarts the app and the background service; source builds update from their checkout's main) | v0.1 |
 | OPS-4 | Opt-in telemetry, "never sent" list, DO_NOT_TRACK | 28 · Settings app | built (no telemetry at all; Settings → Privacy says so) | v0.1 |
-| OPS-5 | Crash and hang capture with opt-in scrubbed upload | 28 · Settings app | prototype (daemon crashes logged locally; no upload) | v0.1 |
+| OPS-5 | Crash and hang capture with opt-in scrubbed upload | 28 · Settings app | built (daemon and app-shell panics, window errors, and freezes of 5 s or more caught by a shell-side heartbeat watchdog (also when they never recover) kept in logs/crashes; Settings → Privacy lists them with what each contains and what was removed; Report opens a prefilled GitHub issue; off under DO_NOT_TRACK) | v0.1 |
 | OPS-6 | Issue templates, SECURITY.md, CONTRIBUTING, Dependabot | [operations.md](operations.md) | built | v0.1 |
 | OPS-7 | Homebrew cask and beta cask, bumped by CI | [releasing.md](releasing.md) | prepared (cask template; needs a tap repository) | v0.1 |
-| OPS-8 | Docs site with a "first feature in 10 minutes" page | 29 · Docs website | prototype (docs/guide.md in the repository; no website yet) | v0.1 |
+| OPS-8 | Docs site with a "first feature in 10 minutes" page | 29 · Docs website | built (apps/docs builds docs/*.md into a static site; .github/workflows/docs.yml publishes it to GitHub Pages once Pages is set to GitHub Actions) | v0.1 |
 | OPS-9 | Curated CHANGELOG.md | [operations.md](operations.md) | built | v0.1 |
 
 Benchmark notes: [benchmark-orca.md](benchmark-orca.md)
