@@ -1,3 +1,6 @@
+mod pr;
+
+pub(crate) use pr::{pr_url, Poll};
 use tl_core::t;
 use crate::qa::idle_run;
 use crate::{App, AppError, AppResult};
@@ -23,7 +26,8 @@ impl App {
         } else {
             ports.prs.unavailable_reason()
         };
-        Ok(ShipOptions { branch: run.branch, target, merge_blocked, pull_request_blocked })
+        let pr_base = tl_core::branch::short_name(&self.upstream(&feature)).to_string();
+        Ok(ShipOptions { branch: run.branch, target, pr_base, merge_blocked, pull_request_blocked })
     }
 
     /// Pull request text from what happened: the agent's last summary, done-when progress, decisions and checks.
@@ -86,9 +90,10 @@ impl App {
 
     pub fn pr_status(&self, id: &FeatureId) -> AppResult<PrStatus> {
         let feature = self.load(id)?;
-        let url = feature.shipped.as_ref().and_then(|s| s.url.clone()).ok_or_else(|| AppError::Rejected(t!("There's no pull request for this feature yet.", "이 기능에는 아직 PR이 없어요.")))?;
-        let run = idle_run(&feature)?;
-        Ok(self.inner.ports.prs.status(Path::new(&run.worktree), &url)?)
+        let url = pr_url(&feature)?;
+        let status = self.inner.ports.prs.status(&self.inner.repo, &url)?;
+        self.observe_pr(id, &feature, &status);
+        Ok(status)
     }
 
     /// Sends failing checks and review comments to the agent as one message.
@@ -103,6 +108,11 @@ impl App {
     }
 
     pub fn ship_with(&self, id: &FeatureId, method: ShipMethod, text: Option<PrDraft>) -> AppResult<FeatureView> {
+        self.ship_as(id, method, text, false)
+    }
+
+    /// Like `ship_with`; `draft` opens a new pull request as a draft.
+    pub fn ship_as(&self, id: &FeatureId, method: ShipMethod, text: Option<PrDraft>, as_draft: bool) -> AppResult<FeatureView> {
         let feature = self.load(id)?;
         if feature.files.is_empty() {
             return Err(AppError::Rejected(t!("There’s nothing to ship yet.", "아직 출시할 게 없어요.")));
@@ -126,7 +136,7 @@ impl App {
             _ => self.pr_draft(id)?,
         };
         let title = format!("{id}: {}", draft.title.trim());
-        let open_pr = feature.shipped.as_ref().filter(|s| s.method == ShipMethod::PullRequest).and_then(|s| s.url.clone());
+        let open_pr = feature.shipped.as_ref().and_then(|s| s.open_pr()).map(str::to_string);
         ports.specs.write(worktree, id, &feature.title, &feature.spec)?;
         ports.vcs.commit_all(worktree, &format!("{title}\n\nSpec: threadline/specs/{id}.md"))?;
 
@@ -151,14 +161,16 @@ impl App {
                 let url = ports.prs.open(PullRequest {
                     dir: worktree,
                     branch: &run.branch,
-                    base: &options.target,
+                    base: &options.pr_base,
                     title: &title,
                     body: &body,
+                    draft: as_draft,
                 })?;
                 (ports.vcs.head(worktree)?, Some(url))
             }
         };
-        self.record(id, EventKind::Shipped { method, commit, target: options.target, url })?;
+        let target = if method == ShipMethod::PullRequest { options.pr_base } else { options.target };
+        self.record(id, EventKind::Shipped { method, commit, target, url })?;
         self.load(id)
     }
 }

@@ -1,6 +1,7 @@
 import type { FeatureView } from "@threadline/api-client";
 import { usePins } from "../entities/feature";
 import { useGuide } from "../shared/guide";
+import { APP_LABELS, useOpenApps, useOpenIn } from "../shared/openIn";
 import { useT, type Dict } from "../shared/i18n";
 import { useRoute } from "../shared/route";
 import { usePromptInsert, useRepoPrompts } from "../shared/savedPrompts";
@@ -11,7 +12,7 @@ import type { Command } from "./palette";
 const text: Dict<
   | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "agents" | "agentsHint" | "settings" | "settingsHint" | "docs" | "docsHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
-  | "pin" | "unpin" | "pinned" | "insertPrompt"
+  | "pin" | "unpin" | "pinned" | "insertPrompt" | "openIn" | "openInHint"
 > = {
   en: {
     features: "Features",
@@ -42,6 +43,8 @@ const text: Dict<
     unpin: "Unpin {id} from the sidebar",
     pinned: "Pinned",
     insertPrompt: "Insert prompt: {name}",
+    openIn: "Open {id} in {app}",
+    openInHint: "Feature folder",
   },
   ko: {
     features: "기능",
@@ -72,6 +75,8 @@ const text: Dict<
     unpin: "{id} 사이드바 고정 해제",
     pinned: "고정됨",
     insertPrompt: "프롬프트 넣기: {name}",
+    openIn: "{id} {app}에서 열기",
+    openInHint: "기능 폴더",
   },
 };
 
@@ -91,11 +96,14 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
   const here = view.name === "feature" ? view.id : null;
   const prompts = useRepoPrompts(current?.path).list;
   const insertPrompt = usePromptInsert((s) => s.insert);
+  const apps = useOpenApps();
+  const openIn = useOpenIn(current?.path ?? "", here ?? "");
   const ordered = [...features].sort((a, b) => Number(pins.isPinned(b.id)) - Number(pins.isPinned(a.id)));
   return [
     ...ordered.map((f) => ({ id: `f-${f.id}`, label: `${f.id} · ${f.title}`, hint: pins.isPinned(f.id) ? `${t("pinned")} · ${f.status_line}` : f.status_line, group: "Features" as const, run: () => go({ name: "feature", id: f.id }) })),
     ...(here ? prompts.map((p) => ({ id: `prompt-${p.id}`, label: t("insertPrompt", { name: p.name }), hint: p.text.length > p.name.length ? p.text.slice(0, 80) : undefined, group: "Actions" as const, run: () => insertPrompt(here, p.text) })) : []),
     ...(here ? [{ id: "a-pin", label: t(pins.isPinned(here) ? "unpin" : "pin", { id: here }), group: "Actions" as const, run: () => pins.toggle(here) }] : []),
+    ...(here && current ? (apps.data ?? []).map((app) => ({ id: `a-open-${app}`, label: t("openIn", { id: here, app: APP_LABELS[app] }), hint: t("openInHint"), group: "Actions" as const, run: () => openIn.mutate(app) })) : []),
     { id: "go-features", label: t("features"), hint: "⌘1", group: "Go to", run: () => go({ name: "features" }) },
     { id: "go-new", label: t("newFeature"), hint: "⌘N", group: "Go to", run: () => go({ name: "new" }) },
     { id: "go-designs", label: t("designs"), group: "Go to", run: () => go({ name: "designs" }) },

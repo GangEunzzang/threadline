@@ -3,11 +3,13 @@ import { Button, Icon } from "@threadline/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Markdown } from "../../shared/Markdown";
 import { Notice } from "../../shared/Notice";
-import { duration } from "../../shared/time";
+import { duration, resetTime } from "../../shared/time";
 import { useLang, useT, type Dict } from "../../shared/i18n";
+import { useAllowCommands } from "../../shared/useAllowCommands";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useAddToSpec, useThread } from "./api";
+import { useAddToSpec, useAllowTool, useCancelResume, useThread } from "./api";
+import { Refused, type ToolLink } from "./Refused";
 import styles from "./Chat.module.css";
 import { Composer } from "./Composer";
 import { FindBar } from "./FindBar";
@@ -16,6 +18,7 @@ import { agentLabel, buildTimeline, type AgentItem, type Item, type PlanItem } f
 const text: Dict<
   | "workedThrough" | "planLabel" | "planTitle" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn" | "stopped"
   | "attachTitle" | "suggested" | "criterion" | "decision" | "addToSpec" | "added" | "dropHint" | "loading" | "jump"
+  | "pausedUntil" | "dontResume" | "dontResumeTitle"
 > = {
   en: {
     workedThrough: "Worked through {n} steps",
@@ -37,6 +40,9 @@ const text: Dict<
     dropHint: "Drop files to attach them to your message",
     loading: "Loading the thread…",
     jump: "Jump to latest",
+    pausedUntil: "Goes on at {time}",
+    dontResume: "Don’t go on",
+    dontResumeTitle: "Keep the run stopped; send a message when you want it to go on",
   },
   ko: {
     workedThrough: "{n}단계를 진행했어요",
@@ -58,6 +64,9 @@ const text: Dict<
     dropHint: "파일을 놓으면 메시지에 첨부돼요",
     loading: "대화를 불러오는 중…",
     jump: "최신으로 이동",
+    pausedUntil: "{time}에 자동 재개",
+    dontResume: "재개 안 함",
+    dontResumeTitle: "실행 멈춘 상태 유지 · 이어 가려면 메시지 전송",
   },
 };
 
@@ -144,7 +153,7 @@ function Suggestions({ items, spec }: { items: SpecSuggestion[]; spec: SpecLink 
   );
 }
 
-function AgentMessage({ item, running, spec }: { item: AgentItem; running: boolean; spec: SpecLink }) {
+function AgentMessage({ item, running, spec, tools }: { item: AgentItem; running: boolean; spec: SpecLink; tools: ToolLink }) {
   const t = useT(text);
   const lastText = [...item.blocks].reverse().find((b) => b.type === "text");
   return (
@@ -176,6 +185,7 @@ function AgentMessage({ item, running, spec }: { item: AgentItem; running: boole
         </div>
       )}
       {item.suggestions.length > 0 && <Suggestions items={item.suggestions} spec={spec} />}
+      {item.refused.length > 0 && <Refused items={item.refused} tools={tools} />}
       {!item.finished && !item.continued && running && (
         <span className={styles.working} role="status">
           <span className={styles.pulse} />
@@ -197,7 +207,7 @@ function AgentMessage({ item, running, spec }: { item: AgentItem; running: boole
   );
 }
 
-function Row({ item, running, spec }: { item: Item; running: boolean; spec: SpecLink }) {
+function Row({ item, running, spec, tools }: { item: Item; running: boolean; spec: SpecLink; tools: ToolLink }) {
   if (item.kind === "user") return <div className={styles.user} data-selectable>{item.text}</div>;
   if (item.kind === "system")
     return (
@@ -207,7 +217,7 @@ function Row({ item, running, spec }: { item: Item; running: boolean; spec: Spec
         <span className={styles.systemText}>{item.text}</span>
       </div>
     );
-  return <AgentMessage item={item} running={running} spec={spec} />;
+  return <AgentMessage item={item} running={running} spec={spec} tools={tools} />;
 }
 
 export function ChatColumn({
@@ -228,6 +238,9 @@ export function ChatColumn({
   const items = useMemo(() => buildTimeline(thread.data ?? []), [thread.data, lang]);
   const running = !!feature.last_run?.running;
   const addToSpec = useAddToSpec(repo, feature.id);
+  const allowTool = useAllowTool(repo, feature.id);
+  const cancelResume = useCancelResume(repo, feature.id);
+  const error = addToSpec.error ?? allowTool.error ?? cancelResume.error;
   const asking = !feature.spec_approved;
   const spec: SpecLink = {
     approved: feature.spec_approved,
@@ -236,6 +249,13 @@ export function ChatColumn({
     adding: addToSpec.isPending,
   };
   const column = useRef<HTMLDivElement>(null);
+  const [allowCommands, setAllowCommands] = useAllowCommands();
+  const lastRun = [...items].reverse().find((i) => i.kind === "agent");
+  const tools = (item: Item): ToolLink => ({
+    canAllow: !running && item === lastRun,
+    allow: (rule, always) => allowTool.mutate({ rule, always, allowCommands }, { onSuccess: () => setPinned(true) }),
+    pending: allowTool.isPending,
+  });
   const scroller = useRef<HTMLDivElement>(null);
   const [pinned, setPinned] = useState(true);
   const [files, setFiles] = useState<string[]>([]);
@@ -304,21 +324,46 @@ export function ChatColumn({
       <div className={styles.scroll} ref={scroller} onScroll={onScroll} aria-live="polite">
         {thread.isPending && <span className={styles.system}>{t("loading")}</span>}
         {items.map((item) => (
-          <Row key={item.key} item={item} running={running} spec={spec} />
+          <Row key={item.key} item={item} running={running} spec={spec} tools={tools(item)} />
         ))}
+        {feature.paused?.resumes && feature.paused.resets_ms != null && !running && (
+          <span className={styles.queuedMeta} role="status">
+            {t("pausedUntil", { time: resetTime(feature.paused.resets_ms) })}
+            <button className={styles.queuedCancel} title={t("dontResumeTitle")} onClick={() => cancelResume.mutate(undefined)} disabled={cancelResume.isPending}>
+              {t("dontResume")}
+            </button>
+          </span>
+        )}
         {!pinned && (
           <button className={styles.jump} onClick={() => setPinned(true)} data-find-skip>
             {t("jump")}
           </button>
         )}
       </div>
-      {addToSpec.error && (
+      {error && (
         <div className={styles.noticeWrap}>
-          <Notice onDismiss={() => addToSpec.reset()}>{addToSpec.error.message}</Notice>
+          <Notice
+            onDismiss={() => {
+              addToSpec.reset();
+              allowTool.reset();
+              cancelResume.reset();
+            }}
+          >
+            {error.message}
+          </Notice>
         </div>
       )}
       {asking && locked && <div className={styles.locked}>{locked}</div>}
-      <Composer repo={repo} feature={feature} agents={agents} files={files} setFiles={setFiles} onPickFiles={() => void pickFiles()} onSent={() => setPinned(true)} />
+      <Composer
+        repo={repo}
+        feature={feature}
+        agents={agents}
+        files={files}
+        setFiles={setFiles}
+        commands={{ on: allowCommands, set: setAllowCommands }}
+        onPickFiles={() => void pickFiles()}
+        onSent={() => setPinned(true)}
+      />
     </div>
   );
 }

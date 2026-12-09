@@ -1,0 +1,95 @@
+import { useQuery } from "@tanstack/react-query";
+import { call } from "@threadline/api-client";
+import { Icon } from "@threadline/ui";
+import { useState } from "react";
+import { useT, type Dict } from "../../shared/i18n";
+import styles from "./NewFeature.module.css";
+
+const COMMIT = "__commit";
+
+const text: Dict<"label" | "latest" | "loading" | "local" | "remote" | "failed" | "commit" | "sha" | "shaLabel"> = {
+  en: {
+    label: "Branch from",
+    latest: "{name} · latest",
+    loading: "Loading branches…",
+    local: "On this Mac",
+    remote: "On origin",
+    failed: "Couldn’t list branches. Starts from the default branch.",
+    commit: "A commit…",
+    sha: "Commit SHA",
+    shaLabel: "Commit to start from",
+  },
+  ko: {
+    label: "시작 브랜치",
+    latest: "{name} · 최신",
+    loading: "브랜치 불러오는 중…",
+    local: "이 Mac",
+    remote: "origin",
+    failed: "브랜치 목록을 못 불러와서 기본 브랜치에서 시작해요.",
+    commit: "커밋 지정…",
+    sha: "커밋 SHA",
+    shaLabel: "시작할 커밋",
+  },
+};
+
+/** The branch or commit a new feature starts from. Empty means the repository's default, fetched fresh. */
+export function BranchFrom({ repo, value, onChange }: { repo: string; value: string; onChange: (v: string) => void }) {
+  const t = useT(text);
+  const [commit, setCommit] = useState(false);
+  const list = useQuery({ queryKey: ["branches", repo], queryFn: () => call("branches.list", { repo }), staleTime: 60_000, retry: false });
+  if (list.error) return <span className={styles.branchNote}>{t("failed")}</span>;
+  const d = list.data;
+  const local = d?.local.filter((b) => b !== d.default) ?? [];
+  const remote = d?.remote.filter((b) => b !== d.default) ?? [];
+  const pick = (v: string) => {
+    setCommit(v === COMMIT);
+    onChange(v === COMMIT ? "" : v);
+  };
+  return (
+    <span className={styles.branch}>
+      <Icon name="branch" size={13} color="var(--tl-muted)" />
+      <label className={styles.branchLabel} htmlFor="branch-from">
+        {t("label")}
+      </label>
+      <select id="branch-from" className={styles.branchSelect} value={commit ? COMMIT : value} disabled={!d} onChange={(e) => pick(e.target.value)}>
+        {!d ? (
+          <option value="">{t("loading")}</option>
+        ) : (
+          <>
+            <option value="">{t("latest", { name: d.default })}</option>
+            {local.length > 0 && (
+              <optgroup label={t("local")}>
+                {local.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {remote.length > 0 && (
+              <optgroup label={t("remote")}>
+                {remote.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <option value={COMMIT}>{t("commit")}</option>
+          </>
+        )}
+      </select>
+      {commit && (
+        <input
+          className={styles.shaInput}
+          value={value}
+          placeholder={t("sha")}
+          aria-label={t("shaLabel")}
+          spellCheck={false}
+          autoFocus
+          onChange={(e) => onChange(e.target.value.trim())}
+        />
+      )}
+    </span>
+  );
+}

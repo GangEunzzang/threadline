@@ -66,7 +66,7 @@ pub enum EventKind {
     /// The model and effort a run was started with, when the person chose them.
     RunModel { run_id: RunId, model: crate::model::ModelChoice },
     /// How much of the context window the agent's latest reply used.
-    AgentUsage {
+    AgentContext {
         run_id: RunId,
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         used: u64,
@@ -76,6 +76,9 @@ pub enum EventKind {
     },
     AgentText { run_id: RunId, text: String },
     AgentTool { run_id: RunId, tool: String, target: String },
+    /// The agent tried a tool its permissions don't cover. `rule` is what allowing it would add.
+    ToolRefused { run_id: RunId, tool: String, target: String, rule: String },
+    ToolAllowed { rule: String, always: bool },
     RunFinished {
         run_id: RunId,
         ok: bool,
@@ -84,6 +87,15 @@ pub enum EventKind {
         duration_ms: u64,
         cost_usd: Option<f64>,
     },
+    /// The agent stopped because a plan limit ran out. With `resumes`, the run goes on by itself at `resets_ms`.
+    RunPaused {
+        run_id: RunId,
+        #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+        resets_ms: Option<i64>,
+        resumes: bool,
+    },
+    /// A paused run went on (`resumed`) or the person called it off.
+    PauseEnded { run_id: RunId, resumed: bool },
     FilesChanged { run_id: RunId, files: Vec<FileChange> },
     ChecksStarted { command: String },
     ChecksFinished {
@@ -131,6 +143,16 @@ pub enum EventKind {
     /// A map screen's journeys ran in the feature's folder.
     ScreenRunFinished { run: String, screen: String, name: String, passed: bool, steps: u32, steps_passed: u32, auto: bool },
     Released { release: u32, environment: String, commit: String },
+    /// The feature starts from this branch instead of the repository's default.
+    BranchFromChosen { from: String },
+    /// `from` was merged into the feature's branch; `commit` is its tip then, the new base for the feature's changes.
+    BranchUpdated { from: String, commit: String },
+    /// The agent asked something it needs answered.
+    AgentAsked { run_id: RunId, question: String },
+    /// Every CI check on the pull request finished for `commit`; `failing` is empty when they passed.
+    PrChecks { url: String, commit: String, failing: Vec<String> },
+    PrMerged { url: String },
+    PrClosed { url: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

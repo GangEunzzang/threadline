@@ -219,7 +219,7 @@ fn a_new_agent_session_starts_an_empty_context() {
     let run = RunId::new(&FeatureId::from_number(1), 2);
     let started = |seq| ev(seq, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into(), purpose: RunPurpose::Build });
     let session = |seq, id: &str| ev(seq, EventKind::AgentSession { run_id: run.clone(), session_id: id.into() });
-    let usage = ev(4, EventKind::AgentUsage { run_id: run.clone(), used: 9_000, window: None, model: Some("claude-sonnet-4-5".into()) });
+    let usage = ev(4, EventKind::AgentContext { run_id: run.clone(), used: 9_000, window: None, model: Some("claude-sonnet-4-5".into()) });
     let mut events = vec![created(), started(2), session(3, "s-1"), usage];
     let f = FeatureView::project(&FeatureId::from_number(1), &events).expect("projects");
     assert_eq!(f.context.map(|c| (c.used, c.window)), Some((9_000, None)), "the window is known once the agent reports it");

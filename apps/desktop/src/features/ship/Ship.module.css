@@ -57,3 +57,14 @@
 .bad { color: var(--tl-bad); }
 .muted { color: var(--tl-muted); }
 .link { border: 0; background: none; padding: 0; font: inherit; font-size: 12px; color: var(--tl-accent); cursor: pointer; }
+.prOpen { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }
+.openTitle { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 600; }
+.closedTitle { margin: 0; font-size: 14px; font-weight: 600; color: var(--tl-you); }
+.check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--tl-sub); cursor: pointer; }
+.merge { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--tl-line); }
+.mergeRow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mergeRow .help, .confirmText, .autoOn { flex: 1; min-width: 200px; font-size: 12px; line-height: 1.5; }
+.autoOn { color: var(--tl-accent); font-weight: 600; }
+.mergeActions { display: inline-flex; gap: 8px; margin-left: auto; }
+.methodSelect { height: 30px; padding: 0 8px; border: 1px solid var(--tl-line); border-radius: 8px; background: var(--tl-panel); color: var(--tl-ink); font: inherit; font-size: 12px; }
+.methodSelect:focus-visible { outline: 2px solid var(--tl-accent); outline-offset: 1px; }

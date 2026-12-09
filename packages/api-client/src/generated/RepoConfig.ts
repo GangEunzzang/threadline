@@ -16,6 +16,14 @@ setup?: string | null,
  */
 copy?: Array<string>, 
 /**
+ * Heavy untracked folders, like `node_modules`, cloned into each new feature folder before the setup command runs.
+ */
+shared?: Array<string>, 
+/**
+ * Tool rules agents may use in this repository without asking, e.g. `mcp__pencil`.
+ */
+allow_tools?: Array<string>, 
+/**
  * The folder the app lives in when the repository holds more than one, e.g. `mobile`. Map drafts and design scans look only there.
  */
 app?: string | null, 

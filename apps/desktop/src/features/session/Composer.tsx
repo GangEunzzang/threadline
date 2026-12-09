@@ -6,7 +6,7 @@ import { useT, type Dict } from "../../shared/i18n";
 import { isSendKey } from "../../shared/isSendKey";
 import { Notice } from "../../shared/Notice";
 import { usePromptInsert, useRepoPrompts, type SavedPrompt } from "../../shared/savedPrompts";
-import { useAllowCommands } from "../../shared/useAllowCommands";
+import { LimitsChip, useUsage } from "../../entities/usage";
 import { useDraft } from "../../shared/useDraft";
 import {
   useAsk,
@@ -226,6 +226,7 @@ export function Composer({
   agents,
   files,
   setFiles,
+  commands,
   onPickFiles,
   onSent,
 }: {
@@ -234,6 +235,7 @@ export function Composer({
   agents: Detection[];
   files: string[];
   setFiles: (files: string[]) => void;
+  commands: { on: boolean; set: (on: boolean) => void };
   onPickFiles: () => void;
   onSent: () => void;
 }) {
@@ -260,7 +262,8 @@ export function Composer({
   const installed = agents.filter((a) => a.installed);
   const [picked, setAgent] = useState(feature.last_run?.agent ?? installed[0]?.agent ?? "claude_code");
   const agent = feature.last_run?.agent ?? picked;
-  const [allowCommands, setAllowCommands] = useAllowCommands();
+  const allowCommands = commands.on;
+  const usage = useUsage();
   const input = useRef<HTMLTextAreaElement>(null);
   const refs = useComposerRefs((s) => s.byFeature[feature.id]) ?? [];
   const removeRef = useComposerRefs((s) => s.remove);
@@ -606,11 +609,12 @@ export function Composer({
                 choice={choice}
                 repoDefault={models.data?.defaults[agent]}
                 saving={setDefault.isPending}
-                commands={agent === "claude_code" ? { on: allowCommands, set: setAllowCommands } : null}
+                commands={agent === "claude_code" ? commands : null}
                 onChange={(next) => setPick(feature.id, { agent, choice: next })}
                 onMakeDefault={() => setDefault.mutate({ agent, choice })}
               />
             )}
+            {!asking && <LimitsChip agent={agent} label={agentLabel(agent)} report={usage.data?.find((r) => r.agent === agent)} />}
             {!asking && <ContextGauge context={feature.context} window={optionsFor(agentModels, choice).window} />}
             {running && (
               <Button icon={<Icon name="stop" size={13} />} onClick={() => stop.mutate()} disabled={stop.isPending}>
