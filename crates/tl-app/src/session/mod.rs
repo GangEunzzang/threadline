@@ -1,4 +1,5 @@
 pub(crate) mod prompt;
+mod tools;
 
 use tl_core::t;
 use crate::{App, AppError, AppResult};
@@ -207,6 +208,7 @@ impl App {
                     EventKind::AgentText { run_id: sink_run.clone(), text }
                 }
                 AgentEvent::Tool { name, target } => EventKind::AgentTool { run_id: sink_run.clone(), tool: name, target },
+                AgentEvent::Refused { name, target, rule } => EventKind::ToolRefused { run_id: sink_run.clone(), tool: name, target, rule },
                 AgentEvent::Finished { ok, summary, duration_ms, cost_usd } => {
                     let said = summary.clone().unwrap_or_else(|| last_text.lock().map(|t| t.clone()).unwrap_or_default());
                     match purpose {
@@ -241,8 +243,7 @@ impl App {
                         None
                     };
                     app.inner.ports.usage.ran(agent_id);
-                    let paused = limited.map(|resets_ms| (resets_ms, purpose == RunPurpose::Build));
-                    app.finish_run(&feature_id, &sink_run, &sink_worktree, &base, ok, summary, duration_ms, cost_usd, paused);
+                    app.finish_run(&feature_id, &sink_run, &sink_worktree, &base, ok, summary, duration_ms, cost_usd, limited);
                     if ok && purpose == RunPurpose::Build {
                         app.after_build(&feature_id);
                     }
@@ -258,7 +259,8 @@ impl App {
         } else {
             prompt
         };
-        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only, extra_dirs };
+        let allowed_tools = self.allowed_tools(id);
+        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools };
         if let Ok(mut stopped) = self.inner.stopped.lock() {
             stopped.remove(id);
         }
@@ -320,9 +322,19 @@ impl App {
         Ok((branch, path.to_string_lossy().into_owned(), base, None))
     }
 
-    /// Copies the configured untracked files in and runs the setup command, as the team configured.
+    /// Shares the heavy folders, copies the configured untracked files in and runs the setup command, as the team configured.
     fn prepare_worktree(&self, path: &std::path::Path) {
         let Ok(Some(config)) = self.inner.ports.config.read(&self.inner.repo) else { return };
+        for folder in config.shared.iter().filter_map(|f| tl_core::setup::clean_relative(f)) {
+            let from = self.inner.repo.join(&folder);
+            let to = path.join(&folder);
+            if from.is_dir() && !to.exists() {
+                if let Some(dir) = to.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                let _ = self.inner.ports.project.share(&from, &to);
+            }
+        }
         for file in &config.copy {
             let from = self.inner.repo.join(file);
             let to = path.join(file);
@@ -388,7 +400,7 @@ impl App {
         summary: Option<String>,
         duration_ms: u64,
         cost_usd: Option<f64>,
-        paused: Option<(Option<i64>, bool)>,
+        paused: Option<Option<i64>>,
     ) {
         let after = {
             let _turn = self.inner.turns.lock();
@@ -402,8 +414,8 @@ impl App {
             self.load(id)
         };
         let stopped = self.inner.stopped.lock().is_ok_and(|mut s| s.remove(id));
-        if !stopped && let Some((resets_ms, can_resume)) = paused {
-            let resumes = can_resume && resets_ms.is_some();
+        if !stopped && let Some(resets_ms) = paused {
+            let resumes = resets_ms.is_some();
             if self.record(id, EventKind::RunPaused { run_id: run_id.clone(), resets_ms, resumes }).is_ok()
                 && let (true, Some(at)) = (resumes, resets_ms)
             {
@@ -449,12 +461,35 @@ impl App {
             return Ok(feature);
         }
         self.record(id, EventKind::PauseEnded { run_id: run_id.clone(), resumed: true })?;
-        if !feature.queued.is_empty() {
-            self.deliver_queued(id, &feature)?;
-            return self.load(id);
+        let Some(run) = feature.last_run.as_ref().filter(|r| r.run_id == *run_id) else { return self.load(id) };
+        let options = SendOptions { agent: Some(run.agent.clone()), ..SendOptions::default() };
+        match run.purpose {
+            RunPurpose::Build => {
+                if !feature.queued.is_empty() {
+                    self.deliver_queued(id, &feature)?;
+                    return self.load(id);
+                }
+                self.send_message(id, &t!("The limit reset. Go on where you stopped.", "한도가 초기화됐어요. 멈춘 곳부터 이어서 해 주세요."), options)
+            }
+            RunPurpose::SpecReview => self.review_spec(id),
+            RunPurpose::Verify => self.verify_spec(id),
+            RunPurpose::SpecAsk => match self.started_by(id, run_id)? {
+                Some(EventKind::MessageSent { text }) => self.ask_spec(id, &text),
+                _ => self.load(id),
+            },
+            RunPurpose::Design => match self.started_by(id, run_id)? {
+                Some(EventKind::DesignRequested { brief, .. }) => self.request_design(id, &brief, options),
+                Some(EventKind::DesignRevisionRequested { round, key, brief, .. }) => self.revise_design(id, &VariantTarget { round, key }, &brief, options),
+                _ => self.load(id),
+            },
+            RunPurpose::Docs => self.load(id),
         }
-        let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), ..SendOptions::default() };
-        self.send_message(id, &t!("The limit reset. Go on where you stopped.", "한도가 초기화됐어요. 멈춘 곳부터 이어서 해 주세요."), options)
+    }
+
+    /// The event that started a run; a run's id ends with its sequence number.
+    fn started_by(&self, id: &FeatureId, run_id: &RunId) -> AppResult<Option<EventKind>> {
+        let Some(seq) = run_id.as_str().rsplit_once("-run-").and_then(|(_, n)| n.parse::<i64>().ok()) else { return Ok(None) };
+        Ok(self.inner.ports.store.events(id)?.into_iter().find(|e| e.seq == seq).map(|e| e.kind))
     }
 
     /// The person doesn't want a paused run to go on by itself.

@@ -47,3 +47,9 @@ export function useAddToSpec(repo: string, id: FeatureId) {
 export function useSendQueued(repo: string, id: FeatureId) {
   return useFeatureMutation(repo, id, () => call("message.send_queued", { repo, id }));
 }
+
+export function useAllowTool(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, ({ rule, always, allowCommands }: { rule: string; always: boolean; allowCommands: boolean }) =>
+    call("tools.allow", { repo, id, rule, always, allow_commands: allowCommands }),
+  );
+}

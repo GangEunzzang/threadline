@@ -13,6 +13,7 @@ import { useT, type Dict } from "../shared/i18n";
 import { Notice } from "../shared/Notice";
 import { keys } from "../shared/queryKeys";
 import { ScreenHeader } from "../shared/ScreenHeader";
+import { OpenInButton } from "../features/open-in";
 import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useSetupDialog } from "../shared/setupDialog";
@@ -208,6 +209,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
                 {f.issue.key}
               </Button>
             )}
+            <OpenInButton repo={repo.path} id={f.id} />
             <Button kind="ghost" aria-pressed={pinned} title={pinned ? t("pinnedTitle") : t("pinTitle")} icon={<Icon name="pin" size={14} />} onClick={() => pins.toggle(f.id)}>
               {pinned ? t("pinned") : t("pin")}
             </Button>

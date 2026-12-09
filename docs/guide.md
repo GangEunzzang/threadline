@@ -96,7 +96,14 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 
 - **Settings**: theme, notifications (with sound) and whether new chats can run commands by default. Mute a single feature with **Mute** at the top of its screen.
 - **Feature folders** (in Settings): keep a folder, remove one, or remove every shipped one at once. Removing keeps the branch and history. The folder comes back the next time the agent runs.
-- **Repository setup → Feature folders**: a command that runs once in each new folder (such as `npm install`) and untracked files to copy in (such as `.env`).
+- **Repository setup → Feature folders**: a command that runs once in each new folder (such as `npm install`), untracked files to copy in (such as `.env`), and heavy folders to share (such as `node_modules` or `.venv`). Shared folders are cloned in before the setup command runs: on APFS a clone takes no extra disk space until a file in it changes, and each feature still has its own copy. Where cloning isn't possible (another volume or file system) the folder is linked instead. For pnpm, which already links from its store, sharing `node_modules` saves disk space rather than time.
+- **Open in**: the button at the top of a feature opens its folder in VS Code, Cursor, Zed, Xcode or Finder, whichever are installed. The arrow next to it picks another app; ⌘K has the same choices. If the agent hasn't made the folder yet, opening makes it. Pick the default app in **Settings → This Mac**.
+- **Keep the Mac awake** (Settings → This Mac): **While agents work** (the default), **Always** or **Off**. While it's on, the background service holds macOS `caffeinate`, so the Mac doesn't sleep in the middle of a run; the display can still turn off. The sidebar shows **Keeping the Mac awake** while it does.
+- **What agents can use** (Settings): which parts of your own Claude Code setup (`~/.claude`) agent runs pick up.
+  - **Tools only** (the default): your MCP servers (from `~/.claude.json`), skills, subagents and commands. Your hooks, plugins and permission rules stay out, so a personal hook can't rewrite the agent's replies and Threadline's permissions decide what runs. The section lists the MCP servers and skills a run will see, and what was left out.
+  - **Everything**: all of `~/.claude`, including hooks, plugins (with their skills and MCP servers) and permission rules.
+  - **Off**: only the repository's own `.claude` settings.
+- **Refused tools**: the agent can edit files in the feature folder and, when commands are allowed, run them. Anything else (an MCP tool, a web fetch, a file outside the folder) is refused the first time, and the chat shows it under **Not allowed yet**. **Allow once** lets the next run use it and asks the agent to try again. **Always in this repository** saves the rule to `threadline/config.json` (`allow_tools`) for every run; remove rules under **What agents can use → Always allowed**.
 - **Agents**: what's running now (with Stop), plan limits per agent, spend per agent today and over 7 days, and recent runs with their duration, cost and result.
 
 ### Plan limits
@@ -109,7 +116,7 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - **Signed in with an API key**: there are no plan limits to show.
 - **macOS asks whether `security` may use "Claude Code-credentials"**: choose **Allow** (or **Always Allow**). If you deny it, the card says so and Threadline doesn't ask again for an hour; **Refresh** asks again.
 
-When a run stops because a limit is used up, the thread says so: "Hit the rate limit, resumes 14:20". A build run goes on by itself shortly after the limit resets, together with anything you queued meanwhile. **Don't go on** under the thread keeps it stopped. Other runs (designs, spec review) say when the limit resets; start them again then.
+When a run stops because a limit is used up, the thread says so: "Hit the rate limit, resumes 14:20". Shortly after the limit resets, the run goes on by itself: a build continues where it stopped, together with anything you queued meanwhile; a design round, a design revision, a spec review, a spec question or a spec check runs again as you asked it. **Don’t go on** under the thread keeps it stopped.
 - **Clone from GitHub** on the welcome screen takes `owner/repo` or a URL, asks where to put it, then opens it.
 
 ## Issues

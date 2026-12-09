@@ -1206,6 +1206,68 @@ fn opening_a_repo_closes_runs_no_daemon_owns() {
     assert_eq!(app.close_unowned_runs().expect("checks again"), 0, "closing twice changes nothing");
 }
 
+/// Replays `script` on every run and keeps the extra tool rules each run was given.
+struct RuleWatcher {
+    script: Vec<AgentEvent>,
+    rules: Arc<Mutex<Vec<Vec<String>>>>,
+}
+
+impl tl_core::ports::AgentDriver for RuleWatcher {
+    fn id(&self) -> &'static str {
+        "claude_code"
+    }
+    fn label(&self) -> &'static str {
+        "Rules"
+    }
+    fn detect(&self) -> tl_core::ports::Detection {
+        tl_core::ports::Detection { agent: "claude_code".into(), label: "Rules".into(), installed: true, version: None, live_input: false }
+    }
+    fn start(&self, req: tl_core::ports::RunRequest, sink: tl_core::ports::AgentSink) -> tl_core::ports::PortResult<Box<dyn tl_core::ports::RunHandle>> {
+        self.rules.lock().expect("lock").push(req.allowed_tools);
+        for e in &self.script {
+            sink(e.clone());
+        }
+        Ok(Box::new(Never))
+    }
+}
+
+#[test]
+fn a_refused_tool_shows_in_the_thread_and_can_be_allowed_once_or_always() {
+    let rules = Arc::new(Mutex::new(Vec::new()));
+    let script = vec![
+        AgentEvent::Session("s-1".into()),
+        AgentEvent::Refused { name: "mcp__pencil__get_guidelines".into(), target: String::new(), rule: "mcp__pencil__get_guidelines".into() },
+        AgentEvent::Finished { ok: true, summary: Some("I couldn't read the guidelines.".into()), duration_ms: 1, cost_usd: None },
+    ];
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let (app, ..) = app_with(Arc::new(RuleWatcher { script, rules: rules.clone() }), prompts);
+    let f = app.create_feature("Draw the settings screen").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    let refused = app.thread(&f.id).expect("thread").into_iter().filter(|e| matches!(&e.kind, EventKind::ToolRefused { rule, .. } if rule == "mcp__pencil__get_guidelines")).count();
+    assert_eq!(refused, 1);
+
+    app.allow_tool(&f.id, "mcp__pencil__get_guidelines", false, true).expect("allows once");
+    app.send_message(&f.id, "And the footer", SendOptions::default()).expect("runs again");
+    {
+        let rules = rules.lock().expect("lock");
+        assert_eq!(rules[0], Vec::<String>::new());
+        assert_eq!(rules[1], ["mcp__pencil__get_guidelines"], "the retry may use it");
+        assert_eq!(rules[2], Vec::<String>::new(), "once means the next run only");
+    }
+
+    app.allow_tool(&f.id, "WebFetch(domain:docs.rs)", true, true).expect("allows always");
+    app.send_message(&f.id, "One more", SendOptions::default()).expect("runs");
+    assert_eq!(app.always_allowed(), ["WebFetch(domain:docs.rs)"]);
+    assert_eq!(rules.lock().expect("lock").last().expect("run"), &["WebFetch(domain:docs.rs)"]);
+    let kinds: Vec<_> = app.thread(&f.id).expect("thread").into_iter().map(|e| e.kind).collect();
+    assert!(kinds.iter().any(|k| matches!(k, EventKind::ToolAllowed { always: true, .. })));
+    assert!(kinds.iter().any(|k| matches!(k, EventKind::MessageSent { text } if text.contains("WebFetch(domain:docs.rs)"))));
+
+    assert!(app.forget_tool("WebFetch(domain:docs.rs)").expect("forgets").is_empty());
+    assert!(app.allow_tool(&f.id, "  ", true, true).is_err());
+}
+
 /// Stops at the plan limit on its first run, then works normally.
 struct LimitedOnce {
     resets_ms: Option<i64>,
@@ -1299,4 +1361,36 @@ fn a_limit_named_only_in_the_agents_words_pauses_without_a_time() {
     let paused = view.paused.expect("paused");
     assert_eq!((paused.resets_ms, paused.resumes), (None, false), "with no reset time it can't go on by itself");
     assert_eq!(prompts.lock().expect("prompts").len(), 1);
+}
+
+fn wait_for_runs(prompts: &Prompts, n: usize) {
+    let started = std::time::Instant::now();
+    while prompts.lock().expect("prompts").len() < n && started.elapsed() < std::time::Duration::from_secs(5) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(100));
+}
+
+#[test]
+fn a_spec_review_stopped_by_the_limit_runs_again_after_the_reset() {
+    let (app, prompts) = limited(Some(1), true);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.review_spec(&f.id).expect("starts");
+    wait_for_runs(&prompts, 2);
+    assert_eq!(prompts.lock().expect("prompts").len(), 2, "the review ran again by itself");
+    let view = app.feature(&f.id).expect("loads");
+    assert_eq!(view.last_run.expect("run").purpose, tl_core::RunPurpose::SpecReview);
+    assert!(view.paused.is_none());
+}
+
+#[test]
+fn a_design_round_stopped_by_the_limit_is_drawn_again_with_the_same_brief() {
+    let (app, prompts) = limited(Some(1), true);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.request_design(&f.id, "Calm and roomy", SendOptions::default()).expect("starts");
+    wait_for_runs(&prompts, 2);
+    let briefs: Vec<String> = kinds(&app, &f.id).into_iter().filter_map(|k| if let EventKind::DesignRequested { brief, .. } = k { Some(brief) } else { None }).collect();
+    assert_eq!(briefs, ["Calm and roomy", "Calm and roomy"]);
+    assert_eq!(app.feature(&f.id).expect("loads").last_run.expect("run").purpose, tl_core::RunPurpose::Design);
 }
