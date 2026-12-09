@@ -1,6 +1,6 @@
 //! Drivers against output recorded from the real CLIs (`fixtures/<agent>/`).
 
-use tl_agents::drivers::codex::{rollout_limits, rollout_usage, Turn};
+use tl_agents::drivers::codex::{rollout_usage, session_limits, Turn};
 use tl_core::ports::{AgentEvent, TokenUsage};
 
 fn fixture(path: &str) -> String {
@@ -88,10 +88,10 @@ fn codex_command_the_sandbox_kept_offline_is_a_refusal_to_allow() {
 fn codex_rollout_gives_thread_tokens_and_plan_limits() {
     let rollout = fixture("codex/rollout_tail.jsonl");
     assert_eq!(rollout_usage(&rollout), Some(TokenUsage { input_tokens: 195_146, cached_input_tokens: 151_552, output_tokens: 363 }));
-    let limits = rollout_limits(&rollout).expect("limits");
+    let limits = session_limits(&rollout).expect("limits");
     assert_eq!(limits.len(), 1, "no secondary window on this plan");
-    assert_eq!(limits[0].window_minutes, Some(10_080));
-    assert!(limits[0].used_percent > 0.0);
-    assert_eq!(limits[0].resets_at_ms.map(|ms| ms % 1000), Some(0));
-    assert_eq!(rollout_limits("{}"), None);
+    assert_eq!(limits[0].kind, tl_core::LimitKind::Weekly);
+    assert_eq!(limits[0].used_percent, 84.0);
+    assert_eq!(limits[0].resets_ms, Some(1_796_887_614_000));
+    assert_eq!(session_limits("{}"), None);
 }

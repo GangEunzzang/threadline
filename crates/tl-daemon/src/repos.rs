@@ -26,6 +26,7 @@ pub struct Repos {
     pub events: broadcast::Sender<String>,
     pub started_ms: i64,
     processes: Arc<tl_checks::ShellProcesses>,
+    pub usage: Arc<tl_app::usage::UsageBook>,
     pub machine: Arc<crate::machine::Machine>,
     pub claude: Arc<tl_agents::ClaudeSetup>,
 }
@@ -42,6 +43,7 @@ impl Repos {
             events,
             started_ms: SystemClock.now_ms(),
             processes: Arc::new(tl_checks::ShellProcesses::default()),
+            usage: Arc::new(tl_app::usage::UsageBook::new(tl_agents::builtin(claude.clone()), Arc::new(SystemClock))),
             machine,
             claude,
         }
@@ -112,6 +114,7 @@ impl Repos {
             docs: Arc::new(tl_project::LocalDocs),
             deployer: Arc::new(tl_deploy::CommandDeployer::default()),
             releases: Arc::new(tl_deploy::LocalReleases),
+            usage: self.usage.clone(),
         };
         let tx = self.events.clone();
         let repo = root.to_string_lossy().into_owned();
@@ -124,6 +127,9 @@ impl Repos {
         let app = App::new(root, ports, publish).map_err(|e| e.to_string())?;
         if let Err(e) = app.close_unowned_runs() {
             eprintln!("threadline-daemon: could not close runs left open in {}: {e}", root.display());
+        }
+        if let Err(e) = app.arm_paused_runs() {
+            eprintln!("threadline-daemon: could not set up paused runs in {}: {e}", root.display());
         }
         apps.insert(root.to_path_buf(), app.clone());
         Ok(app)

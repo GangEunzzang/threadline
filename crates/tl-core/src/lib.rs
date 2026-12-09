@@ -24,6 +24,7 @@ pub mod starter;
 pub mod spec;
 pub mod workspace;
 pub mod stage;
+pub mod usage;
 
 pub use design::{Pin, PinAuthor, VariantTarget};
 pub use design_system::{ComponentInfo, DesignSystemView, OffSystem, PresetInfo, SystemSource, Token, TokenKind, TokenValue};
@@ -32,7 +33,7 @@ pub use evidence::{EvidenceStep, Hotspot, MapRun, QueueView, QueuedRun, RunCompa
 pub use prototype::{ProtoFrame, ProtoJourney, ProtoScreen, Prototype};
 pub use starter::{StackHints, Starter, StarterKind, StarterWritten};
 pub use event::{DesignVariant, Event, EventKind, FileChange, LiveOption, RunPurpose, ShipMethod};
-pub use feature::{CriteriaView, QuestionView, ChecksView, ScreenCheckView, DesignRound, DesignView, PinView, VariantVersion, FeatureGroup, FeatureView, RunState, ShipOptions, ShipView, AgentAsk, AskKind};
+pub use feature::{CriteriaView, QuestionView, ChecksView, ScreenCheckView, DesignRound, DesignView, PinView, VariantVersion, FeatureGroup, FeatureView, PausedRun, RunState, ShipOptions, ShipView, AgentAsk, AskKind};
 pub use ids::{FeatureId, RunId};
 pub use machine::{AgentTool, AgentToolsView, KeepAwake, MachinePrefs, MachineView, OpenApp, ToolOrigin, UserTools};
 pub use library::{Capture, ScreenStatus, ScreenVersion, ScreenView};
@@ -43,3 +44,4 @@ pub use branch::{BranchList, BranchStatus, BranchUpdate, MergeIn};
 pub use pr::{CheckState, MergeStyle, PrCheck, PrComment, PrDraft, PrStatus};
 pub use spec::{CriterionState, CriterionStatus, Question};
 pub use stage::{StageId, StageStatus, StageView};
+pub use usage::{LimitKind, LimitWindow, UsageReport, UsageSource, UsageStatus};

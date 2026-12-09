@@ -281,10 +281,10 @@ pub enum AgentEvent {
     Asked(String),
     Refused { name: String, target: String, rule: String },
     Finished { ok: bool, summary: Option<String>, duration_ms: u64, cost_usd: Option<f64> },
+    /// Plan limits as the agent reported them mid-run. `hit` means it stopped working because one ran out.
+    Limits { windows: Vec<crate::usage::LimitWindow>, hit: bool, resets_ms: Option<i64> },
     /// Tokens this run used.
     Usage(TokenUsage),
-    /// How much of the agent account's plan limits is used, as last reported by the agent.
-    RateLimits(Vec<RateLimitWindow>),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -292,13 +292,6 @@ pub struct TokenUsage {
     pub input_tokens: u64,
     pub cached_input_tokens: u64,
     pub output_tokens: u64,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct RateLimitWindow {
-    pub used_percent: f64,
-    pub window_minutes: Option<u64>,
-    pub resets_at_ms: Option<i64>,
 }
 
 pub type AgentSink = Arc<dyn Fn(AgentEvent) + Send + Sync>;
@@ -316,6 +309,17 @@ pub trait AgentDriver: Send + Sync {
     fn label(&self) -> &'static str;
     fn detect(&self) -> Detection;
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>>;
+    /// Plan limits of the signed-in account. None when the agent has none to report.
+    fn usage(&self) -> Option<UsageReading> {
+        None
+    }
+}
+
+/// An account reading, with how long the account asked us to wait when it refused.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UsageReading {
+    pub report: crate::usage::UsageReport,
+    pub retry_after_ms: Option<i64>,
 }
 
 /// A clean copy of the code at one commit, to build and deploy from.
