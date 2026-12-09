@@ -1719,6 +1719,22 @@ fn a_codex_session_from_history_continues_in_a_new_feature() {
 }
 
 #[test]
+fn rewinding_a_codex_session_from_history_to_its_first_message_here_tells_the_earlier_conversation() {
+    let (app, prompts) = codex_app();
+    let f = app.adopt_session("codex", "t-9", None).expect("adopts");
+    let first = app.send_message(&f.id, "Make it 30 s", SendOptions::default()).expect("runs");
+    let seq = first.session.turns[0].seq;
+    assert!(app.rewind_preview(&f.id, seq).expect("previews").fresh, "the resumed thread now holds the later turn too");
+    app.rewind(&f.id, seq, true, false).expect("rewinds");
+    app.send_message(&f.id, "Make it 10 s", SendOptions::default()).expect("runs");
+    let prompts = prompts.lock().expect("lock");
+    let (text, resume) = prompts.last().expect("prompt");
+    assert_eq!(resume, &None);
+    assert!(text.contains("- Me: Why is stock cached 60 s?"), "{text}");
+    assert!(!text.contains("30 s"), "what was rewound isn't told");
+}
+
+#[test]
 fn rewinding_a_codex_chat_starts_a_new_thread_told_what_came_before() {
     let (app, prompts) = codex_app();
     let f = app.create_feature("Stock cache").expect("creates");

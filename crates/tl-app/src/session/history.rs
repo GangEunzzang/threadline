@@ -51,6 +51,7 @@ impl App {
         let transcript = driver.transcript(id).ok_or_else(|| AppError::Rejected(t!("That session's file is gone.", "그 세션 파일이 없어요.")))?;
         let session = SessionPoint { agent: agent.into(), id: id.into(), at: None, fork: true };
         let title = transcript.summary.title.clone();
+        let turns = transcript.turns.len() as u32 + transcript.omitted;
         let feature = match into {
             Some(f) => {
                 self.idle(f)?;
@@ -66,7 +67,7 @@ impl App {
                 f
             }
         };
-        self.record(&feature, EventKind::SessionAdopted { session: Box::new(session), title })?;
+        self.record(&feature, EventKind::SessionAdopted { session: Box::new(session), title, turns })?;
         self.load(&feature)
     }
 }

@@ -169,11 +169,22 @@ impl App {
             before.extend(tl_core::session::kept(&source).into_iter().filter(|e| e.seq <= end));
         }
         before.extend(tl_core::session::kept(&events).into_iter().filter(|e| e.seq < seq));
-        Ok(tl_core::handoff::recap(&before))
+        Ok(tl_core::handoff::recap_with(&before, &self.adopted_turns(&before)))
     }
 
-    /// The agent can go back to this point of its session. Without a message to stop at, only a copy left untouched since
-    /// (a session taken over from elsewhere) is the same as it was then.
+    /// The turns a session taken over into this thread had before it came here, read from the agent's own file.
+    fn adopted_turns(&self, events: &[tl_core::Event]) -> Vec<tl_core::SessionTurn> {
+        let Some((session, turns)) = events.iter().rev().find_map(|e| match &e.kind {
+            EventKind::SessionAdopted { session, turns, .. } => Some((session.clone(), *turns)),
+            _ => None,
+        }) else {
+            return Vec::new();
+        };
+        let Some(transcript) = self.agent_driver(Some(&session.agent)).ok().and_then(|d| d.transcript(&session.id)) else { return Vec::new() };
+        let keep = (turns.saturating_sub(transcript.omitted) as usize).min(transcript.turns.len());
+        transcript.turns.into_iter().take(keep).collect()
+    }
+
     /// The agent a message goes to when the person didn't pick one: the session's, the last run's, or the one a fork came from.
     pub(crate) fn thread_agent(&self, id: &FeatureId, feature: &FeatureView) -> Option<String> {
         feature
@@ -185,6 +196,8 @@ impl App {
             .or_else(|| self.fork_origin(id).ok().flatten().and_then(|f| f.agent))
     }
 
+    /// The agent can go back to this point of its session. Without a message to stop at, only a copy left untouched since
+    /// (a session taken over from elsewhere) is the same as it was then.
     fn rewinds(&self, point: &SessionPoint) -> bool {
         self.agent_driver(Some(&point.agent)).is_ok_and(|d| d.can_rewind()) && (point.at.is_some() || point.fork)
     }

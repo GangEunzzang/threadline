@@ -25,14 +25,31 @@ pub fn summary(events: &[Event], next_agent: &str, label: impl Fn(&str) -> Strin
 /// The same account for an agent starting a new session on a thread it can't resume part-way, such as after a rewind.
 /// `None` when nothing was asked yet.
 pub fn recap(events: &[Event]) -> Option<String> {
-    if !events.iter().any(|e| matches!(e.kind, EventKind::MessageSent { .. })) {
+    recap_with(events, &[])
+}
+
+/// A recap that starts with `earlier`, the conversation the session had before it was taken over into this thread.
+pub fn recap_with(events: &[Event], earlier: &[crate::session::SessionTurn]) -> Option<String> {
+    let said: Vec<&crate::session::SessionTurn> = earlier.iter().filter(|t| t.role != crate::session::TurnRole::Tool).collect();
+    if said.is_empty() && !events.iter().any(|e| matches!(e.kind, EventKind::MessageSent { .. })) {
         return None;
     }
-    account(
-        events,
-        "This is a new session on a thread we already worked on. Here is the conversation up to now, taken from the thread; anything after it was taken back. Read the files in this folder for the current state; don't redo finished work.".into(),
-    )
+    let mut intro = "This is a new session on a thread we already worked on. Here is the conversation up to now, taken from the thread; anything after it was taken back. Read the files in this folder for the current state; don't redo finished work.".to_string();
+    if !said.is_empty() {
+        intro.push_str("\n\nOur conversation before this thread, oldest first:");
+        let skip = said.len().saturating_sub(EARLIER);
+        if skip > 0 {
+            intro.push_str(&format!("\n- ({skip} earlier messages left out)"));
+        }
+        for t in said.iter().skip(skip) {
+            let who = if t.role == crate::session::TurnRole::User { "Me" } else { "You" };
+            intro.push_str(&format!("\n- {who}: {}", clip(&t.text, MESSAGE_CHARS)));
+        }
+    }
+    account(events, intro)
 }
+
+const EARLIER: usize = 12;
 
 fn agents(events: &[Event]) -> Vec<String> {
     let mut agents: Vec<String> = Vec::new();
@@ -183,6 +200,21 @@ mod tests {
         assert!(text.contains("- Add coupons"));
         assert!(text.contains("The last reply:\nCoupons added."));
         assert_eq!(recap(&[]), None);
+    }
+
+    #[test]
+    fn a_recap_carries_the_conversation_from_before_the_thread() {
+        use crate::session::{SessionTurn, TurnRole};
+        let earlier = vec![
+            SessionTurn { role: TurnRole::User, text: "Why is stock cached 60 s?".into() },
+            SessionTurn { role: TurnRole::Tool, text: "shell rg cache".into() },
+            SessionTurn { role: TurnRole::Agent, text: "Because of the CDN.".into() },
+        ];
+        let text = recap_with(&[], &earlier).expect("a recap");
+        assert!(text.contains("- Me: Why is stock cached 60 s?"));
+        assert!(text.contains("- You: Because of the CDN."));
+        assert!(!text.contains("rg cache"));
+        assert_eq!(recap_with(&[], &earlier[1..2]), None);
     }
 
     #[test]

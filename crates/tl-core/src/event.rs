@@ -167,7 +167,13 @@ pub enum EventKind {
         agent: Option<String>,
     },
     /// A session started elsewhere goes on in this feature.
-    SessionAdopted { session: Box<crate::session::SessionPoint>, title: String },
+    SessionAdopted {
+        session: Box<crate::session::SessionPoint>,
+        title: String,
+        /// How many turns the session had when it was taken over; later ones happened in this feature.
+        #[serde(default)]
+        turns: u32,
+    },
     /// The agent starts over with a fresh session; the thread keeps the earlier chat.
     SessionCleared,
     Compacted {

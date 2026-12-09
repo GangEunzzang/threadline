@@ -24,7 +24,11 @@ target: VariantTarget | null, } | { "type": "message_unqueued", seq: number, sen
 /**
  * The agent of the chat it came from, which goes on in the fork.
  */
-agent: string | null, } | { "type": "session_adopted", session: SessionPoint, title: string, } | { "type": "session_cleared" } | { "type": "compacted", run_id: RunId, before_tokens: number | null, after_tokens: number | null, summary: string | null, } | { "type": "task_started", run_id: RunId, task: string, 
+agent: string | null, } | { "type": "session_adopted", session: SessionPoint, title: string, 
+/**
+ * How many turns the session had when it was taken over; later ones happened in this feature.
+ */
+turns: number, } | { "type": "session_cleared" } | { "type": "compacted", run_id: RunId, before_tokens: number | null, after_tokens: number | null, summary: string | null, } | { "type": "task_started", run_id: RunId, task: string, 
 /**
  * What the agent calls it, to stop it.
  */
