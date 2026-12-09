@@ -71,7 +71,20 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target };
             json(repos.get(&repo)?.send_message(&id, &text, options).map_err(e)?)
         }
-        Request::FeatureDiff { repo, id, path } => json(repos.get(&repo)?.file_diff(&id, &path).map_err(e)?),
+        Request::FeatureDiff { repo, id, path, ignore_whitespace, full } => {
+            let options = tl_core::ports::DiffOptions { ignore_whitespace: ignore_whitespace.unwrap_or(false), full: full.unwrap_or(false) };
+            json(repos.get(&repo)?.file_diff_with(&id, &path, options).map_err(e)?)
+        }
+        Request::FeatureKinds { repo, id } => json(repos.get(&repo)?.change_kinds(&id).map_err(e)?),
+        Request::CommitStatus { repo, id } => json(repos.get(&repo)?.commit_status(&id).map_err(e)?),
+        Request::CommitDiff { repo, id, path, staged } => json(repos.get(&repo)?.commit_diff(&id, &path, staged).map_err(e)?),
+        Request::CommitStage { repo, id, paths } => json(repos.get(&repo)?.stage(&id, &paths).map_err(e)?),
+        Request::CommitUnstage { repo, id, paths } => json(repos.get(&repo)?.unstage(&id, &paths).map_err(e)?),
+        Request::CommitPart { repo, id, patch, unstage } => json(repos.get(&repo)?.stage_part(&id, &patch, unstage).map_err(e)?),
+        Request::CommitDraft { repo, id } => json(repos.get(&repo)?.commit_draft(&id).map_err(e)?),
+        Request::CommitCreate { repo, id, message, amend } => json(repos.get(&repo)?.commit(&id, &message, amend).map_err(e)?),
+        Request::KeysGet => json(crate::keys::load(&repos.data_dir)),
+        Request::KeysSet { bindings } => json(crate::keys::save(&repos.data_dir, &bindings)?),
         Request::ChecksSuggest { repo, id } => json(repos.get(&repo)?.suggest_checks(&id).map_err(e)?),
         Request::ChecksRun { repo, id, command } => json(repos.get(&repo)?.run_checks(&id, &command).map_err(e)?),
         Request::QaVerify { repo, id } => json(repos.get(&repo)?.verify_qa(&id).map_err(e)?),

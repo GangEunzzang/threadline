@@ -17,8 +17,13 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - Notifications and inbox items when the agent asks a question or needs permission mid-run, when CI fails on a pull request, and when it's merged or closed. Inbox rows can be marked unread.
 - Plan limits per agent account (APP-10): the 5-hour and weekly limits of Claude Code and Codex with their reset times on the Agents screen, a short reading next to the agent in the message box, and runs stopped by a limit say "Hit the rate limit, resumes 14:20" and go on by themselves after the reset.
 
+- A better diff on the Build step (BD-5): split or unified, colours by language, wrap, unchanged lines folded with expand, hide whitespace, a file tree with Viewed marks kept per feature, and ] [ J K V to move through files and changes. Big diffs only draw the lines on screen. Line comments work in both layouts (BD-8).
+- Commit by hand from the Build step (BD-9): staged and unstaged files, stage a file or single parts of it, amend the last commit, and **Write it for me** following a commit recipe set per repository. Branches not yet pushed are renamed after the feature title (Korean titles spelled out in Latin letters), or kept as `thread/feat-n` when that's turned off. Ship still commits whatever is left.
+- Settings → Keyboard shortcuts (APP-13): every command with its keys, change any of them with a conflict check, reset one or all; kept in `keybindings.json` in the app data folder. New shortcuts: ⌘J jump to a feature, ⌥↓ next feature that needs you, ⌘, settings, ⌘⇧] and ⌘⇧[ for stage tabs, ⌃` for the terminal and ⌘⇧J between chat and terminal.
+
 ### Changed
 
+- Listing a feature's changes no longer stages everything in its folder, so what you stage by hand stays as you left it.
 - Opening a pull request no longer counts as shipped: the Ship stage waits until the pull request is merged.
 
 ## 0.1.0

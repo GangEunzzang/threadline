@@ -8,7 +8,7 @@ const text: Dict<
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "revising" | "revised" | "notRevised" | "agentPinOne" | "agentPins" | "pinsSentOne" | "pinsSent"
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenPassedOne" | "screenFailedOne" | "screenRuns"
   | "docsDrafting" | "docsReadyOne" | "docsReady" | "docsNone" | "docsFailed" | "docAccepted" | "docApplied"
-  | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "branchFrom" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed"
+  | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "branchFrom" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed" | "committed" | "amended" | "renamed"
 > = {
   en: {
     created: "Feature created. Edit the spec on the right, then approve it.",
@@ -62,6 +62,9 @@ const text: Dict<
     ciPassed: "CI checks passed.",
     prMerged: "Pull request merged on GitHub.",
     prClosed: "Pull request closed without merging.",
+    committed: "Committed · {subject}",
+    amended: "Amended the last commit · {subject}",
+    renamed: "Branch renamed to {to}.",
   },
   ko: {
     created: "기능을 만들었어요. 오른쪽에서 스펙을 고친 뒤 승인해 주세요.",
@@ -115,6 +118,9 @@ const text: Dict<
     ciPassed: "CI 점검을 통과했어요.",
     prMerged: "GitHub에서 PR을 병합했어요.",
     prClosed: "PR이 병합되지 않고 닫혔어요.",
+    committed: "커밋했어요 · {subject}",
+    amended: "마지막 커밋을 고쳤어요 · {subject}",
+    renamed: "브랜치 이름을 바꿨어요 · {to}",
   },
 };
 
@@ -382,6 +388,12 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       case "pr_closed":
         items.push({ kind: "system", key: `s${e.seq}`, text: t("prClosed"), tone: "bad" });
+        break;
+      case "committed":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t(k.amend ? "amended" : "committed", { subject: k.subject }), tone: "neutral" });
+        break;
+      case "branch_renamed":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("renamed", { to: k.to }), tone: "neutral" });
         break;
       case "doc_change_dismissed":
       case "doc_change_restored":

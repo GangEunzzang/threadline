@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { bindingOf, chordOf, commandFor, keyCaps, problemWith, runCommand, showKeys } from "./keymap";
+
+const press = (code: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "altKey" | "shiftKey", boolean>> = {}) => ({
+  code,
+  key: "",
+  metaKey: false,
+  ctrlKey: false,
+  altKey: false,
+  shiftKey: false,
+  ...mods,
+});
+
+describe("keymap", () => {
+  it("reads physical keys, so the Korean layout and Shift don't change the chord", () => {
+    expect(chordOf(press("KeyK", { metaKey: true }), true)).toBe("Mod+K");
+    expect(chordOf(press("BracketRight", { metaKey: true, shiftKey: true }), true)).toBe("Mod+Shift+]");
+    expect(chordOf(press("KeyK", { ctrlKey: true }), false)).toBe("Mod+K");
+    expect(chordOf(press("Backquote", { ctrlKey: true }), true)).toBe("Ctrl+`");
+    expect(chordOf(press("ShiftLeft", { shiftKey: true }), true)).toBeNull();
+  });
+
+  it("shows key caps", () => {
+    expect(keyCaps("Mod+Shift+]", true)).toEqual(["⌘", "⇧", "]"]);
+    expect(showKeys("Alt+ArrowDown", true)).toBe("⌥↓");
+    expect(showKeys("Mod+K", false)).toBe("Ctrl+K");
+  });
+
+  it("uses changes over defaults and turns shortcuts off", () => {
+    expect(bindingOf("palette", {})).toBe("Mod+K");
+    expect(bindingOf("palette", { palette: "Mod+P" })).toBe("Mod+P");
+    expect(bindingOf("palette", { palette: null })).toBeNull();
+  });
+
+  it("finds conflicts in overlapping places only", () => {
+    expect(problemWith("jumpFeature", "Mod+K", {})).toEqual({ kind: "taken", by: "palette", fixed: false });
+    expect(problemWith("jumpFeature", "Mod+K", { palette: "Mod+P" })).toBeNull();
+    expect(problemWith("nextTab", "Mod+Q", {})).toEqual({ kind: "reserved" });
+    expect(problemWith("nextTab", "G", {})).toEqual({ kind: "needsModifier" });
+    expect(problemWith("nextFile", "G", {})).toBeNull();
+    expect(problemWith("nextFile", "J", {})).toEqual({ kind: "taken", by: "nextChange", fixed: false });
+  });
+
+  it("ignores letter shortcuts while typing", () => {
+    const input = document.createElement("textarea");
+    expect(commandFor({ ...press("KeyJ"), target: input }, {}, true)).toBeNull();
+    expect(runCommand("nextChange")).toBe(false);
+  });
+});

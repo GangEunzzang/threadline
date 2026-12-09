@@ -65,8 +65,31 @@ pub enum Request {
     PreviewStart { repo: String, id: FeatureId },
     #[serde(rename = "term.open")]
     TermOpen { repo: String, id: FeatureId, resume: bool },
+    /// `ignore_whitespace` leaves whitespace-only changes out; `full` adds the whole file as context.
     #[serde(rename = "feature.diff")]
-    FeatureDiff { repo: String, id: FeatureId, path: String },
+    FeatureDiff { repo: String, id: FeatureId, path: String, #[serde(default)] #[ts(optional)] ignore_whitespace: Option<bool>, #[serde(default)] #[ts(optional)] full: Option<bool> },
+    #[serde(rename = "feature.kinds")]
+    FeatureKinds { repo: String, id: FeatureId },
+    #[serde(rename = "commit.status")]
+    CommitStatus { repo: String, id: FeatureId },
+    #[serde(rename = "commit.diff")]
+    CommitDiff { repo: String, id: FeatureId, path: String, staged: bool },
+    #[serde(rename = "commit.stage")]
+    CommitStage { repo: String, id: FeatureId, paths: Vec<String> },
+    #[serde(rename = "commit.unstage")]
+    CommitUnstage { repo: String, id: FeatureId, paths: Vec<String> },
+    /// Stages the parts of a file given as a patch, or takes them back out with `unstage`.
+    #[serde(rename = "commit.part")]
+    CommitPart { repo: String, id: FeatureId, patch: String, unstage: bool },
+    #[serde(rename = "commit.draft")]
+    CommitDraft { repo: String, id: FeatureId },
+    #[serde(rename = "commit.create")]
+    CommitCreate { repo: String, id: FeatureId, message: String, amend: bool },
+    /// Shortcut changes from the defaults; a null binding turns the shortcut off.
+    #[serde(rename = "keys.get")]
+    KeysGet,
+    #[serde(rename = "keys.set")]
+    KeysSet { bindings: Keybindings },
     #[serde(rename = "checks.suggest")]
     ChecksSuggest { repo: String, id: FeatureId },
     #[serde(rename = "checks.run")]
@@ -254,6 +277,8 @@ pub enum Request {
     #[serde(rename = "crash.delete")]
     CrashDelete { id: String },
 }
+
+pub type Keybindings = std::collections::BTreeMap<String, Option<String>>;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]

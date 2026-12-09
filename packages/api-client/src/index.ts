@@ -136,3 +136,8 @@ export type { CrashPart } from "./generated/CrashPart";
 export type { CrashReport } from "./generated/CrashReport";
 export type { CrashSource } from "./generated/CrashSource";
 export type { Scrubbed } from "./generated/Scrubbed";
+export type { ChangeKind } from "./generated/ChangeKind";
+export type { CommitStatus } from "./generated/CommitStatus";
+export type { HeadCommit } from "./generated/HeadCommit";
+export type { LineCount } from "./generated/LineCount";
+export type { WorkFile } from "./generated/WorkFile";

@@ -1,4 +1,5 @@
 pub mod branch;
+pub mod commit;
 pub mod design;
 pub mod crash;
 pub mod design_system;
@@ -39,6 +40,7 @@ pub use library::{Capture, ScreenStatus, ScreenVersion, ScreenView};
 pub use setup::{DesignSources, Preview, RepoConfig, ScanScope, SetupReport};
 pub use issues::{Issue, IssueSource, TrackerStatus};
 pub use release::{DeployConfig, EnvKind, Environment, Release, ReleaseKind, ReleaseState, ReleaseStep, ReleasesView, StepKind, StepState};
+pub use commit::{ChangeKind, CommitStatus, HeadCommit, LineCount, WorkFile};
 pub use branch::{BranchList, BranchStatus, BranchUpdate, MergeIn};
 pub use pr::{CheckState, MergeStyle, PrCheck, PrComment, PrDraft, PrStatus};
 pub use spec::{CriterionState, CriterionStatus, Question};

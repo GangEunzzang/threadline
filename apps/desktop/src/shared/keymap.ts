@@ -1,0 +1,209 @@
+import { call } from "@threadline/api-client";
+import { useEffect, useRef } from "react";
+import { create } from "zustand";
+
+export type Scope = "global" | "feature" | "review" | "composer" | "commit";
+
+export type CommandId =
+  | "palette" | "shortcuts" | "jumpFeature" | "newFeature" | "allFeatures" | "back" | "settings" | "nextNeedsYou"
+  | "nextTab" | "prevTab" | "toggleTerminal" | "chatTerminal"
+  | "nextFile" | "prevFile" | "nextChange" | "prevChange" | "markViewed"
+  | "send" | "newLine" | "startSpec" | "commit";
+
+export type CommandDef = { id: CommandId; scope: Scope; keys: string | null; fixed?: boolean };
+
+/** Every shortcut, with its default keys. `fixed` ones are part of a text field and can't be changed. */
+export const COMMANDS: CommandDef[] = [
+  { id: "palette", scope: "global", keys: "Mod+K" },
+  { id: "jumpFeature", scope: "global", keys: "Mod+J" },
+  { id: "newFeature", scope: "global", keys: "Mod+N" },
+  { id: "allFeatures", scope: "global", keys: "Mod+1" },
+  { id: "nextNeedsYou", scope: "global", keys: "Alt+ArrowDown" },
+  { id: "back", scope: "global", keys: "Mod+[" },
+  { id: "settings", scope: "global", keys: "Mod+," },
+  { id: "shortcuts", scope: "global", keys: "Mod+/" },
+  { id: "nextTab", scope: "feature", keys: "Mod+Shift+]" },
+  { id: "prevTab", scope: "feature", keys: "Mod+Shift+[" },
+  { id: "toggleTerminal", scope: "feature", keys: "Ctrl+`" },
+  { id: "chatTerminal", scope: "feature", keys: "Mod+Shift+J" },
+  { id: "nextFile", scope: "review", keys: "]" },
+  { id: "prevFile", scope: "review", keys: "[" },
+  { id: "nextChange", scope: "review", keys: "J" },
+  { id: "prevChange", scope: "review", keys: "K" },
+  { id: "markViewed", scope: "review", keys: "V" },
+  { id: "send", scope: "composer", keys: "Enter", fixed: true },
+  { id: "newLine", scope: "composer", keys: "Shift+Enter", fixed: true },
+  { id: "startSpec", scope: "composer", keys: "Mod+Enter", fixed: true },
+  { id: "commit", scope: "commit", keys: "Mod+Enter", fixed: true },
+];
+
+const BY_ID = new Map(COMMANDS.map((c) => [c.id, c]));
+
+export const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+const CODES: Record<string, string> = {
+  BracketLeft: "[", BracketRight: "]", Backquote: "`", Slash: "/", Backslash: "\\", Comma: ",", Period: ".", Semicolon: ";", Quote: "'",
+  Minus: "-", Equal: "=", Space: "Space", Enter: "Enter", NumpadEnter: "Enter", Tab: "Tab", Escape: "Escape", Backspace: "Backspace", Delete: "Delete",
+  ArrowUp: "ArrowUp", ArrowDown: "ArrowDown", ArrowLeft: "ArrowLeft", ArrowRight: "ArrowRight", Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown",
+};
+
+type KeyLike = Pick<KeyboardEvent, "code" | "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">;
+
+/** The physical key, so a Korean keyboard layout or the IME doesn't change which shortcut runs. */
+function keyName(e: KeyLike): string | null {
+  if (/^Key[A-Z]$/.test(e.code)) return e.code.slice(3);
+  if (/^Digit\d$/.test(e.code)) return e.code.slice(5);
+  if (/^F\d{1,2}$/.test(e.code)) return e.code;
+  return CODES[e.code] ?? null;
+}
+
+/** `Mod+Shift+]` style text for a key press, or null for a lone modifier. Mod is ⌘ on a Mac and Ctrl elsewhere. */
+export function chordOf(e: KeyLike, mac = isMac): string | null {
+  const key = keyName(e);
+  if (!key) return null;
+  const parts: string[] = [];
+  if (mac ? e.metaKey : e.ctrlKey) parts.push("Mod");
+  if (mac && e.ctrlKey) parts.push("Ctrl");
+  if (e.altKey) parts.push("Alt");
+  if (e.shiftKey) parts.push("Shift");
+  parts.push(key);
+  return parts.join("+");
+}
+
+const SYMBOLS: Record<string, string> = { Shift: "⇧", Alt: "⌥", Ctrl: "⌃", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Enter: "↵", Escape: "Esc", Backspace: "⌫", Delete: "⌦" };
+
+/** Key caps for a chord: `Mod+Shift+]` → ⌘ ⇧ ]. */
+export function keyCaps(chord: string, mac = isMac): string[] {
+  return chord.split("+").map((p) => (p === "Mod" ? (mac ? "⌘" : "Ctrl") : !mac && (p === "Alt" || p === "Ctrl" || p === "Shift") ? p : (SYMBOLS[p] ?? p)));
+}
+
+export const showKeys = (chord: string | null, mac = isMac) => (chord ? keyCaps(chord, mac).join(mac ? "" : "+") : "");
+
+const hasModifier = (chord: string) => /(^|\+)(Mod|Ctrl|Alt)\+/.test(chord) || /^F\d/.test(chord);
+const commandKey = (chord: string) => /(^|\+)(Mod|Ctrl)\+/.test(chord);
+
+const RESERVED = new Set(["Mod+Q", "Mod+W", "Mod+C", "Mod+V", "Mod+X", "Mod+A", "Mod+Z", "Mod+Shift+Z", "Mod+H", "Mod+M", "Mod+R", "Mod+F", "Mod+O", "Mod+Enter", "Enter", "Shift+Enter", "Escape", "Tab", "Shift+Tab"]);
+
+const overlaps = (a: Scope, b: Scope) =>
+  a === b || a === "global" || b === "global" || ((a === "feature" || b === "feature") && (a === "review" || b === "review" || a === "commit" || b === "commit" || a === "composer" || b === "composer"));
+
+export type Bindings = Record<string, string | null>;
+
+export function bindingOf(id: CommandId, overrides: Bindings): string | null {
+  return id in overrides ? (overrides[id] ?? null) : (BY_ID.get(id)?.keys ?? null);
+}
+
+export type Problem = { kind: "reserved" } | { kind: "needsModifier" } | { kind: "taken"; by: CommandId; fixed: boolean };
+
+/** Why `chord` can't go on `id`, or null when it can. */
+export function problemWith(id: CommandId, chord: string, overrides: Bindings): Problem | null {
+  const def = BY_ID.get(id);
+  if (!def) return null;
+  if (RESERVED.has(chord)) return { kind: "reserved" };
+  if (def.scope !== "review" && !hasModifier(chord)) return { kind: "needsModifier" };
+  const other = COMMANDS.find((c) => c.id !== id && bindingOf(c.id, overrides) === chord && overlaps(c.scope, def.scope));
+  return other ? { kind: "taken", by: other.id, fixed: !!other.fixed } : null;
+}
+
+type KeymapState = {
+  overrides: Bindings;
+  /** The shortcut editor is waiting for keys; nothing else reacts to them. */
+  recording: boolean;
+  error: string | null;
+  load: () => Promise<void>;
+  save: (next: Bindings) => Promise<void>;
+  setRecording: (on: boolean) => void;
+};
+
+export const useKeymap = create<KeymapState>((set, get) => ({
+  overrides: {},
+  recording: false,
+  error: null,
+  load: async () => {
+    try {
+      set({ overrides: await call("keys.get"), error: null });
+    } catch (e) {
+      set({ error: e instanceof Error ? e.message : String(e) });
+    }
+  },
+  save: async (next) => {
+    const before = get().overrides;
+    set({ overrides: next, error: null });
+    try {
+      await call("keys.set", { bindings: next });
+    } catch (e) {
+      set({ overrides: before, error: e instanceof Error ? e.message : String(e) });
+    }
+  },
+  setRecording: (recording) => set({ recording }),
+}));
+
+export function useBinding(id: CommandId): string | null {
+  return useKeymap((s) => bindingOf(id, s.overrides));
+}
+
+type Handler = () => void;
+const registry = new Map<CommandId, Handler[]>();
+
+/** Runs a command the way its shortcut would; false when no screen handles it right now. */
+export function runCommand(id: CommandId): boolean {
+  const list = registry.get(id);
+  const fn = list?.[list.length - 1];
+  if (!fn) return false;
+  fn();
+  return true;
+}
+
+export function isHandled(id: CommandId): boolean {
+  return (registry.get(id)?.length ?? 0) > 0;
+}
+
+/** Handles these commands while the component is mounted; the newest screen wins. */
+export function useCommandHandlers(handlers: Partial<Record<CommandId, Handler>>) {
+  const ref = useRef(handlers);
+  useEffect(() => {
+    ref.current = handlers;
+  });
+  const ids = Object.keys(handlers).sort().join(",");
+  useEffect(() => {
+    const own = ids.split(",").filter(Boolean) as CommandId[];
+    const wrappers = own.map((id) => {
+      const fn: Handler = () => ref.current[id]?.();
+      registry.set(id, [...(registry.get(id) ?? []), fn]);
+      return [id, fn] as const;
+    });
+    return () => {
+      for (const [id, fn] of wrappers) registry.set(id, (registry.get(id) ?? []).filter((h) => h !== fn));
+    };
+  }, [ids]);
+}
+
+function typingIn(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || target.tagName === "TEXTAREA" || (target.tagName === "INPUT" && !["checkbox", "radio", "button"].includes((target as HTMLInputElement).type));
+}
+
+/** Matches a key press to a command; while typing only ⌘ and Ctrl shortcuts count, so letters and ⌥ arrows keep editing text. */
+export function commandFor(e: KeyLike & { target: EventTarget | null }, overrides: Bindings, mac = isMac): CommandId | null {
+  const chord = chordOf(e, mac);
+  if (!chord) return null;
+  if (typingIn(e.target) && !commandKey(chord)) return null;
+  const match = COMMANDS.filter((c) => !c.fixed && bindingOf(c.id, overrides) === chord);
+  return match.find((c) => isHandled(c.id))?.id ?? null;
+}
+
+/** The one key listener for the whole app. */
+export function useKeymapListener() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const state = useKeymap.getState();
+      if (e.isComposing || e.defaultPrevented || state.recording) return;
+      const id = commandFor(e, state.overrides);
+      if (!id) return;
+      e.preventDefault();
+      runCommand(id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+}

@@ -48,6 +48,12 @@ pub struct RepoConfig {
     /// How releases are built and deployed: the person's own commands, per environment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deploy: Option<crate::release::DeployConfig>,
+    /// How hand-made commit messages are drafted, e.g. `feat: {title}\n\n{summary}`. None uses the built-in recipe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit_message: Option<String>,
+    /// Branches are `thread/<id>` only, without the feature title.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub plain_branches: bool,
 }
 
 /// Which part of the repository the map draft and design scans read.

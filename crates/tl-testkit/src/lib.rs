@@ -261,6 +261,22 @@ pub struct FakeVcs {
     pub behind: std::sync::atomic::AtomicU32,
     /// Files the next merge from upstream conflicts on.
     pub conflicts: Mutex<Vec<String>>,
+    /// Uncommitted files once something touched them; until then one unstaged change to `src/lib.rs`.
+    pub work: Mutex<Option<Vec<tl_core::WorkFile>>>,
+    pub renames: Mutex<Vec<String>>,
+}
+
+impl FakeVcs {
+    fn work_files(&self) -> Vec<tl_core::WorkFile> {
+        let default = || vec![tl_core::WorkFile { path: "src/lib.rs".into(), kind: tl_core::ChangeKind::Modified, staged: None, unstaged: Some(tl_core::LineCount { added: 4, removed: 1 }) }];
+        self.work.lock().ok().and_then(|w| w.clone()).unwrap_or_else(default)
+    }
+
+    fn set_work(&self, files: Vec<tl_core::WorkFile>) {
+        if let Ok(mut w) = self.work.lock() {
+            *w = Some(files);
+        }
+    }
 }
 
 impl Vcs for FakeVcs {
@@ -318,6 +334,59 @@ impl Vcs for FakeVcs {
         }
         self.behind.store(0, Ordering::SeqCst);
         Ok(tl_core::MergeIn::Merged)
+    }
+    fn work_status(&self, _dir: &Path) -> PortResult<Vec<tl_core::WorkFile>> {
+        Ok(self.work_files())
+    }
+    fn work_diff(&self, _dir: &Path, path: &str, _staged: bool) -> PortResult<String> {
+        Ok(format!("--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-old\n+new"))
+    }
+    fn stage(&self, _dir: &Path, paths: &[String]) -> PortResult<()> {
+        let files = self.work_files().into_iter().map(|mut f| {
+            if paths.contains(&f.path) {
+                f.staged = f.unstaged.take().or(f.staged);
+            }
+            f
+        });
+        self.set_work(files.collect());
+        Ok(())
+    }
+    fn unstage(&self, _dir: &Path, paths: &[String]) -> PortResult<()> {
+        let files = self.work_files().into_iter().map(|mut f| {
+            if paths.contains(&f.path) {
+                f.unstaged = f.staged.take().or(f.unstaged);
+            }
+            f
+        });
+        self.set_work(files.collect());
+        Ok(())
+    }
+    fn apply_to_index(&self, dir: &Path, patch: &str, reverse: bool) -> PortResult<()> {
+        let paths: Vec<String> = patch.lines().filter_map(|l| l.strip_prefix("+++ b/")).map(str::to_string).collect();
+        if reverse { self.unstage(dir, &paths) } else { self.stage(dir, &paths) }
+    }
+    fn commit_staged(&self, _dir: &Path, message: &str, amend: bool) -> PortResult<String> {
+        let files = self.work_files();
+        if !amend && files.iter().all(|f| f.staged.is_none()) {
+            return Err(tl_core::ports::PortError::new("Nothing is staged to commit."));
+        }
+        self.set_work(files.into_iter().filter_map(|mut f| {
+            f.staged = None;
+            f.unstaged.is_some().then_some(f)
+        }).collect());
+        if let Ok(mut c) = self.commits.lock() {
+            c.push(message.into());
+        }
+        Ok("c0mm1t".into())
+    }
+    fn subject(&self, _dir: &Path, _commit: &str) -> PortResult<String> {
+        Ok(self.commits.lock().ok().and_then(|c| c.last().cloned()).unwrap_or_else(|| "Earlier work".into()).lines().next().unwrap_or_default().to_string())
+    }
+    fn rename_branch(&self, _dir: &Path, from: &str, to: &str) -> PortResult<()> {
+        if let Ok(mut r) = self.renames.lock() {
+            r.push(format!("{from} -> {to}"));
+        }
+        Ok(())
     }
     fn changed_files(&self, _worktree: &Path, _base: &str) -> PortResult<Vec<FileChange>> {
         Ok(vec![FileChange { path: "src/lib.rs".into(), added: 4, removed: 1 }])

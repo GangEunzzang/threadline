@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type FeatureId, type FeatureView, type SpecSuggestion, type VariantTarget } from "@threadline/api-client";
+import { call, type CommitStatus, type FeatureId, type FeatureView, type SpecSuggestion, type VariantTarget } from "@threadline/api-client";
 import { keys } from "../../shared/queryKeys";
 
 export function useFeature(repo: string, id: FeatureId) {
@@ -73,6 +73,47 @@ export function useUpdateBranch(repo: string, id: FeatureId) {
 
 export function useSendConflicts(repo: string, id: FeatureId) {
   return useFeatureMutation(repo, id, (files: string[]) => call("branch.send_conflicts", { repo, id, files }));
+}
+
+export function useFileKinds(repo: string, feature: FeatureView) {
+  return useQuery({
+    queryKey: ["file-kinds", repo, feature.id, feature.updated_ms],
+    queryFn: () => call("feature.kinds", { repo, id: feature.id }),
+    enabled: !!feature.last_run,
+    staleTime: Infinity,
+  });
+}
+
+const commitKey = (repo: string, id: FeatureId) => ["commit-status", repo, id] as const;
+
+export function useCommitStatus(repo: string, feature: FeatureView) {
+  return useQuery({
+    queryKey: [...commitKey(repo, feature.id), feature.updated_ms],
+    queryFn: () => call("commit.status", { repo, id: feature.id }),
+    enabled: !!feature.last_run,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+}
+
+export function useCommitAction<T>(repo: string, feature: FeatureView, fn: (arg: T) => Promise<CommitStatus>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (status) => {
+      client.setQueryData([...commitKey(repo, feature.id), feature.updated_ms], status);
+      void client.invalidateQueries({ queryKey: ["commit-diff", repo, feature.id] });
+    },
+  });
+}
+
+export function useCommitDiff(repo: string, id: FeatureId, path: string, staged: boolean, enabled: boolean) {
+  return useQuery({
+    queryKey: ["commit-diff", repo, id, path, staged],
+    queryFn: () => call("commit.diff", { repo, id, path, staged }),
+    enabled,
+    retry: false,
+  });
 }
 
 export function useAllowTool(repo: string, id: FeatureId) {

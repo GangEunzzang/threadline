@@ -28,6 +28,9 @@
 @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
 .sideBody { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
 .sideBody > * { flex: 1 0 auto; }
+.sideBodyFill { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.sideBodyFill > * { flex: 1 1 0; min-height: 0; }
+.chatHidden { display: none; }
 .loading { padding: 48px; color: var(--tl-muted); }
 .error { padding: 24px; }
 .nextYou .nextKicker { color: var(--tl-you); }

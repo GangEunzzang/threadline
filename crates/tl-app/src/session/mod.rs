@@ -319,7 +319,7 @@ impl App {
             }
             return Ok((run.branch.clone(), run.worktree.clone(), run.base.clone(), run.session_id.clone()));
         }
-        let branch = format!("thread/{}-{}", id.as_str().to_lowercase(), slug(&feature.title));
+        let branch = tl_core::commit::branch_name(id.as_str(), &feature.title, !self.plain_branches());
         let path = self.inner.repo.join(".threadline").join("worktrees").join(id.as_str());
         let base = self.fresh_base(feature)?;
         if path.exists() {

@@ -86,10 +86,11 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | BD-2 | Choose the agent: Claude Code or Codex | 4 · Build | built | v0.1 |
 | BD-3 | Run log with steps and durations | 4 · Build | built (steps grouped in chat) | v0.1 |
 | BD-4 | Progress per done-when criterion | 4 · Build | built | v0.1 |
-| BD-5 | Changed files and diff | 4 · Build | built | v0.1 |
+| BD-5 | Changed files and diff | 4 · Build, 51 · Better diff | built (split or unified, colours for 16 languages, wrap, unchanged lines folded with expand, hide whitespace, file tree with Viewed marks kept per feature, ] [ J K V to move, only visible lines drawn. Not yet: "since last review", agent notes on lines, image diffs) | v0.1 |
 | BD-6 | Message the agent while it works | 4 · Build | built (Claude Code: delivered into the running session; Codex and messages with files: queued as the next turn, cancelable; Stop keeps them with Send now; not during spec review) | v0.1 |
 | BD-7 | Stop a run | 4 · Build | built | v0.1 |
-| BD-8 | Comment on diff lines and send them to the agent as one batch | 23 · Review comments | built | v0.1 |
+| BD-8 | Comment on diff lines and send them to the agent as one batch | 23 · Review comments | built (in split and unified layouts; removed lines are sent as such) | v0.1 |
+| BD-9 | Commit by hand: staged and unstaged changes, stage files or parts, amend, a drafted message from a per-repository recipe, branches renamed after the feature title | 55 · Shortcuts and commit | built (new and deleted files go in whole; amend is refused once the commit is pushed) | v0.4 |
 
 ## QA · Check
 
@@ -169,7 +170,8 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 | APP-5 | Settings: agents, who does what, agent permissions | 10 · Settings | built (theme, notifications, default command permission; team defaults in Repository setup) | v0.1 |
 | APP-7 | Restore windows, chats and tabs after restart | 20 · Notifications | built (last screen per repository, last tab per feature, chat and spec drafts) | v0.1 |
 | APP-8 | Notifications: agent done or needs you; Dock badge, sound, mute per feature | 20 · Notifications, 28 · Settings app | built (notify when away, sound, mute per feature, Dock badge; also when the agent asks or is refused a command mid-run, CI fails on a pull request, or it's merged or closed; inbox rows can be marked unread. Permission requests come from Claude Code; Codex runs don't report them) | v0.1 |
-| APP-9 | Command palette and quick jump (⌘K) | 19 · Palette | built | v0.1 |
+| APP-9 | Command palette and quick jump (⌘K) | 19 · Palette | built (shows the current keys; ⌘J jumps to a feature) | v0.1 |
+| APP-13 | Keyboard shortcuts: every command with its keys, remap with conflict check, reset; stored in app data | 55 · Shortcuts and commit | built (presets like VS Code or Vim not yet; keys inside text fields such as Enter stay fixed) | v0.4 |
 | APP-11 | Keep the Mac awake: always, while agents work, or off | 28 · Settings app | built (`caffeinate -i -s` held by the background service; sidebar shows when it's on) | v0.1 |
 | APP-12 | Agent tools: your MCP servers and skills reach Claude Code runs; refused tool calls shown in the chat with allow once / always | 28 · Settings app | built (Claude Code only; Settings lists MCP servers and skills read from your files rather than from a live run; plugin skills and servers only with Everything) | v0.1 |
 | APP-10 | Rate limits and reset time per agent account | 17 · Agents | built (5-hour and weekly limits with reset times from each agent's account, refreshed every 5 minutes and after runs; per-model weekly limits for Claude Code; a run stopped by a limit (build, design, spec review, spec question, spec check) goes on after the reset. Not yet: Claude Code's statusline feed) | v0.1 |

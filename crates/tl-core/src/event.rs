@@ -129,6 +129,10 @@ pub enum EventKind {
     PrChecks { url: String, commit: String, failing: Vec<String> },
     PrMerged { url: String },
     PrClosed { url: String },
+    /// Work committed by hand from the feature's Commit view.
+    Committed { commit: String, subject: String, amend: bool },
+    /// The feature's branch got a new name; nothing else about the run changes.
+    BranchRenamed { from: String, to: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

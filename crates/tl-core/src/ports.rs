@@ -74,6 +74,57 @@ pub trait Vcs: Send + Sync {
     fn is_ancestor(&self, _dir: &Path, _ancestor: &str, _of: &str) -> bool {
         false
     }
+    /// What happened to each file changed since `base`, untracked files included.
+    fn change_kinds(&self, _worktree: &Path, _base: &str) -> PortResult<Vec<(String, crate::ChangeKind)>> {
+        Ok(Vec::new())
+    }
+    fn file_diff_with(&self, worktree: &Path, base: &str, path: &str, _options: DiffOptions) -> PortResult<String> {
+        self.file_diff(worktree, base, path)
+    }
+    /// Uncommitted files, each with what is staged and what isn't.
+    fn work_status(&self, _dir: &Path) -> PortResult<Vec<crate::WorkFile>> {
+        Err(PortError::new("not supported"))
+    }
+    /// The staged (index against HEAD) or unstaged (working tree against index) patch of one file.
+    fn work_diff(&self, _dir: &Path, _path: &str, _staged: bool) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    fn stage(&self, _dir: &Path, _paths: &[String]) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    fn unstage(&self, _dir: &Path, _paths: &[String]) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Applies a patch to the index only; `reverse` takes it back out.
+    fn apply_to_index(&self, _dir: &Path, _patch: &str, _reverse: bool) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Commits what is staged and returns the new commit.
+    fn commit_staged(&self, _dir: &Path, _message: &str, _amend: bool) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    /// The subject line of a commit.
+    fn subject(&self, _dir: &Path, _commit: &str) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    /// Some remote branch already has this commit.
+    fn on_remote(&self, _dir: &Path, _commit: &str) -> bool {
+        false
+    }
+    fn rename_branch(&self, _dir: &Path, _from: &str, _to: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// `origin/<branch>` exists.
+    fn branch_pushed(&self, _dir: &Path, _branch: &str) -> bool {
+        false
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DiffOptions {
+    pub ignore_whitespace: bool,
+    /// The whole file as context, so unchanged parts can be folded and opened in the app.
+    pub full: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureId, type FeatureView, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { needOf, useInbox, usePins } from "../entities/feature";
 import { BehindBar, ChangesPanel, ChatColumn, useFeature } from "../features/session";
 import { DesignPanel } from "../features/design";
@@ -9,6 +9,7 @@ import { ChecksPanel } from "../features/qa";
 import { ShipPanel } from "../features/ship";
 import { SpecPanel } from "../features/spec";
 import { useGuide } from "../shared/guide";
+import { useCommandHandlers } from "../shared/keymap";
 import { useT, type Dict } from "../shared/i18n";
 import { Notice } from "../shared/Notice";
 import { keys } from "../shared/queryKeys";
@@ -186,6 +187,36 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
     setTool(null);
     setActive(t);
   };
+  const [wide, setWide] = useState(false);
+  const chatRef = useRef<HTMLElement>(null);
+  const toolRef = useRef<HTMLDivElement>(null);
+  const focusTerminal = () =>
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => toolRef.current?.querySelector<HTMLElement>("textarea, input, [contenteditable='true'], [tabindex='0']")?.focus()),
+    );
+  const cycle = (step: number) => {
+    const at = TABS.findIndex((tab) => tab.id === active);
+    setTab(TABS[(at + step + TABS.length) % TABS.length]!.id);
+  };
+  useCommandHandlers({
+    nextTab: () => cycle(1),
+    prevTab: () => cycle(-1),
+    toggleTerminal: () => {
+      const open = tool !== "terminal";
+      setTool(open ? "terminal" : null);
+      if (open) focusTerminal();
+    },
+    chatTerminal: () => {
+      if (chatRef.current?.contains(document.activeElement)) {
+        setTool("terminal");
+        focusTerminal();
+      } else {
+        setWide(false);
+        requestAnimationFrame(() => document.getElementById("composer")?.focus());
+      }
+    },
+  });
+  const reviewing = !tool && active === "changes";
   const openSetup = useSetupDialog((s) => s.setOpen);
   const muted = useNotifyPrefs((s) => s.muted.includes(muteKey(repo.path, f.id)));
   const toggleMute = useNotifyPrefs((s) => s.toggleMute);
@@ -243,7 +274,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
         </div>
       )}
       <div className={styles.body}>
-        <section className={styles.chat} aria-label={t("chat")}>
+        <section ref={chatRef} className={wide && reviewing ? styles.chatHidden : styles.chat} aria-label={t("chat")}>
           <ChatColumn
             repo={repo.path}
             feature={f}
@@ -283,12 +314,12 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
           </div>
           {!tool && <NextStep f={f} active={active} onOpen={setTab} />}
           {!tool && <BehindBar repo={repo.path} feature={f} />}
-          <div className={styles.sideBody} role="tabpanel">
+          <div ref={toolRef} className={reviewing ? styles.sideBodyFill : styles.sideBody} role="tabpanel">
             {tool === "preview" && <PreviewPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
             {tool === "terminal" && <TerminalPanel repo={repo.path} feature={f} />}
             {!tool && active === "spec" && <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} />}
             {!tool && active === "design" && <DesignPanel repo={repo.path} feature={f} />}
-            {!tool && active === "changes" && <ChangesPanel repo={repo.path} feature={f} />}
+            {reviewing && <ChangesPanel repo={repo.path} feature={f} wide={wide} onWide={setWide} />}
             {!tool && active === "checks" && <ChecksPanel key={f.id} repo={repo.path} feature={f} />}
             {!tool && active === "ship" && <ShipPanel repo={repo.path} feature={f} />}
           </div>

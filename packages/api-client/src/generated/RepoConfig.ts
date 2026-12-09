@@ -45,4 +45,12 @@ auto_runs?: boolean,
 /**
  * How releases are built and deployed: the person's own commands, per environment.
  */
-deploy?: DeployConfig | null, };
+deploy?: DeployConfig | null, 
+/**
+ * How hand-made commit messages are drafted, e.g. `feat: {title}\n\n{summary}`. None uses the built-in recipe.
+ */
+commit_message?: string | null, 
+/**
+ * Branches are `thread/<id>` only, without the feature title.
+ */
+plain_branches?: boolean, };

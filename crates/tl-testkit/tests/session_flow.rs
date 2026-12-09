@@ -34,6 +34,10 @@ fn app_with_deployer(agent: Arc<dyn tl_core::ports::AgentDriver>, prompts: Promp
 }
 
 fn app_from(agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts, deployer: Arc<tl_testkit::FakeDeployer>, docs: Arc<tl_testkit::MemoryDocs>) -> Parts {
+    app_at(Path::new("/repo"), agents, prompts, deployer, docs, Arc::new(FakeVcs::default()), Arc::new(MemoryConfig::default()))
+}
+
+fn app_at(repo: &Path, agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts, deployer: Arc<tl_testkit::FakeDeployer>, docs: Arc<tl_testkit::MemoryDocs>, vcs: Arc<FakeVcs>, config: Arc<MemoryConfig>) -> Parts {
     let processes = Arc::new(tl_testkit::FakeProcesses::default());
     let runs = Arc::new(tl_testkit::MemoryRuns::default());
     let published = Arc::new(Mutex::new(0usize));
@@ -42,14 +46,14 @@ fn app_from(agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts,
     let ports = Ports {
         store: Arc::new(SqliteEventStore::in_memory().expect("store")),
         specs: Arc::new(MemorySpecs::default()),
-        vcs: Arc::new(FakeVcs::default()),
+        vcs,
         clock: clock.clone(),
         usage: Arc::new(tl_app::usage::UsageBook::new(agents.clone(), clock)),
         agents,
         checks: Arc::new(FakeChecks { ok: true }),
         prs: Arc::new(FakePrs),
         project: Arc::new(FakeProject::default()),
-        config: Arc::new(MemoryConfig::default()),
+        config,
         designs: Arc::new(FakeDesigns),
         captures: Arc::new(FakeCaptures),
         systems: Arc::new(FakeSystems::default()),
@@ -66,7 +70,7 @@ fn app_from(agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts,
             *n += 1;
         }
     });
-    (App::new(Path::new("/repo"), ports, publish).expect("app"), prompts, published, processes, runs)
+    (App::new(repo, ports, publish).expect("app"), prompts, published, processes, runs)
 }
 
 #[test]
@@ -1393,4 +1397,45 @@ fn a_design_round_stopped_by_the_limit_is_drawn_again_with_the_same_brief() {
     let briefs: Vec<String> = kinds(&app, &f.id).into_iter().filter_map(|k| if let EventKind::DesignRequested { brief, .. } = k { Some(brief) } else { None }).collect();
     assert_eq!(briefs, ["Calm and roomy", "Calm and roomy"]);
     assert_eq!(app.feature(&f.id).expect("loads").last_run.expect("run").purpose, tl_core::RunPurpose::Design);
+}
+
+#[test]
+fn hand_commits_stage_parts_amend_and_rename_the_branch() {
+    let repo = std::env::temp_dir().join(format!("tl-commit-flow-{}", std::process::id()));
+    std::fs::create_dir_all(repo.join(".threadline/worktrees/FEAT-1")).expect("folder");
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let script = vec![AgentEvent::Finished { ok: true, summary: Some("Percent codes multiply.".into()), duration_ms: 10, cost_usd: None }];
+    let agent: Arc<dyn tl_core::ports::AgentDriver> = Arc::new(ScriptedAgent { script, prompts: prompts.clone() });
+    let vcs = Arc::new(FakeVcs::default());
+    let config = Arc::new(MemoryConfig::default());
+    let (app, ..) = app_at(&repo, vec![agent], prompts, Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), vcs.clone(), config);
+    let f = app.create_feature("쿠폰 적용").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    assert_eq!(app.feature(&f.id).expect("loads").last_run.expect("run").branch, "thread/feat-1-kupon-jeokyong");
+
+    let status = app.commit_status(&f.id).expect("status");
+    assert_eq!(status.files.len(), 1);
+    assert!(status.files[0].staged.is_none());
+    assert!(app.commit(&f.id, "Too early", false).is_err(), "nothing staged");
+    assert!(app.stage(&f.id, &["../etc/passwd".into()]).is_err());
+    let patch = app.commit_diff(&f.id, "src/lib.rs", false).expect("diff");
+    let status = app.stage_part(&f.id, &patch, false).expect("stages the part");
+    assert!(status.files[0].staged.is_some());
+
+    let draft = app.commit_draft(&f.id).expect("draft");
+    assert_eq!(draft, "쿠폰 적용\n\nPercent codes multiply.");
+    app.save_config(&tl_core::RepoConfig { commit_message: Some("{id}: {title}\n\n{files}".into()), plain_branches: true, ..tl_core::RepoConfig::default() }).expect("saves");
+    assert_eq!(app.commit_draft(&f.id).expect("draft"), "FEAT-1: 쿠폰 적용\n\n- src/lib.rs");
+
+    let status = app.commit(&f.id, "FEAT-1: coupons", false).expect("commits");
+    assert!(status.files.is_empty());
+    assert_eq!(status.branch, "thread/feat-1", "plain branch names rename the branch before the commit");
+    assert_eq!(vcs.renames.lock().expect("lock").as_slice(), ["thread/feat-1-kupon-jeokyong -> thread/feat-1"]);
+    assert_eq!(status.head.expect("own commit").subject, "FEAT-1: coupons");
+    app.commit(&f.id, "FEAT-1: coupons, fixed", true).expect("amends");
+    let kinds: Vec<_> = app.thread(&f.id).expect("thread").into_iter().map(|e| e.kind).collect();
+    assert!(kinds.iter().any(|k| matches!(k, EventKind::Committed { amend: true, .. })));
+    assert!(kinds.iter().any(|k| matches!(k, EventKind::BranchRenamed { .. })));
+    let _ = std::fs::remove_dir_all(&repo);
 }
