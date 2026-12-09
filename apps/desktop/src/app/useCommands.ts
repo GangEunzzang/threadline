@@ -7,12 +7,14 @@ import { useRoute } from "../shared/route";
 import { usePromptInsert, useRepoPrompts } from "../shared/savedPrompts";
 import { useTheme } from "../shared/theme";
 import { useTrySample } from "../shared/useTrySample";
+import { bindingOf, runCommand, showKeys, useKeymap, type CommandId } from "../shared/keymap";
+import { commandText } from "../shared/keymapText";
 import type { Command } from "./palette";
 
 const text: Dict<
   | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "settings" | "settingsHint" | "docs" | "docsHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
-  | "pin" | "unpin" | "pinned" | "insertPrompt" | "openIn" | "openInHint"
+  | "pin" | "unpin" | "pinned" | "insertPrompt" | "openIn" | "openInHint" | "editShortcuts"
 > = {
   en: {
     features: "Features",
@@ -47,6 +49,7 @@ const text: Dict<
     insertPrompt: "Insert prompt: {name}",
     openIn: "Open {id} in {app}",
     openInHint: "Feature folder",
+    editShortcuts: "Change keyboard shortcuts",
   },
   ko: {
     features: "기능",
@@ -81,6 +84,7 @@ const text: Dict<
     insertPrompt: "프롬프트 넣기: {name}",
     openIn: "{id} {app}에서 열기",
     openInHint: "기능 폴더",
+    editShortcuts: "키보드 단축키 바꾸기",
   },
 };
 
@@ -88,6 +92,10 @@ type Options = { onSetup: () => void; onShortcuts: () => void; features: Feature
 
 export function useCommands({ onSetup, onShortcuts, features }: Options): Command[] {
   const t = useT(text);
+  const c = useT(commandText);
+  const overrides = useKeymap((s) => s.overrides);
+  const keys = (id: CommandId) => showKeys(bindingOf(id, overrides)) || undefined;
+  const action = (id: CommandId): Command => ({ id: `k-${id}`, label: c(id), hint: keys(id), group: "Actions", run: () => runCommand(id) });
   const go = useRoute((s) => s.go);
   const setRepo = useRoute((s) => s.setRepo);
   const repos = useRoute((s) => s.repos);
@@ -108,8 +116,8 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     ...(here ? prompts.map((p) => ({ id: `prompt-${p.id}`, label: t("insertPrompt", { name: p.name }), hint: p.text.length > p.name.length ? p.text.slice(0, 80) : undefined, group: "Actions" as const, run: () => insertPrompt(here, p.text) })) : []),
     ...(here ? [{ id: "a-pin", label: t(pins.isPinned(here) ? "unpin" : "pin", { id: here }), group: "Actions" as const, run: () => pins.toggle(here) }] : []),
     ...(here && current ? (apps.data ?? []).map((app) => ({ id: `a-open-${app}`, label: t("openIn", { id: here, app: APP_LABELS[app] }), hint: t("openInHint"), group: "Actions" as const, run: () => openIn.mutate(app) })) : []),
-    { id: "go-features", label: t("features"), hint: "⌘1", group: "Go to", run: () => go({ name: "features" }) },
-    { id: "go-new", label: t("newFeature"), hint: "⌘N", group: "Go to", run: () => go({ name: "new" }) },
+    { id: "go-features", label: t("features"), hint: keys("allFeatures"), group: "Go to", run: () => go({ name: "features" }) },
+    { id: "go-new", label: t("newFeature"), hint: keys("newFeature"), group: "Go to", run: () => go({ name: "new" }) },
     { id: "go-designs", label: t("designs"), group: "Go to", run: () => go({ name: "designs" }) },
     { id: "go-system", label: t("system"), group: "Go to", run: () => go({ name: "system" }) },
     { id: "go-map", label: t("map"), hint: t("mapHint"), group: "Go to", run: () => go({ name: "map" }) },
@@ -117,12 +125,15 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     { id: "go-releases", label: t("releases"), hint: t("releasesHint"), group: "Go to", run: () => go({ name: "releases" }) },
     { id: "go-sessions", label: t("sessions"), hint: t("sessionsHint"), group: "Go to", run: () => go({ name: "sessions" }) },
     { id: "go-agents", label: t("agents"), hint: t("agentsHint"), group: "Go to", run: () => go({ name: "agents" }) },
-    { id: "go-settings", label: t("settings"), hint: t("settingsHint"), group: "Go to", run: () => go({ name: "settings" }) },
+    { id: "go-settings", label: t("settings"), hint: keys("settings") ?? t("settingsHint"), group: "Go to", run: () => go({ name: "settings" }) },
     { id: "a-setup", label: t("setup"), group: "Actions", run: onSetup },
     ...repos.filter((r) => r.path !== current?.path).map((r) => ({ id: `repo-${r.path}`, label: t("switchTo", { name: r.name }), hint: r.branch, group: "Go to" as const, run: () => setRepo(r) })),
     { id: "a-switch", label: t("addRepo"), group: "Actions", run: () => setRepo(null) },
     { id: "a-guide", label: guide.open ? t("hideGuide") : t("showGuide"), group: "Actions", run: () => guide.setOpen(!guide.open) },
-    { id: "a-shortcuts", label: t("shortcuts"), hint: "⌘/", group: "Actions", run: onShortcuts },
+    { id: "a-shortcuts", label: t("shortcuts"), hint: keys("shortcuts"), group: "Actions", run: onShortcuts },
+    { id: "a-edit-shortcuts", label: t("editShortcuts"), group: "Actions", run: () => go({ name: "shortcuts" }) },
+    action("nextNeedsYou"),
+    ...(here ? (["nextTab", "prevTab", "toggleTerminal", "chatTerminal"] as const).map(action) : []),
     { id: "a-sample", label: t("sample"), group: "Actions", run: () => sample.mutate() },
     { id: "t-system", label: t("themeSystem"), group: "Actions", run: () => setTheme("system") },
     { id: "t-light", label: t("themeLight"), group: "Actions", run: () => setTheme("light") },

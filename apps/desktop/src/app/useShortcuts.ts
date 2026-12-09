@@ -1,26 +1,34 @@
-import { useEffect } from "react";
+import type { FeatureView } from "@threadline/api-client";
+import { needOf } from "../entities/feature";
+import { useCommandHandlers } from "../shared/keymap";
 import { useRoute } from "../shared/route";
 
-export function useShortcuts() {
+/** The feature after `current` that waits on you, wrapping around; null when none does. */
+export function nextNeedingYou(features: FeatureView[], current: string | null): string | null {
+  const waiting = features.filter((f) => needOf(f) !== null).map((f) => f.id);
+  if (waiting.length === 0) return null;
+  const at = current ? waiting.indexOf(current) : -1;
+  return waiting[(at + 1) % waiting.length] ?? null;
+}
+
+export function useShortcuts(features: FeatureView[]) {
   const go = useRoute((s) => s.go);
   const back = useRoute((s) => s.back);
   const hasRepo = useRoute((s) => !!s.repo);
-  useEffect(() => {
-    if (!hasRepo) return;
-    const onKey = (e: KeyboardEvent) => {
-      const mod = e.metaKey || e.ctrlKey;
-      if (mod && e.key.toLowerCase() === "n") {
-        e.preventDefault();
-        go({ name: "new" });
-      } else if (mod && e.key === "1") {
-        e.preventDefault();
-        go({ name: "features" });
-      } else if (mod && e.key === "[") {
-        e.preventDefault();
-        back();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [go, back, hasRepo]);
+  const view = useRoute((s) => s.view);
+  const here = view.name === "feature" ? view.id : null;
+  useCommandHandlers(
+    hasRepo
+      ? {
+          newFeature: () => go({ name: "new" }),
+          allFeatures: () => go({ name: "features" }),
+          back,
+          settings: () => go({ name: "settings" }),
+          nextNeedsYou: () => {
+            const next = nextNeedingYou(features, here);
+            if (next) go({ name: "feature", id: next });
+          },
+        }
+      : {},
+  );
 }

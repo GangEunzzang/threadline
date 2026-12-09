@@ -45,3 +45,46 @@ export function highlightCode(code: string, lang: string | undefined): CodePart[
   const pre = doc.querySelector("pre");
   return pre ? walk(pre) : null;
 }
+
+/** A run of one line, with every highlight.js scope it sits in. */
+export type LinePart = { scopes: string[]; text: string };
+
+const EXTENSIONS: Record<string, string> = {
+  ts: "typescript", tsx: "typescript", mts: "typescript", cts: "typescript",
+  js: "javascript", jsx: "javascript", mjs: "javascript", cjs: "javascript",
+  py: "python", rs: "rust", go: "go", java: "java", kt: "kotlin", kts: "kotlin", swift: "swift",
+  css: "css", scss: "css", json: "json", yml: "yaml", yaml: "yaml", toml: "ini", ini: "ini",
+  sh: "bash", bash: "bash", zsh: "bash", sql: "sql", html: "xml", htm: "xml", xml: "xml", svg: "xml", vue: "xml",
+};
+
+export function languageOf(path: string): string | null {
+  const name = path.split("/").pop() ?? "";
+  if (!name.includes(".")) return null;
+  return EXTENSIONS[name.split(".").pop()?.toLowerCase() ?? ""] ?? null;
+}
+
+const MAX_CHARS = 400_000;
+
+/** The code coloured whole and cut into lines, so strings and comments that span lines keep their colour. Null for unknown languages or very large files. */
+export function highlightLines(code: string, lang: string | null): LinePart[][] | null {
+  if (!lang || !hljs.getLanguage(lang) || code.length > MAX_CHARS) return null;
+  const html = hljs.highlight(code, { language: lang, ignoreIllegals: true }).value;
+  const pre = new DOMParser().parseFromString(`<pre>${html}</pre>`, "text/html").querySelector("pre");
+  if (!pre) return null;
+  const lines: LinePart[][] = [[]];
+  const visit = (node: Node, scopes: string[]) => {
+    node.childNodes.forEach((child) => {
+      if (child.nodeType === Node.TEXT_NODE) {
+        (child.textContent ?? "").split("\n").forEach((text, i) => {
+          if (i > 0) lines.push([]);
+          if (text) lines[lines.length - 1]!.push({ scopes, text });
+        });
+      } else if (child instanceof HTMLElement) {
+        const own = [...child.classList].map((c) => c.replace(/^hljs-/, "")).filter(Boolean);
+        visit(child, [...scopes, ...own]);
+      }
+    });
+  };
+  visit(pre, []);
+  return lines;
+}

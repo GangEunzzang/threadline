@@ -252,6 +252,14 @@ pub enum EventKind {
     PrChecks { url: String, commit: String, failing: Vec<String> },
     PrMerged { url: String },
     PrClosed { url: String },
+    /// Work committed by hand from the feature's Commit view.
+    Committed { commit: String, subject: String, amend: bool },
+    /// The feature's branch got a new name; nothing else about the run changes.
+    BranchRenamed { from: String, to: String },
+    /// Notes the agent left on lines it changed in this run.
+    LineNotes { run_id: RunId, notes: Vec<crate::notes::LineNote> },
+    /// You marked every file viewed; `commit` holds the folder as it was then, for "since last review".
+    ReviewMarked { commit: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

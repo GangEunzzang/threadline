@@ -5,6 +5,7 @@ import type { DocChange } from "./DocChange";
 import type { FeatureId } from "./FeatureId";
 import type { FileChange } from "./FileChange";
 import type { Issue } from "./Issue";
+import type { LineNote } from "./LineNote";
 import type { ModelChoice } from "./ModelChoice";
 import type { Pin } from "./Pin";
 import type { Question } from "./Question";
@@ -33,4 +34,4 @@ turns: number, } | { "type": "session_cleared" } | { "type": "compacted", run_id
 /**
  * What the agent calls it, to stop it.
  */
-handle: string, kind: TaskKind, name: string, description: string, prompt: string, } | { "type": "task_step", run_id: RunId, task: string, tool: string, target: string, } | { "type": "task_finished", run_id: RunId, task: string, status: TaskStatus, summary: string | null, duration_ms: number, } | { "type": "branch_from_chosen", from: string, } | { "type": "branch_updated", from: string, commit: string, } | { "type": "agent_asked", run_id: RunId, question: string, } | { "type": "pr_checks", url: string, commit: string, failing: Array<string>, } | { "type": "pr_merged", url: string, } | { "type": "pr_closed", url: string, };
+handle: string, kind: TaskKind, name: string, description: string, prompt: string, } | { "type": "task_step", run_id: RunId, task: string, tool: string, target: string, } | { "type": "task_finished", run_id: RunId, task: string, status: TaskStatus, summary: string | null, duration_ms: number, } | { "type": "branch_from_chosen", from: string, } | { "type": "branch_updated", from: string, commit: string, } | { "type": "agent_asked", run_id: RunId, question: string, } | { "type": "pr_checks", url: string, commit: string, failing: Array<string>, } | { "type": "pr_merged", url: string, } | { "type": "pr_closed", url: string, } | { "type": "committed", commit: string, subject: string, amend: boolean, } | { "type": "branch_renamed", from: string, to: string, } | { "type": "line_notes", run_id: RunId, notes: Array<LineNote>, } | { "type": "review_marked", commit: string, };

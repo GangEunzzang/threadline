@@ -85,8 +85,40 @@ pub enum Request {
     TermWrite { repo: String, pane: String, data: String },
     #[serde(rename = "term.resize")]
     TermResize { repo: String, pane: String, cols: u16, rows: u16 },
+    /// `ignore_whitespace` leaves whitespace-only changes out; `full` adds the whole file as context; `since` diffs from a review point.
     #[serde(rename = "feature.diff")]
-    FeatureDiff { repo: String, id: FeatureId, path: String },
+    FeatureDiff { repo: String, id: FeatureId, path: String, #[serde(default)] #[ts(optional)] ignore_whitespace: Option<bool>, #[serde(default)] #[ts(optional)] full: Option<bool>, #[serde(default)] #[ts(optional)] since: Option<String> },
+    /// An image changed by the feature, as it was (`old`) or is now, as a data URL; `since` compares with a review point.
+    #[serde(rename = "feature.image")]
+    FeatureImage { repo: String, id: FeatureId, path: String, old: bool, #[serde(default)] #[ts(optional)] since: Option<String> },
+    #[serde(rename = "review.point")]
+    ReviewPointGet { repo: String, id: FeatureId },
+    #[serde(rename = "review.mark")]
+    ReviewMark { repo: String, id: FeatureId },
+    #[serde(rename = "review.files")]
+    ReviewFiles { repo: String, id: FeatureId, since: String },
+    #[serde(rename = "feature.kinds")]
+    FeatureKinds { repo: String, id: FeatureId },
+    #[serde(rename = "commit.status")]
+    CommitStatus { repo: String, id: FeatureId },
+    #[serde(rename = "commit.diff")]
+    CommitDiff { repo: String, id: FeatureId, path: String, staged: bool },
+    #[serde(rename = "commit.stage")]
+    CommitStage { repo: String, id: FeatureId, paths: Vec<String> },
+    #[serde(rename = "commit.unstage")]
+    CommitUnstage { repo: String, id: FeatureId, paths: Vec<String> },
+    /// Stages the parts of a file given as a patch, or takes them back out with `unstage`.
+    #[serde(rename = "commit.part")]
+    CommitPart { repo: String, id: FeatureId, patch: String, unstage: bool },
+    #[serde(rename = "commit.draft")]
+    CommitDraft { repo: String, id: FeatureId },
+    #[serde(rename = "commit.create")]
+    CommitCreate { repo: String, id: FeatureId, message: String, amend: bool },
+    /// Shortcut changes from the defaults; a null binding turns the shortcut off.
+    #[serde(rename = "keys.get")]
+    KeysGet,
+    #[serde(rename = "keys.set")]
+    KeysSet { bindings: Keybindings },
     #[serde(rename = "checks.suggest")]
     ChecksSuggest { repo: String, id: FeatureId },
     #[serde(rename = "checks.run")]
@@ -351,6 +383,8 @@ pub enum Request {
     #[serde(rename = "crash.delete")]
     CrashDelete { id: String },
 }
+
+pub type Keybindings = std::collections::BTreeMap<String, Option<String>>;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]

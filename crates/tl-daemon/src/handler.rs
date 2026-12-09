@@ -83,7 +83,29 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ModelsList { repo } => json(repos.get(&repo)?.models().map_err(e)?),
         Request::ModelsSetDefault { repo, agent, choice } => json(repos.get(&repo)?.set_default_model(&agent, &choice).map_err(e)?),
         Request::AttachPaste { repo, id, png_base64 } => json(repos.get(&repo)?.save_paste(&id, &png_base64).map_err(e)?),
-        Request::FeatureDiff { repo, id, path } => json(repos.get(&repo)?.file_diff(&id, &path).map_err(e)?),
+        Request::FeatureDiff { repo, id, path, ignore_whitespace, full, since } => {
+            let options = tl_core::ports::DiffOptions { ignore_whitespace: ignore_whitespace.unwrap_or(false), full: full.unwrap_or(false) };
+            let app = repos.get(&repo)?;
+            json(match since {
+                Some(point) => app.diff_since_review(&id, &path, &point, options),
+                None => app.file_diff_with(&id, &path, options),
+            }
+            .map_err(e)?)
+        }
+        Request::FeatureImage { repo, id, path, old, since } => json(repos.get(&repo)?.file_image(&id, &path, old, since.as_deref()).map_err(e)?),
+        Request::ReviewPointGet { repo, id } => json(repos.get(&repo)?.review_point(&id).map_err(e)?),
+        Request::ReviewMark { repo, id } => json(repos.get(&repo)?.mark_reviewed(&id).map_err(e)?),
+        Request::ReviewFiles { repo, id, since } => json(repos.get(&repo)?.changes_since_review(&id, &since).map_err(e)?),
+        Request::FeatureKinds { repo, id } => json(repos.get(&repo)?.change_kinds(&id).map_err(e)?),
+        Request::CommitStatus { repo, id } => json(repos.get(&repo)?.commit_status(&id).map_err(e)?),
+        Request::CommitDiff { repo, id, path, staged } => json(repos.get(&repo)?.commit_diff(&id, &path, staged).map_err(e)?),
+        Request::CommitStage { repo, id, paths } => json(repos.get(&repo)?.stage(&id, &paths).map_err(e)?),
+        Request::CommitUnstage { repo, id, paths } => json(repos.get(&repo)?.unstage(&id, &paths).map_err(e)?),
+        Request::CommitPart { repo, id, patch, unstage } => json(repos.get(&repo)?.stage_part(&id, &patch, unstage).map_err(e)?),
+        Request::CommitDraft { repo, id } => json(repos.get(&repo)?.commit_draft(&id).map_err(e)?),
+        Request::CommitCreate { repo, id, message, amend } => json(repos.get(&repo)?.commit(&id, &message, amend).map_err(e)?),
+        Request::KeysGet => json(crate::keys::load(&repos.data_dir)),
+        Request::KeysSet { bindings } => json(crate::keys::save(&repos.data_dir, &bindings)?),
         Request::ChecksSuggest { repo, id } => json(repos.get(&repo)?.suggest_checks(&id).map_err(e)?),
         Request::ChecksRun { repo, id, command } => json(repos.get(&repo)?.run_checks(&id, &command).map_err(e)?),
         Request::QaVerify { repo, id } => json(repos.get(&repo)?.verify_qa(&id).map_err(e)?),

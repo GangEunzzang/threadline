@@ -60,6 +60,10 @@ import type { FileDir } from "./generated/FileDir";
 import type { FileHit } from "./generated/FileHit";
 import type { FileWrite } from "./generated/FileWrite";
 import type { FileTrashed } from "./generated/FileTrashed";
+import type { ChangeKind } from "./generated/ChangeKind";
+import type { CommitStatus } from "./generated/CommitStatus";
+import type { FileChange } from "./generated/FileChange";
+import type { ReviewPoint } from "./generated/ReviewPoint";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -159,6 +163,20 @@ type Results = {
   "preview.get": PreviewView;
   "preview.start": PreviewView;
   "feature.diff": string;
+  "feature.kinds": Record<string, ChangeKind>;
+  "feature.image": string | null;
+  "review.point": ReviewPoint | null;
+  "review.mark": ReviewPoint;
+  "review.files": FileChange[];
+  "commit.status": CommitStatus;
+  "commit.diff": string;
+  "commit.stage": CommitStatus;
+  "commit.unstage": CommitStatus;
+  "commit.part": CommitStatus;
+  "commit.draft": string;
+  "commit.create": CommitStatus;
+  "keys.get": Record<string, string | null>;
+  "keys.set": Record<string, string | null>;
   "checks.suggest": string | null;
   "checks.run": FeatureView;
   "qa.verify": FeatureView;

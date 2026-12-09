@@ -1,6 +1,7 @@
 mod crashes;
 mod env;
 mod handler;
+mod keys;
 mod machine;
 mod repos;
 mod sample;

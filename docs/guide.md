@@ -117,7 +117,29 @@ When the agent hands work to subagents or starts commands in the background, its
 - **Terminal** opens real shells in the feature's folder. Use **+** for a new tab, the split buttons (or ⌘D and ⇧⌘D) to put shells side by side or one under the other, and drag the line between them to resize. ⌘F finds text in a pane's output, ⌘K clears it, and links open in your browser. The text size is in **Settings → Appearance**. Shells keep running when you close the window, and your tabs come back the next time you open the app. If the background service restarts, each pane starts a fresh shell and shows what it had before, dimmed, above a "Restored from before restart" line.
 - **Add agent** starts another Claude Code or Codex session in a pane, in the same folder and branch, so two agents can work on one feature. The bar under the panes lists the agents on the feature.
 - **Continue this chat here** opens the chat's agent session in a pane, so you can keep talking to it in the CLI (for Codex, `codex resume`; the first time, Codex asks whether you trust the folder). **Continue in Terminal.app** (or **Open in Terminal.app** before the agent has run) does the same in macOS Terminal.
-- On the Build step, click a line number (or the **+** at the end of a line) to leave a comment. Comments collect at the top of the panel. **Send to the agent** sends them all as one message.
+- On the Build step, click a line number (or the **+** at the end of a line) to leave a comment, in either layout. Comments collect at the top of the panel. **Send to the agent** sends them all as one message.
+
+## Reviewing changes
+
+The Build step's **Changes** view shows every file the agent changed, coloured by language:
+
+- **Split** puts the old and new lines side by side; **Unified** shows them in one column. **Wrap** wraps long lines, **Hide unchanged** folds unchanged lines down to three around each change (click a fold to open it), and **Hide whitespace** leaves out changes that only touch spaces.
+- The file tree on the left groups files by folder with A (added), M (changed) or D (deleted). Tick a file as **Viewed** and it folds away; the count at the top says how many you've seen. Marks are kept per feature, and a file that changes again comes back unticked.
+- **]** and **[** go to the next and previous file, **J** and **K** to the next and previous change, and **V** marks the current file as viewed.
+- **Since last review** shows only what changed after the last time you marked every file viewed, such as the agent's next round of fixes. Marking the last file viewed sets that point; until then the button is off.
+- The agent can leave a short note on a line it changed (a trade-off, a guess, something to check). Notes show under their line with the agent's name; **Reply** opens a comment on that line.
+- A changed image shows before and after, side by side or stacked with a handle to swipe between them.
+- **Wider** hides the chat to give the diff the whole window; **Show chat** brings it back.
+- Large diffs stay fast: only the lines on screen are drawn.
+
+## Committing by hand
+
+The Build step's **Commit** view shows what isn't committed yet in the feature's folder. Nothing is staged for you; the agent's changes start unticked.
+
+- Tick a file to include it. Click a changed file's name to see its parts, and tick only the parts you want; the file then reads **Some parts**. New and deleted files go in whole.
+- **Write it for me** drafts the message from the agent's summary, the feature title and the staged files, following the repository's commit recipe (see [Repository setup](#repository-setup)). Edit it, then **Commit** (or ⌘Enter).
+- **Amend the last commit** rewrites the feature's own last commit with what's staged and the new message. It's off when the branch has no commit of its own yet, when that commit is already pushed, or once the feature has shipped.
+- You don't have to commit anything: **Ship** commits whatever is left and goes on as before.
 - Drop files or images on the chat, or press **+** next to the message box, to attach them. The agent can read them.
 - **Pick an element** in the preview, then click any part of your running app. It is outlined as you hover; Esc stops. The element goes into the message box as a chip, and the agent gets its CSS selector, text, position and a screenshot of it as it looks right now (an open menu, text you typed) with your message. Picking works for `http://` and `https://` preview addresses; Threadline serves the preview through a small local proxy that adds the picker.
 
@@ -352,6 +374,8 @@ The first time you open a repository, Threadline checks it and fills in what it 
   - **iOS Simulator** (`xcrun simctl`, taps through `idb`), **Android** (`adb`) and **Maestro** write a shell script under `threadline/journeys/`. They read the bundle id, package name and URL scheme from `app.json`, the Xcode project or Gradle when they can, and take `THREADLINE_BUNDLE_ID`, `THREADLINE_PACKAGE`, `THREADLINE_APP_ID` and `THREADLINE_SCHEME` otherwise. All three were run on a simulator or emulator. The Maestro script runs `threadline/journeys/maestro/<screen id>.yaml` when it exists (each `takeScreenshot` becomes a step; works with Maestro 1.x and 2.x), and otherwise launches the app, waits for it to settle and takes one screenshot. Set `THREADLINE_DEVICE` (iOS) or `ANDROID_SERIAL` (Android) when more than one is running, and `THREADLINE_STEP_TIMEOUT` (seconds, default 60) to give up on a stuck step.
 - **App folder**: when the repository holds more than one app (say `mobile/` and an older `frontend/`), the folder Threadline maps and scans for design, and paths to leave out such as `frontend/**`. Empty means the whole repository.
 - **Docs**: whether an agent drafts doc changes after every ship. Off by default, since each draft is one agent run.
+- **Commits**: the recipe **Write it for me** follows, with `{id}`, `{title}`, `{summary}` (the agent's last summary), `{files}` (the staged files) and `{issue}` (the closing line of a linked issue). Empty uses `{title}`, a blank line and `{summary}`.
+- **Branch names**: on, branches are named after the feature, such as `thread/feat-3-coupons-in-cart`; Korean titles are spelled out in Latin letters (`thread/feat-3-kupon-jeokyong`). Off gives `thread/feat-3`. A branch that hasn't been pushed is renamed to match at its next commit or ship.
 - **Design system**: CSS files that define design tokens, and your components folder.
 - **GitHub**: whether pull requests can be opened from here.
 
@@ -373,21 +397,32 @@ Threadline's own history (the threads, runs and check results) lives on your mac
 
 ## Keyboard shortcuts
 
-Press **⌘/** in the app to see this list.
+Press **⌘/** in the app to see every shortcut. **Settings → Keyboard shortcuts → Change** lists each command with its keys: click the keys, then press the new ones. A shortcut that is already taken asks whether to replace it; keys macOS or text editing need (⌘Q, ⌘C, Enter…) are refused, and shortcuts outside the Changes view need ⌘, ⌃ or ⌥ so typing never sets them off. Backspace turns a shortcut off, **Reset** puts one back and **Reset all** puts them all back. **VS Code** and **Vim** at the top switch to a ready-made set (for VS Code: ⇧⌘P palette, F7 / ⇧F7 between changes; for Vim: ⌃O back, ⌃P jump to a feature, N / ⇧N between changes); **Default** goes back. Changes are kept in `keybindings.json` in Threadline's data folder. ⌘K shows the keys as they are now.
 
 | Action | Keys |
 |---|---|
-| Jump to a feature, page or action | ⌘K |
+| Command palette | ⌘K |
+| Jump to a feature | ⌘J |
 | New feature | ⌘N |
 | All features | ⌘1 |
+| Next feature that needs you | ⌥↓ |
 | Go back | ⌘[ |
+| Settings | ⌘, |
+| Next / previous stage tab | ⌘⇧] / ⌘⇧[ |
+| Show or hide the terminal | ⌃` |
+| Switch between chat and terminal | ⌘⇧J |
+| Next / previous file in Changes | ] / [ |
+| Next / previous change | J / K |
+| Mark the file as viewed | V |
+| Split the terminal right / down | ⌘D / ⇧⌘D |
+| Find in / clear the terminal | ⌘F / ⌘K (while the terminal has focus) |
 | Open a repository | ⌘O |
 | Send a message | Enter |
 | Bring back an earlier message | ↑ in an empty message |
 | Mention a file | @ |
 | Insert a saved prompt | / at the start of a message |
 | Find in the chat | ⌘F |
-| Start a spec | ⌘Enter |
+| Start a spec, commit | ⌘Enter |
 | Open a file in the feature | ⌘P |
 | Save the file | ⌘S |
 

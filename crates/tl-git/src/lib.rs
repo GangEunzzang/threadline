@@ -4,6 +4,8 @@ use std::process::Command;
 use tl_core::ports::{PortError, PortResult, PullRequest, PullRequests, SnapshotChange, SnapshotChangeKind, Vcs};
 use tl_core::FileChange;
 
+mod work;
+
 pub struct GitCli;
 
 fn git(cwd: &Path, args: &[&str]) -> PortResult<String> {
@@ -123,14 +125,75 @@ impl Vcs for GitCli {
     }
 
     fn changed_files(&self, worktree: &Path, base: &str) -> PortResult<Vec<FileChange>> {
-        git(worktree, &["add", "-A"])?;
-        let out = git(worktree, &["diff", "--cached", "--numstat", base])?;
-        Ok(parse_numstat(&out))
+        work::changed_files(worktree, base)
     }
 
     fn file_diff(&self, worktree: &Path, base: &str, path: &str) -> PortResult<String> {
-        git(worktree, &["add", "-A"])?;
-        git(worktree, &["diff", "--cached", "--no-color", "--no-ext-diff", base, "--", path])
+        work::file_diff(worktree, base, path, tl_core::ports::DiffOptions::default())
+    }
+
+    fn file_diff_with(&self, worktree: &Path, base: &str, path: &str, options: tl_core::ports::DiffOptions) -> PortResult<String> {
+        work::file_diff(worktree, base, path, options)
+    }
+
+    fn change_kinds(&self, worktree: &Path, base: &str) -> PortResult<Vec<(String, tl_core::ChangeKind)>> {
+        work::change_kinds(worktree, base)
+    }
+
+    fn work_status(&self, dir: &Path) -> PortResult<Vec<tl_core::WorkFile>> {
+        work::status(dir)
+    }
+
+    fn work_diff(&self, dir: &Path, path: &str, staged: bool) -> PortResult<String> {
+        work::work_diff(dir, path, staged)
+    }
+
+    fn stage(&self, dir: &Path, paths: &[String]) -> PortResult<()> {
+        work::stage(dir, paths)
+    }
+
+    fn unstage(&self, dir: &Path, paths: &[String]) -> PortResult<()> {
+        work::unstage(dir, paths)
+    }
+
+    fn apply_to_index(&self, dir: &Path, patch: &str, reverse: bool) -> PortResult<()> {
+        work::apply_to_index(dir, patch, reverse)
+    }
+
+    fn commit_staged(&self, dir: &Path, message: &str, amend: bool) -> PortResult<String> {
+        work::commit_staged(dir, message, amend)
+    }
+
+    fn subject(&self, dir: &Path, commit: &str) -> PortResult<String> {
+        git(dir, &["log", "-1", "--format=%s", commit])
+    }
+
+    fn on_remote(&self, dir: &Path, commit: &str) -> bool {
+        git(dir, &["branch", "-r", "--contains", commit]).is_ok_and(|out| !out.is_empty())
+    }
+
+    fn rename_branch(&self, dir: &Path, from: &str, to: &str) -> PortResult<()> {
+        git(dir, &["branch", "-m", from, to]).map(|_| ())
+    }
+
+    fn review_snapshot(&self, dir: &Path, reference: &str) -> PortResult<String> {
+        work::snapshot(dir, reference)
+    }
+
+    fn changes_since(&self, dir: &Path, point: &str) -> PortResult<Vec<FileChange>> {
+        work::changes_since(dir, point)
+    }
+
+    fn diff_since(&self, dir: &Path, point: &str, path: &str, options: tl_core::ports::DiffOptions) -> PortResult<String> {
+        work::diff_since(dir, point, path, options)
+    }
+
+    fn file_bytes(&self, dir: &Path, rev: Option<&str>, path: &str) -> PortResult<Option<Vec<u8>>> {
+        work::file_bytes(dir, rev, path)
+    }
+
+    fn branch_pushed(&self, dir: &Path, branch: &str) -> bool {
+        git(dir, &["rev-parse", "--verify", "--quiet", &format!("refs/remotes/origin/{branch}")]).is_ok()
     }
 
     fn current_branch(&self, repo: &Path) -> PortResult<String> {

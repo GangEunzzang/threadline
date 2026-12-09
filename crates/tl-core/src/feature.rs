@@ -567,6 +567,11 @@ impl FeatureView {
                         r.base = commit.clone();
                     }
                 }
+                EventKind::BranchRenamed { to, .. } => {
+                    if let Some(r) = last_run.as_mut() {
+                        r.branch = to.clone();
+                    }
+                }
                 EventKind::AgentAsked { question, .. } => asked = Some(AgentAsk { kind: AskKind::Question, text: question.clone(), at_ms: e.at_ms }),
                 EventKind::ToolRefused { tool, target, .. } => {
                     let text = if target.is_empty() { tool.clone() } else { target.clone() };
@@ -674,6 +679,9 @@ impl FeatureView {
                 | EventKind::DocChangeDismissed { .. }
                 | EventKind::DocChangeRestored { .. }
                 | EventKind::DocsApplied { .. }
+                | EventKind::Committed { .. }
+                | EventKind::LineNotes { .. }
+                | EventKind::ReviewMarked { .. }
                 | EventKind::FilesSnapshot { .. }
                 | EventKind::AgentCheckpoint { .. }
                 | EventKind::Rewound { .. }
