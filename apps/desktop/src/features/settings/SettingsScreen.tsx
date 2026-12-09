@@ -14,6 +14,7 @@ import { AgentToolsSection } from "./AgentToolsSection";
 import { CrashReports } from "./CrashReports";
 import { Integrations } from "./Integrations";
 import { MachineSection } from "./MachineSection";
+import { PhoneSection } from "./PhoneSection";
 import { Toggle } from "./Toggle";
 import { UpdatesSection } from "./UpdatesSection";
 import styles from "./Settings.module.css";
@@ -268,6 +269,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
             </div>
           </div>
         </section>
+        <PhoneSection />
         <AccountsSection />
         <AgentToolsSection repo={repo} />
         <section className={styles.section}>

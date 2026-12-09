@@ -32,6 +32,7 @@ import { Sidebar } from "./Sidebar";
 import { useConnection } from "./useConnection";
 import { useRestoreRepo } from "./useRestoreRepo";
 import { useShortcuts } from "./useShortcuts";
+import { keepCompanionInSync } from "../shared/companionSync";
 
 const text: Dict<"lost"> = {
   en: { lost: "The background service isn’t responding. Threadline keeps retrying; your work is saved." },
@@ -69,6 +70,7 @@ function Screens() {
   useEffect(() => {
     if (connected) void call("settings.locale", { lang }).catch(() => undefined);
   }, [lang, connected]);
+  useEffect(() => (connected ? keepCompanionInSync() : undefined), [connected]);
   useShortcuts();
   const features = useQuery({
     queryKey: keys.features(repo?.path ?? ""),

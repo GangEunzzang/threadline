@@ -75,4 +75,4 @@ jobs:
           releaseDraft: true
           prerelease: ${{ inputs.channel == 'beta' }}
           includeUpdaterJson: true
-          args: --target ${{ matrix.target }} --config '{"build":{"beforeBuildCommand":"pnpm build"},"bundle":{"createUpdaterArtifacts":true}}'
+          args: --target ${{ matrix.target }} --config '{"build":{"beforeBuildCommand":"pnpm --filter @threadline/mobile build && pnpm build"},"bundle":{"createUpdaterArtifacts":true}}'

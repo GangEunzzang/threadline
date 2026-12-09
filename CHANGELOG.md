@@ -6,6 +6,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Added
 
+- Phone companion (MOB-1..6): turn it on in Settings → Phone and pair a phone with a QR code. The background service serves a phone web app over HTTPS on your local network, with this Mac's own certificate: the feature list, inbox, a feature's chat (reply, answer, allow a command, approve the spec, stop), screen checks with screenshots, and agents. Notifications reach the phone through Web Push; Tailscale is an opt-in way in from elsewhere.
 - Codex is a first-class agent: its steps, file changes, plan and token use show in the chat, the next message resumes the same Codex session, and **Continue in Terminal** opens it in Codex.
 - Switching the agent mid-thread hands the new agent a short summary of the thread, built from the thread itself.
 - A Codex command that failed because its sandbox had no network shows under **Not allowed yet**, where you can allow the network once or always in the repository.

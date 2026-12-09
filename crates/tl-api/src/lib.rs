@@ -350,6 +350,24 @@ pub enum Request {
     CrashList,
     #[serde(rename = "crash.delete")]
     CrashDelete { id: String },
+    #[serde(rename = "companion.get")]
+    CompanionGet,
+    /// Changes only the fields given; the Mac also sends its command permission and mutes here so phones follow them.
+    #[serde(rename = "companion.set")]
+    CompanionSet {
+        #[serde(default)] #[ts(optional)] enabled: Option<bool>,
+        #[serde(default)] #[ts(optional)] allow_commands: Option<bool>,
+        #[serde(default)] #[ts(optional)] notify: Option<bool>,
+        #[serde(default)] #[ts(optional)] tunnel: Option<bool>,
+        #[serde(default)] #[ts(optional)] muted: Option<Vec<String>>,
+    },
+    /// A fresh one-time code for `host` (one of the view's addresses), replacing the last one.
+    #[serde(rename = "companion.pair")]
+    CompanionPair { host: String },
+    #[serde(rename = "companion.revoke")]
+    CompanionRevoke { device: String },
+    #[serde(rename = "companion.test_push")]
+    CompanionTestPush { device: String },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -408,7 +426,38 @@ pub enum DaemonEvent {
     TermExit { pane: String, code: Option<i32> },
 }
 
+/// Where a phone request may go.
+#[derive(Debug, PartialEq, Eq)]
+pub enum PhoneScope<'a> {
+    Anywhere,
+    /// A repository already open on the Mac.
+    Repo(&'a str),
+}
+
 impl Request {
+    /// What a paired phone may ask: reading and answering features, nothing that reaches files, terminals, accounts or settings.
+    pub fn for_phone(&self) -> Option<PhoneScope<'_>> {
+        use Request::*;
+        match self {
+            DaemonInfo | RepoRecent | AgentsDetect | AgentsUsage { .. } => Some(PhoneScope::Anywhere),
+            FeaturesList { repo }
+            | FeatureGet { repo, .. }
+            | FeatureThread { repo, .. }
+            | FeatureCreate { repo, .. }
+            | SpecAnswer { repo, .. }
+            | SpecApprove { repo, .. }
+            | MessageSend { repo, .. }
+            | MessageSendQueued { repo, .. }
+            | RunStop { repo, .. }
+            | ToolsAllow { repo, .. }
+            | RunsList { repo }
+            | QaScreens { repo, .. }
+            | MapRuns { repo, .. }
+            | MapRunFile { repo, .. } => Some(PhoneScope::Repo(repo)),
+            _ => None,
+        }
+    }
+
     /// Typing and resizing must reach a terminal in the order they were sent.
     pub fn ordered(&self) -> bool {
         matches!(self, Request::TermWrite { .. } | Request::TermResize { .. } | Request::AccountsPaneWrite { .. } | Request::AccountsPaneResize { .. })
@@ -435,6 +484,21 @@ pub fn split_request(line: &str) -> Result<(u64, Request), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn phones_reach_features_but_not_files_or_terminals() {
+        let req = |line: &str| split_request(line).expect("request").1;
+        assert_eq!(req(r#"{"id":1,"method":"features.list","params":{"repo":"/r"}}"#).for_phone(), Some(PhoneScope::Repo("/r")));
+        assert_eq!(req(r#"{"id":1,"method":"repo.recent"}"#).for_phone(), Some(PhoneScope::Anywhere));
+        for line in [
+            r#"{"id":1,"method":"term.write","params":{"repo":"/r","pane":"p","data":"ls"}}"#,
+            r#"{"id":1,"method":"repo.open","params":{"path":"/"}}"#,
+            r#"{"id":1,"method":"files.read","params":{"repo":"/r","id":"FEAT-1","path":"a"}}"#,
+            r#"{"id":1,"method":"companion.pair","params":{"host":"h"}}"#,
+        ] {
+            assert_eq!(req(line).for_phone(), None, "{line}");
+        }
+    }
 
     #[test]
     fn parses_requests_with_and_without_params() {

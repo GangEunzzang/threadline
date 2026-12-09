@@ -21,6 +21,7 @@ pub async fn serve(data_dir: PathBuf) -> Result<(), String> {
     let listener = UnixListener::bind(&sock).map_err(|e| format!("bind {}: {e}", sock.display()))?;
     eprintln!("threadline-daemon: listening on {}", sock.display());
     let repos = Arc::new(Repos::new(data_dir));
+    repos.companion.attach(&repos);
     watch_pull_requests(repos.clone());
     save_terminals_on_stop(repos.clone());
     let counted = Arc::downgrade(&repos);

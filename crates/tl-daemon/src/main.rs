@@ -1,3 +1,4 @@
+mod companion;
 mod crashes;
 mod env;
 mod handler;

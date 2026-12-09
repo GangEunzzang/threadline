@@ -45,6 +45,7 @@ pub struct Repos {
     pub machine: Arc<crate::machine::Machine>,
     pub claude: Arc<tl_agents::ClaudeSetup>,
     terminals: Arc<tl_checks::PtyTerminals>,
+    pub companion: Arc<crate::companion::Companion>,
 }
 
 impl Repos {
@@ -56,6 +57,7 @@ impl Repos {
         let terminals = Arc::new(tl_checks::PtyTerminals::saving_to(term_sink(events.clone()), data_dir.join("terminals")));
         claude.set_allow_user_mcp(machine.prefs().allow_user_mcp);
         let accounts = Arc::new(tl_agents::LocalAccounts::new(&data_dir));
+        let companion = Arc::new(crate::companion::Companion::new(&data_dir, tokio::runtime::Handle::current()));
         Self {
             data_dir,
             apps: Mutex::new(HashMap::new()),
@@ -66,6 +68,7 @@ impl Repos {
             machine,
             claude,
             terminals,
+            companion,
         }
     }
 

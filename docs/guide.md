@@ -285,6 +285,20 @@ Threadline speaks English and Korean. It follows your Mac's language until you p
 - When Threadline isn't the window you're using, it sends a notification when an agent finishes, asks you something or needs permission to run a command, designs are ready, checks finish, CI fails on a pull request, a pull request is merged or closed, or a feature ships. The Dock icon shows how many features are waiting on you.
 - Threadline reopens the screen you were on for each repository.
 
+## Your phone
+
+Threadline runs on your phone as a web app served by the Mac, with no account and no server in between.
+
+- **Turn it on:** Settings → Phone → **Phone companion**. The Mac listens on port 7463 on your local network (7464 hands out its certificate) and only answers addresses on private networks.
+- **Pair a phone:** pick the Mac's address and press **Pair a phone**. Two QR codes show up.
+  1. **Trust this Mac** (once per phone): scan it, download the certificate and install it. On iPhone, install the profile in Settings → General → VPN & Device Management, then turn on **Threadline on this Mac** in Settings → General → About → Certificate Trust Settings. On Android: Settings → Security → Install a certificate → CA certificate. The certificate is this Mac's own and can only vouch for local and private-network addresses; compare its SHA-256 with the one under the QR codes.
+  2. **Open and pair:** scan it with the camera. The code works once, for 10 minutes; five wrong tries throw it away. You can also type the code (`ABCD-EFGH`) into the app.
+- **Add to Home Screen** (Share → Add to Home Screen) to use it like an app. On iPhone, notifications only work from the Home Screen app, and it keeps its own sign-in, so type the code there if it asks.
+- **What the phone can do:** the feature list with each one's state, an inbox of what needs you, a feature's chat (read, reply, answer the agent's questions, allow a refused command once or always, approve the spec, stop the agent), the spec, screen checks with each step's screenshot, and the agents working now with their recent runs. It can't reach files, terminals, accounts or settings. Replies use the same command permission as the Mac's composer, and only repositories already open on the Mac show up.
+- **Notifications:** Settings → **Notifications → Turn on** on the phone. The Mac sends them for the same moments it notifies you (the agent finished or failed, asked something, needs permission; checks or CI failed; a pull request merged), follows the Mac's notification switch and per-feature mutes, and **Test notification** in the Mac's settings sends one now. The keys are made on the Mac; messages go through your phone browser's own push service, encrypted for that phone.
+- **Unpair:** **Unpair** next to a phone on the Mac, or **Unpair this phone** in the phone's settings. It disconnects at once.
+- **Away from home:** turn on **Through Tailscale** to let phones on your tailnet connect. When Tailscale is running, the Mac shows its tailnet name and a `tailscale serve` command; run it once and pair with the tailnet name, which has a certificate the phone already trusts. Threadline never relays anything itself.
+
 ## Matching your existing screens
 
 When the repository has a preview command (Repository setup), design options are real pages: the agent builds each option as a temporary page of your app under `/threadline-preview/`, using your actual layout and components with sample data. Threadline starts the app and screenshots every option, so what you compare is how it really renders. The approved option's code becomes the starting point for the build, which then removes the temporary pages. If a page needs a login, use **Sign in first** once.

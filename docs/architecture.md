@@ -37,6 +37,7 @@ Threadline is a Tauri 2 desktop app (Rust + React) that runs agent CLIs on git w
 threadline/
 ├─ apps/
 │  ├─ desktop/                 Tauri shell (src-tauri/) + React UI (src/)
+│  ├─ mobile/                  Phone companion PWA, served by the daemon (MOB)
 │  └─ docs/                    Docs site (OPS-8)
 ├─ crates/                     Rust, dependencies point downward only
 │  ├─ tl-api/                  RPC contract: requests, responses, events → exports TS types
@@ -117,6 +118,7 @@ The area code in features.md is the folder name in Rust and in TS. A feature ID 
 | Files | FI | `files/` | `files/` |
 | Workspace screen (chat + tabs) | WK | `session/` | `workspace/` |
 | Integrations | INT | `integrations/` | `integrations/` |
+| Phone companion | MOB | `tl-daemon/src/companion/` (rules in `tl-core/src/companion.rs`) | `apps/mobile/` |
 | App-wide | APP | `inbox/`, `notify/`, `usage/` | `inbox/`, `palette/`, `notifications/`, `settings/`, `agents/` |
 
 ### Inside one Rust area (example: `tl-app/src/qa/`)
@@ -229,7 +231,7 @@ pub trait RunHandle {
 | Linear, Jira, GitLab | New folder under `tl-integrations` |
 | CLI (`threadline run qa FEAT-24`) | New `tl-cli` crate on the same RPC |
 | Team sync (paid) | Sync the event log and the `threadline/` files; the private repo adds a sync adapter |
-| Mobile or web viewer | Another RPC client |
+| Mobile or web viewer | Another RPC client: the phone companion (MOB) is an HTTPS front of the daemon (`tl-daemon/src/companion/`) that passes an allow-listed set of requests (`Request::for_phone`) to the same handler |
 
 ## 9. Decisions
 

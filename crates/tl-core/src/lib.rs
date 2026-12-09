@@ -1,5 +1,6 @@
 pub mod account;
 pub mod branch;
+pub mod companion;
 pub mod design;
 pub mod crash;
 pub mod design_system;

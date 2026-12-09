@@ -1,0 +1,9 @@
+.page { min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; padding: calc(56px + env(safe-area-inset-top)) 24px 32px; gap: 8px; }
+.logo { width: 56px; height: 56px; border-radius: 14px; }
+.title { margin: 16px 0 0; font-size: 28px; font-weight: 650; }
+.intro { margin: 0 0 20px; color: var(--tl-sub); line-height: 1.45; }
+.form { display: flex; flex-direction: column; gap: 10px; }
+.label { font-size: 13px; font-weight: 600; color: var(--tl-sub); }
+.code { font-family: var(--tl-mono); font-size: 22px; letter-spacing: 0.08em; text-align: center; }
+.error { margin: 0; color: var(--tl-bad); font-size: 14px; line-height: 1.45; }
+.where { margin: auto 0 0; padding-top: 24px; color: var(--tl-muted); font-size: 13px; }
