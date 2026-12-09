@@ -105,7 +105,7 @@ The Build step's **Commit** view shows what isn't committed yet in the feature's
 
 - Tick a file to include it. Click a changed file's name to see its parts, and tick only the parts you want; the file then reads **Some parts**. New and deleted files go in whole.
 - **Write it for me** drafts the message from the agent's summary, the feature title and the staged files, following the repository's commit recipe (see [Repository setup](#repository-setup)). Edit it, then **Commit** (or ⌘Enter).
-- **Amend the last commit** rewrites the feature's own last commit with what's staged and the new message. It's off when the branch has no commit of its own yet, or when that commit is already pushed.
+- **Amend the last commit** rewrites the feature's own last commit with what's staged and the new message. It's off when the branch has no commit of its own yet, when that commit is already pushed, or once the feature has shipped.
 - You don't have to commit anything: **Ship** commits whatever is left and goes on as before.
 - Drop files or images on the chat, or press **+** next to the message box, to attach them. The agent can read them.
 - **Pick an element** in the preview, then click any part of your running app. It is outlined as you hover; Esc stops. The element goes into the message box as a chip, and the agent gets its CSS selector, text, position and a screenshot of it as it looks right now (an open menu, text you typed) with your message. Picking works for `http://` and `https://` preview addresses; Threadline serves the preview through a small local proxy that adds the picker.

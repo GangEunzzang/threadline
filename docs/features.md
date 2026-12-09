@@ -90,7 +90,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | BD-6 | Message the agent while it works | 4 · Build | built (Claude Code: delivered into the running session; Codex and messages with files: queued as the next turn, cancelable; Stop keeps them with Send now; not during spec review) | v0.1 |
 | BD-7 | Stop a run | 4 · Build | built | v0.1 |
 | BD-8 | Comment on diff lines and send them to the agent as one batch | 23 · Review comments | built (in split and unified layouts; removed lines are sent as such) | v0.1 |
-| BD-9 | Commit by hand: staged and unstaged changes, stage files or parts, amend, a drafted message from a per-repository recipe, branches renamed after the feature title | 55 · Shortcuts and commit | built (new and deleted files go in whole; amend is refused once the commit is pushed) | v0.4 |
+| BD-9 | Commit by hand: staged and unstaged changes, stage files or parts, amend, a drafted message from a per-repository recipe, branches renamed after the feature title | 55 · Shortcuts and commit | built (new and deleted files go in whole; amend is refused once the commit is pushed or the feature has shipped) | v0.4 |
 
 ## QA · Check
 

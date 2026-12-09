@@ -96,7 +96,10 @@ impl App {
         if message.trim().is_empty() {
             return Err(AppError::Rejected(t!("Write a commit message first.", "먼저 커밋 메시지를 적어 주세요.")));
         }
-        self.idle_folder(id)?;
+        let (feature, _, _) = self.idle_folder(id)?;
+        if amend && feature.shipped.is_some() {
+            return Err(AppError::Rejected(t!("This feature has shipped, so its commits can't be amended. Make a new commit instead.", "출시한 기능이라 커밋을 고칠 수 없어요. 새 커밋으로 만들어 주세요.")));
+        }
         if amend {
             match self.commit_status(id)?.head {
                 None => return Err(AppError::Rejected(t!("This branch has no commit of its own to amend yet.", "이 브랜치에는 아직 고칠 자기 커밋이 없어요."))),

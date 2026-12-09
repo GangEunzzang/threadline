@@ -1438,5 +1438,8 @@ fn hand_commits_stage_parts_amend_and_rename_the_branch() {
     let kinds: Vec<_> = app.thread(&f.id).expect("thread").into_iter().map(|e| e.kind).collect();
     assert!(kinds.iter().any(|k| matches!(k, EventKind::Committed { amend: true, .. })));
     assert!(kinds.iter().any(|k| matches!(k, EventKind::BranchRenamed { .. })));
+    app.verify_qa(&f.id).expect("verifies");
+    app.ship(&f.id, ShipMethod::Merge).expect("ships what was committed and what is left");
+    assert!(app.commit(&f.id, "too late", true).is_err(), "shipped commits stay as they are");
     let _ = std::fs::remove_dir_all(&repo);
 }

@@ -172,7 +172,7 @@ export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureV
   const current = files.find((f) => f.path === selected) ?? files[0] ?? null;
   const busy = stage.isPending || unstage.isPending || part.isPending || commit.isPending || !!run?.running;
   const error = stage.error ?? unstage.error ?? part.error ?? commit.error ?? draft.error;
-  const canAmend = !!head && !head.pushed;
+  const canAmend = !!head && !head.pushed && !feature.shipped;
   const amending = amend && canAmend;
 
   if (!run) return null;
