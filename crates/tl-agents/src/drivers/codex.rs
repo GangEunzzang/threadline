@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tl_core::account::AccountIdentity;
 use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortResult, RunHandle, RunRequest, SignIn, TokenUsage, UsageReading};
+use tl_core::model::{AgentModels, ModelOption};
 use tl_core::usage::{LimitWindow, UsageReport, UsageSource, UsageStatus};
 
 pub struct Codex;
@@ -48,12 +49,11 @@ impl AgentDriver for Codex {
             for event in turn.read(line) {
                 match event {
                     AgentEvent::Finished { ok, summary, cost_usd, .. } => {
-                        let windows = turn
-                            .thread
-                            .as_deref()
-                            .and_then(|id| rollout_file(&sessions, id))
-                            .and_then(|f| std::fs::read_to_string(f).ok())
-                            .and_then(|text| session_limits(&text));
+                        let rollout = turn.thread.as_deref().and_then(|id| rollout_file(&sessions, id)).and_then(|f| std::fs::read_to_string(f).ok());
+                        if let Some(context) = rollout.as_deref().and_then(rollout_context) {
+                            sink(context);
+                        }
+                        let windows = rollout.as_deref().and_then(session_limits);
                         let hit = !ok && summary.as_deref().is_some_and(tl_core::usage::says_limit_hit);
                         if windows.is_some() || hit {
                             sink(AgentEvent::Limits { windows: windows.unwrap_or_default(), hit, resets_ms: None });
@@ -66,6 +66,18 @@ impl AgentDriver for Codex {
             }
             done
         })
+    }
+
+    fn can_resume(&self) -> bool {
+        true
+    }
+
+    fn sessions(&self, root: &std::path::Path, query: &str) -> Vec<tl_core::session::SessionSummary> {
+        crate::sessions::codex_list(root, query)
+    }
+
+    fn transcript(&self, id: &str) -> Option<tl_core::session::Transcript> {
+        crate::sessions::codex_transcript(id)
     }
 
     fn usage(&self, home: Option<&Path>) -> Option<UsageReading> {
@@ -97,6 +109,13 @@ impl AgentDriver for Codex {
             Some(file) => file.strip_prefix(&from).is_ok_and(|rel| crate::accounts::copy_if_newer(&file, &to.join(rel))),
             None => rollout_file(&to, session).is_some(),
         }
+    }
+
+    fn models(&self) -> AgentModels {
+        let cache = std::fs::read_to_string(home_dir(None).join("models_cache.json")).ok();
+        let models = cache.as_deref().map(listed_models).unwrap_or_default();
+        let efforts = models.first().map(|m| m.efforts.clone()).unwrap_or_default();
+        AgentModels { agent: self.id().into(), models, efforts, fast: false }
     }
 }
 
@@ -225,9 +244,48 @@ fn newest_file(dir: &Path, depth: u32) -> Option<PathBuf> {
     None
 }
 
+/// The models Codex itself lists in its picker, from the cache it keeps of its model catalog.
+fn listed_models(cache: &str) -> Vec<ModelOption> {
+    let Ok(v) = serde_json::from_str::<Value>(cache) else { return Vec::new() };
+    let Some(models) = v.get("models").and_then(Value::as_array) else { return Vec::new() };
+    let mut listed: Vec<(i64, ModelOption)> = models
+        .iter()
+        .filter(|m| m.get("visibility").and_then(Value::as_str) == Some("list"))
+        .filter_map(|m| {
+            let id = m.get("slug")?.as_str()?.to_string();
+            let label = m.get("display_name").and_then(Value::as_str).unwrap_or(&id).to_string();
+            let efforts = m
+                .get("supported_reasoning_levels")
+                .and_then(Value::as_array)
+                .map(|l| l.iter().filter_map(|e| e.get("effort").and_then(Value::as_str).map(str::to_string)).collect())
+                .unwrap_or_default();
+            let window = m.get("context_window").and_then(Value::as_u64);
+            let priority = m.get("priority").and_then(Value::as_i64).unwrap_or(i64::MAX);
+            Some((priority, ModelOption { id, label, efforts, context_window: window, fast: false }))
+        })
+        .collect();
+    listed.sort_by_key(|(p, _)| *p);
+    listed.into_iter().map(|(_, m)| m).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_only_the_models_codex_shows() {
+        let cache = r#"{"models":[
+            {"slug":"b","display_name":"B","visibility":"list","priority":2,"context_window":272000,"supported_reasoning_levels":[{"effort":"low"},{"effort":"high"}]},
+            {"slug":"hidden","visibility":"hide","priority":0},
+            {"slug":"a","display_name":"A","visibility":"list","priority":1}
+        ]}"#;
+        let models = listed_models(cache);
+        assert_eq!(models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+        assert_eq!(models[1].efforts, ["low", "high"]);
+        assert_eq!(models[1].context_window, Some(272000));
+        assert!(listed_models("not json").is_empty());
+    }
+
 
     #[test]
     fn reads_the_account_limits() {
@@ -292,6 +350,12 @@ pub fn run_args(req: &RunRequest) -> Vec<String> {
     args.extend(["--json", "--skip-git-repo-check"].map(String::from));
     let mode = if req.read_only { "read-only" } else { "workspace-write" };
     let mut config = vec![format!("sandbox_mode=\"{mode}\""), "approval_policy=\"never\"".to_string()];
+    if let Some(model) = &req.model.model {
+        config.push(format!("model={}", serde_json::to_string(model).unwrap_or_default()));
+    }
+    if let Some(effort) = &req.model.effort {
+        config.push(format!("model_reasoning_effort={}", serde_json::to_string(effort).unwrap_or_default()));
+    }
     if !req.read_only {
         config.push(format!("sandbox_workspace_write.network_access={}", network(req)));
         if !req.extra_dirs.is_empty() {
@@ -491,6 +555,14 @@ fn last_token_count(text: &str) -> Option<Value> {
     })
 }
 
+/// How full the thread's context window was after its last model call.
+pub fn rollout_context(text: &str) -> Option<AgentEvent> {
+    let info = last_token_count(text)?.get("info")?.clone();
+    let last = usage(info.get("last_token_usage"));
+    let used = last.input_tokens + last.output_tokens;
+    (used > 0).then(|| AgentEvent::Context { used, window: info.get("model_context_window").and_then(Value::as_u64), model: None })
+}
+
 pub fn rollout_usage(text: &str) -> Option<TokenUsage> {
     last_token_count(text).map(|p| usage(p.pointer("/info/total_token_usage")))
 }
@@ -500,7 +572,23 @@ mod turn_tests {
     use super::*;
 
     fn req(resume: Option<&str>, read_only: bool, allow_commands: bool) -> RunRequest {
-        RunRequest { cwd: "/w".into(), prompt: "hi".into(), resume_session: resume.map(String::from), allow_commands, read_only, extra_dirs: vec!["/tmp/picks".into()], allowed_tools: Vec::new(), home: None }
+        RunRequest { cwd: "/w".into(), prompt: "hi".into(), resume_session: resume.map(String::from), allow_commands, read_only, extra_dirs: vec!["/tmp/picks".into()], allowed_tools: Vec::new(), model: Default::default(), resume_at: None, fork_session: false, home: None }
+    }
+
+    #[test]
+    fn the_picked_model_and_effort_go_in_as_config() {
+        let model = tl_core::ModelChoice { model: Some("gpt-5-codex".into()), effort: Some("high".into()), fast: false };
+        let args = run_args(&RunRequest { model, ..req(Some("t-1"), false, true) });
+        assert!(args.windows(2).any(|w| w[0] == "-c" && w[1] == "model=\"gpt-5-codex\""));
+        assert!(args.windows(2).any(|w| w[0] == "-c" && w[1] == "model_reasoning_effort=\"high\""));
+        assert!(!run_args(&req(None, false, true)).iter().any(|a| a.starts_with("model")));
+    }
+
+    #[test]
+    fn context_comes_from_the_last_model_call() {
+        let tail = r#"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":195146,"output_tokens":363},"last_token_usage":{"input_tokens":50048,"output_tokens":28},"model_context_window":475000}}}"#;
+        assert_eq!(rollout_context(tail), Some(AgentEvent::Context { used: 50076, window: Some(475000), model: None }));
+        assert_eq!(rollout_context("{}"), None);
     }
 
     #[test]

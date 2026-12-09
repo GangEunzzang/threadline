@@ -94,11 +94,12 @@ impl App {
     pub fn open_terminal(&self, id: &FeatureId, resume: bool) -> AppResult<()> {
         let dir = self.feature_dir(id)?;
         let command = if resume {
-            let run = self.load(id)?.last_run.ok_or_else(|| AppError::Rejected(t!("The agent hasn't started yet.", "에이전트가 아직 시작하지 않았어요.")))?;
-            let session = run.session_id.ok_or_else(|| AppError::Rejected(t!("This chat has no session to continue yet.", "이 대화에는 이어 갈 세션이 아직 없어요.")))?;
-            let resume = if run.agent == "codex" { format!("codex resume {session}") } else { format!("claude --resume {session}") };
-            let account = run.account.as_deref().unwrap_or(tl_core::SYSTEM_ACCOUNT);
-            Some(self.with_account(&run.agent, account, resume))
+            let feature = self.load(id)?;
+            feature.last_run.as_ref().ok_or_else(|| AppError::Rejected(t!("The agent hasn't started yet.", "에이전트가 아직 시작하지 않았어요.")))?;
+            let session = feature.session.next.ok_or_else(|| AppError::Rejected(t!("This chat has no session to continue yet.", "이 대화에는 이어 갈 세션이 아직 없어요.")))?;
+            let resume = if session.agent == "codex" { format!("codex resume {}", session.id) } else { format!("claude --resume {}", session.id) };
+            let account = tl_core::account::session_account(&self.thread(id)?, &session.id).unwrap_or_else(|| tl_core::SYSTEM_ACCOUNT.into());
+            Some(self.with_account(&session.agent, &account, resume))
         } else {
             None
         };

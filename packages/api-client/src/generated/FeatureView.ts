@@ -2,6 +2,7 @@
 import type { AccountPick } from "./AccountPick";
 import type { AgentAsk } from "./AgentAsk";
 import type { ChecksView } from "./ChecksView";
+import type { ContextView } from "./ContextView";
 import type { CriteriaView } from "./CriteriaView";
 import type { DesignView } from "./DesignView";
 import type { FeatureGroup } from "./FeatureGroup";
@@ -13,6 +14,7 @@ import type { QuestionView } from "./QuestionView";
 import type { QueuedMessage } from "./QueuedMessage";
 import type { RunState } from "./RunState";
 import type { ScreenCheckView } from "./ScreenCheckView";
+import type { SessionView } from "./SessionView";
 import type { ShipView } from "./ShipView";
 import type { StageView } from "./StageView";
 
@@ -24,11 +26,15 @@ paused: PausedRun | null, files: Array<FileChange>, build_started: boolean,
 /**
  * A design was approved after building started; the next build message points the agent at it.
  */
-design_to_build: boolean, worktree_kept: boolean, issue: Issue | null, criteria: Array<string>, questions: Array<QuestionView>, queued: Array<QueuedMessage>, reviewing: boolean, progress: CriteriaView | null, design: DesignView | null, checks: ChecksView | null, 
+design_to_build: boolean, worktree_kept: boolean, issue: Issue | null, criteria: Array<string>, questions: Array<QuestionView>, queued: Array<QueuedMessage>, context: ContextView | null, reviewing: boolean, progress: CriteriaView | null, design: DesignView | null, checks: ChecksView | null, 
 /**
  * Map screens this feature's runs checked, latest run per screen.
  */
 screen_checks: Array<ScreenCheckView>, qa_verified: boolean, shipped: ShipView | null, 
+/**
+ * The agent session, rewinds and forks.
+ */
+session: SessionView, 
 /**
  * The branch the feature starts from, when it isn't the repository's default.
  */

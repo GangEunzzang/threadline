@@ -164,6 +164,7 @@ impl Repos {
             maps: Arc::new(tl_project::LocalMaps),
             runs: Arc::new(tl_project::LocalRuns),
             docs: Arc::new(tl_project::LocalDocs),
+            files: Arc::new(tl_project::LocalFiles::default()),
             deployer: Arc::new(tl_deploy::CommandDeployer::default()),
             releases: Arc::new(tl_deploy::LocalReleases),
             terminals: self.terminals.clone(),

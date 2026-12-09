@@ -91,6 +91,8 @@ pub struct RunState {
     pub base: String,
     /// The agent account it ran with; none for runs from before accounts.
     pub account: Option<String>,
+    /// The model the person chose for this run; none means the agent's default.
+    pub model: Option<crate::model::ModelChoice>,
 }
 
 /// `stale` marks results recorded before the latest code change.
@@ -184,6 +186,7 @@ pub struct QueuedMessage {
     pub attachments: Vec<String>,
     pub allow_commands: bool,
     pub target: Option<crate::design::VariantTarget>,
+    pub model: Option<crate::model::ModelChoice>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -289,6 +292,7 @@ pub struct FeatureView {
     pub criteria: Vec<String>,
     pub questions: Vec<QuestionView>,
     pub queued: Vec<QueuedMessage>,
+    pub context: Option<crate::model::ContextView>,
     pub reviewing: bool,
     pub progress: Option<CriteriaView>,
     pub design: Option<DesignView>,
@@ -297,6 +301,8 @@ pub struct FeatureView {
     pub screen_checks: Vec<ScreenCheckView>,
     pub qa_verified: bool,
     pub shipped: Option<ShipView>,
+    /// The agent session, rewinds and forks.
+    pub session: crate::session::SessionView,
     /// The branch the feature starts from, when it isn't the repository's default.
     pub branch_from: Option<String>,
     pub asked: Option<AgentAsk>,
@@ -321,6 +327,7 @@ impl FeatureView {
         let mut design: Option<DesignView> = None;
         let mut questions: Vec<QuestionView> = Vec::new();
         let mut queued: Vec<QueuedMessage> = Vec::new();
+        let mut context: Option<crate::model::ContextView> = None;
         let mut progress: Option<CriteriaView> = None;
         let mut worktree_kept = false;
         let mut issue = None;
@@ -359,6 +366,7 @@ impl FeatureView {
                         worktree: worktree.clone(),
                         base: base.clone(),
                         account: None,
+                        model: None,
                     });
                 }
                 EventKind::RunAccount { run_id, account } => {
@@ -372,8 +380,21 @@ impl FeatureView {
                 }
                 EventKind::AgentSession { session_id, .. } => {
                     if let Some(r) = last_run.as_mut() {
+                        if r.session_id.as_ref().is_some_and(|s| s != session_id) {
+                            context = None;
+                        }
                         r.session_id = Some(session_id.clone());
                     }
+                }
+                EventKind::RunModel { model, .. } => {
+                    if let Some(r) = last_run.as_mut() {
+                        r.model = Some(model.clone());
+                    }
+                }
+                EventKind::AgentContext { used, window, model, .. } => {
+                    let same_model = context.as_ref().is_some_and(|c| c.model == *model);
+                    let window = window.or_else(|| context.as_ref().filter(|_| same_model).and_then(|c| c.window));
+                    context = Some(crate::model::ContextView { used: *used, window, model: model.clone() });
                 }
                 EventKind::RunFinished { ok, .. } => {
                     facts.run_running = false;
@@ -388,7 +409,7 @@ impl FeatureView {
                             facts.design_revising = None;
                         }
                         RunPurpose::Build => facts.last_run_ok = Some(*ok),
-                        RunPurpose::SpecReview | RunPurpose::SpecAsk | RunPurpose::Verify | RunPurpose::Docs => {}
+                        RunPurpose::SpecReview | RunPurpose::SpecAsk | RunPurpose::Verify | RunPurpose::Docs | RunPurpose::Compact => {}
                     }
                     if let Some(r) = last_run.as_mut() {
                         r.running = false;
@@ -619,13 +640,22 @@ impl FeatureView {
                         stale: false,
                     });
                 }
-                EventKind::MessageQueued { text, attachments, allow_commands, target } => queued.push(QueuedMessage {
+                EventKind::MessageQueued { text, attachments, allow_commands, target, model } => queued.push(QueuedMessage {
                     seq: e.seq,
                     text: text.clone(),
                     attachments: attachments.clone(),
                     allow_commands: *allow_commands,
                     target: target.clone(),
+                    model: model.clone(),
                 }),
+                EventKind::MessageQueueEdited { seq, text } => {
+                    if let Some(q) = queued.iter_mut().find(|q| q.seq == *seq) {
+                        q.text = text.clone();
+                    }
+                }
+                EventKind::MessageQueueReordered { seqs } => {
+                    queued.sort_by_key(|q| seqs.iter().position(|s| *s == q.seq).unwrap_or(usize::MAX));
+                }
                 EventKind::MessageUnqueued { seq, .. } => queued.retain(|q| q.seq != *seq),
                 EventKind::RunPaused { run_id, resets_ms, resumes } => paused = Some(PausedRun { run_id: run_id.clone(), resets_ms: *resets_ms, resumes: *resumes }),
                 EventKind::PauseEnded { run_id, .. } => {
@@ -644,6 +674,18 @@ impl FeatureView {
                 | EventKind::DocChangeDismissed { .. }
                 | EventKind::DocChangeRestored { .. }
                 | EventKind::DocsApplied { .. }
+                | EventKind::FilesSnapshot { .. }
+                | EventKind::AgentCheckpoint { .. }
+                | EventKind::Rewound { .. }
+                | EventKind::RewindUndone { .. }
+                | EventKind::Forked { .. }
+                | EventKind::ForkedFrom { .. }
+                | EventKind::SessionAdopted { .. }
+                | EventKind::SessionCleared
+                | EventKind::Compacted { .. }
+                | EventKind::TaskStarted { .. }
+                | EventKind::TaskStep { .. }
+                | EventKind::TaskFinished { .. }
                 | EventKind::AccountSwitched { .. } => {}
             }
         }
@@ -685,12 +727,14 @@ impl FeatureView {
             reviewing: facts.run_running && facts.run_purpose == RunPurpose::SpecReview,
             questions,
             queued,
+            context,
             progress,
             design,
             checks,
             screen_checks,
             qa_verified: facts.qa_verified,
             shipped,
+            session: crate::session::project(id, events),
             branch_from,
             asked,
             accounts,

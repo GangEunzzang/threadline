@@ -132,6 +132,24 @@ pub fn pick<'a>(order: &[(&'a str, bool)], wanted: &'a str, avoid: Option<&str>,
     order.iter().find(|(id, ok)| usable(id, *ok)).map(|(id, _)| *id).unwrap_or(wanted)
 }
 
+/// The account a session was saved under: the account of the run that reported it. None for sessions
+/// from before accounts or picked from the agent's own history, which live with the agent's own sign-in.
+pub fn session_account(events: &[crate::event::Event], session: &str) -> Option<String> {
+    use crate::event::EventKind;
+    let mut accounts: Vec<(&crate::ids::RunId, &str)> = Vec::new();
+    let mut found = None;
+    for e in events {
+        match &e.kind {
+            EventKind::RunAccount { run_id, account } => accounts.push((run_id, account)),
+            EventKind::AgentSession { run_id, session_id } if session_id == session => {
+                found = accounts.iter().rev().find(|(r, _)| *r == run_id).map(|(_, a)| a.to_string()).or(found);
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
 /// Who an account is, read from the CLI's own files. Never holds a token.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct AccountIdentity {
@@ -217,6 +235,24 @@ mod tests {
         assert!(!ready(Some(&UsageReport::failed("codex", UsageStatus::SignedOut, None, 0)), 0));
         assert!(ready(Some(&UsageReport::failed("codex", UsageStatus::Unavailable, None, 0)), 0), "an unreachable account is still worth a try");
         assert!(ready(None, 0));
+    }
+
+    #[test]
+    fn a_session_belongs_to_the_account_its_run_used() {
+        use crate::event::{Event, EventKind};
+        use crate::ids::{FeatureId, RunId};
+        let id = FeatureId::from_number(1);
+        let ev = |seq: i64, kind: EventKind| Event { seq, feature_id: id.clone(), at_ms: seq, v: 1, kind };
+        let (r1, r2) = (RunId::new(&id, 1), RunId::new(&id, 2));
+        let events = vec![
+            ev(1, EventKind::RunAccount { run_id: r1.clone(), account: "system".into() }),
+            ev(2, EventKind::AgentSession { run_id: r1, session_id: "s-1".into() }),
+            ev(3, EventKind::RunAccount { run_id: r2.clone(), account: "work".into() }),
+            ev(4, EventKind::AgentSession { run_id: r2, session_id: "s-2".into() }),
+        ];
+        assert_eq!(session_account(&events, "s-1").as_deref(), Some("system"));
+        assert_eq!(session_account(&events, "s-2").as_deref(), Some("work"));
+        assert_eq!(session_account(&events, "s-old"), None);
     }
 
     #[test]

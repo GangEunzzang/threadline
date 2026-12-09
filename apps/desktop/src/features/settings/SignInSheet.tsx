@@ -67,84 +67,98 @@ export function SignInSheet({ account, agentLabel, onClose, onTerminalApp }: { a
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    const xterm = new Terminal({
-      fontFamily: `${cssVar("--tl-mono", "ui-monospace, Menlo, monospace")}, "Apple SD Gothic Neo"`,
-      fontSize: 12,
-      lineHeight: 1.25,
-      scrollback: 2000,
-      theme: { background: cssVar("--tl-term-bg", "#15141b"), foreground: cssVar("--tl-term-ink", "#e6e4ee"), cursor: cssVar("--tl-term-ink", "#e6e4ee") },
-      linkHandler: { activate: (_e, uri) => void openUrl(uri).catch(() => undefined) },
-    });
-    const fitter = new FitAddon();
-    xterm.loadAddon(fitter);
-    xterm.loadAddon(new WebLinksAddon((_e, uri) => void openUrl(uri).catch(() => undefined)));
-    xterm.open(el);
-    let disposed = false;
-    let shown = 0;
-    let pending = "";
-    let busy = false;
+    const begin = (): (() => void) => {
+      const xterm = new Terminal({
+        fontFamily: `${cssVar("--tl-mono", "ui-monospace, Menlo, monospace")}, "Apple SD Gothic Neo"`,
+        fontSize: 12,
+        lineHeight: 1.25,
+        scrollback: 2000,
+        theme: { background: cssVar("--tl-term-bg", "#15141b"), foreground: cssVar("--tl-term-ink", "#e6e4ee"), cursor: cssVar("--tl-term-ink", "#e6e4ee") },
+        linkHandler: { activate: (_e, uri) => void openUrl(uri).catch(() => undefined) },
+      });
+      const fitter = new FitAddon();
+      xterm.loadAddon(fitter);
+      xterm.loadAddon(new WebLinksAddon((_e, uri) => void openUrl(uri).catch(() => undefined)));
+      xterm.open(el);
+      let disposed = false;
+      let shown = 0;
+      let pending = "";
+      let busy = false;
 
-    const flush = async () => {
-      if (busy || !paneRef.current) return;
-      busy = true;
-      while (pending && paneRef.current) {
-        const data = pending;
-        pending = "";
-        await call("accounts.pane_write", { pane: paneRef.current, data }).catch((e: Error) => setState({ kind: "lost", error: e.message }));
-      }
-      busy = false;
+      const flush = async () => {
+        if (busy || !paneRef.current) return;
+        busy = true;
+        while (pending && paneRef.current) {
+          const data = pending;
+          pending = "";
+          await call("accounts.pane_write", { pane: paneRef.current, data }).catch((e: Error) => setState({ kind: "lost", error: e.message }));
+        }
+        busy = false;
+      };
+      const load = async (restart: boolean) => {
+        if (el.clientWidth > 0) fitter.fit();
+        try {
+          const res = await call("accounts.pane", { agent: account.agent, id: account.id, cols: xterm.cols, rows: xterm.rows, restart });
+          if (disposed) return;
+          paneRef.current = res.pane;
+          xterm.reset();
+          xterm.write(decode(res.attached.data));
+          shown = res.attached.end;
+          setState(res.attached.running ? { kind: "running" } : { kind: "ended" });
+          xterm.focus();
+        } catch (e) {
+          if (!disposed) setState({ kind: "lost", error: (e as Error).message });
+        }
+      };
+      restartRef.current = () => {
+        setState({ kind: "starting" });
+        void load(true);
+      };
+      const listening = onDaemonEvent((msg: DaemonEvent) => {
+        if (disposed || !paneRef.current) return;
+        if (msg.kind === "term_exit" && msg.pane === paneRef.current) setState({ kind: "ended" });
+        if (msg.kind !== "term_data" || msg.pane !== paneRef.current) return;
+        const bytes = decode(msg.data);
+        if (msg.at > shown) return void load(false);
+        const end = msg.at + bytes.length;
+        if (end <= shown) return;
+        xterm.write(bytes.subarray(shown - msg.at));
+        shown = end;
+      });
+      const typed = xterm.onData((data) => {
+        pending += data;
+        void flush();
+      });
+      const refit = () => {
+        if (disposed || el.clientWidth === 0) return;
+        const before = { cols: xterm.cols, rows: xterm.rows };
+        fitter.fit();
+        if (paneRef.current && (before.cols !== xterm.cols || before.rows !== xterm.rows)) {
+          void call("accounts.pane_resize", { pane: paneRef.current, cols: xterm.cols, rows: xterm.rows }).catch(() => undefined);
+        }
+      };
+      const observer = new ResizeObserver(refit);
+      observer.observe(el);
+      void load(false).then(() => requestAnimationFrame(refit));
+      return () => {
+        disposed = true;
+        observer.disconnect();
+        typed.dispose();
+        void listening.then((stop) => stop());
+        xterm.dispose();
+        if (paneRef.current) void call("accounts.pane_close", { pane: paneRef.current }).catch(() => undefined);
+      };
     };
-    const load = async (restart: boolean) => {
-      if (el.clientWidth > 0) fitter.fit();
-      try {
-        const res = await call("accounts.pane", { agent: account.agent, id: account.id, cols: xterm.cols, rows: xterm.rows, restart });
-        if (disposed) return;
-        paneRef.current = res.pane;
-        xterm.reset();
-        xterm.write(decode(res.attached.data));
-        shown = res.attached.end;
-        setState(res.attached.running ? { kind: "running" } : { kind: "ended" });
-        xterm.focus();
-      } catch (e) {
-        if (!disposed) setState({ kind: "lost", error: (e as Error).message });
-      }
-    };
-    restartRef.current = () => {
-      setState({ kind: "starting" });
-      void load(true);
-    };
-    const listening = onDaemonEvent((msg: DaemonEvent) => {
-      if (disposed || !paneRef.current) return;
-      if (msg.kind === "term_exit" && msg.pane === paneRef.current) setState({ kind: "ended" });
-      if (msg.kind !== "term_data" || msg.pane !== paneRef.current) return;
-      const bytes = decode(msg.data);
-      if (msg.at > shown) return void load(false);
-      const end = msg.at + bytes.length;
-      if (end <= shown) return;
-      xterm.write(bytes.subarray(shown - msg.at));
-      shown = end;
+    let stop: (() => void) | null = null;
+    let cancelled = false;
+    // Cells are measured when the terminal opens, so the web mono font has to be there first or the last column runs off.
+    const fonts = document.fonts ? document.fonts.load('12px "JetBrains Mono"').catch(() => undefined) : Promise.resolve();
+    void fonts.then(() => {
+      if (!cancelled) stop = begin();
     });
-    const typed = xterm.onData((data) => {
-      pending += data;
-      void flush();
-    });
-    const observer = new ResizeObserver(() => {
-      if (disposed || el.clientWidth === 0) return;
-      const before = { cols: xterm.cols, rows: xterm.rows };
-      fitter.fit();
-      if (paneRef.current && (before.cols !== xterm.cols || before.rows !== xterm.rows)) {
-        void call("accounts.pane_resize", { pane: paneRef.current, cols: xterm.cols, rows: xterm.rows }).catch(() => undefined);
-      }
-    });
-    observer.observe(el);
-    void load(false);
     return () => {
-      disposed = true;
-      observer.disconnect();
-      typed.dispose();
-      void listening.then((stop) => stop());
-      xterm.dispose();
-      if (paneRef.current) void call("accounts.pane_close", { pane: paneRef.current }).catch(() => undefined);
+      cancelled = true;
+      stop?.();
     };
   }, [account.agent, account.id]);
 

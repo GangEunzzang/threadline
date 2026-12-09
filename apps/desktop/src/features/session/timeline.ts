@@ -1,4 +1,4 @@
-import type { Event, FileChange, SpecSuggestion } from "@threadline/api-client";
+import type { Event, FileChange, SpecSuggestion, TaskKind } from "@threadline/api-client";
 import { tr, type Dict } from "../../shared/i18n";
 import { resetTime } from "../../shared/time";
 
@@ -8,6 +8,7 @@ const text: Dict<
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "revising" | "revised" | "notRevised" | "agentPinOne" | "agentPins" | "pinsSentOne" | "pinsSent"
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenPassedOne" | "screenFailedOne" | "screenRuns"
   | "docsDrafting" | "docsReadyOne" | "docsReady" | "docsNone" | "docsFailed" | "docAccepted" | "docApplied"
+  | "cleared" | "forkedInto" | "forkedFrom" | "adopted" | "compactFailed"
   | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "switched" | "switchedBack" | "branchFrom" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed"
 > = {
   en: {
@@ -50,6 +51,11 @@ const text: Dict<
     screenPassedOne: "Screen check passed · {name} · {passed} of {total} step",
     screenFailedOne: "Screen check failed · {name} · {passed} of {total} step",
     screenRuns: " · run {n} times",
+    cleared: "Chat cleared. The agent starts fresh from your next message.",
+    forkedInto: "Forked into {id}",
+    forkedFrom: "Forked from {id}. This chat goes on from there in its own folder and branch.",
+    adopted: "Continuing a {agent} session · {title}",
+    compactFailed: "Couldn’t compact the chat.",
     limitResumes: "Hit the rate limit, resumes {time}",
     limitResets: "Hit the rate limit · resets {time}",
     limitHit: "Hit the rate limit",
@@ -105,6 +111,11 @@ const text: Dict<
     screenPassedOne: "화면 점검 통과 · {name} · {total}단계 중 {passed}단계",
     screenFailedOne: "화면 점검 실패 · {name} · {total}단계 중 {passed}단계",
     screenRuns: " · {n}번 실행",
+    cleared: "대화를 비웠어요. 다음 메시지부터 에이전트가 새로 시작해요.",
+    forkedInto: "{id}로 포크함",
+    forkedFrom: "{id}에서 포크함. 이 대화는 자기 폴더와 브랜치에서 이어져요.",
+    adopted: "{agent} 세션 이어 가기 · {title}",
+    compactFailed: "대화를 줄이지 못했어요.",
     limitResumes: "사용 한도 도달 · {time}에 재개",
     limitResets: "사용 한도 도달 · {time} 초기화",
     limitHit: "사용 한도 도달",
@@ -140,6 +151,18 @@ export function tokenCount(n: number): string {
   return String(n);
 }
 
+export type Task = {
+  id: string;
+  kind: TaskKind;
+  name: string;
+  description: string;
+  prompt: string;
+  steps: { tool: string; target: string }[];
+  state: "running" | "done" | "failed" | "stopped";
+  summary: string | null;
+  startedAt: number;
+  durationMs: number | null;
+};
 export type Refusal = { tool: string; target: string; rule: string; allowed: null | "once" | "always" };
 
 /** `mcp__pencil__get_guidelines` reads as `pencil · get_guidelines`. */
@@ -158,6 +181,10 @@ export function serverOf(tool: string): { name: string; rule: string } | null {
 export type AgentItem = {
   kind: "agent";
   key: string;
+  seq: number;
+  /** The message whose run this is; forks continue after it. */
+  turn: number | null;
+  tasks: Task[];
   agent: string;
   branch: string;
   blocks: Block[];
@@ -171,14 +198,73 @@ export type AgentItem = {
   continued: boolean;
 };
 
+export type CompactItem = {
+  kind: "compact";
+  key: string;
+  seq: number;
+  state: "running" | "done" | "failed";
+  before: number | null;
+  after: number | null;
+  summary: string | null;
+  command: string;
+  earlier: Item[];
+};
+
+export type RewoundItem = { kind: "rewound"; key: string; seq: number; to: string; chat: boolean; files: boolean; hidden: Item[] };
+
 export type Item =
-  | { kind: "user"; key: string; text: string; at: number }
-  | { kind: "system"; key: string; text: string; tone: "ok" | "bad" | "neutral" }
-  | AgentItem;
+  | { kind: "user"; key: string; seq: number; text: string; at: number }
+  | { kind: "system"; key: string; seq: number; text: string; tone: "ok" | "bad" | "neutral"; feature?: string }
+  | AgentItem
+  | CompactItem
+  | RewoundItem;
+
+type Draft<T> = T extends unknown ? Omit<T, "seq"> : never;
+
+/** `FEAT-1-run-12` → 12, the message that started the run. */
+export function runSeq(runId: string): number | null {
+  const n = Number(runId.split("-run-")[1]);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** The helpers of the latest run that had any. */
+export function latestTasks(items: Item[]): { tasks: Task[]; running: boolean; agent: string } | null {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (it?.kind === "agent" && it.tasks.length > 0) return { tasks: it.tasks, running: !it.finished, agent: it.agent };
+  }
+  return null;
+}
+
+/** The run a helper belongs to, also when the chat before a compaction is folded away. */
+export function tasksWith(items: Item[], task: string | null): { tasks: Task[]; agent: string } | null {
+  const runs: AgentItem[] = [];
+  const walk = (list: Item[]) => {
+    for (const it of list) {
+      if (it.kind === "compact") walk(it.earlier);
+      if (it.kind === "agent" && it.tasks.length > 0) runs.push(it);
+    }
+  };
+  walk(items);
+  const run = (task ? runs.find((r) => r.tasks.some((x) => x.id === task)) : undefined) ?? runs[runs.length - 1];
+  return run ? { tasks: run.tasks, agent: run.agent } : null;
+}
+
+/** Rewound ranges `[from, to)` by event seq, for rewinds that weren't undone. */
+function hiddenRanges(events: Event[]): { from: number; to: number }[] {
+  const undone = new Set(events.flatMap((e) => (e.kind.type === "rewind_undone" ? [e.kind.rewind] : [])));
+  return events.flatMap((e) => (e.kind.type === "rewound" && e.kind.chat && !undone.has(e.seq) ? [{ from: e.kind.seq, to: e.seq }] : []));
+}
 
 export function buildTimeline(events: Event[]): Item[] {
   const t = tr(text);
   const items: Item[] = [];
+  let at = 0;
+  const push = (item: Draft<Item>) => items.push({ ...item, seq: at } as Item);
+  const compacts = new Map<string, CompactItem>();
+  const tasks = new Map<string, Task>();
+  const texts = new Map<number, string>();
+  const undone = new Set(events.flatMap((e) => (e.kind.type === "rewind_undone" ? [e.kind.rewind] : [])));
   const runs = new Map<string, AgentItem>();
   let current: string | null = null;
   const imported = new Set<number>();
@@ -186,19 +272,21 @@ export function buildTimeline(events: Event[]): Item[] {
   const screenRuns = new Map<string, { item: Item; count: number }>();
   for (const e of events) {
     const k = e.kind;
+    at = e.seq;
     switch (k.type) {
       case "feature_created":
-        items.push({ kind: "system", key: `s${e.seq}`, text: t("created"), tone: "neutral" });
+        push({ kind: "system", key: `s${e.seq}`, text: t("created"), tone: "neutral" });
         break;
       case "spec_approved":
-        items.push({ kind: "system", key: `s${e.seq}`, text: t("specApproved"), tone: "ok" });
+        push({ kind: "system", key: `s${e.seq}`, text: t("specApproved"), tone: "ok" });
         break;
       case "message_sent": {
-        items.push({ kind: "user", key: `u${e.seq}`, text: k.text, at: e.at_ms });
+        texts.set(e.seq, k.text);
+        push({ kind: "user", key: `u${e.seq}`, text: k.text, at: e.at_ms });
         const before = current ? runs.get(current) : undefined;
         if (current && before && !before.finished) {
           before.continued = true;
-          const after: AgentItem = { ...before, key: `r${e.seq}c`, blocks: [], files: [], refused: [], continued: false };
+          const after: AgentItem = { ...before, key: `r${e.seq}c`, seq: e.seq, blocks: [], files: [], refused: [], continued: false };
           runs.set(current, after);
           items.push(after);
         }
@@ -207,8 +295,16 @@ export function buildTimeline(events: Event[]): Item[] {
       case "run_started": {
         const left = current ? runs.get(current) : undefined;
         if (left && !left.finished && left.blocks.length === 0 && left.key.endsWith("c")) items.splice(items.indexOf(left), 1);
+        if (k.purpose === "compact") {
+          const turn = runSeq(k.run_id);
+          const card: CompactItem = { kind: "compact", key: `c${e.seq}`, seq: e.seq, state: "running", before: null, after: null, summary: null, command: (turn != null && texts.get(turn)) || "/compact", earlier: [] };
+          compacts.set(k.run_id, card);
+          items.push(card);
+          current = null;
+          break;
+        }
         current = k.run_id;
-        const item: AgentItem = { kind: "agent", key: `r${e.seq}`, agent: k.agent, branch: k.branch, blocks: [], files: [], finished: null, tokens: null, suggestions: [], refused: [], continued: false };
+        const item: AgentItem = { kind: "agent", key: `r${e.seq}`, seq: e.seq, turn: runSeq(k.run_id), tasks: [], agent: k.agent, branch: k.branch, blocks: [], files: [], finished: null, tokens: null, suggestions: [], refused: [], continued: false };
         runs.set(k.run_id, item);
         items.push(item);
         break;
@@ -256,12 +352,53 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       }
       case "run_finished": {
+        const card = compacts.get(k.run_id);
+        if (card && card.state === "running") card.state = k.ok ? "done" : "failed";
         const run = runs.get(k.run_id);
-        if (run) run.finished = { ok: k.ok, summary: k.summary, durationMs: k.duration_ms, costUsd: k.cost_usd };
+        if (run) {
+          run.finished = { ok: k.ok, summary: k.summary, durationMs: k.duration_ms, costUsd: k.cost_usd };
+          for (const task of run.tasks) if (task.state === "running") task.state = "stopped";
+        }
         break;
       }
+      case "compacted": {
+        const card = compacts.get(k.run_id);
+        if (card) Object.assign(card, { state: "done", before: k.before_tokens, after: k.after_tokens, summary: k.summary });
+        break;
+      }
+      case "task_started": {
+        const run = runs.get(k.run_id);
+        const task: Task = { id: k.task, kind: k.kind, name: k.name, description: k.description, prompt: k.prompt, steps: [], state: "running", summary: null, startedAt: e.at_ms, durationMs: null };
+        tasks.set(k.task, task);
+        run?.tasks.push(task);
+        break;
+      }
+      case "task_step":
+        tasks.get(k.task)?.steps.push({ tool: k.tool, target: k.target });
+        break;
+      case "task_finished": {
+        const task = tasks.get(k.task);
+        if (task) Object.assign(task, { state: k.status, summary: k.summary, durationMs: k.duration_ms || e.at_ms - task.startedAt });
+        break;
+      }
+      case "rewound":
+        if (undone.has(e.seq)) break;
+        push({ kind: "rewound", key: `w${e.seq}`, to: texts.get(k.seq) ?? "", chat: k.chat, files: k.files, hidden: [] });
+        break;
+      case "session_cleared":
+        push({ kind: "system", key: `s${e.seq}`, text: t("cleared"), tone: "neutral" });
+        break;
+      case "forked":
+        push({ kind: "system", key: `s${e.seq}`, text: t("forkedInto", { id: k.into }), tone: "neutral", feature: k.into });
+        break;
+      case "forked_from":
+        push({ kind: "system", key: `s${e.seq}`, text: t("forkedFrom", { id: k.source }), tone: "neutral", feature: k.source });
+        break;
+      case "session_adopted":
+        push({ kind: "system", key: `s${e.seq}`, text: t("adopted", { agent: agentLabel(k.session.agent), title: k.title }), tone: "neutral" });
+        break;
       case "run_paused":
-        items.push({
+        push({
           kind: "system",
           key: `s${e.seq}`,
           text: k.resets_ms == null ? t("limitHit") : t(k.resumes ? "limitResumes" : "limitResets", { time: resetTime(k.resets_ms) }),
@@ -269,7 +406,7 @@ export function buildTimeline(events: Event[]): Item[] {
         });
         break;
       case "account_switched":
-        items.push({
+        push({
           kind: "system",
           key: `s${e.seq}`,
           text: t(k.back_ms == null ? "switched" : "switchedBack", { agent: agentLabel(k.agent), to: k.to_label, from: k.from_label, time: k.back_ms == null ? "" : resetTime(k.back_ms) }),
@@ -277,10 +414,10 @@ export function buildTimeline(events: Event[]): Item[] {
         });
         break;
       case "pause_ended":
-        items.push({ kind: "system", key: `s${e.seq}`, text: t(k.resumed ? "limitGoingOn" : "limitStays"), tone: "neutral" });
+        push({ kind: "system", key: `s${e.seq}`, text: t(k.resumed ? "limitGoingOn" : "limitStays"), tone: "neutral" });
         break;
       case "checks_finished":
-        items.push({
+        push({
           kind: "system",
           key: `s${e.seq}`,
           text: t(k.ok ? "checksPassed" : "checksFailed", { command: k.command }),
@@ -288,7 +425,7 @@ export function buildTimeline(events: Event[]): Item[] {
         });
         break;
       case "qa_verified":
-        items.push({ kind: "system", key: `s${e.seq}`, text: t("verified"), tone: "ok" });
+        push({ kind: "system", key: `s${e.seq}`, text: t("verified"), tone: "ok" });
         break;
       case "screen_run_finished": {
         const before = screenRuns.get(k.screen);
@@ -297,6 +434,7 @@ export function buildTimeline(events: Event[]): Item[] {
         const item: Item = {
           kind: "system",
           key: `screen-${k.screen}`,
+          seq: e.seq,
           text: t.plural(k.steps, k.passed ? "screenPassedOne" : "screenFailedOne", k.passed ? "screenPassed" : "screenFailed", { name: k.name, passed: k.steps_passed, total: k.steps }) + (count > 1 ? t("screenRuns", { n: count }) : ""),
           tone: k.passed ? "ok" : "bad",
         };
@@ -305,7 +443,7 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       }
       case "shipped":
-        items.push({
+        push({
           kind: "system",
           key: `s${e.seq}`,
           text: k.method === "merge" ? t("merged", { target: k.target, commit: k.commit.slice(0, 7) }) : t("prOpened", { target: k.target }),
@@ -313,17 +451,17 @@ export function buildTimeline(events: Event[]): Item[] {
         });
         break;
       case "released":
-        items.push({ kind: "system", key: `s${e.seq}`, text: t("released", { env: k.environment, n: k.release }), tone: "ok" });
+        push({ kind: "system", key: `s${e.seq}`, text: t("released", { env: k.environment, n: k.release }), tone: "ok" });
         break;
       case "design_requested":
         if (k.brief.startsWith("Imported ")) {
           imported.add(k.round);
-          items.push({ kind: "system", key: `s${e.seq}`, text: t("imageAdded"), tone: "neutral" });
-        } else items.push({ kind: "system", key: `s${e.seq}`, text: t("drafting", { round: k.round }), tone: "neutral" });
+          push({ kind: "system", key: `s${e.seq}`, text: t("imageAdded"), tone: "neutral" });
+        } else push({ kind: "system", key: `s${e.seq}`, text: t("drafting", { round: k.round }), tone: "neutral" });
         break;
       case "design_round_finished":
         if (imported.has(k.round)) break;
-        items.push({
+        push({
           kind: "system",
           key: `s${e.seq}`,
           text: k.variants.length > 0 ? t.plural(k.variants.length, "designsReadyOne", "designsReady") : t("noDesigns"),
@@ -331,16 +469,16 @@ export function buildTimeline(events: Event[]): Item[] {
         });
         break;
       case "design_approved":
-        items.push({ kind: "system", key: `s${e.seq}`, text: t("designApproved", { key: k.key }), tone: "ok" });
+        push({ kind: "system", key: `s${e.seq}`, text: t("designApproved", { key: k.key }), tone: "ok" });
         break;
       case "design_skipped":
-        items.push({ kind: "system", key: `s${e.seq}`, text: t("designSkipped"), tone: "neutral" });
+        push({ kind: "system", key: `s${e.seq}`, text: t("designSkipped"), tone: "neutral" });
         break;
       case "design_reopened":
-        items.push({ kind: "system", key: `s${e.seq}`, text: t("designReopened"), tone: "neutral" });
+        push({ kind: "system", key: `s${e.seq}`, text: t("designReopened"), tone: "neutral" });
         break;
       case "spec_questions":
-        items.push({
+        push({
           kind: "system",
           key: `s${e.seq}`,
           text: k.questions.length > 0 ? t.plural(k.questions.length, "questionsOne", "questions") : t("noGaps"),
@@ -349,14 +487,14 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       case "criteria_report": {
         const met = k.items.filter((i) => i.status === "done").length;
-        items.push({ kind: "system", key: `s${e.seq}`, text: t("criteria", { met, total: k.items.length }), tone: met === k.items.length ? "ok" : "neutral" });
+        push({ kind: "system", key: `s${e.seq}`, text: t("criteria", { met, total: k.items.length }), tone: met === k.items.length ? "ok" : "neutral" });
         break;
       }
       case "design_revision_requested":
-        items.push({ kind: "system", key: `s${e.seq}`, text: t("revising", { key: k.key, revision: k.revision }), tone: "neutral" });
+        push({ kind: "system", key: `s${e.seq}`, text: t("revising", { key: k.key, revision: k.revision }), tone: "neutral" });
         break;
       case "design_revised":
-        items.push({
+        push({
           kind: "system",
           key: `s${e.seq}`,
           text: k.variant ? t("revised", { key: k.key, revision: k.revision }) : t("notRevised", { key: k.key }),
@@ -367,20 +505,20 @@ export function buildTimeline(events: Event[]): Item[] {
         if (k.pin.by !== "agent") break;
         if (agentPins && items[items.length - 1] === agentPins.item) agentPins.n += 1;
         else {
-          agentPins = { item: { kind: "system", key: `s${e.seq}`, text: "", tone: "neutral" }, n: 1 };
+          agentPins = { item: { kind: "system", key: `s${e.seq}`, seq: e.seq, text: "", tone: "neutral" }, n: 1 };
           items.push(agentPins.item);
         }
         agentPins.item.text = t.plural(agentPins.n, "agentPinOne", "agentPins");
         break;
       }
       case "pins_sent":
-        items.push({ kind: "system", key: `s${e.seq}`, text: t.plural(k.ids.length, "pinsSentOne", "pinsSent"), tone: "neutral" });
+        push({ kind: "system", key: `s${e.seq}`, text: t.plural(k.ids.length, "pinsSentOne", "pinsSent"), tone: "neutral" });
         break;
       case "docs_draft_started":
-        items.push({ kind: "system", key: `s${e.seq}`, text: t("docsDrafting"), tone: "neutral" });
+        push({ kind: "system", key: `s${e.seq}`, text: t("docsDrafting"), tone: "neutral" });
         break;
       case "docs_drafted":
-        items.push({
+        push({
           kind: "system",
           key: `s${e.seq}`,
           text: !k.ok ? t("docsFailed") : k.changes.length > 0 ? t.plural(k.changes.length, "docsReadyOne", "docsReady") : t("docsNone"),
@@ -388,34 +526,34 @@ export function buildTimeline(events: Event[]): Item[] {
         });
         break;
       case "doc_change_accepted":
-        items.push({ kind: "system", key: `s${e.seq}`, text: t("docAccepted", { path: k.path, into: k.into }), tone: "ok" });
+        push({ kind: "system", key: `s${e.seq}`, text: t("docAccepted", { path: k.path, into: k.into }), tone: "ok" });
         break;
       case "docs_applied":
-        items.push({ kind: "system", key: `s${e.seq}`, text: t("docApplied", { path: k.path, source: k.source }), tone: "neutral" });
+        push({ kind: "system", key: `s${e.seq}`, text: t("docApplied", { path: k.path, source: k.source }), tone: "neutral" });
         break;
       case "branch_from_chosen":
-        items.push({ kind: "system", key: `s${e.seq}`, text: t("branchFrom", { from: k.from }), tone: "neutral" });
+        push({ kind: "system", key: `s${e.seq}`, text: t("branchFrom", { from: k.from }), tone: "neutral" });
         break;
       case "branch_updated":
-        items.push({ kind: "system", key: `s${e.seq}`, text: t("branchUpdated", { from: k.from }), tone: "neutral" });
+        push({ kind: "system", key: `s${e.seq}`, text: t("branchUpdated", { from: k.from }), tone: "neutral" });
         break;
       case "agent_asked": {
         const said = runs.get(k.run_id)?.blocks.some((b) => b.type === "text" && b.text.includes(k.question));
-        if (!said) items.push({ kind: "system", key: `s${e.seq}`, text: t("asked", { question: k.question }), tone: "neutral" });
+        if (!said) push({ kind: "system", key: `s${e.seq}`, text: t("asked", { question: k.question }), tone: "neutral" });
         break;
       }
       case "pr_checks":
-        items.push(
+        push(
           k.failing.length > 0
             ? { kind: "system", key: `s${e.seq}`, text: t("ciFailed", { names: k.failing.join(", ") }), tone: "bad" }
             : { kind: "system", key: `s${e.seq}`, text: t("ciPassed"), tone: "ok" },
         );
         break;
       case "pr_merged":
-        items.push({ kind: "system", key: `s${e.seq}`, text: t("prMerged"), tone: "ok" });
+        push({ kind: "system", key: `s${e.seq}`, text: t("prMerged"), tone: "ok" });
         break;
       case "pr_closed":
-        items.push({ kind: "system", key: `s${e.seq}`, text: t("prClosed"), tone: "bad" });
+        push({ kind: "system", key: `s${e.seq}`, text: t("prClosed"), tone: "bad" });
         break;
       case "doc_change_dismissed":
       case "doc_change_restored":
@@ -426,10 +564,27 @@ export function buildTimeline(events: Event[]): Item[] {
       case "agent_session":
       case "spec_edited":
       case "checks_started":
+      case "files_snapshot":
+      case "agent_checkpoint":
+      case "rewind_undone":
         break;
     }
   }
-  return items;
+  for (const card of compacts.values()) if (card.state === "failed") Object.assign(card, { summary: t("compactFailed") });
+  let out = items;
+  for (const { from, to } of hiddenRanges(events)) {
+    const rewind = out.find((i): i is RewoundItem => i.kind === "rewound" && i.seq === to);
+    const gone = out.filter((i) => i.seq >= from && i.seq < to);
+    if (rewind) rewind.hidden.push(...gone);
+    out = out.filter((i) => !gone.includes(i));
+  }
+  const last = [...out].reverse().find((i): i is CompactItem => i.kind === "compact" && i.state === "done");
+  if (last) {
+    const index = out.indexOf(last);
+    last.earlier = out.slice(0, index);
+    out = out.slice(index);
+  }
+  return out;
 }
 
 export function agentLabel(id: string): string {

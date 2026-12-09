@@ -1,12 +1,15 @@
+mod composer;
 mod branch;
+mod history;
 pub(crate) mod prompt;
+mod rewind;
 mod tools;
 
 use tl_core::t;
 use crate::{App, AppError, AppResult};
 use std::sync::Arc;
 use tl_core::ports::{AgentDriver, AgentEvent, RunRequest};
-use tl_core::{EventKind, FeatureId, FeatureView, RunId, RunPurpose, StageId, StageStatus, VariantTarget};
+use tl_core::{EventKind, FeatureId, FeatureView, ModelChoice, RunId, RunPurpose, StageId, StageStatus, VariantTarget};
 
 pub const DEFAULT_AGENT: &str = "claude_code";
 
@@ -17,6 +20,8 @@ pub struct SendOptions {
     pub attachments: Vec<String>,
     /// The design option the message is about; only that option is revised.
     pub target: Option<VariantTarget>,
+    /// The model picked in the composer; none falls back to the feature's last pick, then the repository default.
+    pub model: Option<ModelChoice>,
     /// The agent account already chosen for this run; None picks one.
     pub account: Option<String>,
     /// Start a new session even when the last one could be resumed.
@@ -25,7 +30,7 @@ pub struct SendOptions {
 
 impl Default for SendOptions {
     fn default() -> Self {
-        Self { agent: None, allow_commands: true, attachments: Vec::new(), target: None, account: None, fresh: false }
+        Self { agent: None, allow_commands: true, attachments: Vec::new(), target: None, model: None, account: None, fresh: false }
     }
 }
 
@@ -50,6 +55,12 @@ impl App {
         if text.is_empty() {
             return Err(AppError::Rejected(t!("Type a message first.", "먼저 메시지를 입력해 주세요.")));
         }
+        if let Some(command) = tl_core::session::session_command(text) {
+            if let Some(view) = self.queue_while_running(id, text, &options)? {
+                return Ok(view);
+            }
+            return self.session_command(id, text, command, options);
+        }
         if let Some(view) = self.send_while_running(id, text, &options)? {
             return Ok(view);
         }
@@ -70,16 +81,18 @@ impl App {
         }
         let text = &with_attachments(text, &options.attachments);
         let mut options = options;
-        let driver = self.agent_driver(options.agent.as_deref())?;
+        let driver = self.agent_driver(options.agent.clone().or_else(|| self.thread_agent(id, &feature)).as_deref())?;
         let account = self.account_for(id, &feature, driver.id(), options.account.as_deref())?;
         options.account = Some(account.clone());
-        let resumes = !options.fresh && self.resumable(&feature, driver.as_ref(), &account).is_some();
+        let resumes = !options.fresh && self.resumable(id, driver.as_ref(), &account)?.is_some();
         let sent = self.record(id, EventKind::MessageSent { text: text.clone() })?;
-        let prompt = match &feature.last_run {
-            Some(_) if feature.build_started && resumes => {
-                format!("{}{text}{}", prompt::design_update(&feature), prompt::criteria_reminder(&feature))
-            }
-            _ => prompt::first_run(&feature, text),
+        let carried = resumes && feature.session.next.as_ref().is_some_and(|p| (p.fork && p.at.is_none()) || feature.last_run.is_none());
+        let prompt = if carried {
+            prompt::carried(&feature, &self.worktree_path(id, &feature).to_string_lossy(), text)
+        } else if feature.build_started && resumes {
+            format!("{}{text}{}", prompt::design_update(&feature), prompt::criteria_reminder(&feature))
+        } else {
+            prompt::first_run(&feature, text)
         };
         self.launch(id, &feature, sent.seq, prompt, RunPurpose::Build, None, &options)
     }
@@ -94,15 +107,28 @@ impl App {
             return Err(AppError::Rejected(t!("The agent is reading the spec. Wait for it to finish first.", "에이전트가 스펙을 읽고 있어요. 끝날 때까지 기다려 주세요.")));
         }
         // A message about one design option has to start that option's revision, so it waits for its own turn.
-        let live = options.attachments.is_empty()
-            && options.target.is_none()
-            && self.inner.runs.lock().ok().is_some_and(|runs| runs.get(id).is_some_and(|h| h.send(text).is_ok()));
-        let kind = if live {
-            EventKind::MessageSent { text: text.into() }
+        let can_go_now = options.attachments.is_empty() && options.target.is_none();
+        let before = can_go_now.then(|| self.inner.ports.vcs.snapshot(std::path::Path::new(&run.worktree)).ok()).flatten();
+        let live = can_go_now && self.inner.runs.lock().ok().is_some_and(|runs| runs.get(id).is_some_and(|h| h.send(text).is_ok()));
+        if live {
+            let sent = self.record(id, EventKind::MessageSent { text: text.into() })?;
+            if let Some(commit) = before {
+                self.record(id, EventKind::FilesSnapshot { run_id: RunId::new(id, sent.seq), commit })?;
+            }
         } else {
-            EventKind::MessageQueued { text: text.into(), attachments: options.attachments.clone(), allow_commands: options.allow_commands, target: options.target.clone() }
-        };
-        self.record(id, kind)?;
+            self.record(id, EventKind::MessageQueued { text: text.into(), attachments: options.attachments.clone(), allow_commands: options.allow_commands, target: options.target.clone(), model: options.model.clone() })?;
+        }
+        self.load(id).map(Some)
+    }
+
+    /// `/compact` and `/clear` typed while the agent works wait for the run to end, then act on the session.
+    fn queue_while_running(&self, id: &FeatureId, text: &str, options: &SendOptions) -> AppResult<Option<FeatureView>> {
+        let _turn = self.inner.turns.lock().map_err(|_| AppError::Rejected("busy".into()))?;
+        let feature = self.load(id)?;
+        if !feature.last_run.as_ref().is_some_and(|r| r.running) {
+            return Ok(None);
+        }
+        self.record(id, EventKind::MessageQueued { text: text.into(), attachments: Vec::new(), allow_commands: options.allow_commands, target: None, model: None })?;
         self.load(id).map(Some)
     }
 
@@ -116,35 +142,84 @@ impl App {
         self.load(id)
     }
 
-    /// Everything that waited during a run goes out together as the next turn.
+    /// Messages queued together go out as one turn; a `/compact` or `/clear` among them goes on its own, in order.
     fn deliver_queued(&self, id: &FeatureId, feature: &FeatureView) -> AppResult<()> {
-        let queued = &feature.queued;
-        let Some(last) = queued.last() else { return Ok(()) };
-        for q in queued {
-            self.record(id, EventKind::MessageUnqueued { seq: q.seq, sent: true })?;
-        }
-        let text = queued.iter().map(|q| q.text.as_str()).collect::<Vec<_>>().join("\n\n");
-        let attachments: Vec<String> = queued.iter().flat_map(|q| q.attachments.iter().cloned()).collect();
-        let target = queued.iter().rev().find_map(|q| q.target.clone());
-        let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments, target, account: None, fresh: false };
-        self.send_message(id, &text, options).map(|_| ()).inspect_err(|_| {
-            for q in queued {
-                let _ = self.record(id, EventKind::MessageQueued { text: q.text.clone(), attachments: q.attachments.clone(), allow_commands: q.allow_commands, target: q.target.clone() });
+        let mut feature = feature.clone();
+        loop {
+            let command = |q: &tl_core::feature::QueuedMessage| tl_core::session::session_command(&q.text).is_some();
+            let queued: Vec<tl_core::feature::QueuedMessage> = match feature.queued.first() {
+                None => return Ok(()),
+                Some(first) if command(first) => vec![first.clone()],
+                Some(_) => feature.queued.iter().take_while(|q| !command(q)).cloned().collect(),
+            };
+            let Some(last) = queued.last() else { return Ok(()) };
+            for q in &queued {
+                self.record(id, EventKind::MessageUnqueued { seq: q.seq, sent: true })?;
             }
-        })
+            let text = queued.iter().map(|q| q.text.as_str()).collect::<Vec<_>>().join("\n\n");
+            let attachments: Vec<String> = queued.iter().flat_map(|q| q.attachments.iter().cloned()).collect();
+            let target = queued.iter().rev().find_map(|q| q.target.clone());
+            let model = queued.iter().rev().find_map(|q| q.model.clone());
+            let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments, target, model, account: None, fresh: false };
+            self.send_message(id, &text, options).map(|_| ()).inspect_err(|_| {
+                for q in &queued {
+                    let _ = self.record(
+                        id,
+                        EventKind::MessageQueued { text: q.text.clone(), attachments: q.attachments.clone(), allow_commands: q.allow_commands, target: q.target.clone(), model: q.model.clone() },
+                    );
+                }
+            })?;
+            feature = self.load(id)?;
+            if feature.last_run.as_ref().is_some_and(|r| r.running) {
+                return Ok(());
+            }
+        }
     }
 
-    /// Sends what is still queued after a stopped run, without waiting for another run to end.
+    /// Sends everything queued now. During a run, an agent that takes input mid-run gets it in its
+    /// session; otherwise the run stops and the queue goes out as the next turn.
     pub fn send_queued(&self, id: &FeatureId) -> AppResult<FeatureView> {
         let feature = self.load(id)?;
         if feature.queued.is_empty() {
             return Err(AppError::Rejected(t!("Nothing is waiting to be sent.", "보낼 메시지가 없어요.")));
         }
         if feature.last_run.as_ref().is_some_and(|r| r.running) {
-            return Err(AppError::Rejected(t!("These go out when the agent finishes.", "에이전트가 끝나면 보내요.")));
+            return self.steer(id);
         }
         self.deliver_queued(id, &feature)?;
         self.load(id)
+    }
+
+    fn steer(&self, id: &FeatureId) -> AppResult<FeatureView> {
+        {
+            let _turn = self.inner.turns.lock().map_err(|_| AppError::Rejected("busy".into()))?;
+            let feature = self.load(id)?;
+            let Some(run) = feature.last_run.as_ref().filter(|r| r.running) else { return Ok(feature) };
+            if matches!(run.purpose, RunPurpose::SpecReview | RunPurpose::SpecAsk) {
+                return Err(AppError::Rejected(t!("The agent is reading the spec. Wait for it to finish first.", "에이전트가 스펙을 읽고 있어요. 끝날 때까지 기다려 주세요.")));
+            }
+            let plain = feature.queued.iter().all(|q| q.attachments.is_empty() && q.target.is_none() && tl_core::session::session_command(&q.text).is_none());
+            let text = feature.queued.iter().map(|q| q.text.as_str()).collect::<Vec<_>>().join("\n\n");
+            let live = plain && self.inner.runs.lock().ok().is_some_and(|runs| runs.get(id).is_some_and(|h| h.send(&text).is_ok()));
+            if live {
+                for q in &feature.queued {
+                    self.record(id, EventKind::MessageUnqueued { seq: q.seq, sent: true })?;
+                }
+                self.record(id, EventKind::MessageSent { text })?;
+                return self.load(id);
+            }
+            if let Ok(mut steering) = self.inner.steering.lock() {
+                steering.insert(id.clone());
+            }
+        }
+        self.stop_run(id)?;
+        let feature = self.load(id)?;
+        let closed = !feature.last_run.as_ref().is_some_and(|r| r.running);
+        if closed && self.inner.steering.lock().is_ok_and(|mut s| s.remove(id)) {
+            self.deliver_queued(id, &feature)?;
+            return self.load(id);
+        }
+        Ok(feature)
     }
 
     pub(crate) fn ready_to_run(&self, id: &FeatureId) -> AppResult<FeatureView> {
@@ -178,21 +253,29 @@ impl App {
         design_job: Option<DesignJob>,
         options: &SendOptions,
     ) -> AppResult<FeatureView> {
-        let driver = self.agent_driver(options.agent.as_deref())?;
+        let driver = self.agent_driver(options.agent.clone().or_else(|| self.thread_agent(id, feature)).as_deref())?;
+        let model = self.model_for(driver.id(), feature, options.model.as_ref());
         let account = match &options.account {
             Some(account) => account.clone(),
             None => self.account_for(id, feature, driver.id(), None)?,
         };
         let home = self.inner.ports.usage.home(driver.id(), &account);
         let (branch, worktree, base, _) = self.ensure_worktree(id, feature)?;
-        let resume = if options.fresh { None } else { self.resumable(feature, driver.as_ref(), &account) };
+        let movable = if options.fresh { None } else { self.resumable(id, driver.as_ref(), &account)? };
         // A session moved from another account may still be refused by the service; then it's handed over instead.
-        let moved = resume.is_some() && feature.last_run.as_ref().is_some_and(|r| r.account.as_deref().unwrap_or(tl_core::SYSTEM_ACCOUNT) != account);
+        let moved = movable.as_ref().is_some_and(|(_, moved)| *moved);
+        let resume = movable.map(|(point, _)| point);
         let prompt = match resume {
             Some(_) => prompt,
             None => {
-                let before: Vec<_> = self.thread(id)?.into_iter().filter(|e| e.seq < seq).collect();
-                match tl_core::handoff::summary(&before, driver.id(), |a| self.agent_label(a)) {
+                let events = self.thread(id)?;
+                let before: Vec<_> = tl_core::session::kept(&events).into_iter().filter(|e| e.seq < seq).collect();
+                let label = |a: &str| self.agent_label(a);
+                let handoff = match tl_core::handoff::summary(&before, driver.id(), label) {
+                    Some(s) => Some(s),
+                    None => self.recap_before(id, seq)?,
+                };
+                match handoff {
                     Some(summary) => format!("{summary}\n\n---\n\n{prompt}"),
                     None => prompt,
                 }
@@ -211,6 +294,14 @@ impl App {
             },
         )?;
         self.record(id, EventKind::RunAccount { run_id: run_id.clone(), account: account.clone() })?;
+        if !matches!(purpose, RunPurpose::SpecReview | RunPurpose::SpecAsk | RunPurpose::Compact)
+            && let Ok(commit) = self.inner.ports.vcs.snapshot(std::path::Path::new(&worktree))
+        {
+            self.record(id, EventKind::FilesSnapshot { run_id: run_id.clone(), commit })?;
+        }
+        if !model.is_default() {
+            self.record(id, EventKind::RunModel { run_id: run_id.clone(), model: model.clone() })?;
+        }
 
         let app = self.clone();
         let feature_id = id.clone();
@@ -238,6 +329,14 @@ impl App {
                     EventKind::AgentText { run_id: sink_run.clone(), text }
                 }
                 AgentEvent::Tool { name, target } => EventKind::AgentTool { run_id: sink_run.clone(), tool: name, target },
+                AgentEvent::Checkpoint(message) => EventKind::AgentCheckpoint { run_id: sink_run.clone(), message },
+                AgentEvent::Compacted { before_tokens, after_tokens, summary } => EventKind::Compacted { run_id: sink_run.clone(), before_tokens, after_tokens, summary },
+                AgentEvent::TaskStarted { id: task, handle, kind, name, description, prompt } => {
+                    EventKind::TaskStarted { run_id: sink_run.clone(), task, handle, kind, name, description, prompt }
+                }
+                AgentEvent::TaskStep { id: task, tool, target } => EventKind::TaskStep { run_id: sink_run.clone(), task, tool, target },
+                AgentEvent::TaskFinished { id: task, status, summary, duration_ms } => EventKind::TaskFinished { run_id: sink_run.clone(), task, status, summary, duration_ms },
+                AgentEvent::Context { used, window, model } => EventKind::AgentContext { run_id: sink_run.clone(), used, window, model },
                 AgentEvent::Usage(u) => EventKind::AgentUsage {
                     run_id: sink_run.clone(),
                     input_tokens: u.input_tokens,
@@ -269,7 +368,7 @@ impl App {
                                 let _ = app.record(&feature_id, EventKind::SpecSuggestions { run_id: sink_run.clone(), items });
                             }
                         }
-                        RunPurpose::Design | RunPurpose::Docs => {}
+                        RunPurpose::Design | RunPurpose::Docs | RunPurpose::Compact => {}
                     }
                     if let Some(job) = &design_job {
                         app.finish_design(&feature_id, std::path::Path::new(&sink_worktree), job, &said, ok);
@@ -303,14 +402,20 @@ impl App {
             let _ = app.record(&feature_id, kind);
         });
         let read_only = matches!(purpose, RunPurpose::SpecReview | RunPurpose::SpecAsk);
-        let extra_dirs = options.attachments.iter().filter_map(|f| std::path::Path::new(f).parent().map(|p| p.to_path_buf())).collect();
-        let prompt = if tl_core::i18n::korean() {
+        let mut extra_dirs: Vec<std::path::PathBuf> = options.attachments.iter().filter_map(|f| std::path::Path::new(f).parent().map(|p| p.to_path_buf())).collect();
+        extra_dirs.sort();
+        extra_dirs.dedup();
+        let prompt = if tl_core::i18n::korean() && purpose != RunPurpose::Compact {
             format!("{prompt}\n\n(Write your replies to me in Korean. Keep code, identifiers, file names, commit messages and any JSON blocks in English.)")
         } else {
             prompt
         };
+        let (resume_session, resume_at, fork_session) = match resume.filter(|p| p.agent == driver.id()) {
+            Some(p) => (Some(p.id), p.at.filter(|_| driver.can_rewind()), p.fork),
+            None => (None, None, false),
+        };
         let allowed_tools = self.allowed_tools(id);
-        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools, home };
+        let request = RunRequest { cwd: worktree.into(), prompt, resume_session, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools, model, resume_at, fork_session, home };
         if let Ok(mut stopped) = self.inner.stopped.lock() {
             stopped.remove(id);
         }
@@ -375,16 +480,19 @@ impl App {
         self.record(id, kind).map(|_| ())
     }
 
-    /// The session the next run can pick up: the same agent's, moved to `account` when it ran on another one.
-    fn resumable(&self, feature: &FeatureView, driver: &dyn AgentDriver, account: &str) -> Option<String> {
-        let run = feature.last_run.as_ref().filter(|r| r.agent == driver.id())?;
-        let session = run.session_id.clone()?;
-        let from = run.account.as_deref().unwrap_or(tl_core::SYSTEM_ACCOUNT);
+    /// The session the next run picks up (rewinds and forks included), moved to `account` when it was saved under another
+    /// account. The flag says it was moved.
+    fn resumable(&self, id: &FeatureId, driver: &dyn AgentDriver, account: &str) -> AppResult<Option<(tl_core::session::SessionPoint, bool)>> {
+        let thread = self.thread(id)?;
+        let Some(point) = tl_core::session::resume_for(&thread, driver.id()) else { return Ok(None) };
+        let from = tl_core::account::session_account(&thread, &point.id);
+        let from = from.as_deref().unwrap_or(tl_core::SYSTEM_ACCOUNT);
         if from == account {
-            return Some(session);
+            return Ok(Some((point, false)));
         }
         let usage = &self.inner.ports.usage;
-        driver.carry_session(&session, usage.home(driver.id(), from).as_deref(), usage.home(driver.id(), account).as_deref()).then_some(session)
+        let moved = driver.carry_session(&point.id, usage.home(driver.id(), from).as_deref(), usage.home(driver.id(), account).as_deref());
+        Ok(moved.then_some((point, true)))
     }
 
     /// The person picks which of an agent's accounts this feature's runs use.
@@ -421,11 +529,19 @@ impl App {
         }
         let branch = format!("thread/{}-{}", id.as_str().to_lowercase(), slug(&feature.title));
         let path = self.inner.repo.join(".threadline").join("worktrees").join(id.as_str());
-        let base = self.fresh_base(feature)?;
+        let fork = self.fork_origin(id)?;
+        let base = match &fork {
+            Some(f) => f.base.clone(),
+            None => self.fresh_base(feature)?,
+        };
         if path.exists() {
             return Ok((branch, path.to_string_lossy().into_owned(), base, None));
         }
-        self.inner.ports.vcs.create_worktree(&self.inner.repo, &path, &branch, &base)?;
+        let start = fork.as_ref().map_or(base.as_str(), |f| f.branch.as_str());
+        self.inner.ports.vcs.create_worktree(&self.inner.repo, &path, &branch, start)?;
+        if let Some(files) = fork.as_ref().and_then(|f| f.files.as_deref()) {
+            self.inner.ports.vcs.restore_snapshot(&path, files)?;
+        }
         self.prepare_worktree(&path);
         Ok((branch, path.to_string_lossy().into_owned(), base, None))
     }
@@ -525,6 +641,7 @@ impl App {
             self.load(id)
         };
         let stopped = self.inner.stopped.lock().is_ok_and(|mut s| s.remove(id));
+        let steered = self.inner.steering.lock().is_ok_and(|mut s| s.remove(id));
         if !stopped && let Some(limit) = limited {
             let usage = &self.inner.ports.usage;
             let next = usage.choose(limit.agent, Some(&limit.account), Some(&limit.account));
@@ -542,7 +659,7 @@ impl App {
             }
             return;
         }
-        if !stopped && let Ok(feature) = &after {
+        if (!stopped || steered) && let Ok(feature) = &after {
             let _ = self.deliver_queued(id, feature);
         }
     }
@@ -611,7 +728,7 @@ impl App {
                 }
                 let text = t!("Go on where you stopped.", "멈춘 곳부터 이어서 해 주세요.");
                 let driver = self.agent_driver(Some(&run.agent))?;
-                if !fresh && self.resumable(&feature, driver.as_ref(), account).is_some() {
+                if !fresh && self.resumable(id, driver.as_ref(), account)?.is_some() {
                     return self.send_message(id, &text, options);
                 }
                 let feature = self.ready_to_run(id)?;
@@ -631,7 +748,7 @@ impl App {
                 Some(EventKind::DesignRevisionRequested { round, key, brief, .. }) => self.revise_design(id, &VariantTarget { round, key }, &brief, options),
                 _ => self.load(id),
             },
-            RunPurpose::Docs => self.load(id),
+            RunPurpose::Docs | RunPurpose::Compact => self.load(id),
         }
     }
 
