@@ -8,6 +8,7 @@ import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { ago } from "../../shared/time";
 import { RunsPanel, Shot } from "./Runs";
+import { PrototypeViewer } from "./PrototypeViewer";
 import { RunViewer } from "./RunViewer";
 import { useRunViewer } from "./runViewerStore";
 import styles from "./Map.module.css";
@@ -21,7 +22,7 @@ const text: Dict<
   | "journeyOne" | "journeyMany" | "changedBy" | "run" | "noJourneys" | "passWhen" | "watchOut" | "checkedBy" | "changedThis" | "shipped"
   | "inProgress" | "lastRun" | "running" | "exit" | "noOutput" | "editHelp" | "editHelpEnd" | "jsonLabel" | "cancel" | "invalidJson" | "saveMap"
   | "map" | "draftAgain" | "editMap" | "heroEmpty" | "emptyHelp" | "emptyHelpEnd" | "reading" | "draft" | "screenOne" | "screenMany"
-  | "failingCount" | "summary" | "empty" | "reload" | "journeysTab" | "runsTab" | "latest"
+  | "failingCount" | "summary" | "empty" | "reload" | "journeysTab" | "runsTab" | "latest" | "prototype"
 > = {
   en: {
     journeyOne: "{n} journey",
@@ -62,6 +63,7 @@ const text: Dict<
     journeysTab: "Journeys",
     runsTab: "Runs",
     latest: " · {passed} of {total} passed · {when}",
+    prototype: "Prototype",
   },
   ko: {
     journeyOne: "사용 흐름 {n}개",
@@ -102,6 +104,7 @@ const text: Dict<
     journeysTab: "사용 흐름",
     runsTab: "실행 기록",
     latest: " · {total}단계 중 {passed}단계 통과 · {when}",
+    prototype: "프로토타입",
   },
 };
 
@@ -275,6 +278,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
     refetchInterval: (q) => (q.state.data?.screens.some((s) => s.health === "running") ? 1000 : 15_000),
   });
   const [editing, setEditing] = useState<FeatureMap | null>(null);
+  const [prototype, setPrototype] = useState(false);
   const go = useRoute((s) => s.go);
   const viewing = useRunViewer((s) => s.screen);
   const closeViewer = useRunViewer((s) => s.close);
@@ -293,6 +297,9 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
           v?.exists &&
           !editing && (
             <span className={styles.headActions}>
+              <Button kind="ghost" onClick={() => setPrototype(true)}>
+                {t("prototype")}
+              </Button>
               <Button kind="ghost" onClick={() => draft.mutate()} disabled={draft.isPending}>
                 {t("draftAgain")}
               </Button>
@@ -351,6 +358,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
           )
         )}
       </div>
+      {prototype && <PrototypeViewer repo={repo.path} onClose={() => setPrototype(false)} />}
       {viewing && <RunViewer repo={repo.path} screenName={screenName} onSent={(id: FeatureId) => go({ name: "feature", id })} />}
       </div>
     </>

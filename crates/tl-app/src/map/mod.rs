@@ -1,3 +1,5 @@
+mod prototype;
+
 use tl_core::t;
 use crate::{App, AppError, AppResult};
 use crate::session::SendOptions;
