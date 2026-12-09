@@ -10,7 +10,7 @@ import { counts, outcome, stripOrder, type RunOutcome } from "./runModel";
 
 const text: Dict<
   | "empty" | "loading" | "noSteps" | "output" | "steps" | "passedOf" | "tree" | "noShot" | "sendBack" | "sending" | "close" | "runs" | "stepStatus"
-  | RunOutcome | "pass" | "fail" | "skip" | "target"
+  | RunOutcome | "pass" | "fail" | "skip" | "target" | "watch" | "watchLive"
 > = {
   en: {
     empty: "No runs yet. Press Run and each step’s result and screenshot stays here.",
@@ -34,6 +34,8 @@ const text: Dict<
     fail: "Failed",
     skip: "Skipped",
     target: "on {target}",
+    watch: "Watch the replay",
+    watchLive: "Watch it live",
   },
   ko: {
     empty: "아직 실행 기록이 없어요. 실행을 누르면 단계마다 결과와 스크린샷이 여기 남아요.",
@@ -57,6 +59,8 @@ const text: Dict<
     fail: "실패",
     skip: "건너뜀",
     target: "{target}에서",
+    watch: "다시 보기",
+    watchLive: "실시간으로 보기",
   },
 };
 
@@ -108,7 +112,7 @@ function Step({ repo, run, step, index, onClose, onSent }: { repo: string; run: 
   );
 }
 
-export function RunsPanel({ repo, screen, onSent }: { repo: string; screen: string; onSent: (id: FeatureId) => void }) {
+export function RunsPanel({ repo, screen, onSent, onWatch }: { repo: string; screen: string; onSent: (id: FeatureId) => void; onWatch: (run: string) => void }) {
   const t = useT(text);
   const runs = useQuery({
     queryKey: ["mapRuns", repo, screen],
@@ -150,6 +154,9 @@ export function RunsPanel({ repo, screen, onSent }: { repo: string; screen: stri
         })}
       </div>
       <p className={styles.help}>
+        <button className={styles.watch} onClick={() => onWatch(run.id)}>
+          {state === "running" ? t("watchLive") : t("watch")}
+        </button>
         <span className={`${styles.status} ${styles[state]}`}>{t(state)}</span>
         {total > 0 && ` · ${t("passedOf", { passed, total })}`}
         {run.finished_ms !== null && ` · ${duration(run.finished_ms - run.started_ms)}`}

@@ -114,7 +114,10 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - Each run is kept under **Runs** (the last 20, plus the last one that passed). To see every step with a screenshot, have the journey command write evidence to the folder Threadline gives it:
   - `THREADLINE_RUN_DIR` is an empty folder for this run, `THREADLINE_SCREEN` the screen's id, and `THREADLINE_JOURNEYS` the journey names, comma-separated.
   - Write `manifest.json` there: `{"target": "iPhone 16e", "steps": [{"journey": "…", "name": "…", "status": "pass", "detail": "…", "ms": 1200, "screenshot": "step-1.jpg", "tree": "step-1.txt"}]}`. `status` is `pass`, `fail` or `skip`; file names are relative to the folder.
+  - To be watched live, rewrite `manifest.json` as you go: the finished `steps`, the step on screen now as `current`, the ones still to come as `pending`, and `live`, an image of the screen you keep overwriting (for example `live.jpg` every half second). When the run ends, set `video` to a recording such as `run.mp4` and drop the rest.
   - A command that writes nothing still works: the run is one pass or fail from its exit code.
+- **Run** opens a panel on the right that shows the app moving through the steps live, each one ticking off as it passes or fails. When the run ends the panel plays back the recording, or the step screenshots in order. **Watch it live** or **Watch the replay** under **Runs** opens it again. Drag its left edge to make it wider.
+- Click a step to see it full size; ← and → move through the run's screenshots and Esc closes.
 - Open a failed step and press **Send back to the agent**. It goes, with its screenshot, to the feature that is changing the screen, or starts a new feature.
 - **Edit map** edits the JSON directly.
 

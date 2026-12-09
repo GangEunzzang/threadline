@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type FeatureId, type FeatureMap, type Health, type MapScreen as Screen, type MapView, type RepoInfo, type MapScreenView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { ago } from "../../shared/time";
 import { RunsPanel, Shot } from "./Runs";
+import { RunViewer } from "./RunViewer";
+import { useRunViewer } from "./runViewerStore";
 import styles from "./Map.module.css";
 
 const health: Dict<Health> = {
@@ -110,6 +112,7 @@ function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?
   const [tab, setTab] = useState<"journeys" | "runs">("journeys");
   const client = useQueryClient();
   const go = useRoute((s) => s.go);
+  const openViewer = useRunViewer((s) => s.open);
   const run = useMutation({
     mutationFn: () => call("map.run", { repo, screen: screen.id }),
     onSuccess: (v) => {
@@ -117,6 +120,7 @@ function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?
       void client.invalidateQueries({ queryKey: ["mapRuns", repo, screen.id] });
       setOpen(true);
       setTab("runs");
+      openViewer(screen.id);
     },
   });
   const latest = view?.latest;
@@ -158,7 +162,7 @@ function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?
               {t("runsTab")}
             </button>
           </div>
-          {tab === "runs" && <RunsPanel repo={repo} screen={screen.id} onSent={(id: FeatureId) => go({ name: "feature", id })} />}
+          {tab === "runs" && <RunsPanel repo={repo} screen={screen.id} onSent={(id: FeatureId) => go({ name: "feature", id })} onWatch={(runId) => openViewer(screen.id, runId)} />}
           {tab === "journeys" && screen.journeys.length === 0 && <p className={styles.help}>{t("noJourneys")}</p>}
           {tab === "journeys" && screen.journeys.map((j, i) => (
             <div key={i} className={styles.journey}>
@@ -271,10 +275,15 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
     refetchInterval: (q) => (q.state.data?.screens.some((s) => s.health === "running") ? 1000 : 15_000),
   });
   const [editing, setEditing] = useState<FeatureMap | null>(null);
+  const go = useRoute((s) => s.go);
+  const viewing = useRunViewer((s) => s.screen);
+  const closeViewer = useRunViewer((s) => s.close);
+  useEffect(() => closeViewer, [repo.path, closeViewer]);
   const draft = useMutation({ mutationFn: () => call("map.draft", { repo: repo.path }), onSuccess: (m) => setEditing(m) });
   const v: MapView | undefined = map.data;
   const all = v?.screens ?? [];
   const count = (h: Health) => all.filter((s) => s.health === h).length;
+  const screenName = v?.map.areas.flatMap((a) => a.screens).find((s) => s.id === viewing)?.name ?? viewing ?? "";
 
   return (
     <>
@@ -292,6 +301,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
           )
         }
       />
+      <div className={styles.layout}>
       <div className={styles.page}>
         {map.error && <Notice>{map.error.message}</Notice>}
         {draft.error && <Notice onDismiss={() => draft.reset()}>{draft.error.message}</Notice>}
@@ -340,6 +350,8 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
             </>
           )
         )}
+      </div>
+      {viewing && <RunViewer repo={repo.path} screenName={screenName} onSent={(id: FeatureId) => go({ name: "feature", id })} />}
       </div>
     </>
   );

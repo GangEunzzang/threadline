@@ -57,15 +57,28 @@ pub struct Manifest {
     pub target: String,
     #[serde(default)]
     pub steps: Vec<EvidenceStep>,
+    /// While the command runs: the step it is on now and the ones still to come.
+    #[serde(default)]
+    pub current: Option<EvidenceStep>,
+    #[serde(default)]
+    pub pending: Vec<EvidenceStep>,
+    /// An image of the screen right now, rewritten as the command goes.
+    #[serde(default)]
+    pub live: Option<String>,
+    /// A recording of the whole run, written when it ends.
+    #[serde(default)]
+    pub video: Option<String>,
 }
 
 /// Reads what a journey command wrote. Anything unreadable counts as no manifest.
 pub fn parse_manifest(json: &str) -> Option<Manifest> {
     let mut m: Manifest = serde_json::from_str(json).ok()?;
-    for s in &mut m.steps {
+    for s in m.steps.iter_mut().chain(m.current.iter_mut()).chain(m.pending.iter_mut()) {
         s.screenshot = s.screenshot.take().filter(|f| inside_run(f));
         s.tree = s.tree.take().filter(|f| inside_run(f));
     }
+    m.live = m.live.take().filter(|f| inside_run(f));
+    m.video = m.video.take().filter(|f| inside_run(f));
     Some(m)
 }
 
@@ -99,6 +112,16 @@ pub struct MapRun {
     /// The end of the command's output, for runs whose steps don't explain the result.
     #[serde(default)]
     pub output: String,
+    /// While running: the step on screen now, the steps still to come, and an image of the screen.
+    #[serde(default)]
+    pub current: Option<EvidenceStep>,
+    #[serde(default)]
+    pub pending: Vec<EvidenceStep>,
+    #[serde(default)]
+    pub live: Option<String>,
+    /// A recording of the run to play back.
+    #[serde(default)]
+    pub video: Option<String>,
 }
 
 impl MapRun {
@@ -165,6 +188,19 @@ mod tests {
 
     fn run(id: &str, code: Option<i32>, finished: bool) -> MapRun {
         MapRun { id: id.into(), screen: "home".into(), exit_code: code, finished_ms: finished.then_some(1), ..MapRun::default() }
+    }
+
+    #[test]
+    fn reads_progress_and_keeps_its_files_inside_the_run() {
+        let m = parse_manifest(
+            r#"{"steps":[{"name":"Opens","status":"pass"}],"current":{"name":"Shows the total","screenshot":"../x.jpg"},"pending":[{"name":"Saves"}],"live":"live.jpg","video":"/etc/run.mp4"}"#,
+        )
+        .expect("reads");
+        assert_eq!(m.current.as_ref().map(|s| s.name.as_str()), Some("Shows the total"));
+        assert_eq!(m.current.and_then(|s| s.screenshot), None, "no paths outside the run");
+        assert_eq!(m.pending.len(), 1);
+        assert_eq!(m.live.as_deref(), Some("live.jpg"));
+        assert_eq!(m.video, None);
     }
 
     #[test]

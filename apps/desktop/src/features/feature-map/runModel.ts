@@ -17,3 +17,27 @@ export function outcome(run: MapRun): RunOutcome {
 export function counts(run: MapRun): { passed: number; total: number } {
   return { passed: run.steps.filter((s) => s.status === "pass").length, total: run.steps.length };
 }
+
+export type LiveRow = { step: EvidenceStep; state: "pass" | "fail" | "skip" | "now" | "next"; index: number | null };
+
+/** Every step of a run in the order it goes: done ones with their result, the one on screen now, then the ones still to come. */
+export function liveRows(run: MapRun): LiveRow[] {
+  return [
+    ...run.steps.map((step, index) => ({ step, state: step.status, index })),
+    ...(run.current ? [{ step: run.current, state: "now" as const, index: null }] : []),
+    ...run.pending.map((step) => ({ step, state: "next" as const, index: null })),
+  ];
+}
+
+/** Steps that have a screenshot, as indexes into run.steps: what the full-size viewer pages through. */
+export function shotIndexes(run: MapRun): number[] {
+  return run.steps.flatMap((s, i) => (s.screenshot ? [i] : []));
+}
+
+/** The step one place before or after `at` among `list`, wrapping round. */
+export function stepBeside(list: number[], at: number, by: 1 | -1): number {
+  if (list.length === 0) return at;
+  const here = list.indexOf(at);
+  if (here < 0) return list[0] ?? at;
+  return list[(here + by + list.length) % list.length] ?? at;
+}
