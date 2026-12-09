@@ -19,11 +19,21 @@ fn app_parts(script: Vec<AgentEvent>) -> Parts {
     app_with(Arc::new(ScriptedAgent { script, prompts: prompts.clone() }), prompts)
 }
 
+fn app_parts_with(script: Vec<AgentEvent>, docs: Arc<tl_testkit::MemoryDocs>) -> Parts {
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(ScriptedAgent { script, prompts: prompts.clone() }), Arc::new(Silent)];
+    app_from(agents, prompts, Arc::new(tl_testkit::FakeDeployer::default()), docs)
+}
+
 fn app_with(agent: Arc<dyn tl_core::ports::AgentDriver>, prompts: Prompts) -> Parts {
     app_with_deployer(agent, prompts, Arc::new(tl_testkit::FakeDeployer::default()))
 }
 
 fn app_with_deployer(agent: Arc<dyn tl_core::ports::AgentDriver>, prompts: Prompts, deployer: Arc<tl_testkit::FakeDeployer>) -> Parts {
+    app_from(vec![agent], prompts, deployer, Arc::new(tl_testkit::MemoryDocs::default()))
+}
+
+fn app_from(agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts, deployer: Arc<tl_testkit::FakeDeployer>, docs: Arc<tl_testkit::MemoryDocs>) -> Parts {
     let processes = Arc::new(tl_testkit::FakeProcesses::default());
     let runs = Arc::new(tl_testkit::MemoryRuns::default());
     let published = Arc::new(Mutex::new(0usize));
@@ -33,7 +43,7 @@ fn app_with_deployer(agent: Arc<dyn tl_core::ports::AgentDriver>, prompts: Promp
         specs: Arc::new(MemorySpecs::default()),
         vcs: Arc::new(FakeVcs::default()),
         clock: Arc::new(FixedClock::default()),
-        agents: vec![agent],
+        agents,
         checks: Arc::new(FakeChecks { ok: true }),
         prs: Arc::new(FakePrs),
         project: Arc::new(FakeProject::default()),
@@ -47,6 +57,7 @@ fn app_with_deployer(agent: Arc<dyn tl_core::ports::AgentDriver>, prompts: Promp
         runs: runs.clone(),
         deployer,
         releases: Arc::new(tl_testkit::MemoryReleases::default()),
+        docs,
     };
     let publish = Arc::new(move |_: &tl_core::Event| {
         if let Ok(mut n) = counter.lock() {
@@ -481,6 +492,133 @@ fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
     assert!(done.passed());
     assert_eq!((done.current, done.pending.len(), done.live), (None, 0, None), "progress goes away when the run ends");
     assert_eq!(done.video.as_deref(), Some("run.mp4"));
+}
+
+const DOCS_REPLY: &str = "Updated the guide.\n```docs\n[{\"path\": \"docs/guide.md\", \"reason\": \"Mention the fast flag\", \"edits\": [{\"find\": \"Run it.\", \"replace\": \"Run it with --fast.\"}]}]\n```";
+
+fn shipped_with_docs(reply: &str) -> (App, Prompts, Arc<tl_testkit::MemoryDocs>, tl_core::FeatureId) {
+    shipped_with(reply, true)
+}
+
+fn shipped_with(reply: &str, auto: bool) -> (App, Prompts, Arc<tl_testkit::MemoryDocs>, tl_core::FeatureId) {
+    let docs = Arc::new(tl_testkit::MemoryDocs::with(&[("README.md", "# Shop\n"), ("docs/guide.md", "# Guide\n\nRun it.\n"), ("src/notes.md", "not a doc")]));
+    let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: Some(reply.into()), duration_ms: 5, cost_usd: Some(0.03) }];
+    let (app, prompts, _, _, _) = app_parts_with(script, docs.clone());
+    app.save_config(&tl_core::RepoConfig { docs_drafts: auto, ..tl_core::RepoConfig::default() }).expect("saves");
+    let f = app.create_feature("Fast mode").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    app.ship(&f.id, ShipMethod::Merge).expect("ships");
+    (app, prompts, docs, f.id)
+}
+
+#[test]
+fn shipping_drafts_doc_changes_that_can_be_dismissed_restored_and_accepted_into_a_docs_feature() {
+    let (app, prompts, docs, id) = shipped_with_docs(DOCS_REPLY);
+    let view = app.docs_view().expect("docs");
+    assert_eq!(view.docs.iter().map(|d| d.path.as_str()).collect::<Vec<_>>(), vec!["README.md", "docs/guide.md"]);
+    assert_eq!(view.pending.len(), 1);
+    let change = &view.pending[0].change;
+    assert_eq!((change.path.as_str(), change.reason.as_str()), ("docs/guide.md", "Mention the fast flag"));
+    assert_eq!(change.after, "# Guide\n\nRun it with --fast.\n");
+    let draft_prompt = prompts.lock().expect("lock").last().cloned().expect("prompt").0;
+    assert!(draft_prompt.contains("has shipped") && draft_prompt.contains("- docs/guide.md · Guide") && !draft_prompt.contains("src/notes.md"));
+
+    assert!(app.dismiss_doc_change(&id, "docs/guide.md").expect("dismisses").pending[0].dismissed);
+    assert!(!app.restore_doc_change(&id, "docs/guide.md").expect("restores").pending[0].dismissed);
+
+    let target = app.accept_doc_change(&id, "docs/guide.md", Some("# Guide\n\nRun it fast.\n".into())).expect("accepts");
+    assert_ne!(target.id, id);
+    assert_eq!(target.stages.iter().map(|s| s.status).collect::<Vec<_>>()[..4], [StageStatus::Done, StageStatus::Skipped, StageStatus::Done, StageStatus::Done]);
+    assert_eq!(docs.files.lock().expect("lock").get("docs/guide.md").map(String::as_str), Some("# Guide\n\nRun it fast.\n"));
+    assert!(docs.writes.lock().expect("lock")[0].0.ends_with(target.id.as_str()), "written in the docs feature's folder");
+    assert!(app.docs_view().expect("docs").pending.is_empty());
+    assert!(app.accept_doc_change(&id, "docs/guide.md", None).is_err(), "accepted changes are gone");
+
+    let before = prompts.lock().expect("lock").len();
+    app.ship(&target.id, ShipMethod::Merge).expect("ships the docs");
+    assert_eq!(prompts.lock().expect("lock").len(), before, "a docs update doesn't draft more doc changes");
+    assert!(app.draft_docs(&target.id).is_err());
+}
+
+#[test]
+fn a_doc_that_changed_since_the_draft_is_not_overwritten() {
+    let (app, _, docs, id) = shipped_with_docs(DOCS_REPLY);
+    docs.files.lock().expect("lock").insert("docs/guide.md".into(), "# Guide\n\nRewritten.\n".into());
+    assert!(app.accept_doc_change(&id, "docs/guide.md", None).is_err());
+    let again = app.draft_docs(&id).expect("drafts again");
+    assert!(again.pending.is_empty(), "the new draft's edit doesn't match the rewritten doc");
+    assert_eq!(again.drafts[0].state, tl_core::DraftState::NothingToChange);
+}
+
+#[test]
+fn a_reply_without_doc_changes_shows_as_a_failed_draft() {
+    let (app, _, _, id) = shipped_with_docs("I looked around.");
+    let view = app.docs_view().expect("docs");
+    assert!(view.pending.is_empty());
+    assert_eq!((view.drafts[0].feature.clone(), view.drafts[0].state), (id, tl_core::DraftState::Failed));
+    assert!(view.drafts[0].note.as_deref().is_some_and(|n| n.contains("I looked around.")));
+}
+
+#[test]
+fn doc_drafts_after_ship_are_off_until_turned_on_but_can_be_started_by_hand() {
+    let (app, prompts, _, id) = shipped_with(DOCS_REPLY, false);
+    assert_eq!(prompts.lock().expect("lock").len(), 1, "only the build ran");
+    let view = app.docs_view().expect("docs");
+    assert!(view.pending.is_empty());
+    assert_eq!(view.sources.iter().map(|s| s.feature.clone()).collect::<Vec<_>>(), vec![id.clone()]);
+    let drafted = app.draft_docs(&id).expect("drafts by hand");
+    assert_eq!(drafted.pending.len(), 1);
+}
+
+#[test]
+fn doc_drafts_are_listed_with_agent_runs_but_accepted_edits_are_not() {
+    let (app, _, _, id) = shipped_with_docs(DOCS_REPLY);
+    app.accept_doc_change(&id, "docs/guide.md", None).expect("accepts");
+    let runs = app.runs().expect("runs");
+    let docs: Vec<_> = runs.iter().filter(|r| r.purpose == tl_core::RunPurpose::Docs).collect();
+    assert_eq!(docs.len(), 1);
+    assert_eq!((docs[0].feature.clone(), docs[0].ok, docs[0].duration_ms, docs[0].cost_usd), (id, Some(true), Some(5), Some(0.03)));
+    assert!(runs.iter().all(|r| r.agent != "threadline"));
+    assert_eq!(runs.len(), 2, "the build and the doc draft");
+}
+
+/// An agent that starts and never answers, like a run that gets stopped.
+struct Silent;
+
+struct Never;
+impl tl_core::ports::RunHandle for Never {
+    fn cancel(&self) {}
+}
+
+impl tl_core::ports::AgentDriver for Silent {
+    fn id(&self) -> &'static str {
+        "silent"
+    }
+    fn label(&self) -> &'static str {
+        "Silent"
+    }
+    fn detect(&self) -> tl_core::ports::Detection {
+        tl_core::ports::Detection { agent: "silent".into(), label: "Silent".into(), installed: true, version: None, live_input: false }
+    }
+    fn start(&self, _req: tl_core::ports::RunRequest, _sink: tl_core::ports::AgentSink) -> tl_core::ports::PortResult<Box<dyn tl_core::ports::RunHandle>> {
+        Ok(Box::new(Never))
+    }
+}
+
+#[test]
+fn a_stopped_doc_draft_is_not_left_running_in_the_run_list() {
+    let (app, _, _, id) = shipped_with(DOCS_REPLY, false);
+    let config = |agent: &str| tl_core::RepoConfig { agent: Some(agent.into()), ..tl_core::RepoConfig::default() };
+    app.save_config(&config("silent")).expect("saves");
+    app.draft_docs(&id).expect("starts");
+    let docs = |app: &App| app.runs().expect("runs").into_iter().filter(|r| r.purpose == tl_core::RunPurpose::Docs).map(|r| r.ok).collect::<Vec<_>>();
+    assert_eq!(docs(&app), vec![None]);
+    app.stop_run(&id).expect("stops");
+    assert_eq!(docs(&app), vec![Some(false)]);
+    app.save_config(&config("claude_code")).expect("saves");
+    app.draft_docs(&id).expect("drafts again");
+    assert_eq!(docs(&app), vec![Some(true), Some(false)]);
 }
 
 fn wait_until(what: &str, mut done: impl FnMut() -> bool) {

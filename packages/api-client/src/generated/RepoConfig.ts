@@ -27,6 +27,10 @@ ignore?: Array<string>,
  */
 design_guides?: Array<string>, 
 /**
+ * After a feature ships, an agent drafts changes to the docs it affects. Off by default: each draft is an agent run.
+ */
+docs_drafts?: boolean, 
+/**
  * After the agent builds, run the journeys of the screens the feature changed. Off unless the team turns it on.
  */
 auto_runs?: boolean, 

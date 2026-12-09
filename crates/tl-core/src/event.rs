@@ -79,6 +79,22 @@ pub enum EventKind {
     SpecSuggestions { run_id: RunId, items: Vec<crate::spec::SpecSuggestion> },
     CriteriaReport { purpose: RunPurpose, items: Vec<crate::spec::CriterionStatus> },
     Shipped { method: ShipMethod, commit: String, target: String, url: Option<String> },
+    DocsDraftStarted { agent: String },
+    DocsDrafted {
+        ok: bool,
+        changes: Vec<crate::docs::DocChange>,
+        note: Option<String>,
+        #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        duration_ms: u64,
+        #[serde(default)]
+        cost_usd: Option<f64>,
+    },
+    DocChangeAccepted { path: String, into: FeatureId },
+    DocChangeDismissed { path: String },
+    DocChangeRestored { path: String },
+    /// Marks a feature that carries doc edits drafted for `source`.
+    DocsApplied { source: FeatureId, path: String },
     /// A map screen's journeys ran in the feature's folder.
     ScreenRunFinished { run: String, screen: String, name: String, passed: bool, steps: u32, steps_passed: u32, auto: bool },
     Released { release: u32, environment: String, commit: String },
@@ -95,6 +111,7 @@ pub enum RunPurpose {
     /// A question about the spec, answered without changing files.
     SpecAsk,
     Verify,
+    Docs,
 }
 
 fn yes() -> bool {

@@ -152,6 +152,20 @@ Threadline runs your own build and deploy commands. It never hosts your app.
 - The chat keeps one line per screen with its latest result and how many times it ran, so running checks again doesn't fill the chat.
 - **Repository setup → Screen checks after each build** (off by default) queues these runs on its own every time the agent finishes building. If a screen fails, Ship shows a warning and the ready-to-merge list marks it, but you can still ship.
 
+## Docs
+
+- **Docs** in the sidebar lists the repository's Markdown: README files, Markdown at the root and everything under `docs/`. With an app folder in **Repository setup**, nested docs come from that folder only; paths to leave out are left out here too.
+- Pick a doc to read it rendered, with tables, coloured code, images next to the doc and links. A link to another doc opens it here; a link to a heading scrolls to it.
+- Search (⌘F) looks through titles and text. Pick a result to open the doc with the matches marked.
+- An agent can read what a shipped feature changed (it can't edit files) and draft doc changes. Pick the feature under **Draft from a shipped feature** and press **Draft doc changes**, or turn on **Draft doc changes after each ship** under **Docs** in **Repository setup** to do it on every ship. It's off by default because each draft is one agent run.
+- Drafted changes show under **To review**, and on the doc as green additions and red removals. You get a notification if Threadline isn't in front.
+  - **Accept** writes the change into a feature called "Update docs for FEAT-n". Open it and ship it like any feature. Later changes from the same feature go into the same docs feature until it ships.
+  - **Edit** lets you change the proposed text first; the preview follows as you type and your edits are kept if you leave. **Accept edited** writes your version.
+  - **Dismiss** hides the change. **Undo** brings it back for 10 seconds.
+  - If the doc changed after the draft, accepting is blocked so your newer edits aren't lost. **Draft again** drafts from the current text.
+  - **Stop** ends a draft in progress; **Draft again** retries one that failed or stopped.
+  - Each draft is listed under **Agents** with its time and cost, and counts toward spend.
+
 ## Several repositories
 
 - The sidebar lists the repositories you've added, each with how many features are waiting on you.
@@ -238,6 +252,7 @@ The first time you open a repository, Threadline checks it and fills in what it 
   - **Web (Playwright)** writes `threadline/journeys/web.mjs`, run as `node threadline/journeys/web.mjs`. Install Playwright once (`npm i -D playwright && npx playwright install chromium`). It starts the app with the preview command if nothing answers at the preview address, opens each screen's route, runs the steps you list per journey (`tap`, `fill`, `goto`, `press`, `expect`, or your own code) and stops the app at the end. The box of each tapped element becomes the prototype's hotspot.
   - **iOS Simulator** (`xcrun simctl`, taps through `idb`), **Android** (`adb`) and **Maestro** write a shell script under `threadline/journeys/`. They read the bundle id, package name and URL scheme from `app.json`, the Xcode project or Gradle when they can, and take `THREADLINE_BUNDLE_ID`, `THREADLINE_PACKAGE`, `THREADLINE_APP_ID` and `THREADLINE_SCHEME` otherwise. All three were run on a simulator or emulator. The Maestro script runs `threadline/journeys/maestro/<screen id>.yaml` when it exists (each `takeScreenshot` becomes a step; works with Maestro 1.x and 2.x), and otherwise launches the app, waits for it to settle and takes one screenshot. Set `THREADLINE_DEVICE` (iOS) or `ANDROID_SERIAL` (Android) when more than one is running, and `THREADLINE_STEP_TIMEOUT` (seconds, default 60) to give up on a stuck step.
 - **App folder**: when the repository holds more than one app (say `mobile/` and an older `frontend/`), the folder Threadline maps and scans for design, and paths to leave out such as `frontend/**`. Empty means the whole repository.
+- **Docs**: whether an agent drafts doc changes after every ship. Off by default, since each draft is one agent run.
 - **Design system**: CSS files that define design tokens, and your components folder.
 - **GitHub**: whether pull requests can be opened from here.
 
@@ -250,6 +265,7 @@ Change anything that looks wrong and continue. You can reopen this screen at any
 | `threadline/config.json` | The repository setup above, shared with your team | Yes, if you commit it |
 | `threadline/specs/FEAT-n.md` | The approved spec, committed on the feature branch when you ship | Yes, with the feature |
 | `threadline/designs/<screen>/vN/*.html` | Every design option, one folder per round | Yes, with the feature |
+| Your docs (`README.md`, `docs/**`) | Changed only through an "Update docs" feature you ship | Yes, with that feature |
 | `.threadline/worktrees/FEAT-n/` | Each feature's working folder | No. Ignored locally through `.git/info/exclude` |
 | `.threadline/releases/n/` | Each release's record, and its build folder while it runs | No |
 

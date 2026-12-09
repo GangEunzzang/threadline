@@ -6,7 +6,7 @@ import styles from "./Ship.module.css";
 
 const text: Dict<
   | "created" | "questionsOne" | "questions" | "specApproved" | "drafted" | "designApproved" | "designSkipped" | "checksPassed"
-  | "checksFailed" | "verified" | "specChecked" | "merged" | "pr" | "released" | "runsOne" | "runs" | "label" | "title" | "screenPassed" | "screenFailed"
+  | "checksFailed" | "verified" | "specChecked" | "merged" | "pr" | "released" | "runsOne" | "runs" | "label" | "title" | "screenPassed" | "screenFailed" | "docApplied"
 > = {
   en: {
     created: "Feature created",
@@ -25,6 +25,7 @@ const text: Dict<
     released: "Released to {env} (release {n})",
     runsOne: "Agent built it over {n} run",
     runs: "Agent built it over {n} runs",
+    docApplied: "Doc change to {path} added from {source}",
     label: "How this feature got here",
     title: "How it got here",
     screenPassed: "Screen check passed on {name}",
@@ -47,6 +48,7 @@ const text: Dict<
     released: "{env}에 배포했어요 (릴리스 {n})",
     runsOne: "에이전트가 {n}번 작업해서 만들었어요",
     runs: "에이전트가 {n}번 작업해서 만들었어요",
+    docApplied: "{source}의 {path} 문서 변경을 넣었어요",
     label: "이 기능이 여기까지 온 과정",
     title: "지나온 과정",
     screenPassed: "{name} 화면 점검 통과",
@@ -85,7 +87,7 @@ export function steps(events: Event[]): Step[] {
         push(t("designSkipped"));
         break;
       case "run_started":
-        if (k.purpose === "build") {
+        if (k.purpose === "build" && k.agent !== "threadline") {
           runs += 1;
           if (!firstRun) firstRun = e.at_ms;
         }
@@ -97,7 +99,7 @@ export function steps(events: Event[]): Step[] {
         push(t(k.ok ? "checksPassed" : "checksFailed"));
         break;
       case "qa_verified":
-        push(t("verified"));
+        if (out[out.length - 1]?.text !== t("verified")) push(t("verified"));
         break;
       case "screen_run_finished": {
         const at = out.findIndex((s) => s.key === `screen-${k.screen}`);
@@ -110,6 +112,9 @@ export function steps(events: Event[]): Step[] {
         if (k.purpose === "verify") push(t("specChecked", { met, total: k.items.length }));
         break;
       }
+      case "docs_applied":
+        push(t("docApplied", { path: k.path, source: k.source }));
+        break;
       case "shipped":
         push(k.method === "merge" ? t("merged", { target: k.target }) : t("pr"));
         break;

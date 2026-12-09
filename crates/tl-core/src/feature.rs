@@ -270,7 +270,7 @@ impl FeatureView {
                             }
                         }
                         RunPurpose::Build => facts.last_run_ok = Some(*ok),
-                        RunPurpose::SpecReview | RunPurpose::SpecAsk | RunPurpose::Verify => {}
+                        RunPurpose::SpecReview | RunPurpose::SpecAsk | RunPurpose::Verify | RunPurpose::Docs => {}
                     }
                     if let Some(r) = last_run.as_mut() {
                         r.running = false;
@@ -407,7 +407,17 @@ impl FeatureView {
                     allow_commands: *allow_commands,
                 }),
                 EventKind::MessageUnqueued { seq, .. } => queued.retain(|q| q.seq != *seq),
-                EventKind::MessageSent { .. } | EventKind::AgentText { .. } | EventKind::AgentTool { .. } | EventKind::SpecSuggestions { .. } | EventKind::Released { .. } => {}
+                EventKind::MessageSent { .. }
+                | EventKind::AgentText { .. }
+                | EventKind::AgentTool { .. }
+                | EventKind::SpecSuggestions { .. }
+                | EventKind::Released { .. }
+                | EventKind::DocsDraftStarted { .. }
+                | EventKind::DocsDrafted { .. }
+                | EventKind::DocChangeAccepted { .. }
+                | EventKind::DocChangeDismissed { .. }
+                | EventKind::DocChangeRestored { .. }
+                | EventKind::DocsApplied { .. } => {}
             }
         }
 

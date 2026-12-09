@@ -327,3 +327,5 @@ fn design_guides(dir: &Path, libraries: &[String]) -> Vec<String> {
     found.truncate(10);
     found
 }
+mod docs;
+pub use docs::LocalDocs;

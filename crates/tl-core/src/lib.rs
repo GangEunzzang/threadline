@@ -1,5 +1,6 @@
 pub mod crash;
 pub mod design_system;
+pub mod docs;
 pub mod event;
 pub mod evidence;
 pub mod feature;
@@ -21,6 +22,7 @@ pub mod workspace;
 pub mod stage;
 
 pub use design_system::{ComponentInfo, DesignSystemView, OffSystem, PresetInfo, SystemSource, Token, TokenKind, TokenValue};
+pub use docs::{DocChange, DocDraft, DocEntry, DocHit, DocSource, DocsView, DraftState, PendingDocChange};
 pub use evidence::{EvidenceStep, Hotspot, MapRun, QueueView, QueuedRun, RunComparison, RunSummary, StepChange, StepPair, StepStatus};
 pub use prototype::{ProtoFrame, ProtoJourney, ProtoScreen, Prototype};
 pub use starter::{StackHints, Starter, StarterKind, StarterWritten};

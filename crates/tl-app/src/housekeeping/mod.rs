@@ -3,7 +3,10 @@ use crate::{App, AppError, AppResult};
 use std::collections::HashMap;
 use std::path::Path;
 use tl_core::housekeeping::{RunRecord, WorktreeInfo};
-use tl_core::{EventKind, FeatureId};
+use tl_core::{EventKind, FeatureId, RunPurpose};
+
+/// A feature has at most one doc draft at a time, so one key tracks it.
+const DOCS_RUN: &str = "docs";
 
 impl App {
     pub fn worktrees(&self) -> AppResult<Vec<WorktreeInfo>> {
@@ -61,6 +64,8 @@ impl App {
             let mut open: HashMap<String, usize> = HashMap::new();
             for e in &events {
                 match &e.kind {
+                    // Accepted doc changes are written by Threadline itself, not an agent.
+                    EventKind::RunStarted { agent, .. } if agent == "threadline" => {}
                     EventKind::RunStarted { run_id, agent, purpose, .. } => {
                         open.insert(run_id.to_string(), out.len());
                         out.push(RunRecord {
@@ -81,8 +86,34 @@ impl App {
                             out[i].cost_usd = *cost_usd;
                         }
                     }
+                    EventKind::DocsDraftStarted { agent } => {
+                        if let Some(i) = open.insert(DOCS_RUN.into(), out.len()) {
+                            out[i].ok = Some(false);
+                        }
+                        out.push(RunRecord {
+                            feature: id.clone(),
+                            title: title.clone(),
+                            agent: agent.clone(),
+                            purpose: RunPurpose::Docs,
+                            started_ms: e.at_ms,
+                            duration_ms: None,
+                            cost_usd: None,
+                            ok: None,
+                        });
+                    }
+                    EventKind::DocsDrafted { ok, duration_ms, cost_usd, .. } => {
+                        if let Some(i) = open.remove(DOCS_RUN) {
+                            out[i].ok = Some(*ok);
+                            out[i].duration_ms = (*duration_ms > 0).then_some(*duration_ms);
+                            out[i].cost_usd = *cost_usd;
+                        }
+                    }
                     _ => {}
                 }
+            }
+            // A draft that was stopped, or lost to a restart, never records its end.
+            if let Some(i) = open.remove(DOCS_RUN).filter(|_| !self.drafting(&id)) {
+                out[i].ok = Some(false);
             }
         }
         out.sort_by_key(|r| std::cmp::Reverse(r.started_ms));

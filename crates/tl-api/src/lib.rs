@@ -184,6 +184,24 @@ pub enum Request {
     ReleaseNote { repo: String, id: u32, note: String },
     #[serde(rename = "run.stop")]
     RunStop { repo: String, id: FeatureId },
+    #[serde(rename = "docs.get")]
+    DocsGet { repo: String },
+    #[serde(rename = "docs.read")]
+    DocsRead { repo: String, path: String },
+    #[serde(rename = "docs.image")]
+    DocsImage { repo: String, path: String },
+    #[serde(rename = "docs.search")]
+    DocsSearch { repo: String, query: String },
+    #[serde(rename = "docs.draft")]
+    DocsDraft { repo: String, id: FeatureId },
+    #[serde(rename = "docs.stop")]
+    DocsStop { repo: String, id: FeatureId },
+    #[serde(rename = "docs.accept")]
+    DocsAccept { repo: String, id: FeatureId, path: String, #[serde(default)] text: Option<String> },
+    #[serde(rename = "docs.dismiss")]
+    DocsDismiss { repo: String, id: FeatureId, path: String },
+    #[serde(rename = "docs.restore")]
+    DocsRestore { repo: String, id: FeatureId, path: String },
     #[serde(rename = "pins.list")]
     PinsList { repo: String },
     #[serde(rename = "pins.set")]

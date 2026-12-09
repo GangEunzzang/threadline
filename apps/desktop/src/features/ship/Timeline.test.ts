@@ -20,4 +20,23 @@ describe("steps", () => {
     ]);
     expect(list.map((s) => s.text)).toEqual(["Feature created", "Spec approved", "Agent built it over 2 runs · $0.75", "Checks passed"]);
   });
+
+  it("shows doc changes instead of agent runs for a docs update", () => {
+    const list = steps([
+      ev(1, { type: "feature_created" }),
+      ev(2, { type: "docs_applied", source: "FEAT-1", path: "README.md" }),
+      ev(3, { type: "run_started", purpose: "build", agent: "threadline" }),
+      ev(4, { type: "qa_verified" }),
+      ev(5, { type: "docs_applied", source: "FEAT-1", path: "docs/a.md" }),
+      ev(6, { type: "run_started", purpose: "build", agent: "threadline" }),
+      ev(7, { type: "qa_verified" }),
+    ]);
+    expect(list.map((s) => s.text)).toEqual([
+      "Feature created",
+      "Doc change to README.md added from FEAT-1",
+      "Verified by hand",
+      "Doc change to docs/a.md added from FEAT-1",
+      "Verified by hand",
+    ]);
+  });
 });

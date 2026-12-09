@@ -12,7 +12,7 @@ import { spend } from "./summary";
 const text: Dict<
   | "agents" | "workingOne" | "workingMany" | "noneWorking" | "started" | "stop" | "spendIn" | "version" | "installed" | "notInstalled"
   | "today" | "week" | "runs" | "spendHelp" | "recent" | "noRuns" | "running" | "done" | "failed" | "secs" | "mins"
-  | "build" | "design" | "specReview" | "specAsk" | "specCheck"
+  | "build" | "design" | "specReview" | "specAsk" | "specCheck" | "docs"
 > = {
   en: {
     agents: "Agents",
@@ -41,6 +41,7 @@ const text: Dict<
     specReview: "Spec review",
     specAsk: "Spec question",
     specCheck: "Spec check",
+    docs: "Doc changes",
   },
   ko: {
     agents: "에이전트",
@@ -69,11 +70,12 @@ const text: Dict<
     specReview: "스펙 검토",
     specAsk: "스펙 질문",
     specCheck: "스펙 점검",
+    docs: "문서 변경",
   },
 };
 
 const NAME: Record<string, string> = { claude_code: "Claude Code", codex: "Codex" };
-const PURPOSE = { build: "build", design: "design", spec_review: "specReview", spec_ask: "specAsk", verify: "specCheck" } as const;
+const PURPOSE = { build: "build", design: "design", spec_review: "specReview", spec_ask: "specAsk", verify: "specCheck", docs: "docs" } as const;
 const money = (n: number) => `$${n.toFixed(2)}`;
 
 export function AgentsScreen({ repo }: { repo: RepoInfo }) {

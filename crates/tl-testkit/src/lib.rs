@@ -505,3 +505,40 @@ impl tl_core::ports::ReleaseStore for MemoryReleases {
         Ok(())
     }
 }
+
+/// Docs in memory, the same for every checkout. `writes` keeps each write's root and path.
+#[derive(Default)]
+pub struct MemoryDocs {
+    pub files: Mutex<std::collections::BTreeMap<String, String>>,
+    pub writes: Mutex<Vec<(PathBuf, String)>>,
+}
+
+impl MemoryDocs {
+    pub fn with(files: &[(&str, &str)]) -> Self {
+        let docs = Self::default();
+        docs.files.lock().expect("lock").extend(files.iter().map(|(p, t)| (p.to_string(), t.to_string())));
+        docs
+    }
+}
+
+impl tl_core::ports::DocFiles for MemoryDocs {
+    fn list(&self, _root: &Path, scope: &tl_core::ScanScope) -> Vec<tl_core::DocEntry> {
+        let files = self.files.lock().expect("lock");
+        files
+            .iter()
+            .filter(|(p, _)| tl_core::docs::is_doc(p, scope))
+            .map(|(p, t)| tl_core::DocEntry { path: p.clone(), title: tl_core::docs::title_of(p, t) })
+            .collect()
+    }
+    fn read(&self, _root: &Path, path: &str) -> PortResult<Option<String>> {
+        Ok(self.files.lock().expect("lock").get(path).cloned())
+    }
+    fn write(&self, root: &Path, path: &str, text: &str) -> PortResult<()> {
+        self.files.lock().expect("lock").insert(path.into(), text.into());
+        self.writes.lock().expect("lock").push((root.into(), path.into()));
+        Ok(())
+    }
+    fn image(&self, _root: &Path, path: &str) -> PortResult<String> {
+        Ok(format!("data:image/png;base64,{path}"))
+    }
+}
