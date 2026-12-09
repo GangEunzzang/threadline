@@ -299,6 +299,8 @@ pub struct FeatureView {
     pub screen_checks: Vec<ScreenCheckView>,
     pub qa_verified: bool,
     pub shipped: Option<ShipView>,
+    /// The agent session, rewinds and forks.
+    pub session: crate::session::SessionView,
     /// The branch the feature starts from, when it isn't the repository's default.
     pub branch_from: Option<String>,
     pub asked: Option<AgentAsk>,
@@ -392,7 +394,7 @@ impl FeatureView {
                             facts.design_revising = None;
                         }
                         RunPurpose::Build => facts.last_run_ok = Some(*ok),
-                        RunPurpose::SpecReview | RunPurpose::SpecAsk | RunPurpose::Verify | RunPurpose::Docs => {}
+                        RunPurpose::SpecReview | RunPurpose::SpecAsk | RunPurpose::Verify | RunPurpose::Docs | RunPurpose::Compact => {}
                     }
                     if let Some(r) = last_run.as_mut() {
                         r.running = false;
@@ -656,7 +658,19 @@ impl FeatureView {
                 | EventKind::DocChangeAccepted { .. }
                 | EventKind::DocChangeDismissed { .. }
                 | EventKind::DocChangeRestored { .. }
-                | EventKind::DocsApplied { .. } => {}
+                | EventKind::DocsApplied { .. }
+                | EventKind::FilesSnapshot { .. }
+                | EventKind::AgentCheckpoint { .. }
+                | EventKind::Rewound { .. }
+                | EventKind::RewindUndone { .. }
+                | EventKind::Forked { .. }
+                | EventKind::ForkedFrom { .. }
+                | EventKind::SessionAdopted { .. }
+                | EventKind::SessionCleared
+                | EventKind::Compacted { .. }
+                | EventKind::TaskStarted { .. }
+                | EventKind::TaskStep { .. }
+                | EventKind::TaskFinished { .. } => {}
             }
         }
 
@@ -704,6 +718,7 @@ impl FeatureView {
             screen_checks,
             qa_verified: facts.qa_verified,
             shipped,
+            session: crate::session::project(id, events),
             branch_from,
             asked,
             created_ms,

@@ -82,6 +82,26 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - **⌘F** finds words in the chat; **Enter** and **Shift+Enter** step through the matches.
 - Save a message you send often with the bookmark button next to **+** (**Save this message as a prompt**). Insert it from the same menu, by typing **/** at the start of a message, or from ⌘K (**Insert prompt**). Saved prompts are kept per repository on this Mac.
 
+### Rewind, fork and compact
+
+- Hover a message you sent and press the rewind button to go back to before it. Pick **Chat only** (the files stay), **Chat and files** (the feature folder goes back too) or **Files only** (the chat stays). The right panel lists every file that changes before you confirm. After a chat rewind the message is back in the box, so you can change it and send it again.
+- Threadline saves the feature folder before each agent run and before each message you send while it works, so files can go back to any of those messages. A message sent while the agent worked goes back to where the agent read it. A rewind can be undone for 10 minutes with **Undo** on its line in the chat, until the agent runs again. **Show what was rewound** shows the messages it took out.
+- **Fork from here** under a finished reply starts a new feature that goes on from that reply, with its own folder and branch. The original chat stays as it was. The rewind panel lists the forks of a chat.
+- Type `/compact` to have the agent shrink its context. The chat before it folds under one line with the token counts and the agent's summary; **Show the full earlier chat** opens it. `/clear` makes the agent start fresh with your next message; the earlier chat stays in the thread. Typed while the agent works, both wait under the chat and run when it finishes, in the order you typed them.
+- Codex can't pick a conversation up part-way, so rewinding or forking a Codex chat puts the files back and starts a new Codex thread that is told the chat up to that point. `/compact` needs Claude Code.
+
+### Helpers
+
+When the agent hands work to subagents or starts commands in the background, its reply says **Started N helpers** and a **Helpers** strip sits above the message box with each helper's state and time. Click one to see what it was asked, the steps it took and its result in the right panel. **Stop** ends one helper and lets the agent go on. **Message it** stays off: Claude Code takes messages for a subagent only from its own app, so tell the main agent instead. Background commands end when the agent's run ends.
+
+## Session history
+
+**Sessions** in the sidebar lists every Claude Code and Codex chat for this repository and its feature folders, including ones you started in a terminal or your editor. Threadline reads them from `~/.claude/projects` and `~/.codex/sessions`; nothing is copied.
+
+- Search finds words anywhere in the messages. Filter by **In Threadline** or **Started outside**, and by agent.
+- Click a session to read it. **Open FEAT-n** goes to the feature it belongs to.
+- **Continue in a new feature** takes a session over: Threadline makes a feature for it and the agent picks the conversation up in the feature's own folder. **Continue in a feature…** does the same in a feature you already have. A Claude Code session goes on in a copy, so the saved one stays as it was; a Codex thread is resumed as it is.
+
 ## Spec review and done-when
 
 - New specs start with **Done when** and **Out of scope** sections.
@@ -106,6 +126,21 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - **Console** lists what the page logs, its errors and requests that failed (status 400 and up), with a red count when there are errors. **Send errors to agent** sends the errors with the page address as a message. The inspector button opens the window's Web Inspector, where the preview is one of the frames.
 - **Env** shows the variables the preview gets and which `.env` files load for this feature. Tick other files to give this feature its own pick, or **Use the repository's files** to go back. Restart the preview to use a change.
 - **Pick an element** in the preview, then click any part of your running app. It is outlined as you hover; Esc stops. The element goes into the message box as a chip, and the agent gets its CSS selector, text, position and a screenshot of it as it looks right now (an open menu, text you typed) with your message. Picking works for `http://` and `https://` preview addresses; Threadline serves the preview through a small local proxy that adds the picker.
+
+## Files
+
+**Files** (top right of a feature) shows the feature's own folder: the explorer on the left, open files as tabs on the right.
+
+- **+** and the folder button at the top of the explorer add a file or folder in the folder you last picked. Hover a row for **Rename** (or press F2) and **Delete**. A delete can be undone for 10 seconds, and **Recently deleted** at the bottom of the explorer puts back anything deleted in the last hour.
+- Drag a file or folder onto another folder to move it. Drop files from Finder onto a folder to copy them in; a name that's taken gets a number.
+- The explorer leaves out what `.gitignore` ignores. **A** marks added files and **M** changed ones; a dot on a folder means something inside changed. **Changed** lists only those files.
+- Press **⌘P** anywhere on the feature to find a file by name. Type parts of the path in any order (`cart sum`), add `:12` to jump to line 12, or type just `:12` for the open file.
+- Edit and press **⌘S** to save. The agent works in the same folder, so it sees your edit. If the agent changed the file while you were editing, choose **Keep mine** or **Use theirs**. A file you didn't touch reloads by itself.
+- Files over 1 MB open read-only. Before the agent has started building, the feature has no folder yet, so Files shows the repository, read-only.
+- **Add to chat** puts the file, or the lines you selected, into the message box as a chip. The agent gets the path and the selected code with your message.
+- Images, PDFs, Markdown, Mermaid diagrams (`.mmd`) and CSV or TSV tables open in a viewer. Markdown, diagrams and tables have a **Source** switch for editing.
+- A changed image opens next to how it looked when the feature started: **Side by side**, or **Swipe** to drag a divider across both.
+- Drag a diagram to move it; pinch or ⌘-scroll to zoom, and **Fit** to see it whole.
 
 ## Shipping
 
@@ -351,6 +386,8 @@ Press **⌘/** in the app to see this list.
 | Insert a saved prompt | / at the start of a message |
 | Find in the chat | ⌘F |
 | Start a spec | ⌘Enter |
+| Open a file in the feature | ⌘P |
+| Save the file | ⌘S |
 
 ## Troubleshooting
 

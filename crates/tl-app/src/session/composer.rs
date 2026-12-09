@@ -2,9 +2,6 @@ use crate::{App, AppError, AppResult};
 use tl_core::t;
 use tl_core::{EventKind, FeatureId, FeatureView, ModelChoice, ModelsView};
 
-/// More files than this and the list is cut; the mention search still finds most paths by name.
-const FILE_LIMIT: usize = 20_000;
-
 impl App {
     /// The model for a run: what was asked for, else what this feature last ran with, else the repository default.
     pub(crate) fn model_for(&self, agent: &str, feature: &FeatureView, requested: Option<&ModelChoice>) -> ModelChoice {
@@ -61,15 +58,6 @@ impl App {
         }
         self.record(id, EventKind::MessageQueueReordered { seqs: seqs.to_vec() })?;
         self.load(id)
-    }
-
-    /// Files the agent can read in the feature's folder, or in the repository before the folder exists.
-    pub fn feature_files(&self, id: &FeatureId) -> AppResult<Vec<String>> {
-        let feature = self.load(id)?;
-        let dir = Some(self.worktree_path(id, &feature)).filter(|p| p.exists()).unwrap_or_else(|| self.inner.repo.clone());
-        let mut files = self.inner.ports.vcs.list_files(&dir)?;
-        files.truncate(FILE_LIMIT);
-        Ok(files)
     }
 
     /// Saves an image pasted into the composer where the agent can read it, and returns its path.

@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { useT, type Dict } from "../shared/i18n";
 import styles from "./ShortcutsDialog.module.css";
 
-type Key = "jump" | "newFeature" | "all" | "back" | "open" | "send" | "newLine" | "recall" | "mention" | "prompt" | "find" | "spec" | "list";
+type Key = "jump" | "newFeature" | "all" | "back" | "open" | "send" | "newLine" | "recall" | "mention" | "prompt" | "find" | "spec" | "file" | "save" | "list";
 
 const text: Dict<Key | "title" | "done"> = {
   en: {
@@ -19,6 +19,8 @@ const text: Dict<Key | "title" | "done"> = {
     prompt: "Insert a saved prompt",
     find: "Find in the chat",
     spec: "Start a spec",
+    file: "Open a file in the feature",
+    save: "Save the file",
     list: "Show this list",
     title: "Keyboard shortcuts",
     done: "Done",
@@ -36,6 +38,8 @@ const text: Dict<Key | "title" | "done"> = {
     prompt: "저장한 프롬프트 넣기",
     find: "대화에서 찾기",
     spec: "스펙 시작",
+    file: "기능 파일 열기",
+    save: "파일 저장",
     list: "이 목록 보기",
     title: "키보드 단축키",
     done: "완료",
@@ -55,6 +59,8 @@ const SHORTCUTS: [Key, string[]][] = [
   ["prompt", ["/"]],
   ["find", ["⌘", "F"]],
   ["spec", ["⌘", "Enter"]],
+  ["file", ["⌘", "P"]],
+  ["save", ["⌘", "S"]],
   ["list", ["⌘", "/"]],
 ];
 

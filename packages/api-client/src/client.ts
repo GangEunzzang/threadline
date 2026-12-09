@@ -39,6 +39,9 @@ import type { ShipOptions } from "./generated/ShipOptions";
 import type { Request } from "./generated/Request";
 import type { NoteDraft } from "./generated/NoteDraft";
 import type { ReleasesView } from "./generated/ReleasesView";
+import type { RewindPreview } from "./generated/RewindPreview";
+import type { SessionRow } from "./generated/SessionRow";
+import type { Transcript } from "./generated/Transcript";
 import type { ModelsView } from "./generated/ModelsView";
 import type { SavedPrompt } from "./generated/SavedPrompt";
 import type { TermAttached } from "./generated/TermAttached";
@@ -51,6 +54,11 @@ import type { OpenApp } from "./generated/OpenApp";
 import type { AgentToolsView } from "./generated/AgentToolsView";
 import type { BrowserView } from "./generated/BrowserView";
 import type { RunEnvView } from "./generated/RunEnvView";
+import type { FileContent } from "./generated/FileContent";
+import type { FileDir } from "./generated/FileDir";
+import type { FileHit } from "./generated/FileHit";
+import type { FileWrite } from "./generated/FileWrite";
+import type { FileTrashed } from "./generated/FileTrashed";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -80,7 +88,6 @@ type Results = {
   "message.reorder_queued": FeatureView;
   "models.list": ModelsView;
   "models.set_default": ModelsView;
-  "files.list": string[];
   "attach.paste": string;
   "term.run": ProcessView;
   "ship.draft": PrDraft;
@@ -201,8 +208,27 @@ type Results = {
   "prompts.save": SavedPrompt[];
   "prompts.remove": SavedPrompt[];
   "pins.set": FeatureId[];
+  "files.list": FileDir;
+  "files.read": FileContent;
+  "files.write": FileWrite;
+  "files.search": FileHit[];
+  "files.create": null;
+  "files.rename": null;
+  "files.delete": FileTrashed;
+  "files.restore": string;
+  "files.base": FileContent | null;
+  "files.trashed": FileTrashed[];
+  "files.import": string[];
   "crash.list": CrashList;
   "crash.delete": null;
+  "session.rewind_preview": RewindPreview;
+  "session.rewind": FeatureView;
+  "session.undo_rewind": FeatureView;
+  "session.fork": FeatureView;
+  "task.stop": null;
+  "sessions.list": SessionRow[];
+  "sessions.get": Transcript;
+  "sessions.adopt": FeatureView;
 };
 
 export type Method = Request["method"];

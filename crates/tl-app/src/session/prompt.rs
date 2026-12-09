@@ -21,6 +21,18 @@ pub fn first_run(feature: &FeatureView, message: &str) -> String {
     )
 }
 
+/// A conversation that started elsewhere (another folder, a fork, a session from the terminal) goes on in this feature's folder.
+pub fn carried(feature: &FeatureView, folder: &str, message: &str) -> String {
+    format!(
+        "We're continuing our conversation as {id}: {title}. From now on, work only in this folder: {folder}. \
+         It is a git worktree on its own branch; paths you used before may point somewhere else. Do not commit; Threadline records your changes.\n\n\
+         My message:\n{message}{reminder}",
+        id = feature.id,
+        title = feature.title,
+        reminder = criteria_reminder(feature),
+    )
+}
+
 /// `live` means the app has a preview: options are built as real pages and screenshotted, not drawn.
 pub fn design(feature: &FeatureView, dir: &str, previous: Option<&str>, brief: &str, sources: &DesignSources, references: &[String], live: bool) -> String {
     let mut lines = vec![

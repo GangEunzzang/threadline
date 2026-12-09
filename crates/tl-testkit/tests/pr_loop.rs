@@ -43,6 +43,7 @@ fn kit(script: Vec<AgentEvent>) -> Kit {
         vault: Arc::new(tl_testkit::FakeVault::default()),
         redactor: Arc::new(tl_core::Redactor::default()),
         docs: Arc::new(MemoryDocs::default()),
+        files: Arc::new(tl_testkit::MemoryFiles::default()),
         terminals: Arc::new(tl_testkit::FakeTerminals::default()),
         usage: Arc::new(tl_app::usage::UsageBook::new(Vec::new(), Arc::new(FixedClock::default()))),
     };

@@ -1,5 +1,6 @@
 pub mod drivers;
 mod process;
+pub mod sessions;
 mod usage;
 
 use std::sync::Arc;

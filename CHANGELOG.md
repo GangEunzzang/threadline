@@ -33,6 +33,10 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 - Opening a pull request no longer counts as shipped: the Ship stage waits until the pull request is merged.
 - Queued messages sit above the message box, where you can edit, reorder or remove them, and **Send now** sends the queue while the agent works: into Claude Code's running session, or by stopping the run and sending it as the next turn (BD-6).
+- Files on each feature (FI-1 to FI-5): an explorer of the feature's folder with changed-file badges, ⌘P quick open with fuzzy search and `path:line`, a CodeMirror editor that saves with ⌘S and asks before overwriting the agent's changes, Add to chat for a file or selected lines, and viewers for images, PDF, Markdown, Mermaid and CSV. Create, rename, move by dragging and delete (with 10 s undo and a Recently deleted list) in the tree, files dropped from Finder copied into a folder, per-tab undo history, before/after compare for changed images, and pan and zoom on diagrams.
+- Rewind the chat, the files or both to before a message, with a list of the files that change and 10 minutes to undo; fork a reply into a new feature with its own folder and branch; `/compact` and `/clear` for the agent's session (WK-20).
+- Session history: every Claude Code and Codex session of the repository, including ones started in a terminal or editor, with search, a reader, and continue in a feature, for both agents (WK-21). Rewinding or forking a Codex chat starts a new thread told the chat up to that point.
+- Helpers: the agent's subagents and background commands show above the chat with their task, steps and result, and can be stopped one by one (WK-22).
 
 ## 0.1.0
 

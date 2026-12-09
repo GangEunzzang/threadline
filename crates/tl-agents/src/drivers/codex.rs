@@ -65,6 +65,18 @@ impl AgentDriver for Codex {
         })
     }
 
+    fn can_resume(&self) -> bool {
+        true
+    }
+
+    fn sessions(&self, root: &std::path::Path, query: &str) -> Vec<tl_core::session::SessionSummary> {
+        crate::sessions::codex_list(root, query)
+    }
+
+    fn transcript(&self, id: &str) -> Option<tl_core::session::Transcript> {
+        crate::sessions::codex_transcript(id)
+    }
+
     fn usage(&self) -> Option<UsageReading> {
         Some(account_usage(&home()))
     }
@@ -491,7 +503,7 @@ mod turn_tests {
     use super::*;
 
     fn req(resume: Option<&str>, read_only: bool, allow_commands: bool) -> RunRequest {
-        RunRequest { cwd: "/w".into(), prompt: "hi".into(), resume_session: resume.map(String::from), allow_commands, read_only, extra_dirs: vec!["/tmp/picks".into()], allowed_tools: Vec::new(), model: Default::default() }
+        RunRequest { cwd: "/w".into(), prompt: "hi".into(), resume_session: resume.map(String::from), allow_commands, read_only, extra_dirs: vec!["/tmp/picks".into()], allowed_tools: Vec::new(), model: Default::default(), resume_at: None, fork_session: false }
     }
 
     #[test]
