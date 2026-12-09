@@ -72,6 +72,11 @@ pub trait PullRequests: Send + Sync {
 pub trait Project: Send + Sync {
     fn preview(&self, dir: &Path) -> Option<crate::setup::Preview>;
     fn design_sources(&self, dir: &Path, scope: &crate::setup::ScanScope) -> crate::setup::DesignSources;
+    /// The platforms the app in `dir` builds for, and its ids, for starter journey commands.
+    fn stacks(&self, dir: &Path, scope: &crate::setup::ScanScope) -> crate::starter::StackHints;
+    fn has_file(&self, dir: &Path, path: &str) -> bool;
+    /// Writes a new file under `dir`, making its folders; `executable` sets the run bits.
+    fn write_file(&self, dir: &Path, path: &str, body: &str, executable: bool) -> PortResult<()>;
 }
 
 pub trait DesignFiles: Send + Sync {
@@ -160,6 +165,8 @@ pub trait MapRuns: Send + Sync {
     /// Where a run's file is on disk, to hand to an agent.
     fn path(&self, repo: &Path, id: &str, name: &str) -> Option<PathBuf>;
     fn remove(&self, repo: &Path, id: &str);
+    /// Writes an exported page, such as a prototype, wherever the person chose.
+    fn export(&self, path: &Path, html: &str) -> PortResult<()>;
 }
 
 pub trait IssueTrackers: Send + Sync {

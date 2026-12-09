@@ -11,12 +11,16 @@ pub mod i18n;
 pub mod issues;
 pub mod map;
 pub mod pr;
+pub mod prototype;
+pub mod starter;
 pub mod spec;
 pub mod workspace;
 pub mod stage;
 
 pub use design_system::{ComponentInfo, DesignSystemView, OffSystem, PresetInfo, SystemSource, Token, TokenKind, TokenValue};
-pub use evidence::{EvidenceStep, MapRun, RunSummary, StepStatus};
+pub use evidence::{EvidenceStep, Hotspot, MapRun, RunSummary, StepStatus};
+pub use prototype::{ProtoFrame, ProtoJourney, ProtoScreen, Prototype};
+pub use starter::{StackHints, Starter, StarterKind, StarterWritten};
 pub use event::{DesignVariant, Event, EventKind, FileChange, LiveOption, RunPurpose, ShipMethod};
 pub use feature::{CriteriaView, QuestionView, ChecksView, DesignRound, DesignView, FeatureGroup, FeatureView, RunState, ShipOptions, ShipView};
 pub use ids::{FeatureId, RunId};

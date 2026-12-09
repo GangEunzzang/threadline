@@ -28,7 +28,7 @@ fn app_parts(script: Vec<AgentEvent>) -> Parts {
         agents: vec![Arc::new(ScriptedAgent { script, prompts: prompts.clone() })],
         checks: Arc::new(FakeChecks { ok: true }),
         prs: Arc::new(FakePrs),
-        project: Arc::new(FakeProject),
+        project: Arc::new(FakeProject::default()),
         config: Arc::new(MemoryConfig::default()),
         designs: Arc::new(FakeDesigns),
         captures: Arc::new(FakeCaptures),
@@ -468,4 +468,56 @@ fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
     assert!(done.passed());
     assert_eq!((done.current, done.pending.len(), done.live), (None, 0, None), "progress goes away when the run ends");
     assert_eq!(done.video.as_deref(), Some("run.mp4"));
+}
+
+#[test]
+fn a_passing_run_becomes_a_click_through_prototype_and_exports_as_one_page() {
+    let (app, _, _, processes, runs) = app_parts(vec![]);
+    app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    assert_eq!(app.prototype().expect("prototype").screens.len(), 0);
+    assert!(app.export_prototype("/tmp/p.html").is_err(), "nothing passed yet");
+
+    app.run_screen("home").expect("runs");
+    let dir = processes.envs.lock().expect("lock").last().cloned().expect("env").into_iter().find(|e| e.0 == "THREADLINE_RUN_DIR").expect("dir").1;
+    let id = dir.rsplit('/').next().expect("id").to_string();
+    runs.files.lock().expect("lock").extend([
+        (
+            (id.clone(), "manifest.json".into()),
+            r#"{"steps":[{"name":"Opens","status":"pass","screenshot":"1.png","hotspot":{"x":0.1,"y":0.2,"w":0.3,"h":0.1}},{"name":"Adds","status":"pass","screenshot":"2.png"}]}"#.into(),
+        ),
+        ((id.clone(), "1.png".into()), "data:image/png;base64,ONE".into()),
+        ((id.clone(), "2.png".into()), "data:image/png;base64,TWO".into()),
+    ]);
+    let key = processes.started.lock().expect("lock").last().map(|s| s.0.clone()).expect("key");
+    processes.finished.lock().expect("lock").push((key, 0));
+
+    let proto = app.prototype().expect("prototype");
+    assert_eq!(proto.frames(), 2);
+    let frames = &proto.screens[0].journeys[0].frames;
+    assert_eq!(proto.screens[0].journeys[0].name, "adds a todo", "steps without a journey go to the screen's only one");
+    assert!(frames[0].hotspot.is_some());
+    assert!(app.export_prototype("relative.html").is_err());
+    let path = app.export_prototype("/tmp/shop.html").expect("exports");
+    assert_eq!(path, "/tmp/shop.html");
+    let page = runs.exported.lock().expect("lock").last().cloned().expect("written").1;
+    assert!(page.contains("data:image/png;base64,ONE") && page.contains("data:image/png;base64,TWO"), "screenshots inside the page");
+}
+
+#[test]
+fn a_starter_journey_command_is_written_once_and_used_on_the_map() {
+    let (app, _, _, _, _) = app_parts(vec![]);
+    let all = app.starters().expect("starters");
+    assert_eq!(all[0].kind, tl_core::StarterKind::Playwright, "the stack found comes first");
+    assert!(all[0].body.contains("http://localhost:5173"), "the preview address is filled in");
+    assert!(all.iter().all(|s| !s.exists));
+
+    let mut map = app.draft_map().expect("drafts");
+    map.areas[0].screens[0].journeys[0].command = None;
+    app.save_map(&map).expect("saves");
+    let written = app.write_starter(tl_core::StarterKind::Playwright, true).expect("writes");
+    assert_eq!((written.path.as_str(), written.journeys), ("threadline/journeys/web.mjs", 1));
+    let view = app.feature_map().expect("map");
+    assert_eq!(view.map.areas[0].screens[0].journeys[0].command.as_deref(), Some("node threadline/journeys/web.mjs"));
+    assert!(app.starters().expect("starters")[0].exists);
+    assert!(app.write_starter(tl_core::StarterKind::Playwright, true).is_err(), "an existing file is never replaced");
 }

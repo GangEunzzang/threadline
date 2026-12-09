@@ -104,6 +104,14 @@ pub enum Request {
     MapRunFile { repo: String, run: String, name: String },
     #[serde(rename = "map.send_back")]
     MapSendBack { repo: String, screen: String, run: String, step: u32 },
+    #[serde(rename = "map.prototype")]
+    MapPrototype { repo: String },
+    #[serde(rename = "map.prototype_export")]
+    MapPrototypeExport { repo: String, path: String },
+    #[serde(rename = "setup.starters")]
+    SetupStarters { repo: String },
+    #[serde(rename = "setup.write_starter")]
+    SetupWriteStarter { repo: String, kind: tl_core::StarterKind, use_on_map: bool },
     #[serde(rename = "ship.draft")]
     ShipDraft { repo: String, id: FeatureId },
     #[serde(rename = "pr.status")]

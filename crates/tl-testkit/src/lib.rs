@@ -41,8 +41,11 @@ impl Checks for FakeChecks {
     }
 }
 
+/// Files written into the repository are kept in `written` as (path, body).
 #[derive(Default)]
-pub struct FakeProject;
+pub struct FakeProject {
+    pub written: Mutex<Vec<(String, String)>>,
+}
 
 impl Project for FakeProject {
     fn preview(&self, _dir: &Path) -> Option<Preview> {
@@ -50,6 +53,16 @@ impl Project for FakeProject {
     }
     fn design_sources(&self, _dir: &Path, _scope: &tl_core::ScanScope) -> DesignSources {
         DesignSources { tokens: vec!["src/tokens.css".into()], components: Some("src/ui".into()), libraries: vec!["@acme/ui".into()], guides: vec!["docs/DESIGN.md".into()] }
+    }
+    fn stacks(&self, _dir: &Path, _scope: &tl_core::ScanScope) -> tl_core::StackHints {
+        tl_core::StackHints { web: Some("package.json · vite".into()), add_dev: "pnpm add -D".into(), ..tl_core::StackHints::default() }
+    }
+    fn has_file(&self, _dir: &Path, path: &str) -> bool {
+        self.written.lock().expect("lock").iter().any(|(p, _)| p == path)
+    }
+    fn write_file(&self, _dir: &Path, path: &str, body: &str, _executable: bool) -> PortResult<()> {
+        self.written.lock().expect("lock").push((path.into(), body.into()));
+        Ok(())
     }
 }
 
@@ -339,6 +352,7 @@ impl tl_core::ports::FeatureMaps for MemoryMaps {
 pub struct MemoryRuns {
     pub runs: Mutex<Vec<tl_core::MapRun>>,
     pub files: Mutex<Vec<((String, String), String)>>,
+    pub exported: Mutex<Vec<(PathBuf, String)>>,
 }
 
 impl tl_core::ports::MapRuns for MemoryRuns {
@@ -368,5 +382,9 @@ impl tl_core::ports::MapRuns for MemoryRuns {
     }
     fn remove(&self, _repo: &Path, id: &str) {
         self.runs.lock().expect("lock").retain(|r| r.id != id);
+    }
+    fn export(&self, path: &Path, html: &str) -> PortResult<()> {
+        self.exported.lock().expect("lock").push((path.to_path_buf(), html.into()));
+        Ok(())
     }
 }

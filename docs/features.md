@@ -99,6 +99,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | QA-5 | Accept a failed check by hand | 5 · QA | built (mark as verified) | v0.1 |
 | QA-6 | Read step evidence from journey runs: `THREADLINE_RUN_DIR`, `manifest.json`, runs kept per repository | 8 · Feature map | built (last 20 runs plus the last passing one, in `.threadline/runs/`) | v0.2 |
 | QA-7 | Runs tab: run list, step strip with failures first, full-size step, send the failed step back with its screenshot | 8 · Feature map | built (to the feature changing the screen, or a new feature) | v0.2 |
+| QA-10 | Starter journey commands per stack: setup finds the stack and offers a command that already writes `manifest.json` (Playwright for web, `xcrun simctl`/idb for iOS Simulator, adb for Android, Maestro), shows the file and writes it only after you confirm | 34 · Setup | built (Playwright, simctl/idb and adb run end to end on a browser, simulator and emulator; Maestro checked with a stand-in CLI only, not on a device) | v0.4 |
 | QA-8 | Watch a run live in a right panel (screen image refreshed under a second, steps ticking off), replay the recording afterwards, page through steps full size with ← → | 8 · Feature map | built (`current`, `pending`, `live`, `video` in `manifest.json`) | v0.2.1 |
 
 ## SH · Ship
@@ -124,6 +125,12 @@ The map of the user's own app: every screen, how to reach it, and what "working"
 | MAP-4 | Show which features changed a screen | 8 · Feature map | built | v0.1 |
 | MAP-5 | Run a screen's journeys, or all of them | 8 · Feature map | built (runs each screen’s journey commands; results kept as runs, QA-6) | v0.1 |
 | MAP-6 | Latest screenshot on map cards | 8 · Feature map | built | v0.2 |
+
+## PT · Prototypes
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| PT-1 | Click-through prototype from each screen's last passing run: steps as clickable frames (click anywhere or the hotspot, back, jump between screens and journeys), viewed in the app and exported as one HTML file with the images inside | 8 · Feature map | built (hotspots only where the journey command reports them) | v0.3 |
 
 ## DP · Releases
 
