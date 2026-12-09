@@ -20,10 +20,12 @@ pub fn version(bin: &str, args: &[&str]) -> Option<String> {
 
 pub struct ChildHandle {
     child: Arc<Mutex<Option<Child>>>,
+    cancelled: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl RunHandle for ChildHandle {
     fn cancel(&self) {
+        self.cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
         if let Ok(mut guard) = self.child.lock()
             && let Some(child) = guard.as_mut()
         {
@@ -46,6 +48,28 @@ pub fn spawn_lines(
         input.write_all(stdin.as_bytes()).map_err(|e| PortError::new(e.to_string()))?;
     }
     Ok(Box::new(handle))
+}
+
+fn bin_name(bin: &str) -> &str {
+    match Path::new(bin).file_name().and_then(|n| n.to_str()).unwrap_or(bin) {
+        "claude" => "Claude Code",
+        "codex" => "Codex",
+        other => other,
+    }
+}
+
+/// Why a run ended without its agent saying so, for a thread that would otherwise show nothing.
+pub(crate) fn ended_early(name: &str, status: Option<std::process::ExitStatus>) -> String {
+    #[cfg(unix)]
+    let signal = status.and_then(|s| std::os::unix::process::ExitStatusExt::signal(&s));
+    #[cfg(not(unix))]
+    let signal: Option<i32> = None;
+    match (status.and_then(|s| s.code()), signal) {
+        (_, Some(sig)) => t!("{name} was stopped (signal {sig}) before it finished.", "{name}이 끝나기 전에 멈췄어요 (신호 {sig})."),
+        (Some(0), _) => t!("{name} ended without a reply.", "{name}이 답 없이 끝났어요."),
+        (Some(code), _) => t!("{name} quit with exit code {code} before it finished, and said nothing about why.", "{name}이 끝나기 전에 종료 코드 {code}로 나갔고, 이유는 남기지 않았어요."),
+        (None, None) => t!("{name} ended before it finished, and said nothing about why.", "{name}이 끝나기 전에 멈췄고, 이유는 남기지 않았어요."),
+    }
 }
 
 /// Starts the process and hands back its stdin open, for agents that take more input while they run.
@@ -75,6 +99,9 @@ pub fn spawn(
     let shared = Arc::new(Mutex::new(Some(child)));
     let waiter = shared.clone();
     let started = Instant::now();
+    let bin = bin.to_string();
+    let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stopped = cancelled.clone();
     thread::spawn(move || {
         let mut finished = false;
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
@@ -89,13 +116,16 @@ pub fn spawn(
                 err_text.push('\n');
             }
         }
-        let ok = waiter
-            .lock()
-            .ok()
-            .and_then(|mut g| g.as_mut().map(|c| c.wait().map(|s| s.success()).unwrap_or(false)))
-            .unwrap_or(false);
+        let status = waiter.lock().ok().and_then(|mut g| g.as_mut().and_then(|c| c.wait().ok()));
+        let ok = status.is_some_and(|s| s.success());
         if !finished {
-            let summary = (!err_text.trim().is_empty()).then(|| err_text.trim().to_string());
+            let summary = if !err_text.trim().is_empty() {
+                Some(err_text.trim().to_string())
+            } else if stopped.load(std::sync::atomic::Ordering::Relaxed) {
+                None
+            } else {
+                Some(ended_early(bin_name(&bin), status))
+            };
             sink(AgentEvent::Finished {
                 ok,
                 summary,
@@ -104,5 +134,50 @@ pub fn spawn(
             });
         }
     });
-    Ok((ChildHandle { child: shared }, input))
+    Ok((ChildHandle { child: shared, cancelled }, input))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    /// Runs `script` as an agent that never reports a result, and returns how its run ended.
+    fn end_of(script: &str, cancel: bool) -> (bool, Option<String>) {
+        let (tx, rx) = mpsc::channel();
+        let tx = Mutex::new(tx);
+        let sink: AgentSink = Arc::new(move |e| {
+            if let AgentEvent::Finished { ok, summary, .. } = e
+                && let Ok(tx) = tx.lock()
+            {
+                let _ = tx.send((ok, summary));
+            }
+        });
+        let args = vec!["-c".to_string(), script.to_string()];
+        let (handle, _stdin) = spawn("sh", &args, Path::new("."), None, sink, |_, _| false).expect("starts");
+        if cancel {
+            std::thread::sleep(Duration::from_millis(200));
+            handle.cancel();
+        }
+        rx.recv_timeout(Duration::from_secs(10)).expect("the run ends")
+    }
+
+    #[test]
+    fn a_run_that_dies_silently_still_says_why() {
+        let (ok, why) = end_of("echo '{\"type\":\"system\"}'; kill -TERM $$", false);
+        assert!(!ok);
+        assert!(why.as_deref().is_some_and(|w| w.contains("signal 15")), "{why:?}");
+        let (_, why) = end_of("exit 3", false);
+        assert!(why.as_deref().is_some_and(|w| w.contains("exit code 3")), "{why:?}");
+        let (_, why) = end_of("echo oops >&2; exit 1", false);
+        assert_eq!(why.as_deref(), Some("oops"), "its own words come first");
+    }
+
+    #[test]
+    fn a_run_the_person_stopped_needs_no_reason() {
+        let (ok, why) = end_of("sleep 5", true);
+        assert!(!ok);
+        assert_eq!(why, None);
+    }
 }

@@ -38,6 +38,10 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - Session history: every Claude Code and Codex session of the repository, including ones started in a terminal or editor, with search, a reader, and continue in a feature, for both agents (WK-21). Rewinding or forking a Codex chat starts a new thread told the chat up to that point.
 - Helpers: the agent's subagents and background commands show above the chat with their task, steps and result, and can be stopped one by one (WK-22).
 
+### Fixed
+
+- An agent that ends without a word (killed by a signal, or quitting with an error code and nothing on stderr) no longer ends its run silently: the thread, and any bot conversation, says how it ended, such as "Claude Code was stopped (signal 15) before it finished."
+
 ## 0.1.0
 
 ### Added
