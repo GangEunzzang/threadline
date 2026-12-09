@@ -7,6 +7,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use tl_core::ports::{PortError, PortResult, ProcessView, Processes};
+use tl_core::OpenApp;
 
 const KEEP: usize = 200_000;
 
@@ -108,6 +109,35 @@ impl Processes for ShellProcesses {
             Err(e) => Err(PortError(e.to_string())),
         }
     }
+
+    fn installed_apps(&self) -> Vec<OpenApp> {
+        OpenApp::ALL.into_iter().filter(|app| *app == OpenApp::Finder || app_path(*app).is_some()).collect()
+    }
+
+    fn open_in(&self, app: OpenApp, dir: &Path) -> PortResult<()> {
+        let mut open = Command::new("open");
+        if app != OpenApp::Finder {
+            let path = app_path(app).ok_or_else(|| PortError(t!("{} isn't installed.", "{}이(가) 설치돼 있지 않아요.", app.app_name())))?;
+            open.arg("-a").arg(path);
+        }
+        match open.arg(dir).status() {
+            Ok(s) if s.success() => Ok(()),
+            Ok(_) => Err(PortError(t!("{} didn't open.", "{}이(가) 열리지 않았어요.", app.app_name()))),
+            Err(e) => Err(PortError(e.to_string())),
+        }
+    }
+}
+
+/// Where the app is: the usual Applications folders first, then a Spotlight lookup by bundle id.
+fn app_path(app: OpenApp) -> Option<std::path::PathBuf> {
+    let bundle = format!("{}.app", app.app_name());
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    let usual = [Some(std::path::PathBuf::from("/Applications")), home.map(|h| h.join("Applications"))];
+    if let Some(found) = usual.into_iter().flatten().map(|d| d.join(&bundle)).find(|p| p.is_dir()) {
+        return Some(found);
+    }
+    let out = Command::new("mdfind").arg(format!("kMDItemCFBundleIdentifier == '{}'", app.bundle_id())).output().ok()?;
+    String::from_utf8_lossy(&out.stdout).lines().map(std::path::PathBuf::from).find(|p| p.is_dir())
 }
 
 impl Drop for ShellProcesses {

@@ -5,12 +5,14 @@ import { elementLabel, refShots, refTarget, useComposerRefs, withRefs } from "..
 import { isSendKey } from "../../shared/isSendKey";
 import { Markdown } from "../../shared/Markdown";
 import { Notice } from "../../shared/Notice";
-import { duration } from "../../shared/time";
+import { duration, resetTime } from "../../shared/time";
 import { useDraft } from "../../shared/useDraft";
 import { useLang, useT, type Dict } from "../../shared/i18n";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useAddToSpec, useAsk, useCancelQueued, useSend, useSendQueued, useStop, useThread } from "./api";
+import { useAddToSpec, useAllowTool, useAsk, useCancelQueued, useCancelResume, useSend, useSendQueued, useStop, useThread } from "./api";
+import { Refused, type ToolLink } from "./Refused";
+import { LimitsChip, useUsage } from "../../entities/usage";
 import styles from "./Chat.module.css";
 import { useAllowCommands } from "../../shared/useAllowCommands";
 import { agentLabel, buildTimeline, latestTasks, type AgentItem, type Item, type PlanItem } from "./timeline";
@@ -24,7 +26,7 @@ const text: Dict<
   | "cancelTitle" | "suggested" | "criterion" | "decision" | "addToSpec" | "added" | "hintNewRound" | "hintSkipDesign" | "hintContinue" | "hintNew" | "dropHint"
   | "loading" | "jump" | "attached" | "remove" | "messageAgent" | "phDesign" | "phChange" | "phFirst" | "attachFiles"
   | "attachFilesTitle" | "agent" | "canRunTitle" | "editOnlyTitle" | "canRun" | "stop" | "send" | "hintTarget" | "refs" | "optionRef"
-  | "phTarget" | "phElement"
+  | "phTarget" | "phElement" | "pausedUntil" | "dontResume" | "dontResumeTitle"
 > = {
   en: {
     workedThrough: "Worked through {n} steps",
@@ -74,6 +76,9 @@ const text: Dict<
     editOnlyTitle: "The agent can only edit files.",
     canRun: "Can run commands",
     stop: "Stop",
+    pausedUntil: "Goes on at {time}",
+    dontResume: "Don’t go on",
+    dontResumeTitle: "Keep the run stopped; send a message when you want it to go on",
     send: "Send (Enter)",
     hintTarget: "Revises option {key} only",
     refs: "What this message is about",
@@ -129,6 +134,9 @@ const text: Dict<
     editOnlyTitle: "에이전트는 파일만 고칠 수 있어요.",
     canRun: "명령 실행 허용",
     stop: "중지",
+    pausedUntil: "{time}에 자동 재개",
+    dontResume: "재개 안 함",
+    dontResumeTitle: "실행 멈춘 상태 유지 · 이어 가려면 메시지 전송",
     send: "보내기 (Enter)",
     hintTarget: "시안 {key}만 고쳐요",
     refs: "이 메시지가 가리키는 것",
@@ -223,7 +231,7 @@ function Suggestions({ items, spec }: { items: SpecSuggestion[]; spec: SpecLink 
 
 type Ctx = { repo: string; feature: FeatureView };
 
-function AgentMessage({ item, running, spec, ctx }: { item: AgentItem; running: boolean; spec: SpecLink; ctx: Ctx }) {
+function AgentMessage({ item, running, spec, tools, ctx }: { item: AgentItem; running: boolean; spec: SpecLink; tools: ToolLink; ctx: Ctx }) {
   const t = useT(text);
   const lastText = [...item.blocks].reverse().find((b) => b.type === "text");
   return (
@@ -256,6 +264,7 @@ function AgentMessage({ item, running, spec, ctx }: { item: AgentItem; running: 
       )}
       {item.tasks.length > 0 && <HelpersChip featureId={ctx.feature.id} tasks={item.tasks} running={!item.finished && running} />}
       {item.suggestions.length > 0 && <Suggestions items={item.suggestions} spec={spec} />}
+      {item.refused.length > 0 && <Refused items={item.refused} tools={tools} />}
       {!item.finished && !item.continued && running && (
         <span className={styles.working} role="status">
           <span className={styles.pulse} />
@@ -278,8 +287,8 @@ function AgentMessage({ item, running, spec, ctx }: { item: AgentItem; running: 
   );
 }
 
-function Row({ item, running, spec, ctx }: { item: Item; running: boolean; spec: SpecLink; ctx: Ctx }) {
-  const rows = (list: Item[]) => list.map((i) => <Row key={i.key} item={i} running={running} spec={spec} ctx={ctx} />);
+function Row({ item, running, spec, tools, ctx }: { item: Item; running: boolean; spec: SpecLink; tools: (item: Item) => ToolLink; ctx: Ctx }) {
+  const rows = (list: Item[]) => list.map((i) => <Row key={i.key} item={i} running={running} spec={spec} tools={tools} ctx={ctx} />);
   if (item.kind === "user")
     return (
       <UserRow feature={ctx.feature} seq={item.seq} text={item.text}>
@@ -299,7 +308,7 @@ function Row({ item, running, spec, ctx }: { item: Item; running: boolean; spec:
     );
   if (item.kind === "compact") return <CompactCard item={item} render={rows} />;
   if (item.kind === "rewound") return <RewoundRow repo={ctx.repo} feature={ctx.feature} item={item} render={rows} />;
-  return <AgentMessage item={item} running={running} spec={spec} ctx={ctx} />;
+  return <AgentMessage item={item} running={running} spec={spec} tools={tools(item)} ctx={ctx} />;
 }
 
 export function ChatColumn({
@@ -325,7 +334,10 @@ export function ChatColumn({
   const sendQueued = useSendQueued(repo, feature.id);
   const addToSpec = useAddToSpec(repo, feature.id);
   const stop = useStop(repo, feature.id);
-  const error = send.error ?? ask.error ?? cancel.error ?? addToSpec.error ?? sendQueued.error;
+  const allowTool = useAllowTool(repo, feature.id);
+  const cancelResume = useCancelResume(repo, feature.id);
+  const usage = useUsage();
+  const error = send.error ?? ask.error ?? cancel.error ?? addToSpec.error ?? sendQueued.error ?? allowTool.error ?? cancelResume.error;
   const asking = !feature.spec_approved;
   const runPurpose = feature.last_run?.purpose;
   const readingSpec = running && (runPurpose === "spec_review" || runPurpose === "spec_ask");
@@ -340,6 +352,12 @@ export function ChatColumn({
   const installed = agents.filter((a) => a.installed);
   const [agent, setAgent] = useState(feature.last_run?.agent ?? installed[0]?.agent ?? "claude_code");
   const [allowCommands, setAllowCommands] = useAllowCommands();
+  const lastRun = [...items].reverse().find((i) => i.kind === "agent");
+  const tools = (item: Item): ToolLink => ({
+    canAllow: !running && item === lastRun,
+    allow: (rule, always) => allowTool.mutate({ rule, always, allowCommands }, { onSuccess: () => setPinned(true) }),
+    pending: allowTool.isPending,
+  });
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const [pinned, setPinned] = useState(true);
@@ -427,6 +445,7 @@ export function ChatColumn({
     );
   };
 
+  const chipAgent = feature.last_run?.agent ?? agent;
   const designStatus = feature.stages.find((s) => s.id === "design")?.status;
   const designOpen = designStatus === "needs_you" || designStatus === "failed";
   const live = !!agents.find((a) => a.agent === feature.last_run?.agent)?.live_input && files.length === 0;
@@ -452,7 +471,7 @@ export function ChatColumn({
       <div className={styles.scroll} ref={scroller} onScroll={onScroll} aria-live="polite">
         {thread.isPending && <span className={styles.system}>{t("loading")}</span>}
         {items.map((item) => (
-          <Row key={item.key} item={item} running={running} spec={spec} ctx={ctx} />
+          <Row key={item.key} item={item} running={running} spec={spec} tools={tools} ctx={ctx} />
         ))}
         {feature.queued.map((q, i) => (
           <div key={`q${q.seq}`} className={styles.queuedItem}>
@@ -473,6 +492,14 @@ export function ChatColumn({
             </span>
           </div>
         ))}
+        {feature.paused?.resumes && feature.paused.resets_ms != null && !running && (
+          <span className={styles.queuedMeta} role="status">
+            {t("pausedUntil", { time: resetTime(feature.paused.resets_ms) })}
+            <button className={styles.queuedCancel} title={t("dontResumeTitle")} onClick={() => cancelResume.mutate(undefined)} disabled={cancelResume.isPending}>
+              {t("dontResume")}
+            </button>
+          </span>
+        )}
         {!pinned && (
           <button className={styles.jump} onClick={() => setPinned(true)}>
             {t("jump")}
@@ -488,6 +515,8 @@ export function ChatColumn({
               cancel.reset();
               addToSpec.reset();
               sendQueued.reset();
+              cancelResume.reset();
+              allowTool.reset();
             }}
           >
             {error.message}
@@ -573,6 +602,7 @@ export function ChatColumn({
                 ))}
               </select>
             )}
+            {!asking && <LimitsChip agent={chipAgent} label={agentLabel(chipAgent)} report={usage.data?.find((r) => r.agent === chipAgent)} />}
             {!asking && agent === "claude_code" && (
               <button
                 type="button"

@@ -7,6 +7,7 @@ import styles from "./Ship.module.css";
 const text: Dict<
   | "created" | "questionsOne" | "questions" | "specApproved" | "drafted" | "designApproved" | "designSkipped" | "checksPassed"
   | "checksFailed" | "verified" | "specChecked" | "merged" | "pr" | "released" | "runsOne" | "runs" | "label" | "title" | "screenPassed" | "screenFailed" | "docApplied"
+  | "ciFailed" | "ciPassed" | "prMerged" | "prClosed" | "updated"
 > = {
   en: {
     created: "Feature created",
@@ -30,6 +31,11 @@ const text: Dict<
     title: "How it got here",
     screenPassed: "Screen check passed on {name}",
     screenFailed: "Screen check failed on {name}",
+    ciFailed: "CI checks failed",
+    ciPassed: "CI checks passed",
+    prMerged: "Merged on GitHub",
+    prClosed: "Pull request closed",
+    updated: "Brought in the latest {from}",
   },
   ko: {
     created: "기능을 만들었어요",
@@ -53,6 +59,11 @@ const text: Dict<
     title: "지나온 과정",
     screenPassed: "{name} 화면 점검 통과",
     screenFailed: "{name} 화면 점검 실패",
+    ciFailed: "CI 점검 실패",
+    ciPassed: "CI 점검 통과",
+    prMerged: "GitHub에서 병합했어요",
+    prClosed: "PR이 닫혔어요",
+    updated: "{from}의 최신 변경을 가져왔어요",
   },
 };
 
@@ -120,6 +131,18 @@ export function steps(events: Event[]): Step[] {
         break;
       case "released":
         push(t("released", { env: k.environment, n: k.release }));
+        break;
+      case "pr_checks":
+        push(t(k.failing.length > 0 ? "ciFailed" : "ciPassed"));
+        break;
+      case "pr_merged":
+        push(t("prMerged"));
+        break;
+      case "pr_closed":
+        push(t("prClosed"));
+        break;
+      case "branch_updated":
+        push(t("updated", { from: k.from }));
         break;
       default:
         break;

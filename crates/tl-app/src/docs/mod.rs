@@ -161,7 +161,7 @@ impl App {
             }
             _ => {}
         });
-        let request = RunRequest { cwd: worktree.clone().into(), prompt: text, resume_session: None, allow_commands: false, read_only: true, extra_dirs: Vec::new(), resume_at: None, fork_session: false };
+        let request = RunRequest { cwd: worktree.clone().into(), prompt: text, resume_session: None, allow_commands: false, read_only: true, extra_dirs: Vec::new(), allowed_tools: Vec::new(), resume_at: None, fork_session: false };
         match driver.start(request, sink) {
             Ok(handle) => {
                 if let Ok(mut d) = self.inner.doc_drafts.lock()

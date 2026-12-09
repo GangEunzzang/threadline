@@ -6,6 +6,20 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Added
 
+- Open a feature's folder in VS Code, Cursor, Zed, Xcode or Finder from the top of the feature or ⌘K, with a default app in Settings → This Mac (WS-10).
+- Keep the Mac awake while agents work, always, or never; the background service holds `caffeinate` and the sidebar says when (APP-11).
+- Heavy folders such as `node_modules` are cloned (APFS) or linked into each new feature folder before the setup command runs (WS-11).
+- Agent runs keep your MCP servers, skills, subagents and commands while leaving out your hooks, plugins and permission rules; Settings lists what agents can use and can bring in everything. Tools the agent was refused show in the chat with Allow once and Always in this repository (APP-12).
+- New feature folders start from a freshly fetched `origin/main` instead of the main checkout's HEAD. **Branch from** picks another local or remote branch, or a commit SHA; pull requests go into the picked branch.
+- "N commits behind main · Update" on a feature merges main into its branch; conflicts undo the merge and can be sent to the agent with the files listed.
+- Finish pull requests in the app: merge (squash, merge commit or rebase, remembered per repository), merge when checks pass, open as a draft and mark ready for review.
+- The daemon watches open pull requests and marks the feature shipped when GitHub merges it, even with the Ship step closed.
+- Notifications and inbox items when the agent asks a question or needs permission mid-run, when CI fails on a pull request, and when it's merged or closed. Inbox rows can be marked unread.
+- Plan limits per agent account (APP-10): the 5-hour and weekly limits of Claude Code and Codex with their reset times on the Agents screen, a short reading next to the agent in the message box, and runs stopped by a limit say "Hit the rate limit, resumes 14:20" and go on by themselves after the reset.
+
+### Changed
+
+- Opening a pull request no longer counts as shipped: the Ship stage waits until the pull request is merged.
 - Rewind the chat, the files or both to before a message, with a list of the files that change and 10 minutes to undo; fork a reply into a new feature with its own folder and branch; `/compact` and `/clear` for the agent's session (WK-10).
 - Session history: every Claude Code and Codex session of the repository, including ones started in a terminal or editor, with search, a reader, and continue in a feature (WK-11).
 - Helpers: the agent's subagents and background commands show above the chat with their task, steps and result, and can be stopped one by one (WK-12).

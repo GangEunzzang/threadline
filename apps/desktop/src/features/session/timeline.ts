@@ -1,5 +1,6 @@
 import type { Event, FileChange, SpecSuggestion, TaskKind } from "@threadline/api-client";
 import { tr, type Dict } from "../../shared/i18n";
+import { resetTime } from "../../shared/time";
 
 const text: Dict<
   | "created" | "specApproved" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "released" | "imageAdded"
@@ -8,6 +9,7 @@ const text: Dict<
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenPassedOne" | "screenFailedOne" | "screenRuns"
   | "docsDrafting" | "docsReadyOne" | "docsReady" | "docsNone" | "docsFailed" | "docAccepted" | "docApplied"
   | "cleared" | "forkedInto" | "forkedFrom" | "adopted" | "compactFailed"
+  | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "branchFrom" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed"
 > = {
   en: {
     created: "Feature created. Edit the spec on the right, then approve it.",
@@ -54,6 +56,18 @@ const text: Dict<
     forkedFrom: "Forked from {id}. This chat goes on from there in its own folder and branch.",
     adopted: "Continuing a {agent} session · {title}",
     compactFailed: "Couldn’t compact the chat.",
+    limitResumes: "Hit the rate limit, resumes {time}",
+    limitResets: "Hit the rate limit · resets {time}",
+    limitHit: "Hit the rate limit",
+    limitGoingOn: "The limit reset. Going on.",
+    limitStays: "Won’t go on by itself.",
+    branchFrom: "Starts from {from}.",
+    branchUpdated: "Brought in the latest {from}.",
+    asked: "Asked you · {question}",
+    ciFailed: "CI checks failed · {names}",
+    ciPassed: "CI checks passed.",
+    prMerged: "Pull request merged on GitHub.",
+    prClosed: "Pull request closed without merging.",
   },
   ko: {
     created: "기능을 만들었어요. 오른쪽에서 스펙을 고친 뒤 승인해 주세요.",
@@ -100,6 +114,18 @@ const text: Dict<
     forkedFrom: "{id}에서 포크함. 이 대화는 자기 폴더와 브랜치에서 이어져요.",
     adopted: "{agent} 세션 이어 가기 · {title}",
     compactFailed: "대화를 줄이지 못했어요.",
+    limitResumes: "사용 한도 도달 · {time}에 재개",
+    limitResets: "사용 한도 도달 · {time} 초기화",
+    limitHit: "사용 한도 도달",
+    limitGoingOn: "한도 초기화 · 이어서 진행",
+    limitStays: "자동 재개 취소",
+    branchFrom: "{from}에서 시작해요.",
+    branchUpdated: "{from}의 최신 변경을 가져왔어요.",
+    asked: "질문 · {question}",
+    ciFailed: "CI 점검 실패 · {names}",
+    ciPassed: "CI 점검을 통과했어요.",
+    prMerged: "GitHub에서 PR을 병합했어요.",
+    prClosed: "PR이 병합되지 않고 닫혔어요.",
   },
 };
 
@@ -126,6 +152,13 @@ export type Task = {
   startedAt: number;
   durationMs: number | null;
 };
+export type Refusal = { tool: string; target: string; rule: string; allowed: null | "once" | "always" };
+
+/** `mcp__pencil__get_guidelines` reads as `pencil · get_guidelines`. */
+export function toolLabel(tool: string): string {
+  const m = /^mcp__(.+?)__(.+)$/.exec(tool);
+  return m ? `${m[1]} · ${m[2]}` : tool;
+}
 
 export type AgentItem = {
   kind: "agent";
@@ -140,6 +173,7 @@ export type AgentItem = {
   files: FileChange[];
   finished: null | { ok: boolean; summary: string | null; durationMs: number; costUsd: number | null };
   suggestions: SpecSuggestion[];
+  refused: Refusal[];
   /** The run went on after a message sent mid-run; the rest shows below that message. */
   continued: boolean;
 };
@@ -232,7 +266,7 @@ export function buildTimeline(events: Event[]): Item[] {
         const before = current ? runs.get(current) : undefined;
         if (current && before && !before.finished) {
           before.continued = true;
-          const after: AgentItem = { ...before, key: `r${e.seq}c`, seq: e.seq, blocks: [], files: [], continued: false };
+          const after: AgentItem = { ...before, key: `r${e.seq}c`, seq: e.seq, blocks: [], files: [], refused: [], continued: false };
           runs.set(current, after);
           items.push(after);
         }
@@ -250,7 +284,7 @@ export function buildTimeline(events: Event[]): Item[] {
           break;
         }
         current = k.run_id;
-        const item: AgentItem = { kind: "agent", key: `r${e.seq}`, seq: e.seq, turn: runSeq(k.run_id), tasks: [], agent: k.agent, branch: k.branch, blocks: [], files: [], finished: null, suggestions: [], continued: false };
+        const item: AgentItem = { kind: "agent", key: `r${e.seq}`, seq: e.seq, turn: runSeq(k.run_id), tasks: [], agent: k.agent, branch: k.branch, blocks: [], files: [], finished: null, suggestions: [], refused: [], continued: false };
         runs.set(k.run_id, item);
         items.push(item);
         break;
@@ -276,6 +310,14 @@ export function buildTimeline(events: Event[]): Item[] {
         const last = run.blocks[run.blocks.length - 1];
         if (last?.type === "steps") last.steps.push({ tool: k.tool, target: k.target });
         else run.blocks.push({ type: "steps", steps: [{ tool: k.tool, target: k.target }] });
+        break;
+      }
+      case "tool_refused": {
+        runs.get(k.run_id)?.refused.push({ tool: k.tool, target: k.target, rule: k.rule, allowed: null });
+        break;
+      }
+      case "tool_allowed": {
+        for (const run of runs.values()) for (const r of run.refused) if (r.rule === k.rule && !r.allowed) r.allowed = k.always ? "always" : "once";
         break;
       }
       case "files_changed": {
@@ -328,6 +370,17 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       case "session_adopted":
         push({ kind: "system", key: `s${e.seq}`, text: t("adopted", { agent: agentLabel(k.session.agent), title: k.title }), tone: "neutral" });
+        break;
+      case "run_paused":
+        push({
+          kind: "system",
+          key: `s${e.seq}`,
+          text: k.resets_ms == null ? t("limitHit") : t(k.resumes ? "limitResumes" : "limitResets", { time: resetTime(k.resets_ms) }),
+          tone: "bad",
+        });
+        break;
+      case "pause_ended":
+        push({ kind: "system", key: `s${e.seq}`, text: t(k.resumed ? "limitGoingOn" : "limitStays"), tone: "neutral" });
         break;
       case "checks_finished":
         push({
@@ -443,6 +496,30 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       case "docs_applied":
         push({ kind: "system", key: `s${e.seq}`, text: t("docApplied", { path: k.path, source: k.source }), tone: "neutral" });
+        break;
+      case "branch_from_chosen":
+        push({ kind: "system", key: `s${e.seq}`, text: t("branchFrom", { from: k.from }), tone: "neutral" });
+        break;
+      case "branch_updated":
+        push({ kind: "system", key: `s${e.seq}`, text: t("branchUpdated", { from: k.from }), tone: "neutral" });
+        break;
+      case "agent_asked": {
+        const said = runs.get(k.run_id)?.blocks.some((b) => b.type === "text" && b.text.includes(k.question));
+        if (!said) push({ kind: "system", key: `s${e.seq}`, text: t("asked", { question: k.question }), tone: "neutral" });
+        break;
+      }
+      case "pr_checks":
+        push(
+          k.failing.length > 0
+            ? { kind: "system", key: `s${e.seq}`, text: t("ciFailed", { names: k.failing.join(", ") }), tone: "bad" }
+            : { kind: "system", key: `s${e.seq}`, text: t("ciPassed"), tone: "ok" },
+        );
+        break;
+      case "pr_merged":
+        push({ kind: "system", key: `s${e.seq}`, text: t("prMerged"), tone: "ok" });
+        break;
+      case "pr_closed":
+        push({ kind: "system", key: `s${e.seq}`, text: t("prClosed"), tone: "bad" });
         break;
       case "doc_change_dismissed":
       case "doc_change_restored":

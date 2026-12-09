@@ -10,6 +10,7 @@ import type { DesignVariant } from "./generated/DesignVariant";
 import type { DocHit } from "./generated/DocHit";
 import type { DocsView } from "./generated/DocsView";
 import type { Detection } from "./generated/Detection";
+import type { UsageReport } from "./generated/UsageReport";
 import type { Event } from "./generated/Event";
 import type { FeatureView } from "./generated/FeatureView";
 import type { PresetInfo } from "./generated/PresetInfo";
@@ -41,6 +42,12 @@ import type { ReleasesView } from "./generated/ReleasesView";
 import type { RewindPreview } from "./generated/RewindPreview";
 import type { SessionRow } from "./generated/SessionRow";
 import type { Transcript } from "./generated/Transcript";
+import type { BranchList } from "./generated/BranchList";
+import type { BranchStatus } from "./generated/BranchStatus";
+import type { BranchUpdate } from "./generated/BranchUpdate";
+import type { MachineView } from "./generated/MachineView";
+import type { OpenApp } from "./generated/OpenApp";
+import type { AgentToolsView } from "./generated/AgentToolsView";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -51,6 +58,7 @@ type Results = {
   "config.save": SetupReport;
   "sample.create": SampleCreated;
   "agents.detect": Detection[];
+  "agents.usage": UsageReport[];
   "features.list": FeatureView[];
   "feature.get": FeatureView;
   "feature.thread": Event[];
@@ -70,6 +78,13 @@ type Results = {
   "design.import": FeatureView;
   "design.reopen": FeatureView;
   "settings.locale": null;
+  "machine.get": MachineView;
+  "machine.set": MachineView;
+  "open.apps": OpenApp[];
+  "open.in": string;
+  "agents.tools": AgentToolsView;
+  "tools.allow": FeatureView;
+  "tools.forget": string[];
   "map.get": MapView;
   "map.draft": FeatureMap;
   "map.save": MapView;
@@ -96,6 +111,13 @@ type Results = {
   "repo.clone": RepoInfo;
   "pr.status": PrStatus;
   "pr.feedback": FeatureView;
+  "pr.merge": PrStatus;
+  "pr.auto_off": PrStatus;
+  "pr.ready": PrStatus;
+  "branches.list": BranchList;
+  "branch.status": BranchStatus | null;
+  "branch.update": BranchUpdate;
+  "branch.send_conflicts": FeatureView;
   "term.open": null;
   "process.get": ProcessView | null;
   "process.stop": null;
@@ -124,6 +146,7 @@ type Results = {
   "ds.import": DesignSystemView;
   "ds.fix": FeatureView;
   "run.stop": null;
+  "run.cancel_resume": FeatureView;
   "design.pin_add": FeatureView;
   "design.pin_resolve": FeatureView;
   "design.pins_send": FeatureView;

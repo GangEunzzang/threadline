@@ -16,6 +16,14 @@ impl App {
         Ok(feature.last_run.map(|r| PathBuf::from(r.worktree)).filter(|p| p.exists()).unwrap_or_else(|| self.repo().to_path_buf()))
     }
 
+    /// Opens the feature's folder in an editor or Finder, making the folder first when the agent hasn't yet.
+    pub fn open_in(&self, id: &FeatureId, app: tl_core::OpenApp) -> AppResult<String> {
+        let feature = self.load(id)?;
+        let (_, worktree, _, _) = self.ensure_worktree_for(id, &feature)?;
+        self.inner.ports.processes.open_in(app, std::path::Path::new(&worktree))?;
+        Ok(worktree)
+    }
+
     pub fn run_command(&self, id: &FeatureId, command: &str) -> AppResult<ProcessView> {
         let command = command.trim();
         if command.is_empty() {

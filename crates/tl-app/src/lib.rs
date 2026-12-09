@@ -15,6 +15,7 @@ pub mod session;
 pub mod setup;
 pub mod ship;
 pub mod spec;
+pub mod usage;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -62,6 +63,8 @@ pub struct Ports {
     pub docs: Arc<dyn DocFiles>,
     pub deployer: Arc<dyn tl_core::ports::Deployer>,
     pub releases: Arc<dyn tl_core::ports::ReleaseStore>,
+    /// Plan limits per agent account, shared by every repository.
+    pub usage: Arc<usage::UsageBook>,
 }
 
 struct Inner {
@@ -79,6 +82,11 @@ struct Inner {
     turns: Mutex<()>,
     /// Runs the person stopped; what they queued stays queued instead of going out.
     stopped: Mutex<std::collections::HashSet<FeatureId>>,
+    /// When each remote branch was last fetched, by name.
+    fetched: Mutex<HashMap<String, i64>>,
+    pr_polls: Mutex<HashMap<FeatureId, ship::Poll>>,
+    /// Tool rules allowed once, used by the feature's next run.
+    allowed_once: Mutex<HashMap<FeatureId, Vec<String>>>,
 }
 
 #[derive(Clone)]
@@ -100,7 +108,10 @@ impl App {
                 jobs: release::Jobs::default(),
                 turns: Mutex::new(()),
                 stopped: Mutex::new(Default::default()),
+                allowed_once: Mutex::new(HashMap::new()),
                 doc_drafts: Mutex::new(HashMap::new()),
+                fetched: Mutex::new(HashMap::new()),
+                pr_polls: Mutex::new(HashMap::new()),
             }),
         })
     }

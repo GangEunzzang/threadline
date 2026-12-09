@@ -44,6 +44,36 @@ pub trait Vcs: Send + Sync {
     fn remove_worktree(&self, repo: &Path, path: &Path) -> PortResult<()>;
     /// Checks an existing branch out again at `path`, after its folder was removed.
     fn restore_worktree(&self, repo: &Path, path: &Path, branch: &str) -> PortResult<()>;
+    /// Updates `origin/<branch>` (every branch when None) from the remote.
+    fn fetch(&self, _repo: &Path, _branch: Option<&str>) -> PortResult<()> {
+        Ok(())
+    }
+    /// The remote's default branch name, such as `main`.
+    fn default_branch(&self, _repo: &Path) -> Option<String> {
+        None
+    }
+    /// The commit a branch or ref points at.
+    fn resolve(&self, repo: &Path, _git_ref: &str) -> PortResult<String> {
+        self.head(repo)
+    }
+    fn branches(&self, _repo: &Path) -> PortResult<crate::branch::BranchList> {
+        Ok(crate::branch::BranchList::default())
+    }
+    /// Commits on `upstream` that the checkout at `dir` doesn't have.
+    fn behind(&self, _dir: &Path, _upstream: &str) -> PortResult<u32> {
+        Ok(0)
+    }
+    /// Merges `git_ref` into the checkout at `dir`; on conflicts the merge is undone and the files are listed.
+    fn merge_in(&self, _dir: &Path, _git_ref: &str, _message: &str) -> PortResult<crate::branch::MergeIn> {
+        Ok(crate::branch::MergeIn::Merged)
+    }
+    /// The newest commit of `upstream` that the checkout at `dir` already contains.
+    fn merge_base(&self, _dir: &Path, _upstream: &str) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    fn is_ancestor(&self, _dir: &Path, _ancestor: &str, _of: &str) -> bool {
+        false
+    }
     /// Saves the folder's files as they are, tracked or not, as a commit nothing points at; returns its id.
     fn snapshot(&self, _worktree: &Path) -> PortResult<String> {
         Err(PortError::new("saving files is not supported"))
@@ -95,12 +125,24 @@ pub struct PullRequest<'a> {
     pub base: &'a str,
     pub title: &'a str,
     pub body: &'a str,
+    pub draft: bool,
 }
 
 pub trait PullRequests: Send + Sync {
     fn unavailable_reason(&self) -> Option<String>;
     fn open(&self, pr: PullRequest<'_>) -> PortResult<String>;
     fn status(&self, dir: &Path, url: &str) -> PortResult<crate::pr::PrStatus>;
+    /// Merges now, or with `auto` once the repository's requirements pass.
+    fn merge(&self, _dir: &Path, _url: &str, _style: crate::pr::MergeStyle, _auto: bool) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    fn cancel_auto_merge(&self, _dir: &Path, _url: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Takes a draft pull request out of draft.
+    fn mark_ready(&self, _dir: &Path, _url: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
 }
 
 pub trait Project: Send + Sync {
@@ -109,6 +151,10 @@ pub trait Project: Send + Sync {
     /// The platforms the app in `dir` builds for, and its ids, for starter journey commands.
     fn stacks(&self, dir: &Path, scope: &crate::setup::ScanScope) -> crate::starter::StackHints;
     fn has_file(&self, dir: &Path, path: &str) -> bool;
+    /// Puts `from` at `to` as a copy-on-write clone, or a link where cloning isn't possible.
+    fn share(&self, _from: &Path, _to: &Path) -> PortResult<crate::machine::Shared> {
+        Err(PortError::new("sharing folders isn't supported here"))
+    }
     /// Writes a new file under `dir`, making its folders; `executable` sets the run bits.
     fn write_file(&self, dir: &Path, path: &str, body: &str, executable: bool) -> PortResult<()>;
 }
@@ -180,6 +226,8 @@ pub struct RunRequest {
     pub resume_at: Option<String>,
     /// Continue in a copy of `resume_session`, leaving the saved one as it was.
     pub fork_session: bool,
+    /// Tool rules allowed on top of the agent's defaults, e.g. `mcp__pencil` or `WebFetch(domain:docs.rs)`.
+    pub allowed_tools: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -246,6 +294,13 @@ pub trait Processes: Send + Sync {
     fn view(&self, key: &str) -> Option<ProcessView>;
     fn stop(&self, key: &str);
     fn open_terminal(&self, dir: &Path, command: Option<&str>) -> PortResult<()>;
+    /// The apps from `OpenApp::ALL` installed on this Mac.
+    fn installed_apps(&self) -> Vec<crate::machine::OpenApp> {
+        Vec::new()
+    }
+    fn open_in(&self, _app: crate::machine::OpenApp, _dir: &Path) -> PortResult<()> {
+        Err(PortError::new("opening folders in other apps isn't supported here"))
+    }
     /// An address that shows `upstream` with Threadline's element picker added to its pages.
     fn picker(&self, upstream: &str) -> PortResult<String> {
         Ok(upstream.to_string())
@@ -257,6 +312,9 @@ pub enum AgentEvent {
     Session(String),
     Text(String),
     Tool { name: String, target: String },
+    /// The agent asked a question it can't go on without.
+    Asked(String),
+    Refused { name: String, target: String, rule: String },
     Finished { ok: bool, summary: Option<String>, duration_ms: u64, cost_usd: Option<f64> },
     /// The agent's last message in its session at the end of a turn.
     Checkpoint(String),
@@ -264,6 +322,8 @@ pub enum AgentEvent {
     TaskStarted { id: String, handle: String, kind: crate::session::TaskKind, name: String, description: String, prompt: String },
     TaskStep { id: String, tool: String, target: String },
     TaskFinished { id: String, status: crate::session::TaskStatus, summary: Option<String>, duration_ms: u64 },
+    /// Plan limits as the agent reported them mid-run. `hit` means it stopped working because one ran out.
+    Limits { windows: Vec<crate::usage::LimitWindow>, hit: bool, resets_ms: Option<i64> },
 }
 
 pub type AgentSink = Arc<dyn Fn(AgentEvent) + Send + Sync>;
@@ -300,6 +360,17 @@ pub trait AgentDriver: Send + Sync {
     fn transcript(&self, _id: &str) -> Option<crate::session::Transcript> {
         None
     }
+    /// Plan limits of the signed-in account. None when the agent has none to report.
+    fn usage(&self) -> Option<UsageReading> {
+        None
+    }
+}
+
+/// An account reading, with how long the account asked us to wait when it refused.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UsageReading {
+    pub report: crate::usage::UsageReport,
+    pub retry_after_ms: Option<i64>,
 }
 
 /// A clean copy of the code at one commit, to build and deploy from.

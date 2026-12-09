@@ -19,4 +19,11 @@ describe("needOf", () => {
     expect(needOf(feature({ spec: "done", design: "skipped", build: "done", qa: "done", ship: "needs_you" }))?.action).toBe("Ship it");
     expect(needOf(feature({ spec: "done", design: "done", build: "active" }))).toBeNull();
   });
+
+  it("puts a question or permission the agent is waiting on ahead of later stages", () => {
+    useLang.getState().setPref("en");
+    const asked = needOf(feature({ spec: "done", design: "skipped", build: "active" }, { asked: { kind: "permission", text: "curl example.com", at_ms: 1 } }));
+    expect(asked).toMatchObject({ kind: "decide", text: "The agent needs permission: curl example.com", chat: true });
+    expect(needOf(feature({ spec: "done", design: "skipped", build: "done", qa: "done", ship: "failed" }))).toMatchObject({ kind: "failed", tab: "ship" });
+  });
 });

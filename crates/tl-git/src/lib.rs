@@ -62,6 +62,40 @@ pub fn parse_name_status(out: &str) -> Vec<SnapshotChange> {
         .collect()
 }
 
+/// A fetch never asks for a password and gives up after `limit`, so an unreachable remote can't hold up a run.
+fn fetch_with_timeout(cwd: &Path, args: &[&str], limit: std::time::Duration) -> PortResult<()> {
+    let mut child = Command::new("git")
+        .args(args)
+        .current_dir(cwd)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_SSH_COMMAND", std::env::var("GIT_SSH_COMMAND").unwrap_or_else(|_| "ssh -o BatchMode=yes -o ConnectTimeout=10".into()))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| PortError::new(format!("git: {e}")))?;
+    let started = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return Ok(()),
+            Ok(Some(_)) => {
+                let mut err = String::new();
+                if let Some(mut stderr) = child.stderr.take() {
+                    let _ = std::io::Read::read_to_string(&mut stderr, &mut err);
+                }
+                return Err(PortError::new(format!("git {}: {}", args.join(" "), err.trim())));
+            }
+            Ok(None) if started.elapsed() > limit => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(PortError::new(t!("The remote didn't answer in time.", "원격 저장소가 제때 응답하지 않았어요.")));
+            }
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
+            Err(e) => return Err(PortError::new(format!("git: {e}"))),
+        }
+    }
+}
+
 pub fn repo_root(path: &Path) -> PortResult<String> {
     git(path, &["rev-parse", "--show-toplevel"])
 }
@@ -177,6 +211,64 @@ impl Vcs for GitCli {
         Ok(changes)
     }
 
+    fn fetch(&self, repo: &Path, branch: Option<&str>) -> PortResult<()> {
+        let mut args = vec!["fetch", "--quiet", "--no-tags", "origin"];
+        args.extend(branch);
+        fetch_with_timeout(repo, &args, std::time::Duration::from_secs(30))
+    }
+
+    fn default_branch(&self, repo: &Path) -> Option<String> {
+        if let Ok(head) = git(repo, &["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]) {
+            return head.strip_prefix("origin/").map(str::to_string);
+        }
+        ["main", "master"].into_iter().find(|b| git(repo, &["rev-parse", "--verify", "--quiet", &format!("refs/remotes/origin/{b}")]).is_ok()).map(str::to_string)
+    }
+
+    fn resolve(&self, repo: &Path, git_ref: &str) -> PortResult<String> {
+        git(repo, &["rev-parse", "--verify", "--quiet", &format!("{git_ref}^{{commit}}")])
+            .map_err(|_| PortError::new(t!("There's no branch called {git_ref}.", "{git_ref} 브랜치가 없어요.")))
+    }
+
+    fn branches(&self, repo: &Path) -> PortResult<tl_core::BranchList> {
+        let local = git(repo, &["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads/"])?;
+        let remote = git(repo, &["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/remotes/origin/"]).unwrap_or_default();
+        let default = match self.default_branch(repo) {
+            Some(b) if self.has_remote(repo) => format!("origin/{b}"),
+            _ => current_branch(repo)?,
+        };
+        Ok(tl_core::BranchList {
+            default,
+            local: local.lines().filter(|b| !b.starts_with("thread/")).map(str::to_string).collect(),
+            remote: remote.lines().filter(|b| *b != "origin/HEAD" && *b != "origin" && !b.starts_with("origin/thread/")).map(str::to_string).collect(),
+        })
+    }
+
+    fn behind(&self, dir: &Path, upstream: &str) -> PortResult<u32> {
+        let n = git(dir, &["rev-list", "--count", &format!("HEAD..{upstream}")])?;
+        n.parse().map_err(|_| PortError::new(format!("git rev-list returned {n}")))
+    }
+
+    fn merge_in(&self, dir: &Path, git_ref: &str, message: &str) -> PortResult<tl_core::MergeIn> {
+        if git(dir, &["merge", "--no-ff", "--no-edit", "--quiet", "-m", message, git_ref]).is_ok() {
+            return Ok(tl_core::MergeIn::Merged);
+        }
+        let conflicts: Vec<String> = git(dir, &["diff", "--name-only", "--diff-filter=U"]).unwrap_or_default().lines().map(str::to_string).collect();
+        let undone = git(dir, &["merge", "--abort"]);
+        if conflicts.is_empty() {
+            return Err(PortError::new(t!("Couldn't merge {git_ref}. Commit or discard the changes in the feature folder, then try again.", "{git_ref} 브랜치를 병합하지 못했어요. 기능 폴더의 변경을 커밋하거나 버린 뒤 다시 시도해 주세요.")));
+        }
+        undone?;
+        Ok(tl_core::MergeIn::Conflicts(conflicts))
+    }
+
+    fn merge_base(&self, dir: &Path, upstream: &str) -> PortResult<String> {
+        git(dir, &["merge-base", "HEAD", upstream])
+    }
+
+    fn is_ancestor(&self, dir: &Path, ancestor: &str, of: &str) -> bool {
+        git(dir, &["merge-base", "--is-ancestor", ancestor, of]).is_ok()
+    }
+
     fn ignore_locally(&self, repo: &Path, pattern: &str) -> PortResult<()> {
         let git_dir = git(repo, &["rev-parse", "--git-common-dir"])?;
         let info = repo.join(git_dir).join("info");
@@ -203,8 +295,12 @@ impl PullRequests for GhCli {
     }
 
     fn open(&self, pr: PullRequest<'_>) -> PortResult<String> {
+        let mut args = vec!["pr", "create", "--head", pr.branch, "--base", pr.base, "--title", pr.title, "--body", pr.body];
+        if pr.draft {
+            args.push("--draft");
+        }
         let out = Command::new("gh")
-            .args(["pr", "create", "--head", pr.branch, "--base", pr.base, "--title", pr.title, "--body", pr.body])
+            .args(&args)
             .current_dir(pr.dir)
             .output()
             .map_err(|e| PortError::new(format!("gh: {e}")))?;
@@ -220,14 +316,84 @@ impl PullRequests for GhCli {
     }
 
     fn status(&self, dir: &Path, url: &str) -> PortResult<tl_core::PrStatus> {
-        let view = gh_json(dir, &["pr", "view", url, "--json", "state,statusCheckRollup,reviews,comments"])?;
+        let view = gh_json(dir, &["pr", "view", url, "--json", "state,statusCheckRollup,reviews,comments,isDraft,headRefOid,baseRefName,mergeStateStatus,autoMergeRequest"])?;
         let mut status = parse_status(url, &view);
         if let Some(api) = review_comments_path(url)
             && let Ok(lines) = gh_json(dir, &["api", &api])
         {
             status.comments.extend(parse_line_comments(&lines));
         }
+        if let Some((methods, auto)) = repo_merge_settings(dir, url) {
+            status.methods = methods;
+            status.auto_merge_allowed = auto;
+        }
         Ok(status)
+    }
+
+    fn merge(&self, dir: &Path, url: &str, style: tl_core::MergeStyle, auto: bool) -> PortResult<()> {
+        let mut args = vec!["pr", "merge", url, style.flag()];
+        if auto {
+            args.push("--auto");
+        }
+        gh(dir, &args)
+    }
+
+    fn cancel_auto_merge(&self, dir: &Path, url: &str) -> PortResult<()> {
+        gh(dir, &["pr", "merge", url, "--disable-auto"])
+    }
+
+    fn mark_ready(&self, dir: &Path, url: &str) -> PortResult<()> {
+        gh(dir, &["pr", "ready", url])
+    }
+}
+
+fn gh(dir: &Path, args: &[&str]) -> PortResult<()> {
+    let out = Command::new("gh").args(args).current_dir(dir).output().map_err(|e| PortError::new(format!("gh: {e}")))?;
+    if !out.status.success() {
+        return Err(PortError::new(String::from_utf8_lossy(&out.stderr).trim().to_string()));
+    }
+    Ok(())
+}
+
+type MergeSettings = (Vec<tl_core::MergeStyle>, bool);
+
+/// The repository's allowed merge methods change rarely, so they're asked for at most every 10 minutes.
+fn repo_merge_settings(dir: &Path, url: &str) -> Option<MergeSettings> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    use std::time::{Duration, Instant};
+    static CACHE: OnceLock<Mutex<HashMap<String, (Instant, MergeSettings)>>> = OnceLock::new();
+    let repo = repo_path(url)?;
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some((at, s)) = cache.lock().ok()?.get(&repo)
+        && at.elapsed() < Duration::from_secs(600)
+    {
+        return Some(s.clone());
+    }
+    let v = gh_json(dir, &["api", &repo]).ok()?;
+    let settings = parse_merge_settings(&v);
+    cache.lock().ok()?.insert(repo, (Instant::now(), settings.clone()));
+    Some(settings)
+}
+
+fn parse_merge_settings(v: &serde_json::Value) -> MergeSettings {
+    use tl_core::MergeStyle;
+    let on = |k: &str| v.get(k).and_then(|x| x.as_bool()).unwrap_or(true);
+    let methods = [("allow_squash_merge", MergeStyle::Squash), ("allow_merge_commit", MergeStyle::Merge), ("allow_rebase_merge", MergeStyle::Rebase)]
+        .into_iter()
+        .filter(|(k, _)| on(k))
+        .map(|(_, m)| m)
+        .collect();
+    (methods, v.get("allow_auto_merge").and_then(|x| x.as_bool()).unwrap_or(false))
+}
+
+/// `https://github.com/o/r/pull/7` → `repos/o/r`
+fn repo_path(url: &str) -> Option<String> {
+    let rest = url.split("github.com/").nth(1)?;
+    let parts: Vec<&str> = rest.split('/').collect();
+    match parts.as_slice() {
+        [owner, repo, ..] if !owner.is_empty() && !repo.is_empty() => Some(format!("repos/{owner}/{repo}")),
+        _ => None,
     }
 }
 
@@ -285,7 +451,25 @@ fn parse_status(url: &str, v: &serde_json::Value) -> tl_core::PrStatus {
             comments.push(PrComment { author: text(&c["author"], "login"), body, path: None, line: None });
         }
     }
-    tl_core::PrStatus { url: url.into(), state: text(v, "state"), checks, comments }
+    let auto_merge = match v["autoMergeRequest"]["mergeMethod"].as_str().map(str::to_ascii_uppercase).as_deref() {
+        Some("SQUASH") => Some(tl_core::MergeStyle::Squash),
+        Some("REBASE") => Some(tl_core::MergeStyle::Rebase),
+        Some(_) => Some(tl_core::MergeStyle::Merge),
+        None => None,
+    };
+    tl_core::PrStatus {
+        url: url.into(),
+        state: text(v, "state"),
+        checks,
+        comments,
+        draft: v["isDraft"].as_bool().unwrap_or(false),
+        head: text(v, "headRefOid"),
+        base: text(v, "baseRefName"),
+        merge_state: text(v, "mergeStateStatus"),
+        auto_merge,
+        methods: Vec::new(),
+        auto_merge_allowed: false,
+    }
 }
 
 fn parse_line_comments(v: &serde_json::Value) -> Vec<tl_core::PrComment> {
@@ -385,6 +569,78 @@ mod tests {
         assert_eq!(review_comments_path("https://github.com/o/r/pull/7").as_deref(), Some("repos/o/r/pulls/7/comments"));
         let lines = parse_line_comments(&serde_json::json!([{"user": {"login": "cy"}, "body": "Nit", "path": "a.rs", "line": 4}]));
         assert_eq!(lines[0].line, Some(4));
+    }
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("tl-git-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("dir");
+        dir
+    }
+
+    fn commit(dir: &Path, file: &str, body: &str, message: &str) {
+        std::fs::write(dir.join(file), body).expect("write");
+        git(dir, &["add", "-A"]).expect("add");
+        git(dir, &["-c", "user.name=T", "-c", "user.email=t@t", "commit", "--quiet", "-m", message]).expect("commit");
+    }
+
+    #[test]
+    fn starts_from_the_fetched_default_branch_and_merges_it_in_later() {
+        let root = scratch("fresh");
+        let origin = root.join("origin");
+        std::fs::create_dir_all(&origin).expect("dir");
+        init_repo_with(&origin, "a.txt", "one\n");
+        let clone = root.join("clone");
+        git(&root, &["clone", "--quiet", &origin.to_string_lossy(), &clone.to_string_lossy()]).expect("clone");
+        commit(&origin, "b.txt", "two\n", "upstream moves on");
+        let vcs = GitCli;
+        assert_eq!(vcs.default_branch(&clone).as_deref(), Some("main"));
+        let stale = vcs.resolve(&clone, "origin/main").expect("ref");
+        vcs.fetch(&clone, Some("main")).expect("fetch");
+        let fresh = vcs.resolve(&clone, "origin/main").expect("ref");
+        assert_ne!(stale, fresh, "the fetch brought the new commit");
+        assert_eq!(vcs.resolve(&clone, &fresh[..7]).expect("short sha"), fresh);
+        assert!(vcs.resolve(&clone, "0000000").is_err());
+        assert_eq!(vcs.head(&clone).expect("head"), stale, "the main checkout itself stays where it was");
+        let list = vcs.branches(&clone).expect("branches");
+        assert_eq!(list.default, "origin/main");
+        assert!(list.local.contains(&"main".to_string()) && list.remote.contains(&"origin/main".to_string()));
+
+        let tree = root.join("tree");
+        vcs.create_worktree(&clone, &tree, "thread/feat-1", &stale).expect("worktree");
+        commit(&tree, "c.txt", "mine\n", "feature work");
+        assert_eq!(vcs.behind(&tree, "origin/main").expect("behind"), 1);
+        assert_eq!(vcs.merge_in(&tree, "origin/main", "Update from main").expect("merge"), tl_core::MergeIn::Merged);
+        assert_eq!(vcs.behind(&tree, "origin/main").expect("behind"), 0);
+        assert_eq!(vcs.merge_base(&tree, "origin/main").expect("base"), fresh);
+        assert!(vcs.is_ancestor(&tree, &stale, &fresh) && !vcs.is_ancestor(&tree, &fresh, &stale));
+
+        commit(&origin, "a.txt", "upstream\n", "upstream edits a");
+        vcs.fetch(&clone, None).expect("fetch");
+        commit(&tree, "a.txt", "feature\n", "feature edits a");
+        let before = vcs.head(&tree).expect("head");
+        assert_eq!(vcs.merge_in(&tree, "origin/main", "Update").expect("merge"), tl_core::MergeIn::Conflicts(vec!["a.txt".into()]));
+        assert_eq!(vcs.head(&tree).expect("head"), before, "a conflicted merge is undone");
+        assert!(!vcs.has_uncommitted(&tree).expect("status"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn init_repo_with(dir: &Path, file: &str, body: &str) {
+        std::fs::write(dir.join(file), body).expect("write");
+        git(dir, &["init", "--quiet", "-b", "main"]).expect("init");
+        git(dir, &["add", "-A"]).expect("add");
+        git(dir, &["-c", "user.name=T", "-c", "user.email=t@t", "commit", "--quiet", "-m", "first"]).expect("commit");
+    }
+
+    #[test]
+    fn reads_merge_settings_and_auto_merge() {
+        let (methods, auto) = parse_merge_settings(&serde_json::json!({"allow_squash_merge": true, "allow_merge_commit": false, "allow_rebase_merge": true, "allow_auto_merge": true}));
+        assert_eq!(methods, vec![tl_core::MergeStyle::Squash, tl_core::MergeStyle::Rebase]);
+        assert!(auto);
+        assert_eq!(repo_path("https://github.com/o/r/pull/7").as_deref(), Some("repos/o/r"));
+        let s = parse_status("u", &serde_json::json!({"state": "OPEN", "isDraft": true, "headRefOid": "abc", "autoMergeRequest": {"mergeMethod": "SQUASH"}, "mergeStateStatus": "BLOCKED"}));
+        assert!(s.draft && s.head == "abc" && s.auto_merge == Some(tl_core::MergeStyle::Squash) && s.merge_state == "BLOCKED");
+        assert_eq!(parse_status("u", &serde_json::json!({"state": "OPEN", "autoMergeRequest": null})).auto_merge, None);
     }
 
     #[test]

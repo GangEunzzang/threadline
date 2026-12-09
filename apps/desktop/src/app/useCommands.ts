@@ -1,6 +1,7 @@
 import type { FeatureView } from "@threadline/api-client";
 import { usePins } from "../entities/feature";
 import { useGuide } from "../shared/guide";
+import { APP_LABELS, useOpenApps, useOpenIn } from "../shared/openIn";
 import { useT, type Dict } from "../shared/i18n";
 import { useRoute } from "../shared/route";
 import { useTheme } from "../shared/theme";
@@ -10,7 +11,7 @@ import type { Command } from "./palette";
 const text: Dict<
   | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "settings" | "settingsHint" | "docs" | "docsHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
-  | "pin" | "unpin" | "pinned"
+  | "pin" | "unpin" | "pinned" | "openIn" | "openInHint"
 > = {
   en: {
     features: "Features",
@@ -42,6 +43,8 @@ const text: Dict<
     pin: "Pin {id} to the sidebar",
     unpin: "Unpin {id} from the sidebar",
     pinned: "Pinned",
+    openIn: "Open {id} in {app}",
+    openInHint: "Feature folder",
   },
   ko: {
     features: "기능",
@@ -73,6 +76,8 @@ const text: Dict<
     pin: "{id} 사이드바에 고정",
     unpin: "{id} 사이드바 고정 해제",
     pinned: "고정됨",
+    openIn: "{id} {app}에서 열기",
+    openInHint: "기능 폴더",
   },
 };
 
@@ -90,10 +95,13 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
   const view = useRoute((s) => s.view);
   const pins = usePins(current?.path);
   const here = view.name === "feature" ? view.id : null;
+  const apps = useOpenApps();
+  const openIn = useOpenIn(current?.path ?? "", here ?? "");
   const ordered = [...features].sort((a, b) => Number(pins.isPinned(b.id)) - Number(pins.isPinned(a.id)));
   return [
     ...ordered.map((f) => ({ id: `f-${f.id}`, label: `${f.id} · ${f.title}`, hint: pins.isPinned(f.id) ? `${t("pinned")} · ${f.status_line}` : f.status_line, group: "Features" as const, run: () => go({ name: "feature", id: f.id }) })),
     ...(here ? [{ id: "a-pin", label: t(pins.isPinned(here) ? "unpin" : "pin", { id: here }), group: "Actions" as const, run: () => pins.toggle(here) }] : []),
+    ...(here && current ? (apps.data ?? []).map((app) => ({ id: `a-open-${app}`, label: t("openIn", { id: here, app: APP_LABELS[app] }), hint: t("openInHint"), group: "Actions" as const, run: () => openIn.mutate(app) })) : []),
     { id: "go-features", label: t("features"), hint: "⌘1", group: "Go to", run: () => go({ name: "features" }) },
     { id: "go-new", label: t("newFeature"), hint: "⌘N", group: "Go to", run: () => go({ name: "new" }) },
     { id: "go-designs", label: t("designs"), group: "Go to", run: () => go({ name: "designs" }) },

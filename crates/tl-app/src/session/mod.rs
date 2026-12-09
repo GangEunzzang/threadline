@@ -1,6 +1,8 @@
+mod branch;
 mod history;
 pub(crate) mod prompt;
 mod rewind;
+mod tools;
 
 use tl_core::t;
 use crate::{App, AppError, AppResult};
@@ -200,8 +202,17 @@ impl App {
         let sink_run = run_id.clone();
         let sink_worktree = worktree.clone();
         let last_text = Arc::new(std::sync::Mutex::new(String::new()));
+        let agent_id = driver.id();
+        let limit_hit: Arc<std::sync::Mutex<Option<Option<i64>>>> = Arc::default();
         let sink = Arc::new(move |ev: AgentEvent| {
             let kind = match ev {
+                AgentEvent::Limits { windows, hit, resets_ms } => {
+                    app.inner.ports.usage.note_run(agent_id, &windows);
+                    if hit && let Ok(mut h) = limit_hit.lock() {
+                        *h = Some(resets_ms);
+                    }
+                    return;
+                }
                 AgentEvent::Session(session_id) => EventKind::AgentSession { run_id: sink_run.clone(), session_id },
                 AgentEvent::Text(text) => {
                     if let Ok(mut last) = last_text.lock() {
@@ -218,8 +229,16 @@ impl App {
                 }
                 AgentEvent::TaskStep { id: task, tool, target } => EventKind::TaskStep { run_id: sink_run.clone(), task, tool, target },
                 AgentEvent::TaskFinished { id: task, status, summary, duration_ms } => EventKind::TaskFinished { run_id: sink_run.clone(), task, status, summary, duration_ms },
+                AgentEvent::Asked(question) => EventKind::AgentAsked { run_id: sink_run.clone(), question },
+                AgentEvent::Refused { name, target, rule } => EventKind::ToolRefused { run_id: sink_run.clone(), tool: name, target, rule },
                 AgentEvent::Finished { ok, summary, duration_ms, cost_usd } => {
                     let said = summary.clone().unwrap_or_else(|| last_text.lock().map(|t| t.clone()).unwrap_or_default());
+                    if ok
+                        && purpose == RunPurpose::Build
+                        && let Some(question) = tl_core::feature::closing_question(&said)
+                    {
+                        let _ = app.record(&feature_id, EventKind::AgentAsked { run_id: sink_run.clone(), question });
+                    }
                     match purpose {
                         RunPurpose::SpecReview => {
                             let questions = tl_core::spec::questions_block(&said).unwrap_or_default();
@@ -240,7 +259,19 @@ impl App {
                     if let Some(job) = &design_job {
                         app.finish_design(&feature_id, std::path::Path::new(&sink_worktree), job, &said, ok);
                     }
-                    app.finish_run(&feature_id, &sink_run, &sink_worktree, &base, ok, summary, duration_ms, cost_usd);
+                    let hit = limit_hit.lock().ok().and_then(|h| *h);
+                    let limited = if ok {
+                        None
+                    } else if let Some(resets) = hit {
+                        Some(resets.or_else(|| app.inner.ports.usage.blocked_until(agent_id)))
+                    } else if summary.as_deref().is_some_and(tl_core::usage::says_limit_hit) {
+                        app.inner.ports.usage.ran(agent_id);
+                        Some(app.inner.ports.usage.blocked_until(agent_id))
+                    } else {
+                        None
+                    };
+                    app.inner.ports.usage.ran(agent_id);
+                    app.finish_run(&feature_id, &sink_run, &sink_worktree, &base, ok, summary, duration_ms, cost_usd, limited);
                     if ok && purpose == RunPurpose::Build {
                         app.after_build(&feature_id);
                     }
@@ -260,7 +291,8 @@ impl App {
             Some(p) => (Some(p.id), p.at.filter(|_| driver.can_rewind()), p.fork),
             None => (None, None, false),
         };
-        let request = RunRequest { cwd: worktree.into(), prompt, resume_session, allow_commands: options.allow_commands, read_only, extra_dirs, resume_at, fork_session };
+        let allowed_tools = self.allowed_tools(id);
+        let request = RunRequest { cwd: worktree.into(), prompt, resume_session, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools, resume_at, fork_session };
         if let Ok(mut stopped) = self.inner.stopped.lock() {
             stopped.remove(id);
         }
@@ -316,7 +348,7 @@ impl App {
         let fork = self.fork_origin(id)?;
         let base = match &fork {
             Some(f) => f.base.clone(),
-            None => self.inner.ports.vcs.head(&self.inner.repo)?,
+            None => self.fresh_base(feature)?,
         };
         if path.exists() {
             return Ok((branch, path.to_string_lossy().into_owned(), base, None));
@@ -330,9 +362,19 @@ impl App {
         Ok((branch, path.to_string_lossy().into_owned(), base, None))
     }
 
-    /// Copies the configured untracked files in and runs the setup command, as the team configured.
+    /// Shares the heavy folders, copies the configured untracked files in and runs the setup command, as the team configured.
     fn prepare_worktree(&self, path: &std::path::Path) {
         let Ok(Some(config)) = self.inner.ports.config.read(&self.inner.repo) else { return };
+        for folder in config.shared.iter().filter_map(|f| tl_core::setup::clean_relative(f)) {
+            let from = self.inner.repo.join(&folder);
+            let to = path.join(&folder);
+            if from.is_dir() && !to.exists() {
+                if let Some(dir) = to.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                let _ = self.inner.ports.project.share(&from, &to);
+            }
+        }
         for file in &config.copy {
             let from = self.inner.repo.join(file);
             let to = path.join(file);
@@ -398,12 +440,15 @@ impl App {
         summary: Option<String>,
         duration_ms: u64,
         cost_usd: Option<f64>,
+        paused: Option<Option<i64>>,
     ) {
         let after = {
             let _turn = self.inner.turns.lock();
             if let Ok(mut runs) = self.inner.runs.lock() {
                 runs.remove(id);
             }
+            let moved = self.moved_base(id, std::path::Path::new(worktree), base);
+            let base = moved.as_deref().unwrap_or(base);
             if let Ok(files) = self.inner.ports.vcs.changed_files(std::path::Path::new(worktree), base) {
                 let _ = self.record(id, EventKind::FilesChanged { run_id: run_id.clone(), files });
             }
@@ -411,9 +456,90 @@ impl App {
             self.load(id)
         };
         let stopped = self.inner.stopped.lock().is_ok_and(|mut s| s.remove(id));
+        if !stopped && let Some(resets_ms) = paused {
+            let resumes = resets_ms.is_some();
+            if self.record(id, EventKind::RunPaused { run_id: run_id.clone(), resets_ms, resumes }).is_ok()
+                && let (true, Some(at)) = (resumes, resets_ms)
+            {
+                self.arm_resume(id, run_id, at);
+            }
+            return;
+        }
         if !stopped && let Ok(feature) = &after {
             let _ = self.deliver_queued(id, feature);
         }
+    }
+
+    /// Goes on with a run that stopped at a plan limit, a little after the limit resets.
+    fn arm_resume(&self, id: &FeatureId, run_id: &RunId, at_ms: i64) {
+        const AFTER_RESET_MS: i64 = 30_000;
+        let now = self.inner.ports.clock.now_ms();
+        let wait = if at_ms > now { at_ms - now + AFTER_RESET_MS } else { 0 };
+        let (app, id, run_id) = (self.clone(), id.clone(), run_id.clone());
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(wait as u64));
+            let _ = app.resume_paused(&id, &run_id);
+        });
+    }
+
+    /// Sets the timers again for runs that were waiting on a limit when the daemon last stopped.
+    pub fn arm_paused_runs(&self) -> AppResult<usize> {
+        let mut armed = 0;
+        for feature in self.list_features()? {
+            if let Some(p) = feature.paused.filter(|p| p.resumes)
+                && let Some(at) = p.resets_ms
+            {
+                self.arm_resume(&feature.id, &p.run_id, at);
+                armed += 1;
+            }
+        }
+        Ok(armed)
+    }
+
+    fn resume_paused(&self, id: &FeatureId, run_id: &RunId) -> AppResult<FeatureView> {
+        let feature = self.load(id)?;
+        let waiting = feature.paused.as_ref().is_some_and(|p| p.run_id == *run_id && p.resumes);
+        if !waiting || feature.last_run.as_ref().is_some_and(|r| r.running) {
+            return Ok(feature);
+        }
+        self.record(id, EventKind::PauseEnded { run_id: run_id.clone(), resumed: true })?;
+        let Some(run) = feature.last_run.as_ref().filter(|r| r.run_id == *run_id) else { return self.load(id) };
+        let options = SendOptions { agent: Some(run.agent.clone()), ..SendOptions::default() };
+        match run.purpose {
+            RunPurpose::Build => {
+                if !feature.queued.is_empty() {
+                    self.deliver_queued(id, &feature)?;
+                    return self.load(id);
+                }
+                self.send_message(id, &t!("The limit reset. Go on where you stopped.", "한도가 초기화됐어요. 멈춘 곳부터 이어서 해 주세요."), options)
+            }
+            RunPurpose::SpecReview => self.review_spec(id),
+            RunPurpose::Verify => self.verify_spec(id),
+            RunPurpose::SpecAsk => match self.started_by(id, run_id)? {
+                Some(EventKind::MessageSent { text }) => self.ask_spec(id, &text),
+                _ => self.load(id),
+            },
+            RunPurpose::Design => match self.started_by(id, run_id)? {
+                Some(EventKind::DesignRequested { brief, .. }) => self.request_design(id, &brief, options),
+                Some(EventKind::DesignRevisionRequested { round, key, brief, .. }) => self.revise_design(id, &VariantTarget { round, key }, &brief, options),
+                _ => self.load(id),
+            },
+            RunPurpose::Docs | RunPurpose::Compact => self.load(id),
+        }
+    }
+
+    /// The event that started a run; a run's id ends with its sequence number.
+    fn started_by(&self, id: &FeatureId, run_id: &RunId) -> AppResult<Option<EventKind>> {
+        let Some(seq) = run_id.as_str().rsplit_once("-run-").and_then(|(_, n)| n.parse::<i64>().ok()) else { return Ok(None) };
+        Ok(self.inner.ports.store.events(id)?.into_iter().find(|e| e.seq == seq).map(|e| e.kind))
+    }
+
+    /// The person doesn't want a paused run to go on by itself.
+    pub fn cancel_resume(&self, id: &FeatureId) -> AppResult<FeatureView> {
+        let feature = self.load(id)?;
+        let Some(paused) = feature.paused else { return Ok(feature) };
+        self.record(id, EventKind::PauseEnded { run_id: paused.run_id, resumed: false })?;
+        self.load(id)
     }
 }
 
