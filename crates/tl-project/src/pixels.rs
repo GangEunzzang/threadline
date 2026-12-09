@@ -75,4 +75,16 @@ mod tests {
         assert!(decode(b"GIF89a").is_none());
         assert!(decode(&[0xFF, 0xD8, 0, 0]).is_none(), "a broken jpeg is no image");
     }
+
+    #[test]
+    fn decodes_jpeg_and_tells_a_new_color_from_compression_noise() {
+        let red = decode(include_bytes!("fixtures/red-16.jpg")).expect("jpeg");
+        assert_eq!((red.width, red.height, red.rgba.len()), (16, 16, 16 * 16 * 4));
+        let p = &red.rgba[..4];
+        assert!(p[0] > 180 && p[1] < 100 && p[2] < 100 && p[3] == 255, "reads as red: {p:?}");
+        let noisy = decode(include_bytes!("fixtures/red-16-low.jpg")).expect("jpeg");
+        let blue = decode(include_bytes!("fixtures/blue-16.jpg")).expect("jpeg");
+        assert!(tl_core::evidence::pixel_change(&red, &noisy) <= tl_core::evidence::SCREEN_CHANGED, "lower quality alone is not a change");
+        assert!(tl_core::evidence::pixel_change(&red, &blue) > 0.9);
+    }
 }

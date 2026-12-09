@@ -97,9 +97,12 @@ export function steps(events: Event[]): Step[] {
       case "qa_verified":
         push(t("verified"));
         break;
-      case "screen_run_finished":
-        push(t(k.passed ? "screenPassed" : "screenFailed", { name: k.name }));
+      case "screen_run_finished": {
+        const at = out.findIndex((s) => s.key === `screen-${k.screen}`);
+        if (at >= 0) out.splice(at, 1);
+        out.push({ key: `screen-${k.screen}`, at: e.at_ms, text: t(k.passed ? "screenPassed" : "screenFailed", { name: k.name }) });
         break;
+      }
       case "criteria_report": {
         const met = k.items.filter((i) => i.status === "done").length;
         if (k.purpose === "verify") push(t("specChecked", { met, total: k.items.length }));

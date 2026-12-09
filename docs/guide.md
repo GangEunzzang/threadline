@@ -125,7 +125,8 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 ### Screen checks on a feature
 
 - The **Checks** step lists the map screens the feature changes (screens whose files it touched). **Run screen checks** runs their journeys in the feature's own folder, so you see the feature's version of each screen, step by step with screenshots. Open a failed step to send it back to the agent.
-- Runs wait in one queue per repository and go one screen at a time. What runs now and how many wait shows on the Checks step and on the map.
+- Runs wait in one queue per repository and go one screen at a time. What runs now and what waits shows on the Checks step and on the map: **Stop** ends the run on screen now (it's kept as stopped and doesn't count as a failure), **Remove** takes a waiting one off.
+- The chat keeps one line per screen with its latest result and how many times it ran, so running checks again doesn't fill the chat.
 - **Repository setup → Screen checks after each build** (off by default) queues these runs on its own every time the agent finishes building. If a screen fails, Ship shows a warning and the ready-to-merge list marks it, but you can still ship.
 
 ## Several repositories

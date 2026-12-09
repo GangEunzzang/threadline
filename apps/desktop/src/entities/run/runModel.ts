@@ -1,4 +1,4 @@
-import type { EvidenceStep, MapRun, QueueView, StepPair } from "@threadline/api-client";
+import type { EvidenceStep, MapRun, StepPair } from "@threadline/api-client";
 
 /** Steps in the order to look at them: failures first, then the rest as they ran. */
 export function stripOrder(steps: EvidenceStep[]): number[] {
@@ -50,9 +50,4 @@ export function changedPairs(pairs: StepPair[]): number {
 /** A share of changed pixels as a whole percent, never 0 for a change that counted. */
 export function sharePercent(share: number): number {
   return Math.max(1, Math.round(share * 100));
-}
-
-/** The run queue in one line's worth of parts: what runs now and how many wait. */
-export function queueParts(queue: QueueView): { current: string | null; waiting: number; auto: boolean } {
-  return { current: queue.current?.name ?? null, waiting: queue.waiting.length, auto: Boolean(queue.current?.auto) || queue.waiting.some((q) => q.auto) };
 }

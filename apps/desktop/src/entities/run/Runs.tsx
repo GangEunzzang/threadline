@@ -137,7 +137,7 @@ export function RunsPanel({
   const runs = useQuery({
     queryKey: ["mapRuns", repo, screen, feature],
     queryFn: () => call("map.runs", { repo, screen, feature }),
-    refetchInterval: (q) => (q.state.data?.some((r) => r.finished_ms === null) ? 1000 : false),
+    refetchInterval: (q) => (q.state.data?.some((r) => r.finished_ms === null) ? 1000 : 5000),
   });
   const [chosen, setChosen] = useState<string | null>(null);
   const [opened, setOpened] = useState<number | null>(null);

@@ -541,6 +541,35 @@ fn after_a_build_changed_screens_run_in_the_feature_folder_and_compare_with_the_
 }
 
 #[test]
+fn queued_and_running_screen_checks_can_be_cancelled() {
+    let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
+    let (app, _, _, processes, _) = app_parts(script);
+    app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    let mut ids = Vec::new();
+    for title in ["Cancel reasons", "Coupons"] {
+        let f = app.create_feature(title).expect("creates");
+        app.approve_spec(&f.id).expect("approves");
+        app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
+        ids.push(f.id);
+    }
+    app.run_feature_screens(&ids[0]).expect("queues");
+    app.run_feature_screens(&ids[1]).expect("queues");
+    wait_until("the first run to start", || !processes.started.lock().expect("lock").is_empty());
+    let queue = app.queue_view();
+    assert_eq!(queue.waiting.len(), 1);
+
+    let queue = app.cancel_queued(Some(&ids[1]), "home");
+    assert!(queue.waiting.is_empty(), "a waiting run is taken off");
+    app.cancel_queued(Some(&ids[0]), "home");
+    wait_until("the queue to empty", || app.queue_view().current.is_none());
+    assert_eq!(processes.started.lock().expect("lock").len(), 0, "the running command was stopped");
+    let run = app.screen_runs("home", Some(&ids[0])).expect("runs").remove(0);
+    assert!(run.interrupted, "kept as stopped");
+    assert!(app.feature(&ids[0]).expect("loads").screen_checks.is_empty(), "a stopped run is no failure to warn about");
+    assert!(app.screen_runs("home", Some(&ids[1])).expect("runs").is_empty(), "the cancelled one never ran");
+}
+
+#[test]
 fn auto_runs_stay_off_unless_the_repository_turns_them_on() {
     let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
     let (app, _, _, processes, _) = app_parts(script);

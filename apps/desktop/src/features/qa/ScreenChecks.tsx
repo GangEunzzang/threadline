@@ -93,7 +93,7 @@ export function ScreenChecks({ repo, feature }: { repo: string; feature: Feature
           <p className={styles.manualTitle}>{t("title")}</p>
           <p className={styles.help}>
             {t("help")}
-            {data?.auto_runs && ` ${t("autoOn")}`}
+            {data?.auto_runs && data.screens.length > 0 && ` ${t("autoOn")}`}
           </p>
         </div>
         {runnable && (
@@ -102,7 +102,7 @@ export function ScreenChecks({ repo, feature }: { repo: string; feature: Feature
           </Button>
         )}
       </div>
-      {data && <QueueLine queue={data.queue} />}
+      {data && <QueueLine repo={repo} queue={data.queue} />}
       {run.error && <Notice onDismiss={() => run.reset()}>{run.error.message}</Notice>}
       {checks.error && <Notice>{checks.error.message}</Notice>}
       {!data && !checks.error && <p className={styles.help}>{t("loading")}</p>}

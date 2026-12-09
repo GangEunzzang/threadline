@@ -13,6 +13,7 @@ import type { FeatureMap } from "./generated/FeatureMap";
 import type { MapView } from "./generated/MapView";
 import type { MapRun } from "./generated/MapRun";
 import type { RunComparison } from "./generated/RunComparison";
+import type { QueueView } from "./generated/QueueView";
 import type { FeatureScreens } from "./generated/FeatureScreens";
 import type { Issue } from "./generated/Issue";
 import type { TrackerStatus } from "./generated/TrackerStatus";
@@ -61,6 +62,7 @@ type Results = {
   "map.run_file": string;
   "map.send_back": FeatureView;
   "map.compare": RunComparison;
+  "map.cancel": QueueView;
   "qa.screens": FeatureScreens;
   "qa.run_screens": FeatureScreens;
   "issues.trackers": TrackerStatus[];

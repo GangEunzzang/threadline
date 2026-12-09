@@ -1,6 +1,6 @@
 use crate::{App, AppResult};
 use std::time::Duration;
-use tl_core::{QueueView, QueuedRun};
+use tl_core::{FeatureId, QueueView, QueuedRun};
 
 const POLL: Duration = Duration::from_millis(300);
 
@@ -9,6 +9,8 @@ const POLL: Duration = Duration::from_millis(300);
 pub(crate) struct Queue {
     view: QueueView,
     working: bool,
+    /// Set when the run in `view.current` was cancelled, possibly before its command started.
+    stop_current: bool,
 }
 
 impl App {
@@ -43,6 +45,7 @@ impl App {
                 }
                 let next = q.view.waiting.remove(0);
                 q.view.current = Some(next.clone());
+                q.stop_current = false;
                 next
             };
             if let Err(e) = self.run_queued(&next) {
@@ -51,13 +54,35 @@ impl App {
         }
     }
 
+    fn current_cancelled(&self) -> bool {
+        self.inner.queue.lock().map(|q| q.stop_current).unwrap_or(false)
+    }
+
+    /// Takes a screen off the queue, or stops it when it is the one running now. The stopped run is kept as stopped.
+    pub fn cancel_queued(&self, feature: Option<&FeatureId>, screen: &str) -> QueueView {
+        if let Ok(mut q) = self.inner.queue.lock() {
+            q.view.waiting.retain(|r| !(r.feature.as_ref() == feature && r.screen == screen));
+            if q.view.current.as_ref().is_some_and(|r| r.feature.as_ref() == feature && r.screen == screen) {
+                q.stop_current = true;
+            }
+        }
+        self.queue_view()
+    }
+
     fn run_queued(&self, q: &QueuedRun) -> AppResult<()> {
         let map = self.inner.ports.maps.read(self.repo())?.unwrap_or_default();
         let screen = self.screen(&map, &q.screen)?;
         let feature = q.feature.as_ref().map(|f| self.load(f)).transpose()?;
+        if self.current_cancelled() {
+            return Ok(());
+        }
         self.start_run(&screen, feature.as_ref(), q.auto)?;
         let key = self.map_key(&q.screen, q.feature.as_ref());
         while self.inner.ports.processes.view(&key).is_some_and(|p| p.running) {
+            if self.current_cancelled() {
+                self.inner.ports.processes.stop(&key);
+                break;
+            }
             std::thread::sleep(POLL);
         }
         self.settle_runs(&q.screen);

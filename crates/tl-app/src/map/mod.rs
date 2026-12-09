@@ -83,7 +83,7 @@ impl App {
             }
             run.finished_ms = Some(ports.clock.now_ms());
             let _ = ports.runs.save(self.repo(), run);
-            if run.feature.is_some() {
+            if run.feature.is_some() && !run.interrupted {
                 ended_runs.push(run.clone());
             }
         }

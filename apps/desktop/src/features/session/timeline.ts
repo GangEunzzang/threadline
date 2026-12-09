@@ -4,7 +4,7 @@ import { tr, type Dict } from "../../shared/i18n";
 const text: Dict<
   | "created" | "specApproved" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "imageAdded"
   | "drafting" | "designsReadyOne" | "designsReady" | "noDesigns" | "designApproved" | "designSkipped" | "designReopened"
-  | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed"
+  | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenRuns"
 > = {
   en: {
     created: "Feature created. Edit the spec on the right, then approve it.",
@@ -28,6 +28,7 @@ const text: Dict<
     criteria: "{met} of {total} done-when items met",
     screenPassed: "Screen check passed · {name} · {passed} of {total} steps",
     screenFailed: "Screen check failed · {name} · {passed} of {total} steps",
+    screenRuns: " · run {n} times",
   },
   ko: {
     created: "기능을 만들었어요. 오른쪽에서 스펙을 고친 뒤 승인해 주세요.",
@@ -51,6 +52,7 @@ const text: Dict<
     criteria: "완료 조건 {total}개 중 {met}개 충족",
     screenPassed: "화면 점검 통과 · {name} · {total}단계 중 {passed}단계",
     screenFailed: "화면 점검 실패 · {name} · {total}단계 중 {passed}단계",
+    screenRuns: " · {n}번 실행",
   },
 };
 
@@ -85,6 +87,7 @@ export function buildTimeline(events: Event[]): Item[] {
   const items: Item[] = [];
   const runs = new Map<string, AgentItem>();
   const imported = new Set<number>();
+  const screenRuns = new Map<string, { item: Item; count: number }>();
   for (const e of events) {
     const k = e.kind;
     switch (k.type) {
@@ -142,14 +145,20 @@ export function buildTimeline(events: Event[]): Item[] {
       case "qa_verified":
         items.push({ kind: "system", key: `s${e.seq}`, text: t("verified"), tone: "ok" });
         break;
-      case "screen_run_finished":
-        items.push({
+      case "screen_run_finished": {
+        const before = screenRuns.get(k.screen);
+        if (before) items.splice(items.indexOf(before.item), 1);
+        const count = (before?.count ?? 0) + 1;
+        const item: Item = {
           kind: "system",
-          key: `s${e.seq}`,
-          text: t(k.passed ? "screenPassed" : "screenFailed", { name: k.name, passed: k.steps_passed, total: k.steps }),
+          key: `screen-${k.screen}`,
+          text: t(k.passed ? "screenPassed" : "screenFailed", { name: k.name, passed: k.steps_passed, total: k.steps }) + (count > 1 ? t("screenRuns", { n: count }) : ""),
           tone: k.passed ? "ok" : "bad",
-        });
+        };
+        screenRuns.set(k.screen, { item, count });
+        items.push(item);
         break;
+      }
       case "shipped":
         items.push({
           kind: "system",

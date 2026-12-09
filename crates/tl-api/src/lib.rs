@@ -100,6 +100,8 @@ pub enum Request {
     MapRun { repo: String, screen: String },
     #[serde(rename = "map.runs")]
     MapRuns { repo: String, screen: String, feature: Option<tl_core::FeatureId> },
+    #[serde(rename = "map.cancel")]
+    MapCancel { repo: String, feature: Option<tl_core::FeatureId>, screen: String },
     #[serde(rename = "map.compare")]
     MapCompare { repo: String, screen: String, run: String },
     #[serde(rename = "qa.screens")]

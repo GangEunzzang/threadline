@@ -330,7 +330,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
                 <p className={styles.help}>
                   {t("summary", { passing: count("passing"), changing: count("changing"), untested: count("untested") })}
                 </p>
-                <QueueLine queue={v.queue} />
+                <QueueLine repo={repo.path} queue={v.queue} />
               </section>
               {v.map.areas.map((a) => (
                 <section key={a.name} className={styles.area}>

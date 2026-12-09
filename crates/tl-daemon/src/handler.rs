@@ -90,6 +90,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::MapSave { repo, map } => json(repos.get(&repo)?.save_map(&map).map_err(e)?),
         Request::MapRun { repo, screen } => json(repos.get(&repo)?.run_screen(&screen).map_err(e)?),
         Request::MapRuns { repo, screen, feature } => json(repos.get(&repo)?.screen_runs(&screen, feature.as_ref()).map_err(e)?),
+        Request::MapCancel { repo, feature, screen } => json(repos.get(&repo)?.cancel_queued(feature.as_ref(), &screen)),
         Request::MapCompare { repo, screen, run } => json(repos.get(&repo)?.compare_run(&screen, &run).map_err(e)?),
         Request::QaScreens { repo, id } => json(repos.get(&repo)?.feature_screens(&id).map_err(e)?),
         Request::QaRunScreens { repo, id } => json(repos.get(&repo)?.run_feature_screens(&id).map_err(e)?),
