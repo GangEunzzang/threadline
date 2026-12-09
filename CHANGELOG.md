@@ -15,6 +15,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - Finish pull requests in the app: merge (squash, merge commit or rebase, remembered per repository), merge when checks pass, open as a draft and mark ready for review.
 - The daemon watches open pull requests and marks the feature shipped when GitHub merges it, even with the Ship step closed.
 - Notifications and inbox items when the agent asks a question or needs permission mid-run, when CI fails on a pull request, and when it's merged or closed. Inbox rows can be marked unread.
+- Plan limits per agent account (APP-10): the 5-hour and weekly limits of Claude Code and Codex with their reset times on the Agents screen, a short reading next to the agent in the message box, and runs stopped by a limit say "Hit the rate limit, resumes 14:20" and go on by themselves after the reset.
 
 ### Changed
 

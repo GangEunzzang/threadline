@@ -7,6 +7,7 @@ import type { FeatureGroup } from "./FeatureGroup";
 import type { FeatureId } from "./FeatureId";
 import type { FileChange } from "./FileChange";
 import type { Issue } from "./Issue";
+import type { PausedRun } from "./PausedRun";
 import type { QuestionView } from "./QuestionView";
 import type { QueuedMessage } from "./QueuedMessage";
 import type { RunState } from "./RunState";
@@ -14,7 +15,11 @@ import type { ScreenCheckView } from "./ScreenCheckView";
 import type { ShipView } from "./ShipView";
 import type { StageView } from "./StageView";
 
-export type FeatureView = { id: FeatureId, title: string, spec: string, spec_approved: boolean, stages: Array<StageView>, group: FeatureGroup, status_line: string, last_run: RunState | null, files: Array<FileChange>, build_started: boolean, 
+export type FeatureView = { id: FeatureId, title: string, spec: string, spec_approved: boolean, stages: Array<StageView>, group: FeatureGroup, status_line: string, last_run: RunState | null, 
+/**
+ * The last run stopped at a plan limit and hasn't gone on yet.
+ */
+paused: PausedRun | null, files: Array<FileChange>, build_started: boolean, 
 /**
  * A design was approved after building started; the next build message points the agent at it.
  */

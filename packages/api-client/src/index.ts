@@ -1,6 +1,11 @@
 export { call, daemonConnected, onDaemonEvent, onDaemonStatus, heartbeat, recordCrash, RpcError, type Method } from "./client";
 export type { DaemonEvent } from "./generated/DaemonEvent";
 export type { Detection } from "./generated/Detection";
+export type { LimitKind } from "./generated/LimitKind";
+export type { LimitWindow } from "./generated/LimitWindow";
+export type { PausedRun } from "./generated/PausedRun";
+export type { UsageReport } from "./generated/UsageReport";
+export type { UsageStatus } from "./generated/UsageStatus";
 export type { Event } from "./generated/Event";
 export type { EventKind } from "./generated/EventKind";
 export type { FeatureGroup } from "./generated/FeatureGroup";

@@ -172,7 +172,7 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 | APP-9 | Command palette and quick jump (⌘K) | 19 · Palette | built | v0.1 |
 | APP-11 | Keep the Mac awake: always, while agents work, or off | 28 · Settings app | built (`caffeinate -i -s` held by the background service; sidebar shows when it's on) | v0.1 |
 | APP-12 | Agent tools: your MCP servers and skills reach Claude Code runs; refused tool calls shown in the chat with allow once / always | 28 · Settings app | built (Claude Code only; Settings lists MCP servers and skills read from your files rather than from a live run; plugin skills and servers only with Everything) | v0.1 |
-| APP-10 | Rate limits and reset time per agent account | 17 · Agents | prototype (spend per agent; plan limits and reset times are not reported by the CLIs) | v0.1 |
+| APP-10 | Rate limits and reset time per agent account | 17 · Agents | built (5-hour and weekly limits with reset times from each agent's account, refreshed every 5 minutes and after runs; per-model weekly limits for Claude Code; a run stopped by a limit (build, design, spec review, spec question, spec check) goes on after the reset. Not yet: Claude Code's statusline feed) | v0.1 |
 | APP-6 | Paid team features: sync, shared workspaces, SSO (separate private code) | — | later | later |
 
 ## INT · Integrations

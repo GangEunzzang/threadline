@@ -38,11 +38,13 @@ fn app_from(agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts,
     let runs = Arc::new(tl_testkit::MemoryRuns::default());
     let published = Arc::new(Mutex::new(0usize));
     let counter = published.clone();
+    let clock: Arc<dyn tl_core::ports::Clock> = Arc::new(FixedClock::default());
     let ports = Ports {
         store: Arc::new(SqliteEventStore::in_memory().expect("store")),
         specs: Arc::new(MemorySpecs::default()),
         vcs: Arc::new(FakeVcs::default()),
-        clock: Arc::new(FixedClock::default()),
+        clock: clock.clone(),
+        usage: Arc::new(tl_app::usage::UsageBook::new(agents.clone(), clock)),
         agents,
         checks: Arc::new(FakeChecks { ok: true }),
         prs: Arc::new(FakePrs),
@@ -1264,4 +1266,131 @@ fn a_refused_tool_shows_in_the_thread_and_can_be_allowed_once_or_always() {
 
     assert!(app.forget_tool("WebFetch(domain:docs.rs)").expect("forgets").is_empty());
     assert!(app.allow_tool(&f.id, "  ", true, true).is_err());
+}
+
+/// Stops at the plan limit on its first run, then works normally.
+struct LimitedOnce {
+    resets_ms: Option<i64>,
+    stream: bool,
+    runs: std::sync::atomic::AtomicUsize,
+    prompts: Prompts,
+}
+
+impl tl_core::ports::AgentDriver for LimitedOnce {
+    fn id(&self) -> &'static str {
+        "claude_code"
+    }
+    fn label(&self) -> &'static str {
+        "Limited"
+    }
+    fn detect(&self) -> tl_core::ports::Detection {
+        tl_core::ports::Detection { agent: "claude_code".into(), label: "Limited".into(), installed: true, version: None, live_input: false }
+    }
+    fn start(&self, req: tl_core::ports::RunRequest, sink: tl_core::ports::AgentSink) -> tl_core::ports::PortResult<Box<dyn tl_core::ports::RunHandle>> {
+        if let Ok(mut p) = self.prompts.lock() {
+            p.push((req.prompt, req.resume_session));
+        }
+        sink(AgentEvent::Session("s-1".into()));
+        if self.runs.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+            if self.stream {
+                let window = tl_core::LimitWindow::new(300, 100.0, self.resets_ms);
+                sink(AgentEvent::Limits { windows: vec![window], hit: true, resets_ms: self.resets_ms });
+            }
+            sink(AgentEvent::Finished { ok: false, summary: Some("You've hit your limit".into()), duration_ms: 1, cost_usd: None });
+        } else {
+            sink(AgentEvent::Finished { ok: true, summary: Some("done".into()), duration_ms: 1, cost_usd: None });
+        }
+        Ok(Box::new(Never))
+    }
+}
+
+fn limited(resets_ms: Option<i64>, stream: bool) -> (App, Prompts) {
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let agent = Arc::new(LimitedOnce { resets_ms, stream, runs: Default::default(), prompts: prompts.clone() });
+    let (app, prompts, ..) = app_with(agent, prompts);
+    (app, prompts)
+}
+
+fn kinds(app: &App, id: &tl_core::FeatureId) -> Vec<EventKind> {
+    app.thread(id).expect("thread").into_iter().map(|e| e.kind).collect()
+}
+
+#[test]
+fn a_run_stopped_by_the_limit_goes_on_after_the_reset() {
+    let (app, prompts) = limited(Some(1), true);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("starts");
+    let started = std::time::Instant::now();
+    while prompts.lock().expect("prompts").len() < 2 && started.elapsed() < std::time::Duration::from_secs(5) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    let events = kinds(&app, &f.id);
+    assert!(events.iter().any(|k| matches!(k, EventKind::RunPaused { resets_ms: Some(1), resumes: true, .. })), "{events:?}");
+    assert!(events.iter().any(|k| matches!(k, EventKind::PauseEnded { resumed: true, .. })));
+    assert_eq!(prompts.lock().expect("prompts").len(), 2, "the run went on by itself");
+    assert!(app.feature(&f.id).expect("loads").paused.is_none());
+}
+
+#[test]
+fn a_paused_run_waits_and_can_be_called_off() {
+    let later = 9_000_000_000_000;
+    let (app, prompts) = limited(Some(later), true);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let view = app.send_message(&f.id, "Build it", SendOptions::default()).expect("starts");
+    let paused = view.paused.clone().expect("paused");
+    assert_eq!((paused.resets_ms, paused.resumes), (Some(later), true));
+    let build = |v: &tl_core::FeatureView| v.stages.iter().find(|s| s.id == tl_core::StageId::Build).map(|s| s.status);
+    assert_eq!(build(&view), Some(StageStatus::Waiting), "a run that goes on by itself doesn't need you");
+    assert_ne!(view.group, FeatureGroup::NeedsYou);
+    let view = app.cancel_resume(&f.id).expect("calls off");
+    assert!(view.paused.is_none());
+    assert_eq!(build(&view), Some(StageStatus::Failed));
+    assert!(kinds(&app, &f.id).iter().any(|k| matches!(k, EventKind::PauseEnded { resumed: false, .. })));
+    assert_eq!(prompts.lock().expect("prompts").len(), 1);
+}
+
+#[test]
+fn a_limit_named_only_in_the_agents_words_pauses_without_a_time() {
+    let (app, prompts) = limited(None, false);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let view = app.send_message(&f.id, "Build it", SendOptions::default()).expect("starts");
+    let paused = view.paused.expect("paused");
+    assert_eq!((paused.resets_ms, paused.resumes), (None, false), "with no reset time it can't go on by itself");
+    assert_eq!(prompts.lock().expect("prompts").len(), 1);
+}
+
+fn wait_for_runs(prompts: &Prompts, n: usize) {
+    let started = std::time::Instant::now();
+    while prompts.lock().expect("prompts").len() < n && started.elapsed() < std::time::Duration::from_secs(5) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(100));
+}
+
+#[test]
+fn a_spec_review_stopped_by_the_limit_runs_again_after_the_reset() {
+    let (app, prompts) = limited(Some(1), true);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.review_spec(&f.id).expect("starts");
+    wait_for_runs(&prompts, 2);
+    assert_eq!(prompts.lock().expect("prompts").len(), 2, "the review ran again by itself");
+    let view = app.feature(&f.id).expect("loads");
+    assert_eq!(view.last_run.expect("run").purpose, tl_core::RunPurpose::SpecReview);
+    assert!(view.paused.is_none());
+}
+
+#[test]
+fn a_design_round_stopped_by_the_limit_is_drawn_again_with_the_same_brief() {
+    let (app, prompts) = limited(Some(1), true);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.request_design(&f.id, "Calm and roomy", SendOptions::default()).expect("starts");
+    wait_for_runs(&prompts, 2);
+    let briefs: Vec<String> = kinds(&app, &f.id).into_iter().filter_map(|k| if let EventKind::DesignRequested { brief, .. } = k { Some(brief) } else { None }).collect();
+    assert_eq!(briefs, ["Calm and roomy", "Calm and roomy"]);
+    assert_eq!(app.feature(&f.id).expect("loads").last_run.expect("run").purpose, tl_core::RunPurpose::Design);
 }
