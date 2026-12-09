@@ -51,10 +51,22 @@ pub struct Available {
     from_source: bool,
     /// New commits on origin/main, for a source build.
     behind: u32,
+    /// The commit the source checkout is on, for a source build.
+    current: Option<String>,
 }
 
+/// The update found by the last check, and its bytes once downloaded. A source build installs itself when it builds.
 #[derive(Default)]
-pub struct Pending(Mutex<Option<Update>>);
+pub struct Pending {
+    update: Mutex<Option<Update>>,
+    bytes: Mutex<Option<Vec<u8>>>,
+}
+
+/// Whole percents only, so a large download does not flood the window with events.
+pub fn percent(done: u64, total: Option<u64>) -> Option<u8> {
+    let total = total.filter(|t| *t > 0)?;
+    Some((done.min(total) * 100 / total) as u8)
+}
 
 fn prefs_path() -> PathBuf {
     data_dir().join("update.json")
@@ -139,7 +151,8 @@ pub async fn update_check(app: AppHandle, pending: State<'_, Arc<Pending>>) -> R
             let behind: u32 = git(&dir2, &["rev-list", "--count", "HEAD..origin/main"])?.parse().unwrap_or(0);
             let version = git(&dir2, &["rev-parse", "--short", "origin/main"])?;
             let notes = git(&dir2, &["log", "--format=%s", "-n", "5", "HEAD..origin/main"]).ok().filter(|s| !s.is_empty());
-            Ok(Available { available: behind > 0, version, notes, from_source: true, behind })
+            let current = git(&dir2, &["rev-parse", "--short", "HEAD"]).ok();
+            Ok(Available { available: behind > 0, version, notes, from_source: true, behind, current })
         })
         .await
         .map_err(|e| e.to_string())?;
@@ -149,22 +162,20 @@ pub async fn update_check(app: AppHandle, pending: State<'_, Arc<Pending>>) -> R
     let updater = app.updater_builder().endpoints(vec![url]).map_err(|e| e.to_string())?.build().map_err(|e| e.to_string())?;
     let found = updater.check().await.map_err(|e| e.to_string())?;
     let out = found.as_ref().map(|u| Available { available: true, version: u.version.clone(), notes: u.body.clone(), ..Available::default() }).unwrap_or_default();
-    *pending.0.lock().await = found;
+    *pending.update.lock().await = found;
+    *pending.bytes.lock().await = None;
     Ok(out)
 }
 
+/// Gets the new version ready without touching running work: downloads a release, or builds and installs a source checkout.
 #[tauri::command]
-pub async fn update_install(app: AppHandle, bridge: State<'_, Arc<Bridge>>, pending: State<'_, Arc<Pending>>) -> Result<(), String> {
-    let running = busy(&bridge).await;
-    if running > 0 {
-        return Err(format!("busy:{running}"));
-    }
+pub async fn update_download(app: AppHandle, pending: State<'_, Arc<Pending>>) -> Result<(), String> {
     if let Some(dir) = source_dir() {
         let emit = app.clone();
         let say = move |step: &str| {
             let _ = emit.emit(PROGRESS, step.to_string());
         };
-        let built = tokio::task::spawn_blocking(move || -> Result<(), String> {
+        return tokio::task::spawn_blocking(move || -> Result<(), String> {
             say("fetch");
             git(&dir, &["fetch", "-q", "origin", "main"])?;
             let branch = git(&dir, &["rev-parse", "--abbrev-ref", "HEAD"])?;
@@ -187,14 +198,51 @@ pub async fn update_install(app: AppHandle, bridge: State<'_, Arc<Bridge>>, pend
         })
         .await
         .map_err(|e| e.to_string())?;
-        built?;
-        let _ = app.emit(PROGRESS, "restart");
-        restart(&app, &bridge).await;
+    }
+    if pending.bytes.lock().await.is_some() {
         return Ok(());
     }
-    let update = pending.0.lock().await.take().ok_or("Check for updates first.")?;
-    let _ = app.emit(PROGRESS, "download");
-    update.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    let guard = pending.update.lock().await;
+    let update = guard.as_ref().ok_or("Check for updates first.")?;
+    let emit = app.clone();
+    let mut done = 0u64;
+    let mut last = None;
+    let _ = app.emit(PROGRESS, "download:0");
+    let bytes = update
+        .download(
+            |chunk, total| {
+                done += chunk as u64;
+                let now = percent(done, total);
+                if now != last {
+                    last = now;
+                    if let Some(p) = now {
+                        let _ = emit.emit(PROGRESS, format!("download:{p}"));
+                    }
+                }
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    drop(guard);
+    *pending.bytes.lock().await = Some(bytes);
+    Ok(())
+}
+
+/// Puts the downloaded version in place and restarts the app and its background service, but never while work is running.
+#[tauri::command]
+pub async fn update_restart(app: AppHandle, bridge: State<'_, Arc<Bridge>>, pending: State<'_, Arc<Pending>>) -> Result<(), String> {
+    let running = busy(&bridge).await;
+    if running > 0 {
+        return Err(format!("busy:{running}"));
+    }
+    if source_dir().is_none() {
+        let update = pending.update.lock().await;
+        let update = update.as_ref().ok_or("Check for updates first.")?;
+        let bytes = pending.bytes.lock().await;
+        let bytes = bytes.as_ref().ok_or("Download the update first.")?;
+        update.install(bytes).map_err(|e| e.to_string())?;
+    }
     let _ = app.emit(PROGRESS, "restart");
     restart(&app, &bridge).await;
     Ok(())
@@ -217,6 +265,15 @@ mod tests {
         std::fs::write(&path, r#"{"mode":"off"}"#).expect("write");
         assert_eq!(load_prefs(&path).channel, Channel::Stable, "a missing channel stays stable");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn download_progress_moves_in_whole_percents() {
+        assert_eq!(percent(0, Some(200)), Some(0));
+        assert_eq!(percent(124, Some(200)), Some(62));
+        assert_eq!(percent(300, Some(200)), Some(100));
+        assert_eq!(percent(10, None), None);
+        assert_eq!(percent(10, Some(0)), None);
     }
 
     #[test]

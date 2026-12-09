@@ -5,7 +5,7 @@ import { create } from "zustand";
 export type UpdateMode = "auto" | "ask" | "off";
 export type UpdateChannel = "stable" | "beta";
 export type UpdatePrefs = { mode: UpdateMode; channel: UpdateChannel };
-export type UpdateInfo = { available: boolean; version: string; notes: string | null; from_source: boolean; behind: number };
+export type UpdateInfo = { available: boolean; version: string; notes: string | null; from_source: boolean; behind: number; current?: string | null };
 type UpdateStateDto = { version: string; prefs: UpdatePrefs; source: string | null };
 
 /** What stopped an install, read from the shell's error string. */
@@ -20,7 +20,28 @@ export function readBlocker(error: unknown): Blocker {
   return { kind: "other", message };
 }
 
-export type Phase = "idle" | "checking" | "available" | "waiting" | "installing" | "error";
+export type Phase = "idle" | "checking" | "available" | "downloading" | "waiting" | "ready" | "restarting" | "error";
+
+/** Where a download or source build is, read from the shell's progress events. */
+export type Step = { kind: "fetch" } | { kind: "build" } | { kind: "download"; percent: number } | { kind: "restart" };
+
+export function readStep(payload: string): Step | null {
+  if (payload === "fetch" || payload === "build" || payload === "restart") return { kind: payload };
+  if (payload.startsWith("download:")) {
+    const percent = Number(payload.slice(9));
+    return Number.isFinite(percent) ? { kind: "download", percent: Math.max(0, Math.min(100, percent)) } : null;
+  }
+  return null;
+}
+
+/** The first few changelog lines, without list markers or headings. */
+export function noteLines(notes: string | null | undefined, max = 3): string[] {
+  return (notes ?? "")
+    .split("\n")
+    .map((l) => l.trim().replace(/^([-*•]|\d+\.)\s+/, ""))
+    .filter((l) => l && !l.startsWith("#"))
+    .slice(0, max);
+}
 
 /** Automatic installs right away (and waits if work is running); Ask shows the notice; Off never checks on its own. */
 export function afterCheck(mode: UpdateMode, info: UpdateInfo): "install" | "notify" | "none" {
@@ -38,13 +59,13 @@ type Store = {
   phase: Phase;
   info: UpdateInfo | null;
   blocker: Blocker | null;
-  step: string | null;
-  dismissed: boolean;
+  step: Step | null;
   checkedAt: number | null;
   load: () => Promise<void>;
   setPrefs: (p: Partial<UpdatePrefs>) => Promise<void>;
   check: (manual?: boolean) => Promise<void>;
   install: () => Promise<void>;
+  restart: () => Promise<void>;
   cancelWait: () => void;
   dismiss: () => void;
 };
@@ -59,7 +80,6 @@ export const useUpdate = create<Store>((set, get) => ({
   info: null,
   blocker: null,
   step: null,
-  dismissed: false,
   checkedAt: null,
   load: async () => {
     const s = await invoke<UpdateStateDto>("update_state");
@@ -71,11 +91,11 @@ export const useUpdate = create<Store>((set, get) => ({
     set({ prefs });
   },
   check: async (manual = false) => {
-    if (get().phase === "installing" || get().phase === "waiting") return;
+    if (["downloading", "waiting", "ready", "restarting"].includes(get().phase)) return;
     set({ phase: "checking", blocker: null });
     try {
       const info = await invoke<UpdateInfo>("update_check");
-      set({ info, checkedAt: Date.now(), phase: info.available ? "available" : "idle", dismissed: manual ? false : get().dismissed });
+      set({ info, checkedAt: Date.now(), phase: info.available ? "available" : "idle" });
       if (afterCheck(get().prefs.mode, info) === "install") await get().install();
     } catch (e) {
       set({ phase: manual ? "error" : "idle", blocker: manual ? readBlocker(e) : null });
@@ -83,24 +103,35 @@ export const useUpdate = create<Store>((set, get) => ({
   },
   install: async () => {
     if (retry) clearTimeout(retry);
-    set({ phase: "installing", blocker: null, step: null });
+    set({ phase: "downloading", blocker: null, step: null });
     try {
-      await invoke("update_install");
+      await invoke("update_download");
+    } catch (e) {
+      set({ phase: "error", blocker: readBlocker(e), step: null });
+      return;
+    }
+    await get().restart();
+  },
+  restart: async () => {
+    if (retry) clearTimeout(retry);
+    set({ phase: "restarting", blocker: null });
+    try {
+      await invoke("update_restart");
     } catch (e) {
       const blocker = readBlocker(e);
       if (blocker.kind === "busy") {
-        set({ phase: "waiting", blocker });
-        retry = setTimeout(() => void get().install(), WAIT_RETRY_MS);
+        set({ phase: "waiting", blocker, step: null });
+        retry = setTimeout(() => void get().restart(), WAIT_RETRY_MS);
       } else {
-        set({ phase: "error", blocker });
+        set({ phase: "error", blocker, step: null });
       }
     }
   },
   cancelWait: () => {
     if (retry) clearTimeout(retry);
-    set({ phase: get().info?.available ? "available" : "idle", blocker: null, dismissed: true });
+    set({ phase: "ready", blocker: null });
   },
-  dismiss: () => set((s) => ({ dismissed: true, phase: s.phase === "error" ? "idle" : s.phase, blocker: s.phase === "error" ? null : s.blocker })),
+  dismiss: () => set((s) => (s.phase === "error" ? { phase: s.info?.available ? "available" : "idle", blocker: null } : {})),
 }));
 
 /** Loads the prefs, checks on launch and every few hours unless updates are off, and follows install progress. */
@@ -110,7 +141,7 @@ export function startUpdates() {
   if (started) return;
   started = true;
   const store = useUpdate.getState();
-  void listen<string>("update://progress", (e) => useUpdate.setState({ step: e.payload }));
+  void listen<string>("update://progress", (e) => useUpdate.setState({ step: readStep(e.payload) }));
   void store
     .load()
     .then(() => {

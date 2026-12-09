@@ -1,84 +1,131 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { Button } from "@threadline/ui";
-import { useT, type Dict } from "../../shared/i18n";
+import type { ReactNode } from "react";
+import { useT } from "../../shared/i18n";
 import { relativeTime } from "../../shared/time";
-import { useUpdate, type UpdateChannel, type UpdateMode } from "../../shared/update";
+import { noteLines, useUpdate, type UpdateChannel, type UpdateMode } from "../../shared/update";
+import { compareUrl, errorKeys, releaseUrl, updateText } from "../../shared/updateText";
 import styles from "./Settings.module.css";
 
-const text: Dict<
-  | "updates" | "current" | "checkNow" | "checking" | "upToDate" | "available" | "checked" | "neverChecked"
-  | "when" | "whenMeta" | "auto" | "ask" | "off" | "channel" | "channelMeta" | "stable" | "beta" | "source" | "sourceMeta"
-> = {
-  en: {
-    updates: "Updates",
-    current: "Threadline {version}",
-    checkNow: "Check now",
-    checking: "Checking…",
-    upToDate: "Up to date",
-    available: "{version} is ready",
-    checked: "checked {when}",
-    neverChecked: "not checked yet",
-    when: "Install updates",
-    whenMeta: "Updates never start while an agent or a journey run is working; they wait for it to finish.",
-    auto: "Automatically",
-    ask: "Ask first",
-    off: "Off",
-    channel: "Channel",
-    channelMeta: "Beta gets new versions first, before they reach Stable.",
-    stable: "Stable",
-    beta: "Beta",
-    source: "Built from source",
-    sourceMeta: "Updates come from new commits on main in {path}. Update rebuilds there and restarts.",
-  },
-  ko: {
-    updates: "업데이트",
-    current: "Threadline {version}",
-    checkNow: "지금 확인",
-    checking: "확인하는 중…",
-    upToDate: "최신 버전이에요",
-    available: "{version} 이 나왔어요",
-    checked: "{when} 확인",
-    neverChecked: "아직 확인 안 함",
-    when: "업데이트 설치",
-    whenMeta: "에이전트나 사용 흐름 실행이 돌고 있으면 끝날 때까지 기다렸다가 업데이트해요.",
-    auto: "자동",
-    ask: "먼저 묻기",
-    off: "끄기",
-    channel: "채널",
-    channelMeta: "베타는 새 버전을 안정판보다 먼저 받아요.",
-    stable: "안정판",
-    beta: "베타",
-    source: "소스에서 빌드됨",
-    sourceMeta: "{path} 의 main 에 새 커밋이 생기면 거기서 다시 빌드하고 재시작해요.",
-  },
-};
+function Link({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <button className={styles.textLink} onClick={() => void openUrl(href)}>
+      {children}
+    </button>
+  );
+}
 
 export function UpdatesSection() {
-  const t = useT(text);
-  const { version, source, prefs, phase, info, checkedAt, setPrefs, check } = useUpdate();
-  const status = phase === "checking" ? t("checking") : info?.available ? t("available", { version: info.version }) : checkedAt ? t("upToDate") : t("neverChecked");
+  const t = useT(updateText);
+  const { version, source, prefs, phase, info, blocker, step, checkedAt, setPrefs, check, install, restart, cancelWait } = useUpdate();
+  const fromSource = source !== null;
+  const next = info?.version ?? "";
+
+  const status = (() => {
+    if (phase === "waiting" && blocker?.kind === "busy") {
+      return { title: t("waitTitle", { n: blocker.running }), meta: <>{t("waitMeta")}</>, action: <Button kind="ghost" onClick={cancelWait}>{t("notThisTime")}</Button> };
+    }
+    if (phase === "downloading") {
+      if (step?.kind === "download") {
+        return { title: t("downloadTitle", { version: next, percent: step.percent }), bar: <progress className={styles.progress} max={100} value={step.percent} aria-label={t("downloadTitle", { version: next, percent: step.percent })} /> };
+      }
+      return { title: t("buildTitle"), meta: <>{t("buildMeta")}</> };
+    }
+    if (phase === "restarting") return { title: t("restarting") };
+    if (phase === "ready") {
+      return { title: t("restartTitle"), meta: <>{t("restartMeta", { version: next })}</>, action: <Button kind="primary" onClick={() => void restart()}>{t("restart")}</Button> };
+    }
+    if (phase === "error") {
+      const [title, meta] = errorKeys(blocker);
+      return { title: t(title), bad: true, meta: <>{t(meta)}</>, action: <Button onClick={() => void install()}>{t("retry")}</Button> };
+    }
+    if (phase === "available" && info?.available) {
+      if (info.from_source) {
+        return {
+          title: t("sourceTitle", { n: info.behind }),
+          meta: (
+            <>
+              {t("sourceNow", { sha: info.current ?? "—", path: source ?? "" })}
+              {info.current && (
+                <>
+                  {" · "}
+                  <Link href={compareUrl(info.current)}>{t("changes")}</Link>
+                </>
+              )}
+            </>
+          ),
+          notes: noteLines(info.notes),
+          action: <Button kind="primary" onClick={() => void install()}>{t("buildRestart")}</Button>,
+        };
+      }
+      return {
+        title: t("readyTitle", { version: info.version }),
+        meta: (
+          <>
+            {t("now", { version, channel: t(prefs.channel) })}
+            {" · "}
+            <Link href={releaseUrl(info.version)}>{t("whatsNew")}</Link>
+          </>
+        ),
+        notes: noteLines(info.notes),
+        action: <Button kind="primary" onClick={() => void install()}>{t("restartToUpdate")}</Button>,
+      };
+    }
+    const checkButton = (
+      <Button onClick={() => void check(true)} disabled={phase === "checking"}>
+        {phase === "checking" ? t("checking") : t("checkNow")}
+      </Button>
+    );
+    const when = checkedAt ? t("checked", { when: relativeTime(checkedAt) }) : t("neverChecked");
+    if (fromSource) {
+      return {
+        title: checkedAt ? t("sourceUpToDate", { version: info?.current ?? version }) : t("current", { version }),
+        meta: <>{`${when} · ${source}`}</>,
+        action: checkButton,
+      };
+    }
+    return {
+      title: checkedAt ? t("upToDate", { version }) : t("current", { version: version || "—" }),
+      meta: (
+        <>
+          {when}
+          {version && (
+            <>
+              {" · "}
+              <Link href={releaseUrl(version)}>{t("whatsNew")}</Link>
+            </>
+          )}
+        </>
+      ),
+      action: checkButton,
+    };
+  })();
 
   return (
     <section className={styles.section}>
       <h2 className={styles.sectionTitle}>{t("updates")}</h2>
       <div className={styles.card}>
-        <div className={styles.row}>
+        <div className={styles.row} role="status">
           <span className={styles.rowText}>
-            <span className={styles.rowTitle}>{t("current", { version: version || "—" })}</span>
-            <span className={styles.rowMeta}>
-              {status}
-              {checkedAt ? ` · ${t("checked", { when: relativeTime(checkedAt) })}` : ""}
-            </span>
+            <span className={`${styles.rowTitle} ${"bad" in status && status.bad ? styles.rowBad : ""}`}>{status.title}</span>
+            {"meta" in status && status.meta && <span className={styles.rowMetaWrap}>{status.meta}</span>}
+            {"notes" in status && status.notes && status.notes.length > 0 && (
+              <ul className={styles.notes}>
+                {status.notes.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            )}
+            {"bar" in status && status.bar}
           </span>
-          <Button onClick={() => void check(true)} disabled={phase === "checking" || phase === "installing"}>
-            {t("checkNow")}
-          </Button>
+          {"action" in status && status.action}
         </div>
         <div className={styles.row}>
           <span className={styles.rowText}>
-            <span className={styles.rowTitle}>{t("when")}</span>
-            <span className={styles.rowMeta}>{t("whenMeta")}</span>
+            <span className={styles.rowTitle}>{t("mode")}</span>
+            <span className={styles.rowMetaWrap}>{t("modeMeta")}</span>
           </span>
-          <span className={styles.segment} role="radiogroup" aria-label={t("when")}>
+          <span className={styles.segment} role="radiogroup" aria-label={t("mode")}>
             {(["auto", "ask", "off"] as UpdateMode[]).map((m) => (
               <button key={m} role="radio" aria-checked={prefs.mode === m} className={prefs.mode === m ? styles.segOn : styles.seg} onClick={() => void setPrefs({ mode: m })}>
                 {t(m)}
@@ -86,18 +133,18 @@ export function UpdatesSection() {
             ))}
           </span>
         </div>
-        {source ? (
+        {fromSource ? (
           <div className={styles.row}>
             <span className={styles.rowText}>
-              <span className={styles.rowTitle}>{t("source")}</span>
-              <span className={styles.rowMeta}>{t("sourceMeta", { path: source })}</span>
+              <span className={styles.rowTitle}>{t("sourceRow")}</span>
+              <span className={styles.rowMetaWrap}>{t("sourceRowMeta")}</span>
             </span>
           </div>
         ) : (
           <div className={styles.row}>
             <span className={styles.rowText}>
               <span className={styles.rowTitle}>{t("channel")}</span>
-              <span className={styles.rowMeta}>{t("channelMeta")}</span>
+              <span className={styles.rowMetaWrap}>{t("channelMeta")}</span>
             </span>
             <span className={styles.segment} role="radiogroup" aria-label={t("channel")}>
               {(["stable", "beta"] as UpdateChannel[]).map((c) => (

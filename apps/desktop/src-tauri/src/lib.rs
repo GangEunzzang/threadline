@@ -29,7 +29,7 @@ pub fn run() {
             tauri::async_runtime::spawn(async move { bridge.run().await });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rpc, daemon_connected, update::update_state, update::update_prefs, update::update_check, update::update_install])
+        .invoke_handler(tauri::generate_handler![rpc, daemon_connected, update::update_state, update::update_prefs, update::update_check, update::update_download, update::update_restart])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| eprintln!("threadline: {e}"));
 }

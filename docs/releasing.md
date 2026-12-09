@@ -35,7 +35,7 @@ People then install with `brew install --cask <owner>/tap/threadline`.
 
 ## 4. Automatic updates
 
-Installed apps check `stable.json` or `beta.json` on the rolling **update-manifests** release, depending on Settings → Updates → Channel.
+Installed apps check `stable.json` or `beta.json` on the rolling **update-manifests** release, depending on Settings → Updates → Version track. A pill at the bottom of the sidebar shows a found update, download progress and 「Restart to update」; Settings → Updates has the same state with the changelog.
 
 - The Release workflow signs the update files with the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` repository secrets and attaches `latest.json` to the draft. The public key is in `apps/desktop/src-tauri/tauri.conf.json` under `plugins.updater`.
 - Choose **channel: beta** to draft a prerelease that only Beta apps take. **stable** drafts a normal release.
@@ -48,4 +48,4 @@ An app installed with `pnpm app:install` records the checkout it was built from 
 
 ### Restarting
 
-Updates wait while an agent or a journey run is working. When they install, Threadline asks the background service to stop, then relaunches; the new app starts the new background service and reopens the repository and screen you were on.
+Downloading or building never waits; only the restart does. It waits while an agent or a journey run is working, and 「Not this time」 leaves the update ready in the sidebar. When it restarts, Threadline asks the background service to stop, then relaunches; the new app starts the new background service and reopens the repository and screen you were on.
