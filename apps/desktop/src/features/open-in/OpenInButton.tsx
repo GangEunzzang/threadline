@@ -2,12 +2,12 @@ import type { FeatureId, OpenApp } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
-import { APP_LABELS, pickApp, useOpenApps, useOpenIn, useOpenInPref } from "../../shared/openIn";
+import { APP_LABELS, appKind, pickApp, useOpenApps, useOpenIn, useOpenInPref, type AppKind } from "../../shared/openIn";
 import styles from "./OpenIn.module.css";
 
-const text: Dict<"openIn" | "opening" | "more" | "title" | "dismiss"> = {
-  en: { openIn: "Open in {app}", opening: "Opening…", more: "Open in another app", title: "Open the feature folder", dismiss: "Dismiss" },
-  ko: { openIn: "{app}에서 열기", opening: "여는 중…", more: "다른 앱에서 열기", title: "기능 폴더 열기", dismiss: "닫기" },
+const text: Dict<"openIn" | "opening" | "more" | "title" | "dismiss" | "editor" | "terminal" | "finder"> = {
+  en: { openIn: "Open in {app}", opening: "Opening…", more: "Open in another app", title: "Open the feature folder", dismiss: "Dismiss", editor: "Editors", terminal: "Terminals", finder: "Finder" },
+  ko: { openIn: "{app}에서 열기", opening: "여는 중…", more: "다른 앱에서 열기", title: "기능 폴더 열기", dismiss: "닫기", editor: "편집기", terminal: "터미널", finder: "Finder" },
 };
 
 export function OpenInButton({ repo, id }: { repo: string; id: FeatureId }) {
@@ -61,12 +61,21 @@ export function OpenInButton({ repo, id }: { repo: string; id: FeatureId }) {
       </span>
       {menu && (
         <div className={styles.menu} role="menu" aria-label={t("more")}>
-          {installed.map((a) => (
-            <button key={a} role="menuitem" className={styles.item} onClick={() => go(a)}>
-              {APP_LABELS[a]}
-              {a === app && <Icon name="check" size={12} />}
-            </button>
-          ))}
+          {(["editor", "terminal", "finder"] as AppKind[]).map((kind) => {
+            const apps = installed.filter((a) => appKind(a) === kind);
+            if (apps.length === 0) return null;
+            return (
+              <div key={kind} role="group" aria-label={t(kind)} className={styles.group}>
+                {kind !== "finder" && <span className={styles.groupLabel}>{t(kind)}</span>}
+                {apps.map((a) => (
+                  <button key={a} role="menuitem" className={styles.item} onClick={() => go(a)}>
+                    {APP_LABELS[a]}
+                    {a === app && <Icon name="check" size={12} />}
+                  </button>
+                ))}
+              </div>
+            );
+          })}
         </div>
       )}
       {open.error && (

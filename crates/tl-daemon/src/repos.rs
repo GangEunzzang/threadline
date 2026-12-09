@@ -36,6 +36,7 @@ impl Repos {
         let machine = Arc::new(crate::machine::Machine::load(&data_dir));
         let claude = Arc::new(tl_agents::ClaudeSetup::new(data_dir.join("agent-tools")));
         claude.set(machine.prefs().user_tools);
+        claude.set_allow_user_mcp(machine.prefs().allow_user_mcp);
         Self {
             data_dir,
             apps: Mutex::new(HashMap::new()),

@@ -63,6 +63,7 @@ export type { MachineView } from "./generated/MachineView";
 export type { OpenApp } from "./generated/OpenApp";
 export type { ToolOrigin } from "./generated/ToolOrigin";
 export type { UserTools } from "./generated/UserTools";
+export type { SharedFolder } from "./generated/SharedFolder";
 export type { Issue } from "./generated/Issue";
 export type { IssueSource } from "./generated/IssueSource";
 export type { TrackerStatus } from "./generated/TrackerStatus";

@@ -76,6 +76,7 @@ type Results = {
   "open.in": string;
   "agents.tools": AgentToolsView;
   "tools.allow": FeatureView;
+  "tools.remember": string[];
   "tools.forget": string[];
   "map.get": MapView;
   "map.draft": FeatureMap;
