@@ -69,8 +69,9 @@ impl App {
         }
         let text = &with_attachments(text, &options.attachments);
         let sent = self.record(id, EventKind::MessageSent { text: text.clone() })?;
+        let agent = self.agent_driver(options.agent.as_deref())?.id();
         let prompt = match &feature.last_run {
-            Some(run) if feature.build_started && run.session_id.is_some() => {
+            Some(run) if feature.build_started && run.session_id.is_some() && run.agent == agent => {
                 format!("{}{text}{}", prompt::design_update(&feature), prompt::criteria_reminder(&feature))
             }
             _ => prompt::first_run(&feature, text),
@@ -224,6 +225,17 @@ impl App {
         let driver = self.agent_driver(options.agent.as_deref())?;
         let model = self.model_for(driver.id(), feature, options.model.as_ref());
         let (branch, worktree, base, resume) = self.ensure_worktree(id, feature)?;
+        let resume = resume.filter(|_| feature.last_run.as_ref().is_some_and(|r| r.agent == driver.id()));
+        let prompt = match resume {
+            Some(_) => prompt,
+            None => {
+                let before: Vec<_> = self.thread(id)?.into_iter().filter(|e| e.seq < seq).collect();
+                match tl_core::handoff::summary(&before, driver.id(), |a| self.agent_label(a)) {
+                    Some(summary) => format!("{summary}\n\n---\n\n{prompt}"),
+                    None => prompt,
+                }
+            }
+        };
         let run_id = RunId::new(id, seq);
         self.record(
             id,
@@ -266,6 +278,12 @@ impl App {
                 }
                 AgentEvent::Tool { name, target } => EventKind::AgentTool { run_id: sink_run.clone(), tool: name, target },
                 AgentEvent::Context { used, window, model } => EventKind::AgentContext { run_id: sink_run.clone(), used, window, model },
+                AgentEvent::Usage(u) => EventKind::AgentUsage {
+                    run_id: sink_run.clone(),
+                    input_tokens: u.input_tokens,
+                    cached_input_tokens: u.cached_input_tokens,
+                    output_tokens: u.output_tokens,
+                },
                 AgentEvent::Asked(question) => EventKind::AgentAsked { run_id: sink_run.clone(), question },
                 AgentEvent::Refused { name, target, rule } => EventKind::ToolRefused { run_id: sink_run.clone(), tool: name, target, rule },
                 AgentEvent::Finished { ok, summary, duration_ms, cost_usd } => {
@@ -343,6 +361,10 @@ impl App {
         Ok(view)
     }
 
+    fn agent_label(&self, id: &str) -> String {
+        self.inner.ports.agents.iter().find(|a| a.id() == id).map(|a| a.label().to_string()).unwrap_or_else(|| id.to_string())
+    }
+
     /// The asked-for agent, else the repository's configured one, else the default.
     pub(crate) fn agent_driver(&self, requested: Option<&str>) -> AppResult<Arc<dyn tl_core::ports::AgentDriver>> {
         let configured = self.repo_config().ok().flatten().and_then(|c| c.agent);
@@ -392,14 +414,15 @@ impl App {
     /// Shares the heavy folders, copies the configured untracked files in and runs the setup command, as the team configured.
     fn prepare_worktree(&self, path: &std::path::Path) {
         let Ok(Some(config)) = self.inner.ports.config.read(&self.inner.repo) else { return };
-        for folder in config.shared.iter().filter_map(|f| tl_core::setup::clean_relative(f)) {
+        for shared in &config.shared {
+            let Some(folder) = tl_core::setup::clean_relative(&shared.path) else { continue };
             let from = self.inner.repo.join(&folder);
             let to = path.join(&folder);
             if from.is_dir() && !to.exists() {
                 if let Some(dir) = to.parent() {
                     let _ = std::fs::create_dir_all(dir);
                 }
-                let _ = self.inner.ports.project.share(&from, &to);
+                let _ = self.inner.ports.project.share(&from, &to, shared.link);
             }
         }
         for file in &config.copy {

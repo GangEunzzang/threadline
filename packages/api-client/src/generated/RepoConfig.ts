@@ -2,6 +2,7 @@
 import type { DeployConfig } from "./DeployConfig";
 import type { ModelChoice } from "./ModelChoice";
 import type { Preview } from "./Preview";
+import type { SharedFolder } from "./SharedFolder";
 
 /**
  * Shared by the team through `threadline/config.json`.
@@ -18,7 +19,7 @@ copy?: Array<string>,
 /**
  * Heavy untracked folders, like `node_modules`, cloned into each new feature folder before the setup command runs.
  */
-shared?: Array<string>, 
+shared?: Array<SharedFolder>, 
 /**
  * Tool rules agents may use in this repository without asking, e.g. `mcp__pencil`.
  */

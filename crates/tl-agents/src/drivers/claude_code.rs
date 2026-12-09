@@ -35,7 +35,7 @@ impl AgentDriver for ClaudeCode {
 
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
         let mut args = run_args(req.allow_commands, req.read_only, &req.allowed_tools);
-        args.extend(self.setup.args());
+        args.extend(self.setup.args(req.read_only));
         args.extend(model_args(&req.model));
         for dir in &req.extra_dirs {
             args.push("--add-dir".into());
@@ -234,7 +234,7 @@ fn run_args(allow_commands: bool, read_only: bool, allowed: &[String]) -> Vec<St
         return args;
     }
     let commands = allow_commands.then(|| "Bash".to_string());
-    for rule in commands.iter().chain(allowed.iter().filter(|r| !r.trim().is_empty())) {
+    for rule in commands.iter().chain(allowed.iter().filter(|r| !r.trim().is_empty() && !r.starts_with("codex:"))) {
         args.push("--allowedTools".into());
         args.push(rule.clone());
     }
@@ -616,7 +616,7 @@ mod tests {
         assert!(review.windows(2).any(|w| w[0] == "--permission-mode" && w[1] == "plan"));
         assert!(!review.iter().any(|a| a == "--allowedTools"), "read-only runs never get shell access");
         assert!(with.windows(2).any(|w| w[0] == "--input-format" && w[1] == "stream-json"));
-        let extra = run_args(false, false, &["mcp__pencil".into(), "Bash(npm:*)".into()]);
+        let extra = run_args(false, false, &["mcp__pencil".into(), "Bash(npm:*)".into(), "codex:network".into()]);
         let allowed: Vec<&String> = extra.windows(2).filter(|w| w[0] == "--allowedTools").map(|w| &w[1]).collect();
         assert_eq!(allowed, ["mcp__pencil", "Bash(npm:*)"]);
     }

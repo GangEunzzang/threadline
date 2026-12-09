@@ -260,8 +260,6 @@ export function Composer({
   const runAgent = agentLabel(feature.last_run?.agent ?? "claude_code");
   const [draft, setDraft, clearDraft] = useDraft(`chat:${repo}:${feature.id}`);
   const installed = agents.filter((a) => a.installed);
-  const [picked, setAgent] = useState(feature.last_run?.agent ?? installed[0]?.agent ?? "claude_code");
-  const agent = feature.last_run?.agent ?? picked;
   const allowCommands = commands.on;
   const usage = useUsage();
   const input = useRef<HTMLTextAreaElement>(null);
@@ -274,6 +272,8 @@ export function Composer({
   const takePending = usePromptInsert((s) => s.take);
   const pick = useModelPick((s) => s.byFeature[feature.id]);
   const setPick = useModelPick((s) => s.set);
+  const agent = pick?.agent ?? feature.last_run?.agent ?? installed[0]?.agent ?? "claude_code";
+  const setAgent = (next: string) => setPick(feature.id, { agent: next, choice: currentChoice(next, undefined, feature.last_run, models.data?.defaults ?? {}) });
   const agentModels = models.data?.agents.find((a) => a.agent === agent);
   const choice = currentChoice(agent, pick, feature.last_run, models.data?.defaults ?? {});
   const [caret, setCaret] = useState(0);
@@ -603,7 +603,7 @@ export function Composer({
             </span>
             {!asking && (
               <ModelPicker
-                agents={installed.length > 1 && !feature.last_run ? { list: installed, current: agent, set: setAgent } : null}
+                agents={installed.length > 1 && !running ? { list: installed, current: agent, set: setAgent } : null}
                 models={agentModels}
                 loading={models.isPending}
                 choice={choice}

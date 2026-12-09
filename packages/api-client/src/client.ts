@@ -41,6 +41,8 @@ import type { NoteDraft } from "./generated/NoteDraft";
 import type { ReleasesView } from "./generated/ReleasesView";
 import type { ModelsView } from "./generated/ModelsView";
 import type { SavedPrompt } from "./generated/SavedPrompt";
+import type { TermAttached } from "./generated/TermAttached";
+import type { TermLayout } from "./generated/TermLayout";
 import type { BranchList } from "./generated/BranchList";
 import type { BranchStatus } from "./generated/BranchStatus";
 import type { BranchUpdate } from "./generated/BranchUpdate";
@@ -89,6 +91,7 @@ type Results = {
   "open.in": string;
   "agents.tools": AgentToolsView;
   "tools.allow": FeatureView;
+  "tools.remember": string[];
   "tools.forget": string[];
   "map.get": MapView;
   "map.draft": FeatureMap;
@@ -124,6 +127,11 @@ type Results = {
   "branch.update": BranchUpdate;
   "branch.send_conflicts": FeatureView;
   "term.open": null;
+  "term.layout": TermLayout;
+  "term.save": TermLayout;
+  "term.attach": TermAttached;
+  "term.write": null;
+  "term.resize": null;
   "process.get": ProcessView | null;
   "process.stop": null;
   "preview.get": PreviewView;

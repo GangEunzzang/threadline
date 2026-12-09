@@ -63,6 +63,7 @@ pub struct Ports {
     pub docs: Arc<dyn DocFiles>,
     pub deployer: Arc<dyn tl_core::ports::Deployer>,
     pub releases: Arc<dyn tl_core::ports::ReleaseStore>,
+    pub terminals: Arc<dyn tl_core::ports::Terminals>,
     /// Plan limits per agent account, shared by every repository.
     pub usage: Arc<usage::UsageBook>,
 }

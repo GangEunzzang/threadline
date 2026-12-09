@@ -40,6 +40,7 @@ fn kit(script: Vec<AgentEvent>) -> Kit {
         deployer: Arc::new(FakeDeployer::default()),
         releases: Arc::new(MemoryReleases::default()),
         docs: Arc::new(MemoryDocs::default()),
+        terminals: Arc::new(tl_testkit::FakeTerminals::default()),
         usage: Arc::new(tl_app::usage::UsageBook::new(Vec::new(), Arc::new(FixedClock::default()))),
     };
     let app = App::new(Path::new("/repo"), ports, Arc::new(|_: &tl_core::Event| {})).expect("app");

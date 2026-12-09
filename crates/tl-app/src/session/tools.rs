@@ -26,11 +26,7 @@ impl App {
         }
         let feature = self.load(id)?;
         if always {
-            let mut config = self.repo_config()?.unwrap_or_default();
-            if !config.allow_tools.iter().any(|r| r == rule) {
-                config.allow_tools.push(rule.to_string());
-                self.inner.ports.config.write(&self.inner.repo, &config)?;
-            }
+            self.remember_tool(rule)?;
         } else if let Ok(mut once) = self.inner.allowed_once.lock() {
             once.entry(id.clone()).or_default().push(rule.to_string());
         }
@@ -38,6 +34,20 @@ impl App {
         let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands, ..SendOptions::default() };
         let text = t!("I allowed `{rule}`. Try that again.", "`{rule}` 허용했어요. 다시 해 주세요.");
         self.send_message(id, &text, options)
+    }
+
+    /// Saves a rule every run in this repository gets, e.g. `mcp__pencil__*` for all of a server's tools.
+    pub fn remember_tool(&self, rule: &str) -> AppResult<Vec<String>> {
+        let rule = rule.trim();
+        if rule.is_empty() {
+            return Err(AppError::Rejected(t!("There is nothing to allow.", "허용할 항목이 없어요.")));
+        }
+        let mut config = self.repo_config()?.unwrap_or_default();
+        if !config.allow_tools.iter().any(|r| r == rule) {
+            config.allow_tools.push(rule.to_string());
+            self.inner.ports.config.write(&self.inner.repo, &config)?;
+        }
+        Ok(config.allow_tools)
     }
 
     pub fn forget_tool(&self, rule: &str) -> AppResult<Vec<String>> {

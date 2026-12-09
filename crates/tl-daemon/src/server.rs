@@ -2,10 +2,10 @@ use crate::handler::handle;
 use crate::repos::Repos;
 use std::path::PathBuf;
 use std::sync::Arc;
-use tl_api::{split_request, ServerMessage};
+use tl_api::{split_request, Request, ServerMessage};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
-use tokio::sync::mpsc;
+use tokio::sync::{broadcast, mpsc};
 
 pub fn socket_path(data_dir: &std::path::Path) -> PathBuf {
     data_dir.join("daemon.sock")
@@ -22,12 +22,28 @@ pub async fn serve(data_dir: PathBuf) -> Result<(), String> {
     eprintln!("threadline-daemon: listening on {}", sock.display());
     let repos = Arc::new(Repos::new(data_dir));
     watch_pull_requests(repos.clone());
+    save_terminals_on_stop(repos.clone());
     let counted = Arc::downgrade(&repos);
     repos.machine.watch(move || counted.upgrade().map(|r| r.running()).unwrap_or(0));
     loop {
         let (stream, _) = listener.accept().await.map_err(|e| e.to_string())?;
         tokio::spawn(connection(stream, repos.clone()));
     }
+}
+
+/// A daemon told to stop keeps its terminals' output on disk first.
+fn save_terminals_on_stop(repos: Arc<Repos>) {
+    use tokio::signal::unix::{signal, SignalKind};
+    let (Ok(mut term), Ok(mut int), Ok(mut hup)) = (signal(SignalKind::terminate()), signal(SignalKind::interrupt()), signal(SignalKind::hangup())) else { return };
+    tokio::spawn(async move {
+        tokio::select! {
+            _ = term.recv() => {}
+            _ = int.recv() => {}
+            _ = hup.recv() => {}
+        }
+        repos.save_terminals();
+        std::process::exit(0);
+    });
 }
 
 /// Open pull requests are checked from here, so a merge on GitHub lands in the thread even with no screen open.
@@ -46,9 +62,15 @@ async fn connection(stream: UnixStream, repos: Arc<Repos>) {
     let mut events = repos.events.subscribe();
     let event_tx = tx.clone();
     let forward = tokio::spawn(async move {
-        while let Ok(line) = events.recv().await {
-            if event_tx.send(line).is_err() {
-                break;
+        loop {
+            match events.recv().await {
+                Ok(line) => {
+                    if event_tx.send(line).is_err() {
+                        break;
+                    }
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(broadcast::error::RecvError::Closed) => break,
             }
         }
     });
@@ -60,28 +82,45 @@ async fn connection(stream: UnixStream, repos: Arc<Repos>) {
             }
         }
     });
-    let mut lines = BufReader::new(read).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
+    let (ordered_tx, mut ordered_rx) = mpsc::unbounded_channel::<(u64, Request)>();
+    let ordered = {
         let repos = repos.clone();
         let tx = tx.clone();
         tokio::spawn(async move {
-            let reply = match split_request(&line) {
-                Ok((id, req)) => {
-                    let result = tokio::task::spawn_blocking(move || handle(&repos, req))
-                        .await
-                        .unwrap_or_else(|e| Err(e.to_string()));
-                    match result {
-                        Ok(result) => ServerMessage::Reply { id, ok: true, result },
-                        Err(err) => ServerMessage::Reply { id, ok: false, result: serde_json::Value::String(err) },
-                    }
-                }
-                Err(err) => ServerMessage::Reply { id: 0, ok: false, result: serde_json::Value::String(err) },
-            };
-            if let Ok(text) = serde_json::to_string(&reply) {
-                let _ = tx.send(text);
+            while let Some((id, req)) = ordered_rx.recv().await {
+                send(&tx, answer(repos.clone(), id, req).await);
             }
-        });
+        })
+    };
+    let mut lines = BufReader::new(read).lines();
+    while let Ok(Some(line)) = lines.next_line().await {
+        match split_request(&line) {
+            Ok((id, req)) if req.ordered() => {
+                let _ = ordered_tx.send((id, req));
+            }
+            Ok((id, req)) => {
+                let repos = repos.clone();
+                let tx = tx.clone();
+                tokio::spawn(async move { send(&tx, answer(repos, id, req).await) });
+            }
+            Err(err) => send(&tx, ServerMessage::Reply { id: 0, ok: false, result: serde_json::Value::String(err) }),
+        }
     }
     forward.abort();
+    ordered.abort();
     writer.abort();
+}
+
+async fn answer(repos: Arc<Repos>, id: u64, req: Request) -> ServerMessage {
+    let result = tokio::task::spawn_blocking(move || handle(&repos, req)).await.unwrap_or_else(|e| Err(e.to_string()));
+    match result {
+        Ok(result) => ServerMessage::Reply { id, ok: true, result },
+        Err(err) => ServerMessage::Reply { id, ok: false, result: serde_json::Value::String(err) },
+    }
+}
+
+fn send(tx: &mpsc::UnboundedSender<String>, reply: ServerMessage) {
+    if let Ok(text) = serde_json::to_string(&reply) {
+        let _ = tx.send(text);
+    }
 }

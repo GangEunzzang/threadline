@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type AgentTool, type RepoInfo, type UserTools } from "@threadline/api-client";
-import { Button } from "@threadline/ui";
+import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { useMachine, useSetMachine } from "../../shared/machine";
@@ -13,7 +13,7 @@ const SHOWN = 6;
 const text: Dict<
   | "title" | "mode" | "tools" | "all" | "off" | "toolsMeta" | "allMeta" | "offMeta" | "leftOut" | "hooks" | "plugins" | "rules"
   | "servers" | "skills" | "noServers" | "noSkills" | "yours" | "repo" | "showAll" | "showLess" | "mcpNote" | "loading" | "failed"
-  | "allowedTitle" | "noAllowed" | "remove" | "pluginList"
+  | "allowedTitle" | "noAllowed" | "remove" | "pluginList" | "codex" | "codexMeta" | "upFront" | "upFrontMeta" | "allowAll" | "allowAllLabel" | "allAllowed" | "allAllowedLabel"
 > = {
   en: {
     title: "What agents can use",
@@ -36,13 +36,21 @@ const text: Dict<
     repo: "Repository",
     showAll: "Show all {n}",
     showLess: "Show less",
-    mcpNote: "The agent asks before it uses a tool for the first time. Allow it from the chat.",
+    mcpNote: "The agent asks before it first uses a tool. Allow it from the chat, or allow a whole server here.",
     loading: "Reading your setup…",
     failed: "Couldn’t read what agents can use.",
     allowedTitle: "Always allowed in {name}",
     noAllowed: "Nothing yet. Tools you allow for good from the chat show here.",
     remove: "Remove",
     pluginList: "Plugins: {list}",
+    codex: "Your Codex setup",
+    codexMeta: "Codex uses ~/.codex as it is, with its MCP servers, skills and AGENTS.md. Its sandbox lets it write only in the feature’s folder, and reach the network only with Can run commands on or once you allow it from the chat.",
+    upFront: "Allow all my MCP servers without asking",
+    upFrontMeta: "Every tool of the servers in ~/.claude.json, on every repository. Read-only runs still can't use them.",
+    allowAll: "Allow all",
+    allowAllLabel: "Always allow all {name} tools in this repository",
+    allAllowed: "Allowed",
+    allAllowedLabel: "Stop always allowing {name} tools",
   },
   ko: {
     title: "에이전트가 쓸 수 있는 것",
@@ -65,17 +73,27 @@ const text: Dict<
     repo: "저장소",
     showAll: "{n}개 모두 보기",
     showLess: "접기",
-    mcpNote: "에이전트가 도구를 처음 쓸 때는 허용이 필요해요. 대화에서 허용해 주세요.",
+    mcpNote: "에이전트가 도구를 처음 쓸 때는 허용이 필요해요. 대화에서 허용하거나, 여기서 서버 단위로 허용해 주세요.",
     loading: "설정 읽는 중…",
     failed: "에이전트가 쓸 수 있는 것을 읽지 못했어요.",
     allowedTitle: "{name}에서 항상 허용",
     noAllowed: "아직 없어요. 대화에서 항상 허용한 도구가 여기 보여요.",
     remove: "지우기",
     pluginList: "플러그인: {list}",
+    codex: "내 Codex 설정",
+    codexMeta: "~/.codex 설정을 그대로 써요. MCP 서버·스킬·AGENTS.md 포함. 샌드박스 안에서 기능 폴더에만 쓰고, 네트워크는 명령 실행 허용이 켜져 있거나 대화에서 허용했을 때만 써요.",
+    upFront: "내 MCP 서버 전부 묻지 않고 허용",
+    upFrontMeta: "~/.claude.json에 있는 서버의 모든 도구를 모든 저장소에서 써요. 읽기만 하는 실행에서는 여전히 못 써요.",
+    allowAll: "전부 허용",
+    allowAllLabel: "이 저장소에서 {name} 도구 전부 항상 허용",
+    allAllowed: "허용됨",
+    allAllowedLabel: "{name} 도구 항상 허용 그만하기",
   },
 };
 
-function ToolList({ title, empty, items }: { title: string; empty: string; items: AgentTool[] }) {
+type ServerLink = { allowed: (tool: AgentTool) => "repo" | "everywhere" | null; toggle: (tool: AgentTool) => void; busy: boolean };
+
+function ToolList({ title, empty, items, servers }: { title: string; empty: string; items: AgentTool[]; servers?: ServerLink }) {
   const t = useT(text);
   const [all, setAll] = useState(false);
   const shown = all ? items : items.slice(0, SHOWN);
@@ -94,6 +112,24 @@ function ToolList({ title, empty, items }: { title: string; empty: string; items
             )}
           </span>
           <span className={own.tag}>{tool.origin === "user" ? t("yours") : t("repo")}</span>
+          {servers && tool.rule && (
+            <Button
+              kind="ghost"
+              aria-pressed={!!servers.allowed(tool)}
+              aria-label={servers.allowed(tool) ? t("allAllowedLabel", { name: tool.name }) : t("allowAllLabel", { name: tool.name })}
+              disabled={servers.busy || servers.allowed(tool) === "everywhere"}
+              onClick={() => servers.toggle(tool)}
+            >
+              {servers.allowed(tool) ? (
+                <>
+                  <Icon name="check" size={12} />
+                  {t("allAllowed")}
+                </>
+              ) : (
+                t("allowAll")
+              )}
+            </Button>
+          )}
         </div>
       ))}
       {items.length > SHOWN && (
@@ -115,16 +151,27 @@ export function AgentToolsSection({ repo }: { repo: RepoInfo }) {
   const key = ["agent-tools", repo.path];
   const view = useQuery({ queryKey: key, queryFn: () => call("agents.tools", { repo: repo.path }) });
   const forget = useMutation({ mutationFn: (rule: string) => call("tools.forget", { repo: repo.path, rule }), onSuccess: () => void client.invalidateQueries({ queryKey: key }) });
+  const remember = useMutation({ mutationFn: (rule: string) => call("tools.remember", { repo: repo.path, rule }), onSuccess: () => void client.invalidateQueries({ queryKey: key }) });
   const prefs = machine.data?.prefs;
   const mode = prefs?.user_tools;
   const v = view.data;
   const leftOut = v && mode === "tools" ? [v.user_hooks > 0 && t("hooks", { n: v.user_hooks }), v.user_plugins.length > 0 && t("plugins", { n: v.user_plugins.length }), v.user_rules > 0 && t("rules", { n: v.user_rules })].filter(Boolean) : [];
-  const error = save.error ?? forget.error;
+  const error = save.error ?? forget.error ?? remember.error;
+  const servers: ServerLink = {
+    allowed: (tool) =>
+      prefs?.allow_user_mcp && tool.origin === "user" && mode !== "off" ? "everywhere" : tool.rule && v?.allowed.includes(tool.rule) ? "repo" : null,
+    toggle: (tool) => {
+      if (!tool.rule) return;
+      if (v?.allowed.includes(tool.rule)) forget.mutate(tool.rule);
+      else remember.mutate(tool.rule);
+    },
+    busy: forget.isPending || remember.isPending,
+  };
 
   return (
     <section className={styles.section}>
       <h2 className={styles.sectionTitle}>{t("title")}</h2>
-      {error && <Notice onDismiss={() => (save.reset(), forget.reset())}>{error.message}</Notice>}
+      {error && <Notice onDismiss={() => (save.reset(), forget.reset(), remember.reset())}>{error.message}</Notice>}
       <div className={styles.card}>
         <div className={styles.row}>
           <span className={styles.rowText}>
@@ -147,12 +194,36 @@ export function AgentToolsSection({ repo }: { repo: RepoInfo }) {
         {view.error && <p className={`${styles.none} ${styles.rowBad}`}>{t("failed")}</p>}
         {v && (
           <>
-            <ToolList title={t("servers", { n: v.mcp_servers.length })} empty={t("noServers")} items={v.mcp_servers} />
+            {mode !== "off" && v.mcp_servers.some((m) => m.origin === "user") && (
+              <div className={styles.row}>
+                <span className={styles.rowText}>
+                  <span className={styles.rowTitle}>{t("upFront")}</span>
+                  <span className={styles.rowMetaWrap}>{t("upFrontMeta")}</span>
+                </span>
+                <button
+                  role="switch"
+                  aria-checked={!!prefs?.allow_user_mcp}
+                  aria-label={t("upFront")}
+                  className={prefs?.allow_user_mcp ? styles.switchOn : styles.switch}
+                  disabled={!prefs || save.isPending}
+                  onClick={() => prefs && save.mutate({ ...prefs, allow_user_mcp: !prefs.allow_user_mcp })}
+                />
+              </div>
+            )}
+            <ToolList title={t("servers", { n: v.mcp_servers.length })} empty={t("noServers")} items={v.mcp_servers} servers={servers} />
             <ToolList title={t("skills", { n: v.skills.length })} empty={t("noSkills")} items={v.skills} />
           </>
         )}
       </div>
       <p className={styles.help}>{t("mcpNote")}</p>
+      <div className={styles.card}>
+        <div className={styles.row}>
+          <span className={styles.rowText}>
+            <span className={styles.rowTitle}>{t("codex")}</span>
+            <span className={styles.rowMetaWrap}>{t("codexMeta")}</span>
+          </span>
+        </div>
+      </div>
       <h3 className={styles.subTitle}>{t("allowedTitle", { name: repo.name })}</h3>
       <div className={styles.card}>
         {v && v.allowed.length === 0 && <p className={styles.none}>{t("noAllowed")}</p>}

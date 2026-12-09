@@ -30,6 +30,13 @@ pub trait EventStore: Send + Sync {
     fn set_prompts(&self, _prompts: &[crate::prompts::SavedPrompt]) -> PortResult<()> {
         Err(PortError::new("saved prompts aren't kept here"))
     }
+    /// A feature's terminal tabs. Private to this machine.
+    fn term_layout(&self, _feature: &FeatureId) -> PortResult<Option<crate::terminal::TermLayout>> {
+        Ok(None)
+    }
+    fn set_term_layout(&self, _feature: &FeatureId, _layout: &crate::terminal::TermLayout) -> PortResult<()> {
+        Ok(())
+    }
 }
 
 pub trait SpecFiles: Send + Sync {
@@ -131,8 +138,8 @@ pub trait Project: Send + Sync {
     /// The platforms the app in `dir` builds for, and its ids, for starter journey commands.
     fn stacks(&self, dir: &Path, scope: &crate::setup::ScanScope) -> crate::starter::StackHints;
     fn has_file(&self, dir: &Path, path: &str) -> bool;
-    /// Puts `from` at `to` as a copy-on-write clone, or a link where cloning isn't possible.
-    fn share(&self, _from: &Path, _to: &Path) -> PortResult<crate::machine::Shared> {
+    /// Puts `from` at `to` as a copy-on-write clone (a link where cloning isn't possible), or as a link when asked.
+    fn share(&self, _from: &Path, _to: &Path, _link: bool) -> PortResult<crate::machine::Shared> {
         Err(PortError::new("sharing folders isn't supported here"))
     }
     /// Writes a new file under `dir`, making its folders; `executable` sets the run bits.
@@ -284,6 +291,36 @@ pub trait Processes: Send + Sync {
     }
 }
 
+/// Output from a terminal pane, as it happens. `at` counts the pane's bytes before this chunk.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TermOutput {
+    Data { pane: String, at: u64, bytes: Vec<u8> },
+    Exit { pane: String, code: Option<i32> },
+}
+
+pub struct PaneSnapshot {
+    pub data: Vec<u8>,
+    pub end: u64,
+    pub running: bool,
+    pub exit_code: Option<i32>,
+    /// Output the pane had before the background service restarted, if any.
+    pub before: Vec<u8>,
+}
+
+/// Interactive terminals the daemon owns, so they outlive the window.
+pub trait Terminals: Send + Sync {
+    /// Starts `command` (or the login shell) in a new terminal, unless the pane already has one. True when it started now.
+    fn open(&self, pane: &str, dir: &Path, command: Option<&str>, cols: u16, rows: u16) -> PortResult<bool>;
+    fn snapshot(&self, pane: &str) -> Option<PaneSnapshot>;
+    fn write(&self, pane: &str, data: &[u8]) -> PortResult<()>;
+    fn resize(&self, pane: &str, cols: u16, rows: u16) -> PortResult<()>;
+    /// Asks programs to draw again, for a window that comes back to a running pane.
+    fn redraw(&self, _pane: &str) {}
+    /// Saves every pane's output now, before the background service stops.
+    fn flush(&self) {}
+    fn close(&self, pane: &str);
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum AgentEvent {
     Session(String),
@@ -297,6 +334,15 @@ pub enum AgentEvent {
     Context { used: u64, window: Option<u64>, model: Option<String> },
     /// Plan limits as the agent reported them mid-run. `hit` means it stopped working because one ran out.
     Limits { windows: Vec<crate::usage::LimitWindow>, hit: bool, resets_ms: Option<i64> },
+    /// Tokens this run used.
+    Usage(TokenUsage),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TokenUsage {
+    pub input_tokens: u64,
+    pub cached_input_tokens: u64,
+    pub output_tokens: u64,
 }
 
 pub type AgentSink = Arc<dyn Fn(AgentEvent) + Send + Sync>;

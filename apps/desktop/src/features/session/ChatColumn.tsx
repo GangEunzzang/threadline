@@ -13,10 +13,10 @@ import { Refused, type ToolLink } from "./Refused";
 import styles from "./Chat.module.css";
 import { Composer } from "./Composer";
 import { FindBar } from "./FindBar";
-import { agentLabel, buildTimeline, type AgentItem, type Item, type PlanItem } from "./timeline";
+import { agentLabel, buildTimeline, tokenCount, type AgentItem, type Item, type PlanItem } from "./timeline";
 
 const text: Dict<
-  | "workedThrough" | "planLabel" | "planTitle" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn" | "stopped"
+  | "workedThrough" | "planLabel" | "planTitle" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn" | "tokens" | "stopped"
   | "attachTitle" | "suggested" | "criterion" | "decision" | "addToSpec" | "added" | "dropHint" | "loading" | "jump"
   | "pausedUntil" | "dontResume" | "dontResumeTitle"
 > = {
@@ -30,6 +30,7 @@ const text: Dict<
     startingOn: "Starting on {branch}…",
     working: "Working…",
     finishedIn: "Finished in {time}",
+    tokens: "{n} tokens",
     stopped: "The run stopped before finishing.",
     attachTitle: "Attach files for the agent",
     suggested: "Suggested for the spec",
@@ -54,6 +55,7 @@ const text: Dict<
     startingOn: "{branch}에서 시작하는 중…",
     working: "작업 중…",
     finishedIn: "{time} 만에 끝났어요",
+    tokens: "토큰 {n}",
     stopped: "끝나기 전에 멈췄어요.",
     attachTitle: "에이전트에게 줄 파일 첨부",
     suggested: "스펙 수정 제안",
@@ -196,6 +198,7 @@ function AgentMessage({ item, running, spec, tools }: { item: AgentItem; running
         <span className={styles.done}>
           {t("finishedIn", { time: duration(item.finished.durationMs) })}
           {item.finished.costUsd != null ? ` · $${item.finished.costUsd.toFixed(2)}` : ""}
+          {item.tokens != null ? ` · ${t("tokens", { n: tokenCount(item.tokens) })}` : ""}
         </span>
       )}
       {item.finished && !item.finished.ok && (

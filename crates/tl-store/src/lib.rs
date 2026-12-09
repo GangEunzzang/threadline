@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use tl_core::event::EVENT_VERSION;
 use tl_core::ports::{ConfigFile, DesignFiles, EventStore, PortError, PortResult, SpecFiles};
 use tl_core::{DesignVariant, RepoConfig};
+use tl_core::terminal::TermLayout;
 use tl_core::{Event, EventKind, FeatureId};
 
 pub struct SqliteEventStore {
@@ -48,6 +49,10 @@ impl SqliteEventStore {
                id TEXT NOT NULL,
                name TEXT NOT NULL,
                text TEXT NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS term_layouts (
+               feature_id TEXT PRIMARY KEY,
+               layout TEXT NOT NULL
              );",
         )
         .map_err(err)?;
@@ -132,6 +137,26 @@ impl EventStore for SqliteEventStore {
             tx.execute("INSERT INTO prompts (position, id, name, text) VALUES (?1, ?2, ?3, ?4)", params![i as i64, p.id, p.name, p.text]).map_err(err)?;
         }
         tx.commit().map_err(err)
+    }
+
+    fn term_layout(&self, feature: &FeatureId) -> PortResult<Option<TermLayout>> {
+        let conn = self.lock()?;
+        match conn.query_row("SELECT layout FROM term_layouts WHERE feature_id = ?1", [feature.as_str()], |r| r.get::<_, String>(0)) {
+            Ok(text) => Ok(serde_json::from_str(&text).ok()),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(err(e)),
+        }
+    }
+
+    fn set_term_layout(&self, feature: &FeatureId, layout: &TermLayout) -> PortResult<()> {
+        let json = serde_json::to_string(layout).map_err(err)?;
+        self.lock()?
+            .execute(
+                "INSERT INTO term_layouts (feature_id, layout) VALUES (?1, ?2) ON CONFLICT(feature_id) DO UPDATE SET layout = excluded.layout",
+                params![feature.as_str(), json],
+            )
+            .map(|_| ())
+            .map_err(err)
     }
 }
 
@@ -298,6 +323,18 @@ impl DesignFiles for RepoDesignFiles {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_one_terminal_layout_per_feature() {
+        let store = SqliteEventStore::in_memory().expect("opens");
+        let id = FeatureId::from_number(4);
+        assert_eq!(store.term_layout(&id).expect("reads"), None);
+        store.set_term_layout(&id, &TermLayout::default()).expect("saves");
+        let next = TermLayout { tabs: vec![], active: Some("t1".into()) };
+        store.set_term_layout(&id, &next).expect("replaces");
+        assert_eq!(store.term_layout(&id).expect("reads"), Some(next));
+        assert_eq!(store.term_layout(&FeatureId::from_number(5)).expect("reads"), None);
+    }
 
     #[test]
     fn real_page_options_keep_their_route_and_files() {
