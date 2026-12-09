@@ -297,6 +297,8 @@ pub struct HeldAgent {
     pub prompts: Prompts,
     /// Messages the running session received mid-run.
     pub received: Arc<Mutex<Vec<String>>>,
+    /// The next start fails, as when the agent CLI can't be launched.
+    pub refuse_next: AtomicBool,
     sink: Mutex<Option<AgentSink>>,
 }
 
@@ -340,6 +342,9 @@ impl AgentDriver for HeldAgent {
         Detection { agent: "claude_code".into(), label: "Held".into(), installed: true, version: None, live_input: self.live }
     }
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
+        if self.refuse_next.swap(false, Ordering::SeqCst) {
+            return Err(tl_core::ports::PortError::new("could not start claude"));
+        }
         if let Ok(mut p) = self.prompts.lock() {
             p.push((req.prompt, req.resume_session));
         }

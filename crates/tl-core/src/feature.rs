@@ -128,6 +128,7 @@ pub struct QueuedMessage {
     pub text: String,
     pub attachments: Vec<String>,
     pub allow_commands: bool,
+    pub target: Option<crate::design::VariantTarget>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -490,11 +491,12 @@ impl FeatureView {
                         stale: false,
                     });
                 }
-                EventKind::MessageQueued { text, attachments, allow_commands } => queued.push(QueuedMessage {
+                EventKind::MessageQueued { text, attachments, allow_commands, target } => queued.push(QueuedMessage {
                     seq: e.seq,
                     text: text.clone(),
                     attachments: attachments.clone(),
                     allow_commands: *allow_commands,
+                    target: target.clone(),
                 }),
                 EventKind::MessageUnqueued { seq, .. } => queued.retain(|q| q.seq != *seq),
                 EventKind::MessageSent { .. }

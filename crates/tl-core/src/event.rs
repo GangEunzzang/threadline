@@ -30,6 +30,9 @@ pub enum EventKind {
         attachments: Vec<String>,
         #[serde(default = "yes")]
         allow_commands: bool,
+        /// The design option the message is about, kept until the message goes out.
+        #[serde(default)]
+        target: Option<crate::design::VariantTarget>,
     },
     /// A queued message left the queue: sent as a turn, or cancelled.
     MessageUnqueued {

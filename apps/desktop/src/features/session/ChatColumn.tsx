@@ -432,6 +432,7 @@ export function ChatColumn({
             </div>
             <span className={styles.queuedMeta}>
               {running ? t("queued", { agent: runAgent }) : t("notSent")}
+              {q.target && ` · ${t("optionRef", { key: q.target.key })}`}
               {!running && i === feature.queued.length - 1 && (
                 <button className={styles.queuedCancel} onClick={() => sendQueued.mutate()} disabled={sendQueued.isPending}>
                   {t("sendNow")}

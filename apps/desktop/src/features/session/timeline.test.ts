@@ -42,7 +42,7 @@ describe("buildTimeline", () => {
       ev({ type: "agent_text", run_id, text: "Switched to a dropdown" }),
       ev({ type: "spec_suggestions", run_id, items: [{ kind: "criterion", text: "Shows a dropdown" }] }),
       ev({ type: "run_finished", run_id, ok: true, summary: null, duration_ms: 1000, cost_usd: null }),
-      ev({ type: "message_queued", text: "later", attachments: [], allow_commands: true }),
+      ev({ type: "message_queued", text: "later", attachments: [], allow_commands: true, target: null }),
     ]);
     expect(items.map((i) => i.kind)).toEqual(["user", "agent", "user", "agent"]);
     const [, first, , second] = items as [unknown, AgentItem, unknown, AgentItem];
