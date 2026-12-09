@@ -1,6 +1,7 @@
 name: Release
 
-# Run by hand: Actions → Release → Run workflow. Builds the macOS app and drafts a GitHub release.
+# Run by hand: Actions → Release → Run workflow. Builds the macOS app and drafts a GitHub release with signed update files.
+# Publishing the draft runs update-manifests.yml, which is what installed apps check.
 # Signing and notarization happen only when the Apple secrets below are set; otherwise the app is unsigned.
 on:
   workflow_dispatch:
@@ -8,6 +9,11 @@ on:
       version:
         description: Version without the v, e.g. 0.1.0
         required: true
+      channel:
+        description: stable, or beta for a prerelease that only Beta-channel apps pick up
+        type: choice
+        options: [stable, beta]
+        default: stable
 
 permissions:
   contents: write
@@ -38,19 +44,35 @@ jobs:
           cargo build --release -p tl-daemon --target ${{ matrix.target }}
           mkdir -p target/release
           cp target/${{ matrix.target }}/release/threadline-daemon target/release/threadline-daemon
-      - uses: tauri-apps/tauri-action@v1
+      # An empty APPLE_CERTIFICATE still makes the bundler try to import it, so pass Apple values only when they exist.
+      - name: Apple signing, when configured
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "No Apple certificate; building unsigned."
+            exit 0
+          fi
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            value="${!name}"
+            if [ -n "$value" ]; then printf '%s=%s\n' "$name" "$value" >> "$GITHUB_ENV"; fi
+          done
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: apps/desktop
           tagName: v${{ inputs.version }}
           releaseName: Threadline ${{ inputs.version }}
           releaseBody: See CHANGELOG.md for what changed.
           releaseDraft: true
-          args: --target ${{ matrix.target }} --config '{"build":{"beforeBuildCommand":"pnpm build"}}'
+          prerelease: ${{ inputs.channel == 'beta' }}
+          includeUpdaterJson: true
+          args: --target ${{ matrix.target }} --config '{"build":{"beforeBuildCommand":"pnpm build"},"bundle":{"createUpdaterArtifacts":true}}'

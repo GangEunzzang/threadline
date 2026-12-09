@@ -146,6 +146,12 @@ impl App {
         self.feature_map()
     }
 
+    /// Journey runs still going, so an update or a daemon swap waits for them.
+    pub fn running_map_runs(&self) -> usize {
+        let Ok(Some(map)) = self.inner.ports.maps.read(self.repo()) else { return 0 };
+        map.areas.iter().flat_map(|a| &a.screens).filter(|s| self.inner.ports.processes.view(&self.map_key(&s.id)).is_some_and(|p| p.running)).count()
+    }
+
     /// Runs of one screen, newest first.
     pub fn screen_runs(&self, screen: &str) -> AppResult<Vec<MapRun>> {
         let map = self.inner.ports.maps.read(self.repo())?.unwrap_or_default();

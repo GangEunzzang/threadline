@@ -4,6 +4,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ## Unreleased
 
+## 0.1.0
+
 ### Added
 
 - Spec → design → build → checks → ship for each feature, with Claude Code or Codex working on its own branch and folder.
@@ -17,3 +19,4 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - A click-through prototype of the map's last passing runs, viewed in the app or exported as one HTML file.
 - Starter journey commands in Repository setup: Playwright for web, plus iOS Simulator, Android and Maestro scripts, each writing step screenshots and `manifest.json`.
 - ⌘K palette, light and dark themes, notifications and a Dock badge.
+- Automatic updates with Stable and Beta channels, and updates from source for apps built with `pnpm app:install`.

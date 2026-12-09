@@ -42,3 +42,30 @@
 .repoItem:hover .repoRemove, .repoRemove:focus-visible { opacity: 1; }
 .repoRemove:hover { background: var(--tl-soft); color: var(--tl-ink); }
 .repoItem:hover .count { visibility: hidden; }
+.updateWrap { position: relative; flex: none; }
+.pill { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; height: 32px; padding: 0 12px; border: 1px solid var(--tl-line); border-radius: 999px; background: var(--tl-panel); color: var(--tl-ink); box-shadow: var(--tl-shadow); font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; }
+button.pill { cursor: pointer; }
+button.pill:hover { border-color: var(--tl-line-strong); }
+.pillDot { width: 6px; height: 6px; border-radius: 50%; background: var(--tl-accent); flex: none; }
+.pillText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pillWait .pillDot { background: var(--tl-you); }
+.pillBad { background: var(--tl-bad-soft); color: var(--tl-bad); border-color: transparent; }
+.pillBad .pillDot { background: var(--tl-bad); }
+.pillReady { background: var(--tl-accent); color: var(--tl-accent-ink); border-color: transparent; }
+.pillReady .pillDot { background: var(--tl-accent-ink); }
+button.pillReady:hover { border-color: transparent; filter: brightness(1.06); }
+.pillBar { flex: 1; min-width: 32px; height: 4px; border-radius: 2px; background: var(--tl-soft); overflow: hidden; position: relative; }
+.pillProgress { flex: 1; min-width: 32px; height: 4px; border: 0; border-radius: 2px; overflow: hidden; appearance: none; background: var(--tl-soft); }
+.pillProgress::-webkit-progress-bar { background: var(--tl-soft); border-radius: 2px; }
+.pillProgress::-webkit-progress-value { background: var(--tl-accent); border-radius: 2px; }
+.pillProgress::-moz-progress-bar { background: var(--tl-accent); }
+.pillBarBusy { position: absolute; top: 0; bottom: 0; width: 40%; background: var(--tl-accent); border-radius: 2px; animation: pillBusy 1.4s ease-in-out infinite; }
+@keyframes pillBusy { from { left: -40%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .pillBarBusy { animation: none; left: 0; } }
+.pillPercent { font-variant-numeric: tabular-nums; color: var(--tl-sub); flex: none; }
+.updatePop { box-sizing: border-box; position: absolute; left: 0; bottom: calc(100% + 8px); width: 288px; z-index: 30; padding: 16px; background: var(--tl-raised); border: 1px solid var(--tl-line); border-radius: var(--tl-radius-card); box-shadow: var(--tl-shadow-pop); display: flex; flex-direction: column; gap: 4px; }
+.popTitle { margin: 0; font-size: var(--tl-size-body); font-weight: 650; color: var(--tl-ink); }
+.popBad { color: var(--tl-bad); }
+.popMeta { margin: 0; font-size: var(--tl-size-meta); color: var(--tl-muted); line-height: 1.5; }
+.popNotes { margin: 6px 0 0; padding-left: 18px; font-size: var(--tl-size-meta); color: var(--tl-sub); line-height: 1.7; }
+.popActions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
