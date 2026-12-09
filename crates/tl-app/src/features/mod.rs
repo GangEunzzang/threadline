@@ -22,6 +22,19 @@ impl App {
         Ok(self.inner.ports.store.events(id)?)
     }
 
+    /// Pinned features that still exist, in sidebar order.
+    pub fn pins(&self) -> AppResult<Vec<FeatureId>> {
+        let store = &self.inner.ports.store;
+        Ok(tl_core::pins::clean(&store.pins()?, &store.feature_ids()?))
+    }
+
+    pub fn set_pins(&self, ids: &[FeatureId]) -> AppResult<Vec<FeatureId>> {
+        let store = &self.inner.ports.store;
+        let pins = tl_core::pins::clean(ids, &store.feature_ids()?);
+        store.set_pins(&pins)?;
+        Ok(pins)
+    }
+
     pub(crate) fn next_feature_id(&self) -> AppResult<FeatureId> {
         let max = self.inner.ports.store.feature_ids()?.iter().map(FeatureId::number).max().unwrap_or(0);
         Ok(FeatureId::from_number(max + 1))

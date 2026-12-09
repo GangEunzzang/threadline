@@ -8,7 +8,9 @@ import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { useTrySample } from "../../shared/useTrySample";
+import { Environments } from "./Environments";
 import styles from "./Setup.module.css";
+import { Starters, useStarters } from "./Starters";
 
 type State = "ok" | "fix" | "optional";
 
@@ -16,7 +18,7 @@ const text: Dict<
   | "ready" | "needsAttention" | "optional" | "progress" | "count"
   | "repository" | "detached" | "onBranch" | "branchAfter" | "clean" | "dirty" | "stays"
   | "agent" | "defaultAgent" | "and" | "installedOne" | "installedMany" | "noAgent"
-  | "checks" | "checksBody" | "checksLabel"
+  | "checks" | "checksBody" | "checksLabel" | "autoRuns" | "autoRunsBody" | "autoRunsLabel"
   | "preview" | "previewBody" | "previewCommand" | "previewUrl"
   | "folders" | "foldersBody" | "foldersSetup" | "foldersCopy" | "foldersHint"
   | "guides" | "guidesBody" | "guidesLabel" | "guidesFound"
@@ -24,7 +26,8 @@ const text: Dict<
   | "docs" | "docsBody" | "docsDraft" | "docsHint"
   | "design" | "found" | "tokensAfter" | "andComponents" | "componentsAfter" | "foundEndTokens" | "foundEndComponents" | "noTokens"
   | "signedIn" | "runIt" | "trySample" | "startOwn" | "savedBefore" | "savedAfter"
-  | "guide" | "close" | "settingUp" | "setupTitle" | "almost" | "lead" | "looking"
+  | "environments" | "saveClose"
+  | "guide" | "close" | "settingUp" | "setupTitle" | "almost" | "lead" | "looking" | "journeys"
 > = {
   en: {
     ready: "Ready",
@@ -48,6 +51,9 @@ const text: Dict<
     checks: "Checks",
     checksBody: "The command QA runs on each feature’s branch.",
     checksLabel: "Checks command",
+    autoRuns: "Screen checks after each build",
+    autoRunsBody: "When the agent finishes building, run the journeys of the map screens the feature changed, one screen at a time. A failure shows as a warning before ship; it doesn’t block it.",
+    autoRunsLabel: "Run screen checks after each build",
     preview: "App preview",
     previewBody: "How to start your app, so Threadline can show and capture screens.",
     previewCommand: "Command that starts the app",
@@ -84,6 +90,8 @@ const text: Dict<
     startOwn: "Start my own feature",
     savedBefore: "Saved to ",
     savedAfter: ", so your team gets the same setup.",
+    environments: "Environments",
+    saveClose: "Save and close",
     guide: "Read the guide",
     close: "Close",
     settingUp: "Setting up {name}",
@@ -91,6 +99,7 @@ const text: Dict<
     almost: "Almost ready. Here’s what Threadline found.",
     lead: "We checked your repository and filled in what we could. Change anything that looks wrong.",
     looking: "Looking at your repository…",
+    journeys: "Journey command",
   },
   ko: {
     ready: "준비됨",
@@ -114,6 +123,9 @@ const text: Dict<
     checks: "점검",
     checksBody: "QA가 기능 브랜치마다 실행하는 명령이에요.",
     checksLabel: "점검 명령",
+    autoRuns: "빌드 뒤 화면 점검",
+    autoRunsBody: "에이전트가 빌드를 마치면, 기능이 바꾼 지도 화면의 사용 흐름을 한 화면씩 실행해요. 실패하면 출시 전에 알려 주고, 출시를 막지는 않아요.",
+    autoRunsLabel: "빌드 뒤 화면 점검 실행",
     preview: "앱 미리보기",
     previewBody: "앱을 띄우는 방법이에요. Threadline이 화면을 보여 주고 캡처할 때 써요.",
     previewCommand: "앱을 띄우는 명령",
@@ -150,6 +162,8 @@ const text: Dict<
     startOwn: "내 기능 시작하기",
     savedBefore: "",
     savedAfter: "에 저장돼 팀도 같은 설정을 써요.",
+    environments: "환경",
+    saveClose: "저장하고 닫기",
     guide: "가이드 보기",
     close: "닫기",
     settingUp: "{name} 설정",
@@ -157,6 +171,7 @@ const text: Dict<
     almost: "거의 다 됐어요. Threadline이 찾은 내용이에요.",
     lead: "저장소를 살펴보고 채울 수 있는 건 채웠어요. 틀린 게 있으면 고쳐요.",
     looking: "저장소를 살펴보는 중…",
+    journeys: "사용 흐름 명령",
   },
 };
 
@@ -176,17 +191,21 @@ function Row({ state, title, children, action }: { state: State; title: string; 
   );
 }
 
-function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; onDone: (next: "sample" | "feature" | "list") => void }) {
+type Next = "sample" | "feature" | "list" | "stay";
+
+function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; onDone: (next: Next) => void }) {
   const t = useT(text);
   const client = useQueryClient();
   const [config, setConfig] = useState<RepoConfig>(report.config);
   const save = useMutation({
-    mutationFn: (next: "sample" | "feature" | "list") => call("config.save", { repo: repo.path, config }).then((r) => ({ r, next })),
+    mutationFn: (next: Next) => call("config.save", { repo: repo.path, config }).then((r) => ({ r, next })),
     onSuccess: ({ r, next }) => {
       client.setQueryData(keys.setup(repo.path), r);
+      void client.invalidateQueries({ queryKey: keys.releases(repo.path) });
       onDone(next);
     },
   });
+  const starters = useStarters(repo.path);
   const installed = report.agents.filter((a) => a.installed);
   const set = (patch: Partial<RepoConfig>) => setConfig((c) => ({ ...c, ...patch }));
   const preview = config.preview ?? { command: "", url: "" };
@@ -249,6 +268,21 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
             aria-label={t("checksLabel")}
           />
         </Row>
+        <Row
+          state={config.auto_runs ? "ok" : "optional"}
+          title={t("autoRuns")}
+          action={
+            <button
+              role="switch"
+              aria-checked={Boolean(config.auto_runs)}
+              aria-label={t("autoRunsLabel")}
+              className={config.auto_runs ? styles.switchOn : styles.switch}
+              onClick={() => set({ auto_runs: !config.auto_runs })}
+            />
+          }
+        >
+          {t("autoRunsBody")}
+        </Row>
         <Row state={config.preview?.url ? "ok" : "optional"} title={t("preview")}>
           <span>{t("previewBody")}</span>
           <span className={styles.pair}>
@@ -269,6 +303,9 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
               aria-label={t("previewUrl")}
             />
           </span>
+        </Row>
+        <Row state={starters.data?.some((s) => s.exists) ? "ok" : "optional"} title={t("journeys")}>
+          <Starters repo={repo.path} />
         </Row>
         <Row state={(config.design_guides?.length ?? 0) > 0 || (report.design.guides.length ?? 0) > 0 ? "ok" : "optional"} title={t("guides")}>
           <span>{t("guidesBody")}</span>
@@ -331,13 +368,24 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
           </span>
           <span className={styles.hint}>{t("scopeHint")}</span>
         </Row>
-        <Row state={config.docs_drafts ? "ok" : "optional"} title={t("docs")}>
+        <Row
+          state={config.docs_drafts ? "ok" : "optional"}
+          title={t("docs")}
+          action={
+            <button
+              role="switch"
+              aria-checked={Boolean(config.docs_drafts)}
+              aria-label={t("docsDraft")}
+              className={config.docs_drafts ? styles.switchOn : styles.switch}
+              onClick={() => set({ docs_drafts: !config.docs_drafts })}
+            />
+          }
+        >
           <span>{t("docsBody")}</span>
-          <label className={styles.check}>
-            <input type="checkbox" checked={!!config.docs_drafts} onChange={(e) => set({ docs_drafts: e.target.checked })} />
-            {t("docsDraft")}
-          </label>
           <span className={styles.hint}>{t("docsHint")}</span>
+        </Row>
+        <Row state={(config.deploy?.environments.length ?? 0) > 0 ? "ok" : "optional"} title={t("environments")}>
+          <Environments value={config.deploy} onChange={(deploy) => set({ deploy })} />
         </Row>
         <Row state={report.design.tokens.length > 0 ? "ok" : "optional"} title={t("design")}>
           {report.design.tokens.length > 0 ? (
@@ -370,7 +418,12 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
       </ul>
       {save.error && <Notice onDismiss={() => save.reset()}>{save.error.message}</Notice>}
       <div className={styles.actions}>
-        <Button kind="primary" onClick={() => save.mutate("sample")} disabled={save.isPending}>
+        {report.configured && (
+          <Button kind="primary" onClick={() => save.mutate("stay")} disabled={save.isPending}>
+            {t("saveClose")}
+          </Button>
+        )}
+        <Button kind={report.configured ? "secondary" : "primary"} onClick={() => save.mutate("sample")} disabled={save.isPending}>
           {t("trySample")}
         </Button>
         <Button onClick={() => save.mutate("feature")} disabled={save.isPending}>
@@ -392,8 +445,9 @@ export function SetupScreen({ repo, onClose }: { repo: RepoInfo; onClose?: () =>
   const report = useQuery({ queryKey: keys.setup(repo.path), queryFn: () => call("repo.setup", { repo: repo.path }) });
   const go = useRoute((s) => s.go);
   const sample = useTrySample();
-  const done = (next: "sample" | "feature" | "list") => {
+  const done = (next: Next) => {
     onClose?.();
+    if (next === "stay") return;
     if (next === "sample") sample.mutate();
     else go({ name: next === "feature" ? "new" : "features" });
   };

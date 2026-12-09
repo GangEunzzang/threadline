@@ -33,7 +33,7 @@ The single list of what Threadline does. Every screen, issue and PR points back 
 | FL-1 | Features grouped by Needs you / In progress / Shipped | 2 · Features | built | v0.1 |
 | FL-2 | Five-step thread on every row | 2 · Features | built | v0.1 |
 | FL-3 | Tabs: All, Needs you, Agents running, Shipped | 2 · Features | built | v0.1 |
-| FL-4 | Pinned features in the sidebar | all screens | mockup | later |
+| FL-4 | Pinned features in the sidebar | all screens | built (pin from a feature row, the feature screen or ⌘K; drag or ⌥↑/⌥↓ to reorder; saved per repository in app data) | v0.1 |
 
 ## WK · Workspace
 
@@ -59,7 +59,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | SP-1 | Spec document: problem, who, done-when criteria, out of scope | 3 · Spec | built (Done when · Out of scope · Decisions) | v0.1 |
 | SP-2 | Agent reads spec and code, asks about gaps as click-to-answer questions | 3 · Spec | built | v0.1 |
 | SP-3 | Approve spec; blocked while questions are open | 3 · Spec | built | v0.1 |
-| SP-4 | Ask the agent about the spec | 3 · Spec | mockup | later |
+| SP-4 | Ask the agent about the spec | 3 · Spec | built (before approval; read-only answer in the chat, suggested done-when items and decisions added with one click) | v0.1 |
 
 ## DS · Design
 
@@ -84,7 +84,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | BD-3 | Run log with steps and durations | 4 · Build | built (steps grouped in chat) | v0.1 |
 | BD-4 | Progress per done-when criterion | 4 · Build | built | v0.1 |
 | BD-5 | Changed files and diff | 4 · Build | built | v0.1 |
-| BD-6 | Message the agent while it works | 4 · Build | mockup | later |
+| BD-6 | Message the agent while it works | 4 · Build | built (Claude Code: delivered into the running session; Codex and messages with files: queued as the next turn, cancelable; Stop keeps them with Send now; not during spec review) | v0.1 |
 | BD-7 | Stop a run | 4 · Build | built | v0.1 |
 | BD-8 | Comment on diff lines and send them to the agent as one batch | 23 · Review comments | built | v0.1 |
 
@@ -94,11 +94,13 @@ Where people actually work: chat with the agent on the left, the work itself on 
 |---|---|---|---|---|
 | QA-1 | Run the repository's test command on the feature branch | 5 · QA | built (suggests npm/pnpm/yarn/cargo/go/pytest/make) | v0.1 |
 | QA-2 | Results grouped by done-when criterion | 5 · QA | built (agent checks each Done when item, read-only) | v0.1 |
-| QA-3 | Screen checks with screenshots | 5 · QA | partly built (map runs show each step's screenshot via QA-6/QA-7; not yet in the feature's QA step) | v0.2 |
+| QA-3 | Screen checks with screenshots | 5 · QA | built (the screens a feature changes run in its folder from its Checks step; runs and step screenshots grouped per screen) | v0.2 |
 | QA-4 | Send a failure back to the agent | 5 · QA | built | v0.1 |
 | QA-5 | Accept a failed check by hand | 5 · QA | built (mark as verified) | v0.1 |
 | QA-6 | Read step evidence from journey runs: `THREADLINE_RUN_DIR`, `manifest.json`, runs kept per repository | 8 · Feature map | built (last 20 runs plus the last passing one, in `.threadline/runs/`) | v0.2 |
 | QA-7 | Runs tab: run list, step strip with failures first, full-size step, send the failed step back with its screenshot | 8 · Feature map | built (to the feature changing the screen, or a new feature) | v0.2 |
+| QA-9 | Compare a run with the last passing run of the same screen, side by side, with a "changed" tag per step | 8 · Feature map | built (changed = result differs, step new or gone, or over 1% of screenshot pixels moved by more than 24 of 255; PNG and JPEG are compared by pixels, other formats by bytes) | v0.3 |
+| QA-10 | Starter journey commands per stack: setup finds the stack and offers a command that already writes `manifest.json` (Playwright for web, `xcrun simctl`/idb for iOS Simulator, adb for Android, Maestro), shows the file and writes it only after you confirm | 34 · Setup | built (all four run end to end from the map: Playwright in Chromium, simctl/idb on an iOS simulator, adb and Maestro 2.13 on an Android emulator) | v0.4 |
 | QA-8 | Watch a run live in a right panel (screen image refreshed under a second, steps ticking off), replay the recording afterwards, page through steps full size with ← → | 8 · Feature map | built (`current`, `pending`, `live`, `video` in `manifest.json`) | v0.2.1 |
 
 ## SH · Ship
@@ -108,7 +110,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | SH-1 | Trace timeline linking spec, design, build and QA | 6 · Ship | built | v0.1 |
 | SH-2 | Ready-to-merge checklist | 6 · Ship | built | v0.1 |
 | SH-3 | Merge into main from the app | 6 · Ship | built (local merge, no push) | v0.1 |
-| SH-4 | Release note drafted from the thread | 6 · Ship | mockup | later |
+| SH-4 | Release note drafted from the thread | 6 · Ship | built (spec summary, decisions, done-when and checks of each feature shipped since the last release; editable before and after) | v0.3 |
 | SH-5 | AI-drafted commit and PR text, open the PR on GitHub | 24 · Open PR | built (drafted from the agent summary, done-when progress, decisions and checks; editable) | v0.1 |
 | SH-6 | Failing CI checks and PR review comments go back to the agent | 25 · PR checks | built (failing checks and review comments in one message; ship again pushes to the same PR) | v0.1 |
 
@@ -124,6 +126,13 @@ The map of the user's own app: every screen, how to reach it, and what "working"
 | MAP-4 | Show which features changed a screen | 8 · Feature map | built | v0.1 |
 | MAP-5 | Run a screen's journeys, or all of them | 8 · Feature map | built (runs each screen’s journey commands; results kept as runs, QA-6) | v0.1 |
 | MAP-6 | Latest screenshot on map cards | 8 · Feature map | built | v0.2 |
+| MAP-7 | Auto-runs: after the agent builds a feature, run the journeys of the screens it changed before ship; off by default, one queue per repository, a failure warns and doesn't block | 8 · Feature map | built (Repository setup switch; queue shown on the map and the Checks step, where a waiting run can be removed and the running one stopped) | v0.2.1 |
+
+## PT · Prototypes
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| PT-1 | Click-through prototype from each screen's last passing run: steps as clickable frames (click anywhere or the hotspot, back, jump between screens and journeys), viewed in the app and exported as one HTML file with the images inside | 8 · Feature map | built (hotspots only where the journey command reports them) | v0.3 |
 
 ## DP · Releases
 
@@ -131,11 +140,11 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
-| DP-1 | Environments: preview per branch, staging, production | 9 · Releases | mockup | later |
-| DP-2 | Release pipeline: build, deploy, smoke run, promote | 9 · Releases | mockup | later |
-| DP-3 | Smoke run on each environment using feature-map journeys | 9 · Releases | mockup | later |
-| DP-4 | Promote to production with approval | 9 · Releases | mockup | later |
-| DP-5 | Release history and roll back | 9 · Releases | mockup | later |
+| DP-1 | Environments: preview per branch, staging, production | 9 · Releases | built (deploy command, URL and health check per environment in `threadline/config.json`, set in Repository setup) | v0.3 |
+| DP-2 | Release pipeline: build, deploy, smoke run, promote | 9 · Releases | built (a daemon job per release with step logs and cancel; one release runs at a time) | v0.3 |
+| DP-3 | Smoke run on each environment using feature-map journeys | 9 · Releases | built (journey commands with `THREADLINE_BASE_URL`; evidence kept as map runs) | v0.3 |
+| DP-4 | Promote to production with approval | 9 · Releases | built (one confirmation; no approval by other people yet) | v0.3 |
+| DP-5 | Release history and roll back | 9 · Releases | built (rollback reruns build and the production deploy for the earlier commit and is kept as a release) | v0.3 |
 
 ## DC · Docs
 
@@ -175,10 +184,10 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 | OPS-2 | macOS signing and notarization; Windows signing (SignPath) | [releasing.md](releasing.md) | prepared (signs and notarizes when the Apple secrets are set; needs an Apple Developer account) | v0.1 |
 | OPS-3 | Auto-update with visible Stable and Beta channels | [releasing.md](releasing.md) | built (Settings → Updates: Automatically / Ask first / Off and Stable / Beta; waits for agent and journey runs; restarts the app and the background service; source builds update from their checkout's main) | v0.1 |
 | OPS-4 | Opt-in telemetry, "never sent" list, DO_NOT_TRACK | 28 · Settings app | built (no telemetry at all; Settings → Privacy says so) | v0.1 |
-| OPS-5 | Crash and hang capture with opt-in scrubbed upload | 28 · Settings app | prototype (daemon crashes logged locally; no upload) | v0.1 |
+| OPS-5 | Crash and hang capture with opt-in scrubbed upload | 28 · Settings app | built (daemon and app-shell panics, window errors, and freezes of 5 s or more caught by a shell-side heartbeat watchdog (also when they never recover) kept in logs/crashes; Settings → Privacy lists them with what each contains and what was removed; Report opens a prefilled GitHub issue; off under DO_NOT_TRACK) | v0.1 |
 | OPS-6 | Issue templates, SECURITY.md, CONTRIBUTING, Dependabot | [operations.md](operations.md) | built | v0.1 |
 | OPS-7 | Homebrew cask and beta cask, bumped by CI | [releasing.md](releasing.md) | prepared (cask template; needs a tap repository) | v0.1 |
-| OPS-8 | Docs site with a "first feature in 10 minutes" page | 29 · Docs website | prototype (docs/guide.md in the repository; no website yet) | v0.1 |
+| OPS-8 | Docs site with a "first feature in 10 minutes" page | 29 · Docs website | built (apps/docs builds docs/*.md into a static site; .github/workflows/docs.yml publishes it to GitHub Pages once Pages is set to GitHub Actions) | v0.1 |
 | OPS-9 | Curated CHANGELOG.md | [operations.md](operations.md) | built | v0.1 |
 
 Benchmark notes: [benchmark-orca.md](benchmark-orca.md)

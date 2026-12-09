@@ -10,6 +10,7 @@ import { FeatureListScreen } from "../features/feature-list";
 import { SettingsScreen } from "../features/settings";
 import { MapScreen } from "../features/feature-map";
 import { DocsScreen } from "../features/docs";
+import { ReleasesScreen } from "../features/releases";
 import { GuidePanel } from "../features/guide";
 import { NewFeatureScreen } from "../features/new-feature";
 import { FirstRunScreen, SetupScreen } from "../features/workspace-setup";
@@ -17,6 +18,7 @@ import { useGuide } from "../shared/guide";
 import { keys } from "../shared/queryKeys";
 import { useRoute } from "../shared/route";
 import { CommandPalette } from "./CommandPalette";
+import { startCrashCapture } from "./crashCapture";
 import { useLang, useT, type Dict } from "../shared/i18n";
 import { useSetupDialog } from "../shared/setupDialog";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -133,6 +135,7 @@ function Screens() {
             {view.name === "agents" && <AgentsScreen repo={repo} />}
             {view.name === "map" && <MapScreen repo={repo} />}
             {view.name === "docs" && <DocsScreen repo={repo} path={view.path} />}
+            {view.name === "releases" && <ReleasesScreen repo={repo} />}
           </div>
           {guideOpen && <GuidePanel feature={view.name === "feature" ? (feature.data ?? null) : null} onShow={view.name === "feature" ? showTab : undefined} onShortcuts={() => setShortcuts(true)} />}
         </div>
@@ -145,6 +148,7 @@ function Screens() {
 
 
 export function App() {
+  useEffect(() => startCrashCapture(() => useRoute.getState().view.name), []);
   return (
     <Providers>
       <ErrorBoundary>

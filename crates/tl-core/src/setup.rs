@@ -36,6 +36,12 @@ pub struct RepoConfig {
     /// After a feature ships, an agent drafts changes to the docs it affects. Off by default: each draft is an agent run.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub docs_drafts: bool,
+    /// After the agent builds, run the journeys of the screens the feature changed. Off unless the team turns it on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_runs: bool,
+    /// How releases are built and deployed: the person's own commands, per environment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deploy: Option<crate::release::DeployConfig>,
 }
 
 /// Which part of the repository the map draft and design scans read.

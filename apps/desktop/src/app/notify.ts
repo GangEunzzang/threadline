@@ -5,10 +5,11 @@ import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
 import { tr, type Dict } from "../shared/i18n";
 import { keys } from "../shared/queryKeys";
 
-const text: Dict<"runDone" | "runFailed" | "designsReady" | "noDesigns" | "checksPassed" | "checksFailed" | "merged" | "prOpened" | "docsReady"> = {
+const text: Dict<"runDone" | "runFailed" | "designsReadyOne" | "designsReady" | "noDesigns" | "checksPassed" | "checksFailed" | "merged" | "prOpened" | "screenFailed" | "docsReady"> = {
   en: {
     runDone: "The agent finished. Take a look.",
     runFailed: "The agent’s run failed.",
+    designsReadyOne: "{n} design is ready to pick.",
     designsReady: "{n} designs are ready to pick.",
     noDesigns: "No designs came back.",
     checksPassed: "Checks passed.",
@@ -16,10 +17,12 @@ const text: Dict<"runDone" | "runFailed" | "designsReady" | "noDesigns" | "check
     merged: "Merged into {target}.",
     prOpened: "Pull request opened.",
     docsReady: "Doc changes are ready to review.",
+    screenFailed: "The {name} screen check failed.",
   },
   ko: {
     runDone: "에이전트가 작업을 마쳤어요. 확인해 보세요.",
     runFailed: "에이전트 작업이 실패했어요.",
+    designsReadyOne: "디자인 시안 {n}개를 고를 수 있어요.",
     designsReady: "디자인 시안 {n}개를 고를 수 있어요.",
     noDesigns: "디자인 시안이 오지 않았어요.",
     checksPassed: "점검을 통과했어요.",
@@ -27,6 +30,7 @@ const text: Dict<"runDone" | "runFailed" | "designsReady" | "noDesigns" | "check
     merged: "{target}에 병합했어요.",
     prOpened: "PR을 열었어요.",
     docsReady: "검토할 문서 변경이 나왔어요.",
+    screenFailed: "{name} 화면 점검에 실패했어요.",
   },
 };
 
@@ -45,9 +49,11 @@ function message(event: Event): string | null {
     case "run_finished":
       return k.ok ? t("runDone") : t("runFailed");
     case "design_round_finished":
-      return k.variants.length > 0 ? t("designsReady", { n: k.variants.length }) : t("noDesigns");
+      return k.variants.length > 0 ? t.plural(k.variants.length, "designsReadyOne", "designsReady") : t("noDesigns");
     case "checks_finished":
       return k.ok ? t("checksPassed") : t("checksFailed");
+    case "screen_run_finished":
+      return k.passed ? null : t("screenFailed", { name: k.name });
     case "shipped":
       return k.method === "merge" ? t("merged", { target: k.target }) : t("prOpened");
     case "docs_drafted":

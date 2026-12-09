@@ -1,4 +1,4 @@
-import type { EvidenceStep, MapRun } from "@threadline/api-client";
+import type { EvidenceStep, MapRun, StepPair } from "@threadline/api-client";
 
 /** Steps in the order to look at them: failures first, then the rest as they ran. */
 export function stripOrder(steps: EvidenceStep[]): number[] {
@@ -40,4 +40,14 @@ export function stepBeside(list: number[], at: number, by: 1 | -1): number {
   const here = list.indexOf(at);
   if (here < 0) return list[0] ?? at;
   return list[(here + by + list.length) % list.length] ?? at;
+}
+
+/** How many steps carry the "changed" tag. */
+export function changedPairs(pairs: StepPair[]): number {
+  return pairs.filter((p) => p.change !== "same").length;
+}
+
+/** A share of changed pixels as a whole percent, never 0 for a change that counted. */
+export function sharePercent(share: number): number {
+  return Math.max(1, Math.round(share * 100));
 }

@@ -29,3 +29,13 @@
 .spec { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; border-top: 1px solid var(--tl-soft); }
 .specHead { display: flex; align-items: center; gap: 16px; }
 .specHead > div { flex: 1; }
+.screen { display: flex; flex-direction: column; gap: 10px; padding: 8px 0; border-top: 1px solid var(--tl-line); min-width: 0; }
+.screen[open] > .screenHead { margin-bottom: 8px; }
+.screenHead { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; cursor: pointer; font-size: 13px; }
+.screenHead:focus-visible { outline: 2px solid var(--tl-accent); outline-offset: 2px; border-radius: 6px; }
+.screenName { font-weight: 600; }
+.screenState { font-weight: 600; font-size: 12px; }
+.statePassed { color: var(--tl-ok); }
+.stateFailed { color: var(--tl-bad); }
+.stateNotRun { color: var(--tl-muted); }
+.stateRunning { color: var(--tl-accent); }

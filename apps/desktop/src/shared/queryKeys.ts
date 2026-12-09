@@ -6,6 +6,7 @@ export const keys = {
   feature: (repo: string, id: string) => ["feature", repo, id] as const,
   thread: (repo: string, id: string) => ["thread", repo, id] as const,
   checks: (repo: string, id: string) => ["checks", repo, id] as const,
+  screenChecks: (repo: string, id: string) => ["screen-checks", repo, id] as const,
   shipOptions: (repo: string, id: string, version: number) => ["ship-options", repo, id, version] as const,
   designVariants: (repo: string, id: string, round: number) => ["design-variants", repo, id, round] as const,
   designFile: (repo: string, id: string, path: string, version: number) => ["design-file", repo, id, path, version] as const,
@@ -17,5 +18,9 @@ export const keys = {
   doc: (repo: string, path: string) => ["doc", repo, path] as const,
   docImage: (repo: string, path: string) => ["doc-image", repo, path] as const,
   docSearch: (repo: string, query: string) => ["doc-search", repo, query] as const,
+  releases: (repo: string) => ["releases", repo] as const,
+  releaseDraft: (repo: string) => ["release-draft", repo] as const,
+  pins: (repo: string) => ["pins", repo] as const,
+  crashes: ["crashes"] as const,
   diff: (repo: string, id: string, path: string, version: number) => ["diff", repo, id, path, version] as const,
 };

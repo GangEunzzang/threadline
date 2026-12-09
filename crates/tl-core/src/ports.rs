@@ -20,6 +20,9 @@ pub trait EventStore: Send + Sync {
     fn append(&self, feature: &FeatureId, kind: EventKind, at_ms: i64) -> PortResult<Event>;
     fn events(&self, feature: &FeatureId) -> PortResult<Vec<Event>>;
     fn feature_ids(&self) -> PortResult<Vec<FeatureId>>;
+    /// Features pinned to the sidebar, in the order shown. Private to this machine.
+    fn pins(&self) -> PortResult<Vec<FeatureId>>;
+    fn set_pins(&self, ids: &[FeatureId]) -> PortResult<()>;
 }
 
 pub trait SpecFiles: Send + Sync {
@@ -72,6 +75,11 @@ pub trait PullRequests: Send + Sync {
 pub trait Project: Send + Sync {
     fn preview(&self, dir: &Path) -> Option<crate::setup::Preview>;
     fn design_sources(&self, dir: &Path, scope: &crate::setup::ScanScope) -> crate::setup::DesignSources;
+    /// The platforms the app in `dir` builds for, and its ids, for starter journey commands.
+    fn stacks(&self, dir: &Path, scope: &crate::setup::ScanScope) -> crate::starter::StackHints;
+    fn has_file(&self, dir: &Path, path: &str) -> bool;
+    /// Writes a new file under `dir`, making its folders; `executable` sets the run bits.
+    fn write_file(&self, dir: &Path, path: &str, body: &str, executable: bool) -> PortResult<()>;
 }
 
 pub trait DesignFiles: Send + Sync {
@@ -119,6 +127,9 @@ pub struct Detection {
     pub label: String,
     pub installed: bool,
     pub version: Option<String>,
+    /// Messages sent during a run reach it right away; otherwise they wait for the next turn.
+    #[serde(default)]
+    pub live_input: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -159,7 +170,13 @@ pub trait MapRuns: Send + Sync {
     fn file(&self, repo: &Path, id: &str, name: &str) -> PortResult<String>;
     /// Where a run's file is on disk, to hand to an agent.
     fn path(&self, repo: &Path, id: &str, name: &str) -> Option<PathBuf>;
+    /// A run's screenshot decoded for comparing, when it is a PNG or JPEG.
+    fn pixels(&self, repo: &Path, id: &str, name: &str) -> Option<crate::evidence::Pixels>;
+    /// Whether two runs' files have the same bytes, for screenshots that can't be decoded.
+    fn same_file(&self, repo: &Path, a: (&str, &str), b: (&str, &str)) -> bool;
     fn remove(&self, repo: &Path, id: &str);
+    /// Writes an exported page, such as a prototype, wherever the person chose.
+    fn export(&self, path: &Path, html: &str) -> PortResult<()>;
 }
 
 /// Markdown docs in a checkout (the repository or a feature folder). Paths are relative to `root`.
@@ -203,6 +220,10 @@ pub type AgentSink = Arc<dyn Fn(AgentEvent) + Send + Sync>;
 
 pub trait RunHandle: Send + Sync {
     fn cancel(&self);
+    /// Hands a message to the running session. Fails when the agent can't take input mid-run or the run is ending.
+    fn send(&self, _text: &str) -> PortResult<()> {
+        Err(PortError::new("this agent can't take messages while it works"))
+    }
 }
 
 pub trait AgentDriver: Send + Sync {
@@ -210,4 +231,41 @@ pub trait AgentDriver: Send + Sync {
     fn label(&self) -> &'static str;
     fn detect(&self) -> Detection;
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>>;
+}
+
+/// A clean copy of the code at one commit, to build and deploy from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Checkout {
+    pub dir: PathBuf,
+    pub commit: String,
+    /// False when the release's folder was already there at this commit, with whatever its build left.
+    pub fresh: bool,
+}
+
+pub struct StepCommand<'a> {
+    pub dir: &'a Path,
+    pub command: &'a str,
+    pub env: &'a [(String, String)],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepEnd {
+    Exited(i32),
+    Stopped,
+    TimedOut,
+}
+
+/// Runs the person's own build and deploy commands. Threadline never hosts the app.
+pub trait Deployer: Send + Sync {
+    fn checkout(&self, repo: &Path, release: u32, git_ref: &str) -> PortResult<Checkout>;
+    fn remove_checkout(&self, repo: &Path, release: u32);
+    /// Runs one command to its end, handing over its output as it comes. `stop` returning true ends it early.
+    fn run(&self, step: StepCommand<'_>, log: &dyn Fn(&str), stop: &dyn Fn() -> bool) -> PortResult<StepEnd>;
+}
+
+/// Release history, kept in the repository's `.threadline/releases/`.
+pub trait ReleaseStore: Send + Sync {
+    /// Newest first.
+    fn list(&self, repo: &Path) -> Vec<crate::release::Release>;
+    fn save(&self, repo: &Path, release: &crate::release::Release) -> PortResult<()>;
 }

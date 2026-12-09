@@ -6,11 +6,12 @@ import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { ago, duration } from "../../shared/time";
 import styles from "./Runs.module.css";
+import { Compare } from "./Compare";
 import { counts, outcome, stripOrder, type RunOutcome } from "./runModel";
 
 const text: Dict<
   | "empty" | "loading" | "noSteps" | "output" | "steps" | "passedOf" | "tree" | "noShot" | "sendBack" | "sending" | "close" | "runs" | "stepStatus"
-  | RunOutcome | "pass" | "fail" | "skip" | "target" | "watch" | "watchLive"
+  | RunOutcome | "pass" | "fail" | "skip" | "target" | "watch" | "watchLive" | "compare" | "backToSteps" | "auto"
 > = {
   en: {
     empty: "No runs yet. Press Run and each step’s result and screenshot stays here.",
@@ -36,6 +37,9 @@ const text: Dict<
     target: "on {target}",
     watch: "Watch the replay",
     watchLive: "Watch it live",
+    compare: "Compare with the last pass",
+    backToSteps: "Back to the steps",
+    auto: "auto",
   },
   ko: {
     empty: "아직 실행 기록이 없어요. 실행을 누르면 단계마다 결과와 스크린샷이 여기 남아요.",
@@ -61,6 +65,9 @@ const text: Dict<
     target: "{target}에서",
     watch: "다시 보기",
     watchLive: "실시간으로 보기",
+    compare: "마지막 통과와 비교",
+    backToSteps: "단계 목록으로",
+    auto: "자동",
   },
 };
 
@@ -112,15 +119,29 @@ function Step({ repo, run, step, index, onClose, onSent }: { repo: string; run: 
   );
 }
 
-export function RunsPanel({ repo, screen, onSent, onWatch }: { repo: string; screen: string; onSent: (id: FeatureId) => void; onWatch: (run: string) => void }) {
+/** A screen's runs: pick a run, see its steps with screenshots, open one, or compare it with the last pass. `feature` keeps one feature's runs. */
+export function RunsPanel({
+  repo,
+  screen,
+  feature = null,
+  onSent,
+  onWatch,
+}: {
+  repo: string;
+  screen: string;
+  feature?: FeatureId | null;
+  onSent: (id: FeatureId) => void;
+  onWatch?: (run: string) => void;
+}) {
   const t = useT(text);
   const runs = useQuery({
-    queryKey: ["mapRuns", repo, screen],
-    queryFn: () => call("map.runs", { repo, screen }),
-    refetchInterval: (q) => (q.state.data?.some((r) => r.finished_ms === null) ? 1000 : false),
+    queryKey: ["mapRuns", repo, screen, feature],
+    queryFn: () => call("map.runs", { repo, screen, feature }),
+    refetchInterval: (q) => (q.state.data?.some((r) => r.finished_ms === null) ? 1000 : 5000),
   });
   const [chosen, setChosen] = useState<string | null>(null);
   const [opened, setOpened] = useState<number | null>(null);
+  const [comparing, setComparing] = useState(false);
   if (runs.error) return <Notice>{runs.error.message}</Notice>;
   if (!runs.data) return <p className={styles.help}>{t("loading")}</p>;
   if (runs.data.length === 0) return <p className={styles.help}>{t("empty")}</p>;
@@ -149,20 +170,31 @@ export function RunsPanel({ repo, screen, onSent, onWatch }: { repo: string; scr
               <span className={`${styles.dot} ${styles[o]}`} aria-hidden />
               {ago(r.started_ms)} · {t(o)}
               {c.total > 0 && ` · ${c.passed}/${c.total}`}
+              {!feature && r.feature && ` · ${r.feature}`}
+              {r.auto && ` · ${t("auto")}`}
             </button>
           );
         })}
       </div>
       <p className={styles.help}>
-        <button className={styles.watch} onClick={() => onWatch(run.id)}>
-          {state === "running" ? t("watchLive") : t("watch")}
-        </button>
+        {onWatch && (
+          <button className={styles.watch} onClick={() => onWatch(run.id)}>
+            {state === "running" ? t("watchLive") : t("watch")}
+          </button>
+        )}
         <span className={`${styles.status} ${styles[state]}`}>{t(state)}</span>
         {total > 0 && ` · ${t("passedOf", { passed, total })}`}
         {run.finished_ms !== null && ` · ${duration(run.finished_ms - run.started_ms)}`}
         {run.target && ` · ${t("target", { target: run.target })}`}
+        {state !== "running" && total > 0 && (
+          <button className={styles.textButton} aria-pressed={comparing} onClick={() => (setComparing(!comparing), setOpened(null))}>
+            {comparing ? t("backToSteps") : t("compare")}
+          </button>
+        )}
       </p>
-      {step && opened !== null ? (
+      {comparing && state !== "running" ? (
+        <Compare repo={repo} screen={screen} run={run.id} />
+      ) : step && opened !== null ? (
         <Step repo={repo} run={run} step={step} index={opened} onClose={() => setOpened(null)} onSent={onSent} />
       ) : total > 0 ? (
         <ol className={styles.strip} aria-label={t("steps")}>

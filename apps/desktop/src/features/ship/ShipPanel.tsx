@@ -6,7 +6,7 @@ import { ago } from "../../shared/time";
 import { useT, type Dict } from "../../shared/i18n";
 import { useState } from "react";
 import { useDraft, usePrStatus, useShip, useShipOptions } from "./api";
-import { Checklist, checklist } from "./Checklist";
+import { Checklist, checklist, failedScreens } from "./Checklist";
 import { PrPanel } from "./PrPanel";
 import { Timeline } from "./Timeline";
 import styles from "./Ship.module.css";
@@ -15,7 +15,7 @@ const text: Dict<
   | "shipped" | "mergedInto" | "prAgainst" | "mergeCommit" | "nothingPushed" | "pushed" | "openPr" | "reopensPr" | "reopens"
   | "shipping" | "prText" | "title" | "description" | "prTitle" | "prDescription" | "drafted" | "branch" | "changes"
   | "filesOne" | "files" | "stale" | "mergeTitle" | "mergeAction" | "mergeBody" | "updatePr" | "openPrTitle" | "pushChanges"
-  | "openPrAction" | "updateBody" | "openBody" | "stillWorking" | "nothingYet"
+  | "openPrAction" | "updateBody" | "openBody" | "stillWorking" | "nothingYet" | "screensWarn"
 > = {
   en: {
     shipped: "Shipped",
@@ -50,6 +50,7 @@ const text: Dict<
     openBody: "Commits and pushes {branch} to origin, then opens a pull request against {target}.",
     stillWorking: "The agent is still working. You can ship when it finishes.",
     nothingYet: "Nothing to ship yet. Ship opens once the agent has changed something.",
+    screensWarn: "The screen check failed on {names}. You can still ship.",
   },
   ko: {
     shipped: "출시함",
@@ -84,6 +85,7 @@ const text: Dict<
     openBody: "{branch}를 커밋해 origin에 푸시한 뒤, {target} 대상으로 PR을 열어요.",
     stillWorking: "에이전트가 아직 작업 중이에요. 끝나면 출시할 수 있어요.",
     nothingYet: "아직 출시할 게 없어요. 에이전트가 무언가를 바꾸면 출시가 열려요.",
+    screensWarn: "{names} 화면 점검에 실패했어요. 출시는 할 수 있어요.",
   },
 };
 
@@ -198,6 +200,7 @@ function Options({ repo, feature, options }: { repo: string; feature: FeatureVie
         </dd>
       </dl>
       {feature.shipped?.stale && <p className={styles.notice}>{t("stale")}</p>}
+      {failedScreens(feature).length > 0 && <p className={styles.notice}>{t("screensWarn", { names: failedScreens(feature).join(", ") })}</p>}
       <div className={styles.options}>
         <Option
           title={t("mergeTitle")}

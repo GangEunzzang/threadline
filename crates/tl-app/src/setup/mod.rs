@@ -1,3 +1,5 @@
+mod starters;
+
 use tl_core::t;
 use crate::{App, AppError, AppResult};
 use tl_core::{RepoConfig, ScanScope, SetupReport};
@@ -52,6 +54,12 @@ impl App {
         let scope = config.scope();
         if let Some(app) = scope.app.as_ref().filter(|a| !self.inner.repo.join(a).is_dir()) {
             return Err(AppError::Rejected(t!("There is no folder {} in this repository.", "이 저장소에 {} 폴더가 없어요.", app)));
+        }
+        if let Some(deploy) = config.deploy.as_ref().map(|d| d.cleaned()) {
+            if let Some(problem) = deploy.problem() {
+                return Err(AppError::Rejected(problem));
+            }
+            config.deploy = (deploy.build.is_some() || !deploy.environments.is_empty()).then_some(deploy);
         }
         config.app = scope.app;
         config.ignore = scope.ignore;

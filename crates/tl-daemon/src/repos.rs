@@ -89,6 +89,8 @@ impl Repos {
             maps: Arc::new(tl_project::LocalMaps),
             runs: Arc::new(tl_project::LocalRuns),
             docs: Arc::new(tl_project::LocalDocs),
+            deployer: Arc::new(tl_deploy::CommandDeployer::default()),
+            releases: Arc::new(tl_deploy::LocalReleases),
         };
         let tx = self.events.clone();
         let repo = root.to_string_lossy().into_owned();
@@ -101,6 +103,17 @@ impl Repos {
         let app = App::new(root, ports, publish).map_err(|e| e.to_string())?;
         apps.insert(root.to_path_buf(), app.clone());
         Ok(app)
+    }
+
+    /// Names of every repository this Mac has opened, so crash reports can leave them out.
+    pub fn repo_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.recent().into_iter().map(|r| r.name).collect();
+        if let Ok(apps) = self.apps.lock() {
+            names.extend(apps.keys().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()));
+        }
+        names.sort();
+        names.dedup();
+        names
     }
 
     fn recent_file(&self) -> PathBuf {

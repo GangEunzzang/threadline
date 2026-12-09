@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { DaemonEvent } from "./generated/DaemonEvent";
 import type { Capture } from "./generated/Capture";
+import type { CrashList } from "./generated/CrashList";
+import type { FeatureId } from "./generated/FeatureId";
 import type { DaemonInfo } from "./generated/DaemonInfo";
 import type { DesignSystemView } from "./generated/DesignSystemView";
 import type { DesignVariant } from "./generated/DesignVariant";
@@ -14,6 +16,12 @@ import type { PresetInfo } from "./generated/PresetInfo";
 import type { FeatureMap } from "./generated/FeatureMap";
 import type { MapView } from "./generated/MapView";
 import type { MapRun } from "./generated/MapRun";
+import type { RunComparison } from "./generated/RunComparison";
+import type { QueueView } from "./generated/QueueView";
+import type { FeatureScreens } from "./generated/FeatureScreens";
+import type { Prototype } from "./generated/Prototype";
+import type { Starter } from "./generated/Starter";
+import type { StarterWritten } from "./generated/StarterWritten";
 import type { Issue } from "./generated/Issue";
 import type { TrackerStatus } from "./generated/TrackerStatus";
 import type { RunRecord } from "./generated/RunRecord";
@@ -28,6 +36,8 @@ import type { SetupReport } from "./generated/SetupReport";
 import type { ScreenView } from "./generated/ScreenView";
 import type { ShipOptions } from "./generated/ShipOptions";
 import type { Request } from "./generated/Request";
+import type { NoteDraft } from "./generated/NoteDraft";
+import type { ReleasesView } from "./generated/ReleasesView";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -47,7 +57,11 @@ type Results = {
   "spec.review": FeatureView;
   "spec.answer": FeatureView;
   "spec.verify": FeatureView;
+  "spec.ask": FeatureView;
+  "spec.add": FeatureView;
   "message.send": FeatureView;
+  "message.cancel": FeatureView;
+  "message.send_queued": FeatureView;
   "term.run": ProcessView;
   "ship.draft": PrDraft;
   "design.import": FeatureView;
@@ -60,6 +74,14 @@ type Results = {
   "map.runs": MapRun[];
   "map.run_file": string;
   "map.send_back": FeatureView;
+  "map.compare": RunComparison;
+  "map.cancel": QueueView;
+  "qa.screens": FeatureScreens;
+  "qa.run_screens": FeatureScreens;
+  "map.prototype": Prototype;
+  "map.prototype_export": string;
+  "setup.starters": Starter[];
+  "setup.write_starter": StarterWritten;
   "issues.trackers": TrackerStatus[];
   "issues.list": Issue[];
   "issues.connect": TrackerStatus[];
@@ -108,6 +130,18 @@ type Results = {
   "docs.accept": FeatureView;
   "docs.dismiss": DocsView;
   "docs.restore": DocsView;
+  "releases.get": ReleasesView;
+  "release.draft": NoteDraft;
+  "release.start": ReleasesView;
+  "release.preview": ReleasesView;
+  "release.promote": ReleasesView;
+  "release.cancel": ReleasesView;
+  "release.rollback": ReleasesView;
+  "release.note": ReleasesView;
+  "pins.list": FeatureId[];
+  "pins.set": FeatureId[];
+  "crash.list": CrashList;
+  "crash.delete": null;
 };
 
 export type Method = Request["method"];
@@ -132,6 +166,16 @@ export function onDaemonEvent(handler: (event: DaemonEvent) => void): Promise<Un
 
 export function onDaemonStatus(handler: (status: { connected: boolean; failed?: boolean }) => void): Promise<UnlistenFn> {
   return listen<{ connected: boolean; failed?: boolean }>("daemon://status", (e) => handler(e.payload));
+}
+
+/** Written straight to this Mac's crash folder by the app shell, so it works while the daemon is down. */
+export function recordCrash(message: string, details: string): Promise<void> {
+  return invoke<void>("record_crash", { kind: "error", message, details }).catch(() => undefined);
+}
+
+/** Tells the app shell's freeze watchdog the window is alive; `awake` is false while the window is hidden. */
+export function heartbeat(awake: boolean, screen: string, first: boolean): Promise<void> {
+  return invoke<void>("heartbeat", { awake, screen, first }).catch(() => undefined);
 }
 
 export function daemonConnected(): Promise<boolean> {
