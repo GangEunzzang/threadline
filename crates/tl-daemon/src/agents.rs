@@ -82,8 +82,9 @@ impl Agents {
 
     pub fn updates(&self, refresh: bool) -> Vec<AgentUpdate> {
         let now = now_ms();
-        let views: Vec<AgentCliView> = self.views().into_iter().filter(|v| v.installed).collect();
         let custom = self.custom();
+        let has_feed = |agent: &str| tl_agents::source_of(agent, &custom).is_some_and(|(_, s)| s.npm.is_some() || s.github.is_some() || s.brew.is_some());
+        let views: Vec<AgentCliView> = self.views().into_iter().filter(|v| v.installed && has_feed(&v.agent)).collect();
         let due: Vec<&AgentCliView> = {
             let cache = self.updates.lock().map(|c| c.clone()).unwrap_or_default();
             views.iter().filter(|v| refresh || cache.get(&v.agent).is_none_or(|u| now - u.checked_ms > UPDATES_FRESH_MS || u.installed != v.version)).collect()
@@ -97,7 +98,7 @@ impl Agents {
                         let (command, source) = tl_agents::source_of(&v.agent, custom).unwrap_or_default();
                         let (latest, error) = match tl_agents::updates::latest(&source) {
                             Ok(Some(l)) => (Some(l), None),
-                            Ok(None) => (None, Some(t!("No release feed to check.", "확인할 배포 정보가 없어요."))),
+                            Ok(None) => (None, None),
                             Err(e) => (None, Some(e)),
                         };
                         let command = v.path.as_deref().and_then(|p| tl_agents::updates::update_command(Path::new(p), &command, &source));

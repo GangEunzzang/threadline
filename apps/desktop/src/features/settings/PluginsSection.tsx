@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { open } from "@tauri-apps/plugin-dialog";
 import { call, type PluginView } from "@threadline/api-client";
-import { Button } from "@threadline/ui";
+import { Badge, Button } from "@threadline/ui";
 import { useState } from "react";
 import { usePlugins } from "../../entities/plugin";
 import { useT, type Dict } from "../../shared/i18n";
@@ -72,8 +72,8 @@ function PluginRow({ p }: { p: PluginView }) {
             {p.manifest.version && <span className={settings.rowMeta}> {p.manifest.version}</span>}
           </span>
           {p.manifest.description && <span className={settings.rowMetaWrap}>{p.manifest.description}</span>}
-          <span className={`${settings.rowMeta} ${p.enabled && p.state === "running" ? styles.stateOn : p.enabled && p.state === "failed" ? styles.stateBad : ""}`}>{state}</span>
         </span>
+        <Badge tone={!p.enabled ? "neutral" : p.state === "running" ? "ok" : p.state === "failed" ? "bad" : "accent"}>{state}</Badge>
         {p.enabled && p.panel && (
           <Button kind="ghost" onClick={() => go({ name: "plugin", id: p.manifest.id })}>
             {t("open")}

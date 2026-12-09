@@ -47,7 +47,6 @@
 .pluginText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .perms { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .perm { height: 20px; padding: 0 8px; border-radius: 999px; background: var(--tl-soft); color: var(--tl-sub); font-size: 11px; font-weight: 500; display: inline-flex; align-items: center; }
-.stateOn { color: var(--tl-ok); }
 .stateBad { color: var(--tl-bad); }
 .log { margin: 4px 0 0; padding: 8px 10px; max-height: 140px; overflow: auto; border-radius: 8px; background: var(--tl-sunken); font-family: var(--tl-mono); font-size: 11px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; user-select: text; }
 .pluginFoot { display: flex; align-items: center; gap: 8px; padding: 12px 0 14px; border-top: 1px solid var(--tl-soft); }

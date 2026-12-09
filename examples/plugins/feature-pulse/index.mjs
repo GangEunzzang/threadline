@@ -64,7 +64,6 @@ async function refresh() {
   ];
   if (waiting.length > 0) nodes.push({ type: "list", items: waiting.map((f) => ({ title: `${f.id} · ${f.title}`, meta: f.status_line, badge: "Needs you" })) });
   else nodes.push({ type: "text", text: features.length ? "Nothing is waiting on you." : "No features yet.", tone: features.length ? "good" : "muted" });
-  nodes.push({ type: "text", text: `Updated ${new Date().toLocaleTimeString()}`, tone: "muted" });
   nodes.push({ type: "button", label: "Refresh", command: "refresh" });
   await call("plugin.panel", { nodes });
 }

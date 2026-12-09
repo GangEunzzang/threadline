@@ -14,7 +14,13 @@ const KNOWN: Record<string, string> = {
   threadline: "Threadline",
 };
 
-/** The name of an agent from its id; agents people added show their id. */
+const seen = new Map<string, string>();
+
+/** Keeps the names the background service reported, so agents people added show their own name. */
+export function rememberAgentNames(list: { agent: string; label: string }[]) {
+  for (const a of list) seen.set(a.agent, a.label);
+}
+
 export function agentName(id: string): string {
-  return KNOWN[id] ?? id;
+  return seen.get(id) ?? KNOWN[id] ?? id;
 }

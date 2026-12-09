@@ -10,6 +10,7 @@ import styles from "./Shell.module.css";
 import { keys } from "../shared/queryKeys";
 import { useMachine } from "../shared/machine";
 import { panelsOf, usePlugins } from "../entities/plugin";
+import { rememberAgentNames } from "../shared/agentName";
 
 const text: Dict<
   | "main" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting"
@@ -75,6 +76,7 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
   const go = useRoute((s) => s.go);
   const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), enabled: connection === "connected", staleTime: 300_000 });
   const ready = agents.data?.filter((a) => a.installed).map((a) => a.label) ?? [];
+  if (agents.data) rememberAgentNames(agents.data);
   const awake = useMachine(connection === "connected").data?.awake ?? false;
   const panels = panelsOf(usePlugins(connection === "connected").data);
   const onFeatures = view.name === "features" || view.name === "inbox" || view.name === "feature";
