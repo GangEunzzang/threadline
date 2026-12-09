@@ -13,6 +13,7 @@ import type { QuestionView } from "./QuestionView";
 import type { QueuedMessage } from "./QueuedMessage";
 import type { RunState } from "./RunState";
 import type { ScreenCheckView } from "./ScreenCheckView";
+import type { SessionView } from "./SessionView";
 import type { ShipView } from "./ShipView";
 import type { StageView } from "./StageView";
 
@@ -29,6 +30,10 @@ design_to_build: boolean, worktree_kept: boolean, issue: Issue | null, criteria:
  * Map screens this feature's runs checked, latest run per screen.
  */
 screen_checks: Array<ScreenCheckView>, qa_verified: boolean, shipped: ShipView | null, 
+/**
+ * The agent session, rewinds and forks.
+ */
+session: SessionView, 
 /**
  * The branch the feature starts from, when it isn't the repository's default.
  */

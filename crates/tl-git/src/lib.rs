@@ -1,7 +1,7 @@
 use tl_core::t;
 use std::path::Path;
 use std::process::Command;
-use tl_core::ports::{PortError, PortResult, PullRequest, PullRequests, Vcs};
+use tl_core::ports::{PortError, PortResult, PullRequest, PullRequests, SnapshotChange, SnapshotChangeKind, Vcs};
 use tl_core::FileChange;
 
 pub struct GitCli;
@@ -17,6 +17,49 @@ fn git(cwd: &Path, args: &[&str]) -> PortResult<String> {
         return Err(PortError::new(format!("git {}: {msg}", args.join(" "))));
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+fn git_env(cwd: &Path, env: &[(&str, &str)], args: &[&str]) -> PortResult<String> {
+    let out = Command::new("git")
+        .args(args)
+        .envs(env.iter().copied())
+        .current_dir(cwd)
+        .output()
+        .map_err(|e| PortError::new(format!("git: {e}")))?;
+    if !out.status.success() {
+        let msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(PortError::new(format!("git {}: {msg}", args.join(" "))));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// The folder's files as a tree, written through a copy of the index so the real one is left alone.
+fn worktree_tree(worktree: &Path) -> PortResult<String> {
+    let path = |name: &str| git(worktree, &["rev-parse", "--git-path", name]).map(|p| worktree.join(p));
+    let index = path("index")?;
+    let scratch = path("threadline-snapshot.index")?;
+    if index.exists() {
+        std::fs::copy(&index, &scratch).map_err(|e| PortError::new(e.to_string()))?;
+    }
+    let file = scratch.to_string_lossy().into_owned();
+    let env = [("GIT_INDEX_FILE", file.as_str())];
+    let tree = git_env(worktree, &env, &["add", "-A"]).and_then(|_| git_env(worktree, &env, &["write-tree"]));
+    let _ = std::fs::remove_file(&scratch);
+    tree
+}
+
+pub fn parse_name_status(out: &str) -> Vec<SnapshotChange> {
+    out.lines()
+        .filter_map(|line| {
+            let (status, path) = line.split_once('\t')?;
+            let kind = match status.chars().next()? {
+                'A' => SnapshotChangeKind::Added,
+                'D' => SnapshotChangeKind::Deleted,
+                _ => SnapshotChangeKind::Changed,
+            };
+            Some(SnapshotChange { path: path.to_string(), kind })
+        })
+        .collect()
 }
 
 /// A fetch never asks for a password and gives up after `limit`, so an unreachable remote can't hold up a run.
@@ -130,6 +173,42 @@ impl Vcs for GitCli {
     fn restore_worktree(&self, repo: &Path, path: &Path, branch: &str) -> PortResult<()> {
         let _ = git(repo, &["worktree", "prune"]);
         git(repo, &["worktree", "add", &path.to_string_lossy(), branch]).map(|_| ())
+    }
+
+    fn snapshot(&self, worktree: &Path) -> PortResult<String> {
+        let tree = worktree_tree(worktree)?;
+        let head = git(worktree, &["rev-parse", "HEAD"])?;
+        let who = [
+            ("GIT_AUTHOR_NAME", "Threadline"),
+            ("GIT_AUTHOR_EMAIL", "threadline@localhost"),
+            ("GIT_COMMITTER_NAME", "Threadline"),
+            ("GIT_COMMITTER_EMAIL", "threadline@localhost"),
+        ];
+        let commit = git_env(worktree, &who, &["commit-tree", &tree, "-p", &head, "-m", "Threadline snapshot"])?;
+        // A ref keeps the commit from being garbage-collected while the thread can still go back to it.
+        git(worktree, &["update-ref", &format!("refs/threadline/snapshots/{commit}"), &commit])?;
+        Ok(commit)
+    }
+
+    fn snapshot_changes(&self, worktree: &Path, snapshot: &str) -> PortResult<Vec<SnapshotChange>> {
+        let tree = worktree_tree(worktree)?;
+        let out = git(worktree, &["diff-tree", "-r", "--no-renames", "--name-status", snapshot, &tree])?;
+        Ok(parse_name_status(&out))
+    }
+
+    fn restore_snapshot(&self, worktree: &Path, snapshot: &str) -> PortResult<Vec<SnapshotChange>> {
+        let changes = self.snapshot_changes(worktree, snapshot)?;
+        for c in changes.iter().filter(|c| c.kind == SnapshotChangeKind::Added) {
+            std::fs::remove_file(worktree.join(&c.path)).map_err(|e| PortError::new(format!("{}: {e}", c.path)))?;
+        }
+        let back: Vec<&str> = changes.iter().filter(|c| c.kind != SnapshotChangeKind::Added).map(|c| c.path.as_str()).collect();
+        let source = format!("--source={snapshot}");
+        for chunk in back.chunks(200) {
+            let mut args = vec!["restore", source.as_str(), "--worktree", "--"];
+            args.extend(chunk.iter().copied());
+            git(worktree, &args)?;
+        }
+        Ok(changes)
     }
 
     fn fetch(&self, repo: &Path, branch: Option<&str>) -> PortResult<()> {
@@ -436,6 +515,41 @@ pub fn current_branch(repo: &Path) -> PortResult<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_snapshot_puts_changed_new_and_deleted_files_back() {
+        let dir = std::env::temp_dir().join(format!("tl-git-snap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("dir");
+        let write = |name: &str, body: &str| std::fs::write(dir.join(name), body).expect("write");
+        write("a.txt", "one\n");
+        write("b.txt", "keep\n");
+        write(".gitignore", "ignored.log\n");
+        init_repo(&dir, "start").expect("init");
+        write("a.txt", "two\n");
+        write("draft.txt", "untracked but saved\n");
+        let snap = GitCli.snapshot(&dir).expect("snapshot");
+        assert!(GitCli.snapshot_changes(&dir, &snap).expect("changes").is_empty());
+
+        write("a.txt", "three\n");
+        write("new.txt", "made later\n");
+        write("ignored.log", "left alone\n");
+        std::fs::remove_file(dir.join("b.txt")).expect("rm");
+        let mut changes = GitCli.snapshot_changes(&dir, &snap).expect("changes");
+        changes.sort_by(|x, y| x.path.cmp(&y.path));
+        let kinds: Vec<(&str, SnapshotChangeKind)> = changes.iter().map(|c| (c.path.as_str(), c.kind)).collect();
+        assert_eq!(kinds, vec![("a.txt", SnapshotChangeKind::Changed), ("b.txt", SnapshotChangeKind::Deleted), ("new.txt", SnapshotChangeKind::Added)]);
+
+        GitCli.restore_snapshot(&dir, &snap).expect("restore");
+        let read = |name: &str| std::fs::read_to_string(dir.join(name)).ok();
+        assert_eq!(read("a.txt").as_deref(), Some("two\n"));
+        assert_eq!(read("b.txt").as_deref(), Some("keep\n"));
+        assert_eq!(read("draft.txt").as_deref(), Some("untracked but saved\n"));
+        assert_eq!(read("new.txt"), None);
+        assert_eq!(read("ignored.log").as_deref(), Some("left alone\n"));
+        assert_eq!(git(&dir, &["rev-list", "--count", "HEAD"]).expect("count"), "1", "no commit lands on the branch");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn reads_pr_checks_and_comments() {

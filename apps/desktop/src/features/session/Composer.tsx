@@ -22,6 +22,7 @@ import {
   useStop,
   useThread,
 } from "./api";
+import { useSessionPanel } from "./panel";
 import { earlierPrompts, recallStep, replaceTrigger, triggerAt, type Recall, type Trigger } from "./composerText";
 import { currentChoice, optionsFor, useModelPick } from "./modelPick";
 import { ContextGauge, ModelPicker } from "./ModelPicker";
@@ -268,6 +269,14 @@ export function Composer({
   const clearRefs = useComposerRefs((s) => s.clear);
   const shownRefs = asking ? refs.filter((r) => r.kind === "file") : refs;
   const target = refTarget(refs);
+  const refill = useSessionPanel((s) => s.refill[feature.id]);
+  const setRefill = useSessionPanel((s) => s.setRefill);
+  useEffect(() => {
+    if (refill === undefined) return;
+    setDraft(refill);
+    setRefill(feature.id, undefined);
+    input.current?.focus();
+  }, [refill, feature.id, setDraft, setRefill]);
   const prompts = saved.list;
   const pending = usePromptInsert((s) => s.pending);
   const takePending = usePromptInsert((s) => s.take);

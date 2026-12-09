@@ -903,7 +903,7 @@ fn queued_messages_go_out_together_when_the_run_ends_unless_cancelled() {
     assert!(view.queued.is_empty());
     assert!(view.last_run.as_ref().is_some_and(|r| r.running), "the queue became the next run");
     let prompts = agent.prompts.lock().expect("lock");
-    assert_eq!(prompts[1], ("Add a test\n\nAnd a docs line".into(), Some("held".into())));
+    assert_eq!(prompts[1], ("Add a test\n\nAnd a docs line".into(), Some("held-1".into())));
 }
 
 #[test]
@@ -1313,6 +1313,98 @@ fn pasted_images_are_saved_where_the_agent_can_read_them() {
 }
 
 #[test]
+fn rewinding_the_chat_resumes_the_session_at_the_turn_before_in_a_copy() {
+    let (app, agent, id) = held(true);
+    agent.finish("built");
+    let second = app.send_message(&id, "Also allow two codes", SendOptions::default()).expect("runs");
+    let seq = second.session.turns.last().expect("turn").seq;
+    agent.finish("two codes");
+    let preview = app.rewind_preview(&id, seq).expect("previews");
+    assert!(preview.files.as_ref().is_some_and(|f| f.len() == 1), "files were saved before the run");
+    assert!(!preview.fresh);
+    let view = app.rewind(&id, seq, true, true).expect("rewinds");
+    assert!(view.session.undo.is_some_and(|u| u.chat && u.files));
+    assert_eq!(view.session.turns.len(), 1, "the rewound message is out of the chat");
+    let next = view.session.next.expect("session");
+    assert_eq!((next.id.as_str(), next.at.as_deref(), next.fork), ("held-1", Some("m1"), true));
+
+    app.send_message(&id, "Only one code after all", SendOptions::default()).expect("runs");
+    let resumes = agent.resumes.lock().expect("lock").clone();
+    assert_eq!(resumes.last(), Some(&(Some("held-1".to_string()), Some("m1".to_string()), true)));
+    assert!(app.undo_rewind(&id).is_err(), "busy agent");
+    agent.finish("one code");
+    assert!(app.feature(&id).expect("loads").session.undo.is_none(), "a new run ends the undo");
+}
+
+#[test]
+fn a_rewind_can_be_undone_and_files_only_keeps_the_chat() {
+    let (app, agent, id) = held(true);
+    agent.finish("built");
+    let first = app.feature(&id).expect("loads").session.turns[0].seq;
+    let view = app.rewind(&id, first, false, true).expect("rewinds files");
+    assert_eq!(view.session.turns.len(), 1, "files only keeps the chat");
+    assert_eq!(view.session.next.as_ref().map(|p| p.id.as_str()), Some("held-1"));
+    let view = app.rewind(&id, first, true, false).expect("rewinds chat");
+    assert!(view.session.next.is_none(), "back to before the first message starts fresh");
+    let view = app.undo_rewind(&id).expect("undoes");
+    assert_eq!(view.session.turns.len(), 1);
+    assert_eq!(view.session.next.map(|p| p.id), Some("held-1".into()));
+    assert!(app.rewind(&id, 9999, true, false).is_err());
+}
+
+#[test]
+fn forking_a_reply_starts_a_feature_that_continues_from_it() {
+    let (app, agent, id) = held(true);
+    agent.finish("built");
+    let seq = app.feature(&id).expect("loads").session.turns[0].seq;
+    let fork = app.fork(&id, seq).expect("forks");
+    assert!(fork.title.ends_with("· fork 1"));
+    assert!(fork.spec_approved);
+    assert_eq!(fork.session.forked_from.as_ref().map(|f| f.feature.clone()), Some(id.clone()));
+    assert_eq!(fork.session.next.as_ref().and_then(|p| p.at.as_deref()), Some("m1"));
+    assert_eq!(app.feature(&id).expect("loads").session.forks.len(), 1);
+    app.send_message(&fork.id, "Try percent codes", SendOptions::default()).expect("runs in the fork");
+    let prompts = agent.prompts.lock().expect("lock").clone();
+    assert!(prompts.last().is_some_and(|p| p.0.contains("continuing our conversation") && p.0.contains(fork.id.as_str())));
+    assert_eq!(agent.resumes.lock().expect("lock").last(), Some(&(Some("held-1".to_string()), Some("m1".to_string()), true)));
+}
+
+#[test]
+fn clear_and_compact_act_on_the_session() {
+    let (app, agent, id) = held(true);
+    agent.finish("built");
+    let view = app.send_message(&id, "/compact", SendOptions::default()).expect("compacts");
+    assert_eq!(view.last_run.as_ref().map(|r| r.purpose), Some(tl_core::RunPurpose::Compact));
+    assert_eq!(agent.prompts.lock().expect("lock").last().map(|p| p.0.clone()), Some("/compact".into()));
+    agent.finish("compacted");
+    let view = app.send_message(&id, "/clear", SendOptions::default()).expect("clears");
+    assert!(view.session.next.is_none());
+    app.send_message(&id, "Start again", SendOptions::default()).expect("runs");
+    let prompts = agent.prompts.lock().expect("lock").clone();
+    assert!(prompts.last().is_some_and(|p| p.1.is_none() && p.0.contains("Approved spec")), "a fresh session gets the spec again");
+}
+
+#[test]
+fn helpers_are_recorded_and_the_main_chat_keeps_only_its_own_steps() {
+    use tl_core::session::{TaskKind, TaskStatus};
+    let agent = Arc::new(HeldAgent::new(true));
+    *agent.opening.lock().expect("lock") = vec![
+        AgentEvent::TaskStarted { id: "t1".into(), handle: "h1".into(), kind: TaskKind::Agent, name: "Explore".into(), description: "Find cart sums".into(), prompt: "Find every place".into() },
+        AgentEvent::TaskStep { id: "t1".into(), tool: "Read".into(), target: "cart.py".into() },
+        AgentEvent::TaskFinished { id: "t1".into(), status: TaskStatus::Done, summary: Some("14 files".into()), duration_ms: 38_000 },
+    ];
+    let (app, ..) = app_with(agent.clone(), agent.prompts.clone());
+    let f = app.create_feature("Coupons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    let thread = app.thread(&f.id).expect("thread");
+    assert!(thread.iter().any(|e| matches!(&e.kind, EventKind::TaskStarted { handle, .. } if handle == "h1")));
+    assert!(thread.iter().any(|e| matches!(&e.kind, EventKind::TaskFinished { status: TaskStatus::Done, .. })));
+    assert!(!thread.iter().any(|e| matches!(&e.kind, EventKind::AgentTool { .. })));
+    assert!(app.stop_task(&f.id, "nope").is_err());
+}
+
+#[test]
 fn terminal_panes_restore_their_agent_session_and_close_with_the_layout() {
     use tl_core::ports::Terminals;
     use tl_core::terminal::{PaneKind, PaneNode, SplitDir, TermLayout, TermPane, TermTab};
@@ -1681,4 +1773,134 @@ fn a_design_round_stopped_by_the_limit_is_drawn_again_with_the_same_brief() {
     let briefs: Vec<String> = kinds(&app, &f.id).into_iter().filter_map(|k| if let EventKind::DesignRequested { brief, .. } = k { Some(brief) } else { None }).collect();
     assert_eq!(briefs, ["Calm and roomy", "Calm and roomy"]);
     assert_eq!(app.feature(&f.id).expect("loads").last_run.expect("run").purpose, tl_core::RunPurpose::Design);
+}
+
+#[test]
+fn compact_and_clear_typed_while_the_agent_works_wait_for_the_run_and_go_out_in_order() {
+    let (app, agent, id) = held(true);
+    let view = app.send_message(&id, "/compact", SendOptions::default()).expect("queues");
+    assert_eq!(view.queued.len(), 1, "a session command never goes into the running turn");
+    app.send_message(&id, "/clear", SendOptions::default()).expect("queues");
+    app.send_message(&id, "Then add tests", SendOptions::default()).expect("goes in live");
+    assert_eq!(*agent.received.lock().expect("lock"), vec!["Then add tests".to_string()]);
+    agent.finish("built");
+    let view = app.feature(&id).expect("loads");
+    assert_eq!(view.last_run.as_ref().map(|r| (r.purpose, r.running)), Some((tl_core::RunPurpose::Compact, true)), "/compact runs first");
+    assert_eq!(view.queued.len(), 1, "/clear waits for the compaction");
+    agent.finish("compacted");
+    let view = app.feature(&id).expect("loads");
+    assert!(view.queued.is_empty());
+    assert!(view.session.next.is_none(), "/clear went out after it");
+}
+
+#[test]
+fn a_message_sent_mid_run_is_a_point_to_rewind_to_with_its_files() {
+    let (app, agent, id) = held(true);
+    let view = app.send_message(&id, "Use a dropdown", SendOptions::default()).expect("goes in live");
+    let mid = view.session.turns.last().expect("turn");
+    assert!(mid.files, "the folder was saved before the message went in");
+    agent.finish("done");
+    let view = app.rewind(&id, mid.seq, true, true).expect("rewinds to before the mid-run message");
+    assert_eq!(view.session.turns.len(), 1);
+}
+
+/// Codex as #71 runs it: resumes its own thread by id, can't resume part-way.
+struct CodexLike(ScriptedAgent);
+
+impl tl_core::ports::AgentDriver for CodexLike {
+    fn id(&self) -> &'static str {
+        "codex"
+    }
+    fn label(&self) -> &'static str {
+        "Codex"
+    }
+    fn detect(&self) -> tl_core::ports::Detection {
+        self.0.detect()
+    }
+    fn start(&self, req: tl_core::ports::RunRequest, sink: tl_core::ports::AgentSink) -> tl_core::ports::PortResult<Box<dyn tl_core::ports::RunHandle>> {
+        self.0.start(req, sink)
+    }
+    fn can_resume(&self) -> bool {
+        true
+    }
+    fn transcript(&self, id: &str) -> Option<tl_core::Transcript> {
+        let summary = tl_core::SessionSummary {
+            agent: "codex".into(),
+            id: id.into(),
+            title: "Why is stock cached 60 s?".into(),
+            cwd: "/r".into(),
+            origin: "codex_cli_rs".into(),
+            branch: None,
+            model: None,
+            messages: 2,
+            started_ms: 0,
+            updated_ms: 0,
+        };
+        Some(tl_core::Transcript { summary, turns: vec![tl_core::SessionTurn { role: tl_core::TurnRole::User, text: "Why is stock cached 60 s?".into() }], omitted: 0 })
+    }
+}
+
+fn codex_app() -> (App, Prompts) {
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let script = vec![
+        AgentEvent::Session("t-1".into()),
+        AgentEvent::Text("Done.".into()),
+        AgentEvent::Finished { ok: true, summary: Some("Done.".into()), duration_ms: 1, cost_usd: None },
+    ];
+    let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(CodexLike(ScriptedAgent { script, prompts: prompts.clone() }))];
+    let (app, ..) = app_from(agents, prompts.clone(), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), Arc::default());
+    (app, prompts)
+}
+
+#[test]
+fn a_codex_session_from_history_continues_in_a_new_feature() {
+    let (app, prompts) = codex_app();
+    let f = app.adopt_session("codex", "t-9", None).expect("adopts");
+    assert!(f.spec_approved);
+    app.send_message(&f.id, "Make it 30 s", SendOptions::default()).expect("runs");
+    let prompts = prompts.lock().expect("lock");
+    assert_eq!(prompts[0].1.as_deref(), Some("t-9"), "Codex resumes the thread it was in");
+    assert!(prompts[0].0.contains("continuing our conversation"));
+}
+
+#[test]
+fn rewinding_a_codex_session_from_history_to_its_first_message_here_tells_the_earlier_conversation() {
+    let (app, prompts) = codex_app();
+    let f = app.adopt_session("codex", "t-9", None).expect("adopts");
+    let first = app.send_message(&f.id, "Make it 30 s", SendOptions::default()).expect("runs");
+    let seq = first.session.turns[0].seq;
+    assert!(app.rewind_preview(&f.id, seq).expect("previews").fresh, "the resumed thread now holds the later turn too");
+    app.rewind(&f.id, seq, true, false).expect("rewinds");
+    app.send_message(&f.id, "Make it 10 s", SendOptions::default()).expect("runs");
+    let prompts = prompts.lock().expect("lock");
+    let (text, resume) = prompts.last().expect("prompt");
+    assert_eq!(resume, &None);
+    assert!(text.contains("- Me: Why is stock cached 60 s?"), "{text}");
+    assert!(!text.contains("30 s"), "what was rewound isn't told");
+}
+
+#[test]
+fn rewinding_a_codex_chat_starts_a_new_thread_told_what_came_before() {
+    let (app, prompts) = codex_app();
+    let f = app.create_feature("Stock cache").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let codex = SendOptions { agent: Some("codex".into()), ..SendOptions::default() };
+    app.send_message(&f.id, "Explain the stock cache", codex).expect("runs");
+    let second = app.send_message(&f.id, "Now drop it to 5 s", SendOptions::default()).expect("runs");
+    let seq = second.session.turns.last().expect("turn").seq;
+    assert!(app.rewind_preview(&f.id, seq).expect("previews").fresh, "Codex can't go back part-way, so a new thread starts");
+    app.rewind(&f.id, seq, true, true).expect("rewinds");
+    app.send_message(&f.id, "Drop it to 30 s instead", SendOptions::default()).expect("runs");
+    let fork = app.fork(&f.id, app.feature(&f.id).expect("loads").session.turns[0].seq).expect("forks");
+    app.send_message(&fork.id, "Try 10 s", SendOptions::default()).expect("runs in the fork");
+    let prompts = prompts.lock().expect("lock");
+    let (after, resume) = &prompts[2];
+    assert_eq!(resume, &None);
+    assert!(after.contains("This is a new session"), "{after}");
+    assert!(after.contains("- Explain the stock cache"));
+    assert!(!after.contains("5 s"), "what was rewound isn't told");
+    let (forked, resume) = &prompts[3];
+    assert_eq!(resume, &None);
+    assert!(forked.contains("This is a new session") && forked.contains("- Explain the stock cache"), "{forked}");
+    assert!(!forked.contains("30 s"), "a fork is told only what came before the reply it starts from");
 }

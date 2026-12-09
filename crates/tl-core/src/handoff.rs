@@ -8,7 +8,62 @@ const REPLY_CHARS: usize = 1200;
 /// A compact account of the thread for an agent that takes over from another one.
 /// `None` when no other agent has worked on the thread yet.
 pub fn summary(events: &[Event], next_agent: &str, label: impl Fn(&str) -> String) -> Option<String> {
+    let agents = agents(events);
+    let others: Vec<String> = agents.iter().filter(|a| a.as_str() != next_agent).map(|a| label(a)).collect();
+    if others.is_empty() {
+        return None;
+    }
+    account(
+        events,
+        format!(
+            "You are taking over this thread from {}. You don't have their session, so here is what happened so far, taken from the thread. Read the files in this folder for the current state; don't redo finished work.",
+            others.join(" and ")
+        ),
+    )
+}
+
+/// The same account for an agent starting a new session on a thread it can't resume part-way, such as after a rewind.
+/// `None` when nothing was asked yet.
+pub fn recap(events: &[Event]) -> Option<String> {
+    recap_with(events, &[])
+}
+
+/// A recap that starts with `earlier`, the conversation the session had before it was taken over into this thread.
+pub fn recap_with(events: &[Event], earlier: &[crate::session::SessionTurn]) -> Option<String> {
+    let said: Vec<&crate::session::SessionTurn> = earlier.iter().filter(|t| t.role != crate::session::TurnRole::Tool).collect();
+    if said.is_empty() && !events.iter().any(|e| matches!(e.kind, EventKind::MessageSent { .. })) {
+        return None;
+    }
+    let mut intro = "This is a new session on a thread we already worked on. Here is the conversation up to now, taken from the thread; anything after it was taken back. Read the files in this folder for the current state; don't redo finished work.".to_string();
+    if !said.is_empty() {
+        intro.push_str("\n\nOur conversation before this thread, oldest first:");
+        let skip = said.len().saturating_sub(EARLIER);
+        if skip > 0 {
+            intro.push_str(&format!("\n- ({skip} earlier messages left out)"));
+        }
+        for t in said.iter().skip(skip) {
+            let who = if t.role == crate::session::TurnRole::User { "Me" } else { "You" };
+            intro.push_str(&format!("\n- {who}: {}", clip(&t.text, MESSAGE_CHARS)));
+        }
+    }
+    account(events, intro)
+}
+
+const EARLIER: usize = 12;
+
+fn agents(events: &[Event]) -> Vec<String> {
     let mut agents: Vec<String> = Vec::new();
+    for e in events {
+        if let EventKind::RunStarted { agent, .. } = &e.kind
+            && !agents.contains(agent)
+        {
+            agents.push(agent.clone());
+        }
+    }
+    agents
+}
+
+fn account(events: &[Event], intro: String) -> Option<String> {
     let mut asked: Vec<String> = Vec::new();
     let mut files: Vec<FileChange> = Vec::new();
     let mut reply = String::new();
@@ -20,12 +75,7 @@ pub fn summary(events: &[Event], next_agent: &str, label: impl Fn(&str) -> Strin
         match &e.kind {
             EventKind::MessageSent { text } => asked.push(clip(text, MESSAGE_CHARS)),
             EventKind::DesignRequested { brief, .. } if !brief.trim().is_empty() => asked.push(clip(&format!("(design) {brief}"), MESSAGE_CHARS)),
-            EventKind::RunStarted { agent, .. } => {
-                if !agents.contains(agent) {
-                    agents.push(agent.clone());
-                }
-                run_text.clear();
-            }
+            EventKind::RunStarted { .. } => run_text.clear(),
             EventKind::AgentText { text, .. } => {
                 run_text.push_str(text);
                 run_text.push('\n');
@@ -44,14 +94,7 @@ pub fn summary(events: &[Event], next_agent: &str, label: impl Fn(&str) -> Strin
             _ => {}
         }
     }
-    let others: Vec<String> = agents.iter().filter(|a| a.as_str() != next_agent).map(|a| label(a)).collect();
-    if others.is_empty() {
-        return None;
-    }
-    let mut out = vec![format!(
-        "You are taking over this thread from {}. You don't have their session, so here is what happened so far, taken from the thread. Read the files in this folder for the current state; don't redo finished work.",
-        others.join(" and ")
-    )];
+    let mut out = vec![intro];
     if !asked.is_empty() {
         out.push("\nWhat I asked, oldest first:".into());
         let skip = asked.len().saturating_sub(MESSAGES);
@@ -142,6 +185,36 @@ mod tests {
         assert!(text.contains("- Reasons are saved (no API yet)"));
         assert!(!text.contains("Reason is required"));
         assert!(text.contains("- Checks failed: pnpm test"));
+    }
+
+    #[test]
+    fn a_recap_tells_a_new_session_what_happened() {
+        let rid = RunId::new(&FeatureId::from_number(1), 2);
+        let thread = events(vec![
+            EventKind::MessageSent { text: "Add coupons".into() },
+            run("codex", 2),
+            EventKind::RunFinished { run_id: rid, ok: true, summary: Some("Coupons added.".into()), duration_ms: 1, cost_usd: None },
+        ]);
+        let text = recap(&thread).expect("a recap");
+        assert!(text.starts_with("This is a new session"));
+        assert!(text.contains("- Add coupons"));
+        assert!(text.contains("The last reply:\nCoupons added."));
+        assert_eq!(recap(&[]), None);
+    }
+
+    #[test]
+    fn a_recap_carries_the_conversation_from_before_the_thread() {
+        use crate::session::{SessionTurn, TurnRole};
+        let earlier = vec![
+            SessionTurn { role: TurnRole::User, text: "Why is stock cached 60 s?".into() },
+            SessionTurn { role: TurnRole::Tool, text: "shell rg cache".into() },
+            SessionTurn { role: TurnRole::Agent, text: "Because of the CDN.".into() },
+        ];
+        let text = recap_with(&[], &earlier).expect("a recap");
+        assert!(text.contains("- Me: Why is stock cached 60 s?"));
+        assert!(text.contains("- You: Because of the CDN."));
+        assert!(!text.contains("rg cache"));
+        assert_eq!(recap_with(&[], &earlier[1..2]), None);
     }
 
     #[test]
