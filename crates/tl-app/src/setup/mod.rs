@@ -1,3 +1,5 @@
+mod starters;
+
 use tl_core::t;
 use crate::{App, AppError, AppResult};
 use tl_core::{RepoConfig, ScanScope, SetupReport};

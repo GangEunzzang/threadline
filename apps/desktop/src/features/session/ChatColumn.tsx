@@ -1,4 +1,4 @@
-import type { Detection, FeatureView } from "@threadline/api-client";
+import type { Detection, FeatureView, SpecSuggestion } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isSendKey } from "../../shared/isSendKey";
@@ -9,14 +9,15 @@ import { useDraft } from "../../shared/useDraft";
 import { useLang, useT, type Dict } from "../../shared/i18n";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useSend, useStop, useThread } from "./api";
+import { useAddToSpec, useAsk, useCancelQueued, useSend, useSendQueued, useStop, useThread } from "./api";
 import styles from "./Chat.module.css";
 import { useAllowCommands } from "./useAllowCommands";
 import { agentLabel, buildTimeline, type AgentItem, type Item, type PlanItem } from "./timeline";
 
 const text: Dict<
   | "workedThrough" | "planLabel" | "planTitle" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn"
-  | "stopped" | "attachTitle" | "hintRunning" | "hintNewRound" | "hintSkipDesign" | "hintContinue" | "hintNew" | "dropHint"
+  | "stopped" | "attachTitle" | "hintLive" | "hintQueue" | "hintReading" | "hintAsk" | "phAsk" | "askLabel" | "queued" | "notSent" | "sendNow" | "cancel"
+  | "cancelTitle" | "suggested" | "criterion" | "decision" | "addToSpec" | "added" | "hintNewRound" | "hintSkipDesign" | "hintContinue" | "hintNew" | "dropHint"
   | "loading" | "jump" | "attached" | "remove" | "messageAgent" | "phDesign" | "phChange" | "phFirst" | "attachFiles"
   | "attachFilesTitle" | "agent" | "canRunTitle" | "editOnlyTitle" | "canRun" | "stop" | "send"
 > = {
@@ -32,7 +33,22 @@ const text: Dict<
     finishedIn: "Finished in {time}",
     stopped: "The run stopped before finishing.",
     attachTitle: "Attach files for the agent",
-    hintRunning: "{agent} is working. Type your next message.",
+    hintLive: "Goes to {agent} now",
+    hintQueue: "Sends when {agent} finishes",
+    hintReading: "{agent} is reading the spec.",
+    hintAsk: "Answers only. No file changes.",
+    phAsk: "Ask the agent about the spec…",
+    askLabel: "Ask about the spec",
+    queued: "Queued · goes out when {agent} finishes",
+    notSent: "Not sent yet",
+    sendNow: "Send now",
+    cancel: "Cancel",
+    cancelTitle: "Don't send this message",
+    suggested: "Suggested for the spec",
+    criterion: "Done when",
+    decision: "Decision",
+    addToSpec: "Add to spec",
+    added: "Added",
     hintNewRound: "Starts a new design round",
     hintSkipDesign: "Skips design and builds",
     hintContinue: "Continues on {branch}",
@@ -67,7 +83,22 @@ const text: Dict<
     finishedIn: "{time} 만에 끝났어요",
     stopped: "끝나기 전에 멈췄어요.",
     attachTitle: "에이전트에게 줄 파일 첨부",
-    hintRunning: "{agent}가 작업 중이에요. 다음 메시지를 적어 두세요.",
+    hintLive: "{agent}에게 바로 전달돼요",
+    hintQueue: "{agent}가 끝나면 보내요",
+    hintReading: "{agent}가 스펙을 읽고 있어요.",
+    hintAsk: "답만 해요. 파일은 고치지 않아요.",
+    phAsk: "스펙에 대해 에이전트에게 물어보세요…",
+    askLabel: "스펙 질문",
+    queued: "대기 중 · {agent}가 끝나면 보내요",
+    notSent: "아직 보내지 않았어요",
+    sendNow: "지금 보내기",
+    cancel: "취소",
+    cancelTitle: "이 메시지 보내지 않기",
+    suggested: "스펙 수정 제안",
+    criterion: "완료 조건",
+    decision: "결정",
+    addToSpec: "스펙에 추가",
+    added: "추가함",
     hintNewRound: "새 디자인 회차를 시작해요",
     hintSkipDesign: "디자인을 건너뛰고 빌드해요",
     hintContinue: "{branch}에서 이어서 작업해요",
@@ -139,7 +170,43 @@ function Plan({ items }: { items: PlanItem[] }) {
   );
 }
 
-function AgentMessage({ item, running }: { item: AgentItem; running: boolean }) {
+type SpecLink = { approved: boolean; has: (s: SpecSuggestion) => boolean; add: (s: SpecSuggestion) => void; adding: boolean };
+
+function Suggestions({ items, spec }: { items: SpecSuggestion[]; spec: SpecLink }) {
+  const t = useT(text);
+  return (
+    <div className={styles.suggestions} aria-label={t("suggested")}>
+      <span className={styles.planTitle}>{t("suggested")}</span>
+      <ul className={styles.planList}>
+        {items.map((s) => {
+          const added = spec.has(s);
+          return (
+            <li key={`${s.kind}-${s.text}`} className={styles.suggestion}>
+              <span className={styles.suggestionText}>
+                <span className={styles.suggestionKind}>{t(s.kind)}</span>
+                {s.text}
+              </span>
+              {added ? (
+                <span className={styles.suggestionAdded}>
+                  <Icon name="check" size={11} />
+                  {t("added")}
+                </span>
+              ) : (
+                !spec.approved && (
+                  <Button icon={<Icon name="plus" size={12} />} onClick={() => spec.add(s)} disabled={spec.adding}>
+                    {t("addToSpec")}
+                  </Button>
+                )
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function AgentMessage({ item, running, spec }: { item: AgentItem; running: boolean; spec: SpecLink }) {
   const t = useT(text);
   const lastText = [...item.blocks].reverse().find((b) => b.type === "text");
   return (
@@ -170,7 +237,8 @@ function AgentMessage({ item, running }: { item: AgentItem; running: boolean }) 
           ))}
         </div>
       )}
-      {!item.finished && running && (
+      {item.suggestions.length > 0 && <Suggestions items={item.suggestions} spec={spec} />}
+      {!item.finished && !item.continued && running && (
         <span className={styles.working} role="status">
           <span className={styles.pulse} />
           {item.blocks.length === 0 ? t("startingOn", { branch: item.branch }) : t("working")}
@@ -191,7 +259,7 @@ function AgentMessage({ item, running }: { item: AgentItem; running: boolean }) 
   );
 }
 
-function Row({ item, running }: { item: Item; running: boolean }) {
+function Row({ item, running, spec }: { item: Item; running: boolean; spec: SpecLink }) {
   if (item.kind === "user") return <div className={styles.user} data-selectable>{item.text}</div>;
   if (item.kind === "system")
     return (
@@ -201,7 +269,7 @@ function Row({ item, running }: { item: Item; running: boolean }) {
         <span className={styles.systemText}>{item.text}</span>
       </div>
     );
-  return <AgentMessage item={item} running={running} />;
+  return <AgentMessage item={item} running={running} spec={spec} />;
 }
 
 export function ChatColumn({
@@ -222,7 +290,22 @@ export function ChatColumn({
   const items = useMemo(() => buildTimeline(thread.data ?? []), [thread.data, lang]);
   const running = !!feature.last_run?.running;
   const send = useSend(repo, feature.id);
+  const ask = useAsk(repo, feature.id);
+  const cancel = useCancelQueued(repo, feature.id);
+  const sendQueued = useSendQueued(repo, feature.id);
+  const addToSpec = useAddToSpec(repo, feature.id);
   const stop = useStop(repo, feature.id);
+  const error = send.error ?? ask.error ?? cancel.error ?? addToSpec.error ?? sendQueued.error;
+  const asking = !feature.spec_approved;
+  const runPurpose = feature.last_run?.purpose;
+  const readingSpec = running && (runPurpose === "spec_review" || runPurpose === "spec_ask");
+  const runAgent = agentLabel(feature.last_run?.agent ?? "claude_code");
+  const spec: SpecLink = {
+    approved: feature.spec_approved,
+    has: (s) => feature.spec.split("\n").some((l) => l.trim() === `- ${s.text}`),
+    add: (s) => addToSpec.mutate(s),
+    adding: addToSpec.isPending,
+  };
   const [draft, setDraft, clearDraft] = useDraft(`chat:${repo}:${feature.id}`);
   const installed = agents.filter((a) => a.installed);
   const [agent, setAgent] = useState(feature.last_run?.agent ?? installed[0]?.agent ?? "claude_code");
@@ -260,7 +343,7 @@ export function ChatColumn({
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && pinned) el.scrollTop = el.scrollHeight;
-  }, [items, pinned, running]);
+  }, [items, pinned, running, feature.queued.length]);
 
   useEffect(() => {
     const el = input.current;
@@ -276,7 +359,16 @@ export function ChatColumn({
 
   const submit = () => {
     const message = draft.trim();
-    if (!message || running || send.isPending) return;
+    if (!message || readingSpec || send.isPending || ask.isPending) return;
+    if (asking) {
+      ask.mutate(message, {
+        onSuccess: () => {
+          clearDraft();
+          setPinned(true);
+        },
+      });
+      return;
+    }
     send.mutate(
       { text: message, agent, allowCommands, attachments: files },
       {
@@ -291,9 +383,14 @@ export function ChatColumn({
 
   const designStatus = feature.stages.find((s) => s.id === "design")?.status;
   const designOpen = designStatus === "needs_you" || designStatus === "failed";
-  const hint = running
-    ? t("hintRunning", { agent: agentLabel(feature.last_run?.agent ?? agent) })
-    : designOpen && feature.design
+  const live = !!agents.find((a) => a.agent === feature.last_run?.agent)?.live_input && files.length === 0;
+  const hint = readingSpec
+    ? t("hintReading", { agent: runAgent })
+    : asking
+      ? t("hintAsk")
+      : running
+        ? t(live ? "hintLive" : "hintQueue", { agent: runAgent })
+        : designOpen && feature.design
       ? t("hintNewRound")
       : designOpen
         ? t("hintSkipDesign")
@@ -307,7 +404,25 @@ export function ChatColumn({
       <div className={styles.scroll} ref={scroller} onScroll={onScroll} aria-live="polite">
         {thread.isPending && <span className={styles.system}>{t("loading")}</span>}
         {items.map((item) => (
-          <Row key={item.key} item={item} running={running} />
+          <Row key={item.key} item={item} running={running} spec={spec} />
+        ))}
+        {feature.queued.map((q, i) => (
+          <div key={`q${q.seq}`} className={styles.queuedItem}>
+            <div className={`${styles.user} ${styles.userQueued}`} data-selectable>
+              {q.text}
+            </div>
+            <span className={styles.queuedMeta}>
+              {running ? t("queued", { agent: runAgent }) : t("notSent")}
+              {!running && i === feature.queued.length - 1 && (
+                <button className={styles.queuedCancel} onClick={() => sendQueued.mutate()} disabled={sendQueued.isPending}>
+                  {t("sendNow")}
+                </button>
+              )}
+              <button className={styles.queuedCancel} title={t("cancelTitle")} onClick={() => cancel.mutate(q.seq)} disabled={cancel.isPending}>
+                {t("cancel")}
+              </button>
+            </span>
+          </div>
         ))}
         {!pinned && (
           <button className={styles.jump} onClick={() => setPinned(true)}>
@@ -315,86 +430,94 @@ export function ChatColumn({
           </button>
         )}
       </div>
-      {send.error && (
+      {error && (
         <div className={styles.noticeWrap}>
-          <Notice onDismiss={() => send.reset()}>{send.error.message}</Notice>
+          <Notice
+            onDismiss={() => {
+              send.reset();
+              ask.reset();
+              cancel.reset();
+              addToSpec.reset();
+              sendQueued.reset();
+            }}
+          >
+            {error.message}
+          </Notice>
         </div>
       )}
-      {!feature.spec_approved && locked ? (
-        <div className={styles.locked}>{locked}</div>
-      ) : (
-        <div className={styles.composerWrap}>
-          <div className={styles.composer}>
-            {files.length > 0 && (
-              <ul className={styles.attachments} aria-label={t("attached")}>
-                {files.map((f) => (
-                  <li key={f} className={styles.attachment} title={f}>
-                    <Icon name="docs" size={12} />
-                    <span className={styles.fileName}>{f.split("/").pop()}</span>
-                    <button className={styles.fileRemove} aria-label={t("remove", { name: f.split("/").pop() ?? f })} onClick={() => setFiles(files.filter((x) => x !== f))}>
-                      <Icon name="x" size={10} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <label htmlFor="composer" className="tl-sr-only">
-              {t("messageAgent")}
-            </label>
-            <textarea
-              id="composer"
-              ref={input}
-              rows={2}
-              className={styles.input}
-              value={draft}
-              placeholder={designOpen && feature.design ? t("phDesign") : feature.last_run ? t("phChange") : t("phFirst")}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (isSendKey(e)) {
-                  e.preventDefault();
-                  submit();
-                }
-              }}
-            />
-            <div className={styles.bar}>
+      {asking && locked && <div className={styles.locked}>{locked}</div>}
+      <div className={`${styles.composerWrap} ${asking ? styles.composerAsk : ""}`}>
+        <div className={styles.composer}>
+          {files.length > 0 && (
+            <ul className={styles.attachments} aria-label={t("attached")}>
+              {files.map((f) => (
+                <li key={f} className={styles.attachment} title={f}>
+                  <Icon name="docs" size={12} />
+                  <span className={styles.fileName}>{f.split("/").pop()}</span>
+                  <button className={styles.fileRemove} aria-label={t("remove", { name: f.split("/").pop() ?? f })} onClick={() => setFiles(files.filter((x) => x !== f))}>
+                    <Icon name="x" size={10} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <label htmlFor="composer" className="tl-sr-only">
+            {asking ? t("askLabel") : t("messageAgent")}
+          </label>
+          <textarea
+            id="composer"
+            ref={input}
+            rows={2}
+            className={styles.input}
+            value={draft}
+            placeholder={asking ? t("phAsk") : designOpen && feature.design ? t("phDesign") : feature.last_run ? t("phChange") : t("phFirst")}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (isSendKey(e)) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+          />
+          <div className={styles.bar}>
+            {!asking && (
               <button type="button" className={styles.attach} onClick={() => void pickFiles()} aria-label={t("attachFiles")} title={t("attachFilesTitle")}>
                 <Icon name="plus" size={13} />
               </button>
-              <span className={styles.hint}>{hint}</span>
-              {installed.length > 1 && !feature.last_run && (
-                <select className={styles.select} value={agent} onChange={(e) => setAgent(e.target.value)} aria-label={t("agent")}>
-                  {installed.map((a) => (
-                    <option key={a.agent} value={a.agent}>
-                      {a.label}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {agent === "claude_code" && (
-                <button
-                  type="button"
-                  className={styles.toggle}
-                  aria-pressed={allowCommands}
-                  onClick={() => setAllowCommands(!allowCommands)}
-                  title={allowCommands ? t("canRunTitle") : t("editOnlyTitle")}
-                >
-                  <span className={styles.check} aria-hidden>{allowCommands ? "✓" : ""}</span>
-                  {t("canRun")}
-                </button>
-              )}
-              {running ? (
-                <Button icon={<Icon name="stop" size={13} />} onClick={() => stop.mutate()} disabled={stop.isPending}>
-                  {t("stop")}
-                </Button>
-              ) : (
-                <button className={styles.send} aria-label={t("send")} onClick={submit} disabled={!draft.trim() || send.isPending}>
-                  <Icon name="send" size={14} color="var(--tl-panel)" />
-                </button>
-              )}
-            </div>
+            )}
+            <span className={styles.hint} title={hint}>{hint}</span>
+            {!asking && installed.length > 1 && !feature.last_run && (
+              <select className={styles.select} value={agent} onChange={(e) => setAgent(e.target.value)} aria-label={t("agent")}>
+                {installed.map((a) => (
+                  <option key={a.agent} value={a.agent}>
+                    {a.label}
+                  </option>
+                ))}
+              </select>
+            )}
+            {!asking && agent === "claude_code" && (
+              <button
+                type="button"
+                className={styles.toggle}
+                aria-pressed={allowCommands}
+                onClick={() => setAllowCommands(!allowCommands)}
+                title={allowCommands ? t("canRunTitle") : t("editOnlyTitle")}
+              >
+                <span className={styles.check} aria-hidden>{allowCommands ? "✓" : ""}</span>
+                {t("canRun")}
+              </button>
+            )}
+            {running && (
+              <Button icon={<Icon name="stop" size={13} />} onClick={() => stop.mutate()} disabled={stop.isPending}>
+                {t("stop")}
+              </Button>
+            )}
+            <button className={styles.send} aria-label={t("send")} onClick={submit} disabled={!draft.trim() || readingSpec || send.isPending || ask.isPending}>
+              <Icon name="send" size={14} color="var(--tl-panel)" />
+            </button>
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }

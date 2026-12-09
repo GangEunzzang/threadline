@@ -10,6 +10,7 @@ import { useRoute } from "../../shared/route";
 import { useTrySample } from "../../shared/useTrySample";
 import { Environments } from "./Environments";
 import styles from "./Setup.module.css";
+import { Starters, useStarters } from "./Starters";
 
 type State = "ok" | "fix" | "optional";
 
@@ -25,7 +26,7 @@ const text: Dict<
   | "design" | "found" | "tokensAfter" | "andComponents" | "componentsAfter" | "foundEndTokens" | "foundEndComponents" | "noTokens"
   | "signedIn" | "runIt" | "trySample" | "startOwn" | "savedBefore" | "savedAfter"
   | "environments" | "saveClose"
-  | "guide" | "close" | "settingUp" | "setupTitle" | "almost" | "lead" | "looking"
+  | "guide" | "close" | "settingUp" | "setupTitle" | "almost" | "lead" | "looking" | "journeys"
 > = {
   en: {
     ready: "Ready",
@@ -90,6 +91,7 @@ const text: Dict<
     almost: "Almost ready. Here’s what Threadline found.",
     lead: "We checked your repository and filled in what we could. Change anything that looks wrong.",
     looking: "Looking at your repository…",
+    journeys: "Journey command",
   },
   ko: {
     ready: "준비됨",
@@ -154,6 +156,7 @@ const text: Dict<
     almost: "거의 다 됐어요. Threadline이 찾은 내용이에요.",
     lead: "저장소를 살펴보고 채울 수 있는 건 채웠어요. 틀린 게 있으면 고쳐요.",
     looking: "저장소를 살펴보는 중…",
+    journeys: "사용 흐름 명령",
   },
 };
 
@@ -187,6 +190,7 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
       onDone(next);
     },
   });
+  const starters = useStarters(repo.path);
   const installed = report.agents.filter((a) => a.installed);
   const set = (patch: Partial<RepoConfig>) => setConfig((c) => ({ ...c, ...patch }));
   const preview = config.preview ?? { command: "", url: "" };
@@ -269,6 +273,9 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
               aria-label={t("previewUrl")}
             />
           </span>
+        </Row>
+        <Row state={starters.data?.some((s) => s.exists) ? "ok" : "optional"} title={t("journeys")}>
+          <Starters repo={repo.path} />
         </Row>
         <Row state={(config.design_guides?.length ?? 0) > 0 || (report.design.guides.length ?? 0) > 0 ? "ok" : "optional"} title={t("guides")}>
           <span>{t("guidesBody")}</span>

@@ -1,4 +1,4 @@
-import type { Event, FileChange } from "@threadline/api-client";
+import type { Event, FileChange, SpecSuggestion } from "@threadline/api-client";
 import { tr, type Dict } from "../../shared/i18n";
 
 const text: Dict<
@@ -71,6 +71,9 @@ export type AgentItem = {
   blocks: Block[];
   files: FileChange[];
   finished: null | { ok: boolean; summary: string | null; durationMs: number; costUsd: number | null };
+  suggestions: SpecSuggestion[];
+  /** The run went on after a message sent mid-run; the rest shows below that message. */
+  continued: boolean;
 };
 
 export type Item =
@@ -82,6 +85,7 @@ export function buildTimeline(events: Event[]): Item[] {
   const t = tr(text);
   const items: Item[] = [];
   const runs = new Map<string, AgentItem>();
+  let current: string | null = null;
   const imported = new Set<number>();
   for (const e of events) {
     const k = e.kind;
@@ -92,13 +96,29 @@ export function buildTimeline(events: Event[]): Item[] {
       case "spec_approved":
         items.push({ kind: "system", key: `s${e.seq}`, text: t("specApproved"), tone: "ok" });
         break;
-      case "message_sent":
+      case "message_sent": {
         items.push({ kind: "user", key: `u${e.seq}`, text: k.text, at: e.at_ms });
+        const before = current ? runs.get(current) : undefined;
+        if (current && before && !before.finished) {
+          before.continued = true;
+          const after: AgentItem = { ...before, key: `r${e.seq}c`, blocks: [], files: [], continued: false };
+          runs.set(current, after);
+          items.push(after);
+        }
         break;
+      }
       case "run_started": {
-        const item: AgentItem = { kind: "agent", key: `r${e.seq}`, agent: k.agent, branch: k.branch, blocks: [], files: [], finished: null };
+        const left = current ? runs.get(current) : undefined;
+        if (left && !left.finished && left.blocks.length === 0 && left.key.endsWith("c")) items.splice(items.indexOf(left), 1);
+        current = k.run_id;
+        const item: AgentItem = { kind: "agent", key: `r${e.seq}`, agent: k.agent, branch: k.branch, blocks: [], files: [], finished: null, suggestions: [], continued: false };
         runs.set(k.run_id, item);
         items.push(item);
+        break;
+      }
+      case "spec_suggestions": {
+        const run = runs.get(k.run_id);
+        if (run) run.suggestions = k.items;
         break;
       }
       case "agent_text": {
@@ -189,6 +209,8 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       }
       case "spec_answered":
+      case "message_queued":
+      case "message_unqueued":
       case "agent_session":
       case "spec_edited":
       case "checks_started":

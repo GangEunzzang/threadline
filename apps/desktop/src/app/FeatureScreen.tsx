@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureId, type FeatureView, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
-import { needOf } from "../entities/feature";
+import { needOf, usePins } from "../entities/feature";
 import { ChangesPanel, ChatColumn, useFeature } from "../features/session";
 import { DesignPanel } from "../features/design";
 import { ChecksPanel } from "../features/qa";
@@ -24,7 +24,7 @@ type Tab = "spec" | "design" | "changes" | "checks" | "ship";
 const text: Dict<
   | Tab | "shipped" | "working" | "subChat" | "subBelow" | "subDone" | "subWorking" | "nextStep" | "done" | "inProgress" | "loading"
   | "features" | "mutedTitle" | "muteTitle" | "muted" | "mute" | "preview" | "terminal" | "chat" | "locked" | "openSpec" | "details"
-  | "stages" | "waiting"
+  | "stages" | "waiting" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed"
 > = {
   en: {
     spec: "Spec",
@@ -55,6 +55,11 @@ const text: Dict<
     details: "Feature details",
     stages: "Stages",
     waiting: "Waiting",
+    pin: "Pin",
+    pinned: "Pinned",
+    pinTitle: "Pin to the sidebar",
+    pinnedTitle: "Pinned to the sidebar",
+    pinFailed: "Couldn’t save pins. Try again.",
   },
   ko: {
     spec: "스펙",
@@ -85,6 +90,11 @@ const text: Dict<
     details: "기능 상세",
     stages: "단계",
     waiting: "대기 중",
+    pin: "고정",
+    pinned: "고정됨",
+    pinTitle: "사이드바에 고정",
+    pinnedTitle: "사이드바에 고정됨",
+    pinFailed: "고정 목록을 저장하지 못했어요.",
   },
 };
 
@@ -178,6 +188,8 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
   const openSetup = useSetupDialog((s) => s.setOpen);
   const muted = useNotifyPrefs((s) => s.muted.includes(muteKey(repo.path, f.id)));
   const toggleMute = useNotifyPrefs((s) => s.toggleMute);
+  const pins = usePins(repo.path);
+  const pinned = pins.isPinned(f.id);
   const requested = useGuide((s) => s.tab);
   const [seen, setSeen] = useState(requested?.at ?? 0);
   if (requested && requested.at !== seen) {
@@ -196,6 +208,9 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
                 {f.issue.key}
               </Button>
             )}
+            <Button kind="ghost" aria-pressed={pinned} title={pinned ? t("pinnedTitle") : t("pinTitle")} icon={<Icon name="pin" size={14} />} onClick={() => pins.toggle(f.id)}>
+              {pinned ? t("pinned") : t("pin")}
+            </Button>
             <Button
               kind="ghost"
               aria-pressed={muted}
@@ -213,6 +228,11 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
           </span>
         }
       />
+      {pins.error && (
+        <div className={styles.pinError}>
+          <Notice onDismiss={() => pins.reset()}>{t("pinFailed")}</Notice>
+        </div>
+      )}
       <div className={styles.body}>
         <section className={styles.chat} aria-label={t("chat")}>
           <ChatColumn

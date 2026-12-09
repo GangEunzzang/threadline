@@ -49,6 +49,29 @@ pub struct EvidenceStep {
     pub tree: Option<String>,
     #[serde(default)]
     pub route: Option<String>,
+    /// Where the person tapped on this step's screen to reach the next step.
+    #[serde(default)]
+    pub hotspot: Option<Hotspot>,
+}
+
+/// A box on a screenshot as fractions of its width and height, from the top left.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct Hotspot {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+impl Hotspot {
+    /// Clipped to the screenshot; `None` when nothing of it is left.
+    pub fn clipped(self) -> Option<Hotspot> {
+        let fin = |v: f64| if v.is_finite() { v } else { 0.0 };
+        let (x0, y0) = (fin(self.x).clamp(0.0, 1.0), fin(self.y).clamp(0.0, 1.0));
+        let (x1, y1) = ((fin(self.x) + fin(self.w)).clamp(0.0, 1.0), (fin(self.y) + fin(self.h)).clamp(0.0, 1.0));
+        (x1 > x0 && y1 > y0).then_some(Hotspot { x: x0, y: y0, w: x1 - x0, h: y1 - y0 })
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -76,6 +99,7 @@ pub fn parse_manifest(json: &str) -> Option<Manifest> {
     for s in m.steps.iter_mut().chain(m.current.iter_mut()).chain(m.pending.iter_mut()) {
         s.screenshot = s.screenshot.take().filter(|f| inside_run(f));
         s.tree = s.tree.take().filter(|f| inside_run(f));
+        s.hotspot = s.hotspot.take().and_then(Hotspot::clipped);
     }
     m.live = m.live.take().filter(|f| inside_run(f));
     m.video = m.video.take().filter(|f| inside_run(f));
@@ -220,6 +244,10 @@ mod tests {
         assert_eq!(m.steps[2].status, StepStatus::Fail);
         assert_eq!(m.steps[2].screenshot, None);
         assert!(parse_manifest("not json").is_none());
+        let tapped = parse_manifest(r#"{"steps":[{"hotspot":{"x":0.9,"y":-0.1,"w":0.2,"h":0.3}},{"hotspot":{"x":2,"y":0,"w":1,"h":1}}]}"#).expect("parses");
+        let h = tapped.steps[0].hotspot.expect("kept");
+        assert!((h.x - 0.9).abs() < 1e-9 && (h.w - 0.1).abs() < 1e-9 && h.y == 0.0 && (h.h - 0.2).abs() < 1e-9, "clipped to the screenshot");
+        assert_eq!(tapped.steps[1].hotspot, None, "off the screenshot");
         assert!(parse_manifest("{}").expect("empty is fine").steps.is_empty());
     }
 

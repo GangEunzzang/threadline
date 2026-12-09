@@ -124,6 +124,20 @@ pub fn review(feature: &FeatureView) -> String {
     )
 }
 
+pub fn ask(feature: &FeatureView, question: &str) -> String {
+    format!(
+        "Answer my question about the spec for {id}: {title}. Read the code it touches if that helps. Do not change any files.\n\n\
+         Spec:\n{spec}\n\n\
+         My question:\n{question}\n\n\
+         Answer in a few short sentences. If the answer means the spec should change, end with at most 3 lines to add:\n\
+         ```suggestions\n[{{\"kind\": \"criterion\" | \"decision\", \"text\": \"<one line, as it should read in the spec>\"}}]\n```\n\
+         \"criterion\" is a new \"Done when\" item; \"decision\" is a choice the spec should record. Leave the block out when the spec needs no change.",
+        id = feature.id,
+        title = feature.title,
+        spec = feature.spec.trim(),
+    )
+}
+
 pub fn verify(feature: &FeatureView) -> String {
     let items = feature.criteria.iter().map(|c| format!("- {c}")).collect::<Vec<_>>().join("\n");
     format!(

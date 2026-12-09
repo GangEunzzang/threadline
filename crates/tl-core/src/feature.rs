@@ -68,6 +68,7 @@ pub struct RunState {
     pub run_id: RunId,
     pub agent: String,
     pub running: bool,
+    pub purpose: RunPurpose,
     pub session_id: Option<String>,
     pub branch: String,
     pub worktree: String,
@@ -99,6 +100,17 @@ pub struct ShipView {
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub at_ms: i64,
     pub stale: bool,
+}
+
+/// A message waiting for the agent's current run to end.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct QueuedMessage {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub seq: i64,
+    pub text: String,
+    pub attachments: Vec<String>,
+    pub allow_commands: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -167,6 +179,7 @@ pub struct FeatureView {
     pub issue: Option<crate::issues::Issue>,
     pub criteria: Vec<String>,
     pub questions: Vec<QuestionView>,
+    pub queued: Vec<QueuedMessage>,
     pub reviewing: bool,
     pub progress: Option<CriteriaView>,
     pub design: Option<DesignView>,
@@ -189,6 +202,7 @@ impl FeatureView {
         let mut checks: Option<ChecksView> = None;
         let mut design: Option<DesignView> = None;
         let mut questions: Vec<QuestionView> = Vec::new();
+        let mut queued: Vec<QueuedMessage> = Vec::new();
         let mut progress: Option<CriteriaView> = None;
         let mut worktree_kept = false;
         let mut issue = None;
@@ -216,6 +230,7 @@ impl FeatureView {
                         run_id: run_id.clone(),
                         agent: agent.clone(),
                         running: true,
+                        purpose: *purpose,
                         session_id: last_run.as_ref().and_then(|r| r.session_id.clone()),
                         branch: branch.clone(),
                         worktree: worktree.clone(),
@@ -236,7 +251,7 @@ impl FeatureView {
                             }
                         }
                         RunPurpose::Build => facts.last_run_ok = Some(*ok),
-                        RunPurpose::SpecReview | RunPurpose::Verify => {}
+                        RunPurpose::SpecReview | RunPurpose::SpecAsk | RunPurpose::Verify => {}
                     }
                     if let Some(r) = last_run.as_mut() {
                         r.running = false;
@@ -349,7 +364,14 @@ impl FeatureView {
                         stale: false,
                     });
                 }
-                EventKind::MessageSent { .. } | EventKind::AgentText { .. } | EventKind::AgentTool { .. } | EventKind::Released { .. } => {}
+                EventKind::MessageQueued { text, attachments, allow_commands } => queued.push(QueuedMessage {
+                    seq: e.seq,
+                    text: text.clone(),
+                    attachments: attachments.clone(),
+                    allow_commands: *allow_commands,
+                }),
+                EventKind::MessageUnqueued { seq, .. } => queued.retain(|q| q.seq != *seq),
+                EventKind::MessageSent { .. } | EventKind::AgentText { .. } | EventKind::AgentTool { .. } | EventKind::SpecSuggestions { .. } | EventKind::Released { .. } => {}
             }
         }
 
@@ -386,6 +408,7 @@ impl FeatureView {
             criteria,
             reviewing: facts.run_running && facts.run_purpose == RunPurpose::SpecReview,
             questions,
+            queued,
             progress,
             design,
             checks,

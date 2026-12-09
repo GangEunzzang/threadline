@@ -20,6 +20,9 @@ pub trait EventStore: Send + Sync {
     fn append(&self, feature: &FeatureId, kind: EventKind, at_ms: i64) -> PortResult<Event>;
     fn events(&self, feature: &FeatureId) -> PortResult<Vec<Event>>;
     fn feature_ids(&self) -> PortResult<Vec<FeatureId>>;
+    /// Features pinned to the sidebar, in the order shown. Private to this machine.
+    fn pins(&self) -> PortResult<Vec<FeatureId>>;
+    fn set_pins(&self, ids: &[FeatureId]) -> PortResult<()>;
 }
 
 pub trait SpecFiles: Send + Sync {
@@ -72,6 +75,11 @@ pub trait PullRequests: Send + Sync {
 pub trait Project: Send + Sync {
     fn preview(&self, dir: &Path) -> Option<crate::setup::Preview>;
     fn design_sources(&self, dir: &Path, scope: &crate::setup::ScanScope) -> crate::setup::DesignSources;
+    /// The platforms the app in `dir` builds for, and its ids, for starter journey commands.
+    fn stacks(&self, dir: &Path, scope: &crate::setup::ScanScope) -> crate::starter::StackHints;
+    fn has_file(&self, dir: &Path, path: &str) -> bool;
+    /// Writes a new file under `dir`, making its folders; `executable` sets the run bits.
+    fn write_file(&self, dir: &Path, path: &str, body: &str, executable: bool) -> PortResult<()>;
 }
 
 pub trait DesignFiles: Send + Sync {
@@ -119,6 +127,9 @@ pub struct Detection {
     pub label: String,
     pub installed: bool,
     pub version: Option<String>,
+    /// Messages sent during a run reach it right away; otherwise they wait for the next turn.
+    #[serde(default)]
+    pub live_input: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -160,6 +171,8 @@ pub trait MapRuns: Send + Sync {
     /// Where a run's file is on disk, to hand to an agent.
     fn path(&self, repo: &Path, id: &str, name: &str) -> Option<PathBuf>;
     fn remove(&self, repo: &Path, id: &str);
+    /// Writes an exported page, such as a prototype, wherever the person chose.
+    fn export(&self, path: &Path, html: &str) -> PortResult<()>;
 }
 
 pub trait IssueTrackers: Send + Sync {
@@ -193,6 +206,10 @@ pub type AgentSink = Arc<dyn Fn(AgentEvent) + Send + Sync>;
 
 pub trait RunHandle: Send + Sync {
     fn cancel(&self);
+    /// Hands a message to the running session. Fails when the agent can't take input mid-run or the run is ending.
+    fn send(&self, _text: &str) -> PortResult<()> {
+        Err(PortError::new("this agent can't take messages while it works"))
+    }
 }
 
 pub trait AgentDriver: Send + Sync {
