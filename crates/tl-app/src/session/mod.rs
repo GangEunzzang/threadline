@@ -1,3 +1,4 @@
+mod branch;
 pub(crate) mod prompt;
 mod tools;
 
@@ -208,9 +209,16 @@ impl App {
                     EventKind::AgentText { run_id: sink_run.clone(), text }
                 }
                 AgentEvent::Tool { name, target } => EventKind::AgentTool { run_id: sink_run.clone(), tool: name, target },
+                AgentEvent::Asked(question) => EventKind::AgentAsked { run_id: sink_run.clone(), question },
                 AgentEvent::Refused { name, target, rule } => EventKind::ToolRefused { run_id: sink_run.clone(), tool: name, target, rule },
                 AgentEvent::Finished { ok, summary, duration_ms, cost_usd } => {
                     let said = summary.clone().unwrap_or_else(|| last_text.lock().map(|t| t.clone()).unwrap_or_default());
+                    if ok
+                        && purpose == RunPurpose::Build
+                        && let Some(question) = tl_core::feature::closing_question(&said)
+                    {
+                        let _ = app.record(&feature_id, EventKind::AgentAsked { run_id: sink_run.clone(), question });
+                    }
                     match purpose {
                         RunPurpose::SpecReview => {
                             let questions = tl_core::spec::questions_block(&said).unwrap_or_default();
@@ -313,7 +321,7 @@ impl App {
         }
         let branch = format!("thread/{}-{}", id.as_str().to_lowercase(), slug(&feature.title));
         let path = self.inner.repo.join(".threadline").join("worktrees").join(id.as_str());
-        let base = self.inner.ports.vcs.head(&self.inner.repo)?;
+        let base = self.fresh_base(feature)?;
         if path.exists() {
             return Ok((branch, path.to_string_lossy().into_owned(), base, None));
         }
@@ -407,6 +415,8 @@ impl App {
             if let Ok(mut runs) = self.inner.runs.lock() {
                 runs.remove(id);
             }
+            let moved = self.moved_base(id, std::path::Path::new(worktree), base);
+            let base = moved.as_deref().unwrap_or(base);
             if let Ok(files) = self.inner.ports.vcs.changed_files(std::path::Path::new(worktree), base) {
                 let _ = self.record(id, EventKind::FilesChanged { run_id: run_id.clone(), files });
             }

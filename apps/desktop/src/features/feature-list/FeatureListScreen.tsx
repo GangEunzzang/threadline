@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { call, type FeatureView, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon, Kbd } from "@threadline/ui";
-import { headline, needOf, usePins, type Need } from "../../entities/feature";
+import { headline, isUnread, needOf, useInbox, usePins, type Need } from "../../entities/feature";
 import { useGuide } from "../../shared/guide";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
@@ -16,7 +16,7 @@ import styles from "./FeatureList.module.css";
 const text: Dict<
   | "features" | "newFeature" | "newFeatureTitle" | "emptyTitle" | "emptyBody" | "orPress" | "trySample" | "settingUp"
   | "needOne" | "needMany" | "working" | "nothing" | "summary" | "others" | "inProgress" | "shipped" | "all"
-  | "noneWaiting" | "noneYet" | "workingBadge" | "waitingLabel" | "pin" | "unpin" | "pinFailed"
+  | "noneWaiting" | "noneYet" | "workingBadge" | "waitingLabel" | "pin" | "unpin" | "pinFailed" | "markUnread" | "markUnreadTitle" | "unread"
 > = {
   en: {
     features: "Features",
@@ -43,6 +43,9 @@ const text: Dict<
     pin: "Pin {id} to the sidebar",
     unpin: "Unpin {id} from the sidebar",
     pinFailed: "Couldn’t save pins. Try again.",
+    markUnread: "Mark unread",
+    markUnreadTitle: "Mark {id} unread",
+    unread: "Unread",
   },
   ko: {
     features: "기능",
@@ -69,6 +72,9 @@ const text: Dict<
     pin: "{id} 사이드바에 고정",
     unpin: "{id} 사이드바 고정 해제",
     pinFailed: "고정 목록을 저장하지 못했어요.",
+    markUnread: "읽지 않음으로 표시",
+    markUnreadTitle: "{id} 읽지 않음으로 표시",
+    unread: "읽지 않음",
   },
 };
 
@@ -86,9 +92,12 @@ function PinToggle({ f, pinned, onPin }: { f: FeatureView } & Pin) {
   );
 }
 
-function NeedRow({ f, need, pinned, onPin }: { f: FeatureView; need: Need } & Pin) {
+function NeedRow({ repo, f, need, pinned, onPin }: { repo: string; f: FeatureView; need: Need } & Pin) {
+  const t = useT(text);
   const go = useRoute((s) => s.go);
   const show = useGuide((s) => s.show);
+  const unread = useInbox((s) => isUnread(s.reads, repo, f, need));
+  const markUnread = useInbox((s) => s.markUnread);
   const open = () => {
     go({ name: "feature", id: f.id });
     show(need.tab);
@@ -96,13 +105,19 @@ function NeedRow({ f, need, pinned, onPin }: { f: FeatureView; need: Need } & Pi
   const tone = need.kind === "failed" ? "bad" : need.kind === "ready" ? "ok" : "you";
   return (
     <div className={styles.row}>
+      <span className={unread ? styles.unreadDot : styles.readDot} role="img" aria-label={unread ? t("unread") : undefined} aria-hidden={!unread} />
       <button className={styles.rowText} onClick={open}>
-        <span className={`${styles.name} ${styles[`tone_${tone}`]}`}>{need.text}</span>
+        <span className={`${styles.name} ${unread ? styles.nameUnread : ""} ${styles[`tone_${tone}`]}`}>{need.text}</span>
         <span className={styles.meta}>
           {f.id} · {f.title}
         </span>
       </button>
       <span className={styles.when}>{relativeTime(f.updated_ms)}</span>
+      {!unread && (
+        <button className={styles.markUnread} title={t("markUnreadTitle", { id: f.id })} onClick={() => markUnread(repo, f.id)}>
+          {t("markUnread")}
+        </button>
+      )}
       <PinToggle f={f} pinned={pinned} onPin={onPin} />
       <Button kind={need.kind === "failed" ? "primary" : "secondary"} onClick={open}>
         {need.action}
@@ -224,7 +239,7 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
               <section className={styles.listSection} aria-label={t("nothing")}>
                 <div className={styles.card}>
                   {needs.map(({ f, need }) => (
-                    <NeedRow key={f.id} f={f} need={need} {...pin(f)} />
+                    <NeedRow key={f.id} repo={repo.path} f={f} need={need} {...pin(f)} />
                   ))}
                 </div>
               </section>

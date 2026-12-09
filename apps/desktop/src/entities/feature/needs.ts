@@ -8,7 +8,7 @@ export type Need = { kind: "approve" | "decide" | "failed" | "ready"; text: stri
 const text: Dict<
   | "specWaiting" | "reviewSpec" | "noDesigns" | "openDesign" | "designsReady" | "pickDesign" | "designOrSkip" | "decide"
   | "runFailed" | "replyInChat" | "tellAgent" | "writeInChat" | "checksFailed" | "seeChecks" | "runChecksOn" | "runChecks"
-  | "readyToShip" | "shipIt" | "limitHit" | "limitResets"
+  | "readyToShip" | "shipIt" | "limitHit" | "limitResets" | "asked" | "permission" | "ciFailed" | "seePr" | "prClosed"
 > = {
   en: {
     specWaiting: "Spec waiting for your approval",
@@ -31,6 +31,11 @@ const text: Dict<
     shipIt: "Ship it",
     limitHit: "Hit the rate limit",
     limitResets: "Hit the rate limit · resets {time}",
+    asked: "The agent asked: {question}",
+    permission: "The agent needs permission: {what}",
+    ciFailed: "CI checks failed on the pull request",
+    seePr: "See pull request",
+    prClosed: "Pull request closed without merging",
   },
   ko: {
     specWaiting: "스펙 승인을 기다려요",
@@ -53,6 +58,11 @@ const text: Dict<
     shipIt: "출시하기",
     limitHit: "사용 한도 도달",
     limitResets: "사용 한도 도달 · {time} 초기화",
+    asked: "에이전트 질문: {question}",
+    permission: "에이전트 권한 요청: {what}",
+    ciFailed: "PR의 CI 점검에 실패했어요",
+    seePr: "PR 보기",
+    prClosed: "PR이 병합되지 않고 닫혔어요",
   },
 };
 
@@ -67,6 +77,10 @@ export function needOf(f: FeatureView): Need | null {
   const qa = status(f, "qa");
   const ship = status(f, "ship");
   if (spec?.status === "needs_you") return { kind: "approve", text: t("specWaiting"), action: t("reviewSpec"), tab: "spec" };
+  if (f.asked) {
+    const text = f.asked.kind === "question" ? t("asked", { question: f.asked.text }) : t("permission", { what: f.asked.text });
+    return { kind: "decide", text, action: t("replyInChat"), tab: "changes", chat: true };
+  }
   if (design?.status === "failed") return { kind: "failed", text: t("noDesigns"), action: t("openDesign"), tab: "design" };
   if (design?.status === "needs_you") {
     return f.design ? { kind: "decide", text: t("designsReady"), action: t("pickDesign"), tab: "design" } : { kind: "decide", text: t("designOrSkip"), action: t("decide"), tab: "design" };
@@ -81,6 +95,8 @@ export function needOf(f: FeatureView): Need | null {
   }
   if (qa?.status === "failed") return { kind: "failed", text: t("checksFailed"), action: t("seeChecks"), tab: "checks" };
   if (qa?.status === "needs_you") return { kind: "decide", text: t("runChecksOn"), action: t("runChecks"), tab: "checks" };
+  if (ship?.status === "failed") return { kind: "failed", text: t("ciFailed"), action: t("seePr"), tab: "ship" };
+  if (ship?.status === "needs_you" && f.shipped?.closed && !f.shipped.stale) return { kind: "decide", text: t("prClosed"), action: t("seePr"), tab: "ship" };
   if (ship?.status === "needs_you") return { kind: "ready", text: t("readyToShip"), action: t("shipIt"), tab: "ship" };
   return null;
 }
