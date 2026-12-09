@@ -113,6 +113,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::MachineSet { prefs } => {
             repos.machine.save(prefs)?;
             repos.claude.set(prefs.user_tools);
+            repos.claude.set_allow_user_mcp(prefs.allow_user_mcp);
             repos.machine.keep_awake(repos.running());
             json(repos.machine.view())
         }
@@ -126,6 +127,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ToolsAllow { repo, id, rule, always, allow_commands } => {
             json(repos.get(&repo)?.allow_tool(&id, &rule, always, allow_commands.unwrap_or(true)).map_err(e)?)
         }
+        Request::ToolsRemember { repo, rule } => json(repos.get(&repo)?.remember_tool(&rule).map_err(e)?),
         Request::ToolsForget { repo, rule } => json(repos.get(&repo)?.forget_tool(&rule).map_err(e)?),
         Request::SettingsLocale { lang } => {
             tl_core::i18n::set_korean(lang == "ko");

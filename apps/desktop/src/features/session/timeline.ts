@@ -143,6 +143,13 @@ export function toolLabel(tool: string): string {
   return m ? `${m[1]} · ${m[2]}` : tool;
 }
 
+/** For an MCP tool, its server and the rule that allows all of that server's tools. */
+export function serverOf(tool: string): { name: string; rule: string } | null {
+  const m = /^mcp__(.+?)__(.+)$/.exec(tool);
+  const server = m?.[1];
+  return server ? { name: server, rule: `mcp__${server}__*` } : null;
+}
+
 export type AgentItem = {
   kind: "agent";
   key: string;
@@ -227,7 +234,8 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       }
       case "tool_allowed": {
-        for (const run of runs.values()) for (const r of run.refused) if (r.rule === k.rule && !r.allowed) r.allowed = k.always ? "always" : "once";
+        for (const run of runs.values())
+          for (const r of run.refused) if (!r.allowed && (r.rule === k.rule || serverOf(r.tool)?.rule === k.rule)) r.allowed = k.always ? "always" : "once";
         break;
       }
       case "files_changed": {
