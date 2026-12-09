@@ -139,6 +139,7 @@ impl App {
                         RunPurpose::Design => {}
                     }
                     if let Some((round, dir)) = &design_dir {
+                        app.render_live_options(&feature_id, std::path::Path::new(&sink_worktree), dir);
                         let variants = app.inner.ports.designs.variants(std::path::Path::new(&sink_worktree), dir);
                         let _ = app.record(&feature_id, EventKind::DesignRoundFinished { round: *round, variants });
                     }

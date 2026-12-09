@@ -140,6 +140,9 @@ Threadline speaks English and Korean. It follows your Mac's language until you p
 
 ## Matching your existing screens
 
+When the repository has a preview command (Repository setup), design options are real pages: the agent builds each option as a temporary page of your app under `/threadline-preview/`, using your actual layout and components with sample data. Threadline starts the app and screenshots every option, so what you compare is how it really renders. The approved option's code becomes the starting point for the build, which then removes the temporary pages. If a page needs a login, use **Sign in first** once.
+
+
 Options are drawn to fit the app you already have. Threadline finds your UI kit in package.json (and any token files), and the agent reads the closest existing screens before drawing.
 
 - **Existing screens to match** on the Design step: add screenshots, or capture a page from the running app. If the page needs a login, press **Sign in first** and sign in once in the window that opens; later captures stay signed in.

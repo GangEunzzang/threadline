@@ -4,4 +4,12 @@ export type DesignVariant = { key: string, title: string, path: string,
 /**
  * Done-when items (1-based) the option shows, from its `threadline:covers` meta tag.
  */
-covers: Array<number>, };
+covers: Array<number>, 
+/**
+ * Where the option runs in the app, when it was built as a real page rather than drawn.
+ */
+route: string | null, 
+/**
+ * The temporary files that make up a real-page option.
+ */
+files: Array<string>, };

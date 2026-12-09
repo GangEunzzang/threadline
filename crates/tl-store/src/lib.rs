@@ -127,6 +127,14 @@ pub struct RepoDesignFiles;
 
 const MAX_DESIGN_BYTES: u64 = 2 * 1024 * 1024;
 
+fn html_meta(text: &str, name: &str) -> Option<String> {
+    let rest = &text[text.find(&format!("name=\"{name}\""))?..];
+    let start = rest.find("content=\"")? + 9;
+    let end = rest[start..].find('"')? + start;
+    let value = rest[start..end].trim();
+    (!value.is_empty()).then(|| value.to_string())
+}
+
 fn html_covers(text: &str) -> Vec<u32> {
     let Some(at) = text.find("threadline:covers") else { return Vec::new() };
     let rest = &text[at..];
@@ -157,7 +165,8 @@ impl DesignFiles for RepoDesignFiles {
                 let name = p.file_name()?.to_string_lossy().into_owned();
                 let text = fs::read_to_string(&p).unwrap_or_default();
                 let title = html_title(&text).unwrap_or_else(|| key.clone());
-                Some(DesignVariant { key, title, path: format!("{dir}/{name}"), covers: html_covers(&text) })
+                let files = html_meta(&text, "threadline:files").map(|f| f.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()).unwrap_or_default();
+                Some(DesignVariant { key, title, path: format!("{dir}/{name}"), covers: html_covers(&text), route: html_meta(&text, "threadline:route"), files })
             })
             .collect();
         out.sort_by(|a, b| a.key.cmp(&b.key));
@@ -188,7 +197,30 @@ impl DesignFiles for RepoDesignFiles {
         let folder = worktree.join(dir);
         fs::create_dir_all(&folder).map_err(err)?;
         fs::write(folder.join(format!("{key}.html")), html).map_err(err)?;
-        Ok(DesignVariant { key: key.into(), title, path: format!("{dir}/{key}.html"), covers: Vec::new() })
+        Ok(DesignVariant { key: key.into(), title, path: format!("{dir}/{key}.html"), covers: Vec::new(), route: None, files: Vec::new() })
+    }
+
+    fn live_options(&self, worktree: &Path, dir: &str) -> Vec<tl_core::LiveOption> {
+        fs::read_to_string(worktree.join(dir).join("options.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    }
+
+    fn save_live(&self, worktree: &Path, dir: &str, option: &tl_core::LiveOption, shot: Option<&Path>, note: &str) -> PortResult<()> {
+        use base64::Engine;
+        let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;");
+        let body = match shot.and_then(|p| fs::read(p).ok()) {
+            Some(bytes) => format!("<img alt=\"{}\" src=\"data:image/png;base64,{}\">", esc(&option.title), base64::engine::general_purpose::STANDARD.encode(bytes)),
+            None => format!("<p class=\"note\">{}</p>", esc(note)),
+        };
+        let covers = option.covers.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+        let html = format!(
+            "<!doctype html>\n<html><head><meta charset=\"utf-8\"><title>{}</title>\n<meta name=\"threadline:covers\" content=\"{covers}\">\n<meta name=\"threadline:route\" content=\"{}\">\n<meta name=\"threadline:files\" content=\"{}\">\n<style>html,body{{margin:0;background:#fff}}img{{display:block;width:100%;height:auto}}.note{{font:14px/1.5 system-ui;padding:24px;color:#555}}</style></head>\n<body>{body}</body></html>\n",
+            esc(&option.title),
+            esc(&option.route),
+            esc(&option.files.join(",")),
+        );
+        let folder = worktree.join(dir);
+        fs::create_dir_all(&folder).map_err(err)?;
+        fs::write(folder.join(format!("{}.html", option.key)), html).map_err(err)
     }
 
     fn read(&self, worktree: &Path, path: &str) -> PortResult<String> {
@@ -204,6 +236,27 @@ impl DesignFiles for RepoDesignFiles {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn real_page_options_keep_their_route_and_files() {
+        let d = std::env::temp_dir().join(format!("tl-live-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let dir = "threadline/designs/tutor/v1";
+        fs::create_dir_all(d.join(dir)).expect("dir");
+        fs::write(d.join(dir).join("options.json"), r#"[{"key":"A","title":"A · Cards","route":"/threadline-preview/tutor-a","files":["src/pages/threadline-preview/tutor-a.tsx"],"covers":[1,2]}]"#).expect("manifest");
+        let options = RepoDesignFiles.live_options(&d, dir);
+        assert_eq!(options.len(), 1);
+        let shot = d.join("A.png");
+        fs::write(&shot, [137u8, 80, 78, 71]).expect("png");
+        RepoDesignFiles.save_live(&d, dir, &options[0], Some(&shot), "").expect("saves");
+        let v = RepoDesignFiles.variants(&d, dir);
+        assert_eq!(v[0].title, "A · Cards");
+        assert_eq!(v[0].route.as_deref(), Some("/threadline-preview/tutor-a"));
+        assert_eq!(v[0].files, vec!["src/pages/threadline-preview/tutor-a.tsx"]);
+        assert_eq!(v[0].covers, vec![1, 2]);
+        assert!(fs::read_to_string(d.join(dir).join("A.html")).expect("html").contains("data:image/png;base64,"));
+        let _ = fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn wraps_an_image_as_an_option() {
