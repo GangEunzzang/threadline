@@ -23,6 +23,20 @@ pub enum EventKind {
     SpecEdited { body: String },
     SpecApproved,
     MessageSent { text: String },
+    /// Sent while the agent was working, to go out as its next turn.
+    MessageQueued {
+        text: String,
+        #[serde(default)]
+        attachments: Vec<String>,
+        #[serde(default = "yes")]
+        allow_commands: bool,
+    },
+    /// A queued message left the queue: sent as a turn, or cancelled.
+    MessageUnqueued {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        seq: i64,
+        sent: bool,
+    },
     RunStarted {
         run_id: RunId,
         agent: String,
@@ -62,6 +76,7 @@ pub enum EventKind {
     IssueLinked { issue: crate::issues::Issue },
     SpecQuestions { questions: Vec<crate::spec::Question> },
     SpecAnswered { id: String, answer: String },
+    SpecSuggestions { run_id: RunId, items: Vec<crate::spec::SpecSuggestion> },
     CriteriaReport { purpose: RunPurpose, items: Vec<crate::spec::CriterionStatus> },
     Shipped { method: ShipMethod, commit: String, target: String, url: Option<String> },
 }
@@ -74,7 +89,13 @@ pub enum RunPurpose {
     Build,
     Design,
     SpecReview,
+    /// A question about the spec, answered without changing files.
+    SpecAsk,
     Verify,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
