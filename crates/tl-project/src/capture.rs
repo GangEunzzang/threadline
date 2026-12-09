@@ -38,6 +38,21 @@ fn browser() -> Option<PathBuf> {
     std::env::var_os("THREADLINE_CHROME").map(PathBuf::from).into_iter().chain(CHROME.iter().map(PathBuf::from)).find(|p| p.exists())
 }
 
+/// Dev servers compile a page on its first request; asking once and waiting means the screenshot sees it built.
+fn warm_up(url: &str) {
+    use std::io::{Read, Write};
+    use std::net::{TcpStream, ToSocketAddrs};
+    let Some(rest) = url.strip_prefix("http://") else { return };
+    let (host_port, path) = rest.split_once('/').map_or((rest, "/".to_string()), |(h, p)| (h, format!("/{p}")));
+    let target = if host_port.contains(':') { host_port.to_string() } else { format!("{host_port}:80") };
+    let Some(addr) = target.to_socket_addrs().ok().and_then(|mut a| a.next()) else { return };
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(2)) else { return };
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(180)));
+    let _ = write!(stream, "GET {path} HTTP/1.0\r\nHost: {host_port}\r\n\r\n");
+    let mut sink = [0u8; 8192];
+    while matches!(stream.read(&mut sink), Ok(n) if n > 0) {}
+}
+
 fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
@@ -46,16 +61,14 @@ fn safe(screen: &str) -> String {
     screen.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' }).collect()
 }
 
-impl Captures for ChromeCaptures {
-    fn capture(&self, repo: &Path, screen: &str, url: &str) -> PortResult<Capture> {
+impl ChromeCaptures {
+    fn shoot(&self, url: &str, png: &Path) -> PortResult<()> {
         if !(url.starts_with("http://") || url.starts_with("https://")) {
             return Err(PortError::new(t!("Use an address that starts with http:// or https://", "http:// 또는 https://로 시작하는 주소를 써 주세요.")));
         }
         let chrome = browser().ok_or_else(|| PortError::new(t!("Capturing needs Google Chrome, Chromium, Edge or Brave installed.", "화면을 캡처하려면 Google Chrome, Chromium, Edge, Brave 중 하나를 설치해 주세요.")))?;
-        let folder = self.folder(repo);
-        fs::create_dir_all(&folder).map_err(|e| PortError::new(e.to_string()))?;
-        let png = folder.join(format!("{}.png", safe(screen)));
-        let _ = fs::remove_file(&png);
+        let _ = fs::remove_file(png);
+        warm_up(url);
         let out = Command::new(chrome)
             .args(["--headless=new", "--disable-gpu", "--hide-scrollbars", "--window-size=1440,900", "--virtual-time-budget=15000"])
             .arg(format!("--user-data-dir={}", self.profile.display()))
@@ -63,10 +76,29 @@ impl Captures for ChromeCaptures {
             .arg(url)
             .output()
             .map_err(|e| PortError::new(t!("Could not start the browser: {e}", "브라우저를 시작하지 못했어요: {e}")))?;
-        let bytes = fs::read(&png).map_err(|_| {
+        if png.exists() {
+            Ok(())
+        } else {
             let err = String::from_utf8_lossy(&out.stderr);
-            PortError::new(t!("The browser didn’t produce a screenshot. Is the app running at {url}? {}", "브라우저가 스크린샷을 만들지 못했어요. 앱이 {url}에서 실행 중인지 확인해 주세요. {}", err.lines().last().unwrap_or("")))
-        })?;
+            Err(PortError::new(t!("The browser didn’t produce a screenshot. Is the app running at {url}? {}", "브라우저가 스크린샷을 만들지 못했어요. 앱이 {url}에서 실행 중인지 확인해 주세요. {}", err.lines().last().unwrap_or(""))))
+        }
+    }
+}
+
+impl Captures for ChromeCaptures {
+    fn capture_to(&self, url: &str, out: &Path) -> PortResult<()> {
+        if let Some(dir) = out.parent() {
+            fs::create_dir_all(dir).map_err(|e| PortError::new(e.to_string()))?;
+        }
+        self.shoot(url, out)
+    }
+
+    fn capture(&self, repo: &Path, screen: &str, url: &str) -> PortResult<Capture> {
+        let folder = self.folder(repo);
+        fs::create_dir_all(&folder).map_err(|e| PortError::new(e.to_string()))?;
+        let png = folder.join(format!("{}.png", safe(screen)));
+        self.shoot(url, &png)?;
+        let bytes = fs::read(&png).map_err(|e| PortError::new(e.to_string()))?;
         let capture = Capture { url: url.into(), at_ms: now_ms(), png_base64: base64::engine::general_purpose::STANDARD.encode(bytes), path: png.to_string_lossy().into_owned() };
         let meta = serde_json::json!({ "url": url, "at_ms": capture.at_ms });
         let _ = fs::write(folder.join(format!("{}.json", safe(screen))), meta.to_string());

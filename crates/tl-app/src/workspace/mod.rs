@@ -65,7 +65,7 @@ impl App {
 }
 
 /// Whether something is listening at the URL's host and port yet.
-fn answers(url: &str) -> bool {
+pub(crate) fn answers(url: &str) -> bool {
     use std::net::{TcpStream, ToSocketAddrs};
     let rest = url.split("://").nth(1).unwrap_or(url);
     let host_port = rest.split('/').next().unwrap_or_default();

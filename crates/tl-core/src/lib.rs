@@ -17,7 +17,7 @@ pub mod stage;
 
 pub use design_system::{ComponentInfo, DesignSystemView, OffSystem, PresetInfo, SystemSource, Token, TokenKind, TokenValue};
 pub use evidence::{EvidenceStep, MapRun, RunSummary, StepStatus};
-pub use event::{DesignVariant, Event, EventKind, FileChange, RunPurpose, ShipMethod};
+pub use event::{DesignVariant, Event, EventKind, FileChange, LiveOption, RunPurpose, ShipMethod};
 pub use feature::{CriteriaView, QuestionView, ChecksView, DesignRound, DesignView, FeatureGroup, FeatureView, RunState, ShipOptions, ShipView};
 pub use ids::{FeatureId, RunId};
 pub use library::{Capture, ScreenStatus, ScreenVersion, ScreenView};

@@ -80,6 +80,10 @@ pub trait DesignFiles: Send + Sync {
     fn read(&self, worktree: &Path, path: &str) -> PortResult<String>;
     /// Wraps an image (a screenshot or an export from Figma) as `<dir>/<key>.html` so it can be compared and approved like any option.
     fn import_image(&self, worktree: &Path, dir: &str, key: &str, image: &Path) -> PortResult<crate::event::DesignVariant>;
+    /// Real-page options the agent listed in `<dir>/options.json`.
+    fn live_options(&self, worktree: &Path, dir: &str) -> Vec<crate::event::LiveOption>;
+    /// Saves a screenshot of a real-page option as `<dir>/<key>.html`, or a note when there is no screenshot.
+    fn save_live(&self, worktree: &Path, dir: &str, option: &crate::event::LiveOption, shot: Option<&Path>, note: &str) -> PortResult<()>;
 }
 
 pub trait Captures: Send + Sync {
@@ -87,6 +91,8 @@ pub trait Captures: Send + Sync {
     fn last(&self, repo: &Path, screen: &str) -> Option<crate::library::Capture>;
     /// Opens a visible browser sharing the captures' profile, so a person can sign in once for later captures.
     fn sign_in(&self, url: &str) -> PortResult<()>;
+    /// Screenshots a page of the running app into a file, signed in like `capture`.
+    fn capture_to(&self, url: &str, out: &Path) -> PortResult<()>;
 }
 
 pub trait DesignSystems: Send + Sync {

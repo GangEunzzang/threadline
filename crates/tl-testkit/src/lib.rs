@@ -73,14 +73,22 @@ pub struct FakeDesigns;
 
 impl DesignFiles for FakeDesigns {
     fn variants(&self, _worktree: &Path, dir: &str) -> Vec<DesignVariant> {
-        ["A", "B"].iter().map(|k| DesignVariant { key: (*k).into(), title: format!("{k} · Option"), path: format!("{dir}/{k}.html"), covers: vec![] }).collect()
+        ["A", "B"].iter().map(|k| DesignVariant { key: (*k).into(), title: format!("{k} · Option"), path: format!("{dir}/{k}.html"), covers: vec![], route: None, files: vec![] }).collect()
     }
     fn read(&self, _worktree: &Path, path: &str) -> PortResult<String> {
         Ok(format!("<title>{path}</title>"))
     }
     fn import_image(&self, _worktree: &Path, dir: &str, key: &str, image: &Path) -> PortResult<DesignVariant> {
         let name = image.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        Ok(DesignVariant { key: key.into(), title: format!("{key} · {name}"), path: format!("{dir}/{key}.html"), covers: vec![] })
+        Ok(DesignVariant { key: key.into(), title: format!("{key} · {name}"), path: format!("{dir}/{key}.html"), covers: vec![], route: None, files: vec![] })
+    }
+
+    fn live_options(&self, _worktree: &Path, _dir: &str) -> Vec<tl_core::LiveOption> {
+        Vec::new()
+    }
+
+    fn save_live(&self, _worktree: &Path, _dir: &str, _option: &tl_core::LiveOption, _shot: Option<&Path>, _note: &str) -> PortResult<()> {
+        Ok(())
     }
 }
 
@@ -97,6 +105,10 @@ impl Captures for FakeCaptures {
 
     fn sign_in(&self, _url: &str) -> PortResult<()> {
         Ok(())
+    }
+
+    fn capture_to(&self, _url: &str, out: &Path) -> PortResult<()> {
+        std::fs::write(out, [0x89, b'P', b'N', b'G']).map_err(|e| tl_core::ports::PortError::new(e.to_string()))
     }
 }
 

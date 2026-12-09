@@ -5,7 +5,7 @@ pub fn first_run(feature: &FeatureView, message: &str) -> String {
         .design
         .as_ref()
         .and_then(|d| d.approved.as_ref())
-        .map(|v| format!("Approved design: {} ({}). Build the screen to match it, using the project's real components and styles.\n\n", v.path, v.title))
+        .map(|v| format!("Approved design: {} ({}). Build the screen to match it, using the project's real components and styles.\n\n{}", v.path, v.title, live_cleanup(feature)))
         .unwrap_or_default();
     format!(
         "You are building {id}: {title}.\n\n\
@@ -20,7 +20,8 @@ pub fn first_run(feature: &FeatureView, message: &str) -> String {
     )
 }
 
-pub fn design(feature: &FeatureView, dir: &str, previous: Option<&str>, brief: &str, sources: &DesignSources, references: &[String]) -> String {
+/// `live` means the app has a preview: options are built as real pages and screenshotted, not drawn.
+pub fn design(feature: &FeatureView, dir: &str, previous: Option<&str>, brief: &str, sources: &DesignSources, references: &[String], live: bool) -> String {
     let mut lines = vec![
         "These options must look like they already belong in this app. Before drawing anything:".to_string(),
         "1. Find the 2-3 existing screens closest to this feature (same kind of user, same area of the navigation) and read their source, plus the layout around them (sidebar, header, page title, content width).".to_string(),
@@ -48,6 +49,25 @@ pub fn design(feature: &FeatureView, dir: &str, previous: Option<&str>, brief: &
         None => "This is the first round.".to_string(),
     };
     let feedback = if brief.is_empty() { String::new() } else { format!("\n\nMy direction:\n{brief}") };
+    let covers_list = feature.criteria.iter().enumerate().map(|(i, c)| format!("  {}. {c}", i + 1)).collect::<Vec<_>>().join("\n");
+    if live {
+        return format!(
+            "You are designing {id}: {title}. Build 3 clearly different options as REAL, temporary pages of this app, so they render with the app's actual layout, components, fonts and styles. Hand-drawn HTML is not enough here.\n\n\
+             Approved spec:\n{spec}\n\n\
+             {system}\n\n\
+             {round}{feedback}\n\n\
+             For each option A, B and C:\n\
+             - add a temporary page at a route starting with /threadline-preview/ (for example /threadline-preview/{screen_slug}-a), wired up the way this app adds pages, inside the same layout and access guard as the closest existing screen, so it shows the real sidebar and header\n\
+             - build it from the app's existing components; put realistic sample data in the option's own file (no API calls, no lorem ipsum)\n\
+             - don't change shared code, existing screens or routes; keep each option's code in new files only\n\
+             Then write {dir}/options.json, a JSON array like [{{\"key\": \"A\", \"title\": \"A · Inline search\", \"route\": \"/threadline-preview/...\", \"files\": [\"src/...\"], \"covers\": [1, 3]}}]. covers lists which done-when items the option visibly shows:\n{covers_list}\n\
+             Don't start the dev server yourself; Threadline runs the app and screenshots each route after you finish. Make sure the pages compile (run the type checker on your new files). Then reply with one short line per option.",
+            id = feature.id,
+            title = feature.title,
+            spec = feature.spec.trim(),
+            screen_slug = dir.split('/').nth(2).unwrap_or("screen"),
+        );
+    }
     format!(
         "You are designing {id}: {title}. Do not build it yet and do not change application code.\n\n\
          Approved spec:\n{spec}\n\n\
@@ -113,9 +133,26 @@ pub fn verify(feature: &FeatureView) -> String {
 pub fn design_update(feature: &FeatureView) -> String {
     match feature.design.as_ref().and_then(|d| d.approved.as_ref()) {
         Some(v) if feature.design_to_build => format!(
-            "(The design for this feature changed. Follow the approved design in {} ({}): compare the running screens with it and change the code until they match, using the project's components and design tokens.)\n\n",
-            v.path, v.title
+            "(The design for this feature changed. Follow the approved design in {} ({}): compare the running screens with it and change the code until they match, using the project's components and design tokens.)\n\n{}",
+            v.path,
+            v.title,
+            live_cleanup(feature)
         ),
         _ => String::new(),
     }
+}
+
+/// A real-page option is code already: reuse it, and remove every option's temporary page.
+fn live_cleanup(feature: &FeatureView) -> String {
+    let Some(design) = feature.design.as_ref() else { return String::new() };
+    let Some(approved) = design.approved.as_ref().filter(|v| !v.files.is_empty()) else { return String::new() };
+    let mut temporary: Vec<&str> = design.rounds.iter().flat_map(|r| r.variants.iter()).flat_map(|v| v.files.iter().map(String::as_str)).collect();
+    temporary.sort_unstable();
+    temporary.dedup();
+    format!(
+        "That option was built as a real page at {} from {}. Start from its code for the real screen at its proper route, then delete every temporary option page under /threadline-preview/ and its files:\n{}\n\n",
+        approved.route.as_deref().unwrap_or("its route"),
+        approved.files.join(", "),
+        temporary.iter().map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n")
+    )
 }

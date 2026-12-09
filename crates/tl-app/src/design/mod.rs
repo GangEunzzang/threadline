@@ -1,3 +1,4 @@
+mod live;
 use tl_core::t;
 use crate::session::prompt;
 use crate::session::{design_open, slug, SendOptions};
@@ -30,7 +31,8 @@ impl App {
         }
         let worktree_hint = feature.last_run.as_ref().map(|r| r.worktree.clone());
         let sources = self.inner.ports.project.design_sources(worktree_hint.as_deref().map(Path::new).unwrap_or(&self.inner.repo), &self.scan_scope());
-        let text = prompt::design(&feature, &dir, previous.as_deref(), &brief, &sources, &options.attachments);
+        let live = self.inner.ports.config.read(&self.inner.repo).ok().flatten().and_then(|c| c.preview).is_some_and(|p| !p.command.trim().is_empty());
+        let text = prompt::design(&feature, &dir, previous.as_deref(), &brief, &sources, &options.attachments, live);
         self.launch(id, &feature, sent.seq, text, RunPurpose::Design, Some((round, dir)), &options).inspect_err(|_| {
             let _ = self.record(id, EventKind::DesignRoundFinished { round, variants: Vec::new() });
         })

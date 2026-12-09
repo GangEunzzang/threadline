@@ -86,6 +86,24 @@ pub struct DesignVariant {
     /// Done-when items (1-based) the option shows, from its `threadline:covers` meta tag.
     #[serde(default)]
     pub covers: Vec<u32>,
+    /// Where the option runs in the app, when it was built as a real page rather than drawn.
+    #[serde(default)]
+    pub route: Option<String>,
+    /// The temporary files that make up a real-page option.
+    #[serde(default)]
+    pub files: Vec<String>,
+}
+
+/// An option the agent built as a real page, listed in `<dir>/options.json`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LiveOption {
+    pub key: String,
+    pub title: String,
+    pub route: String,
+    #[serde(default)]
+    pub files: Vec<String>,
+    #[serde(default)]
+    pub covers: Vec<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
