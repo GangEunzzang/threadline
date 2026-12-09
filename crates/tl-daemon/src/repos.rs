@@ -101,6 +101,9 @@ impl Repos {
             }
         });
         let app = App::new(root, ports, publish).map_err(|e| e.to_string())?;
+        if let Err(e) = app.close_unowned_runs() {
+            eprintln!("threadline-daemon: could not close runs left open in {}: {e}", root.display());
+        }
         apps.insert(root.to_path_buf(), app.clone());
         Ok(app)
     }
