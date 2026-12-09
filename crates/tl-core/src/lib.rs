@@ -7,6 +7,7 @@ pub mod docs;
 pub mod event;
 pub mod evidence;
 pub mod feature;
+pub mod handoff;
 pub mod ids;
 pub mod library;
 pub mod machine;

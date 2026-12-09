@@ -184,6 +184,16 @@ impl App {
         let home = self.inner.ports.usage.home(driver.id(), &account);
         let (branch, worktree, base, _) = self.ensure_worktree(id, feature)?;
         let resume = self.resumable(feature, driver.as_ref(), &account);
+        let prompt = match resume {
+            Some(_) => prompt,
+            None => {
+                let before: Vec<_> = self.thread(id)?.into_iter().filter(|e| e.seq < seq).collect();
+                match tl_core::handoff::summary(&before, driver.id(), |a| self.agent_label(a)) {
+                    Some(summary) => format!("{summary}\n\n---\n\n{prompt}"),
+                    None => prompt,
+                }
+            }
+        };
         let run_id = RunId::new(id, seq);
         self.record(
             id,
@@ -224,6 +234,12 @@ impl App {
                     EventKind::AgentText { run_id: sink_run.clone(), text }
                 }
                 AgentEvent::Tool { name, target } => EventKind::AgentTool { run_id: sink_run.clone(), tool: name, target },
+                AgentEvent::Usage(u) => EventKind::AgentUsage {
+                    run_id: sink_run.clone(),
+                    input_tokens: u.input_tokens,
+                    cached_input_tokens: u.cached_input_tokens,
+                    output_tokens: u.output_tokens,
+                },
                 AgentEvent::Asked(question) => EventKind::AgentAsked { run_id: sink_run.clone(), question },
                 AgentEvent::Refused { name, target, rule } => EventKind::ToolRefused { run_id: sink_run.clone(), tool: name, target, rule },
                 AgentEvent::Finished { ok, summary, duration_ms, cost_usd } => {
@@ -299,6 +315,10 @@ impl App {
             runs.insert(id.clone(), handle);
         }
         Ok(view)
+    }
+
+    fn agent_label(&self, id: &str) -> String {
+        self.inner.ports.agents.iter().find(|a| a.id() == id).map(|a| a.label().to_string()).unwrap_or_else(|| id.to_string())
     }
 
     /// The asked-for agent, else the repository's configured one, else the default.

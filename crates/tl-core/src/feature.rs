@@ -354,7 +354,7 @@ impl FeatureView {
                         agent: agent.clone(),
                         running: true,
                         purpose: *purpose,
-                        session_id: last_run.as_ref().and_then(|r| r.session_id.clone()),
+                        session_id: last_run.as_ref().filter(|r| r.agent == *agent).and_then(|r| r.session_id.clone()),
                         branch: branch.clone(),
                         worktree: worktree.clone(),
                         base: base.clone(),
@@ -635,6 +635,7 @@ impl FeatureView {
                 }
                 EventKind::AgentText { .. }
                 | EventKind::AgentTool { .. }
+                | EventKind::AgentUsage { .. }
                 | EventKind::SpecSuggestions { .. }
                 | EventKind::Released { .. }
                 | EventKind::DocsDraftStarted { .. }
