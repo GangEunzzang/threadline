@@ -10,8 +10,14 @@ export function useDoc(repo: string, path: string | null) {
   return useQuery({ queryKey: keys.doc(repo, path ?? ""), queryFn: () => call("docs.read", { repo, path: path ?? "" }), enabled: !!path, retry: false, refetchOnWindowFocus: true });
 }
 
-export function useDocImage(repo: string, path: string | null) {
-  return useQuery({ queryKey: keys.docImage(repo, path ?? ""), queryFn: () => call("docs.image", { repo, path: path ?? "" }), enabled: !!path, retry: false, staleTime: 300_000 });
+export function useDocImage(repo: string, path: string | null, load?: (path: string) => Promise<string>) {
+  return useQuery({
+    queryKey: [...keys.docImage(repo, path ?? ""), load ? "files" : "docs"],
+    queryFn: () => (load ? load(path ?? "") : call("docs.image", { repo, path: path ?? "" })),
+    enabled: !!path,
+    retry: false,
+    staleTime: 300_000,
+  });
 }
 
 export function useDocSearch(repo: string, query: string) {

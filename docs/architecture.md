@@ -114,6 +114,7 @@ The area code in features.md is the folder name in Rust and in TS. A feature ID 
 | Releases | DP | `release/` | `releases/` |
 | Feature map | MAP | `map/` | `feature-map/` |
 | Docs | DC | `docs/` | `docs/` |
+| Files | FI | `files/` | `files/` |
 | Workspace screen (chat + tabs) | WK | `session/` | `workspace/` |
 | Integrations | INT | `integrations/` | `integrations/` |
 | App-wide | APP | `inbox/`, `notify/`, `usage/` | `inbox/`, `palette/`, `notifications/`, `settings/`, `agents/` |

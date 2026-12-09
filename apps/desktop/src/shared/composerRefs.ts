@@ -16,7 +16,9 @@ export type ElementRef = {
   url: string;
   shot: string | null;
 };
-export type ComposerRef = VariantRef | ElementRef;
+/** A file in the feature folder, or lines of it; `text` is the selected code. */
+export type FileRef = { kind: "file"; id: string; path: string; from: number | null; to: number | null; text: string | null };
+export type ComposerRef = VariantRef | ElementRef | FileRef;
 
 type State = {
   byFeature: Record<string, ComposerRef[]>;
@@ -57,10 +59,26 @@ export function elementLabel(r: ElementRef): string {
   return words ? `${last} “${words}”` : last;
 }
 
-/** What the agent reads about each picked element, after the person's own words. */
+export function fileLabel(r: FileRef): string {
+  const name = r.path.slice(r.path.lastIndexOf("/") + 1);
+  if (r.from === null) return name;
+  return r.to !== null && r.to !== r.from ? `${name}:${r.from}–${r.to}` : `${name}:${r.from}`;
+}
+
+function fileBlock(r: FileRef): string {
+  if (r.from === null) return `About this file in the feature folder: \`${r.path}\``;
+  const lines = r.to !== null && r.to !== r.from ? `lines ${r.from}–${r.to}` : `line ${r.from}`;
+  const head = `About ${lines} of \`${r.path}\` in the feature folder`;
+  if (!r.text) return `${head}.`;
+  const fence = r.text.includes("```") ? "~~~~" : "```";
+  return `${head}:\n${fence}\n${r.text}\n${fence}`;
+}
+
+/** What the agent reads about each picked element or file, after the person's own words. */
 export function withRefs(message: string, refs: ComposerRef[]): string {
+  const files = refs.filter((r): r is FileRef => r.kind === "file").map(fileBlock);
   const elements = refs.filter((r): r is ElementRef => r.kind === "element");
-  if (elements.length === 0) return message;
+  if (elements.length === 0 && files.length === 0) return message;
   const blocks = elements.map((r) =>
     [
       `About this element in the running app (${r.url}):`,
@@ -72,5 +90,5 @@ export function withRefs(message: string, refs: ComposerRef[]): string {
       .filter(Boolean)
       .join("\n"),
   );
-  return `${message}\n\n${blocks.join("\n\n")}`;
+  return `${message}\n\n${[...files, ...blocks].join("\n\n")}`;
 }

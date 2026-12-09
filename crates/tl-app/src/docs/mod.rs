@@ -127,6 +127,7 @@ impl App {
             return Err(AppError::Rejected(no_docs()));
         }
         let driver = self.agent_driver(None)?;
+        let model = self.repo_config().ok().flatten().and_then(|c| c.models.get(driver.id()).cloned()).unwrap_or_default();
         let summary = self.pr_draft(id).map(|d| d.body).unwrap_or_default();
         let mut text = prompt::draft(feature, &summary, &list);
         if tl_core::i18n::korean() {
@@ -159,9 +160,10 @@ impl App {
                 };
                 let _ = app.record(&feature_id, kind);
             }
-            AgentEvent::Session(_) | AgentEvent::Tool { .. } | AgentEvent::Asked(_) | AgentEvent::Refused { .. } | AgentEvent::Limits { .. } | AgentEvent::Usage(_) => {}
+            _ => {}
         });
-        let request = RunRequest { cwd: worktree.clone().into(), prompt: text, resume_session: None, allow_commands: false, read_only: true, extra_dirs: Vec::new(), allowed_tools: Vec::new() };
+        let home = self.inner.ports.usage.home(driver.id(), &self.inner.ports.usage.choose(driver.id(), None, None));
+        let request = RunRequest { cwd: worktree.clone().into(), prompt: text, resume_session: None, allow_commands: false, read_only: true, extra_dirs: Vec::new(), allowed_tools: Vec::new(), model, resume_at: None, fork_session: false, home };
         match driver.start(request, sink) {
             Ok(handle) => {
                 if let Ok(mut d) = self.inner.doc_drafts.lock()

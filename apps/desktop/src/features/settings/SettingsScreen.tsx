@@ -5,15 +5,18 @@ import { useLang, useT, type Dict, type LangPref } from "../../shared/i18n";
 import { muteKey, useNotifyPrefs } from "../../shared/notifyPrefs";
 import { Notice } from "../../shared/Notice";
 import { ScreenHeader } from "../../shared/ScreenHeader";
+import { useRoute } from "../../shared/route";
 import { useSetupDialog } from "../../shared/setupDialog";
 import { TERM_SIZES, useTermFont } from "../../shared/termFont";
 import { useTheme, type Theme } from "../../shared/theme";
 import { relativeTime } from "../../shared/time";
+import { AccountsSection } from "./AccountsSection";
 import { AgentToolsSection } from "./AgentToolsSection";
 import { CrashReports } from "./CrashReports";
 import { GitHosts } from "./GitHosts";
 import { Integrations } from "./Integrations";
 import { MachineSection } from "./MachineSection";
+import { Toggle } from "./Toggle";
 import { UpdatesSection } from "./UpdatesSection";
 import styles from "./Settings.module.css";
 
@@ -24,7 +27,7 @@ const text: Dict<
   | "settings" | "appearance" | "language" | "theme" | "matchSystem" | "light" | "dark" | "termSize"
   | "notifications" | "notifyTitle" | "notifyMeta" | "sound" | "soundLabel" | "muted" | "unmute" | "muteHelp"
   | "agents" | "runTitle" | "runMeta" | "allowLabel" | "defaultsTitle" | "defaultsMeta" | "repoSetup"
-  | "privacy" | "noUsage" | "noUsageMeta"
+  | "privacy" | "noUsage" | "noUsageMeta" | "shortcuts" | "shortcutsMeta" | "change"
 > = {
   en: {
     foldersTitle: "Feature folders · {name}",
@@ -60,6 +63,9 @@ const text: Dict<
     defaultsTitle: "Default agent, checks, preview and folder setup",
     defaultsMeta: "Saved for your team in threadline/config.json.",
     repoSetup: "Repository setup",
+    shortcuts: "Keyboard shortcuts",
+    shortcutsMeta: "Every command and its keys. Change any of them.",
+    change: "Change",
     privacy: "Privacy",
     noUsage: "Threadline sends no usage data",
     noUsageMeta: "No analytics. Crash reports stay on this Mac unless you report one. Your code, specs and chats stay on this Mac and in your repository.",
@@ -98,15 +104,14 @@ const text: Dict<
     defaultsTitle: "기본 에이전트·점검·미리보기·폴더 준비",
     defaultsMeta: "threadline/config.json에 저장돼 팀이 같이 써요.",
     repoSetup: "저장소 설정",
+    shortcuts: "키보드 단축키",
+    shortcutsMeta: "모든 명령과 키 조합",
+    change: "바꾸기",
     privacy: "개인정보",
     noUsage: "Threadline은 사용 데이터를 보내지 않아요",
     noUsageMeta: "분석 데이터는 보내지 않아요. 크래시 보고는 직접 보고할 때만 나가요. 코드·스펙·대화는 이 Mac과 저장소에만 있어요.",
   },
 };
-
-function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
-  return <button role="switch" aria-checked={on} aria-label={label} className={on ? styles.switchOn : styles.switch} onClick={() => onChange(!on)} />;
-}
 
 function Folders({ repo }: { repo: RepoInfo }) {
   const t = useT(text);
@@ -170,6 +175,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
   const setTermSize = useTermFont((s) => s.setSize);
   const prefs = useNotifyPrefs();
   const openSetup = useSetupDialog((s) => s.setOpen);
+  const go = useRoute((s) => s.go);
   const features = useQuery({ queryKey: ["features", repo.path], queryFn: () => call("features.list", { repo: repo.path }) });
   const mutedHere = (features.data ?? []).filter((f) => prefs.muted.includes(muteKey(repo.path, f.id)));
   const allow = localStorage.getItem(ALLOW_KEY) !== "false";
@@ -210,6 +216,18 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
                   </button>
                 ))}
               </span>
+            </div>
+          </div>
+        </section>
+        <section className={styles.section}>
+          <h2 className={styles.sectionTitle}>{t("shortcuts")}</h2>
+          <div className={styles.card}>
+            <div className={styles.row}>
+              <span className={styles.rowText}>
+                <span className={styles.rowTitle}>{t("shortcuts")}</span>
+                <span className={styles.rowMeta}>{t("shortcutsMeta")}</span>
+              </span>
+              <Button onClick={() => go({ name: "shortcuts" })}>{t("change")}</Button>
             </div>
           </div>
         </section>
@@ -271,6 +289,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
             </div>
           </div>
         </section>
+        <AccountsSection />
         <AgentToolsSection repo={repo} />
         <section className={styles.section}>
           <h2 className={styles.sectionTitle}>{t("privacy")}</h2>

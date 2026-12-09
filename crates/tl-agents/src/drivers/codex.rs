@@ -4,12 +4,15 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
-use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortResult, RunHandle, RunRequest, TokenUsage, UsageReading};
+use tl_core::account::AccountIdentity;
+use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortResult, RunHandle, RunRequest, SignIn, TokenUsage, UsageReading};
+use tl_core::model::{AgentModels, ModelOption};
 use tl_core::usage::{LimitWindow, UsageReport, UsageSource, UsageStatus};
 
 pub struct Codex;
 
 const BIN: &str = "codex";
+const HOME_ENV: &str = "CODEX_HOME";
 const USAGE_URL: &str = "https://chatgpt.com/backend-api/wham/usage";
 
 impl AgentDriver for Codex {
@@ -28,7 +31,7 @@ impl AgentDriver for Codex {
 
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
         let args = run_args(&req);
-        let sessions = home().join("sessions");
+        let sessions = home_dir(req.home.as_deref()).join("sessions");
         // `turn.completed` reports the whole thread's tokens, so a resumed run starts from what it already used.
         let before = req
             .resume_session
@@ -39,18 +42,18 @@ impl AgentDriver for Codex {
             .unwrap_or_default();
         let state = Arc::new(Mutex::new(Turn { offline: !req.read_only && !network(&req), ..Turn::resumed(req.cwd.clone(), before) }));
         let started = Instant::now();
-        spawn_lines(BIN, &args, &req.cwd, &req.prompt, sink, move |line, sink| {
+        let env = req.home.as_deref().map(|h| (HOME_ENV, h));
+        spawn_lines(BIN, &args, &req.cwd, env, &req.prompt, sink, move |line, sink| {
             let Ok(mut turn) = state.lock() else { return false };
             let mut done = false;
             for event in turn.read(line) {
                 match event {
                     AgentEvent::Finished { ok, summary, cost_usd, .. } => {
-                        let windows = turn
-                            .thread
-                            .as_deref()
-                            .and_then(|id| rollout_file(&sessions, id))
-                            .and_then(|f| std::fs::read_to_string(f).ok())
-                            .and_then(|text| session_limits(&text));
+                        let rollout = turn.thread.as_deref().and_then(|id| rollout_file(&sessions, id)).and_then(|f| std::fs::read_to_string(f).ok());
+                        if let Some(context) = rollout.as_deref().and_then(rollout_context) {
+                            sink(context);
+                        }
+                        let windows = rollout.as_deref().and_then(session_limits);
                         let hit = !ok && summary.as_deref().is_some_and(tl_core::usage::says_limit_hit);
                         if windows.is_some() || hit {
                             sink(AgentEvent::Limits { windows: windows.unwrap_or_default(), hit, resets_ms: None });
@@ -65,13 +68,66 @@ impl AgentDriver for Codex {
         })
     }
 
-    fn usage(&self) -> Option<UsageReading> {
-        Some(account_usage(&home()))
+    fn can_resume(&self) -> bool {
+        true
+    }
+
+    fn sessions(&self, root: &std::path::Path, query: &str) -> Vec<tl_core::session::SessionSummary> {
+        crate::sessions::codex_list(root, query)
+    }
+
+    fn transcript(&self, id: &str) -> Option<tl_core::session::Transcript> {
+        crate::sessions::codex_transcript(id)
+    }
+
+    fn usage(&self, home: Option<&Path>) -> Option<UsageReading> {
+        Some(account_usage(&home_dir(home)))
+    }
+
+    fn identity(&self, home: Option<&Path>) -> AccountIdentity {
+        identity(&home_dir(home))
+    }
+
+    fn sign_in(&self) -> Option<SignIn> {
+        Some(SignIn { env: HOME_ENV, command: "codex login" })
+    }
+
+    fn sign_out(&self, home: &Path) {
+        crate::accounts::run_quietly(BIN, &["logout"], (HOME_ENV, home));
+    }
+
+    /// A thread is its rollout file; Codex finds a copy under another account's `sessions/` and resumes it there.
+    fn carry_session(&self, session: &str, from: Option<&Path>, to: Option<&Path>) -> bool {
+        if !is_thread_id(session) {
+            return false;
+        }
+        let (from, to) = (home_dir(from).join("sessions"), home_dir(to).join("sessions"));
+        if from == to {
+            return true;
+        }
+        match rollout_file(&from, session) {
+            Some(file) => file.strip_prefix(&from).is_ok_and(|rel| crate::accounts::copy_if_newer(&file, &to.join(rel))),
+            None => rollout_file(&to, session).is_some(),
+        }
+    }
+
+    fn models(&self) -> AgentModels {
+        let cache = std::fs::read_to_string(home_dir(None).join("models_cache.json")).ok();
+        let models = cache.as_deref().map(listed_models).unwrap_or_default();
+        let efforts = models.first().map(|m| m.efforts.clone()).unwrap_or_default();
+        AgentModels { agent: self.id().into(), models, efforts, fast: false }
     }
 }
 
-fn home() -> PathBuf {
-    match std::env::var_os("CODEX_HOME").filter(|d| !d.is_empty()) {
+fn is_thread_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+}
+
+fn home_dir(home: Option<&Path>) -> PathBuf {
+    if let Some(dir) = home {
+        return dir.to_path_buf();
+    }
+    match std::env::var_os(HOME_ENV).filter(|d| !d.is_empty()) {
         Some(dir) => dir.into(),
         None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".codex"),
     }
@@ -117,6 +173,18 @@ fn account_usage(home: &Path) -> UsageReading {
         Some(windows) => UsageReading { report: UsageReport::ok("codex", windows, None, UsageSource::LastRun, now), retry_after_ms },
         None => failed(UsageStatus::Unavailable, Some(detail), retry_after_ms),
     }
+}
+
+/// The email and plan from the sign-in's ID token. Only its public claims are read; no token leaves the file.
+fn identity(home: &Path) -> AccountIdentity {
+    let claims = std::fs::read_to_string(home.join("auth.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|v| v.pointer("/tokens/id_token").and_then(Value::as_str).and_then(crate::accounts::jwt_claims));
+    let Some(claims) = claims else { return AccountIdentity::default() };
+    let email = claims.get("email").and_then(Value::as_str).map(str::to_string);
+    let plan = claims.pointer("/https:~1~1api.openai.com~1auth/chatgpt_plan_type").and_then(|p| plan(&serde_json::json!({ "plan_type": p })));
+    AccountIdentity { email, org: None, plan }
 }
 
 fn plan(v: &Value) -> Option<String> {
@@ -176,9 +244,48 @@ fn newest_file(dir: &Path, depth: u32) -> Option<PathBuf> {
     None
 }
 
+/// The models Codex itself lists in its picker, from the cache it keeps of its model catalog.
+fn listed_models(cache: &str) -> Vec<ModelOption> {
+    let Ok(v) = serde_json::from_str::<Value>(cache) else { return Vec::new() };
+    let Some(models) = v.get("models").and_then(Value::as_array) else { return Vec::new() };
+    let mut listed: Vec<(i64, ModelOption)> = models
+        .iter()
+        .filter(|m| m.get("visibility").and_then(Value::as_str) == Some("list"))
+        .filter_map(|m| {
+            let id = m.get("slug")?.as_str()?.to_string();
+            let label = m.get("display_name").and_then(Value::as_str).unwrap_or(&id).to_string();
+            let efforts = m
+                .get("supported_reasoning_levels")
+                .and_then(Value::as_array)
+                .map(|l| l.iter().filter_map(|e| e.get("effort").and_then(Value::as_str).map(str::to_string)).collect())
+                .unwrap_or_default();
+            let window = m.get("context_window").and_then(Value::as_u64);
+            let priority = m.get("priority").and_then(Value::as_i64).unwrap_or(i64::MAX);
+            Some((priority, ModelOption { id, label, efforts, context_window: window, fast: false }))
+        })
+        .collect();
+    listed.sort_by_key(|(p, _)| *p);
+    listed.into_iter().map(|(_, m)| m).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_only_the_models_codex_shows() {
+        let cache = r#"{"models":[
+            {"slug":"b","display_name":"B","visibility":"list","priority":2,"context_window":272000,"supported_reasoning_levels":[{"effort":"low"},{"effort":"high"}]},
+            {"slug":"hidden","visibility":"hide","priority":0},
+            {"slug":"a","display_name":"A","visibility":"list","priority":1}
+        ]}"#;
+        let models = listed_models(cache);
+        assert_eq!(models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+        assert_eq!(models[1].efforts, ["low", "high"]);
+        assert_eq!(models[1].context_window, Some(272000));
+        assert!(listed_models("not json").is_empty());
+    }
+
 
     #[test]
     fn reads_the_account_limits() {
@@ -197,6 +304,22 @@ mod tests {
     }
 
     #[test]
+    fn a_thread_moves_to_another_account_folder() {
+        let root = std::env::temp_dir().join(format!("tl-codex-move-{}", std::process::id()));
+        let (a, b) = (root.join("a"), root.join("b"));
+        let id = "01a25bdd-5f6f-7ee1-ae54-049ad03b4d3e";
+        let day = a.join("sessions/2026/12/10");
+        std::fs::create_dir_all(&day).expect("dirs");
+        std::fs::write(day.join(format!("rollout-2026-12-10T02-32-44-{id}.jsonl")), "{}\n").expect("write");
+        assert!(Codex.carry_session(id, Some(&a), Some(&b)));
+        assert!(b.join(format!("sessions/2026/12/10/rollout-2026-12-10T02-32-44-{id}.jsonl")).is_file(), "same place under the other account");
+        assert!(Codex.carry_session(id, Some(&b), Some(&b)));
+        assert!(!Codex.carry_session("01a25bdd-0000-0000-0000-000000000000", Some(&a), Some(&b)));
+        assert!(!Codex.carry_session("../x", Some(&a), Some(&b)));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn falls_back_to_the_newest_session_log() {
         let home = std::env::temp_dir().join(format!("tl-codex-home-{}", std::process::id()));
         let day = home.join("sessions/2026/12/07");
@@ -208,6 +331,10 @@ mod tests {
         assert!(matches!(auth(&home), Auth::ApiKey));
         std::fs::write(home.join("auth.json"), r#"{"tokens":{"access_token":"t","account_id":"a"}}"#).expect("write");
         assert!(matches!(auth(&home), Auth::Token { ref account, .. } if account.as_deref() == Some("a")));
+        assert_eq!(identity(&home), AccountIdentity::default());
+        let id_token = "e30.eyJlbWFpbCI6ImthbmdAd29yay5kZXYiLCJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9wbGFuX3R5cGUiOiJwbHVzIn19.sig";
+        std::fs::write(home.join("auth.json"), format!(r#"{{"tokens":{{"access_token":"t","id_token":"{id_token}"}}}}"#)).expect("write");
+        assert_eq!(identity(&home), AccountIdentity { email: Some("kang@work.dev".into()), org: None, plan: Some("Plus".into()) });
         let _ = std::fs::remove_dir_all(&home);
     }
 }
@@ -223,6 +350,12 @@ pub fn run_args(req: &RunRequest) -> Vec<String> {
     args.extend(["--json", "--skip-git-repo-check"].map(String::from));
     let mode = if req.read_only { "read-only" } else { "workspace-write" };
     let mut config = vec![format!("sandbox_mode=\"{mode}\""), "approval_policy=\"never\"".to_string()];
+    if let Some(model) = &req.model.model {
+        config.push(format!("model={}", serde_json::to_string(model).unwrap_or_default()));
+    }
+    if let Some(effort) = &req.model.effort {
+        config.push(format!("model_reasoning_effort={}", serde_json::to_string(effort).unwrap_or_default()));
+    }
     if !req.read_only {
         config.push(format!("sandbox_workspace_write.network_access={}", network(req)));
         if !req.extra_dirs.is_empty() {
@@ -422,6 +555,14 @@ fn last_token_count(text: &str) -> Option<Value> {
     })
 }
 
+/// How full the thread's context window was after its last model call.
+pub fn rollout_context(text: &str) -> Option<AgentEvent> {
+    let info = last_token_count(text)?.get("info")?.clone();
+    let last = usage(info.get("last_token_usage"));
+    let used = last.input_tokens + last.output_tokens;
+    (used > 0).then(|| AgentEvent::Context { used, window: info.get("model_context_window").and_then(Value::as_u64), model: None })
+}
+
 pub fn rollout_usage(text: &str) -> Option<TokenUsage> {
     last_token_count(text).map(|p| usage(p.pointer("/info/total_token_usage")))
 }
@@ -431,7 +572,23 @@ mod turn_tests {
     use super::*;
 
     fn req(resume: Option<&str>, read_only: bool, allow_commands: bool) -> RunRequest {
-        RunRequest { cwd: "/w".into(), prompt: "hi".into(), resume_session: resume.map(String::from), allow_commands, read_only, extra_dirs: vec!["/tmp/picks".into()], allowed_tools: Vec::new() }
+        RunRequest { cwd: "/w".into(), prompt: "hi".into(), resume_session: resume.map(String::from), allow_commands, read_only, extra_dirs: vec!["/tmp/picks".into()], allowed_tools: Vec::new(), model: Default::default(), resume_at: None, fork_session: false, home: None }
+    }
+
+    #[test]
+    fn the_picked_model_and_effort_go_in_as_config() {
+        let model = tl_core::ModelChoice { model: Some("gpt-5-codex".into()), effort: Some("high".into()), fast: false };
+        let args = run_args(&RunRequest { model, ..req(Some("t-1"), false, true) });
+        assert!(args.windows(2).any(|w| w[0] == "-c" && w[1] == "model=\"gpt-5-codex\""));
+        assert!(args.windows(2).any(|w| w[0] == "-c" && w[1] == "model_reasoning_effort=\"high\""));
+        assert!(!run_args(&req(None, false, true)).iter().any(|a| a.starts_with("model")));
+    }
+
+    #[test]
+    fn context_comes_from_the_last_model_call() {
+        let tail = r#"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":195146,"output_tokens":363},"last_token_usage":{"input_tokens":50048,"output_tokens":28},"model_context_window":475000}}}"#;
+        assert_eq!(rollout_context(tail), Some(AgentEvent::Context { used: 50076, window: Some(475000), model: None }));
+        assert_eq!(rollout_context("{}"), None);
     }
 
     #[test]

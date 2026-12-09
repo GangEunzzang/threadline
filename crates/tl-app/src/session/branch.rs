@@ -58,6 +58,10 @@ impl App {
 
     /// The branch a feature is kept up to date with and opens its pull request into. A feature started from a commit follows the default branch.
     pub(crate) fn upstream(&self, feature: &FeatureView) -> String {
+        // A stacked feature follows its parent's branch by its current name, which a rename may have changed.
+        if let Some(branch) = feature.stacked_on.as_ref().and_then(|p| self.load(p).ok()).and_then(|p| p.last_run).map(|r| r.branch) {
+            return branch;
+        }
         feature.branch_from.clone().filter(|f| !is_commit(f)).unwrap_or_else(|| self.default_upstream())
     }
 

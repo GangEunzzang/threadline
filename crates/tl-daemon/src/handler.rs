@@ -4,6 +4,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tl_api::Request;
 use tl_app::session::SendOptions;
+use tl_core::ports::Terminals;
 
 fn json<T: Serialize>(v: T) -> Result<Value, String> {
     serde_json::to_value(v).map_err(|e| e.to_string())
@@ -71,11 +72,38 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::TermAttach { repo, id, pane, cols, rows, restart } => json(repos.get(&repo)?.attach_pane(&id, &pane, cols, rows, restart).map_err(e)?),
         Request::TermWrite { repo, pane, data } => json(repos.get(&repo)?.write_pane(&pane, &data).map_err(e)?),
         Request::TermResize { repo, pane, cols, rows } => json(repos.get(&repo)?.resize_pane(&pane, cols, rows).map_err(e)?),
-        Request::MessageSend { repo, id, text, agent, allow_commands, attachments, target } => {
-            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target };
+        Request::MessageSend { repo, id, text, agent, allow_commands, attachments, target, model } => {
+            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target, model, account: None, fresh: false };
             json(repos.get(&repo)?.send_message(&id, &text, options).map_err(e)?)
         }
-        Request::FeatureDiff { repo, id, path } => json(repos.get(&repo)?.file_diff(&id, &path).map_err(e)?),
+        Request::MessageEditQueued { repo, id, seq, text } => json(repos.get(&repo)?.edit_queued(&id, seq, &text).map_err(e)?),
+        Request::MessageReorderQueued { repo, id, seqs } => json(repos.get(&repo)?.reorder_queued(&id, &seqs).map_err(e)?),
+        Request::ModelsList { repo } => json(repos.get(&repo)?.models().map_err(e)?),
+        Request::ModelsSetDefault { repo, agent, choice } => json(repos.get(&repo)?.set_default_model(&agent, &choice).map_err(e)?),
+        Request::AttachPaste { repo, id, png_base64 } => json(repos.get(&repo)?.save_paste(&id, &png_base64).map_err(e)?),
+        Request::FeatureDiff { repo, id, path, ignore_whitespace, full, since } => {
+            let options = tl_core::ports::DiffOptions { ignore_whitespace: ignore_whitespace.unwrap_or(false), full: full.unwrap_or(false) };
+            let app = repos.get(&repo)?;
+            json(match since {
+                Some(point) => app.diff_since_review(&id, &path, &point, options),
+                None => app.file_diff_with(&id, &path, options),
+            }
+            .map_err(e)?)
+        }
+        Request::FeatureImage { repo, id, path, old, since } => json(repos.get(&repo)?.file_image(&id, &path, old, since.as_deref()).map_err(e)?),
+        Request::ReviewPointGet { repo, id } => json(repos.get(&repo)?.review_point(&id).map_err(e)?),
+        Request::ReviewMark { repo, id } => json(repos.get(&repo)?.mark_reviewed(&id).map_err(e)?),
+        Request::ReviewFiles { repo, id, since } => json(repos.get(&repo)?.changes_since_review(&id, &since).map_err(e)?),
+        Request::FeatureKinds { repo, id } => json(repos.get(&repo)?.change_kinds(&id).map_err(e)?),
+        Request::CommitStatus { repo, id } => json(repos.get(&repo)?.commit_status(&id).map_err(e)?),
+        Request::CommitDiff { repo, id, path, staged } => json(repos.get(&repo)?.commit_diff(&id, &path, staged).map_err(e)?),
+        Request::CommitStage { repo, id, paths } => json(repos.get(&repo)?.stage(&id, &paths).map_err(e)?),
+        Request::CommitUnstage { repo, id, paths } => json(repos.get(&repo)?.unstage(&id, &paths).map_err(e)?),
+        Request::CommitPart { repo, id, patch, unstage } => json(repos.get(&repo)?.stage_part(&id, &patch, unstage).map_err(e)?),
+        Request::CommitDraft { repo, id } => json(repos.get(&repo)?.commit_draft(&id).map_err(e)?),
+        Request::CommitCreate { repo, id, message, amend } => json(repos.get(&repo)?.commit(&id, &message, amend).map_err(e)?),
+        Request::KeysGet => json(crate::keys::load(&repos.data_dir)),
+        Request::KeysSet { bindings } => json(crate::keys::save(&repos.data_dir, &bindings)?),
         Request::ChecksSuggest { repo, id } => json(repos.get(&repo)?.suggest_checks(&id).map_err(e)?),
         Request::ChecksRun { repo, id, command } => json(repos.get(&repo)?.run_checks(&id, &command).map_err(e)?),
         Request::QaVerify { repo, id } => json(repos.get(&repo)?.verify_qa(&id).map_err(e)?),
@@ -98,6 +126,38 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         }
         Request::DesignReopen { repo, id } => json(repos.get(&repo)?.reopen_design(&id).map_err(e)?),
         Request::DesignImport { repo, id, image } => json(repos.get(&repo)?.import_design(&id, &image).map_err(e)?),
+        Request::AccountsList { refresh } => json(repos.usage.accounts(refresh.unwrap_or(false))),
+        Request::AccountsAdd { agent } => {
+            let account = repos.usage.add_account(&agent).map_err(e)?;
+            let cmd = repos.usage.sign_in_command(&agent, &account).map_err(e)?;
+            json(tl_api::AccountSignIn { agent, account, command: cmd.command, opened: false, error: None })
+        }
+        Request::AccountsPane { agent, id, cols, rows, restart } => json(repos.sign_in_pane(&agent, &id, cols, rows, restart)?),
+        Request::AccountsPaneWrite { pane, data } => json(repos.account_pane(&pane)?.write(&pane, data.as_bytes()).map_err(|err| err.to_string())?),
+        Request::AccountsPaneResize { pane, cols, rows } => json(repos.account_pane(&pane)?.resize(&pane, cols, rows).map_err(|err| err.to_string())?),
+        Request::AccountsPaneClose { pane } => {
+            repos.account_pane(&pane)?.close(&pane);
+            json(())
+        }
+        Request::AccountsSignIn { agent, id } => json(sign_in(repos, &agent, &id)?),
+        Request::AccountsRemove { agent, id } => {
+            repos.close_sign_in(&agent, &id);
+            repos.usage.remove_account(&agent, &id).map_err(e)?;
+            json(repos.usage.accounts(false))
+        }
+        Request::AccountsOrder { agent, ids } => {
+            repos.usage.reorder_accounts(&agent, &ids).map_err(e)?;
+            json(repos.usage.accounts(false))
+        }
+        Request::AccountsDefault { agent, id } => {
+            repos.usage.set_default_account(&agent, &id).map_err(e)?;
+            json(repos.usage.accounts(false))
+        }
+        Request::AccountsPrefs { prefs } => {
+            repos.usage.set_prefs(prefs).map_err(e)?;
+            json(repos.usage.accounts(false))
+        }
+        Request::FeatureAccount { repo, id, agent, account } => json(repos.get(&repo)?.pick_account(&id, &agent, &account).map_err(e)?),
         Request::MachineGet => json(repos.machine.view()),
         Request::MachineSet { prefs } => {
             repos.machine.save(prefs)?;
@@ -204,7 +264,29 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ReleaseRollback { repo, to } => json(repos.get(&repo)?.roll_back(to).map_err(e)?),
         Request::ReleaseNote { repo, id, note } => json(repos.get(&repo)?.edit_release_note(id, &note).map_err(e)?),
         Request::PinsList { repo } => json(repos.get(&repo)?.pins().map_err(e)?),
+        Request::PromptsList { repo } => json(repos.get(&repo)?.prompts().map_err(e)?),
+        Request::PromptsSave { repo, text, name } => json(repos.get(&repo)?.save_prompt(&text, name.as_deref()).map_err(e)?),
+        Request::PromptsRemove { repo, id } => json(repos.get(&repo)?.remove_prompt(&id).map_err(e)?),
         Request::PinsSet { repo, ids } => json(repos.get(&repo)?.set_pins(&ids).map_err(e)?),
+        Request::SessionRewindPreview { repo, id, seq } => json(repos.get(&repo)?.rewind_preview(&id, seq).map_err(e)?),
+        Request::SessionRewind { repo, id, seq, chat, files } => json(repos.get(&repo)?.rewind(&id, seq, chat, files).map_err(e)?),
+        Request::SessionUndoRewind { repo, id } => json(repos.get(&repo)?.undo_rewind(&id).map_err(e)?),
+        Request::SessionFork { repo, id, seq } => json(repos.get(&repo)?.fork(&id, seq).map_err(e)?),
+        Request::TaskStop { repo, id, task } => json(repos.get(&repo)?.stop_task(&id, &task).map_err(e)?),
+        Request::SessionsList { repo, query } => json(repos.get(&repo)?.agent_sessions(&query).map_err(e)?),
+        Request::SessionsGet { repo, agent, id } => json(repos.get(&repo)?.agent_session(&agent, &id).map_err(e)?),
+        Request::SessionsAdopt { repo, agent, id, into } => json(repos.get(&repo)?.adopt_session(&agent, &id, into.as_ref()).map_err(e)?),
+        Request::FilesList { repo, id, dir } => json(repos.get(&repo)?.list_files(&id, &dir).map_err(e)?),
+        Request::FilesRead { repo, id, path } => json(repos.get(&repo)?.read_file(&id, &path).map_err(e)?),
+        Request::FilesWrite { repo, id, path, text, version } => json(repos.get(&repo)?.write_file(&id, &path, &text, &version).map_err(e)?),
+        Request::FilesCreate { repo, id, path, dir } => json(repos.get(&repo)?.create_file(&id, &path, dir).map_err(e)?),
+        Request::FilesRename { repo, id, from, to } => json(repos.get(&repo)?.rename_file(&id, &from, &to).map_err(e)?),
+        Request::FilesDelete { repo, id, path } => json(repos.get(&repo)?.delete_file(&id, &path).map_err(e)?),
+        Request::FilesRestore { repo, id, token } => json(repos.get(&repo)?.restore_file(&id, &token).map_err(e)?),
+        Request::FilesTrashed { repo, id } => json(repos.get(&repo)?.trashed_files(&id).map_err(e)?),
+        Request::FilesImport { repo, id, paths, dir } => json(repos.get(&repo)?.import_files(&id, &paths, &dir).map_err(e)?),
+        Request::FilesBase { repo, id, path } => json(repos.get(&repo)?.base_file(&id, &path).map_err(e)?),
+        Request::FilesSearch { repo, id, query, limit } => json(repos.get(&repo)?.search_files(id.as_ref(), &query, limit).map_err(e)?),
         Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
         Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),
     }
@@ -224,4 +306,11 @@ fn start(app: &tl_app::App, from: Option<String>, on: Option<tl_core::FeatureId>
             app.start_from(&feature.id, from)
         }
     }
+}
+
+/// Opens Terminal on the agent's sign-in for one account. The command names a folder, never a secret.
+fn sign_in(repos: &Repos, agent: &str, account: &str) -> Result<tl_api::AccountSignIn, String> {
+    let cmd = repos.usage.sign_in_command(agent, account).map_err(|err| err.to_string())?;
+    let opened = tl_core::ports::Processes::open_terminal(repos.processes(), &cmd.dir, Some(&cmd.command));
+    Ok(tl_api::AccountSignIn { agent: agent.into(), account: account.into(), command: cmd.command, opened: opened.is_ok(), error: opened.err().map(|err| err.to_string()) })
 }

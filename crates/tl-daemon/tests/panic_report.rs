@@ -24,13 +24,18 @@ fn a_real_daemon_panic_leaves_a_report() {
         assert!(Instant::now() < deadline, "no crash report was written");
         std::thread::sleep(Duration::from_millis(100));
     };
-    let _ = child.kill();
-    let _ = child.wait();
     let record: serde_json::Value = serde_json::from_str(&report).expect("json");
     assert_eq!(record["source"], "daemon");
     assert_eq!(record["kind"], "panic");
     assert!(record["message"].as_str().unwrap_or_default().contains("crash test: daemon panic"));
     assert!(!record["details"].as_str().unwrap_or_default().is_empty(), "has a backtrace");
-    assert!(std::fs::read_to_string(data.join("logs").join("daemon.log")).unwrap_or_default().contains("crash test: daemon panic"));
+    let log = data.join("logs").join("daemon.log");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !std::fs::read_to_string(&log).unwrap_or_default().contains("crash test: daemon panic") {
+        assert!(Instant::now() < deadline, "daemon.log never got the panic");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
     let _ = std::fs::remove_dir_all(&data);
 }

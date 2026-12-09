@@ -40,20 +40,7 @@ impl App {
     /// Pull request text from what happened: the agent's last summary, done-when progress, decisions and checks.
     pub fn pr_draft(&self, id: &FeatureId) -> AppResult<PrDraft> {
         let feature = self.load(id)?;
-        let events = self.inner.ports.store.events(id)?;
-        let mut build_runs = std::collections::HashSet::new();
-        let mut summary = String::new();
-        for e in &events {
-            match &e.kind {
-                EventKind::RunStarted { run_id, purpose: RunPurpose::Build, .. } => {
-                    build_runs.insert(run_id.clone());
-                }
-                EventKind::RunFinished { run_id, summary: Some(s), .. } if build_runs.contains(run_id) && !s.trim().is_empty() => {
-                    summary = tl_core::spec::without_blocks(s);
-                }
-                _ => {}
-            }
-        }
+        let summary = self.build_summary(id)?;
         let mut body = String::new();
         if !summary.is_empty() {
             body.push_str(&format!("## What changed
@@ -95,6 +82,24 @@ impl App {
         Ok(PrDraft { title: feature.title.clone(), body })
     }
 
+    /// What the agent said it did in its last build run.
+    pub(crate) fn build_summary(&self, id: &FeatureId) -> AppResult<String> {
+        let mut build_runs = std::collections::HashSet::new();
+        let mut summary = String::new();
+        for e in &self.inner.ports.store.events(id)? {
+            match &e.kind {
+                EventKind::RunStarted { run_id, purpose: RunPurpose::Build, .. } => {
+                    build_runs.insert(run_id.clone());
+                }
+                EventKind::RunFinished { run_id, summary: Some(s), .. } if build_runs.contains(run_id) && !s.trim().is_empty() => {
+                    summary = tl_core::spec::without_blocks(s);
+                }
+                _ => {}
+            }
+        }
+        Ok(summary)
+    }
+
     pub fn pr_status(&self, id: &FeatureId) -> AppResult<PrStatus> {
         let feature = self.load(id)?;
         let url = pr_url(&feature)?;
@@ -120,6 +125,7 @@ impl App {
 
     /// Like `ship_with`; `draft` opens a new pull request as a draft.
     pub fn ship_as(&self, id: &FeatureId, method: ShipMethod, text: Option<PrDraft>, as_draft: bool) -> AppResult<FeatureView> {
+        self.name_branch(id)?;
         let feature = self.load(id)?;
         if feature.files.is_empty() {
             return Err(AppError::Rejected(t!("There’s nothing to ship yet.", "아직 출시할 게 없어요.")));
