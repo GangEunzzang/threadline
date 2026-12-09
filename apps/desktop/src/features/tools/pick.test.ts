@@ -19,6 +19,9 @@ describe("element picking", () => {
     const p = readPicked(msg);
     expect(p?.box.x).toBe(100);
     expect(p?.selector).toBe("#save");
+    expect(p?.png).toBeNull();
+    expect(readPicked({ ...msg, png: "data:image/png;base64,iVBOR" })?.png).toBe("iVBOR");
+    expect(readPicked({ ...msg, png: "javascript:alert(1)" })?.png).toBeNull();
   });
 
   it("shoots a window tall enough for a scrolled element and crops around it", () => {

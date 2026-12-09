@@ -550,3 +550,15 @@ fn picked_elements_need_a_running_preview_and_are_saved_for_the_agent() {
     assert!(saved.starts_with("/repo/.threadline/picks/FEAT-1/pick-") && saved.ends_with(".png"), "{saved}");
     assert!(app.save_pick(&f.id, "").is_err());
 }
+
+#[test]
+fn a_failed_revision_keeps_the_option_as_it_was() {
+    let (app, _, _) = app(vec![AgentEvent::Finished { ok: false, summary: None, duration_ms: 0, cost_usd: None }]);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.request_design(&f.id, "", SendOptions::default()).expect("designs");
+    let view = app.send_message(&f.id, "Make option B calmer", SendOptions::default()).expect("starts");
+    let round = &view.design.expect("design").rounds[0];
+    assert_eq!(round.variants[1].path, "threadline/designs/cancel-reasons/v1/B.html");
+    assert!(round.versions.is_empty() && round.revising.is_none());
+}

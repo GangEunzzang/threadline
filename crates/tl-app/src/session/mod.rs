@@ -156,7 +156,7 @@ impl App {
                         RunPurpose::Design => {}
                     }
                     if let Some(job) = &design_job {
-                        app.finish_design(&feature_id, std::path::Path::new(&sink_worktree), job, &said);
+                        app.finish_design(&feature_id, std::path::Path::new(&sink_worktree), job, &said, ok);
                     }
                     app.finish_run(&feature_id, &sink_run, &sink_worktree, &base, ok, summary, duration_ms, cost_usd);
                     return;

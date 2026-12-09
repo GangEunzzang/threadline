@@ -8,6 +8,8 @@ export type Picked = {
   scroll: { x: number; y: number };
   viewport: { width: number; height: number };
   url: string;
+  /** The element drawn by the page itself, as it looks now, when the page could. */
+  png: string | null;
 };
 
 /** Reads a message from the picker script in the preview; anything else is ignored. */
@@ -27,6 +29,7 @@ export function readPicked(data: unknown): Picked | null {
     scroll: { x: num(scroll.x), y: num(scroll.y) },
     viewport: { width: Math.max(1, num(viewport.width)), height: Math.max(1, num(viewport.height)) },
     url: d.url,
+    png: typeof d.png === "string" && d.png.startsWith("data:image/png;base64,") ? d.png.slice("data:image/png;base64,".length) : null,
   };
 }
 

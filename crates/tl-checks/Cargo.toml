@@ -6,6 +6,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+native-tls = "0.2"
 serde_json = "1.0.157"
 tl-core = { version = "0.1.0", path = "../tl-core" }
 

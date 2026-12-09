@@ -17,33 +17,55 @@ pub struct Pickers {
     by_upstream: Mutex<HashMap<String, String>>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq)]
 struct Upstream {
     origin: String,
+    host: String,
     host_port: String,
+    tls: bool,
 }
 
 fn parse(upstream: &str) -> Option<Upstream> {
-    let rest = upstream.trim().strip_prefix("http://")?;
-    let host_port = rest.split(['/', '?', '#']).next()?.to_string();
-    if host_port.is_empty() {
+    let url = upstream.trim();
+    let (rest, tls) = match url.strip_prefix("http://") {
+        Some(r) => (r, false),
+        None => (url.strip_prefix("https://")?, true),
+    };
+    let authority = rest.split(['/', '?', '#']).next()?.to_string();
+    if authority.is_empty() {
         return None;
     }
-    let host_port = if host_port.contains(':') { host_port } else { format!("{host_port}:80") };
-    Some(Upstream { origin: format!("http://{host_port}"), host_port })
+    let host = authority.rsplit_once(':').map_or(authority.as_str(), |(h, _)| h).to_string();
+    let host_port = if authority.contains(':') { authority.clone() } else { format!("{authority}:{}", if tls { 443 } else { 80 }) };
+    let scheme = if tls { "https" } else { "http" };
+    Some(Upstream { origin: format!("{scheme}://{authority}"), host, host_port, tls })
 }
+
+fn path_of(upstream: &str) -> String {
+    let url = upstream.trim();
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    rest.find('/').map(|i| rest[i..].to_string()).unwrap_or_default()
+}
+
+/// Local dev servers use self-signed certificates; anything else must have a valid one.
+fn local(host: &str) -> bool {
+    matches!(host, "localhost" | "127.0.0.1" | "[::1]") || host.ends_with(".localhost") || host.ends_with(".local") || host.ends_with(".test")
+}
+
+trait Duplex: Read + Write + Send {}
+impl<T: Read + Write + Send> Duplex for T {}
 
 impl Pickers {
     pub fn picker(&self, upstream: &str) -> PortResult<String> {
-        let up = parse(upstream).ok_or_else(|| PortError::new(t!("Picking works with http:// preview addresses.", "요소 고르기는 http:// 미리보기 주소에서만 돼요.")))?;
-        let path = upstream.trim().strip_prefix("http://").and_then(|r| r.find('/').map(|i| r[i..].to_string())).unwrap_or_default();
+        let up = parse(upstream).ok_or_else(|| PortError::new(t!("Picking needs a preview address that starts with http:// or https://.", "요소 고르기는 http:// 또는 https:// 미리보기 주소에서 돼요.")))?;
+        let path = path_of(upstream);
         let mut map = self.by_upstream.lock().map_err(|_| PortError::new("picker lock"))?;
         if let Some(origin) = map.get(&up.origin) {
             return Ok(format!("{origin}{path}"));
         }
         let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| PortError::new(e.to_string()))?;
         let port = listener.local_addr().map_err(|e| PortError::new(e.to_string()))?.port();
-        let host = if up.host_port.starts_with("127.0.0.1") { "127.0.0.1" } else { "localhost" };
+        let host = if up.host == "127.0.0.1" { "127.0.0.1" } else { "localhost" };
         let origin = format!("http://{host}:{port}");
         let served = up.clone();
         let own = origin.clone();
@@ -61,7 +83,7 @@ impl Pickers {
     }
 }
 
-fn read_head(stream: &mut TcpStream) -> io::Result<(Vec<u8>, Vec<u8>)> {
+fn read_head(stream: &mut dyn Read) -> io::Result<(Vec<u8>, Vec<u8>)> {
     let mut buf = Vec::new();
     let mut chunk = [0u8; 8192];
     loop {
@@ -91,7 +113,21 @@ fn header<'a>(lines: &'a [String], name: &str) -> Option<&'a str> {
     })
 }
 
-fn connect(up: &Upstream) -> io::Result<TcpStream> {
+fn connect(up: &Upstream) -> io::Result<Box<dyn Duplex>> {
+    let tcp = connect_tcp(up)?;
+    if !up.tls {
+        return Ok(Box::new(tcp));
+    }
+    let insecure = local(&up.host);
+    let connector = native_tls::TlsConnector::builder()
+        .danger_accept_invalid_certs(insecure)
+        .danger_accept_invalid_hostnames(insecure)
+        .build()
+        .map_err(io::Error::other)?;
+    connector.connect(&up.host, tcp).map(|s| Box::new(s) as Box<dyn Duplex>).map_err(io::Error::other)
+}
+
+fn connect_tcp(up: &Upstream) -> io::Result<TcpStream> {
     let mut last = io::Error::other("no address");
     for addr in up.host_port.to_socket_addrs()? {
         match TcpStream::connect_timeout(&addr, Duration::from_secs(5)) {
@@ -107,22 +143,78 @@ fn pipe(mut from: TcpStream, mut to: TcpStream) {
     let _ = to.shutdown(Shutdown::Write);
 }
 
+fn upgrade_head(first: &str, lines: &[String], up: &Upstream, own: &str) -> String {
+    let mut out = format!("{first}\r\nHost: {}", up.host_port);
+    for l in lines.iter().skip(1) {
+        let name = l.split(':').next().unwrap_or("").trim().to_ascii_lowercase();
+        match name.as_str() {
+            "host" | "accept-encoding" => {}
+            "origin" | "referer" => out.push_str(&format!("\r\n{}", l.replace(own, &up.origin))),
+            _ => out.push_str(&format!("\r\n{l}")),
+        }
+    }
+    out.push_str("\r\n\r\n");
+    out
+}
+
+/// A TLS stream can't be split across threads, so websocket traffic to an https preview is pumped from one thread.
+fn pump_tls(mut client: TcpStream, up: &Upstream, own: &str, first: &str, lines: &[String], rest: &[u8]) -> io::Result<()> {
+    let tcp = connect_tcp(up)?;
+    let raw = tcp.try_clone()?;
+    let insecure = local(&up.host);
+    let connector = native_tls::TlsConnector::builder().danger_accept_invalid_certs(insecure).danger_accept_invalid_hostnames(insecure).build().map_err(io::Error::other)?;
+    let mut tls = connector.connect(&up.host, tcp).map_err(io::Error::other)?;
+    tls.write_all(upgrade_head(first, lines, up, own).as_bytes())?;
+    tls.write_all(rest)?;
+    let tick = Some(Duration::from_millis(15));
+    client.set_read_timeout(tick)?;
+    raw.set_read_timeout(tick)?;
+    let mut buf = [0u8; 16 * 1024];
+    let idle = |e: &io::Error| matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut);
+    loop {
+        match client.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => tls.write_all(&buf[..n])?,
+            Err(e) if idle(&e) => {}
+            Err(e) => return Err(e),
+        }
+        match tls.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => client.write_all(&buf[..n])?,
+            Err(e) if idle(&e) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    let _ = client.shutdown(Shutdown::Both);
+    Ok(())
+}
+
 fn serve(mut client: TcpStream, up: &Upstream, own: &str) -> io::Result<()> {
     let (head, rest) = read_head(&mut client)?;
     let text = String::from_utf8_lossy(&head);
     let lines: Vec<String> = text.split("\r\n").filter(|l| !l.is_empty()).map(str::to_string).collect();
     let Some(first) = lines.first() else { return Ok(()) };
-    let mut upstream = connect(up)?;
     let upgrade = header(&lines, "upgrade").is_some();
+    if upgrade && up.tls {
+        return pump_tls(client, up, own, first, &lines, &rest);
+    }
+    if upgrade {
+        let mut upstream = connect_tcp(up)?;
+        upstream.write_all(upgrade_head(first, &lines, up, own).as_bytes())?;
+        upstream.write_all(&rest)?;
+        let (c2, u2) = (client.try_clone()?, upstream.try_clone()?);
+        let t = thread::spawn(move || pipe(c2, u2));
+        pipe(upstream, client);
+        let _ = t.join();
+        return Ok(());
+    }
+    let mut upstream = connect(up)?;
     let keep = |l: &&String| {
         let name = l.split(':').next().unwrap_or("").trim().to_ascii_lowercase();
         !matches!(name.as_str(), "host" | "accept-encoding" | "connection" | "keep-alive" | "proxy-connection" | "origin" | "referer")
-            || (upgrade && name == "connection")
     };
     let mut out = String::new();
-    if upgrade {
-        out.push_str(first);
-    } else {
+    {
         let mut parts = first.splitn(3, ' ');
         let (method, target) = (parts.next().unwrap_or("GET"), parts.next().unwrap_or("/"));
         out.push_str(&format!("{method} {target} HTTP/1.0"));
@@ -138,20 +230,10 @@ fn serve(mut client: TcpStream, up: &Upstream, own: &str) -> io::Result<()> {
     if let Some(v) = header(&lines, "referer") {
         out.push_str(&format!("\r\nReferer: {}", v.replace(own, &up.origin)));
     }
-    if !upgrade {
-        out.push_str("\r\nConnection: close");
-    }
+    out.push_str("\r\nConnection: close");
     out.push_str("\r\n\r\n");
     upstream.write_all(out.as_bytes())?;
     upstream.write_all(&rest)?;
-
-    if upgrade {
-        let (c2, u2) = (client.try_clone()?, upstream.try_clone()?);
-        let t = thread::spawn(move || pipe(c2, u2));
-        pipe(upstream, client);
-        let _ = t.join();
-        return Ok(());
-    }
 
     let body_len: usize = header(&lines, "content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
     if body_len > rest.len() {
@@ -214,6 +296,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reads_http_and_https_addresses() {
+        let up = parse("https://localhost:5173/app").expect("https");
+        assert_eq!((up.origin.as_str(), up.host.as_str(), up.host_port.as_str(), up.tls), ("https://localhost:5173", "localhost", "localhost:5173", true));
+        assert_eq!(parse("https://shop.test").expect("default port").host_port, "shop.test:443");
+        assert_eq!(parse("http://127.0.0.1").expect("http").host_port, "127.0.0.1:80");
+        assert_eq!(path_of("https://localhost:5173/app?x=1"), "/app?x=1");
+        assert!(local("localhost") && local("shop.test") && !local("example.com"));
+    }
+
+    #[test]
     fn the_script_goes_into_the_head() {
         let out = String::from_utf8(inject(b"<!doctype html><HTML><Head lang=en><title>x</title></head><body></body>")).expect("utf8");
         assert!(out.starts_with("<!doctype html><HTML><Head lang=en><script data-threadline-picker>"));
@@ -252,6 +344,6 @@ mod tests {
         assert!(!page.to_lowercase().contains("x-frame-options"));
         let js = get("/app.js");
         assert!(js.ends_with("console.log(1)") && !js.contains("threadline-picker"));
-        assert!(pickers.picker("https://example.com").is_err());
+        assert!(pickers.picker("ftp://example.com").is_err());
     }
 }

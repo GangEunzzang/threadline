@@ -38,7 +38,7 @@ const text: Dict<
     capturing: "Capturing {label}…",
     added: "Added to the chat: {label}",
     noShot: "Added {label} to the chat without a screenshot: {error}",
-    noPicker: "Picking needs an http:// preview address.",
+    noPicker: "Picking needs a preview address that starts with http:// or https://.",
   },
   ko: {
     setupTitle: "미리보기 설정",
@@ -64,7 +64,7 @@ const text: Dict<
     capturing: "{label} 캡처하는 중…",
     added: "채팅에 넣었어요: {label}",
     noShot: "스크린샷 없이 {label}을 채팅에 넣었어요: {error}",
-    noPicker: "요소 고르기는 http:// 미리보기 주소에서만 돼요.",
+    noPicker: "요소 고르기는 http:// 또는 https:// 미리보기 주소에서 돼요.",
   },
 };
 
@@ -94,10 +94,13 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
     setPickNote({ tone: "info", text: t("capturing", { label }) });
     const url = pickerOrigin && v ? p.url.replace(pickerOrigin, new URL(v.url).origin) : p.url;
     const ref: ElementRef = { kind: "element", id: `el-${Date.now()}`, selector: p.selector, tag: p.tag, text: p.text, box: p.box, viewport: p.viewport, url, shot: null };
-    try {
+    const freshShot = async () => {
       const size = shotSize(p);
       const full = await call("preview.pick_shot", { repo, id: feature.id, url, width: size.width, height: size.height });
-      const cut = await crop(full, cropRect(p, { width: size.width, height: size.height }));
+      return crop(full, cropRect(p, { width: size.width, height: size.height }));
+    };
+    try {
+      const cut = p.png ?? (await freshShot());
       ref.shot = await call("preview.save_pick", { repo, id: feature.id, png_base64: cut });
       setPickNote({ tone: "info", text: t("added", { label }) });
     } catch (e) {

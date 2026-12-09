@@ -91,6 +91,116 @@
     if (e.stopImmediatePropagation) e.stopImmediatePropagation();
   }
 
+  var defaults = {};
+  function defaultsFor(tag) {
+    if (defaults[tag]) return defaults[tag];
+    var probe = document.createElement(tag);
+    var holder = document.createElement("div");
+    holder.setAttribute("data-threadline-picker", "");
+    holder.style.cssText = "position:absolute;visibility:hidden;pointer-events:none;left:-9999px;top:0";
+    holder.appendChild(probe);
+    document.documentElement.appendChild(holder);
+    var cs = getComputedStyle(probe);
+    var map = {};
+    for (var i = 0; i < cs.length; i++) map[cs[i]] = cs.getPropertyValue(cs[i]);
+    holder.remove();
+    defaults[tag] = map;
+    return map;
+  }
+
+  function copyStyles(src, dst, budget) {
+    if (src.nodeType !== 1) return;
+    if (--budget.left < 0) throw new Error("too many elements");
+    var tag = src.tagName.toLowerCase();
+    if (tag === "script" || tag === "noscript") return dst.remove();
+    var cs = getComputedStyle(src);
+    var base = defaultsFor(tag);
+    var css = "";
+    for (var i = 0; i < cs.length; i++) {
+      var p = cs[i];
+      var v = cs.getPropertyValue(p);
+      if (base[p] !== v) css += p + ":" + v + ";";
+    }
+    dst.setAttribute("style", css);
+    if (tag === "img") {
+      try {
+        var c = document.createElement("canvas");
+        c.width = src.naturalWidth;
+        c.height = src.naturalHeight;
+        c.getContext("2d").drawImage(src, 0, 0);
+        dst.setAttribute("src", c.toDataURL());
+      } catch (err) {}
+      dst.removeAttribute("srcset");
+    } else if (tag === "input") {
+      dst.setAttribute("value", src.value);
+      if (src.checked) dst.setAttribute("checked", "");
+    } else if (tag === "textarea") {
+      dst.textContent = src.value;
+    }
+    var a = src.childNodes;
+    var b = dst.childNodes;
+    for (var j = a.length - 1; j >= 0; j--) if (b[j]) copyStyles(a[j], b[j], budget);
+  }
+
+  function backdrop(el) {
+    for (var n = el; n && n.nodeType === 1; n = n.parentElement) {
+      var bg = getComputedStyle(n).backgroundColor;
+      if (bg && bg !== "transparent" && !/,\s*0\)$/.test(bg)) return bg;
+    }
+    return "#fff";
+  }
+
+  // Draws the element as it looks right now (open menus, typed text); null when the page can't draw itself.
+  function raster(el, r) {
+    return new Promise(function (resolve) {
+      try {
+        if (r.width < 1 || r.height < 1 || r.width * r.height > 4000000) return resolve(null);
+        var clone = el.cloneNode(true);
+        copyStyles(el, clone, { left: 3000 });
+        clone.style.margin = "0";
+        clone.style.position = "relative";
+        clone.style.left = clone.style.top = clone.style.right = clone.style.bottom = "auto";
+        clone.style.transform = "none";
+        clone.style.boxSizing = "border-box";
+        clone.style.width = r.width + "px";
+        clone.style.height = r.height + "px";
+        var w = Math.ceil(r.width);
+        var h = Math.ceil(r.height);
+        var html = new XMLSerializer().serializeToString(clone);
+        var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><foreignObject x="0" y="0" width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml">' + html + "</div></foreignObject></svg>";
+        var img = new Image();
+        var done = false;
+        var finish = function (v) {
+          if (!done) {
+            done = true;
+            resolve(v);
+          }
+        };
+        setTimeout(function () { finish(null); }, 4000);
+        img.onerror = function () { finish(null); };
+        img.onload = function () {
+          try {
+            var scale = Math.min(2, window.devicePixelRatio || 1);
+            var c = document.createElement("canvas");
+            c.width = Math.round(w * scale);
+            c.height = Math.round(h * scale);
+            var ctx = c.getContext("2d");
+            ctx.scale(scale, scale);
+            ctx.fillStyle = backdrop(el);
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            finish(c.toDataURL("image/png"));
+          } catch (err) {
+            finish(null);
+          }
+        };
+        img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+      } catch (err) {
+        resolve(null);
+      }
+    });
+  }
+
   function click(e) {
     stop(e);
     var el = target(e) || current;
@@ -98,15 +208,19 @@
     var r = el.getBoundingClientRect();
     var text = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 200);
     set(false);
-    send({
-      threadline: "picked",
-      selector: selector(el),
-      tag: el.tagName.toLowerCase(),
-      text: text,
-      box: { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) },
-      scroll: { x: Math.round(window.scrollX), y: Math.round(window.scrollY) },
-      viewport: { width: window.innerWidth, height: window.innerHeight },
-      url: location.href,
+    send({ threadline: "pick-capturing" });
+    raster(el, r).then(function (png) {
+      send({
+        threadline: "picked",
+        selector: selector(el),
+        tag: el.tagName.toLowerCase(),
+        text: text,
+        box: { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) },
+        scroll: { x: Math.round(window.scrollX), y: Math.round(window.scrollY) },
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        url: location.href,
+        png: png,
+      });
     });
   }
 

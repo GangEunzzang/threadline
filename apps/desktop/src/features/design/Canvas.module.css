@@ -47,7 +47,7 @@
 .pinAgent { background: var(--tl-accent); }
 .pinSent { opacity: 0.6; }
 .pinDraft { background: var(--tl-ink); color: var(--tl-panel); cursor: default; }
-.pop { position: absolute; left: 20px; top: -14px; width: 260px; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; border-radius: var(--tl-radius-control); background: var(--tl-raised); color: var(--tl-ink); box-shadow: var(--tl-shadow-pop); font-size: var(--tl-size-body); cursor: default; z-index: 2; }
+.pop { position: absolute; left: var(--pop-x, 20px); top: -14px; width: 260px; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; border-radius: var(--tl-radius-control); background: var(--tl-raised); color: var(--tl-ink); box-shadow: var(--tl-shadow-pop); font-size: var(--tl-size-body); cursor: default; z-index: 2; }
 .popWho { font-size: var(--tl-size-meta); color: var(--tl-muted); }
 .popText { margin: 0; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .popInput { width: 100%; box-sizing: border-box; resize: vertical; border: 1px solid var(--tl-line); border-radius: 8px; padding: 7px 9px; font: inherit; line-height: 1.5; background: var(--tl-panel); color: var(--tl-ink); outline: none; }
@@ -80,4 +80,4 @@
 .overlay { position: absolute; inset: 0; pointer-events: none; }
 .overlay > * { pointer-events: auto; }
 .frameRaised { z-index: 2; }
-.popLeft { left: auto; right: 20px; }
+.popBelow { top: 20px; }

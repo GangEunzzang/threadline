@@ -45,7 +45,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | WK-1 | Chat with the agent through every stage, with plan, steps and file changes inline | 13 · Workspace | built (spec review, design and build in one chat; the agent’s plan shows as a checklist) | v0.1 |
 | WK-2 | Agent questions as click-to-answer cards that pause the run | 13 · Workspace | built (answers become spec decisions) | v0.1 |
 | WK-3 | Live preview of the app running from the feature branch | 13 · Workspace | built (runs the preview command in the feature folder, shown once it answers) | v0.1 |
-| WK-4 | Pick an element in the preview and talk about it | 13 · Workspace | built (http:// previews, through a local proxy that adds the picker; the screenshot is taken from a fresh load of the page, so state like an open menu isn't in it) | v0.2.1 |
+| WK-4 | Pick an element in the preview and talk about it | 13 · Workspace | built (http:// and https:// previews through a local proxy that adds the picker; the screenshot is drawn by the page as it looks right now, and falls back to a fresh load when the page can't draw itself; images from other sites can be missing from it, and https cookies marked Secure don't reach the proxied page) | v0.2.1 |
 | WK-5 | Code tab: changed files, diff, agent notes on lines | 14 · Workspace code | built (comments on lines; agent notes on lines later) | v0.1 |
 | WK-6 | Design tab: canvas of variants, edited by chat | 15 · Workspace design | built (pan, zoom, fit; a message aimed at one option revises only it and keeps earlier versions) | v0.2.1 |
 | WK-7 | Terminal tab | 21 · Terminal | built (command runner with output; full shell in Terminal.app) | v0.1 |

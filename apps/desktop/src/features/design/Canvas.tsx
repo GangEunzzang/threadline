@@ -105,9 +105,21 @@ const text: Dict<
 };
 
 type Frame = { kind: "variant"; v: DesignVariant } | { kind: "pending"; letter: string };
-type Draft = { key: string; x: number; y: number };
+type Draft = { key: string; x: number; y: number; place: Place };
 
-const FLIP_AT = 640;
+const POP_W = 260;
+const POP_GAP = 20;
+
+type Place = { x: number; below: boolean };
+
+/** Beside the pin where the canvas has room, otherwise under it, kept inside the canvas. */
+function placePop(clientX: number, el: Element): Place {
+  const box = el.closest("[role=region]")?.getBoundingClientRect();
+  if (!box) return { x: POP_GAP, below: false };
+  if (clientX + POP_GAP + POP_W <= box.right - 8) return { x: POP_GAP, below: false };
+  if (clientX - POP_GAP - POP_W >= box.left + 8) return { x: -POP_GAP - POP_W, below: false };
+  return { x: Math.max(box.left + 8 - clientX, Math.min(-POP_W / 2, box.right - 8 - POP_W - clientX)), below: true };
+}
 
 const setVars = (vars: Record<string, string>) => (el: HTMLElement | null) => {
   if (el) for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
@@ -123,19 +135,24 @@ function Page({ repo, feature, path, title }: { repo: string; feature: FeatureVi
 
 function PinMarker({ pin, open, onToggle, onResolve, busy }: { pin: PinView & { n: number }; open: boolean; onToggle: () => void; onResolve: () => void; busy: boolean }) {
   const t = useT(text);
+  const [place, setPlace] = useState<Place>({ x: POP_GAP, below: false });
   return (
     <div className={styles.pinAt} ref={setVars({ "--px": `${pin.x}px`, "--py": `${pin.y}px` })}>
       <button
         className={`${styles.pin} ${pin.by === "agent" ? styles.pinAgent : ""} ${pin.sent ? styles.pinSent : ""}`}
         aria-expanded={open}
         aria-label={t("pinLabel", { key: pin.key, n: pin.n, text: pin.text })}
-        onClick={(e) => (e.stopPropagation(), onToggle())}
+        onClick={(e) => {
+          e.stopPropagation();
+          setPlace(placePop(e.clientX, e.currentTarget));
+          onToggle();
+        }}
         onPointerDown={(e) => e.stopPropagation()}
       >
         {pin.n}
       </button>
       {open && (
-        <div className={`${styles.pop} ${pin.x > FLIP_AT ? styles.popLeft : ""}`} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+        <div className={`${styles.pop} ${place.below ? styles.popBelow : ""}`} ref={setVars({ "--pop-x": `${place.x}px` })} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
           <span className={styles.popWho}>
             {pin.by === "agent" ? t("agent") : t("you")}
             {pin.sent && ` · ${t("sent")}`}
@@ -161,7 +178,8 @@ function PinForm({ draft, busy, onSave, onCancel }: { draft: Draft; busy: boolea
         +
       </span>
       <form
-        className={`${styles.pop} ${draft.x > FLIP_AT ? styles.popLeft : ""}`}
+        className={`${styles.pop} ${draft.place.below ? styles.popBelow : ""}`}
+        ref={setVars({ "--pop-x": `${draft.place.x}px` })}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
@@ -514,7 +532,7 @@ export function Canvas({ repo, feature, round, locked, onOpen }: { repo: string;
                       if (!pinning) setSelected(v.key);
                       if (!pinning || old) return;
                       const at = toFrame(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect());
-                      setDraft({ key: v.key, ...at });
+                      setDraft({ key: v.key, ...at, place: placePop(e.clientX, e.currentTarget) });
                     }}
                   />
                 </div>

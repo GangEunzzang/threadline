@@ -45,7 +45,7 @@ impl App {
         })
     }
 
-    pub(crate) fn finish_design(&self, id: &FeatureId, worktree: &Path, job: &DesignJob, said: &str) {
+    pub(crate) fn finish_design(&self, id: &FeatureId, worktree: &Path, job: &DesignJob, said: &str, ok: bool) {
         let designs = &self.inner.ports.designs;
         let (round, keys) = match job {
             DesignJob::Round { round, dir } => {
@@ -56,10 +56,11 @@ impl App {
                 (*round, keys)
             }
             DesignJob::Revision { round, key, revision, path, live } => {
-                if let Some(option) = live {
+                // A real-page option renders whether or not the agent changed it, so a failed run produces no new version.
+                if let (true, Some(option)) = (ok, live) {
                     self.render_live_option(id, worktree, path, option);
                 }
-                let variant = designs.variant_at(worktree, path, key).map(Box::new);
+                let variant = if ok { designs.variant_at(worktree, path, key).map(Box::new) } else { None };
                 let _ = self.record(id, EventKind::DesignRevised { round: *round, key: key.clone(), revision: *revision, variant });
                 (*round, vec![key.clone()])
             }
