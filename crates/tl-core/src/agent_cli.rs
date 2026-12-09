@@ -12,6 +12,15 @@ pub enum PromptIn {
     Stdin,
     /// Typed into the running program as a line; later messages are typed the same way.
     Typed,
+    /// Sent on stdin as a JSON user message (Claude Code's stream-json input); later messages go the same way while it runs.
+    Json,
+}
+
+impl PromptIn {
+    /// Messages sent during a run reach the agent right away.
+    pub fn live(self) -> bool {
+        matches!(self, Self::Typed | Self::Json)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,6 +92,12 @@ pub struct AgentSpec {
     pub done_marker: Option<String>,
     #[serde(default = "default_version_args")]
     pub version_args: Vec<String>,
+    /// Models to offer in the picker when the CLI can't list its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<String>,
+    /// Arguments that make the CLI print its models, one per line, e.g. `["models"]`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub list_models: Vec<String>,
     #[serde(default)]
     pub install: InstallSource,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -284,6 +299,8 @@ mod tests {
             model: vec!["-m".into(), "{model}".into()],
             done_marker: None,
             version_args: default_version_args(),
+            models: Vec::new(),
+            list_models: Vec::new(),
             install: InstallSource::default(),
             docs: None,
             setup_note: None,
@@ -318,6 +335,10 @@ mod tests {
         assert_eq!(bad.problems(&[]).len(), 4);
         let typed = AgentSpec { prompt: PromptIn::Typed, ..spec() };
         assert_eq!(typed.problems(&[]).len(), 1);
+        let json = AgentSpec { prompt: PromptIn::Json, args: vec!["--stream-json-input".into()], ..spec() };
+        assert!(json.problems(&[]).is_empty(), "a JSON prompt needs no placeholder");
+        assert_eq!(json.run_args("go", None, false, true, None), ["--stream-json-input", "--auto"]);
+        assert!(PromptIn::Json.live() && PromptIn::Typed.live() && !PromptIn::Stdin.live());
     }
 
     #[test]

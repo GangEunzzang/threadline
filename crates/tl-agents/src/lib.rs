@@ -41,7 +41,7 @@ pub fn presets() -> Vec<AgentSpec> {
 pub fn all(claude: Arc<ClaudeSetup>, custom: &[AgentSpec]) -> Vec<Arc<dyn AgentDriver>> {
     let mut list = builtin(claude);
     for spec in merged(custom) {
-        list.push(Arc::new(Generic { spec: spec.0 }));
+        list.push(Arc::new(Generic::new(spec.0)));
     }
     list
 }

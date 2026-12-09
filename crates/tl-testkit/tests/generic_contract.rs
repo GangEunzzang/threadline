@@ -151,6 +151,8 @@ fn spec(command: String, args: &[&str], prompt: PromptIn, output: OutputFormat) 
         model: vec![],
         done_marker: None,
         version_args: vec!["--version".into()],
+        models: vec![],
+        list_models: vec![],
         install: Default::default(),
         docs: None,
         setup_note: None,
@@ -209,7 +211,7 @@ echo "{\"type\":\"message\",\"role\":\"assistant\",\"content\":\"done\"}"
 echo "{\"type\":\"result\",\"status\":\"success\"}"
 "#,
     );
-    let driver = Generic { spec: spec(bin, &["-p", "{prompt}"], PromptIn::Argument, OutputFormat::JsonLines) };
+    let driver = Generic::new(spec(bin, &["-p", "{prompt}"], PromptIn::Argument, OutputFormat::JsonLines));
     let found = driver.detect();
     assert!(found.installed && !found.live_input);
     assert_eq!(found.version.as_deref(), Some("1.4.2"));
@@ -225,7 +227,7 @@ echo "{\"type\":\"result\",\"status\":\"success\"}"
 
 #[test]
 fn a_missing_program_is_not_installed() {
-    let driver = Generic { spec: spec("tl-no-such-agent".into(), &["{prompt}"], PromptIn::Argument, OutputFormat::Text) };
+    let driver = Generic::new(spec("tl-no-such-agent".into(), &["{prompt}"], PromptIn::Argument, OutputFormat::Text));
     assert!(!driver.detect().installed);
     let dir = temp("missing");
     let req = RunRequest { cwd: dir.clone(), prompt: "x".into(), resume_session: None, allow_commands: true, read_only: false, extra_dirs: vec![], model: Default::default(), allowed_tools: vec![], resume_at: None, fork_session: false, home: None };
@@ -237,7 +239,7 @@ fn a_missing_program_is_not_installed() {
 fn a_prompt_on_stdin_and_text_output() {
     let dir = temp("stdin");
     let bin = script(&dir, "echo-agent", "read line\necho \"You said: $line\"\necho\necho 'Bye.'\nexit 3\n");
-    let driver = Generic { spec: spec(bin, &[], PromptIn::Stdin, OutputFormat::Text) };
+    let driver = Generic::new(spec(bin, &[], PromptIn::Stdin, OutputFormat::Text));
     let (events, _handle) = start(&driver, &dir, "hello there\n", None);
     let events = wait(&events);
     contract(&events);
@@ -250,12 +252,60 @@ fn a_prompt_on_stdin_and_text_output() {
 fn a_typed_prompt_waits_for_the_prompt_and_ends_when_it_shows_again() {
     let dir = temp("typed");
     let bin = script(&dir, "repl", "echo 'Welcome to repl'\nwhile true; do printf 'repl> '; read line || exit 0; echo \"Working on: $line\"; echo; echo 'Finished.'; done\n");
-    let driver = Generic { spec: AgentSpec { done_marker: Some("repl>".into()), version_args: vec![], ..spec(bin, &[], PromptIn::Typed, OutputFormat::Text) } };
+    let driver = Generic::new(AgentSpec { done_marker: Some("repl>".into()), version_args: vec![], ..spec(bin, &[], PromptIn::Typed, OutputFormat::Text) });
     assert!(driver.detect().live_input, "typed agents take messages mid-run");
     let (events, _handle) = start(&driver, &dir, "add a test", None);
     let events = wait(&events);
     contract(&events);
     assert_eq!(texts(&events), ["Welcome to repl", "Working on: add a test", "Finished."]);
     assert!(matches!(events.last(), Some(AgentEvent::Finished { ok: true, .. })));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn model_lists_come_from_the_cli_or_the_preset() {
+    let listed = tl_agents::drivers::generic::parse_models(&fixture("opencode/models.txt"));
+    assert_eq!(listed.len(), 13, "recorded from `opencode models`");
+    assert_eq!(listed[0], "opencode/big-pickle");
+    assert_eq!(tl_agents::drivers::generic::parse_models("Available models:\n  - sonnet-4.5  (default)\n  * gpt-5\n\nauto\n"), ["sonnet-4.5", "gpt-5", "auto"]);
+
+    let dir = temp("models");
+    let bin = script(&dir, "lister", "if [ \"$1\" = models ]; then echo 'acme/fast'; echo 'acme/smart'; exit 0; fi\nexit 1\n");
+    let listing = Generic::new(AgentSpec { list_models: vec!["models".into()], models: vec!["fallback".into()], ..spec(bin.clone(), &["{prompt}"], PromptIn::Argument, OutputFormat::Text) });
+    let ids: Vec<String> = listing.models().models.into_iter().map(|m| m.id).collect();
+    assert_eq!(ids, ["acme/fast", "acme/smart"]);
+    let broken = Generic::new(AgentSpec { list_models: vec!["nope".into()], models: vec!["fallback".into()], ..spec(bin, &["{prompt}"], PromptIn::Argument, OutputFormat::Text) });
+    assert_eq!(broken.models().models.len(), 1, "a CLI that can't list falls back to the preset's models");
+    let gemini = Generic::new(preset("gemini"));
+    assert_eq!(gemini.models().models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["auto", "pro", "flash", "flash-lite"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_json_session_takes_messages_mid_run_and_ends_after_the_last_answer() {
+    let dir = temp("json-input");
+    let bin = script(
+        &dir,
+        "json-agent",
+        r#"echo '{"type":"system","subtype":"init","session_id":"s-json"}'
+while IFS= read -r line; do
+  text=$(printf '%s' "$line" | sed 's/.*"text":"\([^"]*\)".*/\1/')
+  sleep 0.5
+  echo "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"got $text\"}]}}"
+  echo "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"got $text\",\"usage\":{\"input_tokens\":10,\"output_tokens\":2}}"
+done
+"#,
+    );
+    let driver = Generic::new(AgentSpec { version_args: vec![], ..spec(bin, &["--stream-json-input"], PromptIn::Json, OutputFormat::JsonLines) });
+    assert!(driver.detect().live_input);
+    let (events, handle) = start(&driver, &dir, "one", None);
+    handle.send("two").expect("taken while it works");
+    let events = wait(&events);
+    contract(&events);
+    assert_eq!(events[0], AgentEvent::Session("s-json".into()));
+    assert_eq!(texts(&events), ["got one", "got two"], "each message answered once, the result not repeated");
+    assert!(events.contains(&AgentEvent::Usage(TokenUsage { input_tokens: 20, cached_input_tokens: 0, output_tokens: 4 })));
+    assert!(matches!(events.last(), Some(AgentEvent::Finished { ok: true, summary: Some(s), .. }) if s == "got two"));
+    assert!(handle.send("three").is_err(), "nothing goes in after the end");
     let _ = std::fs::remove_dir_all(&dir);
 }

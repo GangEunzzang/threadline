@@ -11,9 +11,9 @@ describe("agent form", () => {
   });
 
   it("turns the form into an agent entry and back", () => {
-    const f = { ...formOf(null), label: "My Agent", command: "my-agent", args: "-p {prompt} --json", output: "json_lines" as const, autoApprove: "--yes" };
+    const f = { ...formOf(null), label: "My Agent", command: "my-agent", args: "-p {prompt} --json", output: "json_lines" as const, autoApprove: "--yes", models: "fast smart" };
     const spec = specOf(f, null);
-    expect(spec).toMatchObject({ id: "my-agent", label: "My Agent", command: "my-agent", args: ["-p", "{prompt}", "--json"], auto_approve: ["--yes"], read_only: [], done_marker: undefined, version_args: ["--version"] });
+    expect(spec).toMatchObject({ id: "my-agent", label: "My Agent", command: "my-agent", args: ["-p", "{prompt}", "--json"], auto_approve: ["--yes"], models: ["fast", "smart"], read_only: [], done_marker: undefined, version_args: ["--version"] });
     expect(formOf(spec)).toMatchObject({ args: "-p {prompt} --json", autoApprove: "--yes" });
     expect(idFrom("Gemini CLI (work)")).toBe("gemini-cli-work");
   });

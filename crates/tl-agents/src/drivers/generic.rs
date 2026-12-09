@@ -3,16 +3,22 @@ use serde_json::Value;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use tl_core::agent_cli::{AgentSpec, OutputFormat, PromptIn};
+use tl_core::model::{AgentModels, ModelOption};
 use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortError, PortResult, RunHandle, RunRequest, TokenUsage};
 use tl_core::t;
 
 /// Any agent CLI described by an [`AgentSpec`]: presets that ship with the app and ones people add.
 pub struct Generic {
     pub spec: AgentSpec,
+    listed: Mutex<Option<(Instant, Vec<String>)>>,
 }
+
+const MODELS_FRESH: std::time::Duration = std::time::Duration::from_secs(600);
+const LIST_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 impl AgentDriver for Generic {
     fn id(&self) -> &str {
@@ -28,7 +34,7 @@ impl AgentDriver for Generic {
         let found = which(&self.spec.command);
         let version = found.as_ref().and_then(|bin| version(&bin.to_string_lossy(), &args));
         let installed = found.is_some() && (version.is_some() || args.is_empty());
-        Detection { agent: self.spec.id.clone(), label: self.spec.label.clone(), installed, version, live_input: self.spec.prompt == PromptIn::Typed }
+        Detection { agent: self.spec.id.clone(), label: self.spec.label.clone(), installed, version, live_input: self.spec.prompt.live() }
     }
 
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
@@ -36,6 +42,12 @@ impl AgentDriver for Generic {
         let args = self.spec.run_args(&req.prompt, session, req.read_only, req.allow_commands, req.model.model.as_deref());
         let bin = which(&self.spec.command).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| self.spec.command.clone());
         run(&bin, &args, &req.cwd, &self.spec, req.prompt, session, sink)
+    }
+
+    fn models(&self) -> AgentModels {
+        let ids = if self.spec.list_models.is_empty() { self.spec.models.clone() } else { self.listed() };
+        let models = ids.into_iter().map(|id| ModelOption { label: id.clone(), id, efforts: Vec::new(), context_window: None, fast: false }).collect();
+        AgentModels { agent: self.spec.id.clone(), models, efforts: Vec::new(), fast: false }
     }
 
     fn resumes(&self, session: &str) -> bool {
@@ -48,6 +60,25 @@ impl AgentDriver for Generic {
 }
 
 impl Generic {
+    pub fn new(spec: AgentSpec) -> Self {
+        Self { spec, listed: Mutex::new(None) }
+    }
+
+    /// The models the CLI lists, kept for ten minutes; the preset's own list when it can't say.
+    fn listed(&self) -> Vec<String> {
+        if let Ok(cache) = self.listed.lock()
+            && let Some((at, list)) = cache.as_ref()
+            && at.elapsed() < MODELS_FRESH
+        {
+            return list.clone();
+        }
+        let found = which(&self.spec.command).and_then(|bin| list_output(&bin, &self.spec.list_models)).map(|out| parse_models(&out)).filter(|l| !l.is_empty());
+        let list = found.unwrap_or_else(|| self.spec.models.clone());
+        if let Ok(mut cache) = self.listed.lock() {
+            *cache = Some((Instant::now(), list.clone()));
+        }
+        list
+    }
     /// The command that continues the session in a terminal, or just starts the agent there.
     pub fn terminal(&self, session: Option<&str>) -> String {
         let safe = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:=".contains(c));
@@ -57,6 +88,49 @@ impl Generic {
         }
         parts.join(" ")
     }
+}
+
+fn list_output(bin: &Path, args: &[String]) -> Option<String> {
+    let mut child = Command::new(bin).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut out = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = out.read_to_string(&mut text);
+        text
+    });
+    let started = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return reader.join().ok(),
+            Ok(Some(_)) | Err(_) => return None,
+            Ok(None) if started.elapsed() > LIST_LIMIT => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
+        }
+    }
+}
+
+/// Model ids from a CLI's list: the first word of each line that looks like one, such as `opencode/big-pickle`.
+pub fn parse_models(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in strip_ansi(text).lines() {
+        let line = line.trim().trim_start_matches(['-', '*', '•']).trim();
+        if line.ends_with(':') {
+            continue;
+        }
+        let Some(word) = line.split_whitespace().next() else { continue };
+        let looks = word.len() > 1 && word.chars().any(|c| c.is_ascii_alphanumeric()) && word.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:@".contains(c)) && !word.ends_with(':');
+        if looks && !out.iter().any(|m| m == word) {
+            out.push(word.to_string());
+        }
+        if out.len() >= 200 {
+            break;
+        }
+    }
+    out
 }
 
 /// Session ids made up for agents that report none; they can't be resumed.
@@ -76,7 +150,14 @@ pub fn which(command: &str) -> Option<PathBuf> {
 struct Live {
     child: Mutex<Option<Child>>,
     stdin: Mutex<Option<ChildStdin>>,
-    typed: bool,
+    mode: PromptIn,
+    /// Messages sent mid-run in JSON mode whose result hasn't come yet.
+    turns: AtomicUsize,
+}
+
+/// A user message in Claude Code's stream-json input, which Amp's `--stream-json-input` takes too.
+pub fn json_message(text: &str) -> String {
+    serde_json::json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "text", "text": text }] } }).to_string()
 }
 
 struct LiveHandle(Arc<Live>);
@@ -91,12 +172,28 @@ impl Live {
     }
 
     fn type_line(&self, text: &str) -> PortResult<()> {
-        if !self.typed {
+        if !self.mode.live() {
             return Err(PortError::new(t!("This agent can't take messages while it works.", "이 에이전트는 작업 중에 메시지를 받지 못해요.")));
         }
         let mut guard = self.stdin.lock().map_err(|_| PortError::new("stdin"))?;
         let stdin = guard.as_mut().ok_or_else(|| PortError::new(t!("The run is ending.", "실행이 끝나 가고 있어요.")))?;
-        writeln!(stdin, "{}", text.replace('\n', " ")).and_then(|_| stdin.flush()).map_err(|e| PortError::new(e.to_string()))
+        let line = if self.mode == PromptIn::Json { json_message(text) } else { text.replace('\n', " ") };
+        writeln!(stdin, "{line}").and_then(|_| stdin.flush()).map_err(|e| PortError::new(e.to_string()))?;
+        if self.mode == PromptIn::Json {
+            self.turns.fetch_add(1, Ordering::SeqCst);
+        }
+        Ok(())
+    }
+
+    /// At a result: true when a message sent meanwhile still waits for its own. Otherwise stdin closes, so no message slips in after the end.
+    fn another_turn(&self) -> bool {
+        let Ok(mut stdin) = self.stdin.lock() else { return false };
+        if self.turns.load(Ordering::SeqCst) > 0 {
+            self.turns.fetch_sub(1, Ordering::SeqCst);
+            return true;
+        }
+        *stdin = None;
+        false
     }
 }
 
@@ -125,14 +222,19 @@ fn run(bin: &str, args: &[String], cwd: &Path, spec: &AgentSpec, prompt: String,
     {
         input.write_all(prompt.as_bytes()).map_err(|e| PortError::new(e.to_string()))?;
     }
-    // Only a typed prompt keeps stdin open; others would wait on it forever.
-    if spec.prompt != PromptIn::Typed {
+    if spec.prompt == PromptIn::Json
+        && let Some(input) = stdin.as_mut()
+    {
+        writeln!(input, "{}", json_message(&prompt)).and_then(|_| input.flush()).map_err(|e| PortError::new(e.to_string()))?;
+    }
+    // Only typed and JSON prompts keep stdin open; others would wait on it forever.
+    if !spec.prompt.live() {
         stdin = None;
     }
     let mut stdout = child.stdout.take().ok_or_else(|| PortError::new("no stdout"))?;
     let stderr = child.stderr.take();
     let typed = spec.prompt == PromptIn::Typed;
-    let live = Arc::new(Live { child: Mutex::new(Some(child)), stdin: Mutex::new(stdin), typed });
+    let live = Arc::new(Live { child: Mutex::new(Some(child)), stdin: Mutex::new(stdin), mode: spec.prompt, turns: AtomicUsize::new(0) });
     let err_tail = Arc::new(Mutex::new(String::new()));
     if let Some(mut stderr) = stderr {
         let tail = err_tail.clone();
@@ -145,6 +247,10 @@ fn run(bin: &str, args: &[String], cwd: &Path, spec: &AgentSpec, prompt: String,
         });
     }
     let mut reader = Reader::new(cwd, spec.output, session);
+    if spec.prompt == PromptIn::Json {
+        let turns = live.clone();
+        reader.more_turns(move || turns.another_turn());
+    }
     let marker = spec.done_marker.clone().filter(|m| !m.trim().is_empty());
     let waiter = live.clone();
     let started = Instant::now();
@@ -203,7 +309,10 @@ fn run(bin: &str, args: &[String], cwd: &Path, spec: &AgentSpec, prompt: String,
             if let Ok(mut s) = waiter.stdin.lock() {
                 *s = None;
             }
-            waiter.kill();
+            // A JSON session exits once its stdin closes; a typed one sits at its prompt.
+            if waiter.mode != PromptIn::Json {
+                waiter.kill();
+            }
         }
         for line in pending.lines() {
             emit(reader.read(line), &mut finished);
@@ -252,6 +361,9 @@ pub struct Reader {
     /// Assistant text that arrives in pieces, kept until the reply is complete.
     partial: String,
     last_text: Option<String>,
+    /// A reply came since the last result.
+    turn_text: bool,
+    more: Option<Box<dyn FnMut() -> bool + Send>>,
     usage: TokenUsage,
     has_usage: bool,
     cost: Option<f64>,
@@ -268,11 +380,18 @@ impl Reader {
             paragraph: Vec::new(),
             partial: String::new(),
             last_text: None,
+            turn_text: false,
+            more: None,
             usage: TokenUsage::default(),
             has_usage: false,
             cost: None,
             ended: false,
         }
+    }
+
+    /// Asked at each successful result whether the session goes on with another message.
+    pub fn more_turns(&mut self, more: impl FnMut() -> bool + Send + 'static) {
+        self.more = Some(Box::new(more));
     }
 
     pub fn read(&mut self, line: &str) -> Vec<AgentEvent> {
@@ -341,6 +460,7 @@ impl Reader {
             return Vec::new();
         }
         self.last_text = Some(text.to_string());
+        self.turn_text = true;
         vec![AgentEvent::Text(text.to_string())]
     }
 
@@ -469,11 +589,11 @@ impl Reader {
             "result" => {
                 out.extend(self.flush_partial());
                 if let Some(text) = v.get("result").and_then(Value::as_str)
-                    && self.last_text.as_deref() != Some(text.trim())
-                    && self.last_text.is_none()
+                    && !self.turn_text
                 {
                     out.extend(self.text(text));
                 }
+                self.turn_text = false;
                 for key in ["usage", "stats"] {
                     if let Some(u) = v.get(key) {
                         self.add_usage(u);
@@ -491,6 +611,9 @@ impl Reader {
                     || s("status").is_some_and(|st| st == "error" || st == "failed")
                     || s("subtype").is_some_and(|st| st.starts_with("error"));
                 let error = message_of(v);
+                if !failed && self.more.as_mut().is_some_and(|more| more()) {
+                    return out;
+                }
                 out.extend(self.finish(!failed, error));
             }
             "error" => {

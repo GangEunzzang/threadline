@@ -3,4 +3,4 @@
 /**
  * How the prompt reaches an agent the generic driver runs.
  */
-export type PromptIn = "argument" | "stdin" | "typed";
+export type PromptIn = "argument" | "stdin" | "typed" | "json";

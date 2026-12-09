@@ -30,7 +30,15 @@ model?: Array<string>,
 /**
  * Text on a line of its own that says the agent finished and waits for input. Empty: it finishes when it exits.
  */
-done_marker?: string, version_args: Array<string>, install: InstallSource, docs?: string, 
+done_marker?: string, version_args: Array<string>, 
+/**
+ * Models to offer in the picker when the CLI can't list its own.
+ */
+models?: Array<string>, 
+/**
+ * Arguments that make the CLI print its models, one per line, e.g. `["models"]`.
+ */
+list_models?: Array<string>, install: InstallSource, docs?: string, 
 /**
  * What the person needs before it can run, e.g. signing in once in a terminal.
  */

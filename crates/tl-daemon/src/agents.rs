@@ -140,7 +140,7 @@ impl Agents {
         if std::fs::create_dir_all(&dir).is_err() || std::fs::write(dir.join("README.md"), "# Sample\n\nA scratch folder for trying an agent.\n").is_err() {
             return AgentTrial { ok: false, lines: Vec::new(), error: Some(t!("Couldn't make a scratch folder.", "임시 폴더를 만들지 못했어요.")) };
         }
-        let driver = tl_agents::Generic { spec };
+        let driver = tl_agents::Generic::new(spec);
         let events: Arc<Mutex<Vec<AgentEvent>>> = Arc::default();
         let sink_events = events.clone();
         let req = RunRequest {

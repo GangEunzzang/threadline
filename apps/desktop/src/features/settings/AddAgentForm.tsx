@@ -11,7 +11,7 @@ import styles from "./Agents.module.css";
 type Key =
   | "addTitle" | "editTitle" | "name" | "namePh" | "command" | "commandPh" | "args" | "argsHelp" | "promptBy" | "argument" | "stdin" | "typed"
   | "reads" | "json" | "plain" | "doneWhen" | "exits" | "promptShows" | "marker" | "markerPh" | "more" | "id" | "autoApprove" | "autoHelp"
-  | "readOnly" | "readOnlyHelp" | "resume" | "resumeHelp" | "model" | "modelHelp" | "try" | "trying" | "tryOk" | "tryFail" | "add" | "save" | "cancel";
+  | "readOnly" | "readOnlyHelp" | "resume" | "resumeHelp" | "model" | "modelHelp" | "jsonIn" | "models" | "modelsHelp" | "try" | "trying" | "tryOk" | "tryFail" | "add" | "save" | "cancel";
 
 const text: Dict<Key> = {
   en: {
@@ -27,6 +27,7 @@ const text: Dict<Key> = {
     argument: "Argument",
     stdin: "Stdin",
     typed: "Typed",
+    jsonIn: "JSON",
     reads: "Reads tool calls from",
     json: "JSON lines",
     plain: "Plain text",
@@ -45,6 +46,8 @@ const text: Dict<Key> = {
     resumeHelp: "{session} is the session id, e.g. --resume {session}",
     model: "To pick a model",
     modelHelp: "{model} is the model id, e.g. -m {model}",
+    models: "Models to offer",
+    modelsHelp: "Shown in the message box’s picker, e.g. fast smart",
     try: "Try it on a sample",
     trying: "Trying…",
     tryOk: "It answered",
@@ -66,6 +69,7 @@ const text: Dict<Key> = {
     argument: "인자",
     stdin: "표준 입력",
     typed: "직접 입력",
+    jsonIn: "JSON",
     reads: "도구 호출 읽기",
     json: "JSON 줄",
     plain: "일반 텍스트",
@@ -84,6 +88,8 @@ const text: Dict<Key> = {
     resumeHelp: "{session}은 세션 id. 예: --resume {session}",
     model: "모델 선택",
     modelHelp: "{model}은 모델 id. 예: -m {model}",
+    models: "선택할 모델",
+    modelsHelp: "메시지 상자 선택 목록에 표시. 예: fast smart",
     try: "샘플로 시험",
     trying: "시험하는 중…",
     tryOk: "응답 확인",
@@ -152,7 +158,7 @@ export function AddAgentForm({ base, editing, onDone }: { base: AgentSpec | null
       {field("args", t("args"), "run --format json {prompt}", t("argsHelp"))}
       <div className={styles.choice}>
         <span className={styles.choiceLabel}>{t("promptBy")}</span>
-        <Segment label={t("promptBy")} value={f.prompt} onChange={(v) => set("prompt", v)} options={[["argument", t("argument")], ["stdin", t("stdin")], ["typed", t("typed")]]} />
+        <Segment label={t("promptBy")} value={f.prompt} onChange={(v) => set("prompt", v)} options={[["argument", t("argument")], ["stdin", t("stdin")], ["typed", t("typed")], ["json", t("jsonIn")]]} />
       </div>
       <div className={styles.choice}>
         <span className={styles.choiceLabel}>{t("reads")}</span>
@@ -178,6 +184,7 @@ export function AddAgentForm({ base, editing, onDone }: { base: AgentSpec | null
           {field("readOnly", t("readOnly"), "--plan", t("readOnlyHelp"))}
           {field("resume", t("resume"), "--resume {session}", t("resumeHelp"))}
           {field("model", t("model"), "-m {model}", t("modelHelp"))}
+          {field("models", t("models"), "fast smart", t("modelsHelp"))}
         </div>
       )}
       {(save.error || tryIt.error) && <Notice onDismiss={() => (save.reset(), tryIt.reset())}>{(save.error ?? tryIt.error)?.message ?? ""}</Notice>}

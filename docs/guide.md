@@ -197,15 +197,17 @@ Besides Claude Code and Codex, Threadline runs other agent CLIs through its gene
 - **Add another agent** lists the ones not found on this Mac. Pick one to see the command that installs it and what it needs first (usually signing in once in a terminal), then **Check again**.
 - **Custom command…** adds any CLI that takes a prompt and prints its work:
   - **Command** and **Arguments**: `{prompt}` in the arguments is where the prompt goes.
-  - **Prompt goes in by**: **Argument**, **Stdin** (written to the program, then closed), or **Typed** (typed into a running program, for agents that wait at a prompt; messages you send mid-run are typed the same way).
+  - **Prompt goes in by**: **Argument**, **Stdin** (written to the program, then closed), **Typed** (typed into a running program, for agents that wait at a prompt; messages you send mid-run are typed the same way), or **JSON** (Claude Code's stream-json user messages on stdin, for agents with that input mode such as Amp's `--stream-json-input`; messages you send mid-run reach the agent right away and the run ends after the last one is answered).
   - **Reads tool calls from**: **JSON lines** for agents that print one JSON event per line (the shapes of Claude Code, Gemini CLI, OpenCode, Goose and Copilot CLI are understood), or **Plain text**, where each paragraph becomes a reply.
   - **Done when**: **It exits**, or **Prompt shows** with the text the agent prints when it waits for input.
-  - **More options**: arguments added when commands are allowed (such as `--yolo`), for read-only runs (such as `--plan`), to continue a session (`{session}`) and to pick a model (`{model}`).
+  - **More options**: arguments added when commands are allowed (such as `--yolo`), for read-only runs (such as `--plan`), to continue a session (`{session}`) and to pick a model (`{model}`), and the models to offer in the message box's picker.
   - **Try it on a sample** runs it once, read-only, in an empty scratch folder and shows what came back.
 - **Edit** on a preset saves your version over it; **Reset** brings the shipped one back. **Remove** deletes an agent you added.
 - Agents you add are kept in `agents.yaml` in the app data folder, in the same shape as the presets ([`crates/tl-agents/presets.yaml`](../crates/tl-agents/presets.yaml)).
 - Agents that report no session of their own (Aider, Goose, Crush, and any added without **To continue a session**) start a new session each turn with a recap of the thread.
-- Not there yet for these agents: plan limits, accounts, models in the picker, and messages mid-run (except **Typed**).
+- **Models**: the message box's picker lists the agent's models. OpenCode and Cursor Agent are asked for theirs (`opencode models`, `cursor-agent --list-models`, kept for ten minutes); Gemini CLI, Aider and Qwen Code offer a short list of their aliases. In YAML, `models` is a fixed list and `list_models` the arguments that print one model per line.
+- **Messages mid-run**: Amp runs with its JSON input, so messages reach it while it works; agents with **Typed** prompts get them typed in. Others queue them as the next turn.
+- Not there yet for these agents: plan limits and accounts.
 
 ### Agent CLI updates
 

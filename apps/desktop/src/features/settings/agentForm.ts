@@ -45,6 +45,7 @@ export type FormState = {
   readOnly: string;
   resume: string;
   model: string;
+  models: string;
 };
 
 export function formOf(spec: AgentSpec | null): FormState {
@@ -60,6 +61,7 @@ export function formOf(spec: AgentSpec | null): FormState {
     readOnly: joinArgs(spec?.read_only),
     resume: joinArgs(spec?.resume),
     model: joinArgs(spec?.model),
+    models: joinArgs(spec?.models),
   };
 }
 
@@ -76,6 +78,7 @@ export function specOf(f: FormState, base: AgentSpec | null): AgentSpec {
     read_only: splitArgs(f.readOnly),
     resume: splitArgs(f.resume),
     model: splitArgs(f.model),
+    models: splitArgs(f.models),
     done_marker: f.doneMarker.trim() || undefined,
   };
 }
