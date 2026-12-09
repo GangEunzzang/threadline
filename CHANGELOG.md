@@ -20,3 +20,6 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - A feature map of screens, journeys and health.
 - ⌘K palette, light and dark themes, notifications and a Dock badge.
 - Automatic updates with Stable and Beta channels, and updates from source for apps built with `pnpm app:install`.
+- Pinned features in the sidebar, per repository, reordered by dragging.
+- Crash and hang reports kept on this Mac, listed in Settings → Privacy with what each contains, scrubbed of paths, repository names, emails and tokens, and reported only through a GitHub issue you submit.
+- A docs site built from docs/ with a "first feature in 10 minutes" page, published to GitHub Pages.

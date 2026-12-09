@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { call, type FeatureView, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon, Kbd } from "@threadline/ui";
-import { headline, needOf, type Need } from "../../entities/feature";
+import { headline, needOf, usePins, type Need } from "../../entities/feature";
 import { useGuide } from "../../shared/guide";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
@@ -16,7 +16,7 @@ import styles from "./FeatureList.module.css";
 const text: Dict<
   | "features" | "newFeature" | "newFeatureTitle" | "emptyTitle" | "emptyBody" | "orPress" | "trySample" | "settingUp"
   | "needOne" | "needMany" | "working" | "nothing" | "summary" | "others" | "inProgress" | "shipped" | "all"
-  | "noneWaiting" | "noneYet" | "workingBadge" | "waitingLabel"
+  | "noneWaiting" | "noneYet" | "workingBadge" | "waitingLabel" | "pin" | "unpin" | "pinFailed"
 > = {
   en: {
     features: "Features",
@@ -40,6 +40,9 @@ const text: Dict<
     noneYet: "Nothing here yet.",
     workingBadge: "Working",
     waitingLabel: "Filter features",
+    pin: "Pin {id} to the sidebar",
+    unpin: "Unpin {id} from the sidebar",
+    pinFailed: "Couldn’t save pins. Try again.",
   },
   ko: {
     features: "기능",
@@ -63,12 +66,27 @@ const text: Dict<
     noneYet: "아직 없어요.",
     workingBadge: "작업 중",
     waitingLabel: "기능 걸러 보기",
+    pin: "{id} 사이드바에 고정",
+    unpin: "{id} 사이드바 고정 해제",
+    pinFailed: "고정 목록을 저장하지 못했어요.",
   },
 };
 
 
 
-function NeedRow({ f, need }: { f: FeatureView; need: Need }) {
+type Pin = { pinned: boolean; onPin: () => void };
+
+function PinToggle({ f, pinned, onPin }: { f: FeatureView } & Pin) {
+  const t = useT(text);
+  const label = t(pinned ? "unpin" : "pin", { id: f.id });
+  return (
+    <button className={pinned ? styles.pinOn : styles.pin} aria-pressed={pinned} aria-label={label} title={label} onClick={onPin}>
+      <Icon name="pin" size={14} />
+    </button>
+  );
+}
+
+function NeedRow({ f, need, pinned, onPin }: { f: FeatureView; need: Need } & Pin) {
   const go = useRoute((s) => s.go);
   const show = useGuide((s) => s.show);
   const open = () => {
@@ -85,6 +103,7 @@ function NeedRow({ f, need }: { f: FeatureView; need: Need }) {
         </span>
       </button>
       <span className={styles.when}>{relativeTime(f.updated_ms)}</span>
+      <PinToggle f={f} pinned={pinned} onPin={onPin} />
       <Button kind={need.kind === "failed" ? "primary" : "secondary"} onClick={open}>
         {need.action}
       </Button>
@@ -92,19 +111,19 @@ function NeedRow({ f, need }: { f: FeatureView; need: Need }) {
   );
 }
 
-function Row({ f }: { f: FeatureView }) {
+function Row({ f, pinned, onPin }: { f: FeatureView } & Pin) {
   const go = useRoute((s) => s.go);
   const t = useT(text);
   const line = headline(f);
   const running = f.last_run?.running || f.checks?.running;
   return (
-    <button className={styles.row} onClick={() => go({ name: "feature", id: f.id })}>
-      <span className={styles.rowText}>
+    <div className={styles.row}>
+      <button className={styles.rowText} onClick={() => go({ name: "feature", id: f.id })}>
         <span className={styles.name}>{f.title}</span>
         <span className={styles.meta}>
           {f.id} · <span className={styles[`tone_${line.tone}`]}>{line.text}</span>
         </span>
-      </span>
+      </button>
       {running && (
         <span className={styles.agent}>
           <span className={styles.pulse} />
@@ -112,7 +131,8 @@ function Row({ f }: { f: FeatureView }) {
         </span>
       )}
       <span className={styles.when}>{relativeTime(f.updated_ms)}</span>
-    </button>
+      <PinToggle f={f} pinned={pinned} onPin={onPin} />
+    </div>
   );
 }
 
@@ -123,6 +143,8 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
   const sample = useTrySample();
   const go = useRoute((s) => s.go);
   const features = useQuery({ queryKey: keys.features(repo.path), queryFn: () => call("features.list", { repo: repo.path }) });
+  const pins = usePins(repo.path);
+  const pin = (f: FeatureView): Pin => ({ pinned: pins.isPinned(f.id), onPin: () => pins.toggle(f.id) });
   const all = features.data ?? [];
   const [tab, setTab] = useState<Tab>("active");
   const needs = all.flatMap((f) => {
@@ -150,6 +172,7 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
       />
       <div className={`${screenStyles.body} ${styles.page}`}>
         {features.error && <Notice>{features.error.message}</Notice>}
+        {pins.error && <Notice onDismiss={() => pins.reset()}>{t("pinFailed")}</Notice>}
         {features.isPending && (
           <div className={styles.card}>
             {[0, 1, 2].map((i) => (
@@ -201,7 +224,7 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
               <section className={styles.listSection} aria-label={t("nothing")}>
                 <div className={styles.card}>
                   {needs.map(({ f, need }) => (
-                    <NeedRow key={f.id} f={f} need={need} />
+                    <NeedRow key={f.id} f={f} need={need} {...pin(f)} />
                   ))}
                 </div>
               </section>
@@ -226,7 +249,7 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
               <div className={styles.card}>
                 {list.length === 0 && <p className={styles.noneInTab}>{tab === "active" && needs.length > 0 ? t("noneWaiting") : t("noneYet")}</p>}
                 {list.map((f) => (
-                  <Row key={f.id} f={f} />
+                  <Row key={f.id} f={f} {...pin(f)} />
                 ))}
               </div>
             </section>

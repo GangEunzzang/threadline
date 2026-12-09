@@ -152,6 +152,14 @@ pub enum Request {
     DsFix { repo: String },
     #[serde(rename = "run.stop")]
     RunStop { repo: String, id: FeatureId },
+    #[serde(rename = "pins.list")]
+    PinsList { repo: String },
+    #[serde(rename = "pins.set")]
+    PinsSet { repo: String, ids: Vec<FeatureId> },
+    #[serde(rename = "crash.list")]
+    CrashList,
+    #[serde(rename = "crash.delete")]
+    CrashDelete { id: String },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

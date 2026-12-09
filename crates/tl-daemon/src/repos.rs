@@ -102,6 +102,17 @@ impl Repos {
         Ok(app)
     }
 
+    /// Names of every repository this Mac has opened, so crash reports can leave them out.
+    pub fn repo_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.recent().into_iter().map(|r| r.name).collect();
+        if let Ok(apps) = self.apps.lock() {
+            names.extend(apps.keys().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()));
+        }
+        names.sort();
+        names.dedup();
+        names
+    }
+
     fn recent_file(&self) -> PathBuf {
         self.data_dir.join("recent.json")
     }

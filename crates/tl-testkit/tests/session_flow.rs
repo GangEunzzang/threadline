@@ -578,3 +578,17 @@ fn stopping_a_run_that_no_daemon_owns_closes_it() {
     let run = app.feature(&f.id).expect("loads").last_run.expect("run");
     assert!(!run.running);
 }
+
+#[test]
+fn pinned_features_keep_their_order_and_drop_unknown_ids() {
+    let (app, _, _) = app(vec![]);
+    let a = app.create_feature("Coupons in cart").expect("creates").id;
+    let b = app.create_feature("Low-stock alerts").expect("creates").id;
+    assert!(app.pins().expect("pins").is_empty());
+    let ghost = tl_core::FeatureId::from_number(99);
+    let saved = app.set_pins(&[b.clone(), ghost, a.clone(), b.clone()]).expect("pins");
+    assert_eq!(saved, vec![b.clone(), a.clone()]);
+    assert_eq!(app.pins().expect("pins"), vec![b.clone(), a]);
+    app.set_pins(std::slice::from_ref(&b)).expect("unpins");
+    assert_eq!(app.pins().expect("pins"), vec![b]);
+}

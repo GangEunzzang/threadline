@@ -1,3 +1,4 @@
+pub mod crash;
 pub mod design_system;
 pub mod event;
 pub mod evidence;
@@ -10,6 +11,7 @@ pub mod housekeeping;
 pub mod i18n;
 pub mod issues;
 pub mod map;
+pub mod pins;
 pub mod pr;
 pub mod spec;
 pub mod workspace;

@@ -16,6 +16,7 @@ import { useGuide } from "../shared/guide";
 import { keys } from "../shared/queryKeys";
 import { useRoute } from "../shared/route";
 import { CommandPalette } from "./CommandPalette";
+import { startCrashCapture } from "./crashCapture";
 import { useLang, useT, type Dict } from "../shared/i18n";
 import { useSetupDialog } from "../shared/setupDialog";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -137,6 +138,7 @@ function Screens() {
 
 
 export function App() {
+  useEffect(() => startCrashCapture(() => useRoute.getState().view.name), []);
   return (
     <Providers>
       <ErrorBoundary>
