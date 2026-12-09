@@ -129,6 +129,7 @@ impl Stage for BuildStage {
         match f.asked {
             Some(crate::feature::AskKind::Question) if !running => return view(self.id(), StageStatus::NeedsYou, t!("The agent asked you something", "에이전트가 물어본 게 있어요")),
             Some(crate::feature::AskKind::Permission) if !running => return view(self.id(), StageStatus::NeedsYou, t!("The agent needs permission", "에이전트에게 권한이 필요해요")),
+            Some(crate::feature::AskKind::Computer) => return view(self.id(), StageStatus::NeedsYou, t!("The agent wants to use an app", "에이전트가 앱 사용을 요청했어요")),
             _ => {}
         }
         match (f.spec_approved, running, f.last_run_ok) {

@@ -4478,6 +4478,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "tl-cloud"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tl-core",
+]
+
+[[package]]
+name = "tl-computer"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tl-core",
+]
+
+[[package]]
 name = "tl-core"
 version = "0.1.0"
 dependencies = [
@@ -4500,6 +4516,8 @@ dependencies = [
  "tl-api",
  "tl-app",
  "tl-checks",
+ "tl-cloud",
+ "tl-computer",
  "tl-core",
  "tl-deploy",
  "tl-git",

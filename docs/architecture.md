@@ -198,6 +198,8 @@ pub trait RunHandle {
    - A `generic` driver is configured in YAML: command, args, prompt via stdin, and output format. Adding the 3rd to 30th agent is then a config entry.
    - Every driver must pass one contract test suite in `tl-testkit`.
 6. **The same pattern holds for checks, issue trackers and deploy targets:** one trait, one contract suite, one folder per implementation.
+   - Cloud workspaces (CLD) sit behind `WorkspaceProvider`: create, state, start, stop, destroy, `exec` a script with input, and `remote` (how to start a program there with its input and output streamed through this Mac). `tl-cloud` has Docker, Codespaces and a command-template provider for Fly.io, Daytona and E2B. An SSH host is one more implementation of the same port. Before each run the app copies the feature folder up as a git bundle of a snapshot commit; after it, `git diff --binary` from the machine is applied to the feature folder. Agent drivers only see `RunRequest.remote`, which wraps their command.
+   - Computer use (QA-11) is the daemon binary started as `threadline-daemon computer …` (put on agents' PATH as `threadline-computer`). It asks the daemon over the socket whether the feature may drive the app (`computer.gate`, which puts a card in the chat), acts through `tl-computer` (JavaScript for Automation and `screencapture`), and records each step (`computer.record`) as a thread event and map-run evidence.
 7. **Plugins (later) run out of process and speak the same RPC.** No in-process dynamic libraries. A plugin crash never takes down a run.
 
 ## 6. Frontend stack

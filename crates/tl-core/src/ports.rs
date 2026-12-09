@@ -100,6 +100,14 @@ pub trait Vcs: Send + Sync {
     fn restore_snapshot(&self, _worktree: &Path, _snapshot: &str) -> PortResult<Vec<SnapshotChange>> {
         Err(PortError::new("saving files is not supported"))
     }
+    /// A bundle of `commit` under the ref `name`, leaving out what `since` already has.
+    fn bundle(&self, _worktree: &Path, _commit: &str, _name: &str, _since: Option<&str>) -> PortResult<Vec<u8>> {
+        Err(PortError::new("bundles are not supported"))
+    }
+    /// Applies a binary patch to the folder's files; returns the paths it touched.
+    fn apply_patch(&self, _worktree: &Path, _patch: &[u8]) -> PortResult<Vec<String>> {
+        Err(PortError::new("patches are not supported"))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -245,6 +253,10 @@ pub struct RunRequest {
     pub allowed_tools: Vec<String>,
     /// The config folder of the account to sign in with; None uses the agent's own.
     pub home: Option<PathBuf>,
+    /// Extra environment variables for the agent's process.
+    pub env: Vec<(String, String)>,
+    /// Run the agent on a machine elsewhere instead of this Mac; `cwd` is then only where the local end starts.
+    pub remote: Option<crate::cloud::RemoteExec>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -526,4 +538,56 @@ pub trait ReleaseStore: Send + Sync {
     /// Newest first.
     fn list(&self, repo: &Path) -> Vec<crate::release::Release>;
     fn save(&self, repo: &Path, release: &crate::release::Release) -> PortResult<()>;
+}
+
+/// What a command on a machine elsewhere printed.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Exec {
+    pub ok: bool,
+    pub stdout: Vec<u8>,
+    pub stderr: String,
+}
+
+/// A cloud machine the provider made, as Threadline remembers it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Machine {
+    pub name: String,
+    pub dir: String,
+}
+
+/// The state a provider reports for one of its machines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MachineState {
+    Running,
+    Stopped,
+    Gone,
+}
+
+/// A place to run a feature other than this Mac, through the person's own account and CLI
+/// (Docker, GitHub Codespaces, Fly.io, ...). An SSH host fits the same shape.
+pub trait WorkspaceProvider: Send + Sync {
+    fn id(&self) -> &'static str;
+    /// Whether it can be used from `repo` now, with the machine it would make and what that costs.
+    fn info(&self, repo: &Path) -> crate::cloud::CloudProvider;
+    /// Makes and starts a machine called `name` with git on it; `log` gets progress lines.
+    fn create(&self, repo: &Path, name: &str, feature: &str, idle_min: u32, log: &dyn Fn(&str)) -> PortResult<Machine>;
+    fn state(&self, machine: &Machine) -> MachineState;
+    fn start(&self, machine: &Machine) -> PortResult<()>;
+    fn stop(&self, machine: &Machine) -> PortResult<()>;
+    fn destroy(&self, machine: &Machine) -> PortResult<()>;
+    /// Runs a `sh` script there, feeding it `input`.
+    fn exec(&self, machine: &Machine, script: &str, input: &[u8]) -> PortResult<Exec>;
+    /// How to start a program there with its input and output streamed through this Mac.
+    fn remote(&self, machine: &Machine) -> crate::cloud::RemoteExec;
+    /// A command that opens a shell there, for a terminal.
+    fn shell(&self, machine: &Machine) -> String;
+    fn region(&self, _machine: &Machine) -> Option<String> {
+        None
+    }
+}
+
+/// Desktop apps agents may drive in this repository without asking. Private to this machine.
+pub trait ComputerPrefs: Send + Sync {
+    fn always(&self, repo: &Path) -> Vec<String>;
+    fn set_always(&self, repo: &Path, apps: &[String]) -> PortResult<()>;
 }

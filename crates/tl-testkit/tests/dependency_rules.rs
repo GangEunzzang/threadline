@@ -32,6 +32,8 @@ fn crate_dependencies_point_inward() {
         ("tl-checks", &["tl-core"]),
         ("tl-project", &["tl-core"]),
         ("tl-deploy", &["tl-core"]),
+        ("tl-cloud", &["tl-core"]),
+        ("tl-computer", &["tl-core"]),
         ("tl-app", &["tl-core"]),
         ("tl-testkit", &["tl-core"]),
     ];

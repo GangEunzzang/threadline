@@ -9,6 +9,7 @@ import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { useTrySample } from "../../shared/useTrySample";
 import { Environments } from "./Environments";
+import { ComputerApps } from "./ComputerApps";
 import { SharedFolders } from "./SharedFolders";
 import styles from "./Setup.module.css";
 import { Starters, useStarters } from "./Starters";
@@ -27,7 +28,7 @@ const text: Dict<
   | "docs" | "docsBody" | "docsDraft" | "docsHint"
   | "design" | "found" | "tokensAfter" | "andComponents" | "componentsAfter" | "foundEndTokens" | "foundEndComponents" | "noTokens"
   | "signedIn" | "runIt" | "trySample" | "startOwn" | "savedBefore" | "savedAfter"
-  | "environments" | "saveClose"
+  | "environments" | "computer" | "saveClose"
   | "guide" | "close" | "settingUp" | "setupTitle" | "almost" | "lead" | "looking" | "journeys"
 > = {
   en: {
@@ -94,6 +95,7 @@ const text: Dict<
     savedBefore: "Saved to ",
     savedAfter: ", so your team gets the same setup.",
     environments: "Environments",
+    computer: "Computer use",
     saveClose: "Save and close",
     guide: "Read the guide",
     close: "Close",
@@ -168,6 +170,7 @@ const text: Dict<
     savedBefore: "",
     savedAfter: "에 저장돼 팀도 같은 설정을 써요.",
     environments: "환경",
+    computer: "컴퓨터 사용",
     saveClose: "저장하고 닫기",
     guide: "가이드 보기",
     close: "닫기",
@@ -394,6 +397,9 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
         </Row>
         <Row state={(config.deploy?.environments.length ?? 0) > 0 ? "ok" : "optional"} title={t("environments")}>
           <Environments value={config.deploy} onChange={(deploy) => set({ deploy })} />
+        </Row>
+        <Row state="optional" title={t("computer")}>
+          <ComputerApps repo={repo.path} />
         </Row>
         <Row state={report.design.tokens.length > 0 ? "ok" : "optional"} title={t("design")}>
           {report.design.tokens.length > 0 ? (

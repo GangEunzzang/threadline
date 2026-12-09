@@ -111,7 +111,21 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | QA-7 | Runs tab: run list, step strip with failures first, full-size step, send the failed step back with its screenshot | 8 · Feature map | built (to the feature changing the screen, or a new feature) | v0.2 |
 | QA-9 | Compare a run with the last passing run of the same screen, side by side, with a "changed" tag per step | 8 · Feature map | built (changed = result differs, step new or gone, or over 1% of screenshot pixels moved by more than 24 of 255; PNG and JPEG are compared by pixels, other formats by bytes) | v0.3 |
 | QA-10 | Starter journey commands per stack: setup finds the stack and offers a command that already writes `manifest.json` (Playwright for web, `xcrun simctl`/idb for iOS Simulator, adb for Android, Maestro), shows the file and writes it only after you confirm | 34 · Setup | built (all four run end to end from the map: Playwright in Chromium, simctl/idb on an iOS simulator, adb and Maestro 2.13 on an Android emulator) | v0.4 |
+| QA-11 | Computer use for agents: the `threadline-computer` tool opens a desktop app, lists its windows, reads its accessibility tree, clicks, types, presses keys, screenshots its window and quits without saving; the agent asks per app in the chat (this feature, always in this repository, or no), and Repository setup lists the apps allowed always | 64 · Cloud and computer use | prototype (osascript/JavaScript for Automation and `screencapture`; the permission card, steps and evidence work end to end; driving a live app hasn't been tried yet because the test Mac was locked, which the tool reports as "The Mac is locked") | v0.4 |
+| QA-12 | Each computer-use action is a run step with its window screenshot: a card in the chat ("Used TextEdit · computer use · 4 actions · 7s"), a replay page by page with ← →, kept as map-run evidence (QA-6) | 64 · Cloud and computer use | built | v0.4 |
+| QA-13 | Computer-use steps in journeys: a journey command that calls `threadline-computer` writes each action, named with `--step`, as a step of the run's `manifest.json` with its screenshot | 64 · Cloud and computer use | built (no starter command for macOS apps yet) | v0.4 |
 | QA-8 | Watch a run live in a right panel (screen image refreshed under a second, steps ticking off), replay the recording afterwards, page through steps full size with ← → | 8 · Feature map | built (`current`, `pending`, `live`, `video` in `manifest.json`) | v0.2.1 |
+
+## CLD · Cloud workspaces
+
+A feature can run on a machine elsewhere, made with the person's own account and CLI. Threadline never hosts it.
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| CLD-1 | Workspace provider port with Docker (a container on this Mac, from the dev container image or `node:22-alpine`), GitHub Codespaces (`gh codespace`), Fly.io, Daytona and E2B; each says whether it's ready and the command that fixes it (install, sign in, the `codespace` scope) | 64 · Cloud and computer use | built (Docker tried end to end; Codespaces detects sign-in and scope, creating one is not tried because it bills; Fly.io, Daytona and E2B drive their CLIs as documented and are marked "Not tried yet") | v0.4 |
+| CLD-2 | Start a feature on a cloud machine from **Cloud** at the top of a feature: This Mac or a provider, machine and cost per hour, stop when idle for 10 min, 20 min or 1 h | 64 · Cloud and computer use | built | v0.4 |
+| CLD-3 | The agent runs on the machine: the feature folder goes up as a git bundle before each message (only what changed after the first), the agent CLI runs there with its output streamed back into the chat, and what it changed comes back into the feature folder when the run ends; open a shell there, or install the agent CLI there | 64 · Cloud and computer use | built (the agent signs in on the machine with `ANTHROPIC_API_KEY`/`OPENAI_API_KEY` passed through, or in its shell; computer use and your MCP servers stay on this Mac) | v0.4 |
+| CLD-4 | While it runs: "Running in the cloud · Docker · up 38 min · $0.11 so far", stop and start again, stopped by itself after the idle time, **Bring it to this Mac** brings the last changes back and deletes the machine | 64 · Cloud and computer use | built | v0.4 |
 
 ## SH · Ship
 

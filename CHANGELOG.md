@@ -6,6 +6,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Added
 
+- Cloud workspaces (CLD-1–4): **Cloud** at the top of a feature moves it to a machine made with your own Docker, GitHub Codespaces, Fly.io, Daytona or E2B CLI. The feature folder goes up before each message, the agent runs there with its output in the chat, and its changes come back when it finishes. The bar shows uptime and cost so far, stops the machine after the idle time you pick, and **Bring it to this Mac** deletes it.
+- Computer use (QA-11–13): agents drive desktop apps on this Mac with the `threadline-computer` tool after you allow each app; every action shows in the chat with its screenshot and a replay, kept as run evidence, and journey commands can use the same tool as steps.
 - Codex is a first-class agent: its steps, file changes, plan and token use show in the chat, the next message resumes the same Codex session, and **Continue in Terminal** opens it in Codex.
 - Switching the agent mid-thread hands the new agent a short summary of the thread, built from the thread itself.
 - A Codex command that failed because its sandbox had no network shows under **Not allowed yet**, where you can allow the network once or always in the repository.

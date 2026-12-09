@@ -43,6 +43,9 @@ fn kit(script: Vec<AgentEvent>) -> Kit {
         files: Arc::new(tl_testkit::MemoryFiles::default()),
         terminals: Arc::new(tl_testkit::FakeTerminals::default()),
         usage: Arc::new(tl_app::usage::UsageBook::new(Vec::new(), Arc::new(FixedClock::default()))),
+        providers: Vec::new(),
+        computer: Arc::new(tl_testkit::MemoryComputerPrefs::default()),
+        agent_env: Vec::new(),
     };
     let app = App::new(Path::new("/repo"), ports, Arc::new(|_: &tl_core::Event| {})).expect("app");
     Kit { app, vcs, prs, prompts }

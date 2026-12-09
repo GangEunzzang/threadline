@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type FeatureId, type FeatureView, type ModelChoice, type SpecSuggestion, type VariantTarget } from "@threadline/api-client";
+import { call, type FeatureId, type ComputerAnswer, type FeatureView, type ModelChoice, type SpecSuggestion, type VariantTarget } from "@threadline/api-client";
 import { keys } from "../../shared/queryKeys";
 
 const models = (repo: string) => ["models", repo] as const;
@@ -146,4 +146,8 @@ export function useAllowTool(repo: string, id: FeatureId) {
   return useFeatureMutation(repo, id, ({ rule, always, allowCommands }: { rule: string; always: boolean; allowCommands: boolean }) =>
     call("tools.allow", { repo, id, rule, always, allow_commands: allowCommands }),
   );
+}
+
+export function useComputerAnswer(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, ({ app, answer }: { app: string; answer: ComputerAnswer }) => call("computer.answer", { repo, id, app, answer }));
 }

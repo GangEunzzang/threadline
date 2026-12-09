@@ -60,6 +60,8 @@ import type { FileDir } from "./generated/FileDir";
 import type { FileHit } from "./generated/FileHit";
 import type { FileWrite } from "./generated/FileWrite";
 import type { FileTrashed } from "./generated/FileTrashed";
+import type { CloudProvider } from "./generated/CloudProvider";
+import type { ComputerGate } from "./generated/ComputerGate";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -230,6 +232,19 @@ type Results = {
   "sessions.list": SessionRow[];
   "sessions.get": Transcript;
   "sessions.adopt": FeatureView;
+  "cloud.providers": CloudProvider[];
+  "cloud.start": FeatureView;
+  "cloud.stop": FeatureView;
+  "cloud.resume": FeatureView;
+  "cloud.back": FeatureView;
+  "cloud.remove": FeatureView;
+  "cloud.install": FeatureView;
+  "cloud.shell": string;
+  "computer.gate": ComputerGate;
+  "computer.record": null;
+  "computer.answer": FeatureView;
+  "computer.always": string[];
+  "computer.forget": string[];
 };
 
 export type Method = Request["method"];

@@ -261,6 +261,8 @@ impl App {
         };
         let home = self.inner.ports.usage.home(driver.id(), &account);
         let (branch, worktree, base, _) = self.ensure_worktree(id, feature)?;
+        let remote = if purpose == RunPurpose::Docs { None } else { self.cloud_before_run(id, feature, driver.id(), std::path::Path::new(&worktree))? };
+        let in_cloud = remote.is_some();
         let movable = if options.fresh { None } else { self.resumable(id, driver.as_ref(), &account)? };
         // A session moved from another account may still be refused by the service; then it's handed over instead.
         let moved = movable.as_ref().is_some_and(|(_, moved)| *moved);
@@ -389,6 +391,9 @@ impl App {
                     let limit = limited.map(|resets_ms| Limited { agent: agent_id, account: run_account.clone(), resets_ms });
                     let silent = last_text.lock().map(|t| t.trim().is_empty()).unwrap_or(false);
                     let refused_move = moved && !ok && limit.is_none() && silent && purpose == RunPurpose::Build;
+                    if in_cloud {
+                        app.cloud_after_run(&feature_id, std::path::Path::new(&sink_worktree));
+                    }
                     app.finish_run(&feature_id, &sink_run, &sink_worktree, &base, ok, summary, duration_ms, cost_usd, limit);
                     if ok && purpose == RunPurpose::Build {
                         app.after_build(&feature_id);
@@ -415,7 +420,10 @@ impl App {
             None => (None, None, false),
         };
         let allowed_tools = self.allowed_tools(id);
-        let request = RunRequest { cwd: worktree.into(), prompt, resume_session, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools, model, resume_at, fork_session, home };
+        let mut env = self.inner.ports.agent_env.clone();
+        env.push(("THREADLINE_FEATURE".into(), id.to_string()));
+        env.push(("THREADLINE_REPO".into(), self.inner.repo.to_string_lossy().into_owned()));
+        let request = RunRequest { cwd: worktree.into(), prompt, resume_session, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools, model, resume_at, fork_session, home, env, remote };
         if let Ok(mut stopped) = self.inner.stopped.lock() {
             stopped.remove(id);
         }

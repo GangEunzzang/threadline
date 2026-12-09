@@ -2,6 +2,8 @@
 import type { AccountPick } from "./AccountPick";
 import type { AgentAsk } from "./AgentAsk";
 import type { ChecksView } from "./ChecksView";
+import type { CloudView } from "./CloudView";
+import type { ComputerAccess } from "./ComputerAccess";
 import type { ContextView } from "./ContextView";
 import type { CriteriaView } from "./CriteriaView";
 import type { DesignView } from "./DesignView";
@@ -42,4 +44,8 @@ branch_from: string | null, asked: AgentAsk | null,
 /**
  * Accounts the person chose for this feature, per agent.
  */
-accounts: Array<AccountPick>, created_ms: number, updated_ms: number, };
+accounts: Array<AccountPick>, 
+/**
+ * The machine elsewhere the feature runs on; None on this Mac.
+ */
+cloud: CloudView | null, computer: ComputerAccess, created_ms: number, updated_ms: number, };

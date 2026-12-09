@@ -350,6 +350,50 @@ pub enum Request {
     CrashList,
     #[serde(rename = "crash.delete")]
     CrashDelete { id: String },
+    /// Places a feature can run other than this Mac, and whether each can be used now.
+    #[serde(rename = "cloud.providers")]
+    CloudProviders { repo: String },
+    #[serde(rename = "cloud.start")]
+    CloudStart { repo: String, id: FeatureId, provider: String, idle_min: u32 },
+    #[serde(rename = "cloud.stop")]
+    CloudStop { repo: String, id: FeatureId },
+    #[serde(rename = "cloud.resume")]
+    CloudResume { repo: String, id: FeatureId },
+    /// Brings the changes back, deletes the machine, and the feature runs on this Mac again.
+    #[serde(rename = "cloud.back")]
+    CloudBack { repo: String, id: FeatureId },
+    #[serde(rename = "cloud.remove")]
+    CloudRemove { repo: String, id: FeatureId },
+    #[serde(rename = "cloud.install")]
+    CloudInstall { repo: String, id: FeatureId, agent: String },
+    /// Opens Terminal with a shell on the feature's cloud machine.
+    #[serde(rename = "cloud.shell")]
+    CloudShell { repo: String, id: FeatureId },
+    /// Asked by the computer-use tool before each action: may the feature's agent drive `app`?
+    #[serde(rename = "computer.gate")]
+    ComputerGate { repo: String, id: FeatureId, app: String },
+    #[serde(rename = "computer.record")]
+    ComputerRecord {
+        repo: String,
+        id: FeatureId,
+        run: String,
+        app: String,
+        action: String,
+        name: String,
+        ok: bool,
+        detail: String,
+        #[serde(default)]
+        #[ts(optional)]
+        shot: Option<String>,
+        #[ts(type = "number")]
+        ms: u64,
+    },
+    #[serde(rename = "computer.answer")]
+    ComputerAnswer { repo: String, id: FeatureId, app: String, answer: tl_core::computer::ComputerAnswer },
+    #[serde(rename = "computer.always")]
+    ComputerAlways { repo: String },
+    #[serde(rename = "computer.forget")]
+    ComputerForget { repo: String, app: String },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

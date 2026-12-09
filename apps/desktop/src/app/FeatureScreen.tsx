@@ -21,14 +21,16 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useSetupDialog } from "../shared/setupDialog";
 import { PreviewPanel } from "../features/tools";
 import { TerminalPanel } from "../features/terminal";
+import { CloudBar, CloudPanel } from "../features/cloud";
 import styles from "./FeatureScreen.module.css";
 
 type Tab = "spec" | "design" | "changes" | "checks" | "ship";
+type Tool = "preview" | "terminal" | "files" | "cloud";
 
 const text: Dict<
   | Tab | "shipped" | "working" | "subChat" | "subBelow" | "subDone" | "subWorking" | "nextStep" | "done" | "inProgress" | "loading"
   | "features" | "mutedTitle" | "muteTitle" | "muted" | "mute" | "preview" | "terminal" | "chat" | "locked" | "openSpec" | "details"
-  | "stages" | "waiting" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "files" | "filesTitle"
+  | "stages" | "waiting" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "files" | "filesTitle" | "cloud" | "cloudTitle"
 > = {
   en: {
     spec: "Spec",
@@ -66,6 +68,8 @@ const text: Dict<
     pinFailed: "Couldn’t save pins. Try again.",
     files: "Files",
     filesTitle: "Browse and edit the feature’s files (⌘P)",
+    cloud: "Cloud",
+    cloudTitle: "Run this feature on a cloud machine",
   },
   ko: {
     spec: "스펙",
@@ -103,6 +107,8 @@ const text: Dict<
     pinFailed: "고정 목록을 저장하지 못했어요.",
     files: "파일",
     filesTitle: "기능 파일 보기·편집 (⌘P)",
+    cloud: "클라우드",
+    cloudTitle: "이 기능을 클라우드 머신에서 실행",
   },
 };
 
@@ -201,10 +207,10 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
     localStorage.setItem(tabKey, t);
     setActiveState(t);
   };
-  const [tool, setToolState] = useState<"preview" | "terminal" | "files" | null>(null);
+  const [tool, setToolState] = useState<Tool | null>(null);
   const side = useSessionSide(f.id);
   const closeSide = useSessionPanel((s) => s.close);
-  const setTool = (next: "preview" | "terminal" | "files" | null) => {
+  const setTool = (next: Tool | null) => {
     closeSide(f.id);
     setToolState(next);
   };
@@ -267,6 +273,15 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             >
               {muted ? t("muted") : t("mute")}
             </Button>
+            <Button
+              kind={shown === "cloud" ? "primary" : "secondary"}
+              aria-pressed={shown === "cloud"}
+              title={t("cloudTitle")}
+              icon={<Icon name="cloud" size={14} />}
+              onClick={() => setTool(shown === "cloud" ? null : "cloud")}
+            >
+              {t("cloud")}
+            </Button>
             <Button kind={shown === "preview" ? "primary" : "secondary"} aria-pressed={shown === "preview"} onClick={() => setTool(shown === "preview" ? null : "preview")}>
               {t("preview")}
             </Button>
@@ -324,12 +339,14 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
               );
             })}
           </div>
+          {shown !== "cloud" && !side && <CloudBar repo={repo.path} feature={f} />}
           {!shown && !side && <NextStep f={f} active={active} onOpen={setTab} />}
           {!shown && !side && <BehindBar repo={repo.path} feature={f} />}
           <div className={styles.sideBody} role="tabpanel">
             {side && <SessionSide repo={repo.path} feature={f} />}
             {shown === "preview" && <PreviewPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
             {shown === "terminal" && <TerminalPanel repo={repo.path} feature={f} />}
+            {shown === "cloud" && <CloudPanel repo={repo.path} feature={f} onClose={() => setTool(null)} />}
             {shown === "files" && <FilesPanel repo={repo.path} repoName={repo.name} feature={f} renderMarkdown={renderMarkdown} />}
             {!shown && !side && active === "spec" && <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} />}
             {!shown && !side && active === "design" && <DesignPanel repo={repo.path} feature={f} />}

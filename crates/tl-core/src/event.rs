@@ -252,6 +252,33 @@ pub enum EventKind {
     PrChecks { url: String, commit: String, failing: Vec<String> },
     PrMerged { url: String },
     PrClosed { url: String },
+    /// The person moved the feature to a machine elsewhere.
+    CloudRequested { provider: String, label: String, machine: String, idle_min: u32, cost_per_hour: Option<f64> },
+    /// What the cloud machine is doing, e.g. creating or copying the branch.
+    CloudStep { text: String },
+    CloudReady { name: String, dir: String, region: Option<String>, shell: String },
+    /// What a run on the machine changed came back to the feature folder.
+    CloudPulled { files: u32 },
+    CloudStopping,
+    CloudStopped { by: crate::cloud::CloudStop },
+    CloudFailed { message: String },
+    /// The machine was deleted after its changes came back; the feature runs on this Mac again.
+    CloudRemoved { files: u32 },
+    /// The agent asked to drive a desktop app.
+    ComputerAsked { app: String },
+    ComputerAnswered { app: String, answer: crate::computer::ComputerAnswer },
+    /// One action on a desktop app, with its evidence in the map run `run`.
+    ComputerUsed {
+        run: String,
+        app: String,
+        action: String,
+        name: String,
+        ok: bool,
+        detail: String,
+        shot: Option<String>,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        ms: u64,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

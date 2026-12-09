@@ -1,3 +1,4 @@
+mod computer_cli;
 mod crashes;
 mod env;
 mod handler;
@@ -16,6 +17,9 @@ fn data_dir() -> PathBuf {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("computer") {
+        std::process::exit(computer_cli::main(std::env::args().skip(2).collect()));
+    }
     env::reexec_with_login_path();
     let dir = data_dir();
     if let Err(e) = std::fs::create_dir_all(&dir) {

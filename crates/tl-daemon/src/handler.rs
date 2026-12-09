@@ -261,6 +261,22 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::FilesSearch { repo, id, query, limit } => json(repos.get(&repo)?.search_files(id.as_ref(), &query, limit).map_err(e)?),
         Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
         Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),
+        Request::CloudProviders { repo } => json(repos.get(&repo)?.cloud_providers()),
+        Request::CloudStart { repo, id, provider, idle_min } => json(repos.get(&repo)?.start_cloud(&id, &provider, idle_min).map_err(e)?),
+        Request::CloudStop { repo, id } => json(repos.get(&repo)?.stop_cloud(&id).map_err(e)?),
+        Request::CloudResume { repo, id } => json(repos.get(&repo)?.resume_cloud(&id).map_err(e)?),
+        Request::CloudBack { repo, id } => json(repos.get(&repo)?.bring_back(&id).map_err(e)?),
+        Request::CloudRemove { repo, id } => json(repos.get(&repo)?.remove_cloud(&id).map_err(e)?),
+        Request::CloudInstall { repo, id, agent } => json(repos.get(&repo)?.cloud_install_agent(&id, &agent).map_err(e)?),
+        Request::CloudShell { repo, id } => json(repos.get(&repo)?.cloud_shell(&id).map_err(e)?),
+        Request::ComputerGate { repo, id, app } => json(repos.get(&repo)?.computer_gate(&id, &app).map_err(e)?),
+        Request::ComputerRecord { repo, id, run, app, action, name, ok, detail, shot, ms } => {
+            let step = tl_app::computer::ComputerStep { app, action, name, ok, detail, shot, ms };
+            json(repos.get(&repo)?.computer_record(&id, &run, step).map_err(e)?)
+        }
+        Request::ComputerAnswer { repo, id, app, answer } => json(repos.get(&repo)?.computer_answer(&id, &app, answer).map_err(e)?),
+        Request::ComputerAlways { repo } => json(repos.get(&repo)?.computer_always()),
+        Request::ComputerForget { repo, app } => json(repos.get(&repo)?.computer_forget(&app).map_err(e)?),
     }
 }
 

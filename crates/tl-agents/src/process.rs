@@ -32,16 +32,29 @@ impl RunHandle for ChildHandle {
     }
 }
 
+/// Where and how the agent's process starts: this Mac, or a machine elsewhere through `remote`.
+pub struct Launch<'a> {
+    pub cwd: &'a Path,
+    pub home: Option<(&'a str, &'a Path)>,
+    pub env: &'a [(String, String)],
+    pub remote: Option<&'a tl_core::cloud::RemoteExec>,
+}
+
+impl<'a> Launch<'a> {
+    pub fn of(req: &'a tl_core::ports::RunRequest, home_env: &'a str) -> Self {
+        Launch { cwd: &req.cwd, home: req.home.as_deref().map(|h| (home_env, h)), env: &req.env, remote: req.remote.as_ref() }
+    }
+}
+
 pub fn spawn_lines(
     bin: &str,
     args: &[String],
-    cwd: &Path,
-    env: Option<(&str, &Path)>,
+    launch: Launch<'_>,
     stdin: &str,
     sink: AgentSink,
     on_line: impl FnMut(&str, &AgentSink) -> bool + Send + 'static,
 ) -> PortResult<Box<dyn RunHandle>> {
-    let (handle, input) = spawn(bin, args, cwd, env, sink, on_line)?;
+    let (handle, input) = spawn(bin, args, launch, sink, on_line)?;
     if let Some(mut input) = input {
         input.write_all(stdin.as_bytes()).map_err(|e| PortError::new(e.to_string()))?;
     }
@@ -52,18 +65,24 @@ pub fn spawn_lines(
 pub fn spawn(
     bin: &str,
     args: &[String],
-    cwd: &Path,
-    env: Option<(&str, &Path)>,
+    launch: Launch<'_>,
     sink: AgentSink,
     mut on_line: impl FnMut(&str, &AgentSink) -> bool + Send + 'static,
 ) -> PortResult<(ChildHandle, Option<ChildStdin>)> {
-    let mut command = Command::new(bin);
-    if let Some((key, dir)) = env {
+    let argv = match launch.remote {
+        Some(remote) => remote.argv(bin, args),
+        None => std::iter::once(bin.to_string()).chain(args.iter().cloned()).collect(),
+    };
+    let mut command = Command::new(&argv[0]);
+    if launch.remote.is_none()
+        && let Some((key, dir)) = launch.home
+    {
         command.env(key, dir);
     }
+    command.envs(launch.env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
     let mut child = command
-        .args(args)
-        .current_dir(cwd)
+        .args(&argv[1..])
+        .current_dir(launch.cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

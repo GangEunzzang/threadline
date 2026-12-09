@@ -42,8 +42,7 @@ impl AgentDriver for Codex {
             .unwrap_or_default();
         let state = Arc::new(Mutex::new(Turn { offline: !req.read_only && !network(&req), ..Turn::resumed(req.cwd.clone(), before) }));
         let started = Instant::now();
-        let env = req.home.as_deref().map(|h| (HOME_ENV, h));
-        spawn_lines(BIN, &args, &req.cwd, env, &req.prompt, sink, move |line, sink| {
+        spawn_lines(BIN, &args, crate::process::Launch::of(&req, HOME_ENV), &req.prompt, sink, move |line, sink| {
             let Ok(mut turn) = state.lock() else { return false };
             let mut done = false;
             for event in turn.read(line) {
@@ -358,7 +357,7 @@ pub fn run_args(req: &RunRequest) -> Vec<String> {
     }
     if !req.read_only {
         config.push(format!("sandbox_workspace_write.network_access={}", network(req)));
-        if !req.extra_dirs.is_empty() {
+        if !req.extra_dirs.is_empty() && req.remote.is_none() {
             let dirs: Vec<String> = req.extra_dirs.iter().map(|d| d.to_string_lossy().into_owned()).collect();
             config.push(format!("sandbox_workspace_write.writable_roots={}", serde_json::to_string(&dirs).unwrap_or_else(|_| "[]".into())));
         }
@@ -572,7 +571,7 @@ mod turn_tests {
     use super::*;
 
     fn req(resume: Option<&str>, read_only: bool, allow_commands: bool) -> RunRequest {
-        RunRequest { cwd: "/w".into(), prompt: "hi".into(), resume_session: resume.map(String::from), allow_commands, read_only, extra_dirs: vec!["/tmp/picks".into()], allowed_tools: Vec::new(), model: Default::default(), resume_at: None, fork_session: false, home: None }
+        RunRequest { cwd: "/w".into(), prompt: "hi".into(), resume_session: resume.map(String::from), allow_commands, read_only, extra_dirs: vec!["/tmp/picks".into()], allowed_tools: Vec::new(), model: Default::default(), resume_at: None, fork_session: false, home: None, env: Vec::new(), remote: None }
     }
 
     #[test]

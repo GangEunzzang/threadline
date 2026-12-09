@@ -24,6 +24,7 @@ export const keys = {
   releaseDraft: (repo: string) => ["release-draft", repo] as const,
   pins: (repo: string) => ["pins", repo] as const,
   crashes: ["crashes"] as const,
+  cloudProviders: (repo: string) => ["cloud-providers", repo] as const,
   diff: (repo: string, id: string, path: string, version: number) => ["diff", repo, id, path, version] as const,
   files: (repo: string, id: string) => ["files", repo, id] as const,
   fileDir: (repo: string, id: string, dir: string) => ["files", repo, id, "dir", dir] as const,

@@ -164,6 +164,8 @@ impl ShipView {
 pub enum AskKind {
     Question,
     Permission,
+    /// The agent wants to drive a desktop app; the text is the app.
+    Computer,
 }
 
 /// Something the agent asked of you that hasn't been answered yet.
@@ -308,6 +310,9 @@ pub struct FeatureView {
     pub asked: Option<AgentAsk>,
     /// Accounts the person chose for this feature, per agent.
     pub accounts: Vec<crate::account::AccountPick>,
+    /// The machine elsewhere the feature runs on; None on this Mac.
+    pub cloud: Option<crate::cloud::CloudView>,
+    pub computer: crate::computer::ComputerAccess,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub created_ms: i64,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
@@ -572,7 +577,8 @@ impl FeatureView {
                     let text = if target.is_empty() { tool.clone() } else { target.clone() };
                     asked = Some(AgentAsk { kind: AskKind::Permission, text, at_ms: e.at_ms });
                 }
-                EventKind::MessageSent { .. } | EventKind::ToolAllowed { .. } => asked = None,
+                EventKind::MessageSent { .. } | EventKind::ToolAllowed { .. } | EventKind::ComputerAnswered { .. } => asked = None,
+                EventKind::ComputerAsked { app } => asked = Some(AgentAsk { kind: AskKind::Computer, text: app.clone(), at_ms: e.at_ms }),
                 EventKind::DesignRevisionRequested { round, key, .. } => {
                     facts.design_revising = Some(key.clone());
                     if let Some(r) = design.as_mut().and_then(|d| d.rounds.iter_mut().find(|r| r.round == *round)) {
@@ -686,7 +692,16 @@ impl FeatureView {
                 | EventKind::TaskStarted { .. }
                 | EventKind::TaskStep { .. }
                 | EventKind::TaskFinished { .. }
-                | EventKind::AccountSwitched { .. } => {}
+                | EventKind::AccountSwitched { .. }
+                | EventKind::CloudRequested { .. }
+                | EventKind::CloudStep { .. }
+                | EventKind::CloudReady { .. }
+                | EventKind::CloudPulled { .. }
+                | EventKind::CloudStopping
+                | EventKind::CloudStopped { .. }
+                | EventKind::CloudFailed { .. }
+                | EventKind::CloudRemoved { .. }
+                | EventKind::ComputerUsed { .. } => {}
             }
         }
 
@@ -738,6 +753,8 @@ impl FeatureView {
             branch_from,
             asked,
             accounts,
+            cloud: crate::cloud::CloudView::project(events),
+            computer: crate::computer::ComputerAccess::project(events),
             created_ms,
             updated_ms,
         })
