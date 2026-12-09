@@ -73,7 +73,7 @@ export function message(event: Event): string | null {
       return k.ok && k.changes.length > 0 ? t("docsReady") : null;
     case "agent_asked":
       return t("asked", { question: k.question });
-    case "agent_blocked":
+    case "tool_refused":
       return t("blocked", { what: k.target || k.tool });
     case "pr_checks":
       return k.failing.length > 0 ? t("ciFailed", { names: k.failing.join(", ") }) : null;

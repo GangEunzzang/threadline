@@ -1,3 +1,4 @@
+use super::claude_tools::{allow_rule, ClaudeSetup};
 use crate::process::{spawn, version, ChildHandle};
 use serde_json::Value;
 use std::io::Write;
@@ -6,7 +7,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortError, PortResult, RunHandle, RunRequest};
 
-pub struct ClaudeCode;
+pub struct ClaudeCode {
+    pub setup: Arc<ClaudeSetup>,
+}
 
 const BIN: &str = "claude";
 
@@ -25,7 +28,8 @@ impl AgentDriver for ClaudeCode {
     }
 
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
-        let mut args = run_args(req.allow_commands, req.read_only);
+        let mut args = run_args(req.allow_commands, req.read_only, &req.allowed_tools);
+        args.extend(self.setup.args());
         for dir in &req.extra_dirs {
             args.push("--add-dir".into());
             args.push(dir.to_string_lossy().into_owned());
@@ -37,7 +41,9 @@ impl AgentDriver for ClaudeCode {
         let turns = Arc::new(Mutex::new(Turns::default()));
         let reader = turns.clone();
         let started = Instant::now();
-        let mut tools: std::collections::HashMap<String, (String, String)> = std::collections::HashMap::new();
+        let mut tools: std::collections::HashMap<String, (String, Option<Value>)> = std::collections::HashMap::new();
+        // Refusals are reported as they happen and again in the result; each rule is told once per run.
+        let mut told = std::collections::HashSet::new();
         let (child, stdin) = spawn(BIN, &args, &req.cwd, sink, move |line, sink| {
             if is_replay(line) {
                 if let Ok(mut t) = reader.lock() {
@@ -48,13 +54,19 @@ impl AgentDriver for ClaudeCode {
             }
             tools.extend(tool_uses(line));
             for id in refused(line) {
-                let (tool, target) = tools.get(&id).cloned().unwrap_or_else(|| ("a tool".into(), String::new()));
-                if tool != "AskUserQuestion" {
-                    sink(AgentEvent::Blocked { tool, target });
+                let Some((name, input)) = tools.get(&id) else { continue };
+                let rule = allow_rule(name, input.as_ref());
+                if name != "AskUserQuestion" && told.insert(rule.clone()) {
+                    sink(AgentEvent::Refused { name: name.clone(), target: target_of(input.as_ref()), rule });
                 }
             }
             let mut done = false;
             for event in parse_line(line) {
+                if let AgentEvent::Refused { rule, .. } = &event
+                    && !told.insert(rule.clone())
+                {
+                    continue;
+                }
                 if let AgentEvent::Finished { ok, summary, cost_usd, .. } = event {
                     if !reader.lock().map(|mut t| t.turn_ended()).unwrap_or(true) {
                         continue;
@@ -120,9 +132,8 @@ fn is_replay(line: &str) -> bool {
         .is_ok_and(|v| v.get("type").and_then(Value::as_str) == Some("user") && v.get("isReplay").and_then(Value::as_bool) == Some(true))
 }
 
-fn run_args(allow_commands: bool, read_only: bool) -> Vec<String> {
+fn run_args(allow_commands: bool, read_only: bool, allowed: &[String]) -> Vec<String> {
     let mode = if read_only { "plan" } else { "acceptEdits" };
-    // User-level settings carry personal hooks that rewrite replies; project settings still apply.
     let mut args: Vec<String> = [
         "-p",
         "--input-format",
@@ -133,15 +144,17 @@ fn run_args(allow_commands: bool, read_only: bool) -> Vec<String> {
         "--verbose",
         "--permission-mode",
         mode,
-        "--setting-sources",
-        "project,local",
     ]
     .iter()
         .map(|s| s.to_string())
         .collect();
-    if allow_commands && !read_only {
+    if read_only {
+        return args;
+    }
+    let commands = allow_commands.then(|| "Bash".to_string());
+    for rule in commands.iter().chain(allowed.iter().filter(|r| !r.trim().is_empty())) {
         args.push("--allowedTools".into());
-        args.push("Bash".into());
+        args.push(rule.clone());
     }
     args
 }
@@ -158,18 +171,22 @@ pub fn parse_line(line: &str) -> Vec<AgentEvent> {
             .and_then(Value::as_array)
             .map(|blocks| blocks.iter().filter_map(block_event).collect())
             .unwrap_or_default(),
-        (Some("result"), _) => vec![AgentEvent::Finished {
-            ok: !v.get("is_error").and_then(Value::as_bool).unwrap_or(false),
-            summary: s("result").map(str::to_string),
-            duration_ms: v.get("duration_ms").and_then(Value::as_u64).unwrap_or(0),
-            cost_usd: v.get("total_cost_usd").and_then(Value::as_f64),
-        }],
+        (Some("result"), _) => {
+            let mut events = refusals(&v);
+            events.push(AgentEvent::Finished {
+                ok: !v.get("is_error").and_then(Value::as_bool).unwrap_or(false),
+                summary: s("result").map(str::to_string),
+                duration_ms: v.get("duration_ms").and_then(Value::as_u64).unwrap_or(0),
+                cost_usd: v.get("total_cost_usd").and_then(Value::as_f64),
+            });
+            events
+        }
         _ => Vec::new(),
     }
 }
 
-/// Tool calls in an assistant line, by id, so a later refusal can say what was refused.
-fn tool_uses(line: &str) -> Vec<(String, (String, String))> {
+/// Tool calls in an assistant line, by id, so a refusal mid-run can say what was refused.
+fn tool_uses(line: &str) -> Vec<(String, (String, Option<Value>))> {
     let Ok(v) = serde_json::from_str::<Value>(line) else { return Vec::new() };
     if v.get("type").and_then(Value::as_str) != Some("assistant") {
         return Vec::new();
@@ -179,13 +196,22 @@ fn tool_uses(line: &str) -> Vec<(String, (String, String))> {
         .into_iter()
         .flatten()
         .filter(|b| b.get("type").and_then(Value::as_str) == Some("tool_use"))
-        .filter_map(|b| {
-            let id = b.get("id")?.as_str()?.to_string();
-            match block_event(b)? {
-                AgentEvent::Tool { name, target } => Some((id, (name, target))),
-                AgentEvent::Asked(q) => Some((id, ("AskUserQuestion".into(), q))),
-                _ => None,
-            }
+        .filter_map(|b| Some((b.get("id")?.as_str()?.to_string(), (b.get("name")?.as_str()?.to_string(), b.get("input").cloned()))))
+        .collect()
+}
+
+fn refusals(result: &Value) -> Vec<AgentEvent> {
+    let mut seen = std::collections::HashSet::new();
+    result
+        .get("permission_denials")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|d| {
+            let name = d.get("tool_name")?.as_str()?.to_string();
+            let input = d.get("tool_input");
+            let rule = allow_rule(&name, input);
+            seen.insert(rule.clone()).then(|| AgentEvent::Refused { target: target_of(input), name, rule })
         })
         .collect()
 }
@@ -216,6 +242,16 @@ fn refused(line: &str) -> Vec<String> {
             .collect();
     }
     ids
+}
+
+fn target_of(input: Option<&Value>) -> String {
+    ["file_path", "path", "command", "url", "pattern", "query", "description"]
+        .iter()
+        .find_map(|k| input.and_then(|i| i.get(*k)).and_then(Value::as_str))
+        .unwrap_or("")
+        .chars()
+        .take(160)
+        .collect()
 }
 
 fn block_event(b: &Value) -> Option<AgentEvent> {
@@ -252,14 +288,7 @@ fn block_event(b: &Value) -> Option<AgentEvent> {
                     .unwrap_or_default();
                 return Some(AgentEvent::Tool { name, target: plan });
             }
-            let target = ["file_path", "path", "command", "pattern", "description"]
-                .iter()
-                .find_map(|k| input.and_then(|i| i.get(*k)).and_then(Value::as_str))
-                .unwrap_or("")
-                .chars()
-                .take(160)
-                .collect();
-            Some(AgentEvent::Tool { name, target })
+            Some(AgentEvent::Tool { name, target: target_of(input) })
         }
         _ => None,
     }
@@ -271,14 +300,16 @@ mod tests {
 
     #[test]
     fn commands_are_allowed_only_when_asked() {
-        let with = run_args(true, false);
+        let with = run_args(true, false, &[]);
         assert!(with.windows(2).any(|w| w[0] == "--allowedTools" && w[1] == "Bash"));
-        assert!(!run_args(false, false).iter().any(|a| a == "--allowedTools"));
-        let review = run_args(true, true);
+        assert!(!run_args(false, false, &[]).iter().any(|a| a == "--allowedTools"));
+        let review = run_args(true, true, &["mcp__pencil".into()]);
         assert!(review.windows(2).any(|w| w[0] == "--permission-mode" && w[1] == "plan"));
         assert!(!review.iter().any(|a| a == "--allowedTools"), "read-only runs never get shell access");
-        assert!(with.windows(2).any(|w| w[0] == "--setting-sources" && w[1] == "project,local"));
         assert!(with.windows(2).any(|w| w[0] == "--input-format" && w[1] == "stream-json"));
+        let extra = run_args(false, false, &["mcp__pencil".into(), "Bash(npm:*)".into()]);
+        let allowed: Vec<&String> = extra.windows(2).filter(|w| w[0] == "--allowedTools").map(|w| &w[1]).collect();
+        assert_eq!(allowed, ["mcp__pencil", "Bash(npm:*)"]);
     }
 
     #[test]
@@ -313,7 +344,9 @@ mod tests {
     #[test]
     fn finds_questions_and_refused_tools() {
         let call = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"curl -s https://example.com"}}]}}"#;
-        assert_eq!(tool_uses(call), vec![("t1".into(), ("Bash".into(), "curl -s https://example.com".into()))]);
+        let uses = tool_uses(call);
+        assert_eq!((uses[0].0.as_str(), uses[0].1.0.as_str()), ("t1", "Bash"));
+        assert_eq!(target_of(uses[0].1.1.as_ref()), "curl -s https://example.com");
         let denied = r#"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"This command requires approval","is_error":true,"tool_use_id":"t1"}]},"tool_result_meta":[{"id":"t1","non_execution_kind":"user-rejected","permission_decision":{"decision":"reject","source":"config"}}]}"#;
         assert_eq!(refused(denied), vec!["t1".to_string()]);
         let older = r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"Claude requested permissions to use Bash, but you haven't granted it yet.","is_error":true,"tool_use_id":"t2"}]}}"#;
@@ -322,5 +355,22 @@ mod tests {
         assert!(refused(ran).is_empty());
         let ask = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"q1","name":"AskUserQuestion","input":{"questions":[{"question":"Which table holds coupons?","options":[]}]}}]}}"#;
         assert_eq!(parse_line(ask), vec![AgentEvent::Asked("Which table holds coupons?".into())]);
+    }
+
+    #[test]
+    fn refused_calls_come_before_the_end_of_the_turn_once_each() {
+        let result = r#"{"type":"result","is_error":false,"result":"done","duration_ms":10,"permission_denials":[
+            {"tool_name":"Bash","tool_use_id":"a","tool_input":{"command":"curl -s https://x.dev"}},
+            {"tool_name":"Bash","tool_use_id":"b","tool_input":{"command":"curl https://y.dev"}},
+            {"tool_name":"mcp__pencil__get_guidelines","tool_use_id":"c","tool_input":{}}]}"#;
+        let events = parse_line(&result.replace('\n', ""));
+        assert_eq!(
+            events[..2],
+            [
+                AgentEvent::Refused { name: "Bash".into(), target: "curl -s https://x.dev".into(), rule: "Bash(curl:*)".into() },
+                AgentEvent::Refused { name: "mcp__pencil__get_guidelines".into(), target: String::new(), rule: "mcp__pencil__get_guidelines".into() },
+            ]
+        );
+        assert!(matches!(events[2], AgentEvent::Finished { ok: true, .. }));
     }
 }

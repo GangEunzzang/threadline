@@ -52,6 +52,9 @@ pub enum EventKind {
     AgentSession { run_id: RunId, session_id: String },
     AgentText { run_id: RunId, text: String },
     AgentTool { run_id: RunId, tool: String, target: String },
+    /// The agent tried a tool its permissions don't cover. `rule` is what allowing it would add.
+    ToolRefused { run_id: RunId, tool: String, target: String, rule: String },
+    ToolAllowed { rule: String, always: bool },
     RunFinished {
         run_id: RunId,
         ok: bool,
@@ -113,8 +116,6 @@ pub enum EventKind {
     BranchUpdated { from: String, commit: String },
     /// The agent asked something it needs answered.
     AgentAsked { run_id: RunId, question: String },
-    /// The agent wasn't allowed to use a tool, such as a command that needs approval.
-    AgentBlocked { run_id: RunId, tool: String, target: String },
     /// Every CI check on the pull request finished for `commit`; `failing` is empty when they passed.
     PrChecks { url: String, commit: String, failing: Vec<String> },
     PrMerged { url: String },

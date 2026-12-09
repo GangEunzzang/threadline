@@ -1,5 +1,6 @@
 mod branch;
 pub(crate) mod prompt;
+mod tools;
 
 use tl_core::t;
 use crate::{App, AppError, AppResult};
@@ -200,7 +201,7 @@ impl App {
                 }
                 AgentEvent::Tool { name, target } => EventKind::AgentTool { run_id: sink_run.clone(), tool: name, target },
                 AgentEvent::Asked(question) => EventKind::AgentAsked { run_id: sink_run.clone(), question },
-                AgentEvent::Blocked { tool, target } => EventKind::AgentBlocked { run_id: sink_run.clone(), tool, target },
+                AgentEvent::Refused { name, target, rule } => EventKind::ToolRefused { run_id: sink_run.clone(), tool: name, target, rule },
                 AgentEvent::Finished { ok, summary, duration_ms, cost_usd } => {
                     let said = summary.clone().unwrap_or_else(|| last_text.lock().map(|t| t.clone()).unwrap_or_default());
                     if ok
@@ -245,7 +246,8 @@ impl App {
         } else {
             prompt
         };
-        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only, extra_dirs };
+        let allowed_tools = self.allowed_tools(id);
+        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools };
         if let Ok(mut stopped) = self.inner.stopped.lock() {
             stopped.remove(id);
         }
@@ -307,9 +309,19 @@ impl App {
         Ok((branch, path.to_string_lossy().into_owned(), base, None))
     }
 
-    /// Copies the configured untracked files in and runs the setup command, as the team configured.
+    /// Shares the heavy folders, copies the configured untracked files in and runs the setup command, as the team configured.
     fn prepare_worktree(&self, path: &std::path::Path) {
         let Ok(Some(config)) = self.inner.ports.config.read(&self.inner.repo) else { return };
+        for folder in config.shared.iter().filter_map(|f| tl_core::setup::clean_relative(f)) {
+            let from = self.inner.repo.join(&folder);
+            let to = path.join(&folder);
+            if from.is_dir() && !to.exists() {
+                if let Some(dir) = to.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                let _ = self.inner.ports.project.share(&from, &to);
+            }
+        }
         for file in &config.copy {
             let from = self.inner.repo.join(file);
             let to = path.join(file);

@@ -1,7 +1,7 @@
 use crate::session::SendOptions;
 use crate::{App, AppError, AppResult};
 use std::path::Path;
-use tl_core::branch::{conflicts_prompt, short_name};
+use tl_core::branch::{conflicts_prompt, is_commit, short_name};
 use tl_core::{t, BranchList, BranchStatus, BranchUpdate, EventKind, FeatureId, FeatureView, MergeIn};
 
 /// How long a fetch is trusted before "behind" counts fetch again.
@@ -21,6 +21,18 @@ impl App {
         let Some(from) = from.map(str::trim).filter(|f| !f.is_empty()) else { return Ok(None) };
         if from == self.default_upstream() {
             return Ok(None);
+        }
+        if is_commit(from) {
+            if self.inner.ports.vcs.has_remote(&self.inner.repo) {
+                self.refresh_remote(None, true);
+            }
+            let commit = self
+                .inner
+                .ports
+                .vcs
+                .resolve(&self.inner.repo, from)
+                .map_err(|_| AppError::Rejected(t!("There's no commit {from} in this repository, even after fetching.", "가져온 뒤에도 이 저장소에 {from} 커밋이 없어요.")))?;
+            return Ok(Some(commit));
         }
         self.refresh(from, true);
         self.inner.ports.vcs.resolve(&self.inner.repo, from)?;
@@ -44,9 +56,9 @@ impl App {
         vcs.current_branch(&self.inner.repo).unwrap_or_else(|_| "HEAD".into())
     }
 
-    /// The branch a feature starts from and is kept up to date with.
+    /// The branch a feature is kept up to date with and opens its pull request into. A feature started from a commit follows the default branch.
     pub(crate) fn upstream(&self, feature: &FeatureView) -> String {
-        feature.branch_from.clone().unwrap_or_else(|| self.default_upstream())
+        feature.branch_from.clone().filter(|f| !is_commit(f)).unwrap_or_else(|| self.default_upstream())
     }
 
     /// Fetches the remote branch behind `git_ref`; false when the remote couldn't be reached.
@@ -73,6 +85,9 @@ impl App {
 
     /// Where a new feature folder starts: the upstream's latest commit, not whatever the main checkout has.
     pub(crate) fn fresh_base(&self, feature: &FeatureView) -> AppResult<String> {
+        if let Some(commit) = feature.branch_from.as_deref().filter(|f| is_commit(f)) {
+            return Ok(self.inner.ports.vcs.resolve(&self.inner.repo, commit)?);
+        }
         let from = self.upstream(feature);
         self.refresh(&from, true);
         match self.inner.ports.vcs.resolve(&self.inner.repo, &from) {

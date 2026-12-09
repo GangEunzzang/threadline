@@ -41,6 +41,9 @@ import type { ReleasesView } from "./generated/ReleasesView";
 import type { BranchList } from "./generated/BranchList";
 import type { BranchStatus } from "./generated/BranchStatus";
 import type { BranchUpdate } from "./generated/BranchUpdate";
+import type { MachineView } from "./generated/MachineView";
+import type { OpenApp } from "./generated/OpenApp";
+import type { AgentToolsView } from "./generated/AgentToolsView";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -70,6 +73,13 @@ type Results = {
   "design.import": FeatureView;
   "design.reopen": FeatureView;
   "settings.locale": null;
+  "machine.get": MachineView;
+  "machine.set": MachineView;
+  "open.apps": OpenApp[];
+  "open.in": string;
+  "agents.tools": AgentToolsView;
+  "tools.allow": FeatureView;
+  "tools.forget": string[];
   "map.get": MapView;
   "map.draft": FeatureMap;
   "map.save": MapView;

@@ -70,3 +70,9 @@ export function useUpdateBranch(repo: string, id: FeatureId) {
 export function useSendConflicts(repo: string, id: FeatureId) {
   return useFeatureMutation(repo, id, (files: string[]) => call("branch.send_conflicts", { repo, id, files }));
 }
+
+export function useAllowTool(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, ({ rule, always, allowCommands }: { rule: string; always: boolean; allowCommands: boolean }) =>
+    call("tools.allow", { repo, id, rule, always, allow_commands: allowCommands }),
+  );
+}

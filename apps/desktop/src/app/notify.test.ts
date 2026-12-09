@@ -9,7 +9,7 @@ describe("notifications", () => {
   it("speak up when the agent waits on you and when the pull request changes", () => {
     useLang.getState().setPref("en");
     expect(message(ev({ type: "agent_asked", run_id: "r", question: "Keep the old route?" }))).toBe("The agent asked: Keep the old route?");
-    expect(message(ev({ type: "agent_blocked", run_id: "r", tool: "Bash", target: "npm publish" }))).toBe("The agent needs permission to run npm publish.");
+    expect(message(ev({ type: "tool_refused", run_id: "r", tool: "Bash", target: "npm publish", rule: "Bash(npm publish:*)" }))).toBe("The agent needs permission to run npm publish.");
     expect(message(ev({ type: "pr_checks", url: "u", commit: "c", failing: ["rust", "web"] }))).toBe("CI checks failed on the pull request: rust, web.");
     expect(message(ev({ type: "pr_checks", url: "u", commit: "c", failing: [] }))).toBeNull();
     expect(message(ev({ type: "pr_merged", url: "u" }))).toBe("Pull request merged. The feature is shipped.");

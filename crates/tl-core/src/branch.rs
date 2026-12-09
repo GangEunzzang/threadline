@@ -40,6 +40,11 @@ pub fn short_name(git_ref: &str) -> &str {
     git_ref.strip_prefix("origin/").unwrap_or(git_ref)
 }
 
+/// A commit SHA (7 to 40 hex digits) rather than a branch name.
+pub fn is_commit(git_ref: &str) -> bool {
+    (7..=40).contains(&git_ref.len()) && git_ref.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// The message that hands a merge with conflicts to the agent.
 pub fn conflicts_prompt(from: &str, files: &[String]) -> String {
     let list = files.iter().map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n");
@@ -58,6 +63,8 @@ mod tests {
     fn names_and_conflict_message() {
         assert_eq!(short_name("origin/main"), "main");
         assert_eq!(short_name("feature/x"), "feature/x");
+        assert!(is_commit("8c1f7e6") && is_commit("8c1f7e64261c65b62b1bce6be41e6fb7231353bb"));
+        assert!(!is_commit("main") && !is_commit("abc123") && !is_commit("origin/8c1f7e6"));
         let text = conflicts_prompt("origin/main", &["src/a.rs".into(), "README.md".into()]);
         assert!(text.contains("git merge origin/main") && text.contains("- src/a.rs\n- README.md"));
     }

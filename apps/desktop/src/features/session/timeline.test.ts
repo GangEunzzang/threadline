@@ -1,7 +1,7 @@
 import type { Event, EventKind } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
 import { useLang } from "../../shared/i18n";
-import { buildTimeline, type AgentItem } from "./timeline";
+import { buildTimeline, toolLabel, type AgentItem } from "./timeline";
 
 useLang.getState().setPref("en");
 
@@ -127,5 +127,24 @@ describe("plans", () => {
       "> fix it",
       "Screen check passed · Cart · 3 of 3 steps · run 3 times",
     ]);
+  });
+
+  it("keeps refused tools on their run until they're allowed", () => {
+    const run_id = "FEAT-1-run-20";
+    const events = [
+      ev({ type: "run_started", run_id, agent: "claude_code", branch: "b", worktree: "w", base: "c", purpose: "build" }),
+      ev({ type: "tool_refused", run_id, tool: "mcp__pencil__get_guidelines", target: "", rule: "mcp__pencil__get_guidelines" }),
+      ev({ type: "tool_refused", run_id, tool: "Bash", target: "curl -s x.dev", rule: "Bash(curl:*)" }),
+      ev({ type: "run_finished", run_id, ok: true, summary: "Couldn't", duration_ms: 1, cost_usd: null }),
+    ];
+    const before = buildTimeline(events)[0] as AgentItem;
+    expect(before.refused.map((r) => [r.rule, r.allowed])).toEqual([
+      ["mcp__pencil__get_guidelines", null],
+      ["Bash(curl:*)", null],
+    ]);
+    const after = buildTimeline([...events, ev({ type: "tool_allowed", rule: "Bash(curl:*)", always: true })])[0] as AgentItem;
+    expect(after.refused.map((r) => r.allowed)).toEqual([null, "always"]);
+    expect(toolLabel("mcp__pencil__get_guidelines")).toBe("pencil · get_guidelines");
+    expect(toolLabel("WebFetch")).toBe("WebFetch");
   });
 });

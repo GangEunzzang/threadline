@@ -15,6 +15,8 @@
 .navActive:hover { background: var(--tl-panel); }
 .count { margin-left: auto; padding: 0 2px; color: var(--tl-sub); font-size: var(--tl-size-meta); font-weight: 500; font-variant-numeric: tabular-nums; }
 .spacer { flex: 1; }
+.awake { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 0; border-radius: 8px; background: none; color: var(--tl-sub); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.awake:hover { background: var(--tl-soft); color: var(--tl-ink); }
 .footer { display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-size: 12px; color: var(--tl-muted); }
 .statusDot { width: 6px; height: 6px; border-radius: 50%; background: var(--tl-ok); flex: none; }
 .statusDotOff { background: var(--tl-you); }

@@ -517,11 +517,11 @@ impl FeatureView {
                     }
                 }
                 EventKind::AgentAsked { question, .. } => asked = Some(AgentAsk { kind: AskKind::Question, text: question.clone(), at_ms: e.at_ms }),
-                EventKind::AgentBlocked { tool, target, .. } => {
+                EventKind::ToolRefused { tool, target, .. } => {
                     let text = if target.is_empty() { tool.clone() } else { target.clone() };
                     asked = Some(AgentAsk { kind: AskKind::Permission, text, at_ms: e.at_ms });
                 }
-                EventKind::MessageSent { .. } => asked = None,
+                EventKind::MessageSent { .. } | EventKind::ToolAllowed { .. } => asked = None,
                 EventKind::DesignRevisionRequested { round, key, .. } => {
                     facts.design_revising = Some(key.clone());
                     if let Some(r) = design.as_mut().and_then(|d| d.rounds.iter_mut().find(|r| r.round == *round)) {

@@ -294,8 +294,11 @@ impl Vcs for FakeVcs {
         Some("main".into())
     }
     fn resolve(&self, _repo: &Path, git_ref: &str) -> PortResult<String> {
-        if git_ref.contains("missing") {
+        if git_ref.contains("missing") || git_ref.starts_with("0000000") {
             return Err(tl_core::ports::PortError::new(format!("There's no branch called {git_ref}.")));
+        }
+        if tl_core::branch::is_commit(git_ref) {
+            return Ok(format!("{git_ref:0<40}"));
         }
         Ok(format!("tip-of-{git_ref}"))
     }

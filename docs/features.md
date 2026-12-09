@@ -24,8 +24,10 @@ The single list of what Threadline does. Every screen, issue and PR points back 
 | WS-4 | Detect installed agents (Claude Code, Codex, Gemini CLI) | 1 · First run | built (Claude Code, Codex) | v0.1 |
 | WS-5 | Repository settings: default agent, QA command | — | built | v0.1 |
 | WS-6 | Per-repo config file: setup script, gitignored files to copy, default commands | 27 · Settings repo | built (setup command and files to copy into each new feature folder) | v0.1 |
+| WS-10 | Open a feature folder in VS Code, Cursor, Zed, Xcode or Finder; default app setting | — | built (installed apps found in /Applications, ~/Applications or by bundle id; header button with a menu and ⌘K; opening makes the folder if needed; no JetBrains or terminal apps yet) | v0.1 |
+| WS-11 | Share heavy folders (`node_modules`, `.venv`) with each new feature folder | 27 · Settings repo | built (APFS clone with `cp -c`, a link where cloning fails, before the setup command; one list per repository, no per-folder link-or-clone choice) | v0.1 |
 | WS-7 | Clean up old worktrees, keep marked ones | 27 · Settings repo | built (keep, remove one, remove all shipped; folders come back on the next run) | v0.1 |
-| WS-10 | Feature folders start from the freshly fetched default branch; "Branch from" another local or remote branch; "N commits behind · Update" merges it in, conflicts go to the agent | 2 · New feature | built (fetches with a 30 s limit and falls back to the last fetched state offline; a commit SHA can't be picked yet) | v0.4 |
+| WS-12 | Feature folders start from the freshly fetched default branch; "Branch from" another local or remote branch or a commit; "N commits behind · Update" merges it in, conflicts go to the agent | 2 · New feature | built (fetches with a 30 s limit and falls back to the last fetched state offline; a commit SHA must already be in the repository after the fetch) | v0.4 |
 
 ## FL · Feature list
 
@@ -168,6 +170,8 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 | APP-7 | Restore windows, chats and tabs after restart | 20 · Notifications | built (last screen per repository, last tab per feature, chat and spec drafts) | v0.1 |
 | APP-8 | Notifications: agent done or needs you; Dock badge, sound, mute per feature | 20 · Notifications, 28 · Settings app | built (notify when away, sound, mute per feature, Dock badge; also when the agent asks or is refused a command mid-run, CI fails on a pull request, or it's merged or closed; inbox rows can be marked unread. Permission requests come from Claude Code; Codex runs don't report them) | v0.1 |
 | APP-9 | Command palette and quick jump (⌘K) | 19 · Palette | built | v0.1 |
+| APP-11 | Keep the Mac awake: always, while agents work, or off | 28 · Settings app | built (`caffeinate -i -s` held by the background service; sidebar shows when it's on) | v0.1 |
+| APP-12 | Agent tools: your MCP servers and skills reach Claude Code runs; refused tool calls shown in the chat with allow once / always | 28 · Settings app | built (Claude Code only; Settings lists MCP servers and skills read from your files rather than from a live run; plugin skills and servers only with Everything) | v0.1 |
 | APP-10 | Rate limits and reset time per agent account | 17 · Agents | prototype (spend per agent; plan limits and reset times are not reported by the CLIs) | v0.1 |
 | APP-6 | Paid team features: sync, shared workspaces, SSO (separate private code) | — | later | later |
 

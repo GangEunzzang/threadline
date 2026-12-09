@@ -83,6 +83,19 @@ fn a_picked_branch_is_where_the_folder_starts_and_where_the_pull_request_goes() 
 }
 
 #[test]
+fn a_feature_can_start_from_a_commit_and_still_follows_the_default_branch() {
+    let k = kit(done("Built."));
+    assert!(k.app.branch_from(Some("0000000")).is_err(), "a commit that isn't there after fetching");
+    let id = built(&k, Some("8c1f7e6"));
+    let full = format!("{:0<40}", "8c1f7e6");
+    assert_eq!(k.app.feature(&id).expect("loads").branch_from.as_deref(), Some(full.as_str()));
+    assert_eq!(*k.vcs.bases.lock().expect("lock"), vec![full], "the folder starts at that commit");
+    assert!(k.vcs.fetches.lock().expect("lock").contains(&"*".to_string()), "everything is fetched before looking for the commit");
+    k.app.verify_qa(&id).expect("verified");
+    assert_eq!(k.app.ship_options(&id).expect("options").pr_base, "main");
+}
+
+#[test]
 fn behind_counts_and_update_merges_the_default_branch_in() {
     let k = kit(done("Built."));
     let id = built(&k, None);
@@ -168,7 +181,7 @@ fn polling_backs_off_while_github_cant_be_reached() {
 
 #[test]
 fn the_agent_asking_or_being_refused_waits_on_you_until_you_reply() {
-    let mut script = vec![AgentEvent::Blocked { tool: "Bash".into(), target: "curl -s https://example.com".into() }];
+    let mut script = vec![AgentEvent::Refused { name: "Bash".into(), target: "curl -s https://example.com".into(), rule: "Bash(curl:*)".into() }];
     script.extend(done("I added the field.\n\nShould the code be case-sensitive?"));
     let k = kit(script);
     let id = built(&k, None);
@@ -177,7 +190,7 @@ fn the_agent_asking_or_being_refused_waits_on_you_until_you_reply() {
     assert_eq!((asked.kind, asked.text.as_str()), (AskKind::Question, "Should the code be case-sensitive?"));
     assert_eq!(f.group, FeatureGroup::NeedsYou);
     let thread = k.app.thread(&id).expect("thread");
-    assert!(thread.iter().any(|e| matches!(&e.kind, EventKind::AgentBlocked { tool, .. } if tool == "Bash")));
+    assert!(thread.iter().any(|e| matches!(&e.kind, EventKind::ToolRefused { tool, .. } if tool == "Bash")));
     let moved_on = k.app.verify_qa(&id).expect("verified by hand");
     assert!(moved_on.asked.is_none(), "moving on answers it");
 }

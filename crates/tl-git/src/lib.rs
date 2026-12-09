@@ -485,6 +485,8 @@ mod tests {
         vcs.fetch(&clone, Some("main")).expect("fetch");
         let fresh = vcs.resolve(&clone, "origin/main").expect("ref");
         assert_ne!(stale, fresh, "the fetch brought the new commit");
+        assert_eq!(vcs.resolve(&clone, &fresh[..7]).expect("short sha"), fresh);
+        assert!(vcs.resolve(&clone, "0000000").is_err());
         assert_eq!(vcs.head(&clone).expect("head"), stale, "the main checkout itself stays where it was");
         let list = vcs.branches(&clone).expect("branches");
         assert_eq!(list.default, "origin/main");
