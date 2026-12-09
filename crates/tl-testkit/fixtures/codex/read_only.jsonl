@@ -1,0 +1,9 @@
+{"type":"thread.started","thread_id":"01a25b32-bedd-7733-b130-b6666ab867f1"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"clamping SessionEnd hook timeout to 3s in ~/.codex/plugins/cache/openai-codex/codex/1.0.6/hooks/hooks.json"}}
+{"type":"item.completed","item":{"id":"item_1","type":"error","message":"clamping SessionEnd hook timeout to 3s in ~/.codex/plugins/cache/claude-plugins-official/vercel/0.56.0/hooks/hooks.json"}}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"I’ll read `calc.py` and report the function name.\n"}}
+{"type":"item.started","item":{"id":"item_3","type":"command_execution","command":"/bin/zsh -lc 'cat calc.py'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_3","type":"command_execution","command":"/bin/zsh -lc 'cat calc.py'","aggregated_output":"def add(a, b):\n    return a + b\n","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_4","type":"agent_message","text":"add"}}
+{"type":"turn.completed","usage":{"input_tokens":80188,"cached_input_tokens":60032,"cache_write_input_tokens":0,"output_tokens":85,"reasoning_output_tokens":0}}

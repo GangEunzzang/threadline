@@ -66,8 +66,9 @@ impl App {
         }
         let text = &with_attachments(text, &options.attachments);
         let sent = self.record(id, EventKind::MessageSent { text: text.clone() })?;
+        let agent = self.agent_driver(options.agent.as_deref())?.id();
         let prompt = match &feature.last_run {
-            Some(run) if feature.build_started && run.session_id.is_some() => {
+            Some(run) if feature.build_started && run.session_id.is_some() && run.agent == agent => {
                 format!("{}{text}{}", prompt::design_update(&feature), prompt::criteria_reminder(&feature))
             }
             _ => prompt::first_run(&feature, text),
@@ -171,6 +172,17 @@ impl App {
     ) -> AppResult<FeatureView> {
         let driver = self.agent_driver(options.agent.as_deref())?;
         let (branch, worktree, base, resume) = self.ensure_worktree(id, feature)?;
+        let resume = resume.filter(|_| feature.last_run.as_ref().is_some_and(|r| r.agent == driver.id()));
+        let prompt = match resume {
+            Some(_) => prompt,
+            None => {
+                let before: Vec<_> = self.thread(id)?.into_iter().filter(|e| e.seq < seq).collect();
+                match tl_core::handoff::summary(&before, driver.id(), |a| self.agent_label(a)) {
+                    Some(summary) => format!("{summary}\n\n---\n\n{prompt}"),
+                    None => prompt,
+                }
+            }
+        };
         let run_id = RunId::new(id, seq);
         self.record(
             id,
@@ -209,6 +221,12 @@ impl App {
                     EventKind::AgentText { run_id: sink_run.clone(), text }
                 }
                 AgentEvent::Tool { name, target } => EventKind::AgentTool { run_id: sink_run.clone(), tool: name, target },
+                AgentEvent::Usage(u) => EventKind::AgentUsage {
+                    run_id: sink_run.clone(),
+                    input_tokens: u.input_tokens,
+                    cached_input_tokens: u.cached_input_tokens,
+                    output_tokens: u.output_tokens,
+                },
                 AgentEvent::Asked(question) => EventKind::AgentAsked { run_id: sink_run.clone(), question },
                 AgentEvent::Refused { name, target, rule } => EventKind::ToolRefused { run_id: sink_run.clone(), tool: name, target, rule },
                 AgentEvent::Finished { ok, summary, duration_ms, cost_usd } => {
@@ -282,6 +300,10 @@ impl App {
             runs.insert(id.clone(), handle);
         }
         Ok(view)
+    }
+
+    fn agent_label(&self, id: &str) -> String {
+        self.inner.ports.agents.iter().find(|a| a.id() == id).map(|a| a.label().to_string()).unwrap_or_else(|| id.to_string())
     }
 
     /// The asked-for agent, else the repository's configured one, else the default.
