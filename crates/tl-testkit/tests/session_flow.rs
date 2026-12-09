@@ -471,3 +471,16 @@ fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
     assert_eq!((done.current, done.pending.len(), done.live), (None, 0, None), "progress goes away when the run ends");
     assert_eq!(done.video.as_deref(), Some("run.mp4"));
 }
+
+#[test]
+fn stopping_a_run_that_no_daemon_owns_closes_it() {
+    let (app, _, _) = app(vec![AgentEvent::Session("s-1".into())]);
+    let f = app.create_feature("Screen").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("starts");
+    app.stop_run(&f.id).expect("cancels the live handle");
+    assert!(app.feature(&f.id).expect("loads").last_run.expect("run").running, "the agent never reported back");
+    app.stop_run(&f.id).expect("closes the leftover run");
+    let run = app.feature(&f.id).expect("loads").last_run.expect("run");
+    assert!(!run.running);
+}
