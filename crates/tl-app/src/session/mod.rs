@@ -30,7 +30,7 @@ pub(crate) enum DesignJob {
     Revision { round: u32, key: String, revision: u32, path: String, live: Option<tl_core::LiveOption> },
 }
 
-fn with_attachments(text: &str, files: &[String]) -> String {
+pub(crate) fn with_attachments(text: &str, files: &[String]) -> String {
     if files.is_empty() {
         return text.to_string();
     }
@@ -82,12 +82,14 @@ impl App {
         if matches!(run.purpose, RunPurpose::SpecReview | RunPurpose::SpecAsk) {
             return Err(AppError::Rejected(t!("The agent is reading the spec. Wait for it to finish first.", "에이전트가 스펙을 읽고 있어요. 끝날 때까지 기다려 주세요.")));
         }
+        // A message about one design option has to start that option's revision, so it waits for its own turn.
         let live = options.attachments.is_empty()
+            && options.target.is_none()
             && self.inner.runs.lock().ok().is_some_and(|runs| runs.get(id).is_some_and(|h| h.send(text).is_ok()));
         let kind = if live {
             EventKind::MessageSent { text: text.into() }
         } else {
-            EventKind::MessageQueued { text: text.into(), attachments: options.attachments.clone(), allow_commands: options.allow_commands }
+            EventKind::MessageQueued { text: text.into(), attachments: options.attachments.clone(), allow_commands: options.allow_commands, target: options.target.clone() }
         };
         self.record(id, kind)?;
         self.load(id).map(Some)
@@ -112,10 +114,11 @@ impl App {
         }
         let text = queued.iter().map(|q| q.text.as_str()).collect::<Vec<_>>().join("\n\n");
         let attachments: Vec<String> = queued.iter().flat_map(|q| q.attachments.iter().cloned()).collect();
-        let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments, target: None };
+        let target = queued.iter().rev().find_map(|q| q.target.clone());
+        let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments, target };
         self.send_message(id, &text, options).map(|_| ()).inspect_err(|_| {
             for q in queued {
-                let _ = self.record(id, EventKind::MessageQueued { text: q.text.clone(), attachments: q.attachments.clone(), allow_commands: q.allow_commands });
+                let _ = self.record(id, EventKind::MessageQueued { text: q.text.clone(), attachments: q.attachments.clone(), allow_commands: q.allow_commands, target: q.target.clone() });
             }
         })
     }

@@ -36,9 +36,10 @@ impl App {
         let live = variant.route.clone().map(|route| LiveOption { key: variant.key.clone(), title: variant.title.clone(), route, files: variant.files.clone(), covers: variant.covers.clone() });
         let sent = self.record(id, EventKind::DesignRevisionRequested { round: target.round, key: target.key.clone(), revision, brief: brief.clone() })?;
         self.record(id, EventKind::MessageSent { text: brief.clone() })?;
+        let asked = crate::session::with_attachments(&brief, &options.attachments);
         let mut options = options;
         let (sources, _) = self.design_context(&feature, &mut options);
-        let text = prompt::revision(&feature, &variant, &path, &brief, &sources);
+        let text = prompt::revision(&feature, &variant, &path, &asked, &sources);
         let job = DesignJob::Revision { round: target.round, key: target.key.clone(), revision, path, live };
         self.launch(id, &feature, sent.seq, text, RunPurpose::Design, Some(job), &options).inspect_err(|_| {
             let _ = self.record(id, EventKind::DesignRevised { round: target.round, key: target.key.clone(), revision, variant: None });
