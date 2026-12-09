@@ -70,11 +70,37 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 
 - **Enter** sends. **Shift+Enter** adds a new line.
 - Later messages continue the same session, so the agent remembers what it did. This works for Claude Code and Codex.
-- You can switch the agent under the message box at any point. The new agent starts its own session and gets a short summary of the thread first: what you asked, the files changed so far, the last reply, and what's still open. Switching back later starts a new session the same way.
+- You can switch the agent in the agent and model menu next to the send button at any point. The new agent starts its own session and gets a short summary of the thread first: what you asked, the files changed so far, the last reply, and what's still open. Switching back later starts a new session the same way.
 - A finished run shows how long it took, its cost (Claude Code), and the tokens it used (Codex).
-- **Can run commands** (on by default) lets the agent run tests and builds in its folder. Turn it off for edit-only runs.
+- **Can run commands** (on by default, in the agent and model menu next to the send button) lets the agent run tests and builds in its folder. Turn it off for edit-only runs; the button then says **Edit only**.
 - **Stop** ends the current run. Your changes so far stay in the feature's folder.
-- You can send a message while the agent works. Claude Code gets it right away, in the same run. Codex can't take messages mid-run, so the message waits under the chat as **Queued** and goes out as the next turn when the run ends; **Cancel** drops it. Messages with attached files always wait for the next turn. Several queued messages go out together. If you press **Stop**, queued messages stay unsent; **Send now** sends them, **Cancel** drops one.
+- You can send a message while the agent works. Claude Code gets it right away, in the same run. Codex can't take messages mid-run, so the message waits above the message box under **Queued** and goes out as the next turn when the run ends. Messages with attached files always wait for the next turn. Several queued messages go out together, in the order shown.
+- In the queue, **Edit** rewrites a message, the arrows (or **⌥↑**/**⌥↓** on a focused row) change the order, and **×** removes one. **Send now** sends the whole queue at once: while the agent works, Claude Code gets plain messages in the running session; otherwise the run stops and the queue goes out as the next turn. If you press **Stop**, queued messages stay unsent until you press **Send now**.
+- The agent and model button next to the send button picks the agent (before the first run), the model and effort for this chat, and **Fast mode** for Claude Code's Opus and Fable (quicker replies, billed at a higher rate). Claude Code lists Fable, Opus, Sonnet and Haiku; Codex lists the models it shows in its own picker. The pick stays with the feature. **Use for new chats in this repository** saves it as the repository's default in `threadline/config.json`, which also applies to design, spec and docs runs.
+- The ring beside it shows how full the agent's context window was after its last reply, for example 34% of 200k tokens. It turns orange past 85%. Claude Code updates it with every reply; Codex when each turn ends.
+- Paste an image (⌘V), such as a screenshot, to attach it like a dropped file. Type **@** to mention a file in the feature's folder: matches show as you type, **↑**/**↓** move, **Enter** or **Tab** puts the path in the message. In an empty or unchanged message, **↑** brings back your earlier messages in this chat and **↓** returns to your draft.
+- **⌘F** finds words in the chat; **Enter** and **Shift+Enter** step through the matches.
+- Save a message you send often with the bookmark button next to **+** (**Save this message as a prompt**). Insert it from the same menu, by typing **/** at the start of a message, or from ⌘K (**Insert prompt**). Saved prompts are kept per repository on this Mac.
+
+### Rewind, fork and compact
+
+- Hover a message you sent and press the rewind button to go back to before it. Pick **Chat only** (the files stay), **Chat and files** (the feature folder goes back too) or **Files only** (the chat stays). The right panel lists every file that changes before you confirm. After a chat rewind the message is back in the box, so you can change it and send it again.
+- Threadline saves the feature folder before each agent run and before each message you send while it works, so files can go back to any of those messages. A message sent while the agent worked goes back to where the agent read it. A rewind can be undone for 10 minutes with **Undo** on its line in the chat, until the agent runs again. **Show what was rewound** shows the messages it took out.
+- **Fork from here** under a finished reply starts a new feature that goes on from that reply, with its own folder and branch. The original chat stays as it was. The rewind panel lists the forks of a chat.
+- Type `/compact` to have the agent shrink its context. The chat before it folds under one line with the token counts and the agent's summary; **Show the full earlier chat** opens it. `/clear` makes the agent start fresh with your next message; the earlier chat stays in the thread. Typed while the agent works, both wait under the chat and run when it finishes, in the order you typed them.
+- Codex can't pick a conversation up part-way, so rewinding or forking a Codex chat puts the files back and starts a new Codex thread that is told the chat up to that point. `/compact` needs Claude Code.
+
+### Helpers
+
+When the agent hands work to subagents or starts commands in the background, its reply says **Started N helpers** and a **Helpers** strip sits above the message box with each helper's state and time. Click one to see what it was asked, the steps it took and its result in the right panel. **Stop** ends one helper and lets the agent go on. **Message it** stays off: Claude Code takes messages for a subagent only from its own app, so tell the main agent instead. Background commands end when the agent's run ends.
+
+## Session history
+
+**Sessions** in the sidebar lists every Claude Code and Codex chat for this repository and its feature folders, including ones you started in a terminal or your editor. Threadline reads them from `~/.claude/projects` and `~/.codex/sessions`; nothing is copied.
+
+- Search finds words anywhere in the messages. Filter by **In Threadline** or **Started outside**, and by agent.
+- Click a session to read it. **Open FEAT-n** goes to the feature it belongs to.
+- **Continue in a new feature** takes a session over: Threadline makes a feature for it and the agent picks the conversation up in the feature's own folder. **Continue in a feature…** does the same in a feature you already have. A Claude Code session goes on in a copy, so the saved one stays as it was; a Codex thread is resumed as it is.
 
 ## Spec review and done-when
 
@@ -117,6 +143,21 @@ The Build step's **Commit** view shows what isn't committed yet in the feature's
 - Drop files or images on the chat, or press **+** next to the message box, to attach them. The agent can read them.
 - **Pick an element** in the preview, then click any part of your running app. It is outlined as you hover; Esc stops. The element goes into the message box as a chip, and the agent gets its CSS selector, text, position and a screenshot of it as it looks right now (an open menu, text you typed) with your message. Picking works for `http://` and `https://` preview addresses; Threadline serves the preview through a small local proxy that adds the picker.
 
+## Files
+
+**Files** (top right of a feature) shows the feature's own folder: the explorer on the left, open files as tabs on the right.
+
+- **+** and the folder button at the top of the explorer add a file or folder in the folder you last picked. Hover a row for **Rename** (or press F2) and **Delete**. A delete can be undone for 10 seconds, and **Recently deleted** at the bottom of the explorer puts back anything deleted in the last hour.
+- Drag a file or folder onto another folder to move it. Drop files from Finder onto a folder to copy them in; a name that's taken gets a number.
+- The explorer leaves out what `.gitignore` ignores. **A** marks added files and **M** changed ones; a dot on a folder means something inside changed. **Changed** lists only those files.
+- Press **⌘P** anywhere on the feature to find a file by name. Type parts of the path in any order (`cart sum`), add `:12` to jump to line 12, or type just `:12` for the open file.
+- Edit and press **⌘S** to save. The agent works in the same folder, so it sees your edit. If the agent changed the file while you were editing, choose **Keep mine** or **Use theirs**. A file you didn't touch reloads by itself.
+- Files over 1 MB open read-only. Before the agent has started building, the feature has no folder yet, so Files shows the repository, read-only.
+- **Add to chat** puts the file, or the lines you selected, into the message box as a chip. The agent gets the path and the selected code with your message.
+- Images, PDFs, Markdown, Mermaid diagrams (`.mmd`) and CSV or TSV tables open in a viewer. Markdown, diagrams and tables have a **Source** switch for editing.
+- A changed image opens next to how it looked when the feature started: **Side by side**, or **Swipe** to drag a divider across both.
+- Drag a diagram to move it; pinch or ⌘-scroll to zoom, and **Fit** to see it whole.
+
 ## Shipping
 
 - **Ready to merge** lists what's done: the spec, the design, each Done-when item and the checks. After a pull request, it also shows the CI checks and review comments.
@@ -153,6 +194,22 @@ The Build step's **Commit** view shows what isn't committed yet in the feature's
 - **macOS asks whether `security` may use "Claude Code-credentials"**: choose **Allow** (or **Always Allow**). If you deny it, the card says so and Threadline doesn't ask again for an hour; **Refresh** asks again.
 
 When a run stops because a limit is used up, the thread says so: "Hit the rate limit, resumes 14:20". Shortly after the limit resets, the run goes on by itself: a build continues where it stopped, together with anything you queued meanwhile; a design round, a design revision, a spec review, a spec question or a spec check runs again as you asked it. **Don’t go on** under the thread keeps it stopped.
+
+### Accounts
+
+**Settings → Accounts** lists every Claude Code and Codex account Threadline can run with: who is signed in, the plan, how much of the limit that runs out first is used, and when it resets.
+
+- The first account of each agent is the agent's own sign-in (`~/.claude`, `~/.codex`, or whatever `CLAUDE_CONFIG_DIR` / `CODEX_HOME` says).
+- **Sign in to an account** (or **Add account** on an agent) makes a new folder for the account under Threadline's data folder and runs the agent's own sign-in there in a terminal inside Settings: `CLAUDE_CONFIG_DIR=… claude auth login` or `CODEX_HOME=… codex login`. Finish signing in in the browser the CLI opens; the sheet says **Signed in as …** when it's done. **Use Terminal instead** runs the same command in Terminal.app; until it's done the row shows **Not signed in yet** with **Sign in**. **Cancel** before signing in removes the new account. Threadline never sees your password or copies the sign-in; the CLI keeps it (Claude Code in the macOS keychain, Codex in the folder's `auth.json`). If Terminal doesn't open, the row shows the command to run yourself.
+- A new account's folder links your own settings, `CLAUDE.md`/`AGENTS.md`, skills, subagents, commands and Codex `config.toml`, so runs behave the same on every account.
+- **In use** is the account new runs use; **Use by default** in the **···** menu changes it. **Remove** signs the account out and deletes its folder. The agent's own sign-in can't be removed here.
+- In a feature, the account chip next to the agent in the message box picks the account for that feature's runs.
+
+**When an account hits its limit**:
+
+- **Switch to the next ready account** (on by default): a run that hits its limit goes on right away with the next account down the list that isn't used up. Drag the rows (or use **Move up**/**Move down**) to change the order. The session moves to the next account (Claude Code's transcript, Codex's rollout file), so the agent keeps its conversation. If the service turns the moved session down before the agent says anything, the run starts fresh with a short handoff (recent requests, changed files and the agent's last words). New messages go to the next ready account until the first one resets.
+- **Continue paused runs after the reset** (on by default): when no account is ready, the run waits and goes on by itself when the first account resets.
+- **Tell me when it switches**: a line in the chat, such as "Switched Codex to kang@work.dev — you@personal.dev hit its limit. Back to it after 14:20."
 - **Clone from GitHub** on the welcome screen takes `owner/repo` or a URL, asks where to put it, then opens it.
 
 ## Issues
@@ -333,13 +390,14 @@ Change anything that looks wrong and continue. You can reopen this screen at any
 | `threadline/designs/<screen>/vN/*.html` | Every design option, one folder per round | Yes, with the feature |
 | Your docs (`README.md`, `docs/**`) | Changed only through an "Update docs" feature you ship | Yes, with that feature |
 | `.threadline/worktrees/FEAT-n/` | Each feature's working folder | No. Ignored locally through `.git/info/exclude` |
+| `.threadline/attachments/FEAT-n/` | Images pasted into the chat, for the agent to read | No |
 | `.threadline/releases/n/` | Each release's record, and its build folder while it runs | No |
 
 Threadline's own history (the threads, runs and check results) lives on your machine in `~/Library/Application Support/dev.threadline/`.
 
 ## Keyboard shortcuts
 
-Press **⌘/** in the app to see every shortcut. **Settings → Keyboard shortcuts → Change** lists each command with its keys: click the keys, then press the new ones. A shortcut that is already taken asks whether to replace it; keys macOS or text editing need (⌘Q, ⌘C, Enter…) are refused, and shortcuts outside the Changes view need ⌘, ⌃ or ⌥ so typing never sets them off. Backspace turns a shortcut off, **Reset** puts one back and **Reset all** puts them all back. **VS Code** and **Vim** at the top switch to a ready-made set (for VS Code: ⇧⌘P palette, ⌘P jump to a feature, F7 / ⇧F7 between changes; for Vim: ⌃O back, ⌃P jump to a feature, N / ⇧N between changes); **Default** goes back. Changes are kept in `keybindings.json` in Threadline's data folder. ⌘K shows the keys as they are now.
+Press **⌘/** in the app to see every shortcut. **Settings → Keyboard shortcuts → Change** lists each command with its keys: click the keys, then press the new ones. A shortcut that is already taken asks whether to replace it; keys macOS or text editing need (⌘Q, ⌘C, Enter…) are refused, and shortcuts outside the Changes view need ⌘, ⌃ or ⌥ so typing never sets them off. Backspace turns a shortcut off, **Reset** puts one back and **Reset all** puts them all back. **VS Code** and **Vim** at the top switch to a ready-made set (for VS Code: ⇧⌘P palette, F7 / ⇧F7 between changes; for Vim: ⌃O back, ⌃P jump to a feature, N / ⇧N between changes); **Default** goes back. Changes are kept in `keybindings.json` in Threadline's data folder. ⌘K shows the keys as they are now.
 
 | Action | Keys |
 |---|---|
@@ -360,7 +418,13 @@ Press **⌘/** in the app to see every shortcut. **Settings → Keyboard shortcu
 | Find in / clear the terminal | ⌘F / ⌘K (while the terminal has focus) |
 | Open a repository | ⌘O |
 | Send a message | Enter |
+| Bring back an earlier message | ↑ in an empty message |
+| Mention a file | @ |
+| Insert a saved prompt | / at the start of a message |
+| Find in the chat | ⌘F |
 | Start a spec, commit | ⌘Enter |
+| Open a file in the feature | ⌘P |
+| Save the file | ⌘S |
 
 ## Troubleshooting
 
@@ -373,7 +437,7 @@ Threadline looks for `claude` and `codex` using your login shell's `PATH`.
 - Then quit and reopen Threadline.
 
 **The agent says a command needs approval.**
-Turn on **Can run commands** under the message box, or allow the tool from the chat. Codex always runs in its own sandbox: it can write only in the feature's folder, reads only during spec review, and reaches the network only when **Can run commands** is on. When a Codex command fails because it had no network, the chat shows it under **Not allowed yet**; **Allow once** or **Always in this repository** lets the next run reach the network.
+Turn on **Can run commands** in the agent and model menu next to the send button, or allow the tool from the chat. Codex always runs in its own sandbox: it can write only in the feature's folder, reads only during spec review, and reaches the network only when **Can run commands** is on. When a Codex command fails because it had no network, the chat shows it under **Not allowed yet**; **Allow once** or **Always in this repository** lets the next run reach the network.
 
 **Merge is disabled.**
 Your main checkout has uncommitted changes, or it isn't on a branch. Commit or stash them, then try again.

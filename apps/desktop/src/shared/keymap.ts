@@ -2,13 +2,14 @@ import { call } from "@threadline/api-client";
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
 
-export type Scope = "global" | "feature" | "review" | "composer" | "commit" | "terminal";
+export type Scope = "global" | "feature" | "review" | "composer" | "commit" | "terminal" | "files";
 
 export type CommandId =
   | "palette" | "shortcuts" | "jumpFeature" | "newFeature" | "allFeatures" | "back" | "settings" | "nextNeedsYou"
-  | "nextTab" | "prevTab" | "toggleTerminal" | "chatTerminal"
+  | "nextTab" | "prevTab" | "toggleTerminal" | "chatTerminal" | "quickOpen"
   | "nextFile" | "prevFile" | "nextChange" | "prevChange" | "markViewed"
-  | "send" | "newLine" | "startSpec" | "commit" | "splitRight" | "splitDown" | "termFind" | "termClear";
+  | "send" | "newLine" | "recall" | "mention" | "insertPrompt" | "findChat" | "startSpec" | "commit" | "saveFile"
+  | "splitRight" | "splitDown" | "termFind" | "termClear";
 
 export type CommandDef = { id: CommandId; scope: Scope; keys: string | null; fixed?: boolean };
 
@@ -26,6 +27,7 @@ export const COMMANDS: CommandDef[] = [
   { id: "prevTab", scope: "feature", keys: "Mod+Shift+[" },
   { id: "toggleTerminal", scope: "feature", keys: "Ctrl+`" },
   { id: "chatTerminal", scope: "feature", keys: "Mod+Shift+J" },
+  { id: "quickOpen", scope: "feature", keys: "Mod+P" },
   { id: "nextFile", scope: "review", keys: "]" },
   { id: "prevFile", scope: "review", keys: "[" },
   { id: "nextChange", scope: "review", keys: "J" },
@@ -33,8 +35,13 @@ export const COMMANDS: CommandDef[] = [
   { id: "markViewed", scope: "review", keys: "V" },
   { id: "send", scope: "composer", keys: "Enter", fixed: true },
   { id: "newLine", scope: "composer", keys: "Shift+Enter", fixed: true },
+  { id: "recall", scope: "composer", keys: "ArrowUp", fixed: true },
+  { id: "mention", scope: "composer", keys: "@", fixed: true },
+  { id: "insertPrompt", scope: "composer", keys: "/", fixed: true },
+  { id: "findChat", scope: "composer", keys: "Mod+F", fixed: true },
   { id: "startSpec", scope: "composer", keys: "Mod+Enter", fixed: true },
   { id: "commit", scope: "commit", keys: "Mod+Enter", fixed: true },
+  { id: "saveFile", scope: "files", keys: "Mod+S", fixed: true },
   { id: "splitRight", scope: "terminal", keys: "Mod+D", fixed: true },
   { id: "splitDown", scope: "terminal", keys: "Mod+Shift+D", fixed: true },
   { id: "termFind", scope: "terminal", keys: "Mod+F", fixed: true },
@@ -86,12 +93,12 @@ export const showKeys = (chord: string | null, mac = isMac) => (chord ? keyCaps(
 const hasModifier = (chord: string) => /(^|\+)(Mod|Ctrl|Alt)\+/.test(chord) || /^F\d/.test(chord);
 const commandKey = (chord: string) => /(^|\+)(Mod|Ctrl)\+/.test(chord);
 
-const RESERVED = new Set(["Mod+Q", "Mod+W", "Mod+C", "Mod+V", "Mod+X", "Mod+A", "Mod+Z", "Mod+Shift+Z", "Mod+H", "Mod+M", "Mod+R", "Mod+F", "Mod+O", "Mod+Enter", "Enter", "Shift+Enter", "Escape", "Tab", "Shift+Tab"]);
+const RESERVED = new Set(["Mod+Q", "Mod+W", "Mod+C", "Mod+V", "Mod+X", "Mod+A", "Mod+Z", "Mod+Shift+Z", "Mod+H", "Mod+M", "Mod+R", "Mod+F", "Mod+O", "Mod+S", "Mod+Enter", "Enter", "Shift+Enter", "Escape", "Tab", "Shift+Tab"]);
 
 /** The terminal keeps its own keys while it has focus, so only its own shortcuts clash with them. */
 function overlaps(a: Scope, b: Scope): boolean {
   if (a === b) return true;
-  if (a === "terminal" || b === "terminal") return false;
+  if (a === "terminal" || b === "terminal" || a === "files" || b === "files") return false;
   if (a === "global" || b === "global") return true;
   const inFeature = (s: Scope) => s === "review" || s === "commit" || s === "composer";
   return (a === "feature" && inFeature(b)) || (b === "feature" && inFeature(a));
@@ -110,7 +117,6 @@ export const PRESETS: Record<Preset, Bindings> = {
   default: {},
   vscode: {
     palette: "Mod+Shift+P",
-    jumpFeature: "Mod+P",
     back: "Ctrl+-",
     nextTab: "Mod+Alt+ArrowRight",
     prevTab: "Mod+Alt+ArrowLeft",

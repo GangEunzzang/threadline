@@ -376,7 +376,7 @@ mod tests {
         std::fs::write(dir.join("a.txt"), "one\n").expect("write");
         std::fs::write(dir.join("new.txt"), "first\n").expect("write");
         let vcs = GitCli;
-        let point = vcs.snapshot(&dir, "refs/threadline/reviews/FEAT-1").expect("snapshot");
+        let point = vcs.review_snapshot(&dir, "refs/threadline/reviews/FEAT-1").expect("snapshot");
         assert!(git(&dir, &["diff", "--cached", "--quiet"]).is_ok(), "the index is untouched");
         assert_eq!(git(&dir, &["rev-parse", "refs/threadline/reviews/FEAT-1"]).expect("ref"), point);
         assert!(vcs.changes_since(&dir, &point).expect("files").is_empty(), "nothing changed since the point");

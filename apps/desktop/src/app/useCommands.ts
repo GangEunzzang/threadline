@@ -4,6 +4,7 @@ import { useGuide } from "../shared/guide";
 import { APP_LABELS, useOpenApps, useOpenIn } from "../shared/openIn";
 import { useT, type Dict } from "../shared/i18n";
 import { useRoute } from "../shared/route";
+import { usePromptInsert, useRepoPrompts } from "../shared/savedPrompts";
 import { useTheme } from "../shared/theme";
 import { useTrySample } from "../shared/useTrySample";
 import { bindingOf, runCommand, showKeys, useKeymap, type CommandId } from "../shared/keymap";
@@ -11,9 +12,9 @@ import { commandText } from "../shared/keymapText";
 import type { Command } from "./palette";
 
 const text: Dict<
-  | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "agents" | "agentsHint" | "settings" | "settingsHint" | "docs" | "docsHint"
+  | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "settings" | "settingsHint" | "docs" | "docsHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
-  | "pin" | "unpin" | "pinned" | "openIn" | "openInHint" | "editShortcuts"
+  | "pin" | "unpin" | "pinned" | "insertPrompt" | "openIn" | "openInHint" | "editShortcuts"
 > = {
   en: {
     features: "Features",
@@ -26,6 +27,8 @@ const text: Dict<
     docsHint: "README and docs/, changes to review",
     releases: "Releases",
     releasesHint: "Environments, pipeline, history",
+    sessions: "Session history",
+    sessionsHint: "Agent chats from Threadline, the terminal or your editor",
     agents: "Agents",
     agentsHint: "Running, spend, history",
     settings: "Settings",
@@ -43,6 +46,7 @@ const text: Dict<
     pin: "Pin {id} to the sidebar",
     unpin: "Unpin {id} from the sidebar",
     pinned: "Pinned",
+    insertPrompt: "Insert prompt: {name}",
     openIn: "Open {id} in {app}",
     openInHint: "Feature folder",
     editShortcuts: "Change keyboard shortcuts",
@@ -58,6 +62,8 @@ const text: Dict<
     docsHint: "README와 docs/, 검토할 변경",
     releases: "릴리스",
     releasesHint: "환경, 배포 단계, 기록",
+    sessions: "세션 기록",
+    sessionsHint: "Threadline, 터미널, 에디터의 에이전트 대화",
     agents: "에이전트",
     agentsHint: "실행 중, 사용량, 기록",
     settings: "설정",
@@ -75,6 +81,7 @@ const text: Dict<
     pin: "{id} 사이드바에 고정",
     unpin: "{id} 사이드바 고정 해제",
     pinned: "고정됨",
+    insertPrompt: "프롬프트 넣기: {name}",
     openIn: "{id} {app}에서 열기",
     openInHint: "기능 폴더",
     editShortcuts: "키보드 단축키 바꾸기",
@@ -99,11 +106,14 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
   const view = useRoute((s) => s.view);
   const pins = usePins(current?.path);
   const here = view.name === "feature" ? view.id : null;
+  const prompts = useRepoPrompts(current?.path).list;
+  const insertPrompt = usePromptInsert((s) => s.insert);
   const apps = useOpenApps();
   const openIn = useOpenIn(current?.path ?? "", here ?? "");
   const ordered = [...features].sort((a, b) => Number(pins.isPinned(b.id)) - Number(pins.isPinned(a.id)));
   return [
     ...ordered.map((f) => ({ id: `f-${f.id}`, label: `${f.id} · ${f.title}`, hint: pins.isPinned(f.id) ? `${t("pinned")} · ${f.status_line}` : f.status_line, group: "Features" as const, run: () => go({ name: "feature", id: f.id }) })),
+    ...(here ? prompts.map((p) => ({ id: `prompt-${p.id}`, label: t("insertPrompt", { name: p.name }), hint: p.text.length > p.name.length ? p.text.slice(0, 80) : undefined, group: "Actions" as const, run: () => insertPrompt(here, p.text) })) : []),
     ...(here ? [{ id: "a-pin", label: t(pins.isPinned(here) ? "unpin" : "pin", { id: here }), group: "Actions" as const, run: () => pins.toggle(here) }] : []),
     ...(here && current ? (apps.data ?? []).map((app) => ({ id: `a-open-${app}`, label: t("openIn", { id: here, app: APP_LABELS[app] }), hint: t("openInHint"), group: "Actions" as const, run: () => openIn.mutate(app) })) : []),
     { id: "go-features", label: t("features"), hint: keys("allFeatures"), group: "Go to", run: () => go({ name: "features" }) },
@@ -113,6 +123,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     { id: "go-map", label: t("map"), hint: t("mapHint"), group: "Go to", run: () => go({ name: "map" }) },
     { id: "go-docs", label: t("docs"), hint: t("docsHint"), group: "Go to", run: () => go({ name: "docs" }) },
     { id: "go-releases", label: t("releases"), hint: t("releasesHint"), group: "Go to", run: () => go({ name: "releases" }) },
+    { id: "go-sessions", label: t("sessions"), hint: t("sessionsHint"), group: "Go to", run: () => go({ name: "sessions" }) },
     { id: "go-agents", label: t("agents"), hint: t("agentsHint"), group: "Go to", run: () => go({ name: "agents" }) },
     { id: "go-settings", label: t("settings"), hint: keys("settings") ?? t("settingsHint"), group: "Go to", run: () => go({ name: "settings" }) },
     { id: "a-setup", label: t("setup"), group: "Actions", run: onSetup },

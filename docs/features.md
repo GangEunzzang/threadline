@@ -54,6 +54,13 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | WK-7 | Terminal tab | 21 · Terminal | built (real shells in the feature folder: tabs, split right/down, drag to resize, find, links, copy/paste, text size from Settings; they keep running when the window closes and come back after a restart; extra Claude Code or Codex sessions in panes. After the background service restarts, shells start fresh under their earlier output, shown dimmed as plain text) | v0.1 |
 | WK-8 | Switch a chat to the raw terminal and back | 21 · Terminal | built (Continue this chat here resumes the agent session in a pane; Terminal.app stays as an option) | v0.1 |
 | WK-9 | Drag files and images into the chat | 22 · Drop files | built (drop or attach; the agent gets read access to their folders) | v0.1 |
+| WK-10 | Model, effort and fast-mode picker per chat, with a repository default | 13 · Workspace | built (Claude Code `--model`/`--effort`, fast mode through `--settings`; Codex gets `model` and `model_reasoning_effort` as `-c` settings, models read from Codex's own model cache; the pick stays with the feature, the default lives in `threadline/config.json` and also applies to design, spec and docs runs) | v0.2 |
+| WK-11 | Context-window gauge beside the model picker | 13 · Workspace | built (Claude Code: tokens of the latest main-conversation reply, window from its result; Codex: last model call and window from its session file, shown when a turn ends) | v0.2 |
+| WK-12 | Composer helpers: paste images, @ file mentions, ↑ recall, ⌘F find | 13 · Workspace | built (pasted images saved under `.threadline/attachments/` and attached like dropped files; mentions are ranked by the daemon's file index (`files.search`, shared with quick open) over the feature folder's files, tracked and new but not ignored) | v0.2 |
+| WK-13 | Saved prompts per repository, inserted from the composer, / and ⌘K | 13 · Workspace | built (kept in the repository's app data on this Mac, shared by every window; not shared with the team) | v0.2 |
+| WK-20 | Rewind to a message (chat, files or both, undo for 10 minutes), fork a reply into a new feature, `/compact` and `/clear` | 43 · Rewind | built (the folder is saved as a git commit before each run and before each message sent mid-run; rewinding part-way, forking and `/compact` use Claude Code's `--resume-session-at` and `--fork-session`; `/compact` and `/clear` typed while the agent works run when it finishes; Codex can't resume part-way, so a Codex rewind or fork puts the files back and starts a new thread told the chat up to that point; `/compact` is Claude Code only) | v0.4 |
+| WK-21 | Session history: browse, search and read every agent session of the repository, wherever it started, and continue one in a feature | 44 · Sessions | built (Claude Code and Codex sessions; a Claude Code session goes on in a copy, a Codex thread is resumed as it is, so later turns land in the same thread) | v0.4 |
+| WK-22 | Subagents and background commands as helpers: a strip above the chat, each helper's task, steps and result, stop one | 45 · Subagents | built (Claude Code; Message it stays off because Claude Code takes messages for a subagent only from its own app (`send_task_message` is refused in print mode); background commands end with the run, and a run ends without waiting for subagents started in the background) | v0.4 |
 
 ## SP · Spec
 
@@ -87,7 +94,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | BD-3 | Run log with steps and durations | 4 · Build | built (steps grouped in chat) | v0.1 |
 | BD-4 | Progress per done-when criterion | 4 · Build | built | v0.1 |
 | BD-5 | Changed files and diff | 4 · Build, 51 · Better diff | built (split or unified, colours for 16 languages, wrap, unchanged lines folded with expand, hide whitespace, file tree with Viewed marks kept per feature, ] [ J K V to move, only visible lines drawn; "since last review" from the last time every file was marked viewed; agent notes on lines from a notes block in the build reply; changed images side by side or with a swipe) | v0.1 |
-| BD-6 | Message the agent while it works | 4 · Build | built (Claude Code: delivered into the running session; Codex and messages with files: queued as the next turn, cancelable; Stop keeps them with Send now; not during spec review) | v0.1 |
+| BD-6 | Message the agent while it works | 4 · Build | built (Claude Code: delivered into the running session; Codex and messages with files: queued as the next turn; the queue above the composer edits, reorders and removes them; Send now delivers plain messages into Claude Code's session, otherwise stops the run and sends the queue as the next turn; Stop keeps them; not during spec review) | v0.1 |
 | BD-7 | Stop a run | 4 · Build | built | v0.1 |
 | BD-8 | Comment on diff lines and send them to the agent as one batch | 23 · Review comments | built (in split and unified layouts; removed lines are sent as such) | v0.1 |
 | BD-9 | Commit by hand: staged and unstaged changes, stage files or parts, amend, a drafted message from a per-repository recipe, branches renamed after the feature title | 55 · Shortcuts and commit | built (new and deleted files go in whole; amend is refused once the commit is pushed or the feature has shipped) | v0.4 |
@@ -151,6 +158,18 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 | DP-4 | Promote to production with approval | 9 · Releases | built (one confirmation; no approval by other people yet) | v0.3 |
 | DP-5 | Release history and roll back | 9 · Releases | built (rollback reruns build and the production deploy for the earlier commit and is kept as a release) | v0.3 |
 
+## FI · Files
+
+The feature's own folder, browsed and edited next to the chat (**Files** at the top right of a feature).
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| FI-1 | Explorer of the feature folder: respects .gitignore, natural order, changed-file badges, "Changed" list; create, rename, move and delete files and folders | 53 · Files | built (falls back to the repository, read-only, before the feature has a folder; drag rows onto a folder to move them, drop files from Finder to copy them in; a delete can be undone for 10 s and stays in Recently deleted for an hour) | v0.2.1 |
+| FI-2 | Quick open (⌘P) with fuzzy search, `path:line` and `:line` | 53 · Files | built (index and ranking in the daemon behind `files.search`, also for `@` file mentions; 50,000 paths ranked in well under 0.2 s) | v0.2.1 |
+| FI-3 | Code editor (CodeMirror 6): highlighting for common languages, ⌘S save, conflict when the agent changed the file meanwhile | 53 · Files | built (keep mine or use theirs; files over 1 MB open read-only and only the first 4 MB is shown; each open tab keeps its undo history while the app runs) | v0.2.1 |
+| FI-4 | Add a file or selected lines to the chat | 53 · Files | built (the chip sends the path and up to 6,000 characters of the selection) | v0.2.1 |
+| FI-5 | Viewers: images, PDF, Markdown (the Docs renderer), Mermaid, CSV/TSV tables | 53 · Files | built (Markdown, Mermaid and CSV switch to Source to edit; tables show 500 rows at a time; changed images compare with the feature's starting point side by side or with a swipe; diagrams pan and zoom) | v0.2.1 |
+
 ## DC · Docs
 
 | ID | Feature | Board | Status | Release |
@@ -175,6 +194,7 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 | APP-11 | Keep the Mac awake: always, while agents work, or off | 28 · Settings app | built (`caffeinate -i -s` held by the background service; sidebar shows when it's on) | v0.1 |
 | APP-12 | Agent tools: your MCP servers and skills reach Claude Code runs; refused tool calls shown in the chat with allow once / always | 28 · Settings app | built (Codex: network refusals use the same card, and Settings says Codex uses ~/.codex as is; its other sandbox refusals never reach `exec --json`. Claude Code: allow one tool, all of one server's tools (`mcp__<server>__*`) from the chat or Settings, or every server in ~/.claude.json up front; Settings lists MCP servers and skills read from your files rather than from a live run; plugin skills and servers only with Everything) | v0.1 |
 | APP-10 | Rate limits and reset time per agent account | 17 · Agents | built (5-hour and weekly limits with reset times from each agent's account, refreshed every 5 minutes and after runs; per-model weekly limits for Claude Code; a run stopped by a limit (build, design, spec review, spec question, spec check) goes on after the reset. Not yet: Claude Code's statusline feed) | v0.1 |
+| APP-13 | Several accounts per agent: add one with a guided sign-in, plan and limits per account, pick one per feature or by default, switch accounts automatically when a run hits its limit | 39 · Accounts | built (Claude Code through its own `CLAUDE_CONFIG_DIR` per account, Codex through `CODEX_HOME`; sign-in runs `claude auth login` / `codex login` in that folder in a terminal inside Settings, with Terminal.app as a fallback; the session moves with the switch (Claude Code transcript, Codex rollout file), and a moved session the service refuses starts over with a written handoff; paused runs go on with whichever account is ready first. Not yet: MCP servers from `~/.claude.json` when agent tools are set to Everything on an added Claude Code account) | v0.1 |
 | APP-6 | Paid team features: sync, shared workspaces, SSO (separate private code) | — | later | later |
 
 ## INT · Integrations

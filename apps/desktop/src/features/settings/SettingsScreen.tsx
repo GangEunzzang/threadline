@@ -10,10 +10,12 @@ import { useSetupDialog } from "../../shared/setupDialog";
 import { TERM_SIZES, useTermFont } from "../../shared/termFont";
 import { useTheme, type Theme } from "../../shared/theme";
 import { relativeTime } from "../../shared/time";
+import { AccountsSection } from "./AccountsSection";
 import { AgentToolsSection } from "./AgentToolsSection";
 import { CrashReports } from "./CrashReports";
 import { Integrations } from "./Integrations";
 import { MachineSection } from "./MachineSection";
+import { Toggle } from "./Toggle";
 import { UpdatesSection } from "./UpdatesSection";
 import styles from "./Settings.module.css";
 
@@ -109,10 +111,6 @@ const text: Dict<
     noUsageMeta: "분석 데이터는 보내지 않아요. 크래시 보고는 직접 보고할 때만 나가요. 코드·스펙·대화는 이 Mac과 저장소에만 있어요.",
   },
 };
-
-function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
-  return <button role="switch" aria-checked={on} aria-label={label} className={on ? styles.switchOn : styles.switch} onClick={() => onChange(!on)} />;
-}
 
 function Folders({ repo }: { repo: RepoInfo }) {
   const t = useT(text);
@@ -290,6 +288,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
             </div>
           </div>
         </section>
+        <AccountsSection />
         <AgentToolsSection repo={repo} />
         <section className={styles.section}>
           <h2 className={styles.sectionTitle}>{t("privacy")}</h2>

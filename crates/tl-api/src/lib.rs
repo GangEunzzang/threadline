@@ -48,11 +48,21 @@ pub enum Request {
     #[serde(rename = "spec.approve")]
     SpecApprove { repo: String, id: FeatureId },
     #[serde(rename = "message.send")]
-    MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String>, allow_commands: Option<bool>, #[serde(default)] attachments: Vec<String>, #[serde(default)] #[ts(optional)] target: Option<tl_core::VariantTarget> },
+    MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String>, allow_commands: Option<bool>, #[serde(default)] attachments: Vec<String>, #[serde(default)] #[ts(optional)] target: Option<tl_core::VariantTarget>, #[serde(default)] #[ts(optional)] model: Option<tl_core::ModelChoice> },
     #[serde(rename = "message.send_queued")]
     MessageSendQueued { repo: String, id: FeatureId },
     #[serde(rename = "message.cancel")]
     MessageCancel { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64 },
+    #[serde(rename = "message.edit_queued")]
+    MessageEditQueued { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64, text: String },
+    #[serde(rename = "message.reorder_queued")]
+    MessageReorderQueued { repo: String, id: FeatureId, #[ts(type = "number[]")] seqs: Vec<i64> },
+    #[serde(rename = "models.list")]
+    ModelsList { repo: String },
+    #[serde(rename = "models.set_default")]
+    ModelsSetDefault { repo: String, agent: String, choice: tl_core::ModelChoice },
+    #[serde(rename = "attach.paste")]
+    AttachPaste { repo: String, id: FeatureId, png_base64: String },
     #[serde(rename = "term.run")]
     TermRun { repo: String, id: FeatureId, command: String },
     #[serde(rename = "process.get")]
@@ -141,6 +151,36 @@ pub enum Request {
     DesignReopen { repo: String, id: FeatureId },
     #[serde(rename = "design.import")]
     DesignImport { repo: String, id: FeatureId, image: String },
+    /// Every agent account with who is signed in, its plan and limits.
+    #[serde(rename = "accounts.list")]
+    AccountsList { #[serde(default)] #[ts(optional)] refresh: Option<bool> },
+    /// Adds an account in its own folder, waiting for its sign-in.
+    #[serde(rename = "accounts.add")]
+    AccountsAdd { agent: String },
+    /// Opens Terminal.app on the agent's sign-in for the account.
+    #[serde(rename = "accounts.sign_in")]
+    AccountsSignIn { agent: String, id: String },
+    /// Runs the agent's sign-in for the account in an in-app terminal pane, and hands back its output so far.
+    #[serde(rename = "accounts.pane")]
+    AccountsPane { agent: String, id: String, cols: u16, rows: u16, #[serde(default)] restart: bool },
+    #[serde(rename = "accounts.pane_write")]
+    AccountsPaneWrite { pane: String, data: String },
+    #[serde(rename = "accounts.pane_resize")]
+    AccountsPaneResize { pane: String, cols: u16, rows: u16 },
+    #[serde(rename = "accounts.pane_close")]
+    AccountsPaneClose { pane: String },
+    #[serde(rename = "accounts.remove")]
+    AccountsRemove { agent: String, id: String },
+    /// The order switching tries an agent's accounts in.
+    #[serde(rename = "accounts.order")]
+    AccountsOrder { agent: String, ids: Vec<String> },
+    #[serde(rename = "accounts.default")]
+    AccountsDefault { agent: String, id: String },
+    #[serde(rename = "accounts.prefs")]
+    AccountsPrefs { prefs: tl_core::AccountPrefs },
+    /// The account a feature's runs of `agent` use.
+    #[serde(rename = "feature.account")]
+    FeatureAccount { repo: String, id: FeatureId, agent: String, account: String },
     #[serde(rename = "machine.get")]
     MachineGet,
     #[serde(rename = "machine.set")]
@@ -291,8 +331,53 @@ pub enum Request {
     DocsRestore { repo: String, id: FeatureId, path: String },
     #[serde(rename = "pins.list")]
     PinsList { repo: String },
+    #[serde(rename = "prompts.list")]
+    PromptsList { repo: String },
+    #[serde(rename = "prompts.save")]
+    PromptsSave { repo: String, text: String, #[serde(default)] #[ts(optional)] name: Option<String> },
+    #[serde(rename = "prompts.remove")]
+    PromptsRemove { repo: String, id: String },
     #[serde(rename = "pins.set")]
     PinsSet { repo: String, ids: Vec<FeatureId> },
+    #[serde(rename = "session.rewind_preview")]
+    SessionRewindPreview { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64 },
+    #[serde(rename = "session.rewind")]
+    SessionRewind { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64, chat: bool, files: bool },
+    #[serde(rename = "session.undo_rewind")]
+    SessionUndoRewind { repo: String, id: FeatureId },
+    #[serde(rename = "session.fork")]
+    SessionFork { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64 },
+    #[serde(rename = "task.stop")]
+    TaskStop { repo: String, id: FeatureId, task: String },
+    #[serde(rename = "sessions.list")]
+    SessionsList { repo: String, query: String },
+    #[serde(rename = "sessions.get")]
+    SessionsGet { repo: String, agent: String, id: String },
+    #[serde(rename = "sessions.adopt")]
+    SessionsAdopt { repo: String, agent: String, id: String, into: Option<FeatureId> },
+    #[serde(rename = "files.list")]
+    FilesList { repo: String, id: FeatureId, dir: String },
+    #[serde(rename = "files.read")]
+    FilesRead { repo: String, id: FeatureId, path: String },
+    #[serde(rename = "files.write")]
+    FilesWrite { repo: String, id: FeatureId, path: String, text: String, version: String },
+    #[serde(rename = "files.create")]
+    FilesCreate { repo: String, id: FeatureId, path: String, dir: bool },
+    #[serde(rename = "files.rename")]
+    FilesRename { repo: String, id: FeatureId, from: String, to: String },
+    #[serde(rename = "files.delete")]
+    FilesDelete { repo: String, id: FeatureId, path: String },
+    #[serde(rename = "files.restore")]
+    FilesRestore { repo: String, id: FeatureId, token: String },
+    #[serde(rename = "files.trashed")]
+    FilesTrashed { repo: String, id: FeatureId },
+    #[serde(rename = "files.import")]
+    FilesImport { repo: String, id: FeatureId, paths: Vec<String>, dir: String },
+    #[serde(rename = "files.base")]
+    FilesBase { repo: String, id: FeatureId, path: String },
+    /// Fuzzy file search over a feature's folder, or the repository without `id`; for quick open and file mentions.
+    #[serde(rename = "files.search")]
+    FilesSearch { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId>, query: String, #[serde(default)] #[ts(optional)] limit: Option<u32> },
     #[serde(rename = "crash.list")]
     CrashList,
     #[serde(rename = "crash.delete")]
@@ -310,6 +395,26 @@ pub struct DaemonInfo {
     pub started_ms: i64,
     #[ts(type = "number")]
     pub running: usize,
+}
+
+/// A sign-in running in an in-app terminal pane.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AccountPane {
+    pub pane: String,
+    pub command: String,
+    pub attached: tl_core::terminal::TermAttached,
+}
+
+/// A sign-in started in Terminal. `command` is what runs there, for running it by hand when Terminal didn't open.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AccountSignIn {
+    pub agent: String,
+    pub account: String,
+    pub command: String,
+    pub opened: bool,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -340,7 +445,7 @@ pub enum DaemonEvent {
 impl Request {
     /// Typing and resizing must reach a terminal in the order they were sent.
     pub fn ordered(&self) -> bool {
-        matches!(self, Request::TermWrite { .. } | Request::TermResize { .. })
+        matches!(self, Request::TermWrite { .. } | Request::TermResize { .. } | Request::AccountsPaneWrite { .. } | Request::AccountsPaneResize { .. })
     }
 }
 

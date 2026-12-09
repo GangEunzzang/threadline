@@ -1,7 +1,7 @@
 import type { Event, EventKind } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
 import { useLang } from "../../shared/i18n";
-import { buildTimeline, serverOf, tokenCount, toolLabel, type AgentItem } from "./timeline";
+import { buildTimeline, latestTasks, serverOf, tokenCount, toolLabel, type AgentItem } from "./timeline";
 
 useLang.getState().setPref("en");
 
@@ -58,7 +58,7 @@ describe("buildTimeline", () => {
       ev({ type: "agent_text", run_id, text: "Switched to a dropdown" }),
       ev({ type: "spec_suggestions", run_id, items: [{ kind: "criterion", text: "Shows a dropdown" }] }),
       ev({ type: "run_finished", run_id, ok: true, summary: null, duration_ms: 1000, cost_usd: null }),
-      ev({ type: "message_queued", text: "later", attachments: [], allow_commands: true, target: null }),
+      ev({ type: "message_queued", text: "later", attachments: [], allow_commands: true, target: null, model: null }),
     ]);
     expect(items.map((i) => i.kind)).toEqual(["user", "agent", "user", "agent"]);
     const [, first, , second] = items as [unknown, AgentItem, unknown, AgentItem];
@@ -84,8 +84,8 @@ describe("buildTimeline · QA and ship", () => {
       at(3, { type: "shipped", method: "merge", commit: "abcdef1234", target: "main", url: null }),
     ]);
     expect(items).toEqual([
-      { kind: "system", key: "s2", text: "Checks failed · npm test", tone: "bad" },
-      { kind: "system", key: "s3", text: "Merged into main as abcdef1.", tone: "ok" },
+      { kind: "system", key: "s2", seq: 2, text: "Checks failed · npm test", tone: "bad" },
+      { kind: "system", key: "s3", seq: 3, text: "Merged into main as abcdef1.", tone: "ok" },
     ]);
   });
 });
@@ -159,6 +159,19 @@ describe("plans", () => {
     expect(lines.slice(1)).toEqual(["The limit reset. Going on.", "Hit the rate limit"]);
   });
 
+  it("notes when a run went on with another account", () => {
+    const back = new Date(2026, 11, 9, 14, 20).getTime();
+    const items = buildTimeline([
+      ev({ type: "account_switched", agent: "codex", from: "system", to: "a1", from_label: "you@personal.dev", to_label: "kang@work.dev", back_ms: back }),
+      ev({ type: "account_switched", agent: "claude_code", from: "system", to: "a2", from_label: "Claude Code", to_label: "Claude Code 2", back_ms: null }),
+      ev({ type: "account_picked", agent: "codex", account: "a1" }),
+      ev({ type: "run_account", run_id: "FEAT-1-run-3", account: "a1" }),
+    ]);
+    const lines = items.flatMap((i) => (i.kind === "system" ? [i.text] : []));
+    expect(lines[0]).toMatch(/^Switched Codex to kang@work\.dev — you@personal\.dev hit its limit\. Back to it after .*14:20\.$/);
+    expect(lines.slice(1)).toEqual(["Switched Claude Code to Claude Code 2 — Claude Code hit its limit."]);
+  });
+
   it("keeps refused tools on their run until they're allowed", () => {
     const run_id = "FEAT-1-run-20";
     const events = [
@@ -180,5 +193,67 @@ describe("plans", () => {
     expect(server.refused.map((r) => r.allowed)).toEqual(["always", null]);
     expect(serverOf("mcp__claude_ai_Figma__get_code")).toEqual({ name: "claude_ai_Figma", rule: "mcp__claude_ai_Figma__*" });
     expect(serverOf("Bash")).toBeNull();
+  });
+});
+
+describe("rewind, compact and helpers", () => {
+  const run = (n: number) => ({ run_id: `FEAT-1-run-${n}`, agent: "claude_code", branch: "b", worktree: "w", base: "c" });
+  const at = (s: number, kind: EventKind): Event => ({ seq: s, feature_id: "FEAT-1", at_ms: s * 1000, v: 1, kind });
+
+  it("folds rewound messages under the rewind, and brings them back when it is undone", () => {
+    const events = [
+      at(1, { type: "message_sent", text: "a" }),
+      at(2, { type: "run_started", ...run(1), purpose: "build" }),
+      at(3, { type: "run_finished", run_id: run(1).run_id, ok: true, summary: null, duration_ms: 1, cost_usd: null }),
+      at(4, { type: "message_sent", text: "also b" }),
+      at(5, { type: "run_started", ...run(4), purpose: "build" }),
+      at(6, { type: "run_finished", run_id: run(4).run_id, ok: true, summary: null, duration_ms: 1, cost_usd: null }),
+      at(7, { type: "rewound", seq: 4, chat: true, files: true, session: null, before: null, undo: "u" }),
+    ];
+    const items = buildTimeline(events);
+    expect(items.map((i) => i.kind)).toEqual(["user", "agent", "rewound"]);
+    const rewound = items[2];
+    if (rewound?.kind !== "rewound") throw new Error("expected rewind");
+    expect(rewound.to).toBe("also b");
+    expect(rewound.hidden.map((i) => i.kind)).toEqual(["user", "agent"]);
+    const undone = buildTimeline([...events, at(8, { type: "rewind_undone", rewind: 7 })]);
+    expect(undone.map((i) => i.kind)).toEqual(["user", "agent", "user", "agent"]);
+  });
+
+  it("folds the chat before a compaction behind the compaction card", () => {
+    const items = buildTimeline([
+      at(1, { type: "message_sent", text: "a" }),
+      at(2, { type: "run_started", ...run(1), purpose: "build" }),
+      at(3, { type: "run_finished", run_id: run(1).run_id, ok: true, summary: null, duration_ms: 1, cost_usd: null }),
+      at(4, { type: "message_sent", text: "/compact" }),
+      at(5, { type: "run_started", ...run(4), purpose: "compact" }),
+      at(6, { type: "compacted", run_id: run(4).run_id, before_tokens: 142000, after_tokens: 18000, summary: "Coupons stack." }),
+      at(7, { type: "run_finished", run_id: run(4).run_id, ok: true, summary: null, duration_ms: 1, cost_usd: null }),
+      at(8, { type: "message_sent", text: "next" }),
+    ]);
+    expect(items.map((i) => i.kind)).toEqual(["compact", "user"]);
+    const card = items[0];
+    if (card?.kind !== "compact") throw new Error("expected card");
+    expect([card.before, card.after, card.summary, card.command]).toEqual([142000, 18000, "Coupons stack.", "/compact"]);
+    expect(card.earlier.map((i) => i.kind)).toEqual(["user", "agent", "user"]);
+  });
+
+  it("keeps helpers on their run, and ends the ones still open when the run ends", () => {
+    const r = run(1).run_id;
+    const items = buildTimeline([
+      at(1, { type: "message_sent", text: "a" }),
+      at(2, { type: "run_started", ...run(1), purpose: "build" }),
+      at(3, { type: "task_started", run_id: r, task: "t1", handle: "h1", kind: "agent", name: "Explore", description: "Find sums", prompt: "Find" }),
+      at(4, { type: "task_started", run_id: r, task: "t2", handle: "h2", kind: "shell", name: "", description: "npm run dev", prompt: "" }),
+      at(5, { type: "task_step", run_id: r, task: "t1", tool: "Read", target: "cart.py" }),
+      at(6, { type: "task_finished", run_id: r, task: "t1", status: "done", summary: "14 files", duration_ms: 38000 }),
+      at(7, { type: "run_finished", run_id: r, ok: true, summary: null, duration_ms: 1, cost_usd: null }),
+    ]);
+    const helpers = latestTasks(items);
+    expect(helpers?.tasks.map((t) => [t.id, t.state, t.steps.length])).toEqual([
+      ["t1", "done", 1],
+      ["t2", "stopped", 0],
+    ]);
+    expect(helpers?.running).toBe(false);
   });
 });

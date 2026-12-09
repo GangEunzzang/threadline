@@ -38,7 +38,7 @@ impl App {
     pub fn mark_reviewed(&self, id: &FeatureId) -> AppResult<ReviewPoint> {
         let run = self.run_of(id)?;
         let reference = format!("refs/threadline/reviews/{id}");
-        let commit = self.inner.ports.vcs.snapshot(Path::new(&run.worktree), &reference)?;
+        let commit = self.inner.ports.vcs.review_snapshot(Path::new(&run.worktree), &reference)?;
         let event = self.record(id, EventKind::ReviewMarked { commit: commit.clone() })?;
         Ok(ReviewPoint { commit, at_ms: event.at_ms })
     }
