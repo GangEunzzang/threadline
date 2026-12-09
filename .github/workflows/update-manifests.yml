@@ -1,0 +1,47 @@
+name: Update manifests
+
+# Installed apps read stable.json or beta.json from the rolling `update-manifests` release.
+# A published release always becomes the Beta manifest; a non-prerelease becomes the Stable one too.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to point the manifests at, e.g. v0.1.0
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  manifests:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Skip the manifests release itself
+        if: env.TAG == 'update-manifests'
+        run: exit 0
+      - name: Point the channels at this release
+        if: env.TAG != 'update-manifests'
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir out
+          prerelease=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)
+          gh release view update-manifests --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create update-manifests --repo "$GITHUB_REPOSITORY" --title "Update manifests" \
+              --notes "Read by installed apps. Do not delete." --latest=false
+          # Draft builds point at API asset URLs, which return JSON unless asked for octet-stream; installed apps need the public download URLs.
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '[.assets[] | {key: .url, value: .browser_download_url}] | from_entries' > out/urls.json
+          jq --slurpfile urls out/urls.json '.platforms |= with_entries(.value.url = ($urls[0][.value.url] // .value.url))' out/latest.json > out/fixed.json
+          if jq -e '[.platforms[].url | test("/releases/assets/")] | any' out/fixed.json >/dev/null; then
+            echo "Some platform URLs still point at API assets" >&2
+            exit 1
+          fi
+          mv out/fixed.json out/latest.json
+          cp out/latest.json out/beta.json
+          files=(out/beta.json)
+          if [ "$prerelease" != "true" ]; then cp out/latest.json out/stable.json; files+=(out/stable.json); fi
+          gh release upload update-manifests "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
