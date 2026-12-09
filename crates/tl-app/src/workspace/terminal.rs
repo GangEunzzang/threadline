@@ -30,7 +30,20 @@ impl App {
         if restart && !was_asleep {
             terminals.close(pane);
         }
-        let command = spec.kind.command();
+        let command = match (&spec.kind, spec.kind.command()) {
+            (PaneKind::Agent { agent, .. }, Some(command)) => {
+                let feature = self.load(id)?;
+                let account = feature
+                    .last_run
+                    .as_ref()
+                    .filter(|r| r.agent == *agent)
+                    .and_then(|r| r.account.clone())
+                    .or_else(|| feature.accounts.iter().find(|p| p.agent == *agent).map(|p| p.account.clone()))
+                    .unwrap_or_else(|| self.inner.ports.usage.default_account(agent));
+                Some(self.with_account(agent, &account, command))
+            }
+            (_, command) => command,
+        };
         let started = terminals.open(pane, &self.feature_dir(id)?, command.as_deref(), cols, rows)?;
         if started {
             if matches!(spec.kind, PaneKind::Agent { started: false, .. }) {

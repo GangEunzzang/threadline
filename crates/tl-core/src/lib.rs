@@ -1,3 +1,4 @@
+pub mod account;
 pub mod branch;
 pub mod design;
 pub mod crash;
@@ -54,5 +55,6 @@ pub use pr::{CheckState, MergeStyle, PrCheck, PrComment, PrDraft, PrStatus};
 pub use session::{ForkView, RewindView, SessionPoint, SessionRow, SessionSummary, SessionTurn, SessionView, TaskKind, TaskStatus, Transcript, TurnPoint, TurnRole};
 pub use spec::{CriterionState, CriterionStatus, Question};
 pub use stage::{StageId, StageStatus, StageView};
+pub use account::{AccountPick, AccountPrefs, AccountView, AccountsView, SYSTEM_ACCOUNT};
 pub use files::{ChangedPath, FileContent, FileDir, FileHit, FileKind, FileNode, FileRoot, FileStatus, FileTrashed, FileWrite};
 pub use usage::{LimitKind, LimitWindow, UsageReport, UsageSource, UsageStatus};

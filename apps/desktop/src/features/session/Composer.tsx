@@ -6,7 +6,9 @@ import { useT, type Dict } from "../../shared/i18n";
 import { isSendKey } from "../../shared/isSendKey";
 import { Notice } from "../../shared/Notice";
 import { usePromptInsert, useRepoPrompts, type SavedPrompt } from "../../shared/savedPrompts";
+import { nextAccount, useAccounts } from "../../entities/account";
 import { LimitsChip, useUsage } from "../../entities/usage";
+import { AccountPicker } from "./AccountPicker";
 import { useDraft } from "../../shared/useDraft";
 import { isVoiceKey, spliceDictation } from "../../shared/voice";
 import { DictationBar, useDictation, VoiceButton } from "./Dictation";
@@ -265,6 +267,7 @@ export function Composer({
   const installed = agents.filter((a) => a.installed);
   const allowCommands = commands.on;
   const usage = useUsage();
+  const accounts = useAccounts();
   const input = useRef<HTMLTextAreaElement>(null);
   const refs = useComposerRefs((s) => s.byFeature[feature.id]) ?? [];
   const removeRef = useComposerRefs((s) => s.remove);
@@ -659,7 +662,8 @@ export function Composer({
                 onMakeDefault={() => setDefault.mutate({ agent, choice })}
               />
             )}
-            {!asking && <LimitsChip agent={agent} label={agentLabel(agent)} report={usage.data?.find((r) => r.agent === agent)} />}
+            {!asking && <LimitsChip agent={agent} label={agentLabel(agent)} report={nextAccount(accounts.data, feature, agent)?.usage ?? usage.data?.find((r) => r.agent === agent)} />}
+            {!asking && <AccountPicker repo={repo} feature={feature} agent={agent} agentLabel={agentLabel(agent)} />}
             {!asking && <ContextGauge context={feature.context} window={optionsFor(agentModels, choice).window} />}
             {running && (
               <Button icon={<Icon name="stop" size={13} />} onClick={() => stop.mutate()} disabled={stop.isPending}>

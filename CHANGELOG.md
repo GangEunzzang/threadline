@@ -29,6 +29,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - Paste images into the chat, mention files with @ and a fuzzy search of the feature's folder, bring back earlier messages with ↑, and find in the chat with ⌘F (WK-12).
 - Saved prompts per repository, kept in the app data so every window sees them: save one from the chat, insert it from the bookmark menu, by typing / or from ⌘K (WK-13).
 
+- Several accounts per agent (APP-13): Settings → Accounts adds Claude Code and Codex accounts in their own folders with the agent's sign-in in a terminal inside the app (or Terminal.app), shows each account's plan and limits, picks one per feature or by default, and moves a run that hits its limit to the next ready account with its session (or a written handoff when the session can't follow). Paused runs go on with whichever account is ready first.
+
 ### Changed
 
 - Opening a pull request no longer counts as shipped: the Ship stage waits until the pull request is merged.

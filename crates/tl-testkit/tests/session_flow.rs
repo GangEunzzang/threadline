@@ -26,7 +26,7 @@ fn app_parts(script: Vec<AgentEvent>) -> Parts {
 fn app_parts_with(script: Vec<AgentEvent>, docs: Arc<tl_testkit::MemoryDocs>) -> Parts {
     let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
     let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(ScriptedAgent { script, prompts: prompts.clone() }), Arc::new(Silent)];
-    app_from(agents, prompts, Arc::new(tl_testkit::FakeDeployer::default()), docs, Arc::default())
+    app_from(agents, prompts, Arc::new(tl_testkit::FakeDeployer::default()), docs, Arc::default(), None)
 }
 
 fn app_with(agent: Arc<dyn tl_core::ports::AgentDriver>, prompts: Prompts) -> Parts {
@@ -34,10 +34,10 @@ fn app_with(agent: Arc<dyn tl_core::ports::AgentDriver>, prompts: Prompts) -> Pa
 }
 
 fn app_with_deployer(agent: Arc<dyn tl_core::ports::AgentDriver>, prompts: Prompts, deployer: Arc<tl_testkit::FakeDeployer>) -> Parts {
-    app_from(vec![agent], prompts, deployer, Arc::new(tl_testkit::MemoryDocs::default()), Arc::default())
+    app_from(vec![agent], prompts, deployer, Arc::new(tl_testkit::MemoryDocs::default()), Arc::default(), None)
 }
 
-fn app_from(agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts, deployer: Arc<tl_testkit::FakeDeployer>, docs: Arc<tl_testkit::MemoryDocs>, files: Arc<tl_testkit::MemoryFiles>) -> Parts {
+fn app_from(agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts, deployer: Arc<tl_testkit::FakeDeployer>, docs: Arc<tl_testkit::MemoryDocs>, files: Arc<tl_testkit::MemoryFiles>, accounts: Option<Arc<tl_testkit::MemoryAccounts>>) -> Parts {
     let processes = Arc::new(tl_testkit::FakeProcesses::default());
     let runs = Arc::new(tl_testkit::MemoryRuns::default());
     let published = Arc::new(Mutex::new(0usize));
@@ -48,7 +48,10 @@ fn app_from(agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts,
         specs: Arc::new(MemorySpecs::default()),
         vcs: Arc::new(FakeVcs::default()),
         clock: clock.clone(),
-        usage: Arc::new(tl_app::usage::UsageBook::new(agents.clone(), clock)),
+        usage: Arc::new(match accounts {
+            Some(files) => tl_app::usage::UsageBook::with_accounts(agents.clone(), clock, files),
+            None => tl_app::usage::UsageBook::new(agents.clone(), clock),
+        }),
         agents,
         checks: Arc::new(FakeChecks { ok: true }),
         prs: Arc::new(FakePrs),
@@ -1512,7 +1515,7 @@ fn files_open_from_the_feature_folder_and_saves_never_overwrite_the_agent() {
     let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
     let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
     let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(ScriptedAgent { script, prompts: prompts.clone() })];
-    let (app, ..) = app_from(agents, prompts, Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), files.clone());
+    let (app, ..) = app_from(agents, prompts, Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), files.clone(), None);
     let f = app.create_feature("Coupons in cart").expect("creates");
 
     let before = app.read_file(&f.id, "src/lib.rs").expect("reads the repository");
@@ -1592,7 +1595,7 @@ fn switching_agents_hands_over_the_thread_and_each_agent_resumes_its_own_session
         prompts: codex_prompts.clone(),
     });
     let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(claude), Arc::new(codex)];
-    let (app, _, _, _, _) = app_from(agents, Arc::new(Mutex::new(Vec::new())), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), Arc::default());
+    let (app, _, _, _, _) = app_from(agents, Arc::new(Mutex::new(Vec::new())), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), Arc::default(), None);
     let f = app.create_feature("Cancel reasons").expect("creates");
     app.approve_spec(&f.id).expect("approves");
     let with = |agent: &str| SendOptions { agent: Some(agent.into()), ..SendOptions::default() };
@@ -1635,7 +1638,7 @@ fn a_codex_command_refused_the_network_asks_for_permission_like_claude() {
         prompts: prompts.clone(),
     });
     let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(codex)];
-    let (app, _, _, _, _) = app_from(agents, prompts.clone(), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), Arc::default());
+    let (app, _, _, _, _) = app_from(agents, prompts.clone(), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), Arc::default(), None);
     let f = app.create_feature("Fetch rates").expect("creates");
     app.approve_spec(&f.id).expect("approves");
     app.send_message(&f.id, "Get today's rates", SendOptions { agent: Some("codex".into()), allow_commands: false, ..SendOptions::default() }).expect("runs");
@@ -1775,6 +1778,222 @@ fn a_design_round_stopped_by_the_limit_is_drawn_again_with_the_same_brief() {
     assert_eq!(app.feature(&f.id).expect("loads").last_run.expect("run").purpose, tl_core::RunPurpose::Design);
 }
 
+const FAR: i64 = 9_000_000_000_000;
+const WORK: &str = "/accounts/claude_code/work";
+
+type Started = Arc<Mutex<Vec<(String, Option<String>, Option<std::path::PathBuf>)>>>;
+
+/// Claude Code with two sign-ins. Each folder's plan use is set by the test; a run on an account
+/// that ran out stops at its limit, even when its last reading didn't show it yet.
+struct TwoAccounts {
+    used: Mutex<std::collections::HashMap<Option<std::path::PathBuf>, (f64, i64)>>,
+    out: Mutex<std::collections::HashSet<Option<std::path::PathBuf>>>,
+    carries: bool,
+    /// The service turns down a session moved to the work account, as it may for another account's history.
+    refuses_moved: std::sync::atomic::AtomicBool,
+    started: Started,
+}
+
+impl TwoAccounts {
+    fn use_up(&self, home: Option<&str>, resets: i64) {
+        self.used.lock().expect("lock").insert(home.map(std::path::PathBuf::from), (100.0, resets));
+        self.runs_out(home);
+    }
+
+    fn runs_out(&self, home: Option<&str>) {
+        self.out.lock().expect("lock").insert(home.map(std::path::PathBuf::from));
+    }
+}
+
+impl tl_core::ports::AgentDriver for TwoAccounts {
+    fn id(&self) -> &'static str {
+        "claude_code"
+    }
+    fn label(&self) -> &'static str {
+        "Claude Code"
+    }
+    fn detect(&self) -> tl_core::ports::Detection {
+        tl_core::ports::Detection { agent: "claude_code".into(), label: "Claude Code".into(), installed: true, version: None, live_input: false }
+    }
+    fn start(&self, req: tl_core::ports::RunRequest, sink: tl_core::ports::AgentSink) -> tl_core::ports::PortResult<Box<dyn tl_core::ports::RunHandle>> {
+        let n = {
+            let mut s = self.started.lock().expect("lock");
+            s.push((req.prompt.clone(), req.resume_session.clone(), req.home.clone()));
+            s.len()
+        };
+        sink(AgentEvent::Session(req.resume_session.clone().unwrap_or_else(|| format!("s-{n}"))));
+        let resets = self.used.lock().expect("lock").get(&req.home).map(|u| u.1).unwrap_or(FAR);
+        if req.resume_session.is_some() && req.home.as_deref() == Some(std::path::Path::new(WORK)) && self.refuses_moved.load(std::sync::atomic::Ordering::SeqCst) {
+            sink(AgentEvent::Finished { ok: false, summary: Some("invalid_encrypted_content".into()), duration_ms: 1, cost_usd: None });
+            return Ok(Box::new(Never));
+        }
+        if self.out.lock().expect("lock").contains(&req.home) {
+            self.used.lock().expect("lock").insert(req.home.clone(), (100.0, resets));
+            sink(AgentEvent::Limits { windows: vec![tl_core::LimitWindow::new(300, 100.0, Some(resets))], hit: true, resets_ms: Some(resets) });
+            sink(AgentEvent::Finished { ok: false, summary: Some("You've hit your limit".into()), duration_ms: 1, cost_usd: None });
+        } else {
+            sink(AgentEvent::Text("Added the banner.".into()));
+            sink(AgentEvent::Checkpoint(format!("m-{n}")));
+            sink(AgentEvent::Finished { ok: true, summary: Some("done".into()), duration_ms: 1, cost_usd: None });
+        }
+        Ok(Box::new(Never))
+    }
+    fn usage(&self, home: Option<&std::path::Path>) -> Option<tl_core::ports::UsageReading> {
+        let (used, resets) = self.used.lock().expect("lock").get(&home.map(std::path::Path::to_path_buf)).copied().unwrap_or((10.0, FAR));
+        let report = tl_core::UsageReport::ok("claude_code", vec![tl_core::LimitWindow::new(300, used, Some(resets))], Some("Max".into()), tl_core::UsageSource::Account, 0);
+        Some(tl_core::ports::UsageReading { report, retry_after_ms: None })
+    }
+    fn identity(&self, home: Option<&std::path::Path>) -> tl_core::account::AccountIdentity {
+        let email = match home {
+            None => "me@own.dev".to_string(),
+            Some(h) => format!("{}@work.dev", h.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
+        };
+        tl_core::account::AccountIdentity { email: Some(email), ..Default::default() }
+    }
+    fn sign_in(&self) -> Option<tl_core::ports::SignIn> {
+        Some(tl_core::ports::SignIn { env: "CLAUDE_CONFIG_DIR", command: "claude auth login" })
+    }
+    fn carry_session(&self, _session: &str, _from: Option<&std::path::Path>, _to: Option<&std::path::Path>) -> bool {
+        self.carries
+    }
+    fn can_resume(&self) -> bool {
+        true
+    }
+    fn can_rewind(&self) -> bool {
+        true
+    }
+}
+
+fn two_accounts(carries: bool, prefs: tl_core::AccountPrefs) -> (App, Arc<TwoAccounts>) {
+    let agent = Arc::new(TwoAccounts { used: Default::default(), out: Default::default(), carries, refuses_moved: Default::default(), started: Default::default() });
+    let files = Arc::new(tl_testkit::MemoryAccounts::default());
+    *files.book.lock().expect("lock") = tl_core::account::AccountBook {
+        accounts: vec![tl_core::account::Account { id: "work".into(), agent: "claude_code".into(), dir: Some(WORK.into()), added_ms: 1 }],
+        prefs,
+        ..Default::default()
+    };
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let (app, ..) = app_from(vec![agent.clone()], prompts, Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), Arc::default(), Some(files));
+    (app, agent)
+}
+
+fn started_feature(app: &App) -> tl_core::FeatureId {
+    let f = app.create_feature("Low-stock alerts").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    f.id
+}
+
+#[test]
+fn a_run_that_hits_its_limit_goes_on_with_the_next_ready_account() {
+    let (app, agent) = two_accounts(true, tl_core::AccountPrefs::default());
+    let id = started_feature(&app);
+    app.send_message(&id, "Add the banner", SendOptions::default()).expect("first run");
+    agent.runs_out(None);
+    app.send_message(&id, "Now the count", SendOptions::default()).expect("second run");
+
+    let started = agent.started.lock().expect("lock").clone();
+    assert_eq!(started.len(), 3, "the run that hit the limit went on right away");
+    assert_eq!((started[1].1.as_deref(), started[1].2.as_deref()), (Some("s-1"), None));
+    assert_eq!(started[2].2.as_deref(), Some(std::path::Path::new(WORK)), "with the next account's folder");
+    assert_eq!(started[2].1.as_deref(), Some("s-1"), "the session moved with it");
+    let events = kinds(&app, &id);
+    assert!(
+        events.iter().any(|k| matches!(k, EventKind::AccountSwitched { from, to, from_label, to_label, back_ms: Some(FAR), .. }
+            if from == "system" && to == "work" && from_label == "me@own.dev" && to_label == "work@work.dev")),
+        "{events:?}"
+    );
+    assert!(!events.iter().any(|k| matches!(k, EventKind::RunPaused { .. })));
+    let view = app.feature(&id).expect("loads");
+    assert_eq!(view.last_run.and_then(|r| r.account).as_deref(), Some("work"));
+    assert!(view.paused.is_none());
+
+    app.send_message(&id, "And the color", SendOptions::default()).expect("third run");
+    let started = agent.started.lock().expect("lock").clone();
+    assert_eq!(started[3].2.as_deref(), Some(std::path::Path::new(WORK)), "while the own sign-in is used up, new messages stay on the next account");
+    assert_eq!(kinds(&app, &id).iter().filter(|k| matches!(k, EventKind::AccountSwitched { .. })).count(), 1, "noted once");
+}
+
+#[test]
+fn a_session_that_cant_follow_the_account_is_handed_over() {
+    let (app, agent) = two_accounts(false, tl_core::AccountPrefs::default());
+    let id = started_feature(&app);
+    app.send_message(&id, "Add the banner", SendOptions::default()).expect("first run");
+    agent.runs_out(None);
+    app.send_message(&id, "Now the count", SendOptions::default()).expect("second run");
+    let started = agent.started.lock().expect("lock").clone();
+    let (prompt, resume, home) = &started[2];
+    assert_eq!((resume.as_deref(), home.as_deref()), (None, Some(std::path::Path::new(WORK))));
+    assert!(prompt.contains("can't be resumed here") && prompt.contains("- Now the count") && prompt.contains("Approved spec"), "{prompt}");
+}
+
+#[test]
+fn a_moved_session_the_service_refuses_starts_over_with_a_handoff() {
+    let (app, agent) = two_accounts(true, tl_core::AccountPrefs::default());
+    agent.refuses_moved.store(true, std::sync::atomic::Ordering::SeqCst);
+    let id = started_feature(&app);
+    app.send_message(&id, "Add the banner", SendOptions::default()).expect("first run");
+    agent.runs_out(None);
+    app.send_message(&id, "Now the count", SendOptions::default()).expect("second run");
+    let started = agent.started.lock().expect("lock").clone();
+    assert_eq!(started.len(), 4, "limit, moved session refused, then a fresh start");
+    assert_eq!((started[2].1.as_deref(), started[2].2.as_deref()), (Some("s-1"), Some(std::path::Path::new(WORK))));
+    let (prompt, resume, home) = &started[3];
+    assert_eq!((resume.as_deref(), home.as_deref()), (None, Some(std::path::Path::new(WORK))));
+    assert!(prompt.contains("can't be resumed here") && prompt.contains("Added the banner."), "{prompt}");
+    assert!(app.feature(&id).expect("loads").last_run.is_some_and(|r| !r.running));
+}
+
+#[test]
+fn a_fork_picks_up_its_session_on_whichever_account_is_ready() {
+    let (app, agent) = two_accounts(true, tl_core::AccountPrefs::default());
+    let id = started_feature(&app);
+    let view = app.send_message(&id, "Add the banner", SendOptions::default()).expect("runs on the own sign-in");
+    let first = view.session.turns.first().expect("turn").seq;
+    agent.use_up(None, FAR);
+    let fork = app.fork(&id, first).expect("forks");
+    app.send_message(&fork.id, "Try a toast instead", SendOptions::default()).expect("runs in the fork");
+    let started = agent.started.lock().expect("lock").clone();
+    let (_, resume, home) = started.last().expect("run");
+    assert_eq!((resume.as_deref(), home.as_deref()), (Some("s-1"), Some(std::path::Path::new(WORK))), "the fork's session moved to the ready account");
+}
+
+#[test]
+fn with_no_account_ready_the_run_waits_for_the_first_reset() {
+    let (app, agent) = two_accounts(true, tl_core::AccountPrefs::default());
+    agent.use_up(Some(WORK), FAR - 5_000);
+    let id = started_feature(&app);
+    agent.runs_out(None);
+    let view = app.send_message(&id, "Add the banner", SendOptions::default()).expect("runs");
+    let paused = view.paused.expect("paused");
+    assert_eq!((paused.resets_ms, paused.resumes), (Some(FAR - 5_000), true), "goes on when the first account resets");
+    assert_eq!(agent.started.lock().expect("lock").len(), 1);
+
+    let (app, agent) = two_accounts(true, tl_core::AccountPrefs { auto_continue: false, ..Default::default() });
+    let id = started_feature(&app);
+    agent.runs_out(None);
+    agent.use_up(Some(WORK), FAR);
+    let paused = app.send_message(&id, "Add the banner", SendOptions::default()).expect("runs").paused.expect("paused");
+    assert!(!paused.resumes, "continuing by itself is off");
+}
+
+#[test]
+fn switching_off_keeps_the_account_and_a_feature_can_pick_one() {
+    let (app, agent) = two_accounts(true, tl_core::AccountPrefs { auto_switch: false, ..Default::default() });
+    let id = started_feature(&app);
+    agent.runs_out(None);
+    let view = app.send_message(&id, "Add the banner", SendOptions::default()).expect("runs");
+    assert_eq!(view.paused.expect("paused").resets_ms, Some(FAR));
+    assert_eq!(agent.started.lock().expect("lock").len(), 1);
+    assert!(!kinds(&app, &id).iter().any(|k| matches!(k, EventKind::AccountSwitched { .. })));
+
+    let other = started_feature(&app);
+    assert!(app.pick_account(&other, "claude_code", "gone").is_err());
+    let view = app.pick_account(&other, "claude_code", "work").expect("picks");
+    assert_eq!(view.accounts, vec![tl_core::AccountPick { agent: "claude_code".into(), account: "work".into() }]);
+    app.send_message(&other, "Add the banner", SendOptions::default()).expect("runs");
+    assert_eq!(agent.started.lock().expect("lock")[1].2.as_deref(), Some(std::path::Path::new(WORK)));
+}
+
 #[test]
 fn compact_and_clear_typed_while_the_agent_works_wait_for_the_run_and_go_out_in_order() {
     let (app, agent, id) = held(true);
@@ -1848,7 +2067,7 @@ fn codex_app() -> (App, Prompts) {
         AgentEvent::Finished { ok: true, summary: Some("Done.".into()), duration_ms: 1, cost_usd: None },
     ];
     let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(CodexLike(ScriptedAgent { script, prompts: prompts.clone() }))];
-    let (app, ..) = app_from(agents, prompts.clone(), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), Arc::default());
+    let (app, ..) = app_from(agents, prompts.clone(), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), Arc::default(), None);
     (app, prompts)
 }
 
