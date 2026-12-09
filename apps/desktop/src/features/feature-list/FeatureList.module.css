@@ -41,3 +41,9 @@
 .pin:hover { background: var(--tl-soft); color: var(--tl-ink); }
 .pinOn { color: var(--tl-accent); }
 .pinOn:hover { background: var(--tl-accent-soft); }
+.unreadDot, .readDot { width: 7px; height: 7px; border-radius: 50%; flex: none; margin-right: -4px; }
+.unreadDot { background: var(--tl-you); }
+.nameUnread { font-weight: 650; }
+.markUnread { flex: none; height: 24px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--tl-muted); font: inherit; font-size: 12px; cursor: pointer; opacity: 0; }
+.row:hover .markUnread, .markUnread:focus-visible { opacity: 1; }
+.markUnread:hover { background: var(--tl-soft); color: var(--tl-ink); }

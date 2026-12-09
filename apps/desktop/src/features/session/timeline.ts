@@ -7,6 +7,7 @@ const text: Dict<
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "revising" | "revised" | "notRevised" | "agentPinOne" | "agentPins" | "pinsSentOne" | "pinsSent"
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenPassedOne" | "screenFailedOne" | "screenRuns"
   | "docsDrafting" | "docsReadyOne" | "docsReady" | "docsNone" | "docsFailed" | "docAccepted" | "docApplied"
+  | "branchFrom" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed"
 > = {
   en: {
     created: "Feature created. Edit the spec on the right, then approve it.",
@@ -48,6 +49,13 @@ const text: Dict<
     screenPassedOne: "Screen check passed · {name} · {passed} of {total} step",
     screenFailedOne: "Screen check failed · {name} · {passed} of {total} step",
     screenRuns: " · run {n} times",
+    branchFrom: "Starts from {from}.",
+    branchUpdated: "Brought in the latest {from}.",
+    asked: "Asked you · {question}",
+    ciFailed: "CI checks failed · {names}",
+    ciPassed: "CI checks passed.",
+    prMerged: "Pull request merged on GitHub.",
+    prClosed: "Pull request closed without merging.",
   },
   ko: {
     created: "기능을 만들었어요. 오른쪽에서 스펙을 고친 뒤 승인해 주세요.",
@@ -89,6 +97,13 @@ const text: Dict<
     screenPassedOne: "화면 점검 통과 · {name} · {total}단계 중 {passed}단계",
     screenFailedOne: "화면 점검 실패 · {name} · {total}단계 중 {passed}단계",
     screenRuns: " · {n}번 실행",
+    branchFrom: "{from}에서 시작해요.",
+    branchUpdated: "{from}의 최신 변경을 가져왔어요.",
+    asked: "질문 · {question}",
+    ciFailed: "CI 점검 실패 · {names}",
+    ciPassed: "CI 점검을 통과했어요.",
+    prMerged: "GitHub에서 PR을 병합했어요.",
+    prClosed: "PR이 병합되지 않고 닫혔어요.",
   },
 };
 
@@ -103,6 +118,14 @@ export function parsePlan(target: string): PlanItem[] {
     .map((l) => ({ state: l.startsWith("[x]") ? "done" : l.startsWith("[~]") ? "doing" : "todo", text: l.replace(/^\[[ x~]\]\s*/, "") }) as PlanItem);
 }
 
+export type Refusal = { tool: string; target: string; rule: string; allowed: null | "once" | "always" };
+
+/** `mcp__pencil__get_guidelines` reads as `pencil · get_guidelines`. */
+export function toolLabel(tool: string): string {
+  const m = /^mcp__(.+?)__(.+)$/.exec(tool);
+  return m ? `${m[1]} · ${m[2]}` : tool;
+}
+
 export type AgentItem = {
   kind: "agent";
   key: string;
@@ -112,6 +135,7 @@ export type AgentItem = {
   files: FileChange[];
   finished: null | { ok: boolean; summary: string | null; durationMs: number; costUsd: number | null };
   suggestions: SpecSuggestion[];
+  refused: Refusal[];
   /** The run went on after a message sent mid-run; the rest shows below that message. */
   continued: boolean;
 };
@@ -143,7 +167,7 @@ export function buildTimeline(events: Event[]): Item[] {
         const before = current ? runs.get(current) : undefined;
         if (current && before && !before.finished) {
           before.continued = true;
-          const after: AgentItem = { ...before, key: `r${e.seq}c`, blocks: [], files: [], continued: false };
+          const after: AgentItem = { ...before, key: `r${e.seq}c`, blocks: [], files: [], refused: [], continued: false };
           runs.set(current, after);
           items.push(after);
         }
@@ -153,7 +177,7 @@ export function buildTimeline(events: Event[]): Item[] {
         const left = current ? runs.get(current) : undefined;
         if (left && !left.finished && left.blocks.length === 0 && left.key.endsWith("c")) items.splice(items.indexOf(left), 1);
         current = k.run_id;
-        const item: AgentItem = { kind: "agent", key: `r${e.seq}`, agent: k.agent, branch: k.branch, blocks: [], files: [], finished: null, suggestions: [], continued: false };
+        const item: AgentItem = { kind: "agent", key: `r${e.seq}`, agent: k.agent, branch: k.branch, blocks: [], files: [], finished: null, suggestions: [], refused: [], continued: false };
         runs.set(k.run_id, item);
         items.push(item);
         break;
@@ -179,6 +203,14 @@ export function buildTimeline(events: Event[]): Item[] {
         const last = run.blocks[run.blocks.length - 1];
         if (last?.type === "steps") last.steps.push({ tool: k.tool, target: k.target });
         else run.blocks.push({ type: "steps", steps: [{ tool: k.tool, target: k.target }] });
+        break;
+      }
+      case "tool_refused": {
+        runs.get(k.run_id)?.refused.push({ tool: k.tool, target: k.target, rule: k.rule, allowed: null });
+        break;
+      }
+      case "tool_allowed": {
+        for (const run of runs.values()) for (const r of run.refused) if (r.rule === k.rule && !r.allowed) r.allowed = k.always ? "always" : "once";
         break;
       }
       case "files_changed": {
@@ -304,6 +336,30 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       case "docs_applied":
         items.push({ kind: "system", key: `s${e.seq}`, text: t("docApplied", { path: k.path, source: k.source }), tone: "neutral" });
+        break;
+      case "branch_from_chosen":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("branchFrom", { from: k.from }), tone: "neutral" });
+        break;
+      case "branch_updated":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("branchUpdated", { from: k.from }), tone: "neutral" });
+        break;
+      case "agent_asked": {
+        const said = runs.get(k.run_id)?.blocks.some((b) => b.type === "text" && b.text.includes(k.question));
+        if (!said) items.push({ kind: "system", key: `s${e.seq}`, text: t("asked", { question: k.question }), tone: "neutral" });
+        break;
+      }
+      case "pr_checks":
+        items.push(
+          k.failing.length > 0
+            ? { kind: "system", key: `s${e.seq}`, text: t("ciFailed", { names: k.failing.join(", ") }), tone: "bad" }
+            : { kind: "system", key: `s${e.seq}`, text: t("ciPassed"), tone: "ok" },
+        );
+        break;
+      case "pr_merged":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("prMerged"), tone: "ok" });
+        break;
+      case "pr_closed":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("prClosed"), tone: "bad" });
         break;
       case "doc_change_dismissed":
       case "doc_change_restored":

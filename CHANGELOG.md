@@ -6,8 +6,21 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Added
 
+- Open a feature's folder in VS Code, Cursor, Zed, Xcode or Finder from the top of the feature or ⌘K, with a default app in Settings → This Mac (WS-10).
+- Keep the Mac awake while agents work, always, or never; the background service holds `caffeinate` and the sidebar says when (APP-11).
+- Heavy folders such as `node_modules` are cloned (APFS) or linked into each new feature folder before the setup command runs (WS-11).
+- Agent runs keep your MCP servers, skills, subagents and commands while leaving out your hooks, plugins and permission rules; Settings lists what agents can use and can bring in everything. Tools the agent was refused show in the chat with Allow once and Always in this repository (APP-12).
+- New feature folders start from a freshly fetched `origin/main` instead of the main checkout's HEAD. **Branch from** picks another local or remote branch, or a commit SHA; pull requests go into the picked branch.
+- "N commits behind main · Update" on a feature merges main into its branch; conflicts undo the merge and can be sent to the agent with the files listed.
+- Finish pull requests in the app: merge (squash, merge commit or rebase, remembered per repository), merge when checks pass, open as a draft and mark ready for review.
+- The daemon watches open pull requests and marks the feature shipped when GitHub merges it, even with the Ship step closed.
+- Notifications and inbox items when the agent asks a question or needs permission mid-run, when CI fails on a pull request, and when it's merged or closed. Inbox rows can be marked unread.
 - A real terminal in the workspace: shells in the feature folder with tabs and split panes, find, clickable links and the text size from Settings. The background service owns them, so they keep running when the window closes, and tabs come back after a restart.
 - Continue a chat's agent session in a terminal pane, or start another Claude Code or Codex session next to it in the same folder.
+
+### Changed
+
+- Opening a pull request no longer counts as shipped: the Ship stage waits until the pull request is merged.
 
 ## 0.1.0
 

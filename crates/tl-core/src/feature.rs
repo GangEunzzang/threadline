@@ -25,6 +25,10 @@ pub struct ThreadFacts {
     pub checks_ok: Option<bool>,
     pub qa_verified: bool,
     pub shipped: Option<(ShipMethod, String)>,
+    pub pr_merged: bool,
+    pub pr_closed: bool,
+    pub pr_failing: bool,
+    pub asked: Option<AskKind>,
 }
 
 impl ThreadFacts {
@@ -117,6 +121,44 @@ pub struct ShipView {
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub at_ms: i64,
     pub stale: bool,
+    /// When GitHub merged the pull request.
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub merged_ms: Option<i64>,
+    pub closed: bool,
+    /// CI checks that failed on the pull request's latest commit.
+    pub failing: Vec<String>,
+    /// The commit those checks ran on.
+    pub checks_commit: Option<String>,
+}
+
+impl ShipView {
+    /// The code is in the target branch: merged here, or the pull request was merged.
+    pub fn landed(&self) -> bool {
+        !self.stale && (self.method == ShipMethod::Merge || self.merged_ms.is_some())
+    }
+
+    /// A pull request that is still open on GitHub.
+    pub fn open_pr(&self) -> Option<&str> {
+        (self.method == ShipMethod::PullRequest && self.merged_ms.is_none() && !self.closed).then_some(self.url.as_deref()).flatten()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum AskKind {
+    Question,
+    Permission,
+}
+
+/// Something the agent asked of you that hasn't been answered yet.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct AgentAsk {
+    pub kind: AskKind,
+    pub text: String,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
 }
 
 /// A message waiting for the agent's current run to end.
@@ -206,6 +248,8 @@ pub struct DesignView {
 pub struct ShipOptions {
     pub branch: String,
     pub target: String,
+    /// The branch a pull request goes into: the one the feature started from.
+    pub pr_base: String,
     pub merge_blocked: Option<String>,
     pub pull_request_blocked: Option<String>,
 }
@@ -238,6 +282,9 @@ pub struct FeatureView {
     pub screen_checks: Vec<ScreenCheckView>,
     pub qa_verified: bool,
     pub shipped: Option<ShipView>,
+    /// The branch the feature starts from, when it isn't the repository's default.
+    pub branch_from: Option<String>,
+    pub asked: Option<AgentAsk>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub created_ms: i64,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
@@ -260,6 +307,8 @@ impl FeatureView {
         let mut worktree_kept = false;
         let mut issue = None;
         let mut shipped: Option<ShipView> = None;
+        let mut branch_from = None;
+        let mut asked: Option<AgentAsk> = None;
         let created_ms = events.first()?.at_ms;
         let updated_ms = events.last()?.at_ms;
 
@@ -273,6 +322,7 @@ impl FeatureView {
                 EventKind::SpecApproved => facts.spec_approved = true,
                 EventKind::RunStarted { run_id, agent, branch, worktree, base, purpose } => {
                     facts.run_running = true;
+                    asked = None;
                     facts.run_purpose = *purpose;
                     if *purpose == RunPurpose::Build {
                         facts.build_started = true;
@@ -334,6 +384,7 @@ impl FeatureView {
                     files = f.clone();
                 }
                 EventKind::ChecksStarted { command } => {
+                    asked = None;
                     facts.checks_running = true;
                     checks = Some(ChecksView {
                         command: command.clone(),
@@ -358,7 +409,10 @@ impl FeatureView {
                         stale: false,
                     });
                 }
-                EventKind::QaVerified => facts.qa_verified = true,
+                EventKind::QaVerified => {
+                    facts.qa_verified = true;
+                    asked = None;
+                }
                 EventKind::DesignRequested { round, screen, brief } => {
                     facts.design_rounds += 1;
                     let d = design.get_or_insert_with(|| DesignView { screen: screen.clone(), rounds: Vec::new(), approved: None, skipped: false, pins: Vec::new() });
@@ -415,6 +469,14 @@ impl FeatureView {
                 }
                 EventKind::Shipped { method, commit, target, url } => {
                     facts.shipped = Some((*method, target.clone()));
+                    asked = None;
+                    let same_commit = shipped
+                        .as_ref()
+                        .filter(|s| s.url.is_some() && s.url == *url && s.merged_ms.is_none() && !s.closed && s.checks_commit.as_deref() == Some(commit.as_str()));
+                    let (failing, checks_commit) = same_commit.map(|s| (s.failing.clone(), s.checks_commit.clone())).unwrap_or_default();
+                    facts.pr_merged = false;
+                    facts.pr_closed = false;
+                    facts.pr_failing = !failing.is_empty();
                     shipped = Some(ShipView {
                         method: *method,
                         commit: commit.clone(),
@@ -422,8 +484,44 @@ impl FeatureView {
                         url: url.clone(),
                         at_ms: e.at_ms,
                         stale: false,
+                        merged_ms: None,
+                        closed: false,
+                        failing,
+                        checks_commit,
                     });
                 }
+                EventKind::PrChecks { url, commit, failing } => {
+                    if let Some(s) = shipped.as_mut().filter(|s| s.url.as_ref() == Some(url)) {
+                        s.failing = failing.clone();
+                        s.checks_commit = Some(commit.clone());
+                        facts.pr_failing = !failing.is_empty() && !s.stale;
+                    }
+                }
+                EventKind::PrMerged { url } => {
+                    if let Some(s) = shipped.as_mut().filter(|s| s.url.as_ref() == Some(url)) {
+                        s.merged_ms = Some(e.at_ms);
+                        facts.pr_merged = true;
+                        facts.pr_failing = false;
+                    }
+                }
+                EventKind::PrClosed { url } => {
+                    if let Some(s) = shipped.as_mut().filter(|s| s.url.as_ref() == Some(url)) {
+                        s.closed = true;
+                        facts.pr_closed = true;
+                    }
+                }
+                EventKind::BranchFromChosen { from } => branch_from = Some(from.clone()),
+                EventKind::BranchUpdated { commit, .. } => {
+                    if let Some(r) = last_run.as_mut() {
+                        r.base = commit.clone();
+                    }
+                }
+                EventKind::AgentAsked { question, .. } => asked = Some(AgentAsk { kind: AskKind::Question, text: question.clone(), at_ms: e.at_ms }),
+                EventKind::ToolRefused { tool, target, .. } => {
+                    let text = if target.is_empty() { tool.clone() } else { target.clone() };
+                    asked = Some(AgentAsk { kind: AskKind::Permission, text, at_ms: e.at_ms });
+                }
+                EventKind::MessageSent { .. } | EventKind::ToolAllowed { .. } => asked = None,
                 EventKind::DesignRevisionRequested { round, key, .. } => {
                     facts.design_revising = Some(key.clone());
                     if let Some(r) = design.as_mut().and_then(|d| d.rounds.iter_mut().find(|r| r.round == *round)) {
@@ -499,8 +597,7 @@ impl FeatureView {
                     target: target.clone(),
                 }),
                 EventKind::MessageUnqueued { seq, .. } => queued.retain(|q| q.seq != *seq),
-                EventKind::MessageSent { .. }
-                | EventKind::AgentText { .. }
+                EventKind::AgentText { .. }
                 | EventKind::AgentTool { .. }
                 | EventKind::SpecSuggestions { .. }
                 | EventKind::Released { .. }
@@ -513,6 +610,7 @@ impl FeatureView {
             }
         }
 
+        facts.asked = asked.as_ref().map(|a| a.kind);
         facts.open_questions = questions.iter().filter(|q| q.answer.is_none()).count();
         let criteria = crate::spec::criteria(&spec);
         let stages: Vec<StageView> = registry().iter().map(|s| s.view(&facts)).collect();
@@ -553,6 +651,8 @@ impl FeatureView {
             screen_checks,
             qa_verified: facts.qa_verified,
             shipped,
+            branch_from,
+            asked,
             created_ms,
             updated_ms,
         })
@@ -566,4 +666,30 @@ pub fn title_from_description(description: &str) -> String {
         title = format!("{}…", title.trim_end());
     }
     title
+}
+
+/// The question a reply ends on, when its last paragraph asks one.
+pub fn closing_question(reply: &str) -> Option<String> {
+    let text = crate::spec::without_blocks(reply);
+    let last = text.split("\n\n").map(str::trim).filter(|p| !p.is_empty()).last()?;
+    if !(last.ends_with('?') || last.ends_with('？')) {
+        return None;
+    }
+    let mut q: String = last.chars().take(300).collect();
+    if last.chars().count() > 300 {
+        q.push('…');
+    }
+    Some(q)
+}
+
+#[cfg(test)]
+mod ask_tests {
+    use super::closing_question;
+
+    #[test]
+    fn a_reply_ending_on_a_question_asks_it() {
+        assert_eq!(closing_question("Done.\n\nShould the button stay red?").as_deref(), Some("Should the button stay red?"));
+        assert_eq!(closing_question("Done. Anything else?\n\nAll tests pass."), None);
+        assert_eq!(closing_question("버튼 색은 그대로 둘까요?\n\n```criteria\n[]\n```").as_deref(), Some("버튼 색은 그대로 둘까요?"));
+    }
 }

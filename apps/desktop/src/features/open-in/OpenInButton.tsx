@@ -1,0 +1,82 @@
+import type { FeatureId, OpenApp } from "@threadline/api-client";
+import { Button, Icon } from "@threadline/ui";
+import { useEffect, useRef, useState } from "react";
+import { useT, type Dict } from "../../shared/i18n";
+import { APP_LABELS, pickApp, useOpenApps, useOpenIn, useOpenInPref } from "../../shared/openIn";
+import styles from "./OpenIn.module.css";
+
+const text: Dict<"openIn" | "opening" | "more" | "title" | "dismiss"> = {
+  en: { openIn: "Open in {app}", opening: "Opening…", more: "Open in another app", title: "Open the feature folder", dismiss: "Dismiss" },
+  ko: { openIn: "{app}에서 열기", opening: "여는 중…", more: "다른 앱에서 열기", title: "기능 폴더 열기", dismiss: "닫기" },
+};
+
+export function OpenInButton({ repo, id }: { repo: string; id: FeatureId }) {
+  const t = useT(text);
+  const apps = useOpenApps();
+  const preferred = useOpenInPref((s) => s.app);
+  const open = useOpenIn(repo, id);
+  const [menu, setMenu] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const installed = apps.data ?? [];
+  const app = pickApp(installed, preferred);
+
+  useEffect(() => {
+    if (!menu && !open.error) return;
+    const away = (e: MouseEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) {
+        setMenu(false);
+        open.reset();
+      }
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMenu(false);
+        open.reset();
+      }
+    };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [menu, open]);
+
+  const go = (target: OpenApp) => {
+    setMenu(false);
+    open.mutate(target);
+  };
+
+  return (
+    <div className={styles.wrap} ref={wrap}>
+      <span className={styles.split}>
+        <Button kind="ghost" className={styles.main} title={t("title")} icon={<Icon name="folder" size={14} />} disabled={open.isPending || apps.isLoading} onClick={() => go(app)}>
+          {open.isPending ? t("opening") : t("openIn", { app: APP_LABELS[app] })}
+        </Button>
+        {installed.length > 1 && (
+          <Button kind="ghost" className={styles.chev} aria-label={t("more")} aria-haspopup="menu" aria-expanded={menu} disabled={open.isPending} onClick={() => setMenu(!menu)}>
+            <Icon name="down" size={12} />
+          </Button>
+        )}
+      </span>
+      {menu && (
+        <div className={styles.menu} role="menu" aria-label={t("more")}>
+          {installed.map((a) => (
+            <button key={a} role="menuitem" className={styles.item} onClick={() => go(a)}>
+              {APP_LABELS[a]}
+              {a === app && <Icon name="check" size={12} />}
+            </button>
+          ))}
+        </div>
+      )}
+      {open.error && (
+        <div className={styles.error} role="alert">
+          <span>{open.error.message}</span>
+          <button className={styles.dismiss} aria-label={t("dismiss")} onClick={() => open.reset()}>
+            <Icon name="x" size={12} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

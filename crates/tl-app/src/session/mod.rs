@@ -1,4 +1,6 @@
+mod branch;
 pub(crate) mod prompt;
+mod tools;
 
 use tl_core::t;
 use crate::{App, AppError, AppResult};
@@ -198,8 +200,16 @@ impl App {
                     EventKind::AgentText { run_id: sink_run.clone(), text }
                 }
                 AgentEvent::Tool { name, target } => EventKind::AgentTool { run_id: sink_run.clone(), tool: name, target },
+                AgentEvent::Asked(question) => EventKind::AgentAsked { run_id: sink_run.clone(), question },
+                AgentEvent::Refused { name, target, rule } => EventKind::ToolRefused { run_id: sink_run.clone(), tool: name, target, rule },
                 AgentEvent::Finished { ok, summary, duration_ms, cost_usd } => {
                     let said = summary.clone().unwrap_or_else(|| last_text.lock().map(|t| t.clone()).unwrap_or_default());
+                    if ok
+                        && purpose == RunPurpose::Build
+                        && let Some(question) = tl_core::feature::closing_question(&said)
+                    {
+                        let _ = app.record(&feature_id, EventKind::AgentAsked { run_id: sink_run.clone(), question });
+                    }
                     match purpose {
                         RunPurpose::SpecReview => {
                             let questions = tl_core::spec::questions_block(&said).unwrap_or_default();
@@ -236,7 +246,8 @@ impl App {
         } else {
             prompt
         };
-        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only, extra_dirs };
+        let allowed_tools = self.allowed_tools(id);
+        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools };
         if let Ok(mut stopped) = self.inner.stopped.lock() {
             stopped.remove(id);
         }
@@ -289,7 +300,7 @@ impl App {
         }
         let branch = format!("thread/{}-{}", id.as_str().to_lowercase(), slug(&feature.title));
         let path = self.inner.repo.join(".threadline").join("worktrees").join(id.as_str());
-        let base = self.inner.ports.vcs.head(&self.inner.repo)?;
+        let base = self.fresh_base(feature)?;
         if path.exists() {
             return Ok((branch, path.to_string_lossy().into_owned(), base, None));
         }
@@ -298,9 +309,19 @@ impl App {
         Ok((branch, path.to_string_lossy().into_owned(), base, None))
     }
 
-    /// Copies the configured untracked files in and runs the setup command, as the team configured.
+    /// Shares the heavy folders, copies the configured untracked files in and runs the setup command, as the team configured.
     fn prepare_worktree(&self, path: &std::path::Path) {
         let Ok(Some(config)) = self.inner.ports.config.read(&self.inner.repo) else { return };
+        for folder in config.shared.iter().filter_map(|f| tl_core::setup::clean_relative(f)) {
+            let from = self.inner.repo.join(&folder);
+            let to = path.join(&folder);
+            if from.is_dir() && !to.exists() {
+                if let Some(dir) = to.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                let _ = self.inner.ports.project.share(&from, &to);
+            }
+        }
         for file in &config.copy {
             let from = self.inner.repo.join(file);
             let to = path.join(file);
@@ -372,6 +393,8 @@ impl App {
             if let Ok(mut runs) = self.inner.runs.lock() {
                 runs.remove(id);
             }
+            let moved = self.moved_base(id, std::path::Path::new(worktree), base);
+            let base = moved.as_deref().unwrap_or(base);
             if let Ok(files) = self.inner.ports.vcs.changed_files(std::path::Path::new(worktree), base) {
                 let _ = self.record(id, EventKind::FilesChanged { run_id: run_id.clone(), files });
             }

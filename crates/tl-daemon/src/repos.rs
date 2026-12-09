@@ -39,14 +39,28 @@ pub struct Repos {
     pub events: broadcast::Sender<String>,
     pub started_ms: i64,
     processes: Arc<tl_checks::ShellProcesses>,
+    pub machine: Arc<crate::machine::Machine>,
+    pub claude: Arc<tl_agents::ClaudeSetup>,
     terminals: Arc<tl_checks::PtyTerminals>,
 }
 
 impl Repos {
     pub fn new(data_dir: PathBuf) -> Self {
         let (events, _) = broadcast::channel(4096);
+        let machine = Arc::new(crate::machine::Machine::load(&data_dir));
+        let claude = Arc::new(tl_agents::ClaudeSetup::new(data_dir.join("agent-tools")));
+        claude.set(machine.prefs().user_tools);
         let terminals = Arc::new(tl_checks::PtyTerminals::new(term_sink(events.clone())));
-        Self { data_dir, apps: Mutex::new(HashMap::new()), events, started_ms: SystemClock.now_ms(), processes: Arc::new(tl_checks::ShellProcesses::default()), terminals }
+        Self {
+            data_dir,
+            apps: Mutex::new(HashMap::new()),
+            events,
+            started_ms: SystemClock.now_ms(),
+            processes: Arc::new(tl_checks::ShellProcesses::default()),
+            machine,
+            claude,
+            terminals,
+        }
     }
 
     pub fn open(&self, path: &str) -> Result<(App, RepoInfo), String> {
@@ -64,6 +78,14 @@ impl Repos {
         };
         self.remember(&info);
         Ok((app, info))
+    }
+
+    pub fn apps(&self) -> Vec<App> {
+        self.apps.lock().map(|a| a.values().cloned().collect()).unwrap_or_default()
+    }
+
+    pub fn processes(&self) -> &tl_checks::ShellProcesses {
+        &self.processes
     }
 
     pub fn running(&self) -> usize {
@@ -91,7 +113,7 @@ impl Repos {
             specs: Arc::new(RepoSpecFiles),
             vcs: Arc::new(GitCli),
             clock: Arc::new(SystemClock),
-            agents: tl_agents::builtin(),
+            agents: tl_agents::builtin(self.claude.clone()),
             checks: Arc::new(tl_checks::ShellChecks),
             prs: Arc::new(tl_git::GhCli),
             project: Arc::new(tl_project::LocalProject),

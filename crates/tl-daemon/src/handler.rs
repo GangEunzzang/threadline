@@ -38,11 +38,16 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             let feature = app.create_feature(crate::sample::FEATURE).map_err(e)?;
             json(tl_api::SampleCreated { repo: info, feature: feature.id })
         }
-        Request::AgentsDetect => json(tl_agents::builtin().iter().map(|a| a.detect()).collect::<Vec<_>>()),
+        Request::AgentsDetect => json(tl_agents::builtin(repos.claude.clone()).iter().map(|a| a.detect()).collect::<Vec<_>>()),
         Request::FeaturesList { repo } => json(repos.get(&repo)?.list_features().map_err(e)?),
         Request::FeatureGet { repo, id } => json(repos.get(&repo)?.feature(&id).map_err(e)?),
         Request::FeatureThread { repo, id } => json(repos.get(&repo)?.thread(&id).map_err(e)?),
-        Request::FeatureCreate { repo, description } => json(repos.get(&repo)?.create_feature(&description).map_err(e)?),
+        Request::FeatureCreate { repo, description, from } => {
+            let app = repos.get(&repo)?;
+            let from = app.branch_from(from.as_deref()).map_err(e)?;
+            let feature = app.create_feature(&description).map_err(e)?;
+            json(app.start_from(&feature.id, from).map_err(e)?)
+        }
         Request::SpecEdit { repo, id, body } => json(repos.get(&repo)?.edit_spec(&id, &body).map_err(e)?),
         Request::SpecReview { repo, id } => json(repos.get(&repo)?.review_spec(&id).map_err(e)?),
         Request::SpecAnswer { repo, id, question, answer } => json(repos.get(&repo)?.answer_question(&id, &question, &answer).map_err(e)?),
@@ -75,7 +80,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ChecksRun { repo, id, command } => json(repos.get(&repo)?.run_checks(&id, &command).map_err(e)?),
         Request::QaVerify { repo, id } => json(repos.get(&repo)?.verify_qa(&id).map_err(e)?),
         Request::ShipOptions { repo, id } => json(repos.get(&repo)?.ship_options(&id).map_err(e)?),
-        Request::ShipRun { repo, id, method, text } => json(repos.get(&repo)?.ship_with(&id, method, text).map_err(e)?),
+        Request::ShipRun { repo, id, method, text, draft } => json(repos.get(&repo)?.ship_as(&id, method, text, draft.unwrap_or(false)).map_err(e)?),
         Request::WorktreesList { repo } => json(repos.get(&repo)?.worktrees().map_err(e)?),
         Request::WorktreesKeep { repo, id, keep } => json(repos.get(&repo)?.keep_worktree(&id, keep).map_err(e)?),
         Request::WorktreesRemove { repo, id } => json(repos.get(&repo)?.remove_worktree(&id).map_err(e)?),
@@ -87,9 +92,32 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::IssuesTrackers { repo } => json(repos.get(&repo)?.trackers()),
         Request::IssuesList { repo, source, query } => json(repos.get(&repo)?.issues(source, &query).map_err(e)?),
         Request::IssuesConnect { repo, source, fields } => json(repos.get(&repo)?.connect_tracker(source, &fields).map_err(e)?),
-        Request::FeatureFromIssue { repo, issue } => json(repos.get(&repo)?.feature_from_issue(issue).map_err(e)?),
+        Request::FeatureFromIssue { repo, issue, from } => {
+            let app = repos.get(&repo)?;
+            let from = app.branch_from(from.as_deref()).map_err(e)?;
+            let feature = app.feature_from_issue(issue).map_err(e)?;
+            json(app.start_from(&feature.id, from).map_err(e)?)
+        }
         Request::DesignReopen { repo, id } => json(repos.get(&repo)?.reopen_design(&id).map_err(e)?),
         Request::DesignImport { repo, id, image } => json(repos.get(&repo)?.import_design(&id, &image).map_err(e)?),
+        Request::MachineGet => json(repos.machine.view()),
+        Request::MachineSet { prefs } => {
+            repos.machine.save(prefs)?;
+            repos.claude.set(prefs.user_tools);
+            repos.machine.keep_awake(repos.running());
+            json(repos.machine.view())
+        }
+        Request::OpenApps => json(tl_core::ports::Processes::installed_apps(repos.processes())),
+        Request::OpenIn { repo, id, app } => json(repos.get(&repo)?.open_in(&id, app).map_err(e)?),
+        Request::AgentsTools { repo } => {
+            let app = repo.as_deref().map(|r| repos.get(r)).transpose()?;
+            let allowed = app.as_ref().map(|a| a.always_allowed()).unwrap_or_default();
+            json(repos.claude.view(app.as_ref().map(|a| a.repo()), allowed))
+        }
+        Request::ToolsAllow { repo, id, rule, always, allow_commands } => {
+            json(repos.get(&repo)?.allow_tool(&id, &rule, always, allow_commands.unwrap_or(true)).map_err(e)?)
+        }
+        Request::ToolsForget { repo, rule } => json(repos.get(&repo)?.forget_tool(&rule).map_err(e)?),
         Request::SettingsLocale { lang } => {
             tl_core::i18n::set_korean(lang == "ko");
             json(())
@@ -112,6 +140,13 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ShipDraft { repo, id } => json(repos.get(&repo)?.pr_draft(&id).map_err(e)?),
         Request::PrStatus { repo, id } => json(repos.get(&repo)?.pr_status(&id).map_err(e)?),
         Request::PrFeedback { repo, id } => json(repos.get(&repo)?.pr_feedback(&id).map_err(e)?),
+        Request::PrMerge { repo, id, method, auto } => json(repos.get(&repo)?.merge_pr(&id, method, auto).map_err(e)?),
+        Request::PrAutoOff { repo, id } => json(repos.get(&repo)?.cancel_auto_merge(&id).map_err(e)?),
+        Request::PrReady { repo, id } => json(repos.get(&repo)?.mark_pr_ready(&id).map_err(e)?),
+        Request::BranchesList { repo } => json(repos.get(&repo)?.branches().map_err(e)?),
+        Request::BranchStatus { repo, id } => json(repos.get(&repo)?.branch_status(&id).map_err(e)?),
+        Request::BranchUpdate { repo, id } => json(repos.get(&repo)?.update_branch(&id).map_err(e)?),
+        Request::BranchSendConflicts { repo, id, files } => json(repos.get(&repo)?.send_conflicts(&id, &files).map_err(e)?),
         Request::DesignPinAdd { repo, id, round, key, x, y, text } => json(repos.get(&repo)?.add_pin(&id, &tl_core::VariantTarget { round, key }, x, y, &text).map_err(e)?),
         Request::DesignPinResolve { repo, id, pin } => json(repos.get(&repo)?.resolve_pin(&id, &pin).map_err(e)?),
         Request::DesignPinsSend { repo, id, allow_commands } => {

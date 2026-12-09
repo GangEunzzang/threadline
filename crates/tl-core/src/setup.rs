@@ -24,6 +24,12 @@ pub struct RepoConfig {
     /// Untracked files (like `.env`) copied from the repository into each new feature folder.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub copy: Vec<String>,
+    /// Heavy untracked folders, like `node_modules`, cloned into each new feature folder before the setup command runs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shared: Vec<String>,
+    /// Tool rules agents may use in this repository without asking, e.g. `mcp__pencil`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allow_tools: Vec<String>,
     /// The folder the app lives in when the repository holds more than one, e.g. `mobile`. Map drafts and design scans look only there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
@@ -49,6 +55,16 @@ pub struct RepoConfig {
 pub struct ScanScope {
     pub app: Option<String>,
     pub ignore: Vec<String>,
+}
+
+/// A path inside the repository, or none when it is empty, absolute or climbs out with `..`.
+pub fn clean_relative(path: &str) -> Option<String> {
+    let path = path.trim().trim_end_matches('/');
+    let p = std::path::Path::new(path);
+    if path.is_empty() || p.is_absolute() || p.components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
+        return None;
+    }
+    Some(path.to_string())
 }
 
 impl RepoConfig {
@@ -109,5 +125,10 @@ mod tests {
         assert!(!scope.ignores("frontend-old/x.ts"));
         assert!(!scope.ignores("mobile/src/app/index.tsx"));
         assert_eq!(RepoConfig { app: Some(".".into()), ..RepoConfig::default() }.scope().app, None);
+        assert_eq!(clean_relative(" node_modules/ "), Some("node_modules".into()));
+        assert_eq!(clean_relative("apps/web/node_modules"), Some("apps/web/node_modules".into()));
+        assert_eq!(clean_relative("../elsewhere"), None);
+        assert_eq!(clean_relative("/etc"), None);
+        assert_eq!(clean_relative("./x"), None);
     }
 }

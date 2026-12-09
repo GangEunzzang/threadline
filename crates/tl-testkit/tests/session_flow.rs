@@ -1243,3 +1243,65 @@ fn terminal_panes_restore_their_agent_session_and_close_with_the_layout() {
     assert!(app.write_pane("p-shell", "x").is_err());
     assert!(app.attach_pane(&f.id, "p-shell", 100, 30, false).is_err());
 }
+
+/// Replays `script` on every run and keeps the extra tool rules each run was given.
+struct RuleWatcher {
+    script: Vec<AgentEvent>,
+    rules: Arc<Mutex<Vec<Vec<String>>>>,
+}
+
+impl tl_core::ports::AgentDriver for RuleWatcher {
+    fn id(&self) -> &'static str {
+        "claude_code"
+    }
+    fn label(&self) -> &'static str {
+        "Rules"
+    }
+    fn detect(&self) -> tl_core::ports::Detection {
+        tl_core::ports::Detection { agent: "claude_code".into(), label: "Rules".into(), installed: true, version: None, live_input: false }
+    }
+    fn start(&self, req: tl_core::ports::RunRequest, sink: tl_core::ports::AgentSink) -> tl_core::ports::PortResult<Box<dyn tl_core::ports::RunHandle>> {
+        self.rules.lock().expect("lock").push(req.allowed_tools);
+        for e in &self.script {
+            sink(e.clone());
+        }
+        Ok(Box::new(Never))
+    }
+}
+
+#[test]
+fn a_refused_tool_shows_in_the_thread_and_can_be_allowed_once_or_always() {
+    let rules = Arc::new(Mutex::new(Vec::new()));
+    let script = vec![
+        AgentEvent::Session("s-1".into()),
+        AgentEvent::Refused { name: "mcp__pencil__get_guidelines".into(), target: String::new(), rule: "mcp__pencil__get_guidelines".into() },
+        AgentEvent::Finished { ok: true, summary: Some("I couldn't read the guidelines.".into()), duration_ms: 1, cost_usd: None },
+    ];
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let (app, ..) = app_with(Arc::new(RuleWatcher { script, rules: rules.clone() }), prompts);
+    let f = app.create_feature("Draw the settings screen").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    let refused = app.thread(&f.id).expect("thread").into_iter().filter(|e| matches!(&e.kind, EventKind::ToolRefused { rule, .. } if rule == "mcp__pencil__get_guidelines")).count();
+    assert_eq!(refused, 1);
+
+    app.allow_tool(&f.id, "mcp__pencil__get_guidelines", false, true).expect("allows once");
+    app.send_message(&f.id, "And the footer", SendOptions::default()).expect("runs again");
+    {
+        let rules = rules.lock().expect("lock");
+        assert_eq!(rules[0], Vec::<String>::new());
+        assert_eq!(rules[1], ["mcp__pencil__get_guidelines"], "the retry may use it");
+        assert_eq!(rules[2], Vec::<String>::new(), "once means the next run only");
+    }
+
+    app.allow_tool(&f.id, "WebFetch(domain:docs.rs)", true, true).expect("allows always");
+    app.send_message(&f.id, "One more", SendOptions::default()).expect("runs");
+    assert_eq!(app.always_allowed(), ["WebFetch(domain:docs.rs)"]);
+    assert_eq!(rules.lock().expect("lock").last().expect("run"), &["WebFetch(domain:docs.rs)"]);
+    let kinds: Vec<_> = app.thread(&f.id).expect("thread").into_iter().map(|e| e.kind).collect();
+    assert!(kinds.iter().any(|k| matches!(k, EventKind::ToolAllowed { always: true, .. })));
+    assert!(kinds.iter().any(|k| matches!(k, EventKind::MessageSent { text } if text.contains("WebFetch(domain:docs.rs)"))));
+
+    assert!(app.forget_tool("WebFetch(domain:docs.rs)").expect("forgets").is_empty());
+    assert!(app.allow_tool(&f.id, "  ", true, true).is_err());
+}
