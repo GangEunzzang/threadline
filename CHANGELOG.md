@@ -6,9 +6,9 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Added
 
-- **Resources** (Agents → Resources): CPU and memory of every agent run, agent terminal, terminal, preview server, command and journey run, grouped by feature, plus the background service, this Mac's memory and free disk, and the disk each feature folder takes. The sidebar shows Threadline's CPU and memory and warns when the Mac runs short of memory (APP-16).
-- Idle preview servers and agent terminals hibernate after 15 minutes, 30 minutes (the default) or an hour, keeping their sessions; opening them wakes them with `claude --resume` or `codex resume`. Running agents never hibernate (APP-17).
-- Dictation in the chat: hold ⌥Space or the microphone button to talk, tap to start and stop; English and Korean, turned into text on this Mac (APP-18).
+- **Resources** (Agents → Resources): CPU and memory of every agent run, agent terminal, terminal, preview server, command and journey run, grouped by feature, plus the background service, this Mac's memory and free disk, and the disk each feature folder takes. The sidebar shows Threadline's CPU and memory and warns when the Mac runs short of memory (APP-22).
+- Idle preview servers and agent terminals hibernate after 15 minutes, 30 minutes (the default) or an hour, keeping their sessions; opening them wakes them with `claude --resume` or `codex resume`. Running agents never hibernate (APP-23).
+- Dictation in the chat: hold ⌥Space or the microphone button to talk, tap to start and stop; English and Korean, turned into text on this Mac (WK-23).
 - Codex is a first-class agent: its steps, file changes, plan and token use show in the chat, the next message resumes the same Codex session, and **Continue in Terminal** opens it in Codex.
 - Switching the agent mid-thread hands the new agent a short summary of the thread, built from the thread itself.
 - A Codex command that failed because its sandbox had no network shows under **Not allowed yet**, where you can allow the network once or always in the repository.
