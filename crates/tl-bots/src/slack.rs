@@ -119,6 +119,7 @@ impl SlackBot {
             action: raw.action,
             topic: None,
             repo: None,
+            branch: None,
         }
     }
 }

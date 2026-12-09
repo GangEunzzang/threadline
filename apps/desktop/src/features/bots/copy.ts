@@ -14,7 +14,7 @@ export type Key =
   | "rules" | "askFirst" | "askFirstHelp" | "agent" | "repoDefault" | "limit" | "limitHelp" | "atOnce"
   | "activity" | "noActivity" | "following"
   | "o_started" | "o_waiting" | "o_declined" | "o_answered" | "o_approved" | "o_shipped" | "o_replied" | "o_refused" | "o_failed"
-  | "openThread" | "openFeature";
+  | "openThread" | "openFeature" | "replyLanguage" | "replyLanguageHelp";
 
 export const text: Dict<Key> = {
   en: {
@@ -99,6 +99,8 @@ export const text: Dict<Key> = {
     o_failed: "Failed",
     openThread: "Open in {name}",
     openFeature: "Open {id}",
+    replyLanguage: "Replies in",
+    replyLanguageHelp: "The language the bot writes in where people ask it.",
   },
   ko: {
     settings: "설정",
@@ -182,5 +184,7 @@ export const text: Dict<Key> = {
     o_failed: "실패",
     openThread: "{name}에서 열기",
     openFeature: "{id} 열기",
+    replyLanguage: "답장 언어",
+    replyLanguageHelp: "요청받은 곳에서 봇이 쓰는 언어",
   },
 };

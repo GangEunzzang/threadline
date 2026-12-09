@@ -84,7 +84,7 @@ impl BotDesk {
             }
             let Ok(inbound) = channel.receive(&config) else { continue };
             for message in inbound {
-                self.handle(&Ask { config: &config, settings: &settings, channel: channel.as_ref(), inbound: &message });
+                tl_core::i18n::in_language(config.language.korean(), || self.handle(&Ask { config: &config, settings: &settings, channel: channel.as_ref(), inbound: &message }));
             }
         }
     }
@@ -257,6 +257,10 @@ impl BotDesk {
     /// Creates the feature, ties it to the conversation and has the agent read the spec.
     fn begin(&self, inbound: &BotInbound, repo: &str, settings: &BotSettings) -> Result<FeatureView, AppError> {
         let app = (self.open)(repo).map_err(AppError::Rejected)?;
+        let from = match &inbound.branch {
+            Some(b) => app.branch_from(Some(&format!("origin/{b}")))?,
+            None => None,
+        };
         let feature = match &inbound.topic {
             Some(topic) => {
                 let mut body = topic.body.trim().to_string();
@@ -264,7 +268,9 @@ impl BotDesk {
                     body = format!("{}\n\n{}", inbound.text.trim(), body).trim().to_string();
                 }
                 let source = if inbound.place.kind == BotKind::Linear { IssueSource::Linear } else { IssueSource::Github };
-                app.feature_from_issue(Issue { source, key: topic.key.clone(), title: topic.title.clone(), body, url: topic.url.clone(), labels: Vec::new() })?
+                let issue = Issue { source, key: topic.key.clone(), title: topic.title.clone(), body, url: topic.url.clone(), labels: Vec::new() };
+                // A feature stacked on a pull request goes into its branch; it must not close that pull request.
+                if inbound.branch.is_some() { app.create_feature(&issue.spec())? } else { app.feature_from_issue(issue)? }
             }
             None => app.create_feature(&inbound.text)?,
         };
@@ -272,6 +278,7 @@ impl BotDesk {
         links.retain(|l| l.place.key != inbound.place.key || l.place.kind != inbound.place.kind);
         links.push(BotLink { place: inbound.place.clone(), repo: repo.to_string(), feature: feature.id.clone(), at_ms: self.clock.now_ms() });
         self.book.save_links(&links)?;
+        let feature = app.start_from(&feature.id, from)?;
         app.review_spec_with(&feature.id, settings.agent.clone())?;
         (self.changed)();
         Ok(feature)
@@ -285,6 +292,12 @@ impl BotDesk {
         let request = pending.remove(at);
         self.book.save_pending(&pending)?;
         let settings = self.book.settings().normalized();
+        let settled = tl_core::i18n::in_language(settings.bot(request.inbound.place.kind).language.korean(), || self.settle(request, start, &settings));
+        (self.changed)();
+        settled.map(|()| self.view())
+    }
+
+    fn settle(&self, request: BotPending, start: bool, settings: &BotSettings) -> Result<(), AppError> {
         let channel = self.channel(request.inbound.place.kind);
         let entry = |outcome, note: Option<String>, feature: Option<&FeatureView>| BotActivity {
             at_ms: self.clock.now_ms(),
@@ -307,7 +320,7 @@ impl BotDesk {
             post(&BotMessage::plain(t!("Not started: it was turned down in Threadline.", "시작 안 함: Threadline에서 거절했어요.")));
             self.book.log(&entry(BotOutcome::Declined, None, None))?;
         } else {
-            match self.begin(&request.inbound, &request.repo, &settings) {
+            match self.begin(&request.inbound, &request.repo, settings) {
                 Ok(feature) => {
                     post(&started(&feature));
                     self.book.log(&entry(BotOutcome::Started, None, Some(&feature)))?;
@@ -315,13 +328,11 @@ impl BotDesk {
                 Err(e) => {
                     post(&BotMessage::plain(e.to_string()));
                     self.book.log(&entry(BotOutcome::Failed, Some(e.to_string()), None))?;
-                    (self.changed)();
                     return Err(e);
                 }
             }
         }
-        (self.changed)();
-        Ok(self.view())
+        Ok(())
     }
 
     /// Posts what happened to a feature back where it was asked for.
@@ -339,14 +350,14 @@ impl BotDesk {
             return;
         }
         let Some(feature) = (self.open)(repo).ok().and_then(|app| app.feature(&event.feature_id).ok()) else { return };
-        let Some(note) = bot::note_for(&event.kind, &feature) else { return };
         for link in links {
             let config = settings.bot(link.place.kind);
             if !config.enabled {
                 continue;
             }
+            let Some(note) = tl_core::i18n::in_language(config.language.korean(), || bot::note_for(&event.kind, &feature)) else { continue };
             if let Some(channel) = self.channel(link.place.kind) {
-                let _ = channel.post(&link.place, &bot::for_access(note.clone(), config.access));
+                let _ = channel.post(&link.place, &tl_core::i18n::in_language(config.language.korean(), || bot::for_access(note, config.access)));
             }
         }
     }
@@ -391,6 +402,15 @@ impl BotDesk {
 }
 
 fn started(feature: &FeatureView) -> BotMessage {
+    if let Some(from) = &feature.branch_from {
+        let from = from.trim_start_matches("origin/");
+        return BotMessage::plain(t!(
+            "Started {} · {} on top of {from}. The agent is reading the spec; its questions come here.",
+            "{} · {} 시작 · {from} 위에서 작업. 에이전트가 스펙을 읽고 있고, 질문은 여기에 올라와요.",
+            feature.id,
+            feature.title
+        ));
+    }
     BotMessage::plain(t!(
         "Started {} · {}. The agent is reading the spec; its questions come here.",
         "{} · {} 시작. 에이전트가 스펙을 읽고 있고, 질문은 여기에 올라와요.",

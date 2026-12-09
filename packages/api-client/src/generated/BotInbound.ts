@@ -16,4 +16,8 @@ action: BotAction | null, topic: BotTopic | null,
 /**
  * The local repository the place belongs to, when the service tells (GitHub).
  */
-repo: string | null, };
+repo: string | null, 
+/**
+ * The pull request branch the message was written on; the feature is built on top of it.
+ */
+branch: string | null, };

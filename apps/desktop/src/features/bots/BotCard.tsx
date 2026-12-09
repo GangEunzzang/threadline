@@ -139,6 +139,17 @@ function Permissions({ bot, health, repos, onChange }: { bot: BotConfig; health:
         </span>
         <p className={styles.help}>{bot.access === "build" ? t("buildHelp") : t("readOnlyHelp")}</p>
       </div>
+      <div className={styles.field}>
+        <span>{t("replyLanguage")}</span>
+        <span className={styles.segment} role="radiogroup" aria-label={t("replyLanguage")}>
+          {(["en", "ko"] as const).map((l) => (
+            <button key={l} role="radio" aria-checked={bot.language === l} className={bot.language === l ? styles.segOn : styles.seg} onClick={() => onChange({ ...bot, language: l })}>
+              {l === "en" ? "English" : "한국어"}
+            </button>
+          ))}
+        </span>
+        <p className={styles.help}>{t("replyLanguageHelp")}</p>
+      </div>
       {bot.kind !== "github" && (
         <label className={styles.field}>
           <span>{bot.kind === "slack" ? t("placesSlack") : t("placesLinear")}</span>

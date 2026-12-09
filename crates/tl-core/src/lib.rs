@@ -48,7 +48,7 @@ pub use machine::{AgentTool, AgentToolsView, KeepAwake, MachinePrefs, MachineVie
 pub use library::{Capture, ScreenStatus, ScreenVersion, ScreenView};
 pub use setup::{DesignSources, Preview, RepoConfig, ScanScope, SetupReport};
 pub use issues::{Issue, IssueSource, TrackerStatus};
-pub use bot::{BotAccess, BotAction, BotActivity, BotButton, BotConfig, BotHealth, BotInbound, BotKind, BotLink, BotMessage, BotOutcome, BotPending, BotPerson, BotPlace, BotSettings, BotTopic, BotsView};
+pub use bot::{BotAccess, BotAction, BotActivity, BotButton, BotConfig, BotHealth, BotInbound, BotKind, BotLanguage, BotLink, BotMessage, BotOutcome, BotPending, BotPerson, BotPlace, BotSettings, BotTopic, BotsView};
 pub use release::{DeployConfig, EnvKind, Environment, Release, ReleaseKind, ReleaseState, ReleaseStep, ReleasesView, StepKind, StepState};
 pub use branch::{BranchList, BranchStatus, BranchUpdate, MergeIn};
 pub use pr::{CheckState, MergeStyle, PrCheck, PrComment, PrDraft, PrStatus};

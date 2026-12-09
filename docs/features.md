@@ -202,9 +202,9 @@ The feature's own folder, browsed and edited next to the chat (**Files** at the 
 | INT-1 | GitHub: start from an issue, link PRs and checks | 26 · Issue picker | built (pick an open issue; the spec links back and the pull request closes it) | v0.1 |
 | INT-2 | Linear and Jira issues | 26 · Issue picker | built (Linear API key or Jira site, email and token, kept in the keychain; issues assigned to you) | v0.1 |
 | INT-4 | Slack bot over Socket Mode: your own Slack app from a manifest, tokens in the keychain; mention it or DM it to start a feature, replies in the thread with the agent's questions as buttons, approve and build, open the pull request, checks and merge | 62 · Bots | built (checked against a stand-in Slack server; not yet against a real workspace) | v0.4 |
-| INT-5 | GitHub bot: comment `@threadline …` on an issue or pull request in the bot's repositories; read through `gh` every 15 s, replies as comments | 62 · Bots | built (a comment on a pull request starts a feature from its text, not on top of its branch) | v0.4 |
+| INT-5 | GitHub bot: comment `@threadline …` on an issue or pull request in the bot's repositories; read through `gh` every 15 s, replies as comments | 62 · Bots | built (a comment on a pull request builds on top of its branch and opens its pull request into it; pull requests from forks start from the default branch) | v0.4 |
 | INT-6 | Linear bot: comment `@threadline …` on an issue; read through the Linear API every 20 s with the key from Settings → Issues, replies in the comment's thread | 62 · Bots | built (checked against a stand-in Linear server; replies are posted as the key's owner) | v0.4 |
-| INT-7 | Bot permissions and activity: repositories, who may ask, read only or build and ship, channels or teams per bot; ask before an agent starts, agent, how many at once, an off switch and an activity log for all | 62 · Bots | built | v0.4 |
+| INT-7 | Bot permissions and activity: repositories, who may ask, read only or build and ship, channels or teams per bot; ask before an agent starts, agent, how many at once, an off switch and an activity log for all; replies in English or Korean per bot | 62 · Bots | built | v0.4 |
 
 ## OPS · Running the open-source project
 

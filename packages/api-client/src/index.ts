@@ -189,6 +189,7 @@ export type { BotConfig } from "./generated/BotConfig";
 export type { BotHealth } from "./generated/BotHealth";
 export type { BotInbound } from "./generated/BotInbound";
 export type { BotKind } from "./generated/BotKind";
+export type { BotLanguage } from "./generated/BotLanguage";
 export type { BotLink } from "./generated/BotLink";
 export type { BotMessage } from "./generated/BotMessage";
 export type { BotOutcome } from "./generated/BotOutcome";

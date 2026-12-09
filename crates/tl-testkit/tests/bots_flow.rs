@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use tl_app::bots::BotDesk;
 use tl_app::{App, Ports};
 use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortResult, RunHandle, RunRequest};
-use tl_core::{BotAccess, BotAction, BotInbound, BotKind, BotOutcome, BotPerson, BotPlace, BotSettings, BotTopic, Event};
+use tl_core::{BotAccess, BotAction, BotInbound, BotKind, BotLanguage, BotOutcome, BotPerson, BotPlace, BotSettings, BotTopic, Event};
 use tl_store::SqliteEventStore;
 use tl_testkit::*;
 
@@ -126,6 +126,7 @@ fn slack(who: &str, text: &str, action: Option<BotAction>) -> BotInbound {
         action,
         topic: None,
         repo: None,
+        branch: None,
     }
 }
 
@@ -204,6 +205,7 @@ fn a_github_comment_starts_a_feature_from_its_issue() {
         action: None,
         topic: Some(BotTopic { key: format!("#{n}"), title: "Coupon error on mobile".into(), body: "No reason shown.".into(), url: format!("https://github.com/o/r/issues/{n}") }),
         repo: Some("/repo".into()),
+        branch: None,
     };
     k.ask(&k.github, comment(12));
     let feature = k.app.list_features().expect("list").pop().expect("started");
@@ -222,4 +224,40 @@ fn no_more_than_the_limit_of_agents_work_for_bots_at_once() {
     k.ask(&k.slack, other);
     assert_eq!(k.app.list_features().expect("list").len(), 1);
     assert!(k.slack.last().expect("busy").text.starts_with("Busy: 1 of 1 bot agents"), "{:?}", k.slack.texts());
+}
+
+#[test]
+fn a_comment_on_a_pull_request_builds_on_top_of_its_branch() {
+    let k = kit(|_| {});
+    let mut comment = slack("mina", "handle expired coupons too", None);
+    comment.place = BotPlace { kind: BotKind::Github, key: "o/r#7".into(), channel: "o/r".into(), direct: false, label: "o/r#7".into(), url: None, reply_to: None };
+    comment.topic = Some(BotTopic { key: "#7".into(), title: "Coupon reasons".into(), body: "".into(), url: "https://github.com/o/r/pull/7".into() });
+    comment.repo = Some("/repo".into());
+    comment.branch = Some("feat/coupon-reasons".into());
+    k.ask(&k.github, comment);
+    let feature = k.app.list_features().expect("list").pop().expect("started");
+    let view = k.app.feature(&feature.id).expect("loads");
+    assert_eq!(view.branch_from.as_deref(), Some("origin/feat/coupon-reasons"));
+    assert!(view.issue.is_none(), "its pull request must not close the one it builds on");
+    assert!(view.spec.contains("https://github.com/o/r/pull/7"), "the spec still links back");
+    assert!(k.github.texts()[0].contains("on top of feat/coupon-reasons"), "{:?}", k.github.texts());
+
+    let mut gone = slack("mina", "and this", None);
+    gone.place.key = "o/r#8".into();
+    gone.branch = Some("missing-branch".into());
+    k.ask(&k.github, gone);
+    assert_eq!(k.app.list_features().expect("list").len(), 1, "a branch that can't be found starts nothing");
+}
+
+#[test]
+fn each_bot_writes_in_its_own_language() {
+    tl_core::i18n::set_korean(false);
+    let k = kit(|s| s.bots.iter_mut().filter(|b| b.kind == BotKind::Slack).for_each(|b| b.language = BotLanguage::Ko));
+    k.ask(&k.slack, slack("mina", "coupon reasons", None));
+    let texts = k.slack.texts();
+    assert!(texts[0].contains("시작"), "{texts:?}");
+    assert!(texts[1].contains("스펙에 대한 에이전트 질문"), "questions follow the bot's language: {texts:?}");
+    assert!(!tl_core::i18n::korean(), "the app's own language stays English");
+    k.ask(&k.github, BotInbound { place: BotPlace { kind: BotKind::Github, key: "o/r#1".into(), channel: "o/r".into(), direct: false, label: "o/r#1".into(), url: None, reply_to: None }, ..slack("mina", "help", None) });
+    assert!(k.github.texts()[0].starts_with("Mention me"), "the GitHub bot stays in English");
 }

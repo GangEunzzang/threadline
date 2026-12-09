@@ -51,11 +51,29 @@ pub struct BotConfig {
     /// Slack channels or Linear team keys to listen in; empty listens everywhere it is added.
     #[serde(default)]
     pub places: Vec<String>,
+    /// The language the bot writes in where people ask it, whatever language this app is in.
+    #[serde(default)]
+    pub language: BotLanguage,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum BotLanguage {
+    #[default]
+    En,
+    Ko,
+}
+
+impl BotLanguage {
+    pub fn korean(self) -> bool {
+        self == BotLanguage::Ko
+    }
 }
 
 impl BotConfig {
     pub fn new(kind: BotKind) -> Self {
-        Self { kind, enabled: false, repos: Vec::new(), anyone: false, people: Vec::new(), access: BotAccess::ReadOnly, places: Vec::new() }
+        Self { kind, enabled: false, repos: Vec::new(), anyone: false, people: Vec::new(), access: BotAccess::ReadOnly, places: Vec::new(), language: BotLanguage::En }
     }
 
     pub fn allows(&self, who: &BotPerson) -> bool {
@@ -170,6 +188,9 @@ pub struct BotInbound {
     pub topic: Option<BotTopic>,
     /// The local repository the place belongs to, when the service tells (GitHub).
     pub repo: Option<String>,
+    /// The pull request branch the message was written on; the feature is built on top of it.
+    #[serde(default)]
+    pub branch: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

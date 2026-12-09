@@ -105,6 +105,7 @@ impl GithubBot {
             let Some(text) = addressed(body, HANDLE) else { continue };
             let number = c["issue_url"].as_str().and_then(|u| u.rsplit('/').next()).unwrap_or_default().to_string();
             let issue = self.gh(&["api", &format!("repos/{slug}/issues/{number}")], None).unwrap_or_default();
+            let branch = if issue["pull_request"].is_null() { None } else { self.gh(&["api", &format!("repos/{slug}/pulls/{number}")], None).ok().and_then(|pr| same_repo_head(&pr, slug)) };
             let login = c["user"]["login"].as_str().unwrap_or_default().to_string();
             out.push(BotInbound {
                 place: BotPlace {
@@ -126,12 +127,19 @@ impl GithubBot {
                     url: issue["html_url"].as_str().unwrap_or_default().to_string(),
                 }),
                 repo: Some(repo.to_string()),
+                branch,
             });
         }
         let excess = cursor.seen.len().saturating_sub(500);
         cursor.seen.drain(..excess);
         Ok(out)
     }
+}
+
+/// A pull request's branch, when it lives in the same repository; a fork's branch can't be built on here.
+pub(crate) fn same_repo_head(pr: &serde_json::Value, slug: &str) -> Option<String> {
+    let head = &pr["head"];
+    (head["repo"]["full_name"].as_str()?.eq_ignore_ascii_case(slug)).then(|| head["ref"].as_str().map(String::from)).flatten()
 }
 
 /// `owner/name` of a GitHub remote URL.
@@ -219,5 +227,8 @@ mod tests {
         assert_eq!(slug_of("https://github.com/o/r.git\n").as_deref(), Some("o/r"));
         assert_eq!(slug_of("git@github.com:o/r.git").as_deref(), Some("o/r"));
         assert_eq!(slug_of("https://gitlab.com/o/r"), None);
+        let pr = |owner: &str| serde_json::json!({ "head": { "ref": "feat/coupons", "repo": { "full_name": format!("{owner}/r") } } });
+        assert_eq!(same_repo_head(&pr("o"), "o/r").as_deref(), Some("feat/coupons"));
+        assert_eq!(same_repo_head(&pr("fork"), "o/r"), None);
     }
 }

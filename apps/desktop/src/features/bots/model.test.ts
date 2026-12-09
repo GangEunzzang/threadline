@@ -2,7 +2,7 @@ import type { BotConfig } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
 import { outcomeTone, parseList, repoName, toggled, turnedOn } from "./model";
 
-const bot: BotConfig = { kind: "github", enabled: false, repos: [], anyone: false, people: [], access: "read_only", places: [] };
+const bot: BotConfig = { kind: "github", enabled: false, repos: [], anyone: false, people: [], access: "read_only", places: [], language: "en" };
 
 describe("bots model", () => {
   it("reads lists typed with commas, spaces or lines, once each", () => {

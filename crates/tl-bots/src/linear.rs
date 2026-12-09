@@ -126,6 +126,7 @@ pub(crate) fn inbound(nodes: &serde_json::Value, cursor: &mut Cursor) -> Vec<Bot
                 url: issue["url"].as_str().unwrap_or_default().to_string(),
             }),
             repo: None,
+            branch: None,
         });
     }
     let excess = cursor.seen.len().saturating_sub(500);

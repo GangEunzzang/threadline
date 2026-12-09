@@ -216,7 +216,7 @@ Start and follow features from Slack, GitHub and Linear. Open **Settings → Bot
 
 What happens in the conversation:
 
-1. The first message starts a feature in the bot's first repository, or the one the message names by folder name. GitHub and Linear features start from the issue, so the pull request closes it. The agent reads the spec without changing files.
+1. The first message starts a feature in the bot's first repository, or the one the message names by folder name. GitHub and Linear features start from the issue, so the pull request closes it. A comment on a GitHub pull request builds on top of that pull request's branch, and its pull request goes into that branch (not for pull requests from forks). The agent reads the spec without changing files.
 2. Its questions come back as buttons in Slack, or a numbered list on GitHub and Linear (reply with a number or your own answer).
 3. When the spec is ready, **Approve and build** (or reply `approve`) approves it and starts the build.
 4. When the build is done, **Open pull request** (or `ship`) opens the pull request. Checks passing or failing, the merge and a closed pull request are posted too.
@@ -228,6 +228,7 @@ Each bot has its own permissions:
 - **Who can ask**: only the people you list (Slack member IDs or names, GitHub logins, Linear names or emails), or anyone who can reach it. Turning a bot on adds you.
 - **What it can do**: **Read only** starts features and talks about the spec; **Build and ship** also approves, builds and opens the pull request.
 - **Channels** (Slack) or **Teams** (Linear) to answer in; empty means everywhere.
+- **Replies in**: English or Korean, whatever language Threadline itself is in. English by default.
 
 For every bot: **Ask me before an agent starts** holds new requests under **Waiting for you** until you press **Start** or **Turn down**; **Agent** picks the agent; **At once** caps how many bot features have an agent working (1, 2 or 5). **Bots on** at the top turns every bot off at once. **Activity** lists what each bot received and did, with links to the feature and the conversation.
 
