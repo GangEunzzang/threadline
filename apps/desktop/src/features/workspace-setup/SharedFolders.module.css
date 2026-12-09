@@ -1,0 +1,12 @@
+.box { display: flex; flex-direction: column; gap: 6px; }
+.row { display: grid; grid-template-columns: minmax(80px, 160px) 1fr auto auto; align-items: center; gap: 10px; padding: 6px 8px 6px 10px; border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); background: var(--tl-panel); }
+.path { font-family: var(--tl-mono); font-size: 12px; color: var(--tl-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta { min-width: 0; font-size: 12px; color: var(--tl-sub); line-height: 1.4; }
+.segment { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--tl-soft); gap: 2px; }
+.seg, .segOn { height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--tl-sub); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
+.segOn { background: var(--tl-panel); color: var(--tl-ink); box-shadow: var(--tl-shadow); }
+.remove { width: 22px; height: 22px; border: 0; border-radius: 6px; background: none; color: var(--tl-muted); display: grid; place-items: center; cursor: pointer; }
+.remove:hover { background: var(--tl-soft); color: var(--tl-ink); }
+.addRow { display: flex; gap: 8px; }
+.input { flex: 1; min-width: 0; height: 32px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); background: var(--tl-panel); font-family: var(--tl-mono); font-size: 12px; color: var(--tl-ink); outline: none; }
+.input:focus { border-color: var(--tl-accent); }

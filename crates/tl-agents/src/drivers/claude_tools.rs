@@ -8,12 +8,15 @@
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tl_core::machine::mcp_rule;
 use tl_core::{AgentTool, AgentToolsView, ToolOrigin, UserTools};
 
 const LINKED: [&str; 3] = ["skills", "agents", "commands"];
 
 pub struct ClaudeSetup {
     user_tools: RwLock<UserTools>,
+    allow_user_mcp: AtomicBool,
     home: Option<PathBuf>,
     /// Holds `.claude/{skills,agents,commands}` links to the person's own folders.
     links_dir: PathBuf,
@@ -25,13 +28,17 @@ impl ClaudeSetup {
     }
 
     pub fn with_home(home: Option<PathBuf>, links_dir: PathBuf) -> Self {
-        Self { user_tools: RwLock::new(UserTools::default()), home, links_dir }
+        Self { user_tools: RwLock::new(UserTools::default()), allow_user_mcp: AtomicBool::new(false), home, links_dir }
     }
 
     pub fn set(&self, mode: UserTools) {
         if let Ok(mut m) = self.user_tools.write() {
             *m = mode;
         }
+    }
+
+    pub fn set_allow_user_mcp(&self, on: bool) {
+        self.allow_user_mcp.store(on, Ordering::Relaxed);
     }
 
     pub fn mode(&self) -> UserTools {
@@ -46,23 +53,33 @@ impl ClaudeSetup {
         self.home.as_ref().map(|h| h.join(".claude"))
     }
 
-    /// Arguments that decide which settings, servers and folders the run loads.
-    pub fn args(&self) -> Vec<String> {
+    /// Arguments that decide which settings, servers and folders the run loads, and which of the
+    /// person's MCP servers it may use without asking. Read-only runs never get extra tools.
+    pub fn args(&self, read_only: bool) -> Vec<String> {
         let mode = self.mode();
-        if mode == UserTools::All {
-            return Vec::new();
+        let user_servers = match (mode, self.user_file()) {
+            (UserTools::Off, _) | (_, None) => Vec::new(),
+            (_, Some(file)) => servers(&file),
+        };
+        let mut args = Vec::new();
+        if mode != UserTools::All {
+            args.extend(["--setting-sources".to_string(), "project,local".to_string()]);
         }
-        let mut args = vec!["--setting-sources".to_string(), "project,local".to_string()];
-        if mode == UserTools::Off {
-            return args;
+        if mode == UserTools::Tools {
+            if let Some(file) = self.user_file().filter(|_| !user_servers.is_empty()) {
+                args.push("--mcp-config".into());
+                args.push(file.to_string_lossy().into_owned());
+            }
+            if self.link_user_folders() {
+                args.push("--add-dir".into());
+                args.push(self.links_dir.to_string_lossy().into_owned());
+            }
         }
-        if let Some(file) = self.user_file().filter(|f| !servers(f).is_empty()) {
-            args.push("--mcp-config".into());
-            args.push(file.to_string_lossy().into_owned());
-        }
-        if self.link_user_folders() {
-            args.push("--add-dir".into());
-            args.push(self.links_dir.to_string_lossy().into_owned());
+        if !read_only && self.allow_user_mcp.load(Ordering::Relaxed) {
+            for (name, _) in &user_servers {
+                args.push("--allowedTools".into());
+                args.push(mcp_rule(name));
+            }
         }
         args
     }
@@ -95,14 +112,14 @@ impl ClaudeSetup {
         let mut view = AgentToolsView { user_tools: mode, allowed, ..AgentToolsView::default() };
         if mode != UserTools::Off {
             if let Some(file) = self.user_file() {
-                view.mcp_servers.extend(servers(&file).into_iter().map(|(name, detail)| AgentTool { name, origin: ToolOrigin::User, detail }));
+                view.mcp_servers.extend(servers(&file).into_iter().map(|(name, detail)| AgentTool { rule: Some(mcp_rule(&name)), name, origin: ToolOrigin::User, detail }));
             }
             if let Some(dir) = self.user_dir() {
                 view.skills.extend(skills(&dir.join("skills"), ToolOrigin::User));
             }
         }
         if let Some(repo) = repo {
-            view.mcp_servers.extend(servers(&repo.join(".mcp.json")).into_iter().map(|(name, detail)| AgentTool { name, origin: ToolOrigin::Project, detail }));
+            view.mcp_servers.extend(servers(&repo.join(".mcp.json")).into_iter().map(|(name, detail)| AgentTool { rule: Some(mcp_rule(&name)), name, origin: ToolOrigin::Project, detail }));
             view.skills.extend(skills(&repo.join(".claude").join("skills"), ToolOrigin::Project));
         }
         if let Some(settings) = self.user_dir().and_then(|d| read_json(&d.join("settings.json"))) {
@@ -167,7 +184,7 @@ fn skills(dir: &Path, origin: ToolOrigin) -> Vec<AgentTool> {
                 return None;
             }
             let body = std::fs::read_to_string(e.path().join("SKILL.md")).ok()?;
-            Some(AgentTool { name, origin, detail: description(&body) })
+            Some(AgentTool { name, origin, detail: description(&body), rule: None })
         })
         .collect();
     out.sort_by(|a, b| a.name.cmp(&b.name));
@@ -234,7 +251,7 @@ mod tests {
         let links = temp("links");
         let setup = ClaudeSetup::with_home(Some(home.clone()), links.clone());
 
-        let args = setup.args();
+        let args = setup.args(false);
         assert!(args.windows(2).any(|w| w[0] == "--setting-sources" && w[1] == "project,local"));
         assert!(args.windows(2).any(|w| w[0] == "--mcp-config" && w[1].ends_with(".claude.json")));
         assert!(args.windows(2).any(|w| w[0] == "--add-dir" && Path::new(&w[1]) == links));
@@ -242,15 +259,19 @@ mod tests {
         assert!(!links.join(".claude/agents").exists(), "only folders the person has are linked");
 
         let view = setup.view(None, vec!["mcp__pencil".into()]);
-        assert_eq!(view.mcp_servers, vec![AgentTool { name: "pencil".into(), origin: ToolOrigin::User, detail: "pencil".into() }]);
+        assert_eq!(view.mcp_servers, vec![AgentTool { name: "pencil".into(), origin: ToolOrigin::User, detail: "pencil".into(), rule: Some("mcp__pencil__*".into()) }]);
         assert_eq!(view.skills[0].detail, "Keeps things tidy");
         assert_eq!((view.user_hooks, view.user_plugins.clone(), view.user_rules), (3, vec!["vercel".to_string()], 1));
         assert!(!serde_json::to_string(&view).expect("test files").contains("secret"));
 
+        assert!(!args.iter().any(|a| a == "--allowedTools"), "servers ask first unless allowed up front");
+        setup.set_allow_user_mcp(true);
+        assert!(setup.args(false).windows(2).any(|w| w[0] == "--allowedTools" && w[1] == "mcp__pencil__*"));
+        assert!(!setup.args(true).iter().any(|a| a == "--allowedTools"), "read-only runs stay read-only");
         setup.set(UserTools::Off);
-        assert_eq!(setup.args(), vec!["--setting-sources", "project,local"]);
+        assert_eq!(setup.args(false), vec!["--setting-sources", "project,local"]);
         assert!(setup.view(None, Vec::new()).mcp_servers.is_empty());
         setup.set(UserTools::All);
-        assert!(setup.args().is_empty());
+        assert_eq!(setup.args(false), vec!["--allowedTools", "mcp__pencil__*"], "everything loads; the up-front rule still applies");
     }
 }

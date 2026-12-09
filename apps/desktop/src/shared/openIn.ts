@@ -4,12 +4,36 @@ import { create } from "zustand";
 
 const KEY = "threadline.openIn";
 
-export const APP_LABELS: Record<OpenApp, string> = { vs_code: "VS Code", cursor: "Cursor", zed: "Zed", xcode: "Xcode", finder: "Finder" };
+export const APP_LABELS: Record<OpenApp, string> = {
+  vs_code: "VS Code",
+  cursor: "Cursor",
+  zed: "Zed",
+  xcode: "Xcode",
+  intellij: "IntelliJ IDEA",
+  webstorm: "WebStorm",
+  pycharm: "PyCharm",
+  goland: "GoLand",
+  rustrover: "RustRover",
+  android_studio: "Android Studio",
+  terminal: "Terminal",
+  iterm: "iTerm",
+  ghostty: "Ghostty",
+  warp: "Warp",
+  finder: "Finder",
+};
+
+const TERMINALS: OpenApp[] = ["terminal", "iterm", "ghostty", "warp"];
+
+export type AppKind = "editor" | "terminal" | "finder";
+
+export function appKind(app: OpenApp): AppKind {
+  return app === "finder" ? "finder" : TERMINALS.includes(app) ? "terminal" : "editor";
+}
 
 /** The preferred app when it is installed, else the first editor found, else Finder. */
 export function pickApp(installed: OpenApp[], preferred: OpenApp | null): OpenApp {
   if (preferred && installed.includes(preferred)) return preferred;
-  return installed.find((a) => a !== "finder") ?? "finder";
+  return installed.find((a) => appKind(a) === "editor") ?? "finder";
 }
 
 function load(): OpenApp | null {

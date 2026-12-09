@@ -355,14 +355,15 @@ impl App {
     /// Shares the heavy folders, copies the configured untracked files in and runs the setup command, as the team configured.
     fn prepare_worktree(&self, path: &std::path::Path) {
         let Ok(Some(config)) = self.inner.ports.config.read(&self.inner.repo) else { return };
-        for folder in config.shared.iter().filter_map(|f| tl_core::setup::clean_relative(f)) {
+        for shared in &config.shared {
+            let Some(folder) = tl_core::setup::clean_relative(&shared.path) else { continue };
             let from = self.inner.repo.join(&folder);
             let to = path.join(&folder);
             if from.is_dir() && !to.exists() {
                 if let Some(dir) = to.parent() {
                     let _ = std::fs::create_dir_all(dir);
                 }
-                let _ = self.inner.ports.project.share(&from, &to);
+                let _ = self.inner.ports.project.share(&from, &to, shared.link);
             }
         }
         for file in &config.copy {
