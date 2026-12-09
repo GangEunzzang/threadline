@@ -19,6 +19,7 @@ const text: Dict<
   | "checks" | "checksBody" | "checksLabel"
   | "preview" | "previewBody" | "previewCommand" | "previewUrl"
   | "folders" | "foldersBody" | "foldersSetup" | "foldersCopy" | "foldersHint"
+  | "guides" | "guidesBody" | "guidesLabel" | "guidesFound"
   | "scope" | "scopeBody" | "scopeApp" | "scopeIgnore" | "scopeHint"
   | "design" | "found" | "tokensAfter" | "andComponents" | "componentsAfter" | "foundEndTokens" | "foundEndComponents" | "noTokens"
   | "signedIn" | "runIt" | "trySample" | "startOwn" | "savedBefore" | "savedAfter"
@@ -50,6 +51,10 @@ const text: Dict<
     previewBody: "How to start your app, so Threadline can show and capture screens.",
     previewCommand: "Command that starts the app",
     previewUrl: "Address of the running app",
+    guides: "Design rules",
+    guidesBody: "Documents the agent follows when it draws designs, such as your design system's DESIGN-LANGUAGE.md. Files or folders, inside or outside this repository.",
+    guidesLabel: "Design rule documents, comma-separated",
+    guidesFound: "Found in this repository: ",
     folders: "Feature folders",
     foldersBody: "Each feature gets its own folder. Prepare it the way your app needs before the agent starts.",
     foldersSetup: "Setup command for new feature folders",
@@ -108,6 +113,10 @@ const text: Dict<
     previewBody: "앱을 띄우는 방법이에요. Threadline이 화면을 보여 주고 캡처할 때 써요.",
     previewCommand: "앱을 띄우는 명령",
     previewUrl: "실행 중인 앱 주소",
+    guides: "디자인 규칙",
+    guidesBody: "에이전트가 시안을 그릴 때 따르는 문서예요. 예: 디자인 시스템의 DESIGN-LANGUAGE.md. 이 저장소 안이나 밖의 파일·폴더를 넣을 수 있어요.",
+    guidesLabel: "디자인 규칙 문서, 쉼표로 구분",
+    guidesFound: "이 저장소에서 찾은 것: ",
     folders: "기능 폴더",
     foldersBody: "기능마다 폴더가 따로 생겨요. 에이전트가 시작하기 전에 앱에 필요한 대로 준비해요.",
     foldersSetup: "새 기능 폴더 준비 명령",
@@ -251,6 +260,23 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
               aria-label={t("previewUrl")}
             />
           </span>
+        </Row>
+        <Row state={(config.design_guides?.length ?? 0) > 0 || (report.design.guides.length ?? 0) > 0 ? "ok" : "optional"} title={t("guides")}>
+          <span>{t("guidesBody")}</span>
+          <input
+            className={styles.input}
+            value={(config.design_guides ?? []).join(", ")}
+            onChange={(e) => set({ design_guides: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
+            placeholder="~/design-system/docs/DESIGN-LANGUAGE.md"
+            spellCheck={false}
+            aria-label={t("guidesLabel")}
+          />
+          {report.design.guides.length > 0 && (
+            <span className={styles.hint}>
+              {t("guidesFound")}
+              <code>{report.design.guides.join(", ")}</code>
+            </span>
+          )}
         </Row>
         <Row state={config.setup?.trim() || (config.copy?.length ?? 0) > 0 ? "ok" : "optional"} title={t("folders")}>
           <span>{t("foldersBody")}</span>

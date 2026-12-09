@@ -148,6 +148,7 @@ When the repository has a preview command (Repository setup), design options are
 
 Options are drawn to fit the app you already have. Threadline finds your UI kit in package.json (and any token files), and the agent reads the closest existing screens before drawing.
 
+- **Design rules**: in Repository setup, list your design system's rule documents (for example `DESIGN-LANGUAGE.md`), even if they live in another repository. Threadline also finds `DESIGN*.md` and `UX-*.md` at the root, in `docs/` and in your UI kit's package. The agent reads them before drawing and follows them over its own taste.
 - **Existing screens to match** on the Design step: add screenshots, or capture a page from the running app. If the page needs a login, press **Sign in first** and sign in once in the window that opens; later captures stay signed in.
 - After building, the Design step shows **Does the built screen match the design?** Capture the running page next to the approved design, and press **Ask the agent to match the design** to send both with what to fix.
 

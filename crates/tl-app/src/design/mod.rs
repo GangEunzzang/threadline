@@ -31,7 +31,22 @@ impl App {
         }
         let worktree_hint = feature.last_run.as_ref().map(|r| r.worktree.clone());
         let sources = self.inner.ports.project.design_sources(worktree_hint.as_deref().map(Path::new).unwrap_or(&self.inner.repo), &self.scan_scope());
-        let live = self.inner.ports.config.read(&self.inner.repo).ok().flatten().and_then(|c| c.preview).is_some_and(|p| !p.command.trim().is_empty());
+        let config = self.inner.ports.config.read(&self.inner.repo).ok().flatten().unwrap_or_default();
+        let live = config.preview.as_ref().is_some_and(|p| !p.command.trim().is_empty());
+        let mut sources = sources;
+        let mut options = options;
+        for guide in &config.design_guides {
+            let full = match guide.trim().strip_prefix("~/") {
+                Some(rest) => std::env::var("HOME").map(|h| format!("{h}/{rest}")).unwrap_or_else(|_| guide.trim().to_string()),
+                None => guide.trim().to_string(),
+            };
+            if !sources.guides.contains(&full) {
+                sources.guides.push(full.clone());
+            }
+            if Path::new(&full).is_absolute() {
+                options.attachments.push(full);
+            }
+        }
         let text = prompt::design(&feature, &dir, previous.as_deref(), &brief, &sources, &options.attachments, live);
         self.launch(id, &feature, sent.seq, text, RunPurpose::Design, Some((round, dir)), &options).inspect_err(|_| {
             let _ = self.record(id, EventKind::DesignRoundFinished { round, variants: Vec::new() });

@@ -4,4 +4,8 @@ export type DesignSources = { tokens: Array<string>, components: string | null,
 /**
  * UI packages the app's screens are built with, from package.json (e.g. @mui/material, an in-house kit).
  */
-libraries: Array<string>, };
+libraries: Array<string>, 
+/**
+ * Design rule documents found in the repository or its UI kit packages.
+ */
+guides: Array<string>, };

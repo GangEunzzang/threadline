@@ -49,7 +49,7 @@ impl Project for FakeProject {
         Some(Preview { command: "pnpm dev".into(), url: "http://localhost:5173".into() })
     }
     fn design_sources(&self, _dir: &Path, _scope: &tl_core::ScanScope) -> DesignSources {
-        DesignSources { tokens: vec!["src/tokens.css".into()], components: Some("src/ui".into()), libraries: vec!["@acme/ui".into()] }
+        DesignSources { tokens: vec!["src/tokens.css".into()], components: Some("src/ui".into()), libraries: vec!["@acme/ui".into()], guides: vec!["docs/DESIGN.md".into()] }
     }
 }
 
