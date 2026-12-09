@@ -120,6 +120,33 @@ pub fn hidden(events: &[Event]) -> Vec<(i64, i64)> {
         .collect()
 }
 
+/// The session `agent` goes on from when it takes the next turn. A thread that switched agents starts the new one fresh,
+/// with a handoff, since one agent can't resume another's session.
+pub fn resume_for(events: &[Event], agent: &str) -> Option<SessionPoint> {
+    point_before(events, i64::MAX).filter(|p| p.agent == agent)
+}
+
+/// The thread without what rewinds took out.
+pub fn kept(events: &[Event]) -> Vec<Event> {
+    visible(events).into_iter().cloned().collect()
+}
+
+/// The next run before `before` starts a new session only because a rewind or fork couldn't resume part-way,
+/// so it needs the conversation so far told to it.
+pub fn needs_recap(events: &[Event], before: i64) -> bool {
+    let undone = undone(events);
+    let mut lost = false;
+    for e in visible(events).into_iter().filter(|e| e.seq < before && !undone.contains(&e.seq)) {
+        match &e.kind {
+            EventKind::Rewound { chat: true, session, .. } => lost = session.is_none(),
+            EventKind::ForkedFrom { session, .. } => lost = session.is_none(),
+            EventKind::AgentSession { .. } | EventKind::SessionAdopted { .. } | EventKind::SessionCleared => lost = false,
+            _ => {}
+        }
+    }
+    lost
+}
+
 fn visible(events: &[Event]) -> Vec<&Event> {
     let ranges = hidden(events);
     events.iter().filter(|e| !ranges.iter().any(|(from, to)| e.seq >= *from && e.seq < *to)).collect()

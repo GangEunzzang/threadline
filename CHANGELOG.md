@@ -6,6 +6,9 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Added
 
+- Codex is a first-class agent: its steps, file changes, plan and token use show in the chat, the next message resumes the same Codex session, and **Continue in Terminal** opens it in Codex.
+- Switching the agent mid-thread hands the new agent a short summary of the thread, built from the thread itself.
+- A Codex command that failed because its sandbox had no network shows under **Not allowed yet**, where you can allow the network once or always in the repository.
 - Open a feature's folder in VS Code, Cursor, Zed, Xcode, JetBrains IDEs (IntelliJ IDEA, WebStorm, PyCharm, GoLand, RustRover, Android Studio), a terminal (Terminal, iTerm, Ghostty, Warp) or Finder from the top of the feature or ⌘K, with a default app in Settings → This Mac (WS-10).
 - Keep the Mac awake while agents work, always, or never; the background service holds `caffeinate` and the sidebar says when (APP-11).
 - Heavy folders such as `node_modules` go into each new feature folder before the setup command runs, each as a clone (APFS) or a link (WS-11).
@@ -23,7 +26,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 - Opening a pull request no longer counts as shipped: the Ship stage waits until the pull request is merged.
 - Rewind the chat, the files or both to before a message, with a list of the files that change and 10 minutes to undo; fork a reply into a new feature with its own folder and branch; `/compact` and `/clear` for the agent's session (WK-20).
-- Session history: every Claude Code and Codex session of the repository, including ones started in a terminal or editor, with search, a reader, and continue in a feature (WK-21).
+- Session history: every Claude Code and Codex session of the repository, including ones started in a terminal or editor, with search, a reader, and continue in a feature, for both agents (WK-21). Rewinding or forking a Codex chat starts a new thread told the chat up to that point.
 - Helpers: the agent's subagents and background commands show above the chat with their task, steps and result, and can be stopped one by one (WK-22).
 
 ## 0.1.0

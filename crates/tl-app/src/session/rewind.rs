@@ -5,6 +5,9 @@ use tl_core::session::{fork_point, files_after, rewind_plan, RewindPreview, Sess
 use tl_core::{t, EventKind, FeatureId, FeatureView, RunId, RunPurpose};
 
 pub(crate) struct ForkOrigin {
+    pub agent: Option<String>,
+    pub source: FeatureId,
+    pub seq: i64,
     pub branch: String,
     pub base: String,
     pub files: Option<String>,
@@ -120,7 +123,7 @@ impl App {
         if source.build_started {
             self.record(&into, EventKind::DesignSkipped)?;
         }
-        self.record(&into, EventKind::ForkedFrom { source: id.clone(), seq, session: session.map(Box::new), branch: run.branch.clone(), base: run.base.clone(), files })?;
+        self.record(&into, EventKind::ForkedFrom { source: id.clone(), seq, session: session.map(Box::new), branch: run.branch.clone(), base: run.base.clone(), files, agent: Some(run.agent.clone()) })?;
         self.record(id, EventKind::Forked { seq, into: into.clone() })?;
         self.load(&into)
     }
@@ -142,13 +145,48 @@ impl App {
 
     pub(crate) fn fork_origin(&self, id: &FeatureId) -> AppResult<Option<ForkOrigin>> {
         Ok(self.inner.ports.store.events(id)?.iter().find_map(|e| match &e.kind {
-            EventKind::ForkedFrom { branch, base, files, .. } => Some(ForkOrigin { branch: branch.clone(), base: base.clone(), files: files.clone() }),
+            EventKind::ForkedFrom { source, seq, branch, base, files, agent, .. } => {
+                Some(ForkOrigin { agent: agent.clone(), source: source.clone(), seq: *seq, branch: branch.clone(), base: base.clone(), files: files.clone() })
+            }
             _ => None,
         }))
     }
 
+    /// What a new session needs to know when it can't pick the conversation up where it left off:
+    /// the thread so far, or for a fork without a session, its source's thread up to the forked reply.
+    pub(crate) fn recap_before(&self, id: &FeatureId, seq: i64) -> AppResult<Option<String>> {
+        let events = self.inner.ports.store.events(id)?;
+        if !tl_core::session::needs_recap(&events, seq) {
+            return Ok(None);
+        }
+        let mut before: Vec<tl_core::Event> = Vec::new();
+        if let Some(fork) = self.fork_origin(id)?
+            && !events.iter().any(|e| e.seq < seq && matches!(e.kind, EventKind::RunStarted { .. }))
+        {
+            let source = self.inner.ports.store.events(&fork.source)?;
+            let run = RunId::new(&fork.source, fork.seq);
+            let end = source.iter().find(|e| matches!(&e.kind, EventKind::RunFinished { run_id, .. } if *run_id == run)).map_or(i64::MAX, |e| e.seq);
+            before.extend(tl_core::session::kept(&source).into_iter().filter(|e| e.seq <= end));
+        }
+        before.extend(tl_core::session::kept(&events).into_iter().filter(|e| e.seq < seq));
+        Ok(tl_core::handoff::recap(&before))
+    }
+
+    /// The agent can go back to this point of its session. Without a message to stop at, only a copy left untouched since
+    /// (a session taken over from elsewhere) is the same as it was then.
+    /// The agent a message goes to when the person didn't pick one: the session's, the last run's, or the one a fork came from.
+    pub(crate) fn thread_agent(&self, id: &FeatureId, feature: &FeatureView) -> Option<String> {
+        feature
+            .session
+            .next
+            .as_ref()
+            .map(|p| p.agent.clone())
+            .or_else(|| feature.last_run.as_ref().map(|r| r.agent.clone()))
+            .or_else(|| self.fork_origin(id).ok().flatten().and_then(|f| f.agent))
+    }
+
     fn rewinds(&self, point: &SessionPoint) -> bool {
-        point.at.is_none() || self.agent_driver(Some(&point.agent)).is_ok_and(|d| d.can_rewind())
+        self.agent_driver(Some(&point.agent)).is_ok_and(|d| d.can_rewind()) && (point.at.is_some() || point.fork)
     }
 
     fn refresh_files(&self, id: &FeatureId, feature: &FeatureView, worktree: &Path) {

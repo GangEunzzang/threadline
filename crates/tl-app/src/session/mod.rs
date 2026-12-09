@@ -74,10 +74,11 @@ impl App {
         }
         let text = &with_attachments(text, &options.attachments);
         let sent = self.record(id, EventKind::MessageSent { text: text.clone() })?;
+        let agent = self.agent_driver(options.agent.clone().or_else(|| self.thread_agent(id, &feature)).as_deref())?.id();
         let carried = feature.session.next.as_ref().is_some_and(|p| (p.fork && p.at.is_none()) || feature.last_run.is_none());
         let prompt = if carried {
             prompt::carried(&feature, &self.worktree_path(id, &feature).to_string_lossy(), text)
-        } else if feature.build_started && feature.session.next.is_some() {
+        } else if feature.build_started && feature.session.next.as_ref().is_some_and(|p| p.agent == agent) {
             format!("{}{text}{}", prompt::design_update(&feature), prompt::criteria_reminder(&feature))
         } else {
             prompt::first_run(&feature, text)
@@ -205,9 +206,25 @@ impl App {
         design_job: Option<DesignJob>,
         options: &SendOptions,
     ) -> AppResult<FeatureView> {
-        let resume = feature.session.next.clone();
-        let driver = self.agent_driver(resume.as_ref().map(|p| p.agent.as_str()).or(options.agent.as_deref()))?;
+        let driver = self.agent_driver(options.agent.clone().or_else(|| self.thread_agent(id, feature)).as_deref())?;
         let (branch, worktree, base, _) = self.ensure_worktree(id, feature)?;
+        let resume = tl_core::session::resume_for(&self.thread(id)?, driver.id());
+        let prompt = match resume {
+            Some(_) => prompt,
+            None => {
+                let events = self.thread(id)?;
+                let before: Vec<_> = tl_core::session::kept(&events).into_iter().filter(|e| e.seq < seq).collect();
+                let label = |a: &str| self.agent_label(a);
+                let handoff = match tl_core::handoff::summary(&before, driver.id(), label) {
+                    Some(s) => Some(s),
+                    None => self.recap_before(id, seq)?,
+                };
+                match handoff {
+                    Some(summary) => format!("{summary}\n\n---\n\n{prompt}"),
+                    None => prompt,
+                }
+            }
+        };
         let run_id = RunId::new(id, seq);
         self.record(
             id,
@@ -258,6 +275,12 @@ impl App {
                 }
                 AgentEvent::TaskStep { id: task, tool, target } => EventKind::TaskStep { run_id: sink_run.clone(), task, tool, target },
                 AgentEvent::TaskFinished { id: task, status, summary, duration_ms } => EventKind::TaskFinished { run_id: sink_run.clone(), task, status, summary, duration_ms },
+                AgentEvent::Usage(u) => EventKind::AgentUsage {
+                    run_id: sink_run.clone(),
+                    input_tokens: u.input_tokens,
+                    cached_input_tokens: u.cached_input_tokens,
+                    output_tokens: u.output_tokens,
+                },
                 AgentEvent::Asked(question) => EventKind::AgentAsked { run_id: sink_run.clone(), question },
                 AgentEvent::Refused { name, target, rule } => EventKind::ToolRefused { run_id: sink_run.clone(), tool: name, target, rule },
                 AgentEvent::Finished { ok, summary, duration_ms, cost_usd } => {
@@ -335,6 +358,10 @@ impl App {
             runs.insert(id.clone(), handle);
         }
         Ok(view)
+    }
+
+    fn agent_label(&self, id: &str) -> String {
+        self.inner.ports.agents.iter().find(|a| a.id() == id).map(|a| a.label().to_string()).unwrap_or_else(|| id.to_string())
     }
 
     /// The asked-for agent, else the repository's configured one, else the default.

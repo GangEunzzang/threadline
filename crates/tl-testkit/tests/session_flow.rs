@@ -1405,6 +1405,104 @@ fn a_refused_tool_shows_in_the_thread_and_can_be_allowed_once_or_always() {
     assert!(app.allow_tool(&f.id, "  ", true, true).is_err());
 }
 
+struct AsCodex(ScriptedAgent);
+
+impl tl_core::ports::AgentDriver for AsCodex {
+    fn id(&self) -> &'static str {
+        "codex"
+    }
+    fn label(&self) -> &'static str {
+        "Codex"
+    }
+    fn detect(&self) -> tl_core::ports::Detection {
+        self.0.detect()
+    }
+    fn start(&self, req: tl_core::ports::RunRequest, sink: tl_core::ports::AgentSink) -> tl_core::ports::PortResult<Box<dyn tl_core::ports::RunHandle>> {
+        self.0.start(req, sink)
+    }
+}
+
+#[test]
+fn switching_agents_hands_over_the_thread_and_each_agent_resumes_its_own_session() {
+    let claude_prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let codex_prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let claude = ScriptedAgent {
+        script: vec![
+            AgentEvent::Session("s-1".into()),
+            AgentEvent::Text("Added the dialog.".into()),
+            AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: Some(0.02) },
+        ],
+        prompts: claude_prompts.clone(),
+    };
+    let usage = tl_core::ports::TokenUsage { input_tokens: 1200, cached_input_tokens: 800, output_tokens: 40 };
+    let limits = vec![tl_core::usage::LimitWindow::new(300, 12.0, Some(1_000))];
+    let codex = AsCodex(ScriptedAgent {
+        script: vec![
+            AgentEvent::Session("t-1".into()),
+            AgentEvent::Tool { name: "Bash".into(), target: "npm test".into() },
+            AgentEvent::Usage(usage),
+            AgentEvent::Limits { windows: limits, hit: false, resets_ms: None },
+            AgentEvent::Finished { ok: true, summary: Some("Tests added.".into()), duration_ms: 1, cost_usd: None },
+        ],
+        prompts: codex_prompts.clone(),
+    });
+    let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(claude), Arc::new(codex)];
+    let (app, _, _, _, _) = app_from(agents, Arc::new(Mutex::new(Vec::new())), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()));
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let with = |agent: &str| SendOptions { agent: Some(agent.into()), ..SendOptions::default() };
+    app.send_message(&f.id, "Build the dialog", with("claude_code")).expect("claude runs");
+    app.send_message(&f.id, "Now add tests", with("codex")).expect("codex runs");
+    app.send_message(&f.id, "Make them faster", with("codex")).expect("codex resumes");
+    app.send_message(&f.id, "Polish the copy", with("claude_code")).expect("claude takes it back");
+
+    let codex_prompts = codex_prompts.lock().expect("lock");
+    let (handover, resume) = &codex_prompts[0];
+    assert_eq!(resume, &None, "Claude Code's session can't be resumed by Codex");
+    assert!(handover.contains("taking over this thread from Scripted"));
+    assert!(handover.contains("- Build the dialog"));
+    assert!(handover.contains("The last reply:\nAdded the dialog."));
+    assert!(handover.contains("Approved spec:"), "a new session gets the whole brief");
+    assert!(handover.contains("My message:\nNow add tests"));
+    assert!(!handover.contains("- Now add tests"), "the message being sent is not repeated as history");
+    assert_eq!(codex_prompts[1].1.as_deref(), Some("t-1"), "Codex resumes its own thread");
+    assert!(!codex_prompts[1].0.contains("taking over"));
+
+    let claude_prompts = claude_prompts.lock().expect("lock");
+    assert_eq!(claude_prompts[1].1, None, "switching back starts a new Claude Code session");
+    assert!(claude_prompts[1].0.contains("taking over this thread from Codex"));
+    assert!(claude_prompts[1].0.contains("The last reply:\nTests added."));
+
+    let kinds: Vec<_> = app.thread(&f.id).expect("thread").into_iter().map(|e| e.kind).collect();
+    assert_eq!(kinds.iter().filter(|k| matches!(k, EventKind::AgentUsage { input_tokens: 1200, output_tokens: 40, .. })).count(), 2);
+    assert_eq!(app.feature(&f.id).expect("loads").last_run.and_then(|r| r.session_id), Some("s-1".into()));
+}
+
+#[test]
+fn a_codex_command_refused_the_network_asks_for_permission_like_claude() {
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let codex = AsCodex(ScriptedAgent {
+        script: vec![
+            AgentEvent::Session("t-1".into()),
+            AgentEvent::Refused { name: "Bash".into(), target: "curl https://example.com".into(), rule: "codex:network".into() },
+            AgentEvent::Finished { ok: true, summary: Some("6".into()), duration_ms: 1, cost_usd: None },
+        ],
+        prompts: prompts.clone(),
+    });
+    let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(codex)];
+    let (app, _, _, _, _) = app_from(agents, prompts.clone(), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()));
+    let f = app.create_feature("Fetch rates").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Get today's rates", SendOptions { agent: Some("codex".into()), allow_commands: false, ..SendOptions::default() }).expect("runs");
+    let asked = app.feature(&f.id).expect("loads").asked.expect("needs permission");
+    assert_eq!(asked.kind, tl_core::feature::AskKind::Permission);
+    assert_eq!(asked.text, "curl https://example.com");
+    app.allow_tool(&f.id, "codex:network", false, false).expect("allows");
+    let kinds: Vec<_> = app.thread(&f.id).expect("thread").into_iter().map(|e| e.kind).collect();
+    assert!(kinds.iter().any(|k| matches!(k, EventKind::ToolAllowed { rule, always: false } if rule == "codex:network")));
+    assert_eq!(prompts.lock().expect("lock").len(), 2, "allowing asks Codex to try again");
+}
+
 /// Stops at the plan limit on its first run, then works normally.
 struct LimitedOnce {
     resets_ms: Option<i64>,
@@ -1559,4 +1657,89 @@ fn a_message_sent_mid_run_is_a_point_to_rewind_to_with_its_files() {
     agent.finish("done");
     let view = app.rewind(&id, mid.seq, true, true).expect("rewinds to before the mid-run message");
     assert_eq!(view.session.turns.len(), 1);
+}
+
+/// Codex as #71 runs it: resumes its own thread by id, can't resume part-way.
+struct CodexLike(ScriptedAgent);
+
+impl tl_core::ports::AgentDriver for CodexLike {
+    fn id(&self) -> &'static str {
+        "codex"
+    }
+    fn label(&self) -> &'static str {
+        "Codex"
+    }
+    fn detect(&self) -> tl_core::ports::Detection {
+        self.0.detect()
+    }
+    fn start(&self, req: tl_core::ports::RunRequest, sink: tl_core::ports::AgentSink) -> tl_core::ports::PortResult<Box<dyn tl_core::ports::RunHandle>> {
+        self.0.start(req, sink)
+    }
+    fn can_resume(&self) -> bool {
+        true
+    }
+    fn transcript(&self, id: &str) -> Option<tl_core::Transcript> {
+        let summary = tl_core::SessionSummary {
+            agent: "codex".into(),
+            id: id.into(),
+            title: "Why is stock cached 60 s?".into(),
+            cwd: "/r".into(),
+            origin: "codex_cli_rs".into(),
+            branch: None,
+            model: None,
+            messages: 2,
+            started_ms: 0,
+            updated_ms: 0,
+        };
+        Some(tl_core::Transcript { summary, turns: vec![tl_core::SessionTurn { role: tl_core::TurnRole::User, text: "Why is stock cached 60 s?".into() }], omitted: 0 })
+    }
+}
+
+fn codex_app() -> (App, Prompts) {
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let script = vec![
+        AgentEvent::Session("t-1".into()),
+        AgentEvent::Text("Done.".into()),
+        AgentEvent::Finished { ok: true, summary: Some("Done.".into()), duration_ms: 1, cost_usd: None },
+    ];
+    let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(CodexLike(ScriptedAgent { script, prompts: prompts.clone() }))];
+    let (app, ..) = app_from(agents, prompts.clone(), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()));
+    (app, prompts)
+}
+
+#[test]
+fn a_codex_session_from_history_continues_in_a_new_feature() {
+    let (app, prompts) = codex_app();
+    let f = app.adopt_session("codex", "t-9", None).expect("adopts");
+    assert!(f.spec_approved);
+    app.send_message(&f.id, "Make it 30 s", SendOptions::default()).expect("runs");
+    let prompts = prompts.lock().expect("lock");
+    assert_eq!(prompts[0].1.as_deref(), Some("t-9"), "Codex resumes the thread it was in");
+    assert!(prompts[0].0.contains("continuing our conversation"));
+}
+
+#[test]
+fn rewinding_a_codex_chat_starts_a_new_thread_told_what_came_before() {
+    let (app, prompts) = codex_app();
+    let f = app.create_feature("Stock cache").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let codex = SendOptions { agent: Some("codex".into()), ..SendOptions::default() };
+    app.send_message(&f.id, "Explain the stock cache", codex).expect("runs");
+    let second = app.send_message(&f.id, "Now drop it to 5 s", SendOptions::default()).expect("runs");
+    let seq = second.session.turns.last().expect("turn").seq;
+    assert!(app.rewind_preview(&f.id, seq).expect("previews").fresh, "Codex can't go back part-way, so a new thread starts");
+    app.rewind(&f.id, seq, true, true).expect("rewinds");
+    app.send_message(&f.id, "Drop it to 30 s instead", SendOptions::default()).expect("runs");
+    let fork = app.fork(&f.id, app.feature(&f.id).expect("loads").session.turns[0].seq).expect("forks");
+    app.send_message(&fork.id, "Try 10 s", SendOptions::default()).expect("runs in the fork");
+    let prompts = prompts.lock().expect("lock");
+    let (after, resume) = &prompts[2];
+    assert_eq!(resume, &None);
+    assert!(after.contains("This is a new session"), "{after}");
+    assert!(after.contains("- Explain the stock cache"));
+    assert!(!after.contains("5 s"), "what was rewound isn't told");
+    let (forked, resume) = &prompts[3];
+    assert_eq!(resume, &None);
+    assert!(forked.contains("This is a new session") && forked.contains("- Explain the stock cache"), "{forked}");
+    assert!(!forked.contains("30 s"), "a fork is told only what came before the reply it starts from");
 }

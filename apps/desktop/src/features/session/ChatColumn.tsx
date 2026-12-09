@@ -15,13 +15,13 @@ import { Refused, type ToolLink } from "./Refused";
 import { LimitsChip, useUsage } from "../../entities/usage";
 import styles from "./Chat.module.css";
 import { useAllowCommands } from "../../shared/useAllowCommands";
-import { agentLabel, buildTimeline, latestTasks, type AgentItem, type Item, type PlanItem } from "./timeline";
+import { agentLabel, buildTimeline, latestTasks, tokenCount, type AgentItem, type Item, type PlanItem } from "./timeline";
 import { CompactCard, FeatureLink, ReplyActions, RewoundRow, UserRow } from "./ChatRows";
 import { HelpersChip, HelpersStrip } from "./Helpers";
 import { useSessionPanel } from "./panel";
 
 const text: Dict<
-  | "workedThrough" | "planLabel" | "planTitle" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn"
+  | "workedThrough" | "planLabel" | "planTitle" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn" | "tokens"
   | "stopped" | "attachTitle" | "hintLive" | "hintQueue" | "hintReading" | "hintAsk" | "phAsk" | "askLabel" | "queued" | "notSent" | "sendNow" | "cancel"
   | "cancelTitle" | "suggested" | "criterion" | "decision" | "addToSpec" | "added" | "hintNewRound" | "hintSkipDesign" | "hintContinue" | "hintNew" | "dropHint"
   | "loading" | "jump" | "attached" | "remove" | "messageAgent" | "phDesign" | "phChange" | "phFirst" | "attachFiles"
@@ -38,6 +38,7 @@ const text: Dict<
     startingOn: "Starting on {branch}…",
     working: "Working…",
     finishedIn: "Finished in {time}",
+    tokens: "{n} tokens",
     stopped: "The run stopped before finishing.",
     attachTitle: "Attach files for the agent",
     hintLive: "Goes to {agent} now",
@@ -96,6 +97,7 @@ const text: Dict<
     startingOn: "{branch}에서 시작하는 중…",
     working: "작업 중…",
     finishedIn: "{time} 만에 끝났어요",
+    tokens: "토큰 {n}",
     stopped: "끝나기 전에 멈췄어요.",
     attachTitle: "에이전트에게 줄 파일 첨부",
     hintLive: "{agent}에게 바로 전달돼요",
@@ -275,6 +277,7 @@ function AgentMessage({ item, running, spec, tools, ctx }: { item: AgentItem; ru
         <span className={styles.done}>
           {t("finishedIn", { time: duration(item.finished.durationMs) })}
           {item.finished.costUsd != null ? ` · $${item.finished.costUsd.toFixed(2)}` : ""}
+          {item.tokens != null ? ` · ${t("tokens", { n: tokenCount(item.tokens) })}` : ""}
         </span>
       )}
       {item.finished?.ok && item.turn != null && !item.continued && !running && <ReplyActions repo={ctx.repo} feature={ctx.feature} turn={item.turn} reply={lastText?.type === "text" ? lastText.text : ""} />}

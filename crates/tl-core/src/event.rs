@@ -52,6 +52,15 @@ pub enum EventKind {
     AgentSession { run_id: RunId, session_id: String },
     AgentText { run_id: RunId, text: String },
     AgentTool { run_id: RunId, tool: String, target: String },
+    AgentUsage {
+        run_id: RunId,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        input_tokens: u64,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        cached_input_tokens: u64,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        output_tokens: u64,
+    },
     /// The agent tried a tool its permissions don't cover. `rule` is what allowing it would add.
     ToolRefused { run_id: RunId, tool: String, target: String, rule: String },
     ToolAllowed { rule: String, always: bool },
@@ -153,6 +162,9 @@ pub enum EventKind {
         branch: String,
         base: String,
         files: Option<String>,
+        /// The agent of the chat it came from, which goes on in the fork.
+        #[serde(default)]
+        agent: Option<String>,
     },
     /// A session started elsewhere goes on in this feature.
     SessionAdopted { session: Box<crate::session::SessionPoint>, title: String },

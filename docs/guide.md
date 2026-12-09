@@ -69,7 +69,9 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 ### Talking to the agent
 
 - **Enter** sends. **Shift+Enter** adds a new line.
-- Later messages continue the same session, so the agent remembers what it did.
+- Later messages continue the same session, so the agent remembers what it did. This works for Claude Code and Codex.
+- You can switch the agent under the message box at any point. The new agent starts its own session and gets a short summary of the thread first: what you asked, the files changed so far, the last reply, and what's still open. Switching back later starts a new session the same way.
+- A finished run shows how long it took, its cost (Claude Code), and the tokens it used (Codex).
 - **Can run commands** (on by default) lets the agent run tests and builds in its folder. Turn it off for edit-only runs.
 - **Stop** ends the current run. Your changes so far stay in the feature's folder.
 - You can send a message while the agent works. Claude Code gets it right away, in the same run. Codex can't take messages mid-run, so the message waits under the chat as **Queued** and goes out as the next turn when the run ends; **Cancel** drops it. Messages with attached files always wait for the next turn. Several queued messages go out together. If you press **Stop**, queued messages stay unsent; **Send now** sends them, **Cancel** drops one.
@@ -80,7 +82,7 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - Threadline saves the feature folder before each agent run and before each message you send while it works, so files can go back to any of those messages. A message sent while the agent worked goes back to where the agent read it. A rewind can be undone for 10 minutes with **Undo** on its line in the chat, until the agent runs again. **Show what was rewound** shows the messages it took out.
 - **Fork from here** under a finished reply starts a new feature that goes on from that reply, with its own folder and branch. The original chat stays as it was. The rewind panel lists the forks of a chat.
 - Type `/compact` to have the agent shrink its context. The chat before it folds under one line with the token counts and the agent's summary; **Show the full earlier chat** opens it. `/clear` makes the agent start fresh with your next message; the earlier chat stays in the thread. Typed while the agent works, both wait under the chat and run when it finishes, in the order you typed them.
-- Rewinding part-way, forking and `/compact` need Claude Code. With Codex, a chat rewind starts a new session from the spec.
+- Codex can't pick a conversation up part-way, so rewinding or forking a Codex chat puts the files back and starts a new Codex thread that is told the chat up to that point. `/compact` needs Claude Code.
 
 ### Helpers
 
@@ -92,7 +94,7 @@ When the agent hands work to subagents or starts commands in the background, its
 
 - Search finds words anywhere in the messages. Filter by **In Threadline** or **Started outside**, and by agent.
 - Click a session to read it. **Open FEAT-n** goes to the feature it belongs to.
-- **Continue in a new feature** takes a Claude Code session over: Threadline makes a feature for it and the agent picks the conversation up in the feature's own folder. **Continue in a feature…** does the same in a feature you already have. The saved session stays as it was.
+- **Continue in a new feature** takes a session over: Threadline makes a feature for it and the agent picks the conversation up in the feature's own folder. **Continue in a feature…** does the same in a feature you already have. A Claude Code session goes on in a copy, so the saved one stays as it was; a Codex thread is resumed as it is.
 
 ## Spec review and done-when
 
@@ -108,7 +110,7 @@ When the agent hands work to subagents or starts commands in the background, its
 - **Preview** (top right of a feature) runs your app from the feature's own folder, with the command and address from Repository setup. It appears once the address answers. Reload, open in the browser, or stop it from there.
 - **Terminal** opens real shells in the feature's folder. Use **+** for a new tab, the split buttons (or ⌘D and ⇧⌘D) to put shells side by side or one under the other, and drag the line between them to resize. ⌘F finds text in a pane's output, ⌘K clears it, and links open in your browser. The text size is in **Settings → Appearance**. Shells keep running when you close the window, and your tabs come back the next time you open the app. If the background service restarts, each pane starts a fresh shell and shows what it had before, dimmed, above a "Restored from before restart" line.
 - **Add agent** starts another Claude Code or Codex session in a pane, in the same folder and branch, so two agents can work on one feature. The bar under the panes lists the agents on the feature.
-- **Continue this chat here** opens the chat's agent session in a pane, so you can keep talking to it in the CLI. **Continue in Terminal.app** (or **Open in Terminal.app** before the agent has run) does the same in macOS Terminal.
+- **Continue this chat here** opens the chat's agent session in a pane, so you can keep talking to it in the CLI (for Codex, `codex resume`; the first time, Codex asks whether you trust the folder). **Continue in Terminal.app** (or **Open in Terminal.app** before the agent has run) does the same in macOS Terminal.
 - On the Build step, click a line number (or the **+** at the end of a line) to leave a comment. Comments collect at the top of the panel. **Send to the agent** sends them all as one message.
 - Drop files or images on the chat, or press **+** next to the message box, to attach them. The agent can read them.
 - **Pick an element** in the preview, then click any part of your running app. It is outlined as you hover; Esc stops. The element goes into the message box as a chip, and the agent gets its CSS selector, text, position and a screenshot of it as it looks right now (an open menu, text you typed) with your message. Picking works for `http://` and `https://` preview addresses; Threadline serves the preview through a small local proxy that adds the picker.
@@ -356,7 +358,7 @@ Threadline looks for `claude` and `codex` using your login shell's `PATH`.
 - Then quit and reopen Threadline.
 
 **The agent says a command needs approval.**
-Turn on **Can run commands** under the message box. Codex always runs in its own sandbox.
+Turn on **Can run commands** under the message box, or allow the tool from the chat. Codex always runs in its own sandbox: it can write only in the feature's folder, reads only during spec review, and reaches the network only when **Can run commands** is on. When a Codex command fails because it had no network, the chat shows it under **Not allowed yet**; **Allow once** or **Always in this repository** lets the next run reach the network.
 
 **Merge is disabled.**
 Your main checkout has uncommitted changes, or it isn't on a branch. Commit or stash them, then try again.
