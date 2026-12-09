@@ -188,6 +188,13 @@ impl App {
         Ok(id)
     }
 
+    /// Journey runs still going, so an update or a daemon swap waits for them.
+    pub fn running_map_runs(&self) -> usize {
+        let Ok(Some(map)) = self.inner.ports.maps.read(self.repo()) else { return 0 };
+        let on_repo = map.areas.iter().flat_map(|a| &a.screens).filter(|s| self.inner.ports.processes.view(&self.map_key(&s.id, None)).is_some_and(|p| p.running)).count();
+        on_repo + usize::from(self.queue_view().current.is_some())
+    }
+
     /// Runs of one screen, newest first; only one feature's when `feature` is given.
     pub fn screen_runs(&self, screen: &str, feature: Option<&FeatureId>) -> AppResult<Vec<MapRun>> {
         let map = self.inner.ports.maps.read(self.repo())?.unwrap_or_default();

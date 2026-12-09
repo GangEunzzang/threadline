@@ -1,6 +1,7 @@
 name: Release
 
-# Run by hand: Actions → Release → Run workflow. Builds the macOS app and drafts a GitHub release.
+# Run by hand: Actions → Release → Run workflow. Builds the macOS app and drafts a GitHub release with signed update files.
+# Publishing the draft runs update-manifests.yml, which is what installed apps check.
 # Signing and notarization happen only when the Apple secrets below are set; otherwise the app is unsigned.
 on:
   workflow_dispatch:
@@ -8,6 +9,11 @@ on:
       version:
         description: Version without the v, e.g. 0.1.0
         required: true
+      channel:
+        description: stable, or beta for a prerelease that only Beta-channel apps pick up
+        type: choice
+        options: [stable, beta]
+        default: stable
 
 permissions:
   contents: write
@@ -47,10 +53,14 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: apps/desktop
           tagName: v${{ inputs.version }}
           releaseName: Threadline ${{ inputs.version }}
           releaseBody: See CHANGELOG.md for what changed.
           releaseDraft: true
-          args: --target ${{ matrix.target }} --config '{"build":{"beforeBuildCommand":"pnpm build"}}'
+          prerelease: ${{ inputs.channel == 'beta' }}
+          includeUpdaterJson: true
+          args: --target ${{ matrix.target }} --config '{"build":{"beforeBuildCommand":"pnpm build"},"bundle":{"createUpdaterArtifacts":true}}'

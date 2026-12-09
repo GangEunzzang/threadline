@@ -9,7 +9,7 @@
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint",
     "test": "cargo test -q --workspace && pnpm -r test",
-    "app:build": "pnpm --filter @threadline/desktop tauri build --bundles app",
+    "app:build": "THREADLINE_SOURCE_DIR=\"$PWD\" pnpm --filter @threadline/desktop tauri build --bundles app",
     "app:install": "pnpm app:build && rm -rf ~/Applications/Threadline.app && mkdir -p ~/Applications && cp -R target/release/bundle/macos/Threadline.app ~/Applications/"
   }
 }

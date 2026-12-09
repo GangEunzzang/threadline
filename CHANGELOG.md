@@ -4,6 +4,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ## Unreleased
 
+## 0.1.0
+
 ### Added
 
 - Spec → design → build → checks → ship for each feature, with Claude Code or Codex working on its own branch and folder.
@@ -18,3 +20,4 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - Auto-runs (off by default): after the agent builds, changed screens run one at a time in a per-repository queue you can stop or trim; a failure warns before ship and doesn't block it.
 - Compare a run with the last passing run of the same screen, side by side, with a "changed" tag on each step that differs.
 - ⌘K palette, light and dark themes, notifications and a Dock badge.
+- Automatic updates with Stable and Beta channels, and updates from source for apps built with `pnpm app:install`.
