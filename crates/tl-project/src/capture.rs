@@ -61,7 +61,21 @@ fn safe(screen: &str) -> String {
     screen.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' }).collect()
 }
 
+/// A screenshot this small is almost always a blank page or a loading spinner.
+const LOADING_BYTES: u64 = 20_000;
+
 impl ChromeCaptures {
+    fn run_chrome(&self, chrome: &Path, url: &str, png: &Path, budget_ms: u32) -> PortResult<std::process::Output> {
+        Command::new(chrome)
+            .args(["--headless=new", "--disable-gpu", "--hide-scrollbars", "--window-size=1440,900"])
+            .arg(format!("--virtual-time-budget={budget_ms}"))
+            .arg(format!("--user-data-dir={}", self.profile.display()))
+            .arg(format!("--screenshot={}", png.display()))
+            .arg(url)
+            .output()
+            .map_err(|e| PortError::new(t!("Could not start the browser: {e}", "브라우저를 시작하지 못했어요: {e}")))
+    }
+
     fn shoot(&self, url: &str, png: &Path) -> PortResult<()> {
         if !(url.starts_with("http://") || url.starts_with("https://")) {
             return Err(PortError::new(t!("Use an address that starts with http:// or https://", "http:// 또는 https://로 시작하는 주소를 써 주세요.")));
@@ -69,13 +83,10 @@ impl ChromeCaptures {
         let chrome = browser().ok_or_else(|| PortError::new(t!("Capturing needs Google Chrome, Chromium, Edge or Brave installed.", "화면을 캡처하려면 Google Chrome, Chromium, Edge, Brave 중 하나를 설치해 주세요.")))?;
         let _ = fs::remove_file(png);
         warm_up(url);
-        let out = Command::new(chrome)
-            .args(["--headless=new", "--disable-gpu", "--hide-scrollbars", "--window-size=1440,900", "--virtual-time-budget=15000"])
-            .arg(format!("--user-data-dir={}", self.profile.display()))
-            .arg(format!("--screenshot={}", png.display()))
-            .arg(url)
-            .output()
-            .map_err(|e| PortError::new(t!("Could not start the browser: {e}", "브라우저를 시작하지 못했어요: {e}")))?;
+        let mut out = self.run_chrome(&chrome, url, png, 30_000)?;
+        if fs::metadata(png).is_ok_and(|m| m.len() < LOADING_BYTES) {
+            out = self.run_chrome(&chrome, url, png, 60_000)?;
+        }
         if png.exists() {
             Ok(())
         } else {
