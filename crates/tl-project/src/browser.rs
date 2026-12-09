@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tl_core::browser::{BrowserProfile, BrowserView, Cookie, CookieSource, Jar, DEFAULT_PROFILE, GUEST_PROFILE};
+use tl_core::browser::{BrowserProfile, BrowserView, Cookie, CookieSource, Jar, SourceProfile, DEFAULT_PROFILE, GUEST_PROFILE};
 use tl_core::ports::{Browser, CookieJar, PortError, PortResult};
 use tl_core::t;
 
@@ -237,14 +237,14 @@ impl Browser for LocalBrowser {
         self.load(repo).profiles.iter().any(|s| s.id == id).then(|| self.file_jar(repo, id) as Arc<dyn CookieJar>)
     }
 
-    fn import(&self, repo: &Path, id: &str, source: &str, domain: &str) -> PortResult<u32> {
+    fn import(&self, repo: &Path, id: &str, source: &str, from_profile: Option<&str>, domain: &str) -> PortResult<u32> {
         let domain = host_of(domain).ok_or_else(|| PortError::new(t!("Type a site such as localhost or shop.test.", "localhost나 shop.test 같은 사이트를 넣어 주세요.")))?;
         self.jar(repo, id).ok_or_else(not_found)?;
         let cookies = match source {
             "safari" => safari(&domain)?,
             other => {
                 let b = CHROMIUM.iter().find(|b| b.id == other).ok_or_else(|| PortError::new(t!("Threadline can't read that browser.", "그 브라우저는 읽을 수 없어요.")))?;
-                chromium(b, &domain)?
+                chromium(b, from_profile.unwrap_or("Default"), &domain)?
             }
         };
         let count = cookies.len() as u32;
@@ -284,9 +284,34 @@ fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
 }
 
-fn chromium_db(b: &Chromium) -> Option<PathBuf> {
-    let base = home().join("Library/Application Support").join(b.root).join("Default");
+fn chromium_root(b: &Chromium) -> PathBuf {
+    home().join("Library/Application Support").join(b.root)
+}
+
+fn chromium_db(b: &Chromium, profile: &str) -> Option<PathBuf> {
+    if profile.contains('/') || profile.starts_with('.') {
+        return None;
+    }
+    let base = chromium_root(b).join(profile);
     [base.join("Cookies"), base.join("Network/Cookies")].into_iter().find(|p| p.exists())
+}
+
+/// The browser's own profiles that have cookies, named as the browser names them in `Local State`.
+pub(crate) fn chromium_profiles(root: &Path) -> Vec<SourceProfile> {
+    let names: serde_json::Value = fs::read(root.join("Local State")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let mut out: Vec<SourceProfile> = fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|d| !d.starts_with('.') && [root.join(d).join("Cookies"), root.join(d).join("Network/Cookies")].iter().any(|p| p.exists()))
+        .map(|d| {
+            let name = names["profile"]["info_cache"][&d]["name"].as_str().filter(|n| !n.is_empty()).map(str::to_string).unwrap_or_else(|| d.clone());
+            SourceProfile { id: d, name }
+        })
+        .collect();
+    out.sort_by_key(|p| (p.id != "Default", p.id.clone()));
+    out
 }
 
 fn safari_files() -> Vec<PathBuf> {
@@ -295,15 +320,19 @@ fn safari_files() -> Vec<PathBuf> {
 }
 
 fn sources() -> Vec<CookieSource> {
-    let mut out: Vec<CookieSource> = CHROMIUM.iter().filter(|b| chromium_db(b).is_some()).map(|b| CookieSource { id: b.id.into(), label: b.label.into() }).collect();
+    let mut out: Vec<CookieSource> = CHROMIUM
+        .iter()
+        .map(|b| CookieSource { id: b.id.into(), label: b.label.into(), profiles: chromium_profiles(&chromium_root(b)) })
+        .filter(|s| !s.profiles.is_empty())
+        .collect();
     if Path::new("/Applications/Safari.app").exists() || safari_files().iter().any(|p| p.exists()) {
-        out.push(CookieSource { id: "safari".into(), label: "Safari".into() });
+        out.push(CookieSource { id: "safari".into(), label: "Safari".into(), profiles: Vec::new() });
     }
     out
 }
 
-fn chromium(b: &Chromium, domain: &str) -> PortResult<Vec<Cookie>> {
-    let db = chromium_db(b).ok_or_else(|| PortError::new(t!("{} has no cookies on this Mac.", "이 Mac의 {}에 쿠키가 없어요.", b.label)))?;
+fn chromium(b: &Chromium, profile: &str, domain: &str) -> PortResult<Vec<Cookie>> {
+    let db = chromium_db(b, profile).ok_or_else(|| PortError::new(t!("{} has no cookies on this Mac.", "이 Mac의 {}에 쿠키가 없어요.", b.label)))?;
     let out = Command::new("security")
         .args(["find-generic-password", "-w", "-s", b.service, "-a", b.account])
         .output()
@@ -458,6 +487,22 @@ mod tests {
         again.remove(repo, &admin.id).expect("removes");
         assert_eq!(again.view(repo).active, DEFAULT_PROFILE);
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn lists_a_browsers_own_profiles() {
+        let root = std::env::temp_dir().join(format!("tl-chromium-root-{}", now_ms()));
+        for (dir, file) in [("Default", "Cookies"), ("Profile 2", "Network/Cookies"), ("System Profile", ""), ("Crashpad", "")] {
+            let d = root.join(dir);
+            fs::create_dir_all(d.join("Network")).expect("dir");
+            if !file.is_empty() {
+                fs::write(d.join(file), b"").expect("file");
+            }
+        }
+        fs::write(root.join("Local State"), r#"{"profile":{"info_cache":{"Default":{"name":"Personal"},"Profile 2":{"name":"Work"}}}}"#).expect("state");
+        let got: Vec<(String, String)> = chromium_profiles(&root).into_iter().map(|p| (p.id, p.name)).collect();
+        assert_eq!(got, vec![("Default".into(), "Personal".into()), ("Profile 2".into(), "Work".into())]);
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]

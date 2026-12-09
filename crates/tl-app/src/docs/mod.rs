@@ -162,7 +162,7 @@ impl App {
             }
             _ => {}
         });
-        let request = RunRequest { cwd: worktree.clone().into(), prompt: text, resume_session: None, allow_commands: false, read_only: true, extra_dirs: Vec::new(), allowed_tools: Vec::new(), model, resume_at: None, fork_session: false };
+        let request = RunRequest { cwd: worktree.clone().into(), prompt: text, resume_session: None, allow_commands: false, read_only: true, extra_dirs: Vec::new(), allowed_tools: Vec::new(), model, resume_at: None, fork_session: false, env: self.agent_env(std::path::Path::new(&worktree)).unwrap_or_default() };
         match driver.start(request, sink) {
             Ok(handle) => {
                 if let Ok(mut d) = self.inner.doc_drafts.lock()

@@ -33,8 +33,8 @@ impl App {
     }
 
     /// Copies another browser's cookies for a site into a profile. The person agreed before this is called.
-    pub fn import_cookies(&self, profile: &str, source: &str, domain: &str) -> AppResult<u32> {
-        Ok(self.inner.ports.browser.import(self.repo(), profile, source, domain)?)
+    pub fn import_cookies(&self, profile: &str, source: &str, from_profile: Option<&str>, domain: &str) -> AppResult<u32> {
+        Ok(self.inner.ports.browser.import(self.repo(), profile, source, from_profile, domain)?)
     }
 
     pub(crate) fn reset_guest(&self) {

@@ -17,6 +17,16 @@ pub struct BrowserProfile {
 pub struct CookieSource {
     pub id: String,
     pub label: String,
+    /// The browser's own profiles that have cookies, Default first; empty when it has just one store.
+    pub profiles: Vec<SourceProfile>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct SourceProfile {
+    /// The profile's folder, such as `Default` or `Profile 2`.
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

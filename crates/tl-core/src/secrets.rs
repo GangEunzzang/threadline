@@ -13,6 +13,8 @@ pub enum EnvSource {
     Plain,
     /// An `op://` reference read with the 1Password CLI when a command starts.
     OnePassword,
+    /// A `doppler://project/config/NAME` reference read with the Doppler CLI when a command starts.
+    Doppler,
     /// A line in one of the chosen `.env` files.
     File,
 }
@@ -22,7 +24,7 @@ pub enum EnvSource {
 pub struct EnvVar {
     pub name: String,
     pub source: EnvSource,
-    /// The plain value or the `op://` reference; empty for keychain secrets.
+    /// The plain value or the `op://` or `doppler://` reference; empty for keychain secrets.
     #[serde(default)]
     pub value: String,
 }
@@ -40,6 +42,9 @@ pub struct EnvSettings {
     /// Names from `.env` files marked secret or not by hand, over the guess from the name.
     #[serde(default)]
     pub marked: BTreeMap<String, bool>,
+    /// Names given to agent runs or kept from them by hand; by default only values that aren't secret go.
+    #[serde(default)]
+    pub agents: BTreeMap<String, bool>,
 }
 
 impl EnvSettings {
@@ -50,12 +55,27 @@ impl EnvSettings {
     pub fn file_secret(&self, name: &str) -> bool {
         self.marked.get(name).copied().unwrap_or_else(|| looks_secret(name))
     }
+
+    pub fn secret(&self, var: &EnvVar) -> bool {
+        var.source != EnvSource::Plain
+    }
+
+    pub fn to_agents(&self, name: &str, secret: bool) -> bool {
+        self.agents.get(name).copied().unwrap_or(!secret)
+    }
+}
+
+/// `doppler://project/config/NAME` as its three parts.
+pub fn doppler_ref(reference: &str) -> Option<(&str, &str, &str)> {
+    let mut parts = reference.strip_prefix("doppler://")?.split('/');
+    let (project, config, name) = (parts.next()?, parts.next()?, parts.next()?);
+    (parts.next().is_none() && !project.is_empty() && !config.is_empty() && valid_name(name)).then_some((project, config, name))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
-pub enum OnePassword {
+pub enum ProviderStatus {
     Missing,
     SignedOut,
     Ready,
@@ -67,7 +87,7 @@ pub enum OnePassword {
 pub struct EnvRow {
     pub name: String,
     pub source: EnvSource,
-    /// The plain value or the 1Password reference; None for secrets.
+    /// The plain value or the 1Password or Doppler reference; None for secrets.
     pub shown: Option<String>,
     pub secret: bool,
     /// The `.env` file the value comes from.
@@ -76,6 +96,8 @@ pub struct EnvRow {
     pub replaced: bool,
     /// A keychain secret with nothing stored under it any more.
     pub missing: bool,
+    /// Agent runs get this variable too.
+    pub agents: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,7 +115,8 @@ pub struct RunEnvView {
     pub files: Vec<EnvFileView>,
     /// The feature picked its own files instead of the repository's.
     pub own_files: bool,
-    pub one_password: OnePassword,
+    pub one_password: ProviderStatus,
+    pub doppler: ProviderStatus,
 }
 
 /// Reads `KEY=value` lines the way dotenv does: comments, `export`, and single or double quotes.
@@ -259,6 +282,16 @@ mod tests {
             vars,
             vec![("B".into(), "two words".into()), ("C".into(), "x # y".into()), ("D".into(), "plain".into()), ("E".into(), "multi\nline".into()), ("A".into(), "3".into())]
         );
+    }
+
+    #[test]
+    fn reads_doppler_references_and_agent_defaults() {
+        assert_eq!(doppler_ref("doppler://shop/dev/STRIPE_KEY"), Some(("shop", "dev", "STRIPE_KEY")));
+        assert!(doppler_ref("doppler://shop/STRIPE_KEY").is_none() && doppler_ref("op://a/b/c").is_none());
+        let mut s = EnvSettings::default();
+        assert!(s.to_agents("API_BASE_URL", false) && !s.to_agents("STRIPE_KEY", true));
+        s.agents.insert("STRIPE_KEY".into(), true);
+        assert!(s.to_agents("STRIPE_KEY", true));
     }
 
     #[test]

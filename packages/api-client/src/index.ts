@@ -182,4 +182,5 @@ export type { EnvFileView } from "./generated/EnvFileView";
 export type { EnvRow } from "./generated/EnvRow";
 export type { EnvSource } from "./generated/EnvSource";
 export type { RunEnvView } from "./generated/RunEnvView";
-export type { OnePassword } from "./generated/OnePassword";
+export type { ProviderStatus } from "./generated/ProviderStatus";
+export type { SourceProfile } from "./generated/SourceProfile";

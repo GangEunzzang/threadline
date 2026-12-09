@@ -243,7 +243,7 @@ pub enum Request {
     BrowserSelect { repo: String, profile: String },
     /// Copies cookies for `domain` from another browser on this Mac; the person agreed first.
     #[serde(rename = "browser.import")]
-    BrowserImport { repo: String, profile: String, source: String, domain: String },
+    BrowserImport { repo: String, profile: String, source: String, #[serde(default)] #[ts(optional)] from_profile: Option<String>, domain: String },
     #[serde(rename = "env.get")]
     EnvGet { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId> },
     /// For `keychain`, `value` is the secret and an empty value keeps the stored one.
@@ -254,6 +254,8 @@ pub enum Request {
     /// Without `id`, the repository's default files; with `id` and no `files`, the feature goes back to the default.
     #[serde(rename = "env.files")]
     EnvFiles { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId>, #[serde(default)] #[ts(optional)] files: Option<Vec<String>> },
+    #[serde(rename = "env.agents")]
+    EnvAgents { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId>, name: String, on: bool },
     #[serde(rename = "env.mark")]
     EnvMark { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId>, name: String, secret: bool },
     #[serde(rename = "releases.get")]

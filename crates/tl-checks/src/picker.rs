@@ -130,17 +130,39 @@ fn target_path(first: &str) -> &str {
 fn cookie_line(lines: &[String], up: &Upstream, path: &str, jar: Option<&dyn CookieJar>) -> Option<String> {
     let own = header(lines, "cookie").map(str::to_string);
     let Some(jar) = jar else { return own.map(|c| format!("Cookie: {c}")) };
+    let mark = prefix(jar);
     let kept = jar.header(&up.host, path, up.tls || local(&up.host));
     let names: Vec<&str> = kept.iter().flat_map(|k| k.split("; ")).filter_map(|p| p.split('=').next()).collect();
-    let extra: Vec<&str> = own.iter().flat_map(|o| o.split(';')).map(str::trim).filter(|p| !p.is_empty() && !names.contains(&p.split('=').next().unwrap_or(""))).collect();
+    let extra: Vec<&str> = own
+        .iter()
+        .flat_map(|o| o.split(';'))
+        .map(str::trim)
+        .filter_map(|p| p.strip_prefix(mark.as_str()))
+        .filter(|p| !p.is_empty() && !names.contains(&p.split('=').next().unwrap_or("")))
+        .collect();
     let all: Vec<String> = kept.into_iter().chain(extra.into_iter().map(str::to_string)).collect();
     (!all.is_empty()).then(|| format!("Cookie: {}", all.join("; ")))
 }
 
+/// Every profile shares the window's cookies for the proxy's host, so the window keeps each profile's under its own name prefix.
+pub(crate) fn prefix(jar: &dyn CookieJar) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    jar.id().hash(&mut h);
+    format!("tl{:06x}_", h.finish() & 0xff_ffff)
+}
+
+/// Makes `document.cookie` read and write only this profile's cookies, without the prefix.
+fn cookie_script(mark: &str) -> String {
+    format!(
+        r#"<script data-threadline-cookies>(function(){{var P="{mark}";var d=Object.getOwnPropertyDescriptor(Document.prototype,"cookie");if(!d||window.__threadlineCookies)return;window.__threadlineCookies=1;Object.defineProperty(document,"cookie",{{configurable:true,get:function(){{return d.get.call(document).split(/;\s*/).filter(function(c){{return c.indexOf(P)===0;}}).map(function(c){{return c.slice(P.length);}}).join("; ");}},set:function(v){{d.set.call(document,P+String(v).replace(/^\s+/,""));}}}});}})();</script>"#
+    )
+}
+
 /// A cookie the page's own script may read goes on to the window, made to work on the proxy's plain http address.
-fn for_window(set_cookie: &str) -> Option<String> {
+fn for_window(set_cookie: &str, mark: &str) -> Option<String> {
     let mut parts = set_cookie.split(';').map(str::trim);
-    let first = parts.next()?.to_string();
+    let first = format!("{mark}{}", parts.next()?);
     let mut out = vec![first];
     for p in parts {
         let name = p.split('=').next().unwrap_or("").trim().to_ascii_lowercase();
@@ -302,7 +324,7 @@ fn serve(mut client: TcpStream, up: &Upstream, own: &str, jar: Option<&dyn Cooki
     for l in rlines.iter().skip(1) {
         let name = l.split(':').next().unwrap_or("").trim().to_ascii_lowercase();
         if name == "set-cookie" && jar.is_some() {
-            if let Some(c) = l.split_once(':').and_then(|(_, v)| for_window(v.trim())) {
+            if let Some(c) = l.split_once(':').and_then(|(_, v)| for_window(v.trim(), &jar.map(prefix).unwrap_or_default())) {
                 reply.push_str(&format!("\r\nSet-Cookie: {c}"));
             }
             continue;
@@ -323,7 +345,7 @@ fn serve(mut client: TcpStream, up: &Upstream, own: &str, jar: Option<&dyn Cooki
     if html {
         let mut body = rrest;
         (&mut upstream).take(MAX_HTML as u64).read_to_end(&mut body)?;
-        let body = inject(&body);
+        let body = inject(&body, &jar.map(|j| cookie_script(&prefix(j))).unwrap_or_default());
         reply.push_str(&format!("\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()));
         client.write_all(reply.as_bytes())?;
         client.write_all(&body)?;
@@ -339,8 +361,8 @@ fn serve(mut client: TcpStream, up: &Upstream, own: &str, jar: Option<&dyn Cooki
 }
 
 /// Puts the picker script first in `<head>`, or at the top when the page has none.
-fn inject(body: &[u8]) -> Vec<u8> {
-    let tag = format!("<script data-threadline-picker>{SCRIPT}</script>");
+fn inject(body: &[u8], before: &str) -> Vec<u8> {
+    let tag = format!("{before}<script data-threadline-picker>{SCRIPT}</script>");
     let lower: Vec<u8> = body.iter().map(u8::to_ascii_lowercase).collect();
     let at = find(&lower, b"<head").and_then(|i| lower[i..].iter().position(|&c| c == b'>').map(|j| i + j + 1)).unwrap_or(0);
     let mut out = Vec::with_capacity(body.len() + tag.len());
@@ -366,9 +388,9 @@ mod tests {
 
     #[test]
     fn the_script_goes_into_the_head() {
-        let out = String::from_utf8(inject(b"<!doctype html><HTML><Head lang=en><title>x</title></head><body></body>")).expect("utf8");
+        let out = String::from_utf8(inject(b"<!doctype html><HTML><Head lang=en><title>x</title></head><body></body>", "")).expect("utf8");
         assert!(out.starts_with("<!doctype html><HTML><Head lang=en><script data-threadline-picker>"));
-        assert!(String::from_utf8(inject(b"<p>bare</p>")).expect("utf8").starts_with("<script"));
+        assert!(String::from_utf8(inject(b"<p>bare</p>", "")).expect("utf8").starts_with("<script"));
     }
 
     #[test]
@@ -451,11 +473,12 @@ mod tests {
             s.read_to_string(&mut out).expect("read");
             out
         };
+        let mark = prefix(jar.as_ref());
         let login = get(&url, "/login", "");
         assert!(!login.contains("sid=s3cret"), "{login}");
-        assert!(login.contains("Set-Cookie: csrf=t1; Path=/\r\n"), "{login}");
-        let after = get(&url, "/cart", "Cookie: csrf=old; other=1\r\n");
-        assert!(after.ends_with("Cookie: sid=s3cret; csrf=t1; other=1"), "{after}");
+        assert!(login.contains(&format!("Set-Cookie: {mark}csrf=t1; Path=/\r\n")), "{login}");
+        let after = get(&url, "/cart", &format!("Cookie: {mark}csrf=old; {mark}seen=1; other=1; tl000000_x=9\r\n"));
+        assert!(after.ends_with("Cookie: sid=s3cret; csrf=t1; seen=1"), "{after}");
         assert!(get(&plain, "/cart", "").ends_with("Cookie: none"));
     }
 }

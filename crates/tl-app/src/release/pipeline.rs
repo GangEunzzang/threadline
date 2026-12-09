@@ -49,6 +49,7 @@ impl Run<'_> {
         self.with(|r| {
             if let Some(s) = r.steps.get_mut(step) {
                 push_log(&mut s.log, text);
+                s.log = self.app.inner.ports.redactor.mask(&s.log);
             }
         });
     }
@@ -233,11 +234,19 @@ impl Run<'_> {
                 }
             });
             self.save();
-            let env = self.env(i, &repo);
-            let result = match kind {
-                StepKind::Build | StepKind::Deploy => self.command(i, &dir, &command, &env),
-                StepKind::Health => self.health(i, &dir, &command, &env),
-                StepKind::Smoke => self.smoke(i, &env),
+            let result = match self.app.run_env(None, &repo) {
+                Err(e) => {
+                    self.log(i, &format!("{e}\n"));
+                    Err(e.to_string())
+                }
+                Ok(mut env) => {
+                    env.extend(self.env(i, &repo));
+                    match kind {
+                        StepKind::Build | StepKind::Deploy => self.command(i, &dir, &command, &env),
+                        StepKind::Health => self.health(i, &dir, &command, &env),
+                        StepKind::Smoke => self.smoke(i, &env),
+                    }
+                }
             };
             let now = self.now();
             self.with(|r| {

@@ -10,9 +10,10 @@ const text: Dict<
   | "intro" | "files" | "noFiles" | "fileVars" | "useFile" | "onePassword" | "opReady" | "opSignedOut" | "opMissing"
   | "vars" | "none" | "name" | "value" | "secretValue" | "reference" | "add" | "keychain" | "plain" | "op" | "file"
   | "remove" | "replaced" | "missing" | "markSecret" | "markPlain" | "hidden" | "never" | "loading" | "keep" | "source"
+  | "doppler" | "dopplerReady" | "dopplerSignedOut" | "dopplerMissing" | "dopplerRef" | "agents" | "giveAgents" | "keepAgents"
 > = {
   en: {
-    intro: "Variables for the preview, checks and journeys Threadline runs. Agent runs don't get them.",
+    intro: "Variables for the preview, checks, journeys and deploys Threadline runs. Agents get only the ones marked for them.",
     files: ".env files",
     noFiles: "No .env files at the top of the repository.",
     fileVars: "{n} variables",
@@ -38,13 +39,21 @@ const text: Dict<
     markSecret: "Hide {name}",
     markPlain: "Show {name}",
     hidden: "hidden",
-    never: "Values reach the dev server and tests only. Secrets are masked in run logs, the terminal and chat.",
+    never: "Secrets are masked in run logs, deploy logs, the terminal and chat.",
     loading: "Loading…",
     keep: "Leave empty to keep the stored value",
     source: "Where the value comes from",
+    doppler: "Doppler",
+    dopplerReady: "Signed in. doppler:// references are read when a command starts.",
+    dopplerSignedOut: "Installed, not signed in. Run doppler login in a terminal.",
+    dopplerMissing: "Install the Doppler CLI to use doppler:// references.",
+    dopplerRef: "doppler://project/config/NAME",
+    agents: "Agents",
+    giveAgents: "Give {name} to agents",
+    keepAgents: "Keep {name} from agents",
   },
   ko: {
-    intro: "Threadline이 실행하는 미리보기, 점검, 사용 흐름에 넣을 변수. 에이전트 실행에는 전달 안 됨",
+    intro: "Threadline이 실행하는 미리보기, 점검, 사용 흐름, 배포에 넣을 변수. 에이전트에는 표시한 것만 전달",
     files: ".env 파일",
     noFiles: "저장소 맨 위에 .env 파일 없음",
     fileVars: "변수 {n}개",
@@ -70,17 +79,25 @@ const text: Dict<
     markSecret: "{name} 숨기기",
     markPlain: "{name} 보이기",
     hidden: "숨김",
-    never: "값은 개발 서버와 테스트에만 전달. 비밀 값은 실행 로그, 터미널, 채팅에서 가려짐",
+    never: "비밀 값은 실행 로그, 배포 로그, 터미널, 채팅에서 가려짐",
     loading: "불러오는 중…",
     keep: "비워 두면 저장된 값 유지",
     source: "값 출처",
+    doppler: "Doppler",
+    dopplerReady: "로그인됨. 명령 시작 시 doppler:// 참조를 읽음",
+    dopplerSignedOut: "설치됨, 로그인 안 됨. 터미널에서 doppler login 실행",
+    dopplerMissing: "doppler:// 참조를 쓰려면 Doppler CLI 설치 필요",
+    dopplerRef: "doppler://project/config/NAME",
+    agents: "에이전트",
+    giveAgents: "{name} 에이전트에 전달",
+    keepAgents: "{name} 에이전트에 전달 안 함",
   },
 };
 
-const SOURCES: EnvSource[] = ["keychain", "plain", "one_password"];
+const SOURCES: EnvSource[] = ["keychain", "plain", "one_password", "doppler"];
 
-export function sourceLabel(t: (k: "keychain" | "plain" | "op" | "file") => string, s: EnvSource) {
-  return s === "keychain" ? t("keychain") : s === "plain" ? t("plain") : s === "one_password" ? t("op") : t("file");
+export function sourceLabel(t: (k: "keychain" | "plain" | "op" | "file" | "doppler") => string, s: EnvSource) {
+  return s === "keychain" ? t("keychain") : s === "plain" ? t("plain") : s === "one_password" ? t("op") : s === "doppler" ? t("doppler") : t("file");
 }
 
 export function SecretsEnv({ repo }: { repo: string }) {
@@ -131,10 +148,20 @@ export function SecretsEnv({ repo }: { repo: string }) {
         <span className={styles.meta}>{v.one_password === "ready" ? t("opReady") : v.one_password === "signed_out" ? t("opSignedOut") : t("opMissing")}</span>
       </div>
       <div className={styles.group}>
+        <span className={styles.label}>{t("doppler")}</span>
+        <span className={styles.meta}>{v.doppler === "ready" ? t("dopplerReady") : v.doppler === "signed_out" ? t("dopplerSignedOut") : t("dopplerMissing")}</span>
+      </div>
+      <div className={styles.group}>
         <span className={styles.label}>{t("vars")}</span>
         {v.rows.length === 0 && <span className={styles.meta}>{t("none")}</span>}
         {v.rows.map((r) => (
-          <Row key={`${r.name}-${r.file ?? r.source}`} row={r} onRemove={() => change.mutate(() => call("env.remove", { repo, name: r.name }))} onMark={(secret) => change.mutate(() => call("env.mark", { repo, name: r.name, secret }))} />
+          <Row
+            key={`${r.name}-${r.file ?? r.source}`}
+            row={r}
+            onRemove={() => change.mutate(() => call("env.remove", { repo, name: r.name }))}
+            onMark={(secret) => change.mutate(() => call("env.mark", { repo, name: r.name, secret }))}
+            onAgents={(on) => change.mutate(() => call("env.agents", { repo, name: r.name, on }))}
+          />
         ))}
         <span className={styles.addRow}>
           <input className={styles.input} value={name} onChange={(e) => setName(e.target.value.toUpperCase())} placeholder="STRIPE_SECRET_KEY" spellCheck={false} aria-label={t("name")} />
@@ -156,7 +183,7 @@ export function SecretsEnv({ repo }: { repo: string }) {
                 add();
               }
             }}
-            placeholder={source === "one_password" ? t("reference") : source === "keychain" ? (v.rows.some((r) => r.name === name.trim() && r.source === "keychain") ? t("keep") : t("secretValue")) : t("value")}
+            placeholder={source === "one_password" ? t("reference") : source === "doppler" ? t("dopplerRef") : source === "keychain" ? (v.rows.some((r) => r.name === name.trim() && r.source === "keychain") ? t("keep") : t("secretValue")) : t("value")}
             spellCheck={false}
             autoComplete="off"
             aria-label={source === "keychain" ? t("secretValue") : t("value")}
@@ -172,7 +199,7 @@ export function SecretsEnv({ repo }: { repo: string }) {
   );
 }
 
-function Row({ row, onRemove, onMark }: { row: EnvRow; onRemove: () => void; onMark: (secret: boolean) => void }) {
+function Row({ row, onRemove, onMark, onAgents }: { row: EnvRow; onRemove: () => void; onMark: (secret: boolean) => void; onAgents: (on: boolean) => void }) {
   const t = useT(text);
   const fromFile = row.source === "file";
   return (
@@ -184,6 +211,17 @@ function Row({ row, onRemove, onMark }: { row: EnvRow; onRemove: () => void; onM
       <code className={styles.value} title={row.shown ?? undefined}>
         {row.shown ?? "••••••••"}
       </code>
+      <button
+        type="button"
+        className={row.agents ? styles.agentsOn : styles.agents}
+        aria-pressed={row.agents}
+        aria-label={row.agents ? t("keepAgents", { name: row.name }) : t("giveAgents", { name: row.name })}
+        title={row.agents ? t("keepAgents", { name: row.name }) : t("giveAgents", { name: row.name })}
+        disabled={row.replaced}
+        onClick={() => onAgents(!row.agents)}
+      >
+        {t("agents")}
+      </button>
       <span className={styles.tags}>
         {row.replaced && <Badge tone="neutral">{t("replaced")}</Badge>}
         {row.missing && <Badge tone="bad">{t("missing")}</Badge>}

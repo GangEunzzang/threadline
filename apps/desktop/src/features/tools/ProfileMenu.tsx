@@ -9,7 +9,7 @@ import styles from "./Browser.module.css";
 const text: Dict<
   | "profile" | "profiles" | "guestNote" | "cookies" | "noCookies" | "importFrom" | "newProfile" | "clear" | "remove" | "rename"
   | "name" | "create" | "save" | "cancel" | "importTitle" | "importBody" | "importConsent" | "site" | "from" | "noBrowsers"
-  | "copy" | "copying" | "imported" | "loading" | "close"
+  | "copy" | "copying" | "imported" | "loading" | "close" | "browserProfile"
 > = {
   en: {
     profile: "Browser profile: {name}",
@@ -37,6 +37,7 @@ const text: Dict<
     imported: "Copied {n} cookies into {name}.",
     loading: "Loading…",
     close: "Close",
+    browserProfile: "Browser profile",
   },
   ko: {
     profile: "브라우저 프로필: {name}",
@@ -64,6 +65,7 @@ const text: Dict<
     imported: "{name}에 쿠키 {n}개 복사함",
     loading: "불러오는 중…",
     close: "닫기",
+    browserProfile: "브라우저 프로필",
   },
 };
 
@@ -78,6 +80,7 @@ export function ProfileMenu({ repo, id, site, onSwitch }: { repo: string; id: Fe
   const [mode, setMode] = useState<Mode>(null);
   const [name, setName] = useState("");
   const [source, setSource] = useState("");
+  const [fromProfile, setFromProfile] = useState("");
   const [domain, setDomain] = useState(site);
   const [done, setDone] = useState<string | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -107,6 +110,7 @@ export function ProfileMenu({ repo, id, site, onSwitch }: { repo: string; id: Fe
   const openImport = () => {
     setDomain(site);
     setSource(v?.sources[0]?.id ?? "");
+    setFromProfile(v?.sources[0]?.profiles[0]?.id ?? "");
     importing.reset();
     setDone(null);
     setMode("import");
@@ -185,7 +189,7 @@ export function ProfileMenu({ repo, id, site, onSwitch }: { repo: string; id: Fe
           className={`${styles.card} ${styles.importCard}`}
           onSubmit={(e) => {
             e.preventDefault();
-            importing.mutate({ profile: active.id, source, domain }, { onSuccess: (n) => setDone(t("imported", { n, name: active.name })) });
+            importing.mutate({ profile: active.id, source, domain, ...(fromProfile ? { from_profile: fromProfile } : {}) }, { onSuccess: (n) => setDone(t("imported", { n, name: active.name })) });
           }}
         >
           <strong className={styles.cardTitle}>{t("importTitle", { name: active.name })}</strong>
@@ -196,7 +200,14 @@ export function ProfileMenu({ repo, id, site, onSwitch }: { repo: string; id: Fe
             <>
               <label className={styles.field}>
                 <span>{t("from")}</span>
-                <select className={styles.input} value={source} onChange={(e) => setSource(e.target.value)}>
+                <select
+                  className={styles.input}
+                  value={source}
+                  onChange={(e) => {
+                    setSource(e.target.value);
+                    setFromProfile(v.sources.find((s) => s.id === e.target.value)?.profiles[0]?.id ?? "");
+                  }}
+                >
                   {v.sources.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.label}
@@ -204,6 +215,20 @@ export function ProfileMenu({ repo, id, site, onSwitch }: { repo: string; id: Fe
                   ))}
                 </select>
               </label>
+              {(v.sources.find((s) => s.id === source)?.profiles.length ?? 0) > 1 && (
+                <label className={styles.field}>
+                  <span>{t("browserProfile")}</span>
+                  <select className={styles.input} value={fromProfile} onChange={(e) => setFromProfile(e.target.value)}>
+                    {v.sources
+                      .find((s) => s.id === source)
+                      ?.profiles.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
               <label className={styles.field}>
                 <span>{t("site")}</span>
                 <input className={styles.input} value={domain} onChange={(e) => setDomain(e.target.value)} spellCheck={false} placeholder="localhost" />

@@ -186,6 +186,7 @@ type Results = {
   "env.remove": RunEnvView;
   "env.files": RunEnvView;
   "env.mark": RunEnvView;
+  "env.agents": RunEnvView;
   "docs.get": DocsView;
   "docs.read": string;
   "docs.image": string;

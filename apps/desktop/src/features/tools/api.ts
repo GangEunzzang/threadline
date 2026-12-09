@@ -57,7 +57,7 @@ export function useBrowserChange(repo: string, id: FeatureId) {
 export function useImportCookies(repo: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (a: { profile: string; source: string; domain: string }) => call("browser.import", { repo, ...a }),
+    mutationFn: (a: { profile: string; source: string; domain: string; from_profile?: string }) => call("browser.import", { repo, ...a }),
     onSuccess: () => void client.invalidateQueries({ queryKey: browserKey(repo) }),
   });
 }

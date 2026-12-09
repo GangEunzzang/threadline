@@ -390,7 +390,8 @@ impl App {
             None => (None, None, false),
         };
         let allowed_tools = self.allowed_tools(id);
-        let request = RunRequest { cwd: worktree.into(), prompt, resume_session, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools, model, resume_at, fork_session };
+        let env = self.agent_env(std::path::Path::new(&worktree))?;
+        let request = RunRequest { cwd: worktree.into(), prompt, resume_session, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools, model, resume_at, fork_session, env };
         if let Ok(mut stopped) = self.inner.stopped.lock() {
             stopped.remove(id);
         }

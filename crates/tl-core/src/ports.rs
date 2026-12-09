@@ -247,6 +247,8 @@ pub struct RunRequest {
     pub model: crate::model::ModelChoice,
     /// Tool rules allowed on top of the agent's defaults, e.g. `mcp__pencil` or `WebFetch(domain:docs.rs)`.
     pub allowed_tools: Vec<String>,
+    /// Variables set for agents in Repository setup.
+    pub env: Vec<(String, String)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -373,8 +375,8 @@ pub trait Browser: Send + Sync {
     fn clear(&self, repo: &Path, id: &str) -> PortResult<()>;
     fn select(&self, repo: &Path, id: &str) -> PortResult<()>;
     fn jar(&self, repo: &Path, id: &str) -> Option<Arc<dyn CookieJar>>;
-    /// Copies the cookies of `domain` and its subdomains from another browser into a profile. Returns how many.
-    fn import(&self, repo: &Path, id: &str, source: &str, domain: &str) -> PortResult<u32>;
+    /// Copies the cookies of `domain` and its subdomains from another browser (one of its profiles) into a profile. Returns how many.
+    fn import(&self, repo: &Path, id: &str, source: &str, from_profile: Option<&str>, domain: &str) -> PortResult<u32>;
 }
 
 /// Environment settings, keychain secrets and the 1Password CLI.
@@ -384,8 +386,10 @@ pub trait Vault: Send + Sync {
     fn secret(&self, repo: &Path, name: &str) -> Option<String>;
     fn set_secret(&self, repo: &Path, name: &str, value: &str) -> PortResult<()>;
     fn remove_secret(&self, repo: &Path, name: &str);
-    fn one_password(&self) -> crate::secrets::OnePassword;
+    fn one_password(&self) -> crate::secrets::ProviderStatus;
     fn op_read(&self, reference: &str) -> PortResult<String>;
+    fn doppler(&self) -> crate::secrets::ProviderStatus;
+    fn doppler_read(&self, reference: &str) -> PortResult<String>;
     /// `.env` files at the top of `dir`.
     fn env_files(&self, dir: &Path) -> Vec<String>;
     fn read_env_file(&self, dir: &Path, name: &str) -> Option<String>;

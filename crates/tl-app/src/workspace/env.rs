@@ -1,6 +1,6 @@
 use crate::{App, AppError, AppResult};
 use std::path::Path;
-use tl_core::secrets::{parse_dotenv, valid_name, EnvFileView, EnvRow, EnvSettings, EnvSource, EnvVar, RunEnvView};
+use tl_core::secrets::{parse_dotenv, valid_name, EnvFileView, EnvRow, EnvSettings, EnvSource, EnvVar, ProviderStatus, RunEnvView};
 use tl_core::{t, FeatureId};
 
 impl App {
@@ -34,23 +34,25 @@ impl App {
             for (key, value) in vars {
                 let secret = s.file_secret(&key);
                 rows.retain(|r| r.name != key);
-                rows.push(EnvRow { shown: (!secret).then_some(value), name: key, source: EnvSource::File, secret, file: Some(name.clone()), replaced: false, missing: false });
+                let agents = s.to_agents(&key, secret);
+                rows.push(EnvRow { shown: (!secret).then_some(value), name: key, source: EnvSource::File, secret, file: Some(name.clone()), replaced: false, missing: false, agents });
             }
         }
         for v in &s.vars {
             for r in rows.iter_mut().filter(|r| r.name == v.name) {
                 r.replaced = true;
             }
-            let (shown, secret, missing) = match v.source {
-                EnvSource::Keychain => (None, true, vault.secret(self.repo(), &v.name).is_none()),
-                EnvSource::OnePassword => (Some(v.value.clone()), true, false),
-                _ => (Some(v.value.clone()), false, false),
+            let (shown, missing) = match v.source {
+                EnvSource::Keychain => (None, vault.secret(self.repo(), &v.name).is_none()),
+                _ => (Some(v.value.clone()), false),
             };
-            rows.push(EnvRow { name: v.name.clone(), source: v.source, shown, secret, file: None, replaced: false, missing });
+            let secret = s.secret(v);
+            rows.push(EnvRow { name: v.name.clone(), source: v.source, shown, secret, file: None, replaced: false, missing, agents: s.to_agents(&v.name, secret) });
         }
-        let uses_op = s.vars.iter().any(|v| v.source == EnvSource::OnePassword);
-        let one_password = if uses_op || id.is_none() { vault.one_password() } else { tl_core::OnePassword::Missing };
-        Ok(RunEnvView { rows, files, own_files: feature.is_some_and(|f| s.feature_files.contains_key(f)), one_password })
+        let uses = |src: EnvSource| id.is_none() || s.vars.iter().any(|v| v.source == src);
+        let one_password = if uses(EnvSource::OnePassword) { vault.one_password() } else { ProviderStatus::Missing };
+        let doppler = if uses(EnvSource::Doppler) { vault.doppler() } else { ProviderStatus::Missing };
+        Ok(RunEnvView { rows, files, own_files: feature.is_some_and(|f| s.feature_files.contains_key(f)), one_password, doppler })
     }
 
     /// Adds or replaces a variable. A keychain value goes only to the keychain.
@@ -78,6 +80,13 @@ impl App {
                 let r = value.trim();
                 if !r.starts_with("op://") {
                     return Err(AppError::Rejected(t!("Paste a 1Password reference such as op://Dev/Stripe/secret key.", "op://Dev/Stripe/secret key 같은 1Password 참조를 붙여 넣어 주세요.")));
+                }
+                r.to_string()
+            }
+            EnvSource::Doppler => {
+                let r = value.trim();
+                if tl_core::secrets::doppler_ref(r).is_none() {
+                    return Err(AppError::Rejected(t!("Write a Doppler reference as doppler://project/config/NAME.", "Doppler 참조는 doppler://project/config/NAME 형식으로 넣어 주세요.")));
                 }
                 r.to_string()
             }
@@ -121,6 +130,19 @@ impl App {
         self.env_view(id)
     }
 
+    /// Gives a variable to agent runs or keeps it from them.
+    pub fn env_agents(&self, id: Option<&FeatureId>, name: &str, on: bool) -> AppResult<RunEnvView> {
+        let mut s = self.env_settings();
+        let secret = s.vars.iter().find(|v| v.name == name).map(|v| s.secret(v)).unwrap_or_else(|| s.file_secret(name));
+        if on == !secret {
+            s.agents.remove(name);
+        } else {
+            s.agents.insert(name.to_string(), on);
+        }
+        self.save_env(&s)?;
+        self.env_view(id)
+    }
+
     /// Marks a name from a `.env` file as secret or not.
     pub fn env_mark(&self, id: Option<&FeatureId>, name: &str, secret: bool) -> AppResult<RunEnvView> {
         let mut s = self.env_settings();
@@ -153,6 +175,15 @@ impl App {
 
     /// The variables a command Threadline starts in `dir` gets: chosen `.env` files, then the ones set here.
     pub(crate) fn run_env(&self, id: Option<&FeatureId>, dir: &Path) -> AppResult<Vec<(String, String)>> {
+        self.resolve_env(id, dir, false)
+    }
+
+    /// The variables marked for agents. One that can't be read right now is left out rather than stopping the run.
+    pub(crate) fn agent_env(&self, dir: &Path) -> AppResult<Vec<(String, String)>> {
+        self.resolve_env(None, dir, true)
+    }
+
+    fn resolve_env(&self, id: Option<&FeatureId>, dir: &Path, agents: bool) -> AppResult<Vec<(String, String)>> {
         let vault = &self.inner.ports.vault;
         let s = self.env_settings();
         let mut env: Vec<(String, String)> = Vec::new();
@@ -162,12 +193,18 @@ impl App {
         };
         for f in s.files_for(id.map(FeatureId::as_str)) {
             for (k, v) in vault.read_env_file(dir, f).map(|t| parse_dotenv(&t)).unwrap_or_default() {
-                put(k, v);
+                if !agents || s.to_agents(&k, s.file_secret(&k)) {
+                    put(k, v);
+                }
             }
         }
         let mut secrets = Vec::new();
         for v in &s.vars {
-            let value = match v.source {
+            if agents && !s.to_agents(&v.name, s.secret(v)) {
+                continue;
+            }
+            let read = || -> AppResult<String> {
+                Ok(match v.source {
                 EnvSource::Plain | EnvSource::File => v.value.clone(),
                 EnvSource::Keychain => vault
                     .secret(self.repo(), &v.name)
@@ -175,8 +212,17 @@ impl App {
                 EnvSource::OnePassword => vault
                     .op_read(&v.value)
                     .map_err(|e| AppError::Rejected(t!("Couldn't read {} from 1Password: {e}", "1Password에서 {}을 읽지 못했어요: {e}", v.name)))?,
+                EnvSource::Doppler => vault
+                    .doppler_read(&v.value)
+                    .map_err(|e| AppError::Rejected(t!("Couldn't read {} from Doppler: {e}", "Doppler에서 {}을 읽지 못했어요: {e}", v.name)))?,
+                })
             };
-            if matches!(v.source, EnvSource::Keychain | EnvSource::OnePassword) {
+            let value = match read() {
+                Ok(value) => value,
+                Err(_) if agents => continue,
+                Err(e) => return Err(e),
+            };
+            if s.secret(v) {
                 secrets.push(value.clone());
             }
             put(v.name.clone(), value);

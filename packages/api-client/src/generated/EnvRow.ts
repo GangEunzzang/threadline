@@ -6,7 +6,7 @@ import type { EnvSource } from "./EnvSource";
  */
 export type EnvRow = { name: string, source: EnvSource, 
 /**
- * The plain value or the 1Password reference; None for secrets.
+ * The plain value or the 1Password or Doppler reference; None for secrets.
  */
 shown: string | null, secret: boolean, 
 /**
@@ -20,4 +20,8 @@ replaced: boolean,
 /**
  * A keychain secret with nothing stored under it any more.
  */
-missing: boolean, };
+missing: boolean, 
+/**
+ * Agent runs get this variable too.
+ */
+agents: boolean, };

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use tl_core::ports::{PortError, PortResult, Vault};
-use tl_core::secrets::{EnvSettings, OnePassword};
+use tl_core::secrets::{EnvSettings, ProviderStatus};
 use tl_core::t;
 
 const SERVICE: &str = "dev.threadline.env";
@@ -19,24 +19,29 @@ const OP_LIMIT: Duration = Duration::from_secs(90);
 pub struct LocalVault {
     dir: PathBuf,
     op: Option<PathBuf>,
+    doppler: Option<PathBuf>,
+}
+
+fn find_bin(set: &Option<PathBuf>, name: &str) -> Option<PathBuf> {
+    if let Some(p) = set {
+        return p.exists().then(|| p.clone());
+    }
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path).chain(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from)).map(|d| d.join(name)).find(|p| p.is_file())
 }
 
 impl LocalVault {
     pub fn new(data_dir: &Path) -> Self {
-        Self { dir: data_dir.join("env"), op: std::env::var_os("THREADLINE_OP").map(PathBuf::from) }
+        Self { dir: data_dir.join("env"), op: std::env::var_os("THREADLINE_OP").map(PathBuf::from), doppler: std::env::var_os("THREADLINE_DOPPLER").map(PathBuf::from) }
     }
 
-    /// Uses this `op` program instead of the one on the PATH.
-    pub fn with_op(data_dir: &Path, op: &Path) -> Self {
-        Self { dir: data_dir.join("env"), op: Some(op.to_path_buf()) }
+    /// Uses these `op` and `doppler` programs instead of the ones on the PATH.
+    pub fn with_clis(data_dir: &Path, op: &Path, doppler: &Path) -> Self {
+        Self { dir: data_dir.join("env"), op: Some(op.to_path_buf()), doppler: Some(doppler.to_path_buf()) }
     }
 
     fn op_bin(&self) -> Option<PathBuf> {
-        if let Some(p) = &self.op {
-            return p.exists().then(|| p.clone());
-        }
-        let path = std::env::var_os("PATH").unwrap_or_default();
-        std::env::split_paths(&path).chain(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from)).map(|d| d.join("op")).find(|p| p.is_file())
+        find_bin(&self.op, "op")
     }
 
     fn file(&self, repo: &Path) -> PathBuf {
@@ -112,18 +117,18 @@ impl Vault for LocalVault {
         let _ = Command::new("security").args(["delete-generic-password", "-s", SERVICE, "-a", &account(repo, name)]).output();
     }
 
-    fn one_password(&self) -> OnePassword {
-        let Some(op) = self.op_bin() else { return OnePassword::Missing };
+    fn one_password(&self) -> ProviderStatus {
+        let Some(op) = self.op_bin() else { return ProviderStatus::Missing };
         let mut who = Command::new(&op);
         who.arg("whoami");
         if run_limited(who, Duration::from_secs(5)).is_some_and(|(ok, _, _)| ok) {
-            return OnePassword::Ready;
+            return ProviderStatus::Ready;
         }
         let mut accounts = Command::new(&op);
         accounts.args(["account", "list", "--format", "json"]);
         match run_limited(accounts, Duration::from_secs(5)) {
-            Some((true, out, _)) if out.trim().starts_with('[') && out.trim() != "[]" => OnePassword::Ready,
-            _ => OnePassword::SignedOut,
+            Some((true, out, _)) if out.trim().starts_with('[') && out.trim() != "[]" => ProviderStatus::Ready,
+            _ => ProviderStatus::SignedOut,
         }
     }
 
@@ -138,6 +143,26 @@ impl Vault for LocalVault {
             Some((true, out, _)) => Ok(out),
             Some((false, _, err)) => Err(PortError::new(err.trim().trim_start_matches("[ERROR]").trim().to_string())),
             None => Err(PortError::new(t!("1Password didn't answer in time.", "1Password가 제때 답하지 않았어요."))),
+        }
+    }
+
+    fn doppler(&self) -> ProviderStatus {
+        let Some(bin) = find_bin(&self.doppler, "doppler") else { return ProviderStatus::Missing };
+        let mut me = Command::new(bin);
+        me.args(["me", "--json"]);
+        if run_limited(me, Duration::from_secs(5)).is_some_and(|(ok, _, _)| ok) { ProviderStatus::Ready } else { ProviderStatus::SignedOut }
+    }
+
+    fn doppler_read(&self, reference: &str) -> PortResult<String> {
+        let (project, config, name) = tl_core::secrets::doppler_ref(reference)
+            .ok_or_else(|| PortError::new(t!("Doppler references look like doppler://project/config/NAME", "Doppler 참조는 doppler://project/config/NAME 형식이에요.")))?;
+        let bin = find_bin(&self.doppler, "doppler").ok_or_else(|| PortError::new(t!("Install the Doppler CLI to read {reference}.", "{reference}를 읽으려면 Doppler CLI를 설치해 주세요.")))?;
+        let mut cmd = Command::new(bin);
+        cmd.args(["secrets", "get", name, "--plain", "--project", project, "--config", config]);
+        match run_limited(cmd, Duration::from_secs(30)) {
+            Some((true, out, _)) => Ok(out.strip_suffix('\n').unwrap_or(&out).to_string()),
+            Some((false, _, err)) => Err(PortError::new(err.trim().trim_start_matches("Doppler Error:").trim().to_string())),
+            None => Err(PortError::new(t!("Doppler didn't answer in time.", "Doppler가 제때 답하지 않았어요."))),
         }
     }
 
@@ -194,8 +219,15 @@ mod tests {
         fs::write(&op, "#!/bin/sh\nif [ \"$1\" = read ]; then [ \"$3\" = op://dev/stripe/key ] && printf sk_test_FROM_OP && exit 0; echo '[ERROR] no item' >&2; exit 1; fi\nexit 0\n").expect("write");
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&op, fs::Permissions::from_mode(0o755)).expect("chmod");
-        let v = LocalVault::with_op(&dir, &op);
-        assert_eq!(v.one_password(), OnePassword::Ready);
+        let doppler = dir.join("doppler");
+        fs::write(&doppler, "#!/bin/sh\nif [ \"$1\" = secrets ]; then [ \"$3\" = STRIPE_KEY ] && [ \"$6\" = shop ] && [ \"$8\" = dev ] && echo sk_test_FROM_DOPPLER && exit 0; echo 'Doppler Error: Could not find requested secret' >&2; exit 1; fi\nexit 1\n").expect("write");
+        fs::set_permissions(&doppler, fs::Permissions::from_mode(0o755)).expect("chmod");
+        let v = LocalVault::with_clis(&dir, &op, &doppler);
+        assert_eq!(v.one_password(), ProviderStatus::Ready);
+        assert_eq!(v.doppler(), ProviderStatus::SignedOut);
+        assert_eq!(v.doppler_read("doppler://shop/dev/STRIPE_KEY").expect("reads"), "sk_test_FROM_DOPPLER");
+        assert_eq!(v.doppler_read("doppler://shop/dev/OTHER").expect_err("fails").0, "Could not find requested secret");
+        assert_eq!(LocalVault::with_clis(&dir, &op, &dir.join("none")).doppler(), ProviderStatus::Missing);
         assert_eq!(v.op_read("op://dev/stripe/key").expect("reads"), "sk_test_FROM_OP");
         assert_eq!(v.op_read("op://dev/none/key").expect_err("fails").0, "no item");
         assert!(v.op_read("plain").is_err());

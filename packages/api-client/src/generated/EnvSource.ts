@@ -3,4 +3,4 @@
 /**
  * Where a variable's value comes from.
  */
-export type EnvSource = "keychain" | "plain" | "one_password" | "file";
+export type EnvSource = "keychain" | "plain" | "one_password" | "doppler" | "file";

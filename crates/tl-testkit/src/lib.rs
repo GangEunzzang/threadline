@@ -75,8 +75,14 @@ impl tl_core::ports::Vault for FakeVault {
             s.remove(name);
         }
     }
-    fn one_password(&self) -> tl_core::OnePassword {
-        tl_core::OnePassword::Ready
+    fn one_password(&self) -> tl_core::ProviderStatus {
+        tl_core::ProviderStatus::Ready
+    }
+    fn doppler(&self) -> tl_core::ProviderStatus {
+        tl_core::ProviderStatus::Ready
+    }
+    fn doppler_read(&self, reference: &str) -> PortResult<String> {
+        self.op_read(reference)
     }
     fn op_read(&self, reference: &str) -> PortResult<String> {
         self.op.lock().ok().and_then(|o| o.get(reference).cloned()).ok_or_else(|| tl_core::ports::PortError::new("no item"))
@@ -120,7 +126,7 @@ impl tl_core::ports::Browser for FakeBrowser {
     fn jar(&self, _repo: &Path, _id: &str) -> Option<std::sync::Arc<dyn tl_core::ports::CookieJar>> {
         None
     }
-    fn import(&self, _repo: &Path, _id: &str, _source: &str, _domain: &str) -> PortResult<u32> {
+    fn import(&self, _repo: &Path, _id: &str, _source: &str, _from_profile: Option<&str>, _domain: &str) -> PortResult<u32> {
         Ok(0)
     }
 }
@@ -469,6 +475,11 @@ impl RunHandle for NoopHandle {
     fn cancel(&self) {}
 }
 
+thread_local! {
+    /// The environment the last scripted run on this thread was started with.
+    pub static AGENT_ENV: std::cell::RefCell<Vec<(String, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 impl AgentDriver for ScriptedAgent {
     fn id(&self) -> &'static str {
         "claude_code"
@@ -483,6 +494,7 @@ impl AgentDriver for ScriptedAgent {
         if let Ok(mut p) = self.prompts.lock() {
             p.push((req.prompt, req.resume_session));
         }
+        AGENT_ENV.with(|e| *e.borrow_mut() = req.env.clone());
         for e in &self.script {
             sink(e.clone());
         }

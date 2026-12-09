@@ -208,6 +208,41 @@ fn checks_get_the_environment_and_secrets_stay_masked() {
 }
 
 #[test]
+fn agents_get_only_the_variables_given_to_them_and_their_output_is_masked() {
+    let script = vec![
+        AgentEvent::Session("s-1".into()),
+        AgentEvent::Text("Used dp_FAKE_DOPPLER_77 and hunter2-FAKE to call the API.".into()),
+        AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None },
+    ];
+    let (app, _, _) = app(script);
+    let vault = VAULT.with(|v| v.clone());
+    vault.files.lock().expect("files").push((".env".into(), "API_BASE_URL=http://localhost:8000\nSESSION_SECRET=sess-FAKE-123\n".into()));
+    vault.op.lock().expect("op").insert("op://Dev/Stripe/key".into(), "sk_test_FROM_OP_42".into());
+    vault.op.lock().expect("op").insert("doppler://shop/dev/PAY_KEY".into(), "dp_FAKE_DOPPLER_77".into());
+    app.env_files(None, Some(vec![".env".into()])).expect("files");
+    app.env_set("STRIPE_SECRET_KEY", EnvSource::OnePassword, "op://Dev/Stripe/key").expect("1Password");
+    app.env_set("PAY_KEY", EnvSource::Doppler, "doppler://shop/dev/PAY_KEY").expect("Doppler");
+    app.env_set("DB_PASSWORD", EnvSource::Keychain, "hunter2-FAKE").expect("keychain");
+    assert!(app.env_set("BAD", EnvSource::Doppler, "doppler://shop/PAY_KEY").is_err());
+    let view = app.env_agents(None, "PAY_KEY", true).expect("gives one secret to agents");
+    let agents: Vec<(&str, bool)> = view.rows.iter().map(|r| (r.name.as_str(), r.agents)).collect();
+    assert_eq!(agents, vec![("API_BASE_URL", true), ("SESSION_SECRET", false), ("STRIPE_SECRET_KEY", false), ("PAY_KEY", true), ("DB_PASSWORD", false)]);
+
+    let f = app.create_feature("Pay with a saved card").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    let env = tl_testkit::AGENT_ENV.with(|e| e.borrow().clone());
+    let names: Vec<&str> = env.iter().map(|(k, _)| k.as_str()).collect();
+    assert_eq!(names, vec!["API_BASE_URL", "PAY_KEY"]);
+    assert_eq!(env[1].1, "dp_FAKE_DOPPLER_77");
+
+    app.env_set("STRIPE_SECRET_KEY", EnvSource::Plain, "pk_test_public").expect("now plain");
+    let thread = serde_json::to_string(&app.thread(&f.id).expect("thread")).expect("json");
+    assert!(!thread.contains("dp_FAKE_DOPPLER_77") && !thread.contains("hunter2-FAKE"), "{thread}");
+    assert!(thread.contains("Used •••••••• and •••••••• to call the API."));
+}
+
+#[test]
 fn pull_requests_record_their_link() {
     let (app, id) = built_app();
     app.verify_qa(&id).expect("verifies");
@@ -831,6 +866,7 @@ fn a_release_deploys_smoke_runs_waits_for_approval_and_rolls_back() {
     let mut config = app.setup_report().expect("report").config;
     config.deploy = Some(deploy.clone());
     app.save_config(&config).expect("saves");
+    app.env_set("DEPLOY_TOKEN", tl_core::EnvSource::Keychain, "dtok-FAKE-991").expect("keeps the deploy secret");
     let mut map = app.draft_map().expect("drafts");
     map.areas[0].screens[0].journeys[0].command = Some("sh smoke.sh".into());
     app.save_map(&map).expect("saves map");
@@ -851,6 +887,7 @@ fn a_release_deploys_smoke_runs_waits_for_approval_and_rolls_back() {
     assert!(smoke.2.iter().any(|(k, _)| k == "THREADLINE_RUN_DIR"));
     let deploy_env = &ran.iter().find(|r| r.1 == "deploy staging").expect("deployed").2;
     assert!(deploy_env.contains(&("THREADLINE_REF".into(), r1.commit.clone())));
+    assert!(deploy_env.contains(&("DEPLOY_TOKEN".into(), "dtok-FAKE-991".into())), "deploy commands get the repository's variables");
     assert_eq!(runs.runs.lock().expect("lock")[0].target, "staging", "the smoke run is kept as a map run");
     assert_eq!(r1.steps[3].smoke.len(), 1);
 
