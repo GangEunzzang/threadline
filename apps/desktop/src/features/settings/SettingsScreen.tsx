@@ -10,6 +10,7 @@ import { useTheme, type Theme } from "../../shared/theme";
 import { relativeTime } from "../../shared/time";
 import { CrashReports } from "./CrashReports";
 import { Integrations } from "./Integrations";
+import { UpdatesSection } from "./UpdatesSection";
 import styles from "./Settings.module.css";
 
 const ALLOW_KEY = "threadline.allowCommands";
@@ -194,6 +195,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
             </div>
           </div>
         </section>
+        <UpdatesSection />
         <section className={styles.section}>
           <h2 className={styles.sectionTitle}>{t("notifications")}</h2>
           <div className={styles.card}>

@@ -1,5 +1,6 @@
 mod bridge;
 mod crash;
+mod update;
 mod watchdog;
 
 use bridge::Bridge;
@@ -23,9 +24,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let bridge = Arc::new(Bridge::new(app.handle().clone()));
             app.manage(bridge.clone());
+            app.manage(Arc::new(update::Pending::default()));
             tauri::async_runtime::spawn(async move { bridge.run().await });
             let hangs = Arc::new(crash::Hangs::default());
             app.manage(hangs.clone());
@@ -33,7 +36,7 @@ pub fn run() {
             crash::crash_test(app.handle(), hangs);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rpc, daemon_connected, crash::record_crash, crash::heartbeat])
+        .invoke_handler(tauri::generate_handler![rpc, daemon_connected, update::update_state, update::update_prefs, update::update_check, update::update_download, update::update_restart, crash::record_crash, crash::heartbeat])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| eprintln!("threadline: {e}"));
 }

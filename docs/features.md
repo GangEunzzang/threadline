@@ -171,9 +171,9 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
-| OPS-1 | Hand-started release workflow: channel, version guard, tag, per-OS builds | [releasing.md](releasing.md) | prototype (manual workflow with a version input, Apple silicon and Intel builds, a draft release; no beta channel yet) | v0.1 |
+| OPS-1 | Hand-started release workflow: channel, version guard, tag, per-OS builds | [releasing.md](releasing.md) | prototype (manual workflow with version and channel inputs, Apple silicon and Intel builds, signed update files, a draft release; publishing it refreshes the channel manifests) | v0.1 |
 | OPS-2 | macOS signing and notarization; Windows signing (SignPath) | [releasing.md](releasing.md) | prepared (signs and notarizes when the Apple secrets are set; needs an Apple Developer account) | v0.1 |
-| OPS-3 | Auto-update with visible Stable and Beta channels | [releasing.md](releasing.md) | prepared (steps written; needs an update signing key) | v0.1 |
+| OPS-3 | Auto-update with visible Stable and Beta channels | [releasing.md](releasing.md) | built (Settings → Updates: Automatically / Ask first / Off and Stable / Beta; waits for agent and journey runs; restarts the app and the background service; source builds update from their checkout's main) | v0.1 |
 | OPS-4 | Opt-in telemetry, "never sent" list, DO_NOT_TRACK | 28 · Settings app | built (no telemetry at all; Settings → Privacy says so) | v0.1 |
 | OPS-5 | Crash and hang capture with opt-in scrubbed upload | 28 · Settings app | built (daemon and app-shell panics, window errors, and freezes of 5 s or more caught by a shell-side heartbeat watchdog (also when they never recover) kept in logs/crashes; Settings → Privacy lists them with what each contains and what was removed; Report opens a prefilled GitHub issue; off under DO_NOT_TRACK) | v0.1 |
 | OPS-6 | Issue templates, SECURITY.md, CONTRIBUTING, Dependabot | [operations.md](operations.md) | built | v0.1 |
