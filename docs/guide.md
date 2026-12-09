@@ -121,6 +121,23 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - Open a failed step and press **Send back to the agent**. It goes, with its screenshot, to the feature that is changing the screen, or starts a new feature.
 - **Edit map** edits the JSON directly.
 
+## Releases
+
+Threadline runs your own build and deploy commands. It never hosts your app.
+
+- **Repository setup → Environments**: a build command that runs once per release, then one entry per environment with a name, a kind (**Staging**, **Production** or **Branch preview**), a deploy command, the address it answers on, and an optional health check. They are saved in `threadline/config.json` under `deploy`.
+- Every command runs from a clean copy of the release's commit (a folder under `.threadline/releases/`) and gets:
+  - `THREADLINE_ENV`: the environment's name, and `THREADLINE_BASE_URL`: its address. In a branch preview's address, `{branch}` becomes the branch name, for example `https://{branch}.preview.example.com`.
+  - `THREADLINE_REF`: the commit, `THREADLINE_BRANCH`: the branch it came from, `THREADLINE_RELEASE`: the release number, and `THREADLINE_REPO`: your repository's folder.
+- A deploy command may leave a server running, for example `nohup python3 -m http.server 8080 &`. The step ends when the command exits.
+- The health check is retried for about 30 seconds until it succeeds, for example `curl -fsS "$THREADLINE_BASE_URL"`.
+- **Releases → New release** drafts a release note from the threads of the features shipped since the last release: what each one is, its decisions, its Done-when items and its checks. Edit it, then **Start release**. The note can be edited later too.
+- A release builds the last commit on the main checkout's branch, deploys it to each staging environment, runs the health check and a **smoke run**, then waits. **Promote to production** asks once, then deploys to production with its own health check and smoke run.
+- The **smoke run** runs each map screen's journey commands from your repository, with `THREADLINE_BASE_URL` pointing at the environment. Journey commands should open that address when it is set. The evidence is kept with the screen's runs on the **Map**.
+- Each step shows its log as it runs. **Cancel release** stops the running step.
+- **Preview a branch** builds a branch and deploys it to the branch preview environment.
+- **History** lists every release with where it went. **Roll back to this** deploys an earlier release's commit to production again, after a confirmation, and records it as a new release. The environment cards show what is live on each one.
+
 ## Several repositories
 
 - The sidebar lists the repositories you've added, each with how many features are waiting on you.
@@ -195,6 +212,7 @@ The first time you open a repository, Threadline checks it and fills in what it 
 - **Agent**: which installed agent to use by default.
 - **Checks**: the command QA runs, for example `npm test` or `cargo test`. It is read from `package.json`, `Cargo.toml`, `go.mod`, `pytest` settings or a `Makefile`.
 - **App preview**: how to start your app and where it runs. Used to show and capture screens.
+- **Environments**: how releases are built and deployed. See [Releases](#releases).
 - **App folder**: when the repository holds more than one app (say `mobile/` and an older `frontend/`), the folder Threadline maps and scans for design, and paths to leave out such as `frontend/**`. Empty means the whole repository.
 - **Design system**: CSS files that define design tokens, and your components folder.
 - **GitHub**: whether pull requests can be opened from here.
@@ -209,6 +227,7 @@ Change anything that looks wrong and continue. You can reopen this screen at any
 | `threadline/specs/FEAT-n.md` | The approved spec, committed on the feature branch when you ship | Yes, with the feature |
 | `threadline/designs/<screen>/vN/*.html` | Every design option, one folder per round | Yes, with the feature |
 | `.threadline/worktrees/FEAT-n/` | Each feature's working folder | No. Ignored locally through `.git/info/exclude` |
+| `.threadline/releases/n/` | Each release's record, and its build folder while it runs | No |
 
 Threadline's own history (the threads, runs and check results) lives on your machine in `~/Library/Application Support/dev.threadline/`.
 

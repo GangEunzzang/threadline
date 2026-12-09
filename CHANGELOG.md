@@ -14,4 +14,5 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - Settings, an agents page with spend, feature folder housekeeping, and clone from GitHub.
 - Features from GitHub, Linear and Jira issues.
 - A feature map of screens, journeys and health.
+- Releases with your own deploy commands: environments in Repository setup, a build → deploy → health check → smoke run pipeline with logs, promote to production after a confirmation, a release note drafted from the shipped features, branch previews, history and roll back.
 - ⌘K palette, light and dark themes, notifications and a Dock badge.

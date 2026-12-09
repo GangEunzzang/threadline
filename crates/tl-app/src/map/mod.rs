@@ -8,15 +8,25 @@ use tl_core::FeatureView;
 /// The end of the output kept with a run, enough to explain a failure that wrote no steps.
 const OUTPUT_TAIL: usize = 6_000;
 
-fn run_id(now: i64, screen: &str) -> String {
+pub(crate) fn run_id(now: i64, screen: &str) -> String {
     let safe: String = screen.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).take(40).collect();
     format!("{now}-{safe}")
 }
 
-fn tail(text: &str) -> String {
+pub(crate) fn tail(text: &str) -> String {
     let start = text.len().saturating_sub(OUTPUT_TAIL);
     let start = (start..text.len()).find(|&i| text.is_char_boundary(i)).unwrap_or(text.len());
     text[start..].to_string()
+}
+
+/// What a screen's journey commands are told: where to write evidence, which screen, which journeys.
+pub(crate) fn journey_env(s: &MapScreen, dir: &std::path::Path) -> Vec<(String, String)> {
+    let journeys = s.journeys.iter().filter(|j| j.command.as_deref().is_some_and(|c| !c.trim().is_empty())).map(|j| j.name.replace(',', " ")).collect::<Vec<_>>().join(",");
+    vec![
+        ("THREADLINE_RUN_DIR".to_string(), dir.display().to_string()),
+        ("THREADLINE_SCREEN".to_string(), s.id.clone()),
+        ("THREADLINE_JOURNEYS".to_string(), journeys),
+    ]
 }
 
 impl App {
@@ -130,12 +140,7 @@ impl App {
         let now = ports.clock.now_ms();
         let id = run_id(now, screen);
         let dir = ports.runs.folder(self.repo(), &id)?;
-        let journeys = s.journeys.iter().filter(|j| j.command.as_deref().is_some_and(|c| !c.trim().is_empty())).map(|j| j.name.replace(',', " ")).collect::<Vec<_>>().join(",");
-        let env = vec![
-            ("THREADLINE_RUN_DIR".to_string(), dir.display().to_string()),
-            ("THREADLINE_SCREEN".to_string(), screen.to_string()),
-            ("THREADLINE_JOURNEYS".to_string(), journeys),
-        ];
+        let env = journey_env(&s, &dir);
         ports.runs.save(self.repo(), &MapRun { id: id.clone(), screen: screen.into(), command: command.clone(), started_ms: now, ..MapRun::default() })?;
         if let Err(e) = ports.processes.start_with(&self.map_key(screen), self.repo(), &command, &env) {
             ports.runs.remove(self.repo(), &id);

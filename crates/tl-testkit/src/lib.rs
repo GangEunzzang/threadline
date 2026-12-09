@@ -370,3 +370,45 @@ impl tl_core::ports::MapRuns for MemoryRuns {
         self.runs.lock().expect("lock").retain(|r| r.id != id);
     }
 }
+
+/// Folder, command and environment of one command the fake deployer ran.
+pub type Ran = (PathBuf, String, Vec<(String, String)>);
+
+/// Runs nothing: records each command with its environment. A command containing "fail" exits 1.
+#[derive(Default)]
+pub struct FakeDeployer {
+    pub ran: Mutex<Vec<Ran>>,
+    pub removed: Mutex<Vec<u32>>,
+}
+
+impl tl_core::ports::Deployer for FakeDeployer {
+    fn checkout(&self, _repo: &Path, release: u32, git_ref: &str) -> PortResult<tl_core::ports::Checkout> {
+        let commit = if git_ref.starts_with("sha-") { git_ref.to_string() } else { format!("sha-{git_ref}-{release}") };
+        Ok(tl_core::ports::Checkout { dir: PathBuf::from(format!("/repo/.threadline/releases/{release}/src")), commit, fresh: true })
+    }
+    fn remove_checkout(&self, _repo: &Path, release: u32) {
+        self.removed.lock().expect("lock").push(release);
+    }
+    fn run(&self, step: tl_core::ports::StepCommand<'_>, log: &dyn Fn(&str), _stop: &dyn Fn() -> bool) -> PortResult<tl_core::ports::StepEnd> {
+        self.ran.lock().expect("lock").push((step.dir.to_path_buf(), step.command.to_string(), step.env.to_vec()));
+        log(&format!("ran {}\n", step.command));
+        Ok(tl_core::ports::StepEnd::Exited(if step.command.contains("fail") { 1 } else { 0 }))
+    }
+}
+
+#[derive(Default)]
+pub struct MemoryReleases(pub Mutex<Vec<tl_core::Release>>);
+
+impl tl_core::ports::ReleaseStore for MemoryReleases {
+    fn list(&self, _repo: &Path) -> Vec<tl_core::Release> {
+        let mut list = self.0.lock().expect("lock").clone();
+        list.sort_by_key(|r| std::cmp::Reverse(r.id));
+        list
+    }
+    fn save(&self, _repo: &Path, release: &tl_core::Release) -> PortResult<()> {
+        let mut list = self.0.lock().expect("lock");
+        list.retain(|r| r.id != release.id);
+        list.push(release.clone());
+        Ok(())
+    }
+}

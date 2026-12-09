@@ -32,3 +32,6 @@
 .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 4px; }
 .spacer { flex: 1; }
 .note { margin: 0; font-size: 12px; color: var(--tl-muted); }
+.env { margin: 0; padding: 10px; border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.envTop { display: grid; grid-template-columns: minmax(0, 1fr) 160px auto; gap: 8px; align-items: center; }
+.envTop .select { height: 32px; color: var(--tl-ink); }

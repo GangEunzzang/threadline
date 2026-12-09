@@ -349,7 +349,7 @@ impl FeatureView {
                         stale: false,
                     });
                 }
-                EventKind::MessageSent { .. } | EventKind::AgentText { .. } | EventKind::AgentTool { .. } => {}
+                EventKind::MessageSent { .. } | EventKind::AgentText { .. } | EventKind::AgentTool { .. } | EventKind::Released { .. } => {}
             }
         }
 

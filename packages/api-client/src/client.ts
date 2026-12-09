@@ -26,6 +26,8 @@ import type { SetupReport } from "./generated/SetupReport";
 import type { ScreenView } from "./generated/ScreenView";
 import type { ShipOptions } from "./generated/ShipOptions";
 import type { Request } from "./generated/Request";
+import type { NoteDraft } from "./generated/NoteDraft";
+import type { ReleasesView } from "./generated/ReleasesView";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -97,6 +99,14 @@ type Results = {
   "ds.import": DesignSystemView;
   "ds.fix": FeatureView;
   "run.stop": null;
+  "releases.get": ReleasesView;
+  "release.draft": NoteDraft;
+  "release.start": ReleasesView;
+  "release.preview": ReleasesView;
+  "release.promote": ReleasesView;
+  "release.cancel": ReleasesView;
+  "release.rollback": ReleasesView;
+  "release.note": ReleasesView;
 };
 
 export type Method = Request["method"];

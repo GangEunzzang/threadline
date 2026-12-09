@@ -142,6 +142,22 @@ pub enum Request {
     DsImport { repo: String, file: String },
     #[serde(rename = "ds.fix")]
     DsFix { repo: String },
+    #[serde(rename = "releases.get")]
+    ReleasesGet { repo: String },
+    #[serde(rename = "release.draft")]
+    ReleaseDraft { repo: String },
+    #[serde(rename = "release.start")]
+    ReleaseStart { repo: String, note: String },
+    #[serde(rename = "release.preview")]
+    ReleasePreview { repo: String, branch: String },
+    #[serde(rename = "release.promote")]
+    ReleasePromote { repo: String, id: u32 },
+    #[serde(rename = "release.cancel")]
+    ReleaseCancel { repo: String, id: u32 },
+    #[serde(rename = "release.rollback")]
+    ReleaseRollback { repo: String, to: u32 },
+    #[serde(rename = "release.note")]
+    ReleaseNote { repo: String, id: u32, note: String },
     #[serde(rename = "run.stop")]
     RunStop { repo: String, id: FeatureId },
 }

@@ -64,6 +64,7 @@ pub enum EventKind {
     SpecAnswered { id: String, answer: String },
     CriteriaReport { purpose: RunPurpose, items: Vec<crate::spec::CriterionStatus> },
     Shipped { method: ShipMethod, commit: String, target: String, url: Option<String> },
+    Released { release: u32, environment: String, commit: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

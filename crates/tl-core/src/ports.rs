@@ -201,3 +201,40 @@ pub trait AgentDriver: Send + Sync {
     fn detect(&self) -> Detection;
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>>;
 }
+
+/// A clean copy of the code at one commit, to build and deploy from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Checkout {
+    pub dir: PathBuf,
+    pub commit: String,
+    /// False when the release's folder was already there at this commit, with whatever its build left.
+    pub fresh: bool,
+}
+
+pub struct StepCommand<'a> {
+    pub dir: &'a Path,
+    pub command: &'a str,
+    pub env: &'a [(String, String)],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepEnd {
+    Exited(i32),
+    Stopped,
+    TimedOut,
+}
+
+/// Runs the person's own build and deploy commands. Threadline never hosts the app.
+pub trait Deployer: Send + Sync {
+    fn checkout(&self, repo: &Path, release: u32, git_ref: &str) -> PortResult<Checkout>;
+    fn remove_checkout(&self, repo: &Path, release: u32);
+    /// Runs one command to its end, handing over its output as it comes. `stop` returning true ends it early.
+    fn run(&self, step: StepCommand<'_>, log: &dyn Fn(&str), stop: &dyn Fn() -> bool) -> PortResult<StepEnd>;
+}
+
+/// Release history, kept in the repository's `.threadline/releases/`.
+pub trait ReleaseStore: Send + Sync {
+    /// Newest first.
+    fn list(&self, repo: &Path) -> Vec<crate::release::Release>;
+    fn save(&self, repo: &Path, release: &crate::release::Release) -> PortResult<()>;
+}

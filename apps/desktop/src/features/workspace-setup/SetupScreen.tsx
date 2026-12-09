@@ -8,6 +8,7 @@ import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { useTrySample } from "../../shared/useTrySample";
+import { Environments } from "./Environments";
 import styles from "./Setup.module.css";
 
 type State = "ok" | "fix" | "optional";
@@ -23,6 +24,7 @@ const text: Dict<
   | "scope" | "scopeBody" | "scopeApp" | "scopeIgnore" | "scopeHint"
   | "design" | "found" | "tokensAfter" | "andComponents" | "componentsAfter" | "foundEndTokens" | "foundEndComponents" | "noTokens"
   | "signedIn" | "runIt" | "trySample" | "startOwn" | "savedBefore" | "savedAfter"
+  | "environments" | "saveClose"
   | "guide" | "close" | "settingUp" | "setupTitle" | "almost" | "lead" | "looking"
 > = {
   en: {
@@ -79,6 +81,8 @@ const text: Dict<
     startOwn: "Start my own feature",
     savedBefore: "Saved to ",
     savedAfter: ", so your team gets the same setup.",
+    environments: "Environments",
+    saveClose: "Save and close",
     guide: "Read the guide",
     close: "Close",
     settingUp: "Setting up {name}",
@@ -141,6 +145,8 @@ const text: Dict<
     startOwn: "내 기능 시작하기",
     savedBefore: "",
     savedAfter: "에 저장돼 팀도 같은 설정을 써요.",
+    environments: "환경",
+    saveClose: "저장하고 닫기",
     guide: "가이드 보기",
     close: "닫기",
     settingUp: "{name} 설정",
@@ -167,14 +173,17 @@ function Row({ state, title, children, action }: { state: State; title: string; 
   );
 }
 
-function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; onDone: (next: "sample" | "feature" | "list") => void }) {
+type Next = "sample" | "feature" | "list" | "stay";
+
+function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; onDone: (next: Next) => void }) {
   const t = useT(text);
   const client = useQueryClient();
   const [config, setConfig] = useState<RepoConfig>(report.config);
   const save = useMutation({
-    mutationFn: (next: "sample" | "feature" | "list") => call("config.save", { repo: repo.path, config }).then((r) => ({ r, next })),
+    mutationFn: (next: Next) => call("config.save", { repo: repo.path, config }).then((r) => ({ r, next })),
     onSuccess: ({ r, next }) => {
       client.setQueryData(keys.setup(repo.path), r);
+      void client.invalidateQueries({ queryKey: keys.releases(repo.path) });
       onDone(next);
     },
   });
@@ -322,6 +331,9 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
           </span>
           <span className={styles.hint}>{t("scopeHint")}</span>
         </Row>
+        <Row state={(config.deploy?.environments.length ?? 0) > 0 ? "ok" : "optional"} title={t("environments")}>
+          <Environments value={config.deploy} onChange={(deploy) => set({ deploy })} />
+        </Row>
         <Row state={report.design.tokens.length > 0 ? "ok" : "optional"} title={t("design")}>
           {report.design.tokens.length > 0 ? (
             <span>
@@ -353,7 +365,12 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
       </ul>
       {save.error && <Notice onDismiss={() => save.reset()}>{save.error.message}</Notice>}
       <div className={styles.actions}>
-        <Button kind="primary" onClick={() => save.mutate("sample")} disabled={save.isPending}>
+        {report.configured && (
+          <Button kind="primary" onClick={() => save.mutate("stay")} disabled={save.isPending}>
+            {t("saveClose")}
+          </Button>
+        )}
+        <Button kind={report.configured ? "secondary" : "primary"} onClick={() => save.mutate("sample")} disabled={save.isPending}>
           {t("trySample")}
         </Button>
         <Button onClick={() => save.mutate("feature")} disabled={save.isPending}>
@@ -375,8 +392,9 @@ export function SetupScreen({ repo, onClose }: { repo: RepoInfo; onClose?: () =>
   const report = useQuery({ queryKey: keys.setup(repo.path), queryFn: () => call("repo.setup", { repo: repo.path }) });
   const go = useRoute((s) => s.go);
   const sample = useTrySample();
-  const done = (next: "sample" | "feature" | "list") => {
+  const done = (next: Next) => {
     onClose?.();
+    if (next === "stay") return;
     if (next === "sample") sample.mutate();
     else go({ name: next === "feature" ? "new" : "features" });
   };

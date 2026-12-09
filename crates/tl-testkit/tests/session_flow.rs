@@ -15,6 +15,10 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
 type Parts = (App, Prompts, Arc<Mutex<usize>>, Arc<tl_testkit::FakeProcesses>, Arc<tl_testkit::MemoryRuns>);
 
 fn app_parts(script: Vec<AgentEvent>) -> Parts {
+    app_with(script, Arc::new(tl_testkit::FakeDeployer::default()))
+}
+
+fn app_with(script: Vec<AgentEvent>, deployer: Arc<tl_testkit::FakeDeployer>) -> Parts {
     let processes = Arc::new(tl_testkit::FakeProcesses::default());
     let runs = Arc::new(tl_testkit::MemoryRuns::default());
     let prompts = Arc::new(Mutex::new(Vec::new()));
@@ -37,6 +41,8 @@ fn app_parts(script: Vec<AgentEvent>) -> Parts {
         issues: Arc::new(tl_testkit::FakeTrackers),
         maps: Arc::new(tl_testkit::MemoryMaps::default()),
         runs: runs.clone(),
+        deployer,
+        releases: Arc::new(tl_testkit::MemoryReleases::default()),
     };
     let publish = Arc::new(move |_: &tl_core::Event| {
         if let Ok(mut n) = counter.lock() {
@@ -468,4 +474,102 @@ fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
     assert!(done.passed());
     assert_eq!((done.current, done.pending.len(), done.live), (None, 0, None), "progress goes away when the run ends");
     assert_eq!(done.video.as_deref(), Some("run.mp4"));
+}
+
+fn wait_release(app: &App, id: u32, state: tl_core::ReleaseState) -> tl_core::Release {
+    for _ in 0..300 {
+        if let Some(r) = app.releases().expect("releases").releases.into_iter().find(|r| r.id == id && r.state == state) {
+            return r;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("release {id} never reached {state:?}: {:?}", app.releases().expect("releases").releases.iter().find(|r| r.id == id));
+}
+
+#[test]
+fn a_release_deploys_smoke_runs_waits_for_approval_and_rolls_back() {
+    use tl_core::release::{DeployConfig, EnvKind, Environment};
+    use tl_core::{ReleaseKind, ReleaseState, StepState};
+    let deployer = Arc::new(tl_testkit::FakeDeployer::default());
+    let (app, _, _, _, runs) = app_with(vec![AgentEvent::Session("s".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }], deployer.clone());
+    let f = app.create_feature("Cancel reasons\nAsk why people cancel.\n\n## Done when\n- A reason is required\n\n## Decisions\n- A fixed list").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    app.ship(&f.id, ShipMethod::Merge).expect("ships");
+
+    assert!(app.start_release("x").is_err(), "no environments yet");
+    let env = |name: &str, kind, deploy: &str, url: &str| Environment { name: name.into(), kind, deploy: deploy.into(), url: url.into(), health: (kind == EnvKind::Staging).then(|| "curl -fsS \"$THREADLINE_BASE_URL\"".into()) };
+    let mut deploy = DeployConfig {
+        build: Some("make build".into()),
+        environments: vec![
+            env("staging", EnvKind::Staging, "deploy staging", "http://localhost:8401"),
+            env("production", EnvKind::Production, "deploy prod", "http://localhost:8402"),
+            env("preview", EnvKind::Preview, "deploy preview", "http://localhost:8500/{branch}"),
+        ],
+    };
+    let mut config = app.setup_report().expect("report").config;
+    config.deploy = Some(deploy.clone());
+    app.save_config(&config).expect("saves");
+    let mut map = app.draft_map().expect("drafts");
+    map.areas[0].screens[0].journeys[0].command = Some("sh smoke.sh".into());
+    app.save_map(&map).expect("saves map");
+
+    let draft = app.release_draft().expect("drafts");
+    assert_eq!(draft.features, vec![f.id.clone()]);
+    assert!(draft.note.contains("## Cancel reasons (FEAT-1)") && draft.note.contains("- A fixed list"));
+    let view = app.start_release(&draft.note).expect("starts");
+    assert_eq!(view.smoke_screens, 1);
+    let r1 = wait_release(&app, 1, ReleaseState::WaitingForUser);
+    let states: Vec<_> = r1.steps.iter().map(|s| (s.kind, s.environment.clone().unwrap_or_default(), s.state)).collect();
+    assert_eq!(states.iter().filter(|s| s.2 == StepState::Passed).count(), 4, "build, then staging deploy, health and smoke: {states:?}");
+    assert!(r1.steps.iter().filter(|s| s.production).all(|s| s.state == StepState::Waiting));
+    let ran = deployer.ran.lock().expect("lock").clone();
+    let smoke = ran.iter().find(|r| r.1 == "sh smoke.sh").expect("smoke ran");
+    assert_eq!(smoke.0, Path::new("/repo"), "journeys run from the repository, like map runs");
+    assert!(smoke.2.contains(&("THREADLINE_BASE_URL".into(), "http://localhost:8401".into())));
+    assert!(smoke.2.iter().any(|(k, _)| k == "THREADLINE_RUN_DIR"));
+    let deploy_env = &ran.iter().find(|r| r.1 == "deploy staging").expect("deployed").2;
+    assert!(deploy_env.contains(&("THREADLINE_REF".into(), r1.commit.clone())));
+    assert_eq!(runs.runs.lock().expect("lock")[0].target, "staging", "the smoke run is kept as a map run");
+    assert_eq!(r1.steps[3].smoke.len(), 1);
+
+    app.promote_release(1).expect("promotes");
+    let r1 = wait_release(&app, 1, ReleaseState::Done);
+    assert!(r1.approved_ms.is_some());
+    assert_eq!(r1.deployed_to(), vec!["staging", "production"]);
+    assert!(app.thread(&f.id).expect("thread").iter().any(|e| matches!(&e.kind, EventKind::Released { release: 1, environment, .. } if environment == "production")));
+    assert!(app.release_draft().expect("drafts").features.is_empty(), "already released");
+    assert!(app.promote_release(1).is_err());
+
+    app.start_release("second").expect("starts");
+    wait_release(&app, 2, ReleaseState::WaitingForUser);
+    app.promote_release(2).expect("promotes");
+    wait_release(&app, 2, ReleaseState::Done);
+    let live = |app: &App, env: &str| app.releases().expect("view").environments.into_iter().find(|e| e.environment.name == env).and_then(|e| e.live);
+    assert_eq!(live(&app, "production"), Some(2));
+
+    assert!(app.roll_back(2).is_err(), "already live");
+    app.roll_back(1).expect("rolls back");
+    let back = wait_release(&app, 3, ReleaseState::Done);
+    assert_eq!((back.kind, back.rollback_to, back.commit.clone()), (ReleaseKind::Rollback, Some(1), r1.commit.clone()));
+    assert_eq!(live(&app, "production"), Some(3));
+    assert_eq!(live(&app, "staging"), Some(2));
+
+    app.preview_branch("feat/Cancel").expect("previews");
+    wait_release(&app, 4, ReleaseState::Done);
+    let ran = deployer.ran.lock().expect("lock").clone();
+    assert!(ran.iter().find(|r| r.1 == "deploy preview").expect("preview").2.contains(&("THREADLINE_BASE_URL".into(), "http://localhost:8500/feat-cancel".into())));
+    assert_eq!(app.releases().expect("view").environments[2].url, "http://localhost:8500/feat-cancel");
+
+    deploy.environments[0].deploy = "deploy staging but fail".into();
+    config.deploy = Some(deploy);
+    app.save_config(&config).expect("saves");
+    app.start_release("broken").expect("starts");
+    let failed = wait_release(&app, 5, ReleaseState::Failed);
+    assert!(failed.error.as_deref().is_some_and(|e| e.contains("code 1")));
+    assert!(failed.steps.iter().filter(|s| s.production).all(|s| s.state == StepState::Skipped));
+    assert!(deployer.removed.lock().expect("lock").contains(&5), "the release folder is cleaned up");
+    assert!(app.cancel_release(5).is_err());
+    app.edit_release_note(5, "Edited").expect("edits");
+    assert_eq!(app.releases().expect("view").releases[0].note, "Edited");
 }
