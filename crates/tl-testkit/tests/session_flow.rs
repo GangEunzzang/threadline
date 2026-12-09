@@ -1157,3 +1157,34 @@ fn a_queued_message_keeps_its_option_and_picked_element_until_it_goes_out() {
     let view = app.send_queued(&f.id).expect("sends now");
     assert_eq!(view.design.as_ref().expect("design").rounds[0].revising.as_deref(), Some("A"), "Send now keeps the option too");
 }
+
+#[test]
+fn a_queued_option_message_that_cant_go_out_stays_queued_with_its_option() {
+    let agent = Arc::new(HeldAgent::new(true));
+    let (app, ..) = app_with(agent.clone(), agent.prompts.clone());
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.request_design(&f.id, "", SendOptions::default()).expect("designs");
+    agent.finish("A and B");
+    let a = tl_core::VariantTarget { round: 1, key: "A".into() };
+    let b = tl_core::VariantTarget { round: 1, key: "B".into() };
+    app.send_message(&f.id, "Calmer colors", SendOptions { target: Some(a), ..SendOptions::default() }).expect("revises A");
+    let shot = vec!["/repo/.threadline/picks/FEAT-1/pick-1.png".to_string()];
+    app.send_message(&f.id, "Sticky header", SendOptions { target: Some(b.clone()), attachments: shot.clone(), ..SendOptions::default() }).expect("queues");
+    agent.refuse_next.store(true, std::sync::atomic::Ordering::SeqCst);
+
+    agent.finish("A revised");
+    let view = app.feature(&f.id).expect("loads");
+    assert_eq!(view.queued.len(), 1, "the agent couldn't start, so the message waits again");
+    assert_eq!(view.queued[0].text, "Sticky header");
+    assert_eq!(view.queued[0].target, Some(b.clone()), "it still points at option B");
+    assert_eq!(view.queued[0].attachments, shot);
+    assert!(view.design.as_ref().expect("design").rounds[0].revising.is_none());
+    assert!(!view.last_run.as_ref().expect("run").running, "a run that couldn't start isn't left working");
+
+    let view = app.send_queued(&f.id).expect("sends now");
+    assert!(view.queued.is_empty());
+    assert_eq!(view.design.as_ref().expect("design").rounds[0].revising.as_deref(), Some("B"), "the retry still revises option B");
+    let prompt = agent.prompts.lock().expect("lock").last().cloned().expect("prompt").0;
+    assert!(prompt.contains("Change only option B") && prompt.contains("pick-1.png"), "{prompt}");
+}

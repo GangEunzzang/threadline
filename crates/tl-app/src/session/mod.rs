@@ -240,7 +240,9 @@ impl App {
         if let Ok(mut stopped) = self.inner.stopped.lock() {
             stopped.remove(id);
         }
-        let handle = driver.start(request, sink)?;
+        let handle = driver.start(request, sink).inspect_err(|e| {
+            let _ = self.record(id, EventKind::RunFinished { run_id: run_id.clone(), ok: false, summary: Some(e.to_string()), duration_ms: 0, cost_usd: None });
+        })?;
         let view = self.load(id)?;
         if view.last_run.as_ref().is_some_and(|r| r.running && r.run_id == run_id)
             && let Ok(mut runs) = self.inner.runs.lock()
