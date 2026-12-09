@@ -221,7 +221,24 @@ impl App {
     pub fn stop_run(&self, id: &FeatureId) -> AppResult<()> {
         if let Some(handle) = self.inner.runs.lock().ok().and_then(|mut r| r.remove(id)) {
             handle.cancel();
+            return Ok(());
         }
+        // A run started by an earlier daemon has no handle here; close it so the feature isn't stuck as running.
+        let feature = self.load(id)?;
+        let Some(run) = feature.last_run.as_ref().filter(|r| r.running) else { return Ok(()) };
+        if let Some(round) = feature.design.as_ref().and_then(|d| d.rounds.iter().find(|r| r.running)).map(|r| r.round) {
+            self.record(id, EventKind::DesignRoundFinished { round, variants: Vec::new() })?;
+        }
+        self.record(
+            id,
+            EventKind::RunFinished {
+                run_id: run.run_id.clone(),
+                ok: false,
+                summary: Some(t!("Stopped. The agent was no longer running.", "멈췄어요. 에이전트가 더 이상 실행 중이 아니었어요.")),
+                duration_ms: 0,
+                cost_usd: None,
+            },
+        )?;
         Ok(())
     }
 

@@ -586,3 +586,16 @@ fn auto_runs_stay_off_unless_the_repository_turns_them_on() {
     app.run_feature_screens(&f.id).expect("runs on request");
     wait_until("the run to start", || !processes.started.lock().expect("lock").is_empty());
 }
+
+#[test]
+fn stopping_a_run_that_no_daemon_owns_closes_it() {
+    let (app, _, _) = app(vec![AgentEvent::Session("s-1".into())]);
+    let f = app.create_feature("Screen").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("starts");
+    app.stop_run(&f.id).expect("cancels the live handle");
+    assert!(app.feature(&f.id).expect("loads").last_run.expect("run").running, "the agent never reported back");
+    app.stop_run(&f.id).expect("closes the leftover run");
+    let run = app.feature(&f.id).expect("loads").last_run.expect("run");
+    assert!(!run.running);
+}
