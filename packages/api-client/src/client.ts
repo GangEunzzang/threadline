@@ -54,6 +54,11 @@ import type { FileDir } from "./generated/FileDir";
 import type { FileHit } from "./generated/FileHit";
 import type { FileWrite } from "./generated/FileWrite";
 import type { FileTrashed } from "./generated/FileTrashed";
+import type { AgentCliView } from "./generated/AgentCliView";
+import type { AgentTrial } from "./generated/AgentTrial";
+import type { AgentUpdate } from "./generated/AgentUpdate";
+import type { AgentUpdateRun } from "./generated/AgentUpdateRun";
+import type { PluginView } from "./generated/PluginView";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -204,6 +209,20 @@ type Results = {
   "files.import": string[];
   "crash.list": CrashList;
   "crash.delete": null;
+  "agents.clis": AgentCliView[];
+  "agents.save": AgentCliView[];
+  "agents.remove": AgentCliView[];
+  "agents.try": AgentTrial;
+  "agents.updates": AgentUpdate[];
+  "agents.update": AgentUpdateRun;
+  "plugins.list": PluginView[];
+  "plugins.add": PluginView;
+  "plugins.add_example": PluginView;
+  "plugins.enable": PluginView;
+  "plugins.remove": null;
+  "plugins.run": null;
+  "plugin.hello": never;
+  "plugin.panel": never;
 };
 
 export type Method = Request["method"];

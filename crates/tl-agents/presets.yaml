@@ -1,0 +1,113 @@
+# Agent CLIs the generic driver runs out of the box. Each entry has the same shape as one in
+# agents.yaml in the app data folder, where the agents people add are kept.
+#
+# args          the command's arguments; {prompt} is the prompt when it goes in as an argument
+# prompt        argument | stdin | typed
+# output        json_lines | text
+# auto_approve  added when the run may edit and run commands without asking
+# read_only     added for read-only runs (spec review, questions)
+# resume        added to go on with a session; {session} is its id
+# model         added when a model is picked; {model} is its id
+
+- id: gemini
+  label: Gemini CLI
+  command: gemini
+  args: ["-p", "{prompt}", "--output-format", "stream-json"]
+  auto_approve: ["--approval-mode", "yolo"]
+  read_only: ["--approval-mode", "plan"]
+  resume: ["--resume", "{session}"]
+  model: ["-m", "{model}"]
+  install: { npm: "@google/gemini-cli", brew: gemini-cli, self_update: [update] }
+  docs: https://github.com/google-gemini/gemini-cli
+  setup_note: Sign in once by running gemini in a terminal, or set GEMINI_API_KEY.
+
+- id: opencode
+  label: OpenCode
+  command: opencode
+  args: ["run", "--format", "json", "{prompt}"]
+  auto_approve: ["--auto"]
+  read_only: ["--agent", "plan"]
+  resume: ["-s", "{session}"]
+  model: ["-m", "{model}"]
+  install: { npm: "opencode-ai", brew: opencode, github: anomalyco/opencode, tag_prefix: v, script: "curl -fsSL https://opencode.ai/install | bash", self_update: [upgrade] }
+  docs: https://opencode.ai/docs/cli/
+  setup_note: Works with its free models; connect your own provider with opencode auth login.
+
+- id: aider
+  label: Aider
+  command: aider
+  args: ["--message", "{prompt}", "--no-pretty", "--no-stream", "--no-auto-commits", "--no-check-update"]
+  output: text
+  auto_approve: ["--yes-always"]
+  read_only: ["--chat-mode", "ask"]
+  model: ["--model", "{model}"]
+  install: { brew: aider, github: Aider-AI/aider, tag_prefix: v, script: "python3 -m pip install aider-install && aider-install", self_update: ["--upgrade"] }
+  docs: https://aider.chat/docs/scripting.html
+  setup_note: Set an API key for your model, such as ANTHROPIC_API_KEY or OPENAI_API_KEY.
+
+- id: cursor
+  label: Cursor Agent
+  command: cursor-agent
+  args: ["-p", "{prompt}", "--output-format", "stream-json", "--trust"]
+  auto_approve: ["--force"]
+  read_only: ["--mode", "plan"]
+  resume: ["--resume", "{session}"]
+  model: ["--model", "{model}"]
+  install: { script: "curl https://cursor.com/install -fsS | bash", self_update: [update] }
+  docs: https://cursor.com/docs/cli/overview
+  setup_note: Sign in once with cursor-agent login, or set CURSOR_API_KEY.
+
+- id: amp
+  label: Amp
+  command: amp
+  args: ["-x", "{prompt}", "--stream-json"]
+  auto_approve: ["--dangerously-allow-all"]
+  resume: ["threads", "continue", "{session}"]
+  model: ["--model", "{model}"]
+  install: { npm: "@sourcegraph/amp", brew: ampcode/tap/ampcode, script: "curl -fsSL https://ampcode.com/install.sh | bash", self_update: [update] }
+  docs: https://ampcode.com/manual
+  setup_note: Sign in once with amp login, or set AMP_API_KEY.
+
+- id: qwen
+  label: Qwen Code
+  command: qwen
+  args: ["-p", "{prompt}", "--output-format", "stream-json"]
+  auto_approve: ["--approval-mode", "yolo"]
+  read_only: ["--approval-mode", "plan"]
+  resume: ["--resume", "{session}"]
+  model: ["-m", "{model}"]
+  install: { npm: "@qwen-code/qwen-code", brew: qwen-code, self_update: [update] }
+  docs: https://github.com/QwenLM/qwen-code
+  setup_note: Sign in once by running qwen in a terminal, or set an API key.
+
+- id: goose
+  label: Goose
+  command: goose
+  args: ["run", "--no-session", "--output-format", "stream-json", "-t", "{prompt}"]
+  model: ["--model", "{model}"]
+  install: { brew: block-goose-cli, github: aaif-goose/goose, tag_prefix: v, script: "curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | CONFIGURE=false bash", self_update: [update] }
+  docs: https://block.github.io/goose/docs/guides/goose-cli-commands
+  setup_note: Choose a provider once with goose configure.
+
+- id: copilot
+  label: Copilot CLI
+  command: copilot
+  args: ["-p", "{prompt}", "--output-format", "json", "--no-auto-update"]
+  auto_approve: ["--allow-all"]
+  read_only: ["--plan"]
+  resume: ["--resume={session}"]
+  model: ["--model", "{model}"]
+  install: { npm: "@github/copilot", brew: copilot-cli, self_update: [update] }
+  docs: https://docs.github.com/en/copilot/how-tos/use-copilot-agents/use-copilot-cli
+  setup_note: Needs a Copilot plan. Sign in once with copilot login.
+
+- id: crush
+  label: Crush
+  command: crush
+  args: ["run", "-q", "{prompt}"]
+  output: text
+  resume: ["-s", "{session}"]
+  model: ["-m", "{model}"]
+  install: { npm: "@charmland/crush", brew: charmbracelet/tap/crush, github: charmbracelet/crush, tag_prefix: v }
+  docs: https://github.com/charmbracelet/crush
+  setup_note: Choose a provider once by running crush in a terminal.

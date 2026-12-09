@@ -1,7 +1,9 @@
+mod agents;
 mod crashes;
 mod env;
 mod handler;
 mod machine;
+mod plugins;
 mod repos;
 mod sample;
 mod server;

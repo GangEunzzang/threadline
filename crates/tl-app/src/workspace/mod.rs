@@ -96,7 +96,11 @@ impl App {
         let command = if resume {
             let run = self.load(id)?.last_run.ok_or_else(|| AppError::Rejected(t!("The agent hasn't started yet.", "에이전트가 아직 시작하지 않았어요.")))?;
             let session = run.session_id.ok_or_else(|| AppError::Rejected(t!("This chat has no session to continue yet.", "이 대화에는 이어 갈 세션이 아직 없어요.")))?;
-            Some(if run.agent == "codex" { format!("codex resume {session}") } else { format!("claude --resume {session}") })
+            Some(match self.inner.ports.agents.find(&run.agent).and_then(|d| d.terminal_command(Some(&session))) {
+                Some(command) => command,
+                None if run.agent == "codex" => format!("codex resume {session}"),
+                None => format!("claude --resume {session}"),
+            })
         } else {
             None
         };

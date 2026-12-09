@@ -23,6 +23,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
                 return Err(t!("Agents are still working.", "에이전트가 아직 작업 중이에요."));
             }
             repos.save_terminals();
+            repos.plugins.stop_all();
             std::thread::spawn(|| {
                 std::thread::sleep(std::time::Duration::from_millis(150));
                 std::process::exit(0);
@@ -39,7 +40,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             let feature = app.create_feature(crate::sample::FEATURE).map_err(e)?;
             json(tl_api::SampleCreated { repo: info, feature: feature.id })
         }
-        Request::AgentsDetect => json(tl_agents::builtin(repos.claude.clone()).iter().map(|a| a.detect()).collect::<Vec<_>>()),
+        Request::AgentsDetect => json(repos.agents.all().iter().map(|a| a.detect()).collect::<Vec<_>>()),
         Request::AgentsUsage { refresh } => json(repos.usage.reports(refresh.unwrap_or(false))),
         Request::FeaturesList { repo } => json(repos.get(&repo)?.list_features().map_err(e)?),
         Request::FeatureGet { repo, id } => json(repos.get(&repo)?.feature(&id).map_err(e)?),
@@ -220,5 +221,18 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::FilesSearch { repo, id, query, limit } => json(repos.get(&repo)?.search_files(id.as_ref(), &query, limit).map_err(e)?),
         Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
         Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),
+        Request::AgentsClis => json(repos.clis.views()),
+        Request::AgentsSave { spec, editing } => json(repos.clis.save(spec, editing.as_deref())?),
+        Request::AgentsRemove { agent } => json(repos.clis.remove(&agent)?),
+        Request::AgentsTry { spec } => json(repos.clis.try_spec(spec)),
+        Request::AgentsUpdates { refresh } => json(repos.clis.updates(refresh.unwrap_or(false))),
+        Request::AgentsUpdate { agent } => json(repos.clis.update(&agent)?),
+        Request::PluginsList => json(repos.plugins.list()),
+        Request::PluginsAdd { folder } => json(repos.plugins.add(std::path::Path::new(&folder))?),
+        Request::PluginsAddExample => json(repos.plugins.add_example()?),
+        Request::PluginsEnable { id, enabled } => json(repos.plugins.set_enabled(&id, enabled)?),
+        Request::PluginsRemove { id } => json(repos.plugins.remove(&id)?),
+        Request::PluginsRun { id, command, repo, feature } => json(repos.plugins.run(&id, &command, repo, feature)?),
+        Request::PluginHello { .. } | Request::PluginPanel { .. } => Err(t!("Only a plugin's own connection can do that.", "플러그인 자신의 연결에서만 할 수 있어요.")),
     }
 }

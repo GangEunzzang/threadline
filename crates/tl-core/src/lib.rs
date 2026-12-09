@@ -1,3 +1,4 @@
+pub mod agent_cli;
 pub mod branch;
 pub mod design;
 pub mod crash;
@@ -19,6 +20,7 @@ pub mod issues;
 pub mod map;
 pub mod model;
 pub mod pins;
+pub mod plugin;
 pub mod prompts;
 pub mod pr;
 pub mod release;

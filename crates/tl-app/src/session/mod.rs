@@ -69,7 +69,7 @@ impl App {
         }
         let text = &with_attachments(text, &options.attachments);
         let sent = self.record(id, EventKind::MessageSent { text: text.clone() })?;
-        let agent = self.agent_driver(options.agent.as_deref())?.id();
+        let agent = self.agent_driver(options.agent.as_deref())?.id().to_string();
         let prompt = match &feature.last_run {
             Some(run) if feature.build_started && run.session_id.is_some() && run.agent == agent => {
                 format!("{}{text}{}", prompt::design_update(&feature), prompt::criteria_reminder(&feature))
@@ -257,12 +257,12 @@ impl App {
         let sink_run = run_id.clone();
         let sink_worktree = worktree.clone();
         let last_text = Arc::new(std::sync::Mutex::new(String::new()));
-        let agent_id = driver.id();
+        let agent_id = driver.id().to_string();
         let limit_hit: Arc<std::sync::Mutex<Option<Option<i64>>>> = Arc::default();
         let sink = Arc::new(move |ev: AgentEvent| {
             let kind = match ev {
                 AgentEvent::Limits { windows, hit, resets_ms } => {
-                    app.inner.ports.usage.note_run(agent_id, &windows);
+                    app.inner.ports.usage.note_run(&agent_id, &windows);
                     if hit && let Ok(mut h) = limit_hit.lock() {
                         *h = Some(resets_ms);
                     }
@@ -318,14 +318,14 @@ impl App {
                     let limited = if ok {
                         None
                     } else if let Some(resets) = hit {
-                        Some(resets.or_else(|| app.inner.ports.usage.blocked_until(agent_id)))
+                        Some(resets.or_else(|| app.inner.ports.usage.blocked_until(&agent_id)))
                     } else if summary.as_deref().is_some_and(tl_core::usage::says_limit_hit) {
-                        app.inner.ports.usage.ran(agent_id);
-                        Some(app.inner.ports.usage.blocked_until(agent_id))
+                        app.inner.ports.usage.ran(&agent_id);
+                        Some(app.inner.ports.usage.blocked_until(&agent_id))
                     } else {
                         None
                     };
-                    app.inner.ports.usage.ran(agent_id);
+                    app.inner.ports.usage.ran(&agent_id);
                     app.finish_run(&feature_id, &sink_run, &sink_worktree, &base, ok, summary, duration_ms, cost_usd, limited);
                     if ok && purpose == RunPurpose::Build {
                         app.after_build(&feature_id);
@@ -362,7 +362,7 @@ impl App {
     }
 
     fn agent_label(&self, id: &str) -> String {
-        self.inner.ports.agents.iter().find(|a| a.id() == id).map(|a| a.label().to_string()).unwrap_or_else(|| id.to_string())
+        self.inner.ports.agents.find(id).map(|a| a.label().to_string()).unwrap_or_else(|| id.to_string())
     }
 
     /// The asked-for agent, else the repository's configured one, else the default.
@@ -372,9 +372,7 @@ impl App {
         self.inner
             .ports
             .agents
-            .iter()
-            .find(|a| a.id() == agent_id)
-            .cloned()
+            .find(agent_id)
             .ok_or_else(|| AppError::Rejected(t!("Unknown agent: {agent_id}", "알 수 없는 에이전트예요: {agent_id}")))
     }
 

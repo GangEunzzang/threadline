@@ -28,7 +28,13 @@ impl App {
         if restart {
             terminals.close(pane);
         }
-        let command = spec.kind.command();
+        let command = match &spec.kind {
+            PaneKind::Agent { agent, session, started } => match self.inner.ports.agents.find(agent) {
+                Some(driver) => driver.terminal_command(session.as_deref().filter(|_| *started)).or_else(|| spec.kind.command()),
+                None => spec.kind.command(),
+            },
+            PaneKind::Shell => None,
+        };
         let started = terminals.open(pane, &self.feature_dir(id)?, command.as_deref(), cols, rows)?;
         if started {
             if matches!(spec.kind, PaneKind::Agent { started: false, .. }) {

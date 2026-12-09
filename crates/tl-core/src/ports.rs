@@ -379,8 +379,8 @@ pub trait RunHandle: Send + Sync {
 }
 
 pub trait AgentDriver: Send + Sync {
-    fn id(&self) -> &'static str;
-    fn label(&self) -> &'static str;
+    fn id(&self) -> &str;
+    fn label(&self) -> &str;
     fn detect(&self) -> Detection;
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>>;
     /// Models the person can pick; empty when the agent offers no choice.
@@ -390,6 +390,36 @@ pub trait AgentDriver: Send + Sync {
     /// Plan limits of the signed-in account. None when the agent has none to report.
     fn usage(&self) -> Option<UsageReading> {
         None
+    }
+    /// The shell command that picks the session up in a terminal. None for the native drivers, whose commands the terminal knows.
+    fn terminal_command(&self, _session: Option<&str>) -> Option<String> {
+        None
+    }
+}
+
+/// The agents this Mac can run. Shared by every repository, and replaced when the person adds or removes one.
+#[derive(Clone, Default)]
+pub struct AgentList(Arc<std::sync::RwLock<Vec<Arc<dyn AgentDriver>>>>);
+
+impl AgentList {
+    pub fn all(&self) -> Vec<Arc<dyn AgentDriver>> {
+        self.0.read().map(|l| l.clone()).unwrap_or_default()
+    }
+
+    pub fn find(&self, id: &str) -> Option<Arc<dyn AgentDriver>> {
+        self.all().into_iter().find(|a| a.id() == id)
+    }
+
+    pub fn replace(&self, agents: Vec<Arc<dyn AgentDriver>>) {
+        if let Ok(mut list) = self.0.write() {
+            *list = agents;
+        }
+    }
+}
+
+impl From<Vec<Arc<dyn AgentDriver>>> for AgentList {
+    fn from(agents: Vec<Arc<dyn AgentDriver>>) -> Self {
+        Self(Arc::new(std::sync::RwLock::new(agents)))
     }
 }
 

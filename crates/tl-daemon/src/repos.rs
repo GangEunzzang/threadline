@@ -42,6 +42,9 @@ pub struct Repos {
     pub usage: Arc<tl_app::usage::UsageBook>,
     pub machine: Arc<crate::machine::Machine>,
     pub claude: Arc<tl_agents::ClaudeSetup>,
+    pub agents: tl_core::ports::AgentList,
+    pub clis: Arc<crate::agents::Agents>,
+    pub plugins: Arc<crate::plugins::Plugins>,
     terminals: Arc<tl_checks::PtyTerminals>,
 }
 
@@ -53,13 +56,19 @@ impl Repos {
         claude.set(machine.prefs().user_tools);
         let terminals = Arc::new(tl_checks::PtyTerminals::saving_to(term_sink(events.clone()), data_dir.join("terminals")));
         claude.set_allow_user_mcp(machine.prefs().allow_user_mcp);
+        let clis = Arc::new(crate::agents::Agents::load(&data_dir, claude.clone()));
+        let agents = clis.list.clone();
+        let plugins = crate::plugins::Plugins::load(&data_dir, crate::server::socket_path(&data_dir), events.clone());
         Self {
+            clis,
+            plugins,
             data_dir,
             apps: Mutex::new(HashMap::new()),
             events,
             started_ms: SystemClock.now_ms(),
             processes: Arc::new(tl_checks::ShellProcesses::default()),
-            usage: Arc::new(tl_app::usage::UsageBook::new(tl_agents::builtin(claude.clone()), Arc::new(SystemClock))),
+            usage: Arc::new(tl_app::usage::UsageBook::new(agents.clone(), Arc::new(SystemClock))),
+            agents,
             machine,
             claude,
             terminals,
@@ -121,7 +130,7 @@ impl Repos {
             specs: Arc::new(RepoSpecFiles),
             vcs: Arc::new(GitCli),
             clock: Arc::new(SystemClock),
-            agents: tl_agents::builtin(self.claude.clone()),
+            agents: self.agents.clone(),
             checks: Arc::new(tl_checks::ShellChecks),
             prs: Arc::new(tl_git::GhCli),
             project: Arc::new(tl_project::LocalProject),
