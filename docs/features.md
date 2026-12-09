@@ -51,8 +51,8 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | WK-4 | Pick an element in the preview and talk about it | 13 · Workspace | built (http:// and https:// previews through a local proxy that adds the picker; the screenshot is drawn by the page as it looks right now, and falls back to a fresh load when the page can't draw itself; images from other sites can be missing from it, and https cookies marked Secure don't reach the proxied page) | v0.2.1 |
 | WK-5 | Code tab: changed files, diff, agent notes on lines | 14 · Workspace code | built (comments on lines; agent notes on lines later) | v0.1 |
 | WK-6 | Design tab: canvas of variants, edited by chat | 15 · Workspace design | built (pan, zoom, fit; a message aimed at one option revises only it and keeps earlier versions) | v0.2.1 |
-| WK-7 | Terminal tab | 21 · Terminal | built (command runner with output; full shell in Terminal.app) | v0.1 |
-| WK-8 | Switch a chat to the raw terminal and back | 21 · Terminal | built (Continue this chat in Terminal resumes the agent session) | v0.1 |
+| WK-7 | Terminal tab | 21 · Terminal | built (real shells in the feature folder: tabs, split right/down, drag to resize, find, links, copy/paste, text size from Settings; they keep running when the window closes and come back after a restart; extra Claude Code or Codex sessions in panes. After the background service restarts, shells start fresh under their earlier output, shown dimmed as plain text) | v0.1 |
+| WK-8 | Switch a chat to the raw terminal and back | 21 · Terminal | built (Continue this chat here resumes the agent session in a pane; Terminal.app stays as an option) | v0.1 |
 | WK-9 | Drag files and images into the chat | 22 · Drop files | built (drop or attach; the agent gets read access to their folders) | v0.1 |
 
 ## SP · Spec

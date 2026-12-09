@@ -16,6 +16,10 @@ const paths = {
   image: "M2.5 3h11v10h-11zM3 12l3.5-3.5 2.5 2.5 2-2 2.5 2.5M6 6.5h.01",
   release: "M8 11V3M4.5 6.5 8 3l3.5 3.5M3 13.5h10",
   pin: "M6 2.5h4M7 2.5v4L4.5 9.5h7L9 6.5v-4M8 9.5v4",
+  up: "M4 10l4-4 4 4",
+  terminal: "M2.5 3h11v10h-11zM5 6.5 7 8l-2 1.5M8.5 10h2.5",
+  splitRight: "M2.5 3h11v10h-11zM8 3v10",
+  splitDown: "M2.5 3h11v10h-11zM2.5 8h11",
   sun: "M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 1.5V3M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1",
   lock: "M4.5 7.5h7v6h-7zM6 7.5v-2a2 2 0 0 1 4 0v2",
 } as const;

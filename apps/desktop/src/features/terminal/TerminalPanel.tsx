@@ -1,0 +1,368 @@
+import { useQuery } from "@tanstack/react-query";
+import { call, type FeatureView, type SplitDir, type TermLayout, type TermPane, type TermTab } from "@threadline/api-client";
+import { Button, Icon } from "@threadline/ui";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Notice } from "../../shared/Notice";
+import { keys } from "../../shared/queryKeys";
+import { useT, type Dict } from "../../shared/i18n";
+import { useOpenTerminalApp, usePreviewLayout, useSaveLayout, useTermLayout } from "./api";
+import { activeTab, addTab, agentLabel, agentPane, allPanes, closePane, closeTab, focusPane, newPane, panesOf, place, selectTab, setRatio, split, type Box, type Divider, type Path } from "./layout";
+import { TermView } from "./TermView";
+import styles from "./Terminal.module.css";
+
+const text: Dict<
+  | "terminal" | "runsInFolder" | "runsInRepo" | "continue" | "continueTitle" | "openApp" | "openAppTitle" | "continueApp" | "continueAppTitle"
+  | "tabs" | "newTab" | "addAgent" | "splitRight" | "splitDown" | "layout" | "closeTab" | "shell" | "chat" | "emptyTitle" | "empty"
+  | "newShell" | "loading" | "agentsHere" | "agentsHereOne" | "working" | "idle" | "inPane" | "ended" | "sameFolder" | "resize"
+> = {
+  en: {
+    terminal: "Terminal",
+    runsInFolder: "Runs in the {branch} folder.",
+    runsInRepo: "Runs in the repository.",
+    continue: "Continue this chat here",
+    continueTitle: "Opens this agent session in a pane, so you can keep talking to it in its own terminal",
+    openApp: "Open in Terminal.app",
+    openAppTitle: "Opens this folder in Terminal.app",
+    continueApp: "Continue in Terminal.app",
+    continueAppTitle: "Opens Terminal.app with this agent session",
+    tabs: "Terminal tabs",
+    newTab: "New terminal tab",
+    addAgent: "Add agent",
+    splitRight: "Split right",
+    splitDown: "Split down",
+    layout: "Layout · {n} panes",
+    closeTab: "Close tab",
+    shell: "Shell",
+    chat: "{agent} · this chat",
+    emptyTitle: "No terminals open",
+    empty: "Shells and agents here run in this feature’s folder and keep running when you close the window.",
+    newShell: "New terminal",
+    loading: "Loading…",
+    agentsHere: "{n} agents on this feature",
+    agentsHereOne: "1 agent on this feature",
+    working: "working",
+    idle: "chat",
+    inPane: "in a pane",
+    ended: "ended",
+    sameFolder: "Same folder and branch",
+    resize: "Drag to resize",
+  },
+  ko: {
+    terminal: "터미널",
+    runsInFolder: "{branch} 기능 폴더에서 실행",
+    runsInRepo: "저장소에서 실행",
+    continue: "여기서 대화 이어 가기",
+    continueTitle: "이 에이전트 세션을 창으로 열기",
+    openApp: "터미널 앱에서 열기",
+    openAppTitle: "이 폴더를 터미널 앱에서 열기",
+    continueApp: "터미널 앱에서 이어 가기",
+    continueAppTitle: "이 에이전트 세션을 터미널 앱에서 열기",
+    tabs: "터미널 탭",
+    newTab: "새 터미널 탭",
+    addAgent: "에이전트 추가",
+    splitRight: "오른쪽으로 나누기",
+    splitDown: "아래로 나누기",
+    layout: "레이아웃 · 창 {n}개",
+    closeTab: "탭 닫기",
+    shell: "셸",
+    chat: "{agent} · 이 대화",
+    emptyTitle: "열린 터미널 없음",
+    empty: "이 기능 폴더에서 실행. 창을 닫아도 계속 실행",
+    newShell: "새 터미널",
+    loading: "불러오는 중…",
+    agentsHere: "이 기능의 에이전트 {n}개",
+    agentsHereOne: "이 기능의 에이전트 1개",
+    working: "작업 중",
+    idle: "대화",
+    inPane: "창에서 실행",
+    ended: "종료됨",
+    sameFolder: "같은 폴더와 브랜치",
+    resize: "끌어서 크기 조절",
+  },
+};
+
+type Live = Record<string, { running?: boolean; title?: string }>;
+
+export function TerminalPanel({ repo, feature }: { repo: string; feature: FeatureView }) {
+  const t = useT(text);
+  const layoutQuery = useTermLayout(repo, feature.id);
+  const save = useSaveLayout(repo, feature.id);
+  const preview = usePreviewLayout(repo, feature.id);
+  const openApp = useOpenTerminalApp(repo, feature.id);
+  const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), staleTime: 300_000 });
+  const [live, setLive] = useState<Live>({});
+  const layout = layoutQuery.data;
+  const session = feature.last_run?.session_id ?? null;
+  const chatAgent = feature.last_run?.agent ?? "claude_code";
+  const installed = (agents.data ?? []).filter((a) => a.installed);
+
+  const label = (p: TermPane) => {
+    if (p.kind.kind === "agent") return session && p.kind.session === session ? t("chat", { agent: agentLabel(p.kind.agent) }) : agentLabel(p.kind.agent);
+    return live[p.id]?.title || t("shell");
+  };
+  const update = (next: TermLayout) => save.mutate(next);
+  const setPane = (id: string, patch: Live[string]) => setLive((all) => ({ ...all, [id]: { ...all[id], ...patch } }));
+
+  const addShell = () => layout && update(addTab(layout, newPane({ kind: "shell" })));
+  const addAgent = (agent: string) => layout && update(addTab(layout, agentPane(agent)));
+  const continueHere = () => {
+    if (!layout || !session) return;
+    const existing = layout.tabs.find((tab) => panesOf(tab.root).some((p) => p.kind.kind === "agent" && p.kind.session === session));
+    if (existing) {
+      const pane = panesOf(existing.root).find((p) => p.kind.kind === "agent" && p.kind.session === session)!;
+      update(focusPane(layout, existing.id, pane.id));
+      return;
+    }
+    update(addTab(layout, newPane({ kind: "agent", agent: chatAgent, session, started: true })));
+  };
+  const tab = layout ? activeTab(layout) : undefined;
+  const splitFocused = (dir: SplitDir) => {
+    if (layout && tab) update(split(layout, tab.id, tab.focus, dir, newPane({ kind: "shell" })));
+  };
+
+  const agentPanes = layout ? allPanes(layout).filter((p) => p.kind.kind === "agent") : [];
+  const chatHasPane = !!session && agentPanes.some((p) => p.kind.kind === "agent" && p.kind.session === session);
+  const agentCount = agentPanes.length + (feature.last_run && !chatHasPane ? 1 : 0);
+
+  return (
+    <div className={styles.panel}>
+      <div className={styles.head}>
+        <div className={styles.headText}>
+          <h2 className={styles.title}>{t("terminal")}</h2>
+          <span className={styles.sub}>{feature.last_run ? t("runsInFolder", { branch: feature.last_run.branch }) : t("runsInRepo")}</span>
+        </div>
+        {session && (
+          <Button kind="primary" title={t("continueTitle")} disabled={!layout || save.isPending} onClick={continueHere}>
+            {t("continue")}
+          </Button>
+        )}
+        <Button kind="ghost" title={session ? t("continueAppTitle") : t("openAppTitle")} onClick={() => openApp.mutate(!!session)}>
+          {session ? t("continueApp") : t("openApp")}
+        </Button>
+      </div>
+      {(openApp.error || save.error) && <Notice onDismiss={() => (openApp.reset(), save.reset())}>{(openApp.error ?? save.error)?.message ?? ""}</Notice>}
+      {layoutQuery.error ? (
+        <Notice>{layoutQuery.error.message}</Notice>
+      ) : !layout ? (
+        <p className={styles.muted}>{t("loading")}</p>
+      ) : (
+        <div className={styles.frame}>
+          <div className={styles.bar}>
+            <div className={styles.tabs} role="tablist" aria-label={t("tabs")}>
+              {layout.tabs.map((tb) => {
+                const panes = panesOf(tb.root);
+                const on = tb.id === tab?.id;
+                const running = panes.some((p) => live[p.id]?.running);
+                const agent = panes.some((p) => p.kind.kind === "agent");
+                return (
+                  <span key={tb.id} className={`${styles.tab} ${on ? styles.tabOn : ""}`}>
+                    <button role="tab" aria-selected={on} className={styles.tabBtn} onClick={() => update(selectTab(layout, tb.id))}>
+                      <span className={`${styles.dot} ${running ? (agent ? styles.dotAgent : styles.dotLive) : ""}`} aria-hidden />
+                      <span className={styles.tabLabel}>{panes.length > 1 || !panes[0] ? t("layout", { n: panes.length }) : label(panes[0])}</span>
+                    </button>
+                    <button className={styles.tabClose} title={t("closeTab")} aria-label={t("closeTab")} onClick={() => update(closeTab(layout, tb.id))}>
+                      <Icon name="x" size={11} />
+                    </button>
+                  </span>
+                );
+              })}
+              <button className={styles.iconBtn} title={t("newTab")} aria-label={t("newTab")} onClick={addShell}>
+                <Icon name="plus" size={14} />
+              </button>
+            </div>
+            <AgentPicker label={t("addAgent")} agents={installed.map((a) => ({ id: a.agent, label: a.label }))} onPick={addAgent} />
+            <button className={styles.iconBtn} title={t("splitRight")} aria-label={t("splitRight")} disabled={!tab} onClick={() => splitFocused("right")}>
+              <Icon name="splitRight" size={14} />
+            </button>
+            <button className={styles.iconBtn} title={t("splitDown")} aria-label={t("splitDown")} disabled={!tab} onClick={() => splitFocused("down")}>
+              <Icon name="splitDown" size={14} />
+            </button>
+          </div>
+          {layout.tabs.length === 0 ? (
+            <div className={styles.empty}>
+              <Icon name="terminal" size={20} />
+              <span className={styles.emptyTitle}>{t("emptyTitle")}</span>
+              <span className={styles.emptyText}>{t("empty")}</span>
+              <span className={styles.emptyActions}>
+                <Button kind="primary" icon={<Icon name="plus" size={13} />} onClick={addShell}>
+                  {t("newShell")}
+                </Button>
+                {installed.map((a) => (
+                  <Button key={a.agent} onClick={() => addAgent(a.agent)}>
+                    {a.label}
+                  </Button>
+                ))}
+              </span>
+            </div>
+          ) : (
+            <div className={styles.stage}>
+              {layout.tabs.map((tb) => (
+                <TabBody
+                  key={tb.id}
+                  tab={tb}
+                  visible={tb.id === tab?.id}
+                  resizeLabel={t("resize")}
+                  onRatio={(path, ratio, done) => {
+                    const next = setRatio(layout, tb.id, path, ratio);
+                    if (done) update(next);
+                    else preview(next);
+                  }}
+                  render={(pane) => (
+                    <TermView
+                      repo={repo}
+                      feature={feature.id}
+                      pane={pane.id}
+                      title={label(pane)}
+                      agent={pane.kind.kind === "agent"}
+                      focused={tb.focus === pane.id}
+                      visible={tb.id === tab?.id}
+                      onFocus={() => {
+                        if (tb.focus !== pane.id || layout.active !== tb.id) update(focusPane(layout, tb.id, pane.id));
+                      }}
+                      onSplit={(dir) => update(split(layout, tb.id, pane.id, dir, newPane({ kind: "shell" })))}
+                      onClose={() => update(closePane(layout, pane.id))}
+                      onRunning={(running) => setPane(pane.id, { running })}
+                      onTitle={(title) => setPane(pane.id, { title })}
+                    />
+                  )}
+                />
+              ))}
+            </div>
+          )}
+          {agentCount > 0 && (
+            <div className={styles.agents}>
+              <span className={styles.agentsTitle}>{agentCount === 1 ? t("agentsHereOne") : t("agentsHere", { n: agentCount })}</span>
+              {feature.last_run && !chatHasPane && (
+                <span className={styles.agentChip}>
+                  <Icon name="agents" size={12} />
+                  {agentLabel(feature.last_run.agent)} · {feature.last_run.running ? t("working") : t("idle")}
+                </span>
+              )}
+              {agentPanes.map((p) => (
+                <span key={p.id} className={styles.agentChip}>
+                  <Icon name="agents" size={12} />
+                  {label(p)} · {live[p.id]?.running === false ? t("ended") : t("inPane")}
+                </span>
+              ))}
+              <span className={styles.agentsNote}>{t("sameFolder")}</span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AgentPicker({ label, agents, onPick }: { label: string; agents: { id: string; label: string }[]; onPick: (agent: string) => void }) {
+  if (agents.length === 0) return null;
+  return (
+    <span className={styles.picker}>
+      <Icon name="plus" size={13} />
+      <select className={styles.pickerSelect} value="" aria-label={label} onChange={(e) => e.target.value && onPick(e.target.value)}>
+        <option value="" disabled>
+          {label}
+        </option>
+        {agents.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.label}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}
+
+function useBox(box: Box) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.setProperty("--x", String(box.x));
+    el.style.setProperty("--y", String(box.y));
+    el.style.setProperty("--w", String(box.w));
+    el.style.setProperty("--h", String(box.h));
+  }, [box.x, box.y, box.w, box.h]);
+  return ref;
+}
+
+function Cell({ box, children }: { box: Box; children: React.ReactNode }) {
+  const ref = useBox(box);
+  return (
+    <div ref={ref} className={styles.cell}>
+      {children}
+    </div>
+  );
+}
+
+function Handle({ divider, label, stage, onRatio }: { divider: Divider; label: string; stage: React.RefObject<HTMLDivElement | null>; onRatio: (path: Path, ratio: number, done: boolean) => void }) {
+  const right = divider.dir === "right";
+  const { area } = divider;
+  const ratio = right ? (divider.at - area.x) / area.w : (divider.at - area.y) / area.h;
+  const ref = useBox(right ? { x: divider.at, y: area.y, w: 0, h: area.h } : { x: area.x, y: divider.at, w: area.w, h: 0 });
+  const drag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = stage.current;
+    if (!el) return;
+    e.preventDefault();
+    const rect = el.getBoundingClientRect();
+    const at = (ev: PointerEvent) =>
+      right ? ((ev.clientX - rect.left) / rect.width - area.x) / area.w : ((ev.clientY - rect.top) / rect.height - area.y) / area.h;
+    let last = ratio;
+    const move = (ev: PointerEvent) => {
+      last = at(ev);
+      onRatio(divider.path, last, false);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      onRatio(divider.path, last, true);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  const step = (e: React.KeyboardEvent) => {
+    const back = right ? "ArrowLeft" : "ArrowUp";
+    const fwd = right ? "ArrowRight" : "ArrowDown";
+    if (e.key === back || e.key === fwd) {
+      e.preventDefault();
+      onRatio(divider.path, ratio + (e.key === fwd ? 0.05 : -0.05), true);
+    }
+  };
+  return (
+    <div
+      ref={ref}
+      className={right ? styles.dividerV : styles.dividerH}
+      role="separator"
+      aria-orientation={right ? "vertical" : "horizontal"}
+      aria-valuenow={Math.round(ratio * 100)}
+      aria-label={label}
+      tabIndex={0}
+      onPointerDown={drag}
+      onKeyDown={step}
+    />
+  );
+}
+
+type TabBodyProps = {
+  tab: TermTab;
+  visible: boolean;
+  resizeLabel: string;
+  render: (pane: TermPane) => React.ReactNode;
+  onRatio: (path: Path, ratio: number, done: boolean) => void;
+};
+
+function TabBody({ tab, visible, resizeLabel, render, onRatio }: TabBodyProps) {
+  const stage = useRef<HTMLDivElement>(null);
+  const { panes, dividers } = place(tab.root);
+  return (
+    <div ref={stage} className={visible ? styles.tabBody : styles.tabHidden} role="tabpanel">
+      {panes.map(({ pane, box }) => (
+        <Cell key={pane.id} box={box}>
+          {render(pane)}
+        </Cell>
+      ))}
+      {dividers.map((d) => (
+        <Handle key={d.path.join("") || "root"} divider={d} label={resizeLabel} stage={stage} onRatio={onRatio} />
+      ))}
+    </div>
+  );
+}
