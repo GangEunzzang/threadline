@@ -222,7 +222,6 @@ pub fn handoff(feature: &FeatureView, events: &[tl_core::Event]) -> String {
         let s = s.trim();
         if s.chars().count() <= n { s.to_string() } else { format!("{}…", s.chars().take(n).collect::<String>().trim_end()) }
     };
-    let run = feature.last_run.as_ref().map(|r| r.run_id.clone());
     let asked: Vec<String> = events
         .iter()
         .filter_map(|e| match &e.kind {
@@ -233,7 +232,7 @@ pub fn handoff(feature: &FeatureView, events: &[tl_core::Event]) -> String {
     let said: Vec<&str> = events
         .iter()
         .filter_map(|e| match &e.kind {
-            EventKind::AgentText { run_id, text } if Some(run_id) == run.as_ref() => Some(text.as_str()),
+            EventKind::AgentText { text, .. } => Some(text.as_str()),
             _ => None,
         })
         .collect();

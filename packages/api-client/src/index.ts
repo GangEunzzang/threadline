@@ -8,6 +8,7 @@ export type { UsageReport } from "./generated/UsageReport";
 export type { AccountPick } from "./generated/AccountPick";
 export type { AccountPrefs } from "./generated/AccountPrefs";
 export type { AccountSignIn } from "./generated/AccountSignIn";
+export type { AccountPane } from "./generated/AccountPane";
 export type { AccountView } from "./generated/AccountView";
 export type { AccountsView } from "./generated/AccountsView";
 export type { UsageStatus } from "./generated/UsageStatus";

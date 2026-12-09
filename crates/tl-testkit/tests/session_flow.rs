@@ -1552,6 +1552,8 @@ struct TwoAccounts {
     used: Mutex<std::collections::HashMap<Option<std::path::PathBuf>, (f64, i64)>>,
     out: Mutex<std::collections::HashSet<Option<std::path::PathBuf>>>,
     carries: bool,
+    /// The service turns down a session moved to the work account, as it may for another account's history.
+    refuses_moved: std::sync::atomic::AtomicBool,
     started: Started,
 }
 
@@ -1584,6 +1586,10 @@ impl tl_core::ports::AgentDriver for TwoAccounts {
         };
         sink(AgentEvent::Session(req.resume_session.clone().unwrap_or_else(|| format!("s-{n}"))));
         let resets = self.used.lock().expect("lock").get(&req.home).map(|u| u.1).unwrap_or(FAR);
+        if req.resume_session.is_some() && req.home.as_deref() == Some(std::path::Path::new(WORK)) && self.refuses_moved.load(std::sync::atomic::Ordering::SeqCst) {
+            sink(AgentEvent::Finished { ok: false, summary: Some("invalid_encrypted_content".into()), duration_ms: 1, cost_usd: None });
+            return Ok(Box::new(Never));
+        }
         if self.out.lock().expect("lock").contains(&req.home) {
             self.used.lock().expect("lock").insert(req.home.clone(), (100.0, resets));
             sink(AgentEvent::Limits { windows: vec![tl_core::LimitWindow::new(300, 100.0, Some(resets))], hit: true, resets_ms: Some(resets) });
@@ -1615,7 +1621,7 @@ impl tl_core::ports::AgentDriver for TwoAccounts {
 }
 
 fn two_accounts(carries: bool, prefs: tl_core::AccountPrefs) -> (App, Arc<TwoAccounts>) {
-    let agent = Arc::new(TwoAccounts { used: Default::default(), out: Default::default(), carries, started: Default::default() });
+    let agent = Arc::new(TwoAccounts { used: Default::default(), out: Default::default(), carries, refuses_moved: Default::default(), started: Default::default() });
     let files = Arc::new(tl_testkit::MemoryAccounts::default());
     *files.book.lock().expect("lock") = tl_core::account::AccountBook {
         accounts: vec![tl_core::account::Account { id: "work".into(), agent: "claude_code".into(), dir: Some(WORK.into()), added_ms: 1 }],
@@ -1674,6 +1680,23 @@ fn a_session_that_cant_follow_the_account_is_handed_over() {
     let (prompt, resume, home) = &started[2];
     assert_eq!((resume.as_deref(), home.as_deref()), (None, Some(std::path::Path::new(WORK))));
     assert!(prompt.contains("can't be resumed here") && prompt.contains("- Now the count") && prompt.contains("Approved spec"), "{prompt}");
+}
+
+#[test]
+fn a_moved_session_the_service_refuses_starts_over_with_a_handoff() {
+    let (app, agent) = two_accounts(true, tl_core::AccountPrefs::default());
+    agent.refuses_moved.store(true, std::sync::atomic::Ordering::SeqCst);
+    let id = started_feature(&app);
+    app.send_message(&id, "Add the banner", SendOptions::default()).expect("first run");
+    agent.runs_out(None);
+    app.send_message(&id, "Now the count", SendOptions::default()).expect("second run");
+    let started = agent.started.lock().expect("lock").clone();
+    assert_eq!(started.len(), 4, "limit, moved session refused, then a fresh start");
+    assert_eq!((started[2].1.as_deref(), started[2].2.as_deref()), (Some("s-1"), Some(std::path::Path::new(WORK))));
+    let (prompt, resume, home) = &started[3];
+    assert_eq!((resume.as_deref(), home.as_deref()), (None, Some(std::path::Path::new(WORK))));
+    assert!(prompt.contains("can't be resumed here") && prompt.contains("Added the banner."), "{prompt}");
+    assert!(app.feature(&id).expect("loads").last_run.is_some_and(|r| !r.running));
 }
 
 #[test]

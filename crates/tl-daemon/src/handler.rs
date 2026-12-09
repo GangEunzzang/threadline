@@ -4,6 +4,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tl_api::Request;
 use tl_app::session::SendOptions;
+use tl_core::ports::Terminals;
 
 fn json<T: Serialize>(v: T) -> Result<Value, String> {
     serde_json::to_value(v).map_err(|e| e.to_string())
@@ -74,7 +75,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::TermWrite { repo, pane, data } => json(repos.get(&repo)?.write_pane(&pane, &data).map_err(e)?),
         Request::TermResize { repo, pane, cols, rows } => json(repos.get(&repo)?.resize_pane(&pane, cols, rows).map_err(e)?),
         Request::MessageSend { repo, id, text, agent, allow_commands, attachments, target } => {
-            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target, account: None };
+            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target, account: None, fresh: false };
             json(repos.get(&repo)?.send_message(&id, &text, options).map_err(e)?)
         }
         Request::FeatureDiff { repo, id, path } => json(repos.get(&repo)?.file_diff(&id, &path).map_err(e)?),
@@ -105,10 +106,19 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::AccountsList { refresh } => json(repos.usage.accounts(refresh.unwrap_or(false))),
         Request::AccountsAdd { agent } => {
             let account = repos.usage.add_account(&agent).map_err(e)?;
-            json(sign_in(repos, &agent, &account)?)
+            let cmd = repos.usage.sign_in_command(&agent, &account).map_err(e)?;
+            json(tl_api::AccountSignIn { agent, account, command: cmd.command, opened: false, error: None })
+        }
+        Request::AccountsPane { agent, id, cols, rows, restart } => json(repos.sign_in_pane(&agent, &id, cols, rows, restart)?),
+        Request::AccountsPaneWrite { pane, data } => json(repos.account_pane(&pane)?.write(&pane, data.as_bytes()).map_err(|err| err.to_string())?),
+        Request::AccountsPaneResize { pane, cols, rows } => json(repos.account_pane(&pane)?.resize(&pane, cols, rows).map_err(|err| err.to_string())?),
+        Request::AccountsPaneClose { pane } => {
+            repos.account_pane(&pane)?.close(&pane);
+            json(())
         }
         Request::AccountsSignIn { agent, id } => json(sign_in(repos, &agent, &id)?),
         Request::AccountsRemove { agent, id } => {
+            repos.close_sign_in(&agent, &id);
             repos.usage.remove_account(&agent, &id).map_err(e)?;
             json(repos.usage.accounts(false))
         }

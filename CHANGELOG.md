@@ -22,7 +22,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - A real terminal in the workspace: shells in the feature folder with tabs and split panes, find, clickable links and the text size from Settings. The background service owns them, so they keep running when the window closes, and tabs come back after a restart with each pane's earlier output shown dimmed above the new shell.
 - Continue a chat's agent session in a terminal pane, or start another Claude Code or Codex session next to it in the same folder.
 
-- Several accounts per agent (APP-13): Settings → Accounts adds Claude Code and Codex accounts in their own folders with a guided sign-in in Terminal, shows each account's plan and limits, picks one per feature or by default, and moves a run that hits its limit to the next ready account (carrying the Claude Code session, or handing over in writing). Paused runs go on with whichever account is ready first.
+- Several accounts per agent (APP-13): Settings → Accounts adds Claude Code and Codex accounts in their own folders with the agent's sign-in in a terminal inside the app (or Terminal.app), shows each account's plan and limits, picks one per feature or by default, and moves a run that hits its limit to the next ready account with its session (or a written handoff when the session can't follow). Paused runs go on with whichever account is ready first.
 
 ### Changed
 

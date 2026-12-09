@@ -19,11 +19,13 @@ pub struct SendOptions {
     pub target: Option<VariantTarget>,
     /// The agent account already chosen for this run; None picks one.
     pub account: Option<String>,
+    /// Start a new session even when the last one could be resumed.
+    pub fresh: bool,
 }
 
 impl Default for SendOptions {
     fn default() -> Self {
-        Self { agent: None, allow_commands: true, attachments: Vec::new(), target: None, account: None }
+        Self { agent: None, allow_commands: true, attachments: Vec::new(), target: None, account: None, fresh: false }
     }
 }
 
@@ -71,7 +73,7 @@ impl App {
         let driver = self.agent_driver(options.agent.as_deref())?;
         let account = self.account_for(id, &feature, driver.id(), options.account.as_deref())?;
         options.account = Some(account.clone());
-        let resumes = self.resumable(&feature, driver.as_ref(), &account).is_some();
+        let resumes = !options.fresh && self.resumable(&feature, driver.as_ref(), &account).is_some();
         let sent = self.record(id, EventKind::MessageSent { text: text.clone() })?;
         let prompt = match &feature.last_run {
             Some(_) if feature.build_started && resumes => {
@@ -124,7 +126,7 @@ impl App {
         let text = queued.iter().map(|q| q.text.as_str()).collect::<Vec<_>>().join("\n\n");
         let attachments: Vec<String> = queued.iter().flat_map(|q| q.attachments.iter().cloned()).collect();
         let target = queued.iter().rev().find_map(|q| q.target.clone());
-        let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments, target, account: None };
+        let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments, target, account: None, fresh: false };
         self.send_message(id, &text, options).map(|_| ()).inspect_err(|_| {
             for q in queued {
                 let _ = self.record(id, EventKind::MessageQueued { text: q.text.clone(), attachments: q.attachments.clone(), allow_commands: q.allow_commands, target: q.target.clone() });
@@ -183,7 +185,9 @@ impl App {
         };
         let home = self.inner.ports.usage.home(driver.id(), &account);
         let (branch, worktree, base, _) = self.ensure_worktree(id, feature)?;
-        let resume = self.resumable(feature, driver.as_ref(), &account);
+        let resume = if options.fresh { None } else { self.resumable(feature, driver.as_ref(), &account) };
+        // A session moved from another account may still be refused by the service; then it's handed over instead.
+        let moved = resume.is_some() && feature.last_run.as_ref().is_some_and(|r| r.account.as_deref().unwrap_or(tl_core::SYSTEM_ACCOUNT) != account);
         let prompt = match resume {
             Some(_) => prompt,
             None => {
@@ -284,9 +288,14 @@ impl App {
                     };
                     usage.ran_on(agent_id, &run_account);
                     let limit = limited.map(|resets_ms| Limited { agent: agent_id, account: run_account.clone(), resets_ms });
+                    let silent = last_text.lock().map(|t| t.trim().is_empty()).unwrap_or(false);
+                    let refused_move = moved && !ok && limit.is_none() && silent && purpose == RunPurpose::Build;
                     app.finish_run(&feature_id, &sink_run, &sink_worktree, &base, ok, summary, duration_ms, cost_usd, limit);
                     if ok && purpose == RunPurpose::Build {
                         app.after_build(&feature_id);
+                    }
+                    if refused_move {
+                        let _ = app.go_on_fresh(&feature_id, &sink_run, &run_account);
                     }
                     return;
                 }
@@ -576,11 +585,24 @@ impl App {
         self.go_on(id, run_id, &account)
     }
 
-    /// Runs again what a limit stopped, with `account`. A session that can't follow the account is handed over in the prompt.
     fn go_on(&self, id: &FeatureId, run_id: &RunId, account: &str) -> AppResult<FeatureView> {
+        self.go_on_with(id, run_id, account, false)
+    }
+
+    /// A moved session failed before saying anything: the run starts over with a written handoff.
+    fn go_on_fresh(&self, id: &FeatureId, run_id: &RunId, account: &str) -> AppResult<FeatureView> {
+        let feature = self.load(id)?;
+        if feature.last_run.as_ref().is_some_and(|r| r.running) || !feature.queued.is_empty() {
+            return Ok(feature);
+        }
+        self.go_on_with(id, run_id, account, true)
+    }
+
+    /// Runs again what a limit stopped, with `account`. A session that can't follow the account is handed over in the prompt.
+    fn go_on_with(&self, id: &FeatureId, run_id: &RunId, account: &str, fresh: bool) -> AppResult<FeatureView> {
         let feature = self.load(id)?;
         let Some(run) = feature.last_run.as_ref().filter(|r| r.run_id == *run_id) else { return Ok(feature) };
-        let options = SendOptions { agent: Some(run.agent.clone()), account: Some(account.to_string()), ..SendOptions::default() };
+        let options = SendOptions { agent: Some(run.agent.clone()), account: Some(account.to_string()), fresh, ..SendOptions::default() };
         match run.purpose {
             RunPurpose::Build => {
                 if !feature.queued.is_empty() {
@@ -589,7 +611,7 @@ impl App {
                 }
                 let text = t!("Go on where you stopped.", "멈춘 곳부터 이어서 해 주세요.");
                 let driver = self.agent_driver(Some(&run.agent))?;
-                if self.resumable(&feature, driver.as_ref(), account).is_some() {
+                if !fresh && self.resumable(&feature, driver.as_ref(), account).is_some() {
                     return self.send_message(id, &text, options);
                 }
                 let feature = self.ready_to_run(id)?;

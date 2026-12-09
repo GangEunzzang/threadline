@@ -83,6 +83,25 @@ impl AgentDriver for Codex {
     fn sign_out(&self, home: &Path) {
         crate::accounts::run_quietly(BIN, &["logout"], (HOME_ENV, home));
     }
+
+    /// A thread is its rollout file; Codex finds a copy under another account's `sessions/` and resumes it there.
+    fn carry_session(&self, session: &str, from: Option<&Path>, to: Option<&Path>) -> bool {
+        if !is_thread_id(session) {
+            return false;
+        }
+        let (from, to) = (home_dir(from).join("sessions"), home_dir(to).join("sessions"));
+        if from == to {
+            return true;
+        }
+        match rollout_file(&from, session) {
+            Some(file) => file.strip_prefix(&from).is_ok_and(|rel| crate::accounts::copy_if_newer(&file, &to.join(rel))),
+            None => rollout_file(&to, session).is_some(),
+        }
+    }
+}
+
+fn is_thread_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
 }
 
 fn home_dir(home: Option<&Path>) -> PathBuf {
@@ -224,6 +243,22 @@ mod tests {
         assert_eq!((w[1].kind, w[1].used_percent), (tl_core::LimitKind::Weekly, 84.0));
         assert_eq!(plan(&body).as_deref(), Some("Pro"));
         assert!(parse_usage(&serde_json::json!({"rate_limit": {"primary_window": null}})).is_empty());
+    }
+
+    #[test]
+    fn a_thread_moves_to_another_account_folder() {
+        let root = std::env::temp_dir().join(format!("tl-codex-move-{}", std::process::id()));
+        let (a, b) = (root.join("a"), root.join("b"));
+        let id = "01a25bdd-5f6f-7ee1-ae54-049ad03b4d3e";
+        let day = a.join("sessions/2026/12/10");
+        std::fs::create_dir_all(&day).expect("dirs");
+        std::fs::write(day.join(format!("rollout-2026-12-10T02-32-44-{id}.jsonl")), "{}\n").expect("write");
+        assert!(Codex.carry_session(id, Some(&a), Some(&b)));
+        assert!(b.join(format!("sessions/2026/12/10/rollout-2026-12-10T02-32-44-{id}.jsonl")).is_file(), "same place under the other account");
+        assert!(Codex.carry_session(id, Some(&b), Some(&b)));
+        assert!(!Codex.carry_session("01a25bdd-0000-0000-0000-000000000000", Some(&a), Some(&b)));
+        assert!(!Codex.carry_session("../x", Some(&a), Some(&b)));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

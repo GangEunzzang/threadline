@@ -6,6 +6,7 @@ import { AccountMeter, accountName, accountState, accountsOf, moved, useAccountA
 import { useT, type Dict, type T } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
+import { SignInSheet } from "./SignInSheet";
 import { Toggle } from "./Toggle";
 import styles from "./Accounts.module.css";
 import base from "./Settings.module.css";
@@ -30,7 +31,7 @@ const text: Dict<
     ready: "Ready",
     limit: "Limit",
     signInAgain: "Sign in again",
-    waiting: "Finish signing in in Terminal",
+    waiting: "Not signed in yet",
     plan: "{plan} plan",
     notInstalled: "Not installed",
     more: "More for {name}",
@@ -40,7 +41,7 @@ const text: Dict<
     remove: "Remove",
     confirmRemove: "Sign out and remove {name}?",
     keep: "Keep",
-    openAgain: "Open Terminal again",
+    openAgain: "Sign in",
     cancel: "Cancel",
     runIt: "Terminal didn’t open. Run this in a terminal:",
     copy: "Copy",
@@ -67,7 +68,7 @@ const text: Dict<
     ready: "대기",
     limit: "한도 도달",
     signInAgain: "다시 로그인",
-    waiting: "터미널에서 로그인 마무리",
+    waiting: "로그인 전",
     plan: "{plan} 요금제",
     notInstalled: "설치 안 됨",
     more: "{name} 더보기",
@@ -77,7 +78,7 @@ const text: Dict<
     remove: "삭제",
     confirmRemove: "{name} 로그아웃 후 삭제",
     keep: "유지",
-    openAgain: "터미널 다시 열기",
+    openAgain: "로그인",
     cancel: "취소",
     runIt: "터미널 열기 실패 · 터미널에서 직접 실행:",
     copy: "복사",
@@ -334,6 +335,7 @@ export function AccountsSection() {
   const detect = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), staleTime: 300_000 });
   const [picking, setPicking] = useState(false);
   const [signIn, setSignIn] = useState<AccountSignIn | null>(null);
+  const [sheet, setSheet] = useState<{ agent: string; id: string; added: boolean } | null>(null);
   const pickWrap = useRef<HTMLDivElement>(null);
   const view = accounts.data;
   const all = view?.accounts ?? [];
@@ -357,7 +359,7 @@ export function AccountsSection() {
 
   const add = (agent: string) => {
     setPicking(false);
-    actions.add.mutate(agent, { onSuccess: setSignIn });
+    actions.add.mutate(agent, { onSuccess: (res) => setSheet({ agent: res.agent, id: res.account, added: true }) });
   };
 
   const act = (a: AccountView, action: "default" | "up" | "down" | "remove" | "signIn") => {
@@ -365,7 +367,7 @@ export function AccountsSection() {
     const at = ids.indexOf(a.id);
     if (action === "default") actions.setDefault.mutate(a);
     else if (action === "remove") actions.remove.mutate(a);
-    else if (action === "signIn") actions.signIn.mutate(a, { onSuccess: setSignIn });
+    else if (action === "signIn") setSheet({ agent: a.agent, id: a.id, added: false });
     else {
       const swap = ids[action === "up" ? at - 1 : at + 1];
       if (swap) actions.order.mutate({ agent: a.agent, ids: moved(ids, a.id, swap) });
@@ -373,6 +375,7 @@ export function AccountsSection() {
   };
 
   const prefs = view?.prefs;
+  const sheetAccount = sheet ? all.find((a) => a.agent === sheet.agent && a.id === sheet.id) : undefined;
   const resetErrors = () => {
     actions.add.reset();
     actions.signIn.reset();
@@ -431,6 +434,21 @@ export function AccountsSection() {
             onOrder={(ids) => actions.order.mutate({ agent, ids })}
           />
         ))}
+      {sheet && sheetAccount && (
+        <SignInSheet
+          account={sheetAccount}
+          agentLabel={labelOf(sheet.agent)}
+          onTerminalApp={() => {
+            const target = sheetAccount;
+            setSheet(null);
+            actions.signIn.mutate(target, { onSuccess: setSignIn });
+          }}
+          onClose={(cancelled) => {
+            if (cancelled && sheet.added) actions.remove.mutate(sheetAccount);
+            setSheet(null);
+          }}
+        />
+      )}
       {prefs && (
         <div className={base.card}>
           <div className={styles.prefsHead}>{t("whenLimit")}</div>

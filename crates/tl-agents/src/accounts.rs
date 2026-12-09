@@ -102,17 +102,7 @@ pub(crate) fn carry_session_file(from_projects: &Path, to_projects: &Path, sessi
     }
     let Some(name) = project.file_name() else { return false };
     let target = to_projects.join(name);
-    let source = project.join(&file);
-    let dest = target.join(&file);
-    let newer = |a: &Path, b: &Path| match (std::fs::metadata(a).and_then(|m| m.modified()), std::fs::metadata(b).and_then(|m| m.modified())) {
-        (Ok(a), Ok(b)) => a > b,
-        (_, Err(_)) => true,
-        _ => false,
-    };
-    if !newer(&source, &dest) {
-        return true;
-    }
-    if std::fs::create_dir_all(&target).is_err() || std::fs::copy(&source, &dest).is_err() {
+    if !copy_if_newer(&project.join(&file), &target.join(&file)) {
         return false;
     }
     let extras = project.join(session);
@@ -120,6 +110,17 @@ pub(crate) fn carry_session_file(from_projects: &Path, to_projects: &Path, sessi
         copy_dir(&extras, &target.join(session));
     }
     true
+}
+
+/// Copies `source` to `dest` unless `dest` is already as new. True when `dest` is in place.
+pub(crate) fn copy_if_newer(source: &Path, dest: &Path) -> bool {
+    let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified());
+    if let (Ok(a), Ok(b)) = (modified(source), modified(dest))
+        && a <= b
+    {
+        return true;
+    }
+    dest.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::copy(source, dest).is_ok()
 }
 
 fn to_has(to_projects: &Path, file: &str) -> bool {

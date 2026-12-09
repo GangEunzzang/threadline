@@ -49,6 +49,7 @@ import type { OpenApp } from "./generated/OpenApp";
 import type { AgentToolsView } from "./generated/AgentToolsView";
 import type { AccountsView } from "./generated/AccountsView";
 import type { AccountSignIn } from "./generated/AccountSignIn";
+import type { AccountPane } from "./generated/AccountPane";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -63,6 +64,10 @@ type Results = {
   "accounts.list": AccountsView;
   "accounts.add": AccountSignIn;
   "accounts.sign_in": AccountSignIn;
+  "accounts.pane": AccountPane;
+  "accounts.pane_write": null;
+  "accounts.pane_resize": null;
+  "accounts.pane_close": null;
   "accounts.remove": AccountsView;
   "accounts.order": AccountsView;
   "accounts.default": AccountsView;

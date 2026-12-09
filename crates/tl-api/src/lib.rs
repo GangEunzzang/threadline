@@ -112,11 +112,21 @@ pub enum Request {
     /// Every agent account with who is signed in, its plan and limits.
     #[serde(rename = "accounts.list")]
     AccountsList { #[serde(default)] #[ts(optional)] refresh: Option<bool> },
-    /// Adds an account in its own folder and opens Terminal on the agent's sign-in there.
+    /// Adds an account in its own folder, waiting for its sign-in.
     #[serde(rename = "accounts.add")]
     AccountsAdd { agent: String },
+    /// Opens Terminal.app on the agent's sign-in for the account.
     #[serde(rename = "accounts.sign_in")]
     AccountsSignIn { agent: String, id: String },
+    /// Runs the agent's sign-in for the account in an in-app terminal pane, and hands back its output so far.
+    #[serde(rename = "accounts.pane")]
+    AccountsPane { agent: String, id: String, cols: u16, rows: u16, #[serde(default)] restart: bool },
+    #[serde(rename = "accounts.pane_write")]
+    AccountsPaneWrite { pane: String, data: String },
+    #[serde(rename = "accounts.pane_resize")]
+    AccountsPaneResize { pane: String, cols: u16, rows: u16 },
+    #[serde(rename = "accounts.pane_close")]
+    AccountsPaneClose { pane: String },
     #[serde(rename = "accounts.remove")]
     AccountsRemove { agent: String, id: String },
     /// The order switching tries an agent's accounts in.
@@ -298,6 +308,15 @@ pub struct DaemonInfo {
     pub running: usize,
 }
 
+/// A sign-in running in an in-app terminal pane.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AccountPane {
+    pub pane: String,
+    pub command: String,
+    pub attached: tl_core::terminal::TermAttached,
+}
+
 /// A sign-in started in Terminal. `command` is what runs there, for running it by hand when Terminal didn't open.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -337,7 +356,7 @@ pub enum DaemonEvent {
 impl Request {
     /// Typing and resizing must reach a terminal in the order they were sent.
     pub fn ordered(&self) -> bool {
-        matches!(self, Request::TermWrite { .. } | Request::TermResize { .. })
+        matches!(self, Request::TermWrite { .. } | Request::TermResize { .. } | Request::AccountsPaneWrite { .. } | Request::AccountsPaneResize { .. })
     }
 }
 
