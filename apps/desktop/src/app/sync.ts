@@ -18,6 +18,7 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
     void client.invalidateQueries({ queryKey: keys.screenChecks(repo, event.feature_id) });
     void client.invalidateQueries({ queryKey: ["map", repo] });
   }
+  if (event.kind.type === "shipped" || event.kind.type === "released") void client.invalidateQueries({ queryKey: keys.releases(repo) });
   notifyIfAway(client, repo, event);
 }
 

@@ -1,5 +1,6 @@
 mod capture;
 mod design_system;
+mod stacks;
 
 pub use capture::ChromeCaptures;
 pub use design_system::{presets as design_presets, LocalDesignSystems};
@@ -21,6 +22,31 @@ impl Project for LocalProject {
 
     fn design_sources(&self, dir: &Path, scope: &ScanScope) -> DesignSources {
         design_sources(dir, scope)
+    }
+
+    fn stacks(&self, dir: &Path, scope: &ScanScope) -> tl_core::StackHints {
+        stacks::stacks(dir, scope)
+    }
+
+    fn has_file(&self, dir: &Path, path: &str) -> bool {
+        dir.join(path).exists()
+    }
+
+    fn write_file(&self, dir: &Path, path: &str, body: &str, executable: bool) -> tl_core::ports::PortResult<()> {
+        let err = |e: std::io::Error| tl_core::ports::PortError(e.to_string());
+        let target = dir.join(path);
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(err)?;
+        }
+        fs::write(&target, body).map_err(err)?;
+        #[cfg(unix)]
+        if executable {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).map_err(err)?;
+        }
+        #[cfg(not(unix))]
+        let _ = executable;
+        Ok(())
     }
 }
 

@@ -98,6 +98,10 @@ impl MapRuns for LocalRuns {
             let _ = fs::remove_dir_all(root(repo).join(id));
         }
     }
+
+    fn export(&self, path: &Path, html: &str) -> PortResult<()> {
+        fs::write(path, html).map_err(|e| PortError(e.to_string()))
+    }
 }
 
 #[cfg(test)]

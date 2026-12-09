@@ -4,6 +4,7 @@ pub mod design_system;
 pub mod features;
 pub mod library;
 pub mod qa;
+pub mod release;
 pub mod housekeeping;
 pub mod issues;
 pub mod map;
@@ -57,6 +58,8 @@ pub struct Ports {
     pub issues: Arc<dyn IssueTrackers>,
     pub maps: Arc<dyn FeatureMaps>,
     pub runs: Arc<dyn MapRuns>,
+    pub deployer: Arc<dyn tl_core::ports::Deployer>,
+    pub releases: Arc<dyn tl_core::ports::ReleaseStore>,
 }
 
 struct Inner {
@@ -67,6 +70,11 @@ struct Inner {
     queue: Mutex<map::Queue>,
     /// Held while map runs are finished and saved, so each finish is recorded once.
     settling: Mutex<()>,
+    jobs: release::Jobs,
+    /// Held while deciding whether a message joins the current run or waits for the next one.
+    turns: Mutex<()>,
+    /// Runs the person stopped; what they queued stays queued instead of going out.
+    stopped: Mutex<std::collections::HashSet<FeatureId>>,
 }
 
 #[derive(Clone)]
@@ -85,12 +93,15 @@ impl App {
                 runs: Mutex::new(HashMap::new()),
                 queue: Mutex::new(map::Queue::default()),
                 settling: Mutex::new(()),
+                jobs: release::Jobs::default(),
+                turns: Mutex::new(()),
+                stopped: Mutex::new(Default::default()),
             }),
         })
     }
 
     pub fn running_runs(&self) -> usize {
-        self.inner.runs.lock().map(|r| r.len()).unwrap_or(0)
+        self.inner.runs.lock().map(|r| r.len()).unwrap_or(0) + self.inner.jobs.running()
     }
 
     pub fn repo(&self) -> &Path {

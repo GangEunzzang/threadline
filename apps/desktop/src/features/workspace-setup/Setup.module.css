@@ -38,3 +38,6 @@
 .switchOn::after { transform: translateX(14px); }
 .switch:focus-visible, .switchOn:focus-visible { outline: 2px solid var(--tl-accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .switch, .switchOn, .switch::after, .switchOn::after { transition: none; } }
+.env { margin: 0; padding: 10px; border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.envTop { display: grid; grid-template-columns: minmax(0, 1fr) 160px auto; gap: 8px; align-items: center; }
+.envTop .select { height: 32px; color: var(--tl-ink); }

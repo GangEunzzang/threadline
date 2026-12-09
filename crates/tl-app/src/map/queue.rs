@@ -59,7 +59,7 @@ impl App {
     }
 
     /// Takes a screen off the queue, or stops it when it is the one running now. The stopped run is kept as stopped.
-    pub fn cancel_queued(&self, feature: Option<&FeatureId>, screen: &str) -> QueueView {
+    pub fn cancel_screen_run(&self, feature: Option<&FeatureId>, screen: &str) -> QueueView {
         if let Ok(mut q) = self.inner.queue.lock() {
             q.view.waiting.retain(|r| !(r.feature.as_ref() == feature && r.screen == screen));
             if q.view.current.as_ref().is_some_and(|r| r.feature.as_ref() == feature && r.screen == screen) {

@@ -7,6 +7,7 @@ import type { FeatureId } from "./FeatureId";
 import type { FileChange } from "./FileChange";
 import type { Issue } from "./Issue";
 import type { QuestionView } from "./QuestionView";
+import type { QueuedMessage } from "./QueuedMessage";
 import type { RunState } from "./RunState";
 import type { ScreenCheckView } from "./ScreenCheckView";
 import type { ShipView } from "./ShipView";
@@ -16,7 +17,7 @@ export type FeatureView = { id: FeatureId, title: string, spec: string, spec_app
 /**
  * A design was approved after building started; the next build message points the agent at it.
  */
-design_to_build: boolean, worktree_kept: boolean, issue: Issue | null, criteria: Array<string>, questions: Array<QuestionView>, reviewing: boolean, progress: CriteriaView | null, design: DesignView | null, checks: ChecksView | null, 
+design_to_build: boolean, worktree_kept: boolean, issue: Issue | null, criteria: Array<string>, questions: Array<QuestionView>, queued: Array<QueuedMessage>, reviewing: boolean, progress: CriteriaView | null, design: DesignView | null, checks: ChecksView | null, 
 /**
  * Map screens this feature's runs checked, latest run per screen.
  */

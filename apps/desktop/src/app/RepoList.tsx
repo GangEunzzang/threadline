@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { call, type RepoInfo } from "@threadline/api-client";
 import { Icon } from "@threadline/ui";
+import { Fragment } from "react";
 import { needOf } from "../entities/feature";
 import { useT, type Dict } from "../shared/i18n";
 import { keys } from "../shared/queryKeys";
 import { useRoute } from "../shared/route";
+import { PinnedList } from "./PinnedList";
 import styles from "./Shell.module.css";
 
 const text: Dict<"working" | "waiting" | "remove" | "removeTitle" | "repos" | "add"> = {
@@ -68,7 +70,10 @@ export function RepoList({ connected }: { connected: boolean }) {
       </div>
       <ul className={styles.repoList}>
         {repos.map((r) => (
-          <RepoRow key={r.path} repo={r} active={r.path === current?.path} connected={connected} />
+          <Fragment key={r.path}>
+            <RepoRow repo={r} active={r.path === current?.path} connected={connected} />
+            {r.path === current?.path && <PinnedList repo={r.path} connected={connected} />}
+          </Fragment>
         ))}
       </ul>
     </section>

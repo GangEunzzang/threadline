@@ -8,7 +8,9 @@ import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { useTrySample } from "../../shared/useTrySample";
+import { Environments } from "./Environments";
 import styles from "./Setup.module.css";
+import { Starters, useStarters } from "./Starters";
 
 type State = "ok" | "fix" | "optional";
 
@@ -23,7 +25,8 @@ const text: Dict<
   | "scope" | "scopeBody" | "scopeApp" | "scopeIgnore" | "scopeHint"
   | "design" | "found" | "tokensAfter" | "andComponents" | "componentsAfter" | "foundEndTokens" | "foundEndComponents" | "noTokens"
   | "signedIn" | "runIt" | "trySample" | "startOwn" | "savedBefore" | "savedAfter"
-  | "guide" | "close" | "settingUp" | "setupTitle" | "almost" | "lead" | "looking"
+  | "environments" | "saveClose"
+  | "guide" | "close" | "settingUp" | "setupTitle" | "almost" | "lead" | "looking" | "journeys"
 > = {
   en: {
     ready: "Ready",
@@ -82,6 +85,8 @@ const text: Dict<
     startOwn: "Start my own feature",
     savedBefore: "Saved to ",
     savedAfter: ", so your team gets the same setup.",
+    environments: "Environments",
+    saveClose: "Save and close",
     guide: "Read the guide",
     close: "Close",
     settingUp: "Setting up {name}",
@@ -89,6 +94,7 @@ const text: Dict<
     almost: "Almost ready. Here’s what Threadline found.",
     lead: "We checked your repository and filled in what we could. Change anything that looks wrong.",
     looking: "Looking at your repository…",
+    journeys: "Journey command",
   },
   ko: {
     ready: "준비됨",
@@ -147,6 +153,8 @@ const text: Dict<
     startOwn: "내 기능 시작하기",
     savedBefore: "",
     savedAfter: "에 저장돼 팀도 같은 설정을 써요.",
+    environments: "환경",
+    saveClose: "저장하고 닫기",
     guide: "가이드 보기",
     close: "닫기",
     settingUp: "{name} 설정",
@@ -154,6 +162,7 @@ const text: Dict<
     almost: "거의 다 됐어요. Threadline이 찾은 내용이에요.",
     lead: "저장소를 살펴보고 채울 수 있는 건 채웠어요. 틀린 게 있으면 고쳐요.",
     looking: "저장소를 살펴보는 중…",
+    journeys: "사용 흐름 명령",
   },
 };
 
@@ -173,17 +182,21 @@ function Row({ state, title, children, action }: { state: State; title: string; 
   );
 }
 
-function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; onDone: (next: "sample" | "feature" | "list") => void }) {
+type Next = "sample" | "feature" | "list" | "stay";
+
+function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; onDone: (next: Next) => void }) {
   const t = useT(text);
   const client = useQueryClient();
   const [config, setConfig] = useState<RepoConfig>(report.config);
   const save = useMutation({
-    mutationFn: (next: "sample" | "feature" | "list") => call("config.save", { repo: repo.path, config }).then((r) => ({ r, next })),
+    mutationFn: (next: Next) => call("config.save", { repo: repo.path, config }).then((r) => ({ r, next })),
     onSuccess: ({ r, next }) => {
       client.setQueryData(keys.setup(repo.path), r);
+      void client.invalidateQueries({ queryKey: keys.releases(repo.path) });
       onDone(next);
     },
   });
+  const starters = useStarters(repo.path);
   const installed = report.agents.filter((a) => a.installed);
   const set = (patch: Partial<RepoConfig>) => setConfig((c) => ({ ...c, ...patch }));
   const preview = config.preview ?? { command: "", url: "" };
@@ -282,6 +295,9 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
             />
           </span>
         </Row>
+        <Row state={starters.data?.some((s) => s.exists) ? "ok" : "optional"} title={t("journeys")}>
+          <Starters repo={repo.path} />
+        </Row>
         <Row state={(config.design_guides?.length ?? 0) > 0 || (report.design.guides.length ?? 0) > 0 ? "ok" : "optional"} title={t("guides")}>
           <span>{t("guidesBody")}</span>
           <input
@@ -343,6 +359,9 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
           </span>
           <span className={styles.hint}>{t("scopeHint")}</span>
         </Row>
+        <Row state={(config.deploy?.environments.length ?? 0) > 0 ? "ok" : "optional"} title={t("environments")}>
+          <Environments value={config.deploy} onChange={(deploy) => set({ deploy })} />
+        </Row>
         <Row state={report.design.tokens.length > 0 ? "ok" : "optional"} title={t("design")}>
           {report.design.tokens.length > 0 ? (
             <span>
@@ -374,7 +393,12 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
       </ul>
       {save.error && <Notice onDismiss={() => save.reset()}>{save.error.message}</Notice>}
       <div className={styles.actions}>
-        <Button kind="primary" onClick={() => save.mutate("sample")} disabled={save.isPending}>
+        {report.configured && (
+          <Button kind="primary" onClick={() => save.mutate("stay")} disabled={save.isPending}>
+            {t("saveClose")}
+          </Button>
+        )}
+        <Button kind={report.configured ? "secondary" : "primary"} onClick={() => save.mutate("sample")} disabled={save.isPending}>
           {t("trySample")}
         </Button>
         <Button onClick={() => save.mutate("feature")} disabled={save.isPending}>
@@ -396,8 +420,9 @@ export function SetupScreen({ repo, onClose }: { repo: RepoInfo; onClose?: () =>
   const report = useQuery({ queryKey: keys.setup(repo.path), queryFn: () => call("repo.setup", { repo: repo.path }) });
   const go = useRoute((s) => s.go);
   const sample = useTrySample();
-  const done = (next: "sample" | "feature" | "list") => {
+  const done = (next: Next) => {
     onClose?.();
+    if (next === "stay") return;
     if (next === "sample") sample.mutate();
     else go({ name: next === "feature" ? "new" : "features" });
   };

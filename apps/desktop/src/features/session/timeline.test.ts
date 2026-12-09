@@ -32,6 +32,27 @@ describe("buildTimeline", () => {
     expect(agent.finished?.ok).toBe(true);
   });
 
+  it("splits a run around a message sent while it works, and keeps its suggestions", () => {
+    const run_id = "FEAT-1-run-9";
+    const items = buildTimeline([
+      ev({ type: "message_sent", text: "go" }),
+      ev({ type: "run_started", run_id, agent: "claude_code", branch: "b", worktree: "w", base: "c", purpose: "build" }),
+      ev({ type: "agent_text", run_id, text: "Starting" }),
+      ev({ type: "message_sent", text: "Use a dropdown" }),
+      ev({ type: "agent_text", run_id, text: "Switched to a dropdown" }),
+      ev({ type: "spec_suggestions", run_id, items: [{ kind: "criterion", text: "Shows a dropdown" }] }),
+      ev({ type: "run_finished", run_id, ok: true, summary: null, duration_ms: 1000, cost_usd: null }),
+      ev({ type: "message_queued", text: "later", attachments: [], allow_commands: true }),
+    ]);
+    expect(items.map((i) => i.kind)).toEqual(["user", "agent", "user", "agent"]);
+    const [, first, , second] = items as [unknown, AgentItem, unknown, AgentItem];
+    expect(first.continued).toBe(true);
+    expect(first.finished).toBeNull();
+    expect(second.blocks).toEqual([{ type: "text", text: "Switched to a dropdown" }]);
+    expect(second.finished?.ok).toBe(true);
+    expect(second.suggestions).toEqual([{ kind: "criterion", text: "Shows a dropdown" }]);
+  });
+
   it("ignores agent output for unknown runs", () => {
     const items = buildTimeline([ev({ type: "agent_text", run_id: "nope", text: "x" })]);
     expect(items).toEqual([]);

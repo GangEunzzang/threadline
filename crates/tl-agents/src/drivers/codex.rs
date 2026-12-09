@@ -16,7 +16,7 @@ impl AgentDriver for Codex {
 
     fn detect(&self) -> Detection {
         let version = version(BIN, &["--version"]);
-        Detection { agent: self.id().into(), label: self.label().into(), installed: version.is_some(), version }
+        Detection { agent: self.id().into(), label: self.label().into(), installed: version.is_some(), version, live_input: false }
     }
 
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {

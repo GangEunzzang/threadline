@@ -36,12 +36,20 @@ pub enum Request {
     SpecReview { repo: String, id: FeatureId },
     #[serde(rename = "spec.answer")]
     SpecAnswer { repo: String, id: FeatureId, question: String, answer: String },
+    #[serde(rename = "spec.ask")]
+    SpecAsk { repo: String, id: FeatureId, question: String },
+    #[serde(rename = "spec.add")]
+    SpecAdd { repo: String, id: FeatureId, suggestion: tl_core::spec::SpecSuggestion },
     #[serde(rename = "spec.verify")]
     SpecVerify { repo: String, id: FeatureId },
     #[serde(rename = "spec.approve")]
     SpecApprove { repo: String, id: FeatureId },
     #[serde(rename = "message.send")]
     MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String>, allow_commands: Option<bool>, #[serde(default)] attachments: Vec<String> },
+    #[serde(rename = "message.send_queued")]
+    MessageSendQueued { repo: String, id: FeatureId },
+    #[serde(rename = "message.cancel")]
+    MessageCancel { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64 },
     #[serde(rename = "term.run")]
     TermRun { repo: String, id: FeatureId, command: String },
     #[serde(rename = "process.get")]
@@ -112,6 +120,14 @@ pub enum Request {
     MapRunFile { repo: String, run: String, name: String },
     #[serde(rename = "map.send_back")]
     MapSendBack { repo: String, screen: String, run: String, step: u32 },
+    #[serde(rename = "map.prototype")]
+    MapPrototype { repo: String },
+    #[serde(rename = "map.prototype_export")]
+    MapPrototypeExport { repo: String, path: String },
+    #[serde(rename = "setup.starters")]
+    SetupStarters { repo: String },
+    #[serde(rename = "setup.write_starter")]
+    SetupWriteStarter { repo: String, kind: tl_core::StarterKind, use_on_map: bool },
     #[serde(rename = "ship.draft")]
     ShipDraft { repo: String, id: FeatureId },
     #[serde(rename = "pr.status")]
@@ -150,8 +166,32 @@ pub enum Request {
     DsImport { repo: String, file: String },
     #[serde(rename = "ds.fix")]
     DsFix { repo: String },
+    #[serde(rename = "releases.get")]
+    ReleasesGet { repo: String },
+    #[serde(rename = "release.draft")]
+    ReleaseDraft { repo: String },
+    #[serde(rename = "release.start")]
+    ReleaseStart { repo: String, note: String },
+    #[serde(rename = "release.preview")]
+    ReleasePreview { repo: String, branch: String },
+    #[serde(rename = "release.promote")]
+    ReleasePromote { repo: String, id: u32 },
+    #[serde(rename = "release.cancel")]
+    ReleaseCancel { repo: String, id: u32 },
+    #[serde(rename = "release.rollback")]
+    ReleaseRollback { repo: String, to: u32 },
+    #[serde(rename = "release.note")]
+    ReleaseNote { repo: String, id: u32, note: String },
     #[serde(rename = "run.stop")]
     RunStop { repo: String, id: FeatureId },
+    #[serde(rename = "pins.list")]
+    PinsList { repo: String },
+    #[serde(rename = "pins.set")]
+    PinsSet { repo: String, ids: Vec<FeatureId> },
+    #[serde(rename = "crash.list")]
+    CrashList,
+    #[serde(rename = "crash.delete")]
+    CrashDelete { id: String },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

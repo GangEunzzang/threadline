@@ -69,6 +69,8 @@ impl Stage for SpecStage {
             view(self.id(), StageStatus::Done, t!("Approved", "승인했어요"))
         } else if f.run_running && f.run_purpose == crate::event::RunPurpose::SpecReview {
             view(self.id(), StageStatus::Active, t!("{} reviewing the spec", "{}가 스펙을 검토하고 있어요", f.agent_label()))
+        } else if f.run_running && f.run_purpose == crate::event::RunPurpose::SpecAsk {
+            view(self.id(), StageStatus::Active, t!("{} answering about the spec", "{}가 스펙 질문에 답하고 있어요", f.agent_label()))
         } else if f.open_questions > 0 {
             view(self.id(), StageStatus::NeedsYou, {
                 let n = f.open_questions;

@@ -35,6 +35,9 @@ impl App {
         if text.is_empty() {
             return Err(AppError::Rejected(t!("Type a message first.", "먼저 메시지를 입력해 주세요.")));
         }
+        if let Some(view) = self.send_while_running(id, text, &options)? {
+            return Ok(view);
+        }
         let feature = self.ready_to_run(id)?;
         if design_open(&feature) {
             if feature.design.is_some() {
@@ -51,6 +54,66 @@ impl App {
             _ => prompt::first_run(&feature, text),
         };
         self.launch(id, &feature, sent.seq, prompt, RunPurpose::Build, None, &options)
+    }
+
+    /// During a run, a message goes straight into the session when the agent takes input mid-run,
+    /// and otherwise waits as the next turn. `None` means nothing is running.
+    fn send_while_running(&self, id: &FeatureId, text: &str, options: &SendOptions) -> AppResult<Option<FeatureView>> {
+        let _turn = self.inner.turns.lock().map_err(|_| AppError::Rejected("busy".into()))?;
+        let feature = self.load(id)?;
+        let Some(run) = feature.last_run.as_ref().filter(|r| r.running) else { return Ok(None) };
+        if matches!(run.purpose, RunPurpose::SpecReview | RunPurpose::SpecAsk) {
+            return Err(AppError::Rejected(t!("The agent is reading the spec. Wait for it to finish first.", "에이전트가 스펙을 읽고 있어요. 끝날 때까지 기다려 주세요.")));
+        }
+        let live = options.attachments.is_empty()
+            && self.inner.runs.lock().ok().is_some_and(|runs| runs.get(id).is_some_and(|h| h.send(text).is_ok()));
+        let kind = if live {
+            EventKind::MessageSent { text: text.into() }
+        } else {
+            EventKind::MessageQueued { text: text.into(), attachments: options.attachments.clone(), allow_commands: options.allow_commands }
+        };
+        self.record(id, kind)?;
+        self.load(id).map(Some)
+    }
+
+    pub fn cancel_queued(&self, id: &FeatureId, seq: i64) -> AppResult<FeatureView> {
+        let _turn = self.inner.turns.lock().map_err(|_| AppError::Rejected("busy".into()))?;
+        let feature = self.load(id)?;
+        if !feature.queued.iter().any(|q| q.seq == seq) {
+            return Err(AppError::Rejected(t!("That message already went to the agent.", "이미 에이전트에게 보낸 메시지예요.")));
+        }
+        self.record(id, EventKind::MessageUnqueued { seq, sent: false })?;
+        self.load(id)
+    }
+
+    /// Everything that waited during a run goes out together as the next turn.
+    fn deliver_queued(&self, id: &FeatureId, feature: &FeatureView) -> AppResult<()> {
+        let queued = &feature.queued;
+        let Some(last) = queued.last() else { return Ok(()) };
+        for q in queued {
+            self.record(id, EventKind::MessageUnqueued { seq: q.seq, sent: true })?;
+        }
+        let text = queued.iter().map(|q| q.text.as_str()).collect::<Vec<_>>().join("\n\n");
+        let attachments: Vec<String> = queued.iter().flat_map(|q| q.attachments.iter().cloned()).collect();
+        let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments };
+        self.send_message(id, &text, options).map(|_| ()).inspect_err(|_| {
+            for q in queued {
+                let _ = self.record(id, EventKind::MessageQueued { text: q.text.clone(), attachments: q.attachments.clone(), allow_commands: q.allow_commands });
+            }
+        })
+    }
+
+    /// Sends what is still queued after a stopped run, without waiting for another run to end.
+    pub fn send_queued(&self, id: &FeatureId) -> AppResult<FeatureView> {
+        let feature = self.load(id)?;
+        if feature.queued.is_empty() {
+            return Err(AppError::Rejected(t!("Nothing is waiting to be sent.", "보낼 메시지가 없어요.")));
+        }
+        if feature.last_run.as_ref().is_some_and(|r| r.running) {
+            return Err(AppError::Rejected(t!("These go out when the agent finishes.", "에이전트가 끝나면 보내요.")));
+        }
+        self.deliver_queued(id, &feature)?;
+        self.load(id)
     }
 
     pub(crate) fn ready_to_run(&self, id: &FeatureId) -> AppResult<FeatureView> {
@@ -136,6 +199,11 @@ impl App {
                                 let _ = app.record(&feature_id, EventKind::CriteriaReport { purpose, items });
                             }
                         }
+                        RunPurpose::SpecAsk => {
+                            if let Some(items) = tl_core::spec::suggestions_block(&said).filter(|i| !i.is_empty()) {
+                                let _ = app.record(&feature_id, EventKind::SpecSuggestions { run_id: sink_run.clone(), items });
+                            }
+                        }
                         RunPurpose::Design => {}
                     }
                     if let Some((round, dir)) = &design_dir {
@@ -152,7 +220,7 @@ impl App {
             };
             let _ = app.record(&feature_id, kind);
         });
-        let read_only = purpose == RunPurpose::SpecReview;
+        let read_only = matches!(purpose, RunPurpose::SpecReview | RunPurpose::SpecAsk);
         let extra_dirs = options.attachments.iter().filter_map(|f| std::path::Path::new(f).parent().map(|p| p.to_path_buf())).collect();
         let prompt = if tl_core::i18n::korean() {
             format!("{prompt}\n\n(Write your replies to me in Korean. Keep code, identifiers, file names, commit messages and any JSON blocks in English.)")
@@ -160,11 +228,17 @@ impl App {
             prompt
         };
         let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only, extra_dirs };
+        if let Ok(mut stopped) = self.inner.stopped.lock() {
+            stopped.remove(id);
+        }
         let handle = driver.start(request, sink)?;
-        if let Ok(mut runs) = self.inner.runs.lock() {
+        let view = self.load(id)?;
+        if view.last_run.as_ref().is_some_and(|r| r.running && r.run_id == run_id)
+            && let Ok(mut runs) = self.inner.runs.lock()
+        {
             runs.insert(id.clone(), handle);
         }
-        self.load(id)
+        Ok(view)
     }
 
     /// Where the feature's folder is, whether or not the agent has run there yet.
@@ -220,6 +294,9 @@ impl App {
 
     pub fn stop_run(&self, id: &FeatureId) -> AppResult<()> {
         if let Some(handle) = self.inner.runs.lock().ok().and_then(|mut r| r.remove(id)) {
+            if let Ok(mut stopped) = self.inner.stopped.lock() {
+                stopped.insert(id.clone());
+            }
             handle.cancel();
             return Ok(());
         }
@@ -254,13 +331,21 @@ impl App {
         duration_ms: u64,
         cost_usd: Option<f64>,
     ) {
-        if let Ok(mut runs) = self.inner.runs.lock() {
-            runs.remove(id);
+        let after = {
+            let _turn = self.inner.turns.lock();
+            if let Ok(mut runs) = self.inner.runs.lock() {
+                runs.remove(id);
+            }
+            if let Ok(files) = self.inner.ports.vcs.changed_files(std::path::Path::new(worktree), base) {
+                let _ = self.record(id, EventKind::FilesChanged { run_id: run_id.clone(), files });
+            }
+            let _ = self.record(id, EventKind::RunFinished { run_id: run_id.clone(), ok, summary, duration_ms, cost_usd });
+            self.load(id)
+        };
+        let stopped = self.inner.stopped.lock().is_ok_and(|mut s| s.remove(id));
+        if !stopped && let Ok(feature) = &after {
+            let _ = self.deliver_queued(id, feature);
         }
-        if let Ok(files) = self.inner.ports.vcs.changed_files(std::path::Path::new(worktree), base) {
-            let _ = self.record(id, EventKind::FilesChanged { run_id: run_id.clone(), files });
-        }
-        let _ = self.record(id, EventKind::RunFinished { run_id: run_id.clone(), ok, summary, duration_ms, cost_usd });
     }
 }
 

@@ -41,8 +41,11 @@ impl Checks for FakeChecks {
     }
 }
 
+/// Files written into the repository are kept in `written` as (path, body).
 #[derive(Default)]
-pub struct FakeProject;
+pub struct FakeProject {
+    pub written: Mutex<Vec<(String, String)>>,
+}
 
 impl Project for FakeProject {
     fn preview(&self, _dir: &Path) -> Option<Preview> {
@@ -50,6 +53,16 @@ impl Project for FakeProject {
     }
     fn design_sources(&self, _dir: &Path, _scope: &tl_core::ScanScope) -> DesignSources {
         DesignSources { tokens: vec!["src/tokens.css".into()], components: Some("src/ui".into()), libraries: vec!["@acme/ui".into()], guides: vec!["docs/DESIGN.md".into()] }
+    }
+    fn stacks(&self, _dir: &Path, _scope: &tl_core::ScanScope) -> tl_core::StackHints {
+        tl_core::StackHints { web: Some("package.json · vite".into()), add_dev: "pnpm add -D".into(), ..tl_core::StackHints::default() }
+    }
+    fn has_file(&self, _dir: &Path, path: &str) -> bool {
+        self.written.lock().expect("lock").iter().any(|(p, _)| p == path)
+    }
+    fn write_file(&self, _dir: &Path, path: &str, body: &str, _executable: bool) -> PortResult<()> {
+        self.written.lock().expect("lock").push((path.into(), body.into()));
+        Ok(())
     }
 }
 
@@ -249,7 +262,7 @@ impl AgentDriver for ScriptedAgent {
         "Scripted"
     }
     fn detect(&self) -> Detection {
-        Detection { agent: "claude_code".into(), label: "Scripted".into(), installed: true, version: Some("test".into()) }
+        Detection { agent: "claude_code".into(), label: "Scripted".into(), installed: true, version: Some("test".into()), live_input: false }
     }
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
         if let Ok(mut p) = self.prompts.lock() {
@@ -259,6 +272,67 @@ impl AgentDriver for ScriptedAgent {
             sink(e.clone());
         }
         Ok(Box::new(NoopHandle))
+    }
+}
+
+/// An agent whose run stays open until the test ends it, to send messages while it works.
+#[derive(Default)]
+pub struct HeldAgent {
+    pub live: bool,
+    pub prompts: Prompts,
+    /// Messages the running session received mid-run.
+    pub received: Arc<Mutex<Vec<String>>>,
+    sink: Mutex<Option<AgentSink>>,
+}
+
+impl HeldAgent {
+    pub fn new(live: bool) -> Self {
+        Self { live, ..Self::default() }
+    }
+
+    pub fn finish(&self, summary: &str) {
+        let sink = self.sink.lock().ok().and_then(|mut s| s.take());
+        if let Some(sink) = sink {
+            sink(AgentEvent::Finished { ok: true, summary: Some(summary.into()), duration_ms: 1, cost_usd: None });
+        }
+    }
+}
+
+struct HeldHandle {
+    live: bool,
+    received: Arc<Mutex<Vec<String>>>,
+}
+
+impl RunHandle for HeldHandle {
+    fn cancel(&self) {}
+    fn send(&self, text: &str) -> PortResult<()> {
+        if !self.live {
+            return Err(tl_core::ports::PortError::new("not live"));
+        }
+        self.received.lock().map_err(|_| tl_core::ports::PortError::new("lock"))?.push(text.into());
+        Ok(())
+    }
+}
+
+impl AgentDriver for HeldAgent {
+    fn id(&self) -> &'static str {
+        "claude_code"
+    }
+    fn label(&self) -> &'static str {
+        "Held"
+    }
+    fn detect(&self) -> Detection {
+        Detection { agent: "claude_code".into(), label: "Held".into(), installed: true, version: None, live_input: self.live }
+    }
+    fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
+        if let Ok(mut p) = self.prompts.lock() {
+            p.push((req.prompt, req.resume_session));
+        }
+        sink(AgentEvent::Session("held".into()));
+        if let Ok(mut s) = self.sink.lock() {
+            *s = Some(sink);
+        }
+        Ok(Box::new(HeldHandle { live: self.live, received: self.received.clone() }))
     }
 }
 
@@ -339,6 +413,7 @@ impl tl_core::ports::FeatureMaps for MemoryMaps {
 pub struct MemoryRuns {
     pub runs: Mutex<Vec<tl_core::MapRun>>,
     pub files: Mutex<Vec<((String, String), String)>>,
+    pub exported: Mutex<Vec<(PathBuf, String)>>,
 }
 
 impl tl_core::ports::MapRuns for MemoryRuns {
@@ -376,5 +451,57 @@ impl tl_core::ports::MapRuns for MemoryRuns {
     }
     fn remove(&self, _repo: &Path, id: &str) {
         self.runs.lock().expect("lock").retain(|r| r.id != id);
+    }
+    fn export(&self, path: &Path, html: &str) -> PortResult<()> {
+        self.exported.lock().expect("lock").push((path.to_path_buf(), html.into()));
+        Ok(())
+    }
+}
+
+/// Folder, command and environment of one command the fake deployer ran.
+pub type Ran = (PathBuf, String, Vec<(String, String)>);
+
+/// Runs nothing: records each command with its environment. A command containing "fail" exits 1; one containing "wait" runs until stopped.
+#[derive(Default)]
+pub struct FakeDeployer {
+    pub ran: Mutex<Vec<Ran>>,
+    pub removed: Mutex<Vec<u32>>,
+}
+
+impl tl_core::ports::Deployer for FakeDeployer {
+    fn checkout(&self, _repo: &Path, release: u32, git_ref: &str) -> PortResult<tl_core::ports::Checkout> {
+        let commit = if git_ref.starts_with("sha-") { git_ref.to_string() } else { format!("sha-{git_ref}-{release}") };
+        Ok(tl_core::ports::Checkout { dir: PathBuf::from(format!("/repo/.threadline/releases/{release}/src")), commit, fresh: true })
+    }
+    fn remove_checkout(&self, _repo: &Path, release: u32) {
+        self.removed.lock().expect("lock").push(release);
+    }
+    fn run(&self, step: tl_core::ports::StepCommand<'_>, log: &dyn Fn(&str), stop: &dyn Fn() -> bool) -> PortResult<tl_core::ports::StepEnd> {
+        self.ran.lock().expect("lock").push((step.dir.to_path_buf(), step.command.to_string(), step.env.to_vec()));
+        log(&format!("ran {}\n", step.command));
+        if step.command.contains("wait") {
+            while !stop() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            return Ok(tl_core::ports::StepEnd::Stopped);
+        }
+        Ok(tl_core::ports::StepEnd::Exited(if step.command.contains("fail") { 1 } else { 0 }))
+    }
+}
+
+#[derive(Default)]
+pub struct MemoryReleases(pub Mutex<Vec<tl_core::Release>>);
+
+impl tl_core::ports::ReleaseStore for MemoryReleases {
+    fn list(&self, _repo: &Path) -> Vec<tl_core::Release> {
+        let mut list = self.0.lock().expect("lock").clone();
+        list.sort_by_key(|r| std::cmp::Reverse(r.id));
+        list
+    }
+    fn save(&self, _repo: &Path, release: &tl_core::Release) -> PortResult<()> {
+        let mut list = self.0.lock().expect("lock");
+        list.retain(|r| r.id != release.id);
+        list.push(release.clone());
+        Ok(())
     }
 }

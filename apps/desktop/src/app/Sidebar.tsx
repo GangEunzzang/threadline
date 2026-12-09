@@ -10,7 +10,7 @@ import styles from "./Shell.module.css";
 import { keys } from "../shared/queryKeys";
 
 const text: Dict<
-  | "main" | "jump" | "features" | "waiting" | "designs" | "map" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts"
+  | "main" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts"
   | "starting" | "ready" | "noAgent"
 > = {
   en: {
@@ -20,6 +20,7 @@ const text: Dict<
     waiting: "{n} waiting on you",
     designs: "Designs",
     map: "Map",
+    releases: "Releases",
     newFeature: "New feature",
     guide: "Getting started",
     agents: "Agents",
@@ -37,6 +38,7 @@ const text: Dict<
     waiting: "{n}개가 나를 기다려요",
     designs: "디자인",
     map: "지도",
+    releases: "릴리스",
     newFeature: "새 기능",
     guide: "시작 가이드",
     agents: "에이전트",
@@ -87,6 +89,10 @@ export function Sidebar({ connection, waiting, onSetup, onShortcuts, onPalette }
         <button className={`${styles.navItem} ${view.name === "map" ? styles.navActive : ""}`} onClick={() => go({ name: "map" })}>
           <Icon name="branch" />
           {t("map")}
+        </button>
+        <button className={`${styles.navItem} ${view.name === "releases" ? styles.navActive : ""}`} onClick={() => go({ name: "releases" })}>
+          <Icon name="release" />
+          {t("releases")}
         </button>
         <button className={`${styles.navItem} ${view.name === "new" ? styles.navActive : ""}`} onClick={() => go({ name: "new" })}>
           <Icon name="plus" />
