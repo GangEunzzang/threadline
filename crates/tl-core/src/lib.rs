@@ -21,11 +21,11 @@ pub mod workspace;
 pub mod stage;
 
 pub use design_system::{ComponentInfo, DesignSystemView, OffSystem, PresetInfo, SystemSource, Token, TokenKind, TokenValue};
-pub use evidence::{EvidenceStep, Hotspot, MapRun, RunSummary, StepStatus};
+pub use evidence::{EvidenceStep, Hotspot, MapRun, QueueView, QueuedRun, RunComparison, RunSummary, StepChange, StepPair, StepStatus};
 pub use prototype::{ProtoFrame, ProtoJourney, ProtoScreen, Prototype};
 pub use starter::{StackHints, Starter, StarterKind, StarterWritten};
 pub use event::{DesignVariant, Event, EventKind, FileChange, LiveOption, RunPurpose, ShipMethod};
-pub use feature::{CriteriaView, QuestionView, ChecksView, DesignRound, DesignView, FeatureGroup, FeatureView, RunState, ShipOptions, ShipView};
+pub use feature::{CriteriaView, QuestionView, ChecksView, ScreenCheckView, DesignRound, DesignView, FeatureGroup, FeatureView, RunState, ShipOptions, ShipView};
 pub use ids::{FeatureId, RunId};
 pub use library::{Capture, ScreenStatus, ScreenVersion, ScreenView};
 pub use setup::{DesignSources, Preview, RepoConfig, ScanScope, SetupReport};

@@ -441,6 +441,14 @@ impl tl_core::ports::MapRuns for MemoryRuns {
     fn path(&self, _repo: &Path, id: &str, name: &str) -> Option<PathBuf> {
         self.file(Path::new("/repo"), id, name).ok().map(|_| PathBuf::from(format!("/repo/.threadline/runs/{id}/{name}")))
     }
+    /// A file whose text is `gray:<n>` decodes to a 10×10 image of that gray.
+    fn pixels(&self, repo: &Path, id: &str, name: &str) -> Option<tl_core::evidence::Pixels> {
+        let level: u8 = self.file(repo, id, name).ok()?.strip_prefix("gray:")?.trim().parse().ok()?;
+        Some(tl_core::evidence::Pixels { width: 10, height: 10, rgba: (0..100).flat_map(|_| [level, level, level, 255]).collect() })
+    }
+    fn same_file(&self, repo: &Path, a: (&str, &str), b: (&str, &str)) -> bool {
+        matches!((self.file(repo, a.0, a.1), self.file(repo, b.0, b.1)), (Ok(x), Ok(y)) if x == y)
+    }
     fn remove(&self, _repo: &Path, id: &str) {
         self.runs.lock().expect("lock").retain(|r| r.id != id);
     }

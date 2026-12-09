@@ -79,6 +79,8 @@ pub enum EventKind {
     SpecSuggestions { run_id: RunId, items: Vec<crate::spec::SpecSuggestion> },
     CriteriaReport { purpose: RunPurpose, items: Vec<crate::spec::CriterionStatus> },
     Shipped { method: ShipMethod, commit: String, target: String, url: Option<String> },
+    /// A map screen's journeys ran in the feature's folder.
+    ScreenRunFinished { run: String, screen: String, name: String, passed: bool, steps: u32, steps_passed: u32, auto: bool },
     Released { release: u32, environment: String, commit: String },
 }
 

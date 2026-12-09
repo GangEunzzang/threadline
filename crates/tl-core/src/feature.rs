@@ -90,6 +90,22 @@ pub struct ChecksView {
     pub stale: bool,
 }
 
+/// The latest run of one map screen in the feature's folder. `stale` once the code changed after it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ScreenCheckView {
+    pub screen: String,
+    pub name: String,
+    pub run: String,
+    pub passed: bool,
+    pub steps: u32,
+    pub steps_passed: u32,
+    pub auto: bool,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
+    pub stale: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct ShipView {
@@ -184,6 +200,8 @@ pub struct FeatureView {
     pub progress: Option<CriteriaView>,
     pub design: Option<DesignView>,
     pub checks: Option<ChecksView>,
+    /// Map screens this feature's runs checked, latest run per screen.
+    pub screen_checks: Vec<ScreenCheckView>,
     pub qa_verified: bool,
     pub shipped: Option<ShipView>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
@@ -200,6 +218,7 @@ impl FeatureView {
         let mut last_run: Option<RunState> = None;
         let mut files: Vec<FileChange> = Vec::new();
         let mut checks: Option<ChecksView> = None;
+        let mut screen_checks: Vec<ScreenCheckView> = Vec::new();
         let mut design: Option<DesignView> = None;
         let mut questions: Vec<QuestionView> = Vec::new();
         let mut queued: Vec<QueuedMessage> = Vec::new();
@@ -268,6 +287,9 @@ impl FeatureView {
                         }
                         if let Some(s) = shipped.as_mut() {
                             s.stale = true;
+                        }
+                        for c in &mut screen_checks {
+                            c.stale = true;
                         }
                     }
                     facts.files_changed = f.len();
@@ -364,6 +386,20 @@ impl FeatureView {
                         stale: false,
                     });
                 }
+                EventKind::ScreenRunFinished { run, screen, name, passed, steps, steps_passed, auto } => {
+                    screen_checks.retain(|c| c.screen != *screen);
+                    screen_checks.push(ScreenCheckView {
+                        screen: screen.clone(),
+                        name: name.clone(),
+                        run: run.clone(),
+                        passed: *passed,
+                        steps: *steps,
+                        steps_passed: *steps_passed,
+                        auto: *auto,
+                        at_ms: e.at_ms,
+                        stale: false,
+                    });
+                }
                 EventKind::MessageQueued { text, attachments, allow_commands } => queued.push(QueuedMessage {
                     seq: e.seq,
                     text: text.clone(),
@@ -412,6 +448,7 @@ impl FeatureView {
             progress,
             design,
             checks,
+            screen_checks,
             qa_verified: facts.qa_verified,
             shipped,
             created_ms,

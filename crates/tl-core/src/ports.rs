@@ -170,6 +170,10 @@ pub trait MapRuns: Send + Sync {
     fn file(&self, repo: &Path, id: &str, name: &str) -> PortResult<String>;
     /// Where a run's file is on disk, to hand to an agent.
     fn path(&self, repo: &Path, id: &str, name: &str) -> Option<PathBuf>;
+    /// A run's screenshot decoded for comparing, when it is a PNG or JPEG.
+    fn pixels(&self, repo: &Path, id: &str, name: &str) -> Option<crate::evidence::Pixels>;
+    /// Whether two runs' files have the same bytes, for screenshots that can't be decoded.
+    fn same_file(&self, repo: &Path, a: (&str, &str), b: (&str, &str)) -> bool;
     fn remove(&self, repo: &Path, id: &str);
     /// Writes an exported page, such as a prototype, wherever the person chose.
     fn export(&self, path: &Path, html: &str) -> PortResult<()>;

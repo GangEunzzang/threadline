@@ -7,7 +7,7 @@ import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { ago } from "../../shared/time";
-import { RunsPanel, Shot } from "./Runs";
+import { QueueLine, RunsPanel, Shot } from "../../entities/run";
 import { PrototypeViewer } from "./PrototypeViewer";
 import { RunViewer } from "./RunViewer";
 import { useRunViewer } from "./runViewerStore";
@@ -275,7 +275,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
   const map = useQuery({
     queryKey: ["map", repo.path],
     queryFn: () => call("map.get", { repo: repo.path }),
-    refetchInterval: (q) => (q.state.data?.screens.some((s) => s.health === "running") ? 1000 : 15_000),
+    refetchInterval: (q) => (q.state.data?.screens.some((s) => s.health === "running") || q.state.data?.queue.current ? 1000 : 15_000),
   });
   const [editing, setEditing] = useState<FeatureMap | null>(null);
   const [prototype, setPrototype] = useState(false);
@@ -337,6 +337,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
                 <p className={styles.help}>
                   {t("summary", { passing: count("passing"), changing: count("changing"), untested: count("untested") })}
                 </p>
+                <QueueLine repo={repo.path} queue={v.queue} />
               </section>
               {v.map.areas.map((a) => (
                 <section key={a.name} className={styles.area}>

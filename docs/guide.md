@@ -123,6 +123,7 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - **Run** opens a panel on the right that shows the app moving through the steps live, each one ticking off as it passes or fails. When the run ends the panel plays back the recording, or the step screenshots in order. **Watch it live** or **Watch the replay** under **Runs** opens it again. Drag its left edge to make it wider.
 - Click a step to see it full size; ← and → move through the run's screenshots and Esc closes.
 - Open a failed step and press **Send back to the agent**. It goes, with its screenshot, to the feature that is changing the screen, or starts a new feature.
+- **Compare with the last pass** (under **Runs**) puts a finished run next to the last run of the same screen that passed. A step is tagged **Changed** when its result differs, it is new or gone, or more than 1% of its screenshot changed (a pixel counts when a color channel moved by more than 24 of 255, so compression noise doesn't). PNG and JPEG screenshots are compared pixel by pixel; other formats only by their bytes.
 - **Edit map** edits the JSON directly.
 - **Prototype** turns each screen's last passing run into a click-through prototype: its screenshots, grouped by journey. Click the screen (or its dashed hotspot) to go to the next step; ← and → step, **Back** goes where you were, and the list on the left jumps to any screen and journey. Screens without a passing run with screenshots are listed as left out. A step's `hotspot` in `manifest.json` (`{"x": 0.1, "y": 0.4, "w": 0.3, "h": 0.06}`, fractions of the screenshot) marks where it was tapped.
 - **Export HTML** saves the prototype as one HTML file with every screenshot inside, to open in any browser or send to someone. It follows the system's light or dark mode.
@@ -143,6 +144,13 @@ Threadline runs your own build and deploy commands. It never hosts your app.
 - Each step shows its log as it runs. **Cancel release** stops the running step.
 - **Preview a branch** builds a branch and deploys it to the branch preview environment.
 - **History** lists every release with where it went. **Roll back to this** deploys an earlier release's commit to production again, after a confirmation, and records it as a new release. The environment cards show what is live on each one.
+
+### Screen checks on a feature
+
+- The **Checks** step lists the map screens the feature changes (screens whose files it touched). **Run screen checks** runs their journeys in the feature's own folder, so you see the feature's version of each screen, step by step with screenshots. Open a failed step to send it back to the agent.
+- Runs wait in one queue per repository and go one screen at a time. What runs now and what waits shows on the Checks step and on the map: **Stop** ends the run on screen now (it's kept as stopped and doesn't count as a failure), **Remove** takes a waiting one off.
+- The chat keeps one line per screen with its latest result and how many times it ran, so running checks again doesn't fill the chat.
+- **Repository setup → Screen checks after each build** (off by default) queues these runs on its own every time the agent finishes building. If a screen fails, Ship shows a warning and the ready-to-merge list marks it, but you can still ship.
 
 ## Several repositories
 

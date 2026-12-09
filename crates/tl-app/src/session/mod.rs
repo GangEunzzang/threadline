@@ -212,6 +212,9 @@ impl App {
                         let _ = app.record(&feature_id, EventKind::DesignRoundFinished { round: *round, variants });
                     }
                     app.finish_run(&feature_id, &sink_run, &sink_worktree, &base, ok, summary, duration_ms, cost_usd);
+                    if ok && purpose == RunPurpose::Build {
+                        app.after_build(&feature_id);
+                    }
                     return;
                 }
             };

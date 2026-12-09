@@ -4,7 +4,7 @@ import { Button, Icon } from "@threadline/ui";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
-import { Shot } from "./Runs";
+import { Shot } from "../../entities/run";
 import { flatten, goBack, goNext, goPrev, goTo, inside, journeyStart, startNav, type Nav } from "./prototypeModel";
 import styles from "./PrototypeViewer.module.css";
 

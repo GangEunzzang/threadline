@@ -296,6 +296,7 @@ mod issues;
 pub use issues::Trackers;
 mod map;
 pub use map::LocalMaps;
+mod pixels;
 mod runs;
 pub use runs::LocalRuns;
 

@@ -88,4 +88,24 @@ describe("plans", () => {
     expect(plans).toHaveLength(1);
     expect(plans[0]).toEqual({ type: "plan", items: [{ state: "done", text: "Add button" }, { state: "doing", text: "Test" }] });
   });
+
+  it("keeps one line per screen check, moved to the latest result with a run count", () => {
+    const screen = (passed: boolean, name = "Cart") =>
+      ev({ type: "screen_run_finished", run: `r${seq}`, screen: name.toLowerCase(), name, passed, steps: 3, steps_passed: passed ? 3 : 2, auto: false });
+    const items = buildTimeline([
+      ev({ type: "feature_created", title: "t", description: "d" }),
+      screen(false),
+      screen(false, "Home"),
+      ev({ type: "message_sent", text: "fix it" }),
+      screen(false),
+      screen(true),
+    ]);
+    const lines = items.flatMap((i) => (i.kind === "system" ? [i.text] : i.kind === "user" ? [`> ${i.text}`] : []));
+    expect(lines).toEqual([
+      "Feature created. Edit the spec on the right, then approve it.",
+      "Screen check failed · Home · 2 of 3 steps",
+      "> fix it",
+      "Screen check passed · Cart · 3 of 3 steps · run 3 times",
+    ]);
+  });
 });

@@ -4,7 +4,7 @@ import { tr, type Dict } from "../../shared/i18n";
 const text: Dict<
   | "created" | "specApproved" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "released" | "imageAdded"
   | "drafting" | "designsReadyOne" | "designsReady" | "noDesigns" | "designApproved" | "designSkipped" | "designReopened"
-  | "questionsOne" | "questions" | "noGaps" | "criteria"
+  | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenPassedOne" | "screenFailedOne" | "screenRuns"
 > = {
   en: {
     created: "Feature created. Edit the spec on the right, then approve it.",
@@ -27,6 +27,11 @@ const text: Dict<
     questions: "The agent asked {n} questions about the spec.",
     noGaps: "The agent found no gaps in the spec.",
     criteria: "{met} of {total} done-when items met",
+    screenPassed: "Screen check passed · {name} · {passed} of {total} steps",
+    screenFailed: "Screen check failed · {name} · {passed} of {total} steps",
+    screenPassedOne: "Screen check passed · {name} · {passed} of {total} step",
+    screenFailedOne: "Screen check failed · {name} · {passed} of {total} step",
+    screenRuns: " · run {n} times",
   },
   ko: {
     created: "기능을 만들었어요. 오른쪽에서 스펙을 고친 뒤 승인해 주세요.",
@@ -49,6 +54,11 @@ const text: Dict<
     questions: "에이전트가 스펙에 대해 질문 {n}개를 남겼어요.",
     noGaps: "에이전트가 스펙에서 빠진 곳을 찾지 못했어요.",
     criteria: "완료 조건 {total}개 중 {met}개 충족",
+    screenPassed: "화면 점검 통과 · {name} · {total}단계 중 {passed}단계",
+    screenFailed: "화면 점검 실패 · {name} · {total}단계 중 {passed}단계",
+    screenPassedOne: "화면 점검 통과 · {name} · {total}단계 중 {passed}단계",
+    screenFailedOne: "화면 점검 실패 · {name} · {total}단계 중 {passed}단계",
+    screenRuns: " · {n}번 실행",
   },
 };
 
@@ -87,6 +97,7 @@ export function buildTimeline(events: Event[]): Item[] {
   const runs = new Map<string, AgentItem>();
   let current: string | null = null;
   const imported = new Set<number>();
+  const screenRuns = new Map<string, { item: Item; count: number }>();
   for (const e of events) {
     const k = e.kind;
     switch (k.type) {
@@ -160,6 +171,20 @@ export function buildTimeline(events: Event[]): Item[] {
       case "qa_verified":
         items.push({ kind: "system", key: `s${e.seq}`, text: t("verified"), tone: "ok" });
         break;
+      case "screen_run_finished": {
+        const before = screenRuns.get(k.screen);
+        if (before) items.splice(items.indexOf(before.item), 1);
+        const count = (before?.count ?? 0) + 1;
+        const item: Item = {
+          kind: "system",
+          key: `screen-${k.screen}`,
+          text: t.plural(k.steps, k.passed ? "screenPassedOne" : "screenFailedOne", k.passed ? "screenPassed" : "screenFailed", { name: k.name, passed: k.steps_passed, total: k.steps }) + (count > 1 ? t("screenRuns", { n: count }) : ""),
+          tone: k.passed ? "ok" : "bad",
+        };
+        screenRuns.set(k.screen, { item, count });
+        items.push(item);
+        break;
+      }
       case "shipped":
         items.push({
           kind: "system",

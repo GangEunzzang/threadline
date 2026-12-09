@@ -18,6 +18,9 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - Settings, an agents page with spend, feature folder housekeeping, and clone from GitHub.
 - Features from GitHub, Linear and Jira issues.
 - A feature map of screens, journeys and health.
+- Screen checks on a feature's Checks step: the journeys of the screens it changes run in its folder, with every step's screenshot.
+- Auto-runs (off by default): after the agent builds, changed screens run one at a time in a per-repository queue you can stop or trim; a failure warns before ship and doesn't block it.
+- Compare a run with the last passing run of the same screen, side by side, with a "changed" tag on each step that differs.
 - Releases with your own deploy commands: environments in Repository setup, a build → deploy → health check → smoke run pipeline with logs, promote to production after a confirmation, a release note drafted from the shipped features, branch previews, history and roll back.
 - A click-through prototype of the map's last passing runs, viewed in the app or exported as one HTML file.
 - Starter journey commands in Repository setup: Playwright for web, plus iOS Simulator, Android and Maestro scripts, each writing step screenshots and `manifest.json`.

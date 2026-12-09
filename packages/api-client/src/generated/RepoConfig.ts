@@ -27,6 +27,10 @@ ignore?: Array<string>,
  */
 design_guides?: Array<string>, 
 /**
+ * After the agent builds, run the journeys of the screens the feature changed. Off unless the team turns it on.
+ */
+auto_runs?: boolean, 
+/**
  * How releases are built and deployed: the person's own commands, per environment.
  */
 deploy?: DeployConfig | null, };

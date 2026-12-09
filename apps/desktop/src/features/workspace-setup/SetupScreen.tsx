@@ -18,7 +18,7 @@ const text: Dict<
   | "ready" | "needsAttention" | "optional" | "progress" | "count"
   | "repository" | "detached" | "onBranch" | "branchAfter" | "clean" | "dirty" | "stays"
   | "agent" | "defaultAgent" | "and" | "installedOne" | "installedMany" | "noAgent"
-  | "checks" | "checksBody" | "checksLabel"
+  | "checks" | "checksBody" | "checksLabel" | "autoRuns" | "autoRunsBody" | "autoRunsLabel"
   | "preview" | "previewBody" | "previewCommand" | "previewUrl"
   | "folders" | "foldersBody" | "foldersSetup" | "foldersCopy" | "foldersHint"
   | "guides" | "guidesBody" | "guidesLabel" | "guidesFound"
@@ -50,6 +50,9 @@ const text: Dict<
     checks: "Checks",
     checksBody: "The command QA runs on each feature’s branch.",
     checksLabel: "Checks command",
+    autoRuns: "Screen checks after each build",
+    autoRunsBody: "When the agent finishes building, run the journeys of the map screens the feature changed, one screen at a time. A failure shows as a warning before ship; it doesn’t block it.",
+    autoRunsLabel: "Run screen checks after each build",
     preview: "App preview",
     previewBody: "How to start your app, so Threadline can show and capture screens.",
     previewCommand: "Command that starts the app",
@@ -115,6 +118,9 @@ const text: Dict<
     checks: "점검",
     checksBody: "QA가 기능 브랜치마다 실행하는 명령이에요.",
     checksLabel: "점검 명령",
+    autoRuns: "빌드 뒤 화면 점검",
+    autoRunsBody: "에이전트가 빌드를 마치면, 기능이 바꾼 지도 화면의 사용 흐름을 한 화면씩 실행해요. 실패하면 출시 전에 알려 주고, 출시를 막지는 않아요.",
+    autoRunsLabel: "빌드 뒤 화면 점검 실행",
     preview: "앱 미리보기",
     previewBody: "앱을 띄우는 방법이에요. Threadline이 화면을 보여 주고 캡처할 때 써요.",
     previewCommand: "앱을 띄우는 명령",
@@ -252,6 +258,21 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
             spellCheck={false}
             aria-label={t("checksLabel")}
           />
+        </Row>
+        <Row
+          state={config.auto_runs ? "ok" : "optional"}
+          title={t("autoRuns")}
+          action={
+            <button
+              role="switch"
+              aria-checked={Boolean(config.auto_runs)}
+              aria-label={t("autoRunsLabel")}
+              className={config.auto_runs ? styles.switchOn : styles.switch}
+              onClick={() => set({ auto_runs: !config.auto_runs })}
+            />
+          }
+        >
+          {t("autoRunsBody")}
         </Row>
         <Row state={config.preview?.url ? "ok" : "optional"} title={t("preview")}>
           <span>{t("previewBody")}</span>

@@ -74,7 +74,7 @@ export function UpdatePill() {
   const fromSource = info?.from_source ?? false;
   const label =
     phase === "waiting" && blocker?.kind === "busy"
-      ? t("pillWaiting", { n: blocker.running })
+      ? t.plural(blocker.running, "pillWaitingOne", "pillWaiting")
       : phase === "error"
         ? t("pillError")
         : fromSource
@@ -88,7 +88,7 @@ export function UpdatePill() {
         <div className={styles.updatePop} role="dialog" aria-label={t("updates")}>
           {phase === "waiting" && blocker?.kind === "busy" && (
             <>
-              <p className={styles.popTitle}>{t("waitTitle", { n: blocker.running })}</p>
+              <p className={styles.popTitle}>{t.plural(blocker.running, "waitTitleOne", "waitTitle")}</p>
               <p className={styles.popMeta}>{t("waitMeta")}</p>
               <div className={styles.popActions}>
                 <Button kind="ghost" onClick={act(cancelWait)}>{t("notThisTime")}</Button>
