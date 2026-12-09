@@ -4332,10 +4332,19 @@ dependencies = [
  "tl-app",
  "tl-checks",
  "tl-core",
+ "tl-deploy",
  "tl-git",
  "tl-project",
  "tl-store",
  "tokio",
+]
+
+[[package]]
+name = "tl-deploy"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tl-core",
 ]
 
 [[package]]

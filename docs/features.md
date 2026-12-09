@@ -109,7 +109,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | SH-1 | Trace timeline linking spec, design, build and QA | 6 · Ship | built | v0.1 |
 | SH-2 | Ready-to-merge checklist | 6 · Ship | built | v0.1 |
 | SH-3 | Merge into main from the app | 6 · Ship | built (local merge, no push) | v0.1 |
-| SH-4 | Release note drafted from the thread | 6 · Ship | mockup | later |
+| SH-4 | Release note drafted from the thread | 6 · Ship | built (spec summary, decisions, done-when and checks of each feature shipped since the last release; editable before and after) | v0.3 |
 | SH-5 | AI-drafted commit and PR text, open the PR on GitHub | 24 · Open PR | built (drafted from the agent summary, done-when progress, decisions and checks; editable) | v0.1 |
 | SH-6 | Failing CI checks and PR review comments go back to the agent | 25 · PR checks | built (failing checks and review comments in one message; ship again pushes to the same PR) | v0.1 |
 
@@ -138,11 +138,11 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
-| DP-1 | Environments: preview per branch, staging, production | 9 · Releases | mockup | later |
-| DP-2 | Release pipeline: build, deploy, smoke run, promote | 9 · Releases | mockup | later |
-| DP-3 | Smoke run on each environment using feature-map journeys | 9 · Releases | mockup | later |
-| DP-4 | Promote to production with approval | 9 · Releases | mockup | later |
-| DP-5 | Release history and roll back | 9 · Releases | mockup | later |
+| DP-1 | Environments: preview per branch, staging, production | 9 · Releases | built (deploy command, URL and health check per environment in `threadline/config.json`, set in Repository setup) | v0.3 |
+| DP-2 | Release pipeline: build, deploy, smoke run, promote | 9 · Releases | built (a daemon job per release with step logs and cancel; one release runs at a time) | v0.3 |
+| DP-3 | Smoke run on each environment using feature-map journeys | 9 · Releases | built (journey commands with `THREADLINE_BASE_URL`; evidence kept as map runs) | v0.3 |
+| DP-4 | Promote to production with approval | 9 · Releases | built (one confirmation; no approval by other people yet) | v0.3 |
+| DP-5 | Release history and roll back | 9 · Releases | built (rollback reruns build and the production deploy for the earlier commit and is kept as a release) | v0.3 |
 
 ## DC · Docs
 

@@ -79,6 +79,7 @@ pub enum EventKind {
     SpecSuggestions { run_id: RunId, items: Vec<crate::spec::SpecSuggestion> },
     CriteriaReport { purpose: RunPurpose, items: Vec<crate::spec::CriterionStatus> },
     Shipped { method: ShipMethod, commit: String, target: String, url: Option<String> },
+    Released { release: u32, environment: String, commit: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

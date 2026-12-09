@@ -2,7 +2,7 @@ import type { Event, FileChange, SpecSuggestion } from "@threadline/api-client";
 import { tr, type Dict } from "../../shared/i18n";
 
 const text: Dict<
-  | "created" | "specApproved" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "imageAdded"
+  | "created" | "specApproved" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "released" | "imageAdded"
   | "drafting" | "designsReadyOne" | "designsReady" | "noDesigns" | "designApproved" | "designSkipped" | "designReopened"
   | "questionsOne" | "questions" | "noGaps" | "criteria"
 > = {
@@ -14,6 +14,7 @@ const text: Dict<
     verified: "You marked the changes as verified.",
     merged: "Merged into {target} as {commit}.",
     prOpened: "Pull request opened against {target}.",
+    released: "Released to {env} in release {n}.",
     imageAdded: "You added an image as a design option.",
     drafting: "Drafting designs · round {round}",
     designsReadyOne: "{n} design ready. Open the Design tab to pick one.",
@@ -35,6 +36,7 @@ const text: Dict<
     verified: "변경을 확인했다고 표시했어요.",
     merged: "{target}에 병합했어요 ({commit}).",
     prOpened: "{target} 대상으로 PR을 열었어요.",
+    released: "{env}에 배포했어요 (릴리스 {n}).",
     imageAdded: "이미지를 디자인 시안으로 추가했어요.",
     drafting: "디자인 시안을 그리는 중 · {round}회차",
     designsReadyOne: "디자인 시안 {n}개가 나왔어요. 디자인 탭에서 하나를 골라 주세요.",
@@ -165,6 +167,9 @@ export function buildTimeline(events: Event[]): Item[] {
           text: k.method === "merge" ? t("merged", { target: k.target, commit: k.commit.slice(0, 7) }) : t("prOpened", { target: k.target }),
           tone: "ok",
         });
+        break;
+      case "released":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("released", { env: k.environment, n: k.release }), tone: "ok" });
         break;
       case "design_requested":
         if (k.brief.startsWith("Imported ")) {

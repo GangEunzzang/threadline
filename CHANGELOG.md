@@ -18,6 +18,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - Settings, an agents page with spend, feature folder housekeeping, and clone from GitHub.
 - Features from GitHub, Linear and Jira issues.
 - A feature map of screens, journeys and health.
+- Releases with your own deploy commands: environments in Repository setup, a build → deploy → health check → smoke run pipeline with logs, promote to production after a confirmation, a release note drafted from the shipped features, branch previews, history and roll back.
 - A click-through prototype of the map's last passing runs, viewed in the app or exported as one HTML file.
 - Starter journey commands in Repository setup: Playwright for web, plus iOS Simulator, Android and Maestro scripts, each writing step screenshots and `manifest.json`.
 - ⌘K palette, light and dark themes, notifications and a Dock badge.

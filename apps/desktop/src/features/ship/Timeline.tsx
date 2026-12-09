@@ -6,7 +6,7 @@ import styles from "./Ship.module.css";
 
 const text: Dict<
   | "created" | "questionsOne" | "questions" | "specApproved" | "drafted" | "designApproved" | "designSkipped" | "checksPassed"
-  | "checksFailed" | "verified" | "specChecked" | "merged" | "pr" | "runsOne" | "runs" | "label" | "title"
+  | "checksFailed" | "verified" | "specChecked" | "merged" | "pr" | "released" | "runsOne" | "runs" | "label" | "title"
 > = {
   en: {
     created: "Feature created",
@@ -22,6 +22,7 @@ const text: Dict<
     specChecked: "Agent checked the spec: {met} of {total} met",
     merged: "Merged into {target}",
     pr: "Pull request opened or updated",
+    released: "Released to {env} (release {n})",
     runsOne: "Agent built it over {n} run",
     runs: "Agent built it over {n} runs",
     label: "How this feature got here",
@@ -41,6 +42,7 @@ const text: Dict<
     specChecked: "에이전트가 스펙을 점검했어요: {total}개 중 {met}개 충족",
     merged: "{target}에 병합했어요",
     pr: "PR을 열거나 갱신했어요",
+    released: "{env}에 배포했어요 (릴리스 {n})",
     runsOne: "에이전트가 {n}번 작업해서 만들었어요",
     runs: "에이전트가 {n}번 작업해서 만들었어요",
     label: "이 기능이 여기까지 온 과정",
@@ -100,6 +102,9 @@ export function steps(events: Event[]): Step[] {
       }
       case "shipped":
         push(k.method === "merge" ? t("merged", { target: k.target }) : t("pr"));
+        break;
+      case "released":
+        push(t("released", { env: k.environment, n: k.release }));
         break;
       default:
         break;

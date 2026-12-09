@@ -33,6 +33,9 @@ pub struct RepoConfig {
     /// Design rules the agent reads before drawing (files or folders, in or outside the repository), e.g. a design system's DESIGN-LANGUAGE.md.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub design_guides: Vec<String>,
+    /// How releases are built and deployed: the person's own commands, per environment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deploy: Option<crate::release::DeployConfig>,
 }
 
 /// Which part of the repository the map draft and design scans read.

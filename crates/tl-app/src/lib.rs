@@ -4,6 +4,7 @@ pub mod design_system;
 pub mod features;
 pub mod library;
 pub mod qa;
+pub mod release;
 pub mod housekeeping;
 pub mod issues;
 pub mod map;
@@ -57,6 +58,8 @@ pub struct Ports {
     pub issues: Arc<dyn IssueTrackers>,
     pub maps: Arc<dyn FeatureMaps>,
     pub runs: Arc<dyn MapRuns>,
+    pub deployer: Arc<dyn tl_core::ports::Deployer>,
+    pub releases: Arc<dyn tl_core::ports::ReleaseStore>,
 }
 
 struct Inner {
@@ -64,6 +67,7 @@ struct Inner {
     ports: Ports,
     publish: Publish,
     runs: Mutex<HashMap<FeatureId, Box<dyn RunHandle>>>,
+    jobs: release::Jobs,
     /// Held while deciding whether a message joins the current run or waits for the next one.
     turns: Mutex<()>,
     /// Runs the person stopped; what they queued stays queued instead of going out.
@@ -79,12 +83,12 @@ impl App {
     pub fn new(repo: &Path, ports: Ports, publish: Publish) -> AppResult<Self> {
         ports.vcs.ignore_locally(repo, ".threadline/")?;
         Ok(Self {
-            inner: Arc::new(Inner { repo: repo.to_path_buf(), ports, publish, runs: Mutex::new(HashMap::new()), turns: Mutex::new(()), stopped: Mutex::new(Default::default()) }),
+            inner: Arc::new(Inner { repo: repo.to_path_buf(), ports, publish, runs: Mutex::new(HashMap::new()), jobs: release::Jobs::default(), turns: Mutex::new(()), stopped: Mutex::new(Default::default()) }),
         })
     }
 
     pub fn running_runs(&self) -> usize {
-        self.inner.runs.lock().map(|r| r.len()).unwrap_or(0)
+        self.inner.runs.lock().map(|r| r.len()).unwrap_or(0) + self.inner.jobs.running()
     }
 
     pub fn repo(&self) -> &Path {

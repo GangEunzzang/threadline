@@ -371,7 +371,7 @@ impl FeatureView {
                     allow_commands: *allow_commands,
                 }),
                 EventKind::MessageUnqueued { seq, .. } => queued.retain(|q| q.seq != *seq),
-                EventKind::MessageSent { .. } | EventKind::AgentText { .. } | EventKind::AgentTool { .. } | EventKind::SpecSuggestions { .. } => {}
+                EventKind::MessageSent { .. } | EventKind::AgentText { .. } | EventKind::AgentTool { .. } | EventKind::SpecSuggestions { .. } | EventKind::Released { .. } => {}
             }
         }
 
