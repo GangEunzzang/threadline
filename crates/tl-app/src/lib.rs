@@ -64,6 +64,8 @@ struct Inner {
     ports: Ports,
     publish: Publish,
     runs: Mutex<HashMap<FeatureId, Box<dyn RunHandle>>>,
+    /// Held while deciding whether a message joins the current run or waits for the next one.
+    turns: Mutex<()>,
 }
 
 #[derive(Clone)]
@@ -75,7 +77,7 @@ impl App {
     pub fn new(repo: &Path, ports: Ports, publish: Publish) -> AppResult<Self> {
         ports.vcs.ignore_locally(repo, ".threadline/")?;
         Ok(Self {
-            inner: Arc::new(Inner { repo: repo.to_path_buf(), ports, publish, runs: Mutex::new(HashMap::new()) }),
+            inner: Arc::new(Inner { repo: repo.to_path_buf(), ports, publish, runs: Mutex::new(HashMap::new()), turns: Mutex::new(()) }),
         })
     }
 

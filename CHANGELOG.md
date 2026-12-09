@@ -8,6 +8,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 - Spec → design → build → checks → ship for each feature, with Claude Code or Codex working on its own branch and folder.
 - Agent spec review with questions to click, done-when progress, and an agent check against the spec.
+- Ask the agent about the spec before approving it; suggested done-when items and decisions go into the spec with one click.
+- Message the agent while it works: Claude Code gets the message in the running session, Codex gets it as the next turn, with queued messages you can cancel.
 - Design stage: three options per round, a designs library per repository, and a design system you can learn from code, fork from Material 3, Carbon, Primer, Fluent 2 or Ant Design, and edit.
 - Preview, terminal, diff line comments and file attachments in the workspace.
 - Pull request text drafted from the work, CI and review feedback sent back to the agent, a ready-to-merge checklist and a timeline.
