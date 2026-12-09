@@ -87,18 +87,33 @@ impl App {
     }
 
     /// Everything that waited during a run goes out together as the next turn.
-    fn deliver_queued(&self, id: &FeatureId, feature: &FeatureView) {
+    fn deliver_queued(&self, id: &FeatureId, feature: &FeatureView) -> AppResult<()> {
         let queued = &feature.queued;
-        let Some(last) = queued.last() else { return };
+        let Some(last) = queued.last() else { return Ok(()) };
         for q in queued {
-            let _ = self.record(id, EventKind::MessageUnqueued { seq: q.seq, sent: true });
+            self.record(id, EventKind::MessageUnqueued { seq: q.seq, sent: true })?;
         }
         let text = queued.iter().map(|q| q.text.as_str()).collect::<Vec<_>>().join("\n\n");
         let attachments: Vec<String> = queued.iter().flat_map(|q| q.attachments.iter().cloned()).collect();
-        let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments: attachments.clone() };
-        if self.send_message(id, &text, options).is_err() {
-            let _ = self.record(id, EventKind::MessageQueued { text, attachments, allow_commands: last.allow_commands });
+        let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments };
+        self.send_message(id, &text, options).map(|_| ()).inspect_err(|_| {
+            for q in queued {
+                let _ = self.record(id, EventKind::MessageQueued { text: q.text.clone(), attachments: q.attachments.clone(), allow_commands: q.allow_commands });
+            }
+        })
+    }
+
+    /// Sends what is still queued after a stopped run, without waiting for another run to end.
+    pub fn send_queued(&self, id: &FeatureId) -> AppResult<FeatureView> {
+        let feature = self.load(id)?;
+        if feature.queued.is_empty() {
+            return Err(AppError::Rejected(t!("Nothing is waiting to be sent.", "보낼 메시지가 없어요.")));
         }
+        if feature.last_run.as_ref().is_some_and(|r| r.running) {
+            return Err(AppError::Rejected(t!("These go out when the agent finishes.", "에이전트가 끝나면 보내요.")));
+        }
+        self.deliver_queued(id, &feature)?;
+        self.load(id)
     }
 
     pub(crate) fn ready_to_run(&self, id: &FeatureId) -> AppResult<FeatureView> {
@@ -273,6 +288,9 @@ impl App {
 
     pub fn stop_run(&self, id: &FeatureId) -> AppResult<()> {
         if let Some(handle) = self.inner.runs.lock().ok().and_then(|mut r| r.remove(id)) {
+            if let Ok(mut stopped) = self.inner.stopped.lock() {
+                stopped.insert(id.clone());
+            }
             handle.cancel();
         }
         Ok(())
@@ -301,8 +319,9 @@ impl App {
             let _ = self.record(id, EventKind::RunFinished { run_id: run_id.clone(), ok, summary, duration_ms, cost_usd });
             self.load(id)
         };
-        if let Ok(feature) = after {
-            self.deliver_queued(id, &feature);
+        let stopped = self.inner.stopped.lock().is_ok_and(|mut s| s.remove(id));
+        if !stopped && let Ok(feature) = &after {
+            let _ = self.deliver_queued(id, feature);
         }
     }
 }

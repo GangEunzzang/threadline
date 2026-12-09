@@ -46,6 +46,8 @@ pub enum Request {
     SpecApprove { repo: String, id: FeatureId },
     #[serde(rename = "message.send")]
     MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String>, allow_commands: Option<bool>, #[serde(default)] attachments: Vec<String> },
+    #[serde(rename = "message.send_queued")]
+    MessageSendQueued { repo: String, id: FeatureId },
     #[serde(rename = "message.cancel")]
     MessageCancel { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64 },
     #[serde(rename = "term.run")]

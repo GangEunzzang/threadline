@@ -84,7 +84,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | BD-3 | Run log with steps and durations | 4 · Build | built (steps grouped in chat) | v0.1 |
 | BD-4 | Progress per done-when criterion | 4 · Build | built | v0.1 |
 | BD-5 | Changed files and diff | 4 · Build | built | v0.1 |
-| BD-6 | Message the agent while it works | 4 · Build | built (Claude Code: delivered into the running session; Codex and messages with files: queued as the next turn, cancelable; not during spec review) | v0.1 |
+| BD-6 | Message the agent while it works | 4 · Build | built (Claude Code: delivered into the running session; Codex and messages with files: queued as the next turn, cancelable; Stop keeps them with Send now; not during spec review) | v0.1 |
 | BD-7 | Stop a run | 4 · Build | built | v0.1 |
 | BD-8 | Comment on diff lines and send them to the agent as one batch | 23 · Review comments | built | v0.1 |
 

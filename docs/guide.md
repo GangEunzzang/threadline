@@ -64,7 +64,7 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - Later messages continue the same session, so the agent remembers what it did.
 - **Can run commands** (on by default) lets the agent run tests and builds in its folder. Turn it off for edit-only runs.
 - **Stop** ends the current run. Your changes so far stay in the feature's folder.
-- You can send a message while the agent works. Claude Code gets it right away, in the same run. Codex can't take messages mid-run, so the message waits under the chat as **Queued** and goes out as the next turn when the run ends; **Cancel** drops it. Messages with attached files always wait for the next turn. Several queued messages go out together.
+- You can send a message while the agent works. Claude Code gets it right away, in the same run. Codex can't take messages mid-run, so the message waits under the chat as **Queued** and goes out as the next turn when the run ends; **Cancel** drops it. Messages with attached files always wait for the next turn. Several queued messages go out together. If you press **Stop**, queued messages stay unsent; **Send now** sends them, **Cancel** drops one.
 
 ## Spec review and done-when
 

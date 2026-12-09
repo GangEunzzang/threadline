@@ -48,6 +48,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::SpecAnswer { repo, id, question, answer } => json(repos.get(&repo)?.answer_question(&id, &question, &answer).map_err(e)?),
         Request::SpecAsk { repo, id, question } => json(repos.get(&repo)?.ask_spec(&id, &question).map_err(e)?),
         Request::SpecAdd { repo, id, suggestion } => json(repos.get(&repo)?.add_to_spec(&id, &suggestion).map_err(e)?),
+        Request::MessageSendQueued { repo, id } => json(repos.get(&repo)?.send_queued(&id).map_err(e)?),
         Request::MessageCancel { repo, id, seq } => json(repos.get(&repo)?.cancel_queued(&id, seq).map_err(e)?),
         Request::SpecVerify { repo, id } => json(repos.get(&repo)?.verify_spec(&id).map_err(e)?),
         Request::SpecApprove { repo, id } => json(repos.get(&repo)?.approve_spec(&id).map_err(e)?),

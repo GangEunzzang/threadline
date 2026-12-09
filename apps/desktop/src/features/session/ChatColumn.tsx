@@ -9,14 +9,14 @@ import { useDraft } from "../../shared/useDraft";
 import { useLang, useT, type Dict } from "../../shared/i18n";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useAddToSpec, useAsk, useCancelQueued, useSend, useStop, useThread } from "./api";
+import { useAddToSpec, useAsk, useCancelQueued, useSend, useSendQueued, useStop, useThread } from "./api";
 import styles from "./Chat.module.css";
 import { useAllowCommands } from "./useAllowCommands";
 import { agentLabel, buildTimeline, type AgentItem, type Item, type PlanItem } from "./timeline";
 
 const text: Dict<
   | "workedThrough" | "planLabel" | "planTitle" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn"
-  | "stopped" | "attachTitle" | "hintLive" | "hintQueue" | "hintReading" | "hintAsk" | "phAsk" | "askLabel" | "queued" | "cancel"
+  | "stopped" | "attachTitle" | "hintLive" | "hintQueue" | "hintReading" | "hintAsk" | "phAsk" | "askLabel" | "queued" | "notSent" | "sendNow" | "cancel"
   | "cancelTitle" | "suggested" | "criterion" | "decision" | "addToSpec" | "added" | "hintNewRound" | "hintSkipDesign" | "hintContinue" | "hintNew" | "dropHint"
   | "loading" | "jump" | "attached" | "remove" | "messageAgent" | "phDesign" | "phChange" | "phFirst" | "attachFiles"
   | "attachFilesTitle" | "agent" | "canRunTitle" | "editOnlyTitle" | "canRun" | "stop" | "send"
@@ -40,6 +40,8 @@ const text: Dict<
     phAsk: "Ask the agent about the spec…",
     askLabel: "Ask about the spec",
     queued: "Queued · goes out when {agent} finishes",
+    notSent: "Not sent yet",
+    sendNow: "Send now",
     cancel: "Cancel",
     cancelTitle: "Don't send this message",
     suggested: "Suggested for the spec",
@@ -88,6 +90,8 @@ const text: Dict<
     phAsk: "스펙에 대해 에이전트에게 물어보세요…",
     askLabel: "스펙 질문",
     queued: "대기 중 · {agent}가 끝나면 보내요",
+    notSent: "아직 보내지 않았어요",
+    sendNow: "지금 보내기",
     cancel: "취소",
     cancelTitle: "이 메시지 보내지 않기",
     suggested: "스펙 수정 제안",
@@ -288,9 +292,10 @@ export function ChatColumn({
   const send = useSend(repo, feature.id);
   const ask = useAsk(repo, feature.id);
   const cancel = useCancelQueued(repo, feature.id);
+  const sendQueued = useSendQueued(repo, feature.id);
   const addToSpec = useAddToSpec(repo, feature.id);
   const stop = useStop(repo, feature.id);
-  const error = send.error ?? ask.error ?? cancel.error ?? addToSpec.error;
+  const error = send.error ?? ask.error ?? cancel.error ?? addToSpec.error ?? sendQueued.error;
   const asking = !feature.spec_approved;
   const runPurpose = feature.last_run?.purpose;
   const readingSpec = running && (runPurpose === "spec_review" || runPurpose === "spec_ask");
@@ -401,13 +406,18 @@ export function ChatColumn({
         {items.map((item) => (
           <Row key={item.key} item={item} running={running} spec={spec} />
         ))}
-        {feature.queued.map((q) => (
+        {feature.queued.map((q, i) => (
           <div key={`q${q.seq}`} className={styles.queuedItem}>
             <div className={`${styles.user} ${styles.userQueued}`} data-selectable>
               {q.text}
             </div>
             <span className={styles.queuedMeta}>
-              {t("queued", { agent: runAgent })}
+              {running ? t("queued", { agent: runAgent }) : t("notSent")}
+              {!running && i === feature.queued.length - 1 && (
+                <button className={styles.queuedCancel} onClick={() => sendQueued.mutate()} disabled={sendQueued.isPending}>
+                  {t("sendNow")}
+                </button>
+              )}
               <button className={styles.queuedCancel} title={t("cancelTitle")} onClick={() => cancel.mutate(q.seq)} disabled={cancel.isPending}>
                 {t("cancel")}
               </button>
@@ -428,6 +438,7 @@ export function ChatColumn({
               ask.reset();
               cancel.reset();
               addToSpec.reset();
+              sendQueued.reset();
             }}
           >
             {error.message}

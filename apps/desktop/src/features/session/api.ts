@@ -39,3 +39,7 @@ export function useCancelQueued(repo: string, id: FeatureId) {
 export function useAddToSpec(repo: string, id: FeatureId) {
   return useFeatureMutation(repo, id, (suggestion: SpecSuggestion) => call("spec.add", { repo, id, suggestion }));
 }
+
+export function useSendQueued(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, () => call("message.send_queued", { repo, id }));
+}

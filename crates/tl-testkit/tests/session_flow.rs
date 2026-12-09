@@ -545,3 +545,21 @@ fn asking_about_the_spec_answers_read_only_and_suggestions_go_into_the_spec() {
     assert!(app.ask_spec(&f.id, "Anything else?").is_err(), "after approval, questions go to the chat");
     assert!(app.add_to_spec(&f.id, &items[0]).is_err());
 }
+
+#[test]
+fn stopping_keeps_queued_messages_until_sent_by_hand() {
+    let (app, agent, id) = held(false);
+    app.send_message(&id, "Add a test", SendOptions::default()).expect("queues");
+    assert!(app.send_queued(&id).is_err(), "nothing goes out by hand while the run works");
+    app.stop_run(&id).expect("stops");
+    agent.finish("stopped");
+    let view = app.feature(&id).expect("loads");
+    assert_eq!(view.queued.len(), 1, "a stopped run does not send what waited");
+    assert!(!view.last_run.as_ref().is_some_and(|r| r.running));
+    let view = app.send_queued(&id).expect("sends now");
+    assert!(view.queued.is_empty());
+    assert!(view.last_run.as_ref().is_some_and(|r| r.running));
+    assert_eq!(agent.prompts.lock().expect("lock")[1].0, "Add a test");
+    agent.finish("done");
+    assert!(app.send_queued(&id).is_err(), "nothing left to send");
+}

@@ -191,7 +191,7 @@ pub trait RunHandle {
 ```
 
    - Claude Code and Codex get native drivers, which parse their structured output.
-   - Messages sent during a run (BD-6): Claude Code runs with `--input-format stream-json --replay-user-messages`, so `send` writes into the live session; the run ends at the first result after every message was echoed back, and stdin closes. Codex (`codex exec`) takes no input mid-run, so its `send` fails and the app records `MessageQueued`; queued messages go out together as the next turn when the run ends (`Detection.live_input` tells the UI which).
+   - Messages sent during a run (BD-6): Claude Code runs with `--input-format stream-json --replay-user-messages`, so `send` writes into the live session; the run ends at the first result after every message was echoed back, and stdin closes. Codex (`codex exec`) takes no input mid-run, so its `send` fails and the app records `MessageQueued`; queued messages go out together as the next turn when the run ends on its own; after **Stop** they stay queued until sent by hand (`Detection.live_input` tells the UI which).
    - A `generic` driver is configured in YAML: command, args, prompt via stdin, and output format. Adding the 3rd to 30th agent is then a config entry.
    - Every driver must pass one contract test suite in `tl-testkit`.
 6. **The same pattern holds for checks, issue trackers and deploy targets:** one trait, one contract suite, one folder per implementation.
