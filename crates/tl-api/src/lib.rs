@@ -98,6 +98,12 @@ pub enum Request {
     MapSave { repo: String, map: tl_core::map::FeatureMap },
     #[serde(rename = "map.run")]
     MapRun { repo: String, screen: String },
+    #[serde(rename = "map.runs")]
+    MapRuns { repo: String, screen: String },
+    #[serde(rename = "map.run_file")]
+    MapRunFile { repo: String, run: String, name: String },
+    #[serde(rename = "map.send_back")]
+    MapSendBack { repo: String, screen: String, run: String, step: u32 },
     #[serde(rename = "ship.draft")]
     ShipDraft { repo: String, id: FeatureId },
     #[serde(rename = "pr.status")]

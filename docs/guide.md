@@ -111,6 +111,11 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - **Map** lists your app's screens by area. Each screen shows its health: passing, failing, being changed by a feature in progress, or not run yet.
 - **Draft the map from code** reads your routes and pages (Next.js, React Router, Vue Router, Expo Router, plain HTML) inside the app folder from **Repository setup** and turns your test names into journeys. Review it, then save it as `threadline/map.json` for the team.
 - Open a screen to see its journeys (steps, when it passes, what to watch out for, the command that checks it) and the features that changed it. **Run** runs its journey commands.
+- Each run is kept under **Runs** (the last 20, plus the last one that passed). To see every step with a screenshot, have the journey command write evidence to the folder Threadline gives it:
+  - `THREADLINE_RUN_DIR` is an empty folder for this run, `THREADLINE_SCREEN` the screen's id, and `THREADLINE_JOURNEYS` the journey names, comma-separated.
+  - Write `manifest.json` there: `{"target": "iPhone 16e", "steps": [{"journey": "…", "name": "…", "status": "pass", "detail": "…", "ms": 1200, "screenshot": "step-1.jpg", "tree": "step-1.txt"}]}`. `status` is `pass`, `fail` or `skip`; file names are relative to the folder.
+  - A command that writes nothing still works: the run is one pass or fail from its exit code.
+- Open a failed step and press **Send back to the agent**. It goes, with its screenshot, to the feature that is changing the screen, or starts a new feature.
 - **Edit map** edits the JSON directly.
 
 ## Several repositories

@@ -141,6 +141,21 @@ pub trait FeatureMaps: Send + Sync {
     fn draft(&self, repo: &Path, test_command: Option<&str>, scope: &crate::setup::ScanScope) -> crate::map::FeatureMap;
 }
 
+/// Runs of map screens and the evidence their commands wrote, kept in the repository's `.threadline/runs/`.
+pub trait MapRuns: Send + Sync {
+    /// Makes an empty folder for a new run and returns it.
+    fn folder(&self, repo: &Path, id: &str) -> PortResult<PathBuf>;
+    fn save(&self, repo: &Path, run: &crate::evidence::MapRun) -> PortResult<()>;
+    /// Runs of one screen, newest first.
+    fn list(&self, repo: &Path, screen: &str) -> Vec<crate::evidence::MapRun>;
+    fn manifest(&self, repo: &Path, id: &str) -> Option<crate::evidence::Manifest>;
+    /// A file inside a run's folder, as a data URL for images or text otherwise.
+    fn file(&self, repo: &Path, id: &str, name: &str) -> PortResult<String>;
+    /// Where a run's file is on disk, to hand to an agent.
+    fn path(&self, repo: &Path, id: &str, name: &str) -> Option<PathBuf>;
+    fn remove(&self, repo: &Path, id: &str);
+}
+
 pub trait IssueTrackers: Send + Sync {
     fn status(&self, repo: &Path) -> Vec<crate::issues::TrackerStatus>;
     fn list(&self, repo: &Path, source: crate::issues::IssueSource, query: &str) -> PortResult<Vec<crate::issues::Issue>>;
@@ -150,7 +165,11 @@ pub trait IssueTrackers: Send + Sync {
 
 /// Long-running commands the person starts: previews and terminal commands.
 pub trait Processes: Send + Sync {
-    fn start(&self, key: &str, dir: &Path, command: &str) -> PortResult<()>;
+    fn start(&self, key: &str, dir: &Path, command: &str) -> PortResult<()> {
+        self.start_with(key, dir, command, &[])
+    }
+    /// Like `start`, with extra environment variables for the command.
+    fn start_with(&self, key: &str, dir: &Path, command: &str, env: &[(String, String)]) -> PortResult<()>;
     fn view(&self, key: &str) -> Option<ProcessView>;
     fn stop(&self, key: &str);
     fn open_terminal(&self, dir: &Path, command: Option<&str>) -> PortResult<()>;

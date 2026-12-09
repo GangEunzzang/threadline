@@ -62,3 +62,7 @@ export type { MapArea } from "./generated/MapArea";
 export type { MapScreen } from "./generated/MapScreen";
 export type { MapView } from "./generated/MapView";
 export type { MapScreenView } from "./generated/MapScreenView";
+export type { MapRun } from "./generated/MapRun";
+export type { EvidenceStep } from "./generated/EvidenceStep";
+export type { RunSummary } from "./generated/RunSummary";
+export type { StepStatus } from "./generated/StepStatus";

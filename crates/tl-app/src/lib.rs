@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tl_core::ports::{
-    AgentDriver, Captures, Checks, Clock, ConfigFile, DesignFiles, DesignSystems, EventStore, PortError, Project, PullRequests, RunHandle, SpecFiles, Vcs, Processes, IssueTrackers, FeatureMaps,
+    AgentDriver, Captures, Checks, Clock, ConfigFile, DesignFiles, DesignSystems, EventStore, PortError, Project, PullRequests, RunHandle, SpecFiles, Vcs, Processes, IssueTrackers, FeatureMaps, MapRuns,
 };
 use tl_core::{Event, EventKind, FeatureId, FeatureView};
 
@@ -56,6 +56,7 @@ pub struct Ports {
     pub processes: Arc<dyn Processes>,
     pub issues: Arc<dyn IssueTrackers>,
     pub maps: Arc<dyn FeatureMaps>,
+    pub runs: Arc<dyn MapRuns>,
 }
 
 struct Inner {

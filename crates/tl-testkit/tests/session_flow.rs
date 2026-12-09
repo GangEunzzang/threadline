@@ -8,6 +8,15 @@ use tl_store::SqliteEventStore;
 use tl_testkit::{FakeSystems, FakeCaptures, FakeChecks, FakeDesigns, FakePrs, FakeProject, FakeVcs, FixedClock, MemoryConfig, MemorySpecs, Prompts, ScriptedAgent};
 
 fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
+    let (app, prompts, published, _, _) = app_parts(script);
+    (app, prompts, published)
+}
+
+type Parts = (App, Prompts, Arc<Mutex<usize>>, Arc<tl_testkit::FakeProcesses>, Arc<tl_testkit::MemoryRuns>);
+
+fn app_parts(script: Vec<AgentEvent>) -> Parts {
+    let processes = Arc::new(tl_testkit::FakeProcesses::default());
+    let runs = Arc::new(tl_testkit::MemoryRuns::default());
     let prompts = Arc::new(Mutex::new(Vec::new()));
     let published = Arc::new(Mutex::new(0usize));
     let counter = published.clone();
@@ -24,16 +33,17 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
         designs: Arc::new(FakeDesigns),
         captures: Arc::new(FakeCaptures),
         systems: Arc::new(FakeSystems::default()),
-        processes: Arc::new(tl_testkit::FakeProcesses::default()),
+        processes: processes.clone(),
         issues: Arc::new(tl_testkit::FakeTrackers),
         maps: Arc::new(tl_testkit::MemoryMaps::default()),
+        runs: runs.clone(),
     };
     let publish = Arc::new(move |_: &tl_core::Event| {
         if let Ok(mut n) = counter.lock() {
             *n += 1;
         }
     });
-    (App::new(Path::new("/repo"), ports, publish).expect("app"), prompts, published)
+    (App::new(Path::new("/repo"), ports, publish).expect("app"), prompts, published, processes, runs)
 }
 
 #[test]
@@ -384,4 +394,45 @@ fn design_prompt_points_at_existing_screens_ui_kit_and_reference_shots() {
     assert!(prompt.contains("UI kit: @acme/ui"), "{prompt}");
     assert!(prompt.contains("- /tmp/shots/self-leader.png"), "{prompt}");
     assert!(prompt.contains("threadline:reference"), "{prompt}");
+}
+
+#[test]
+fn a_map_run_keeps_its_evidence_and_sends_a_failed_step_back() {
+    let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
+    let (app, prompts, _, processes, runs) = app_parts(script);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+
+    app.run_screen("home").expect("runs");
+    let env = processes.envs.lock().expect("lock").last().cloned().expect("env");
+    let var = |k: &str| env.iter().find(|e| e.0 == k).map(|e| e.1.clone());
+    let dir = var("THREADLINE_RUN_DIR").expect("run dir");
+    assert!(dir.starts_with("/repo/.threadline/runs/"));
+    assert_eq!(var("THREADLINE_SCREEN").as_deref(), Some("home"));
+    assert!(app.run_screen("home").is_err(), "one run of a screen at a time");
+    let id = dir.rsplit('/').next().expect("id").to_string();
+    assert!(app.screen_runs("home").expect("runs")[0].running());
+
+    runs.files.lock().expect("lock").extend([
+        ((id.clone(), "manifest.json".into()), r#"{"target":"iPhone","steps":[{"journey":"home","name":"Opens","status":"pass","screenshot":"1.jpg"},{"journey":"home","name":"Shows the total","status":"fail","detail":"Total not found","screenshot":"2.jpg"}]}"#.into()),
+        ((id.clone(), "2.jpg".into()), "data:image/jpeg;base64,AA==".into()),
+    ]);
+    let key = processes.started.lock().expect("lock").last().map(|s| s.0.clone()).expect("key");
+    processes.finished.lock().expect("lock").push((key, 0));
+    let view = app.feature_map().expect("map");
+    let latest = view.screens[0].latest.as_ref().expect("latest run");
+    assert_eq!((latest.steps, latest.steps_passed, latest.passed), (2, 1, false), "a failed step fails the run even with exit 0");
+    assert_eq!(latest.cover.as_deref(), Some("2.jpg"));
+    assert_eq!(view.screens[0].health, tl_core::map::Health::Failing);
+    let recorded = app.screen_runs("home").expect("runs");
+    assert_eq!(recorded[0].target, "iPhone");
+    assert!(app.run_file(&id, "2.jpg").expect("file").starts_with("data:image/jpeg"));
+
+    assert!(app.send_back_step("home", &id, 0).is_err(), "only failed steps go back");
+    app.send_back_step("home", &id, 1).expect("sends");
+    let sent = prompts.lock().expect("lock").last().map(|p| p.0.clone()).expect("prompt");
+    assert!(sent.contains("Shows the total") && sent.contains("Total not found"), "{sent}");
+    assert!(sent.contains(&format!("{dir}/2.jpg")), "the screenshot goes with it: {sent}");
 }

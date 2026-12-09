@@ -1,0 +1,123 @@
+use base64::Engine;
+use std::fs;
+use std::path::{Path, PathBuf};
+use tl_core::evidence::{inside_run, parse_manifest, Manifest, MapRun};
+use tl_core::ports::{MapRuns, PortError, PortResult};
+use tl_core::t;
+
+/// Map runs as folders in the repository's `.threadline/runs/`, which Threadline keeps out of git.
+pub struct LocalRuns;
+
+const RECORD: &str = "run.json";
+const MAX_TEXT: usize = 200_000;
+
+fn root(repo: &Path) -> PathBuf {
+    repo.join(".threadline").join("runs")
+}
+
+fn safe_id(id: &str) -> PortResult<&str> {
+    if !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        Ok(id)
+    } else {
+        Err(PortError(t!("That isn't a run.", "실행 기록이 아니에요.")))
+    }
+}
+
+fn mime(name: &str) -> Option<&'static str> {
+    match name.rsplit('.').next()?.to_lowercase().as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "webp" => Some("image/webp"),
+        "gif" => Some("image/gif"),
+        _ => None,
+    }
+}
+
+impl MapRuns for LocalRuns {
+    fn folder(&self, repo: &Path, id: &str) -> PortResult<PathBuf> {
+        let dir = root(repo).join(safe_id(id)?);
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).map_err(|e| PortError(e.to_string()))?;
+        Ok(dir)
+    }
+
+    fn save(&self, repo: &Path, run: &MapRun) -> PortResult<()> {
+        let dir = root(repo).join(safe_id(&run.id)?);
+        fs::create_dir_all(&dir).map_err(|e| PortError(e.to_string()))?;
+        let json = serde_json::to_string_pretty(run).map_err(|e| PortError(e.to_string()))?;
+        fs::write(dir.join(RECORD), json).map_err(|e| PortError(e.to_string()))
+    }
+
+    fn list(&self, repo: &Path, screen: &str) -> Vec<MapRun> {
+        let Ok(entries) = fs::read_dir(root(repo)) else { return Vec::new() };
+        let mut runs: Vec<MapRun> = entries
+            .flatten()
+            .filter_map(|e| fs::read_to_string(e.path().join(RECORD)).ok())
+            .filter_map(|text| serde_json::from_str::<MapRun>(&text).ok())
+            .filter(|r| r.screen == screen)
+            .collect();
+        runs.sort_by(|a, b| b.started_ms.cmp(&a.started_ms).then_with(|| b.id.cmp(&a.id)));
+        runs
+    }
+
+    fn manifest(&self, repo: &Path, id: &str) -> Option<Manifest> {
+        parse_manifest(&fs::read_to_string(root(repo).join(safe_id(id).ok()?).join("manifest.json")).ok()?)
+    }
+
+    fn file(&self, repo: &Path, id: &str, name: &str) -> PortResult<String> {
+        if !inside_run(name) {
+            return Err(PortError(t!("Only files from the run can be opened.", "실행 기록의 파일만 열 수 있어요.")));
+        }
+        let bytes = fs::read(root(repo).join(safe_id(id)?).join(name)).map_err(|_| PortError(t!("The run doesn't have {name}.", "실행 기록에 {name} 파일이 없어요.")))?;
+        Ok(match mime(name) {
+            Some(m) => format!("data:{m};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)),
+            None => String::from_utf8_lossy(&bytes[..bytes.len().min(MAX_TEXT)]).into_owned(),
+        })
+    }
+
+    fn path(&self, repo: &Path, id: &str, name: &str) -> Option<PathBuf> {
+        let path = root(repo).join(safe_id(id).ok()?).join(name);
+        (inside_run(name) && path.is_file()).then_some(path)
+    }
+
+    fn remove(&self, repo: &Path, id: &str) {
+        if let Ok(id) = safe_id(id) {
+            let _ = fs::remove_dir_all(root(repo).join(id));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_runs_and_their_files_in_the_repo() {
+        let repo = std::env::temp_dir().join(format!("tl-runs-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&repo);
+        let runs = LocalRuns;
+        let dir = runs.folder(&repo, "r1").expect("folder");
+        assert!(dir.ends_with(".threadline/runs/r1") && dir.is_dir());
+        fs::write(dir.join("manifest.json"), r#"{"steps":[{"name":"Opens","status":"pass","screenshot":"a.png"}]}"#).expect("w");
+        fs::write(dir.join("a.png"), [0x89, b'P', b'N', b'G']).expect("w");
+        fs::write(dir.join("a.tree.txt"), "button Save").expect("w");
+        let mut r = MapRun { id: "r1".into(), screen: "home".into(), started_ms: 10, ..MapRun::default() };
+        runs.save(&repo, &r).expect("save");
+        r.id = "r2".into();
+        r.started_ms = 20;
+        runs.save(&repo, &r).expect("save");
+        runs.save(&repo, &MapRun { id: "r3".into(), screen: "other".into(), ..MapRun::default() }).expect("save");
+        let listed: Vec<String> = runs.list(&repo, "home").into_iter().map(|r| r.id).collect();
+        assert_eq!(listed, vec!["r2", "r1"], "newest first, one screen only");
+        assert_eq!(runs.manifest(&repo, "r1").expect("manifest").steps[0].name, "Opens");
+        assert!(runs.file(&repo, "r1", "a.png").expect("png").starts_with("data:image/png;base64,"));
+        assert_eq!(runs.file(&repo, "r1", "a.tree.txt").expect("tree"), "button Save");
+        assert!(runs.file(&repo, "r1", "../r2/run.json").is_err());
+        assert!(runs.file(&repo, "../x", "a.png").is_err());
+        assert_eq!(runs.path(&repo, "r1", "a.png"), Some(dir.join("a.png")));
+        assert_eq!(runs.path(&repo, "r1", "missing.png"), None);
+        runs.remove(&repo, "r1");
+        assert_eq!(runs.list(&repo, "home").len(), 1);
+        let _ = fs::remove_dir_all(&repo);
+    }
+}

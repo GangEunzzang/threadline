@@ -11,6 +11,7 @@ import type { FeatureView } from "./generated/FeatureView";
 import type { PresetInfo } from "./generated/PresetInfo";
 import type { FeatureMap } from "./generated/FeatureMap";
 import type { MapView } from "./generated/MapView";
+import type { MapRun } from "./generated/MapRun";
 import type { Issue } from "./generated/Issue";
 import type { TrackerStatus } from "./generated/TrackerStatus";
 import type { RunRecord } from "./generated/RunRecord";
@@ -54,6 +55,9 @@ type Results = {
   "map.draft": FeatureMap;
   "map.save": MapView;
   "map.run": MapView;
+  "map.runs": MapRun[];
+  "map.run_file": string;
+  "map.send_back": FeatureView;
   "issues.trackers": TrackerStatus[];
   "issues.list": Issue[];
   "issues.connect": TrackerStatus[];
