@@ -63,6 +63,15 @@ pub enum EventKind {
         duration_ms: u64,
         cost_usd: Option<f64>,
     },
+    /// The agent stopped because a plan limit ran out. With `resumes`, the run goes on by itself at `resets_ms`.
+    RunPaused {
+        run_id: RunId,
+        #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+        resets_ms: Option<i64>,
+        resumes: bool,
+    },
+    /// A paused run went on (`resumed`) or the person called it off.
+    PauseEnded { run_id: RunId, resumed: bool },
     FilesChanged { run_id: RunId, files: Vec<FileChange> },
     ChecksStarted { command: String },
     ChecksFinished {
@@ -110,6 +119,16 @@ pub enum EventKind {
     /// A map screen's journeys ran in the feature's folder.
     ScreenRunFinished { run: String, screen: String, name: String, passed: bool, steps: u32, steps_passed: u32, auto: bool },
     Released { release: u32, environment: String, commit: String },
+    /// The feature starts from this branch instead of the repository's default.
+    BranchFromChosen { from: String },
+    /// `from` was merged into the feature's branch; `commit` is its tip then, the new base for the feature's changes.
+    BranchUpdated { from: String, commit: String },
+    /// The agent asked something it needs answered.
+    AgentAsked { run_id: RunId, question: String },
+    /// Every CI check on the pull request finished for `commit`; `failing` is empty when they passed.
+    PrChecks { url: String, commit: String, failing: Vec<String> },
+    PrMerged { url: String },
+    PrClosed { url: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

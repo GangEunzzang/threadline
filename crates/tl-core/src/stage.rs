@@ -119,6 +119,18 @@ impl Stage for BuildStage {
             return view(self.id(), StageStatus::Waiting, t!("Waiting for design", "디자인을 기다리고 있어요"));
         }
         let running = f.run_running && f.run_purpose == crate::event::RunPurpose::Build;
+        if !running && f.last_run_ok == Some(false) {
+            match f.limit_paused {
+                Some(true) => return view(self.id(), StageStatus::Waiting, t!("Hit the rate limit · goes on after the reset", "사용 한도 도달 · 초기화 후 재개")),
+                Some(false) => return view(self.id(), StageStatus::Failed, t!("Hit the rate limit", "사용 한도 도달")),
+                None => {}
+            }
+        }
+        match f.asked {
+            Some(crate::feature::AskKind::Question) if !running => return view(self.id(), StageStatus::NeedsYou, t!("The agent asked you something", "에이전트가 물어본 게 있어요")),
+            Some(crate::feature::AskKind::Permission) if !running => return view(self.id(), StageStatus::NeedsYou, t!("The agent needs permission", "에이전트에게 권한이 필요해요")),
+            _ => {}
+        }
         match (f.spec_approved, running, f.last_run_ok) {
             (false, false, _) => view(self.id(), StageStatus::Waiting, t!("Waiting", "대기 중이에요")),
             (_, true, _) => view(self.id(), StageStatus::Active, t!("{} working", "{}가 작업하고 있어요", f.agent_label())),
@@ -165,7 +177,10 @@ impl Stage for ShipStage {
     fn view(&self, f: &ThreadFacts) -> StageView {
         match &f.shipped {
             Some((ShipMethod::Merge, target)) => view(self.id(), StageStatus::Done, t!("Merged into {target}", "{target}에 병합했어요")),
-            Some((ShipMethod::PullRequest, _)) => view(self.id(), StageStatus::Done, t!("Pull request open", "PR을 열었어요")),
+            Some((ShipMethod::PullRequest, _)) if f.pr_merged => view(self.id(), StageStatus::Done, t!("Merged on GitHub", "GitHub에서 병합했어요")),
+            Some((ShipMethod::PullRequest, _)) if f.pr_closed => view(self.id(), StageStatus::NeedsYou, t!("Pull request closed", "PR이 닫혔어요")),
+            Some((ShipMethod::PullRequest, _)) if f.pr_failing => view(self.id(), StageStatus::Failed, t!("CI checks failed", "CI 점검에 실패했어요")),
+            Some((ShipMethod::PullRequest, _)) => view(self.id(), StageStatus::Waiting, t!("Pull request open", "PR을 열었어요")),
             None if f.qa_done() => view(self.id(), StageStatus::NeedsYou, t!("Ready to ship", "출시할 준비가 됐어요")),
             None => view(self.id(), StageStatus::Waiting, t!("Waiting", "대기 중이에요")),
         }

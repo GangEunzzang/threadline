@@ -56,9 +56,15 @@ Every feature has five stages. They show as dots at the top of the feature and i
 | **2. Design** | Optional. **Draft 3 designs** has the agent read your design system and write 3 different options as HTML files. Open one to see it full size and **Approve** it, or describe changes in the chat for another round. The approved design goes to the agent when it builds. **Skip design** (or just asking the agent to build) skips it. | Design tab |
 | **3. Build** | Tell the agent what to build in the chat on the left. It works in its own folder on its own branch (`thread/feat-n-…`) and you can keep talking to it. Each changed file and its diff shows up as it finishes. | Chat, Changes tab |
 | **4. QA** | Run your checks (tests, lint, build) on the feature's branch. If they fail, **Ask the agent to fix it** sends the command and its output back to the agent. Checked by hand? **Mark as verified**. | Checks tab |
-| **5. Ship** | **Merge into main** commits the work and merges it on your machine (nothing is pushed). **Open pull request** pushes the branch and opens a PR with the spec as its description. | Ship tab |
+| **5. Ship** | **Merge into main** commits the work and merges it on your machine (nothing is pushed). **Open pull request** pushes the branch and opens a PR with the spec as its description; the feature counts as shipped once GitHub merges it. | Ship tab |
 
 If the agent changes the code after QA or Ship, those stages open up again, so you never ship something you didn't check.
+
+### Where a feature starts
+
+- A new feature folder starts from the latest `origin/main` (or whatever the remote's default branch is). Threadline fetches it first, so a main checkout you haven't pulled in a while doesn't matter. Without a remote, it starts from the branch your main checkout is on.
+- **Branch from** on the New feature screen picks another starting point: a local branch, or a branch on origin (handy for stacking work on a pull request still in review). A pull request for that feature goes into the branch it started from. **A commit…** takes a commit SHA instead (Threadline fetches first and checks the commit exists); such a feature follows the default branch afterwards.
+- When the starting branch moves on, the feature shows **N commits behind main · Update**. **Update** commits the work so far and merges main into the feature's branch. If files conflict, nothing changes: the merge is undone, the files are listed, and **Send to the agent** asks the agent to do the merge and resolve them.
 
 ### Talking to the agent
 
@@ -89,7 +95,11 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 
 - **Ready to merge** lists what's done: the spec, the design, each Done-when item and the checks. After a pull request, it also shows the CI checks and review comments.
 - **Pull request text** is drafted from the agent's summary, the Done-when progress, the decisions and the checks. Edit the title and description before you open it.
+- **Open as a draft** opens the pull request as a draft. **Ready for review** on the Ship step takes it out of draft.
 - Once the pull request is open, its CI checks and review comments appear on the Ship step. **Send to the agent** hands failures and comments over in one message. When it's done, **Push changes** updates the same pull request.
+- **Merge** merges the pull request on GitHub after you confirm, with **Squash and merge**, **Merge commit** or **Rebase and merge**. Only the methods the repository allows are offered, and the one you used last is picked next time.
+- **Merge when checks pass** turns on GitHub's auto-merge while checks or required reviews still hold the merge back (the repository has to allow auto-merge). **Turn off** cancels it.
+- Threadline keeps checking open pull requests in the background, every 30 seconds while checks run and every 2 minutes otherwise, backing off when GitHub can't be reached. When GitHub merges the pull request, the feature moves to Shipped, even if you never opened the Ship step. A pull request closed without merging asks you to open a new one.
 - **How it got here** shows the feature's history: spec, questions, designs, agent runs and their cost, checks and shipping.
 
 ## Settings and agents
@@ -104,7 +114,19 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
   - **Everything**: all of `~/.claude`, including hooks, plugins (with their skills and MCP servers) and permission rules.
   - **Off**: only the repository's own `.claude` settings.
 - **Refused tools**: the agent can edit files in the feature folder and, when commands are allowed, run them. Anything else (an MCP tool, a web fetch, a file outside the folder) is refused the first time, and the chat shows it under **Not allowed yet**. **Allow once** lets the next run use it and asks the agent to try again. **Always in this repository** saves the rule to `threadline/config.json` (`allow_tools`) for every run. For an MCP tool, **All <server> tools, always** allows every tool of that server (`mcp__<server>__*`). Under **What agents can use**, **Allow all** next to a server does the same before the agent asks, **Allow all my MCP servers without asking** allows every server in `~/.claude.json` in every repository, and **Always allowed** lists the saved rules with **Remove**. Read-only runs (spec review and questions) never get these tools.
-- **Agents**: what's running now (with Stop), spend per agent today and over 7 days, and recent runs with their duration, cost and result.
+- **Agents**: what's running now (with Stop), plan limits per agent, spend per agent today and over 7 days, and recent runs with their duration, cost and result.
+
+### Plan limits
+
+**Agents → Plan limits** shows, for each agent account, how much of its 5-hour and weekly limits is used and when each resets ("resets 14:20", "resets Fri 09:00"). Claude Code also shows per-model weekly limits when your plan has them. The message box shows the same in short next to the agent ("5-hour 42% · Weekly 68%"); it turns orange from 80% and red when a limit is used up.
+
+- Threadline reads them with the sign-in the agent already has: Claude Code's in the macOS keychain (or `~/.claude/.credentials.json`; `CLAUDE_CONFIG_DIR` is respected), Codex's in `~/.codex/auth.json` (`CODEX_HOME` is respected). The sign-in is sent only to the agent's own service (`api.anthropic.com` or `chatgpt.com`) and is never stored or logged by Threadline.
+- Readings are kept for 5 minutes while the window is open and taken again after each run. **Refresh** asks right away. If the service can't be reached, the last reading stays with a note, and Threadline waits longer before asking again.
+- Claude Code also reports its limits while it runs, and Codex keeps them in its session logs; Threadline uses those when the account can't be asked.
+- **Signed in with an API key**: there are no plan limits to show.
+- **macOS asks whether `security` may use "Claude Code-credentials"**: choose **Allow** (or **Always Allow**). If you deny it, the card says so and Threadline doesn't ask again for an hour; **Refresh** asks again.
+
+When a run stops because a limit is used up, the thread says so: "Hit the rate limit, resumes 14:20". Shortly after the limit resets, the run goes on by itself: a build continues where it stopped, together with anything you queued meanwhile; a design round, a design revision, a spec review, a spec question or a spec check runs again as you asked it. **Don’t go on** under the thread keeps it stopped.
 - **Clone from GitHub** on the welcome screen takes `owner/repo` or a URL, asks where to put it, then opens it.
 
 ## Issues
@@ -194,11 +216,12 @@ Threadline speaks English and Korean. It follows your Mac's language until you p
 
 ## Staying on top of things
 
-- **Features** opens with what is waiting on you: specs to approve, designs to pick, failed runs or checks, and features ready to ship. Each row has a button for the next step, and the sidebar shows the count.
+- **Features** opens with what is waiting on you: specs to approve, designs to pick, questions and permission requests from the agent, failed runs or checks, failed CI on a pull request, and features ready to ship. Each row has a button for the next step, and the sidebar shows the count.
+- Rows you haven't opened yet have an orange dot. **Mark unread** (on hover) puts the dot back on one you want to come back to.
 - **⌘K** jumps to any feature, page or action, including switching between light, dark and system themes.
 - Below that, the rest of the features, filtered by Others in progress, Shipped or All.
 - On a feature, one stepper (Spec, Design, Build, Checks, Ship) shows every stage, and the Next step line above the panel says what to do now.
-- When Threadline isn't the window you're using, it sends a notification when an agent finishes, designs are ready, checks finish or a feature ships. The Dock icon shows how many features are waiting on you.
+- When Threadline isn't the window you're using, it sends a notification when an agent finishes, asks you something or needs permission to run a command, designs are ready, checks finish, CI fails on a pull request, a pull request is merged or closed, or a feature ships. The Dock icon shows how many features are waiting on you.
 - Threadline reopens the screen you were on for each repository.
 
 ## Matching your existing screens

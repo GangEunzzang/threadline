@@ -22,6 +22,9 @@ pub enum Request {
     SampleCreate,
     #[serde(rename = "agents.detect")]
     AgentsDetect,
+    /// Plan limits per agent account. `refresh` asks the accounts again instead of using the last reading.
+    #[serde(rename = "agents.usage")]
+    AgentsUsage { #[serde(default)] #[ts(optional)] refresh: Option<bool> },
     #[serde(rename = "features.list")]
     FeaturesList { repo: String },
     #[serde(rename = "feature.get")]
@@ -29,7 +32,7 @@ pub enum Request {
     #[serde(rename = "feature.thread")]
     FeatureThread { repo: String, id: FeatureId },
     #[serde(rename = "feature.create")]
-    FeatureCreate { repo: String, description: String },
+    FeatureCreate { repo: String, description: String, #[serde(default)] #[ts(optional)] from: Option<String> },
     #[serde(rename = "spec.edit")]
     SpecEdit { repo: String, id: FeatureId, body: String },
     #[serde(rename = "spec.review")]
@@ -73,7 +76,7 @@ pub enum Request {
     #[serde(rename = "ship.options")]
     ShipOptions { repo: String, id: FeatureId },
     #[serde(rename = "ship.run")]
-    ShipRun { repo: String, id: FeatureId, method: ShipMethod, #[serde(default)] text: Option<tl_core::PrDraft> },
+    ShipRun { repo: String, id: FeatureId, method: ShipMethod, #[serde(default)] text: Option<tl_core::PrDraft>, #[serde(default)] #[ts(optional)] draft: Option<bool> },
     #[serde(rename = "worktrees.list")]
     WorktreesList { repo: String },
     #[serde(rename = "worktrees.keep")]
@@ -91,7 +94,7 @@ pub enum Request {
     #[serde(rename = "issues.connect")]
     IssuesConnect { repo: String, source: tl_core::IssueSource, fields: std::collections::BTreeMap<String, String> },
     #[serde(rename = "feature.from_issue")]
-    FeatureFromIssue { repo: String, issue: tl_core::Issue },
+    FeatureFromIssue { repo: String, issue: tl_core::Issue, #[serde(default)] #[ts(optional)] from: Option<String> },
     #[serde(rename = "design.reopen")]
     DesignReopen { repo: String, id: FeatureId },
     #[serde(rename = "design.import")]
@@ -150,6 +153,20 @@ pub enum Request {
     PrStatus { repo: String, id: FeatureId },
     #[serde(rename = "pr.feedback")]
     PrFeedback { repo: String, id: FeatureId },
+    #[serde(rename = "pr.merge")]
+    PrMerge { repo: String, id: FeatureId, method: tl_core::MergeStyle, auto: bool },
+    #[serde(rename = "pr.auto_off")]
+    PrAutoOff { repo: String, id: FeatureId },
+    #[serde(rename = "pr.ready")]
+    PrReady { repo: String, id: FeatureId },
+    #[serde(rename = "branches.list")]
+    BranchesList { repo: String },
+    #[serde(rename = "branch.status")]
+    BranchStatus { repo: String, id: FeatureId },
+    #[serde(rename = "branch.update")]
+    BranchUpdate { repo: String, id: FeatureId },
+    #[serde(rename = "branch.send_conflicts")]
+    BranchSendConflicts { repo: String, id: FeatureId, files: Vec<String> },
     #[serde(rename = "design.start")]
     DesignStart { repo: String, id: FeatureId, brief: String, allow_commands: Option<bool>, references: Option<Vec<String>> },
     #[serde(rename = "design.variants")]
@@ -210,6 +227,8 @@ pub enum Request {
     ReleaseNote { repo: String, id: u32, note: String },
     #[serde(rename = "run.stop")]
     RunStop { repo: String, id: FeatureId },
+    #[serde(rename = "run.cancel_resume")]
+    RunCancelResume { repo: String, id: FeatureId },
     #[serde(rename = "docs.get")]
     DocsGet { repo: String },
     #[serde(rename = "docs.read")]

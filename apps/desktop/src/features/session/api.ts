@@ -23,6 +23,10 @@ export function useStop(repo: string, id: FeatureId) {
   return useMutation({ mutationFn: () => call("run.stop", { repo, id }) });
 }
 
+export function useCancelResume(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, () => call("run.cancel_resume", { repo, id }));
+}
+
 function useFeatureMutation<T>(repo: string, id: FeatureId, fn: (arg: T) => Promise<FeatureView>) {
   const client = useQueryClient();
   return useMutation({ mutationFn: fn, onSuccess: (view) => client.setQueryData(keys.feature(repo, id), view) });
@@ -42,6 +46,33 @@ export function useAddToSpec(repo: string, id: FeatureId) {
 
 export function useSendQueued(repo: string, id: FeatureId) {
   return useFeatureMutation(repo, id, () => call("message.send_queued", { repo, id }));
+}
+
+export function useBranchStatus(repo: string, feature: FeatureView) {
+  const has = !!feature.last_run;
+  return useQuery({
+    queryKey: ["branch-status", repo, feature.id, feature.last_run?.base ?? ""],
+    queryFn: () => call("branch.status", { repo, id: feature.id }),
+    enabled: has,
+    refetchInterval: 120_000,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+}
+
+export function useUpdateBranch(repo: string, id: FeatureId) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => call("branch.update", { repo, id }),
+    onSuccess: (r) => {
+      client.setQueryData(keys.feature(repo, id), r.feature);
+      void client.invalidateQueries({ queryKey: ["branch-status", repo, id] });
+    },
+  });
+}
+
+export function useSendConflicts(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, (files: string[]) => call("branch.send_conflicts", { repo, id, files }));
 }
 
 export function useAllowTool(repo: string, id: FeatureId) {

@@ -4,11 +4,12 @@ import { Button, Icon } from "@threadline/ui";
 import { Notice } from "../../shared/Notice";
 import { useT, type Dict } from "../../shared/i18n";
 import { usePrFeedback } from "./api";
+import { MergeControls } from "./MergeControls";
 import styles from "./Ship.module.css";
 
 const text: Dict<
   | "pass" | "fail" | "pending" | "skipped" | "pr" | "OPEN" | "MERGED" | "CLOSED" | "checking" | "refresh" | "openGithub"
-  | "logs" | "noCi" | "failingOne" | "failing" | "commentsOne" | "comments" | "and" | "feedback" | "sendAgent"
+  | "logs" | "noCi" | "failingOne" | "failing" | "commentsOne" | "comments" | "and" | "feedback" | "sendAgent" | "draft"
 > = {
   en: {
     pass: "Passed",
@@ -31,6 +32,7 @@ const text: Dict<
     and: " and ",
     feedback: "The agent gets {what} in one message. Ship again afterwards to push the fixes.",
     sendAgent: "Send to the agent",
+    draft: "draft",
   },
   ko: {
     pass: "통과",
@@ -53,6 +55,7 @@ const text: Dict<
     and: "와 ",
     feedback: "{what}를 에이전트에게 한 번에 보내요. 고친 뒤 다시 출시하면 수정 사항이 올라가요.",
     sendAgent: "에이전트에게 보내기",
+    draft: "초안",
   },
 };
 
@@ -77,7 +80,11 @@ export function PrPanel({ repo, feature, status, loading, error, onRefresh }: { 
   return (
     <section className={styles.card} aria-label={t("pr")}>
       <div className={styles.cardHead}>
-        <h3 className={styles.cardTitle}>{t("pr")}{status ? ` · ${stateLabel ? t(stateLabel) : status.state.toLowerCase()}` : ""}</h3>
+        <h3 className={styles.cardTitle}>
+          {t("pr")}
+          {status ? ` · ${stateLabel ? t(stateLabel) : status.state.toLowerCase()}` : ""}
+          {status?.draft && stateLabel === "OPEN" ? ` · ${t("draft")}` : ""}
+        </h3>
         <Button kind="ghost" onClick={onRefresh} disabled={loading}>
           {loading ? t("checking") : t("refresh")}
         </Button>
@@ -113,7 +120,8 @@ export function PrPanel({ repo, feature, status, loading, error, onRefresh }: { 
           ))}
         </ul>
       )}
-      {hasFeedback && (
+      {status && <MergeControls repo={repo} feature={feature} status={status} />}
+      {hasFeedback && status?.state.toUpperCase() === "OPEN" && (
         <div className={styles.prAction}>
           <span className={styles.help}>
             {t("feedback", { what })}

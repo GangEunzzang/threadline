@@ -24,3 +24,5 @@
 .figures { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 10px 0 0; font-size: 13px; }
 .figures dt { color: var(--tl-muted); }
 .figures dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.sectionHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
+.plan { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--tl-soft); color: var(--tl-sub); font-size: var(--tl-size-meta); font-weight: 500; }
