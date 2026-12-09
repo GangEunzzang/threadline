@@ -106,7 +106,7 @@ The bar above the stages shows how long the machine has run and what it has cost
 
 Agents can check desktop apps (not only web pages) with `threadline-computer`: open an app, read its window, click, type, press keys, take a screenshot and quit without saving. The first time an agent wants an app, the chat asks you: **Allow for this feature**, **Always in this repository** or **Don't allow**; the run waits for your answer. Each action shows in the chat with its screenshot, and **Watch replay** pages through them (← →). Apps allowed always are listed in Repository setup, where you can take them back.
 
-Journey commands can use the same tool: run in a journey, `threadline-computer type TextEdit "hello" --step "Write a line"` adds a step with its screenshot to the run.
+For a macOS app, Repository setup offers a starter journey command (`threadline/journeys/macos.sh`) that drives the app this way; put a screen's steps in `threadline/journeys/macos/<screen id>.sh`. Journey commands can use the same tool: run in a journey, `threadline-computer type TextEdit "hello" --step "Write a line"` adds a step with its screenshot to the run.
 
 macOS asks once to let Threadline control your computer (Privacy & Security → Accessibility) and record the screen (Screen Recording). Apps can't be driven while the Mac is locked.
 

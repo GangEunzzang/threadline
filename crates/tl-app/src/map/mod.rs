@@ -184,7 +184,8 @@ impl App {
         let now = ports.clock.now_ms();
         let id = run_id(now, &s.id);
         let dir = ports.runs.folder(self.repo(), &id)?;
-        let env = journey_env(s, &dir);
+        let mut env = journey_env(s, &dir);
+        env.extend(ports.agent_env.iter().filter(|(k, _)| k == "PATH").cloned());
         let run = MapRun { id: id.clone(), screen: s.id.clone(), command: command.clone(), started_ms: now, feature: feature.map(|f| f.id.clone()), auto, ..MapRun::default() };
         ports.runs.save(self.repo(), &run)?;
         if let Err(e) = ports.processes.start_with(&key, &cwd, &command, &env) {

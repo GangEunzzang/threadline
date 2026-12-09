@@ -123,6 +123,7 @@ impl Run<'_> {
             let dir = ports.runs.folder(repo, &id).map_err(|e| e.to_string())?;
             let mut vars = env.to_vec();
             vars.extend(journey_env(screen, &dir));
+            vars.extend(ports.agent_env.iter().filter(|(k, _)| k == "PATH").cloned());
             let output = Mutex::new(String::new());
             let end = ports.deployer.run(StepCommand { dir: repo, command: &command, env: &vars }, &|text| {
                 self.log(step, text);

@@ -10,6 +10,8 @@ pub enum StarterKind {
     Simctl,
     Adb,
     Maestro,
+    /// A desktop app on this Mac, driven with `threadline-computer`.
+    MacApp,
 }
 
 /// What the repository says about the platforms it builds for. Each reason is set when that platform was found.
@@ -19,6 +21,9 @@ pub struct StackHints {
     pub ios: Option<String>,
     pub android: Option<String>,
     pub maestro: Option<String>,
+    pub mac: Option<String>,
+    /// The macOS app's name as it shows in the Dock, e.g. `Shop`.
+    pub mac_app: Option<String>,
     pub bundle_id: Option<String>,
     pub package: Option<String>,
     pub scheme: Option<String>,
@@ -60,6 +65,7 @@ const WEB: &str = include_str!("starters/web.mjs");
 const IOS: &str = include_str!("starters/ios.sh");
 const ANDROID: &str = include_str!("starters/android.sh");
 const MAESTRO: &str = include_str!("starters/maestro.sh");
+const MACOS: &str = include_str!("starters/macos.sh");
 
 fn js(text: &str) -> String {
     let quoted = serde_json::to_string(text).unwrap_or_default();
@@ -69,6 +75,11 @@ fn js(text: &str) -> String {
 /// For values put inside double quotes in a shell script: ids and schemes only need these.
 fn shell(text: &str) -> String {
     text.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+')).collect()
+}
+
+/// An app name inside double quotes in a shell script: letters, digits, spaces and a few marks.
+fn shell_name(text: &str) -> String {
+    text.chars().filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '.' | '_' | '-' | '+')).collect::<String>().trim().to_string()
 }
 
 /// Every starter, the ones that fit the repository first.
@@ -132,6 +143,19 @@ pub fn starters(hints: &StackHints, preview: Option<&Preview>) -> Vec<Starter> {
             true,
             MAESTRO.replace("__APP_ID__", &app_id).replace("__SCHEME__", &scheme),
         ),
+        make(
+            StarterKind::MacApp,
+            "threadline-computer",
+            t!("macOS app", "macOS 앱"),
+            &hints.mac,
+            "macos.sh",
+            t!(
+                "The app built and installed; Accessibility and Screen Recording allowed for Threadline",
+                "빌드해 설치한 앱, Threadline에 손쉬운 사용·화면 기록 권한"
+            ),
+            false,
+            MACOS.replace("__APP__", &shell_name(hints.mac_app.as_deref().unwrap_or("TextEdit"))),
+        ),
     ];
     all.sort_by_key(|s| s.found.is_none());
     all
@@ -153,18 +177,29 @@ mod tests {
         };
         let preview = Preview { command: "pnpm dev --port \"5173\"".into(), url: "http://localhost:5173".into() };
         let all = starters(&hints, Some(&preview));
-        assert_eq!(all.iter().map(|s| s.kind).collect::<Vec<_>>(), vec![StarterKind::Adb, StarterKind::Playwright, StarterKind::Simctl, StarterKind::Maestro]);
+        assert_eq!(all.iter().map(|s| s.kind).collect::<Vec<_>>(), vec![StarterKind::Adb, StarterKind::Playwright, StarterKind::Simctl, StarterKind::Maestro, StarterKind::MacApp]);
         let web = all.iter().find(|s| s.kind == StarterKind::Playwright).expect("web");
         assert!(web.body.contains(r#"|| "http://localhost:5173""#));
         assert!(web.body.contains(r#"?? "pnpm dev --port \"5173\"""#), "quotes stay inside the JS string");
         assert_eq!(web.command, "node threadline/journeys/web.mjs");
         assert!(web.needs.starts_with("pnpm add -D playwright"));
         assert!(web.verified);
-        assert!(all.iter().all(|s| s.verified), "every starter has been run on a browser or device");
+        assert!(all.iter().filter(|s| s.kind != StarterKind::MacApp).all(|s| s.verified), "every device starter has been run on a browser or device");
         let ios = all.iter().find(|s| s.kind == StarterKind::Simctl).expect("ios");
         assert!(ios.body.contains(r#"${THREADLINE_BUNDLE_ID:-com.acme.shoprm-rf}"#), "nothing can break out of the shell string");
         let maestro = all.iter().find(|s| s.kind == StarterKind::Maestro).expect("maestro");
         assert!(maestro.body.contains("THREADLINE_APP_ID:-com.acme.shoprm-rf}") && maestro.body.contains("THREADLINE_SCHEME:-acme}"));
         assert!(all.iter().all(|s| !s.body.contains("__")), "every placeholder filled");
+    }
+
+    #[test]
+    fn a_mac_app_gets_a_computer_use_journey_with_its_name() {
+        let hints = StackHints { mac: Some("Shop.xcodeproj".into()), mac_app: Some("My Shop\"; rm".into()), ..StackHints::default() };
+        let all = starters(&hints, None);
+        let mac = all.first().expect("found first");
+        assert_eq!(mac.kind, StarterKind::MacApp);
+        assert_eq!(mac.command, "bash threadline/journeys/macos.sh");
+        assert!(mac.body.contains(r#"APP="${THREADLINE_APP:-My Shop rm}""#), "{}", mac.body.lines().find(|l| l.starts_with("APP=")).unwrap_or_default());
+        assert!(mac.body.contains("threadline-computer"));
     }
 }
