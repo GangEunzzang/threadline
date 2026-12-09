@@ -5,6 +5,7 @@ use std::io::Write;
 use std::process::ChildStdin;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
+use tl_core::model::{AgentModels, ModelChoice, ModelOption};
 use crate::usage::time_ms;
 use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortError, PortResult, RunHandle, RunRequest, UsageReading};
 use tl_core::usage::{LimitWindow, FIVE_HOURS_MIN, WEEK_MIN};
@@ -14,6 +15,9 @@ pub struct ClaudeCode {
 }
 
 const BIN: &str = "claude";
+const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+/// Aliases the CLI resolves to the latest model of each family.
+const MODELS: [(&str, &str, bool); 4] = [("fable", "Fable", true), ("opus", "Opus", true), ("sonnet", "Sonnet", false), ("haiku", "Haiku", false)];
 
 impl AgentDriver for ClaudeCode {
     fn id(&self) -> &'static str {
@@ -32,6 +36,7 @@ impl AgentDriver for ClaudeCode {
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
         let mut args = run_args(req.allow_commands, req.read_only, &req.allowed_tools);
         args.extend(self.setup.args(req.read_only));
+        args.extend(model_args(&req.model));
         for dir in &req.extra_dirs {
             args.push("--add-dir".into());
             args.push(dir.to_string_lossy().into_owned());
@@ -43,10 +48,14 @@ impl AgentDriver for ClaudeCode {
         let turns = Arc::new(Mutex::new(Turns::default()));
         let reader = turns.clone();
         let started = Instant::now();
+        let mut context = Context::default();
         let mut tools: std::collections::HashMap<String, (String, Option<Value>)> = std::collections::HashMap::new();
         // Refusals are reported as they happen and again in the result; each rule is told once per run.
         let mut told = std::collections::HashSet::new();
         let (child, stdin) = spawn(BIN, &args, &req.cwd, &req.env, sink, move |line, sink| {
+            if let Some(usage) = context.read(line) {
+                sink(usage);
+            }
             if is_replay(line) {
                 if let Ok(mut t) = reader.lock() {
                     t.replayed = true;
@@ -91,6 +100,73 @@ impl AgentDriver for ClaudeCode {
 
     fn usage(&self) -> Option<UsageReading> {
         Some(account_usage())
+    }
+
+    fn models(&self) -> AgentModels {
+        let efforts: Vec<String> = EFFORTS.iter().map(|e| e.to_string()).collect();
+        AgentModels {
+            agent: self.id().into(),
+            models: MODELS
+                .iter()
+                .map(|(id, label, fast)| ModelOption { id: (*id).into(), label: (*label).into(), efforts: efforts.clone(), context_window: None, fast: *fast })
+                .collect(),
+            efforts,
+            fast: false,
+        }
+    }
+}
+
+fn model_args(choice: &ModelChoice) -> Vec<String> {
+    let mut args = Vec::new();
+    if let Some(model) = &choice.model {
+        args.extend(["--model".into(), model.clone()]);
+    }
+    if let Some(effort) = &choice.effort {
+        args.extend(["--effort".into(), effort.clone()]);
+    }
+    if choice.fast {
+        args.extend(["--settings".into(), r#"{"fastMode":true}"#.into()]);
+    }
+    args
+}
+
+/// Context use from the main conversation's replies; subagents keep their own context.
+#[derive(Default)]
+struct Context {
+    used: Option<u64>,
+    model: Option<String>,
+}
+
+impl Context {
+    fn read(&mut self, line: &str) -> Option<AgentEvent> {
+        let v: Value = serde_json::from_str(line).ok()?;
+        match v.get("type").and_then(Value::as_str)? {
+            "assistant" if v.get("parent_tool_use_id").is_none_or(Value::is_null) => {
+                let message = v.get("message")?;
+                let usage = message.get("usage")?;
+                let n = |k: &str| usage.get(k).and_then(Value::as_u64).unwrap_or(0);
+                let used = n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens") + n("output_tokens");
+                let model = message.get("model").and_then(Value::as_str).map(str::to_string);
+                if used == 0 || (self.used == Some(used) && self.model == model) {
+                    return None;
+                }
+                self.used = Some(used);
+                self.model = model.clone();
+                Some(AgentEvent::Context { used, window: None, model })
+            }
+            "result" => {
+                let used = self.used?;
+                let windows = v.get("modelUsage")?.as_object()?;
+                let window = self
+                    .model
+                    .as_ref()
+                    .and_then(|m| windows.iter().find(|(k, _)| m.starts_with(k.as_str()) || k.starts_with(m.as_str())))
+                    .or_else(|| windows.iter().max_by_key(|(_, u)| u.get("contextWindow").and_then(Value::as_u64).unwrap_or(0)))
+                    .and_then(|(_, u)| u.get("contextWindow").and_then(Value::as_u64));
+                Some(AgentEvent::Context { used, window, model: self.model.clone() })
+            }
+            _ => None,
+        }
     }
 }
 
@@ -543,6 +619,25 @@ mod tests {
         let extra = run_args(false, false, &["mcp__pencil".into(), "Bash(npm:*)".into(), "codex:network".into()]);
         let allowed: Vec<&String> = extra.windows(2).filter(|w| w[0] == "--allowedTools").map(|w| &w[1]).collect();
         assert_eq!(allowed, ["mcp__pencil", "Bash(npm:*)"]);
+    }
+
+    #[test]
+    fn model_effort_and_fast_mode_reach_the_cli() {
+        assert!(model_args(&ModelChoice::default()).is_empty());
+        let args = model_args(&ModelChoice { model: Some("opus".into()), effort: Some("high".into()), fast: true });
+        assert_eq!(args, ["--model", "opus", "--effort", "high", "--settings", r#"{"fastMode":true}"#]);
+    }
+
+    #[test]
+    fn context_use_comes_from_the_main_conversation() {
+        let mut c = Context::default();
+        let reply = r#"{"type":"assistant","parent_tool_use_id":null,"message":{"model":"claude-opus-4-6","usage":{"input_tokens":10,"cache_creation_input_tokens":2000,"cache_read_input_tokens":30000,"output_tokens":90}}}"#;
+        assert_eq!(c.read(reply), Some(AgentEvent::Context { used: 32100, window: None, model: Some("claude-opus-4-6".into()) }));
+        assert_eq!(c.read(reply), None, "each content block repeats the same usage");
+        let sub = r#"{"type":"assistant","parent_tool_use_id":"toolu_1","message":{"model":"claude-haiku","usage":{"input_tokens":999}}}"#;
+        assert_eq!(c.read(sub), None);
+        let result = r#"{"type":"result","modelUsage":{"claude-haiku-4-5":{"contextWindow":100},"claude-opus-4-6":{"contextWindow":200000}}}"#;
+        assert_eq!(c.read(result), Some(AgentEvent::Context { used: 32100, window: Some(200000), model: Some("claude-opus-4-6".into()) }));
     }
 
     #[test]

@@ -48,6 +48,9 @@ pub struct RepoConfig {
     /// How releases are built and deployed: the person's own commands, per environment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deploy: Option<crate::release::DeployConfig>,
+    /// The model each agent starts with in this repository, keyed by agent id.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub models: std::collections::BTreeMap<String, crate::model::ModelChoice>,
 }
 
 /// Which part of the repository the map draft and design scans read.

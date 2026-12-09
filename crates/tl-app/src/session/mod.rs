@@ -1,3 +1,4 @@
+mod composer;
 mod branch;
 pub(crate) mod prompt;
 mod tools;
@@ -6,7 +7,7 @@ use tl_core::t;
 use crate::{App, AppError, AppResult};
 use std::sync::Arc;
 use tl_core::ports::{AgentEvent, RunRequest};
-use tl_core::{EventKind, FeatureId, FeatureView, RunId, RunPurpose, StageId, StageStatus, VariantTarget};
+use tl_core::{EventKind, FeatureId, FeatureView, ModelChoice, RunId, RunPurpose, StageId, StageStatus, VariantTarget};
 
 pub const DEFAULT_AGENT: &str = "claude_code";
 
@@ -17,11 +18,13 @@ pub struct SendOptions {
     pub attachments: Vec<String>,
     /// The design option the message is about; only that option is revised.
     pub target: Option<VariantTarget>,
+    /// The model picked in the composer; none falls back to the feature's last pick, then the repository default.
+    pub model: Option<ModelChoice>,
 }
 
 impl Default for SendOptions {
     fn default() -> Self {
-        Self { agent: None, allow_commands: true, attachments: Vec::new(), target: None }
+        Self { agent: None, allow_commands: true, attachments: Vec::new(), target: None, model: None }
     }
 }
 
@@ -92,7 +95,13 @@ impl App {
         let kind = if live {
             EventKind::MessageSent { text: text.into() }
         } else {
-            EventKind::MessageQueued { text: text.into(), attachments: options.attachments.clone(), allow_commands: options.allow_commands, target: options.target.clone() }
+            EventKind::MessageQueued {
+                text: text.into(),
+                attachments: options.attachments.clone(),
+                allow_commands: options.allow_commands,
+                target: options.target.clone(),
+                model: options.model.clone(),
+            }
         };
         self.record(id, kind)?;
         self.load(id).map(Some)
@@ -118,25 +127,68 @@ impl App {
         let text = queued.iter().map(|q| q.text.as_str()).collect::<Vec<_>>().join("\n\n");
         let attachments: Vec<String> = queued.iter().flat_map(|q| q.attachments.iter().cloned()).collect();
         let target = queued.iter().rev().find_map(|q| q.target.clone());
-        let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments, target };
+        let model = queued.iter().rev().find_map(|q| q.model.clone());
+        let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments, target, model };
         self.send_message(id, &text, options).map(|_| ()).inspect_err(|_| {
             for q in queued {
-                let _ = self.record(id, EventKind::MessageQueued { text: q.text.clone(), attachments: q.attachments.clone(), allow_commands: q.allow_commands, target: q.target.clone() });
+                let _ = self.record(
+                    id,
+                    EventKind::MessageQueued {
+                        text: q.text.clone(),
+                        attachments: q.attachments.clone(),
+                        allow_commands: q.allow_commands,
+                        target: q.target.clone(),
+                        model: q.model.clone(),
+                    },
+                );
             }
         })
     }
 
-    /// Sends what is still queued after a stopped run, without waiting for another run to end.
+    /// Sends everything queued now. During a run, an agent that takes input mid-run gets it in its
+    /// session; otherwise the run stops and the queue goes out as the next turn.
     pub fn send_queued(&self, id: &FeatureId) -> AppResult<FeatureView> {
         let feature = self.load(id)?;
         if feature.queued.is_empty() {
             return Err(AppError::Rejected(t!("Nothing is waiting to be sent.", "보낼 메시지가 없어요.")));
         }
         if feature.last_run.as_ref().is_some_and(|r| r.running) {
-            return Err(AppError::Rejected(t!("These go out when the agent finishes.", "에이전트가 끝나면 보내요.")));
+            return self.steer(id);
         }
         self.deliver_queued(id, &feature)?;
         self.load(id)
+    }
+
+    fn steer(&self, id: &FeatureId) -> AppResult<FeatureView> {
+        {
+            let _turn = self.inner.turns.lock().map_err(|_| AppError::Rejected("busy".into()))?;
+            let feature = self.load(id)?;
+            let Some(run) = feature.last_run.as_ref().filter(|r| r.running) else { return Ok(feature) };
+            if matches!(run.purpose, RunPurpose::SpecReview | RunPurpose::SpecAsk) {
+                return Err(AppError::Rejected(t!("The agent is reading the spec. Wait for it to finish first.", "에이전트가 스펙을 읽고 있어요. 끝날 때까지 기다려 주세요.")));
+            }
+            let plain = feature.queued.iter().all(|q| q.attachments.is_empty() && q.target.is_none());
+            let text = feature.queued.iter().map(|q| q.text.as_str()).collect::<Vec<_>>().join("\n\n");
+            let live = plain && self.inner.runs.lock().ok().is_some_and(|runs| runs.get(id).is_some_and(|h| h.send(&text).is_ok()));
+            if live {
+                for q in &feature.queued {
+                    self.record(id, EventKind::MessageUnqueued { seq: q.seq, sent: true })?;
+                }
+                self.record(id, EventKind::MessageSent { text })?;
+                return self.load(id);
+            }
+            if let Ok(mut steering) = self.inner.steering.lock() {
+                steering.insert(id.clone());
+            }
+        }
+        self.stop_run(id)?;
+        let feature = self.load(id)?;
+        let closed = !feature.last_run.as_ref().is_some_and(|r| r.running);
+        if closed && self.inner.steering.lock().is_ok_and(|mut s| s.remove(id)) {
+            self.deliver_queued(id, &feature)?;
+            return self.load(id);
+        }
+        Ok(feature)
     }
 
     pub(crate) fn ready_to_run(&self, id: &FeatureId) -> AppResult<FeatureView> {
@@ -171,6 +223,7 @@ impl App {
         options: &SendOptions,
     ) -> AppResult<FeatureView> {
         let driver = self.agent_driver(options.agent.as_deref())?;
+        let model = self.model_for(driver.id(), feature, options.model.as_ref());
         let (branch, worktree, base, resume) = self.ensure_worktree(id, feature)?;
         let resume = resume.filter(|_| feature.last_run.as_ref().is_some_and(|r| r.agent == driver.id()));
         let prompt = match resume {
@@ -199,6 +252,9 @@ impl App {
                 purpose,
             },
         )?;
+        if !model.is_default() {
+            self.record(id, EventKind::RunModel { run_id: run_id.clone(), model: model.clone() })?;
+        }
 
         let app = self.clone();
         let feature_id = id.clone();
@@ -225,6 +281,7 @@ impl App {
                     EventKind::AgentText { run_id: sink_run.clone(), text }
                 }
                 AgentEvent::Tool { name, target } => EventKind::AgentTool { run_id: sink_run.clone(), tool: name, target },
+                AgentEvent::Context { used, window, model } => EventKind::AgentContext { run_id: sink_run.clone(), used, window, model },
                 AgentEvent::Usage(u) => EventKind::AgentUsage {
                     run_id: sink_run.clone(),
                     input_tokens: u.input_tokens,
@@ -283,7 +340,9 @@ impl App {
             let _ = app.record(&feature_id, kind);
         });
         let read_only = matches!(purpose, RunPurpose::SpecReview | RunPurpose::SpecAsk);
-        let extra_dirs = options.attachments.iter().filter_map(|f| std::path::Path::new(f).parent().map(|p| p.to_path_buf())).collect();
+        let mut extra_dirs: Vec<std::path::PathBuf> = options.attachments.iter().filter_map(|f| std::path::Path::new(f).parent().map(|p| p.to_path_buf())).collect();
+        extra_dirs.sort();
+        extra_dirs.dedup();
         let prompt = if tl_core::i18n::korean() {
             format!("{prompt}\n\n(Write your replies to me in Korean. Keep code, identifiers, file names, commit messages and any JSON blocks in English.)")
         } else {
@@ -292,7 +351,7 @@ impl App {
         let mut allowed_tools = self.allowed_tools(id);
         allowed_tools.extend(self.cli_rules(read_only));
         let env = self.agent_env(id);
-        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools, env };
+        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools, model, env };
         if let Ok(mut stopped) = self.inner.stopped.lock() {
             stopped.remove(id);
         }
@@ -453,6 +512,7 @@ impl App {
             self.load(id)
         };
         let stopped = self.inner.stopped.lock().is_ok_and(|mut s| s.remove(id));
+        let steered = self.inner.steering.lock().is_ok_and(|mut s| s.remove(id));
         if !stopped && let Some(resets_ms) = paused {
             let resumes = resets_ms.is_some();
             if self.record(id, EventKind::RunPaused { run_id: run_id.clone(), resets_ms, resumes }).is_ok()
@@ -462,7 +522,7 @@ impl App {
             }
             return;
         }
-        if !stopped && let Ok(feature) = &after {
+        if (!stopped || steered) && let Ok(feature) = &after {
             let _ = self.deliver_queued(id, feature);
         }
     }

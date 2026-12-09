@@ -71,7 +71,7 @@ That's one feature, from a sentence to merged code, with the spec, the decisions
 ## If you got stuck
 
 - **"No agent found"**: check that `claude --version` works in a new terminal window, then quit and reopen Threadline.
-- **The agent says a command needs approval**: turn on **Can run commands** under the message box.
+- **The agent says a command needs approval**: turn on **Can run commands** in the agent and model menu next to the send button.
 - **Merge is disabled**: your main checkout has uncommitted changes, or isn't on a branch. Commit or stash them, then try again.
 - More answers are in the [user guide](guide.md#troubleshooting).
 

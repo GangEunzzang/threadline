@@ -265,7 +265,7 @@ fn feature_new(ctx: &mut Ctx) -> Result<Out, String> {
         f = parse(ctx.call(Request::SpecApprove { repo: repo.clone(), id: f.id.clone() })?)?;
     }
     if let Some(text) = prompt {
-        f = parse(ctx.call(Request::MessageSend { repo, id: f.id.clone(), text, agent, allow_commands: None, attachments: Vec::new(), target: None })?)?;
+        f = parse(ctx.call(Request::MessageSend { repo, id: f.id.clone(), text, agent, allow_commands: None, attachments: Vec::new(), target: None, model: None })?)?;
     }
     let mut text = format!("✓ {} · {}", f.id, f.title);
     if f.last_run.is_some() {
@@ -296,7 +296,7 @@ fn send(ctx: &mut Ctx) -> Result<Out, String> {
     }
     let agent = ctx.args.value("agent").map(place::agent).transpose()?;
     let repo = ctx.repo()?;
-    let f: FeatureView = parse(ctx.call(Request::MessageSend { repo, id: id.clone(), text, agent, allow_commands: None, attachments: Vec::new(), target: None })?)?;
+    let f: FeatureView = parse(ctx.call(Request::MessageSend { repo, id: id.clone(), text, agent, allow_commands: None, attachments: Vec::new(), target: None, model: None })?)?;
     let note = if f.queued.is_empty() { show::agent_line(&f) } else { "Queued; it goes to the agent when its current turn ends.".to_string() };
     Ok(Out::new(serde_json::to_value(&f).unwrap_or_default(), format!("✓ sent to {id} · {note}")))
 }
