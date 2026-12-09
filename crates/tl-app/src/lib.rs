@@ -94,6 +94,8 @@ struct Inner {
     /// Held while this Mac's automation state is read and saved.
     automations: Mutex<()>,
     automation_listener: Mutex<Option<automations::AutomationListener>>,
+    /// When pushes and pull requests were last looked for.
+    events_polled_ms: Mutex<i64>,
     /// Runs started before this were cut off by a restart.
     opened_ms: i64,
 }
@@ -125,6 +127,7 @@ impl App {
                 pr_polls: Mutex::new(HashMap::new()),
                 automations: Mutex::new(()),
                 automation_listener: Mutex::new(None),
+                events_polled_ms: Mutex::new(i64::MIN / 2),
                 opened_ms,
             }),
         })

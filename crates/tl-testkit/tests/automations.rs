@@ -2,16 +2,35 @@ use std::path::Path;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use tl_app::{App, Ports};
-use tl_core::automation::{Automation, Finish, Missed, NearLimit, RunOutcome, SkipReason, Trigger, WaitReason};
+use tl_core::automation::{Automation, Finish, Missed, NearLimit, OpenPr, RunOutcome, SkipReason, Trigger, WaitReason, When};
 use tl_core::ports::{AgentEvent, Clock};
 use tl_core::{AutomationNotice, LimitWindow};
 use tl_store::SqliteEventStore;
-use tl_testkit::{FakeCaptures, FakeChecks, FakeDesigns, FakePrs, FakeProject, FakeSystems, FakeVcs, MemoryConfig, MemorySpecs, Prompts, ScriptedAgent};
+use tl_testkit::{FakeCaptures, FakeChecks, FakeDesigns, FakeProject, FakeSystems, FakeVcs, MemoryConfig, MemorySpecs, Prompts, ScriptedAgent};
 
 const MIN: i64 = 60_000;
 const DAY: i64 = 24 * 60 * MIN;
 /// 2026-12-10 01:59 UTC.
 const BEFORE_TWO: i64 = 1_796_860_800_000 + 119 * MIN;
+
+/// A pull request host whose open list a test sets.
+#[derive(Default)]
+struct ListedPrs(Mutex<Vec<OpenPr>>);
+
+impl tl_core::ports::PullRequests for ListedPrs {
+    fn unavailable_reason(&self) -> Option<String> {
+        None
+    }
+    fn open(&self, pr: tl_core::ports::PullRequest<'_>) -> tl_core::ports::PortResult<String> {
+        Ok(format!("https://example.test/{}/pull/1", pr.branch))
+    }
+    fn status(&self, _dir: &Path, _url: &str) -> tl_core::ports::PortResult<tl_core::PrStatus> {
+        Err(tl_core::ports::PortError::new("not here"))
+    }
+    fn open_list(&self, _dir: &Path) -> tl_core::ports::PortResult<Vec<OpenPr>> {
+        Ok(self.0.lock().expect("lock").clone())
+    }
+}
 
 #[derive(Default)]
 struct SetClock(AtomicI64);
@@ -35,6 +54,8 @@ struct Setup {
     config: Arc<MemoryConfig>,
     usage: Arc<tl_app::usage::UsageBook>,
     notices: Arc<Mutex<Vec<AutomationNotice>>>,
+    vcs: Arc<FakeVcs>,
+    prs: Arc<ListedPrs>,
 }
 
 fn built(ok: bool) -> Vec<AgentEvent> {
@@ -51,15 +72,17 @@ fn setup(script: Vec<AgentEvent>, checks_ok: bool) -> Setup {
     clock.set(BEFORE_TWO);
     let config = Arc::new(MemoryConfig::default());
     let usage = Arc::new(tl_app::usage::UsageBook::new(agents.clone(), clock.clone()));
+    let vcs = Arc::new(FakeVcs::default());
+    let prs = Arc::new(ListedPrs::default());
     let ports = Ports {
         store: Arc::new(SqliteEventStore::in_memory().expect("store")),
         specs: Arc::new(MemorySpecs::default()),
-        vcs: Arc::new(FakeVcs::default()),
+        vcs: vcs.clone(),
         clock: clock.clone(),
         usage: usage.clone(),
         agents,
         checks: Arc::new(FakeChecks { ok: checks_ok }),
-        prs: Arc::new(FakePrs),
+        prs: prs.clone(),
         project: Arc::new(FakeProject::default()),
         config: config.clone(),
         designs: Arc::new(FakeDesigns),
@@ -82,7 +105,7 @@ fn setup(script: Vec<AgentEvent>, checks_ok: bool) -> Setup {
             seen.lock().expect("lock").push(n);
         }
     }));
-    Setup { app, clock, prompts, config, usage, notices }
+    Setup { app, clock, prompts, config, usage, notices, vcs, prs }
 }
 
 fn nightly() -> Automation {
@@ -90,7 +113,9 @@ fn nightly() -> Automation {
         id: String::new(),
         name: "Nightly dependency bump".into(),
         prompt: "Update patch and minor versions. Run the tests.".into(),
+        when: When::Schedule,
         schedule: "0 2 * * *".into(),
+        branch: None,
         agent: None,
         model: Some("haiku".into()),
         checks: false,
@@ -271,4 +296,64 @@ fn saving_checks_the_fields_and_deleting_forgets_the_runs() {
     s.app.delete_automation(&saved.id).expect("deletes");
     assert!(s.app.automations(2).expect("lists").automations.is_empty());
     assert!(s.app.run_automation_now(&saved.id).is_err());
+}
+
+#[test]
+fn a_push_to_the_watched_branch_starts_a_run_from_it() {
+    let s = setup(built(true), true);
+    s.app.save_automation(&Automation { name: "On push".into(), when: When::Push, schedule: String::new(), branch: Some("release".into()), finish: Finish::Tell, ..nightly() }).expect("saves");
+    s.vcs.tips.lock().expect("lock").insert("origin/release".into(), "aaaaaaa111".into());
+    tick(&s.app);
+    assert!(runs(&s.app).is_empty(), "the first look only remembers the tip");
+    assert_eq!(s.vcs.fetches.lock().expect("lock").last().map(String::as_str), Some("release"));
+
+    s.vcs.tips.lock().expect("lock").insert("origin/release".into(), "bbbbbbb222".into());
+    s.clock.set(BEFORE_TWO + 30_000);
+    tick(&s.app);
+    assert!(runs(&s.app).is_empty(), "the remote is looked at once a minute");
+    s.clock.set(BEFORE_TWO + 2 * MIN);
+    tick(&s.app);
+    let all = runs(&s.app);
+    assert_eq!(all.len(), 1);
+    assert_eq!((all[0].trigger, all[0].source.as_deref()), (Trigger::Push, Some("bbbbbbb")));
+    assert!(matches!(all[0].outcome, RunOutcome::Done { .. }));
+    let feature = s.app.feature(all[0].feature.as_ref().expect("feature")).expect("loads");
+    assert_eq!(feature.branch_from.as_deref(), Some("origin/release"));
+    let prompt = s.prompts.lock().expect("lock")[0].0.clone();
+    assert!(prompt.contains("push to release: aaaaaaa..bbbbbbb"), "{prompt}");
+
+    s.clock.set(BEFORE_TWO + 4 * MIN);
+    tick(&s.app);
+    assert_eq!(runs(&s.app).len(), 1, "no new commit, no new run");
+}
+
+#[test]
+fn each_newly_opened_pull_request_starts_a_run_on_its_branch() {
+    let s = setup(built(true), true);
+    let pr = |n: u64, head: &str, base: &str| OpenPr { number: n, url: format!("https://github.com/o/r/pull/{n}"), title: format!("Change {n}"), head: head.into(), base: base.into() };
+    *s.prs.0.lock().expect("lock") = vec![pr(4, "old", "main")];
+    s.app.save_automation(&Automation { name: "Review PRs".into(), when: When::PullRequest, schedule: String::new(), branch: Some("main".into()), finish: Finish::Tell, ..nightly() }).expect("saves");
+    tick(&s.app);
+    assert!(runs(&s.app).is_empty(), "pull requests open before it was turned on don't count");
+
+    *s.prs.0.lock().expect("lock") = vec![pr(4, "old", "main"), pr(9, "fix-login", "main"), pr(10, "thread/feat-1-x", "main"), pr(11, "docs", "release")];
+    s.clock.set(BEFORE_TWO + 2 * MIN);
+    tick(&s.app);
+    let all = runs(&s.app);
+    assert_eq!(all.len(), 1, "Threadline's own and other bases are left out: {all:?}");
+    assert_eq!((all[0].trigger, all[0].source.as_deref()), (Trigger::PullRequest, Some("#9")));
+    let feature = s.app.feature(all[0].feature.as_ref().expect("feature")).expect("loads");
+    assert_eq!(feature.branch_from.as_deref(), Some("origin/fix-login"));
+    assert!(s.prompts.lock().expect("lock")[0].0.contains("pull request #9 “Change 9” (fix-login into main)"));
+}
+
+#[test]
+fn a_schedule_with_a_branch_starts_from_that_branch() {
+    let s = setup(built(true), true);
+    s.app.save_automation(&Automation { branch: Some("release".into()), finish: Finish::Tell, ..nightly() }).expect("saves");
+    s.clock.set(BEFORE_TWO + MIN);
+    tick(&s.app);
+    let run = &runs(&s.app)[0];
+    let feature = s.app.feature(run.feature.as_ref().expect("feature")).expect("loads");
+    assert_eq!(feature.branch_from.as_deref(), Some("origin/release"));
 }

@@ -7,4 +7,16 @@ export type AutomationRun = { id: string, automation: string, trigger: Trigger,
 /**
  * The scheduled time, or when it was asked for.
  */
-due_ms: number, started_ms: number | null, finished_ms: number | null, feature: FeatureId | null, outcome: RunOutcome, cost_usd: number | null, };
+due_ms: number, started_ms: number | null, finished_ms: number | null, feature: FeatureId | null, outcome: RunOutcome, cost_usd: number | null, 
+/**
+ * What set it off, for the history: a short commit id or `#12`.
+ */
+source: string | null, 
+/**
+ * The branch the run's feature starts from, when it isn't the default.
+ */
+from: string | null, 
+/**
+ * Told to the agent along with the prompt, such as which pull request opened.
+ */
+context: string | null, };

@@ -10,4 +10,8 @@ allow_user_mcp: boolean,
 /**
  * How many agents automations let work at once; none means the default.
  */
-agents_at_once?: number | null, };
+agents_at_once?: number | null, 
+/**
+ * A LaunchAgent starts the background service at login, so automations run before the app is opened.
+ */
+start_at_login: boolean, };

@@ -1,7 +1,7 @@
 use crate::session::SendOptions;
 use crate::{App, AppError, AppResult};
 use std::sync::Arc;
-use tl_core::automation::{self, Automation, AutomationLocal, AutomationNotice, AutomationRun, AutomationView, AutomationsView, Cron, Due, Finish, Missed, NearLimit, RunOutcome, SkipReason, Trigger, WaitReason};
+use tl_core::automation::{self, Automation, AutomationLocal, AutomationNotice, AutomationRun, AutomationView, AutomationsView, Cron, Due, Finish, Missed, NearLimit, OpenPr, RunOutcome, SkipReason, Trigger, WaitReason, When};
 use tl_core::{t, EventKind, FeatureId, ShipMethod};
 
 /// Told about every change to the automations; `Some` when a run finished, failed or needs you.
@@ -11,6 +11,17 @@ pub type AutomationListener = Arc<dyn Fn(Option<AutomationNotice>) + Send + Sync
 const LIMIT_RETRY_MS: i64 = 30 * 60_000;
 
 const RUN_MESSAGE: &str = "Do this now. Nobody is watching this run: don't ask questions. Make reasonable choices and say what you decided. If there is nothing to do, change nothing and say so.";
+
+/// How often pushes and new pull requests are looked for, per repository.
+const EVENTS_EVERY_MS: i64 = 60_000;
+
+/// What the remote looked like for the automations that wait on it.
+#[derive(Default)]
+struct Remote {
+    /// Push automation id → the watched branch's tip and its name.
+    tips: Vec<(String, String, String)>,
+    open_prs: Option<Vec<OpenPr>>,
+}
 
 /// Where a feature that is an automation run came from.
 struct Origin {
@@ -138,7 +149,8 @@ impl App {
             if l.runs.iter().any(|r| r.automation == id && r.outcome.open()) {
                 return None;
             }
-            let run = new_run(&automation.id, Trigger::Manual, now);
+            let mut run = new_run(&automation.id, Trigger::Manual, now);
+            run.from = automation.branch.clone().filter(|_| automation.when != When::PullRequest);
             l.add_run(run.clone());
             Some(run)
         })?;
@@ -154,10 +166,12 @@ impl App {
         let now = self.inner.ports.clock.now_ms();
         let offset = self.inner.ports.clock.local_offset_ms(now);
         let opened_ms = self.inner.opened_ms;
+        let on_here = self.inner.ports.store.automation_local().map(|l| l.on).unwrap_or_default();
+        let remote = self.look_at_remote(&list, &on_here, now);
         let Ok((waiting, stale, added)) = self.with_local(|local| {
             local.on.retain(|id| list.iter().any(|a| &a.id == id));
-            let mut added = false;
-            let on: Vec<&Automation> = list.iter().filter(|a| local.is_on(&a.id)).collect();
+            let mut added = self.note_remote(local, &list, &remote, now);
+            let on: Vec<&Automation> = list.iter().filter(|a| a.when == When::Schedule && local.is_on(&a.id)).collect();
             for a in on {
                 let Ok(cron) = Cron::parse(&a.schedule) else { continue };
                 let checked = local.checked_ms.get(&a.id).copied().unwrap_or(now);
@@ -168,6 +182,7 @@ impl App {
                     Due::Missed(at) => (at, Trigger::Missed),
                 };
                 let mut run = new_run(&a.id, trigger, at);
+                run.from = a.branch.clone();
                 if trigger == Trigger::Missed && a.missed == Missed::Skip {
                     run.outcome = RunOutcome::Skipped { reason: SkipReason::Missed };
                     run.finished_ms = Some(now);
@@ -199,19 +214,20 @@ impl App {
         }
         for run in waiting {
             let Some(a) = list.iter().find(|a| a.id == run.automation) else { continue };
-            if let RunOutcome::Waiting { reason: WaitReason::Limit, until_ms: Some(until) } = run.outcome
-                && until > now
-            {
-                continue;
-            }
             let agent = self.agent_driver(a.agent.as_deref()).map(|d| d.id()).unwrap_or(crate::session::DEFAULT_AGENT);
             let windows = self.inner.ports.usage.report(agent).map(|r| r.windows).unwrap_or_default();
             if let Some(resets) = automation::near_limit(&windows, a.model.as_deref(), now) {
                 let outcome = match a.near_limit {
                     NearLimit::Skip => RunOutcome::Skipped { reason: SkipReason::Limit },
-                    NearLimit::Wait => RunOutcome::Waiting { reason: WaitReason::Limit, until_ms: Some(resets.unwrap_or(now + LIMIT_RETRY_MS)) },
+                    NearLimit::Wait => match (&run.outcome, resets) {
+                        (RunOutcome::Waiting { reason: WaitReason::Limit, until_ms }, None) => RunOutcome::Waiting { reason: WaitReason::Limit, until_ms: *until_ms },
+                        _ => RunOutcome::Waiting { reason: WaitReason::Limit, until_ms: Some(resets.unwrap_or(now + LIMIT_RETRY_MS)) },
+                    },
                 };
-                self.set_outcome(&run.id, outcome);
+                // The limit is read again each time, so a run starts as soon as the account has room, not only at the reset.
+                if outcome != run.outcome {
+                    self.set_outcome(&run.id, outcome);
+                }
                 continue;
             }
             if *running >= agents_at_once.max(1) as usize {
@@ -225,9 +241,80 @@ impl App {
         }
     }
 
+    /// Fetches the branches push automations watch and lists open pull requests, at most once a minute.
+    fn look_at_remote(&self, list: &[Automation], on: &[String], now: i64) -> Remote {
+        let watching: Vec<&Automation> = list.iter().filter(|a| a.when != When::Schedule && on.contains(&a.id)).collect();
+        if watching.is_empty() {
+            return Remote::default();
+        }
+        {
+            let Ok(mut last) = self.inner.events_polled_ms.lock() else { return Remote::default() };
+            if *last + EVENTS_EVERY_MS > now {
+                return Remote::default();
+            }
+            *last = now;
+        }
+        let ports = &self.inner.ports;
+        let repo = &self.inner.repo;
+        if !ports.vcs.has_remote(repo) {
+            return Remote::default();
+        }
+        let mut remote = Remote::default();
+        for a in watching.iter().filter(|a| a.when == When::Push) {
+            let Some(branch) = a.branch.clone().or_else(|| ports.vcs.default_branch(repo)) else { continue };
+            if ports.vcs.fetch(repo, Some(&branch)).is_ok()
+                && let Ok(tip) = ports.vcs.resolve(repo, &format!("origin/{branch}"))
+            {
+                remote.tips.push((a.id.clone(), tip, branch));
+            }
+        }
+        if watching.iter().any(|a| a.when == When::PullRequest) {
+            remote.open_prs = ports.prs.open_list(repo).ok();
+        }
+        remote
+    }
+
+    /// Adds a run for each push and each newly opened pull request. The first look only remembers what's there.
+    fn note_remote(&self, local: &mut AutomationLocal, list: &[Automation], remote: &Remote, now: i64) -> bool {
+        let mut added = false;
+        for (id, tip, branch) in &remote.tips {
+            let Some(a) = list.iter().find(|a| &a.id == id) else { continue };
+            let before = local.seen_commit.insert(id.clone(), tip.clone());
+            let Some(before) = before.filter(|b| b != tip) else { continue };
+            let mut run = new_run(id, Trigger::Push, now);
+            run.source = Some(tip.chars().take(7).collect());
+            run.from = a.branch.clone();
+            run.context = Some(format!(
+                "This run follows a push to {branch}: {}..{}. `git log {before}..{tip}` shows what changed.",
+                before.chars().take(7).collect::<String>(),
+                tip.chars().take(7).collect::<String>()
+            ));
+            local.add_run(run);
+            added = true;
+        }
+        if let Some(open) = &remote.open_prs {
+            let watching: Vec<&Automation> = list.iter().filter(|a| a.when == When::PullRequest && local.is_on(&a.id)).collect();
+            for a in watching {
+                let (fresh, seen) = automation::new_prs(local.seen_prs.get(&a.id).map(Vec::as_slice), open, a.branch.as_deref());
+                local.seen_prs.insert(a.id.clone(), seen);
+                for (i, pr) in fresh.iter().enumerate() {
+                    let mut run = new_run(&a.id, Trigger::PullRequest, now);
+                    run.id = format!("{}-{i}", run.id);
+                    run.source = Some(format!("#{}", pr.number));
+                    run.from = Some(pr.head.clone());
+                    run.context = Some(format!("This run follows pull request #{} “{}” ({} into {}): {}. Its branch is checked out here.", pr.number, pr.title, pr.head, pr.base, pr.url));
+                    local.add_run(run);
+                    added = true;
+                }
+            }
+        }
+        added
+    }
+
     /// Makes the run's feature, approves the prompt as its spec and hands it to the agent.
     fn start_automation_run(&self, a: &Automation, run_id: &str) -> AppResult<AutomationRun> {
-        let started = self.make_run_feature(a, run_id);
+        let run = self.automation_run(run_id);
+        let started = self.make_run_feature(a, run_id, run.as_ref().and_then(|r| r.from.as_deref()));
         let now = self.inner.ports.clock.now_ms();
         let feature = match started {
             Ok(feature) => feature,
@@ -243,18 +330,27 @@ impl App {
         });
         let model = a.model.clone().map(|m| tl_core::ModelChoice { model: Some(m), ..Default::default() });
         let options = SendOptions { agent: a.agent.clone(), model, ..SendOptions::default() };
-        if let Err(e) = self.send_message(&feature, RUN_MESSAGE, options) {
+        let message = match run.and_then(|r| r.context) {
+            Some(context) => format!("{RUN_MESSAGE}\n\n{context}"),
+            None => RUN_MESSAGE.to_string(),
+        };
+        if let Err(e) = self.send_message(&feature, &message, options) {
             self.set_outcome(run_id, RunOutcome::Failed { reason: e.to_string() });
             return Err(e);
         }
         self.automation_run(run_id).ok_or_else(|| AppError::Rejected("run lost".into()))
     }
 
-    fn make_run_feature(&self, a: &Automation, run_id: &str) -> AppResult<FeatureId> {
+    fn make_run_feature(&self, a: &Automation, run_id: &str, from: Option<&str>) -> AppResult<FeatureId> {
         let driver = self.agent_driver(a.agent.as_deref())?;
         if !driver.detect().installed {
             return Err(AppError::Rejected(t!("{} isn’t installed on this Mac.", "이 Mac에 {}가 설치돼 있지 않아요.", driver.label())));
         }
+        let from = match from {
+            Some(branch) if self.inner.ports.vcs.has_remote(&self.inner.repo) => self.branch_from(Some(&format!("origin/{branch}")))?,
+            Some(branch) => self.branch_from(Some(branch))?,
+            None => None,
+        };
         let now = self.inner.ports.clock.now_ms();
         let title = format!("{} · {}", a.name, automation::stamp(now + self.inner.ports.clock.local_offset_ms(now)));
         let id = self.next_feature_id()?;
@@ -263,6 +359,7 @@ impl App {
             &id,
             EventKind::AutomationStarted { automation: a.id.clone(), name: a.name.clone(), run: run_id.into(), agent: driver.id().into(), model: a.model.clone() },
         )?;
+        self.start_from(&id, from)?;
         self.record(&id, EventKind::SpecApproved)?;
         Ok(id)
     }
@@ -419,5 +516,8 @@ fn new_run(automation: &str, trigger: Trigger, due_ms: i64) -> AutomationRun {
         feature: None,
         outcome: RunOutcome::Waiting { reason: WaitReason::Busy, until_ms: None },
         cost_usd: None,
+        source: None,
+        from: None,
+        context: None,
     }
 }

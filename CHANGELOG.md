@@ -26,7 +26,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - Paste images into the chat, mention files with @ and a fuzzy search of the feature's folder, bring back earlier messages with ↑, and find in the chat with ⌘F (WK-12).
 - Saved prompts per repository, kept in the app data so every window sees them: save one from the chat, insert it from the bookmark menu, by typing / or from ⌘K (WK-13).
 
-- Automations (APP-13): prompts that run on a schedule (presets or cron) in their own feature folders, with checks and a draft PR when done, run history, pause per Mac, Run now, a choice for times missed while the Mac slept, waiting or skipping near the plan limit, and a cap on agents at once. Shared through `threadline/config.json`; the background service runs them with the window closed.
+- Automations (APP-15): prompts that run on a schedule (presets or cron), on a push to a branch or when a pull request opens, each in its own feature folder, with checks and a draft PR when done, run history, pause per Mac, Run now, a choice for times missed while the Mac slept, waiting or skipping near the plan limit, and a cap on agents at once. Shared through `threadline/config.json`; the background service runs them with the window closed, and Settings → This Mac can start it at login.
 
 ### Changed
 

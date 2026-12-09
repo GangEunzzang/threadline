@@ -1,6 +1,7 @@
 mod crashes;
 mod env;
 mod handler;
+mod login;
 mod machine;
 mod notify;
 mod repos;

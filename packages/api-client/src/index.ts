@@ -159,3 +159,4 @@ export type { Finish } from "./generated/Finish";
 export type { Missed } from "./generated/Missed";
 export type { NearLimit } from "./generated/NearLimit";
 export type { RunOutcome } from "./generated/RunOutcome";
+export type { When } from "./generated/When";

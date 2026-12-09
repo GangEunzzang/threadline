@@ -2,12 +2,18 @@
 import type { Finish } from "./Finish";
 import type { Missed } from "./Missed";
 import type { NearLimit } from "./NearLimit";
+import type { When } from "./When";
 
-export type Automation = { id: string, name: string, prompt: string, 
+export type Automation = { id: string, name: string, prompt: string, when: When, 
 /**
- * Five cron fields in this Mac's time zone: minute, hour, day of month, month, day of week.
+ * Five cron fields in this Mac's time zone: minute, hour, day of month, month, day of week. Only for `When::Schedule`.
  */
-schedule: string, agent?: string | null, model?: string | null, 
+schedule: string, 
+/**
+ * Schedule: the branch each run starts from. Push: the branch watched. Pull request: only those into this branch.
+ * None means the repository's default branch, or any branch for pull requests.
+ */
+branch?: string | null, agent?: string | null, model?: string | null, 
 /**
  * Run the repository's checks before finishing.
  */

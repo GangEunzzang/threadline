@@ -137,6 +137,10 @@ pub trait PullRequests: Send + Sync {
     fn mark_ready(&self, _dir: &Path, _url: &str) -> PortResult<()> {
         Err(PortError::new("not supported"))
     }
+    /// The repository's open pull requests, newest first.
+    fn open_list(&self, _dir: &Path) -> PortResult<Vec<crate::automation::OpenPr>> {
+        Ok(Vec::new())
+    }
 }
 
 pub trait Project: Send + Sync {

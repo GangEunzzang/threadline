@@ -110,7 +110,13 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DesignImport { repo, id, image } => json(repos.get(&repo)?.import_design(&id, &image).map_err(e)?),
         Request::MachineGet => json(repos.machine.view()),
         Request::MachineSet { prefs } => {
+            let login = repos.machine.prefs().start_at_login;
             repos.machine.save(prefs)?;
+            if login != prefs.start_at_login
+                && let Err(err) = crate::login::sync(prefs.start_at_login, &repos.data_dir)
+            {
+                return Err(tl_core::t!("Couldn’t change the login item: {err}", "로그인 항목을 바꾸지 못했어요: {err}"));
+            }
             repos.claude.set(prefs.user_tools);
             repos.claude.set_allow_user_mcp(prefs.allow_user_mcp);
             repos.machine.keep_awake(repos.running());

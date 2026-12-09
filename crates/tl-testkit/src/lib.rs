@@ -258,6 +258,8 @@ pub struct FakeVcs {
     /// Commits each new feature folder started from.
     pub bases: Mutex<Vec<String>>,
     pub fetches: Mutex<Vec<String>>,
+    /// What `resolve` answers for a ref, instead of `tip-of-<ref>`.
+    pub tips: Mutex<std::collections::HashMap<String, String>>,
     pub behind: std::sync::atomic::AtomicU32,
     /// Files the next merge from upstream conflicts on.
     pub conflicts: Mutex<Vec<String>>,
@@ -296,6 +298,9 @@ impl Vcs for FakeVcs {
     fn resolve(&self, _repo: &Path, git_ref: &str) -> PortResult<String> {
         if git_ref.contains("missing") || git_ref.starts_with("0000000") {
             return Err(tl_core::ports::PortError::new(format!("There's no branch called {git_ref}.")));
+        }
+        if let Some(tip) = self.tips.lock().ok().and_then(|t| t.get(git_ref).cloned()) {
+            return Ok(tip);
         }
         if tl_core::branch::is_commit(git_ref) {
             return Ok(format!("{git_ref:0<40}"));

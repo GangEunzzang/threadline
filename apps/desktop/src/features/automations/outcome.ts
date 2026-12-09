@@ -6,7 +6,7 @@ export type Tone = "ok" | "bad" | "you" | "run" | "quiet";
 
 const text: Dict<
   | "busy" | "limit" | "limitAt" | "running" | "checking" | "question" | "checksFailed" | "pr" | "prNumber" | "nothing" | "files" | "filesOne"
-  | "failed" | "missed" | "nearLimit" | "stillRunning" | "paused" | "never" | "afterWake" | "byHand"
+  | "failed" | "missed" | "nearLimit" | "stillRunning" | "paused" | "never" | "afterWake" | "byHand" | "byPush" | "byPr"
 > = {
   en: {
     busy: "Waiting · other agents working",
@@ -29,6 +29,8 @@ const text: Dict<
     never: "Not run yet",
     afterWake: "after wake",
     byHand: "by hand",
+    byPush: "push {source}",
+    byPr: "PR {source}",
   },
   ko: {
     busy: "대기 · 다른 에이전트 작업 중",
@@ -51,6 +53,8 @@ const text: Dict<
     never: "실행 기록 없음",
     afterWake: "깨어난 뒤",
     byHand: "수동",
+    byPush: "푸시 {source}",
+    byPr: "PR {source}",
   },
 };
 
@@ -93,7 +97,19 @@ export function outcomeText(outcome: RunOutcome, now = Date.now()): { text: stri
 
 export function triggerText(run: AutomationRun): string | null {
   const t = tr(text);
-  return run.trigger === "missed" ? t("afterWake") : run.trigger === "manual" ? t("byHand") : null;
+  const source = run.source ?? "";
+  switch (run.trigger) {
+    case "missed":
+      return t("afterWake");
+    case "manual":
+      return t("byHand");
+    case "push":
+      return t("byPush", { source });
+    case "pull_request":
+      return t("byPr", { source });
+    default:
+      return null;
+  }
 }
 
 /** What the list shows in its last-run column. */

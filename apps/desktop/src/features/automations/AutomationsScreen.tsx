@@ -12,7 +12,7 @@ import { useAutomationAction, useAutomations } from "./api";
 import styles from "./Automations.module.css";
 import { Editor } from "./Editor";
 import { lastRun } from "./outcome";
-import { describe } from "./schedule";
+import { describeWhen } from "./schedule";
 
 const text: Dict<
   | "automations" | "lede" | "shared" | "new" | "name" | "when" | "agent" | "lastRun" | "next" | "offHere" | "defaultAgent" | "emptyTitle"
@@ -20,7 +20,7 @@ const text: Dict<
 > = {
   en: {
     automations: "Automations",
-    lede: "Prompts that run on a schedule. Each run gets its own feature folder.",
+    lede: "Prompts that run on a schedule, on a push or when a pull request opens. Each run gets its own feature folder.",
     shared: "Saved in threadline/config.json for the team · each Mac turns them on for itself",
     new: "New automation",
     name: "Name",
@@ -31,25 +31,25 @@ const text: Dict<
     offHere: "Off on this Mac",
     defaultAgent: "Default",
     emptyTitle: "No automations yet",
-    emptyText: "Run a prompt every night, every Monday or on any schedule. Each run starts a feature, and can run checks and open a draft PR.",
+    emptyText: "Run a prompt every night, on every push to main or for each new pull request. Each run starts a feature, and can run checks and open a draft PR.",
     atOnce: "Agents at once",
     atOnceMeta: "Scheduled runs wait while this many agents work on this Mac",
     loadFailed: "Couldn’t load automations: {error}",
   },
   ko: {
     automations: "자동화",
-    lede: "일정에 맞춰 실행하는 프롬프트 · 실행마다 새 기능 폴더",
+    lede: "일정, 푸시, 새 PR에 맞춰 실행하는 프롬프트 · 실행마다 새 기능 폴더",
     shared: "threadline/config.json에 저장해 팀과 공유 · 켜고 끄기는 Mac별",
     new: "새 자동화",
     name: "이름",
-    when: "일정",
+    when: "실행 조건",
     agent: "에이전트",
     lastRun: "마지막 실행",
     next: "다음 실행 {time}",
     offHere: "이 Mac에서 꺼짐",
     defaultAgent: "기본값",
     emptyTitle: "아직 자동화 없음",
-    emptyText: "매일 밤, 매주 월요일 등 원하는 일정에 프롬프트 실행 · 실행마다 새 기능, 점검과 초안 PR까지",
+    emptyText: "매일 밤, main에 푸시될 때, 새 PR마다 프롬프트 실행 · 실행마다 새 기능, 점검과 초안 PR까지",
     atOnce: "동시 실행 에이전트",
     atOnceMeta: "이 Mac에서 이만큼 작업 중이면 예약 실행 대기",
     loadFailed: "자동화를 불러오지 못했어요: {error}",
@@ -68,7 +68,7 @@ function Row({ view, label, selected, onSelect }: { view: AutomationView; label:
       </span>
       <span className={styles.cell}>
         <Icon name="calendar" size={13} />
-        <span className={styles.cellText}>{describe(a.schedule)}</span>
+        <span className={styles.cellText}>{describeWhen(a)}</span>
       </span>
       <span className={styles.cell}>
         <Icon name="agents" size={13} />

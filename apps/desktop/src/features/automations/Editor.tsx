@@ -1,5 +1,5 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import type { Automation, AutomationRun, AutomationView, Detection, Finish, Missed, NearLimit } from "@threadline/api-client";
+import type { Automation, AutomationRun, AutomationView, Detection, Finish, Missed, NearLimit, When } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
@@ -13,7 +13,8 @@ const text: Dict<
   | "namePlaceholder" | "on" | "offHere" | "when" | "hourly" | "daily" | "weekdays" | "weekly" | "monthly" | "custom" | "time" | "day" | "cronHint"
   | "agent" | "repoDefault" | "model" | "modelDefault" | "prompt" | "promptPlaceholder" | "done" | "draftPr" | "pr" | "tell" | "checks"
   | "missed" | "runOnce" | "skip" | "limit" | "wait" | "lastRuns" | "noRuns" | "today" | "yesterday" | "runNow" | "save" | "delete"
-  | "deleteConfirm" | "deleteYes" | "cancel" | "saveFirst" | "costs"
+  | "deleteConfirm" | "deleteYes" | "cancel" | "saveFirst" | "costs" | "push" | "pull_request" | "branchFrom" | "branchPush" | "branchPr"
+  | "defaultBranch" | "anyBranch" | "pushHint" | "prHint"
 > = {
   en: {
     namePlaceholder: "Name, like Nightly dependency bump",
@@ -57,12 +58,21 @@ const text: Dict<
     cancel: "Cancel",
     saveFirst: "Save first",
     costs: "${n}",
+    push: "On push",
+    pull_request: "On pull request opened",
+    branchFrom: "Start from branch",
+    branchPush: "Branch",
+    branchPr: "Into branch",
+    defaultBranch: "Default branch",
+    anyBranch: "Any branch",
+    pushHint: "Looks for new commits once a minute.",
+    prHint: "Looks for new pull requests once a minute. Each run starts from the pull request’s branch.",
   },
   ko: {
     namePlaceholder: "이름 (예: 매일 밤 의존성 업데이트)",
     on: "이 Mac에서 실행",
     offHere: "이 Mac에서 꺼짐",
-    when: "일정",
+    when: "실행 조건",
     hourly: "매시간",
     daily: "매일",
     weekdays: "평일",
@@ -100,6 +110,15 @@ const text: Dict<
     cancel: "취소",
     saveFirst: "먼저 저장",
     costs: "${n}",
+    push: "푸시될 때",
+    pull_request: "PR이 열릴 때",
+    branchFrom: "시작 브랜치",
+    branchPush: "브랜치",
+    branchPr: "대상 브랜치",
+    defaultBranch: "기본 브랜치",
+    anyBranch: "모든 브랜치",
+    pushHint: "1분마다 새 커밋 확인",
+    prHint: "1분마다 새 PR 확인 · 실행마다 PR 브랜치에서 시작",
   },
 };
 
@@ -107,7 +126,7 @@ const PRESETS: Preset[] = ["hourly", "daily", "weekdays", "weekly", "monthly", "
 const CLAUDE_MODELS = ["haiku", "sonnet", "opus"];
 
 export function newAutomation(): Automation {
-  return { id: "", name: "", prompt: "", schedule: "0 9 * * 1-5", agent: null, model: null, checks: true, finish: "draft_pr", missed: "run_once", near_limit: "wait" };
+  return { id: "", name: "", prompt: "", when: "schedule", schedule: "0 9 * * 1-5", branch: null, agent: null, model: null, checks: true, finish: "draft_pr", missed: "run_once", near_limit: "wait" };
 }
 
 function Segment<V extends string>({ label, value, options, onChange }: { label: string; value: V; options: [V, string][]; onChange: (v: V) => void }) {
@@ -184,7 +203,9 @@ export function Editor({ saved, agents, busy, error, onDismissError, onSave, onT
   const set = (patch: Partial<Automation>) => setDraft((d) => ({ ...d, ...patch }));
   const setSchedule = (patch: Partial<typeof schedule>) => set({ schedule: toCron({ ...schedule, ...patch }) });
   const dirty = !saved || JSON.stringify(normalize(saved.automation)) !== JSON.stringify(normalize(draft));
-  const valid = draft.name.trim() !== "" && draft.prompt.trim() !== "" && draft.schedule.trim() !== "";
+  const scheduled = draft.when === "schedule";
+  const valid = draft.name.trim() !== "" && draft.prompt.trim() !== "" && (!scheduled || draft.schedule.trim() !== "");
+  const branchLabel = scheduled ? t("branchFrom") : draft.when === "push" ? t("branchPush") : t("branchPr");
   const agentId = draft.agent ?? "";
   const installed = agents.filter((a) => a.installed);
   const modelChoices = (agentId || installed[0]?.agent) === "claude_code" ? CLAUDE_MODELS : [];
@@ -203,18 +224,27 @@ export function Editor({ saved, agents, busy, error, onDismissError, onSave, onT
           {t("when")}
         </span>
         <div className={styles.pair}>
-          <select className={styles.control} aria-labelledby="when" value={schedule.preset} onChange={(e) => {
-              const preset = e.target.value as Preset;
+          <select
+            className={styles.control}
+            aria-labelledby="when"
+            value={scheduled ? schedule.preset : draft.when}
+            onChange={(e) => {
+              const value = e.target.value;
+              if (value === "push" || value === "pull_request") return set({ when: value as When });
+              const preset = value as Preset;
               setCustom(preset === "custom");
-              if (preset !== "custom") setSchedule({ preset });
-            }}>
+              setDraft((d) => ({ ...d, when: "schedule", schedule: preset === "custom" ? d.schedule : toCron({ ...parseSchedule(d.schedule), preset }) }));
+            }}
+          >
             {PRESETS.map((p) => (
               <option key={p} value={p}>
                 {t(p)}
               </option>
             ))}
+            <option value="push">{t("push")}</option>
+            <option value="pull_request">{t("pull_request")}</option>
           </select>
-          {schedule.preset === "weekly" && (
+          {scheduled && schedule.preset === "weekly" && (
             <select className={styles.control} aria-label={t("day")} value={schedule.weekday} onChange={(e) => setSchedule({ weekday: Number(e.target.value) })}>
               {[1, 2, 3, 4, 5, 6, 0].map((d) => (
                 <option key={d} value={d}>
@@ -223,7 +253,7 @@ export function Editor({ saved, agents, busy, error, onDismissError, onSave, onT
               ))}
             </select>
           )}
-          {schedule.preset !== "custom" && (
+          {scheduled && schedule.preset !== "custom" && (
             <input
               className={styles.control}
               type="time"
@@ -236,13 +266,24 @@ export function Editor({ saved, agents, busy, error, onDismissError, onSave, onT
             />
           )}
         </div>
-        {schedule.preset === "custom" && (
+        {scheduled && schedule.preset === "custom" && (
           <>
             <input className={`${styles.control} ${styles.mono}`} aria-label={t("custom")} value={draft.schedule} placeholder="0 9 * * 1-5" onChange={(e) => set({ schedule: e.target.value })} />
             <span className={styles.hint}>{t("cronHint")}</span>
           </>
         )}
+        {!scheduled && <span className={styles.hint}>{draft.when === "push" ? t("pushHint") : t("prHint")}</span>}
       </div>
+
+      <label className={styles.field}>
+        <span className={styles.label}>{branchLabel}</span>
+        <input
+          className={`${styles.control} ${styles.mono}`}
+          value={draft.branch ?? ""}
+          placeholder={draft.when === "pull_request" ? t("anyBranch") : t("defaultBranch")}
+          onChange={(e) => set({ branch: e.target.value || null })}
+        />
+      </label>
 
       <div className={styles.field}>
         <span className={styles.label}>{t("agent")}</span>
@@ -278,10 +319,12 @@ export function Editor({ saved, agents, busy, error, onDismissError, onSave, onT
         </label>
       </div>
 
-      <div className={styles.field}>
-        <span className={styles.label}>{t("missed")}</span>
-        <Segment<Missed> label={t("missed")} value={draft.missed} onChange={(missed) => set({ missed })} options={[["run_once", t("runOnce")], ["skip", t("skip")]]} />
-      </div>
+      {scheduled && (
+        <div className={styles.field}>
+          <span className={styles.label}>{t("missed")}</span>
+          <Segment<Missed> label={t("missed")} value={draft.missed} onChange={(missed) => set({ missed })} options={[["run_once", t("runOnce")], ["skip", t("skip")]]} />
+        </div>
+      )}
 
       <div className={styles.field}>
         <span className={styles.label}>{t("limit")}</span>
@@ -327,5 +370,5 @@ export function Editor({ saved, agents, busy, error, onDismissError, onSave, onT
 }
 
 function normalize(a: Automation): Automation {
-  return { ...a, agent: a.agent ?? null, model: a.model ?? null };
+  return { ...a, agent: a.agent ?? null, model: a.model ?? null, branch: a.branch ?? null };
 }

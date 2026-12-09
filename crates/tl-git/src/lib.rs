@@ -273,6 +273,22 @@ impl PullRequests for GhCli {
     fn mark_ready(&self, dir: &Path, url: &str) -> PortResult<()> {
         gh(dir, &["pr", "ready", url])
     }
+
+    fn open_list(&self, dir: &Path) -> PortResult<Vec<tl_core::automation::OpenPr>> {
+        let list = gh_json(dir, &["pr", "list", "--state", "open", "--limit", "50", "--json", "number,url,title,headRefName,baseRefName"])?;
+        Ok(open_prs(&list))
+    }
+}
+
+fn open_prs(list: &serde_json::Value) -> Vec<tl_core::automation::OpenPr> {
+    let text = |p: &serde_json::Value, k: &str| p.get(k).and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
+    list.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            Some(tl_core::automation::OpenPr { number: p.get("number")?.as_u64()?, url: text(p, "url"), title: text(p, "title"), head: text(p, "headRefName"), base: text(p, "baseRefName") })
+        })
+        .collect()
 }
 
 fn gh(dir: &Path, args: &[&str]) -> PortResult<()> {
@@ -442,6 +458,15 @@ pub fn current_branch(repo: &Path) -> PortResult<String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn reads_open_pull_requests() {
+        let list = serde_json::json!([{"number": 12, "url": "https://github.com/o/r/pull/12", "title": "Fix", "headRefName": "fix", "baseRefName": "main"}, {"title": "no number"}]);
+        let prs = super::open_prs(&list);
+        assert_eq!(prs.len(), 1);
+        assert_eq!((prs[0].number, prs[0].head.as_str(), prs[0].base.as_str()), (12, "fix", "main"));
+    }
+
     use super::*;
 
     #[test]

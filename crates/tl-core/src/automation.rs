@@ -18,8 +18,15 @@ pub struct Automation {
     pub id: String,
     pub name: String,
     pub prompt: String,
-    /// Five cron fields in this Mac's time zone: minute, hour, day of month, month, day of week.
+    #[serde(default)]
+    pub when: When,
+    /// Five cron fields in this Mac's time zone: minute, hour, day of month, month, day of week. Only for `When::Schedule`.
+    #[serde(default)]
     pub schedule: String,
+    /// Schedule: the branch each run starts from. Push: the branch watched. Pull request: only those into this branch.
+    /// None means the repository's default branch, or any branch for pull requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -33,6 +40,18 @@ pub struct Automation {
     pub missed: Missed,
     #[serde(default)]
     pub near_limit: NearLimit,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum When {
+    #[default]
+    Schedule,
+    /// New commits on the remote branch, found by fetching it.
+    Push,
+    /// A pull request was opened, found by listing the open ones. Threadline's own are left out.
+    PullRequest,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,6 +93,8 @@ pub enum Trigger {
     /// A scheduled time passed while the Mac slept or Threadline was closed.
     Missed,
     Manual,
+    Push,
+    PullRequest,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -141,6 +162,15 @@ pub struct AutomationRun {
     pub feature: Option<FeatureId>,
     pub outcome: RunOutcome,
     pub cost_usd: Option<f64>,
+    /// What set it off, for the history: a short commit id or `#12`.
+    #[serde(default)]
+    pub source: Option<String>,
+    /// The branch the run's feature starts from, when it isn't the default.
+    #[serde(default)]
+    pub from: Option<String>,
+    /// Told to the agent along with the prompt, such as which pull request opened.
+    #[serde(default)]
+    pub context: Option<String>,
 }
 
 /// What this Mac keeps about the repository's automations.
@@ -155,6 +185,12 @@ pub struct AutomationLocal {
     /// Newest last.
     #[serde(default)]
     pub runs: Vec<AutomationRun>,
+    /// Push automations: the commit last seen on the watched branch.
+    #[serde(default)]
+    pub seen_commit: HashMap<String, String>,
+    /// Pull request automations: the numbers already seen open.
+    #[serde(default)]
+    pub seen_prs: HashMap<String, Vec<u64>>,
 }
 
 impl AutomationLocal {
@@ -167,6 +203,8 @@ impl AutomationLocal {
         if on {
             self.on.push(id.to_string());
             self.checked_ms.insert(id.to_string(), now_ms);
+            self.seen_commit.remove(id);
+            self.seen_prs.remove(id);
         }
     }
 
@@ -194,6 +232,8 @@ impl AutomationLocal {
     pub fn forget(&mut self, id: &str) {
         self.on.retain(|o| o != id);
         self.checked_ms.remove(id);
+        self.seen_commit.remove(id);
+        self.seen_prs.remove(id);
         self.runs.retain(|r| r.automation != id);
     }
 }
@@ -247,6 +287,10 @@ pub fn check(automation: &Automation) -> Result<Automation, String> {
     a.schedule = a.schedule.split_whitespace().collect::<Vec<_>>().join(" ");
     a.agent = a.agent.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     a.model = a.model.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    a.branch = a.branch.map(|s| s.trim().trim_start_matches("origin/").to_string()).filter(|s| !s.is_empty());
+    if a.branch.as_deref().is_some_and(|b| b.starts_with('-') || b.contains("..") || b.chars().any(|c| c.is_whitespace() || "~^:?*[\\".contains(c))) {
+        return Err(crate::t!("That isn’t a branch name.", "브랜치 이름이 아니에요."));
+    }
     if a.name.is_empty() {
         return Err(crate::t!("Give the automation a name.", "자동화 이름을 입력해 주세요."));
     }
@@ -258,7 +302,9 @@ pub fn check(automation: &Automation) -> Result<Automation, String> {
     {
         return Err(crate::t!("A model is one word, such as haiku or gpt-5.", "모델은 haiku, gpt-5처럼 한 단어로 입력해 주세요."));
     }
-    Cron::parse(&a.schedule)?;
+    if a.when == When::Schedule {
+        Cron::parse(&a.schedule)?;
+    }
     Ok(a)
 }
 
@@ -279,6 +325,30 @@ pub fn near_limit(windows: &[LimitWindow], model: Option<&str>, now_ms: i64) -> 
         return None;
     }
     Some(near.iter().filter_map(|w| w.resets_ms).max())
+}
+
+/// An open pull request, as listed by the host.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenPr {
+    pub number: u64,
+    pub url: String,
+    pub title: String,
+    pub head: String,
+    pub base: String,
+}
+
+/// Pull requests opened since the last look, oldest first, and the numbers to remember.
+/// The first look only remembers what is open; branches Threadline made (`thread/…`) never count.
+pub fn new_prs(seen: Option<&[u64]>, open: &[OpenPr], base: Option<&str>) -> (Vec<OpenPr>, Vec<u64>) {
+    let numbers: Vec<u64> = open.iter().map(|p| p.number).collect();
+    let Some(seen) = seen else { return (Vec::new(), numbers) };
+    let mut fresh: Vec<OpenPr> = open
+        .iter()
+        .filter(|p| !seen.contains(&p.number) && !p.head.starts_with("thread/") && base.is_none_or(|b| p.base == b))
+        .cloned()
+        .collect();
+    fresh.sort_by_key(|p| p.number);
+    (fresh, numbers)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -534,7 +604,9 @@ mod tests {
             id: "x".into(),
             name: "  Nightly bump ".into(),
             prompt: " Update deps ".into(),
+            when: When::Schedule,
             schedule: " 0  2 * * * ".into(),
+            branch: Some(" origin/release ".into()),
             agent: Some(" ".into()),
             model: Some("haiku".into()),
             checks: true,
@@ -545,8 +617,23 @@ mod tests {
         let clean = check(&a).expect("valid");
         assert_eq!((clean.name.as_str(), clean.prompt.as_str(), clean.schedule.as_str(), clean.agent), ("Nightly bump", "Update deps", "0 2 * * *", None));
         assert!(check(&Automation { model: Some("--dangerously".into()), ..a.clone() }).is_err());
+        assert_eq!(clean.branch.as_deref(), Some("release"));
         assert!(check(&Automation { schedule: "nightly".into(), ..a.clone() }).is_err());
+        assert!(check(&Automation { when: When::Push, schedule: String::new(), ..a.clone() }).is_ok(), "only schedules need a cron line");
+        assert!(check(&Automation { branch: Some("a..b".into()), ..a.clone() }).is_err());
         assert!(check(&Automation { prompt: " ".into(), ..a }).is_err());
+    }
+
+    #[test]
+    fn only_pull_requests_opened_since_the_last_look_count() {
+        let pr = |n: u64, head: &str, base: &str| OpenPr { number: n, url: format!("u/{n}"), title: format!("t{n}"), head: head.into(), base: base.into() };
+        let open = vec![pr(3, "fix", "main"), pr(5, "thread/feat-2-x", "main"), pr(7, "docs", "release"), pr(6, "ui", "main")];
+        assert_eq!(new_prs(None, &open, None), (vec![], vec![3, 5, 7, 6]), "the first look only remembers");
+        let (fresh, seen) = new_prs(Some(&[3]), &open, None);
+        assert_eq!(fresh.iter().map(|p| p.number).collect::<Vec<_>>(), vec![6, 7], "Threadline's own branch is left out");
+        assert_eq!(seen, vec![3, 5, 7, 6]);
+        let (into_main, _) = new_prs(Some(&[3]), &open, Some("main"));
+        assert_eq!(into_main.iter().map(|p| p.number).collect::<Vec<_>>(), vec![6]);
     }
 
     #[test]
@@ -569,6 +656,9 @@ mod tests {
             feature: None,
             outcome,
             cost_usd: None,
+            source: None,
+            from: None,
+            context: None,
         };
         local.add_run(run(0, RunOutcome::Running));
         for i in 1..=40 {

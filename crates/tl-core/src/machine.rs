@@ -46,6 +46,9 @@ pub struct MachinePrefs {
     /// How many agents automations let work at once; none means the default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agents_at_once: Option<u32>,
+    /// A LaunchAgent starts the background service at login, so automations run before the app is opened.
+    #[serde(default)]
+    pub start_at_login: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -221,6 +224,6 @@ mod tests {
     #[test]
     fn missing_prefs_mean_the_defaults() {
         let prefs: MachinePrefs = serde_json::from_str("{}").expect("test files");
-        assert_eq!(prefs, MachinePrefs { keep_awake: KeepAwake::WhileAgents, user_tools: UserTools::Tools, allow_user_mcp: false, agents_at_once: None });
+        assert_eq!(prefs, MachinePrefs { keep_awake: KeepAwake::WhileAgents, user_tools: UserTools::Tools, allow_user_mcp: false, agents_at_once: None, start_at_login: false });
     }
 }

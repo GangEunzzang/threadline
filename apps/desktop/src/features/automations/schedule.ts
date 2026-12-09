@@ -5,7 +5,7 @@ export type Preset = "hourly" | "daily" | "weekdays" | "weekly" | "monthly" | "c
 export type Schedule = { preset: Preset; hour: number; minute: number; weekday: number; cron: string };
 
 const text: Dict<
-  | "hourly" | "daily" | "weekdays" | "weekly" | "monthly" | "custom" | "everyMinute" | "everyN" | "w0" | "w1" | "w2" | "w3" | "w4" | "w5" | "w6"
+  | "hourly" | "daily" | "weekdays" | "weekly" | "monthly" | "custom" | "everyMinute" | "everyN" | "push" | "pushTo" | "pr" | "prInto" | "w0" | "w1" | "w2" | "w3" | "w4" | "w5" | "w6"
 > = {
   en: {
     hourly: "Every hour at :{mm}",
@@ -16,6 +16,10 @@ const text: Dict<
     custom: "{cron}",
     everyMinute: "Every minute",
     everyN: "Every {n} minutes",
+    push: "On push",
+    pushTo: "On push to {branch}",
+    pr: "On pull request opened",
+    prInto: "On pull request into {branch}",
     w0: "Sunday",
     w1: "Monday",
     w2: "Tuesday",
@@ -33,6 +37,10 @@ const text: Dict<
     custom: "{cron}",
     everyMinute: "매분",
     everyN: "{n}분마다",
+    push: "푸시될 때",
+    pushTo: "{branch}에 푸시될 때",
+    pr: "PR이 열릴 때",
+    prInto: "{branch} 대상 PR이 열릴 때",
     w0: "일요일",
     w1: "월요일",
     w2: "화요일",
@@ -102,4 +110,12 @@ export function describe(cron: string): string {
   if (s.preset === "hourly") return t("hourly", { mm: pad(s.minute) });
   if (s.preset === "weekly") return t("weekly", { day: weekdayName(s.weekday), time });
   return t(s.preset, { time });
+}
+
+/** What sets the automation off, in words. */
+export function describeWhen(a: { when: string; schedule: string; branch?: string | null }): string {
+  const t = tr(text);
+  if (a.when === "push") return a.branch ? t("pushTo", { branch: a.branch }) : t("push");
+  if (a.when === "pull_request") return a.branch ? t("prInto", { branch: a.branch }) : t("pr");
+  return describe(a.schedule);
 }

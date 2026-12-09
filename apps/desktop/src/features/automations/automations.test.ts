@@ -2,7 +2,8 @@ import type { AutomationView } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
 import { useLang } from "../../shared/i18n";
 import { lastRun, outcomeText, prNumber } from "./outcome";
-import { describe as describeSchedule, parseSchedule, toCron } from "./schedule";
+import { describe as describeSchedule, describeWhen, parseSchedule, toCron } from "./schedule";
+import { triggerText } from "./outcome";
 
 useLang.getState().setPref("en");
 
@@ -52,5 +53,18 @@ describe("run outcomes", () => {
     expect(lastRun(view(false, { state: "done", pr: null, files: 2 })).text).toBe("Paused");
     expect(lastRun(view(false, { state: "running" })).text).toBe("Running");
     expect(lastRun(view(true, null)).text).toBe("Not run yet");
+  });
+});
+
+describe("event triggers", () => {
+  it("say what sets them off", () => {
+    expect(describeWhen({ when: "push", schedule: "", branch: null })).toBe("On push");
+    expect(describeWhen({ when: "push", schedule: "", branch: "release" })).toBe("On push to release");
+    expect(describeWhen({ when: "pull_request", schedule: "", branch: "main" })).toBe("On pull request into main");
+    expect(describeWhen({ when: "schedule", schedule: "0 2 * * *" })).toBe("Every day 02:00");
+    const run = (trigger: string, source: string | null) => ({ trigger, source }) as unknown as Parameters<typeof triggerText>[0];
+    expect(triggerText(run("pull_request", "#9"))).toBe("PR #9");
+    expect(triggerText(run("push", "abc1234"))).toBe("push abc1234");
+    expect(triggerText(run("scheduled", null))).toBeNull();
   });
 });
