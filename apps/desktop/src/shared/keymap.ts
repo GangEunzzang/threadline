@@ -103,7 +103,37 @@ export function bindingOf(id: CommandId, overrides: Bindings): string | null {
   return id in overrides ? (overrides[id] ?? null) : (BY_ID.get(id)?.keys ?? null);
 }
 
-export type Problem = { kind: "reserved" } | { kind: "needsModifier" } | { kind: "taken"; by: CommandId; fixed: boolean };
+export type Preset = "default" | "vscode" | "vim";
+
+/** Ready-made sets of changes from the defaults, for people used to another editor. */
+export const PRESETS: Record<Preset, Bindings> = {
+  default: {},
+  vscode: {
+    palette: "Mod+Shift+P",
+    jumpFeature: "Mod+P",
+    back: "Ctrl+-",
+    nextTab: "Mod+Alt+ArrowRight",
+    prevTab: "Mod+Alt+ArrowLeft",
+    nextChange: "F7",
+    prevChange: "Shift+F7",
+  },
+  vim: {
+    back: "Ctrl+O",
+    jumpFeature: "Ctrl+P",
+    nextTab: "Ctrl+Alt+L",
+    prevTab: "Ctrl+Alt+H",
+    nextChange: "N",
+    prevChange: "Shift+N",
+  },
+};
+
+/** The preset these changes match exactly, if any. */
+export function presetOf(overrides: Bindings): Preset | null {
+  const same = (a: Bindings, b: Bindings) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => k in b && b[k] === v);
+  return (Object.keys(PRESETS) as Preset[]).find((p) => same(PRESETS[p], overrides)) ?? null;
+}
+
+export type Problem ={ kind: "reserved" } | { kind: "needsModifier" } | { kind: "taken"; by: CommandId; fixed: boolean };
 
 /** Why `chord` can't go on `id`, or null when it can. */
 export function problemWith(id: CommandId, chord: string, overrides: Bindings): Problem | null {

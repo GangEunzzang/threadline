@@ -59,9 +59,25 @@ describe("review rows", () => {
     expect(unified.rows.filter((r) => r.type === "comment")).toHaveLength(2);
   });
 
+  it("puts agent notes under their line in both layouts", () => {
+    const notes = [{ path: "src/cart.ts", line: 6, text: "Rounds once" }, { path: "other.ts", line: 6, text: "elsewhere" }];
+    for (const split of [false, true]) {
+      const { rows } = buildRows(input({ split, notes }));
+      const at = rows.findIndex((r) => r.type === "agentNote");
+      expect(rows.filter((r) => r.type === "agentNote")).toHaveLength(1);
+      const before = rows[at - 1];
+      expect(before?.type === "line" ? before.newNo : before?.type === "pair" ? before.right?.no : null).toBe(6);
+    }
+  });
+
+  it("shows changed images for comparing", () => {
+    const states = new Map([["web/logo.png", fileModel("Binary files a/web/logo.png and b/web/logo.png differ\n", "web/logo.png")]]);
+    expect(buildRows(input({ files: ["web/logo.png"], states })).rows.map((r) => r.type)).toEqual(["file", "image"]);
+  });
+
   it("shows loading and binary files as notes", () => {
-    const states = new Map([["a.png", fileModel("Binary files a/a.png and b/a.png differ\n", "a.png")]]);
-    expect(buildRows(input({ files: ["a.png", "b.ts"], states })).rows.map((r) => r.type === "note" && r.note)).toEqual([false, "binary", false, "loading"]);
+    const states = new Map([["a.bin", fileModel("Binary files a/a.bin and b/a.bin differ\n", "a.bin")]]);
+    expect(buildRows(input({ files: ["a.bin", "b.ts"], states })).rows.map((r) => r.type === "note" && r.note)).toEqual([false, "binary", false, "loading"]);
   });
 
   it("orders files by folder and steps between starts", () => {

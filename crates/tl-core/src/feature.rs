@@ -634,7 +634,9 @@ impl FeatureView {
                 | EventKind::DocChangeDismissed { .. }
                 | EventKind::DocChangeRestored { .. }
                 | EventKind::DocsApplied { .. }
-                | EventKind::Committed { .. } => {}
+                | EventKind::Committed { .. }
+                | EventKind::LineNotes { .. }
+                | EventKind::ReviewMarked { .. } => {}
             }
         }
 

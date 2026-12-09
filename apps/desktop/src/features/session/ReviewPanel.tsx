@@ -5,7 +5,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { LinePart } from "../../shared/highlight";
 import { useT, type Dict } from "../../shared/i18n";
 import { useCommandHandlers } from "../../shared/keymap";
-import { useFileKinds } from "./api";
+import { relativeTime } from "../../shared/time";
+import { agentLabel } from "./timeline";
+import { useAgentNotes, useFileKinds, useFilesSince, useMarkReviewed, useReviewPoint } from "./api";
+import { ImageDiff } from "./ImageDiff";
 import { useComments } from "./comments";
 import { buildRows, fileModel, fileTree, nextStart, type Cell, type EditTarget, type FileState, type Row, type Side } from "./reviewModel";
 import { useVirtual } from "./useVirtual";
@@ -17,6 +20,7 @@ const text: Dict<
   | "filesOne" | "files" | "viewedOf" | "viewed" | "viewedLabel" | "changedFiles" | "loading" | "binary" | "noLines" | "unchanged" | "unchangedOne"
   | "showLines" | "commentLabel" | "commentPh" | "delete" | "cancel" | "addComment" | "commentOn" | "added" | "removed" | "yourComment"
   | "hideChat" | "showChat" | "collapse" | "expand" | "changesIn" | "added_kind" | "modified_kind" | "deleted_kind"
+  | "which" | "allChanges" | "sinceReview" | "sinceTitle" | "sinceNone" | "sinceEmpty" | "reply" | "image"
 > = {
   en: {
     split: "Split",
@@ -57,6 +61,14 @@ const text: Dict<
     added_kind: "Added",
     modified_kind: "Changed",
     deleted_kind: "Deleted",
+    which: "Which changes",
+    allChanges: "All changes",
+    sinceReview: "Since last review",
+    sinceTitle: "Changes since you last viewed every file ({time})",
+    sinceNone: "Mark every file viewed to set a review point",
+    sinceEmpty: "Nothing changed since your last review.",
+    reply: "Reply",
+    image: "Image",
   },
   ko: {
     split: "나란히",
@@ -97,6 +109,14 @@ const text: Dict<
     added_kind: "추가",
     modified_kind: "수정",
     deleted_kind: "삭제",
+    which: "볼 변경",
+    allChanges: "전체 변경",
+    sinceReview: "마지막 검토 이후",
+    sinceTitle: "모든 파일을 확인한 뒤 바뀐 것 ({time})",
+    sinceNone: "모든 파일을 확인하면 검토 지점이 생김",
+    sinceEmpty: "마지막 검토 이후 바뀐 것 없음",
+    reply: "답하기",
+    image: "이미지",
   },
 };
 
@@ -164,10 +184,17 @@ export function ReviewPanel({ repo, feature, wide, onWide }: Props) {
   const t = useT(text);
   const [prefs, setPrefs] = useDiffPrefs();
   const kinds = useFileKinds(repo, feature);
-  const tree = useMemo(() => fileTree(feature.files.map((f) => f.path)), [feature.files]);
+  const point = useReviewPoint(repo, feature);
+  const markReviewed = useMarkReviewed(repo, feature);
+  const [sinceMode, setSinceMode] = useState(false);
+  const since = sinceMode ? (point.data?.commit ?? null) : null;
+  const sinceFiles = useFilesSince(repo, feature, since);
+  const files = useMemo(() => (since ? (sinceFiles.data ?? []) : feature.files), [since, sinceFiles.data, feature.files]);
+  const notes = useAgentNotes(repo, feature.id);
+  const tree = useMemo(() => fileTree(files.map((f) => f.path)), [files]);
   const order = useMemo(() => tree.flatMap((g) => g.files.map((f) => f.path)), [tree]);
-  const stats = useMemo(() => new Map(feature.files.map((f) => [f.path, f])), [feature.files]);
-  const { viewed, set: setViewed } = useViewed(repo, feature.id, feature.files);
+  const stats = useMemo(() => new Map(files.map((f) => [f.path, f])), [files]);
+  const { viewed, set: setViewed } = useViewed(repo, since ? `${feature.id}:since:${since}` : feature.id, files);
   const [opened, setOpened] = useState<Set<string>>(new Set());
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const collapsed = useMemo(() => new Set(order.filter((p) => closed.has(p) || (viewed.has(p) && !opened.has(p)))), [order, closed, viewed, opened]);
@@ -176,14 +203,15 @@ export function ReviewPanel({ repo, feature, wide, onWide }: Props) {
   const [cursor, setCursor] = useState<number | null>(null);
   const [wanted, setWanted] = useState<Set<string>>(() => new Set(order.slice(0, 4)));
   const comments = useComments((s) => s.byFeature[feature.id]);
+  const agentName = agentLabel(feature.last_run?.agent ?? "claude_code");
   const addComment = useComments((s) => s.add);
   const removeComment = useComments((s) => s.remove);
 
   const wantedList = useMemo(() => order.filter((p) => wanted.has(p) && !collapsed.has(p)), [order, wanted, collapsed]);
   const diffs = useQueries({
     queries: wantedList.map((path) => ({
-      queryKey: ["diff-model", repo, feature.id, path, feature.updated_ms, prefs.whitespace],
-      queryFn: async () => fileModel(await call("feature.diff", { repo, id: feature.id, path, ignore_whitespace: prefs.whitespace, full: true }), path),
+      queryKey: ["diff-model", repo, feature.id, path, feature.updated_ms, prefs.whitespace, since],
+      queryFn: async () => fileModel(await call("feature.diff", { repo, id: feature.id, path, ignore_whitespace: prefs.whitespace, full: true, since: since ?? undefined }), path),
       staleTime: Infinity,
       retry: false,
     })),
@@ -197,9 +225,9 @@ export function ReviewPanel({ repo, feature, wide, onWide }: Props) {
   const statesKey = wantedList.map((p, i) => `${p}:${diffs[i]?.dataUpdatedAt ?? 0}:${diffs[i]?.status}`).join("|");
 
   const { rows, fileStarts, changeStarts } = useMemo(
-    () => buildRows({ files: order, states, split: prefs.split, fold: prefs.fold, expanded, collapsed, comments: comments ?? [], editing }),
+    () => buildRows({ files: order, states, split: prefs.split, fold: prefs.fold, expanded, collapsed, comments: comments ?? [], editing, notes }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `states` is rebuilt each render; statesKey says when it changed
-    [order, statesKey, prefs.split, prefs.fold, expanded, collapsed, comments, editing],
+    [order, statesKey, prefs.split, prefs.fold, expanded, collapsed, comments, editing, notes],
   );
 
   const keyOf = useCallback((i: number) => rows[i]?.key ?? String(i), [rows]);
@@ -241,6 +269,7 @@ export function ReviewPanel({ repo, feature, wide, onWide }: Props) {
   };
   const toggleViewed = (path: string, on: boolean) => {
     setViewed(path, on);
+    if (on && !since && order.every((p) => p === path || viewed.has(p))) markReviewed.mutate();
     setOpened((s) => {
       const n = new Set(s);
       n.delete(path);
@@ -284,8 +313,8 @@ export function ReviewPanel({ repo, feature, wide, onWide }: Props) {
     }
   };
 
-  const added = feature.files.reduce((n, f) => n + f.added, 0);
-  const removed = feature.files.reduce((n, f) => n + f.removed, 0);
+  const added = files.reduce((n, f) => n + f.added, 0);
+  const removed = files.reduce((n, f) => n + f.removed, 0);
 
   const startComment = (path: string, side: Side, line: number) => setEditing({ path, side, line });
 
@@ -338,6 +367,18 @@ export function ReviewPanel({ repo, feature, wide, onWide }: Props) {
       }
       case "note":
         return <p className={styles.note}>{r.note === "error" ? r.message : t(r.note)}</p>;
+      case "image":
+        return <ImageDiff repo={repo} id={feature.id} path={r.path} since={since} version={feature.updated_ms} />;
+      case "agentNote":
+        return (
+          <div className={styles.agentNote}>
+            <span className={styles.agentWho}>{agentName}</span>
+            <span className={styles.agentText}>{r.text}</span>
+            <Button kind="ghost" onClick={() => setEditing({ path: r.path, side: "new", line: r.line })}>
+              {t("reply")}
+            </Button>
+          </div>
+        );
       case "fold":
         return r.count > 0 ? (
           <button className={styles.fold} onClick={() => setExpanded((s) => new Set([...s, r.id]))} aria-label={t("showLines", { n: r.count })}>
@@ -407,6 +448,21 @@ export function ReviewPanel({ repo, feature, wide, onWide }: Props) {
   return (
     <div className={styles.review}>
       <div className={styles.toolbar}>
+        <span className={styles.segment} role="radiogroup" aria-label={t("which")}>
+          <button role="radio" aria-checked={!sinceMode} className={!sinceMode ? styles.segOn : styles.seg} onClick={() => setSinceMode(false)}>
+            {t("allChanges")}
+          </button>
+          <button
+            role="radio"
+            aria-checked={sinceMode}
+            disabled={!point.data}
+            title={point.data ? t("sinceTitle", { time: relativeTime(point.data.at_ms) }) : t("sinceNone")}
+            className={sinceMode ? styles.segOn : styles.seg}
+            onClick={() => setSinceMode(true)}
+          >
+            {t("sinceReview")}
+          </button>
+        </span>
         <span className={styles.segment} role="radiogroup" aria-label={t("layout")}>
           <button role="radio" aria-checked={prefs.split} className={prefs.split ? styles.segOn : styles.seg} onClick={() => setPrefs({ split: true })}>
             {t("split")}
@@ -426,12 +482,14 @@ export function ReviewPanel({ repo, feature, wide, onWide }: Props) {
         </Switch>
         <span className={styles.grow} />
         <span className={styles.totals}>
-          {t.plural(feature.files.length, "filesOne", "files")} · <span className={styles.plus}>+{added}</span> <span className={styles.minus}>−{removed}</span>
+          {t.plural(files.length, "filesOne", "files")} · <span className={styles.plus}>+{added}</span> <span className={styles.minus}>−{removed}</span>
         </span>
         <Button kind="ghost" aria-pressed={wide} onClick={() => onWide(!wide)}>
           {wide ? t("showChat") : t("hideChat")}
         </Button>
       </div>
+      {since && sinceFiles.data?.length === 0 && <p className={styles.sinceEmpty}>{t("sinceEmpty")}</p>}
+      {sinceFiles.error && <p className={styles.sinceEmpty}>{sinceFiles.error.message}</p>}
       <div className={styles.body}>
         <nav className={styles.tree} aria-label={t("changedFiles")}>
           <div className={styles.progress}>

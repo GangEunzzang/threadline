@@ -100,6 +100,9 @@ The Build step's **Changes** view shows every file the agent changed, coloured b
 - **Split** puts the old and new lines side by side; **Unified** shows them in one column. **Wrap** wraps long lines, **Hide unchanged** folds unchanged lines down to three around each change (click a fold to open it), and **Hide whitespace** leaves out changes that only touch spaces.
 - The file tree on the left groups files by folder with A (added), M (changed) or D (deleted). Tick a file as **Viewed** and it folds away; the count at the top says how many you've seen. Marks are kept per feature, and a file that changes again comes back unticked.
 - **]** and **[** go to the next and previous file, **J** and **K** to the next and previous change, and **V** marks the current file as viewed.
+- **Since last review** shows only what changed after the last time you marked every file viewed, such as the agent's next round of fixes. Marking the last file viewed sets that point; until then the button is off.
+- The agent can leave a short note on a line it changed (a trade-off, a guess, something to check). Notes show under their line with the agent's name; **Reply** opens a comment on that line.
+- A changed image shows before and after, side by side or stacked with a handle to swipe between them.
 - **Wider** hides the chat to give the diff the whole window; **Show chat** brings it back.
 - Large diffs stay fast: only the lines on screen are drawn.
 
@@ -336,7 +339,7 @@ Threadline's own history (the threads, runs and check results) lives on your mac
 
 ## Keyboard shortcuts
 
-Press **⌘/** in the app to see every shortcut. **Settings → Keyboard shortcuts → Change** lists each command with its keys: click the keys, then press the new ones. A shortcut that is already taken asks whether to replace it; keys macOS or text editing need (⌘Q, ⌘C, Enter…) are refused, and shortcuts outside the Changes view need ⌘, ⌃ or ⌥ so typing never sets them off. Backspace turns a shortcut off, **Reset** puts one back and **Reset all** puts them all back. Changes are kept in `keybindings.json` in Threadline's data folder. ⌘K shows the keys as they are now.
+Press **⌘/** in the app to see every shortcut. **Settings → Keyboard shortcuts → Change** lists each command with its keys: click the keys, then press the new ones. A shortcut that is already taken asks whether to replace it; keys macOS or text editing need (⌘Q, ⌘C, Enter…) are refused, and shortcuts outside the Changes view need ⌘, ⌃ or ⌥ so typing never sets them off. Backspace turns a shortcut off, **Reset** puts one back and **Reset all** puts them all back. **VS Code** and **Vim** at the top switch to a ready-made set (for VS Code: ⇧⌘P palette, ⌘P jump to a feature, F7 / ⇧F7 between changes; for Vim: ⌃O back, ⌃P jump to a feature, N / ⇧N between changes); **Default** goes back. Changes are kept in `keybindings.json` in Threadline's data folder. ⌘K shows the keys as they are now.
 
 | Action | Keys |
 |---|---|

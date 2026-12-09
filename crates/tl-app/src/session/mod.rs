@@ -246,6 +246,11 @@ impl App {
                             if let Some(items) = tl_core::spec::criteria_block(&said) {
                                 let _ = app.record(&feature_id, EventKind::CriteriaReport { purpose, items });
                             }
+                            if purpose == RunPurpose::Build
+                                && let Some(notes) = tl_core::notes::notes_block(&said).filter(|n| !n.is_empty())
+                            {
+                                let _ = app.record(&feature_id, EventKind::LineNotes { run_id: sink_run.clone(), notes });
+                            }
                         }
                         RunPurpose::SpecAsk => {
                             if let Some(items) = tl_core::spec::suggestions_block(&said).filter(|i| !i.is_empty()) {

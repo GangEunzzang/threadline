@@ -8,7 +8,7 @@ const text: Dict<
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "revising" | "revised" | "notRevised" | "agentPinOne" | "agentPins" | "pinsSentOne" | "pinsSent"
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenPassedOne" | "screenFailedOne" | "screenRuns"
   | "docsDrafting" | "docsReadyOne" | "docsReady" | "docsNone" | "docsFailed" | "docAccepted" | "docApplied"
-  | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "branchFrom" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed" | "committed" | "amended" | "renamed"
+  | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "branchFrom" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed" | "committed" | "amended" | "renamed" | "notesOne" | "notes"
 > = {
   en: {
     created: "Feature created. Edit the spec on the right, then approve it.",
@@ -65,6 +65,8 @@ const text: Dict<
     committed: "Committed · {subject}",
     amended: "Amended the last commit · {subject}",
     renamed: "Branch renamed to {to}.",
+    notesOne: "{n} note on changed lines. See it in Changes.",
+    notes: "{n} notes on changed lines. See them in Changes.",
   },
   ko: {
     created: "기능을 만들었어요. 오른쪽에서 스펙을 고친 뒤 승인해 주세요.",
@@ -121,6 +123,8 @@ const text: Dict<
     committed: "커밋했어요 · {subject}",
     amended: "마지막 커밋을 고쳤어요 · {subject}",
     renamed: "브랜치 이름을 바꿨어요 · {to}",
+    notesOne: "바뀐 줄에 메모 {n}개를 남겼어요. 변경 내용에서 볼 수 있어요.",
+    notes: "바뀐 줄에 메모 {n}개를 남겼어요. 변경 내용에서 볼 수 있어요.",
   },
 };
 
@@ -413,6 +417,11 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       case "committed":
         items.push({ kind: "system", key: `s${e.seq}`, text: t(k.amend ? "amended" : "committed", { subject: k.subject }), tone: "neutral" });
+        break;
+      case "line_notes":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t.plural(k.notes.length, "notesOne", "notes"), tone: "neutral" });
+        break;
+      case "review_marked":
         break;
       case "branch_renamed":
         items.push({ kind: "system", key: `s${e.seq}`, text: t("renamed", { to: k.to }), tone: "neutral" });

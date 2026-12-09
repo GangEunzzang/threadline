@@ -49,6 +49,8 @@ import type { OpenApp } from "./generated/OpenApp";
 import type { AgentToolsView } from "./generated/AgentToolsView";
 import type { ChangeKind } from "./generated/ChangeKind";
 import type { CommitStatus } from "./generated/CommitStatus";
+import type { FileChange } from "./generated/FileChange";
+import type { ReviewPoint } from "./generated/ReviewPoint";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -132,6 +134,10 @@ type Results = {
   "preview.start": PreviewView;
   "feature.diff": string;
   "feature.kinds": Record<string, ChangeKind>;
+  "feature.image": string | null;
+  "review.point": ReviewPoint | null;
+  "review.mark": ReviewPoint;
+  "review.files": FileChange[];
   "commit.status": CommitStatus;
   "commit.diff": string;
   "commit.stage": CommitStatus;

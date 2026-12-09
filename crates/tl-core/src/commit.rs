@@ -45,6 +45,15 @@ pub struct CommitStatus {
     pub head: Option<HeadCommit>,
 }
 
+/// The folder as it was when every file was last marked viewed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ReviewPoint {
+    pub commit: String,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
+}
+
 pub const DEFAULT_RECIPE: &str = "{title}\n\n{summary}";
 
 pub struct RecipeVars<'a> {

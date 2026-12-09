@@ -133,6 +133,22 @@ impl Vcs for GitCli {
         git(dir, &["branch", "-m", from, to]).map(|_| ())
     }
 
+    fn snapshot(&self, dir: &Path, reference: &str) -> PortResult<String> {
+        work::snapshot(dir, reference)
+    }
+
+    fn changes_since(&self, dir: &Path, point: &str) -> PortResult<Vec<FileChange>> {
+        work::changes_since(dir, point)
+    }
+
+    fn diff_since(&self, dir: &Path, point: &str, path: &str, options: tl_core::ports::DiffOptions) -> PortResult<String> {
+        work::diff_since(dir, point, path, options)
+    }
+
+    fn file_bytes(&self, dir: &Path, rev: Option<&str>, path: &str) -> PortResult<Option<Vec<u8>>> {
+        work::file_bytes(dir, rev, path)
+    }
+
     fn branch_pushed(&self, dir: &Path, branch: &str) -> bool {
         git(dir, &["rev-parse", "--verify", "--quiet", &format!("refs/remotes/origin/{branch}")]).is_ok()
     }

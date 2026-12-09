@@ -28,3 +28,6 @@
 .conflictText { flex: 1; min-width: 0; font-size: 12px; color: var(--tl-you); font-weight: 600; }
 .none { margin: 0; padding: 14px 8px; font-size: 12px; color: var(--tl-muted); }
 .foot { display: flex; gap: 8px; }
+.segment { display: inline-flex; flex: none; padding: 3px; gap: 2px; border-radius: 10px; background: var(--tl-soft); }
+.seg, .segOn { height: 28px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--tl-sub); font-size: 12px; font-weight: 500; }
+.segOn { background: var(--tl-panel); color: var(--tl-ink); box-shadow: var(--tl-shadow); }

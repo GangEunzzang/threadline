@@ -75,9 +75,18 @@ pub enum Request {
     TermWrite { repo: String, pane: String, data: String },
     #[serde(rename = "term.resize")]
     TermResize { repo: String, pane: String, cols: u16, rows: u16 },
-    /// `ignore_whitespace` leaves whitespace-only changes out; `full` adds the whole file as context.
+    /// `ignore_whitespace` leaves whitespace-only changes out; `full` adds the whole file as context; `since` diffs from a review point.
     #[serde(rename = "feature.diff")]
-    FeatureDiff { repo: String, id: FeatureId, path: String, #[serde(default)] #[ts(optional)] ignore_whitespace: Option<bool>, #[serde(default)] #[ts(optional)] full: Option<bool> },
+    FeatureDiff { repo: String, id: FeatureId, path: String, #[serde(default)] #[ts(optional)] ignore_whitespace: Option<bool>, #[serde(default)] #[ts(optional)] full: Option<bool>, #[serde(default)] #[ts(optional)] since: Option<String> },
+    /// An image changed by the feature, as it was (`old`) or is now, as a data URL; `since` compares with a review point.
+    #[serde(rename = "feature.image")]
+    FeatureImage { repo: String, id: FeatureId, path: String, old: bool, #[serde(default)] #[ts(optional)] since: Option<String> },
+    #[serde(rename = "review.point")]
+    ReviewPointGet { repo: String, id: FeatureId },
+    #[serde(rename = "review.mark")]
+    ReviewMark { repo: String, id: FeatureId },
+    #[serde(rename = "review.files")]
+    ReviewFiles { repo: String, id: FeatureId, since: String },
     #[serde(rename = "feature.kinds")]
     FeatureKinds { repo: String, id: FeatureId },
     #[serde(rename = "commit.status")]

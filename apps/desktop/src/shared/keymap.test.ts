@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bindingOf, chordOf, commandFor, keyCaps, problemWith, runCommand, showKeys } from "./keymap";
+import { bindingOf, chordOf, commandFor, keyCaps, PRESETS, presetOf, problemWith, runCommand, showKeys, type CommandId } from "./keymap";
 
 const press = (code: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "altKey" | "shiftKey", boolean>> = {}) => ({
   code,
@@ -40,6 +40,17 @@ describe("keymap", () => {
     expect(problemWith("nextFile", "G", {})).toBeNull();
     expect(problemWith("nextFile", "J", {})).toEqual({ kind: "taken", by: "nextChange", fixed: false });
     expect(problemWith("nextTab", "Mod+D", {})).toBeNull();
+  });
+
+  it("ships presets without clashes and recognises them", () => {
+    for (const [name, preset] of Object.entries(PRESETS)) {
+      for (const [id, chord] of Object.entries(preset)) {
+        expect(chord && problemWith(id as CommandId, chord, preset), `${name}.${id}`).toBeNull();
+      }
+      expect(presetOf(preset)).toBe(name);
+    }
+    expect(presetOf({ palette: "Mod+P" })).toBeNull();
+    expect(chordOf(press("Minus", { ctrlKey: true }), true)).toBe("Ctrl+-");
   });
 
   it("ignores letter shortcuts while typing", () => {

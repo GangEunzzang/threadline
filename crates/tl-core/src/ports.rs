@@ -125,6 +125,21 @@ pub trait Vcs: Send + Sync {
     fn branch_pushed(&self, _dir: &Path, _branch: &str) -> bool {
         false
     }
+    /// A commit holding the folder exactly as it is now, untracked files included, kept under `reference`; the index is left alone.
+    fn snapshot(&self, _dir: &Path, _reference: &str) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    /// Files that differ between the commit `point` and the folder now, untracked files included.
+    fn changes_since(&self, _dir: &Path, _point: &str) -> PortResult<Vec<FileChange>> {
+        Err(PortError::new("not supported"))
+    }
+    fn diff_since(&self, _dir: &Path, _point: &str, _path: &str, _options: DiffOptions) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    /// A file's bytes at `rev`, or in the folder when `rev` is None; None when it isn't there.
+    fn file_bytes(&self, _dir: &Path, _rev: Option<&str>, _path: &str) -> PortResult<Option<Vec<u8>>> {
+        Err(PortError::new("not supported"))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -15,7 +15,10 @@ function read(key: string): Record<string, string> {
 /** Files marked viewed, per feature. A file that changed since it was marked counts as not viewed again. */
 export function useViewed(repo: string, id: string, files: FileChange[]) {
   const key = keyOf(repo, id);
-  const [marks, setMarks] = useState(() => read(key));
+  const [stored, setStored] = useState(() => ({ key, marks: read(key) }));
+  if (stored.key !== key) setStored({ key, marks: read(key) });
+  const marks = stored.key === key ? stored.marks : read(key);
+  const setMarks = (next: Record<string, string>) => setStored({ key, marks: next });
   const viewed = new Set(files.filter((f) => marks[f.path] === signature(f)).map((f) => f.path));
   const set = (path: string, on: boolean) => {
     const file = files.find((f) => f.path === path);

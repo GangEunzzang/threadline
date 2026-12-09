@@ -382,6 +382,18 @@ impl Vcs for FakeVcs {
     fn subject(&self, _dir: &Path, _commit: &str) -> PortResult<String> {
         Ok(self.commits.lock().ok().and_then(|c| c.last().cloned()).unwrap_or_else(|| "Earlier work".into()).lines().next().unwrap_or_default().to_string())
     }
+    fn snapshot(&self, _dir: &Path, reference: &str) -> PortResult<String> {
+        Ok(format!("point-{}", reference.rsplit('/').next().unwrap_or_default()))
+    }
+    fn changes_since(&self, _dir: &Path, _point: &str) -> PortResult<Vec<FileChange>> {
+        Ok(vec![FileChange { path: "logo.png".into(), added: 0, removed: 0 }, FileChange { path: "src/lib.rs".into(), added: 1, removed: 0 }])
+    }
+    fn diff_since(&self, _dir: &Path, _point: &str, path: &str, _options: tl_core::ports::DiffOptions) -> PortResult<String> {
+        Ok(format!("--- a/{path}\n+++ b/{path}\n@@ -1 +1,2 @@\n new\n+newer"))
+    }
+    fn file_bytes(&self, _dir: &Path, rev: Option<&str>, _path: &str) -> PortResult<Option<Vec<u8>>> {
+        Ok(Some(if rev.is_some() { b"old".to_vec() } else { b"new".to_vec() }))
+    }
     fn rename_branch(&self, _dir: &Path, from: &str, to: &str) -> PortResult<()> {
         if let Ok(mut r) = self.renames.lock() {
             r.push(format!("{from} -> {to}"));

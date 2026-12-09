@@ -87,3 +87,8 @@ span.no { cursor: default; }
 .hl_attr, .hl_attribute, .hl_property, .hl_variable, .hl_template_variable, .hl_params { color: var(--tl-sub); }
 .hl_comment, .hl_quote, .hl_meta { color: var(--tl-muted); }
 .hl_comment { font-style: italic; }
+.agentNote { display: flex; align-items: center; gap: 8px; max-width: 640px; margin: 4px 10px 8px; padding: 6px 6px 6px 12px; border-radius: 10px; border: 1px solid var(--tl-line); background: var(--tl-raised); font-family: var(--tl-font); font-size: 12px; white-space: normal; }
+.agentWho { flex: none; font-weight: 600; color: var(--tl-accent-deep); }
+.agentText { flex: 1; min-width: 0; color: var(--tl-ink); }
+.sinceEmpty { margin: 0; padding: 10px 12px; font-size: 12px; color: var(--tl-muted); border-bottom: 1px solid var(--tl-soft); }
+.seg:disabled { color: var(--tl-muted); opacity: 0.6; cursor: default; }

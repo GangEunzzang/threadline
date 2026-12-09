@@ -1,3 +1,4 @@
+import type { LineNote } from "@threadline/api-client";
 import { highlightLines, languageOf, type LinePart } from "../../shared/highlight";
 import type { LineComment } from "./comments";
 import { parseDiff } from "./parseDiff";
@@ -45,7 +46,9 @@ export type Row =
   | { type: "fold"; key: string; path: string; id: string; count: number; text: string | null }
   | { type: "line"; key: string; path: string; cell: Cell; oldNo: number | null; newNo: number | null; side: Side; changeStart: boolean }
   | { type: "pair"; key: string; path: string; left: Cell | null; right: Cell | null; changeStart: boolean }
-  | { type: "comment"; key: string; path: string; side: Side; line: number; code: string };
+  | { type: "comment"; key: string; path: string; side: Side; line: number; code: string }
+  | { type: "agentNote"; key: string; path: string; line: number; text: string }
+  | { type: "image"; key: string; path: string };
 
 export type EditTarget = { path: string; side: Side; line: number };
 
@@ -60,7 +63,11 @@ export type RowsInput = {
   collapsed: Set<string>;
   comments: LineComment[];
   editing: EditTarget | null;
+  notes?: LineNote[];
 };
+
+const IMAGE = /\.(png|jpe?g|gif|webp|avif|bmp|ico|svg)$/i;
+export const isImage = (path: string) => IMAGE.test(path);
 
 export type Rows = { rows: Row[]; fileStarts: number[]; changeStarts: number[] };
 
@@ -120,7 +127,7 @@ export function buildRows(input: RowsInput): Rows {
       continue;
     }
     if (state.binary) {
-      rows.push({ type: "note", key: `n:${path}`, path, note: "binary" });
+      rows.push(isImage(path) ? { type: "image", key: `i:${path}`, path } : { type: "note", key: `n:${path}`, path, note: "binary" });
       continue;
     }
     if (!state.items.some((it) => it.kind !== "hunk")) {
@@ -128,6 +135,10 @@ export function buildRows(input: RowsInput): Rows {
       continue;
     }
     const mine = input.comments.filter((c) => c.path === path);
+    const agentNotes = (input.notes ?? []).filter((n) => n.path === path);
+    const noteRows = (line: number, key: string) => {
+      agentNotes.filter((n) => n.line === line).forEach((n, k) => rows.push({ type: "agentNote", key: `a:${key}:${k}`, path, line, text: n.text }));
+    };
     const commentRows = (side: Side, line: number, code: string, key: string) => {
       const editing = input.editing?.path === path && input.editing.side === side && input.editing.line === line;
       if (editing || mine.some((c) => (c.side ?? "new") === side && c.line === line)) rows.push({ type: "comment", key: `c:${key}:${side}`, path, side, line, code });
@@ -144,6 +155,7 @@ export function buildRows(input: RowsInput): Rows {
         const key = `p:${path}:${left?.no ?? "-"}:${right?.no ?? "-"}`;
         if (k === 0) changeStarts.push(rows.length);
         rows.push({ type: "pair", key, path, left, right, changeStart: k === 0 });
+        if (right) noteRows(right.no, key);
         if (left) commentRows("old", left.no, left.text, key);
         if (right) commentRows("new", right.no, right.text, key);
       }
@@ -176,6 +188,7 @@ export function buildRows(input: RowsInput): Rows {
           const left: Cell = { ...cell, no: it.oldNo ?? 0 };
           const key = `p:${path}:${it.oldNo}:${it.newNo}`;
           rows.push({ type: "pair", key, path, left, right: cell, changeStart: false });
+          noteRows(cell.no, key);
           commentRows("new", cell.no, it.text, key);
         } else {
           block ??= { dels: [], adds: [] };
@@ -189,6 +202,7 @@ export function buildRows(input: RowsInput): Rows {
       if (changeStart) changeStarts.push(rows.length);
       const key = `l:${path}:${it.oldNo ?? "-"}:${it.newNo ?? "-"}`;
       rows.push({ type: "line", key, path, cell, oldNo: it.oldNo, newNo: it.newNo, side: sideOf(it.kind), changeStart });
+      if (it.newNo !== null) noteRows(it.newNo, key);
       commentRows(sideOf(it.kind), cell.no, it.text, key);
     });
     flush();

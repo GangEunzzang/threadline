@@ -149,3 +149,5 @@ export type { CommitStatus } from "./generated/CommitStatus";
 export type { HeadCommit } from "./generated/HeadCommit";
 export type { LineCount } from "./generated/LineCount";
 export type { WorkFile } from "./generated/WorkFile";
+export type { LineNote } from "./generated/LineNote";
+export type { ReviewPoint } from "./generated/ReviewPoint";

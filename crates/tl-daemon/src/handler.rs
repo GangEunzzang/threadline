@@ -77,10 +77,19 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target };
             json(repos.get(&repo)?.send_message(&id, &text, options).map_err(e)?)
         }
-        Request::FeatureDiff { repo, id, path, ignore_whitespace, full } => {
+        Request::FeatureDiff { repo, id, path, ignore_whitespace, full, since } => {
             let options = tl_core::ports::DiffOptions { ignore_whitespace: ignore_whitespace.unwrap_or(false), full: full.unwrap_or(false) };
-            json(repos.get(&repo)?.file_diff_with(&id, &path, options).map_err(e)?)
+            let app = repos.get(&repo)?;
+            json(match since {
+                Some(point) => app.diff_since_review(&id, &path, &point, options),
+                None => app.file_diff_with(&id, &path, options),
+            }
+            .map_err(e)?)
         }
+        Request::FeatureImage { repo, id, path, old, since } => json(repos.get(&repo)?.file_image(&id, &path, old, since.as_deref()).map_err(e)?),
+        Request::ReviewPointGet { repo, id } => json(repos.get(&repo)?.review_point(&id).map_err(e)?),
+        Request::ReviewMark { repo, id } => json(repos.get(&repo)?.mark_reviewed(&id).map_err(e)?),
+        Request::ReviewFiles { repo, id, since } => json(repos.get(&repo)?.changes_since_review(&id, &since).map_err(e)?),
         Request::FeatureKinds { repo, id } => json(repos.get(&repo)?.change_kinds(&id).map_err(e)?),
         Request::CommitStatus { repo, id } => json(repos.get(&repo)?.commit_status(&id).map_err(e)?),
         Request::CommitDiff { repo, id, path, staged } => json(repos.get(&repo)?.commit_diff(&id, &path, staged).map_err(e)?),

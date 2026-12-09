@@ -1585,3 +1585,31 @@ fn hand_commits_stage_parts_amend_and_rename_the_branch() {
     assert!(app.commit(&f.id, "too late", true).is_err(), "shipped commits stay as they are");
     let _ = std::fs::remove_dir_all(&repo);
 }
+
+#[test]
+fn agent_line_notes_and_review_points() {
+    let summary = "Done.\n```notes\n[{\"path\": \"src/lib.rs\", \"line\": 2, \"text\": \"Rounds once at the end\"}]\n```";
+    let script = vec![AgentEvent::Finished { ok: true, summary: Some(summary.into()), duration_ms: 10, cost_usd: None }];
+    let (app, prompts, _) = app(script);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    assert!(prompts.lock().expect("lock")[0].0.contains("```notes"), "the build prompt asks for line notes");
+    let kinds: Vec<_> = app.thread(&f.id).expect("thread").into_iter().map(|e| e.kind).collect();
+    let notes = kinds.iter().find_map(|k| match k {
+        EventKind::LineNotes { notes, .. } => Some(notes.clone()),
+        _ => None,
+    });
+    assert_eq!(notes.expect("notes")[0].text, "Rounds once at the end");
+
+    assert!(app.review_point(&f.id).expect("point").is_none());
+    let point = app.mark_reviewed(&f.id).expect("marks");
+    assert_eq!(point.commit, "point-FEAT-1");
+    assert_eq!(app.review_point(&f.id).expect("point"), Some(point.clone()));
+    assert_eq!(app.changes_since_review(&f.id, &point.commit).expect("files").len(), 2);
+    assert!(app.changes_since_review(&f.id, "someone-else").is_err(), "only the latest point");
+    let diff = app.diff_since_review(&f.id, "src/lib.rs", &point.commit, tl_core::ports::DiffOptions::default()).expect("diff");
+    assert!(diff.contains("+newer"));
+    assert_eq!(app.file_image(&f.id, "logo.png", true, Some(&point.commit)).expect("old").as_deref(), Some("data:image/png;base64,b2xk"));
+    assert!(app.file_image(&f.id, "src/lib.rs", false, None).is_err(), "not an image");
+}

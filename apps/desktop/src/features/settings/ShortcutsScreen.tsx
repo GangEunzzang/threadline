@@ -1,7 +1,7 @@
 import { Button, Icon, Kbd } from "@threadline/ui";
 import { useEffect, useMemo, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
-import { bindingOf, chordOf, COMMANDS, keyCaps, problemWith, showKeys, useKeymap, type CommandDef, type CommandId, type Problem } from "../../shared/keymap";
+import { bindingOf, chordOf, COMMANDS, keyCaps, PRESETS, presetOf, problemWith, showKeys, useKeymap, type CommandDef, type CommandId, type Preset, type Problem } from "../../shared/keymap";
 import { commandText } from "../../shared/keymapText";
 import { Notice } from "../../shared/Notice";
 import { ScreenHeader } from "../../shared/ScreenHeader";
@@ -10,6 +10,7 @@ import styles from "./Shortcuts.module.css";
 const text: Dict<
   | "settings" | "shortcuts" | "help" | "find" | "action" | "where" | "keys" | "press" | "taken" | "takenFixed" | "reserved" | "needsModifier" | "replace"
   | "cancel" | "reset" | "resetAll" | "copy" | "copied" | "off" | "none" | "fixed" | "changeLabel" | "resetLabel"
+  | "presets" | "default" | "vscode" | "vim"
 > = {
   en: {
     settings: "Settings",
@@ -35,6 +36,10 @@ const text: Dict<
     fixed: "Part of the text field",
     changeLabel: "Change the shortcut for {action}",
     resetLabel: "Reset {action} to {keys}",
+    presets: "Start from",
+    default: "Default",
+    vscode: "VS Code",
+    vim: "Vim",
   },
   ko: {
     settings: "설정",
@@ -60,6 +65,10 @@ const text: Dict<
     fixed: "입력 칸 고정 키",
     changeLabel: "{action} 단축키 바꾸기",
     resetLabel: "{action} 단축키를 {keys}로 되돌리기",
+    presets: "기본 키 묶음",
+    default: "기본",
+    vscode: "VS Code",
+    vim: "Vim",
   },
 };
 
@@ -134,6 +143,7 @@ export function ShortcutsScreen() {
   useEffect(() => () => setRecording(false), [setRecording]);
 
   const changed = Object.keys(overrides).length > 0;
+  const preset = presetOf(overrides);
   const problemText = (p: Pending) => {
     const keys = showKeys(p.chord);
     if (!p.problem) return "";
@@ -216,6 +226,13 @@ export function ShortcutsScreen() {
             <span className={styles.headText}>
               <h1 className={styles.title}>{t("shortcuts")}</h1>
               <span className={styles.help}>{t("help")}</span>
+            </span>
+            <span className={styles.segment} role="radiogroup" aria-label={t("presets")}>
+              {(["default", "vscode", "vim"] as Preset[]).map((name) => (
+                <button key={name} role="radio" aria-checked={preset === name} className={preset === name ? styles.segOn : styles.seg} onClick={() => void save(PRESETS[name])}>
+                  {t(name)}
+                </button>
+              ))}
             </span>
           </div>
           <label className={styles.search}>

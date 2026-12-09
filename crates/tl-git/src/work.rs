@@ -197,6 +197,88 @@ pub(crate) fn commit_staged(dir: &Path, message: &str, amend: bool) -> PortResul
     git(dir, &["rev-parse", "HEAD"])
 }
 
+/// Runs git with a scratch index and Threadline's name on new commits, so the real index stays as the person left it.
+fn with_index(dir: &Path, index: &Path, args: &[&str]) -> PortResult<String> {
+    let out = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_INDEX_FILE", index)
+        .env("GIT_AUTHOR_NAME", "Threadline")
+        .env("GIT_AUTHOR_EMAIL", "review@threadline.dev")
+        .env("GIT_COMMITTER_NAME", "Threadline")
+        .env("GIT_COMMITTER_EMAIL", "review@threadline.dev")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| PortError::new(format!("git: {e}")))?;
+    if !out.status.success() {
+        return Err(PortError::new(format!("git {}: {}", args.first().copied().unwrap_or_default(), String::from_utf8_lossy(&out.stderr).trim())));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// The folder as it is now, untracked files included, as a tree object.
+fn tree_now(dir: &Path) -> PortResult<String> {
+    let index = std::env::temp_dir().join(format!("tl-index-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())));
+    let real = git(dir, &["rev-parse", "--path-format=absolute", "--git-path", "index"])?;
+    let made = (|| {
+        // Starting from a copy of the real index keeps git's file-stat cache, so unchanged files aren't read again.
+        if std::fs::copy(&real, &index).is_err() {
+            with_index(dir, &index, &["read-tree", "HEAD"])?;
+        }
+        with_index(dir, &index, &["add", "-A"])?;
+        with_index(dir, &index, &["write-tree"])
+    })();
+    let _ = std::fs::remove_file(&index);
+    made
+}
+
+pub(crate) fn snapshot(dir: &Path, reference: &str) -> PortResult<String> {
+    let tree = tree_now(dir)?;
+    let commit = with_index(dir, Path::new("/nonexistent-threadline-index"), &["commit-tree", &tree, "-p", "HEAD", "-m", "Threadline review point"])?;
+    git(dir, &["update-ref", reference, &commit])?;
+    Ok(commit)
+}
+
+pub(crate) fn changes_since(dir: &Path, point: &str) -> PortResult<Vec<FileChange>> {
+    let tree = tree_now(dir)?;
+    let out = git_raw(dir, &["diff", "--numstat", "--no-renames", "-z", point, &tree], &[], None)?;
+    Ok(numstat_z(&out).into_iter().map(|(path, n)| FileChange { path, added: n.added, removed: n.removed }).collect())
+}
+
+pub(crate) fn diff_since(dir: &Path, point: &str, path: &str, options: DiffOptions) -> PortResult<String> {
+    let tree = tree_now(dir)?;
+    let mut args = vec!["diff", "--no-color", "--no-ext-diff", "--no-renames"];
+    if options.ignore_whitespace {
+        args.push("-w");
+    }
+    args.extend(context_arg(options));
+    args.extend([point, tree.as_str(), "--", path]);
+    git_raw(dir, &args, &[], None)
+}
+
+const MAX_BYTES: u64 = 10 * 1024 * 1024;
+
+pub(crate) fn file_bytes(dir: &Path, rev: Option<&str>, path: &str) -> PortResult<Option<Vec<u8>>> {
+    let Some(rev) = rev else {
+        let file = dir.join(path);
+        return match std::fs::metadata(&file) {
+            Ok(m) if m.len() > MAX_BYTES => Err(PortError::new(tl_core::t!("The file is too big to show.", "파일이 너무 커서 보여 줄 수 없어요."))),
+            Ok(_) => std::fs::read(&file).map(Some).map_err(|e| PortError::new(e.to_string())),
+            Err(_) => Ok(None),
+        };
+    };
+    let spec = format!("{rev}:{path}");
+    let size = Command::new("git").args(["cat-file", "-s", &spec]).current_dir(dir).output().map_err(|e| PortError::new(format!("git: {e}")))?;
+    if !size.status.success() {
+        return Ok(None);
+    }
+    if String::from_utf8_lossy(&size.stdout).trim().parse::<u64>().unwrap_or(0) > MAX_BYTES {
+        return Err(PortError::new(tl_core::t!("The file is too big to show.", "파일이 너무 커서 보여 줄 수 없어요.")));
+    }
+    let out = Command::new("git").args(["cat-file", "blob", &spec]).current_dir(dir).output().map_err(|e| PortError::new(format!("git: {e}")))?;
+    Ok(out.status.success().then_some(out.stdout))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -285,6 +367,28 @@ mod tests {
         vcs.rename_branch(&dir, "main", "thread/feat-1-x").expect("rename");
         assert_eq!(vcs.current_branch(&dir).expect("branch"), "thread/feat-1-x");
         assert!(!vcs.branch_pushed(&dir, "thread/feat-1-x") && !vcs.on_remote(&dir, &amended));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn review_points_hold_the_folder_and_diffs_start_from_them() {
+        let dir = repo("review");
+        std::fs::write(dir.join("a.txt"), "one\n").expect("write");
+        std::fs::write(dir.join("new.txt"), "first\n").expect("write");
+        let vcs = GitCli;
+        let point = vcs.snapshot(&dir, "refs/threadline/reviews/FEAT-1").expect("snapshot");
+        assert!(git(&dir, &["diff", "--cached", "--quiet"]).is_ok(), "the index is untouched");
+        assert_eq!(git(&dir, &["rev-parse", "refs/threadline/reviews/FEAT-1"]).expect("ref"), point);
+        assert!(vcs.changes_since(&dir, &point).expect("files").is_empty(), "nothing changed since the point");
+        std::fs::write(dir.join("new.txt"), "first\nsecond\n").expect("write");
+        std::fs::write(dir.join("later.txt"), "x\n").expect("write");
+        let files = vcs.changes_since(&dir, &point).expect("files");
+        assert_eq!(files.iter().map(|f| (f.path.as_str(), f.added)).collect::<Vec<_>>(), vec![("later.txt", 1), ("new.txt", 1)]);
+        assert!(vcs.diff_since(&dir, &point, "new.txt", DiffOptions::default()).expect("diff").contains("+second"));
+        assert!(git(&dir, &["diff", "--cached", "--quiet"]).is_ok(), "still untouched");
+        assert_eq!(vcs.file_bytes(&dir, Some(&point), "new.txt").expect("old"), Some(b"first\n".to_vec()));
+        assert_eq!(vcs.file_bytes(&dir, None, "new.txt").expect("new"), Some(b"first\nsecond\n".to_vec()));
+        assert_eq!(vcs.file_bytes(&dir, Some("HEAD"), "new.txt").expect("missing"), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

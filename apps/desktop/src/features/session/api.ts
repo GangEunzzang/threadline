@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type CommitStatus, type FeatureId, type FeatureView, type SpecSuggestion, type VariantTarget } from "@threadline/api-client";
+import { useMemo } from "react";
+import { call, type CommitStatus, type FeatureId, type LineNote, type FeatureView, type SpecSuggestion, type VariantTarget } from "@threadline/api-client";
 import { keys } from "../../shared/queryKeys";
 
 export function useFeature(repo: string, id: FeatureId) {
@@ -112,6 +113,48 @@ export function useCommitDiff(repo: string, id: FeatureId, path: string, staged:
     queryKey: ["commit-diff", repo, id, path, staged],
     queryFn: () => call("commit.diff", { repo, id, path, staged }),
     enabled,
+    retry: false,
+  });
+}
+
+const pointKey = (repo: string, id: FeatureId) => ["review-point", repo, id] as const;
+
+export function useReviewPoint(repo: string, feature: FeatureView) {
+  return useQuery({ queryKey: pointKey(repo, feature.id), queryFn: () => call("review.point", { repo, id: feature.id }), enabled: !!feature.last_run });
+}
+
+export function useMarkReviewed(repo: string, feature: FeatureView) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => call("review.mark", { repo, id: feature.id }),
+    onSuccess: (point) => client.setQueryData(pointKey(repo, feature.id), point),
+  });
+}
+
+export function useFilesSince(repo: string, feature: FeatureView, since: string | null) {
+  return useQuery({
+    queryKey: ["review-files", repo, feature.id, since, feature.updated_ms],
+    queryFn: () => call("review.files", { repo, id: feature.id, since: since ?? "" }),
+    enabled: !!since,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+}
+
+/** What the agent noted on lines in its latest run that left notes. */
+export function useAgentNotes(repo: string, id: FeatureId): LineNote[] {
+  const thread = useThread(repo, id);
+  return useMemo(() => {
+    for (const e of [...(thread.data ?? [])].reverse()) if (e.kind.type === "line_notes") return e.kind.notes;
+    return [];
+  }, [thread.data]);
+}
+
+export function useImage(repo: string, id: FeatureId, path: string, old: boolean, since: string | null, version: number) {
+  return useQuery({
+    queryKey: ["image", repo, id, path, old, since, version],
+    queryFn: () => call("feature.image", { repo, id, path, old, since: since ?? undefined }),
+    staleTime: Infinity,
     retry: false,
   });
 }
