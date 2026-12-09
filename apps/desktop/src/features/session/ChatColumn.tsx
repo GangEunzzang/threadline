@@ -10,7 +10,8 @@ import { useDraft } from "../../shared/useDraft";
 import { useLang, useT, type Dict } from "../../shared/i18n";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useAddToSpec, useAsk, useCancelQueued, useSend, useSendQueued, useStop, useThread } from "./api";
+import { useAddToSpec, useAllowTool, useAsk, useCancelQueued, useSend, useSendQueued, useStop, useThread } from "./api";
+import { Refused, type ToolLink } from "./Refused";
 import styles from "./Chat.module.css";
 import { useAllowCommands } from "../../shared/useAllowCommands";
 import { agentLabel, buildTimeline, tokenCount, type AgentItem, type Item, type PlanItem } from "./timeline";
@@ -220,7 +221,7 @@ function Suggestions({ items, spec }: { items: SpecSuggestion[]; spec: SpecLink 
   );
 }
 
-function AgentMessage({ item, running, spec }: { item: AgentItem; running: boolean; spec: SpecLink }) {
+function AgentMessage({ item, running, spec, tools }: { item: AgentItem; running: boolean; spec: SpecLink; tools: ToolLink }) {
   const t = useT(text);
   const lastText = [...item.blocks].reverse().find((b) => b.type === "text");
   return (
@@ -252,6 +253,7 @@ function AgentMessage({ item, running, spec }: { item: AgentItem; running: boole
         </div>
       )}
       {item.suggestions.length > 0 && <Suggestions items={item.suggestions} spec={spec} />}
+      {item.refused.length > 0 && <Refused items={item.refused} tools={tools} />}
       {!item.finished && !item.continued && running && (
         <span className={styles.working} role="status">
           <span className={styles.pulse} />
@@ -274,7 +276,7 @@ function AgentMessage({ item, running, spec }: { item: AgentItem; running: boole
   );
 }
 
-function Row({ item, running, spec }: { item: Item; running: boolean; spec: SpecLink }) {
+function Row({ item, running, spec, tools }: { item: Item; running: boolean; spec: SpecLink; tools: ToolLink }) {
   if (item.kind === "user") return <div className={styles.user} data-selectable>{item.text}</div>;
   if (item.kind === "system")
     return (
@@ -284,7 +286,7 @@ function Row({ item, running, spec }: { item: Item; running: boolean; spec: Spec
         <span className={styles.systemText}>{item.text}</span>
       </div>
     );
-  return <AgentMessage item={item} running={running} spec={spec} />;
+  return <AgentMessage item={item} running={running} spec={spec} tools={tools} />;
 }
 
 export function ChatColumn({
@@ -310,7 +312,8 @@ export function ChatColumn({
   const sendQueued = useSendQueued(repo, feature.id);
   const addToSpec = useAddToSpec(repo, feature.id);
   const stop = useStop(repo, feature.id);
-  const error = send.error ?? ask.error ?? cancel.error ?? addToSpec.error ?? sendQueued.error;
+  const allowTool = useAllowTool(repo, feature.id);
+  const error = send.error ?? ask.error ?? cancel.error ?? addToSpec.error ?? sendQueued.error ?? allowTool.error;
   const asking = !feature.spec_approved;
   const runPurpose = feature.last_run?.purpose;
   const readingSpec = running && (runPurpose === "spec_review" || runPurpose === "spec_ask");
@@ -325,6 +328,12 @@ export function ChatColumn({
   const installed = agents.filter((a) => a.installed);
   const [agent, setAgent] = useState(feature.last_run?.agent ?? installed[0]?.agent ?? "claude_code");
   const [allowCommands, setAllowCommands] = useAllowCommands();
+  const lastRun = [...items].reverse().find((i) => i.kind === "agent");
+  const tools = (item: Item): ToolLink => ({
+    canAllow: !running && item === lastRun,
+    allow: (rule, always) => allowTool.mutate({ rule, always, allowCommands }, { onSuccess: () => setPinned(true) }),
+    pending: allowTool.isPending,
+  });
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const [pinned, setPinned] = useState(true);
@@ -426,7 +435,7 @@ export function ChatColumn({
       <div className={styles.scroll} ref={scroller} onScroll={onScroll} aria-live="polite">
         {thread.isPending && <span className={styles.system}>{t("loading")}</span>}
         {items.map((item) => (
-          <Row key={item.key} item={item} running={running} spec={spec} />
+          <Row key={item.key} item={item} running={running} spec={spec} tools={tools(item)} />
         ))}
         {feature.queued.map((q, i) => (
           <div key={`q${q.seq}`} className={styles.queuedItem}>
@@ -462,6 +471,7 @@ export function ChatColumn({
               cancel.reset();
               addToSpec.reset();
               sendQueued.reset();
+              allowTool.reset();
             }}
           >
             {error.message}

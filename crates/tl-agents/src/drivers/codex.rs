@@ -34,7 +34,7 @@ impl AgentDriver for Codex {
             .and_then(|f| std::fs::read_to_string(f).ok())
             .and_then(|text| rollout_usage(&text))
             .unwrap_or_default();
-        let state = Arc::new(Mutex::new(Turn::resumed(req.cwd.clone(), before)));
+        let state = Arc::new(Mutex::new(Turn { offline: !req.read_only && !network(&req), ..Turn::resumed(req.cwd.clone(), before) }));
         let started = Instant::now();
         spawn_lines(BIN, &args, &req.cwd, &req.prompt, sink, move |line, sink| {
             let Ok(mut turn) = state.lock() else { return false };
@@ -63,7 +63,7 @@ impl AgentDriver for Codex {
 }
 
 /// Codex's sandbox stands in for Claude Code's permission modes: spec and design rounds read only,
-/// builds write in the feature's folder, and "can run commands" also lets commands reach the network.
+/// builds write in the feature's folder, and "can run commands" (or allowing [`NETWORK`]) lets commands reach the network.
 pub fn run_args(req: &RunRequest) -> Vec<String> {
     let mut args: Vec<String> = vec!["exec".into()];
     if let Some(session) = &req.resume_session {
@@ -74,7 +74,7 @@ pub fn run_args(req: &RunRequest) -> Vec<String> {
     let mode = if req.read_only { "read-only" } else { "workspace-write" };
     let mut config = vec![format!("sandbox_mode=\"{mode}\""), "approval_policy=\"never\"".to_string()];
     if !req.read_only {
-        config.push(format!("sandbox_workspace_write.network_access={}", req.allow_commands));
+        config.push(format!("sandbox_workspace_write.network_access={}", network(req)));
         if !req.extra_dirs.is_empty() {
             let dirs: Vec<String> = req.extra_dirs.iter().map(|d| d.to_string_lossy().into_owned()).collect();
             config.push(format!("sandbox_workspace_write.writable_roots={}", serde_json::to_string(&dirs).unwrap_or_else(|_| "[]".into())));
@@ -88,17 +88,35 @@ pub fn run_args(req: &RunRequest) -> Vec<String> {
     args
 }
 
+/// The rule that lets a Codex run reach the network, allowed from a refused command in the chat.
+pub const NETWORK: &str = "codex:network";
+
+fn network(req: &RunRequest) -> bool {
+    req.allow_commands || req.allowed_tools.iter().any(|r| r == NETWORK)
+}
+
+/// What the sandbox prints when a command can't reach the network.
+const OFFLINE: [&str; 6] = ["Could not resolve host", "ENOTFOUND", "EAI_AGAIN", "getaddrinfo", "Network is unreachable", "nodename nor servname"];
+
 #[derive(Default)]
 pub struct Turn {
     cwd: PathBuf,
     thread: Option<String>,
     last_message: Option<String>,
     before: TokenUsage,
+    /// The sandbox blocks the network, so a command failing to reach it was refused, not broken.
+    offline: bool,
+    refused: Vec<AgentEvent>,
 }
 
 impl Turn {
     pub fn new(cwd: impl Into<PathBuf>) -> Self {
         Self { cwd: cwd.into(), ..Self::default() }
+    }
+
+    /// A turn whose sandbox has no network.
+    pub fn offline(cwd: impl Into<PathBuf>) -> Self {
+        Self { cwd: cwd.into(), offline: true, ..Self::default() }
     }
 
     /// A turn on a thread that had already used `before` tokens.
@@ -125,14 +143,16 @@ impl Turn {
                     cached_input_tokens: total.cached_input_tokens.saturating_sub(self.before.cached_input_tokens),
                     output_tokens: total.output_tokens.saturating_sub(self.before.output_tokens),
                 };
-                vec![
-                    AgentEvent::Usage(used),
-                    AgentEvent::Finished { ok: true, summary: self.last_message.clone(), duration_ms: 0, cost_usd: None },
-                ]
+                let mut events = std::mem::take(&mut self.refused);
+                events.push(AgentEvent::Usage(used));
+                events.push(AgentEvent::Finished { ok: true, summary: self.last_message.clone(), duration_ms: 0, cost_usd: None });
+                events
             }
             Some("turn.failed") => {
                 let message = v.pointer("/error/message").and_then(Value::as_str).map(str::to_string);
-                vec![AgentEvent::Finished { ok: false, summary: message, duration_ms: 0, cost_usd: None }]
+                let mut events = std::mem::take(&mut self.refused);
+                events.push(AgentEvent::Finished { ok: false, summary: message, duration_ms: 0, cost_usd: None });
+                events
             }
             _ => Vec::new(),
         }
@@ -151,6 +171,14 @@ impl Turn {
                 vec![AgentEvent::Text(text.into())]
             }
             (Some("command_execution"), "item.started") => tool("Bash", &unwrap_shell(s("command").unwrap_or_default())),
+            (Some("command_execution"), "item.completed") if self.offline && s("status") == Some("failed") => {
+                let output = s("aggregated_output").unwrap_or_default();
+                if self.refused.is_empty() && OFFLINE.iter().any(|m| output.contains(m)) {
+                    let target = unwrap_shell(s("command").unwrap_or_default()).chars().take(160).collect();
+                    self.refused.push(AgentEvent::Refused { name: "Bash".into(), target, rule: NETWORK.into() });
+                }
+                Vec::new()
+            }
             (Some("file_change"), "item.completed") if s("status") != Some("failed") => item
                 .get("changes")
                 .and_then(Value::as_array)
@@ -278,7 +306,7 @@ mod tests {
     use super::*;
 
     fn req(resume: Option<&str>, read_only: bool, allow_commands: bool) -> RunRequest {
-        RunRequest { cwd: "/w".into(), prompt: "hi".into(), resume_session: resume.map(String::from), allow_commands, read_only, extra_dirs: vec!["/tmp/picks".into()] }
+        RunRequest { cwd: "/w".into(), prompt: "hi".into(), resume_session: resume.map(String::from), allow_commands, read_only, extra_dirs: vec!["/tmp/picks".into()], allowed_tools: Vec::new() }
     }
 
     #[test]
@@ -291,6 +319,8 @@ mod tests {
         assert_eq!(build.last().map(String::as_str), Some("-"));
         let offline = run_args(&req(None, false, false));
         assert!(offline.contains(&"sandbox_workspace_write.network_access=false".to_string()));
+        let allowed = run_args(&RunRequest { allowed_tools: vec![NETWORK.into(), "Bash(curl:*)".into()], ..req(None, false, false) });
+        assert!(allowed.contains(&"sandbox_workspace_write.network_access=true".to_string()), "allowing the network from the chat turns it on");
         let review = run_args(&req(Some("t-1"), true, true));
         assert_eq!(&review[..3], ["exec", "resume", "t-1"]);
         assert!(review.contains(&"sandbox_mode=\"read-only\"".to_string()));

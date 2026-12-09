@@ -61,6 +61,9 @@ pub enum EventKind {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         output_tokens: u64,
     },
+    /// The agent tried a tool its permissions don't cover. `rule` is what allowing it would add.
+    ToolRefused { run_id: RunId, tool: String, target: String, rule: String },
+    ToolAllowed { rule: String, always: bool },
     RunFinished {
         run_id: RunId,
         ok: bool,

@@ -503,6 +503,8 @@ impl FeatureView {
                 | EventKind::AgentText { .. }
                 | EventKind::AgentTool { .. }
                 | EventKind::AgentUsage { .. }
+                | EventKind::ToolRefused { .. }
+                | EventKind::ToolAllowed { .. }
                 | EventKind::SpecSuggestions { .. }
                 | EventKind::Released { .. }
                 | EventKind::DocsDraftStarted { .. }

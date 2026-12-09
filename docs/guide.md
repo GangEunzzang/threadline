@@ -82,7 +82,7 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 ## Preview, terminal and review comments
 
 - **Preview** (top right of a feature) runs your app from the feature's own folder, with the command and address from Repository setup. It appears once the address answers. Reload, open in the browser, or stop it from there.
-- **Terminal** runs a command in the feature's folder and keeps the output. **Open in Terminal** opens that folder in macOS Terminal. **Continue this chat in Terminal** opens the agent's session there, so you can keep talking to it in the CLI.
+- **Terminal** runs a command in the feature's folder and keeps the output. **Open in Terminal** opens that folder in macOS Terminal. **Continue this chat in Terminal** opens the agent's session there, so you can keep talking to it in the CLI. For Codex this is `codex resume`; the first time, Codex asks whether you trust the folder.
 - On the Build step, click a line number (or the **+** at the end of a line) to leave a comment. Comments collect at the top of the panel. **Send to the agent** sends them all as one message.
 - Drop files or images on the chat, or press **+** next to the message box, to attach them. The agent can read them.
 - **Pick an element** in the preview, then click any part of your running app. It is outlined as you hover; Esc stops. The element goes into the message box as a chip, and the agent gets its CSS selector, text, position and a screenshot of it as it looks right now (an open menu, text you typed) with your message. Picking works for `http://` and `https://` preview addresses; Threadline serves the preview through a small local proxy that adds the picker.
@@ -98,7 +98,14 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 
 - **Settings**: theme, notifications (with sound) and whether new chats can run commands by default. Mute a single feature with **Mute** at the top of its screen.
 - **Feature folders** (in Settings): keep a folder, remove one, or remove every shipped one at once. Removing keeps the branch and history. The folder comes back the next time the agent runs.
-- **Repository setup → Feature folders**: a command that runs once in each new folder (such as `npm install`) and untracked files to copy in (such as `.env`).
+- **Repository setup → Feature folders**: a command that runs once in each new folder (such as `npm install`), untracked files to copy in (such as `.env`), and heavy folders to share (such as `node_modules` or `.venv`). Shared folders are cloned in before the setup command runs: on APFS a clone takes no extra disk space until a file in it changes, and each feature still has its own copy. Where cloning isn't possible (another volume or file system) the folder is linked instead. For pnpm, which already links from its store, sharing `node_modules` saves disk space rather than time.
+- **Open in**: the button at the top of a feature opens its folder in VS Code, Cursor, Zed, Xcode or Finder, whichever are installed. The arrow next to it picks another app; ⌘K has the same choices. If the agent hasn't made the folder yet, opening makes it. Pick the default app in **Settings → This Mac**.
+- **Keep the Mac awake** (Settings → This Mac): **While agents work** (the default), **Always** or **Off**. While it's on, the background service holds macOS `caffeinate`, so the Mac doesn't sleep in the middle of a run; the display can still turn off. The sidebar shows **Keeping the Mac awake** while it does.
+- **What agents can use** (Settings): which parts of your own Claude Code setup (`~/.claude`) agent runs pick up.
+  - **Tools only** (the default): your MCP servers (from `~/.claude.json`), skills, subagents and commands. Your hooks, plugins and permission rules stay out, so a personal hook can't rewrite the agent's replies and Threadline's permissions decide what runs. The section lists the MCP servers and skills a run will see, and what was left out.
+  - **Everything**: all of `~/.claude`, including hooks, plugins (with their skills and MCP servers) and permission rules.
+  - **Off**: only the repository's own `.claude` settings.
+- **Refused tools**: the agent can edit files in the feature folder and, when commands are allowed, run them. Anything else (an MCP tool, a web fetch, a file outside the folder) is refused the first time, and the chat shows it under **Not allowed yet**. **Allow once** lets the next run use it and asks the agent to try again. **Always in this repository** saves the rule to `threadline/config.json` (`allow_tools`) for every run; remove rules under **What agents can use → Always allowed**.
 - **Agents**: what's running now (with Stop), spend per agent today and over 7 days, and recent runs with their duration, cost and result.
 - **Clone from GitHub** on the welcome screen takes `owner/repo` or a URL, asks where to put it, then opens it.
 
@@ -306,7 +313,7 @@ Threadline looks for `claude` and `codex` using your login shell's `PATH`.
 - Then quit and reopen Threadline.
 
 **The agent says a command needs approval.**
-Turn on **Can run commands** under the message box. Codex always runs in its own sandbox: it can write only in the feature's folder, reads only during spec review, and reaches the network only when **Can run commands** is on.
+Turn on **Can run commands** under the message box, or allow the tool from the chat. Codex always runs in its own sandbox: it can write only in the feature's folder, reads only during spec review, and reaches the network only when **Can run commands** is on. When a Codex command fails because it had no network, the chat shows it under **Not allowed yet**; **Allow once** or **Always in this repository** lets the next run reach the network.
 
 **Merge is disabled.**
 Your main checkout has uncommitted changes, or it isn't on a branch. Commit or stash them, then try again.

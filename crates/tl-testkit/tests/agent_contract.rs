@@ -72,6 +72,19 @@ fn codex_read_only_turn_and_failed_turn() {
 }
 
 #[test]
+fn codex_command_the_sandbox_kept_offline_is_a_refusal_to_allow() {
+    let offline = codex("codex/offline.jsonl", Turn::offline("/work/probe"));
+    contract(&offline);
+    let refused: Vec<_> = offline.iter().filter(|e| matches!(e, AgentEvent::Refused { .. })).collect();
+    assert_eq!(
+        refused,
+        [&AgentEvent::Refused { name: "Bash".into(), target: "curl -sS -o /dev/null https://example.com".into(), rule: tl_agents::drivers::codex::NETWORK.into() }]
+    );
+    let online = codex("codex/offline.jsonl", Turn::new("/work/probe"));
+    assert!(!online.iter().any(|e| matches!(e, AgentEvent::Refused { .. })), "with the network on, a failed request is just a failure");
+}
+
+#[test]
 fn codex_rollout_gives_thread_tokens_and_plan_limits() {
     let rollout = fixture("codex/rollout_tail.jsonl");
     assert_eq!(rollout_usage(&rollout), Some(TokenUsage { input_tokens: 195_146, cached_input_tokens: 151_552, output_tokens: 363 }));

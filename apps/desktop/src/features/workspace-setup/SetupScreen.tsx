@@ -20,7 +20,7 @@ const text: Dict<
   | "agent" | "defaultAgent" | "and" | "installedOne" | "installedMany" | "noAgent"
   | "checks" | "checksBody" | "checksLabel" | "autoRuns" | "autoRunsBody" | "autoRunsLabel"
   | "preview" | "previewBody" | "previewCommand" | "previewUrl"
-  | "folders" | "foldersBody" | "foldersSetup" | "foldersCopy" | "foldersHint"
+  | "folders" | "foldersBody" | "foldersSetup" | "foldersCopy" | "foldersHint" | "foldersShared" | "sharedHint"
   | "guides" | "guidesBody" | "guidesLabel" | "guidesFound"
   | "scope" | "scopeBody" | "scopeApp" | "scopeIgnore" | "scopeHint"
   | "docs" | "docsBody" | "docsDraft" | "docsHint"
@@ -67,6 +67,8 @@ const text: Dict<
     foldersSetup: "Setup command for new feature folders",
     foldersCopy: "Untracked files to copy into each feature folder",
     foldersHint: "The command runs once in each new folder. Listed files (comma-separated) are copied from your repository, since git doesn’t carry them.",
+    foldersShared: "Heavy folders to share with each feature folder",
+    sharedHint: "Cloned in before the setup command runs, so it has less to do. A clone takes no extra disk space until a file in it changes; where cloning isn’t possible the folder is linked instead.",
     docs: "Docs",
     docsBody: "After a feature ships, an agent can propose edits to the docs it affects. You review them on the Docs screen.",
     docsDraft: "Draft doc changes after each ship",
@@ -139,6 +141,8 @@ const text: Dict<
     foldersSetup: "새 기능 폴더 준비 명령",
     foldersCopy: "기능 폴더마다 복사할, git이 추적하지 않는 파일",
     foldersHint: "명령은 새 폴더마다 한 번 실행돼요. 적은 파일(쉼표로 구분)은 git이 옮기지 않아서 저장소에서 복사해요.",
+    foldersShared: "기능 폴더와 나눠 쓸 무거운 폴더",
+    sharedHint: "준비 명령 전에 복제해요. 파일이 바뀌기 전까지는 디스크를 더 쓰지 않아요. 복제할 수 없으면 링크로 연결해요.",
     docs: "문서",
     docsBody: "기능을 출시하면 에이전트가 영향을 받는 문서의 수정안을 만들 수 있어요. 문서 화면에서 검토해요.",
     docsDraft: "출시할 때마다 문서 변경 만들기",
@@ -324,7 +328,7 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
             </span>
           )}
         </Row>
-        <Row state={config.setup?.trim() || (config.copy?.length ?? 0) > 0 ? "ok" : "optional"} title={t("folders")}>
+        <Row state={config.setup?.trim() || (config.copy?.length ?? 0) > 0 || (config.shared?.length ?? 0) > 0 ? "ok" : "optional"} title={t("folders")}>
           <span>{t("foldersBody")}</span>
           <span className={styles.pair}>
             <input
@@ -345,6 +349,15 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
             />
           </span>
           <span className={styles.hint}>{t("foldersHint")}</span>
+          <input
+            className={styles.input}
+            value={(config.shared ?? []).join(", ")}
+            onChange={(e) => set({ shared: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
+            placeholder="node_modules, .venv"
+            spellCheck={false}
+            aria-label={t("foldersShared")}
+          />
+          <span className={styles.hint}>{t("sharedHint")}</span>
         </Row>
         <Row state={config.app?.trim() || (config.ignore?.length ?? 0) > 0 ? "ok" : "optional"} title={t("scope")}>
           <span>{t("scopeBody")}</span>

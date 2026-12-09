@@ -24,6 +24,8 @@ The single list of what Threadline does. Every screen, issue and PR points back 
 | WS-4 | Detect installed agents (Claude Code, Codex, Gemini CLI) | 1 · First run | built (Claude Code, Codex) | v0.1 |
 | WS-5 | Repository settings: default agent, QA command | — | built | v0.1 |
 | WS-6 | Per-repo config file: setup script, gitignored files to copy, default commands | 27 · Settings repo | built (setup command and files to copy into each new feature folder) | v0.1 |
+| WS-10 | Open a feature folder in VS Code, Cursor, Zed, Xcode or Finder; default app setting | — | built (installed apps found in /Applications, ~/Applications or by bundle id; header button with a menu and ⌘K; opening makes the folder if needed; no JetBrains or terminal apps yet) | v0.1 |
+| WS-11 | Share heavy folders (`node_modules`, `.venv`) with each new feature folder | 27 · Settings repo | built (APFS clone with `cp -c`, a link where cloning fails, before the setup command; one list per repository, no per-folder link-or-clone choice) | v0.1 |
 | WS-7 | Clean up old worktrees, keep marked ones | 27 · Settings repo | built (keep, remove one, remove all shipped; folders come back on the next run) | v0.1 |
 
 ## FL · Feature list
@@ -80,7 +82,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
 | BD-1 | Run the agent on its own branch and worktree | 4 · Build | built | v0.1 |
-| BD-2 | Choose the agent: Claude Code or Codex | 4 · Build | built (Codex runs `codex exec --json`: steps, file changes, plan, tokens and plan limits; the same thread resumes on the next message and in Terminal; switching agents hands over a summary of the thread; Codex can't take messages mid-run and reports no cost) | v0.1 |
+| BD-2 | Choose the agent: Claude Code or Codex | 4 · Build | built (Codex runs `codex exec --json`: steps, file changes, plan, tokens and plan limits; the same thread resumes on the next message and in Terminal; switching agents hands over a summary of the thread; a command refused the network shows in the refused-tools card (Codex's sandbox reports no other refusals in `exec --json`); Codex can't take messages mid-run and reports no cost) | v0.1 |
 | BD-3 | Run log with steps and durations | 4 · Build | built (steps grouped in chat) | v0.1 |
 | BD-4 | Progress per done-when criterion | 4 · Build | built | v0.1 |
 | BD-5 | Changed files and diff | 4 · Build | built | v0.1 |
@@ -166,6 +168,8 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 | APP-7 | Restore windows, chats and tabs after restart | 20 · Notifications | built (last screen per repository, last tab per feature, chat and spec drafts) | v0.1 |
 | APP-8 | Notifications: agent done or needs you; Dock badge, sound, mute per feature | 20 · Notifications, 28 · Settings app | built (notify when away, sound, mute per feature, Dock badge) | v0.1 |
 | APP-9 | Command palette and quick jump (⌘K) | 19 · Palette | built | v0.1 |
+| APP-11 | Keep the Mac awake: always, while agents work, or off | 28 · Settings app | built (`caffeinate -i -s` held by the background service; sidebar shows when it's on) | v0.1 |
+| APP-12 | Agent tools: your MCP servers and skills reach Claude Code runs; refused tool calls shown in the chat with allow once / always | 28 · Settings app | built (Codex: network refusals use the same card, and Settings says Codex uses ~/.codex as is; its other sandbox refusals never reach `exec --json`. Settings lists MCP servers and skills read from your files rather than from a live run; plugin skills and servers only with Everything) | v0.1 |
 | APP-10 | Rate limits and reset time per agent account | 17 · Agents | prototype (spend per agent; plan limits and reset times are not reported by the CLIs) | v0.1 |
 | APP-6 | Paid team features: sync, shared workspaces, SSO (separate private code) | — | later | later |
 

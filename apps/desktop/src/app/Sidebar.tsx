@@ -8,10 +8,11 @@ import { RepoList } from "./RepoList";
 import { UpdatePill } from "./UpdatePill";
 import styles from "./Shell.module.css";
 import { keys } from "../shared/queryKeys";
+import { useMachine } from "../shared/machine";
 
 const text: Dict<
   | "main" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting"
-  | "starting" | "ready" | "noAgent"
+  | "starting" | "ready" | "noAgent" | "awake" | "awakeTitle"
 > = {
   en: {
     main: "Main",
@@ -32,6 +33,8 @@ const text: Dict<
     starting: "Starting background service…",
     ready: "{agents} ready",
     noAgent: "No agent found",
+    awake: "Keeping the Mac awake",
+    awakeTitle: "Change in Settings → This Mac",
   },
   ko: {
     main: "메인",
@@ -52,6 +55,8 @@ const text: Dict<
     starting: "백그라운드 서비스를 시작하는 중…",
     ready: "{agents} 준비됐어요",
     noAgent: "에이전트를 찾지 못했어요",
+    awake: "잠자기 방지 중",
+    awakeTitle: "설정 → 이 Mac에서 바꿀 수 있어요",
   },
 };
 
@@ -65,6 +70,7 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
   const go = useRoute((s) => s.go);
   const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), enabled: connection === "connected", staleTime: 300_000 });
   const ready = agents.data?.filter((a) => a.installed).map((a) => a.label) ?? [];
+  const awake = useMachine(connection === "connected").data?.awake ?? false;
   const onFeatures = view.name === "features" || view.name === "inbox" || view.name === "feature";
 
   return (
@@ -137,6 +143,12 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
         </button>
       </div>
       <UpdatePill />
+      {awake && (
+        <button className={styles.awake} title={t("awakeTitle")} onClick={() => go({ name: "settings" })}>
+          <Icon name="sun" size={12} />
+          <span role="status">{t("awake")}</span>
+        </button>
+      )}
       <div className={styles.footer}>
         <span className={`${styles.statusDot} ${connection !== "connected" || ready.length === 0 ? styles.statusDotOff : ""}`} />
         {connection !== "connected"
