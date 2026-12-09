@@ -124,9 +124,10 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 ## Docs
 
 - **Docs** in the sidebar lists the repository's Markdown: README files, Markdown at the root and everything under `docs/`. With an app folder in **Repository setup**, nested docs come from that folder only; paths to leave out are left out here too.
-- Pick a doc to read it rendered, with tables, code, images next to the doc and links. A link to another doc opens it here; a link to a heading scrolls to it.
+- Pick a doc to read it rendered, with tables, coloured code, images next to the doc and links. A link to another doc opens it here; a link to a heading scrolls to it.
 - Search (⌘F) looks through titles and text. Pick a result to open the doc with the matches marked.
-- When a feature ships, an agent reads what changed (it can't edit files) and drafts doc changes. They show under **To review**, and on the doc as green additions and red removals. You get a notification if Threadline isn't in front.
+- An agent can read what a shipped feature changed (it can't edit files) and draft doc changes. Pick the feature under **Draft from a shipped feature** and press **Draft doc changes**, or turn on **Draft doc changes after each ship** under **Docs** in **Repository setup** to do it on every ship. It's off by default because each draft is one agent run.
+- Drafted changes show under **To review**, and on the doc as green additions and red removals. You get a notification if Threadline isn't in front.
   - **Accept** writes the change into a feature called "Update docs for FEAT-n". Open it and ship it like any feature. Later changes from the same feature go into the same docs feature until it ships.
   - **Edit** lets you change the proposed text first; the preview follows as you type and your edits are kept if you leave. **Accept edited** writes your version.
   - **Dismiss** hides the change. **Undo** brings it back for 10 seconds.
@@ -208,6 +209,7 @@ The first time you open a repository, Threadline checks it and fills in what it 
 - **Checks**: the command QA runs, for example `npm test` or `cargo test`. It is read from `package.json`, `Cargo.toml`, `go.mod`, `pytest` settings or a `Makefile`.
 - **App preview**: how to start your app and where it runs. Used to show and capture screens.
 - **App folder**: when the repository holds more than one app (say `mobile/` and an older `frontend/`), the folder Threadline maps and scans for design, and paths to leave out such as `frontend/**`. Empty means the whole repository.
+- **Docs**: whether an agent drafts doc changes after every ship. Off by default, since each draft is one agent run.
 - **Design system**: CSS files that define design tokens, and your components folder.
 - **GitHub**: whether pull requests can be opened from here.
 

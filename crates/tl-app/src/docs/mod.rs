@@ -47,7 +47,8 @@ impl App {
         let docs = self.inner.ports.docs.list(self.repo(), &self.scan_scope());
         let threads = self.all_threads()?;
         let (pending, drafts) = docs::project(&threads, &|id| self.drafting(id));
-        Ok(DocsView { docs, pending, drafts })
+        let sources = docs::sources(&threads);
+        Ok(DocsView { docs, pending, drafts, sources })
     }
 
     pub fn read_doc(&self, path: &str) -> AppResult<String> {
@@ -74,6 +75,9 @@ impl App {
 
     /// Starts a doc draft for a shipped feature, unless it already had one for this code or is a docs update itself.
     pub(crate) fn draft_docs_after_ship(&self, id: &FeatureId) {
+        if !self.repo_config().ok().flatten().is_some_and(|c| c.docs_drafts) {
+            return;
+        }
         let Ok(events) = self.inner.ports.store.events(id) else { return };
         if !docs::wants_draft(&events) || self.drafting(id) {
             return;

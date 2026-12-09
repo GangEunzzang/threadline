@@ -71,5 +71,6 @@ export type { DocDraft } from "./generated/DocDraft";
 export type { DocEntry } from "./generated/DocEntry";
 export type { DocHit } from "./generated/DocHit";
 export type { DocsView } from "./generated/DocsView";
+export type { DocSource } from "./generated/DocSource";
 export type { DraftState } from "./generated/DraftState";
 export type { PendingDocChange } from "./generated/PendingDocChange";

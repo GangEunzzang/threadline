@@ -32,3 +32,5 @@
 .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 4px; }
 .spacer { flex: 1; }
 .note { margin: 0; font-size: 12px; color: var(--tl-muted); }
+.check { display: inline-flex; align-items: center; gap: 8px; color: var(--tl-ink); cursor: pointer; }
+.check input { margin: 0; accent-color: var(--tl-accent); }

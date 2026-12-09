@@ -35,3 +35,11 @@
 .remove p, .remove li, .remove h1, .remove h2, .remove h3, .remove h4, .remove td { text-decoration: line-through; text-decoration-color: var(--tl-bad); }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 ::highlight(doc-search) { background-color: var(--tl-you-soft); color: var(--tl-you); }
+.hl_keyword, .hl_selector_tag, .hl_name, .hl_section, .hl_doctag { color: color-mix(in srgb, var(--tl-accent) 80%, var(--tl-ink)); }
+.hl_string, .hl_regexp, .hl_addition, .hl_char { color: color-mix(in srgb, var(--tl-ok) 72%, var(--tl-ink)); }
+.hl_number, .hl_literal, .hl_symbol, .hl_bullet, .hl_built_in, .hl_type { color: color-mix(in srgb, var(--tl-you) 78%, var(--tl-ink)); }
+.hl_title, .hl_function_, .hl_class_, .hl_selector_class, .hl_selector_id { color: var(--tl-ink); font-weight: 600; }
+.hl_attr, .hl_attribute, .hl_property, .hl_variable, .hl_template_variable, .hl_params { color: var(--tl-sub); }
+.hl_comment, .hl_quote, .hl_meta { color: var(--tl-muted); }
+.hl_comment { font-style: italic; }
+.hl_deletion { color: color-mix(in srgb, var(--tl-bad) 80%, var(--tl-ink)); }

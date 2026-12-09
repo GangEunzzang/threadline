@@ -3,11 +3,11 @@ import { call, type DocsView, type FeatureId } from "@threadline/api-client";
 import { keys } from "../../shared/queryKeys";
 
 export function useDocs(repo: string) {
-  return useQuery({ queryKey: keys.docs(repo), queryFn: () => call("docs.get", { repo }) });
+  return useQuery({ queryKey: keys.docs(repo), queryFn: () => call("docs.get", { repo }), refetchOnWindowFocus: true, refetchOnMount: "always" });
 }
 
 export function useDoc(repo: string, path: string | null) {
-  return useQuery({ queryKey: keys.doc(repo, path ?? ""), queryFn: () => call("docs.read", { repo, path: path ?? "" }), enabled: !!path, retry: false });
+  return useQuery({ queryKey: keys.doc(repo, path ?? ""), queryFn: () => call("docs.read", { repo, path: path ?? "" }), enabled: !!path, retry: false, refetchOnWindowFocus: true });
 }
 
 export function useDocImage(repo: string, path: string | null) {

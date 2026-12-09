@@ -24,4 +24,8 @@ ignore?: Array<string>,
 /**
  * Design rules the agent reads before drawing (files or folders, in or outside the repository), e.g. a design system's DESIGN-LANGUAGE.md.
  */
-design_guides?: Array<string>, };
+design_guides?: Array<string>, 
+/**
+ * After a feature ships, an agent drafts changes to the docs it affects. Off by default: each draft is an agent run.
+ */
+docs_drafts?: boolean, };

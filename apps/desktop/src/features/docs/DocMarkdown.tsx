@@ -3,6 +3,7 @@ import { Lexer, type Token, type Tokens } from "marked";
 import { Fragment, useMemo, type ReactNode } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { useDocImage } from "./api";
+import { highlightCode, type CodePart } from "./highlight";
 import { resolveLink, uniqueSlugger, type DiffBlock } from "./model";
 import styles from "./DocMarkdown.module.css";
 
@@ -64,6 +65,34 @@ function Link({ ctx, href, title, children }: { ctx: DocContext; href: string; t
       {children}
     </a>
   );
+}
+
+const scopeClass = (scope: string | null) =>
+  scope
+    ?.split(" ")
+    .map((s) => styles[`hl_${s.replace(/[^a-z_]/gi, "_")}`])
+    .filter(Boolean)
+    .join(" ") || undefined;
+
+function Parts({ parts }: { parts: CodePart[] }) {
+  return (
+    <>
+      {parts.map((p, i) =>
+        p.parts ? (
+          <span key={i} className={scopeClass(p.scope)}>
+            <Parts parts={p.parts} />
+          </span>
+        ) : (
+          <Fragment key={i}>{p.text}</Fragment>
+        ),
+      )}
+    </>
+  );
+}
+
+function Code({ text, lang }: { text: string; lang?: string }) {
+  const parts = useMemo(() => highlightCode(text, lang), [text, lang]);
+  return <code>{parts ? <Parts parts={parts} /> : text}</code>;
 }
 
 function Inline({ tokens, ctx }: { tokens: Token[]; ctx: DocContext }) {
@@ -134,7 +163,7 @@ function Blocks({ tokens, ctx, ids }: { tokens: Token[]; ctx: DocContext; ids: M
           case "code":
             return (
               <pre key={i} className={styles.pre}>
-                <code>{(tok as Tokens.Code).text}</code>
+                <Code text={(tok as Tokens.Code).text} lang={(tok as Tokens.Code).lang} />
               </pre>
             );
           case "hr":

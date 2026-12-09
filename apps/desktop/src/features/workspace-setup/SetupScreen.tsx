@@ -21,6 +21,7 @@ const text: Dict<
   | "folders" | "foldersBody" | "foldersSetup" | "foldersCopy" | "foldersHint"
   | "guides" | "guidesBody" | "guidesLabel" | "guidesFound"
   | "scope" | "scopeBody" | "scopeApp" | "scopeIgnore" | "scopeHint"
+  | "docs" | "docsBody" | "docsDraft" | "docsHint"
   | "design" | "found" | "tokensAfter" | "andComponents" | "componentsAfter" | "foundEndTokens" | "foundEndComponents" | "noTokens"
   | "signedIn" | "runIt" | "trySample" | "startOwn" | "savedBefore" | "savedAfter"
   | "guide" | "close" | "settingUp" | "setupTitle" | "almost" | "lead" | "looking"
@@ -60,6 +61,10 @@ const text: Dict<
     foldersSetup: "Setup command for new feature folders",
     foldersCopy: "Untracked files to copy into each feature folder",
     foldersHint: "The command runs once in each new folder. Listed files (comma-separated) are copied from your repository, since git doesn’t carry them.",
+    docs: "Docs",
+    docsBody: "After a feature ships, an agent can propose edits to the docs it affects. You review them on the Docs screen.",
+    docsDraft: "Draft doc changes after each ship",
+    docsHint: "Each draft is one agent run. You can always draft by hand from the Docs screen.",
     scope: "App folder",
     scopeBody: "If this repository holds more than one app, say which one Threadline maps and checks for design.",
     scopeApp: "Folder the app lives in",
@@ -122,6 +127,10 @@ const text: Dict<
     foldersSetup: "새 기능 폴더 준비 명령",
     foldersCopy: "기능 폴더마다 복사할, git이 추적하지 않는 파일",
     foldersHint: "명령은 새 폴더마다 한 번 실행돼요. 적은 파일(쉼표로 구분)은 git이 옮기지 않아서 저장소에서 복사해요.",
+    docs: "문서",
+    docsBody: "기능을 출시하면 에이전트가 영향을 받는 문서의 수정안을 만들 수 있어요. 문서 화면에서 검토해요.",
+    docsDraft: "출시할 때마다 문서 변경 만들기",
+    docsHint: "만들 때마다 에이전트를 한 번 실행해요. 문서 화면에서 언제든 직접 만들 수 있어요.",
     scope: "앱 폴더",
     scopeBody: "저장소에 앱이 여러 개 있으면 Threadline이 지도를 만들고 디자인을 살필 앱을 골라요.",
     scopeApp: "앱이 있는 폴더",
@@ -321,6 +330,14 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
             />
           </span>
           <span className={styles.hint}>{t("scopeHint")}</span>
+        </Row>
+        <Row state={config.docs_drafts ? "ok" : "optional"} title={t("docs")}>
+          <span>{t("docsBody")}</span>
+          <label className={styles.check}>
+            <input type="checkbox" checked={!!config.docs_drafts} onChange={(e) => set({ docs_drafts: e.target.checked })} />
+            {t("docsDraft")}
+          </label>
+          <span className={styles.hint}>{t("docsHint")}</span>
         </Row>
         <Row state={report.design.tokens.length > 0 ? "ok" : "optional"} title={t("design")}>
           {report.design.tokens.length > 0 ? (

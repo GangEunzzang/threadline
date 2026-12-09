@@ -478,9 +478,14 @@ fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
 const DOCS_REPLY: &str = "Updated the guide.\n```docs\n[{\"path\": \"docs/guide.md\", \"reason\": \"Mention the fast flag\", \"edits\": [{\"find\": \"Run it.\", \"replace\": \"Run it with --fast.\"}]}]\n```";
 
 fn shipped_with_docs(reply: &str) -> (App, Prompts, Arc<tl_testkit::MemoryDocs>, tl_core::FeatureId) {
+    shipped_with(reply, true)
+}
+
+fn shipped_with(reply: &str, auto: bool) -> (App, Prompts, Arc<tl_testkit::MemoryDocs>, tl_core::FeatureId) {
     let docs = Arc::new(tl_testkit::MemoryDocs::with(&[("README.md", "# Shop\n"), ("docs/guide.md", "# Guide\n\nRun it.\n"), ("src/notes.md", "not a doc")]));
     let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: Some(reply.into()), duration_ms: 5, cost_usd: None }];
     let (app, prompts, _, _, _) = app_parts_with(script, docs.clone());
+    app.save_config(&tl_core::RepoConfig { docs_drafts: auto, ..tl_core::RepoConfig::default() }).expect("saves");
     let f = app.create_feature("Fast mode").expect("creates");
     app.approve_spec(&f.id).expect("approves");
     app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
@@ -534,4 +539,15 @@ fn a_reply_without_doc_changes_shows_as_a_failed_draft() {
     assert!(view.pending.is_empty());
     assert_eq!((view.drafts[0].feature.clone(), view.drafts[0].state), (id, tl_core::DraftState::Failed));
     assert!(view.drafts[0].note.as_deref().is_some_and(|n| n.contains("I looked around.")));
+}
+
+#[test]
+fn doc_drafts_after_ship_are_off_until_turned_on_but_can_be_started_by_hand() {
+    let (app, prompts, _, id) = shipped_with(DOCS_REPLY, false);
+    assert_eq!(prompts.lock().expect("lock").len(), 1, "only the build ran");
+    let view = app.docs_view().expect("docs");
+    assert!(view.pending.is_empty());
+    assert_eq!(view.sources.iter().map(|s| s.feature.clone()).collect::<Vec<_>>(), vec![id.clone()]);
+    let drafted = app.draft_docs(&id).expect("drafts by hand");
+    assert_eq!(drafted.pending.len(), 1);
 }

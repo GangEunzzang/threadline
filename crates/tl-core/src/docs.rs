@@ -66,12 +66,22 @@ pub struct DocDraft {
     pub at_ms: i64,
 }
 
+/// A shipped feature doc changes can be drafted from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct DocSource {
+    pub feature: FeatureId,
+    pub title: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct DocsView {
     pub docs: Vec<DocEntry>,
     pub pending: Vec<PendingDocChange>,
     pub drafts: Vec<DocDraft>,
+    /// Shipped features, most recently shipped first; docs updates are left out.
+    pub sources: Vec<DocSource>,
 }
 
 /// What the agent proposes for one doc: edits to existing text, or the whole text of a new doc.
@@ -317,6 +327,19 @@ pub fn project(features: &[(FeatureId, String, Vec<Event>)], running: &dyn Fn(&F
     (pending, drafts)
 }
 
+pub fn sources(features: &[(FeatureId, String, Vec<Event>)]) -> Vec<DocSource> {
+    let mut list: Vec<(i64, DocSource)> = features
+        .iter()
+        .filter(|(_, _, events)| applied_for(events).is_none())
+        .filter_map(|(id, title, events)| {
+            let at = events.iter().rev().find(|e| matches!(e.kind, EventKind::Shipped { .. }))?.at_ms;
+            Some((at, DocSource { feature: id.clone(), title: title.clone() }))
+        })
+        .collect();
+    list.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+    list.into_iter().map(|(_, s)| s).collect()
+}
+
 /// The feature that collects doc edits for `source`, if one was started and hasn't shipped.
 pub fn applied_for(events: &[Event]) -> Option<FeatureId> {
     events.iter().find_map(|e| match &e.kind {
@@ -441,6 +464,18 @@ mod tests {
         assert_eq!(drafts[0].state, DraftState::Stopped);
         let empty = vec![ev(1, EventKind::DocsDraftStarted { agent: "a".into() }), ev(2, EventKind::DocsDrafted { ok: true, changes: vec![], note: None })];
         assert_eq!(project(&[(id, "T".into(), empty)], &|_| false).1[0].state, DraftState::NothingToChange);
+    }
+
+    #[test]
+    fn sources_are_shipped_features_newest_first_without_docs_updates() {
+        let shipped = |seq| ev(seq, EventKind::Shipped { method: crate::event::ShipMethod::Merge, commit: "c".into(), target: "main".into(), url: None });
+        let list = sources(&[
+            (FeatureId::from_number(1), "A".into(), vec![shipped(1)]),
+            (FeatureId::from_number(2), "B".into(), vec![]),
+            (FeatureId::from_number(3), "C".into(), vec![shipped(5)]),
+            (FeatureId::from_number(4), "Docs".into(), vec![ev(1, EventKind::DocsApplied { source: FeatureId::from_number(1), path: "a.md".into() }), shipped(9)]),
+        ]);
+        assert_eq!(list.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), vec!["C", "A"]);
     }
 
     #[test]

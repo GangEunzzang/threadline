@@ -1,4 +1,4 @@
-import type { DocDraft, DocHit, FeatureId, PendingDocChange } from "@threadline/api-client";
+import type { DocDraft, DocHit, DocSource, FeatureId, PendingDocChange } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
@@ -6,9 +6,13 @@ import { changeKey, type TreeNode } from "./model";
 import styles from "./Docs.module.css";
 
 const text: Dict<
+  | "manual" | "manualLabel" | "draft"
   | "review" | "from" | "drafting" | "failed" | "stopped" | "nothing" | "stop" | "again" | "docs" | "noResults" | "results" | "titleMatch" | "newDoc"
 > = {
   en: {
+    manual: "Draft from a shipped feature",
+    manualLabel: "Shipped feature",
+    draft: "Draft doc changes",
     review: "To review",
     from: "from {id}",
     drafting: "Drafting doc changes for {id}…",
@@ -24,6 +28,9 @@ const text: Dict<
     newDoc: "new",
   },
   ko: {
+    manual: "출시한 기능에서 만들기",
+    manualLabel: "출시한 기능",
+    draft: "문서 변경 만들기",
     review: "검토할 변경",
     from: "{id}에서",
     drafting: "{id}의 문서 변경을 만드는 중…",
@@ -73,6 +80,7 @@ type Props = {
   selected: string | null;
   pending: PendingDocChange[];
   drafts: DocDraft[];
+  sources: DocSource[];
   known: Set<string>;
   hits: DocHit[] | null;
   query: string;
@@ -82,7 +90,32 @@ type Props = {
   onDraft: (id: FeatureId) => void;
 };
 
-export function DocsNav({ tree, selected, pending, drafts, known, hits, query, busy, onOpen, onStop, onDraft }: Props) {
+function ManualDraft({ sources, drafts, busy, onDraft }: { sources: DocSource[]; drafts: DocDraft[]; busy: FeatureId | null; onDraft: (id: FeatureId) => void }) {
+  const t = useT(text);
+  const [picked, setPicked] = useState<FeatureId | null>(null);
+  const id = picked && sources.some((s) => s.feature === picked) ? picked : (sources[0]?.feature ?? null);
+  const drafting = drafts.some((d) => d.feature === id && d.state === "drafting");
+  if (!id) return null;
+  return (
+    <section className={styles.navSection} aria-label={t("manual")}>
+      <h2 className={styles.navTitle}>{t("manual")}</h2>
+      <div className={styles.manual}>
+        <select className={styles.select} value={id} aria-label={t("manualLabel")} onChange={(e) => setPicked(e.target.value)}>
+          {sources.map((s) => (
+            <option key={s.feature} value={s.feature}>
+              {s.feature} · {s.title}
+            </option>
+          ))}
+        </select>
+        <Button disabled={drafting || busy === id} onClick={() => onDraft(id)}>
+          {t("draft")}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+export function DocsNav({ tree, selected, pending, drafts, sources, known, hits, query, busy, onOpen, onStop, onDraft }: Props) {
   const t = useT(text);
   if (hits) {
     return (
@@ -143,6 +176,7 @@ export function DocsNav({ tree, selected, pending, drafts, known, hits, query, b
           ))}
         </section>
       )}
+      <ManualDraft sources={sources} drafts={drafts} busy={busy} onDraft={onDraft} />
       {tree.length > 0 && (
         <section className={styles.navSection} aria-label={t("docs")}>
           <h2 className={styles.navTitle}>{t("docs")}</h2>

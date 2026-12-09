@@ -294,6 +294,7 @@ export function DocsScreen({ repo, path: routePath }: { repo: RepoInfo; path?: s
             selected={path}
             pending={pending}
             drafts={docs.data?.drafts ?? []}
+            sources={docs.data?.sources ?? []}
             known={known}
             hits={query.trim() ? (search.data ?? null) : null}
             query={query}
