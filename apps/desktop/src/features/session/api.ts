@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type FeatureId, type VariantTarget } from "@threadline/api-client";
+import { call, type FeatureId, type FeatureView, type SpecSuggestion, type VariantTarget } from "@threadline/api-client";
 import { keys } from "../../shared/queryKeys";
 
 export function useFeature(repo: string, id: FeatureId) {
@@ -21,4 +21,25 @@ export function useSend(repo: string, id: FeatureId) {
 
 export function useStop(repo: string, id: FeatureId) {
   return useMutation({ mutationFn: () => call("run.stop", { repo, id }) });
+}
+
+function useFeatureMutation<T>(repo: string, id: FeatureId, fn: (arg: T) => Promise<FeatureView>) {
+  const client = useQueryClient();
+  return useMutation({ mutationFn: fn, onSuccess: (view) => client.setQueryData(keys.feature(repo, id), view) });
+}
+
+export function useAsk(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, (question: string) => call("spec.ask", { repo, id, question }));
+}
+
+export function useCancelQueued(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, (seq: number) => call("message.cancel", { repo, id, seq }));
+}
+
+export function useAddToSpec(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, (suggestion: SpecSuggestion) => call("spec.add", { repo, id, suggestion }));
+}
+
+export function useSendQueued(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, () => call("message.send_queued", { repo, id }));
 }

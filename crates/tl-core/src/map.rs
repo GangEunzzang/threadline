@@ -80,6 +80,31 @@ pub struct MapView {
     pub exists: bool,
     pub map: FeatureMap,
     pub screens: Vec<MapScreenView>,
+    /// Screens waiting to run one after another, such as auto-runs after a build.
+    pub queue: crate::evidence::QueueView,
+}
+
+/// A map screen a feature changes, with the runs made in that feature's folder.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct FeatureScreen {
+    pub id: String,
+    pub name: String,
+    pub route: String,
+    /// Some journey on the screen has a command to run.
+    pub runnable: bool,
+    /// Newest first.
+    pub runs: Vec<crate::evidence::MapRun>,
+}
+
+/// The screens a feature changes and the repository's run queue, for the feature's Checks step.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct FeatureScreens {
+    pub map_exists: bool,
+    pub screens: Vec<FeatureScreen>,
+    pub queue: crate::evidence::QueueView,
+    pub auto_runs: bool,
 }
 
 impl MapScreen {

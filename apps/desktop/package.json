@@ -19,6 +19,8 @@
     "@tauri-apps/plugin-opener": "^2.7.3",
     "@threadline/api-client": "workspace:*",
     "@threadline/ui": "workspace:*",
+    "highlight.js": "11.11.1",
+    "marked": "18.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zustand": "^5.1.0"

@@ -38,7 +38,11 @@ impl SqliteEventStore {
                v INTEGER NOT NULL,
                kind TEXT NOT NULL
              );
-             CREATE INDEX IF NOT EXISTS events_feature ON events(feature_id, seq);",
+             CREATE INDEX IF NOT EXISTS events_feature ON events(feature_id, seq);
+             CREATE TABLE IF NOT EXISTS pins (
+               position INTEGER PRIMARY KEY,
+               feature_id TEXT NOT NULL
+             );",
         )
         .map_err(err)?;
         Ok(Self { conn: Mutex::new(conn) })
@@ -86,6 +90,23 @@ impl EventStore for SqliteEventStore {
             .map_err(err)?;
         let rows = stmt.query_map([], |r| r.get::<_, String>(0)).map_err(err)?;
         Ok(rows.filter_map(|r| r.ok()).filter_map(|s| FeatureId::parse(&s)).collect())
+    }
+
+    fn pins(&self) -> PortResult<Vec<FeatureId>> {
+        let conn = self.lock()?;
+        let mut stmt = conn.prepare("SELECT feature_id FROM pins ORDER BY position").map_err(err)?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0)).map_err(err)?;
+        Ok(rows.filter_map(|r| r.ok()).filter_map(|s| FeatureId::parse(&s)).collect())
+    }
+
+    fn set_pins(&self, ids: &[FeatureId]) -> PortResult<()> {
+        let mut conn = self.lock()?;
+        let tx = conn.transaction().map_err(err)?;
+        tx.execute("DELETE FROM pins", []).map_err(err)?;
+        for (i, id) in ids.iter().enumerate() {
+            tx.execute("INSERT INTO pins (position, feature_id) VALUES (?1, ?2)", params![i as i64, id.as_str()]).map_err(err)?;
+        }
+        tx.commit().map_err(err)
     }
 }
 

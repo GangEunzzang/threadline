@@ -27,6 +27,22 @@ pub struct CriterionStatus {
     pub note: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum SuggestionKind {
+    Decision,
+    Criterion,
+}
+
+/// A change to the spec an agent proposed while answering a question about it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct SpecSuggestion {
+    pub kind: SuggestionKind,
+    pub text: String,
+}
+
 /// The starting spec for a new feature: what was asked for, then the sections a spec needs.
 pub fn template(description: &str) -> String {
     let description = description.trim();
@@ -84,10 +100,37 @@ pub fn criteria_block(text: &str) -> Option<Vec<CriterionStatus>> {
     serde_json::from_str(fenced(text, "criteria")?).ok()
 }
 
+pub fn suggestions_block(text: &str) -> Option<Vec<SpecSuggestion>> {
+    let mut list: Vec<SpecSuggestion> = serde_json::from_str(fenced(text, "suggestions")?).ok()?;
+    for s in list.iter_mut() {
+        s.text = s.text.trim().trim_start_matches("- ").trim().to_string();
+    }
+    list.retain(|s| !s.text.is_empty());
+    list.truncate(5);
+    Some(list)
+}
+
+/// Adds a line under a section heading, making the section when the spec has none.
+pub fn with_item(spec: &str, heading: &str, line: &str) -> String {
+    let line = format!("- {}", line.trim());
+    let marker = format!("## {heading}");
+    match spec.find(&marker) {
+        Some(at) => {
+            let end = spec[at..].find("\n## ").map(|rel| at + rel).unwrap_or(spec.len());
+            let section = &spec[at..end];
+            let kept: Vec<&str> = section.trim_end().lines().filter(|l| l.trim() != "-").collect();
+            let tail = &spec[end..];
+            let sep = if tail.is_empty() { "\n" } else { "\n\n" };
+            format!("{}{}\n{line}{sep}{}", &spec[..at], kept.join("\n"), tail.trim_start_matches('\n'))
+        }
+        None => format!("{}\n\n{marker}\n{line}\n", spec.trim_end()),
+    }
+}
+
 /// Text to show people: the JSON blocks are for Threadline, not for reading.
 pub fn without_blocks(text: &str) -> String {
     let mut out = text.to_string();
-    for lang in ["questions", "criteria", "pins"] {
+    for lang in ["questions", "criteria", "suggestions", "pins"] {
         let open = format!("```{lang}");
         while let Some(start) = out.find(&open) {
             let Some(rel) = out[start + open.len()..].find("```") else { break };
@@ -119,5 +162,21 @@ mod tests {
         let done = "Built it.\n```criteria\n[{\"criterion\":\"People pick a reason\",\"status\":\"done\"}]\n```";
         assert_eq!(criteria_block(done).expect("parses")[0].status, CriterionState::Done);
         assert!(questions_block("no block").is_none());
+        let asked = "Yes, it is.\n```suggestions\n[{\"kind\":\"criterion\",\"text\":\"- Empty reasons are rejected\"},{\"kind\":\"decision\",\"text\":\" \"}]\n```";
+        assert_eq!(suggestions_block(asked).expect("parses"), vec![SpecSuggestion { kind: SuggestionKind::Criterion, text: "Empty reasons are rejected".into() }]);
+        assert_eq!(without_blocks(asked), "Yes, it is.");
+    }
+
+    #[test]
+    fn items_land_in_their_section() {
+        let spec = "Cancel reasons\n\n## Done when\n- \n\n## Out of scope\n- Refunds\n";
+        let added = with_item(spec, "Done when", "People pick a reason");
+        assert_eq!(added, "Cancel reasons\n\n## Done when\n- People pick a reason\n\n## Out of scope\n- Refunds\n");
+        let again = with_item(&added, "Done when", "Ops see a count");
+        assert_eq!(criteria(&again), vec!["People pick a reason", "Ops see a count"]);
+        let last = with_item(&again, "Out of scope", "Exports");
+        assert!(last.ends_with("## Out of scope\n- Refunds\n- Exports\n"));
+        let made = with_item("Just a line", "Decisions", "Keep it short");
+        assert_eq!(made, "Just a line\n\n## Decisions\n- Keep it short\n");
     }
 }

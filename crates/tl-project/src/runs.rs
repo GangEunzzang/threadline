@@ -1,7 +1,7 @@
 use base64::Engine;
 use std::fs;
 use std::path::{Path, PathBuf};
-use tl_core::evidence::{inside_run, parse_manifest, Manifest, MapRun};
+use tl_core::evidence::{inside_run, parse_manifest, Manifest, MapRun, Pixels};
 use tl_core::ports::{MapRuns, PortError, PortResult};
 use tl_core::t;
 
@@ -82,10 +82,25 @@ impl MapRuns for LocalRuns {
         (inside_run(name) && path.is_file()).then_some(path)
     }
 
+    fn pixels(&self, repo: &Path, id: &str, name: &str) -> Option<Pixels> {
+        crate::pixels::decode(&fs::read(self.path(repo, id, name)?).ok()?)
+    }
+
+    fn same_file(&self, repo: &Path, a: (&str, &str), b: (&str, &str)) -> bool {
+        match (self.path(repo, a.0, a.1), self.path(repo, b.0, b.1)) {
+            (Some(x), Some(y)) => fs::read(x).ok().is_some_and(|x| fs::read(y).ok().is_some_and(|y| x == y)),
+            _ => false,
+        }
+    }
+
     fn remove(&self, repo: &Path, id: &str) {
         if let Ok(id) = safe_id(id) {
             let _ = fs::remove_dir_all(root(repo).join(id));
         }
+    }
+
+    fn export(&self, path: &Path, html: &str) -> PortResult<()> {
+        fs::write(path, html).map_err(|e| PortError(e.to_string()))
     }
 }
 

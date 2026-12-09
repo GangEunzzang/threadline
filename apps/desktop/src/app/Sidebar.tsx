@@ -10,7 +10,7 @@ import styles from "./Shell.module.css";
 import { keys } from "../shared/queryKeys";
 
 const text: Dict<
-  | "main" | "jump" | "features" | "waiting" | "designs" | "map" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts"
+  | "main" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting"
   | "starting" | "ready" | "noAgent"
 > = {
   en: {
@@ -20,6 +20,9 @@ const text: Dict<
     waiting: "{n} waiting on you",
     designs: "Designs",
     map: "Map",
+    docs: "Docs",
+    docsWaiting: "{n} doc changes to review",
+    releases: "Releases",
     newFeature: "New feature",
     guide: "Getting started",
     agents: "Agents",
@@ -37,6 +40,9 @@ const text: Dict<
     waiting: "{n}개가 나를 기다려요",
     designs: "디자인",
     map: "지도",
+    docs: "문서",
+    docsWaiting: "검토할 문서 변경 {n}개",
+    releases: "릴리스",
     newFeature: "새 기능",
     guide: "시작 가이드",
     agents: "에이전트",
@@ -49,9 +55,9 @@ const text: Dict<
   },
 };
 
-type Props = { connection: "connecting" | "connected" | "lost"; waiting: number; onSetup: () => void; onShortcuts: () => void; onPalette: () => void };
+type Props = { connection: "connecting" | "connected" | "lost"; waiting: number; docChanges: number; onSetup: () => void; onShortcuts: () => void; onPalette: () => void };
 
-export function Sidebar({ connection, waiting, onSetup, onShortcuts, onPalette }: Props) {
+export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts, onPalette }: Props) {
   const t = useT(text);
   const guideOpen = useGuide((s) => s.open);
   const setGuide = useGuide((s) => s.setOpen);
@@ -87,6 +93,19 @@ export function Sidebar({ connection, waiting, onSetup, onShortcuts, onPalette }
         <button className={`${styles.navItem} ${view.name === "map" ? styles.navActive : ""}`} onClick={() => go({ name: "map" })}>
           <Icon name="branch" />
           {t("map")}
+        </button>
+        <button className={`${styles.navItem} ${view.name === "docs" ? styles.navActive : ""}`} onClick={() => go({ name: "docs" })}>
+          <Icon name="docs" />
+          {t("docs")}
+          {docChanges > 0 && (
+            <span className={styles.count} aria-label={t("docsWaiting", { n: docChanges })}>
+              {docChanges}
+            </span>
+          )}
+        </button>
+        <button className={`${styles.navItem} ${view.name === "releases" ? styles.navActive : ""}`} onClick={() => go({ name: "releases" })}>
+          <Icon name="release" />
+          {t("releases")}
         </button>
         <button className={`${styles.navItem} ${view.name === "new" ? styles.navActive : ""}`} onClick={() => go({ name: "new" })}>
           <Icon name="plus" />

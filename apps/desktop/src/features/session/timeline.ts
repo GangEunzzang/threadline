@@ -1,10 +1,12 @@
-import type { Event, FileChange } from "@threadline/api-client";
+import type { Event, FileChange, SpecSuggestion } from "@threadline/api-client";
 import { tr, type Dict } from "../../shared/i18n";
 
 const text: Dict<
-  | "created" | "specApproved" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "imageAdded"
+  | "created" | "specApproved" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "released" | "imageAdded"
   | "drafting" | "designsReadyOne" | "designsReady" | "noDesigns" | "designApproved" | "designSkipped" | "designReopened"
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "revising" | "revised" | "notRevised" | "agentPinOne" | "agentPins" | "pinsSentOne" | "pinsSent"
+  | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenPassedOne" | "screenFailedOne" | "screenRuns"
+  | "docsDrafting" | "docsReadyOne" | "docsReady" | "docsNone" | "docsFailed" | "docAccepted" | "docApplied"
 > = {
   en: {
     created: "Feature created. Edit the spec on the right, then approve it.",
@@ -14,6 +16,7 @@ const text: Dict<
     verified: "You marked the changes as verified.",
     merged: "Merged into {target} as {commit}.",
     prOpened: "Pull request opened against {target}.",
+    released: "Released to {env} in release {n}.",
     imageAdded: "You added an image as a design option.",
     drafting: "Drafting designs · round {round}",
     designsReadyOne: "{n} design ready. Open the Design tab to pick one.",
@@ -33,6 +36,18 @@ const text: Dict<
     agentPins: "The agent left {n} pins on the designs.",
     pinsSentOne: "{n} pin sent to the agent.",
     pinsSent: "{n} pins sent to the agent.",
+    docsDrafting: "Drafting doc changes from what shipped",
+    docsReadyOne: "{n} doc change ready. Review it on the Docs screen.",
+    docsReady: "{n} doc changes ready. Review them on the Docs screen.",
+    docsNone: "No doc changes needed.",
+    docsFailed: "Couldn’t draft doc changes.",
+    docAccepted: "Doc change to {path} accepted into {into}.",
+    docApplied: "Doc change to {path} added from {source}.",
+    screenPassed: "Screen check passed · {name} · {passed} of {total} steps",
+    screenFailed: "Screen check failed · {name} · {passed} of {total} steps",
+    screenPassedOne: "Screen check passed · {name} · {passed} of {total} step",
+    screenFailedOne: "Screen check failed · {name} · {passed} of {total} step",
+    screenRuns: " · run {n} times",
   },
   ko: {
     created: "기능을 만들었어요. 오른쪽에서 스펙을 고친 뒤 승인해 주세요.",
@@ -42,6 +57,7 @@ const text: Dict<
     verified: "변경을 확인했다고 표시했어요.",
     merged: "{target}에 병합했어요 ({commit}).",
     prOpened: "{target} 대상으로 PR을 열었어요.",
+    released: "{env}에 배포했어요 (릴리스 {n}).",
     imageAdded: "이미지를 디자인 시안으로 추가했어요.",
     drafting: "디자인 시안을 그리는 중 · {round}회차",
     designsReadyOne: "디자인 시안 {n}개가 나왔어요. 디자인 탭에서 하나를 골라 주세요.",
@@ -61,6 +77,18 @@ const text: Dict<
     agentPins: "에이전트가 시안에 핀 {n}개를 남겼어요.",
     pinsSentOne: "에이전트에게 핀 {n}개를 보냈어요.",
     pinsSent: "에이전트에게 핀 {n}개를 보냈어요.",
+    docsDrafting: "출시한 내용으로 문서 변경을 만드는 중",
+    docsReadyOne: "문서 변경 {n}개가 나왔어요. 문서 화면에서 검토해 주세요.",
+    docsReady: "문서 변경 {n}개가 나왔어요. 문서 화면에서 검토해 주세요.",
+    docsNone: "바꿀 문서가 없어요.",
+    docsFailed: "문서 변경을 만들지 못했어요.",
+    docAccepted: "{path} 문서 변경을 {into}에 반영했어요.",
+    docApplied: "{source}의 {path} 문서 변경을 넣었어요.",
+    screenPassed: "화면 점검 통과 · {name} · {total}단계 중 {passed}단계",
+    screenFailed: "화면 점검 실패 · {name} · {total}단계 중 {passed}단계",
+    screenPassedOne: "화면 점검 통과 · {name} · {total}단계 중 {passed}단계",
+    screenFailedOne: "화면 점검 실패 · {name} · {total}단계 중 {passed}단계",
+    screenRuns: " · {n}번 실행",
   },
 };
 
@@ -83,6 +111,9 @@ export type AgentItem = {
   blocks: Block[];
   files: FileChange[];
   finished: null | { ok: boolean; summary: string | null; durationMs: number; costUsd: number | null };
+  suggestions: SpecSuggestion[];
+  /** The run went on after a message sent mid-run; the rest shows below that message. */
+  continued: boolean;
 };
 
 export type Item =
@@ -94,8 +125,10 @@ export function buildTimeline(events: Event[]): Item[] {
   const t = tr(text);
   const items: Item[] = [];
   const runs = new Map<string, AgentItem>();
+  let current: string | null = null;
   const imported = new Set<number>();
   let agentPins: { item: Extract<Item, { kind: "system" }>; n: number } | null = null;
+  const screenRuns = new Map<string, { item: Item; count: number }>();
   for (const e of events) {
     const k = e.kind;
     switch (k.type) {
@@ -105,13 +138,29 @@ export function buildTimeline(events: Event[]): Item[] {
       case "spec_approved":
         items.push({ kind: "system", key: `s${e.seq}`, text: t("specApproved"), tone: "ok" });
         break;
-      case "message_sent":
+      case "message_sent": {
         items.push({ kind: "user", key: `u${e.seq}`, text: k.text, at: e.at_ms });
+        const before = current ? runs.get(current) : undefined;
+        if (current && before && !before.finished) {
+          before.continued = true;
+          const after: AgentItem = { ...before, key: `r${e.seq}c`, blocks: [], files: [], continued: false };
+          runs.set(current, after);
+          items.push(after);
+        }
         break;
+      }
       case "run_started": {
-        const item: AgentItem = { kind: "agent", key: `r${e.seq}`, agent: k.agent, branch: k.branch, blocks: [], files: [], finished: null };
+        const left = current ? runs.get(current) : undefined;
+        if (left && !left.finished && left.blocks.length === 0 && left.key.endsWith("c")) items.splice(items.indexOf(left), 1);
+        current = k.run_id;
+        const item: AgentItem = { kind: "agent", key: `r${e.seq}`, agent: k.agent, branch: k.branch, blocks: [], files: [], finished: null, suggestions: [], continued: false };
         runs.set(k.run_id, item);
         items.push(item);
+        break;
+      }
+      case "spec_suggestions": {
+        const run = runs.get(k.run_id);
+        if (run) run.suggestions = k.items;
         break;
       }
       case "agent_text": {
@@ -153,6 +202,20 @@ export function buildTimeline(events: Event[]): Item[] {
       case "qa_verified":
         items.push({ kind: "system", key: `s${e.seq}`, text: t("verified"), tone: "ok" });
         break;
+      case "screen_run_finished": {
+        const before = screenRuns.get(k.screen);
+        if (before) items.splice(items.indexOf(before.item), 1);
+        const count = (before?.count ?? 0) + 1;
+        const item: Item = {
+          kind: "system",
+          key: `screen-${k.screen}`,
+          text: t.plural(k.steps, k.passed ? "screenPassedOne" : "screenFailedOne", k.passed ? "screenPassed" : "screenFailed", { name: k.name, passed: k.steps_passed, total: k.steps }) + (count > 1 ? t("screenRuns", { n: count }) : ""),
+          tone: k.passed ? "ok" : "bad",
+        };
+        screenRuns.set(k.screen, { item, count });
+        items.push(item);
+        break;
+      }
       case "shipped":
         items.push({
           kind: "system",
@@ -160,6 +223,9 @@ export function buildTimeline(events: Event[]): Item[] {
           text: k.method === "merge" ? t("merged", { target: k.target, commit: k.commit.slice(0, 7) }) : t("prOpened", { target: k.target }),
           tone: "ok",
         });
+        break;
+      case "released":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("released", { env: k.environment, n: k.release }), tone: "ok" });
         break;
       case "design_requested":
         if (k.brief.startsWith("Imported ")) {
@@ -222,8 +288,29 @@ export function buildTimeline(events: Event[]): Item[] {
       case "pins_sent":
         items.push({ kind: "system", key: `s${e.seq}`, text: t.plural(k.ids.length, "pinsSentOne", "pinsSent"), tone: "neutral" });
         break;
+      case "docs_draft_started":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("docsDrafting"), tone: "neutral" });
+        break;
+      case "docs_drafted":
+        items.push({
+          kind: "system",
+          key: `s${e.seq}`,
+          text: !k.ok ? t("docsFailed") : k.changes.length > 0 ? t.plural(k.changes.length, "docsReadyOne", "docsReady") : t("docsNone"),
+          tone: !k.ok ? "bad" : k.changes.length > 0 ? "ok" : "neutral",
+        });
+        break;
+      case "doc_change_accepted":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("docAccepted", { path: k.path, into: k.into }), tone: "ok" });
+        break;
+      case "docs_applied":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("docApplied", { path: k.path, source: k.source }), tone: "neutral" });
+        break;
+      case "doc_change_dismissed":
+      case "doc_change_restored":
       case "pin_resolved":
       case "spec_answered":
+      case "message_queued":
+      case "message_unqueued":
       case "agent_session":
       case "spec_edited":
       case "checks_started":
@@ -234,5 +321,5 @@ export function buildTimeline(events: Event[]): Item[] {
 }
 
 export function agentLabel(id: string): string {
-  return id === "codex" ? "Codex" : "Claude Code";
+  return id === "codex" ? "Codex" : id === "threadline" ? "Threadline" : "Claude Code";
 }

@@ -23,7 +23,7 @@ export function UpdatesSection() {
 
   const status = (() => {
     if (phase === "waiting" && blocker?.kind === "busy") {
-      return { title: t("waitTitle", { n: blocker.running }), meta: <>{t("waitMeta")}</>, action: <Button kind="ghost" onClick={cancelWait}>{t("notThisTime")}</Button> };
+      return { title: t.plural(blocker.running, "waitTitleOne", "waitTitle"), meta: <>{t("waitMeta")}</>, action: <Button kind="ghost" onClick={cancelWait}>{t("notThisTime")}</Button> };
     }
     if (phase === "downloading") {
       if (step?.kind === "download") {

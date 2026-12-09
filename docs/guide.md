@@ -2,6 +2,8 @@
 
 Threadline keeps one thread per feature, from the first sentence you write to the merged code. AI coding agents you already use (Claude Code or Codex) do the work. You decide what gets built and what ships.
 
+New here? [Your first feature in 10 minutes](first-feature.md) walks one small change from a sentence to merged code.
+
 - [Install](#install)
 - [Your first five minutes](#your-first-five-minutes)
 - [How a feature moves](#how-a-feature-moves)
@@ -64,12 +66,14 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - Later messages continue the same session, so the agent remembers what it did.
 - **Can run commands** (on by default) lets the agent run tests and builds in its folder. Turn it off for edit-only runs.
 - **Stop** ends the current run. Your changes so far stay in the feature's folder.
+- You can send a message while the agent works. Claude Code gets it right away, in the same run. Codex can't take messages mid-run, so the message waits under the chat as **Queued** and goes out as the next turn when the run ends; **Cancel** drops it. Messages with attached files always wait for the next turn. Several queued messages go out together. If you press **Stop**, queued messages stay unsent; **Send now** sends them, **Cancel** drops one.
 
 ## Spec review and done-when
 
 - New specs start with **Done when** and **Out of scope** sections.
 - **Ask the agent to review** has it read the spec and the code (without changing files). It comes back with up to 5 questions, each with answers to click.
 - Approve stays locked until every question is answered. Answers are added to the spec under **Decisions**.
+- Before approving, the chat box asks the agent about the spec instead of starting a build. The agent answers from the spec and the code without changing files. When its answer means the spec should change, it lists the lines to add; **Add to spec** puts each one under **Done when** or **Decisions**.
 - While building, the agent reports each Done-when item as done, partly done or not done. You see this on the Changes tab.
 - **Check against the spec** on the Checks tab has the agent verify each item. When all of them pass, QA is done.
 
@@ -120,7 +124,48 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - **Run** opens a panel on the right that shows the app moving through the steps live, each one ticking off as it passes or fails. When the run ends the panel plays back the recording, or the step screenshots in order. **Watch it live** or **Watch the replay** under **Runs** opens it again. Drag its left edge to make it wider.
 - Click a step to see it full size; ← and → move through the run's screenshots and Esc closes.
 - Open a failed step and press **Send back to the agent**. It goes, with its screenshot, to the feature that is changing the screen, or starts a new feature.
+- **Compare with the last pass** (under **Runs**) puts a finished run next to the last run of the same screen that passed. A step is tagged **Changed** when its result differs, it is new or gone, or more than 1% of its screenshot changed (a pixel counts when a color channel moved by more than 24 of 255, so compression noise doesn't). PNG and JPEG screenshots are compared pixel by pixel; other formats only by their bytes.
 - **Edit map** edits the JSON directly.
+- **Prototype** turns each screen's last passing run into a click-through prototype: its screenshots, grouped by journey. Click the screen (or its dashed hotspot) to go to the next step; ← and → step, **Back** goes where you were, and the list on the left jumps to any screen and journey. Screens without a passing run with screenshots are listed as left out. A step's `hotspot` in `manifest.json` (`{"x": 0.1, "y": 0.4, "w": 0.3, "h": 0.06}`, fractions of the screenshot) marks where it was tapped.
+- **Export HTML** saves the prototype as one HTML file with every screenshot inside, to open in any browser or send to someone. It follows the system's light or dark mode.
+
+## Releases
+
+Threadline runs your own build and deploy commands. It never hosts your app.
+
+- **Repository setup → Environments**: a build command that runs once per release, then one entry per environment with a name, a kind (**Staging**, **Production** or **Branch preview**), a deploy command, the address it answers on, and an optional health check. They are saved in `threadline/config.json` under `deploy`.
+- Every command runs from a clean copy of the release's commit (a folder under `.threadline/releases/`) and gets:
+  - `THREADLINE_ENV`: the environment's name, and `THREADLINE_BASE_URL`: its address. In a branch preview's address, `{branch}` becomes the branch name, for example `https://{branch}.preview.example.com`.
+  - `THREADLINE_REF`: the commit, `THREADLINE_BRANCH`: the branch it came from, `THREADLINE_RELEASE`: the release number, and `THREADLINE_REPO`: your repository's folder.
+- A deploy command may leave a server running, for example `nohup python3 -m http.server 8080 &`. The step ends when the command exits.
+- The health check is retried for about 30 seconds until it succeeds, for example `curl -fsS "$THREADLINE_BASE_URL"`.
+- **Releases → New release** drafts a release note from the threads of the features shipped since the last release: what each one is, its decisions, its Done-when items and its checks. Edit it, then **Start release**. The note can be edited later too.
+- A release builds the last commit on the main checkout's branch, deploys it to each staging environment, runs the health check and a **smoke run**, then waits. **Promote to production** asks once, then deploys to production with its own health check and smoke run.
+- The **smoke run** runs each map screen's journey commands from your repository, with `THREADLINE_BASE_URL` pointing at the environment. Journey commands should open that address when it is set. The evidence is kept with the screen's runs on the **Map**.
+- Each step shows its log as it runs. **Cancel release** stops the running step.
+- **Preview a branch** builds a branch and deploys it to the branch preview environment.
+- **History** lists every release with where it went. **Roll back to this** deploys an earlier release's commit to production again, after a confirmation, and records it as a new release. The environment cards show what is live on each one.
+
+### Screen checks on a feature
+
+- The **Checks** step lists the map screens the feature changes (screens whose files it touched). **Run screen checks** runs their journeys in the feature's own folder, so you see the feature's version of each screen, step by step with screenshots. Open a failed step to send it back to the agent.
+- Runs wait in one queue per repository and go one screen at a time. What runs now and what waits shows on the Checks step and on the map: **Stop** ends the run on screen now (it's kept as stopped and doesn't count as a failure), **Remove** takes a waiting one off.
+- The chat keeps one line per screen with its latest result and how many times it ran, so running checks again doesn't fill the chat.
+- **Repository setup → Screen checks after each build** (off by default) queues these runs on its own every time the agent finishes building. If a screen fails, Ship shows a warning and the ready-to-merge list marks it, but you can still ship.
+
+## Docs
+
+- **Docs** in the sidebar lists the repository's Markdown: README files, Markdown at the root and everything under `docs/`. With an app folder in **Repository setup**, nested docs come from that folder only; paths to leave out are left out here too.
+- Pick a doc to read it rendered, with tables, coloured code, images next to the doc and links. A link to another doc opens it here; a link to a heading scrolls to it.
+- Search (⌘F) looks through titles and text. Pick a result to open the doc with the matches marked.
+- An agent can read what a shipped feature changed (it can't edit files) and draft doc changes. Pick the feature under **Draft from a shipped feature** and press **Draft doc changes**, or turn on **Draft doc changes after each ship** under **Docs** in **Repository setup** to do it on every ship. It's off by default because each draft is one agent run.
+- Drafted changes show under **To review**, and on the doc as green additions and red removals. You get a notification if Threadline isn't in front.
+  - **Accept** writes the change into a feature called "Update docs for FEAT-n". Open it and ship it like any feature. Later changes from the same feature go into the same docs feature until it ships.
+  - **Edit** lets you change the proposed text first; the preview follows as you type and your edits are kept if you leave. **Accept edited** writes your version.
+  - **Dismiss** hides the change. **Undo** brings it back for 10 seconds.
+  - If the doc changed after the draft, accepting is blocked so your newer edits aren't lost. **Draft again** drafts from the current text.
+  - **Stop** ends a draft in progress; **Draft again** retries one that failed or stopped.
+  - Each draft is listed under **Agents** with its time and cost, and counts toward spend.
 
 ## Several repositories
 
@@ -128,6 +173,13 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - Click one to switch; each reopens where you left it.
 - **+** adds another (open, clone or sample). Hover a repository and press **×** to take it off the list. Nothing is deleted.
 - ⌘K also has **Switch to …** for each repository.
+
+## Pinned features
+
+- Pin the features you come back to. They show in the sidebar under the repository, on every screen.
+- Pin from a feature row in the list (the pin on the right), with **Pin** at the top of a feature, or from ⌘K while a feature is open.
+- Drag a pinned feature to reorder, or press ⌥↑ and ⌥↓. Hover one and press **×** to unpin it.
+- A dot means the feature is waiting on you. Pins are kept on this Mac for each repository, not in the repository.
 
 ## Language
 
@@ -203,7 +255,12 @@ The first time you open a repository, Threadline checks it and fills in what it 
 - **Agent**: which installed agent to use by default.
 - **Checks**: the command QA runs, for example `npm test` or `cargo test`. It is read from `package.json`, `Cargo.toml`, `go.mod`, `pytest` settings or a `Makefile`.
 - **App preview**: how to start your app and where it runs. Used to show and capture screens.
+- **Environments**: how releases are built and deployed. See [Releases](#releases).
+- **Journey command**: a ready-made command for the map that already writes `manifest.json` and a screenshot per step. Threadline marks the stacks it finds (web, iOS Simulator, Android, Maestro) and shows the file, where it goes and what it needs. Nothing is written until you press **Add to repository…** and then **Write file**; an existing file is never replaced. Tick **Use it for journeys without a command** to fill those in on the map.
+  - **Web (Playwright)** writes `threadline/journeys/web.mjs`, run as `node threadline/journeys/web.mjs`. Install Playwright once (`npm i -D playwright && npx playwright install chromium`). It starts the app with the preview command if nothing answers at the preview address, opens each screen's route, runs the steps you list per journey (`tap`, `fill`, `goto`, `press`, `expect`, or your own code) and stops the app at the end. The box of each tapped element becomes the prototype's hotspot.
+  - **iOS Simulator** (`xcrun simctl`, taps through `idb`), **Android** (`adb`) and **Maestro** write a shell script under `threadline/journeys/`. They read the bundle id, package name and URL scheme from `app.json`, the Xcode project or Gradle when they can, and take `THREADLINE_BUNDLE_ID`, `THREADLINE_PACKAGE`, `THREADLINE_APP_ID` and `THREADLINE_SCHEME` otherwise. All three were run on a simulator or emulator. The Maestro script runs `threadline/journeys/maestro/<screen id>.yaml` when it exists (each `takeScreenshot` becomes a step; works with Maestro 1.x and 2.x), and otherwise launches the app, waits for it to settle and takes one screenshot. Set `THREADLINE_DEVICE` (iOS) or `ANDROID_SERIAL` (Android) when more than one is running, and `THREADLINE_STEP_TIMEOUT` (seconds, default 60) to give up on a stuck step.
 - **App folder**: when the repository holds more than one app (say `mobile/` and an older `frontend/`), the folder Threadline maps and scans for design, and paths to leave out such as `frontend/**`. Empty means the whole repository.
+- **Docs**: whether an agent drafts doc changes after every ship. Off by default, since each draft is one agent run.
 - **Design system**: CSS files that define design tokens, and your components folder.
 - **GitHub**: whether pull requests can be opened from here.
 
@@ -216,7 +273,9 @@ Change anything that looks wrong and continue. You can reopen this screen at any
 | `threadline/config.json` | The repository setup above, shared with your team | Yes, if you commit it |
 | `threadline/specs/FEAT-n.md` | The approved spec, committed on the feature branch when you ship | Yes, with the feature |
 | `threadline/designs/<screen>/vN/*.html` | Every design option, one folder per round | Yes, with the feature |
+| Your docs (`README.md`, `docs/**`) | Changed only through an "Update docs" feature you ship | Yes, with that feature |
 | `.threadline/worktrees/FEAT-n/` | Each feature's working folder | No. Ignored locally through `.git/info/exclude` |
+| `.threadline/releases/n/` | Each release's record, and its build folder while it runs | No |
 
 Threadline's own history (the threads, runs and check results) lives on your machine in `~/Library/Application Support/dev.threadline/`.
 
@@ -252,3 +311,11 @@ Your main checkout has uncommitted changes, or it isn't on a branch. Commit or s
 
 **Something else.**
 [Open an issue](https://github.com/GangEunzzang/threadline/issues/new). Include the last lines of `~/Library/Application Support/dev.threadline/daemon.log`.
+
+## Crash reports and privacy
+
+Threadline sends no usage data. When the background service or the app crashes, hits an error, or the window freezes for 5 seconds or more (even if it never recovers or has to reload), a report is kept on this Mac in `~/Library/Application Support/dev.threadline/logs/crashes/` (the last 50).
+
+**Settings → Privacy → Crash reports** lists them. Each says what it contains (the message, a stack trace, the app version, macOS and chip) and what was removed before you see it: your home folder in paths becomes `~`, and repository names, emails and tokens are replaced. **Show** shows the exact text. **Report** opens a GitHub issue with that text filled in; nothing is sent until you submit it there. **Delete** removes a report.
+
+With `DO_NOT_TRACK` set (to anything but `0` or `false`) in the environment Threadline starts from, **Report** is hidden.

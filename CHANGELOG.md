@@ -10,14 +10,26 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 - Spec → design → build → checks → ship for each feature, with Claude Code or Codex working on its own branch and folder.
 - Agent spec review with questions to click, done-when progress, and an agent check against the spec.
+- Ask the agent about the spec before approving it; suggested done-when items and decisions go into the spec with one click.
+- Message the agent while it works: Claude Code gets the message in the running session, Codex gets it as the next turn, with queued messages you can cancel.
 - Design stage: three options per round, a designs library per repository, and a design system you can learn from code, fork from Material 3, Carbon, Primer, Fluent 2 or Ant Design, and edit.
 - Preview, terminal, diff line comments and file attachments in the workspace.
 - Pull request text drafted from the work, CI and review feedback sent back to the agent, a ready-to-merge checklist and a timeline.
 - Settings, an agents page with spend, feature folder housekeeping, and clone from GitHub.
 - Features from GitHub, Linear and Jira issues.
 - A feature map of screens, journeys and health.
+- A Docs screen: browse and search the repository's Markdown docs (with coloured code), have an agent draft doc changes for a shipped feature (by hand, or after every ship when turned on in Repository setup), then accept, edit or dismiss them. Accepted changes ship as their own docs feature.
+- Screen checks on a feature's Checks step: the journeys of the screens it changes run in its folder, with every step's screenshot.
+- Auto-runs (off by default): after the agent builds, changed screens run one at a time in a per-repository queue you can stop or trim; a failure warns before ship and doesn't block it.
+- Compare a run with the last passing run of the same screen, side by side, with a "changed" tag on each step that differs.
+- Releases with your own deploy commands: environments in Repository setup, a build → deploy → health check → smoke run pipeline with logs, promote to production after a confirmation, a release note drafted from the shipped features, branch previews, history and roll back.
+- A click-through prototype of the map's last passing runs, viewed in the app or exported as one HTML file.
+- Starter journey commands in Repository setup: Playwright for web, plus iOS Simulator, Android and Maestro scripts, each writing step screenshots and `manifest.json`.
 - ⌘K palette, light and dark themes, notifications and a Dock badge.
 - Design canvas: options side by side with pan, zoom and fit; a message aimed at one option revises only it and keeps its earlier versions (WK-6).
 - Pinned comments on design options from people and agents, resolved one by one or sent to the agent as one batch (DS-3).
 - Pick an element in the preview and talk about it: its selector, text, box and a screenshot of it as it looks now go to the agent with your message (WK-4).
 - Automatic updates with Stable and Beta channels, and updates from source for apps built with `pnpm app:install`.
+- Pinned features in the sidebar, per repository, reordered by dragging.
+- Crash and hang reports kept on this Mac, listed in Settings → Privacy with what each contains, scrubbed of paths, repository names, emails and tokens, and reported only through a GitHub issue you submit.
+- A docs site built from docs/ with a "first feature in 10 minutes" page, published to GitHub Pages.

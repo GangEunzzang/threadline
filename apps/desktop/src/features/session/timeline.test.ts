@@ -32,6 +32,27 @@ describe("buildTimeline", () => {
     expect(agent.finished?.ok).toBe(true);
   });
 
+  it("splits a run around a message sent while it works, and keeps its suggestions", () => {
+    const run_id = "FEAT-1-run-9";
+    const items = buildTimeline([
+      ev({ type: "message_sent", text: "go" }),
+      ev({ type: "run_started", run_id, agent: "claude_code", branch: "b", worktree: "w", base: "c", purpose: "build" }),
+      ev({ type: "agent_text", run_id, text: "Starting" }),
+      ev({ type: "message_sent", text: "Use a dropdown" }),
+      ev({ type: "agent_text", run_id, text: "Switched to a dropdown" }),
+      ev({ type: "spec_suggestions", run_id, items: [{ kind: "criterion", text: "Shows a dropdown" }] }),
+      ev({ type: "run_finished", run_id, ok: true, summary: null, duration_ms: 1000, cost_usd: null }),
+      ev({ type: "message_queued", text: "later", attachments: [], allow_commands: true }),
+    ]);
+    expect(items.map((i) => i.kind)).toEqual(["user", "agent", "user", "agent"]);
+    const [, first, , second] = items as [unknown, AgentItem, unknown, AgentItem];
+    expect(first.continued).toBe(true);
+    expect(first.finished).toBeNull();
+    expect(second.blocks).toEqual([{ type: "text", text: "Switched to a dropdown" }]);
+    expect(second.finished?.ok).toBe(true);
+    expect(second.suggestions).toEqual([{ kind: "criterion", text: "Shows a dropdown" }]);
+  });
+
   it("ignores agent output for unknown runs", () => {
     const items = buildTimeline([ev({ type: "agent_text", run_id: "nope", text: "x" })]);
     expect(items).toEqual([]);
@@ -85,6 +106,26 @@ describe("plans", () => {
       "Option B v2 is ready. The earlier version is kept.",
       "Option B didn’t change this time.",
       "1 pin sent to the agent.",
+    ]);
+  });
+
+  it("keeps one line per screen check, moved to the latest result with a run count", () => {
+    const screen = (passed: boolean, name = "Cart") =>
+      ev({ type: "screen_run_finished", run: `r${seq}`, screen: name.toLowerCase(), name, passed, steps: 3, steps_passed: passed ? 3 : 2, auto: false });
+    const items = buildTimeline([
+      ev({ type: "feature_created", title: "t", description: "d" }),
+      screen(false),
+      screen(false, "Home"),
+      ev({ type: "message_sent", text: "fix it" }),
+      screen(false),
+      screen(true),
+    ]);
+    const lines = items.flatMap((i) => (i.kind === "system" ? [i.text] : i.kind === "user" ? [`> ${i.text}`] : []));
+    expect(lines).toEqual([
+      "Feature created. Edit the spec on the right, then approve it.",
+      "Screen check failed · Home · 2 of 3 steps",
+      "> fix it",
+      "Screen check passed · Cart · 3 of 3 steps · run 3 times",
     ]);
   });
 });

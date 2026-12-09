@@ -1,6 +1,10 @@
-use crate::process::{spawn_lines, version};
+use crate::process::{spawn, version, ChildHandle};
 use serde_json::Value;
-use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortResult, RunHandle, RunRequest};
+use std::io::Write;
+use std::process::ChildStdin;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortError, PortResult, RunHandle, RunRequest};
 
 pub struct ClaudeCode;
 
@@ -17,7 +21,7 @@ impl AgentDriver for ClaudeCode {
 
     fn detect(&self) -> Detection {
         let version = version(BIN, &["--version"]);
-        Detection { agent: self.id().into(), label: self.label().into(), installed: version.is_some(), version }
+        Detection { agent: self.id().into(), label: self.label().into(), installed: version.is_some(), version, live_input: true }
     }
 
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
@@ -30,20 +34,101 @@ impl AgentDriver for ClaudeCode {
             args.push("--resume".into());
             args.push(session.clone());
         }
-        spawn_lines(BIN, &args, &req.cwd, &req.prompt, sink, |line, sink| {
-            let events = parse_line(line);
-            let done = events.iter().any(|e| matches!(e, AgentEvent::Finished { .. }));
-            events.into_iter().for_each(|e| sink(e));
+        let turns = Arc::new(Mutex::new(Turns::default()));
+        let reader = turns.clone();
+        let started = Instant::now();
+        let (child, stdin) = spawn(BIN, &args, &req.cwd, sink, move |line, sink| {
+            if is_replay(line) {
+                if let Ok(mut t) = reader.lock() {
+                    t.replayed = true;
+                    t.unread = t.unread.saturating_sub(1);
+                }
+                return false;
+            }
+            let mut done = false;
+            for event in parse_line(line) {
+                if let AgentEvent::Finished { ok, summary, cost_usd, .. } = event {
+                    if !reader.lock().map(|mut t| t.turn_ended()).unwrap_or(true) {
+                        continue;
+                    }
+                    done = true;
+                    sink(AgentEvent::Finished { ok, summary, duration_ms: started.elapsed().as_millis() as u64, cost_usd });
+                } else {
+                    sink(event);
+                }
+            }
             done
-        })
+        })?;
+        let session = Session { child, turns };
+        if let Ok(mut t) = session.turns.lock() {
+            t.stdin = stdin;
+        }
+        session.send(&req.prompt)?;
+        Ok(Box::new(session))
     }
+}
+
+/// Messages written to a running session. Claude Code echoes each one back once it reads it,
+/// so a result with nothing left unread ends the run, and closing stdin lets the process exit.
+#[derive(Default)]
+struct Turns {
+    stdin: Option<ChildStdin>,
+    unread: usize,
+    replayed: bool,
+}
+
+impl Turns {
+    fn turn_ended(&mut self) -> bool {
+        if self.unread > 0 && self.replayed {
+            return false;
+        }
+        self.stdin = None;
+        true
+    }
+}
+
+struct Session {
+    child: ChildHandle,
+    turns: Arc<Mutex<Turns>>,
+}
+
+impl RunHandle for Session {
+    fn cancel(&self) {
+        self.child.cancel();
+    }
+
+    fn send(&self, text: &str) -> PortResult<()> {
+        let mut turns = self.turns.lock().map_err(|_| PortError::new("session lock"))?;
+        let stdin = turns.stdin.as_mut().ok_or_else(|| PortError::new("the run is ending"))?;
+        let line = serde_json::json!({"type": "user", "message": {"role": "user", "content": text}});
+        writeln!(stdin, "{line}").and_then(|_| stdin.flush()).map_err(|e| PortError::new(e.to_string()))?;
+        turns.unread += 1;
+        Ok(())
+    }
+}
+
+fn is_replay(line: &str) -> bool {
+    serde_json::from_str::<Value>(line)
+        .is_ok_and(|v| v.get("type").and_then(Value::as_str) == Some("user") && v.get("isReplay").and_then(Value::as_bool) == Some(true))
 }
 
 fn run_args(allow_commands: bool, read_only: bool) -> Vec<String> {
     let mode = if read_only { "plan" } else { "acceptEdits" };
     // User-level settings carry personal hooks that rewrite replies; project settings still apply.
-    let mut args: Vec<String> = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", mode, "--setting-sources", "project,local"]
-        .iter()
+    let mut args: Vec<String> = [
+        "-p",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--replay-user-messages",
+        "--verbose",
+        "--permission-mode",
+        mode,
+        "--setting-sources",
+        "project,local",
+    ]
+    .iter()
         .map(|s| s.to_string())
         .collect();
     if allow_commands && !read_only {
@@ -131,6 +216,19 @@ mod tests {
         assert!(review.windows(2).any(|w| w[0] == "--permission-mode" && w[1] == "plan"));
         assert!(!review.iter().any(|a| a == "--allowedTools"), "read-only runs never get shell access");
         assert!(with.windows(2).any(|w| w[0] == "--setting-sources" && w[1] == "project,local"));
+        assert!(with.windows(2).any(|w| w[0] == "--input-format" && w[1] == "stream-json"));
+    }
+
+    #[test]
+    fn a_run_ends_only_once_every_message_was_read() {
+        let mut turns = Turns { stdin: None, unread: 1, replayed: true };
+        assert!(!turns.turn_ended(), "a message sent mid-run is still waiting for its turn");
+        turns.unread = 0;
+        assert!(turns.turn_ended());
+        let mut silent = Turns { stdin: None, unread: 1, replayed: false };
+        assert!(silent.turn_ended(), "without echoes, the first result ends the run");
+        assert!(is_replay(r#"{"type":"user","isReplay":true,"message":{"content":"hi"}}"#));
+        assert!(!is_replay(r#"{"type":"user","message":{"content":[{"type":"tool_result"}]}}"#));
     }
 
     #[test]

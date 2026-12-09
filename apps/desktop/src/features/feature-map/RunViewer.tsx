@@ -5,14 +5,12 @@ import { useEffect, useRef, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { ago, duration } from "../../shared/time";
-import { Shot } from "./Runs";
+import { liveRows, outcome, Shot, shotIndexes, StepViewer, type LiveRow, type RunOutcome } from "../../entities/run";
 import { clampWidth, useRunViewer } from "./runViewerStore";
-import { liveRows, outcome, shotIndexes, type LiveRow, type RunOutcome } from "./runModel";
-import { StepViewer } from "./StepViewer";
 import styles from "./RunViewer.module.css";
 
 const text: Dict<
-  | RunOutcome | "close" | "resize" | "starting" | "startingHelp" | "noRuns" | "steps" | "progress" | "elapsed" | "took" | "replay" | "pause" | "play"
+  | RunOutcome | "close" | "resize" | "starting" | "startingHelp" | "noRuns" | "steps" | "progressOne" | "progress" | "elapsed" | "took" | "replay" | "pause" | "play"
   | "noVideo" | "pass" | "fail" | "skip" | "now" | "next" | "open" | "loading" | "screen"
 > = {
   en: {
@@ -26,6 +24,7 @@ const text: Dict<
     startingHelp: "The command is starting what it needs, such as the simulator and the app. The screen shows up here as soon as it opens.",
     noRuns: "No runs yet.",
     steps: "Steps",
+    progressOne: "{done} of {total} step",
     progress: "{done} of {total} steps",
     elapsed: "{time} so far",
     took: "took {time}",
@@ -53,6 +52,7 @@ const text: Dict<
     startingHelp: "명령이 시뮬레이터와 앱처럼 필요한 것을 켜고 있어요. 화면이 열리면 바로 여기 보여요.",
     noRuns: "아직 실행 기록이 없어요.",
     steps: "단계",
+    progressOne: "{total}단계 중 {done}단계",
     progress: "{total}단계 중 {done}단계",
     elapsed: "{time}째",
     took: "{time} 걸림",
@@ -207,8 +207,8 @@ export function RunViewer({ repo, screenName, onSent }: { repo: string; screenNa
   const width = useRunViewer((s) => s.width);
   const close = useRunViewer((s) => s.close);
   const runs = useQuery({
-    queryKey: ["mapRuns", repo, screen],
-    queryFn: () => call("map.runs", { repo, screen: screen ?? "" }),
+    queryKey: ["mapRuns", repo, screen, null],
+    queryFn: () => call("map.runs", { repo, screen: screen ?? "", feature: null }),
     enabled: Boolean(screen),
     refetchInterval: (q) => (q.state.data?.some((r) => r.finished_ms === null) ? 700 : false),
   });
@@ -241,7 +241,7 @@ export function RunViewer({ repo, screenName, onSent }: { repo: string; screenNa
           {run && state && (
             <span className={styles.meta}>
               <span className={`${styles.status} ${styles[state]}`}>{t(state)}</span>
-              {rows.length > 0 && ` · ${t("progress", { done, total: rows.length })}`}
+              {rows.length > 0 && ` · ${t.plural(rows.length, "progressOne", "progress", { done, total: rows.length })}`}
               {state === "running" ? ` · ${t("elapsed", { time: duration(now - Number(run.started_ms)) })}` : run.finished_ms !== null && ` · ${t("took", { time: duration(Number(run.finished_ms) - Number(run.started_ms)) })} · ${ago(Number(run.started_ms))}`}
             </span>
           )}

@@ -6,7 +6,7 @@ import styles from "./Ship.module.css";
 
 const text: Dict<
   | "created" | "questionsOne" | "questions" | "specApproved" | "drafted" | "designApproved" | "designSkipped" | "checksPassed"
-  | "checksFailed" | "verified" | "specChecked" | "merged" | "pr" | "runsOne" | "runs" | "label" | "title"
+  | "checksFailed" | "verified" | "specChecked" | "merged" | "pr" | "released" | "runsOne" | "runs" | "label" | "title" | "screenPassed" | "screenFailed" | "docApplied"
 > = {
   en: {
     created: "Feature created",
@@ -22,10 +22,14 @@ const text: Dict<
     specChecked: "Agent checked the spec: {met} of {total} met",
     merged: "Merged into {target}",
     pr: "Pull request opened or updated",
+    released: "Released to {env} (release {n})",
     runsOne: "Agent built it over {n} run",
     runs: "Agent built it over {n} runs",
+    docApplied: "Doc change to {path} added from {source}",
     label: "How this feature got here",
     title: "How it got here",
+    screenPassed: "Screen check passed on {name}",
+    screenFailed: "Screen check failed on {name}",
   },
   ko: {
     created: "기능을 만들었어요",
@@ -41,10 +45,14 @@ const text: Dict<
     specChecked: "에이전트가 스펙을 점검했어요: {total}개 중 {met}개 충족",
     merged: "{target}에 병합했어요",
     pr: "PR을 열거나 갱신했어요",
+    released: "{env}에 배포했어요 (릴리스 {n})",
     runsOne: "에이전트가 {n}번 작업해서 만들었어요",
     runs: "에이전트가 {n}번 작업해서 만들었어요",
+    docApplied: "{source}의 {path} 문서 변경을 넣었어요",
     label: "이 기능이 여기까지 온 과정",
     title: "지나온 과정",
+    screenPassed: "{name} 화면 점검 통과",
+    screenFailed: "{name} 화면 점검 실패",
   },
 };
 
@@ -79,7 +87,7 @@ export function steps(events: Event[]): Step[] {
         push(t("designSkipped"));
         break;
       case "run_started":
-        if (k.purpose === "build") {
+        if (k.purpose === "build" && k.agent !== "threadline") {
           runs += 1;
           if (!firstRun) firstRun = e.at_ms;
         }
@@ -91,15 +99,27 @@ export function steps(events: Event[]): Step[] {
         push(t(k.ok ? "checksPassed" : "checksFailed"));
         break;
       case "qa_verified":
-        push(t("verified"));
+        if (out[out.length - 1]?.text !== t("verified")) push(t("verified"));
         break;
+      case "screen_run_finished": {
+        const at = out.findIndex((s) => s.key === `screen-${k.screen}`);
+        if (at >= 0) out.splice(at, 1);
+        out.push({ key: `screen-${k.screen}`, at: e.at_ms, text: t(k.passed ? "screenPassed" : "screenFailed", { name: k.name }) });
+        break;
+      }
       case "criteria_report": {
         const met = k.items.filter((i) => i.status === "done").length;
         if (k.purpose === "verify") push(t("specChecked", { met, total: k.items.length }));
         break;
       }
+      case "docs_applied":
+        push(t("docApplied", { path: k.path, source: k.source }));
+        break;
       case "shipped":
         push(k.method === "merge" ? t("merged", { target: k.target }) : t("pr"));
+        break;
+      case "released":
+        push(t("released", { env: k.environment, n: k.release }));
         break;
       default:
         break;

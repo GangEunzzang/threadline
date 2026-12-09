@@ -5,7 +5,7 @@ use tl_app::{App, Ports};
 use tl_core::ports::AgentEvent;
 use tl_core::{EventKind, FeatureGroup, ShipMethod, StageStatus};
 use tl_store::SqliteEventStore;
-use tl_testkit::{FakeSystems, FakeCaptures, FakeChecks, FakeDesigns, FakePrs, FakeProject, FakeVcs, FixedClock, MemoryConfig, MemorySpecs, Prompts, ScriptedAgent};
+use tl_testkit::{HeldAgent, FakeSystems, FakeCaptures, FakeChecks, FakeDesigns, FakePrs, FakeProject, FakeVcs, FixedClock, MemoryConfig, MemorySpecs, Prompts, ScriptedAgent};
 
 fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
     let (app, prompts, published, _, _) = app_parts(script);
@@ -15,9 +15,27 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
 type Parts = (App, Prompts, Arc<Mutex<usize>>, Arc<tl_testkit::FakeProcesses>, Arc<tl_testkit::MemoryRuns>);
 
 fn app_parts(script: Vec<AgentEvent>) -> Parts {
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    app_with(Arc::new(ScriptedAgent { script, prompts: prompts.clone() }), prompts)
+}
+
+fn app_parts_with(script: Vec<AgentEvent>, docs: Arc<tl_testkit::MemoryDocs>) -> Parts {
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(ScriptedAgent { script, prompts: prompts.clone() }), Arc::new(Silent)];
+    app_from(agents, prompts, Arc::new(tl_testkit::FakeDeployer::default()), docs)
+}
+
+fn app_with(agent: Arc<dyn tl_core::ports::AgentDriver>, prompts: Prompts) -> Parts {
+    app_with_deployer(agent, prompts, Arc::new(tl_testkit::FakeDeployer::default()))
+}
+
+fn app_with_deployer(agent: Arc<dyn tl_core::ports::AgentDriver>, prompts: Prompts, deployer: Arc<tl_testkit::FakeDeployer>) -> Parts {
+    app_from(vec![agent], prompts, deployer, Arc::new(tl_testkit::MemoryDocs::default()))
+}
+
+fn app_from(agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts, deployer: Arc<tl_testkit::FakeDeployer>, docs: Arc<tl_testkit::MemoryDocs>) -> Parts {
     let processes = Arc::new(tl_testkit::FakeProcesses::default());
     let runs = Arc::new(tl_testkit::MemoryRuns::default());
-    let prompts = Arc::new(Mutex::new(Vec::new()));
     let published = Arc::new(Mutex::new(0usize));
     let counter = published.clone();
     let ports = Ports {
@@ -25,10 +43,10 @@ fn app_parts(script: Vec<AgentEvent>) -> Parts {
         specs: Arc::new(MemorySpecs::default()),
         vcs: Arc::new(FakeVcs::default()),
         clock: Arc::new(FixedClock::default()),
-        agents: vec![Arc::new(ScriptedAgent { script, prompts: prompts.clone() })],
+        agents,
         checks: Arc::new(FakeChecks { ok: true }),
         prs: Arc::new(FakePrs),
-        project: Arc::new(FakeProject),
+        project: Arc::new(FakeProject::default()),
         config: Arc::new(MemoryConfig::default()),
         designs: Arc::new(FakeDesigns),
         captures: Arc::new(FakeCaptures),
@@ -37,6 +55,9 @@ fn app_parts(script: Vec<AgentEvent>) -> Parts {
         issues: Arc::new(tl_testkit::FakeTrackers),
         maps: Arc::new(tl_testkit::MemoryMaps::default()),
         runs: runs.clone(),
+        deployer,
+        releases: Arc::new(tl_testkit::MemoryReleases::default()),
+        docs,
     };
     let publish = Arc::new(move |_: &tl_core::Event| {
         if let Ok(mut n) = counter.lock() {
@@ -71,6 +92,7 @@ fn a_full_run_records_the_thread_and_resumes_the_session() {
 
     let view = app.feature(&f.id).expect("loads");
     assert_eq!(view.stages[2].status, StageStatus::Done);
+    assert_eq!(view.stages[2].note, "1 file changed");
     assert_eq!(view.files.len(), 1);
     let prompts = prompts.lock().expect("lock");
     assert!(prompts[0].0.contains("Approved spec:"));
@@ -414,7 +436,7 @@ fn a_map_run_keeps_its_evidence_and_sends_a_failed_step_back() {
     assert!(app.run_screen("home").is_err(), "one run of a screen at a time");
     assert_eq!(app.running_map_runs(), 1, "a journey run counts as work in progress");
     let id = dir.rsplit('/').next().expect("id").to_string();
-    assert!(app.screen_runs("home").expect("runs")[0].running());
+    assert!(app.screen_runs("home", None).expect("runs")[0].running());
 
     runs.files.lock().expect("lock").extend([
         ((id.clone(), "manifest.json".into()), r#"{"target":"iPhone","steps":[{"journey":"home","name":"Opens","status":"pass","screenshot":"1.jpg"},{"journey":"home","name":"Shows the total","status":"fail","detail":"Total not found","screenshot":"2.jpg"}]}"#.into()),
@@ -428,7 +450,7 @@ fn a_map_run_keeps_its_evidence_and_sends_a_failed_step_back() {
     assert_eq!((latest.steps, latest.steps_passed, latest.passed), (2, 1, false), "a failed step fails the run even with exit 0");
     assert_eq!(latest.cover.as_deref(), Some("2.jpg"));
     assert_eq!(view.screens[0].health, tl_core::map::Health::Failing);
-    let recorded = app.screen_runs("home").expect("runs");
+    let recorded = app.screen_runs("home", None).expect("runs");
     assert_eq!(recorded[0].target, "iPhone");
     assert!(app.run_file(&id, "2.jpg").expect("file").starts_with("data:image/jpeg"));
 
@@ -455,7 +477,7 @@ fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
     write(
         r#"{"steps":[{"name":"Opens","status":"pass"}],"current":{"name":"Shows the total"},"pending":[{"name":"Saves"}],"live":"live.jpg"}"#,
     );
-    let run = app.screen_runs("home").expect("runs").remove(0);
+    let run = app.screen_runs("home", None).expect("runs").remove(0);
     assert!(run.running());
     assert_eq!(run.steps.len(), 1);
     assert_eq!(run.current.as_ref().map(|s| s.name.as_str()), Some("Shows the total"));
@@ -466,10 +488,460 @@ fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
     );
     let key = processes.started.lock().expect("lock").last().map(|s| s.0.clone()).expect("key");
     processes.finished.lock().expect("lock").push((key, 0));
-    let done = app.screen_runs("home").expect("runs").remove(0);
+    let done = app.screen_runs("home", None).expect("runs").remove(0);
     assert!(done.passed());
     assert_eq!((done.current, done.pending.len(), done.live), (None, 0, None), "progress goes away when the run ends");
     assert_eq!(done.video.as_deref(), Some("run.mp4"));
+}
+
+const DOCS_REPLY: &str = "Updated the guide.\n```docs\n[{\"path\": \"docs/guide.md\", \"reason\": \"Mention the fast flag\", \"edits\": [{\"find\": \"Run it.\", \"replace\": \"Run it with --fast.\"}]}]\n```";
+
+fn shipped_with_docs(reply: &str) -> (App, Prompts, Arc<tl_testkit::MemoryDocs>, tl_core::FeatureId) {
+    shipped_with(reply, true)
+}
+
+fn shipped_with(reply: &str, auto: bool) -> (App, Prompts, Arc<tl_testkit::MemoryDocs>, tl_core::FeatureId) {
+    let docs = Arc::new(tl_testkit::MemoryDocs::with(&[("README.md", "# Shop\n"), ("docs/guide.md", "# Guide\n\nRun it.\n"), ("src/notes.md", "not a doc")]));
+    let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: Some(reply.into()), duration_ms: 5, cost_usd: Some(0.03) }];
+    let (app, prompts, _, _, _) = app_parts_with(script, docs.clone());
+    app.save_config(&tl_core::RepoConfig { docs_drafts: auto, ..tl_core::RepoConfig::default() }).expect("saves");
+    let f = app.create_feature("Fast mode").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    app.ship(&f.id, ShipMethod::Merge).expect("ships");
+    (app, prompts, docs, f.id)
+}
+
+#[test]
+fn shipping_drafts_doc_changes_that_can_be_dismissed_restored_and_accepted_into_a_docs_feature() {
+    let (app, prompts, docs, id) = shipped_with_docs(DOCS_REPLY);
+    let view = app.docs_view().expect("docs");
+    assert_eq!(view.docs.iter().map(|d| d.path.as_str()).collect::<Vec<_>>(), vec!["README.md", "docs/guide.md"]);
+    assert_eq!(view.pending.len(), 1);
+    let change = &view.pending[0].change;
+    assert_eq!((change.path.as_str(), change.reason.as_str()), ("docs/guide.md", "Mention the fast flag"));
+    assert_eq!(change.after, "# Guide\n\nRun it with --fast.\n");
+    let draft_prompt = prompts.lock().expect("lock").last().cloned().expect("prompt").0;
+    assert!(draft_prompt.contains("has shipped") && draft_prompt.contains("- docs/guide.md · Guide") && !draft_prompt.contains("src/notes.md"));
+
+    assert!(app.dismiss_doc_change(&id, "docs/guide.md").expect("dismisses").pending[0].dismissed);
+    assert!(!app.restore_doc_change(&id, "docs/guide.md").expect("restores").pending[0].dismissed);
+
+    let target = app.accept_doc_change(&id, "docs/guide.md", Some("# Guide\n\nRun it fast.\n".into())).expect("accepts");
+    assert_ne!(target.id, id);
+    assert_eq!(target.stages.iter().map(|s| s.status).collect::<Vec<_>>()[..4], [StageStatus::Done, StageStatus::Skipped, StageStatus::Done, StageStatus::Done]);
+    assert_eq!(docs.files.lock().expect("lock").get("docs/guide.md").map(String::as_str), Some("# Guide\n\nRun it fast.\n"));
+    assert!(docs.writes.lock().expect("lock")[0].0.ends_with(target.id.as_str()), "written in the docs feature's folder");
+    assert!(app.docs_view().expect("docs").pending.is_empty());
+    assert!(app.accept_doc_change(&id, "docs/guide.md", None).is_err(), "accepted changes are gone");
+
+    let before = prompts.lock().expect("lock").len();
+    app.ship(&target.id, ShipMethod::Merge).expect("ships the docs");
+    assert_eq!(prompts.lock().expect("lock").len(), before, "a docs update doesn't draft more doc changes");
+    assert!(app.draft_docs(&target.id).is_err());
+}
+
+#[test]
+fn a_doc_that_changed_since_the_draft_is_not_overwritten() {
+    let (app, _, docs, id) = shipped_with_docs(DOCS_REPLY);
+    docs.files.lock().expect("lock").insert("docs/guide.md".into(), "# Guide\n\nRewritten.\n".into());
+    assert!(app.accept_doc_change(&id, "docs/guide.md", None).is_err());
+    let again = app.draft_docs(&id).expect("drafts again");
+    assert!(again.pending.is_empty(), "the new draft's edit doesn't match the rewritten doc");
+    assert_eq!(again.drafts[0].state, tl_core::DraftState::NothingToChange);
+}
+
+#[test]
+fn a_reply_without_doc_changes_shows_as_a_failed_draft() {
+    let (app, _, _, id) = shipped_with_docs("I looked around.");
+    let view = app.docs_view().expect("docs");
+    assert!(view.pending.is_empty());
+    assert_eq!((view.drafts[0].feature.clone(), view.drafts[0].state), (id, tl_core::DraftState::Failed));
+    assert!(view.drafts[0].note.as_deref().is_some_and(|n| n.contains("I looked around.")));
+}
+
+#[test]
+fn doc_drafts_after_ship_are_off_until_turned_on_but_can_be_started_by_hand() {
+    let (app, prompts, _, id) = shipped_with(DOCS_REPLY, false);
+    assert_eq!(prompts.lock().expect("lock").len(), 1, "only the build ran");
+    let view = app.docs_view().expect("docs");
+    assert!(view.pending.is_empty());
+    assert_eq!(view.sources.iter().map(|s| s.feature.clone()).collect::<Vec<_>>(), vec![id.clone()]);
+    let drafted = app.draft_docs(&id).expect("drafts by hand");
+    assert_eq!(drafted.pending.len(), 1);
+}
+
+#[test]
+fn doc_drafts_are_listed_with_agent_runs_but_accepted_edits_are_not() {
+    let (app, _, _, id) = shipped_with_docs(DOCS_REPLY);
+    app.accept_doc_change(&id, "docs/guide.md", None).expect("accepts");
+    let runs = app.runs().expect("runs");
+    let docs: Vec<_> = runs.iter().filter(|r| r.purpose == tl_core::RunPurpose::Docs).collect();
+    assert_eq!(docs.len(), 1);
+    assert_eq!((docs[0].feature.clone(), docs[0].ok, docs[0].duration_ms, docs[0].cost_usd), (id, Some(true), Some(5), Some(0.03)));
+    assert!(runs.iter().all(|r| r.agent != "threadline"));
+    assert_eq!(runs.len(), 2, "the build and the doc draft");
+}
+
+/// An agent that starts and never answers, like a run that gets stopped.
+struct Silent;
+
+struct Never;
+impl tl_core::ports::RunHandle for Never {
+    fn cancel(&self) {}
+}
+
+impl tl_core::ports::AgentDriver for Silent {
+    fn id(&self) -> &'static str {
+        "silent"
+    }
+    fn label(&self) -> &'static str {
+        "Silent"
+    }
+    fn detect(&self) -> tl_core::ports::Detection {
+        tl_core::ports::Detection { agent: "silent".into(), label: "Silent".into(), installed: true, version: None, live_input: false }
+    }
+    fn start(&self, _req: tl_core::ports::RunRequest, _sink: tl_core::ports::AgentSink) -> tl_core::ports::PortResult<Box<dyn tl_core::ports::RunHandle>> {
+        Ok(Box::new(Never))
+    }
+}
+
+#[test]
+fn a_stopped_doc_draft_is_not_left_running_in_the_run_list() {
+    let (app, _, _, id) = shipped_with(DOCS_REPLY, false);
+    let config = |agent: &str| tl_core::RepoConfig { agent: Some(agent.into()), ..tl_core::RepoConfig::default() };
+    app.save_config(&config("silent")).expect("saves");
+    app.draft_docs(&id).expect("starts");
+    let docs = |app: &App| app.runs().expect("runs").into_iter().filter(|r| r.purpose == tl_core::RunPurpose::Docs).map(|r| r.ok).collect::<Vec<_>>();
+    assert_eq!(docs(&app), vec![None]);
+    app.stop_run(&id).expect("stops");
+    assert_eq!(docs(&app), vec![Some(false)]);
+    app.save_config(&config("claude_code")).expect("saves");
+    app.draft_docs(&id).expect("drafts again");
+    assert_eq!(docs(&app), vec![Some(true), Some(false)]);
+}
+
+fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
+    for _ in 0..250 {
+        if done() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    panic!("timed out waiting for {what}");
+}
+
+fn put_files(runs: &tl_testkit::MemoryRuns, id: &str, files: &[(&str, &str)]) {
+    runs.files.lock().expect("lock").extend(files.iter().map(|(n, body)| ((id.to_string(), n.to_string()), body.to_string())));
+}
+
+#[test]
+fn after_a_build_changed_screens_run_in_the_feature_folder_and_compare_with_the_last_pass() {
+    let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
+    let (app, _, _, processes, runs) = app_parts(script);
+    app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    app.save_config(&tl_core::RepoConfig { auto_runs: true, ..tl_core::RepoConfig::default() }).expect("turns auto-runs on");
+
+    app.run_screen("home").expect("runs on the repository");
+    let base = app.screen_runs("home", None).expect("runs")[0].id.clone();
+    put_files(&runs, &base, &[
+        ("manifest.json", r#"{"steps":[{"journey":"home","name":"Opens","status":"pass","screenshot":"1.png"},{"journey":"home","name":"Shows the total","status":"pass","screenshot":"2.png"},{"journey":"home","name":"Saves","status":"pass"}]}"#),
+        ("1.png", "gray:10"),
+        ("2.png", "gray:10"),
+    ]);
+    let key = processes.started.lock().expect("lock").last().map(|s| s.0.clone()).expect("key");
+    processes.finished.lock().expect("lock").push((key, 0));
+    assert!(app.screen_runs("home", None).expect("runs")[0].passed());
+
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
+    wait_until("the auto-run to start", || processes.started.lock().expect("lock").iter().any(|s| s.0.ends_with("#FEAT-1")));
+    let (key, dir, _) = processes.started.lock().expect("lock").last().cloned().expect("started");
+    assert!(dir.ends_with(".threadline/worktrees/FEAT-1"), "runs in the feature folder: {}", dir.display());
+    let queue = app.queue_view();
+    assert!(queue.current.as_ref().is_some_and(|q| q.auto && q.screen == "home"));
+    assert!(app.run_feature_screens(&f.id).expect("asks again").queue.waiting.is_empty(), "a screen already queued isn't queued twice");
+
+    let run = app.screen_runs("home", Some(&f.id)).expect("runs").remove(0);
+    assert!(run.auto && run.running());
+    put_files(&runs, &run.id, &[
+        ("manifest.json", r#"{"steps":[{"journey":"home","name":"Opens","status":"pass","screenshot":"1.png"},{"journey":"home","name":"Shows the total","status":"pass","screenshot":"2.png"},{"journey":"home","name":"Pays","status":"fail"}]}"#),
+        ("1.png", "gray:12"),
+        ("2.png", "gray:200"),
+    ]);
+    processes.finished.lock().expect("lock").push((key, 0));
+    wait_until("the queue to empty", || app.queue_view().current.is_none());
+
+    let view = app.feature(&f.id).expect("loads");
+    let check = view.screen_checks.first().expect("screen check recorded");
+    assert_eq!((check.screen.as_str(), check.passed, check.auto, check.steps, check.steps_passed), ("home", false, true, 3, 2));
+    let screens = app.feature_screens(&f.id).expect("screens");
+    assert_eq!(screens.screens[0].runs.len(), 1, "only this feature's runs");
+    assert!(screens.auto_runs);
+    let map = app.feature_map().expect("map");
+    assert_eq!(map.screens[0].latest.as_ref().map(|l| l.id.as_str()), Some(base.as_str()), "the map shows the repository's own runs");
+
+    let compared = app.compare_run("home", &run.id).expect("compares");
+    assert_eq!(compared.baseline.as_ref().map(|b| b.id.as_str()), Some(base.as_str()));
+    let changes: Vec<_> = compared.pairs.iter().map(|p| p.change).collect();
+    use tl_core::StepChange::*;
+    assert_eq!(changes, vec![Same, Screen, New, Gone]);
+    assert_eq!(compared.pairs[0].screen_change, Some(0.0), "a small shift in gray is noise");
+    assert!(app.compare_run("home", &base).expect("compares").baseline.is_none(), "nothing passed before the first run");
+}
+
+#[test]
+fn queued_and_running_screen_checks_can_be_cancelled() {
+    let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
+    let (app, _, _, processes, _) = app_parts(script);
+    app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    let mut ids = Vec::new();
+    for title in ["Cancel reasons", "Coupons"] {
+        let f = app.create_feature(title).expect("creates");
+        app.approve_spec(&f.id).expect("approves");
+        app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
+        ids.push(f.id);
+    }
+    app.run_feature_screens(&ids[0]).expect("queues");
+    app.run_feature_screens(&ids[1]).expect("queues");
+    wait_until("the first run to start", || !processes.started.lock().expect("lock").is_empty());
+    let queue = app.queue_view();
+    assert_eq!(queue.waiting.len(), 1);
+
+    let queue = app.cancel_screen_run(Some(&ids[1]), "home");
+    assert!(queue.waiting.is_empty(), "a waiting run is taken off");
+    app.cancel_screen_run(Some(&ids[0]), "home");
+    wait_until("the queue to empty", || app.queue_view().current.is_none());
+    assert_eq!(processes.started.lock().expect("lock").len(), 0, "the running command was stopped");
+    let run = app.screen_runs("home", Some(&ids[0])).expect("runs").remove(0);
+    assert!(run.interrupted, "kept as stopped");
+    assert!(app.feature(&ids[0]).expect("loads").screen_checks.is_empty(), "a stopped run is no failure to warn about");
+    assert!(app.screen_runs("home", Some(&ids[1])).expect("runs").is_empty(), "the cancelled one never ran");
+}
+
+#[test]
+fn auto_runs_stay_off_unless_the_repository_turns_them_on() {
+    let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
+    let (app, _, _, processes, _) = app_parts(script);
+    app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(processes.started.lock().expect("lock").is_empty());
+    assert!(!app.feature_screens(&f.id).expect("screens").auto_runs);
+    app.run_feature_screens(&f.id).expect("runs on request");
+    wait_until("the run to start", || !processes.started.lock().expect("lock").is_empty());
+}
+
+fn deploy_waits(app: &App, config: &mut tl_core::RepoConfig) {
+    if let Some(d) = config.deploy.as_mut() {
+        d.environments[0].deploy = "deploy staging and wait".into();
+    }
+    app.save_config(config).expect("saves");
+}
+
+fn wait_release(app: &App, id: u32, state: tl_core::ReleaseState) -> tl_core::Release {
+    for _ in 0..300 {
+        if let Some(r) = app.releases().expect("releases").releases.into_iter().find(|r| r.id == id && r.state == state) {
+            return r;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("release {id} never reached {state:?}: {:?}", app.releases().expect("releases").releases.iter().find(|r| r.id == id));
+}
+
+#[test]
+fn a_release_deploys_smoke_runs_waits_for_approval_and_rolls_back() {
+    use tl_core::release::{DeployConfig, EnvKind, Environment};
+    use tl_core::{ReleaseKind, ReleaseState, StepState};
+    let deployer = Arc::new(tl_testkit::FakeDeployer::default());
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let script = vec![AgentEvent::Session("s".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }];
+    let (app, _, _, _, runs) = app_with_deployer(Arc::new(ScriptedAgent { script, prompts: prompts.clone() }), prompts, deployer.clone());
+    let f = app.create_feature("Cancel reasons\nAsk why people cancel.\n\n## Done when\n- A reason is required\n\n## Decisions\n- A fixed list").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    app.ship(&f.id, ShipMethod::Merge).expect("ships");
+
+    assert!(app.start_release("x").is_err(), "no environments yet");
+    let env = |name: &str, kind, deploy: &str, url: &str| Environment { name: name.into(), kind, deploy: deploy.into(), url: url.into(), health: (kind == EnvKind::Staging).then(|| "curl -fsS \"$THREADLINE_BASE_URL\"".into()) };
+    let mut deploy = DeployConfig {
+        build: Some("make build".into()),
+        environments: vec![
+            env("staging", EnvKind::Staging, "deploy staging", "http://localhost:8401"),
+            env("production", EnvKind::Production, "deploy prod", "http://localhost:8402"),
+            env("preview", EnvKind::Preview, "deploy preview", "http://localhost:8500/{branch}"),
+        ],
+    };
+    let mut config = app.setup_report().expect("report").config;
+    config.deploy = Some(deploy.clone());
+    app.save_config(&config).expect("saves");
+    let mut map = app.draft_map().expect("drafts");
+    map.areas[0].screens[0].journeys[0].command = Some("sh smoke.sh".into());
+    app.save_map(&map).expect("saves map");
+
+    let draft = app.release_draft().expect("drafts");
+    assert_eq!(draft.features, vec![f.id.clone()]);
+    assert!(draft.note.contains("## Cancel reasons (FEAT-1)") && draft.note.contains("- A fixed list"));
+    let view = app.start_release(&draft.note).expect("starts");
+    assert_eq!(view.smoke_screens, 1);
+    let r1 = wait_release(&app, 1, ReleaseState::WaitingForUser);
+    let states: Vec<_> = r1.steps.iter().map(|s| (s.kind, s.environment.clone().unwrap_or_default(), s.state)).collect();
+    assert_eq!(states.iter().filter(|s| s.2 == StepState::Passed).count(), 4, "build, then staging deploy, health and smoke: {states:?}");
+    assert!(r1.steps.iter().filter(|s| s.production).all(|s| s.state == StepState::Waiting));
+    let ran = deployer.ran.lock().expect("lock").clone();
+    let smoke = ran.iter().find(|r| r.1 == "sh smoke.sh").expect("smoke ran");
+    assert_eq!(smoke.0, Path::new("/repo"), "journeys run from the repository, like map runs");
+    assert!(smoke.2.contains(&("THREADLINE_BASE_URL".into(), "http://localhost:8401".into())));
+    assert!(smoke.2.iter().any(|(k, _)| k == "THREADLINE_RUN_DIR"));
+    let deploy_env = &ran.iter().find(|r| r.1 == "deploy staging").expect("deployed").2;
+    assert!(deploy_env.contains(&("THREADLINE_REF".into(), r1.commit.clone())));
+    assert_eq!(runs.runs.lock().expect("lock")[0].target, "staging", "the smoke run is kept as a map run");
+    assert_eq!(r1.steps[3].smoke.len(), 1);
+
+    app.promote_release(1).expect("promotes");
+    let r1 = wait_release(&app, 1, ReleaseState::Done);
+    assert!(r1.approved_ms.is_some());
+    assert_eq!(r1.deployed_to(), vec!["staging", "production"]);
+    assert!(app.thread(&f.id).expect("thread").iter().any(|e| matches!(&e.kind, EventKind::Released { release: 1, environment, .. } if environment == "production")));
+    assert!(app.release_draft().expect("drafts").features.is_empty(), "already released");
+    assert!(app.promote_release(1).is_err());
+
+    app.start_release("second").expect("starts");
+    wait_release(&app, 2, ReleaseState::WaitingForUser);
+    app.promote_release(2).expect("promotes");
+    wait_release(&app, 2, ReleaseState::Done);
+    let live = |app: &App, env: &str| app.releases().expect("view").environments.into_iter().find(|e| e.environment.name == env).and_then(|e| e.live);
+    assert_eq!(live(&app, "production"), Some(2));
+
+    assert!(app.roll_back(2).is_err(), "already live");
+    app.roll_back(1).expect("rolls back");
+    let back = wait_release(&app, 3, ReleaseState::Done);
+    assert_eq!((back.kind, back.rollback_to, back.commit.clone()), (ReleaseKind::Rollback, Some(1), r1.commit.clone()));
+    assert_eq!(live(&app, "production"), Some(3));
+    assert_eq!(live(&app, "staging"), Some(2));
+
+    app.preview_branch("feat/Cancel").expect("previews");
+    wait_release(&app, 4, ReleaseState::Done);
+    let ran = deployer.ran.lock().expect("lock").clone();
+    assert!(ran.iter().find(|r| r.1 == "deploy preview").expect("preview").2.contains(&("THREADLINE_BASE_URL".into(), "http://localhost:8500/feat-cancel".into())));
+    assert_eq!(app.releases().expect("view").environments[2].url, "http://localhost:8500/feat-cancel");
+
+    deploy.environments[0].deploy = "deploy staging but fail".into();
+    config.deploy = Some(deploy);
+    app.save_config(&config).expect("saves");
+    app.start_release("broken").expect("starts");
+    let failed = wait_release(&app, 5, ReleaseState::Failed);
+    assert!(failed.error.as_deref().is_some_and(|e| e.contains("code 1")));
+    assert!(failed.steps.iter().filter(|s| s.production).all(|s| s.state == StepState::Skipped));
+    assert!(deployer.removed.lock().expect("lock").contains(&5), "the release folder is cleaned up");
+    assert!(app.cancel_release(5).is_err());
+
+    deploy_waits(&app, &mut config);
+    app.start_release("slow").expect("starts");
+    for _ in 0..300 {
+        if app.releases().expect("view").releases[0].steps.iter().any(|s| s.state == StepState::Running && s.command.contains("wait")) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    app.cancel_release(6).expect("cancels");
+    let cancelled = wait_release(&app, 6, ReleaseState::Cancelled);
+    assert_eq!(cancelled.steps.iter().map(|s| s.state).collect::<Vec<_>>()[..3], [StepState::Passed, StepState::Cancelled, StepState::Skipped]);
+    app.edit_release_note(5, "Edited").expect("edits");
+    assert_eq!(app.releases().expect("view").releases[1].note, "Edited");
+}
+
+fn held(live: bool) -> (App, Arc<HeldAgent>, tl_core::FeatureId) {
+    let agent = Arc::new(HeldAgent::new(live));
+    let (app, ..) = app_with(agent.clone(), agent.prompts.clone());
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    (app, agent, f.id)
+}
+
+#[test]
+fn a_message_sent_while_working_reaches_a_live_session() {
+    let (app, agent, id) = held(true);
+    let view = app.send_message(&id, "Use a dropdown", SendOptions::default()).expect("sends mid-run");
+    assert!(view.queued.is_empty());
+    assert_eq!(*agent.received.lock().expect("lock"), vec!["Use a dropdown".to_string()]);
+    assert_eq!(agent.prompts.lock().expect("lock").len(), 1, "no new run");
+    let with_file = SendOptions { attachments: vec!["/tmp/shot.png".into()], ..SendOptions::default() };
+    let view = app.send_message(&id, "Like this", with_file).expect("queues");
+    assert_eq!(view.queued.len(), 1, "files need a new turn, so they wait");
+    agent.finish("done");
+    assert!(app.feature(&id).expect("loads").queued.is_empty());
+    let prompts = agent.prompts.lock().expect("lock");
+    assert_eq!(prompts.len(), 2);
+    assert!(prompts[1].0.starts_with("Like this") && prompts[1].0.contains("/tmp/shot.png"));
+}
+
+#[test]
+fn queued_messages_go_out_together_when_the_run_ends_unless_cancelled() {
+    let (app, agent, id) = held(false);
+    app.send_message(&id, "Add a test", SendOptions::default()).expect("queues");
+    app.send_message(&id, "Never mind", SendOptions::default()).expect("queues");
+    let view = app.send_message(&id, "And a docs line", SendOptions::default()).expect("queues");
+    assert_eq!(view.queued.iter().map(|q| q.text.as_str()).collect::<Vec<_>>(), ["Add a test", "Never mind", "And a docs line"]);
+    let view = app.cancel_queued(&id, view.queued[1].seq).expect("cancels");
+    assert_eq!(view.queued.len(), 2);
+    assert!(app.cancel_queued(&id, 999).is_err());
+    agent.finish("done");
+    let view = app.feature(&id).expect("loads");
+    assert!(view.queued.is_empty());
+    assert!(view.last_run.as_ref().is_some_and(|r| r.running), "the queue became the next run");
+    let prompts = agent.prompts.lock().expect("lock");
+    assert_eq!(prompts[1], ("Add a test\n\nAnd a docs line".into(), Some("held".into())));
+}
+
+#[test]
+fn asking_about_the_spec_answers_read_only_and_suggestions_go_into_the_spec() {
+    let reply = "Yes, the reason is required.\n```suggestions\n[{\"kind\":\"criterion\",\"text\":\"Saving without a reason shows an error\"},{\"kind\":\"decision\",\"text\":\"The reason list is fixed\"}]\n```";
+    let (app, prompts, _) = app(vec![AgentEvent::Finished { ok: true, summary: Some(reply.into()), duration_ms: 1, cost_usd: None }]);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    assert!(app.ask_spec(&f.id, "  ").is_err());
+    app.ask_spec(&f.id, "Is the reason required?").expect("asks");
+    let prompt = prompts.lock().expect("lock")[0].0.clone();
+    assert!(prompt.contains("Is the reason required?") && prompt.contains("Do not change any files") && prompt.contains("```suggestions"));
+    let thread = app.thread(&f.id).expect("thread");
+    let items = thread
+        .iter()
+        .find_map(|e| match &e.kind {
+            EventKind::SpecSuggestions { items, .. } => Some(items.clone()),
+            _ => None,
+        })
+        .expect("suggestions");
+    assert_eq!(items.len(), 2);
+    assert!(thread.iter().any(|e| matches!(&e.kind, EventKind::RunStarted { purpose: tl_core::RunPurpose::SpecAsk, .. })));
+    let view = app.add_to_spec(&f.id, &items[0]).expect("adds a criterion");
+    assert_eq!(view.criteria, vec!["Saving without a reason shows an error"]);
+    let view = app.add_to_spec(&f.id, &items[1]).expect("adds a decision");
+    assert!(view.spec.contains("## Decisions\n- The reason list is fixed"));
+    app.approve_spec(&f.id).expect("approves");
+    assert!(app.ask_spec(&f.id, "Anything else?").is_err(), "after approval, questions go to the chat");
+    assert!(app.add_to_spec(&f.id, &items[0]).is_err());
+}
+
+#[test]
+fn stopping_keeps_queued_messages_until_sent_by_hand() {
+    let (app, agent, id) = held(false);
+    app.send_message(&id, "Add a test", SendOptions::default()).expect("queues");
+    assert!(app.send_queued(&id).is_err(), "nothing goes out by hand while the run works");
+    app.stop_run(&id).expect("stops");
+    agent.finish("stopped");
+    let view = app.feature(&id).expect("loads");
+    assert_eq!(view.queued.len(), 1, "a stopped run does not send what waited");
+    assert!(!view.last_run.as_ref().is_some_and(|r| r.running));
+    let view = app.send_queued(&id).expect("sends now");
+    assert!(view.queued.is_empty());
+    assert!(view.last_run.as_ref().is_some_and(|r| r.running));
+    assert_eq!(agent.prompts.lock().expect("lock")[1].0, "Add a test");
+    agent.finish("done");
+    assert!(app.send_queued(&id).is_err(), "nothing left to send");
 }
 
 #[test]
@@ -576,4 +1048,70 @@ fn stopping_a_run_that_no_daemon_owns_closes_it() {
     app.stop_run(&f.id).expect("closes the leftover run");
     let run = app.feature(&f.id).expect("loads").last_run.expect("run");
     assert!(!run.running);
+}
+
+#[test]
+fn a_passing_run_becomes_a_click_through_prototype_and_exports_as_one_page() {
+    let (app, _, _, processes, runs) = app_parts(vec![]);
+    app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    assert_eq!(app.prototype().expect("prototype").screens.len(), 0);
+    assert!(app.export_prototype("/tmp/p.html").is_err(), "nothing passed yet");
+
+    app.run_screen("home").expect("runs");
+    let dir = processes.envs.lock().expect("lock").last().cloned().expect("env").into_iter().find(|e| e.0 == "THREADLINE_RUN_DIR").expect("dir").1;
+    let id = dir.rsplit('/').next().expect("id").to_string();
+    runs.files.lock().expect("lock").extend([
+        (
+            (id.clone(), "manifest.json".into()),
+            r#"{"steps":[{"name":"Opens","status":"pass","screenshot":"1.png","hotspot":{"x":0.1,"y":0.2,"w":0.3,"h":0.1}},{"name":"Adds","status":"pass","screenshot":"2.png"}]}"#.into(),
+        ),
+        ((id.clone(), "1.png".into()), "data:image/png;base64,ONE".into()),
+        ((id.clone(), "2.png".into()), "data:image/png;base64,TWO".into()),
+    ]);
+    let key = processes.started.lock().expect("lock").last().map(|s| s.0.clone()).expect("key");
+    processes.finished.lock().expect("lock").push((key, 0));
+
+    let proto = app.prototype().expect("prototype");
+    assert_eq!(proto.frames(), 2);
+    let frames = &proto.screens[0].journeys[0].frames;
+    assert_eq!(proto.screens[0].journeys[0].name, "adds a todo", "steps without a journey go to the screen's only one");
+    assert!(frames[0].hotspot.is_some());
+    assert!(app.export_prototype("relative.html").is_err());
+    let path = app.export_prototype("/tmp/shop.html").expect("exports");
+    assert_eq!(path, "/tmp/shop.html");
+    let page = runs.exported.lock().expect("lock").last().cloned().expect("written").1;
+    assert!(page.contains("data:image/png;base64,ONE") && page.contains("data:image/png;base64,TWO"), "screenshots inside the page");
+}
+
+#[test]
+fn a_starter_journey_command_is_written_once_and_used_on_the_map() {
+    let (app, _, _, _, _) = app_parts(vec![]);
+    let all = app.starters().expect("starters");
+    assert_eq!(all[0].kind, tl_core::StarterKind::Playwright, "the stack found comes first");
+    assert!(all[0].body.contains("http://localhost:5173"), "the preview address is filled in");
+    assert!(all.iter().all(|s| !s.exists));
+
+    let mut map = app.draft_map().expect("drafts");
+    map.areas[0].screens[0].journeys[0].command = None;
+    app.save_map(&map).expect("saves");
+    let written = app.write_starter(tl_core::StarterKind::Playwright, true).expect("writes");
+    assert_eq!((written.path.as_str(), written.journeys), ("threadline/journeys/web.mjs", 1));
+    let view = app.feature_map().expect("map");
+    assert_eq!(view.map.areas[0].screens[0].journeys[0].command.as_deref(), Some("node threadline/journeys/web.mjs"));
+    assert!(app.starters().expect("starters")[0].exists);
+    assert!(app.write_starter(tl_core::StarterKind::Playwright, true).is_err(), "an existing file is never replaced");
+}
+
+#[test]
+fn pinned_features_keep_their_order_and_drop_unknown_ids() {
+    let (app, _, _) = app(vec![]);
+    let a = app.create_feature("Coupons in cart").expect("creates").id;
+    let b = app.create_feature("Low-stock alerts").expect("creates").id;
+    assert!(app.pins().expect("pins").is_empty());
+    let ghost = tl_core::FeatureId::from_number(99);
+    let saved = app.set_pins(&[b.clone(), ghost, a.clone(), b.clone()]).expect("pins");
+    assert_eq!(saved, vec![b.clone(), a.clone()]);
+    assert_eq!(app.pins().expect("pins"), vec![b.clone(), a]);
+    app.set_pins(std::slice::from_ref(&b)).expect("unpins");
+    assert_eq!(app.pins().expect("pins"), vec![b]);
 }

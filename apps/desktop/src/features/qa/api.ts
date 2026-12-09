@@ -23,6 +23,26 @@ export function useAskForFix(repo: string, id: FeatureId) {
   return useFeatureMutation(repo, id, (text: string) => call("message.send", { repo, id, text, agent: null, allow_commands: true, attachments: [] }));
 }
 
+export function useScreenChecks(repo: string, id: FeatureId) {
+  return useQuery({
+    queryKey: keys.screenChecks(repo, id),
+    queryFn: () => call("qa.screens", { repo, id }),
+    refetchInterval: (q) => (q.state.data?.queue.current || q.state.data?.screens.some((s) => s.runs[0]?.finished_ms === null) ? 1000 : 5000),
+  });
+}
+
+export function useRunScreens(repo: string, id: FeatureId) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => call("qa.run_screens", { repo, id }),
+    onSuccess: (data) => {
+      client.setQueryData(keys.screenChecks(repo, id), data);
+      void client.invalidateQueries({ queryKey: ["mapRuns", repo] });
+      void client.invalidateQueries({ queryKey: ["map", repo] });
+    },
+  });
+}
+
 export function useVerifySpec(repo: string, id: FeatureId) {
   return useFeatureMutation(repo, id, () => call("spec.verify", { repo, id }));
 }

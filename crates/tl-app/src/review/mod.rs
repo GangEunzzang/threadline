@@ -1,6 +1,7 @@
 use tl_core::t;
 use crate::session::{prompt, SendOptions};
 use crate::{App, AppError, AppResult};
+use tl_core::spec::{SpecSuggestion, SuggestionKind};
 use tl_core::{EventKind, FeatureId, FeatureView, RunPurpose};
 
 impl App {
@@ -13,6 +14,38 @@ impl App {
         let sent = self.record(id, EventKind::MessageSent { text: "Review the spec and ask about anything unclear.".into() })?;
         let options = SendOptions { allow_commands: false, ..SendOptions::default() };
         self.launch(id, &feature, sent.seq, prompt::review(&feature), RunPurpose::SpecReview, None, &options)
+    }
+
+    /// The agent answers a question about the draft spec, read-only, and may suggest lines to add.
+    pub fn ask_spec(&self, id: &FeatureId, question: &str) -> AppResult<FeatureView> {
+        let question = question.trim();
+        if question.is_empty() {
+            return Err(AppError::Rejected(t!("Type a question first.", "먼저 질문을 입력해 주세요.")));
+        }
+        let feature = self.idle(id)?;
+        if feature.spec_approved {
+            return Err(AppError::Rejected(t!("The spec is already approved. Ask in the chat instead.", "스펙을 이미 승인했어요. 채팅에서 물어봐 주세요.")));
+        }
+        let sent = self.record(id, EventKind::MessageSent { text: question.into() })?;
+        let options = SendOptions { allow_commands: false, ..SendOptions::default() };
+        self.launch(id, &feature, sent.seq, prompt::ask(&feature, question), RunPurpose::SpecAsk, None, &options)
+    }
+
+    /// Adds a line the agent suggested to the spec, as a done-when item or a decision.
+    pub fn add_to_spec(&self, id: &FeatureId, suggestion: &SpecSuggestion) -> AppResult<FeatureView> {
+        let feature = self.load(id)?;
+        if feature.spec_approved {
+            return Err(AppError::Rejected(t!("The spec is approved. Reopen it before editing.", "스펙을 승인했어요. 고치려면 먼저 다시 열어 주세요.")));
+        }
+        let line = suggestion.text.trim();
+        if line.is_empty() {
+            return Err(AppError::Rejected(t!("There is nothing to add.", "추가할 내용이 없어요.")));
+        }
+        let heading = match suggestion.kind {
+            SuggestionKind::Criterion => "Done when",
+            SuggestionKind::Decision => "Decisions",
+        };
+        self.edit_spec(id, &tl_core::spec::with_item(&feature.spec, heading, line))
     }
 
     pub fn answer_question(&self, id: &FeatureId, question: &str, answer: &str) -> AppResult<FeatureView> {
