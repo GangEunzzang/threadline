@@ -58,10 +58,6 @@ pub trait Vcs: Send + Sync {
     fn remove_worktree(&self, repo: &Path, path: &Path) -> PortResult<()>;
     /// Checks an existing branch out again at `path`, after its folder was removed.
     fn restore_worktree(&self, repo: &Path, path: &Path, branch: &str) -> PortResult<()>;
-    /// Files in a checkout, tracked or new but not ignored, relative to `dir`.
-    fn list_files(&self, _dir: &Path) -> PortResult<Vec<String>> {
-        Ok(Vec::new())
-    }
     /// Updates `origin/<branch>` (every branch when None) from the remote.
     fn fetch(&self, _repo: &Path, _branch: Option<&str>) -> PortResult<()> {
         Ok(())
@@ -259,6 +255,33 @@ pub trait DocFiles: Send + Sync {
     fn write(&self, root: &Path, path: &str, text: &str) -> PortResult<()>;
     /// An image a doc shows, as a data URL.
     fn image(&self, root: &Path, path: &str) -> PortResult<String>;
+}
+
+/// Files in a working folder, as the Files tab and file mentions see them.
+pub trait WorkFiles: Send + Sync {
+    fn is_folder(&self, path: &Path) -> bool;
+    /// Every file git doesn't ignore, relative to `root`. Cached briefly, so repeated searches are cheap.
+    fn index(&self, root: &Path) -> PortResult<Arc<Vec<String>>>;
+    /// Files that differ from `base` (or from HEAD), with untracked files as added.
+    fn changes(&self, root: &Path, base: Option<&str>) -> Vec<crate::files::ChangedPath>;
+    fn read(&self, root: &Path, path: &str) -> PortResult<crate::files::FileContent>;
+    /// Writes only when the file on disk is still `version`.
+    fn write(&self, root: &Path, path: &str, text: &str, version: &str) -> PortResult<crate::files::FileWrite>;
+    /// Folders inside `dir` with nothing in them, which the index can't show.
+    fn empty_dirs(&self, root: &Path, dir: &str) -> Vec<String>;
+    /// A new empty file or folder; fails when something is already there.
+    fn create(&self, root: &Path, path: &str, dir: bool) -> PortResult<()>;
+    fn rename(&self, root: &Path, from: &str, to: &str) -> PortResult<()>;
+    /// Moves a file or folder into `bin`; its token puts it back.
+    fn trash(&self, root: &Path, path: &str, bin: &Path) -> PortResult<crate::files::FileTrashed>;
+    /// What was trashed from `root` and can still be put back, newest first.
+    fn trashed(&self, root: &Path, bin: &Path) -> Vec<crate::files::FileTrashed>;
+    /// Copies files or folders from elsewhere on this Mac into `dir`, never over something; returns the new paths.
+    fn import(&self, root: &Path, sources: &[std::path::PathBuf], dir: &str) -> PortResult<Vec<String>>;
+    /// Puts a trashed file or folder back where it was and returns its path.
+    fn restore(&self, root: &Path, bin: &Path, token: &str) -> PortResult<String>;
+    /// The file as it was at `base` (or HEAD); None when it didn't exist there.
+    fn read_base(&self, root: &Path, base: Option<&str>, path: &str) -> PortResult<Option<crate::files::FileContent>>;
 }
 
 pub trait IssueTrackers: Send + Sync {

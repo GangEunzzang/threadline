@@ -49,6 +49,11 @@ import type { BranchUpdate } from "./generated/BranchUpdate";
 import type { MachineView } from "./generated/MachineView";
 import type { OpenApp } from "./generated/OpenApp";
 import type { AgentToolsView } from "./generated/AgentToolsView";
+import type { FileContent } from "./generated/FileContent";
+import type { FileDir } from "./generated/FileDir";
+import type { FileHit } from "./generated/FileHit";
+import type { FileWrite } from "./generated/FileWrite";
+import type { FileTrashed } from "./generated/FileTrashed";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -78,7 +83,6 @@ type Results = {
   "message.reorder_queued": FeatureView;
   "models.list": ModelsView;
   "models.set_default": ModelsView;
-  "files.list": string[];
   "attach.paste": string;
   "term.run": ProcessView;
   "ship.draft": PrDraft;
@@ -187,6 +191,17 @@ type Results = {
   "prompts.save": SavedPrompt[];
   "prompts.remove": SavedPrompt[];
   "pins.set": FeatureId[];
+  "files.list": FileDir;
+  "files.read": FileContent;
+  "files.write": FileWrite;
+  "files.search": FileHit[];
+  "files.create": null;
+  "files.rename": null;
+  "files.delete": FileTrashed;
+  "files.restore": string;
+  "files.base": FileContent | null;
+  "files.trashed": FileTrashed[];
+  "files.import": string[];
   "crash.list": CrashList;
   "crash.delete": null;
 };

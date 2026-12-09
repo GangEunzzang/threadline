@@ -26,7 +26,7 @@ fn app_parts(script: Vec<AgentEvent>) -> Parts {
 fn app_parts_with(script: Vec<AgentEvent>, docs: Arc<tl_testkit::MemoryDocs>) -> Parts {
     let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
     let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(ScriptedAgent { script, prompts: prompts.clone() }), Arc::new(Silent)];
-    app_from(agents, prompts, Arc::new(tl_testkit::FakeDeployer::default()), docs)
+    app_from(agents, prompts, Arc::new(tl_testkit::FakeDeployer::default()), docs, Arc::default())
 }
 
 fn app_with(agent: Arc<dyn tl_core::ports::AgentDriver>, prompts: Prompts) -> Parts {
@@ -34,10 +34,10 @@ fn app_with(agent: Arc<dyn tl_core::ports::AgentDriver>, prompts: Prompts) -> Pa
 }
 
 fn app_with_deployer(agent: Arc<dyn tl_core::ports::AgentDriver>, prompts: Prompts, deployer: Arc<tl_testkit::FakeDeployer>) -> Parts {
-    app_from(vec![agent], prompts, deployer, Arc::new(tl_testkit::MemoryDocs::default()))
+    app_from(vec![agent], prompts, deployer, Arc::new(tl_testkit::MemoryDocs::default()), Arc::default())
 }
 
-fn app_from(agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts, deployer: Arc<tl_testkit::FakeDeployer>, docs: Arc<tl_testkit::MemoryDocs>) -> Parts {
+fn app_from(agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts, deployer: Arc<tl_testkit::FakeDeployer>, docs: Arc<tl_testkit::MemoryDocs>, files: Arc<tl_testkit::MemoryFiles>) -> Parts {
     let processes = Arc::new(tl_testkit::FakeProcesses::default());
     let runs = Arc::new(tl_testkit::MemoryRuns::default());
     let published = Arc::new(Mutex::new(0usize));
@@ -64,6 +64,7 @@ fn app_from(agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts,
         deployer,
         releases: Arc::new(tl_testkit::MemoryReleases::default()),
         docs,
+        files,
         terminals: TERMINALS.with(|t| t.clone()),
     };
     let publish = Arc::new(move |_: &tl_core::Event| {
@@ -1304,10 +1305,8 @@ fn send_now_stops_a_live_session_when_its_queue_needs_a_new_turn() {
 }
 
 #[test]
-fn mentions_list_the_feature_files_and_pasted_images_are_saved() {
+fn pasted_images_are_saved_where_the_agent_can_read_them() {
     let (app, _, id) = held(true);
-    let files = app.feature_files(&id).expect("lists");
-    assert!(files.contains(&"src/cart/coupon.rs".to_string()));
     let path = app.save_paste(&id, "iVBORw0KGgo=").expect("saves");
     assert!(path.starts_with("/repo/.threadline/attachments/FEAT-1/paste-") && path.ends_with(".png"), "{path}");
     assert!(app.save_paste(&id, "").is_err());
@@ -1415,6 +1414,50 @@ fn a_refused_tool_shows_in_the_thread_and_can_be_allowed_once_or_always() {
     assert!(app.allow_tool(&f.id, "  ", true, true).is_err());
 }
 
+#[test]
+fn files_open_from_the_feature_folder_and_saves_never_overwrite_the_agent() {
+    let files = Arc::new(tl_testkit::MemoryFiles::with(&[("src/lib.rs", "old\n"), ("web/CartSummary.tsx", "x")]));
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
+    let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(ScriptedAgent { script, prompts: prompts.clone() })];
+    let (app, ..) = app_from(agents, prompts, Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), files.clone());
+    let f = app.create_feature("Coupons in cart").expect("creates");
+
+    let before = app.read_file(&f.id, "src/lib.rs").expect("reads the repository");
+    assert!(before.read_only);
+    assert!(app.write_file(&f.id, "src/lib.rs", "mine", &before.version).is_err());
+    assert!(app.create_file(&f.id, "new.ts", false).is_err(), "nothing changes before the feature has a folder");
+    assert!(app.delete_file(&f.id, "src/lib.rs").is_err());
+    assert_eq!(files.roots.lock().expect("lock").last().map(|p| p.as_path()), Some(Path::new("/repo")));
+
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    let folder = Path::new("/repo/.threadline/worktrees/FEAT-1");
+    files.folders.lock().expect("lock").push(folder.into());
+    let open = app.read_file(&f.id, "src/lib.rs").expect("reads the feature folder");
+    assert!(!open.read_only);
+    assert_eq!(files.roots.lock().expect("lock").last().map(|p| p.as_path()), Some(folder));
+    assert_eq!(app.search_files(Some(&f.id), "cart sum", None).expect("searches")[0].path, "web/CartSummary.tsx");
+    assert_eq!(app.list_files(&f.id, "").expect("lists").entries.len(), 2);
+
+    files.files.lock().expect("lock").insert("src/lib.rs".into(), "agent\n".into());
+    let clash = app.write_file(&f.id, "src/lib.rs", "mine\n", &open.version).expect("answers");
+    assert!(matches!(clash, tl_core::FileWrite::Conflict { ref body, .. } if body == "agent\n"));
+    let fresh = app.read_file(&f.id, "src/lib.rs").expect("rereads");
+    assert!(matches!(app.write_file(&f.id, "src/lib.rs", "mine\n", &fresh.version).expect("saves"), tl_core::FileWrite::Saved { .. }));
+    assert_eq!(files.files.lock().expect("lock").get("src/lib.rs").map(String::as_str), Some("mine\n"));
+
+    app.create_file(&f.id, "web/Coupon.tsx", false).expect("creates");
+    app.rename_file(&f.id, "web/Coupon.tsx", "web/CouponField.tsx").expect("renames");
+    let gone = app.delete_file(&f.id, "web/CouponField.tsx").expect("deletes");
+    assert!(!files.files.lock().expect("lock").contains_key("web/CouponField.tsx"));
+    assert_eq!(app.trashed_files(&f.id).expect("lists").into_iter().map(|t| t.path).collect::<Vec<_>>(), ["web/CouponField.tsx"]);
+    assert_eq!(app.restore_file(&f.id, &gone.token).expect("undoes"), "web/CouponField.tsx");
+    assert!(app.trashed_files(&f.id).expect("lists").is_empty());
+    assert_eq!(app.import_files(&f.id, &["/Users/me/Desktop/logo.png".into(), "relative.png".into()], "web").expect("imports"), ["web/logo.png"]);
+    assert!(files.files.lock().expect("lock").contains_key("web/CouponField.tsx"));
+}
+
 struct AsCodex(ScriptedAgent);
 
 impl tl_core::ports::AgentDriver for AsCodex {
@@ -1457,7 +1500,7 @@ fn switching_agents_hands_over_the_thread_and_each_agent_resumes_its_own_session
         prompts: codex_prompts.clone(),
     });
     let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(claude), Arc::new(codex)];
-    let (app, _, _, _, _) = app_from(agents, Arc::new(Mutex::new(Vec::new())), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()));
+    let (app, _, _, _, _) = app_from(agents, Arc::new(Mutex::new(Vec::new())), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), Arc::default());
     let f = app.create_feature("Cancel reasons").expect("creates");
     app.approve_spec(&f.id).expect("approves");
     let with = |agent: &str| SendOptions { agent: Some(agent.into()), ..SendOptions::default() };
@@ -1500,7 +1543,7 @@ fn a_codex_command_refused_the_network_asks_for_permission_like_claude() {
         prompts: prompts.clone(),
     });
     let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(codex)];
-    let (app, _, _, _, _) = app_from(agents, prompts.clone(), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()));
+    let (app, _, _, _, _) = app_from(agents, prompts.clone(), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), Arc::default());
     let f = app.create_feature("Fetch rates").expect("creates");
     app.approve_spec(&f.id).expect("approves");
     app.send_message(&f.id, "Get today's rates", SendOptions { agent: Some("codex".into()), allow_commands: false, ..SendOptions::default() }).expect("runs");

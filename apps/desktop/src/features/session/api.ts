@@ -3,7 +3,7 @@ import { call, type FeatureId, type FeatureView, type ModelChoice, type SpecSugg
 import { keys } from "../../shared/queryKeys";
 
 const models = (repo: string) => ["models", repo] as const;
-const files = (repo: string, id: string) => ["feature-files", repo, id] as const;
+const files = (repo: string, id: string, query: string) => ["feature-files", repo, id, query] as const;
 
 export function useFeature(repo: string, id: FeatureId) {
   return useQuery({ queryKey: keys.feature(repo, id), queryFn: () => call("feature.get", { repo, id }) });
@@ -73,9 +73,15 @@ export function useSetDefaultModel(repo: string) {
   });
 }
 
-/** Files to mention, fetched once the person types `@`. */
-export function useFeatureFiles(repo: string, id: FeatureId, enabled: boolean) {
-  return useQuery({ queryKey: files(repo, id), queryFn: () => call("files.list", { repo, id }), enabled, staleTime: 30_000 });
+/** Files to mention, ranked by the daemon's file index as the person types after `@`. */
+export function useMentionFiles(repo: string, id: FeatureId, query: string, enabled: boolean) {
+  return useQuery({
+    queryKey: files(repo, id, query),
+    queryFn: () => call("files.search", { repo, id, query, limit: 8 }),
+    enabled,
+    staleTime: 2000,
+    placeholderData: (prev) => prev,
+  });
 }
 
 export function useSavePaste(repo: string, id: FeatureId) {

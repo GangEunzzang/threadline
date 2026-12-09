@@ -56,7 +56,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | WK-9 | Drag files and images into the chat | 22 · Drop files | built (drop or attach; the agent gets read access to their folders) | v0.1 |
 | WK-10 | Model, effort and fast-mode picker per chat, with a repository default | 13 · Workspace | built (Claude Code `--model`/`--effort`, fast mode through `--settings`; Codex gets `model` and `model_reasoning_effort` as `-c` settings, models read from Codex's own model cache; the pick stays with the feature, the default lives in `threadline/config.json` and also applies to design, spec and docs runs) | v0.2 |
 | WK-11 | Context-window gauge beside the model picker | 13 · Workspace | built (Claude Code: tokens of the latest main-conversation reply, window from its result; Codex: last model call and window from its session file, shown when a turn ends) | v0.2 |
-| WK-12 | Composer helpers: paste images, @ file mentions, ↑ recall, ⌘F find | 13 · Workspace | built (pasted images saved under `.threadline/attachments/` and attached like dropped files; mentions search the feature folder's files, tracked and new but not ignored, up to 20,000) | v0.2 |
+| WK-12 | Composer helpers: paste images, @ file mentions, ↑ recall, ⌘F find | 13 · Workspace | built (pasted images saved under `.threadline/attachments/` and attached like dropped files; mentions are ranked by the daemon's file index (`files.search`, shared with quick open) over the feature folder's files, tracked and new but not ignored) | v0.2 |
 | WK-13 | Saved prompts per repository, inserted from the composer, / and ⌘K | 13 · Workspace | built (kept in the repository's app data on this Mac, shared by every window; not shared with the team) | v0.2 |
 
 ## SP · Spec
@@ -153,6 +153,18 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 | DP-3 | Smoke run on each environment using feature-map journeys | 9 · Releases | built (journey commands with `THREADLINE_BASE_URL`; evidence kept as map runs) | v0.3 |
 | DP-4 | Promote to production with approval | 9 · Releases | built (one confirmation; no approval by other people yet) | v0.3 |
 | DP-5 | Release history and roll back | 9 · Releases | built (rollback reruns build and the production deploy for the earlier commit and is kept as a release) | v0.3 |
+
+## FI · Files
+
+The feature's own folder, browsed and edited next to the chat (**Files** at the top right of a feature).
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| FI-1 | Explorer of the feature folder: respects .gitignore, natural order, changed-file badges, "Changed" list; create, rename, move and delete files and folders | 53 · Files | built (falls back to the repository, read-only, before the feature has a folder; drag rows onto a folder to move them, drop files from Finder to copy them in; a delete can be undone for 10 s and stays in Recently deleted for an hour) | v0.2.1 |
+| FI-2 | Quick open (⌘P) with fuzzy search, `path:line` and `:line` | 53 · Files | built (index and ranking in the daemon behind `files.search`, also for `@` file mentions; 50,000 paths ranked in well under 0.2 s) | v0.2.1 |
+| FI-3 | Code editor (CodeMirror 6): highlighting for common languages, ⌘S save, conflict when the agent changed the file meanwhile | 53 · Files | built (keep mine or use theirs; files over 1 MB open read-only and only the first 4 MB is shown; each open tab keeps its undo history while the app runs) | v0.2.1 |
+| FI-4 | Add a file or selected lines to the chat | 53 · Files | built (the chip sends the path and up to 6,000 characters of the selection) | v0.2.1 |
+| FI-5 | Viewers: images, PDF, Markdown (the Docs renderer), Mermaid, CSV/TSV tables | 53 · Files | built (Markdown, Mermaid and CSV switch to Source to edit; tables show 500 rows at a time; changed images compare with the feature's starting point side by side or with a swipe; diagrams pan and zoom) | v0.2.1 |
 
 ## DC · Docs
 

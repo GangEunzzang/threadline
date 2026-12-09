@@ -1,6 +1,6 @@
 import type { Event, EventKind } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { earlierPrompts, fileScore, ownWords, recallStep, replaceTrigger, searchFiles, tokens, triggerAt } from "./composerText";
+import { earlierPrompts, ownWords, recallStep, replaceTrigger, tokens, triggerAt } from "./composerText";
 
 const ev = (seq: number, kind: EventKind): Event => ({ seq, feature_id: "FEAT-1", at_ms: seq, v: 1, kind });
 
@@ -28,17 +28,6 @@ describe("triggers", () => {
   });
 });
 
-describe("file search", () => {
-  const files = ["src/cart/coupon.rs", "src/lib.rs", "docs/coupons.md", "src/checkout/cart_total.rs", "README.md"];
-
-  it("ranks file names over folders over scattered letters", () => {
-    expect(searchFiles(files, "coupon")).toEqual(["src/cart/coupon.rs", "docs/coupons.md"]);
-    expect(searchFiles(files, "cart")[0]).toBe("src/checkout/cart_total.rs");
-    expect(searchFiles(files, "sct")).toContain("src/checkout/cart_total.rs");
-    expect(fileScore("README.md", "zzz")).toBeNull();
-    expect(searchFiles(files, "", 2)).toHaveLength(2);
-  });
-});
 
 describe("recalling earlier prompts", () => {
   it("keeps the person's words and leaves out notes for the agent", () => {
