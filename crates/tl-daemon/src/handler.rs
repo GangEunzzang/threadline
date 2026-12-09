@@ -210,9 +210,11 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::PinsSet { repo, ids } => json(repos.get(&repo)?.set_pins(&ids).map_err(e)?),
         Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
         Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),
-        Request::WorkerStart { repo, parent, task, title, agent, from } => {
-            json(repos.get(&repo)?.start_worker(&parent, tl_app::orchestration::WorkerRequest { title, task, agent, from }).map_err(e)?)
+        Request::WorkerStart { repo, parent, task, title, agent, from, after } => {
+            let req = tl_app::orchestration::WorkerRequest { title, task, agent, from, after: after.unwrap_or_default() };
+            json(repos.get(&repo)?.start_worker(&parent, req).map_err(e)?)
         }
+        Request::TermNew { repo, id, agent } => json(repos.get(&repo)?.new_pane(&id, agent).map_err(e)?),
         Request::WorkersGet { repo, id } => json(repos.get(&repo)?.workers(&id).map_err(e)?),
         Request::WorkerAsk { repo, id, question, timeout_s } => {
             let wait = std::time::Duration::from_secs(u64::from(timeout_s.unwrap_or(600).clamp(1, 3600)));

@@ -10,6 +10,11 @@
 .trunk { width: 1px; height: 20px; background: var(--tl-line-strong); }
 .grid { width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; padding-top: 12px; border-top: 1px solid var(--tl-line-strong); }
 
+.group { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.nested2 { margin-left: 20px; }
+.nested3 { margin-left: 40px; }
+.nested2, .nested3 { position: relative; }
+.nested2::before, .nested3::before { content: ""; position: absolute; left: -12px; top: -8px; bottom: 50%; width: 10px; border-left: 1px solid var(--tl-line-strong); border-bottom: 1px solid var(--tl-line-strong); border-bottom-left-radius: 6px; }
 .card { display: flex; flex-direction: column; background: var(--tl-panel); border: 1px solid var(--tl-line); border-radius: var(--tl-radius-card); box-shadow: var(--tl-shadow); min-width: 0; }
 .leadCard { width: min(420px, 100%); }
 .card_run { border-color: var(--tl-accent); }

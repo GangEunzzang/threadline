@@ -1,8 +1,9 @@
 use crate::session::SendOptions;
 use crate::{App, AppError, AppResult};
+use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::time::Duration;
-use tl_core::orchestration::{log, worker_view, WorkersView};
+use tl_core::orchestration::{log, worker_view, WorkState, WorkerView, WorkersView, MAX_WORKER_DEPTH, PARALLEL_AGENTS};
 use tl_core::{t, EventKind, FeatureId, FeatureView, RunId};
 
 /// How agent runs reach the `threadline` command: what goes into their environment and where its guide is.
@@ -20,6 +21,8 @@ pub struct WorkerRequest {
     pub agent: Option<String>,
     /// The branch or commit to start from; the lead's branch when left out.
     pub from: Option<String>,
+    /// Features that must be done before this worker starts.
+    pub after: Vec<FeatureId>,
 }
 
 pub(crate) struct PendingAsk {
@@ -64,12 +67,17 @@ impl App {
         if task.is_empty() {
             return Err(AppError::Rejected(t!("Say what the worker should do.", "워커가 할 일을 적어 주세요.")));
         }
-        if lead.parent.is_some() {
+        if self.depth(&lead)? >= MAX_WORKER_DEPTH {
             return Err(AppError::Rejected(t!(
-                "{parent} is itself a worker. Start workers from its lead, {lead}.",
-                "{parent}은 워커예요. 리드인 {lead}에서 워커를 시작해 주세요.",
-                lead = lead.parent.as_ref().map(|p| p.to_string()).unwrap_or_default()
+                "{parent} is already {MAX_WORKER_DEPTH} levels down. Start this worker from a feature higher up.",
+                "{parent}은 이미 {MAX_WORKER_DEPTH}단계 아래 워커예요. 더 위 기능에서 시작해 주세요."
             )));
+        }
+        for dep in &req.after {
+            if dep == parent {
+                return Err(AppError::Rejected(t!("A worker can’t wait for its own lead.", "워커는 자기 리드를 기다릴 수 없어요.")));
+            }
+            self.load(dep)?;
         }
         let driver = self.agent_driver(req.agent.as_deref())?;
         if !driver.detect().installed {
@@ -91,20 +99,107 @@ impl App {
         self.start_from(&worker.id, from)?;
         self.approve_spec(&worker.id)?;
         self.record(parent, EventKind::WorkerStarted { worker: worker.id.clone(), agent: driver.id().into(), task: description })?;
-        let brief = worker_brief(&lead);
-        self.send_message(&worker.id, &brief, SendOptions { agent: Some(driver.id().into()), ..SendOptions::default() })
+        if req.after.is_empty() && self.agents_working() < PARALLEL_AGENTS {
+            let brief = worker_brief(&lead);
+            return self.send_message(&worker.id, &brief, SendOptions { agent: Some(driver.id().into()), ..SendOptions::default() });
+        }
+        self.record(&worker.id, EventKind::WorkerWaiting { after: req.after.clone(), agent: driver.id().into() })?;
+        self.start_ready_workers();
+        self.load(&worker.id)
+    }
+
+    fn depth(&self, feature: &FeatureView) -> AppResult<u32> {
+        let mut depth = 0;
+        let mut up = feature.parent.clone();
+        while let Some(p) = up {
+            depth += 1;
+            if depth > MAX_WORKER_DEPTH {
+                break;
+            }
+            up = self.load(&p)?.parent;
+        }
+        Ok(depth)
+    }
+
+    fn agents_working(&self) -> usize {
+        self.inner.runs.lock().map(|r| r.len()).unwrap_or(0)
+    }
+
+    /// Starts every waiting worker whose features are done, while agent slots are free, and drops those waiting on a failed one.
+    pub fn start_ready_workers(&self) {
+        self.inner.reschedule.store(true, Ordering::SeqCst);
+        let Ok(_one) = self.inner.scheduling.try_lock() else { return };
+        while self.inner.reschedule.swap(false, Ordering::SeqCst) {
+            if let Err(e) = self.schedule_once() {
+                eprintln!("threadline: could not start waiting workers: {e}");
+            }
+        }
+    }
+
+    fn schedule_once(&self) -> AppResult<()> {
+        let mut waiting: Vec<FeatureView> = Vec::new();
+        for id in self.inner.ports.store.feature_ids()? {
+            let f = self.load(&id)?;
+            if f.waiting_for.is_some() && !f.last_run.as_ref().is_some_and(|r| r.running) {
+                waiting.push(f);
+            }
+        }
+        waiting.sort_by_key(|f| f.id.number());
+        for f in waiting {
+            let after = f.waiting_for.clone().unwrap_or_default();
+            let mut ready = true;
+            let mut dropped = None;
+            for dep in &after {
+                match self.load(dep).map(|d| WorkState::of(&d)) {
+                    Ok(WorkState::Done) => {}
+                    Ok(WorkState::Failed) => dropped = Some(t!("{dep} failed", "{dep} 실패")),
+                    Ok(_) => ready = false,
+                    Err(_) => dropped = Some(t!("{dep} is gone", "{dep} 없음")),
+                }
+            }
+            if let Some(reason) = dropped {
+                self.record(&f.id, EventKind::WorkerWaitEnded { reason })?;
+                continue;
+            }
+            if !ready || self.agents_working() >= PARALLEL_AGENTS {
+                continue;
+            }
+            let Some(lead) = f.parent.as_ref().map(|p| self.load(p)).transpose()? else { continue };
+            let options = SendOptions { agent: f.waiting_agent.clone(), ..SendOptions::default() };
+            if let Err(e) = self.send_message(&f.id, &worker_brief(&lead), options) {
+                self.record(&f.id, EventKind::WorkerWaitEnded { reason: e.to_string() })?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The lead and every worker under it, nested ones right after their own lead.
+    fn subtree(&self, id: &FeatureId, depth: u32, out: &mut Vec<(FeatureId, u32)>) -> AppResult<()> {
+        let f = self.load(id)?;
+        for w in &f.workers {
+            if out.iter().any(|(seen, _)| seen == w) {
+                continue;
+            }
+            out.push((w.clone(), depth));
+            if depth < MAX_WORKER_DEPTH {
+                self.subtree(w, depth + 1, out)?;
+            }
+        }
+        Ok(())
     }
 
     pub fn workers(&self, id: &FeatureId) -> AppResult<WorkersView> {
         let lead = self.load(id)?;
         let lead_events = self.thread(id)?;
+        let mut tree = Vec::new();
+        self.subtree(id, 1, &mut tree)?;
         let mut workers = Vec::new();
         let mut threads = Vec::new();
-        for wid in &lead.workers {
-            let events = self.thread(wid)?;
-            if let Some(view) = FeatureView::project(wid, &events) {
-                workers.push(worker_view(&view, &events));
-                threads.push((wid.clone(), events));
+        for (wid, depth) in tree {
+            let events = self.thread(&wid)?;
+            if let Some(view) = FeatureView::project(&wid, &events) {
+                workers.push(WorkerView { depth, ..worker_view(&view, &events) });
+                threads.push((wid, events));
             }
         }
         Ok(WorkersView { lead: worker_view(&lead, &lead_events), log: log(&lead_events, &threads), workers })
@@ -168,15 +263,20 @@ impl App {
         Ok(())
     }
 
-    /// Stops the feature's agent and every worker's; returns how many were working.
+    /// Stops the feature's agent and every worker's under it, and calls off workers still waiting; returns how many were working.
     pub fn stop_all(&self, id: &FeatureId) -> AppResult<usize> {
-        let lead = self.load(id)?;
+        let mut tree = vec![(id.clone(), 0)];
+        self.subtree(id, 1, &mut tree)?;
         let mut stopped = 0;
-        for fid in std::iter::once(id).chain(lead.workers.iter()) {
+        for (fid, _) in &tree {
             if let Ok(mut asks) = self.inner.asks.lock() {
                 asks.remove(fid);
             }
-            if self.load(fid)?.last_run.is_some_and(|r| r.running) {
+            let f = self.load(fid)?;
+            if f.waiting_for.is_some() && !f.last_run.as_ref().is_some_and(|r| r.running) {
+                self.record(fid, EventKind::WorkerWaitEnded { reason: t!("Stopped", "멈춤") })?;
+            }
+            if f.last_run.is_some_and(|r| r.running) {
                 self.stop_run(fid)?;
                 stopped += 1;
             }

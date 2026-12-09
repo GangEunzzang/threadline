@@ -520,11 +520,13 @@ impl App {
             {
                 self.arm_resume(id, run_id, at);
             }
+            self.start_ready_workers();
             return;
         }
         if (!stopped || steered) && let Ok(feature) = &after {
             let _ = self.deliver_queued(id, feature);
         }
+        self.start_ready_workers();
     }
 
     /// Goes on with a run that stopped at a plan limit, a little after the limit resets.

@@ -95,6 +95,9 @@ struct Inner {
     /// Agents waiting on `threadline ask` for an answer.
     asks: Mutex<HashMap<FeatureId, orchestration::PendingAsk>>,
     ask_tokens: std::sync::atomic::AtomicU64,
+    /// Held while waiting workers are started; `reschedule` asks the holder to look again.
+    scheduling: Mutex<()>,
+    reschedule: std::sync::atomic::AtomicBool,
 }
 
 #[derive(Clone)]
@@ -124,6 +127,8 @@ impl App {
                 cli: Mutex::new(None),
                 asks: Mutex::new(HashMap::new()),
                 ask_tokens: std::sync::atomic::AtomicU64::new(1),
+                scheduling: Mutex::new(()),
+                reschedule: std::sync::atomic::AtomicBool::new(false),
             }),
         })
     }

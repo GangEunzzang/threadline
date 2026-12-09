@@ -6,6 +6,12 @@ use serde::{Deserialize, Serialize};
 /// What agents in Threadline runs read to use the `threadline` command.
 pub const AGENT_GUIDE: &str = include_str!("agent_guide.md");
 
+/// How many agents may work at once in one repository before new workers wait for a slot.
+pub const PARALLEL_AGENTS: usize = 3;
+
+/// How deep workers may nest: a lead's workers are level 1, their workers level 2, and so on.
+pub const MAX_WORKER_DEPTH: u32 = 3;
+
 /// Where a feature's work stands, in the words the command line and the workers view use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -13,6 +19,8 @@ pub const AGENT_GUIDE: &str = include_str!("agent_guide.md");
 pub enum WorkState {
     /// No agent has run yet.
     Queued,
+    /// Starts by itself once the features it waits for are done and an agent slot is free.
+    Waiting,
     Working,
     /// The agent asked something, or needs a permission.
     NeedsYou,
@@ -30,6 +38,9 @@ impl WorkState {
         if f.paused.is_some() {
             return Self::Paused;
         }
+        if f.waiting_for.is_some() && !f.last_run.as_ref().is_some_and(|r| r.running) {
+            return Self::Waiting;
+        }
         match &f.last_run {
             None => Self::Queued,
             Some(r) if r.running => Self::Working,
@@ -41,6 +52,7 @@ impl WorkState {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Queued => "queued",
+            Self::Waiting => "waiting",
             Self::Working => "working",
             Self::NeedsYou => "needs_you",
             Self::Paused => "paused",
@@ -51,7 +63,7 @@ impl WorkState {
 
     /// Nothing more happens until someone acts.
     pub fn settled(self) -> bool {
-        !matches!(self, Self::Working)
+        !matches!(self, Self::Working | Self::Waiting)
     }
 }
 
@@ -73,6 +85,12 @@ pub struct WorkerView {
     pub removed: u32,
     pub folder: Option<String>,
     pub branch: Option<String>,
+    /// The feature it works for; none for the lead.
+    pub parent: Option<FeatureId>,
+    /// 0 for the lead, 1 for its workers, 2 for theirs.
+    pub depth: u32,
+    /// What it waits for before it starts.
+    pub after: Vec<FeatureId>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub updated_ms: i64,
 }
@@ -87,6 +105,8 @@ pub enum LogKind {
     Done,
     Failed,
     Note,
+    /// A waiting worker gave up waiting, and why.
+    Dropped,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -104,6 +124,7 @@ pub struct LogLine {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct WorkersView {
     pub lead: WorkerView,
+    /// Every worker under the lead, nested ones right after their own lead.
     pub workers: Vec<WorkerView>,
     /// Newest last.
     pub log: Vec<LogLine>,
@@ -141,7 +162,7 @@ pub fn worker_view(f: &FeatureView, events: &[Event]) -> WorkerView {
     WorkerView {
         id: f.id.clone(),
         title: f.title.clone(),
-        agent: f.last_run.as_ref().map(|r| r.agent.clone()).or_else(|| started_agent(events)),
+        agent: f.last_run.as_ref().map(|r| r.agent.clone()).or_else(|| started_agent(events)).or_else(|| f.waiting_agent.clone()),
         state: WorkState::of(f),
         task,
         said: Some(clip(said.trim(), SAID_CHARS)).filter(|s| !s.is_empty()),
@@ -151,6 +172,9 @@ pub fn worker_view(f: &FeatureView, events: &[Event]) -> WorkerView {
         removed: f.files.iter().map(|c| c.removed).sum(),
         folder: f.last_run.as_ref().map(|r| r.worktree.clone()),
         branch: f.last_run.as_ref().map(|r| r.branch.clone()),
+        parent: f.parent.clone(),
+        depth: 0,
+        after: f.waiting_for.clone().unwrap_or_default(),
         updated_ms: f.updated_ms,
     }
 }
@@ -162,37 +186,35 @@ fn started_agent(events: &[Event]) -> Option<String> {
     })
 }
 
-/// The lead's log: its notes and workers starting, with what each worker asked, was told, and how its runs ended.
+/// The lead's log: notes and workers starting across the tree, with what each worker asked, was told, and how its runs ended.
 pub fn log(lead: &[Event], workers: &[(FeatureId, Vec<Event>)]) -> Vec<LogLine> {
     let mut out: Vec<LogLine> = Vec::new();
-    for e in lead {
-        match &e.kind {
-            EventKind::WorkerStarted { worker, task, .. } => out.push(LogLine { at_ms: e.at_ms, kind: LogKind::Started, worker: Some(worker.clone()), text: first_line(task) }),
-            EventKind::LeadNote { text } => out.push(LogLine { at_ms: e.at_ms, kind: LogKind::Note, worker: None, text: text.clone() }),
-            _ => {}
-        }
-    }
-    for (id, events) in workers {
+    let threads = std::iter::once((None, lead)).chain(workers.iter().map(|(id, e)| (Some(id), e.as_slice())));
+    for (who, events) in threads {
         let mut asking = false;
         for e in events {
-            let line = |kind, text: &str| LogLine { at_ms: e.at_ms, kind, worker: Some(id.clone()), text: clip(text.trim(), SAID_CHARS) };
+            let line = |kind, worker: Option<&FeatureId>, text: &str| LogLine { at_ms: e.at_ms, kind, worker: worker.cloned(), text: clip(text.trim(), SAID_CHARS) };
             match &e.kind {
+                EventKind::WorkerStarted { worker, task, .. } => out.push(line(LogKind::Started, Some(worker), &first_line(task))),
+                EventKind::LeadNote { text } => out.push(line(LogKind::Note, who, text)),
+                _ if who.is_none() => {}
                 EventKind::AgentAsked { question, .. } => {
                     asking = true;
-                    out.push(line(LogKind::Asked, question));
+                    out.push(line(LogKind::Asked, who, question));
                 }
                 EventKind::AskAnswered { answer } => {
                     asking = false;
-                    out.push(line(LogKind::Answered, answer));
+                    out.push(line(LogKind::Answered, who, answer));
                 }
                 EventKind::MessageSent { text } if asking => {
                     asking = false;
-                    out.push(line(LogKind::Answered, text));
+                    out.push(line(LogKind::Answered, who, text));
                 }
                 EventKind::RunFinished { ok, summary, .. } => {
                     let text = summary.as_deref().map(first_line).unwrap_or_default();
-                    out.push(line(if *ok { LogKind::Done } else { LogKind::Failed }, &text));
+                    out.push(line(if *ok { LogKind::Done } else { LogKind::Failed }, who, &text));
                 }
+                EventKind::WorkerWaitEnded { reason } => out.push(line(LogKind::Dropped, who, reason)),
                 _ => {}
             }
         }
@@ -295,5 +317,22 @@ mod tests {
                 (LogKind::Done, "Added the endpoint.".into()),
             ]
         );
+    }
+
+    #[test]
+    fn a_waiting_worker_is_not_settled_until_it_starts_or_gives_up() {
+        let mut events = vec![ev(1, "FEAT-3", EventKind::FeatureCreated { title: "UI".into(), description: "UI".into() })];
+        events.push(ev(2, "FEAT-3", EventKind::WorkerWaiting { after: vec![FeatureId::from_number(2)], agent: "codex".into() }));
+        let w = worker(&events);
+        assert_eq!((w.state, w.after.clone()), (WorkState::Waiting, vec![FeatureId::from_number(2)]));
+        assert!(!w.state.settled());
+        let mut running = events.clone();
+        running.push(started(3, "FEAT-3"));
+        assert_eq!(worker(&running).state, WorkState::Working);
+        assert!(worker(&running).after.is_empty());
+        events.push(ev(3, "FEAT-3", EventKind::WorkerWaitEnded { reason: "FEAT-2 failed".into() }));
+        assert_eq!(worker(&events).state, WorkState::Queued);
+        let lines = log(&[], &[(FeatureId::from_number(3), events)]);
+        assert_eq!(lines.last().map(|l| (l.kind, l.text.as_str())), Some((LogKind::Dropped, "FEAT-2 failed")));
     }
 }

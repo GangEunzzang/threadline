@@ -7,12 +7,12 @@ import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useReply, useStopAll, useWorkers } from "./api";
-import { agentName, anyRunning, counts, firstAsking, taskBody, toneOf, workerLine } from "./model";
+import { agentName, anyRunning, counts, firstAsking, groups, taskBody, toneOf, workerLine } from "./model";
 import styles from "./Workers.module.css";
 
 type Key =
   | "features" | "workers" | "stopAll" | "summaryOne" | "summaryMany" | "working" | "asking" | "lead" | "answer" | "answerTo" | "placeholder"
-  | "send" | "filesOne" | "filesMany" | "log" | "logEmpty" | "emptyTitle" | "emptyBody" | "loading" | "open" | "copy" | "copied"
+  | "send" | "filesOne" | "filesMany" | "log" | "logEmpty" | "emptyTitle" | "emptyBody" | "loading" | "open" | "copy" | "copied" | "after" | "slot"
   | `log_${LogLine["kind"]}`;
 
 const text: Dict<Key> = {
@@ -45,6 +45,9 @@ const text: Dict<Key> = {
     log_done: "{who} done: {text}",
     log_failed: "{who} stopped: {text}",
     log_note: "{text}",
+    log_dropped: "{who} won’t start: {text}",
+    after: "Starts after {ids}",
+    slot: "Starts when an agent is free",
   },
   ko: {
     features: "기능",
@@ -75,12 +78,15 @@ const text: Dict<Key> = {
     log_done: "{who} 완료: {text}",
     log_failed: "{who} 멈춤: {text}",
     log_note: "{text}",
+    log_dropped: "{who} 시작 안 함: {text}",
+    after: "{ids} 다음에 시작",
+    slot: "에이전트가 비면 시작",
   },
 };
 
 const STATE_TEXT: Dict<WorkState> = {
-  en: { queued: "Queued", working: "Working", needs_you: "Needs you", paused: "Paused", done: "Done", failed: "Failed" },
-  ko: { queued: "대기", working: "작업 중", needs_you: "내 차례", paused: "일시 정지", done: "완료", failed: "실패" },
+  en: { queued: "Queued", waiting: "Waiting", working: "Working", needs_you: "Needs you", paused: "Paused", done: "Done", failed: "Failed" },
+  ko: { queued: "대기", waiting: "기다리는 중", working: "작업 중", needs_you: "내 차례", paused: "일시 정지", done: "완료", failed: "실패" },
 };
 
 function clock(ms: number): string {
@@ -143,7 +149,7 @@ function WorkerCard({ repo, lead, w, answerRef }: { repo: string; lead: FeatureI
   const go = useRoute((s) => s.go);
   const tone = toneOf(w.state);
   return (
-    <article className={`${styles.card} ${styles[`card_${tone}`]}`}>
+    <article className={`${styles.card} ${styles[`card_${tone}`]} ${w.depth > 1 ? styles[`nested${Math.min(w.depth, 3)}`] : ""}`}>
       <button className={styles.cardMain} aria-label={t("open", { id: w.id })} onClick={() => go({ name: "feature", id: w.id })}>
         <span className={styles.cardHead}>
           <Icon name="agents" size={14} />
@@ -157,6 +163,7 @@ function WorkerCard({ repo, lead, w, answerRef }: { repo: string; lead: FeatureI
         <span className={`${styles.line} ${w.question ? styles.lineYou : ""}`} title={w.question ?? w.said ?? taskBody(w)}>
           {workerLine(w)}
         </span>
+        {w.state === "waiting" && <span className={styles.meta}>{w.after.length > 0 ? t("after", { ids: w.after.join(", ") }) : t("slot")}</span>}
         <span className={styles.cardFoot}>
           <Changes w={w} />
           <span className={styles.id}>{w.id}</span>
@@ -169,7 +176,7 @@ function WorkerCard({ repo, lead, w, answerRef }: { repo: string; lead: FeatureI
 
 function logText(t: ReturnType<typeof useT<Key>>, line: LogLine, names: Map<string, string>): string {
   const who = line.worker ? (names.get(line.worker) ?? line.worker) : "";
-  if (!line.text && (line.kind === "done" || line.kind === "failed")) return t(`log_${line.kind}`, { who, text: "" }).replace(/:\s*$/, "");
+  if (!line.text && (line.kind === "done" || line.kind === "failed" || line.kind === "dropped")) return t(`log_${line.kind}`, { who, text: "" }).replace(/:\s*$/, "");
   return t(`log_${line.kind}`, { who, text: line.text });
 }
 
@@ -274,8 +281,12 @@ export function WorkersScreen({ repo, id }: { repo: RepoInfo; id: FeatureId }) {
               {view.workers.length > 0 && <span className={styles.trunk} aria-hidden />}
               {view.workers.length > 0 ? (
                 <div className={styles.grid}>
-                  {view.workers.map((w) => (
-                    <WorkerCard key={w.id} repo={repo.path} lead={id} w={w} answerRef={asking?.id === w.id ? answerRef : undefined} />
+                  {groups(view.workers).map((group) => (
+                    <div key={group[0]?.id} className={styles.group}>
+                      {group.map((w) => (
+                        <WorkerCard key={w.id} repo={repo.path} lead={id} w={w} answerRef={asking?.id === w.id ? answerRef : undefined} />
+                      ))}
+                    </div>
                   ))}
                 </div>
               ) : (

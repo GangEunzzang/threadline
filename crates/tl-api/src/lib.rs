@@ -298,6 +298,9 @@ pub enum Request {
         #[serde(default)]
         #[ts(optional)]
         from: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        after: Option<Vec<FeatureId>>,
     },
     #[serde(rename = "workers.get")]
     WorkersGet { repo: String, id: FeatureId },
@@ -311,6 +314,9 @@ pub enum Request {
     /// Stops the feature's agent and its workers' agents.
     #[serde(rename = "workers.stop")]
     WorkersStop { repo: String, id: FeatureId },
+    /// Opens a new terminal tab in the feature's folder; replies with its pane id.
+    #[serde(rename = "term.new")]
+    TermNew { repo: String, id: FeatureId, #[serde(default)] #[ts(optional)] agent: Option<String> },
     #[serde(rename = "term.read")]
     TermRead { repo: String, pane: String },
     #[serde(rename = "cli.status")]

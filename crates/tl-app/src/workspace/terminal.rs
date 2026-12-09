@@ -1,6 +1,6 @@
 use crate::{App, AppError, AppResult};
 use base64::Engine;
-use tl_core::terminal::{plain_text, PaneKind, TermAttached, TermLayout};
+use tl_core::terminal::{plain_text, PaneKind, PaneNode, TermAttached, TermLayout, TermPane, TermTab};
 use tl_core::{t, FeatureId};
 
 impl App {
@@ -44,6 +44,21 @@ impl App {
         let snap = terminals.snapshot(pane).ok_or_else(|| AppError::Rejected(t!("This terminal has closed.", "이 터미널은 닫혔어요.")))?;
         let restored = Some(plain_text(&snap.before)).filter(|t| !t.is_empty());
         Ok(TermAttached { data: base64::engine::general_purpose::STANDARD.encode(&snap.data), end: snap.end, running: snap.running, exit_code: snap.exit_code, restored })
+    }
+
+    /// Adds a tab with one pane to the feature's terminals and starts it in the background service, with no window needed.
+    pub fn new_pane(&self, id: &FeatureId, agent: Option<String>) -> AppResult<String> {
+        let mut layout = self.term_layout(id)?;
+        let pane = format!("cli-{}-{}-{}", id.as_str().to_lowercase(), self.inner.ports.clock.now_ms(), layout.tabs.len() + 1);
+        let kind = match agent {
+            Some(agent) => PaneKind::Agent { agent, session: None, started: false },
+            None => PaneKind::Shell,
+        };
+        layout.tabs.push(TermTab { id: format!("tab-{pane}"), root: PaneNode::Pane { pane: TermPane { id: pane.clone(), kind } }, focus: pane.clone() });
+        layout.active = Some(format!("tab-{pane}"));
+        self.inner.ports.store.set_term_layout(id, &layout)?;
+        self.attach_pane(id, &pane, 120, 32, false)?;
+        Ok(pane)
     }
 
     /// A pane's output as plain text, with whether its program still runs.

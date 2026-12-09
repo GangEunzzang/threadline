@@ -308,6 +308,10 @@ pub struct FeatureView {
     pub parent: Option<FeatureId>,
     /// Worker features started for this one's work, oldest first.
     pub workers: Vec<FeatureId>,
+    /// Set while a worker waits to start: the features it waits for (empty: only a free agent slot).
+    pub waiting_for: Option<Vec<FeatureId>>,
+    /// The agent a waiting worker starts with.
+    pub waiting_agent: Option<String>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub created_ms: i64,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
@@ -336,6 +340,8 @@ impl FeatureView {
         let mut asked: Option<AgentAsk> = None;
         let mut parent = None;
         let mut workers: Vec<FeatureId> = Vec::new();
+        let mut waiting_for: Option<Vec<FeatureId>> = None;
+        let mut waiting_agent: Option<String> = None;
         let created_ms = events.first()?.at_ms;
         let updated_ms = events.last()?.at_ms;
 
@@ -349,6 +355,7 @@ impl FeatureView {
                 EventKind::SpecApproved => facts.spec_approved = true,
                 EventKind::RunStarted { run_id, agent, branch, worktree, base, purpose } => {
                     paused = None;
+                    waiting_for = None;
                     facts.run_running = true;
                     asked = None;
                     facts.run_purpose = *purpose;
@@ -567,6 +574,11 @@ impl FeatureView {
                 }
                 EventKind::MessageSent { .. } | EventKind::ToolAllowed { .. } | EventKind::AskAnswered { .. } => asked = None,
                 EventKind::WorkerOf { parent: p } => parent = Some(p.clone()),
+                EventKind::WorkerWaiting { after, agent } => {
+                    waiting_for = Some(after.clone());
+                    waiting_agent = Some(agent.clone());
+                }
+                EventKind::WorkerWaitEnded { .. } => waiting_for = None,
                 EventKind::WorkerStarted { worker, .. } => {
                     if !workers.contains(worker) {
                         workers.push(worker.clone());
@@ -725,6 +737,8 @@ impl FeatureView {
             asked,
             parent,
             workers,
+            waiting_for,
+            waiting_agent,
             created_ms,
             updated_ms,
         })

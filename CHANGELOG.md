@@ -26,8 +26,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - Paste images into the chat, mention files with @ and a fuzzy search of the feature's folder, bring back earlier messages with ↑, and find in the chat with ⌘F (WK-12).
 - Saved prompts per repository, kept in the app data so every window sees them: save one from the chat, insert it from the bookmark menu, by typing / or from ⌘K (WK-13).
 
-- A `threadline` command line on the same connection as the app: list, start and show features, send messages, stop, approve specs, run checks, ship, run map screens, read and type into terminals, and wait for a state, with `--json` everywhere. Settings → Command line installs it on the PATH (CLI-1, CLI-2).
-- Orchestration: agents in Threadline runs have the command and a short guide, so a lead agent can start worker features with another agent (`--parent FEAT-n --agent codex`), wait for them, answer their questions and apply their changes. The **Workers** view shows the lead, each worker's state, questions you can answer in place, and the lead's log (CLI-3 to CLI-5).
+- A `threadline` command line on the same connection as the app: list, start and show features, send messages, stop, approve specs, run checks, ship, run map screens, open, read and type into terminals, and wait for an agent, a feature's checks or a map screen, with `--json` everywhere. Settings → Command line installs it on the PATH (CLI-1, CLI-2).
+- Orchestration: agents in Threadline runs have the command and a short guide, so a lead agent can start worker features with another agent (`--parent FEAT-n --agent codex`), wait for them, answer their questions and apply their changes. Workers can start workers three levels deep, wait for other workers with `--after`, and queue when three agents are already working. The **Workers** view shows the tree, each worker's state, questions you can answer in place, and the lead's log (CLI-3 to CLI-5).
 
 ### Changed
 

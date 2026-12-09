@@ -21,7 +21,8 @@ Features
   features list                       The same, as a flat list
   feature new \"<description>\"         Start a feature (--from <branch>, --prompt <text> starts its agent)
   feature new \"<title>\" --parent FEAT-n --agent claude|codex --prompt \"<task>\"
-                                      Start a worker for part of FEAT-n's work
+                                      Start a worker for part of FEAT-n's work (--after FEAT-a,FEAT-b to start
+                                      once they're done; workers can start workers, 3 levels deep)
   feature show [FEAT-n]               State, spec, last reply, folder and files
   spec approve [FEAT-n]
   run [FEAT-n] \"<message>\"            Send a message; starts or continues the agent (--agent)
@@ -34,12 +35,15 @@ Folders and terminals
   folder [FEAT-n]                     Feature folder, branch and base commit
   diff [FEAT-n]                       The feature's changes as a patch
   terminals list [FEAT-n]
+  terminals open [FEAT-n]             A new shell in the feature folder (--agent claude|codex for an agent)
   terminals read <pane>
   terminals send <pane> \"<text>\"      Types the text and Enter (--no-enter)
 
 Orchestration
   workers [FEAT-n]                    The workers of a lead, with the lead's log
   wait FEAT-n…                        Until all settle or one asks (--until done|working|needs-you|failed|settled, --any, --timeout <s>)
+  wait FEAT-n --checks                Until the feature's checks finish
+  wait --map <screen>                 Until a map screen's journeys finish (map run <screen> --wait does both)
   ask \"<question>\"                    Ask your lead or the person; waits for the answer (--timeout <s>)
   reply FEAT-n \"<answer>\"             Answer what a feature's agent asked
   note \"<text>\"                       Add a line to the lead's log
@@ -155,7 +159,8 @@ fn run(ctx: &mut Ctx) -> Result<Out, String> {
         ["checks", ..] => &["no-wait"],
         ["ship", ..] => &["merge", "pr", "draft"],
         ["terminals", "send", ..] => &["no-enter"],
-        ["wait", ..] => &["any"],
+        ["wait", ..] => &["any", "checks"],
+        ["map", ..] => &["wait"],
         _ => &[],
     };
     if let Some(flag) = ctx.args.unknown_flags(known) {
@@ -180,11 +185,23 @@ fn run(ctx: &mut Ctx) -> Result<Out, String> {
         ["map", "run", screen] => {
             let repo = ctx.repo()?;
             ctx.call(Request::MapRun { repo, screen: screen.to_string() })?;
-            Ok(Out::new(json!({ "screen": screen }), format!("Running the journeys of {screen}.")))
+            if ctx.args.flag("wait") {
+                let timeout = timeout_secs(ctx)?;
+                return wait_map(ctx, screen, timeout);
+            }
+            Ok(Out::new(json!({ "screen": screen }), format!("Running the journeys of {screen}. Wait for them with: threadline wait --map {screen}")))
         }
         ["folder" | "worktree", ..] => folder(ctx),
         ["diff", ..] => diff(ctx),
         ["terminals" | "terminal", "list", ..] => terminals_list(ctx),
+        ["terminals" | "terminal", "open", ..] => {
+            let (id, _) = ctx.feature_at(2)?;
+            let agent = ctx.args.value("agent").map(place::agent).transpose()?;
+            let repo = ctx.repo()?;
+            let pane = ctx.call(Request::TermNew { repo, id: id.clone(), agent })?;
+            let name = pane.as_str().unwrap_or_default().to_string();
+            Ok(Out::new(json!({ "pane": name }), format!("{name}\nOpened in {id}. Type into it with: threadline terminals send {name} \"<text>\"")))
+        }
         ["terminals" | "terminal", "read", pane] => {
             let repo = ctx.repo()?;
             let v = ctx.call(Request::TermRead { repo, pane: pane.to_string() })?;
@@ -252,8 +269,17 @@ fn feature_new(ctx: &mut Ctx) -> Result<Out, String> {
             None => (None, description),
         };
         let from = ctx.args.value("from").map(str::to_string);
-        let f: FeatureView = parse(ctx.call(Request::WorkerStart { repo, parent: parent.clone(), task, title, agent, from })?)?;
-        let text = format!("✓ {} · {} · worker of {parent}\n  {}", f.id, f.title, show::agent_line(&f));
+        let after = match ctx.args.value("after") {
+            Some(list) => Some(list.split(',').map(|w| place::feature_id(w).ok_or_else(|| format!("{w} isn't a feature. Use ids like FEAT-3,FEAT-4."))).collect::<Result<Vec<_>, _>>()?),
+            None => None,
+        };
+        let f: FeatureView = parse(ctx.call(Request::WorkerStart { repo, parent: parent.clone(), task, title, agent, from, after })?)?;
+        let line = match &f.waiting_for {
+            Some(after) if !after.is_empty() => format!("Starts after {}", after.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(", ")),
+            Some(_) => format!("Waiting for a free agent slot ({} at once)", tl_core::orchestration::PARALLEL_AGENTS),
+            None => show::agent_line(&f),
+        };
+        let text = format!("✓ {} · {} · worker of {parent}\n  {line}", f.id, f.title);
         return Ok(Out::new(serde_json::to_value(&f).unwrap_or_default(), text));
     }
     if description.trim().is_empty() {
@@ -428,7 +454,76 @@ fn want(until: &str, s: WorkState) -> Result<bool, String> {
     })
 }
 
+fn timeout_secs(ctx: &Ctx) -> Result<Option<u64>, String> {
+    ctx.args.value("timeout").map(|t| t.parse::<u64>().map_err(|_| "--timeout takes seconds, like 540.".to_string())).transpose()
+}
+
+fn timed_out(timeout: Option<u64>, started: Instant) -> bool {
+    timeout.is_some_and(|t| started.elapsed() >= Duration::from_secs(t))
+}
+
+fn still_waiting(result: Value, text: String) -> Out {
+    let mut out = Out::new(result, text);
+    out.code = 124;
+    out
+}
+
+/// Until the screen's journeys have run and none of them is queued; exit code 1 when the last run failed.
+fn wait_map(ctx: &mut Ctx, screen: &str, timeout: Option<u64>) -> Result<Out, String> {
+    let started = Instant::now();
+    loop {
+        let repo = ctx.repo()?;
+        let map: tl_core::map::MapView = parse(ctx.call(Request::MapGet { repo })?)?;
+        let s = map.screens.iter().find(|s| s.id == screen).ok_or_else(|| format!("There's no screen {screen} on the map."))?;
+        let busy = s.last_run.as_ref().is_some_and(|r| r.running) || s.latest.as_ref().is_some_and(|r| r.running) || map.queue.has(None, screen);
+        if !busy {
+            let latest = s.latest.clone();
+            let passed = latest.as_ref().is_some_and(|r| r.passed);
+            let text = match &latest {
+                Some(r) if r.steps == 0 => format!("{} {screen} {}", if r.passed { "✓" } else { "✗" }, if r.passed { "passed" } else { "failed" }),
+                Some(r) => format!("{} {screen}: {} of {} steps passed", if r.passed { "✓" } else { "✗" }, r.steps_passed, r.steps),
+                None => format!("{screen} has no recorded run."),
+            };
+            let mut out = Out::new(json!({ "screen": screen, "latest": latest }), text);
+            out.code = if passed { 0 } else { 1 };
+            return Ok(out);
+        }
+        if timed_out(timeout, started) {
+            return Ok(still_waiting(json!({ "screen": screen, "timed_out": true }), format!("{screen} is still running; run wait again to keep waiting.")));
+        }
+        ctx.client()?.next_event(Duration::from_secs(2))?;
+    }
+}
+
+/// Until the feature's checks have finished; exit code 1 when they failed.
+fn wait_checks(ctx: &mut Ctx, id: &FeatureId, timeout: Option<u64>) -> Result<Out, String> {
+    let started = Instant::now();
+    loop {
+        let f = ctx.feature(id)?;
+        let c = f.checks.ok_or_else(|| format!("{id} has no checks yet. Run them with: threadline checks run {id}"))?;
+        if !c.running {
+            let ok = c.ok == Some(true);
+            let mut out = Out::new(serde_json::to_value(&c).unwrap_or_default(), format!("{id} checks {}: {}", if ok { "passed" } else { "failed" }, c.command));
+            out.code = if ok { 0 } else { 1 };
+            return Ok(out);
+        }
+        if timed_out(timeout, started) {
+            return Ok(still_waiting(json!({ "id": id, "timed_out": true }), format!("{id} checks are still running; run wait again to keep waiting.")));
+        }
+        ctx.client()?.next_event(Duration::from_secs(2))?;
+    }
+}
+
 fn wait(ctx: &mut Ctx) -> Result<Out, String> {
+    if let Some(screen) = ctx.args.value("map").map(str::to_string) {
+        let timeout = timeout_secs(ctx)?;
+        return wait_map(ctx, &screen, timeout);
+    }
+    if ctx.args.flag("checks") {
+        let (id, _) = ctx.feature_at(1)?;
+        let timeout = timeout_secs(ctx)?;
+        return wait_checks(ctx, &id, timeout);
+    }
     let mut ids: Vec<FeatureId> = Vec::new();
     for w in &ctx.args.words[1..] {
         ids.push(place::feature_id(w).ok_or_else(|| format!("{w} isn't a feature. Use an id like FEAT-3."))?);
@@ -439,7 +534,7 @@ fn wait(ctx: &mut Ctx) -> Result<Out, String> {
     let until = ctx.args.value("until").unwrap_or("settled").to_string();
     want(&until, WorkState::Done)?;
     let any = ctx.args.flag("any");
-    let timeout = ctx.args.value("timeout").map(|t| t.parse::<u64>().map_err(|_| "--timeout takes seconds, like 540.".to_string())).transpose()?;
+    let timeout = timeout_secs(ctx)?;
     let started = Instant::now();
     loop {
         let mut states = Vec::new();

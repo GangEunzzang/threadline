@@ -170,6 +170,10 @@ pub enum EventKind {
     AskAnswered { answer: String },
     /// A line the lead agent wrote to its workers' log.
     LeadNote { text: String },
+    /// The worker starts once every feature in `after` is done and an agent slot is free.
+    WorkerWaiting { after: Vec<FeatureId>, agent: String },
+    /// The worker stopped waiting without starting.
+    WorkerWaitEnded { reason: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

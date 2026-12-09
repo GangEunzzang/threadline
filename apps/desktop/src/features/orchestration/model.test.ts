@@ -1,9 +1,9 @@
 import type { WorkerView, WorkersView } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { anyRunning, counts, firstAsking, taskBody, toneOf, workerLine } from "./model";
+import { anyRunning, counts, firstAsking, groups, taskBody, toneOf, workerLine } from "./model";
 
 function worker(id: string, over: Partial<WorkerView> = {}): WorkerView {
-  return { id, title: "API", agent: "codex", state: "working", task: "API\n\nAdd the redeem endpoint", said: null, question: null, files: 0, added: 0, removed: 0, folder: null, branch: null, updated_ms: 1, ...over };
+  return { id, title: "API", agent: "codex", state: "working", task: "API\n\nAdd the redeem endpoint", said: null, question: null, files: 0, added: 0, removed: 0, folder: null, branch: null, parent: null, depth: 1, after: [], updated_ms: 1, ...over };
 }
 
 const view = (workers: WorkerView[]): WorkersView => ({ lead: worker("FEAT-1", { title: "Gift cards", task: "Gift cards", agent: "claude_code", state: "done" }), workers, log: [] });
@@ -24,6 +24,13 @@ describe("orchestration model", () => {
     expect(anyRunning(v)).toBe(true);
     expect(firstAsking(view([worker("FEAT-2", { state: "done" })]))).toBeNull();
     expect(anyRunning(view([worker("FEAT-2", { state: "done" })]))).toBe(false);
+  });
+
+  it("keeps nested workers with the top-level worker above them", () => {
+    const tree = [worker("FEAT-2"), worker("FEAT-5", { depth: 2 }), worker("FEAT-6", { depth: 3 }), worker("FEAT-3"), worker("FEAT-4", { depth: 2 })];
+    expect(groups(tree).map((g) => g.map((w) => w.id))).toEqual([["FEAT-2", "FEAT-5", "FEAT-6"], ["FEAT-3", "FEAT-4"]]);
+    expect(groups([])).toEqual([]);
+    expect(toneOf("waiting")).toBe("idle");
   });
 
   it("shows the question, else the reply, else the task without its title", () => {

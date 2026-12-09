@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-const VALUED: [&str; 11] = ["repo", "from", "parent", "agent", "prompt", "title", "until", "timeout", "command", "lines", "text"];
+const VALUED: [&str; 13] = ["repo", "from", "parent", "agent", "prompt", "title", "until", "timeout", "command", "lines", "text", "after", "map"];
 
 #[derive(Debug, Default)]
 pub struct Args {

@@ -3,4 +3,4 @@
 /**
  * Where a feature's work stands, in the words the command line and the workers view use.
  */
-export type WorkState = "queued" | "working" | "needs_you" | "paused" | "done" | "failed";
+export type WorkState = "queued" | "waiting" | "working" | "needs_you" | "paused" | "done" | "failed";

@@ -14,6 +14,7 @@ export function toneOf(state: WorkState): Tone {
     case "failed":
       return "bad";
     case "queued":
+    case "waiting":
       return "idle";
   }
 }
@@ -35,13 +36,24 @@ export function counts(view: WorkersView): { working: number; asking: number; do
 }
 
 export function anyRunning(view: WorkersView): boolean {
-  return view.lead.state === "working" || view.workers.some((w) => w.state === "working" || w.state === "needs_you");
+  return view.lead.state === "working" || view.workers.some((w) => w.state === "working" || w.state === "needs_you" || w.state === "waiting");
 }
 
 /** The first line of what a worker should show under its name: its question, its last reply, else its task. */
 export function workerLine(w: WorkerView): string {
   const text = w.question ?? w.said ?? taskBody(w);
   return text.split("\n").map((l) => l.trim()).find((l) => l.length > 0) ?? "";
+}
+
+/** Workers grouped under each of the lead's own workers; nested ones follow their own lead in order. */
+export function groups(workers: WorkerView[]): WorkerView[][] {
+  const out: WorkerView[][] = [];
+  for (const w of workers) {
+    const last = out[out.length - 1];
+    if (w.depth <= 1 || !last) out.push([w]);
+    else last.push(w);
+  }
+  return out;
 }
 
 /** The task without the title line it was started with. */

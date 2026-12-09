@@ -5,6 +5,7 @@ use tl_core::{FeatureView, StageId, StageStatus};
 pub fn state_word(s: WorkState) -> &'static str {
     match s {
         WorkState::Queued => "queued",
+        WorkState::Waiting => "waiting",
         WorkState::Working => "working",
         WorkState::NeedsYou => "needs you",
         WorkState::Paused => "paused",
@@ -58,10 +59,10 @@ fn clip(text: &str, max: usize) -> String {
 fn row(prefix: &str, f: &FeatureView) -> String {
     let name = format!("{prefix}{}", f.id);
     format!(
-        "{:<12} {:<7} {:<12} {:<10} {:<5} {}\n",
+        "{:<14} {:<7} {:<12} {:<10} {:<5} {}\n",
         name,
         step(f),
-        agent_label(f.last_run.as_ref().map(|r| r.agent.as_str())),
+        agent_label(f.last_run.as_ref().map(|r| r.agent.as_str()).or(f.waiting_agent.as_deref())),
         state_word(WorkState::of(f)),
         ago(f.updated_ms),
         clip(&f.title, 50)
@@ -70,7 +71,7 @@ fn row(prefix: &str, f: &FeatureView) -> String {
 
 /// Features as a table; with `tree`, workers sit under their lead.
 pub fn table(list: &[FeatureView], tree: bool) -> String {
-    let mut out = format!("{:<12} {:<7} {:<12} {:<10} {:<5} TITLE\n", "FEATURE", "STEP", "AGENT", "STATE", "FOR");
+    let mut out = format!("{:<14} {:<7} {:<12} {:<10} {:<5} TITLE\n", "FEATURE", "STEP", "AGENT", "STATE", "FOR");
     for f in list {
         let parent_listed = f.parent.as_ref().is_some_and(|p| list.iter().any(|l| &l.id == p));
         if tree && parent_listed {
@@ -80,12 +81,21 @@ pub fn table(list: &[FeatureView], tree: bool) -> String {
         if !tree {
             continue;
         }
-        let kids: Vec<&FeatureView> = f.workers.iter().filter_map(|w| list.iter().find(|l| &l.id == w)).collect();
-        for (i, k) in kids.iter().enumerate() {
-            out.push_str(&row(if i + 1 == kids.len() { "└ " } else { "├ " }, k));
-        }
+        branch(&mut out, list, f, "", 1);
     }
     out
+}
+
+fn branch(out: &mut String, list: &[FeatureView], f: &FeatureView, indent: &str, depth: u32) {
+    if depth > tl_core::orchestration::MAX_WORKER_DEPTH {
+        return;
+    }
+    let kids: Vec<&FeatureView> = f.workers.iter().filter_map(|w| list.iter().find(|l| &l.id == w)).collect();
+    for (i, k) in kids.iter().enumerate() {
+        let last = i + 1 == kids.len();
+        out.push_str(&row(&format!("{indent}{}", if last { "└ " } else { "├ " }), k));
+        branch(out, list, k, &format!("{indent}{}", if last { "  " } else { "│ " }), depth + 1);
+    }
 }
 
 pub fn agent_line(f: &FeatureView) -> String {
@@ -125,8 +135,10 @@ pub fn feature(f: &FeatureView, w: &WorkersView) -> String {
 
 fn worker_line(w: &WorkerView) -> String {
     let changes = if w.files > 0 { format!(" · {} files +{}", w.files, w.added) } else { String::new() };
-    let detail = w.question.as_deref().map(|q| format!("asked: {q}")).or_else(|| w.said.as_deref().map(|s| clip(s, 70))).unwrap_or_else(|| clip(&w.task, 70));
-    format!("{:<9} {:<12} {:<10} {}{changes}\n          {}\n", w.id.to_string(), agent_label(w.agent.as_deref()), state_word(w.state), clip(&w.title, 40), detail)
+    let after = (!w.after.is_empty()).then(|| format!("starts after {}", w.after.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(", ")));
+    let detail = w.question.as_deref().map(|q| format!("asked: {q}")).or(after).or_else(|| w.said.as_deref().map(|s| clip(s, 70))).unwrap_or_else(|| clip(&w.task, 70));
+    let indent = "  ".repeat(w.depth.saturating_sub(1) as usize);
+    format!("{indent}{:<9} {:<12} {:<10} {}{changes}\n{indent}          {}\n", w.id.to_string(), agent_label(w.agent.as_deref()), state_word(w.state), clip(&w.title, 40), detail)
 }
 
 pub fn workers(w: &WorkersView) -> String {
@@ -152,6 +164,7 @@ pub fn workers(w: &WorkersView) -> String {
                 LogKind::Done => "done: ",
                 LogKind::Failed => "failed: ",
                 LogKind::Note => "",
+                LogKind::Dropped => "won't start: ",
             };
             out.push_str(&format!("  {:>4} {who}{what}{}\n", ago(l.at_ms), clip(&l.text, 80)));
         }

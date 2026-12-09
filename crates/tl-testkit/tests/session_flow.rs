@@ -1352,6 +1352,24 @@ fn terminal_panes_restore_their_agent_session_and_close_with_the_layout() {
     assert_eq!(app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("attaches").restored.as_deref(), Some("12 passed"));
 }
 
+#[test]
+fn the_command_line_opens_a_terminal_without_a_window() {
+    let (app, _, _) = app(vec![]);
+    let f = app.create_feature("Coupons in cart").expect("creates");
+    let pane = app.new_pane(&f.id, None).expect("opens");
+    let layout = app.term_layout(&f.id).expect("layout");
+    assert_eq!(layout.tabs.len(), 1);
+    assert_eq!(layout.active.as_deref(), Some(layout.tabs[0].id.as_str()));
+    assert_eq!(layout.tabs[0].focus, pane);
+    app.write_pane(&pane, "ls\r").expect("types");
+    let (text, running, _) = app.read_pane(&pane).expect("reads");
+    assert!(running && text.contains("ls"));
+    let agent = app.new_pane(&f.id, Some("codex".into())).expect("opens an agent");
+    assert_ne!(agent, pane);
+    assert_eq!(app.term_layout(&f.id).expect("layout").tabs.len(), 2);
+    assert!(app.read_pane("nope").is_err());
+}
+
 /// Replays `script` on every run and keeps the extra tool rules each run was given.
 struct RuleWatcher {
     script: Vec<AgentEvent>,
@@ -1671,7 +1689,6 @@ fn a_lead_starts_a_worker_that_asks_and_gets_its_answer() {
         assert!(env.contains(&("THREADLINE_FEATURE".into(), w.id.to_string())));
         assert!(env.contains(&("THREADLINE_SOCKET".into(), "/data/daemon.sock".into())));
     }
-    assert!(app.start_worker(&w.id, WorkerRequest { task: "Nested".into(), ..WorkerRequest::default() }).is_err(), "workers don't start workers");
 
     let asker = {
         let (app, id) = (app.clone(), w.id.clone());
@@ -1693,4 +1710,44 @@ fn a_lead_starts_a_worker_that_asks_and_gets_its_answer() {
     let kinds: Vec<LogKind> = view.log.iter().map(|l| l.kind).collect();
     assert_eq!(kinds, [LogKind::Started, LogKind::Asked, LogKind::Answered, LogKind::Asked, LogKind::Note]);
     assert_eq!(app.stop_all(&lead).expect("stops"), 2);
+}
+
+#[test]
+fn workers_wait_for_their_dependencies_and_a_free_slot_and_nest_three_deep() {
+    use tl_app::orchestration::WorkerRequest;
+    use tl_core::orchestration::{LogKind, WorkState, PARALLEL_AGENTS};
+    use tl_core::FeatureId;
+    let (app, agent, lead) = held(true);
+    let task = |t: &str| WorkerRequest { task: t.into(), ..WorkerRequest::default() };
+    let state = |id: &FeatureId| WorkState::of(&app.feature(id).expect("loads"));
+    assert_eq!(PARALLEL_AGENTS, 3);
+
+    let a = app.start_worker(&lead, task("API")).expect("starts").id;
+    let b = app.start_worker(&lead, WorkerRequest { after: vec![a.clone()], ..task("UI") }).expect("waits").id;
+    assert_eq!(state(&b), WorkState::Waiting);
+    assert!(app.start_worker(&lead, WorkerRequest { after: vec![lead.clone()], ..task("Loop") }).is_err());
+    agent.finish("API done");
+    assert_eq!(state(&a), WorkState::Done);
+    assert_eq!(state(&b), WorkState::Working, "starts once API is done");
+    assert!(agent.prompts.lock().expect("lock").last().expect("prompt").0.contains("You are a worker for FEAT-1"));
+
+    let c = app.start_worker(&lead, task("Docs")).expect("starts").id;
+    let d = app.start_worker(&lead, task("Tests")).expect("waits for a slot").id;
+    assert_eq!((state(&c), state(&d)), (WorkState::Working, WorkState::Waiting));
+    assert_eq!(app.feature(&d).expect("loads").waiting_for, Some(vec![]));
+    agent.finish("Docs done");
+    assert_eq!(state(&d), WorkState::Working, "takes the freed slot");
+
+    let e = app.start_worker(&b, task("UI copy")).expect("nests").id;
+    let f = app.start_worker(&e, task("Korean copy")).expect("nests again").id;
+    assert!(app.start_worker(&f, task("Too deep")).is_err());
+    let view = app.workers(&lead).expect("view");
+    let tree: Vec<(String, u32)> = view.workers.iter().map(|w| (w.id.to_string(), w.depth)).collect();
+    let expect = |id: &FeatureId, depth: u32| (id.to_string(), depth);
+    assert_eq!(tree, [expect(&a, 1), expect(&b, 1), expect(&e, 2), expect(&f, 3), expect(&c, 1), expect(&d, 1)]);
+    assert_eq!(view.workers[2].parent.as_ref(), Some(&b));
+
+    app.stop_all(&lead).expect("stops");
+    assert_eq!((state(&e), state(&f)), (WorkState::Queued, WorkState::Queued), "waiting workers are called off");
+    assert!(app.workers(&lead).expect("view").log.iter().any(|l| l.kind == LogKind::Dropped && l.worker.as_ref() == Some(&f)));
 }

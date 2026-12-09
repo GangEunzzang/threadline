@@ -199,6 +199,7 @@ type Results = {
   "worker.reply": FeatureView;
   "lead.note": null;
   "workers.stop": number;
+  "term.new": string;
   "term.read": TermText;
   "cli.status": CliStatus;
   "cli.install": CliStatus;

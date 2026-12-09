@@ -20,6 +20,9 @@ and branch, started from your branch, and its agent starts right away:
     threadline feature new "API" --parent $THREADLINE_FEATURE --agent codex --prompt "Add POST /gift-cards/redeem with tests. Only touch src/api."
 
 - `--agent` is `claude` or `codex`. Give each worker a self-contained prompt: the goal, the files it may touch, and how to check it.
+- A worker that needs another one's result first: add `--after FEAT-4` (or `--after FEAT-4,FEAT-5`). It starts by itself once
+  those are done, and gives up if one fails. At most 3 agents work at once in a repository; later workers wait for a free slot.
+- Workers can start their own workers the same way, up to 3 levels below the first lead.
 - Wait for workers. `wait` returns when every one has settled (done, failed or stopped) or as soon as one asks a question:
 
       threadline wait FEAT-4 FEAT-5 --timeout 540
@@ -44,9 +47,11 @@ arrives as your next message. When you are done, end with a short summary of wha
 
     threadline run FEAT-4 "message"    send a message; starts or continues the feature's agent
     threadline spec approve FEAT-4     approve a feature's spec
-    threadline checks run FEAT-4       run the repository's checks in its folder
+    threadline checks run FEAT-4       run the repository's checks in its folder and wait for the result
+    threadline wait FEAT-4 --checks    wait for checks someone else started
     threadline ship FEAT-4 --pr        open a pull request (--merge merges into the base branch)
-    threadline map run <screen>        run a feature-map screen's journeys
+    threadline map run <screen> --wait run a feature-map screen's journeys and wait (or: threadline wait --map <screen>)
+    threadline terminals open FEAT-4   a new shell in the feature's folder (--agent claude|codex for an agent); prints its pane
     threadline terminals list FEAT-4   terminals open in the feature's folder
     threadline terminals read <pane>   what a terminal shows
     threadline terminals send <pane> "npm test"

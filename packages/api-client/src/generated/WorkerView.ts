@@ -13,4 +13,16 @@ task: string,
 /**
  * The last thing its agent said, shortened.
  */
-said: string | null, question: string | null, files: number, added: number, removed: number, folder: string | null, branch: string | null, updated_ms: number, };
+said: string | null, question: string | null, files: number, added: number, removed: number, folder: string | null, branch: string | null, 
+/**
+ * The feature it works for; none for the lead.
+ */
+parent: FeatureId | null, 
+/**
+ * 0 for the lead, 1 for its workers, 2 for theirs.
+ */
+depth: number, 
+/**
+ * What it waits for before it starts.
+ */
+after: Array<FeatureId>, updated_ms: number, };

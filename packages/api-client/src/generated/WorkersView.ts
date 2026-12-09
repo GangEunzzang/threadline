@@ -2,7 +2,11 @@
 import type { LogLine } from "./LogLine";
 import type { WorkerView } from "./WorkerView";
 
-export type WorkersView = { lead: WorkerView, workers: Array<WorkerView>, 
+export type WorkersView = { lead: WorkerView, 
+/**
+ * Every worker under the lead, nested ones right after their own lead.
+ */
+workers: Array<WorkerView>, 
 /**
  * Newest last.
  */

@@ -40,4 +40,12 @@ parent: FeatureId | null,
 /**
  * Worker features started for this one's work, oldest first.
  */
-workers: Array<FeatureId>, created_ms: number, updated_ms: number, };
+workers: Array<FeatureId>, 
+/**
+ * Set while a worker waits to start: the features it waits for (empty: only a free agent slot).
+ */
+waiting_for: Array<FeatureId> | null, 
+/**
+ * The agent a waiting worker starts with.
+ */
+waiting_agent: string | null, created_ms: number, updated_ms: number, };
