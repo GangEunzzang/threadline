@@ -26,6 +26,12 @@ impl App {
         Ok(worktree)
     }
 
+    /// The feature's folder, made if the agent hasn't yet.
+    pub fn feature_folder(&self, id: &FeatureId) -> AppResult<String> {
+        let feature = self.load(id)?;
+        Ok(self.ensure_worktree_for(id, &feature)?.1)
+    }
+
     pub fn run_command(&self, id: &FeatureId, command: &str) -> AppResult<ProcessView> {
         let command = command.trim();
         if command.is_empty() {

@@ -199,10 +199,54 @@ pub fn add_host(value: &mut Value, host: &str, roots: &[String]) {
     }
 }
 
+fn split_url(url: &str) -> Option<(&str, &str, Option<u16>, &str)> {
+    let (scheme, rest) = url.split_once("://")?;
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, tail) = rest.split_at(end);
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((h, p)) if !h.ends_with('[') && !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()) => (h, Some(p.parse().ok()?)),
+        _ => (authority, None),
+    };
+    Some((scheme, host, port, tail))
+}
+
+/// The port of an http(s) address on the host's own loopback, which this Mac reaches only through a forward.
+pub fn loopback_port(url: &str) -> Option<u16> {
+    let (scheme, host, port, _) = split_url(url)?;
+    if !matches!(host, "localhost" | "127.0.0.1" | "0.0.0.0" | "[::1]") {
+        return None;
+    }
+    match (scheme, port) {
+        (_, Some(p)) => Some(p),
+        ("http", None) => Some(80),
+        ("https", None) => Some(443),
+        _ => None,
+    }
+}
+
+/// The same loopback address on another port, as `localhost`.
+pub fn with_port(url: &str, port: u16) -> String {
+    match split_url(url) {
+        Some((scheme, _, _, tail)) => format!("{scheme}://localhost:{port}{tail}"),
+        None => url.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn loopback_addresses_move_to_a_forwarded_port() {
+        assert_eq!(loopback_port("http://localhost:3000/cart?x=1"), Some(3000));
+        assert_eq!(loopback_port("http://127.0.0.1"), Some(80));
+        assert_eq!(loopback_port("https://0.0.0.0:8443"), Some(8443));
+        assert_eq!(loopback_port("https://example.com:3000"), None);
+        assert_eq!(loopback_port("not a url"), None);
+        assert_eq!(with_port("http://127.0.0.1:3000/cart?x=1", 41000), "http://localhost:41000/cart?x=1");
+        assert_eq!(with_port("http://localhost", 41000), "http://localhost:41000");
+    }
 
     #[test]
     fn keys_round_trip() {

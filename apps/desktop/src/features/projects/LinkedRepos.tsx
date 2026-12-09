@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type FeatureView, type LinkedStatus } from "@threadline/api-client";
-import { Badge, Button, Icon, type Tone } from "@threadline/ui";
+import { Badge, Button, Icon } from "@threadline/ui";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
@@ -8,11 +8,13 @@ import { Notice } from "../../shared/Notice";
 import { projectOf, repoLabel, useProjects } from "../../shared/projects";
 import { keys } from "../../shared/queryKeys";
 import { diffLines } from "./diffLines";
+import { stateOf } from "./linkedState";
 import styles from "./LinkedRepos.module.css";
 
 const text: Dict<
   | "title" | "help" | "helpShip" | "home" | "filesOne" | "files" | "working" | "done" | "noChanges" | "checksOk" | "checksBad" | "runChecks"
   | "running" | "remove" | "add" | "only" | "loading" | "pr" | "merged" | "folderGone" | "removeLabel" | "noCommand" | "output"
+  | "prMerged" | "prClosed" | "prFailing" | "prRunning" | "prOpen"
 > = {
   en: {
     title: "Repositories in this feature",
@@ -38,6 +40,11 @@ const text: Dict<
     folderGone: "Folder missing",
     noCommand: "No check command in {name}'s setup",
     output: "Check output",
+    prMerged: "Merged",
+    prClosed: "PR closed",
+    prFailing: "PR checks failing",
+    prRunning: "PR checks running",
+    prOpen: "PR open",
   },
   ko: {
     title: "이 기능의 저장소",
@@ -63,6 +70,11 @@ const text: Dict<
     folderGone: "폴더 없음",
     noCommand: "{name} 설정에 점검 명령 없음",
     output: "점검 출력",
+    prMerged: "병합됨",
+    prClosed: "PR 닫힘",
+    prFailing: "PR 점검 실패",
+    prRunning: "PR 점검 중",
+    prOpen: "PR 열림",
   },
 };
 
@@ -80,15 +92,6 @@ function LinkedDiff({ repo, id, other, path, version }: { repo: string; id: stri
       ))}
     </pre>
   );
-}
-
-function stateOf(s: LinkedStatus, running: boolean): { tone: Tone; key: "working" | "done" | "noChanges" | "checksOk" | "checksBad" | "merged" | "folderGone" } {
-  if (s.error) return { tone: "bad", key: "folderGone" };
-  if (running) return { tone: "accent", key: "working" };
-  if (s.link.shipped && !s.link.shipped.url) return { tone: "ok", key: "merged" };
-  if (s.link.checks && !s.link.checks.ok) return { tone: "bad", key: "checksBad" };
-  if (s.link.checks?.ok) return { tone: "ok", key: "checksOk" };
-  return s.files.length > 0 ? { tone: "ok", key: "done" } : { tone: "neutral", key: "noChanges" };
 }
 
 function LinkedRow({ repo, feature, status, ship }: { repo: string; feature: FeatureView; status: LinkedStatus; ship: boolean }) {

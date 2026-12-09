@@ -692,7 +692,8 @@ impl FeatureView {
                 | EventKind::RepoLinked { .. }
                 | EventKind::RepoUnlinked { .. }
                 | EventKind::LinkedChecksFinished { .. }
-                | EventKind::LinkedShipped { .. } => {}
+                | EventKind::LinkedShipped { .. }
+                | EventKind::LinkedPrChecked { .. } => {}
             }
         }
 

@@ -147,6 +147,8 @@ pub enum EventKind {
     RepoUnlinked { repo: String },
     LinkedChecksFinished { repo: String, command: String, ok: bool, output: String },
     LinkedShipped { repo: String, commit: String, url: Option<String> },
+    /// What GitHub last said about a linked repository's pull request.
+    LinkedPrChecked { repo: String, merged: bool, closed: bool, pending: bool, failing: Vec<String> },
     SpecQuestions { questions: Vec<crate::spec::Question> },
     SpecAnswered { id: String, answer: String },
     SpecSuggestions { run_id: RunId, items: Vec<crate::spec::SpecSuggestion> },

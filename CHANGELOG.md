@@ -6,8 +6,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Added
 
-- Projects group repositories such as a web app and its API; a feature can span them with one folder per repository on the same branch, one chat, the agent working in every folder, changes and checks per repository, and pull requests that link to each other and merge together (WS-14).
-- Remote hosts over SSH: add a host from `~/.ssh/config`, and Threadline installs its background service there, reaches it over a forwarded socket, opens repositories on the host and runs agents, terminals and checks there, reconnecting by itself after a drop; Settings and the sidebar show each host's state and latency (RMT-1).
+- Projects group repositories such as a web app and its API; a feature can span them with one folder per repository on the same branch, one chat, the agent working in every folder, changes and checks per repository, and pull requests that link to each other, merge together and have their checks watched (WS-14).
+- Remote hosts over SSH: add a host from `~/.ssh/config`, and Threadline installs its background service there, reaches it over a forwarded socket, opens repositories on the host and runs agents, terminals and checks there, reconnecting by itself after a drop; Settings and the sidebar show each host's state and latency. Remote features open in VS Code or Cursor through Remote-SSH or in Terminal over `ssh -t`, previews come through an `ssh -L` port forward, dropped files are copied to the host, and the app ships static Linux builds of the service for x86_64 and arm64 hosts (RMT-1).
 - Codex is a first-class agent: its steps, file changes, plan and token use show in the chat, the next message resumes the same Codex session, and **Continue in Terminal** opens it in Codex.
 - Switching the agent mid-thread hands the new agent a short summary of the thread, built from the thread itself.
 - A Codex command that failed because its sandbox had no network shows under **Not allowed yet**, where you can allow the network once or always in the repository.

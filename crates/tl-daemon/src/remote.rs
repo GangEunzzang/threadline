@@ -33,6 +33,8 @@ struct Link {
     wanted: AtomicBool,
     wake: Notify,
     tunnel: tokio::sync::Mutex<Option<Child>>,
+    /// Preview ports forwarded from the host: its port → (this Mac's port, the `ssh -L` doing it).
+    ports: tokio::sync::Mutex<HashMap<u16, (u16, Child)>>,
 }
 
 pub struct Remotes {
@@ -186,7 +188,13 @@ impl Link {
             wanted: AtomicBool::new(false),
             wake: Notify::new(),
             tunnel: tokio::sync::Mutex::new(None),
+            ports: tokio::sync::Mutex::new(HashMap::new()),
         }
+    }
+
+    /// The host port a port on this Mac forwards to.
+    async fn remote_port(&self, local: u16) -> Option<u16> {
+        self.ports.lock().await.iter().find(|(_, (l, _))| *l == local).map(|(r, _)| *r)
     }
 
     fn view(&self) -> HostView {
@@ -338,6 +346,11 @@ impl Remotes {
             {
                 let _ = child.start_kill();
             }
+            if let Ok(mut ports) = link.ports.try_lock() {
+                for (_, child) in ports.values_mut() {
+                    let _ = child.start_kill();
+                }
+            }
         }
     }
 
@@ -377,6 +390,9 @@ impl Remotes {
         self.runtime.spawn(async move {
             *link.writer.lock().await = None;
             if let Some(mut child) = link.tunnel.lock().await.take() {
+                let _ = child.kill().await;
+            }
+            for (_, (_, mut child)) in link.ports.lock().await.drain() {
                 let _ = child.kill().await;
             }
             link.fail_pending();
@@ -646,18 +662,155 @@ impl Remotes {
         }
     }
 
+    /// Copies a file or folder from this Mac to the host over SSH; returns where it landed there.
+    async fn upload(&self, link: &Link, local: &str) -> Result<String, String> {
+        let path = Path::new(local);
+        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else { return Err(t!("Can't send {local}.", "{local}을(를) 보낼 수 없어요.")) };
+        let home = link.view().home.ok_or_else(|| link.not_connected())?;
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+        let dest = format!("{home}/{REMOTE_DIR}/uploads/{stamp}");
+        let packed = Command::new("tar")
+            .env("COPYFILE_DISABLE", "1")
+            .arg("-C")
+            .arg(parent)
+            .arg("-cf")
+            .arg("-")
+            .arg(name)
+            .output()
+            .await
+            .map_err(|e| e.to_string())?;
+        if !packed.status.success() {
+            return Err(t!("Couldn't read {local}.", "{local}을(를) 읽지 못했어요."));
+        }
+        run_ssh(&link.alias, &format!("mkdir -p '{dest}' && tar -C '{dest}' -xf -"), Some(packed.stdout), Duration::from_secs(600))
+            .await
+            .map_err(|f| f.message)?;
+        Ok(format!("{dest}/{}", name.to_string_lossy()))
+    }
+
+    /// Files from this Mac named in a request (dropped into the chat, imported into the folder) are copied to the host first.
+    async fn upload_params(&self, link: &Link, method: &str, params: &mut Value) -> Result<(), String> {
+        let field = match method {
+            "message.send" => "attachments",
+            "files.import" => "paths",
+            "design.import" => "image",
+            "ds.import" => "file",
+            _ => return Ok(()),
+        };
+        let local = |v: &Value| v.as_str().filter(|s| s.starts_with('/') && Path::new(s).exists()).map(str::to_string);
+        match params.get_mut(field) {
+            Some(Value::Array(items)) => {
+                for item in items.iter_mut() {
+                    if let Some(path) = local(item) {
+                        *item = Value::String(self.upload(link, &path).await?);
+                    }
+                }
+            }
+            Some(item) => {
+                if let Some(path) = local(item) {
+                    *item = Value::String(self.upload(link, &path).await?);
+                }
+            }
+            None => {}
+        }
+        Ok(())
+    }
+
+    /// Forwards a port on the host's loopback to a free port here (the same number when it's free), once per port.
+    async fn forward_port(&self, link: &Link, remote: u16) -> Option<u16> {
+        let mut ports = link.ports.lock().await;
+        if let Some((local, child)) = ports.get_mut(&remote)
+            && matches!(child.try_wait(), Ok(None))
+        {
+            return Some(*local);
+        }
+        let local = std::net::TcpListener::bind(("127.0.0.1", remote))
+            .or_else(|_| std::net::TcpListener::bind(("127.0.0.1", 0)))
+            .ok()
+            .and_then(|l| l.local_addr().ok())
+            .map(|a| a.port())?;
+        let mut cmd = ssh(&link.alias);
+        cmd.args(["-N", "-o", "ExitOnForwardFailure=yes", "-L"])
+            .arg(format!("127.0.0.1:{local}:localhost:{remote}"))
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        let child = cmd.spawn().ok()?;
+        for _ in 0..60 {
+            if tokio::net::TcpStream::connect(("127.0.0.1", local)).await.is_ok() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        ports.insert(remote, (local, child));
+        Some(local)
+    }
+
+    /// A preview on the host answers on its own loopback; its address becomes a forwarded one on this Mac.
+    async fn forward_preview(&self, link: &Link, value: &mut Value) {
+        for field in ["url", "picker"] {
+            let Some(url) = value.get(field).and_then(Value::as_str).map(str::to_string) else { continue };
+            let Some(port) = remote::loopback_port(&url) else { continue };
+            if let Some(local) = self.forward_port(link, port).await {
+                value[field] = Value::String(remote::with_port(&url, local));
+            }
+        }
+    }
+
+    /// Addresses of forwarded previews in a request go back to the host's own ports.
+    async fn unforward(&self, link: &Link, params: &mut Value) {
+        let Some(url) = params.get("url").and_then(Value::as_str).map(str::to_string) else { return };
+        let Some(local) = remote::loopback_port(&url) else { return };
+        if let Some(port) = link.remote_port(local).await {
+            params["url"] = Value::String(remote::with_port(&url, port));
+        }
+    }
+
+    /// Turns a host's reply into one for this Mac: `ssh://` keys, and forwarded preview addresses.
+    pub async fn finish(&self, alias: &str, method: &str, value: &mut Value) {
+        self.localize(alias, method, value);
+        if matches!(method, "preview.get" | "preview.start")
+            && let Some(link) = self.link(alias)
+        {
+            self.forward_preview(&link, value).await;
+        }
+    }
+
     /// Passes a request on to the host it names; the reply comes back on the receiver.
     pub async fn forward(&self, alias: &str, mut msg: Value) -> Result<oneshot::Receiver<(bool, Value)>, String> {
         let link = self.link(alias).ok_or_else(|| t!("{alias} isn't added. Add it in Settings → Remote hosts.", "{alias} 호스트가 추가되어 있지 않아요. 설정 → 원격 호스트에서 추가해 주세요."))?;
+        let method = msg.get("method").and_then(Value::as_str).unwrap_or_default().to_string();
+        if let Some(params) = msg.get_mut("params") {
+            self.upload_params(&link, &method, params).await?;
+            self.unforward(&link, params).await;
+        }
         if let Some(params) = msg.get_mut("params") {
             let mut seen = Vec::new();
             remote::strip_host(params, alias, &mut seen);
             link.remember_roots(seen);
         }
-        if matches!(msg.get("method").and_then(Value::as_str), Some("open.in" | "term.open")) {
+        if msg.get("method").and_then(Value::as_str) == Some("term.open") {
             return Err(t!("Opening a folder on an SSH host in an app on this Mac isn't supported yet. Use the terminal tab.", "SSH 호스트의 폴더를 이 Mac의 앱으로 여는 건 아직 안 돼요. 터미널 탭을 써 주세요."));
         }
         link.send(msg).await
+    }
+
+    /// Opens a remote feature's folder in an editor's Remote-SSH or in Terminal over `ssh -t`.
+    pub async fn open_in(&self, alias: &str, params: Value) -> Result<Value, String> {
+        let app: tl_core::OpenApp = serde_json::from_value(params.get("app").cloned().unwrap_or(Value::Null)).map_err(|e| e.to_string())?;
+        let ask = json!({ "method": "feature.folder", "params": { "repo": params["repo"], "id": params["id"] } });
+        let reply = self.forward(alias, ask).await?.await.map_err(|_| t!("Lost the connection to the host.", "호스트와 연결이 끊겼어요."))?;
+        if !reply.0 {
+            return Err(reply.1.as_str().map(str::to_string).unwrap_or_else(|| reply.1.to_string()));
+        }
+        let folder = reply.1.as_str().unwrap_or_default().to_string();
+        let host = alias.to_string();
+        let config = ssh_config_file();
+        let opened = folder.clone();
+        tokio::task::spawn_blocking(move || tl_checks::open_remote(app, &host, &opened, config.as_deref()))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
+        Ok(Value::String(remote::key(alias, &folder)))
     }
 
     /// Turns paths in a host's reply back into `ssh://` keys. An opened repository's root is the host's own spelling of it (after symlinks), so it's learned first.
@@ -692,7 +845,7 @@ impl Remotes {
         let alias = alias.trim().to_string();
         self.runtime.block_on(async move {
             let started = Instant::now();
-            match run_ssh(&alias, "uname -sm; for a in claude codex; do v=$(PATH=\"$HOME/.local/bin:$HOME/.npm-global/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\" $a --version 2>/dev/null | head -1) && printf '%s\\t%s\\n' \"$a\" \"$v\"; done; true", None, Duration::from_secs(20)).await {
+            match run_ssh(&alias, "uname -sm; for a in claude codex; do v=$(PATH=\"$HOME/.local/bin:$HOME/.npm-global/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\" $a --version 2>/dev/null | head -1); [ -n \"$v\" ] && printf '%s\\t%s\\n' \"$a\" \"$v\"; done; true", None, Duration::from_secs(20)).await {
                 Ok(out) => {
                     let mut lines = out.lines();
                     let platform = lines.next().unwrap_or_default().trim().to_string();

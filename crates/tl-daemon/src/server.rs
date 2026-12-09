@@ -125,6 +125,19 @@ async fn pass_on(repos: &Arc<Repos>, tx: &mpsc::UnboundedSender<String>, host: S
     if let Some(obj) = msg.as_object_mut() {
         obj.remove("id");
     }
+    if method == "open.in" {
+        let repos = repos.clone();
+        let tx = tx.clone();
+        let params = msg.get("params").cloned().unwrap_or_default();
+        tokio::spawn(async move {
+            let reply = match repos.remotes.open_in(&host, params).await {
+                Ok(result) => ServerMessage::Reply { id, ok: true, result },
+                Err(err) => ServerMessage::Reply { id, ok: false, result: serde_json::Value::String(err) },
+            };
+            send(&tx, reply);
+        });
+        return;
+    }
     match repos.remotes.forward(&host, msg).await {
         Ok(rx) => {
             let repos = repos.clone();
@@ -132,7 +145,7 @@ async fn pass_on(repos: &Arc<Repos>, tx: &mpsc::UnboundedSender<String>, host: S
             tokio::spawn(async move {
                 let reply = match rx.await {
                     Ok((ok, mut result)) => {
-                        repos.remotes.localize(&host, &method, &mut result);
+                        repos.remotes.finish(&host, &method, &mut result).await;
                         if ok && method == "repo.open"
                             && let Ok(info) = serde_json::from_value::<tl_api::RepoInfo>(result.clone())
                         {

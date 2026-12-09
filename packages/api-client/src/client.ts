@@ -245,6 +245,8 @@ type Results = {
   "hosts.connect": HostView;
   "hosts.disconnect": HostView;
   "hosts.recent": RepoInfo[];
+  "hosts.apps": OpenApp[];
+  "feature.folder": string;
   "session.rewind_preview": RewindPreview;
   "session.rewind": FeatureView;
   "session.undo_rewind": FeatureView;

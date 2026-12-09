@@ -271,6 +271,11 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::LinkedStatus { repo, id } => json(repos.get(&repo)?.linked_status(&id).map_err(e)?),
         Request::LinkedDiff { repo, id, other, path } => json(repos.get(&repo)?.linked_diff(&id, &other, &path).map_err(e)?),
         Request::LinkedChecks { repo, id, other, command } => json(repos.get(&repo)?.run_linked_checks(&id, &other, command.as_deref()).map_err(e)?),
+        Request::FeatureFolder { repo, id } => json(repos.get(&repo)?.feature_folder(&id).map_err(e)?),
+        Request::HostsApps => {
+            let installed = tl_core::ports::Processes::installed_apps(repos.processes());
+            json(tl_checks::REMOTE_APPS.iter().copied().filter(|a| installed.contains(a)).collect::<Vec<_>>())
+        }
         Request::HostsList => json(repos.remotes.list()),
         Request::HostsTest { alias } => json(repos.remotes.test(&alias)?),
         Request::HostsAdd { alias } => json(repos.remotes.add(&alias)?),

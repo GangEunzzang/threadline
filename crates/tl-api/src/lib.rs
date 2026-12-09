@@ -369,6 +369,12 @@ pub enum Request {
     LinkedDiff { repo: String, id: FeatureId, other: String, path: String },
     #[serde(rename = "linked.checks")]
     LinkedChecks { repo: String, id: FeatureId, other: String, #[serde(default)] #[ts(optional)] command: Option<String> },
+    /// The feature's folder path, made if needed; opening it on an SSH host goes through this.
+    #[serde(rename = "feature.folder")]
+    FeatureFolder { repo: String, id: FeatureId },
+    /// Apps on this Mac that open a folder on an SSH host.
+    #[serde(rename = "hosts.apps")]
+    HostsApps,
     #[serde(rename = "hosts.list")]
     HostsList,
     #[serde(rename = "hosts.test")]

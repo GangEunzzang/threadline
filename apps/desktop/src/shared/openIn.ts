@@ -33,7 +33,7 @@ export function appKind(app: OpenApp): AppKind {
 /** The preferred app when it is installed, else the first editor found, else Finder. */
 export function pickApp(installed: OpenApp[], preferred: OpenApp | null): OpenApp {
   if (preferred && installed.includes(preferred)) return preferred;
-  return installed.find((a) => appKind(a) === "editor") ?? "finder";
+  return installed.find((a) => appKind(a) === "editor") ?? (installed.includes("finder") ? "finder" : (installed[0] ?? "finder"));
 }
 
 function load(): OpenApp | null {

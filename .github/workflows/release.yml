@@ -19,7 +19,38 @@ permissions:
   contents: write
 
 jobs:
+  # The service the app installs on Linux SSH hosts; static musl builds ship inside the macOS app next to its own daemon.
+  linux-daemon:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            name: threadline-daemon-linux-x86_64
+          - target: aarch64-unknown-linux-musl
+            name: threadline-daemon-linux-aarch64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - uses: mlugg/setup-zig@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+      - run: mkdir -p apps/desktop/dist
+      - run: cargo zigbuild --release -p tl-daemon --target ${{ matrix.target }}
+      - run: cp target/${{ matrix.target }}/release/threadline-daemon ${{ matrix.name }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.name }}
+
   macos:
+    needs: linux-daemon
     runs-on: macos-latest
     strategy:
       matrix:
@@ -44,6 +75,12 @@ jobs:
           cargo build --release -p tl-daemon --target ${{ matrix.target }}
           mkdir -p target/release
           cp target/${{ matrix.target }}/release/threadline-daemon target/release/threadline-daemon
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: threadline-daemon-linux-*
+          path: target/linux
+          merge-multiple: true
+      - run: chmod +x target/linux/threadline-daemon-linux-*
       # An empty APPLE_CERTIFICATE still makes the bundler try to import it, so pass Apple values only when they exist.
       - name: Apple signing, when configured
         env:
@@ -75,4 +112,4 @@ jobs:
           releaseDraft: true
           prerelease: ${{ inputs.channel == 'beta' }}
           includeUpdaterJson: true
-          args: --target ${{ matrix.target }} --config '{"build":{"beforeBuildCommand":"pnpm build"},"bundle":{"createUpdaterArtifacts":true}}'
+          args: --target ${{ matrix.target }} --config '{"build":{"beforeBuildCommand":"pnpm build"},"bundle":{"createUpdaterArtifacts":true,"macOS":{"files":{"MacOS/threadline-daemon-linux-x86_64":"../../../target/linux/threadline-daemon-linux-x86_64","MacOS/threadline-daemon-linux-aarch64":"../../../target/linux/threadline-daemon-linux-aarch64"}}}}'

@@ -197,3 +197,44 @@ fn the_agent_asking_or_being_refused_waits_on_you_until_you_reply() {
     let moved_on = k.app.verify_qa(&id).expect("verified by hand");
     assert!(moved_on.asked.is_none(), "moving on answers it");
 }
+
+#[test]
+fn linked_pull_requests_link_to_each_other_and_are_watched_too() {
+    let k = kit(done("Built both."));
+    let web = std::env::temp_dir().join(format!("tl-linked-pr-{}", std::process::id())).join("web");
+    std::fs::create_dir_all(&web).expect("test dir");
+    let web_key = web.to_string_lossy().into_owned();
+    let f = k.app.create_feature("Add a coupon field").expect("creates");
+    let link = k.app.link_repo(&f.id, &web_key).expect("links").linked[0].clone();
+    std::fs::create_dir_all(&link.folder).expect("folder");
+    k.app.approve_spec(&f.id).expect("approves");
+    k.app.skip_design(&f.id).expect("skips design");
+    k.app.send_message(&f.id, "build it", SendOptions::default()).expect("runs");
+    k.app.ship(&f.id, ShipMethod::PullRequest).expect("ships");
+    let calls = k.prs.calls.lock().expect("lock").clone();
+    assert_eq!(calls.iter().filter(|c| c.starts_with("open ")).count(), 2, "{calls:?}");
+    let edits: Vec<&String> = calls.iter().filter(|c| c.starts_with("edit body")).collect();
+    assert_eq!(edits.len(), 2);
+    assert!(edits.iter().all(|e| e.contains("Part of FEAT-1 across repositories")));
+
+    k.prs.set(|s| s.checks = vec![PrCheck { name: "web-tests".into(), state: CheckState::Fail, url: None }]);
+    k.app.poll_prs();
+    let view = k.app.feature(&f.id).expect("loads");
+    assert_eq!(view.linked[0].shipped.as_ref().map(|s| s.failing.clone()), Some(vec!["web-tests".to_string()]));
+    k.app.pr_feedback(&f.id).expect("sends");
+    assert!(k.prompts.lock().expect("lock").last().is_some_and(|p| p.0.contains("other repositories") && p.0.contains("web-tests")));
+
+    k.prs.set(|s| {
+        s.state = "MERGED".into();
+        s.checks.clear();
+    });
+    let merged = |k: &Kit| k.app.feature(&f.id).expect("loads").linked[0].shipped.as_ref().is_some_and(|s| s.merged);
+    for _ in 0..200 {
+        if merged(&k) {
+            break;
+        }
+        k.app.poll_prs();
+    }
+    assert!(merged(&k), "the next look sees the linked pull request merged");
+    let _ = std::fs::remove_dir_all(web.parent().expect("parent"));
+}

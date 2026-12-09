@@ -269,7 +269,7 @@ Threadline runs your own build and deploy commands. It never hosts your app.
 - **Settings → Projects → New project** groups repositories you build together, such as a web app and its API. The sidebar shows a project's repositories together under its name. A repository belongs to one project at a time.
 - On a feature's **Build** step, **Add a repo from …** takes another repository of the project into the feature. It gets its own folder on the feature's branch (in that repository's `.threadline/worktrees/`, prepared with its own setup), and the agent works in every folder in the same chat.
 - Each repository's row shows its branch, changed files and diffs. **Run checks** runs that repository's own check command in its folder. **Take out** removes it from the feature and leaves its folder and branch.
-- **Ship** commits each folder. A local merge merges every repository; a pull request opens one per repository, each linking to the others, and merging the feature's pull request merges them together.
+- **Ship** commits each folder. A local merge merges every repository; a pull request opens one per repository, each linking to the others, and merging the feature's pull request merges them together. Each repository's row shows its pull request's state (checks running, failing, merged), and sending failures to the agent includes the other repositories' failing checks.
 
 ### Remote hosts (SSH)
 
@@ -278,7 +278,10 @@ Threadline runs your own build and deploy commands. It never hosts your app.
 - **Open repository…** on a connected host opens a repository by its path on the host. It joins the sidebar with the host's name and a dot: green connected, blue connecting or reconnecting, red failed.
 - Agents, terminals and checks of a remote repository run on the host. They keep going if the connection drops; Threadline reconnects by itself (waiting longer after each failed try, up to 30 seconds) and the screens catch up.
 - Settings shows each host's state and round-trip time. **Disconnect** stops reconnecting; **Remove** forgets the host. A rejected key or a changed host key stops retrying until you **Connect** again.
-- Not on remote repositories yet: **Open in** an editor or Terminal.app, the live preview, and dropping files from this Mac into the chat.
+- **Open in** on a remote feature offers VS Code and Cursor (through their Remote-SSH) and Terminal (`ssh -t` into the folder).
+- The live preview of a remote app works through a port forward: the preview's address on the host is reached on this Mac at `localhost` with the same port when it's free, another one otherwise.
+- Files you drop into the chat or the Files explorer are copied to the host (to `~/.threadline/uploads`) before the agent sees them.
+- Linux hosts (x86_64 and arm64) get a static build of the service that ships inside the app.
 
 ## Pinned features
 

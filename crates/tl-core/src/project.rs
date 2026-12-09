@@ -138,6 +138,23 @@ pub struct LinkedShip {
     pub url: Option<String>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub at_ms: i64,
+    #[serde(default)]
+    pub merged: bool,
+    #[serde(default)]
+    pub closed: bool,
+    /// Its checks are still running.
+    #[serde(default)]
+    pub pending: bool,
+    /// Names of its failing checks.
+    #[serde(default)]
+    pub failing: Vec<String>,
+}
+
+impl LinkedShip {
+    /// The pull request still waits to be merged.
+    pub fn open_pr(&self) -> Option<&str> {
+        self.url.as_deref().filter(|_| !self.merged && !self.closed)
+    }
 }
 
 /// A linked repository with what changed in its folder, read when asked.
@@ -168,7 +185,16 @@ pub fn linked_repos(events: &[Event]) -> Vec<LinkedRepo> {
             }
             EventKind::LinkedShipped { repo, commit, url } => {
                 if let Some(l) = linked.iter_mut().find(|l| l.repo == *repo) {
-                    l.shipped = Some(LinkedShip { commit: commit.clone(), url: url.clone().or_else(|| l.shipped.as_ref().and_then(|s| s.url.clone())), at_ms: e.at_ms });
+                    let url = url.clone().or_else(|| l.shipped.as_ref().and_then(|s| s.url.clone()));
+                    l.shipped = Some(LinkedShip { commit: commit.clone(), url, at_ms: e.at_ms, merged: false, closed: false, pending: false, failing: Vec::new() });
+                }
+            }
+            EventKind::LinkedPrChecked { repo, merged, closed, pending, failing } => {
+                if let Some(s) = linked.iter_mut().find(|l| l.repo == *repo).and_then(|l| l.shipped.as_mut()) {
+                    s.merged = *merged;
+                    s.closed = *closed;
+                    s.pending = *pending;
+                    s.failing = failing.clone();
                 }
             }
             _ => {}
@@ -259,6 +285,7 @@ mod tests {
             ev(EventKind::LinkedShipped { repo: "/c/web".into(), commit: "c1".into(), url: Some("https://x/pr/2".into()) }, 4),
             ev(EventKind::LinkedShipped { repo: "/c/web".into(), commit: "c2".into(), url: None }, 5),
             ev(EventKind::RepoUnlinked { repo: "/c/infra".into() }, 6),
+            ev(EventKind::LinkedPrChecked { repo: "/c/web".into(), merged: false, closed: false, pending: false, failing: vec!["web-tests".into()] }, 7),
         ];
         let linked = linked_repos(&events);
         assert_eq!(linked.len(), 1);
@@ -267,6 +294,8 @@ mod tests {
         let shipped = linked[0].shipped.as_ref().expect("shipped");
         assert_eq!(shipped.commit, "c2");
         assert_eq!(shipped.url.as_deref(), Some("https://x/pr/2"), "a later push keeps the pull request");
+        assert_eq!(shipped.failing, vec!["web-tests"]);
+        assert_eq!(shipped.open_pr(), Some("https://x/pr/2"));
     }
 
     #[test]

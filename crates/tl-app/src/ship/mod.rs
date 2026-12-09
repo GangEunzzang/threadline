@@ -99,8 +99,20 @@ impl App {
     /// Sends failing checks and review comments to the agent as one message.
     pub fn pr_feedback(&self, id: &FeatureId) -> AppResult<FeatureView> {
         let status = self.pr_status(id)?;
-        let message = status.feedback().ok_or_else(|| AppError::Rejected(t!("Nothing to fix: no failing checks or comments.", "고칠 게 없어요. 실패한 점검이나 코멘트가 없어요.")))?;
-        self.send_message(id, &message, crate::session::SendOptions::default())
+        let feature = self.load(id)?;
+        let linked: Vec<String> = feature
+            .linked
+            .iter()
+            .filter_map(|l| l.shipped.as_ref().filter(|s| !s.failing.is_empty()).map(|s| format!("- {} ({}): failing {}", l.name, l.folder, s.failing.join(", "))))
+            .collect();
+        let mut message = status.feedback().unwrap_or_default();
+        if !linked.is_empty() {
+            message.push_str(&format!("\n\nChecks failing on the other repositories' pull requests:\n{}", linked.join("\n")));
+        }
+        if message.trim().is_empty() {
+            return Err(AppError::Rejected(t!("Nothing to fix: no failing checks or comments.", "고칠 게 없어요. 실패한 점검이나 코멘트가 없어요.")));
+        }
+        self.send_message(id, message.trim(), crate::session::SendOptions::default())
     }
 
     pub fn ship(&self, id: &FeatureId, method: ShipMethod) -> AppResult<FeatureView> {
