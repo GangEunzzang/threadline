@@ -96,6 +96,21 @@ pub enum FileWrite {
 pub struct FileTrashed {
     pub token: String,
     pub path: String,
+    pub dir: bool,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
+}
+
+/// A name not yet used among `taken`: `name`, then `name 2`, `name 3`… before the extension.
+pub fn free_name(name: &str, taken: &dyn Fn(&str) -> bool) -> String {
+    if !taken(name) {
+        return name.to_string();
+    }
+    let (stem, ext) = match name.rfind('.') {
+        Some(i) if i > 0 => (&name[..i], &name[i..]),
+        _ => (name, ""),
+    };
+    (2..).map(|n| format!("{stem} {n}{ext}")).find(|c| !taken(c)).unwrap_or_else(|| name.to_string())
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -411,6 +426,8 @@ mod tests {
         assert_eq!(version_of(b"same"), version_of(b"same"));
         assert_eq!(pdf_pages(b"<< /Type /Pages >> << /Type /Page >> << /Type/Page >>"), Some(2));
         assert!(!safe_path("../x") && safe_path("a/b.ts"));
+        let taken = |n: &str| n == "a.png" || n == "a 2.png" || n == "dir";
+        assert_eq!((free_name("a.png", &taken), free_name("dir", &taken), free_name("b.ts", &taken)), ("a 3.png".into(), "dir 2".into(), "b.ts".into()));
         assert!(valid_name("New file.ts") && !valid_name("a/b") && !valid_name("..") && !valid_name("  "));
     }
 }

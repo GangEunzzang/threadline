@@ -1,7 +1,7 @@
 import { EditorState } from "@codemirror/state";
 import { history, undo } from "@codemirror/commands";
 import { describe, expect, it } from "vitest";
-import { dirtyKey, featureKey, nameProblem, useFiles } from "./model";
+import { dirtyKey, dropDirOf, featureKey, moveTarget, nameProblem, useFiles } from "./model";
 import { fit, sized, zoomAt } from "./panzoom";
 import { moveSessions, sessions, type Session } from "./sessions";
 
@@ -68,5 +68,24 @@ describe("pan and zoom", () => {
     expect(out).toContain('width="321"');
     expect(out).toContain('height="240"');
     expect(out).not.toContain("max-width");
+  });
+});
+
+describe("drag and drop", () => {
+  it("finds the folder a drop lands in", () => {
+    document.body.innerHTML = `<div id="tree" data-drop-dir=""><div data-drop-dir="web"><span id="folder">web</span></div><div data-drop-dir="web"><span id="file">a.ts</span></div><p id="gap"></p></div><div data-drop-dir="x"><span id="outside"></span></div>`;
+    const tree = document.getElementById("tree");
+    expect(dropDirOf(document.getElementById("folder"), tree)).toBe("web");
+    expect(dropDirOf(document.getElementById("file"), tree)).toBe("web");
+    expect(dropDirOf(document.getElementById("gap"), tree)).toBe("");
+    expect(dropDirOf(document.getElementById("outside"), tree)).toBeNull();
+  });
+
+  it("moves into another folder, never into itself or where it already is", () => {
+    expect(moveTarget("web/cart/Total.tsx", "api")).toBe("api/Total.tsx");
+    expect(moveTarget("web/cart", "")).toBe("cart");
+    expect(moveTarget("web/cart/Total.tsx", "web/cart")).toBeNull();
+    expect(moveTarget("web", "web/cart")).toBeNull();
+    expect(moveTarget("web", "web")).toBeNull();
   });
 });

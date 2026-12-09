@@ -257,8 +257,12 @@ pub trait WorkFiles: Send + Sync {
     /// A new empty file or folder; fails when something is already there.
     fn create(&self, root: &Path, path: &str, dir: bool) -> PortResult<()>;
     fn rename(&self, root: &Path, from: &str, to: &str) -> PortResult<()>;
-    /// Moves a file or folder into `bin` and returns a token that puts it back.
-    fn trash(&self, root: &Path, path: &str, bin: &Path) -> PortResult<String>;
+    /// Moves a file or folder into `bin`; its token puts it back.
+    fn trash(&self, root: &Path, path: &str, bin: &Path) -> PortResult<crate::files::FileTrashed>;
+    /// What was trashed from `root` and can still be put back, newest first.
+    fn trashed(&self, root: &Path, bin: &Path) -> Vec<crate::files::FileTrashed>;
+    /// Copies files or folders from elsewhere on this Mac into `dir`, never over something; returns the new paths.
+    fn import(&self, root: &Path, sources: &[std::path::PathBuf], dir: &str) -> PortResult<Vec<String>>;
     /// Puts a trashed file or folder back where it was and returns its path.
     fn restore(&self, root: &Path, bin: &Path, token: &str) -> PortResult<String>;
     /// The file as it was at `base` (or HEAD); None when it didn't exist there.

@@ -94,9 +94,24 @@ impl App {
     /// Moves a file or folder aside instead of erasing it, so the person can undo for a while.
     pub fn delete_file(&self, id: &FeatureId, path: &str) -> AppResult<FileTrashed> {
         let scope = self.editable_scope(id)?;
-        let token = self.inner.ports.files.trash(&scope.root, path, &self.trash_bin())?;
+        let trashed = self.inner.ports.files.trash(&scope.root, path, &self.trash_bin())?;
         self.refresh_changed_files(id);
-        Ok(FileTrashed { token, path: path.to_string() })
+        Ok(trashed)
+    }
+
+    /// Deletes from this feature's folder that can still be put back.
+    pub fn trashed_files(&self, id: &FeatureId) -> AppResult<Vec<FileTrashed>> {
+        let scope = self.file_scope(Some(id))?;
+        Ok(if scope.editable { self.inner.ports.files.trashed(&scope.root, &self.trash_bin()) } else { Vec::new() })
+    }
+
+    /// Copies files dropped from Finder into a folder of the feature.
+    pub fn import_files(&self, id: &FeatureId, paths: &[String], dir: &str) -> AppResult<Vec<String>> {
+        let scope = self.editable_scope(id)?;
+        let sources: Vec<PathBuf> = paths.iter().map(PathBuf::from).filter(|p| p.is_absolute()).collect();
+        let added = self.inner.ports.files.import(&scope.root, &sources, dir.trim_matches('/'))?;
+        self.refresh_changed_files(id);
+        Ok(added)
     }
 
     pub fn restore_file(&self, id: &FeatureId, token: &str) -> AppResult<String> {

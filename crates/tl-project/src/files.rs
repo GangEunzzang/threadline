@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tl_core::files::{self, ChangedPath, FileContent, FileKind, FileStatus, FileWrite};
+use tl_core::files::{self, ChangedPath, FileContent, FileKind, FileStatus, FileTrashed, FileWrite};
 use tl_core::ports::{PortError, PortResult, WorkFiles};
 use tl_core::t;
 
@@ -154,6 +154,26 @@ fn from_bytes(path: &str, bytes: &[u8]) -> FileContent {
             let end = if truncated { files::TEXT_LIMIT as usize } else { bytes.len() };
             FileContent { body: Some(String::from_utf8_lossy(&bytes[..end]).into_owned()), truncated, ..base }
         }
+    }
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+/// Copies a file or a folder tree; links inside are skipped rather than followed.
+fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
+    let meta = fs::symlink_metadata(from)?;
+    if meta.is_dir() {
+        fs::create_dir(to)?;
+        for e in fs::read_dir(from)?.flatten() {
+            if e.file_type().is_ok_and(|t| !t.is_symlink()) {
+                copy_all(&e.path(), &to.join(e.file_name()))?;
+            }
+        }
+        Ok(())
+    } else {
+        fs::copy(from, to).map(|_| ())
     }
 }
 
@@ -332,20 +352,60 @@ impl WorkFiles for LocalFiles {
         Ok(())
     }
 
-    fn trash(&self, root: &Path, path: &str, bin: &Path) -> PortResult<String> {
+    fn trash(&self, root: &Path, path: &str, bin: &Path) -> PortResult<FileTrashed> {
         let source = resolve(root, path)?;
         if source.canonicalize().ok() == root.canonicalize().ok() {
             return Err(PortError(t!("The feature folder itself can't be deleted here.", "기능 폴더 자체는 여기서 지울 수 없어요.")));
         }
         purge_old(bin);
-        let token = format!("{}-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0), std::process::id());
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let at_ms = now_ms();
+        let token = format!("{at_ms}-{}-{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+        let dir = source.is_dir();
         let slot = bin.join(&token);
         let err = |e: std::io::Error| PortError(e.to_string());
         fs::create_dir_all(&slot).map_err(err)?;
         fs::write(slot.join("path"), format!("{}\n{}", root.display(), path)).map_err(err)?;
         fs::rename(&source, slot.join("item")).map_err(err)?;
         self.forget(root);
-        Ok(token)
+        Ok(FileTrashed { token, path: path.to_string(), dir, at_ms })
+    }
+
+    fn trashed(&self, root: &Path, bin: &Path) -> Vec<FileTrashed> {
+        purge_old(bin);
+        let Ok(entries) = fs::read_dir(bin) else { return Vec::new() };
+        let mut out: Vec<FileTrashed> = entries
+            .flatten()
+            .filter_map(|e| {
+                let token = e.file_name().to_string_lossy().into_owned();
+                let meta = fs::read_to_string(e.path().join("path")).ok()?;
+                let (from_root, path) = meta.split_once('\n')?;
+                let item = fs::symlink_metadata(e.path().join("item")).ok()?;
+                let at_ms = token.split('-').next().and_then(|t| t.parse().ok()).unwrap_or(0);
+                (Path::new(from_root) == root).then(|| FileTrashed { token, path: path.to_string(), dir: item.is_dir(), at_ms })
+            })
+            .collect();
+        out.sort_by_key(|t| std::cmp::Reverse((t.at_ms, t.token.rsplit('-').next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0))));
+        out
+    }
+
+    fn import(&self, root: &Path, sources: &[PathBuf], dir: &str) -> PortResult<Vec<String>> {
+        let folder = if dir.is_empty() { root.to_path_buf() } else { resolve(root, dir)? };
+        if !folder.is_dir() {
+            return Err(PortError(t!("{dir} isn't a folder.", "{dir}는 폴더가 아니에요.")));
+        }
+        let mut added = Vec::new();
+        for source in sources {
+            let Some(name) = source.file_name().map(|n| n.to_string_lossy().into_owned()) else { continue };
+            if !source.exists() || source.starts_with(&folder) && source.parent() == Some(folder.as_path()) {
+                continue;
+            }
+            let name = files::free_name(&name, &|n| folder.join(n).symlink_metadata().is_ok());
+            copy_all(source, &folder.join(&name)).map_err(|e| PortError(e.to_string()))?;
+            added.push(if dir.is_empty() { name } else { format!("{dir}/{name}") });
+        }
+        self.forget(root);
+        Ok(added)
     }
 
     fn restore(&self, root: &Path, bin: &Path, token: &str) -> PortResult<String> {
@@ -440,13 +500,29 @@ mod tests {
         assert!(d.join("src/new/c.ts").is_file() && !d.join("src/new/b.ts").exists());
         assert!(files.rename(&d, "src/a.ts", "README.md").is_err(), "never renames over a file");
 
-        let token = files.trash(&d, "src/new", &bin).expect("trash");
+        let token = files.trash(&d, "src/new", &bin).expect("trash").token;
+        let first = files.trash(&d, "README.md", &bin).expect("trash");
+        let listed: Vec<(String, bool)> = files.trashed(&d, &bin).into_iter().map(|t| (t.path, t.dir)).collect();
+        assert_eq!(listed, vec![("README.md".into(), false), ("src/new".into(), true)], "newest first");
+        assert!(files.trashed(&d.join("src"), &bin).is_empty(), "only what came from this folder");
+        files.restore(&d, &bin, &first.token).expect("restores an earlier delete too");
         assert!(!d.join("src/new").exists());
         assert!(!files.index(&d).expect("index").iter().any(|p| p.starts_with("src/new")));
         assert_eq!(files.restore(&d, &bin, &token).expect("restore"), "src/new");
         assert!(d.join("src/new/c.ts").is_file());
         assert!(files.restore(&d, &bin, &token).is_err(), "only once");
         assert!(files.restore(&d, &bin, "../x").is_err());
+
+        let outside = std::env::temp_dir().join(format!("tl-files-drop-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&outside);
+        fs::create_dir_all(outside.join("pics")).expect("dirs");
+        fs::write(outside.join("pics/a.png"), "png").expect("write");
+        fs::write(outside.join("notes.md"), "n").expect("write");
+        let added = files.import(&d, &[outside.join("pics"), outside.join("notes.md")], "src").expect("import");
+        assert_eq!(added, vec!["src/pics".to_string(), "src/notes.md".into()]);
+        assert_eq!(files.import(&d, &[outside.join("notes.md")], "src").expect("again"), vec!["src/notes 2.md".to_string()]);
+        assert!(d.join("src/pics/a.png").is_file() && outside.join("notes.md").is_file(), "copies, never moves");
+        let _ = fs::remove_dir_all(&outside);
 
         fs::write(d.join("src/a.ts"), "two\n").expect("edit");
         let before = files.read_base(&d, None, "src/a.ts").expect("base").expect("exists at HEAD");

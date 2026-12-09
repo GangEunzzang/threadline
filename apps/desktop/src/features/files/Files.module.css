@@ -138,3 +138,14 @@
 .swipeTagBefore { left: 8px; }
 .swipeTagAfter { right: 8px; }
 .swipeRange { width: min(420px, 100%); accent-color: var(--tl-accent); }
+
+.rowDrop, .rowDrop:hover:not(:disabled) { background: var(--tl-accent-soft); box-shadow: inset 0 0 0 1px var(--tl-accent); color: var(--tl-ink); }
+.treeDrop { box-shadow: inset 0 0 0 2px var(--tl-accent); border-radius: 8px; }
+.recent { flex: none; border-top: 1px solid var(--tl-line); margin: 0 -8px -8px; padding: 4px 8px 8px; max-height: 40%; display: flex; flex-direction: column; min-height: 0; }
+.recentHead { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--tl-sub); font-size: var(--tl-size-meta); text-align: left; }
+.recentHead:hover { background: var(--tl-soft); color: var(--tl-ink); }
+.recentList { list-style: none; margin: 0; padding: 0; overflow: auto; min-height: 0; }
+.recentItem { display: flex; align-items: center; gap: 6px; padding: 2px 0 2px 24px; color: var(--tl-sub); }
+.recentText { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.recentText .rowDir { font-size: 11px; }
+.recentItem button { height: 26px; padding: 0 8px; font-size: var(--tl-size-meta); }

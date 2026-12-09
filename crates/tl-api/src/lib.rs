@@ -263,6 +263,10 @@ pub enum Request {
     FilesDelete { repo: String, id: FeatureId, path: String },
     #[serde(rename = "files.restore")]
     FilesRestore { repo: String, id: FeatureId, token: String },
+    #[serde(rename = "files.trashed")]
+    FilesTrashed { repo: String, id: FeatureId },
+    #[serde(rename = "files.import")]
+    FilesImport { repo: String, id: FeatureId, paths: Vec<String>, dir: String },
     #[serde(rename = "files.base")]
     FilesBase { repo: String, id: FeatureId, path: String },
     /// Fuzzy file search over a feature's folder, or the repository without `id`; for quick open and file mentions.

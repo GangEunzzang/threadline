@@ -1306,7 +1306,10 @@ fn files_open_from_the_feature_folder_and_saves_never_overwrite_the_agent() {
     app.rename_file(&f.id, "web/Coupon.tsx", "web/CouponField.tsx").expect("renames");
     let gone = app.delete_file(&f.id, "web/CouponField.tsx").expect("deletes");
     assert!(!files.files.lock().expect("lock").contains_key("web/CouponField.tsx"));
+    assert_eq!(app.trashed_files(&f.id).expect("lists").into_iter().map(|t| t.path).collect::<Vec<_>>(), ["web/CouponField.tsx"]);
     assert_eq!(app.restore_file(&f.id, &gone.token).expect("undoes"), "web/CouponField.tsx");
+    assert!(app.trashed_files(&f.id).expect("lists").is_empty());
+    assert_eq!(app.import_files(&f.id, &["/Users/me/Desktop/logo.png".into(), "relative.png".into()], "web").expect("imports"), ["web/logo.png"]);
     assert!(files.files.lock().expect("lock").contains_key("web/CouponField.tsx"));
 }
 

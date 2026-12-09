@@ -87,6 +87,7 @@ export function FilesPanel({ repo, repoName, feature, renderMarkdown }: { repo: 
             setTrashed(gone);
           }}
           onError={setOpError}
+          onRestore={undo}
         />
         <section className={styles.main}>
           {files.tabs.length > 0 && (

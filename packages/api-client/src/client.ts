@@ -182,6 +182,8 @@ type Results = {
   "files.delete": FileTrashed;
   "files.restore": string;
   "files.base": FileContent | null;
+  "files.trashed": FileTrashed[];
+  "files.import": string[];
   "crash.list": CrashList;
   "crash.delete": null;
 };

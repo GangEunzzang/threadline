@@ -1,16 +1,19 @@
 import type { ChangedPath, FeatureId, FileNode, FileStatus, FileTrashed } from "@threadline/api-client";
-import { Icon, Kbd } from "@threadline/ui";
-import { createContext, useContext, useState } from "react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { Button, Icon, Kbd } from "@threadline/ui";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { ago } from "../../shared/time";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
-import { useFileDir, useFileOps } from "./api";
+import { useFileDir, useFileOps, useTrashed } from "./api";
 import { moveSessions } from "./sessions";
-import { baseName, dirName, nameProblem, useFeatureFiles, useFiles } from "./model";
+import { baseName, dirName, DRAG_TYPE, dropDirOf, moveTarget, nameProblem, useFeatureFiles, useFiles } from "./model";
 import styles from "./Files.module.css";
 
 const text: Dict<
   | "files" | "search" | "changedOnly" | "allFiles" | "loading" | "empty" | "noChanges" | "added" | "modified" | "deleted" | "folder" | "more"
   | "newFile" | "newFolder" | "rename" | "delete" | "renameItem" | "deleteItem" | "nameFile" | "nameFolder" | "badName"
+  | "recent" | "restore" | "restoreItem" | "dropHere"
 > = {
   en: {
     files: "Files",
@@ -34,6 +37,10 @@ const text: Dict<
     nameFile: "File name",
     nameFolder: "Folder name",
     badName: "Use a name without “/”.",
+    recent: "Recently deleted",
+    restore: "Restore",
+    restoreItem: "Restore {name}",
+    dropHere: "Drop to copy into {dir}",
   },
   ko: {
     files: "파일",
@@ -57,6 +64,10 @@ const text: Dict<
     nameFile: "파일 이름",
     nameFolder: "폴더 이름",
     badName: "“/” 없는 이름 사용",
+    recent: "최근 삭제",
+    restore: "복원",
+    restoreItem: "{name} 복원",
+    dropHere: "{dir}에 놓아 복사",
   },
 };
 
@@ -78,6 +89,7 @@ type Tree = {
   onRename: (from: string, to: string) => Promise<void>;
   onCreate: (dir: string, name: string, folder: boolean) => Promise<void>;
   onDelete: (path: string) => void;
+  dropDir: string | null;
 };
 
 const TreeContext = createContext<Tree | null>(null);
@@ -186,10 +198,15 @@ function Row({ n, open }: { n: FileNode; open: boolean }) {
       />
     );
   return (
-    <div className={styles.rowWrap}>
+    <div className={styles.rowWrap} data-drop-dir={n.dir ? n.path : dirName(n.path)}>
       <button
-        className={`${styles.row} ${!n.dir && files.active === n.path ? styles.rowOn : ""}`}
+        className={`${styles.row} ${!n.dir && files.active === n.path ? styles.rowOn : ""} ${n.dir && tree.dropDir === n.path ? styles.rowDrop : ""}`}
         title={n.path}
+        draggable={tree.editable}
+        onDragStart={(ev) => {
+          ev.dataTransfer.setData(DRAG_TYPE, n.path);
+          ev.dataTransfer.effectAllowed = "move";
+        }}
         onClick={() => {
           tree.select(n.dir ? n.path : dirName(n.path));
           if (n.dir) toggle(tree.fkey, n.path);
@@ -274,9 +291,42 @@ function Changed({ changes, active, onOpen }: { changes: ChangedPath[]; active: 
   );
 }
 
+function Recent({ repo, id, onRestore }: { repo: string; id: FeatureId; onRestore: (t: FileTrashed) => void }) {
+  const t = useT(text);
+  const items = useTrashed(repo, id, true).data ?? [];
+  const [open, setOpen] = useState(false);
+  if (items.length === 0) return null;
+  return (
+    <div className={styles.recent}>
+      <button className={styles.recentHead} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name={open ? "down" : "chev"} size={12} />
+        <Icon name="trash" size={13} />
+        <span className={styles.rowName}>{t("recent")}</span>
+        <span className={styles.segCount}>{items.length}</span>
+      </button>
+      {open && (
+        <ul className={styles.recentList}>
+          {items.map((item) => (
+            <li key={item.token} className={styles.recentItem}>
+              <Icon name={item.dir ? "folder" : "docs"} size={13} />
+              <span className={styles.recentText} title={item.path}>
+                <span className={styles.rowName}>{baseName(item.path)}</span>
+                <span className={styles.rowDir}>{[dirName(item.path), ago(item.at_ms)].filter(Boolean).join(" · ")}</span>
+              </span>
+              <Button kind="ghost" aria-label={t("restoreItem", { name: baseName(item.path) })} onClick={() => onRestore(item)}>
+                {t("restore")}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 type Props = { repo: string; id: FeatureId; fkey: string; title: string; onOpen: (path: string) => void; onSearch: () => void; onDeleted: (t: FileTrashed) => void; onError: (message: string) => void };
 
-export function Explorer({ repo, id, fkey, title, onOpen, onSearch, onDeleted, onError }: Props) {
+export function Explorer({ repo, id, fkey, title, onOpen, onSearch, onDeleted, onError, onRestore }: Props & { onRestore: (t: FileTrashed) => void }) {
   const t = useT(text);
   const root = useFileDir(repo, id, "");
   const files = useFeatureFiles(fkey);
@@ -287,6 +337,40 @@ export function Explorer({ repo, id, fkey, title, onOpen, onSearch, onDeleted, o
   const changes = root.data?.changes ?? [];
   const editable = !!root.data?.root.editable;
   const targetDir = selected ?? (files.active ? dirName(files.active) : "");
+  const scroll = useRef<HTMLDivElement>(null);
+  const [dropDir, setDropDir] = useState<string | null>(null);
+  const editableRef = useRef(editable);
+  const importRef = useRef<(paths: string[], dir: string) => void>(() => undefined);
+  useEffect(() => {
+    editableRef.current = editable;
+    importRef.current = (paths, dir) =>
+      ops.importFiles.mutate(
+        { paths, dir },
+        {
+          onSuccess: (added) => {
+            if (dir) useFiles.getState().expandTo(fkey, `${dir}/x`);
+            if (added.length === 1 && added[0]) onOpen(added[0]);
+          },
+          onError: (e) => onError(e.message),
+        },
+      );
+  });
+
+  useEffect(() => {
+    const unlisten = getCurrentWebview().onDragDropEvent((e) => {
+      if (!editableRef.current) return;
+      const at = (p: { x: number; y: number }) => dropDirOf(document.elementFromPoint(p.x / devicePixelRatio, p.y / devicePixelRatio), scroll.current);
+      if (e.payload.type === "over") setDropDir(at(e.payload.position));
+      else if (e.payload.type === "drop") {
+        const dir = at(e.payload.position);
+        setDropDir(null);
+        if (dir !== null && e.payload.paths.length > 0) importRef.current(e.payload.paths, dir);
+      } else setDropDir(null);
+    });
+    return () => {
+      void unlisten.then((fn) => fn());
+    };
+  }, []);
 
   const startNew = (kind: "file" | "folder") => {
     setChangedOnly(fkey, false);
@@ -320,6 +404,7 @@ export function Explorer({ repo, id, fkey, title, onOpen, onSearch, onDeleted, o
       useFiles.getState().moved(fkey, from, to);
       if (selected && (selected === from || selected.startsWith(`${from}/`))) setSelected(`${to}${selected.slice(from.length)}`);
     },
+    dropDir,
     onDelete: (path) => {
       ops.remove.mutate(path, {
         onSuccess: (trashed) => {
@@ -364,7 +449,30 @@ export function Explorer({ repo, id, fkey, title, onOpen, onSearch, onDeleted, o
           {changes.length > 0 && <span className={styles.segCount}>{changes.length.toLocaleString()}</span>}
         </button>
       </div>
-      <div className={styles.treeScroll}>
+      <div
+        ref={scroll}
+        data-drop-dir=""
+        className={`${styles.treeScroll} ${dropDir === "" ? styles.treeDrop : ""}`}
+        title={dropDir !== null ? t("dropHere", { dir: dropDir || title }) : undefined}
+        onDragOver={(ev) => {
+          if (!editable || !ev.dataTransfer.types.includes(DRAG_TYPE)) return;
+          ev.preventDefault();
+          ev.dataTransfer.dropEffect = "move";
+          setDropDir(dropDirOf(ev.target as Element, scroll.current));
+        }}
+        onDragLeave={(ev) => {
+          if (!scroll.current?.contains(ev.relatedTarget as Node | null)) setDropDir(null);
+        }}
+        onDrop={(ev) => {
+          const from = ev.dataTransfer.getData(DRAG_TYPE);
+          const dir = dropDirOf(ev.target as Element, scroll.current);
+          setDropDir(null);
+          if (!from || dir === null) return;
+          ev.preventDefault();
+          const to = moveTarget(from, dir);
+          if (to) tree.onRename(from, to).catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)));
+        }}
+      >
         {root.error ? (
           <div className={styles.treeError}>
             <Notice>{root.error.message}</Notice>
@@ -379,6 +487,7 @@ export function Explorer({ repo, id, fkey, title, onOpen, onSearch, onDeleted, o
           </TreeContext.Provider>
         )}
       </div>
+      {editable && <Recent repo={repo} id={id} onRestore={onRestore} />}
     </nav>
   );
 }

@@ -40,7 +40,7 @@ export function useSaveFile(repo: string, id: FeatureId) {
 export function useFileOps(repo: string, id: FeatureId) {
   const client = useQueryClient();
   const refresh = () => {
-    void client.invalidateQueries({ queryKey: keys.files(repo, id), predicate: (q) => q.queryKey[3] === "dir" });
+    void client.invalidateQueries({ queryKey: keys.files(repo, id), predicate: (q) => q.queryKey[3] === "dir" || q.queryKey[3] === "trash" });
     void client.invalidateQueries({ queryKey: ["file-search", repo, id] });
   };
   return {
@@ -48,9 +48,14 @@ export function useFileOps(repo: string, id: FeatureId) {
     rename: useMutation({ mutationFn: ({ from, to }: { from: string; to: string }) => call("files.rename", { repo, id, from, to }), onSuccess: refresh }),
     remove: useMutation({ mutationFn: (path: string) => call("files.delete", { repo, id, path }), onSuccess: refresh }),
     restore: useMutation({ mutationFn: (token: string) => call("files.restore", { repo, id, token }), onSuccess: refresh }),
+    importFiles: useMutation({ mutationFn: ({ paths, dir }: { paths: string[]; dir: string }) => call("files.import", { repo, id, paths, dir }), onSuccess: refresh }),
   };
 }
 
 export function useBaseFile(repo: string, id: FeatureId, path: string, enabled: boolean) {
   return useQuery({ queryKey: [...keys.file(repo, id, path), "base"], queryFn: () => call("files.base", { repo, id, path }), enabled, retry: false, staleTime: 60_000 });
+}
+
+export function useTrashed(repo: string, id: FeatureId, enabled: boolean) {
+  return useQuery({ queryKey: [...keys.files(repo, id), "trash"], queryFn: () => call("files.trashed", { repo, id }), enabled, refetchInterval: enabled ? 60_000 : false });
 }

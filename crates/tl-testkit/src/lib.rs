@@ -729,10 +729,34 @@ impl tl_core::ports::WorkFiles for MemoryFiles {
         files.insert(to.into(), text);
         Ok(())
     }
-    fn trash(&self, _root: &Path, path: &str, _bin: &Path) -> PortResult<String> {
+    fn trash(&self, _root: &Path, path: &str, _bin: &Path) -> PortResult<tl_core::FileTrashed> {
         let text = self.files.lock().expect("lock").remove(path).ok_or_else(|| tl_core::ports::PortError::new("missing"))?;
         self.trashed.lock().expect("lock").push((path.into(), text));
-        Ok(format!("t{}", self.trashed.lock().expect("lock").len()))
+        let token = format!("t{}", self.trashed.lock().expect("lock").len());
+        Ok(tl_core::FileTrashed { token, path: path.into(), dir: false, at_ms: 0 })
+    }
+    fn trashed(&self, _root: &Path, _bin: &Path) -> Vec<tl_core::FileTrashed> {
+        let files = self.files.lock().expect("lock");
+        self.trashed
+            .lock()
+            .expect("lock")
+            .iter()
+            .enumerate()
+            .filter(|(_, (p, _))| !files.contains_key(p))
+            .map(|(i, (p, _))| tl_core::FileTrashed { token: format!("t{}", i + 1), path: p.clone(), dir: false, at_ms: 0 })
+            .collect()
+    }
+    fn import(&self, _root: &Path, sources: &[PathBuf], dir: &str) -> PortResult<Vec<String>> {
+        let mut files = self.files.lock().expect("lock");
+        Ok(sources
+            .iter()
+            .filter_map(|s| s.file_name())
+            .map(|n| {
+                let path = format!("{dir}/{}", n.to_string_lossy());
+                files.insert(path.clone(), String::new());
+                path
+            })
+            .collect())
     }
     fn restore(&self, _root: &Path, _bin: &Path, token: &str) -> PortResult<String> {
         let i: usize = token.trim_start_matches('t').parse().map_err(|_| tl_core::ports::PortError::new("gone"))?;

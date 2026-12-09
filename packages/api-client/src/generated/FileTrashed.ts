@@ -3,4 +3,4 @@
 /**
  * A deleted file or folder, kept for a while so it can be put back.
  */
-export type FileTrashed = { token: string, path: string, };
+export type FileTrashed = { token: string, path: string, dir: boolean, at_ms: number, };

@@ -160,3 +160,19 @@ export function nameProblem(name: string): boolean {
   const n = name.trim();
   return n === "" || n === "." || n === ".." || n.includes("/") || n.includes("\\");
 }
+
+export const DRAG_TYPE = "application/x-threadline-path";
+
+/** The folder a drop lands in: a folder row is itself, a file row is its folder, the empty tree is the top. */
+export function dropDirOf(el: Element | null, within: Element | null): string | null {
+  const hit = el?.closest("[data-drop-dir]");
+  if (!hit || !within?.contains(hit)) return null;
+  return hit.getAttribute("data-drop-dir");
+}
+
+/** Where `from` ends up when dropped in `dir`; null when that's where it already is or inside itself. */
+export function moveTarget(from: string, dir: string): string | null {
+  if (dir === from || dir.startsWith(`${from}/`) || dirName(from) === dir) return null;
+  const name = baseName(from);
+  return dir ? `${dir}/${name}` : name;
+}

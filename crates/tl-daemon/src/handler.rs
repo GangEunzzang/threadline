@@ -198,6 +198,8 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::FilesRename { repo, id, from, to } => json(repos.get(&repo)?.rename_file(&id, &from, &to).map_err(e)?),
         Request::FilesDelete { repo, id, path } => json(repos.get(&repo)?.delete_file(&id, &path).map_err(e)?),
         Request::FilesRestore { repo, id, token } => json(repos.get(&repo)?.restore_file(&id, &token).map_err(e)?),
+        Request::FilesTrashed { repo, id } => json(repos.get(&repo)?.trashed_files(&id).map_err(e)?),
+        Request::FilesImport { repo, id, paths, dir } => json(repos.get(&repo)?.import_files(&id, &paths, &dir).map_err(e)?),
         Request::FilesBase { repo, id, path } => json(repos.get(&repo)?.base_file(&id, &path).map_err(e)?),
         Request::FilesSearch { repo, id, query, limit } => json(repos.get(&repo)?.search_files(id.as_ref(), &query, limit).map_err(e)?),
         Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
