@@ -38,6 +38,9 @@ import type { ShipOptions } from "./generated/ShipOptions";
 import type { Request } from "./generated/Request";
 import type { NoteDraft } from "./generated/NoteDraft";
 import type { ReleasesView } from "./generated/ReleasesView";
+import type { RewindPreview } from "./generated/RewindPreview";
+import type { SessionRow } from "./generated/SessionRow";
+import type { Transcript } from "./generated/Transcript";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -147,6 +150,14 @@ type Results = {
   "pins.set": FeatureId[];
   "crash.list": CrashList;
   "crash.delete": null;
+  "session.rewind_preview": RewindPreview;
+  "session.rewind": FeatureView;
+  "session.undo_rewind": FeatureView;
+  "session.fork": FeatureView;
+  "task.stop": null;
+  "sessions.list": SessionRow[];
+  "sessions.get": Transcript;
+  "sessions.adopt": FeatureView;
 };
 
 export type Method = Request["method"];

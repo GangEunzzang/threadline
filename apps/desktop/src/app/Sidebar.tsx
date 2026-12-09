@@ -11,7 +11,7 @@ import { keys } from "../shared/queryKeys";
 
 const text: Dict<
   | "main" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting"
-  | "starting" | "ready" | "noAgent"
+  | "starting" | "ready" | "noAgent" | "sessions"
 > = {
   en: {
     main: "Main",
@@ -23,6 +23,7 @@ const text: Dict<
     docs: "Docs",
     docsWaiting: "{n} doc changes to review",
     releases: "Releases",
+    sessions: "Sessions",
     newFeature: "New feature",
     guide: "Getting started",
     agents: "Agents",
@@ -43,6 +44,7 @@ const text: Dict<
     docs: "문서",
     docsWaiting: "검토할 문서 변경 {n}개",
     releases: "릴리스",
+    sessions: "세션",
     newFeature: "새 기능",
     guide: "시작 가이드",
     agents: "에이전트",
@@ -106,6 +108,10 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
         <button className={`${styles.navItem} ${view.name === "releases" ? styles.navActive : ""}`} onClick={() => go({ name: "releases" })}>
           <Icon name="release" />
           {t("releases")}
+        </button>
+        <button className={`${styles.navItem} ${view.name === "sessions" ? styles.navActive : ""}`} onClick={() => go({ name: "sessions" })}>
+          <Icon name="agents" />
+          {t("sessions")}
         </button>
         <button className={`${styles.navItem} ${view.name === "new" ? styles.navActive : ""}`} onClick={() => go({ name: "new" })}>
           <Icon name="plus" />

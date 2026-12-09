@@ -1,4 +1,6 @@
+mod history;
 pub(crate) mod prompt;
+mod rewind;
 
 use tl_core::t;
 use crate::{App, AppError, AppResult};
@@ -44,6 +46,9 @@ impl App {
         if text.is_empty() {
             return Err(AppError::Rejected(t!("Type a message first.", "먼저 메시지를 입력해 주세요.")));
         }
+        if let Some(command) = tl_core::session::session_command(text) {
+            return self.session_command(id, text, command, options);
+        }
         if let Some(view) = self.send_while_running(id, text, &options)? {
             return Ok(view);
         }
@@ -64,11 +69,13 @@ impl App {
         }
         let text = &with_attachments(text, &options.attachments);
         let sent = self.record(id, EventKind::MessageSent { text: text.clone() })?;
-        let prompt = match &feature.last_run {
-            Some(run) if feature.build_started && run.session_id.is_some() => {
-                format!("{}{text}{}", prompt::design_update(&feature), prompt::criteria_reminder(&feature))
-            }
-            _ => prompt::first_run(&feature, text),
+        let carried = feature.session.next.as_ref().is_some_and(|p| (p.fork && p.at.is_none()) || feature.last_run.is_none());
+        let prompt = if carried {
+            prompt::carried(&feature, &self.worktree_path(id, &feature).to_string_lossy(), text)
+        } else if feature.build_started && feature.session.next.is_some() {
+            format!("{}{text}{}", prompt::design_update(&feature), prompt::criteria_reminder(&feature))
+        } else {
+            prompt::first_run(&feature, text)
         };
         self.launch(id, &feature, sent.seq, prompt, RunPurpose::Build, None, &options)
     }
@@ -167,8 +174,9 @@ impl App {
         design_job: Option<DesignJob>,
         options: &SendOptions,
     ) -> AppResult<FeatureView> {
-        let driver = self.agent_driver(options.agent.as_deref())?;
-        let (branch, worktree, base, resume) = self.ensure_worktree(id, feature)?;
+        let resume = feature.session.next.clone();
+        let driver = self.agent_driver(resume.as_ref().map(|p| p.agent.as_str()).or(options.agent.as_deref()))?;
+        let (branch, worktree, base, _) = self.ensure_worktree(id, feature)?;
         let run_id = RunId::new(id, seq);
         self.record(
             id,
@@ -181,6 +189,11 @@ impl App {
                 purpose,
             },
         )?;
+        if !matches!(purpose, RunPurpose::SpecReview | RunPurpose::SpecAsk | RunPurpose::Compact)
+            && let Ok(commit) = self.inner.ports.vcs.snapshot(std::path::Path::new(&worktree))
+        {
+            self.record(id, EventKind::FilesSnapshot { run_id: run_id.clone(), commit })?;
+        }
 
         let app = self.clone();
         let feature_id = id.clone();
@@ -198,6 +211,13 @@ impl App {
                     EventKind::AgentText { run_id: sink_run.clone(), text }
                 }
                 AgentEvent::Tool { name, target } => EventKind::AgentTool { run_id: sink_run.clone(), tool: name, target },
+                AgentEvent::Checkpoint(message) => EventKind::AgentCheckpoint { run_id: sink_run.clone(), message },
+                AgentEvent::Compacted { before_tokens, after_tokens, summary } => EventKind::Compacted { run_id: sink_run.clone(), before_tokens, after_tokens, summary },
+                AgentEvent::TaskStarted { id: task, handle, kind, name, description, prompt } => {
+                    EventKind::TaskStarted { run_id: sink_run.clone(), task, handle, kind, name, description, prompt }
+                }
+                AgentEvent::TaskStep { id: task, tool, target } => EventKind::TaskStep { run_id: sink_run.clone(), task, tool, target },
+                AgentEvent::TaskFinished { id: task, status, summary, duration_ms } => EventKind::TaskFinished { run_id: sink_run.clone(), task, status, summary, duration_ms },
                 AgentEvent::Finished { ok, summary, duration_ms, cost_usd } => {
                     let said = summary.clone().unwrap_or_else(|| last_text.lock().map(|t| t.clone()).unwrap_or_default());
                     match purpose {
@@ -215,7 +235,7 @@ impl App {
                                 let _ = app.record(&feature_id, EventKind::SpecSuggestions { run_id: sink_run.clone(), items });
                             }
                         }
-                        RunPurpose::Design | RunPurpose::Docs => {}
+                        RunPurpose::Design | RunPurpose::Docs | RunPurpose::Compact => {}
                     }
                     if let Some(job) = &design_job {
                         app.finish_design(&feature_id, std::path::Path::new(&sink_worktree), job, &said, ok);
@@ -231,12 +251,16 @@ impl App {
         });
         let read_only = matches!(purpose, RunPurpose::SpecReview | RunPurpose::SpecAsk);
         let extra_dirs = options.attachments.iter().filter_map(|f| std::path::Path::new(f).parent().map(|p| p.to_path_buf())).collect();
-        let prompt = if tl_core::i18n::korean() {
+        let prompt = if tl_core::i18n::korean() && purpose != RunPurpose::Compact {
             format!("{prompt}\n\n(Write your replies to me in Korean. Keep code, identifiers, file names, commit messages and any JSON blocks in English.)")
         } else {
             prompt
         };
-        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only, extra_dirs };
+        let (resume_session, resume_at, fork_session) = match resume.filter(|p| p.agent == driver.id()) {
+            Some(p) => (Some(p.id), p.at.filter(|_| driver.can_rewind()), p.fork),
+            None => (None, None, false),
+        };
+        let request = RunRequest { cwd: worktree.into(), prompt, resume_session, allow_commands: options.allow_commands, read_only, extra_dirs, resume_at, fork_session };
         if let Ok(mut stopped) = self.inner.stopped.lock() {
             stopped.remove(id);
         }
@@ -289,11 +313,19 @@ impl App {
         }
         let branch = format!("thread/{}-{}", id.as_str().to_lowercase(), slug(&feature.title));
         let path = self.inner.repo.join(".threadline").join("worktrees").join(id.as_str());
-        let base = self.inner.ports.vcs.head(&self.inner.repo)?;
+        let fork = self.fork_origin(id)?;
+        let base = match &fork {
+            Some(f) => f.base.clone(),
+            None => self.inner.ports.vcs.head(&self.inner.repo)?,
+        };
         if path.exists() {
             return Ok((branch, path.to_string_lossy().into_owned(), base, None));
         }
-        self.inner.ports.vcs.create_worktree(&self.inner.repo, &path, &branch, &base)?;
+        let start = fork.as_ref().map_or(base.as_str(), |f| f.branch.as_str());
+        self.inner.ports.vcs.create_worktree(&self.inner.repo, &path, &branch, start)?;
+        if let Some(files) = fork.as_ref().and_then(|f| f.files.as_deref()) {
+            self.inner.ports.vcs.restore_snapshot(&path, files)?;
+        }
         self.prepare_worktree(&path);
         Ok((branch, path.to_string_lossy().into_owned(), base, None))
     }

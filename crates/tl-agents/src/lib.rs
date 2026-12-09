@@ -1,5 +1,6 @@
 pub mod drivers;
 mod process;
+pub mod sessions;
 
 use std::sync::Arc;
 use tl_core::ports::AgentDriver;

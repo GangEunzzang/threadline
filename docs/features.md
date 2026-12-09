@@ -51,6 +51,9 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | WK-7 | Terminal tab | 21 · Terminal | built (command runner with output; full shell in Terminal.app) | v0.1 |
 | WK-8 | Switch a chat to the raw terminal and back | 21 · Terminal | built (Continue this chat in Terminal resumes the agent session) | v0.1 |
 | WK-9 | Drag files and images into the chat | 22 · Drop files | built (drop or attach; the agent gets read access to their folders) | v0.1 |
+| WK-10 | Rewind to a message (chat, files or both, undo for 10 minutes), fork a reply into a new feature, `/compact` and `/clear` | 43 · Rewind | built (the folder is saved as a git commit before each run; rewinding part-way, forking and `/compact` use Claude Code's `--resume-session-at` and `--fork-session`; with Codex a chat rewind starts fresh; messages sent mid-run aren't rewind points) | v0.4 |
+| WK-11 | Session history: browse, search and read every agent session of the repository, wherever it started, and continue one in a feature | 44 · Sessions | built (Claude Code and Codex sessions; continuing needs an agent that resumes, so Claude Code today) | v0.4 |
+| WK-12 | Subagents and background commands as helpers: a strip above the chat, each helper's task, steps and result, stop one | 45 · Subagents | built (Claude Code; background commands end with the run, and a run ends without waiting for subagents started in the background) | v0.4 |
 
 ## SP · Spec
 

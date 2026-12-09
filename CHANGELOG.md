@@ -4,6 +4,12 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ## Unreleased
 
+### Added
+
+- Rewind the chat, the files or both to before a message, with a list of the files that change and 10 minutes to undo; fork a reply into a new feature with its own folder and branch; `/compact` and `/clear` for the agent's session (WK-10).
+- Session history: every Claude Code and Codex session of the repository, including ones started in a terminal or editor, with search, a reader, and continue in a feature (WK-11).
+- Helpers: the agent's subagents and background commands show above the chat with their task, steps and result, and can be stopped one by one (WK-12).
+
 ## 0.1.0
 
 ### Added

@@ -159,9 +159,9 @@ impl App {
                 };
                 let _ = app.record(&feature_id, kind);
             }
-            AgentEvent::Session(_) | AgentEvent::Tool { .. } => {}
+            _ => {}
         });
-        let request = RunRequest { cwd: worktree.clone().into(), prompt: text, resume_session: None, allow_commands: false, read_only: true, extra_dirs: Vec::new() };
+        let request = RunRequest { cwd: worktree.clone().into(), prompt: text, resume_session: None, allow_commands: false, read_only: true, extra_dirs: Vec::new(), resume_at: None, fork_session: false };
         match driver.start(request, sink) {
             Ok(handle) => {
                 if let Ok(mut d) = self.inner.doc_drafts.lock()

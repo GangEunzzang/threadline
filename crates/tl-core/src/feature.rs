@@ -238,6 +238,8 @@ pub struct FeatureView {
     pub screen_checks: Vec<ScreenCheckView>,
     pub qa_verified: bool,
     pub shipped: Option<ShipView>,
+    /// The agent session, rewinds and forks.
+    pub session: crate::session::SessionView,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub created_ms: i64,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
@@ -308,7 +310,7 @@ impl FeatureView {
                             facts.design_revising = None;
                         }
                         RunPurpose::Build => facts.last_run_ok = Some(*ok),
-                        RunPurpose::SpecReview | RunPurpose::SpecAsk | RunPurpose::Verify | RunPurpose::Docs => {}
+                        RunPurpose::SpecReview | RunPurpose::SpecAsk | RunPurpose::Verify | RunPurpose::Docs | RunPurpose::Compact => {}
                     }
                     if let Some(r) = last_run.as_mut() {
                         r.running = false;
@@ -509,7 +511,19 @@ impl FeatureView {
                 | EventKind::DocChangeAccepted { .. }
                 | EventKind::DocChangeDismissed { .. }
                 | EventKind::DocChangeRestored { .. }
-                | EventKind::DocsApplied { .. } => {}
+                | EventKind::DocsApplied { .. }
+                | EventKind::FilesSnapshot { .. }
+                | EventKind::AgentCheckpoint { .. }
+                | EventKind::Rewound { .. }
+                | EventKind::RewindUndone { .. }
+                | EventKind::Forked { .. }
+                | EventKind::ForkedFrom { .. }
+                | EventKind::SessionAdopted { .. }
+                | EventKind::SessionCleared
+                | EventKind::Compacted { .. }
+                | EventKind::TaskStarted { .. }
+                | EventKind::TaskStep { .. }
+                | EventKind::TaskFinished { .. } => {}
             }
         }
 
@@ -553,6 +567,7 @@ impl FeatureView {
             screen_checks,
             qa_verified: facts.qa_verified,
             shipped,
+            session: crate::session::project(id, events),
             created_ms,
             updated_ms,
         })

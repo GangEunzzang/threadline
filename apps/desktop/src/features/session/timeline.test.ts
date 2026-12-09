@@ -1,7 +1,7 @@
 import type { Event, EventKind } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
 import { useLang } from "../../shared/i18n";
-import { buildTimeline, type AgentItem } from "./timeline";
+import { buildTimeline, latestTasks, type AgentItem } from "./timeline";
 
 useLang.getState().setPref("en");
 
@@ -68,8 +68,8 @@ describe("buildTimeline · QA and ship", () => {
       at(3, { type: "shipped", method: "merge", commit: "abcdef1234", target: "main", url: null }),
     ]);
     expect(items).toEqual([
-      { kind: "system", key: "s2", text: "Checks failed · npm test", tone: "bad" },
-      { kind: "system", key: "s3", text: "Merged into main as abcdef1.", tone: "ok" },
+      { kind: "system", key: "s2", seq: 2, text: "Checks failed · npm test", tone: "bad" },
+      { kind: "system", key: "s3", seq: 3, text: "Merged into main as abcdef1.", tone: "ok" },
     ]);
   });
 });
@@ -127,5 +127,67 @@ describe("plans", () => {
       "> fix it",
       "Screen check passed · Cart · 3 of 3 steps · run 3 times",
     ]);
+  });
+});
+
+describe("rewind, compact and helpers", () => {
+  const run = (n: number) => ({ run_id: `FEAT-1-run-${n}`, agent: "claude_code", branch: "b", worktree: "w", base: "c" });
+  const at = (s: number, kind: EventKind): Event => ({ seq: s, feature_id: "FEAT-1", at_ms: s * 1000, v: 1, kind });
+
+  it("folds rewound messages under the rewind, and brings them back when it is undone", () => {
+    const events = [
+      at(1, { type: "message_sent", text: "a" }),
+      at(2, { type: "run_started", ...run(1), purpose: "build" }),
+      at(3, { type: "run_finished", run_id: run(1).run_id, ok: true, summary: null, duration_ms: 1, cost_usd: null }),
+      at(4, { type: "message_sent", text: "also b" }),
+      at(5, { type: "run_started", ...run(4), purpose: "build" }),
+      at(6, { type: "run_finished", run_id: run(4).run_id, ok: true, summary: null, duration_ms: 1, cost_usd: null }),
+      at(7, { type: "rewound", seq: 4, chat: true, files: true, session: null, before: null, undo: "u" }),
+    ];
+    const items = buildTimeline(events);
+    expect(items.map((i) => i.kind)).toEqual(["user", "agent", "rewound"]);
+    const rewound = items[2];
+    if (rewound?.kind !== "rewound") throw new Error("expected rewind");
+    expect(rewound.to).toBe("also b");
+    expect(rewound.hidden.map((i) => i.kind)).toEqual(["user", "agent"]);
+    const undone = buildTimeline([...events, at(8, { type: "rewind_undone", rewind: 7 })]);
+    expect(undone.map((i) => i.kind)).toEqual(["user", "agent", "user", "agent"]);
+  });
+
+  it("folds the chat before a compaction behind the compaction card", () => {
+    const items = buildTimeline([
+      at(1, { type: "message_sent", text: "a" }),
+      at(2, { type: "run_started", ...run(1), purpose: "build" }),
+      at(3, { type: "run_finished", run_id: run(1).run_id, ok: true, summary: null, duration_ms: 1, cost_usd: null }),
+      at(4, { type: "message_sent", text: "/compact" }),
+      at(5, { type: "run_started", ...run(4), purpose: "compact" }),
+      at(6, { type: "compacted", run_id: run(4).run_id, before_tokens: 142000, after_tokens: 18000, summary: "Coupons stack." }),
+      at(7, { type: "run_finished", run_id: run(4).run_id, ok: true, summary: null, duration_ms: 1, cost_usd: null }),
+      at(8, { type: "message_sent", text: "next" }),
+    ]);
+    expect(items.map((i) => i.kind)).toEqual(["compact", "user"]);
+    const card = items[0];
+    if (card?.kind !== "compact") throw new Error("expected card");
+    expect([card.before, card.after, card.summary, card.command]).toEqual([142000, 18000, "Coupons stack.", "/compact"]);
+    expect(card.earlier.map((i) => i.kind)).toEqual(["user", "agent", "user"]);
+  });
+
+  it("keeps helpers on their run, and ends the ones still open when the run ends", () => {
+    const r = run(1).run_id;
+    const items = buildTimeline([
+      at(1, { type: "message_sent", text: "a" }),
+      at(2, { type: "run_started", ...run(1), purpose: "build" }),
+      at(3, { type: "task_started", run_id: r, task: "t1", handle: "h1", kind: "agent", name: "Explore", description: "Find sums", prompt: "Find" }),
+      at(4, { type: "task_started", run_id: r, task: "t2", handle: "h2", kind: "shell", name: "", description: "npm run dev", prompt: "" }),
+      at(5, { type: "task_step", run_id: r, task: "t1", tool: "Read", target: "cart.py" }),
+      at(6, { type: "task_finished", run_id: r, task: "t1", status: "done", summary: "14 files", duration_ms: 38000 }),
+      at(7, { type: "run_finished", run_id: r, ok: true, summary: null, duration_ms: 1, cost_usd: null }),
+    ]);
+    const helpers = latestTasks(items);
+    expect(helpers?.tasks.map((t) => [t.id, t.state, t.steps.length])).toEqual([
+      ["t1", "done", 1],
+      ["t2", "stopped", 0],
+    ]);
+    expect(helpers?.running).toBe(false);
   });
 });

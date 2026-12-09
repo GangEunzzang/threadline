@@ -895,7 +895,7 @@ fn queued_messages_go_out_together_when_the_run_ends_unless_cancelled() {
     assert!(view.queued.is_empty());
     assert!(view.last_run.as_ref().is_some_and(|r| r.running), "the queue became the next run");
     let prompts = agent.prompts.lock().expect("lock");
-    assert_eq!(prompts[1], ("Add a test\n\nAnd a docs line".into(), Some("held".into())));
+    assert_eq!(prompts[1], ("Add a test\n\nAnd a docs line".into(), Some("held-1".into())));
 }
 
 #[test]
@@ -1202,4 +1202,97 @@ fn opening_a_repo_closes_runs_no_daemon_owns() {
     let run = app.feature(&f.id).expect("loads").last_run.expect("run");
     assert!(!run.running, "the repo no longer shows as working");
     assert_eq!(app.close_unowned_runs().expect("checks again"), 0, "closing twice changes nothing");
+}
+
+#[test]
+fn rewinding_the_chat_resumes_the_session_at_the_turn_before_in_a_copy() {
+    let (app, agent, id) = held(true);
+    agent.finish("built");
+    let second = app.send_message(&id, "Also allow two codes", SendOptions::default()).expect("runs");
+    let seq = second.session.turns.last().expect("turn").seq;
+    agent.finish("two codes");
+    let preview = app.rewind_preview(&id, seq).expect("previews");
+    assert!(preview.files.as_ref().is_some_and(|f| f.len() == 1), "files were saved before the run");
+    assert!(!preview.fresh);
+    let view = app.rewind(&id, seq, true, true).expect("rewinds");
+    assert!(view.session.undo.is_some_and(|u| u.chat && u.files));
+    assert_eq!(view.session.turns.len(), 1, "the rewound message is out of the chat");
+    let next = view.session.next.expect("session");
+    assert_eq!((next.id.as_str(), next.at.as_deref(), next.fork), ("held-1", Some("m1"), true));
+
+    app.send_message(&id, "Only one code after all", SendOptions::default()).expect("runs");
+    let resumes = agent.resumes.lock().expect("lock").clone();
+    assert_eq!(resumes.last(), Some(&(Some("held-1".to_string()), Some("m1".to_string()), true)));
+    assert!(app.undo_rewind(&id).is_err(), "busy agent");
+    agent.finish("one code");
+    assert!(app.feature(&id).expect("loads").session.undo.is_none(), "a new run ends the undo");
+}
+
+#[test]
+fn a_rewind_can_be_undone_and_files_only_keeps_the_chat() {
+    let (app, agent, id) = held(true);
+    agent.finish("built");
+    let first = app.feature(&id).expect("loads").session.turns[0].seq;
+    let view = app.rewind(&id, first, false, true).expect("rewinds files");
+    assert_eq!(view.session.turns.len(), 1, "files only keeps the chat");
+    assert_eq!(view.session.next.as_ref().map(|p| p.id.as_str()), Some("held-1"));
+    let view = app.rewind(&id, first, true, false).expect("rewinds chat");
+    assert!(view.session.next.is_none(), "back to before the first message starts fresh");
+    let view = app.undo_rewind(&id).expect("undoes");
+    assert_eq!(view.session.turns.len(), 1);
+    assert_eq!(view.session.next.map(|p| p.id), Some("held-1".into()));
+    assert!(app.rewind(&id, 9999, true, false).is_err());
+}
+
+#[test]
+fn forking_a_reply_starts_a_feature_that_continues_from_it() {
+    let (app, agent, id) = held(true);
+    agent.finish("built");
+    let seq = app.feature(&id).expect("loads").session.turns[0].seq;
+    let fork = app.fork(&id, seq).expect("forks");
+    assert!(fork.title.ends_with("· fork 1"));
+    assert!(fork.spec_approved);
+    assert_eq!(fork.session.forked_from.as_ref().map(|f| f.feature.clone()), Some(id.clone()));
+    assert_eq!(fork.session.next.as_ref().and_then(|p| p.at.as_deref()), Some("m1"));
+    assert_eq!(app.feature(&id).expect("loads").session.forks.len(), 1);
+    app.send_message(&fork.id, "Try percent codes", SendOptions::default()).expect("runs in the fork");
+    let prompts = agent.prompts.lock().expect("lock").clone();
+    assert!(prompts.last().is_some_and(|p| p.0.contains("continuing our conversation") && p.0.contains(fork.id.as_str())));
+    assert_eq!(agent.resumes.lock().expect("lock").last(), Some(&(Some("held-1".to_string()), Some("m1".to_string()), true)));
+}
+
+#[test]
+fn clear_and_compact_act_on_the_session() {
+    let (app, agent, id) = held(true);
+    assert!(app.send_message(&id, "/clear", SendOptions::default()).is_err(), "not while it works");
+    agent.finish("built");
+    let view = app.send_message(&id, "/compact", SendOptions::default()).expect("compacts");
+    assert_eq!(view.last_run.as_ref().map(|r| r.purpose), Some(tl_core::RunPurpose::Compact));
+    assert_eq!(agent.prompts.lock().expect("lock").last().map(|p| p.0.clone()), Some("/compact".into()));
+    agent.finish("compacted");
+    let view = app.send_message(&id, "/clear", SendOptions::default()).expect("clears");
+    assert!(view.session.next.is_none());
+    app.send_message(&id, "Start again", SendOptions::default()).expect("runs");
+    let prompts = agent.prompts.lock().expect("lock").clone();
+    assert!(prompts.last().is_some_and(|p| p.1.is_none() && p.0.contains("Approved spec")), "a fresh session gets the spec again");
+}
+
+#[test]
+fn helpers_are_recorded_and_the_main_chat_keeps_only_its_own_steps() {
+    use tl_core::session::{TaskKind, TaskStatus};
+    let agent = Arc::new(HeldAgent::new(true));
+    *agent.opening.lock().expect("lock") = vec![
+        AgentEvent::TaskStarted { id: "t1".into(), handle: "h1".into(), kind: TaskKind::Agent, name: "Explore".into(), description: "Find cart sums".into(), prompt: "Find every place".into() },
+        AgentEvent::TaskStep { id: "t1".into(), tool: "Read".into(), target: "cart.py".into() },
+        AgentEvent::TaskFinished { id: "t1".into(), status: TaskStatus::Done, summary: Some("14 files".into()), duration_ms: 38_000 },
+    ];
+    let (app, ..) = app_with(agent.clone(), agent.prompts.clone());
+    let f = app.create_feature("Coupons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    let thread = app.thread(&f.id).expect("thread");
+    assert!(thread.iter().any(|e| matches!(&e.kind, EventKind::TaskStarted { handle, .. } if handle == "h1")));
+    assert!(thread.iter().any(|e| matches!(&e.kind, EventKind::TaskFinished { status: TaskStatus::Done, .. })));
+    assert!(!thread.iter().any(|e| matches!(&e.kind, EventKind::AgentTool { .. })));
+    assert!(app.stop_task(&f.id, "nope").is_err());
 }

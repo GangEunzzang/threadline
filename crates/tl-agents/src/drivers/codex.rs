@@ -30,4 +30,12 @@ impl AgentDriver for Codex {
             false
         })
     }
+
+    fn sessions(&self, root: &std::path::Path, query: &str) -> Vec<tl_core::session::SessionSummary> {
+        crate::sessions::codex_list(root, query)
+    }
+
+    fn transcript(&self, id: &str) -> Option<tl_core::session::Transcript> {
+        crate::sessions::codex_transcript(id)
+    }
 }

@@ -68,6 +68,26 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - **Stop** ends the current run. Your changes so far stay in the feature's folder.
 - You can send a message while the agent works. Claude Code gets it right away, in the same run. Codex can't take messages mid-run, so the message waits under the chat as **Queued** and goes out as the next turn when the run ends; **Cancel** drops it. Messages with attached files always wait for the next turn. Several queued messages go out together. If you press **Stop**, queued messages stay unsent; **Send now** sends them, **Cancel** drops one.
 
+### Rewind, fork and compact
+
+- Hover a message you sent and press the rewind button to go back to before it. Pick **Chat only** (the files stay), **Chat and files** (the feature folder goes back too) or **Files only** (the chat stays). The right panel lists every file that changes before you confirm. After a chat rewind the message is back in the box, so you can change it and send it again.
+- Threadline saves the feature folder before each agent run, so files can go back to any message that started a run. A rewind can be undone for 10 minutes with **Undo** on its line in the chat, until the agent runs again. **Show what was rewound** shows the messages it took out.
+- **Fork from here** under a finished reply starts a new feature that goes on from that reply, with its own folder and branch. The original chat stays as it was. The rewind panel lists the forks of a chat.
+- Type `/compact` to have the agent shrink its context. The chat before it folds under one line with the token counts and the agent's summary; **Show the full earlier chat** opens it. `/clear` makes the agent start fresh with your next message; the earlier chat stays in the thread.
+- Rewinding part-way, forking and `/compact` need Claude Code. With Codex, a chat rewind starts a new session from the spec.
+
+### Helpers
+
+When the agent hands work to subagents or starts commands in the background, its reply says **Started N helpers** and a **Helpers** strip sits above the message box with each helper's state and time. Click one to see what it was asked, the steps it took and its result in the right panel. **Stop** ends one helper and lets the agent go on. Background commands end when the agent's run ends.
+
+## Session history
+
+**Sessions** in the sidebar lists every Claude Code and Codex chat for this repository and its feature folders, including ones you started in a terminal or your editor. Threadline reads them from `~/.claude/projects` and `~/.codex/sessions`; nothing is copied.
+
+- Search finds words anywhere in the messages. Filter by **In Threadline** or **Started outside**, and by agent.
+- Click a session to read it. **Open FEAT-n** goes to the feature it belongs to.
+- **Continue in a new feature** takes a Claude Code session over: Threadline makes a feature for it and the agent picks the conversation up in the feature's own folder. **Continue in a feature…** does the same in a feature you already have. The saved session stays as it was.
+
 ## Spec review and done-when
 
 - New specs start with **Done when** and **Out of scope** sections.

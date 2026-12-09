@@ -44,6 +44,37 @@ pub trait Vcs: Send + Sync {
     fn remove_worktree(&self, repo: &Path, path: &Path) -> PortResult<()>;
     /// Checks an existing branch out again at `path`, after its folder was removed.
     fn restore_worktree(&self, repo: &Path, path: &Path, branch: &str) -> PortResult<()>;
+    /// Saves the folder's files as they are, tracked or not, as a commit nothing points at; returns its id.
+    fn snapshot(&self, _worktree: &Path) -> PortResult<String> {
+        Err(PortError::new("saving files is not supported"))
+    }
+    /// What putting the folder back to `snapshot` would change.
+    fn snapshot_changes(&self, _worktree: &Path, _snapshot: &str) -> PortResult<Vec<SnapshotChange>> {
+        Err(PortError::new("saving files is not supported"))
+    }
+    /// Puts the folder's files back as they were in `snapshot`, leaving commits and ignored files alone.
+    fn restore_snapshot(&self, _worktree: &Path, _snapshot: &str) -> PortResult<Vec<SnapshotChange>> {
+        Err(PortError::new("saving files is not supported"))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum SnapshotChangeKind {
+    /// The file is different now; it goes back.
+    Changed,
+    /// The file is new since; it is removed.
+    Added,
+    /// The file was deleted since; it comes back.
+    Deleted,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct SnapshotChange {
+    pub path: String,
+    pub kind: SnapshotChangeKind,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -145,6 +176,10 @@ pub struct RunRequest {
     pub allow_commands: bool,
     pub read_only: bool,
     pub extra_dirs: Vec<PathBuf>,
+    /// Continue `resume_session` only up to this message of it.
+    pub resume_at: Option<String>,
+    /// Continue in a copy of `resume_session`, leaving the saved one as it was.
+    pub fork_session: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -223,6 +258,12 @@ pub enum AgentEvent {
     Text(String),
     Tool { name: String, target: String },
     Finished { ok: bool, summary: Option<String>, duration_ms: u64, cost_usd: Option<f64> },
+    /// The agent's last message in its session at the end of a turn.
+    Checkpoint(String),
+    Compacted { before_tokens: Option<u64>, after_tokens: Option<u64>, summary: Option<String> },
+    TaskStarted { id: String, handle: String, kind: crate::session::TaskKind, name: String, description: String, prompt: String },
+    TaskStep { id: String, tool: String, target: String },
+    TaskFinished { id: String, status: crate::session::TaskStatus, summary: Option<String>, duration_ms: u64 },
 }
 
 pub type AgentSink = Arc<dyn Fn(AgentEvent) + Send + Sync>;
@@ -233,6 +274,10 @@ pub trait RunHandle: Send + Sync {
     fn send(&self, _text: &str) -> PortResult<()> {
         Err(PortError::new("this agent can't take messages while it works"))
     }
+    /// Stops one helper the agent started, by the handle it reported, and leaves the run going.
+    fn stop_task(&self, _handle: &str) -> PortResult<()> {
+        Err(PortError::new("this agent can't stop one helper on its own"))
+    }
 }
 
 pub trait AgentDriver: Send + Sync {
@@ -240,6 +285,21 @@ pub trait AgentDriver: Send + Sync {
     fn label(&self) -> &'static str;
     fn detect(&self) -> Detection;
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>>;
+    /// Runs can continue a saved session by id.
+    fn can_resume(&self) -> bool {
+        false
+    }
+    /// Runs can continue a session from one of its messages, in a copy (rewind, fork, `/compact`).
+    fn can_rewind(&self) -> bool {
+        false
+    }
+    /// Sessions this agent saved whose folder is `root` or inside it, newest first; `query` keeps those that mention it.
+    fn sessions(&self, _root: &Path, _query: &str) -> Vec<crate::session::SessionSummary> {
+        Vec::new()
+    }
+    fn transcript(&self, _id: &str) -> Option<crate::session::Transcript> {
+        None
+    }
 }
 
 /// A clean copy of the code at one commit, to build and deploy from.

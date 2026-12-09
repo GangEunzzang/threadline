@@ -216,6 +216,22 @@ pub enum Request {
     PinsList { repo: String },
     #[serde(rename = "pins.set")]
     PinsSet { repo: String, ids: Vec<FeatureId> },
+    #[serde(rename = "session.rewind_preview")]
+    SessionRewindPreview { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64 },
+    #[serde(rename = "session.rewind")]
+    SessionRewind { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64, chat: bool, files: bool },
+    #[serde(rename = "session.undo_rewind")]
+    SessionUndoRewind { repo: String, id: FeatureId },
+    #[serde(rename = "session.fork")]
+    SessionFork { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64 },
+    #[serde(rename = "task.stop")]
+    TaskStop { repo: String, id: FeatureId, task: String },
+    #[serde(rename = "sessions.list")]
+    SessionsList { repo: String, query: String },
+    #[serde(rename = "sessions.get")]
+    SessionsGet { repo: String, agent: String, id: String },
+    #[serde(rename = "sessions.adopt")]
+    SessionsAdopt { repo: String, agent: String, id: String, into: Option<FeatureId> },
     #[serde(rename = "crash.list")]
     CrashList,
     #[serde(rename = "crash.delete")]
