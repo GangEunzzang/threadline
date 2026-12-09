@@ -5,6 +5,7 @@ import { useGuide } from "../shared/guide";
 import { useT, type Dict } from "../shared/i18n";
 import { useRoute } from "../shared/route";
 import { RepoList } from "./RepoList";
+import { UpdatePill } from "./UpdatePill";
 import styles from "./Shell.module.css";
 import { keys } from "../shared/queryKeys";
 
@@ -122,6 +123,7 @@ export function Sidebar({ connection, waiting, onSetup, onShortcuts, onPalette }
           <span className={styles.kbdHint}>⌘/</span>
         </button>
       </div>
+      <UpdatePill />
       <div className={styles.footer}>
         <span className={`${styles.statusDot} ${connection !== "connected" || ready.length === 0 ? styles.statusDotOff : ""}`} />
         {connection !== "connected"
