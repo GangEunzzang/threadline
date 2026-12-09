@@ -2123,3 +2123,45 @@ fn rewinding_a_codex_chat_starts_a_new_thread_told_what_came_before() {
     assert!(forked.contains("This is a new session") && forked.contains("- Explain the stock cache"), "{forked}");
     assert!(!forked.contains("30 s"), "a fork is told only what came before the reply it starts from");
 }
+
+/// An agent whose sessions can't be picked up again, like one the generic driver runs without resume arguments.
+struct NoResume(ScriptedAgent);
+
+impl tl_core::ports::AgentDriver for NoResume {
+    fn id(&self) -> &str {
+        "crush"
+    }
+    fn label(&self) -> &str {
+        "Crush"
+    }
+    fn detect(&self) -> tl_core::ports::Detection {
+        tl_core::ports::Detection { agent: "crush".into(), label: "Crush".into(), installed: true, version: None, live_input: false }
+    }
+    fn start(&self, req: tl_core::ports::RunRequest, sink: tl_core::ports::AgentSink) -> tl_core::ports::PortResult<Box<dyn tl_core::ports::RunHandle>> {
+        self.0.start(req, sink)
+    }
+    fn resumes(&self, _session: &str) -> bool {
+        false
+    }
+}
+
+#[test]
+fn an_agent_that_cant_continue_its_session_gets_a_recap_on_the_next_turn() {
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let script = vec![
+        AgentEvent::Session("local-19a".into()),
+        AgentEvent::Text("Added the toggle.".into()),
+        AgentEvent::Finished { ok: true, summary: Some("Added the toggle.".into()), duration_ms: 1, cost_usd: None },
+    ];
+    let (app, ..) = app_with(Arc::new(NoResume(ScriptedAgent { script, prompts: prompts.clone() })), prompts.clone());
+    let f = app.create_feature("Mark todos done").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let crush = || SendOptions { agent: Some("crush".into()), ..SendOptions::default() };
+    app.send_message(&f.id, "Build the toggle", crush()).expect("first turn");
+    app.send_message(&f.id, "Now count what's left", crush()).expect("second turn");
+    let prompts = prompts.lock().expect("lock");
+    let (second, resume) = &prompts[1];
+    assert_eq!(resume, &None, "nothing to resume");
+    assert!(second.contains("- Build the toggle") && second.contains("Added the toggle."), "{second}");
+    assert!(second.contains("Now count what's left"));
+}

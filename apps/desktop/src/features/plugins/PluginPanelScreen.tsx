@@ -1,15 +1,17 @@
-import type { RepoInfo } from "@threadline/api-client";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { call, type RepoInfo } from "@threadline/api-client";
 import { Button } from "@threadline/ui";
 import { usePlugins, useRunPluginCommand } from "../../entities/plugin";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
+import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { relativeTime } from "../../shared/time";
 import { PanelNodes } from "./PanelNodes";
 import styles from "./Plugins.module.css";
 
-const text: Dict<"plugins" | "loading" | "missing" | "off" | "turnOn" | "starting" | "failed" | "empty" | "updated" | "settings"> = {
+const text: Dict<"plugins" | "loading" | "missing" | "off" | "turnOn" | "starting" | "failed" | "empty" | "updated" | "settings" | "restart"> = {
   en: {
     plugins: "Plugins",
     loading: "Loading…",
@@ -21,6 +23,7 @@ const text: Dict<"plugins" | "loading" | "missing" | "off" | "turnOn" | "startin
     empty: "Nothing here yet.",
     updated: "Updated {when}",
     settings: "Plugin settings",
+    restart: "Start again",
   },
   ko: {
     plugins: "플러그인",
@@ -33,6 +36,7 @@ const text: Dict<"plugins" | "loading" | "missing" | "off" | "turnOn" | "startin
     empty: "아직 내용 없음",
     updated: "{when} 업데이트",
     settings: "플러그인 설정",
+    restart: "다시 시작",
   },
 };
 
@@ -41,6 +45,8 @@ export function PluginPanelScreen({ repo, id }: { repo: RepoInfo; id: string }) 
   const go = useRoute((s) => s.go);
   const list = usePlugins();
   const run = useRunPluginCommand();
+  const client = useQueryClient();
+  const restart = useMutation({ mutationFn: () => call("plugins.enable", { id, enabled: true }), onSettled: () => void client.invalidateQueries({ queryKey: keys.plugins }) });
   const plugin = list.data?.find((p) => p.manifest.id === id);
   const panel = plugin?.panel;
   const settings = <Button kind="ghost" onClick={() => go({ name: "settings" })}>{t("settings")}</Button>;
@@ -59,7 +65,16 @@ export function PluginPanelScreen({ repo, id }: { repo: RepoInfo; id: string }) 
               <Button onClick={() => go({ name: "settings" })}>{t("turnOn")}</Button>
             </div>
           )}
-          {plugin?.enabled && plugin.state === "failed" && <Notice>{t("failed", { error: plugin.error ?? "" })}</Notice>}
+          {plugin?.enabled && plugin.state === "failed" && (
+            <>
+              <Notice>{t("failed", { error: plugin.error ?? "" })}</Notice>
+              <div>
+                <Button onClick={() => restart.mutate()} disabled={restart.isPending}>
+                  {t("restart")}
+                </Button>
+              </div>
+            </>
+          )}
           {plugin?.enabled && plugin.state === "starting" && <p className={styles.textMuted}>{t("starting")}</p>}
           {run.error && <Notice onDismiss={() => run.reset()}>{run.error.message}</Notice>}
           {plugin?.enabled && panel && panel.nodes.length === 0 && plugin.state === "running" && <p className={styles.textMuted}>{t("empty")}</p>}

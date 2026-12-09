@@ -271,8 +271,10 @@ impl App {
                 let events = self.thread(id)?;
                 let before: Vec<_> = tl_core::session::kept(&events).into_iter().filter(|e| e.seq < seq).collect();
                 let label = |a: &str| self.agent_label(a);
+                let lost = tl_core::session::resume_for(&events, driver.id()).is_some_and(|p| !driver.resumes(&p.id));
                 let handoff = match tl_core::handoff::summary(&before, driver.id(), label) {
                     Some(s) => Some(s),
+                    None if lost => tl_core::handoff::recap(&before),
                     None => self.recap_before(id, seq)?,
                 };
                 match handoff {
@@ -482,7 +484,7 @@ impl App {
     /// account. The flag says it was moved.
     fn resumable(&self, id: &FeatureId, driver: &dyn AgentDriver, account: &str) -> AppResult<Option<(tl_core::session::SessionPoint, bool)>> {
         let thread = self.thread(id)?;
-        let Some(point) = tl_core::session::resume_for(&thread, driver.id()) else { return Ok(None) };
+        let Some(point) = tl_core::session::resume_for(&thread, driver.id()).filter(|p| driver.resumes(&p.id)) else { return Ok(None) };
         let from = tl_core::account::session_account(&thread, &point.id);
         let from = from.as_deref().unwrap_or(tl_core::SYSTEM_ACCOUNT);
         if from == account {

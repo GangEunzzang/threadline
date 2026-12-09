@@ -434,6 +434,10 @@ pub trait AgentDriver: Send + Sync {
     fn can_resume(&self) -> bool {
         false
     }
+    /// Whether the next run can go on with this session; if not, it starts a new one with a recap of the thread.
+    fn resumes(&self, _session: &str) -> bool {
+        true
+    }
     /// Runs can continue a session from one of its messages, in a copy (rewind, fork, `/compact`).
     fn can_rewind(&self) -> bool {
         false

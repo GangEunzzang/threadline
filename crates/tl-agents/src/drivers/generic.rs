@@ -38,6 +38,10 @@ impl AgentDriver for Generic {
         run(&bin, &args, &req.cwd, &self.spec, req.prompt, session, sink)
     }
 
+    fn resumes(&self, session: &str) -> bool {
+        !self.spec.resume.is_empty() && !session.starts_with(LOCAL)
+    }
+
     fn terminal_command(&self, session: Option<&str>) -> Option<String> {
         Some(self.terminal(session))
     }

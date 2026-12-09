@@ -106,7 +106,6 @@
   command: crush
   args: ["run", "-q", "{prompt}"]
   output: text
-  resume: ["-s", "{session}"]
   model: ["-m", "{model}"]
   install: { npm: "@charmland/crush", brew: charmbracelet/tap/crush, github: charmbracelet/crush, tag_prefix: v }
   docs: https://github.com/charmbracelet/crush

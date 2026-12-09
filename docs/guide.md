@@ -190,6 +190,42 @@ When a run stops because a limit is used up, the thread says so: "Hit the rate l
 - **Tell me when it switches**: a line in the chat, such as "Switched Codex to kang@work.dev — you@personal.dev hit its limit. Back to it after 14:20."
 - **Clone from GitHub** on the welcome screen takes `owner/repo` or a URL, asks where to put it, then opens it.
 
+### More agents
+
+Besides Claude Code and Codex, Threadline runs other agent CLIs through its generic driver: Gemini CLI, OpenCode, Aider, Cursor Agent, Amp, Qwen Code, Goose, Copilot CLI and Crush. Each one that's installed shows in **Settings → Agent CLIs** and in the agent picker of the message box. The agent runs in the feature's folder like any other, and its replies, steps, file changes and token use show in the chat.
+
+- **Add another agent** lists the ones not found on this Mac. Pick one to see the command that installs it and what it needs first (usually signing in once in a terminal), then **Check again**.
+- **Custom command…** adds any CLI that takes a prompt and prints its work:
+  - **Command** and **Arguments**: `{prompt}` in the arguments is where the prompt goes.
+  - **Prompt goes in by**: **Argument**, **Stdin** (written to the program, then closed), or **Typed** (typed into a running program, for agents that wait at a prompt; messages you send mid-run are typed the same way).
+  - **Reads tool calls from**: **JSON lines** for agents that print one JSON event per line (the shapes of Claude Code, Gemini CLI, OpenCode, Goose and Copilot CLI are understood), or **Plain text**, where each paragraph becomes a reply.
+  - **Done when**: **It exits**, or **Prompt shows** with the text the agent prints when it waits for input.
+  - **More options**: arguments added when commands are allowed (such as `--yolo`), for read-only runs (such as `--plan`), to continue a session (`{session}`) and to pick a model (`{model}`).
+  - **Try it on a sample** runs it once, read-only, in an empty scratch folder and shows what came back.
+- **Edit** on a preset saves your version over it; **Reset** brings the shipped one back. **Remove** deletes an agent you added.
+- Agents you add are kept in `agents.yaml` in the app data folder, in the same shape as the presets ([`crates/tl-agents/presets.yaml`](../crates/tl-agents/presets.yaml)).
+- Agents that report no session of their own (Aider, Goose, Crush, and any added without **To continue a session**) start a new session each turn with a recap of the thread.
+- Not there yet for these agents: plan limits, accounts, models in the picker, and messages mid-run (except **Typed**).
+
+### Agent CLI updates
+
+**Settings → Agent CLIs** shows each installed agent's version and whether a newer one is out, read from npm, GitHub releases or Homebrew and kept for an hour (**Check now** asks again). **Update** runs the command that fits how the agent was installed: `brew upgrade …` for Homebrew, `npm install -g …@latest` for npm, otherwise the agent's own updater (such as `claude update` or `opencode upgrade`). Hover **Update** to see the command first; the result shows above the list.
+
+### Themes
+
+**Settings → Appearance → Theme** picks **Match the system**, **Light**, **Dark**, **Solarized light**, **Solarized dark** or **High contrast**; ⌘K has them too.
+
+**Import theme…** reads a JSON file:
+
+- Threadline's own: `{ "name": "…", "base": "dark", "tokens": { "--tl-panel": "#1f1d2e", "--tl-ink": "#e0def4" } }`. `base` is `light` or `dark`; tokens it leaves out come from that base. Only color tokens are used, as hex.
+- A VS Code color theme (`{ "name", "type", "colors" }`): its editor, sidebar, button and border colors are mapped onto the tokens.
+
+The theme shows right away as a preview, with the contrast of text on panels, secondary and muted text, text on buttons, the accent and the sidebar, against WCAG's 4.5:1 for text and 3:1 for the accent. **Use this theme** keeps it (even when some pairs are low); **Cancel** goes back. Imported themes stay on this Mac; the × on one removes it.
+
+### Plugins
+
+**Settings → Plugins** adds programs that extend Threadline: **Add a plugin…** picks a folder with a `threadline-plugin.json`, **Add the example** adds Feature pulse. A plugin is added switched off with its permissions listed; turn it on to start it. Its ⌘K commands and its sidebar panel (under **Plugins** in the sidebar) appear while it runs. **Show output** shows what it printed; a plugin that stops says why. Writing one: [plugins.md](plugins.md).
+
 ## Issues
 
 - **New feature → From an issue** lists open GitHub issues for the repository, or Linear and Jira issues assigned to you. Pick one to start a feature with the issue as its spec.
