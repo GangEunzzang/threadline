@@ -48,11 +48,21 @@ pub enum Request {
     #[serde(rename = "spec.approve")]
     SpecApprove { repo: String, id: FeatureId },
     #[serde(rename = "message.send")]
-    MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String>, allow_commands: Option<bool>, #[serde(default)] attachments: Vec<String>, #[serde(default)] #[ts(optional)] target: Option<tl_core::VariantTarget> },
+    MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String>, allow_commands: Option<bool>, #[serde(default)] attachments: Vec<String>, #[serde(default)] #[ts(optional)] target: Option<tl_core::VariantTarget>, #[serde(default)] #[ts(optional)] model: Option<tl_core::ModelChoice> },
     #[serde(rename = "message.send_queued")]
     MessageSendQueued { repo: String, id: FeatureId },
     #[serde(rename = "message.cancel")]
     MessageCancel { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64 },
+    #[serde(rename = "message.edit_queued")]
+    MessageEditQueued { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64, text: String },
+    #[serde(rename = "message.reorder_queued")]
+    MessageReorderQueued { repo: String, id: FeatureId, #[ts(type = "number[]")] seqs: Vec<i64> },
+    #[serde(rename = "models.list")]
+    ModelsList { repo: String },
+    #[serde(rename = "models.set_default")]
+    ModelsSetDefault { repo: String, agent: String, choice: tl_core::ModelChoice },
+    #[serde(rename = "attach.paste")]
+    AttachPaste { repo: String, id: FeatureId, png_base64: String },
     #[serde(rename = "term.run")]
     TermRun { repo: String, id: FeatureId, command: String },
     #[serde(rename = "process.get")]
@@ -259,6 +269,12 @@ pub enum Request {
     DocsRestore { repo: String, id: FeatureId, path: String },
     #[serde(rename = "pins.list")]
     PinsList { repo: String },
+    #[serde(rename = "prompts.list")]
+    PromptsList { repo: String },
+    #[serde(rename = "prompts.save")]
+    PromptsSave { repo: String, text: String, #[serde(default)] #[ts(optional)] name: Option<String> },
+    #[serde(rename = "prompts.remove")]
+    PromptsRemove { repo: String, id: String },
     #[serde(rename = "pins.set")]
     PinsSet { repo: String, ids: Vec<FeatureId> },
     #[serde(rename = "session.rewind_preview")]
@@ -277,6 +293,29 @@ pub enum Request {
     SessionsGet { repo: String, agent: String, id: String },
     #[serde(rename = "sessions.adopt")]
     SessionsAdopt { repo: String, agent: String, id: String, into: Option<FeatureId> },
+    #[serde(rename = "files.list")]
+    FilesList { repo: String, id: FeatureId, dir: String },
+    #[serde(rename = "files.read")]
+    FilesRead { repo: String, id: FeatureId, path: String },
+    #[serde(rename = "files.write")]
+    FilesWrite { repo: String, id: FeatureId, path: String, text: String, version: String },
+    #[serde(rename = "files.create")]
+    FilesCreate { repo: String, id: FeatureId, path: String, dir: bool },
+    #[serde(rename = "files.rename")]
+    FilesRename { repo: String, id: FeatureId, from: String, to: String },
+    #[serde(rename = "files.delete")]
+    FilesDelete { repo: String, id: FeatureId, path: String },
+    #[serde(rename = "files.restore")]
+    FilesRestore { repo: String, id: FeatureId, token: String },
+    #[serde(rename = "files.trashed")]
+    FilesTrashed { repo: String, id: FeatureId },
+    #[serde(rename = "files.import")]
+    FilesImport { repo: String, id: FeatureId, paths: Vec<String>, dir: String },
+    #[serde(rename = "files.base")]
+    FilesBase { repo: String, id: FeatureId, path: String },
+    /// Fuzzy file search over a feature's folder, or the repository without `id`; for quick open and file mentions.
+    #[serde(rename = "files.search")]
+    FilesSearch { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId>, query: String, #[serde(default)] #[ts(optional)] limit: Option<u32> },
     #[serde(rename = "crash.list")]
     CrashList,
     #[serde(rename = "crash.delete")]

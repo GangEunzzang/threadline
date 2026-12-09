@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type FeatureId, type FeatureView, type SpecSuggestion, type VariantTarget } from "@threadline/api-client";
+import { call, type FeatureId, type FeatureView, type ModelChoice, type SpecSuggestion, type VariantTarget } from "@threadline/api-client";
 import { keys } from "../../shared/queryKeys";
+
+const models = (repo: string) => ["models", repo] as const;
+const files = (repo: string, id: string, query: string) => ["feature-files", repo, id, query] as const;
 
 export function useFeature(repo: string, id: FeatureId) {
   return useQuery({ queryKey: keys.feature(repo, id), queryFn: () => call("feature.get", { repo, id }) });
@@ -10,11 +13,13 @@ export function useThread(repo: string, id: FeatureId) {
   return useQuery({ queryKey: keys.thread(repo, id), queryFn: () => call("feature.thread", { repo, id }), staleTime: Infinity });
 }
 
+type SendArgs = { text: string; agent?: string | null; allowCommands: boolean; attachments?: string[]; target?: VariantTarget; model?: ModelChoice };
+
 export function useSend(repo: string, id: FeatureId) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ text, agent, allowCommands, attachments = [], target }: { text: string; agent?: string | null; allowCommands: boolean; attachments?: string[]; target?: VariantTarget }) =>
-      call("message.send", { repo, id, text, agent: agent ?? null, allow_commands: allowCommands, attachments, target }),
+    mutationFn: ({ text, agent, allowCommands, attachments = [], target, model }: SendArgs) =>
+      call("message.send", { repo, id, text, agent: agent ?? null, allow_commands: allowCommands, attachments, target, model }),
     onSuccess: (view) => client.setQueryData(keys.feature(repo, id), view),
   });
 }
@@ -38,6 +43,14 @@ export function useAsk(repo: string, id: FeatureId) {
 
 export function useCancelQueued(repo: string, id: FeatureId) {
   return useFeatureMutation(repo, id, (seq: number) => call("message.cancel", { repo, id, seq }));
+}
+
+export function useEditQueued(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, ({ seq, text }: { seq: number; text: string }) => call("message.edit_queued", { repo, id, seq, text }));
+}
+
+export function useReorderQueued(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, (seqs: number[]) => call("message.reorder_queued", { repo, id, seqs }));
 }
 
 export function useAddToSpec(repo: string, id: FeatureId) {
@@ -67,9 +80,35 @@ export function useFork(repo: string, id: FeatureId) {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: keys.features(repo) });
       void client.invalidateQueries({ queryKey: keys.feature(repo, id) });
-    }
-
+    },
   });
+}
+
+export function useModels(repo: string) {
+  return useQuery({ queryKey: models(repo), queryFn: () => call("models.list", { repo }), staleTime: 5 * 60_000 });
+}
+
+export function useSetDefaultModel(repo: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agent, choice }: { agent: string; choice: ModelChoice }) => call("models.set_default", { repo, agent, choice }),
+    onSuccess: (view) => client.setQueryData(models(repo), view),
+  });
+}
+
+/** Files to mention, ranked by the daemon's file index as the person types after `@`. */
+export function useMentionFiles(repo: string, id: FeatureId, query: string, enabled: boolean) {
+  return useQuery({
+    queryKey: files(repo, id, query),
+    queryFn: () => call("files.search", { repo, id, query, limit: 8 }),
+    enabled,
+    staleTime: 2000,
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function useSavePaste(repo: string, id: FeatureId) {
+  return useMutation({ mutationFn: (pngBase64: string) => call("attach.paste", { repo, id, png_base64: pngBase64 }) });
 }
 
 export function useBranchStatus(repo: string, feature: FeatureView) {

@@ -419,6 +419,9 @@ pub struct HeldAgent {
     pub resumes: Resumes,
     /// Events each run reports right after it starts, before the session id.
     pub opening: Mutex<Vec<AgentEvent>>,
+    /// The model each run was started with.
+    pub models: Mutex<Vec<tl_core::ModelChoice>>,
+    pub cancelled: Arc<AtomicBool>,
     sink: Mutex<Option<AgentSink>>,
 }
 
@@ -435,15 +438,26 @@ impl HeldAgent {
             sink(AgentEvent::Finished { ok: true, summary: Some(summary.into()), duration_ms: 1, cost_usd: None });
         }
     }
+
+    /// Hands the app an event from the running session, as the agent's output would.
+    pub fn report(&self, event: AgentEvent) {
+        let sink = self.sink.lock().ok().and_then(|s| s.clone());
+        if let Some(sink) = sink {
+            sink(event);
+        }
+    }
 }
 
 struct HeldHandle {
     live: bool,
     received: Arc<Mutex<Vec<String>>>,
+    cancelled: Arc<AtomicBool>,
 }
 
 impl RunHandle for HeldHandle {
-    fn cancel(&self) {}
+    fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+    }
     fn send(&self, text: &str) -> PortResult<()> {
         if !self.live {
             return Err(tl_core::ports::PortError::new("not live"));
@@ -473,6 +487,10 @@ impl AgentDriver for HeldAgent {
         if let Ok(mut p) = self.prompts.lock() {
             p.push((req.prompt, req.resume_session));
         }
+        if let Ok(mut m) = self.models.lock() {
+            m.push(req.model.clone());
+        }
+        self.cancelled.store(false, Ordering::SeqCst);
         let n = self.resumes.lock().map(|r| r.len()).unwrap_or(0);
         sink(AgentEvent::Session(format!("held-{n}")));
         for e in self.opening.lock().map(|o| o.clone()).unwrap_or_default() {
@@ -481,7 +499,7 @@ impl AgentDriver for HeldAgent {
         if let Ok(mut s) = self.sink.lock() {
             *s = Some(sink);
         }
-        Ok(Box::new(HeldHandle { live: self.live, received: self.received.clone() }))
+        Ok(Box::new(HeldHandle { live: self.live, received: self.received.clone(), cancelled: self.cancelled.clone() }))
     }
     fn can_resume(&self) -> bool {
         true
@@ -735,5 +753,114 @@ impl tl_core::ports::DocFiles for MemoryDocs {
     }
     fn image(&self, _root: &Path, path: &str) -> PortResult<String> {
         Ok(format!("data:image/png;base64,{path}"))
+    }
+}
+
+/// Files in memory under any root; `folders` are the roots that exist on "disk".
+#[derive(Default)]
+pub struct MemoryFiles {
+    pub files: Mutex<std::collections::BTreeMap<String, String>>,
+    pub folders: Mutex<Vec<PathBuf>>,
+    pub roots: Mutex<Vec<PathBuf>>,
+    pub trashed: Mutex<Vec<(String, String)>>,
+}
+
+impl MemoryFiles {
+    pub fn with(files: &[(&str, &str)]) -> Self {
+        let f = Self::default();
+        f.files.lock().expect("lock").extend(files.iter().map(|(p, t)| (p.to_string(), t.to_string())));
+        f
+    }
+}
+
+impl tl_core::ports::WorkFiles for MemoryFiles {
+    fn is_folder(&self, path: &Path) -> bool {
+        self.folders.lock().expect("lock").iter().any(|f| f == path)
+    }
+    fn index(&self, root: &Path) -> PortResult<Arc<Vec<String>>> {
+        self.roots.lock().expect("lock").push(root.into());
+        Ok(Arc::new(self.files.lock().expect("lock").keys().cloned().collect()))
+    }
+    fn changes(&self, _root: &Path, _base: Option<&str>) -> Vec<tl_core::ChangedPath> {
+        Vec::new()
+    }
+    fn read(&self, root: &Path, path: &str) -> PortResult<tl_core::FileContent> {
+        self.roots.lock().expect("lock").push(root.into());
+        let text = self.files.lock().expect("lock").get(path).cloned().ok_or_else(|| tl_core::ports::PortError::new("missing"))?;
+        Ok(tl_core::FileContent {
+            path: path.into(),
+            kind: tl_core::FileKind::Text,
+            version: tl_core::files::version_of(text.as_bytes()),
+            size: text.len() as u64,
+            body: Some(text),
+            read_only: false,
+            truncated: false,
+            pages: None,
+        })
+    }
+    fn write(&self, _root: &Path, path: &str, text: &str, version: &str) -> PortResult<tl_core::FileWrite> {
+        let mut files = self.files.lock().expect("lock");
+        let current = files.get(path).cloned().unwrap_or_default();
+        let now = tl_core::files::version_of(current.as_bytes());
+        if now != version {
+            return Ok(tl_core::FileWrite::Conflict { version: now, body: current });
+        }
+        files.insert(path.into(), text.into());
+        Ok(tl_core::FileWrite::Saved { version: tl_core::files::version_of(text.as_bytes()) })
+    }
+    fn empty_dirs(&self, _root: &Path, _dir: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn create(&self, _root: &Path, path: &str, _dir: bool) -> PortResult<()> {
+        let mut files = self.files.lock().expect("lock");
+        if files.contains_key(path) {
+            return Err(tl_core::ports::PortError::new("exists"));
+        }
+        files.insert(path.into(), String::new());
+        Ok(())
+    }
+    fn rename(&self, _root: &Path, from: &str, to: &str) -> PortResult<()> {
+        let mut files = self.files.lock().expect("lock");
+        let text = files.remove(from).ok_or_else(|| tl_core::ports::PortError::new("missing"))?;
+        files.insert(to.into(), text);
+        Ok(())
+    }
+    fn trash(&self, _root: &Path, path: &str, _bin: &Path) -> PortResult<tl_core::FileTrashed> {
+        let text = self.files.lock().expect("lock").remove(path).ok_or_else(|| tl_core::ports::PortError::new("missing"))?;
+        self.trashed.lock().expect("lock").push((path.into(), text));
+        let token = format!("t{}", self.trashed.lock().expect("lock").len());
+        Ok(tl_core::FileTrashed { token, path: path.into(), dir: false, at_ms: 0 })
+    }
+    fn trashed(&self, _root: &Path, _bin: &Path) -> Vec<tl_core::FileTrashed> {
+        let files = self.files.lock().expect("lock");
+        self.trashed
+            .lock()
+            .expect("lock")
+            .iter()
+            .enumerate()
+            .filter(|(_, (p, _))| !files.contains_key(p))
+            .map(|(i, (p, _))| tl_core::FileTrashed { token: format!("t{}", i + 1), path: p.clone(), dir: false, at_ms: 0 })
+            .collect()
+    }
+    fn import(&self, _root: &Path, sources: &[PathBuf], dir: &str) -> PortResult<Vec<String>> {
+        let mut files = self.files.lock().expect("lock");
+        Ok(sources
+            .iter()
+            .filter_map(|s| s.file_name())
+            .map(|n| {
+                let path = format!("{dir}/{}", n.to_string_lossy());
+                files.insert(path.clone(), String::new());
+                path
+            })
+            .collect())
+    }
+    fn restore(&self, _root: &Path, _bin: &Path, token: &str) -> PortResult<String> {
+        let i: usize = token.trim_start_matches('t').parse().map_err(|_| tl_core::ports::PortError::new("gone"))?;
+        let (path, text) = self.trashed.lock().expect("lock").get(i - 1).cloned().ok_or_else(|| tl_core::ports::PortError::new("gone"))?;
+        self.files.lock().expect("lock").insert(path.clone(), text);
+        Ok(path)
+    }
+    fn read_base(&self, _root: &Path, _base: Option<&str>, _path: &str) -> PortResult<Option<tl_core::FileContent>> {
+        Ok(None)
     }
 }

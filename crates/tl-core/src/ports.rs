@@ -23,6 +23,13 @@ pub trait EventStore: Send + Sync {
     /// Features pinned to the sidebar, in the order shown. Private to this machine.
     fn pins(&self) -> PortResult<Vec<FeatureId>>;
     fn set_pins(&self, ids: &[FeatureId]) -> PortResult<()>;
+    /// Prompts saved for this repository, in the order they were saved. Private to this machine.
+    fn prompts(&self) -> PortResult<Vec<crate::prompts::SavedPrompt>> {
+        Ok(Vec::new())
+    }
+    fn set_prompts(&self, _prompts: &[crate::prompts::SavedPrompt]) -> PortResult<()> {
+        Err(PortError::new("saved prompts aren't kept here"))
+    }
     /// A feature's terminal tabs. Private to this machine.
     fn term_layout(&self, _feature: &FeatureId) -> PortResult<Option<crate::terminal::TermLayout>> {
         Ok(None)
@@ -233,6 +240,7 @@ pub struct RunRequest {
     pub resume_at: Option<String>,
     /// Continue in a copy of `resume_session`, leaving the saved one as it was.
     pub fork_session: bool,
+    pub model: crate::model::ModelChoice,
     /// Tool rules allowed on top of the agent's defaults, e.g. `mcp__pencil` or `WebFetch(domain:docs.rs)`.
     pub allowed_tools: Vec<String>,
 }
@@ -282,6 +290,33 @@ pub trait DocFiles: Send + Sync {
     fn write(&self, root: &Path, path: &str, text: &str) -> PortResult<()>;
     /// An image a doc shows, as a data URL.
     fn image(&self, root: &Path, path: &str) -> PortResult<String>;
+}
+
+/// Files in a working folder, as the Files tab and file mentions see them.
+pub trait WorkFiles: Send + Sync {
+    fn is_folder(&self, path: &Path) -> bool;
+    /// Every file git doesn't ignore, relative to `root`. Cached briefly, so repeated searches are cheap.
+    fn index(&self, root: &Path) -> PortResult<Arc<Vec<String>>>;
+    /// Files that differ from `base` (or from HEAD), with untracked files as added.
+    fn changes(&self, root: &Path, base: Option<&str>) -> Vec<crate::files::ChangedPath>;
+    fn read(&self, root: &Path, path: &str) -> PortResult<crate::files::FileContent>;
+    /// Writes only when the file on disk is still `version`.
+    fn write(&self, root: &Path, path: &str, text: &str, version: &str) -> PortResult<crate::files::FileWrite>;
+    /// Folders inside `dir` with nothing in them, which the index can't show.
+    fn empty_dirs(&self, root: &Path, dir: &str) -> Vec<String>;
+    /// A new empty file or folder; fails when something is already there.
+    fn create(&self, root: &Path, path: &str, dir: bool) -> PortResult<()>;
+    fn rename(&self, root: &Path, from: &str, to: &str) -> PortResult<()>;
+    /// Moves a file or folder into `bin`; its token puts it back.
+    fn trash(&self, root: &Path, path: &str, bin: &Path) -> PortResult<crate::files::FileTrashed>;
+    /// What was trashed from `root` and can still be put back, newest first.
+    fn trashed(&self, root: &Path, bin: &Path) -> Vec<crate::files::FileTrashed>;
+    /// Copies files or folders from elsewhere on this Mac into `dir`, never over something; returns the new paths.
+    fn import(&self, root: &Path, sources: &[std::path::PathBuf], dir: &str) -> PortResult<Vec<String>>;
+    /// Puts a trashed file or folder back where it was and returns its path.
+    fn restore(&self, root: &Path, bin: &Path, token: &str) -> PortResult<String>;
+    /// The file as it was at `base` (or HEAD); None when it didn't exist there.
+    fn read_base(&self, root: &Path, base: Option<&str>, path: &str) -> PortResult<Option<crate::files::FileContent>>;
 }
 
 pub trait IssueTrackers: Send + Sync {
@@ -359,6 +394,8 @@ pub enum AgentEvent {
     TaskStarted { id: String, handle: String, kind: crate::session::TaskKind, name: String, description: String, prompt: String },
     TaskStep { id: String, tool: String, target: String },
     TaskFinished { id: String, status: crate::session::TaskStatus, summary: Option<String>, duration_ms: u64 },
+    /// Tokens in the context window after the latest reply; `window` once the agent reports it.
+    Context { used: u64, window: Option<u64>, model: Option<String> },
     /// Plan limits as the agent reported them mid-run. `hit` means it stopped working because one ran out.
     Limits { windows: Vec<crate::usage::LimitWindow>, hit: bool, resets_ms: Option<i64> },
     /// Tokens this run used.
@@ -405,6 +442,10 @@ pub trait AgentDriver: Send + Sync {
     }
     fn transcript(&self, _id: &str) -> Option<crate::session::Transcript> {
         None
+    }
+    /// Models the person can pick; empty when the agent offers no choice.
+    fn models(&self) -> crate::model::AgentModels {
+        crate::model::AgentModels { agent: self.id().into(), models: Vec::new(), efforts: Vec::new(), fast: false }
     }
     /// Plan limits of the signed-in account. None when the agent has none to report.
     fn usage(&self) -> Option<UsageReading> {
