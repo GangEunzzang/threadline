@@ -6,6 +6,7 @@ import { useT, type Dict } from "../shared/i18n";
 import { useRoute } from "../shared/route";
 import { RepoList } from "./RepoList";
 import { UpdatePill } from "./UpdatePill";
+import { ResourcePill } from "../features/resources";
 import styles from "./Shell.module.css";
 import { keys } from "../shared/queryKeys";
 import { useMachine } from "../shared/machine";
@@ -130,7 +131,7 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
           <Icon name="docs" />
           {t("guide")}
         </button>
-        <button className={`${styles.navItem} ${view.name === "agents" ? styles.navActive : ""}`} onClick={() => go({ name: "agents" })}>
+        <button className={`${styles.navItem} ${view.name === "agents" || view.name === "resources" ? styles.navActive : ""}`} onClick={() => go({ name: "agents" })}>
           <Icon name="agents" />
           {t("agents")}
         </button>
@@ -149,6 +150,7 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
         </button>
       </div>
       <UpdatePill />
+      <ResourcePill connected={connection === "connected"} />
       {awake && (
         <button className={styles.awake} title={t("awakeTitle")} onClick={() => go({ name: "settings" })}>
           <Icon name="sun" size={12} />

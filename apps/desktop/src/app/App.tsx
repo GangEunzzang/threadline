@@ -6,6 +6,7 @@ import { EditorScreen, StartScreen, SystemScreen } from "../features/design-syst
 import { DesignsScreen, ScreenDetail } from "../features/designs-library";
 import { needOf } from "../entities/feature";
 import { AgentsScreen } from "../features/agents";
+import { ResourcesScreen } from "../features/resources";
 import { FeatureListScreen } from "../features/feature-list";
 import { SettingsScreen } from "../features/settings";
 import { MapScreen } from "../features/feature-map";
@@ -134,6 +135,7 @@ function Screens() {
             {view.name === "system-edit" && <EditorScreen repo={repo} />}
             {view.name === "settings" && <SettingsScreen repo={repo} />}
             {view.name === "agents" && <AgentsScreen repo={repo} />}
+            {view.name === "resources" && <ResourcesScreen />}
             {view.name === "map" && <MapScreen repo={repo} />}
             {view.name === "docs" && <DocsScreen repo={repo} path={view.path} />}
             {view.name === "releases" && <ReleasesScreen repo={repo} />}

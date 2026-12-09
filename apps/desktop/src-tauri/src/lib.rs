@@ -1,6 +1,7 @@
 mod bridge;
 mod crash;
 mod update;
+mod voice;
 mod watchdog;
 
 use bridge::Bridge;
@@ -29,6 +30,7 @@ pub fn run() {
             let bridge = Arc::new(Bridge::new(app.handle().clone()));
             app.manage(bridge.clone());
             app.manage(Arc::new(update::Pending::default()));
+            app.manage(Arc::new(voice::Voice::default()));
             tauri::async_runtime::spawn(async move { bridge.run().await });
             let hangs = Arc::new(crash::Hangs::default());
             app.manage(hangs.clone());
@@ -37,7 +39,7 @@ pub fn run() {
             update::come_forward_after_update(app.handle());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rpc, daemon_connected, update::update_state, update::update_prefs, update::update_check, update::update_download, update::update_restart, crash::record_crash, crash::heartbeat])
+        .invoke_handler(tauri::generate_handler![rpc, daemon_connected, update::update_state, update::update_prefs, update::update_check, update::update_download, update::update_restart, crash::record_crash, crash::heartbeat, voice::voice_status, voice::voice_start, voice::voice_stop, voice::voice_cancel])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| eprintln!("threadline: {e}"));
 }

@@ -6,4 +6,8 @@ export type MachinePrefs = { keep_awake: KeepAwake, user_tools: UserTools,
 /**
  * Every tool of the person's own MCP servers is allowed without asking.
  */
-allow_user_mcp: boolean, };
+allow_user_mcp: boolean, 
+/**
+ * Minutes before idle preview servers and agent terminals are put to sleep; 0 means never.
+ */
+sleep_after_min: number, };

@@ -7,6 +7,7 @@ pub mod features;
 pub mod library;
 pub mod qa;
 pub mod release;
+pub mod resources;
 pub mod housekeeping;
 pub mod issues;
 pub mod map;
@@ -92,6 +93,7 @@ struct Inner {
     pr_polls: Mutex<HashMap<FeatureId, ship::Poll>>,
     /// Tool rules allowed once, used by the feature's next run.
     allowed_once: Mutex<HashMap<FeatureId, Vec<String>>>,
+    sleep: Mutex<resources::Sleep>,
 }
 
 #[derive(Clone)]
@@ -118,6 +120,7 @@ impl App {
                 doc_drafts: Mutex::new(HashMap::new()),
                 fetched: Mutex::new(HashMap::new()),
                 pr_polls: Mutex::new(HashMap::new()),
+                sleep: Mutex::new(resources::Sleep::default()),
             }),
         })
     }

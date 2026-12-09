@@ -8,7 +8,7 @@ use tl_core::ports::ProcessView;
 use tl_core::FeatureId;
 
 impl App {
-    fn process_key(&self, id: &FeatureId, kind: ProcessKind) -> String {
+    pub(crate) fn process_key(&self, id: &FeatureId, kind: ProcessKind) -> String {
         format!("{}#{}#{:?}", self.repo().display(), id, kind)
     }
 
@@ -45,11 +45,14 @@ impl App {
     }
 
     pub fn preview(&self, id: &FeatureId) -> AppResult<PreviewView> {
+        self.touch(id);
         let preview = self.inner.ports.config.read(self.repo())?.and_then(|c| c.preview).unwrap_or_default();
         let process = self.process(id, ProcessKind::Preview);
+        let running = process.as_ref().is_some_and(|p| p.running);
+        let asleep = !running && self.is_asleep(&self.preview_part(id));
         let ready = process.as_ref().is_some_and(|p| p.running) && answers(&preview.url);
         let picker = if ready { self.inner.ports.processes.picker(&preview.url).ok().filter(|p| *p != preview.url) } else { None };
-        Ok(PreviewView { configured: !preview.command.trim().is_empty(), command: preview.command, url: preview.url, ready, process, picker })
+        Ok(PreviewView { configured: !preview.command.trim().is_empty(), command: preview.command, url: preview.url, ready, process, picker, asleep })
     }
 
     pub fn start_preview(&self, id: &FeatureId) -> AppResult<PreviewView> {
@@ -58,6 +61,7 @@ impl App {
             return Err(AppError::Rejected(t!("Add a preview command in Repository setup first.", "먼저 저장소 설정에서 미리보기 명령을 추가해 주세요.")));
         }
         self.inner.ports.processes.start(&self.process_key(id, ProcessKind::Preview), &self.feature_dir(id)?, &view.command)?;
+        self.wake_mark(&self.preview_part(id));
         self.preview(id)
     }
 

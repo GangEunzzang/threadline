@@ -10,7 +10,7 @@ import { useTrySample } from "../shared/useTrySample";
 import type { Command } from "./palette";
 
 const text: Dict<
-  | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "settings" | "settingsHint" | "docs" | "docsHint"
+  | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "settings" | "settingsHint" | "docs" | "docsHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
   | "pin" | "unpin" | "pinned" | "insertPrompt" | "openIn" | "openInHint"
 > = {
@@ -29,6 +29,8 @@ const text: Dict<
     sessionsHint: "Agent chats from Threadline, the terminal or your editor",
     agents: "Agents",
     agentsHint: "Running, spend, history",
+    resources: "Resources",
+    resourcesHint: "CPU, memory, hibernate idle features",
     settings: "Settings",
     settingsHint: "Theme, notifications, folders",
     setup: "Repository setup",
@@ -63,6 +65,8 @@ const text: Dict<
     sessionsHint: "Threadline, 터미널, 에디터의 에이전트 대화",
     agents: "에이전트",
     agentsHint: "실행 중, 사용량, 기록",
+    resources: "리소스",
+    resourcesHint: "CPU, 메모리, 쉬는 기능 절전",
     settings: "설정",
     settingsHint: "테마, 알림, 폴더",
     setup: "저장소 설정",
@@ -117,6 +121,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     { id: "go-releases", label: t("releases"), hint: t("releasesHint"), group: "Go to", run: () => go({ name: "releases" }) },
     { id: "go-sessions", label: t("sessions"), hint: t("sessionsHint"), group: "Go to", run: () => go({ name: "sessions" }) },
     { id: "go-agents", label: t("agents"), hint: t("agentsHint"), group: "Go to", run: () => go({ name: "agents" }) },
+    { id: "go-resources", label: t("resources"), hint: t("resourcesHint"), group: "Go to", run: () => go({ name: "resources" }) },
     { id: "go-settings", label: t("settings"), hint: t("settingsHint"), group: "Go to", run: () => go({ name: "settings" }) },
     { id: "a-setup", label: t("setup"), group: "Actions", run: onSetup },
     ...repos.filter((r) => r.path !== current?.path).map((r) => ({ id: `repo-${r.path}`, label: t("switchTo", { name: r.name }), hint: r.branch, group: "Go to" as const, run: () => setRepo(r) })),

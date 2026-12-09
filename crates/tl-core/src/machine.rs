@@ -33,7 +33,7 @@ pub enum UserTools {
     Off,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct MachinePrefs {
     #[serde(default)]
@@ -43,6 +43,19 @@ pub struct MachinePrefs {
     /// Every tool of the person's own MCP servers is allowed without asking.
     #[serde(default)]
     pub allow_user_mcp: bool,
+    /// Minutes before idle preview servers and agent terminals are put to sleep; 0 means never.
+    #[serde(default = "default_sleep_after")]
+    pub sleep_after_min: u32,
+}
+
+fn default_sleep_after() -> u32 {
+    30
+}
+
+impl Default for MachinePrefs {
+    fn default() -> Self {
+        Self { keep_awake: KeepAwake::default(), user_tools: UserTools::default(), allow_user_mcp: false, sleep_after_min: default_sleep_after() }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -218,6 +231,6 @@ mod tests {
     #[test]
     fn missing_prefs_mean_the_defaults() {
         let prefs: MachinePrefs = serde_json::from_str("{}").expect("test files");
-        assert_eq!(prefs, MachinePrefs { keep_awake: KeepAwake::WhileAgents, user_tools: UserTools::Tools, allow_user_mcp: false });
+        assert_eq!(prefs, MachinePrefs { keep_awake: KeepAwake::WhileAgents, user_tools: UserTools::Tools, allow_user_mcp: false, sleep_after_min: 30 });
     }
 }

@@ -22,6 +22,7 @@ pub mod pins;
 pub mod prompts;
 pub mod pr;
 pub mod release;
+pub mod resources;
 pub mod prototype;
 pub mod starter;
 pub mod session;
@@ -46,6 +47,7 @@ pub use machine::{AgentTool, AgentToolsView, KeepAwake, MachinePrefs, MachineVie
 pub use library::{Capture, ScreenStatus, ScreenVersion, ScreenView};
 pub use setup::{DesignSources, Preview, RepoConfig, ScanScope, SetupReport};
 pub use issues::{Issue, IssueSource, TrackerStatus};
+pub use resources::{FolderUsage, MachineStats, Pressure, ResourceItem, ResourceKind, ResourceState, ResourcesView};
 pub use release::{DeployConfig, EnvKind, Environment, Release, ReleaseKind, ReleaseState, ReleaseStep, ReleasesView, StepKind, StepState};
 pub use branch::{BranchList, BranchStatus, BranchUpdate, MergeIn};
 pub use pr::{CheckState, MergeStyle, PrCheck, PrComment, PrDraft, PrStatus};

@@ -226,6 +226,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::FilesImport { repo, id, paths, dir } => json(repos.get(&repo)?.import_files(&id, &paths, &dir).map_err(e)?),
         Request::FilesBase { repo, id, path } => json(repos.get(&repo)?.base_file(&id, &path).map_err(e)?),
         Request::FilesSearch { repo, id, query, limit } => json(repos.get(&repo)?.search_files(id.as_ref(), &query, limit).map_err(e)?),
+        Request::ResourcesGet { full } => json(repos.monitor.view(repos, full.unwrap_or(false))),
+        Request::ResourcesStop { repo, id } => json(repos.get(&repo)?.stop_resource(&id).map_err(e)?),
+        Request::ResourcesWake { repo, id } => json(repos.get(&repo)?.wake(&id).map_err(e)?),
+        Request::ResourcesSleepIdle => json(repos.apps().iter().map(|a| a.sleep_idle(60_000)).sum::<usize>()),
         Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
         Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),
     }

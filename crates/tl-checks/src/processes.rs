@@ -82,6 +82,14 @@ impl Processes for ShellProcesses {
         Some(ProcessView { command: p.command.clone(), running: p.exit.is_none(), exit_code: p.exit, output })
     }
 
+    fn running(&self) -> Vec<(String, u32)> {
+        let Ok(mut procs) = self.procs.lock() else { return Vec::new() };
+        procs
+            .iter_mut()
+            .filter_map(|(k, p)| (p.exit.is_none() && matches!(p.child.try_wait(), Ok(None))).then(|| (k.clone(), p.child.id())))
+            .collect()
+    }
+
     fn stop(&self, key: &str) {
         let removed = self.procs.lock().ok().and_then(|mut procs| procs.remove(key));
         if let Some(mut p) = removed

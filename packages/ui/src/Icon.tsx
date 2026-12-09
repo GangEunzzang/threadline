@@ -25,6 +25,8 @@ const paths = {
   splitDown: "M2.5 3h11v10h-11zM2.5 8h11",
   sun: "M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 1.5V3M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1",
   lock: "M4.5 7.5h7v6h-7zM6 7.5v-2a2 2 0 0 1 4 0v2",
+  mic: "M6 3.5a2 2 0 0 1 4 0v4a2 2 0 0 1-4 0zM4 7.5a4 4 0 0 0 8 0M8 11.5v2.5",
+  gauge: "M2.5 11a5.5 5.5 0 1 1 11 0M8 11l2.5-3",
 } as const;
 
 export type IconName = keyof typeof paths;

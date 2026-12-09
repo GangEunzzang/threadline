@@ -25,7 +25,7 @@ fn term_sink(tx: broadcast::Sender<String>) -> tl_checks::TermSink {
     Arc::new(move |out: tl_core::ports::TermOutput| {
         let event = match out {
             tl_core::ports::TermOutput::Data { pane, at, bytes } => DaemonEvent::TermData { pane, at, data: base64::engine::general_purpose::STANDARD.encode(bytes) },
-            tl_core::ports::TermOutput::Exit { pane, code } => DaemonEvent::TermExit { pane, code },
+            tl_core::ports::TermOutput::Exit { pane, code, asleep } => DaemonEvent::TermExit { pane, code, asleep },
         };
         if let Ok(line) = serde_json::to_string(&ServerMessage::Event { event }) {
             let _ = tx.send(line);
@@ -42,6 +42,7 @@ pub struct Repos {
     pub usage: Arc<tl_app::usage::UsageBook>,
     pub machine: Arc<crate::machine::Machine>,
     pub claude: Arc<tl_agents::ClaudeSetup>,
+    pub monitor: Arc<crate::monitor::Monitor>,
     terminals: Arc<tl_checks::PtyTerminals>,
 }
 
@@ -62,6 +63,7 @@ impl Repos {
             usage: Arc::new(tl_app::usage::UsageBook::new(tl_agents::builtin(claude.clone()), Arc::new(SystemClock))),
             machine,
             claude,
+            monitor: Arc::default(),
             terminals,
         }
     }

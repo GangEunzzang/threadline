@@ -1,5 +1,12 @@
 export { call, daemonConnected, onDaemonEvent, onDaemonStatus, heartbeat, recordCrash, RpcError, type Method } from "./client";
 export type { DaemonEvent } from "./generated/DaemonEvent";
+export type { FolderUsage } from "./generated/FolderUsage";
+export type { MachineStats } from "./generated/MachineStats";
+export type { Pressure } from "./generated/Pressure";
+export type { ResourceItem } from "./generated/ResourceItem";
+export type { ResourceKind } from "./generated/ResourceKind";
+export type { ResourceState } from "./generated/ResourceState";
+export type { ResourcesView } from "./generated/ResourcesView";
 export type { Detection } from "./generated/Detection";
 export type { LimitKind } from "./generated/LimitKind";
 export type { LimitWindow } from "./generated/LimitWindow";

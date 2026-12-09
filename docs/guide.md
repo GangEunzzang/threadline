@@ -161,6 +161,25 @@ When the agent hands work to subagents or starts commands in the background, its
 - **Refused tools**: the agent can edit files in the feature folder and, when commands are allowed, run them. Anything else (an MCP tool, a web fetch, a file outside the folder) is refused the first time, and the chat shows it under **Not allowed yet**. **Allow once** lets the next run use it and asks the agent to try again. **Always in this repository** saves the rule to `threadline/config.json` (`allow_tools`) for every run. For an MCP tool, **All <server> tools, always** allows every tool of that server (`mcp__<server>__*`). Under **What agents can use**, **Allow all** next to a server does the same before the agent asks, **Allow all my MCP servers without asking** allows every server in `~/.claude.json` in every repository, and **Always allowed** lists the saved rules with **Remove**. Read-only runs (spec review and questions) never get these tools.
 - **Agents**: what's running now (with Stop), plan limits per agent, spend per agent today and over 7 days, and recent runs with their duration, cost and result.
 
+### Resources and hibernation
+
+**Agents → Resources** (or the CPU and memory reading at the bottom of the sidebar, or ⌘K **Resources**) shows what Threadline runs right now and what it costs this Mac.
+
+- **This Mac**: the chip, how busy the CPU is, memory in use and free disk.
+- **By feature**: each feature with its agent run, agent terminals, terminals, preview server, commands and journey runs, with CPU, memory and whether it's **Working**, **Idle** or **Hibernated**. **Stop** ends one part; for an agent terminal it hibernates it instead, so the session can go on. The background service is listed last.
+- **Feature folders**: how much disk each feature folder takes, with **Remove** (the branch and thread stay; the folder comes back on the next run).
+- When macOS reports memory getting tight, the sidebar reading turns orange (red when it's critical) and Resources offers **Hibernate idle now**.
+
+**Hibernate agents and dev servers idle for** 15 min, 30 min (the default), 1 h or **Never**. A preview server hibernates when the feature's preview, chat and terminal haven't been open for that long; an agent terminal (Claude Code or Codex in a pane) when nothing was typed into it or shown by it. A feature whose agent is working never hibernates, and plain shell terminals keep running. A hibernated feature keeps its chat, files and terminal history: opening the preview starts it again, and opening the terminal tab (or **Wake**) starts the agent again with `claude --resume` or `codex resume`, so the conversation goes on where it was.
+
+### Dictation
+
+Hold **⌥Space** (or the microphone button next to **+**) in the message box, talk, and let go: the words go in where the cursor is. A quick tap starts listening and another tap stops it; **Esc** cancels. The bar above the message box shows the words as they come and how long you've talked.
+
+- **Settings → Voice**: the dictation language (**Auto** follows the app language, or English or 한국어) and **Send when I let go**, which sends the message as soon as the words are in after a hold.
+- Speech is turned into text on this Mac and nothing is uploaded. On macOS 26 and later the first dictation in a language downloads Apple's speech model once; on macOS 12 to 15 macOS also asks for Speech Recognition permission.
+- macOS asks for the microphone the first time. If it was refused, the bar says so with **Open System Settings** (Privacy & Security → Microphone).
+
 ### Plan limits
 
 **Agents → Plan limits** shows, for each agent account, how much of its 5-hour and weekly limits is used and when each resets ("resets 14:20", "resets Fri 09:00"). Claude Code also shows per-model weekly limits when your plan has them. The message box shows the same in short next to the agent ("5-hour 42% · Weekly 68%"); it turns orange from 80% and red when a limit is used up.

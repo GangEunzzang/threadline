@@ -5,4 +5,8 @@ export type PreviewView = { configured: boolean, command: string, url: string, r
 /**
  * The same app with the element picker added, when it could be set up.
  */
-picker: string | null, };
+picker: string | null, 
+/**
+ * Stopped while idle to save memory; opening the preview starts it again.
+ */
+asleep: boolean, };

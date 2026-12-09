@@ -44,6 +44,8 @@ jobs:
           cargo build --release -p tl-daemon --target ${{ matrix.target }}
           mkdir -p target/release
           cp target/${{ matrix.target }}/release/threadline-daemon target/release/threadline-daemon
+          arch=$([ "${{ matrix.target }}" = x86_64-apple-darwin ] && echo x86_64 || echo arm64)
+          cd apps/desktop/src-tauri && xcrun swiftc -O -target "$arch-apple-macosx12.0" voice/main.swift -o ../../../target/release/threadline-voice -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker voice/Info.plist
       # An empty APPLE_CERTIFICATE still makes the bundler try to import it, so pass Apple values only when they exist.
       - name: Apple signing, when configured
         env:

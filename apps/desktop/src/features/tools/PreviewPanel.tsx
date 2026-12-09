@@ -84,6 +84,13 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
   const src = v?.picker ?? v?.url ?? "";
   const pickerOrigin = v?.picker ? new URL(v.picker).origin : null;
 
+  const woke = useRef(false);
+  useEffect(() => {
+    if (!v?.asleep || running || woke.current) return;
+    woke.current = true;
+    start.mutate();
+  }, [v?.asleep, running, start]);
+
   const tell = (on: boolean) => {
     if (pickerOrigin) frame.current?.contentWindow?.postMessage({ threadline: "pick", on }, pickerOrigin);
   };
