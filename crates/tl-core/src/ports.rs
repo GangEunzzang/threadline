@@ -252,6 +252,17 @@ pub trait WorkFiles: Send + Sync {
     fn read(&self, root: &Path, path: &str) -> PortResult<crate::files::FileContent>;
     /// Writes only when the file on disk is still `version`.
     fn write(&self, root: &Path, path: &str, text: &str, version: &str) -> PortResult<crate::files::FileWrite>;
+    /// Folders inside `dir` with nothing in them, which the index can't show.
+    fn empty_dirs(&self, root: &Path, dir: &str) -> Vec<String>;
+    /// A new empty file or folder; fails when something is already there.
+    fn create(&self, root: &Path, path: &str, dir: bool) -> PortResult<()>;
+    fn rename(&self, root: &Path, from: &str, to: &str) -> PortResult<()>;
+    /// Moves a file or folder into `bin` and returns a token that puts it back.
+    fn trash(&self, root: &Path, path: &str, bin: &Path) -> PortResult<String>;
+    /// Puts a trashed file or folder back where it was and returns its path.
+    fn restore(&self, root: &Path, bin: &Path, token: &str) -> PortResult<String>;
+    /// The file as it was at `base` (or HEAD); None when it didn't exist there.
+    fn read_base(&self, root: &Path, base: Option<&str>, path: &str) -> PortResult<Option<crate::files::FileContent>>;
 }
 
 pub trait IssueTrackers: Send + Sync {

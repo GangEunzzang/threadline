@@ -30,9 +30,27 @@ export function useSaveFile(repo: string, id: FeatureId) {
     mutationFn: ({ path, text, version }: { path: string; text: string; version: string }) => call("files.write", { repo, id, path, text, version }),
     onSuccess: (result, { path, text }) => {
       client.setQueryData<FileContent>(keys.file(repo, id, path), (prev) =>
-        prev ? { ...prev, body: result.result === "saved" ? text : result.body, version: result.version } : prev,
+        prev ? { ...prev, ...(result.result === "saved" ? { body: text, size: new TextEncoder().encode(text).length } : { body: result.body }), version: result.version } : prev,
       );
       void client.invalidateQueries({ queryKey: keys.files(repo, id), predicate: (q) => q.queryKey[3] === "dir" });
     },
   });
+}
+
+export function useFileOps(repo: string, id: FeatureId) {
+  const client = useQueryClient();
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: keys.files(repo, id), predicate: (q) => q.queryKey[3] === "dir" });
+    void client.invalidateQueries({ queryKey: ["file-search", repo, id] });
+  };
+  return {
+    create: useMutation({ mutationFn: ({ path, dir }: { path: string; dir: boolean }) => call("files.create", { repo, id, path, dir }), onSuccess: refresh }),
+    rename: useMutation({ mutationFn: ({ from, to }: { from: string; to: string }) => call("files.rename", { repo, id, from, to }), onSuccess: refresh }),
+    remove: useMutation({ mutationFn: (path: string) => call("files.delete", { repo, id, path }), onSuccess: refresh }),
+    restore: useMutation({ mutationFn: (token: string) => call("files.restore", { repo, id, token }), onSuccess: refresh }),
+  };
+}
+
+export function useBaseFile(repo: string, id: FeatureId, path: string, enabled: boolean) {
+  return useQuery({ queryKey: [...keys.file(repo, id, path), "base"], queryFn: () => call("files.base", { repo, id, path }), enabled, retry: false, staleTime: 60_000 });
 }

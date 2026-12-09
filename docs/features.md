@@ -156,11 +156,11 @@ The feature's own folder, browsed and edited next to the chat (**Files** at the 
 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
-| FI-1 | Explorer of the feature folder: respects .gitignore, natural order, changed-file badges, "Changed" list | 53 · Files | built (falls back to the repository, read-only, before the feature has a folder; no create, rename or delete yet) | v0.2.1 |
+| FI-1 | Explorer of the feature folder: respects .gitignore, natural order, changed-file badges, "Changed" list; create, rename and delete files and folders | 53 · Files | built (falls back to the repository, read-only, before the feature has a folder; deleting can be undone for 10 s and the item is kept aside for an hour; no drag and drop yet) | v0.2.1 |
 | FI-2 | Quick open (⌘P) with fuzzy search, `path:line` and `:line` | 53 · Files | built (index and ranking in the daemon behind `files.search`, also for `@` file mentions; 50,000 paths ranked in well under 0.2 s) | v0.2.1 |
-| FI-3 | Code editor (CodeMirror 6): highlighting for common languages, ⌘S save, conflict when the agent changed the file meanwhile | 53 · Files | built (keep mine or use theirs; files over 1 MB open read-only and only the first 4 MB is shown; undo history resets when you switch tabs) | v0.2.1 |
+| FI-3 | Code editor (CodeMirror 6): highlighting for common languages, ⌘S save, conflict when the agent changed the file meanwhile | 53 · Files | built (keep mine or use theirs; files over 1 MB open read-only and only the first 4 MB is shown; each open tab keeps its undo history while the app runs) | v0.2.1 |
 | FI-4 | Add a file or selected lines to the chat | 53 · Files | built (the chip sends the path and up to 6,000 characters of the selection) | v0.2.1 |
-| FI-5 | Viewers: images, PDF, Markdown (the Docs renderer), Mermaid, CSV/TSV tables | 53 · Files | built (Markdown, Mermaid and CSV switch to Source to edit; tables show 500 rows at a time; no image diff, pan or zoom yet) | v0.2.1 |
+| FI-5 | Viewers: images, PDF, Markdown (the Docs renderer), Mermaid, CSV/TSV tables | 53 · Files | built (Markdown, Mermaid and CSV switch to Source to edit; tables show 500 rows at a time; changed images compare with the feature's starting point side by side or with a swipe; diagrams pan and zoom) | v0.2.1 |
 
 ## DC · Docs
 

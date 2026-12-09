@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { useTheme } from "../../shared/theme";
 import { detectDelimiter, parseCsv } from "./csv";
+import { PanZoom } from "./Inspect";
+import { sized } from "./panzoom";
 import styles from "./Files.module.css";
 
 const text: Dict<"more" | "shown" | "diagramFailed" | "drawing" | "pdf" | "empty"> = {
@@ -49,6 +51,7 @@ function cssVar(name: string): string {
 
 let diagrams = 0;
 
+
 export function MermaidView({ source }: { source: string }) {
   const t = useT(text);
   const theme = useTheme((s) => s.theme);
@@ -85,7 +88,7 @@ export function MermaidView({ source }: { source: string }) {
           },
         });
         const { svg } = await mermaid.render(`tl-diagram-${++diagrams}`, source);
-        if (alive) setResult({ svg });
+        if (alive) setResult({ svg: sized(svg) });
       })
       .catch((e: unknown) => {
         if (alive) setResult({ error: e instanceof Error ? e.message : String(e) });
@@ -96,7 +99,11 @@ export function MermaidView({ source }: { source: string }) {
   }, [source, theme, scheme]);
   if (!result) return <p className={styles.viewerNote}>{t("drawing")}</p>;
   if ("error" in result) return <p className={styles.viewerError}>{t("diagramFailed", { error: result.error.split("\n")[0] ?? "" })}</p>;
-  return <div className={styles.diagram} dangerouslySetInnerHTML={{ __html: result.svg }} />;
+  return (
+    <PanZoom fitKey={result.svg}>
+      <div className={styles.diagram} dangerouslySetInnerHTML={{ __html: result.svg }} />
+    </PanZoom>
+  );
 }
 
 const PAGE = 500;

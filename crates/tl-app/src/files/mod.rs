@@ -1,6 +1,6 @@
 use crate::{App, AppError, AppResult};
 use std::path::PathBuf;
-use tl_core::files::{self, FileContent, FileDir, FileHit, FileRoot, FileWrite};
+use tl_core::files::{self, FileContent, FileDir, FileHit, FileRoot, FileTrashed, FileWrite};
 use tl_core::{t, EventKind, FeatureId};
 
 const SEARCH_LIMIT: usize = 50;
@@ -40,7 +40,7 @@ impl App {
         Ok(FileDir {
             root: FileRoot { root: scope.root.to_string_lossy().into_owned(), editable: scope.editable, total: index.len() as u64 },
             dir: dir.to_string(),
-            entries: files::children(&index, dir, &changes),
+            entries: files::children(&index, dir, &changes, &ports.files.empty_dirs(&scope.root, dir)),
             changes: if dir.is_empty() { changes } else { Vec::new() },
         })
     }
@@ -54,10 +54,7 @@ impl App {
 
     /// Saves an edit unless the file changed since it was read; the feature's changed files follow.
     pub fn write_file(&self, id: &FeatureId, path: &str, text: &str, version: &str) -> AppResult<FileWrite> {
-        let scope = self.file_scope(Some(id))?;
-        if !scope.editable {
-            return Err(read_only());
-        }
+        let scope = self.editable_scope(id)?;
         if text.len() as u64 > files::EDIT_LIMIT {
             return Err(AppError::Rejected(t!("Files over 1 MB open read-only.", "1MB가 넘는 파일은 읽기 전용이에요.")));
         }
@@ -66,6 +63,53 @@ impl App {
             self.refresh_changed_files(id);
         }
         Ok(written)
+    }
+
+    fn editable_scope(&self, id: &FeatureId) -> AppResult<Scope> {
+        let scope = self.file_scope(Some(id))?;
+        if !scope.editable {
+            return Err(read_only());
+        }
+        Ok(scope)
+    }
+
+    fn trash_bin(&self) -> PathBuf {
+        self.repo().join(".threadline").join("trash")
+    }
+
+    pub fn create_file(&self, id: &FeatureId, path: &str, dir: bool) -> AppResult<()> {
+        let scope = self.editable_scope(id)?;
+        self.inner.ports.files.create(&scope.root, path, dir)?;
+        self.refresh_changed_files(id);
+        Ok(())
+    }
+
+    pub fn rename_file(&self, id: &FeatureId, from: &str, to: &str) -> AppResult<()> {
+        let scope = self.editable_scope(id)?;
+        self.inner.ports.files.rename(&scope.root, from, to)?;
+        self.refresh_changed_files(id);
+        Ok(())
+    }
+
+    /// Moves a file or folder aside instead of erasing it, so the person can undo for a while.
+    pub fn delete_file(&self, id: &FeatureId, path: &str) -> AppResult<FileTrashed> {
+        let scope = self.editable_scope(id)?;
+        let token = self.inner.ports.files.trash(&scope.root, path, &self.trash_bin())?;
+        self.refresh_changed_files(id);
+        Ok(FileTrashed { token, path: path.to_string() })
+    }
+
+    pub fn restore_file(&self, id: &FeatureId, token: &str) -> AppResult<String> {
+        let scope = self.editable_scope(id)?;
+        let path = self.inner.ports.files.restore(&scope.root, &self.trash_bin(), token)?;
+        self.refresh_changed_files(id);
+        Ok(path)
+    }
+
+    /// The file as it was when the feature started, for comparing changed images.
+    pub fn base_file(&self, id: &FeatureId, path: &str) -> AppResult<Option<FileContent>> {
+        let scope = self.file_scope(Some(id))?;
+        Ok(self.inner.ports.files.read_base(&scope.root, scope.base.as_deref(), path)?)
     }
 
     fn refresh_changed_files(&self, id: &FeatureId) {

@@ -666,6 +666,7 @@ pub struct MemoryFiles {
     pub files: Mutex<std::collections::BTreeMap<String, String>>,
     pub folders: Mutex<Vec<PathBuf>>,
     pub roots: Mutex<Vec<PathBuf>>,
+    pub trashed: Mutex<Vec<(String, String)>>,
 }
 
 impl MemoryFiles {
@@ -710,5 +711,36 @@ impl tl_core::ports::WorkFiles for MemoryFiles {
         }
         files.insert(path.into(), text.into());
         Ok(tl_core::FileWrite::Saved { version: tl_core::files::version_of(text.as_bytes()) })
+    }
+    fn empty_dirs(&self, _root: &Path, _dir: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn create(&self, _root: &Path, path: &str, _dir: bool) -> PortResult<()> {
+        let mut files = self.files.lock().expect("lock");
+        if files.contains_key(path) {
+            return Err(tl_core::ports::PortError::new("exists"));
+        }
+        files.insert(path.into(), String::new());
+        Ok(())
+    }
+    fn rename(&self, _root: &Path, from: &str, to: &str) -> PortResult<()> {
+        let mut files = self.files.lock().expect("lock");
+        let text = files.remove(from).ok_or_else(|| tl_core::ports::PortError::new("missing"))?;
+        files.insert(to.into(), text);
+        Ok(())
+    }
+    fn trash(&self, _root: &Path, path: &str, _bin: &Path) -> PortResult<String> {
+        let text = self.files.lock().expect("lock").remove(path).ok_or_else(|| tl_core::ports::PortError::new("missing"))?;
+        self.trashed.lock().expect("lock").push((path.into(), text));
+        Ok(format!("t{}", self.trashed.lock().expect("lock").len()))
+    }
+    fn restore(&self, _root: &Path, _bin: &Path, token: &str) -> PortResult<String> {
+        let i: usize = token.trim_start_matches('t').parse().map_err(|_| tl_core::ports::PortError::new("gone"))?;
+        let (path, text) = self.trashed.lock().expect("lock").get(i - 1).cloned().ok_or_else(|| tl_core::ports::PortError::new("gone"))?;
+        self.files.lock().expect("lock").insert(path.clone(), text);
+        Ok(path)
+    }
+    fn read_base(&self, _root: &Path, _base: Option<&str>, _path: &str) -> PortResult<Option<tl_core::FileContent>> {
+        Ok(None)
     }
 }

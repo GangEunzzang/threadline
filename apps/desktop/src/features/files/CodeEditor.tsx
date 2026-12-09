@@ -7,6 +7,7 @@ import { useT, type Dict } from "../../shared/i18n";
 import { baseExtensions } from "./editorSetup";
 import { languageOf } from "./languages";
 import { useFiles, type Reveal } from "./model";
+import { sessions, type Hooks, type Session } from "./sessions";
 import styles from "./Files.module.css";
 
 const text: Dict<
@@ -43,8 +44,9 @@ const text: Dict<
   },
 };
 
-type Session = { state: EditorState; base: string; baseText: string };
-const sessions = new Map<string, Session>();
+const editableExt = (readOnly: boolean) => [EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)];
+const idle: Hooks = { save: () => undefined, update: () => undefined };
+
 const PLAIN_OVER = 512 * 1024;
 
 export type Selection = { from: number; to: number; text: string } | null;
@@ -122,50 +124,67 @@ export function CodeEditor({ sessionKey, file, readOnly, reveal, toolbar, select
     const body = file.body ?? "";
     const kept = sessions.get(fileDirtyKey);
     const plain = body.length > PLAIN_OVER;
-    const lang = new Compartment();
-    const editable = new Compartment();
-    const extensions = [
-      Prec.highest(keymap.of([{ key: "Mod-s", preventDefault: true, run: () => (saveRef.current(), true) }])),
-      ...baseExtensions(plain),
-      lang.of([]),
-      editable.of([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
-      EditorView.contentAttributes.of({ "aria-label": t("editor", { path }) }),
-      EditorView.updateListener.of((u) => {
-        if (u.selectionSet || u.docChanged) {
-          const head = u.state.selection.main.head;
-          const line = u.state.doc.lineAt(head);
-          setCursor({ line: line.number, col: head - line.from + 1 });
-        }
-        if (u.docChanged && session.current) {
-          const base = session.current.baseText;
-          const changed = u.state.doc.length !== base.length || u.state.doc.toString() !== base;
-          setDirty(featureKeyPart, path, changed);
-          if (changed) setStatus("idle");
-        }
-      }),
-    ];
-    const reuse = kept && (kept.base === file.version || useFiles.getState().dirty[fileDirtyKey]) ? kept : null;
-    const state = reuse ? EditorState.create({ doc: reuse.state.doc, selection: reuse.state.selection, extensions }) : EditorState.create({ doc: body, extensions });
-    const s: Session = reuse ?? { state, base: file.version, baseText: body };
+    const info = languageOf(path);
+    let alive = true;
+    let s: Session;
+    if (kept && (kept.base === file.version || useFiles.getState().dirty[fileDirtyKey])) {
+      s = kept;
+    } else {
+      const lang = new Compartment();
+      const hooks: Hooks = { ...idle };
+      const editable = new Compartment();
+      const state = EditorState.create({
+        doc: body,
+        extensions: [
+          Prec.highest(keymap.of([{ key: "Mod-s", preventDefault: true, run: () => (hooks.save(), true) }])),
+          ...baseExtensions(plain),
+          lang.of([]),
+          editable.of(editableExt(readOnly)),
+          EditorView.contentAttributes.of({ "aria-label": t("editor", { path }) }),
+          EditorView.updateListener.of((u) => hooks.update(u)),
+        ],
+      });
+      s = { state, base: file.version, baseText: body, editable, hooks };
+      if (info && !plain) {
+        void info.load().then((ext) => {
+          if (view.current && session.current === s) view.current.dispatch({ effects: lang.reconfigure(ext) });
+          else s.state = s.state.update({ effects: lang.reconfigure(ext) }).state;
+        });
+      }
+    }
     session.current = s;
-    const v = new EditorView({ state, parent: host.current });
+    s.hooks.save = () => saveRef.current();
+    s.hooks.update = (u) => {
+      if (!alive) return;
+      if (u.selectionSet || u.docChanged) {
+        const head = u.state.selection.main.head;
+        const line = u.state.doc.lineAt(head);
+        setCursor({ line: line.number, col: head - line.from + 1 });
+      }
+      if (u.docChanged) {
+        const base = s.baseText;
+        const changed = u.state.doc.length !== base.length || u.state.doc.toString() !== base;
+        setDirty(featureKeyPart, path, changed);
+        if (changed) setStatus("idle");
+      }
+    };
+    const v = new EditorView({ state: s.state, parent: host.current });
+    v.dispatch({ effects: s.editable.reconfigure(editableExt(readOnly)) });
     view.current = v;
+    const head = v.state.selection.main.head;
+    const at = v.state.doc.lineAt(head);
+    setCursor({ line: at.number, col: head - at.from + 1 });
     selectionRef.current = () => {
       const r = v.state.selection.main;
       if (r.empty) return null;
       return { from: v.state.doc.lineAt(r.from).number, to: v.state.doc.lineAt(r.to).number, text: v.state.sliceDoc(r.from, r.to) };
     };
-    const info = languageOf(path);
     setLanguage(info?.name ?? null);
-    let alive = true;
-    if (info && !plain) {
-      void info.load().then((ext) => {
-        if (alive) v.dispatch({ effects: lang.reconfigure(ext) });
-      });
-    }
     return () => {
       alive = false;
       s.state = v.state;
+      s.hooks.save = idle.save;
+      s.hooks.update = idle.update;
       sessions.set(fileDirtyKey, s);
       selectionRef.current = () => null;
       v.destroy();

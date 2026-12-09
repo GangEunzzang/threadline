@@ -20,7 +20,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 ### Changed
 
 - Opening a pull request no longer counts as shipped: the Ship stage waits until the pull request is merged.
-- Files on each feature (FI-1 to FI-5): an explorer of the feature's folder with changed-file badges, ⌘P quick open with fuzzy search and `path:line`, a CodeMirror editor that saves with ⌘S and asks before overwriting the agent's changes, Add to chat for a file or selected lines, and viewers for images, PDF, Markdown, Mermaid and CSV.
+- Files on each feature (FI-1 to FI-5): an explorer of the feature's folder with changed-file badges, ⌘P quick open with fuzzy search and `path:line`, a CodeMirror editor that saves with ⌘S and asks before overwriting the agent's changes, Add to chat for a file or selected lines, and viewers for images, PDF, Markdown, Mermaid and CSV. Create, rename and delete (with 10 s undo) in the tree, per-tab undo history, before/after compare for changed images, and pan and zoom on diagrams.
 
 ## 0.1.0
 

@@ -1281,6 +1281,8 @@ fn files_open_from_the_feature_folder_and_saves_never_overwrite_the_agent() {
     let before = app.read_file(&f.id, "src/lib.rs").expect("reads the repository");
     assert!(before.read_only);
     assert!(app.write_file(&f.id, "src/lib.rs", "mine", &before.version).is_err());
+    assert!(app.create_file(&f.id, "new.ts", false).is_err(), "nothing changes before the feature has a folder");
+    assert!(app.delete_file(&f.id, "src/lib.rs").is_err());
     assert_eq!(files.roots.lock().expect("lock").last().map(|p| p.as_path()), Some(Path::new("/repo")));
 
     app.approve_spec(&f.id).expect("approves");
@@ -1299,6 +1301,13 @@ fn files_open_from_the_feature_folder_and_saves_never_overwrite_the_agent() {
     let fresh = app.read_file(&f.id, "src/lib.rs").expect("rereads");
     assert!(matches!(app.write_file(&f.id, "src/lib.rs", "mine\n", &fresh.version).expect("saves"), tl_core::FileWrite::Saved { .. }));
     assert_eq!(files.files.lock().expect("lock").get("src/lib.rs").map(String::as_str), Some("mine\n"));
+
+    app.create_file(&f.id, "web/Coupon.tsx", false).expect("creates");
+    app.rename_file(&f.id, "web/Coupon.tsx", "web/CouponField.tsx").expect("renames");
+    let gone = app.delete_file(&f.id, "web/CouponField.tsx").expect("deletes");
+    assert!(!files.files.lock().expect("lock").contains_key("web/CouponField.tsx"));
+    assert_eq!(app.restore_file(&f.id, &gone.token).expect("undoes"), "web/CouponField.tsx");
+    assert!(files.files.lock().expect("lock").contains_key("web/CouponField.tsx"));
 }
 
 /// Stops at the plan limit on its first run, then works normally.

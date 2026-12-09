@@ -4,7 +4,8 @@ import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import { useComposerRefs } from "../../shared/composerRefs";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
-import { useFile, useSaveFile } from "./api";
+import { useBaseFile, useFile, useFileDir, useSaveFile } from "./api";
+import { ImageCompare } from "./Inspect";
 import type { Selection } from "./CodeEditor";
 import { baseName, dirtyKey, formatSize, useFiles, viewerFor } from "./model";
 import { CsvView, ImageView, MermaidView, PdfView, useCsv } from "./Viewers";
@@ -74,6 +75,9 @@ function Loaded({ repo, id, fileKey, path, file, renderMarkdown, onOpen }: Props
   const addRef = useComposerRefs((s) => s.add);
   const reveal = useFiles((s) => s.reveal);
   const viewer = viewerFor(path, file.kind);
+  const changed = useFileDir(repo, id, "").data?.changes.find((c) => c.path === path)?.status;
+  const before = useBaseFile(repo, id, path, viewer === "image" && changed === "modified");
+  const beforeSrc = before.data?.kind === "image" ? before.data.body : null;
   const rich = viewer === "markdown" || viewer === "mermaid" || viewer === "csv";
   const [mode, setMode] = useState<"view" | "source">("view");
   const showSource = rich && mode === "source";
@@ -161,7 +165,7 @@ function Loaded({ repo, id, fileKey, path, file, renderMarkdown, onOpen }: Props
       <div className={styles.viewer}>
         {viewer === "binary" && <p className={styles.viewerNote}>{t("binary", { size: formatSize(file.size) })}</p>}
         {(viewer === "image" || viewer === "pdf") && !file.body && <p className={styles.viewerNote}>{t("tooLarge", { size: formatSize(file.size) })}</p>}
-        {viewer === "image" && file.body && <ImageView src={file.body} name={baseName(path)} />}
+        {viewer === "image" && file.body && (beforeSrc ? <ImageCompare before={beforeSrc} after={file.body} name={baseName(path)} /> : <ImageView src={file.body} name={baseName(path)} />)}
         {viewer === "pdf" && file.body && <PdfView src={file.body} />}
         {viewer === "mermaid" && <MermaidView source={file.body ?? ""} />}
         {viewer === "csv" && <CsvView rows={csv} />}

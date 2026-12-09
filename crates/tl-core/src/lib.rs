@@ -44,5 +44,5 @@ pub use branch::{BranchList, BranchStatus, BranchUpdate, MergeIn};
 pub use pr::{CheckState, MergeStyle, PrCheck, PrComment, PrDraft, PrStatus};
 pub use spec::{CriterionState, CriterionStatus, Question};
 pub use stage::{StageId, StageStatus, StageView};
-pub use files::{ChangedPath, FileContent, FileDir, FileHit, FileKind, FileNode, FileRoot, FileStatus, FileWrite};
+pub use files::{ChangedPath, FileContent, FileDir, FileHit, FileKind, FileNode, FileRoot, FileStatus, FileTrashed, FileWrite};
 pub use usage::{LimitKind, LimitWindow, UsageReport, UsageSource, UsageStatus};

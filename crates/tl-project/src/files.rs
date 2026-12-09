@@ -116,6 +116,59 @@ fn resolve(root: &Path, path: &str) -> PortResult<PathBuf> {
     Ok(file)
 }
 
+/// A path that doesn't exist yet, inside `root`, under a folder that does.
+fn resolve_new(root: &Path, path: &str) -> PortResult<PathBuf> {
+    let path = path.trim_start_matches("./").trim_end_matches('/');
+    let outside = || PortError(t!("That path is outside the folder.", "폴더 밖의 경로예요."));
+    if !files::safe_path(path) || !path.rsplit('/').next().is_some_and(files::valid_name) {
+        return Err(outside());
+    }
+    let file = root.join(path);
+    let parent = file.parent().ok_or_else(outside)?;
+    let real = parent.canonicalize().map_err(|_| not_found(path))?;
+    if !real.starts_with(root.canonicalize().map_err(|e| PortError(e.to_string()))?) {
+        return Err(outside());
+    }
+    if file.symlink_metadata().is_ok() {
+        return Err(PortError(t!("{path} already exists.", "{path}이(가) 이미 있어요.")));
+    }
+    Ok(file)
+}
+
+/// A viewer-ready copy of bytes that aren't on disk, such as an older version of the file.
+fn from_bytes(path: &str, bytes: &[u8]) -> FileContent {
+    let kind = files::kind_of(path, &bytes[..bytes.len().min(8192)]);
+    let size = bytes.len() as u64;
+    let version = files::version_of(bytes);
+    let base = FileContent { path: path.to_string(), kind, body: None, size, version, read_only: true, truncated: false, pages: None };
+    match kind {
+        FileKind::Binary => base,
+        FileKind::Image | FileKind::Pdf if size > files::PREVIEW_LIMIT => FileContent { truncated: true, ..base },
+        FileKind::Image | FileKind::Pdf => {
+            let mime = if kind == FileKind::Pdf { "application/pdf" } else { files::image_mime(path) };
+            let pages = if kind == FileKind::Pdf { files::pdf_pages(bytes) } else { None };
+            FileContent { body: Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))), pages, ..base }
+        }
+        FileKind::Text => {
+            let truncated = size > files::TEXT_LIMIT;
+            let end = if truncated { files::TEXT_LIMIT as usize } else { bytes.len() };
+            FileContent { body: Some(String::from_utf8_lossy(&bytes[..end]).into_owned()), truncated, ..base }
+        }
+    }
+}
+
+const TRASH_KEEP: Duration = Duration::from_secs(60 * 60);
+
+fn purge_old(bin: &Path) {
+    let Ok(entries) = fs::read_dir(bin) else { return };
+    for e in entries.flatten() {
+        let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > TRASH_KEEP);
+        if old {
+            let _ = fs::remove_dir_all(e.path());
+        }
+    }
+}
+
 impl LocalFiles {
     fn rebuild(&self, root: &Path) -> Arc<Vec<String>> {
         let list = Arc::new(list_files(root));
@@ -250,6 +303,75 @@ impl WorkFiles for LocalFiles {
         self.forget(root);
         Ok(FileWrite::Saved { version: files::version_of(text.as_bytes()) })
     }
+
+    fn empty_dirs(&self, root: &Path, dir: &str) -> Vec<String> {
+        let Ok(folder) = (if dir.is_empty() { Ok(root.to_path_buf()) } else { resolve(root, dir) }) else { return Vec::new() };
+        let Ok(entries) = fs::read_dir(folder) else { return Vec::new() };
+        entries
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .filter(|e| fs::read_dir(e.path()).is_ok_and(|mut d| d.next().is_none()))
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n != ".git" && n != ".threadline")
+            .collect()
+    }
+
+    fn create(&self, root: &Path, path: &str, dir: bool) -> PortResult<()> {
+        let file = resolve_new(root, path)?;
+        let made = if dir { fs::create_dir(&file) } else { fs::OpenOptions::new().write(true).create_new(true).open(&file).map(|_| ()) };
+        made.map_err(|e| PortError(e.to_string()))?;
+        self.forget(root);
+        Ok(())
+    }
+
+    fn rename(&self, root: &Path, from: &str, to: &str) -> PortResult<()> {
+        let source = resolve(root, from)?;
+        let target = resolve_new(root, to)?;
+        fs::rename(&source, &target).map_err(|e| PortError(e.to_string()))?;
+        self.forget(root);
+        Ok(())
+    }
+
+    fn trash(&self, root: &Path, path: &str, bin: &Path) -> PortResult<String> {
+        let source = resolve(root, path)?;
+        if source.canonicalize().ok() == root.canonicalize().ok() {
+            return Err(PortError(t!("The feature folder itself can't be deleted here.", "기능 폴더 자체는 여기서 지울 수 없어요.")));
+        }
+        purge_old(bin);
+        let token = format!("{}-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0), std::process::id());
+        let slot = bin.join(&token);
+        let err = |e: std::io::Error| PortError(e.to_string());
+        fs::create_dir_all(&slot).map_err(err)?;
+        fs::write(slot.join("path"), format!("{}\n{}", root.display(), path)).map_err(err)?;
+        fs::rename(&source, slot.join("item")).map_err(err)?;
+        self.forget(root);
+        Ok(token)
+    }
+
+    fn restore(&self, root: &Path, bin: &Path, token: &str) -> PortResult<String> {
+        let gone = || PortError(t!("That delete can't be undone anymore.", "이제 되돌릴 수 없어요."));
+        if !files::valid_name(token) {
+            return Err(gone());
+        }
+        let slot = bin.join(token);
+        let meta = fs::read_to_string(slot.join("path")).map_err(|_| gone())?;
+        let (from_root, path) = meta.split_once('\n').ok_or_else(gone)?;
+        if Path::new(from_root) != root {
+            return Err(gone());
+        }
+        let target = resolve_new(root, path)?;
+        fs::rename(slot.join("item"), &target).map_err(|e| PortError(e.to_string()))?;
+        let _ = fs::remove_dir_all(&slot);
+        self.forget(root);
+        Ok(path.to_string())
+    }
+
+    fn read_base(&self, root: &Path, base: Option<&str>, path: &str) -> PortResult<Option<FileContent>> {
+        if !files::safe_path(path) {
+            return Err(not_found(path));
+        }
+        Ok(git(root, &["show", &format!("{}:{path}", base.unwrap_or("HEAD"))]).map(|bytes| from_bytes(path, &bytes)))
+    }
 }
 
 #[cfg(test)]
@@ -301,6 +423,35 @@ mod tests {
         assert!(matches!(again, FileWrite::Conflict { ref body, .. } if body == "agent\n"));
         assert_eq!(fs::read_to_string(d.join("src/a.ts")).expect("read"), "agent\n");
         assert!(files.read(&d, "../etc/passwd").is_err());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn creates_renames_trashes_and_restores() {
+        let d = repo("ops");
+        let bin = d.join(".threadline/trash");
+        let files = LocalFiles::default();
+        files.create(&d, "src/new", true).expect("folder");
+        assert_eq!(files.empty_dirs(&d, "src"), vec!["new".to_string()]);
+        files.create(&d, "src/new/b.ts", false).expect("file");
+        assert!(files.create(&d, "src/new/b.ts", false).is_err(), "never replaces a file");
+        assert!(files.create(&d, "../escape.ts", false).is_err());
+        files.rename(&d, "src/new/b.ts", "src/new/c.ts").expect("rename");
+        assert!(d.join("src/new/c.ts").is_file() && !d.join("src/new/b.ts").exists());
+        assert!(files.rename(&d, "src/a.ts", "README.md").is_err(), "never renames over a file");
+
+        let token = files.trash(&d, "src/new", &bin).expect("trash");
+        assert!(!d.join("src/new").exists());
+        assert!(!files.index(&d).expect("index").iter().any(|p| p.starts_with("src/new")));
+        assert_eq!(files.restore(&d, &bin, &token).expect("restore"), "src/new");
+        assert!(d.join("src/new/c.ts").is_file());
+        assert!(files.restore(&d, &bin, &token).is_err(), "only once");
+        assert!(files.restore(&d, &bin, "../x").is_err());
+
+        fs::write(d.join("src/a.ts"), "two\n").expect("edit");
+        let before = files.read_base(&d, None, "src/a.ts").expect("base").expect("exists at HEAD");
+        assert_eq!(before.body.as_deref(), Some("one\n"));
+        assert!(files.read_base(&d, None, "src/new/c.ts").expect("base").is_none());
         let _ = fs::remove_dir_all(&d);
     }
 }

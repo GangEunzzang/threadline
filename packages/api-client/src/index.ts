@@ -145,3 +145,4 @@ export type { FileNode } from "./generated/FileNode";
 export type { FileRoot } from "./generated/FileRoot";
 export type { FileStatus } from "./generated/FileStatus";
 export type { FileWrite } from "./generated/FileWrite";
+export type { FileTrashed } from "./generated/FileTrashed";

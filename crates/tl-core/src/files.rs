@@ -90,6 +90,14 @@ pub enum FileWrite {
     Conflict { version: String, body: String },
 }
 
+/// A deleted file or folder, kept for a while so it can be put back.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct FileTrashed {
+    pub token: String,
+    pub path: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct FileHit {
@@ -156,6 +164,12 @@ pub fn pdf_pages(bytes: &[u8]) -> Option<u32> {
     (count > 0).then_some(count)
 }
 
+/// A file or folder name typed by a person: one path segment, no hidden tricks.
+pub fn valid_name(name: &str) -> bool {
+    let name = name.trim();
+    !name.is_empty() && name != "." && name != ".." && !name.contains('/') && !name.contains('\\') && !name.contains('\0')
+}
+
 /// A path a request may name: relative, inside the root, no `..`.
 pub fn safe_path(rel: &str) -> bool {
     crate::docs::safe_path(rel)
@@ -189,10 +203,11 @@ fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     }
 }
 
-/// The folders and files directly inside `dir`, folders first, in natural order.
-pub fn children(index: &[String], dir: &str, changes: &[ChangedPath]) -> Vec<FileNode> {
+/// The folders and files directly inside `dir`, folders first, in natural order. `empty` names folders with
+/// nothing in them yet, which git doesn't list.
+pub fn children(index: &[String], dir: &str, changes: &[ChangedPath], empty: &[String]) -> Vec<FileNode> {
     let prefix = if dir.is_empty() { String::new() } else { format!("{dir}/") };
-    let mut seen: HashMap<&str, bool> = HashMap::new();
+    let mut seen: HashMap<&str, bool> = empty.iter().map(|n| (n.as_str(), true)).collect();
     for path in index {
         let Some(rest) = path.strip_prefix(prefix.as_str()) else { continue };
         match rest.split_once('/') {
@@ -336,7 +351,7 @@ mod tests {
     fn lists_one_level_folders_first_in_natural_order() {
         let index = idx(&["web/cart/CartSummary.tsx", "web/cart/item10.ts", "web/cart/item9.ts", "README.md", "api/x.py", "package.json"]);
         let changes = vec![ChangedPath { path: "web/cart/CartSummary.tsx".into(), status: FileStatus::Modified }];
-        let root: Vec<(String, bool, Option<FileStatus>)> = children(&index, "", &changes).into_iter().map(|n| (n.path, n.dir, n.change)).collect();
+        let root: Vec<(String, bool, Option<FileStatus>)> = children(&index, "", &changes, &[]).into_iter().map(|n| (n.path, n.dir, n.change)).collect();
         assert_eq!(
             root,
             vec![
@@ -346,7 +361,9 @@ mod tests {
                 ("README.md".into(), false, None),
             ]
         );
-        let cart: Vec<String> = children(&index, "web/cart", &changes).into_iter().map(|n| n.name).collect();
+        let with_empty: Vec<(String, bool)> = children(&index, "", &[], &["zz".into(), "api".into()]).into_iter().map(|n| (n.name, n.dir)).collect();
+        assert_eq!(with_empty[..3], [("api".into(), true), ("web".into(), true), ("zz".into(), true)]);
+        let cart: Vec<String> = children(&index, "web/cart", &changes, &[]).into_iter().map(|n| n.name).collect();
         assert_eq!(cart, vec!["CartSummary.tsx", "item9.ts", "item10.ts"]);
     }
 
@@ -394,5 +411,6 @@ mod tests {
         assert_eq!(version_of(b"same"), version_of(b"same"));
         assert_eq!(pdf_pages(b"<< /Type /Pages >> << /Type /Page >> << /Type/Page >>"), Some(2));
         assert!(!safe_path("../x") && safe_path("a/b.ts"));
+        assert!(valid_name("New file.ts") && !valid_name("a/b") && !valid_name("..") && !valid_name("  "));
     }
 }

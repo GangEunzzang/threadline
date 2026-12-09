@@ -95,12 +95,15 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 
 **Files** (top right of a feature) shows the feature's own folder: the explorer on the left, open files as tabs on the right.
 
+- **+** and the folder button at the top of the explorer add a file or folder in the folder you last picked. Hover a row for **Rename** (or press F2) and **Delete**. A delete can be undone for 10 seconds.
 - The explorer leaves out what `.gitignore` ignores. **A** marks added files and **M** changed ones; a dot on a folder means something inside changed. **Changed** lists only those files.
 - Press **⌘P** anywhere on the feature to find a file by name. Type parts of the path in any order (`cart sum`), add `:12` to jump to line 12, or type just `:12` for the open file.
 - Edit and press **⌘S** to save. The agent works in the same folder, so it sees your edit. If the agent changed the file while you were editing, choose **Keep mine** or **Use theirs**. A file you didn't touch reloads by itself.
 - Files over 1 MB open read-only. Before the agent has started building, the feature has no folder yet, so Files shows the repository, read-only.
 - **Add to chat** puts the file, or the lines you selected, into the message box as a chip. The agent gets the path and the selected code with your message.
 - Images, PDFs, Markdown, Mermaid diagrams (`.mmd`) and CSV or TSV tables open in a viewer. Markdown, diagrams and tables have a **Source** switch for editing.
+- A changed image opens next to how it looked when the feature started: **Side by side**, or **Swipe** to drag a divider across both.
+- Drag a diagram to move it; pinch or ⌘-scroll to zoom, and **Fit** to see it whole.
 
 ## Shipping
 

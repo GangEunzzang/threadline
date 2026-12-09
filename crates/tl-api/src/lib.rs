@@ -255,6 +255,16 @@ pub enum Request {
     FilesRead { repo: String, id: FeatureId, path: String },
     #[serde(rename = "files.write")]
     FilesWrite { repo: String, id: FeatureId, path: String, text: String, version: String },
+    #[serde(rename = "files.create")]
+    FilesCreate { repo: String, id: FeatureId, path: String, dir: bool },
+    #[serde(rename = "files.rename")]
+    FilesRename { repo: String, id: FeatureId, from: String, to: String },
+    #[serde(rename = "files.delete")]
+    FilesDelete { repo: String, id: FeatureId, path: String },
+    #[serde(rename = "files.restore")]
+    FilesRestore { repo: String, id: FeatureId, token: String },
+    #[serde(rename = "files.base")]
+    FilesBase { repo: String, id: FeatureId, path: String },
     /// Fuzzy file search over a feature's folder, or the repository without `id`; for quick open and file mentions.
     #[serde(rename = "files.search")]
     FilesSearch { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId>, query: String, #[serde(default)] #[ts(optional)] limit: Option<u32> },

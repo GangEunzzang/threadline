@@ -49,6 +49,7 @@ import type { FileContent } from "./generated/FileContent";
 import type { FileDir } from "./generated/FileDir";
 import type { FileHit } from "./generated/FileHit";
 import type { FileWrite } from "./generated/FileWrite";
+import type { FileTrashed } from "./generated/FileTrashed";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -176,6 +177,11 @@ type Results = {
   "files.read": FileContent;
   "files.write": FileWrite;
   "files.search": FileHit[];
+  "files.create": null;
+  "files.rename": null;
+  "files.delete": FileTrashed;
+  "files.restore": string;
+  "files.base": FileContent | null;
   "crash.list": CrashList;
   "crash.delete": null;
 };

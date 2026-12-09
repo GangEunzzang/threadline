@@ -20,7 +20,14 @@ type State = {
   setChangedOnly: (key: string, on: boolean) => void;
   setDirty: (key: string, path: string, dirty: boolean) => void;
   showQuickOpen: (key: string | null) => void;
+  /** A file or folder got a new path: tabs, open folders and unsaved marks follow it. */
+  moved: (key: string, from: string, to: string) => void;
+  /** A file or folder is gone: its tabs close and its unsaved marks are dropped. */
+  removed: (key: string, path: string) => void;
 };
+
+export const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
+const swap = (path: string, from: string, to: string) => (under(path, from) ? `${to}${path.slice(from.length)}` : path);
 
 export const featureKey = (repo: string, id: string) => `${repo}\n${id}`;
 export const dirtyKey = (key: string, path: string) => `${key}\n${path}`;
@@ -76,6 +83,23 @@ export const useFiles = create<State>()(
           return { dirty: next };
         }),
       showQuickOpen: (key) => set({ quickOpen: key }),
+      moved: (key, from, to) =>
+        set((s) => ({
+          ...update(s, key, (f) => ({
+            tabs: f.tabs.map((t) => swap(t, from, to)),
+            active: f.active ? swap(f.active, from, to) : null,
+            expanded: f.expanded.map((d) => swap(d, from, to)),
+          })),
+          dirty: Object.fromEntries(Object.entries(s.dirty).map(([k, v]) => (k.startsWith(`${key}\n`) ? [`${key}\n${swap(k.slice(key.length + 1), from, to)}`, v] : [k, v]))),
+        })),
+      removed: (key, path) =>
+        set((s) => ({
+          ...update(s, key, (f) => {
+            const tabs = f.tabs.filter((t) => !under(t, path));
+            return { tabs, active: f.active && under(f.active, path) ? (tabs[tabs.length - 1] ?? null) : f.active, expanded: f.expanded.filter((d) => !under(d, path)) };
+          }),
+          dirty: Object.fromEntries(Object.entries(s.dirty).filter(([k]) => !(k.startsWith(`${key}\n`) && under(k.slice(key.length + 1), path)))),
+        })),
     }),
     { name: "threadline.files", partialize: (s) => ({ byFeature: s.byFeature }) },
   ),
@@ -129,4 +153,10 @@ export function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** A sensible name: one path segment, not "." or "..". */
+export function nameProblem(name: string): boolean {
+  const n = name.trim();
+  return n === "" || n === "." || n === ".." || n.includes("/") || n.includes("\\");
 }
