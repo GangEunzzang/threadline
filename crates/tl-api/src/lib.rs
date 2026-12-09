@@ -48,11 +48,21 @@ pub enum Request {
     #[serde(rename = "spec.approve")]
     SpecApprove { repo: String, id: FeatureId },
     #[serde(rename = "message.send")]
-    MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String>, allow_commands: Option<bool>, #[serde(default)] attachments: Vec<String>, #[serde(default)] #[ts(optional)] target: Option<tl_core::VariantTarget> },
+    MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String>, allow_commands: Option<bool>, #[serde(default)] attachments: Vec<String>, #[serde(default)] #[ts(optional)] target: Option<tl_core::VariantTarget>, #[serde(default)] #[ts(optional)] model: Option<tl_core::ModelChoice> },
     #[serde(rename = "message.send_queued")]
     MessageSendQueued { repo: String, id: FeatureId },
     #[serde(rename = "message.cancel")]
     MessageCancel { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64 },
+    #[serde(rename = "message.edit_queued")]
+    MessageEditQueued { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64, text: String },
+    #[serde(rename = "message.reorder_queued")]
+    MessageReorderQueued { repo: String, id: FeatureId, #[ts(type = "number[]")] seqs: Vec<i64> },
+    #[serde(rename = "models.list")]
+    ModelsList { repo: String },
+    #[serde(rename = "models.set_default")]
+    ModelsSetDefault { repo: String, agent: String, choice: tl_core::ModelChoice },
+    #[serde(rename = "attach.paste")]
+    AttachPaste { repo: String, id: FeatureId, png_base64: String },
     #[serde(rename = "term.run")]
     TermRun { repo: String, id: FeatureId, command: String },
     #[serde(rename = "process.get")]
@@ -65,6 +75,16 @@ pub enum Request {
     PreviewStart { repo: String, id: FeatureId },
     #[serde(rename = "term.open")]
     TermOpen { repo: String, id: FeatureId, resume: bool },
+    #[serde(rename = "term.layout")]
+    TermLayout { repo: String, id: FeatureId },
+    #[serde(rename = "term.save")]
+    TermSave { repo: String, id: FeatureId, layout: tl_core::terminal::TermLayout },
+    #[serde(rename = "term.attach")]
+    TermAttach { repo: String, id: FeatureId, pane: String, cols: u16, rows: u16, #[serde(default)] restart: bool },
+    #[serde(rename = "term.write")]
+    TermWrite { repo: String, pane: String, data: String },
+    #[serde(rename = "term.resize")]
+    TermResize { repo: String, pane: String, cols: u16, rows: u16 },
     #[serde(rename = "feature.diff")]
     FeatureDiff { repo: String, id: FeatureId, path: String },
     #[serde(rename = "checks.suggest")]
@@ -111,6 +131,8 @@ pub enum Request {
     AgentsTools { repo: Option<String> },
     #[serde(rename = "tools.allow")]
     ToolsAllow { repo: String, id: FeatureId, rule: String, always: bool, allow_commands: Option<bool> },
+    #[serde(rename = "tools.remember")]
+    ToolsRemember { repo: String, rule: String },
     #[serde(rename = "tools.forget")]
     ToolsForget { repo: String, rule: String },
     #[serde(rename = "settings.locale")]
@@ -247,6 +269,12 @@ pub enum Request {
     DocsRestore { repo: String, id: FeatureId, path: String },
     #[serde(rename = "pins.list")]
     PinsList { repo: String },
+    #[serde(rename = "prompts.list")]
+    PromptsList { repo: String },
+    #[serde(rename = "prompts.save")]
+    PromptsSave { repo: String, text: String, #[serde(default)] #[ts(optional)] name: Option<String> },
+    #[serde(rename = "prompts.remove")]
+    PromptsRemove { repo: String, id: String },
     #[serde(rename = "pins.set")]
     PinsSet { repo: String, ids: Vec<FeatureId> },
     #[serde(rename = "files.list")]
@@ -309,6 +337,16 @@ pub struct RepoInfo {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DaemonEvent {
     Thread { repo: String, event: Event },
+    /// Live output of a terminal pane, base64; `at` is the pane's byte count before it.
+    TermData { pane: String, #[ts(type = "number")] at: u64, data: String },
+    TermExit { pane: String, code: Option<i32> },
+}
+
+impl Request {
+    /// Typing and resizing must reach a terminal in the order they were sent.
+    pub fn ordered(&self) -> bool {
+        matches!(self, Request::TermWrite { .. } | Request::TermResize { .. })
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]

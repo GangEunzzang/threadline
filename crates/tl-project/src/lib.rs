@@ -32,8 +32,8 @@ impl Project for LocalProject {
         dir.join(path).exists()
     }
 
-    fn share(&self, from: &Path, to: &Path) -> tl_core::ports::PortResult<tl_core::machine::Shared> {
-        share(from, to)
+    fn share(&self, from: &Path, to: &Path, link: bool) -> tl_core::ports::PortResult<tl_core::machine::Shared> {
+        share(from, to, link)
     }
 
     fn write_file(&self, dir: &Path, path: &str, body: &str, executable: bool) -> tl_core::ports::PortResult<()> {
@@ -334,11 +334,12 @@ fn design_guides(dir: &Path, libraries: &[String]) -> Vec<String> {
 mod docs;
 pub use docs::LocalDocs;
 
-/// APFS clones cost no space until a file changes, so each folder still owns its copy. Elsewhere (another
-/// volume, another file system) the folder is linked to the repository's instead.
-fn share(from: &Path, to: &Path) -> tl_core::ports::PortResult<tl_core::machine::Shared> {
+/// APFS clones cost no space until a file changes, so each folder still owns its copy. A link is used when
+/// asked, or where cloning isn't possible (another volume, another file system).
+fn share(from: &Path, to: &Path, link: bool) -> tl_core::ports::PortResult<tl_core::machine::Shared> {
     use tl_core::machine::Shared;
-    let cloned = std::process::Command::new("cp").arg("-cR").arg(from).arg(to).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
+    let cloned = !link
+        && std::process::Command::new("cp").arg("-cR").arg(from).arg(to).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
     if cloned {
         return Ok(Shared::Cloned);
     }
@@ -367,7 +368,7 @@ mod share_tests {
         std::os::unix::fs::symlink("left-pad", from.join("alias")).expect("test files");
         let to = root.join("feature/node_modules");
         fs::create_dir_all(to.parent().expect("test files")).expect("test files");
-        let how = share(&from, &to).expect("test files");
+        let how = share(&from, &to, false).expect("test files");
         assert_eq!(fs::read_to_string(to.join("left-pad/index.js")).expect("test files"), "module.exports = 1");
         if how == tl_core::machine::Shared::Cloned {
             #[cfg(unix)]
@@ -375,6 +376,10 @@ mod share_tests {
             fs::write(to.join("left-pad/index.js"), "changed").expect("test files");
             assert_eq!(fs::read_to_string(from.join("left-pad/index.js")).expect("test files"), "module.exports = 1");
         }
+        let linked = root.join("other/node_modules");
+        fs::create_dir_all(linked.parent().expect("parent")).expect("test files");
+        assert_eq!(share(&from, &linked, true).expect("test files"), tl_core::machine::Shared::Linked);
+        assert_eq!(fs::read_link(&linked).expect("a link"), from);
         let _ = fs::remove_dir_all(&root);
     }
 }

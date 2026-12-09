@@ -26,7 +26,7 @@ pub struct RepoConfig {
     pub copy: Vec<String>,
     /// Heavy untracked folders, like `node_modules`, cloned into each new feature folder before the setup command runs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub shared: Vec<String>,
+    pub shared: Vec<SharedFolder>,
     /// Tool rules agents may use in this repository without asking, e.g. `mcp__pencil`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allow_tools: Vec<String>,
@@ -48,6 +48,9 @@ pub struct RepoConfig {
     /// How releases are built and deployed: the person's own commands, per environment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deploy: Option<crate::release::DeployConfig>,
+    /// The model each agent starts with in this repository, keyed by agent id.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub models: std::collections::BTreeMap<String, crate::model::ModelChoice>,
 }
 
 /// Which part of the repository the map draft and design scans read.
@@ -55,6 +58,35 @@ pub struct RepoConfig {
 pub struct ScanScope {
     pub app: Option<String>,
     pub ignore: Vec<String>,
+}
+
+/// A heavy folder given to each new feature folder: cloned (each folder owns its copy) or linked (one folder for all).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct SharedFolder {
+    pub path: String,
+    #[serde(default)]
+    pub link: bool,
+}
+
+/// Also reads the plain paths the first version wrote.
+impl<'de> Deserialize<'de> for SharedFolder {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Either {
+            Path(String),
+            Full {
+                path: String,
+                #[serde(default)]
+                link: bool,
+            },
+        }
+        Ok(match Either::deserialize(d)? {
+            Either::Path(path) => SharedFolder { path, link: false },
+            Either::Full { path, link } => SharedFolder { path, link },
+        })
+    }
 }
 
 /// A path inside the repository, or none when it is empty, absolute or climbs out with `..`.
@@ -130,5 +162,7 @@ mod tests {
         assert_eq!(clean_relative("../elsewhere"), None);
         assert_eq!(clean_relative("/etc"), None);
         assert_eq!(clean_relative("./x"), None);
+        let config: RepoConfig = serde_json::from_str(r#"{"shared":["node_modules",{"path":".cache","link":true}]}"#).expect("parses");
+        assert_eq!(config.shared, [SharedFolder { path: "node_modules".into(), link: false }, SharedFolder { path: ".cache".into(), link: true }]);
     }
 }

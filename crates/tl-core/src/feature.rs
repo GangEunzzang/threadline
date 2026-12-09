@@ -89,6 +89,8 @@ pub struct RunState {
     pub branch: String,
     pub worktree: String,
     pub base: String,
+    /// The model the person chose for this run; none means the agent's default.
+    pub model: Option<crate::model::ModelChoice>,
 }
 
 /// `stale` marks results recorded before the latest code change.
@@ -182,6 +184,7 @@ pub struct QueuedMessage {
     pub attachments: Vec<String>,
     pub allow_commands: bool,
     pub target: Option<crate::design::VariantTarget>,
+    pub model: Option<crate::model::ModelChoice>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -287,6 +290,7 @@ pub struct FeatureView {
     pub criteria: Vec<String>,
     pub questions: Vec<QuestionView>,
     pub queued: Vec<QueuedMessage>,
+    pub context: Option<crate::model::ContextView>,
     pub reviewing: bool,
     pub progress: Option<CriteriaView>,
     pub design: Option<DesignView>,
@@ -317,6 +321,7 @@ impl FeatureView {
         let mut design: Option<DesignView> = None;
         let mut questions: Vec<QuestionView> = Vec::new();
         let mut queued: Vec<QueuedMessage> = Vec::new();
+        let mut context: Option<crate::model::ContextView> = None;
         let mut progress: Option<CriteriaView> = None;
         let mut worktree_kept = false;
         let mut issue = None;
@@ -349,16 +354,30 @@ impl FeatureView {
                         agent: agent.clone(),
                         running: true,
                         purpose: *purpose,
-                        session_id: last_run.as_ref().and_then(|r| r.session_id.clone()),
+                        session_id: last_run.as_ref().filter(|r| r.agent == *agent).and_then(|r| r.session_id.clone()),
                         branch: branch.clone(),
                         worktree: worktree.clone(),
                         base: base.clone(),
+                        model: None,
                     });
                 }
                 EventKind::AgentSession { session_id, .. } => {
                     if let Some(r) = last_run.as_mut() {
+                        if r.session_id.as_ref().is_some_and(|s| s != session_id) {
+                            context = None;
+                        }
                         r.session_id = Some(session_id.clone());
                     }
+                }
+                EventKind::RunModel { model, .. } => {
+                    if let Some(r) = last_run.as_mut() {
+                        r.model = Some(model.clone());
+                    }
+                }
+                EventKind::AgentContext { used, window, model, .. } => {
+                    let same_model = context.as_ref().is_some_and(|c| c.model == *model);
+                    let window = window.or_else(|| context.as_ref().filter(|_| same_model).and_then(|c| c.window));
+                    context = Some(crate::model::ContextView { used: *used, window, model: model.clone() });
                 }
                 EventKind::RunFinished { ok, .. } => {
                     facts.run_running = false;
@@ -604,13 +623,22 @@ impl FeatureView {
                         stale: false,
                     });
                 }
-                EventKind::MessageQueued { text, attachments, allow_commands, target } => queued.push(QueuedMessage {
+                EventKind::MessageQueued { text, attachments, allow_commands, target, model } => queued.push(QueuedMessage {
                     seq: e.seq,
                     text: text.clone(),
                     attachments: attachments.clone(),
                     allow_commands: *allow_commands,
                     target: target.clone(),
+                    model: model.clone(),
                 }),
+                EventKind::MessageQueueEdited { seq, text } => {
+                    if let Some(q) = queued.iter_mut().find(|q| q.seq == *seq) {
+                        q.text = text.clone();
+                    }
+                }
+                EventKind::MessageQueueReordered { seqs } => {
+                    queued.sort_by_key(|q| seqs.iter().position(|s| *s == q.seq).unwrap_or(usize::MAX));
+                }
                 EventKind::MessageUnqueued { seq, .. } => queued.retain(|q| q.seq != *seq),
                 EventKind::RunPaused { run_id, resets_ms, resumes } => paused = Some(PausedRun { run_id: run_id.clone(), resets_ms: *resets_ms, resumes: *resumes }),
                 EventKind::PauseEnded { run_id, .. } => {
@@ -620,6 +648,7 @@ impl FeatureView {
                 }
                 EventKind::AgentText { .. }
                 | EventKind::AgentTool { .. }
+                | EventKind::AgentUsage { .. }
                 | EventKind::SpecSuggestions { .. }
                 | EventKind::Released { .. }
                 | EventKind::DocsDraftStarted { .. }
@@ -668,6 +697,7 @@ impl FeatureView {
             reviewing: facts.run_running && facts.run_purpose == RunPurpose::SpecReview,
             questions,
             queued,
+            context,
             progress,
             design,
             checks,

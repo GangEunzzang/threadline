@@ -6,6 +6,7 @@ import { muteKey, useNotifyPrefs } from "../../shared/notifyPrefs";
 import { Notice } from "../../shared/Notice";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useSetupDialog } from "../../shared/setupDialog";
+import { TERM_SIZES, useTermFont } from "../../shared/termFont";
 import { useTheme, type Theme } from "../../shared/theme";
 import { relativeTime } from "../../shared/time";
 import { AgentToolsSection } from "./AgentToolsSection";
@@ -19,7 +20,7 @@ const ALLOW_KEY = "threadline.allowCommands";
 
 const text: Dict<
   | "foldersTitle" | "removeShipped" | "foldersHelp" | "noFolders" | "inUse" | "shipped" | "inProgress" | "keep" | "keepLabel" | "remove"
-  | "settings" | "appearance" | "language" | "theme" | "matchSystem" | "light" | "dark"
+  | "settings" | "appearance" | "language" | "theme" | "matchSystem" | "light" | "dark" | "termSize"
   | "notifications" | "notifyTitle" | "notifyMeta" | "sound" | "soundLabel" | "muted" | "unmute" | "muteHelp"
   | "agents" | "runTitle" | "runMeta" | "allowLabel" | "defaultsTitle" | "defaultsMeta" | "repoSetup"
   | "privacy" | "noUsage" | "noUsageMeta"
@@ -42,6 +43,7 @@ const text: Dict<
     matchSystem: "Match the system",
     light: "Light",
     dark: "Dark",
+    termSize: "Terminal text size",
     notifications: "Notifications",
     notifyTitle: "Notify me when I’m in another app",
     notifyMeta: "When an agent finishes, designs are ready, checks finish or a feature ships.",
@@ -76,6 +78,7 @@ const text: Dict<
     appearance: "모양",
     language: "언어",
     theme: "테마",
+    termSize: "터미널 글자 크기",
     matchSystem: "시스템 설정 따르기",
     light: "라이트",
     dark: "다크",
@@ -162,6 +165,8 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
   const langPref = useLang((s) => s.pref);
   const setLangPref = useLang((s) => s.setPref);
   const setTheme = useTheme((s) => s.setTheme);
+  const termSize = useTermFont((s) => s.size);
+  const setTermSize = useTermFont((s) => s.setSize);
   const prefs = useNotifyPrefs();
   const openSetup = useSetupDialog((s) => s.setOpen);
   const features = useQuery({ queryKey: ["features", repo.path], queryFn: () => call("features.list", { repo: repo.path }) });
@@ -191,6 +196,16 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
                 {(["system", "light", "dark"] as Theme[]).map((m) => (
                   <button key={m} role="radio" aria-checked={theme === m} className={theme === m ? styles.segOn : styles.seg} onClick={() => setTheme(m)}>
                     {m === "system" ? t("matchSystem") : m === "light" ? t("light") : t("dark")}
+                  </button>
+                ))}
+              </span>
+            </div>
+            <div className={styles.row}>
+              <span className={styles.rowTitle}>{t("termSize")}</span>
+              <span className={styles.segment} role="radiogroup" aria-label={t("termSize")}>
+                {TERM_SIZES.map((s) => (
+                  <button key={s} role="radio" aria-checked={termSize === s} className={termSize === s ? styles.segOn : styles.seg} onClick={() => setTermSize(s)}>
+                    {s}
                   </button>
                 ))}
               </span>

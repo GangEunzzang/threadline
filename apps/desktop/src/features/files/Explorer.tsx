@@ -231,7 +231,7 @@ function Row({ n, open }: { n: FileNode; open: boolean }) {
       {tree.editable && (
         <span className={styles.rowActions}>
           <button className={styles.rowAction} title={t("renameItem", { name: n.name })} aria-label={t("renameItem", { name: n.name })} onClick={() => tree.setEditing({ kind: "rename", path: n.path, dir: n.dir })}>
-            <Icon name="pencil" size={12} />
+            <Icon name="edit" size={12} />
           </button>
           <button className={styles.rowAction} title={t("deleteItem", { name: n.name })} aria-label={t("deleteItem", { name: n.name })} onClick={() => tree.onDelete(n.path)}>
             <Icon name="trash" size={12} />

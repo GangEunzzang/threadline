@@ -129,12 +129,26 @@ export function parsePlan(target: string): PlanItem[] {
     .map((l) => ({ state: l.startsWith("[x]") ? "done" : l.startsWith("[~]") ? "doing" : "todo", text: l.replace(/^\[[ x~]\]\s*/, "") }) as PlanItem);
 }
 
+export function tokenCount(n: number): string {
+  const short = (v: number, unit: string) => `${v >= 100 ? Math.round(v) : Number(v.toFixed(1))}${unit}`;
+  if (n >= 1_000_000) return short(n / 1_000_000, "M");
+  if (n >= 1_000) return short(n / 1_000, "k");
+  return String(n);
+}
+
 export type Refusal = { tool: string; target: string; rule: string; allowed: null | "once" | "always" };
 
 /** `mcp__pencil__get_guidelines` reads as `pencil · get_guidelines`. */
 export function toolLabel(tool: string): string {
   const m = /^mcp__(.+?)__(.+)$/.exec(tool);
   return m ? `${m[1]} · ${m[2]}` : tool;
+}
+
+/** For an MCP tool, its server and the rule that allows all of that server's tools. */
+export function serverOf(tool: string): { name: string; rule: string } | null {
+  const m = /^mcp__(.+?)__(.+)$/.exec(tool);
+  const server = m?.[1];
+  return server ? { name: server, rule: `mcp__${server}__*` } : null;
 }
 
 export type AgentItem = {
@@ -145,6 +159,8 @@ export type AgentItem = {
   blocks: Block[];
   files: FileChange[];
   finished: null | { ok: boolean; summary: string | null; durationMs: number; costUsd: number | null };
+  /** Input plus output tokens, when the agent reports them. */
+  tokens: number | null;
   suggestions: SpecSuggestion[];
   refused: Refusal[];
   /** The run went on after a message sent mid-run; the rest shows below that message. */
@@ -188,7 +204,7 @@ export function buildTimeline(events: Event[]): Item[] {
         const left = current ? runs.get(current) : undefined;
         if (left && !left.finished && left.blocks.length === 0 && left.key.endsWith("c")) items.splice(items.indexOf(left), 1);
         current = k.run_id;
-        const item: AgentItem = { kind: "agent", key: `r${e.seq}`, agent: k.agent, branch: k.branch, blocks: [], files: [], finished: null, suggestions: [], refused: [], continued: false };
+        const item: AgentItem = { kind: "agent", key: `r${e.seq}`, agent: k.agent, branch: k.branch, blocks: [], files: [], finished: null, tokens: null, suggestions: [], refused: [], continued: false };
         runs.set(k.run_id, item);
         items.push(item);
         break;
@@ -216,12 +232,18 @@ export function buildTimeline(events: Event[]): Item[] {
         else run.blocks.push({ type: "steps", steps: [{ tool: k.tool, target: k.target }] });
         break;
       }
+      case "agent_usage": {
+        const run = runs.get(k.run_id);
+        if (run) run.tokens = (run.tokens ?? 0) + k.input_tokens + k.output_tokens;
+        break;
+      }
       case "tool_refused": {
         runs.get(k.run_id)?.refused.push({ tool: k.tool, target: k.target, rule: k.rule, allowed: null });
         break;
       }
       case "tool_allowed": {
-        for (const run of runs.values()) for (const r of run.refused) if (r.rule === k.rule && !r.allowed) r.allowed = k.always ? "always" : "once";
+        for (const run of runs.values())
+          for (const r of run.refused) if (!r.allowed && (r.rule === k.rule || serverOf(r.tool)?.rule === k.rule)) r.allowed = k.always ? "always" : "once";
         break;
       }
       case "files_changed": {

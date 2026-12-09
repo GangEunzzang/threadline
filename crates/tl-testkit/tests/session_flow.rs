@@ -12,6 +12,10 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
     (app, prompts, published)
 }
 
+thread_local! {
+    static TERMINALS: Arc<tl_testkit::FakeTerminals> = Arc::new(tl_testkit::FakeTerminals::default());
+}
+
 type Parts = (App, Prompts, Arc<Mutex<usize>>, Arc<tl_testkit::FakeProcesses>, Arc<tl_testkit::MemoryRuns>);
 
 fn app_parts(script: Vec<AgentEvent>) -> Parts {
@@ -61,6 +65,7 @@ fn app_from(agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts,
         releases: Arc::new(tl_testkit::MemoryReleases::default()),
         docs,
         files,
+        terminals: TERMINALS.with(|t| t.clone()),
     };
     let publish = Arc::new(move |_: &tl_core::Event| {
         if let Ok(mut n) = counter.lock() {
@@ -933,7 +938,6 @@ fn asking_about_the_spec_answers_read_only_and_suggestions_go_into_the_spec() {
 fn stopping_keeps_queued_messages_until_sent_by_hand() {
     let (app, agent, id) = held(false);
     app.send_message(&id, "Add a test", SendOptions::default()).expect("queues");
-    assert!(app.send_queued(&id).is_err(), "nothing goes out by hand while the run works");
     app.stop_run(&id).expect("stops");
     agent.finish("stopped");
     let view = app.feature(&id).expect("loads");
@@ -1120,6 +1124,21 @@ fn pinned_features_keep_their_order_and_drop_unknown_ids() {
 }
 
 #[test]
+fn saved_prompts_are_kept_per_repository_once_each() {
+    let (app, _, _) = app(vec![]);
+    assert!(app.prompts().expect("lists").is_empty());
+    let list = app.save_prompt("Write one test per done-when item\nthen run them", None).expect("saves");
+    assert_eq!(list[0].name, "Write one test per done-when item");
+    assert_eq!(app.save_prompt("Write one test per done-when item\nthen run them", None).expect("same").len(), 1);
+    assert!(app.save_prompt("   ", None).is_err());
+    let list = app.save_prompt("Update the changelog", Some("Changelog")).expect("saves");
+    assert_eq!(list.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Write one test per done-when item", "Changelog"]);
+    let first = list[0].id.clone();
+    assert_eq!(app.remove_prompt(&first).expect("removes").len(), 1);
+    assert_eq!(app.prompts().expect("lists")[0].name, "Changelog");
+}
+
+#[test]
 fn a_queued_message_keeps_its_option_and_picked_element_until_it_goes_out() {
     let agent = Arc::new(HeldAgent::new(true));
     let (app, ..) = app_with(agent.clone(), agent.prompts.clone());
@@ -1207,6 +1226,131 @@ fn opening_a_repo_closes_runs_no_daemon_owns() {
     assert_eq!(app.close_unowned_runs().expect("checks again"), 0, "closing twice changes nothing");
 }
 
+fn opus() -> tl_core::ModelChoice {
+    tl_core::ModelChoice { model: Some("opus".into()), effort: Some("high".into()), fast: false }
+}
+
+#[test]
+fn the_picked_model_reaches_the_agent_and_is_remembered_per_feature_then_per_repo() {
+    let agent = Arc::new(HeldAgent::new(true));
+    let (app, ..) = app_with(agent.clone(), agent.prompts.clone());
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let view = app.send_message(&f.id, "Build it", SendOptions { model: Some(opus()), ..SendOptions::default() }).expect("runs");
+    assert_eq!(view.last_run.as_ref().and_then(|r| r.model.clone()), Some(opus()));
+    agent.finish("done");
+    app.send_message(&f.id, "Now the tests", SendOptions::default()).expect("runs again");
+    agent.finish("done");
+    assert_eq!(*agent.models.lock().expect("lock"), vec![opus(), opus()], "the feature keeps its pick");
+
+    let sonnet = tl_core::ModelChoice { model: Some("sonnet".into()), ..Default::default() };
+    let models = app.set_default_model("claude_code", &sonnet).expect("saves the default");
+    assert_eq!(models.defaults.get("claude_code"), Some(&sonnet));
+    assert!(app.set_default_model("gemini", &sonnet).is_err());
+    let g = app.create_feature("Coupons").expect("creates");
+    app.approve_spec(&g.id).expect("approves");
+    app.send_message(&g.id, "Build it", SendOptions::default()).expect("runs");
+    agent.finish("done");
+    assert_eq!(agent.models.lock().expect("lock").last(), Some(&sonnet), "a new feature starts with the repository default");
+    let models = app.set_default_model("claude_code", &tl_core::ModelChoice::default()).expect("clears");
+    assert!(models.defaults.is_empty());
+}
+
+#[test]
+fn the_context_gauge_follows_the_latest_reply() {
+    let (app, agent, id) = held(true);
+    assert!(app.feature(&id).expect("loads").context.is_none());
+    agent.report(AgentEvent::Context { used: 42_000, window: None, model: Some("claude-opus-4-6".into()) });
+    let context = app.feature(&id).expect("loads").context.expect("gauge");
+    assert_eq!((context.used, context.window), (42_000, None), "the window comes with the end of the turn");
+    agent.report(AgentEvent::Context { used: 50_000, window: Some(1_000_000), model: Some("claude-opus-4-6".into()) });
+    agent.report(AgentEvent::Context { used: 51_000, window: None, model: Some("claude-opus-4-6".into()) });
+    let context = app.feature(&id).expect("loads").context.expect("gauge");
+    assert_eq!((context.used, context.window), (51_000, Some(1_000_000)), "the reported window sticks");
+}
+
+#[test]
+fn queued_messages_can_be_edited_reordered_and_sent_now() {
+    let (app, agent, id) = held(false);
+    app.send_message(&id, "Add a test", SendOptions::default()).expect("queues");
+    let view = app.send_message(&id, "And a docs line", SendOptions::default()).expect("queues");
+    let (a, b) = (view.queued[0].seq, view.queued[1].seq);
+    let view = app.edit_queued(&id, a, "Add two tests").expect("edits");
+    assert_eq!(view.queued[0].text, "Add two tests");
+    assert!(app.edit_queued(&id, a, "  ").is_err());
+    assert!(app.edit_queued(&id, 999, "x").is_err());
+    let view = app.reorder_queued(&id, &[b, a]).expect("reorders");
+    assert_eq!(view.queued.iter().map(|q| q.text.as_str()).collect::<Vec<_>>(), ["And a docs line", "Add two tests"]);
+    assert!(app.reorder_queued(&id, &[b]).is_err(), "the order must name every waiting message");
+
+    let view = app.send_queued(&id).expect("stops the run to send now");
+    assert!(agent.cancelled.load(std::sync::atomic::Ordering::SeqCst), "an agent without live input is stopped");
+    assert_eq!(view.queued.len(), 2, "they wait for the run to end");
+    agent.finish("stopped");
+    let view = app.feature(&id).expect("loads");
+    assert!(view.queued.is_empty(), "the queue went out as the next turn even though the run was stopped");
+    assert_eq!(agent.prompts.lock().expect("lock")[1].0, "And a docs line\n\nAdd two tests");
+}
+
+#[test]
+fn send_now_stops_a_live_session_when_its_queue_needs_a_new_turn() {
+    let (app, agent, id) = held(true);
+    let with_file = SendOptions { attachments: vec!["/tmp/shot.png".into()], ..SendOptions::default() };
+    app.send_message(&id, "Like this", with_file).expect("queues");
+    let view = app.send_queued(&id).expect("sends now");
+    assert!(agent.cancelled.load(std::sync::atomic::Ordering::SeqCst), "files need a new turn, so the run stops first");
+    assert_eq!(view.queued.len(), 1);
+    agent.finish("stopped");
+    assert!(app.feature(&id).expect("loads").queued.is_empty());
+}
+
+#[test]
+fn pasted_images_are_saved_where_the_agent_can_read_them() {
+    let (app, _, id) = held(true);
+    let path = app.save_paste(&id, "iVBORw0KGgo=").expect("saves");
+    assert!(path.starts_with("/repo/.threadline/attachments/FEAT-1/paste-") && path.ends_with(".png"), "{path}");
+    assert!(app.save_paste(&id, "").is_err());
+}
+
+#[test]
+fn terminal_panes_restore_their_agent_session_and_close_with_the_layout() {
+    use tl_core::ports::Terminals;
+    use tl_core::terminal::{PaneKind, PaneNode, SplitDir, TermLayout, TermPane, TermTab};
+    let (app, _, _) = app(vec![]);
+    let f = app.create_feature("Coupons in cart").expect("creates");
+    assert_eq!(app.term_layout(&f.id).expect("layout"), TermLayout::default());
+    let claude = TermPane { id: "p-claude".into(), kind: PaneKind::Agent { agent: "claude_code".into(), session: Some("5d1c-aa".into()), started: false } };
+    let shell = TermPane { id: "p-shell".into(), kind: PaneKind::Shell };
+    let split = PaneNode::Split { dir: SplitDir::Right, ratio: 0.5, a: Box::new(PaneNode::Pane { pane: claude.clone() }), b: Box::new(PaneNode::Pane { pane: shell }) };
+    let layout = TermLayout { tabs: vec![TermTab { id: "t1".into(), root: split, focus: "p-claude".into() }], active: Some("t1".into()) };
+    app.save_term_layout(&f.id, layout.clone()).expect("saves");
+
+    let attached = app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("attaches");
+    assert!(attached.running);
+    app.attach_pane(&f.id, "p-shell", 100, 30, false).expect("attaches");
+    app.write_pane("p-shell", "ls\r").expect("types");
+    assert_eq!(app.attach_pane(&f.id, "p-shell", 100, 30, false).expect("attaches again").data, "bHMN");
+    let terminals = TERMINALS.with(|t| t.clone());
+    let opened = terminals.opened.lock().expect("lock").clone();
+    assert_eq!(opened.len(), 2, "attaching twice doesn't start a second shell");
+    assert_eq!(opened[0].2.as_deref(), Some("claude --session-id 5d1c-aa"));
+    assert_eq!(opened[1].2, None);
+
+    app.save_term_layout(&f.id, layout.clone()).expect("the app saves its own copy again");
+    terminals.close("p-claude");
+    app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("restores after a restart");
+    assert_eq!(terminals.opened.lock().expect("lock").last().and_then(|o| o.2.clone()).as_deref(), Some("claude --resume 5d1c-aa"));
+
+    let only_agent = TermLayout { tabs: vec![TermTab { id: "t1".into(), root: PaneNode::Pane { pane: claude }, focus: "p-claude".into() }], active: Some("t1".into()) };
+    app.save_term_layout(&f.id, only_agent).expect("closes the shell pane");
+    assert!(app.write_pane("p-shell", "x").is_err());
+    assert!(app.attach_pane(&f.id, "p-shell", 100, 30, false).is_err());
+
+    assert_eq!(app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("attaches").restored, None);
+    *terminals.before.lock().expect("lock") = b"\x1b[32m12 passed\x1b[0m\r\n".to_vec();
+    assert_eq!(app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("attaches").restored.as_deref(), Some("12 passed"));
+}
+
 /// Replays `script` on every run and keeps the extra tool rules each run was given.
 struct RuleWatcher {
     script: Vec<AgentEvent>,
@@ -1265,7 +1409,8 @@ fn a_refused_tool_shows_in_the_thread_and_can_be_allowed_once_or_always() {
     assert!(kinds.iter().any(|k| matches!(k, EventKind::ToolAllowed { always: true, .. })));
     assert!(kinds.iter().any(|k| matches!(k, EventKind::MessageSent { text } if text.contains("WebFetch(domain:docs.rs)"))));
 
-    assert!(app.forget_tool("WebFetch(domain:docs.rs)").expect("forgets").is_empty());
+    assert_eq!(app.remember_tool("mcp__pencil__*").expect("remembers"), ["WebFetch(domain:docs.rs)", "mcp__pencil__*"]);
+    assert_eq!(app.forget_tool("WebFetch(domain:docs.rs)").expect("forgets"), ["mcp__pencil__*"]);
     assert!(app.allow_tool(&f.id, "  ", true, true).is_err());
 }
 
@@ -1311,6 +1456,104 @@ fn files_open_from_the_feature_folder_and_saves_never_overwrite_the_agent() {
     assert!(app.trashed_files(&f.id).expect("lists").is_empty());
     assert_eq!(app.import_files(&f.id, &["/Users/me/Desktop/logo.png".into(), "relative.png".into()], "web").expect("imports"), ["web/logo.png"]);
     assert!(files.files.lock().expect("lock").contains_key("web/CouponField.tsx"));
+}
+
+struct AsCodex(ScriptedAgent);
+
+impl tl_core::ports::AgentDriver for AsCodex {
+    fn id(&self) -> &'static str {
+        "codex"
+    }
+    fn label(&self) -> &'static str {
+        "Codex"
+    }
+    fn detect(&self) -> tl_core::ports::Detection {
+        self.0.detect()
+    }
+    fn start(&self, req: tl_core::ports::RunRequest, sink: tl_core::ports::AgentSink) -> tl_core::ports::PortResult<Box<dyn tl_core::ports::RunHandle>> {
+        self.0.start(req, sink)
+    }
+}
+
+#[test]
+fn switching_agents_hands_over_the_thread_and_each_agent_resumes_its_own_session() {
+    let claude_prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let codex_prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let claude = ScriptedAgent {
+        script: vec![
+            AgentEvent::Session("s-1".into()),
+            AgentEvent::Text("Added the dialog.".into()),
+            AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: Some(0.02) },
+        ],
+        prompts: claude_prompts.clone(),
+    };
+    let usage = tl_core::ports::TokenUsage { input_tokens: 1200, cached_input_tokens: 800, output_tokens: 40 };
+    let limits = vec![tl_core::usage::LimitWindow::new(300, 12.0, Some(1_000))];
+    let codex = AsCodex(ScriptedAgent {
+        script: vec![
+            AgentEvent::Session("t-1".into()),
+            AgentEvent::Tool { name: "Bash".into(), target: "npm test".into() },
+            AgentEvent::Usage(usage),
+            AgentEvent::Limits { windows: limits, hit: false, resets_ms: None },
+            AgentEvent::Finished { ok: true, summary: Some("Tests added.".into()), duration_ms: 1, cost_usd: None },
+        ],
+        prompts: codex_prompts.clone(),
+    });
+    let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(claude), Arc::new(codex)];
+    let (app, _, _, _, _) = app_from(agents, Arc::new(Mutex::new(Vec::new())), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), Arc::default());
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let with = |agent: &str| SendOptions { agent: Some(agent.into()), ..SendOptions::default() };
+    app.send_message(&f.id, "Build the dialog", with("claude_code")).expect("claude runs");
+    app.send_message(&f.id, "Now add tests", with("codex")).expect("codex runs");
+    app.send_message(&f.id, "Make them faster", with("codex")).expect("codex resumes");
+    app.send_message(&f.id, "Polish the copy", with("claude_code")).expect("claude takes it back");
+
+    let codex_prompts = codex_prompts.lock().expect("lock");
+    let (handover, resume) = &codex_prompts[0];
+    assert_eq!(resume, &None, "Claude Code's session can't be resumed by Codex");
+    assert!(handover.contains("taking over this thread from Scripted"));
+    assert!(handover.contains("- Build the dialog"));
+    assert!(handover.contains("The last reply:\nAdded the dialog."));
+    assert!(handover.contains("Approved spec:"), "a new session gets the whole brief");
+    assert!(handover.contains("My message:\nNow add tests"));
+    assert!(!handover.contains("- Now add tests"), "the message being sent is not repeated as history");
+    assert_eq!(codex_prompts[1].1.as_deref(), Some("t-1"), "Codex resumes its own thread");
+    assert!(!codex_prompts[1].0.contains("taking over"));
+
+    let claude_prompts = claude_prompts.lock().expect("lock");
+    assert_eq!(claude_prompts[1].1, None, "switching back starts a new Claude Code session");
+    assert!(claude_prompts[1].0.contains("taking over this thread from Codex"));
+    assert!(claude_prompts[1].0.contains("The last reply:\nTests added."));
+
+    let kinds: Vec<_> = app.thread(&f.id).expect("thread").into_iter().map(|e| e.kind).collect();
+    assert_eq!(kinds.iter().filter(|k| matches!(k, EventKind::AgentUsage { input_tokens: 1200, output_tokens: 40, .. })).count(), 2);
+    assert_eq!(app.feature(&f.id).expect("loads").last_run.and_then(|r| r.session_id), Some("s-1".into()));
+}
+
+#[test]
+fn a_codex_command_refused_the_network_asks_for_permission_like_claude() {
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let codex = AsCodex(ScriptedAgent {
+        script: vec![
+            AgentEvent::Session("t-1".into()),
+            AgentEvent::Refused { name: "Bash".into(), target: "curl https://example.com".into(), rule: "codex:network".into() },
+            AgentEvent::Finished { ok: true, summary: Some("6".into()), duration_ms: 1, cost_usd: None },
+        ],
+        prompts: prompts.clone(),
+    });
+    let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(codex)];
+    let (app, _, _, _, _) = app_from(agents, prompts.clone(), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), Arc::default());
+    let f = app.create_feature("Fetch rates").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Get today's rates", SendOptions { agent: Some("codex".into()), allow_commands: false, ..SendOptions::default() }).expect("runs");
+    let asked = app.feature(&f.id).expect("loads").asked.expect("needs permission");
+    assert_eq!(asked.kind, tl_core::feature::AskKind::Permission);
+    assert_eq!(asked.text, "curl https://example.com");
+    app.allow_tool(&f.id, "codex:network", false, false).expect("allows");
+    let kinds: Vec<_> = app.thread(&f.id).expect("thread").into_iter().map(|e| e.kind).collect();
+    assert!(kinds.iter().any(|k| matches!(k, EventKind::ToolAllowed { rule, always: false } if rule == "codex:network")));
+    assert_eq!(prompts.lock().expect("lock").len(), 2, "allowing asks Codex to try again");
 }
 
 /// Stops at the plan limit on its first run, then works normally.

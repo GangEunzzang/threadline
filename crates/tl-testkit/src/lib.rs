@@ -396,6 +396,9 @@ pub struct HeldAgent {
     pub received: Arc<Mutex<Vec<String>>>,
     /// The next start fails, as when the agent CLI can't be launched.
     pub refuse_next: AtomicBool,
+    /// The model each run was started with.
+    pub models: Mutex<Vec<tl_core::ModelChoice>>,
+    pub cancelled: Arc<AtomicBool>,
     sink: Mutex<Option<AgentSink>>,
 }
 
@@ -410,15 +413,26 @@ impl HeldAgent {
             sink(AgentEvent::Finished { ok: true, summary: Some(summary.into()), duration_ms: 1, cost_usd: None });
         }
     }
+
+    /// Hands the app an event from the running session, as the agent's output would.
+    pub fn report(&self, event: AgentEvent) {
+        let sink = self.sink.lock().ok().and_then(|s| s.clone());
+        if let Some(sink) = sink {
+            sink(event);
+        }
+    }
 }
 
 struct HeldHandle {
     live: bool,
     received: Arc<Mutex<Vec<String>>>,
+    cancelled: Arc<AtomicBool>,
 }
 
 impl RunHandle for HeldHandle {
-    fn cancel(&self) {}
+    fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+    }
     fn send(&self, text: &str) -> PortResult<()> {
         if !self.live {
             return Err(tl_core::ports::PortError::new("not live"));
@@ -445,11 +459,15 @@ impl AgentDriver for HeldAgent {
         if let Ok(mut p) = self.prompts.lock() {
             p.push((req.prompt, req.resume_session));
         }
+        if let Ok(mut m) = self.models.lock() {
+            m.push(req.model.clone());
+        }
+        self.cancelled.store(false, Ordering::SeqCst);
         sink(AgentEvent::Session("held".into()));
         if let Ok(mut s) = self.sink.lock() {
             *s = Some(sink);
         }
-        Ok(Box::new(HeldHandle { live: self.live, received: self.received.clone() }))
+        Ok(Box::new(HeldHandle { live: self.live, received: self.received.clone(), cancelled: self.cancelled.clone() }))
     }
 }
 
@@ -480,6 +498,46 @@ impl tl_core::ports::Processes for FakeProcesses {
     fn open_terminal(&self, dir: &Path, command: Option<&str>) -> PortResult<()> {
         self.terminals.lock().expect("lock").push((dir.into(), command.map(String::from)));
         Ok(())
+    }
+}
+
+/// Terminals that remember what they were asked to run; each open pane echoes nothing.
+#[derive(Default)]
+pub struct FakeTerminals {
+    pub opened: Mutex<Vec<(String, PathBuf, Option<String>)>>,
+    pub live: Mutex<Vec<String>>,
+    pub written: Mutex<Vec<(String, Vec<u8>)>>,
+    /// Output every pane reports from before a restart.
+    pub before: Mutex<Vec<u8>>,
+}
+
+impl tl_core::ports::Terminals for FakeTerminals {
+    fn open(&self, pane: &str, dir: &Path, command: Option<&str>, _cols: u16, _rows: u16) -> PortResult<bool> {
+        let mut live = self.live.lock().expect("lock");
+        if live.iter().any(|p| p == pane) {
+            return Ok(false);
+        }
+        live.push(pane.into());
+        self.opened.lock().expect("lock").push((pane.into(), dir.into(), command.map(String::from)));
+        Ok(true)
+    }
+    fn snapshot(&self, pane: &str) -> Option<tl_core::ports::PaneSnapshot> {
+        let live = self.live.lock().expect("lock").iter().any(|p| p == pane);
+        let data: Vec<u8> = self.written.lock().expect("lock").iter().filter(|w| w.0 == pane).flat_map(|w| w.1.clone()).collect();
+        live.then_some(tl_core::ports::PaneSnapshot { end: data.len() as u64, data, running: true, exit_code: None, before: self.before.lock().expect("lock").clone() })
+    }
+    fn write(&self, pane: &str, data: &[u8]) -> PortResult<()> {
+        if !self.live.lock().expect("lock").iter().any(|p| p == pane) {
+            return Err(tl_core::ports::PortError::new("closed"));
+        }
+        self.written.lock().expect("lock").push((pane.into(), data.to_vec()));
+        Ok(())
+    }
+    fn resize(&self, _pane: &str, _cols: u16, _rows: u16) -> PortResult<()> {
+        Ok(())
+    }
+    fn close(&self, pane: &str) {
+        self.live.lock().expect("lock").retain(|p| p != pane);
     }
 }
 

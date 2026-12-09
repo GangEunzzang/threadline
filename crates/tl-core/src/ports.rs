@@ -23,6 +23,20 @@ pub trait EventStore: Send + Sync {
     /// Features pinned to the sidebar, in the order shown. Private to this machine.
     fn pins(&self) -> PortResult<Vec<FeatureId>>;
     fn set_pins(&self, ids: &[FeatureId]) -> PortResult<()>;
+    /// Prompts saved for this repository, in the order they were saved. Private to this machine.
+    fn prompts(&self) -> PortResult<Vec<crate::prompts::SavedPrompt>> {
+        Ok(Vec::new())
+    }
+    fn set_prompts(&self, _prompts: &[crate::prompts::SavedPrompt]) -> PortResult<()> {
+        Err(PortError::new("saved prompts aren't kept here"))
+    }
+    /// A feature's terminal tabs. Private to this machine.
+    fn term_layout(&self, _feature: &FeatureId) -> PortResult<Option<crate::terminal::TermLayout>> {
+        Ok(None)
+    }
+    fn set_term_layout(&self, _feature: &FeatureId, _layout: &crate::terminal::TermLayout) -> PortResult<()> {
+        Ok(())
+    }
 }
 
 pub trait SpecFiles: Send + Sync {
@@ -120,8 +134,8 @@ pub trait Project: Send + Sync {
     /// The platforms the app in `dir` builds for, and its ids, for starter journey commands.
     fn stacks(&self, dir: &Path, scope: &crate::setup::ScanScope) -> crate::starter::StackHints;
     fn has_file(&self, dir: &Path, path: &str) -> bool;
-    /// Puts `from` at `to` as a copy-on-write clone, or a link where cloning isn't possible.
-    fn share(&self, _from: &Path, _to: &Path) -> PortResult<crate::machine::Shared> {
+    /// Puts `from` at `to` as a copy-on-write clone (a link where cloning isn't possible), or as a link when asked.
+    fn share(&self, _from: &Path, _to: &Path, _link: bool) -> PortResult<crate::machine::Shared> {
         Err(PortError::new("sharing folders isn't supported here"))
     }
     /// Writes a new file under `dir`, making its folders; `executable` sets the run bits.
@@ -191,6 +205,7 @@ pub struct RunRequest {
     pub allow_commands: bool,
     pub read_only: bool,
     pub extra_dirs: Vec<PathBuf>,
+    pub model: crate::model::ModelChoice,
     /// Tool rules allowed on top of the agent's defaults, e.g. `mcp__pencil` or `WebFetch(domain:docs.rs)`.
     pub allowed_tools: Vec<String>,
 }
@@ -299,6 +314,36 @@ pub trait Processes: Send + Sync {
     }
 }
 
+/// Output from a terminal pane, as it happens. `at` counts the pane's bytes before this chunk.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TermOutput {
+    Data { pane: String, at: u64, bytes: Vec<u8> },
+    Exit { pane: String, code: Option<i32> },
+}
+
+pub struct PaneSnapshot {
+    pub data: Vec<u8>,
+    pub end: u64,
+    pub running: bool,
+    pub exit_code: Option<i32>,
+    /// Output the pane had before the background service restarted, if any.
+    pub before: Vec<u8>,
+}
+
+/// Interactive terminals the daemon owns, so they outlive the window.
+pub trait Terminals: Send + Sync {
+    /// Starts `command` (or the login shell) in a new terminal, unless the pane already has one. True when it started now.
+    fn open(&self, pane: &str, dir: &Path, command: Option<&str>, cols: u16, rows: u16) -> PortResult<bool>;
+    fn snapshot(&self, pane: &str) -> Option<PaneSnapshot>;
+    fn write(&self, pane: &str, data: &[u8]) -> PortResult<()>;
+    fn resize(&self, pane: &str, cols: u16, rows: u16) -> PortResult<()>;
+    /// Asks programs to draw again, for a window that comes back to a running pane.
+    fn redraw(&self, _pane: &str) {}
+    /// Saves every pane's output now, before the background service stops.
+    fn flush(&self) {}
+    fn close(&self, pane: &str);
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum AgentEvent {
     Session(String),
@@ -308,8 +353,19 @@ pub enum AgentEvent {
     Asked(String),
     Refused { name: String, target: String, rule: String },
     Finished { ok: bool, summary: Option<String>, duration_ms: u64, cost_usd: Option<f64> },
+    /// Tokens in the context window after the latest reply; `window` once the agent reports it.
+    Context { used: u64, window: Option<u64>, model: Option<String> },
     /// Plan limits as the agent reported them mid-run. `hit` means it stopped working because one ran out.
     Limits { windows: Vec<crate::usage::LimitWindow>, hit: bool, resets_ms: Option<i64> },
+    /// Tokens this run used.
+    Usage(TokenUsage),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TokenUsage {
+    pub input_tokens: u64,
+    pub cached_input_tokens: u64,
+    pub output_tokens: u64,
 }
 
 pub type AgentSink = Arc<dyn Fn(AgentEvent) + Send + Sync>;
@@ -327,6 +383,10 @@ pub trait AgentDriver: Send + Sync {
     fn label(&self) -> &'static str;
     fn detect(&self) -> Detection;
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>>;
+    /// Models the person can pick; empty when the agent offers no choice.
+    fn models(&self) -> crate::model::AgentModels {
+        crate::model::AgentModels { agent: self.id().into(), models: Vec::new(), efforts: Vec::new(), fast: false }
+    }
     /// Plan limits of the signed-in account. None when the agent has none to report.
     fn usage(&self) -> Option<UsageReading> {
         None

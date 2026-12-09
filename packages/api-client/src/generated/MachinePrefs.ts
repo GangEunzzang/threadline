@@ -2,4 +2,8 @@
 import type { KeepAwake } from "./KeepAwake";
 import type { UserTools } from "./UserTools";
 
-export type MachinePrefs = { keep_awake: KeepAwake, user_tools: UserTools, };
+export type MachinePrefs = { keep_awake: KeepAwake, user_tools: UserTools, 
+/**
+ * Every tool of the person's own MCP servers is allowed without asking.
+ */
+allow_user_mcp: boolean, };

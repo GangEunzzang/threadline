@@ -1,7 +1,7 @@
 import type { Event, EventKind } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
 import { useLang } from "../../shared/i18n";
-import { buildTimeline, toolLabel, type AgentItem } from "./timeline";
+import { buildTimeline, serverOf, tokenCount, toolLabel, type AgentItem } from "./timeline";
 
 useLang.getState().setPref("en");
 
@@ -32,6 +32,22 @@ describe("buildTimeline", () => {
     expect(agent.finished?.ok).toBe(true);
   });
 
+  it("adds up the tokens a run reports", () => {
+    const run_id = "FEAT-1-run-5";
+    const items = buildTimeline([
+      ev({ type: "run_started", run_id, agent: "codex", branch: "b", worktree: "w", base: "c", purpose: "build" }),
+      ev({ type: "agent_text", run_id, text: "Done" }),
+      ev({ type: "agent_usage", run_id, input_tokens: 145098, cached_input_tokens: 112000, output_tokens: 335 }),
+      ev({ type: "run_finished", run_id, ok: true, summary: "Done", duration_ms: 4000, cost_usd: null }),
+    ]);
+    const agent = items[0] as AgentItem;
+    expect(agent.tokens).toBe(145433);
+    expect(tokenCount(agent.tokens ?? 0)).toBe("145k");
+    expect(tokenCount(1250)).toBe("1.3k");
+    expect(tokenCount(950)).toBe("950");
+    expect(tokenCount(2_400_000)).toBe("2.4M");
+  });
+
   it("splits a run around a message sent while it works, and keeps its suggestions", () => {
     const run_id = "FEAT-1-run-9";
     const items = buildTimeline([
@@ -42,7 +58,7 @@ describe("buildTimeline", () => {
       ev({ type: "agent_text", run_id, text: "Switched to a dropdown" }),
       ev({ type: "spec_suggestions", run_id, items: [{ kind: "criterion", text: "Shows a dropdown" }] }),
       ev({ type: "run_finished", run_id, ok: true, summary: null, duration_ms: 1000, cost_usd: null }),
-      ev({ type: "message_queued", text: "later", attachments: [], allow_commands: true, target: null }),
+      ev({ type: "message_queued", text: "later", attachments: [], allow_commands: true, target: null, model: null }),
     ]);
     expect(items.map((i) => i.kind)).toEqual(["user", "agent", "user", "agent"]);
     const [, first, , second] = items as [unknown, AgentItem, unknown, AgentItem];
@@ -160,5 +176,9 @@ describe("plans", () => {
     expect(after.refused.map((r) => r.allowed)).toEqual([null, "always"]);
     expect(toolLabel("mcp__pencil__get_guidelines")).toBe("pencil · get_guidelines");
     expect(toolLabel("WebFetch")).toBe("WebFetch");
+    const server = buildTimeline([...events, ev({ type: "tool_allowed", rule: "mcp__pencil__*", always: true })])[0] as AgentItem;
+    expect(server.refused.map((r) => r.allowed)).toEqual(["always", null]);
+    expect(serverOf("mcp__claude_ai_Figma__get_code")).toEqual({ name: "claude_ai_Figma", rule: "mcp__claude_ai_Figma__*" });
+    expect(serverOf("Bash")).toBeNull();
   });
 });
