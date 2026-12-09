@@ -20,18 +20,33 @@ impl Clock for SystemClock {
     }
 }
 
+fn term_sink(tx: broadcast::Sender<String>) -> tl_checks::TermSink {
+    use base64::Engine;
+    Arc::new(move |out: tl_core::ports::TermOutput| {
+        let event = match out {
+            tl_core::ports::TermOutput::Data { pane, at, bytes } => DaemonEvent::TermData { pane, at, data: base64::engine::general_purpose::STANDARD.encode(bytes) },
+            tl_core::ports::TermOutput::Exit { pane, code } => DaemonEvent::TermExit { pane, code },
+        };
+        if let Ok(line) = serde_json::to_string(&ServerMessage::Event { event }) {
+            let _ = tx.send(line);
+        }
+    })
+}
+
 pub struct Repos {
     pub data_dir: PathBuf,
     apps: Mutex<HashMap<PathBuf, App>>,
     pub events: broadcast::Sender<String>,
     pub started_ms: i64,
     processes: Arc<tl_checks::ShellProcesses>,
+    terminals: Arc<tl_checks::PtyTerminals>,
 }
 
 impl Repos {
     pub fn new(data_dir: PathBuf) -> Self {
-        let (events, _) = broadcast::channel(1024);
-        Self { data_dir, apps: Mutex::new(HashMap::new()), events, started_ms: SystemClock.now_ms(), processes: Arc::new(tl_checks::ShellProcesses::default()) }
+        let (events, _) = broadcast::channel(4096);
+        let terminals = Arc::new(tl_checks::PtyTerminals::new(term_sink(events.clone())));
+        Self { data_dir, apps: Mutex::new(HashMap::new()), events, started_ms: SystemClock.now_ms(), processes: Arc::new(tl_checks::ShellProcesses::default()), terminals }
     }
 
     pub fn open(&self, path: &str) -> Result<(App, RepoInfo), String> {
@@ -91,6 +106,7 @@ impl Repos {
             docs: Arc::new(tl_project::LocalDocs),
             deployer: Arc::new(tl_deploy::CommandDeployer::default()),
             releases: Arc::new(tl_deploy::LocalReleases),
+            terminals: self.terminals.clone(),
         };
         let tx = self.events.clone();
         let repo = root.to_string_lossy().into_owned();

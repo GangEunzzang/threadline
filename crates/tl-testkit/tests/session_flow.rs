@@ -12,6 +12,10 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
     (app, prompts, published)
 }
 
+thread_local! {
+    static TERMINALS: Arc<tl_testkit::FakeTerminals> = Arc::new(tl_testkit::FakeTerminals::default());
+}
+
 type Parts = (App, Prompts, Arc<Mutex<usize>>, Arc<tl_testkit::FakeProcesses>, Arc<tl_testkit::MemoryRuns>);
 
 fn app_parts(script: Vec<AgentEvent>) -> Parts {
@@ -58,6 +62,7 @@ fn app_from(agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts,
         deployer,
         releases: Arc::new(tl_testkit::MemoryReleases::default()),
         docs,
+        terminals: TERMINALS.with(|t| t.clone()),
     };
     let publish = Arc::new(move |_: &tl_core::Event| {
         if let Ok(mut n) = counter.lock() {
@@ -1202,4 +1207,39 @@ fn opening_a_repo_closes_runs_no_daemon_owns() {
     let run = app.feature(&f.id).expect("loads").last_run.expect("run");
     assert!(!run.running, "the repo no longer shows as working");
     assert_eq!(app.close_unowned_runs().expect("checks again"), 0, "closing twice changes nothing");
+}
+
+#[test]
+fn terminal_panes_restore_their_agent_session_and_close_with_the_layout() {
+    use tl_core::ports::Terminals;
+    use tl_core::terminal::{PaneKind, PaneNode, SplitDir, TermLayout, TermPane, TermTab};
+    let (app, _, _) = app(vec![]);
+    let f = app.create_feature("Coupons in cart").expect("creates");
+    assert_eq!(app.term_layout(&f.id).expect("layout"), TermLayout::default());
+    let claude = TermPane { id: "p-claude".into(), kind: PaneKind::Agent { agent: "claude_code".into(), session: Some("5d1c-aa".into()), started: false } };
+    let shell = TermPane { id: "p-shell".into(), kind: PaneKind::Shell };
+    let split = PaneNode::Split { dir: SplitDir::Right, ratio: 0.5, a: Box::new(PaneNode::Pane { pane: claude.clone() }), b: Box::new(PaneNode::Pane { pane: shell }) };
+    let layout = TermLayout { tabs: vec![TermTab { id: "t1".into(), root: split, focus: "p-claude".into() }], active: Some("t1".into()) };
+    app.save_term_layout(&f.id, layout.clone()).expect("saves");
+
+    let attached = app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("attaches");
+    assert!(attached.running);
+    app.attach_pane(&f.id, "p-shell", 100, 30, false).expect("attaches");
+    app.write_pane("p-shell", "ls\r").expect("types");
+    assert_eq!(app.attach_pane(&f.id, "p-shell", 100, 30, false).expect("attaches again").data, "bHMN");
+    let terminals = TERMINALS.with(|t| t.clone());
+    let opened = terminals.opened.lock().expect("lock").clone();
+    assert_eq!(opened.len(), 2, "attaching twice doesn't start a second shell");
+    assert_eq!(opened[0].2.as_deref(), Some("claude --session-id 5d1c-aa"));
+    assert_eq!(opened[1].2, None);
+
+    app.save_term_layout(&f.id, layout.clone()).expect("the app saves its own copy again");
+    terminals.close("p-claude");
+    app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("restores after a restart");
+    assert_eq!(terminals.opened.lock().expect("lock").last().and_then(|o| o.2.clone()).as_deref(), Some("claude --resume 5d1c-aa"));
+
+    let only_agent = TermLayout { tabs: vec![TermTab { id: "t1".into(), root: PaneNode::Pane { pane: claude }, focus: "p-claude".into() }], active: Some("t1".into()) };
+    app.save_term_layout(&f.id, only_agent).expect("closes the shell pane");
+    assert!(app.write_pane("p-shell", "x").is_err());
+    assert!(app.attach_pane(&f.id, "p-shell", 100, 30, false).is_err());
 }

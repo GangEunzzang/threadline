@@ -16,6 +16,10 @@ const paths = {
   image: "M2.5 3h11v10h-11zM3 12l3.5-3.5 2.5 2.5 2-2 2.5 2.5M6 6.5h.01",
   release: "M8 11V3M4.5 6.5 8 3l3.5 3.5M3 13.5h10",
   pin: "M6 2.5h4M7 2.5v4L4.5 9.5h7L9 6.5v-4M8 9.5v4",
+  up: "M4 10l4-4 4 4",
+  terminal: "M2.5 3h11v10h-11zM5 6.5 7 8l-2 1.5M8.5 10h2.5",
+  splitRight: "M2.5 3h11v10h-11zM8 3v10",
+  splitDown: "M2.5 3h11v10h-11zM2.5 8h11",
 } as const;
 
 export type IconName = keyof typeof paths;

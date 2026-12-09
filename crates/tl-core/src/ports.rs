@@ -23,6 +23,13 @@ pub trait EventStore: Send + Sync {
     /// Features pinned to the sidebar, in the order shown. Private to this machine.
     fn pins(&self) -> PortResult<Vec<FeatureId>>;
     fn set_pins(&self, ids: &[FeatureId]) -> PortResult<()>;
+    /// A feature's terminal tabs. Private to this machine.
+    fn term_layout(&self, _feature: &FeatureId) -> PortResult<Option<crate::terminal::TermLayout>> {
+        Ok(None)
+    }
+    fn set_term_layout(&self, _feature: &FeatureId, _layout: &crate::terminal::TermLayout) -> PortResult<()> {
+        Ok(())
+    }
 }
 
 pub trait SpecFiles: Send + Sync {
@@ -215,6 +222,32 @@ pub trait Processes: Send + Sync {
     fn picker(&self, upstream: &str) -> PortResult<String> {
         Ok(upstream.to_string())
     }
+}
+
+/// Output from a terminal pane, as it happens. `at` counts the pane's bytes before this chunk.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TermOutput {
+    Data { pane: String, at: u64, bytes: Vec<u8> },
+    Exit { pane: String, code: Option<i32> },
+}
+
+pub struct PaneSnapshot {
+    pub data: Vec<u8>,
+    pub end: u64,
+    pub running: bool,
+    pub exit_code: Option<i32>,
+}
+
+/// Interactive terminals the daemon owns, so they outlive the window.
+pub trait Terminals: Send + Sync {
+    /// Starts `command` (or the login shell) in a new terminal, unless the pane already has one. True when it started now.
+    fn open(&self, pane: &str, dir: &Path, command: Option<&str>, cols: u16, rows: u16) -> PortResult<bool>;
+    fn snapshot(&self, pane: &str) -> Option<PaneSnapshot>;
+    fn write(&self, pane: &str, data: &[u8]) -> PortResult<()>;
+    fn resize(&self, pane: &str, cols: u16, rows: u16) -> PortResult<()>;
+    /// Asks programs to draw again, for a window that comes back to a running pane.
+    fn redraw(&self, _pane: &str) {}
+    fn close(&self, pane: &str);
 }
 
 #[derive(Clone, Debug, PartialEq)]

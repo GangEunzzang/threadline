@@ -4,6 +4,11 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ## Unreleased
 
+### Added
+
+- A real terminal in the workspace: shells in the feature folder with tabs and split panes, find, clickable links and the text size from Settings. The background service owns them, so they keep running when the window closes, and tabs come back after a restart.
+- Continue a chat's agent session in a terminal pane, or start another Claude Code or Codex session next to it in the same folder.
+
 ## 0.1.0
 
 ### Added

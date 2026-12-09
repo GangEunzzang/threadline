@@ -38,6 +38,8 @@ import type { ShipOptions } from "./generated/ShipOptions";
 import type { Request } from "./generated/Request";
 import type { NoteDraft } from "./generated/NoteDraft";
 import type { ReleasesView } from "./generated/ReleasesView";
+import type { TermAttached } from "./generated/TermAttached";
+import type { TermLayout } from "./generated/TermLayout";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -94,6 +96,11 @@ type Results = {
   "pr.status": PrStatus;
   "pr.feedback": FeatureView;
   "term.open": null;
+  "term.layout": TermLayout;
+  "term.save": TermLayout;
+  "term.attach": TermAttached;
+  "term.write": null;
+  "term.resize": null;
   "process.get": ProcessView | null;
   "process.stop": null;
   "preview.get": PreviewView;

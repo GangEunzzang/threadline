@@ -1,3 +1,5 @@
+mod terminal;
+
 use tl_core::t;
 use crate::{App, AppError, AppResult};
 use std::path::PathBuf;
@@ -11,7 +13,7 @@ impl App {
     }
 
     /// The feature's own folder once the agent has started, otherwise the repository.
-    fn feature_dir(&self, id: &FeatureId) -> AppResult<PathBuf> {
+    pub(crate) fn feature_dir(&self, id: &FeatureId) -> AppResult<PathBuf> {
         let feature = self.load(id)?;
         Ok(feature.last_run.map(|r| PathBuf::from(r.worktree)).filter(|p| p.exists()).unwrap_or_else(|| self.repo().to_path_buf()))
     }

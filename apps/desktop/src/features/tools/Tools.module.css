@@ -4,18 +4,8 @@
 .title { margin: 0; font-size: 15px; font-weight: 650; }
 .sub { font-size: 12px; color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub code, .emptyCard code { font-family: var(--tl-mono); font-size: 11px; }
-.prompt { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--tl-panel); box-shadow: var(--tl-shadow); }
-.dollar { font-family: var(--tl-mono); color: var(--tl-muted); }
-.cmd { flex: 1; min-width: 0; height: 32px; border: 0; background: none; font-family: var(--tl-mono); font-size: 13px; color: var(--tl-ink); outline: none; }
-.output { flex: 1; min-height: 240px; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: var(--tl-term-bg); }
-.outputHead { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; font-size: 12px; color: var(--tl-term-muted); border-bottom: 1px solid var(--tl-term-line); }
-.outputHead code { font-family: var(--tl-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pre { flex: 1; margin: 0; padding: 12px; overflow: auto; font-family: var(--tl-mono); font-size: 12px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; color: var(--tl-term-ink); background: var(--tl-term-bg); border-radius: 12px; max-height: 60vh; }
-.output .pre { border-radius: 0; max-height: none; }
 .log { flex: none; max-height: 160px; }
-.running { color: var(--tl-term-run); }
-.ok { color: var(--tl-term-ok); }
-.bad { color: var(--tl-term-bad); }
 .empty { margin: 0; padding: 24px 4px; color: var(--tl-muted); font-size: 12px; }
 .emptyCard { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 20px; border-radius: 16px; background: var(--tl-panel); box-shadow: var(--tl-shadow); max-width: 560px; }
 .emptyCard .sub { white-space: normal; line-height: 1.6; font-size: 13px; }

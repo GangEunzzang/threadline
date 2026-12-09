@@ -204,6 +204,7 @@ pub trait RunHandle {
 - **UI-only state** (panels, selection, composer drafts): Zustand stores, kept per area.
 - **Router:** TanStack Router (typed params).
 - **Large data:** long lists and logs are virtualized with TanStack Virtual. The terminal is xterm.js. The code view is CodeMirror 6, which is lighter than Monaco.
+- **Terminals:** panes are PTYs the daemon owns (portable-pty), so they outlive the window. Output reaches the app as `term_data` events with a byte offset, so a pane that opens late loads what it missed; typing and resizes go back as `term.write` and `term.resize`, which the daemon handles in the order they arrive. Tabs and splits are saved per feature in the repository database.
 - **Styling:** CSS variables from `packages/ui/tokens` (light and dark), plus CSS modules. No inline style values outside the tokens.
 
 ## 7. Testing
