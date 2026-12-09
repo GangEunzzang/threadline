@@ -226,6 +226,12 @@ pub enum Request {
     DocsRestore { repo: String, id: FeatureId, path: String },
     #[serde(rename = "pins.list")]
     PinsList { repo: String },
+    #[serde(rename = "prompts.list")]
+    PromptsList { repo: String },
+    #[serde(rename = "prompts.save")]
+    PromptsSave { repo: String, text: String, #[serde(default)] #[ts(optional)] name: Option<String> },
+    #[serde(rename = "prompts.remove")]
+    PromptsRemove { repo: String, id: String },
     #[serde(rename = "pins.set")]
     PinsSet { repo: String, ids: Vec<FeatureId> },
     #[serde(rename = "crash.list")]

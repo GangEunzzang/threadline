@@ -1,55 +1,36 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { call, type SavedPrompt } from "@threadline/api-client";
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
 
-export type SavedPrompt = { id: string; name: string; text: string };
+export type { SavedPrompt };
 
-type State = {
-  byRepo: Record<string, SavedPrompt[]>;
+const key = (repo: string) => ["prompts", repo] as const;
+const none: SavedPrompt[] = [];
+
+/** Prompts saved for a repository in the daemon's app data, shared by every window. */
+export function useRepoPrompts(repo: string | undefined) {
+  const client = useQueryClient();
+  const query = useQuery({ queryKey: key(repo ?? ""), queryFn: () => call("prompts.list", { repo: repo ?? "" }), enabled: !!repo });
+  const set = (list: SavedPrompt[]) => client.setQueryData(key(repo ?? ""), list);
+  const save = useMutation({ mutationFn: (text: string) => call("prompts.save", { repo: repo ?? "", text }), onSuccess: set });
+  const remove = useMutation({ mutationFn: (id: string) => call("prompts.remove", { repo: repo ?? "", id }), onSuccess: set });
+  return { list: query.data ?? none, loading: query.isPending && !!repo, error: query.error ?? save.error ?? remove.error, save, remove };
+}
+
+type Pending = {
   /** A prompt picked outside the composer (⌘K), waiting for the chat of `feature` to take it. */
   pending: { feature: string; text: string } | null;
-  save: (repo: string, text: string, name?: string) => SavedPrompt | null;
-  remove: (repo: string, id: string) => void;
   insert: (feature: string, text: string) => void;
   take: (feature: string) => string | null;
 };
 
-/** A short name from the prompt's first line, for lists and ⌘K. */
-export function promptName(text: string): string {
-  const first = text.trim().split("\n")[0]?.trim() ?? "";
-  return first.length > 48 ? `${first.slice(0, 48).trimEnd()}…` : first;
-}
-
-/** Prompts saved per repository on this Mac, to insert into any chat in it. */
-export const useSavedPrompts = create<State>()(
-  persist(
-    (set, get) => ({
-      byRepo: {},
-      pending: null,
-      save: (repo, text, name) => {
-        const body = text.trim();
-        if (!body) return null;
-        const list = get().byRepo[repo] ?? [];
-        const same = list.find((p) => p.text === body);
-        if (same) return same;
-        const prompt = { id: `p${Date.now().toString(36)}${list.length}`, name: name?.trim() || promptName(body), text: body };
-        set((s) => ({ byRepo: { ...s.byRepo, [repo]: [...list, prompt] } }));
-        return prompt;
-      },
-      remove: (repo, id) => set((s) => ({ byRepo: { ...s.byRepo, [repo]: (s.byRepo[repo] ?? []).filter((p) => p.id !== id) } })),
-      insert: (feature, text) => set({ pending: { feature, text } }),
-      take: (feature) => {
-        const pending = get().pending;
-        if (!pending || pending.feature !== feature) return null;
-        set({ pending: null });
-        return pending.text;
-      },
-    }),
-    { name: "threadline.savedPrompts", partialize: (s) => ({ byRepo: s.byRepo }) },
-  ),
-);
-
-const none: SavedPrompt[] = [];
-
-export function useRepoPrompts(repo: string | undefined): SavedPrompt[] {
-  return useSavedPrompts((s) => (repo ? s.byRepo[repo] : undefined) ?? none);
-}
+export const usePromptInsert = create<Pending>()((set, get) => ({
+  pending: null,
+  insert: (feature, text) => set({ pending: { feature, text } }),
+  take: (feature) => {
+    const pending = get().pending;
+    if (!pending || pending.feature !== feature) return null;
+    set({ pending: null });
+    return pending.text;
+  },
+}));

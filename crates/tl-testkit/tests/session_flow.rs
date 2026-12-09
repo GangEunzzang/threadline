@@ -1116,6 +1116,21 @@ fn pinned_features_keep_their_order_and_drop_unknown_ids() {
 }
 
 #[test]
+fn saved_prompts_are_kept_per_repository_once_each() {
+    let (app, _, _) = app(vec![]);
+    assert!(app.prompts().expect("lists").is_empty());
+    let list = app.save_prompt("Write one test per done-when item\nthen run them", None).expect("saves");
+    assert_eq!(list[0].name, "Write one test per done-when item");
+    assert_eq!(app.save_prompt("Write one test per done-when item\nthen run them", None).expect("same").len(), 1);
+    assert!(app.save_prompt("   ", None).is_err());
+    let list = app.save_prompt("Update the changelog", Some("Changelog")).expect("saves");
+    assert_eq!(list.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Write one test per done-when item", "Changelog"]);
+    let first = list[0].id.clone();
+    assert_eq!(app.remove_prompt(&first).expect("removes").len(), 1);
+    assert_eq!(app.prompts().expect("lists")[0].name, "Changelog");
+}
+
+#[test]
 fn a_queued_message_keeps_its_option_and_picked_element_until_it_goes_out() {
     let agent = Arc::new(HeldAgent::new(true));
     let (app, ..) = app_with(agent.clone(), agent.prompts.clone());

@@ -5,7 +5,7 @@ import { elementLabel, refShots, refTarget, useComposerRefs, withRefs } from "..
 import { useT, type Dict } from "../../shared/i18n";
 import { isSendKey } from "../../shared/isSendKey";
 import { Notice } from "../../shared/Notice";
-import { useRepoPrompts, useSavedPrompts, type SavedPrompt } from "../../shared/savedPrompts";
+import { usePromptInsert, useRepoPrompts, type SavedPrompt } from "../../shared/savedPrompts";
 import { useAllowCommands } from "../../shared/useAllowCommands";
 import { useDraft } from "../../shared/useDraft";
 import {
@@ -36,7 +36,7 @@ const text: Dict<
   | "attached" | "remove" | "messageAgent" | "phDesign" | "phChange" | "phFirst" | "attachFiles" | "attachFilesTitle"
   | "stop" | "send" | "hintTarget" | "refs" | "optionRef" | "phTarget" | "phElement" | "pasted" | "saving"
   | "files" | "loadingFiles" | "filesFailed" | "noFiles" | "prompts" | "noPrompts" | "noPromptsMatch" | "promptsTitle" | "savePrompt" | "saved"
-  | "removePrompt" | "promptsEmpty" | "suggestions"
+  | "removePrompt" | "promptsEmpty" | "suggestions" | "loadingPrompts"
 > = {
   en: {
     hintLive: "Goes to {agent} now",
@@ -78,6 +78,7 @@ const text: Dict<
     saved: "Saved",
     removePrompt: "Remove {name}",
     promptsEmpty: "No saved prompts yet.",
+    loadingPrompts: "Loading prompts…",
     suggestions: "Suggestions",
   },
   ko: {
@@ -120,6 +121,7 @@ const text: Dict<
     saved: "저장함",
     removePrompt: "{name} 삭제",
     promptsEmpty: "저장한 프롬프트 없음",
+    loadingPrompts: "프롬프트 불러오는 중…",
     suggestions: "추천",
   },
 };
@@ -145,7 +147,23 @@ function toPngBase64(file: File): Promise<string> {
   );
 }
 
-function PromptsMenu({ prompts, draft, onPick, onSave, onRemove }: { prompts: SavedPrompt[]; draft: string; onPick: (p: SavedPrompt) => void; onSave: () => void; onRemove: (p: SavedPrompt) => void }) {
+function PromptsMenu({
+  prompts,
+  loading,
+  busy,
+  draft,
+  onPick,
+  onSave,
+  onRemove,
+}: {
+  prompts: SavedPrompt[];
+  loading: boolean;
+  busy: boolean;
+  draft: string;
+  onPick: (p: SavedPrompt) => void;
+  onSave: () => void;
+  onRemove: (p: SavedPrompt) => void;
+}) {
   const t = useT(text);
   const { open: popOpen, setOpen, root: popRoot, button: popButton } = usePopover<HTMLDivElement>();
   const saved = !!draft.trim() && prompts.some((p) => p.text === draft.trim());
@@ -157,7 +175,9 @@ function PromptsMenu({ prompts, draft, onPick, onSave, onRemove }: { prompts: Sa
       {popOpen && (
         <div className={`${styles.menu} ${styles.menuStart}`} role="dialog" aria-label={t("prompts")}>
           <span className={styles.groupTitle}>{t("prompts")}</span>
-          {prompts.length === 0 ? (
+          {loading ? (
+            <p className={styles.menuNote}>{t("loadingPrompts")}</p>
+          ) : prompts.length === 0 ? (
             <p className={styles.menuNote}>{t("promptsEmpty")}</p>
           ) : (
             <ul className={styles.promptList}>
@@ -174,7 +194,7 @@ function PromptsMenu({ prompts, draft, onPick, onSave, onRemove }: { prompts: Sa
                   >
                     {p.name}
                   </button>
-                  <button type="button" className={styles.iconButton} aria-label={t("removePrompt", { name: p.name })} onClick={() => onRemove(p)}>
+                  <button type="button" className={styles.iconButton} aria-label={t("removePrompt", { name: p.name })} disabled={busy} onClick={() => onRemove(p)}>
                     <Icon name="x" size={11} />
                   </button>
                 </li>
@@ -187,7 +207,7 @@ function PromptsMenu({ prompts, draft, onPick, onSave, onRemove }: { prompts: Sa
                 <Icon name="check" size={11} /> {t("saved")}
               </span>
             ) : (
-              <button type="button" className={styles.linkButton} disabled={!draft.trim()} onClick={onSave}>
+              <button type="button" className={styles.linkButton} disabled={!draft.trim() || busy} onClick={onSave}>
                 <Icon name="plus" size={11} /> {t("savePrompt")}
               </button>
             )}
@@ -230,7 +250,8 @@ export function Composer({
   const paste = useSavePaste(repo, feature.id);
   const models = useModels(repo);
   const setDefault = useSetDefaultModel(repo);
-  const error = send.error ?? ask.error ?? cancel.error ?? sendQueued.error ?? editQueued.error ?? reorder.error ?? paste.error ?? setDefault.error;
+  const saved = useRepoPrompts(repo);
+  const error = send.error ?? ask.error ?? cancel.error ?? sendQueued.error ?? editQueued.error ?? reorder.error ?? paste.error ?? setDefault.error ?? saved.error;
   const asking = !feature.spec_approved;
   const runPurpose = feature.last_run?.purpose;
   const readingSpec = running && (runPurpose === "spec_review" || runPurpose === "spec_ask");
@@ -245,11 +266,9 @@ export function Composer({
   const removeRef = useComposerRefs((s) => s.remove);
   const clearRefs = useComposerRefs((s) => s.clear);
   const target = refTarget(refs);
-  const prompts = useRepoPrompts(repo);
-  const savePrompt = useSavedPrompts((s) => s.save);
-  const removePrompt = useSavedPrompts((s) => s.remove);
-  const pending = useSavedPrompts((s) => s.pending);
-  const takePending = useSavedPrompts((s) => s.take);
+  const prompts = saved.list;
+  const pending = usePromptInsert((s) => s.pending);
+  const takePending = usePromptInsert((s) => s.take);
   const pick = useModelPick((s) => s.byFeature[feature.id]);
   const setPick = useModelPick((s) => s.set);
   const agentModels = models.data?.agents.find((a) => a.agent === agent);
@@ -426,7 +445,7 @@ export function Composer({
         <div className={chat.noticeWrap}>
           <Notice
             onDismiss={() => {
-              [send, ask, cancel, sendQueued, editQueued, reorder, paste, setDefault].forEach((m) => m.reset());
+              [send, ask, cancel, sendQueued, editQueued, reorder, paste, setDefault, saved.save, saved.remove].forEach((m) => m.reset());
             }}
           >
             {error.message}
@@ -457,7 +476,13 @@ export function Composer({
               {trigger.kind === "@" && fileList.isError && <p className={styles.menuNote}>{t("filesFailed")}</p>}
               {suggestions.length === 0 && !(trigger.kind === "@" && (fileList.isPending || fileList.isError)) && (
                 <p className={styles.menuNote}>
-                  {trigger.kind === "@" ? t("noFiles") : prompts.length === 0 ? t("noPrompts") : t("noPromptsMatch", { query: trigger.query })}
+                  {trigger.kind === "@"
+                    ? t("noFiles")
+                    : saved.loading
+                      ? t("loadingPrompts")
+                      : prompts.length === 0
+                        ? t("noPrompts")
+                        : t("noPromptsMatch", { query: trigger.query })}
                 </p>
               )}
               {suggestions.map((s, i) => (
@@ -561,10 +586,12 @@ export function Composer({
                 </button>
                 <PromptsMenu
                   prompts={prompts}
+                  loading={saved.loading}
+                  busy={saved.save.isPending || saved.remove.isPending}
                   draft={draft}
                   onPick={(p) => insertText(p.text)}
-                  onSave={() => savePrompt(repo, draft)}
-                  onRemove={(p) => removePrompt(repo, p.id)}
+                  onSave={() => saved.save.mutate(draft)}
+                  onRemove={(p) => saved.remove.mutate(p.id)}
                 />
               </>
             )}

@@ -3,7 +3,7 @@ import { usePins } from "../entities/feature";
 import { useGuide } from "../shared/guide";
 import { useT, type Dict } from "../shared/i18n";
 import { useRoute } from "../shared/route";
-import { useRepoPrompts, useSavedPrompts } from "../shared/savedPrompts";
+import { usePromptInsert, useRepoPrompts } from "../shared/savedPrompts";
 import { useTheme } from "../shared/theme";
 import { useTrySample } from "../shared/useTrySample";
 import type { Command } from "./palette";
@@ -89,8 +89,8 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
   const view = useRoute((s) => s.view);
   const pins = usePins(current?.path);
   const here = view.name === "feature" ? view.id : null;
-  const prompts = useRepoPrompts(current?.path);
-  const insertPrompt = useSavedPrompts((s) => s.insert);
+  const prompts = useRepoPrompts(current?.path).list;
+  const insertPrompt = usePromptInsert((s) => s.insert);
   const ordered = [...features].sort((a, b) => Number(pins.isPinned(b.id)) - Number(pins.isPinned(a.id)));
   return [
     ...ordered.map((f) => ({ id: `f-${f.id}`, label: `${f.id} · ${f.title}`, hint: pins.isPinned(f.id) ? `${t("pinned")} · ${f.status_line}` : f.status_line, group: "Features" as const, run: () => go({ name: "feature", id: f.id }) })),

@@ -15,6 +15,7 @@ export type { ContextView } from "./generated/ContextView";
 export type { ModelChoice } from "./generated/ModelChoice";
 export type { ModelOption } from "./generated/ModelOption";
 export type { ModelsView } from "./generated/ModelsView";
+export type { SavedPrompt } from "./generated/SavedPrompt";
 export type { SpecSuggestion } from "./generated/SpecSuggestion";
 export type { SuggestionKind } from "./generated/SuggestionKind";
 export type { StageId } from "./generated/StageId";

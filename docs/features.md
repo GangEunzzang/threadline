@@ -54,7 +54,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | WK-10 | Model, effort and fast-mode picker per chat, with a repository default | 13 · Workspace | built (Claude Code `--model`/`--effort`, fast mode through `--settings`; Codex `-m` and `model_reasoning_effort`, models read from Codex's own model cache; the pick stays with the feature, the default lives in `threadline/config.json` and also applies to design, spec and docs runs) | v0.2 |
 | WK-11 | Context-window gauge beside the model picker | 13 · Workspace | built (Claude Code: tokens of the latest main-conversation reply, window from its result; Codex: no gauge, its plain output carries no per-turn usage) | v0.2 |
 | WK-12 | Composer helpers: paste images, @ file mentions, ↑ recall, ⌘F find | 13 · Workspace | built (pasted images saved under `.threadline/attachments/` and attached like dropped files; mentions search the feature folder's files, tracked and new but not ignored, up to 20,000) | v0.2 |
-| WK-13 | Saved prompts per repository, inserted from the composer, / and ⌘K | 13 · Workspace | built (kept on this Mac, not shared with the team) | v0.2 |
+| WK-13 | Saved prompts per repository, inserted from the composer, / and ⌘K | 13 · Workspace | built (kept in the repository's app data on this Mac, shared by every window; not shared with the team) | v0.2 |
 
 ## SP · Spec
 

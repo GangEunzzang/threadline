@@ -23,6 +23,13 @@ pub trait EventStore: Send + Sync {
     /// Features pinned to the sidebar, in the order shown. Private to this machine.
     fn pins(&self) -> PortResult<Vec<FeatureId>>;
     fn set_pins(&self, ids: &[FeatureId]) -> PortResult<()>;
+    /// Prompts saved for this repository, in the order they were saved. Private to this machine.
+    fn prompts(&self) -> PortResult<Vec<crate::prompts::SavedPrompt>> {
+        Ok(Vec::new())
+    }
+    fn set_prompts(&self, _prompts: &[crate::prompts::SavedPrompt]) -> PortResult<()> {
+        Err(PortError::new("saved prompts aren't kept here"))
+    }
 }
 
 pub trait SpecFiles: Send + Sync {

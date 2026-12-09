@@ -39,6 +39,7 @@ import type { Request } from "./generated/Request";
 import type { NoteDraft } from "./generated/NoteDraft";
 import type { ReleasesView } from "./generated/ReleasesView";
 import type { ModelsView } from "./generated/ModelsView";
+import type { SavedPrompt } from "./generated/SavedPrompt";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -151,6 +152,9 @@ type Results = {
   "release.rollback": ReleasesView;
   "release.note": ReleasesView;
   "pins.list": FeatureId[];
+  "prompts.list": SavedPrompt[];
+  "prompts.save": SavedPrompt[];
+  "prompts.remove": SavedPrompt[];
   "pins.set": FeatureId[];
   "crash.list": CrashList;
   "crash.delete": null;
