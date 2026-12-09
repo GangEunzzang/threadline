@@ -416,6 +416,7 @@ fn a_map_run_keeps_its_evidence_and_sends_a_failed_step_back() {
     assert!(dir.starts_with("/repo/.threadline/runs/"));
     assert_eq!(var("THREADLINE_SCREEN").as_deref(), Some("home"));
     assert!(app.run_screen("home").is_err(), "one run of a screen at a time");
+    assert_eq!(app.running_map_runs(), 1, "a journey run counts as work in progress");
     let id = dir.rsplit('/').next().expect("id").to_string();
     assert!(app.screen_runs("home").expect("runs")[0].running());
 
@@ -425,6 +426,7 @@ fn a_map_run_keeps_its_evidence_and_sends_a_failed_step_back() {
     ]);
     let key = processes.started.lock().expect("lock").last().map(|s| s.0.clone()).expect("key");
     processes.finished.lock().expect("lock").push((key, 0));
+    assert_eq!(app.running_map_runs(), 0, "a finished run no longer holds updates back");
     let view = app.feature_map().expect("map");
     let latest = view.screens[0].latest.as_ref().expect("latest run");
     assert_eq!((latest.steps, latest.steps_passed, latest.passed), (2, 1, false), "a failed step fails the run even with exit 0");
@@ -562,4 +564,17 @@ fn stopping_keeps_queued_messages_until_sent_by_hand() {
     assert_eq!(agent.prompts.lock().expect("lock")[1].0, "Add a test");
     agent.finish("done");
     assert!(app.send_queued(&id).is_err(), "nothing left to send");
+}
+
+#[test]
+fn stopping_a_run_that_no_daemon_owns_closes_it() {
+    let (app, _, _) = app(vec![AgentEvent::Session("s-1".into())]);
+    let f = app.create_feature("Screen").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("starts");
+    app.stop_run(&f.id).expect("cancels the live handle");
+    assert!(app.feature(&f.id).expect("loads").last_run.expect("run").running, "the agent never reported back");
+    app.stop_run(&f.id).expect("closes the leftover run");
+    let run = app.feature(&f.id).expect("loads").last_run.expect("run");
+    assert!(!run.running);
 }
