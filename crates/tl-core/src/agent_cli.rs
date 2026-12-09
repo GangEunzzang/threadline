@@ -198,6 +198,8 @@ pub struct AgentCliView {
     pub setup_note: Option<String>,
     /// The YAML entry for a preset or custom agent, to edit or copy.
     pub spec: Option<AgentSpec>,
+    /// A changed preset: removing it brings the shipped entry back.
+    pub changes_preset: bool,
 }
 
 /// Installed against newest version of one agent CLI.
@@ -213,14 +215,14 @@ pub struct AgentUpdate {
     pub error: Option<String>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub checked_ms: i64,
+    /// A newer version than the installed one is out.
+    pub outdated: bool,
 }
 
 impl AgentUpdate {
-    pub fn outdated(&self) -> bool {
-        match (&self.installed, &self.latest) {
-            (Some(i), Some(l)) => newer(l, i),
-            _ => false,
-        }
+    pub fn new(agent: String, installed: Option<String>, latest: Option<String>, command: Option<String>, error: Option<String>, checked_ms: i64) -> Self {
+        let outdated = matches!((&installed, &latest), (Some(i), Some(l)) if newer(l, i));
+        Self { agent, installed, latest, command, error, checked_ms, outdated }
     }
 }
 

@@ -11,4 +11,8 @@ command: string | null,
 /**
  * Why no newest version could be read.
  */
-error: string | null, checked_ms: number, };
+error: string | null, checked_ms: number, 
+/**
+ * A newer version than the installed one is out.
+ */
+outdated: boolean, };

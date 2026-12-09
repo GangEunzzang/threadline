@@ -17,4 +17,8 @@ install: string | null, docs: string | null, setup_note: string | null,
 /**
  * The YAML entry for a preset or custom agent, to edit or copy.
  */
-spec: AgentSpec | null, };
+spec: AgentSpec | null, 
+/**
+ * A changed preset: removing it brings the shipped entry back.
+ */
+changes_preset: boolean, };

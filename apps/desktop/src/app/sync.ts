@@ -6,6 +6,7 @@ import { notifyIfAway } from "./notify";
 const WRITES = /edit|write|patch|bash|command|exec|shell/i;
 
 export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
+  if (msg.kind === "plugins") void client.invalidateQueries({ queryKey: keys.plugins });
   if (msg.kind !== "thread") return;
   const { repo, event } = msg;
   client.setQueryData<Event[]>(keys.thread(repo, event.feature_id), (prev) =>

@@ -18,3 +18,12 @@ describe("daemon events and open files", () => {
     expect(stale({ type: "files_changed", run_id: "r1", files: [] })).toBe(true);
   });
 });
+
+describe("plugin events", () => {
+  it("rereads the plugin list when a plugin changes", () => {
+    const client = new QueryClient();
+    client.setQueryData(keys.plugins, []);
+    applyDaemonEvent(client, { kind: "plugins" });
+    expect(client.getQueryState(keys.plugins)?.isInvalidated).toBe(true);
+  });
+});

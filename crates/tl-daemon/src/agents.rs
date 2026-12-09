@@ -101,7 +101,7 @@ impl Agents {
                             Err(e) => (None, Some(e)),
                         };
                         let command = v.path.as_deref().and_then(|p| tl_agents::updates::update_command(Path::new(p), &command, &source));
-                        AgentUpdate { agent: v.agent.clone(), installed: v.version.clone(), latest, command, error, checked_ms: now }
+                        AgentUpdate::new(v.agent.clone(), v.version.clone(), latest, command, error, now)
                     })
                 })
                 .collect();

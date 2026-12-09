@@ -22,6 +22,7 @@ import { useSetupDialog } from "../shared/setupDialog";
 import { PreviewPanel } from "../features/tools";
 import { TerminalPanel } from "../features/terminal";
 import styles from "./FeatureScreen.module.css";
+import { agentName } from "../shared/agentName";
 
 type Tab = "spec" | "design" | "changes" | "checks" | "ship";
 
@@ -121,7 +122,7 @@ function NextStep({ f, onOpen, active }: { f: FeatureView; onOpen: (t: Tab) => v
   const shipped = f.stages.find((s) => s.id === "ship")?.status === "done";
   if (!need && !working && !shipped) return null;
   const tone = need?.kind === "failed" ? styles.nextBad : need ? styles.nextYou : shipped ? styles.nextOk : styles.nextWork;
-  const title = need ? need.text : shipped ? t("shipped") : t("working", { agent: f.last_run?.agent === "codex" ? "Codex" : "Claude Code" });
+  const title = need ? need.text : shipped ? t("shipped") : t("working", { agent: agentName(f.last_run?.agent ?? "claude_code") });
   const here = need && (need.chat || need.tab === active);
   const sub = need
     ? need.chat

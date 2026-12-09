@@ -9,10 +9,11 @@ import { UpdatePill } from "./UpdatePill";
 import styles from "./Shell.module.css";
 import { keys } from "../shared/queryKeys";
 import { useMachine } from "../shared/machine";
+import { panelsOf, usePlugins } from "../entities/plugin";
 
 const text: Dict<
   | "main" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting"
-  | "starting" | "ready" | "noAgent" | "awake" | "awakeTitle"
+  | "starting" | "ready" | "noAgent" | "awake" | "awakeTitle" | "plugins" | "pluginStopped"
 > = {
   en: {
     main: "Main",
@@ -35,6 +36,8 @@ const text: Dict<
     noAgent: "No agent found",
     awake: "Keeping the Mac awake",
     awakeTitle: "Change in Settings → This Mac",
+    plugins: "Plugins",
+    pluginStopped: "Stopped",
   },
   ko: {
     main: "메인",
@@ -56,6 +59,8 @@ const text: Dict<
     ready: "{agents} 준비됐어요",
     noAgent: "에이전트를 찾지 못했어요",
     awake: "잠자기 방지 중",
+    plugins: "플러그인",
+    pluginStopped: "멈춤",
     awakeTitle: "설정 → 이 Mac에서 바꿀 수 있어요",
   },
 };
@@ -71,6 +76,7 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
   const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), enabled: connection === "connected", staleTime: 300_000 });
   const ready = agents.data?.filter((a) => a.installed).map((a) => a.label) ?? [];
   const awake = useMachine(connection === "connected").data?.awake ?? false;
+  const panels = panelsOf(usePlugins(connection === "connected").data);
   const onFeatures = view.name === "features" || view.name === "inbox" || view.name === "feature";
 
   return (
@@ -118,6 +124,18 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
           {t("newFeature")}
         </button>
       </nav>
+      {panels.length > 0 && (
+        <nav className={styles.nav} aria-label={t("plugins")}>
+          <span className={styles.navHeading}>{t("plugins")}</span>
+          {panels.map((p) => (
+            <button key={p.manifest.id} className={`${styles.navItem} ${view.name === "plugin" && view.id === p.manifest.id ? styles.navActive : ""}`} onClick={() => go({ name: "plugin", id: p.manifest.id })}>
+              <Icon name="bookmark" />
+              <span className={styles.navLabel}>{p.panel?.title ?? p.manifest.name}</span>
+              {p.state === "failed" && <span className={styles.navDot} aria-label={t("pluginStopped")} />}
+            </button>
+          ))}
+        </nav>
+      )}
       <div className={styles.spacer} />
       <div className={styles.help}>
         <button className={`${styles.navItem} ${guideOpen ? styles.navActive : ""}`} onClick={() => setGuide(!guideOpen)} aria-pressed={guideOpen}>

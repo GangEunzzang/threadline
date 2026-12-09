@@ -1,6 +1,7 @@
 import type { Event, FileChange, SpecSuggestion } from "@threadline/api-client";
 import { tr, type Dict } from "../../shared/i18n";
 import { resetTime } from "../../shared/time";
+import { agentName } from "../../shared/agentName";
 
 const text: Dict<
   | "created" | "specApproved" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "released" | "imageAdded"
@@ -421,5 +422,5 @@ export function buildTimeline(events: Event[]): Item[] {
 }
 
 export function agentLabel(id: string): string {
-  return id === "codex" ? "Codex" : id === "threadline" ? "Threadline" : "Claude Code";
+  return agentName(id);
 }

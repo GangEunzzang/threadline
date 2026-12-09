@@ -7,12 +7,14 @@ import { Notice } from "../../shared/Notice";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useSetupDialog } from "../../shared/setupDialog";
 import { TERM_SIZES, useTermFont } from "../../shared/termFont";
-import { useTheme, type Theme } from "../../shared/theme";
 import { relativeTime } from "../../shared/time";
+import { AgentClisSection } from "./AgentClisSection";
 import { AgentToolsSection } from "./AgentToolsSection";
 import { CrashReports } from "./CrashReports";
 import { Integrations } from "./Integrations";
 import { MachineSection } from "./MachineSection";
+import { PluginsSection } from "./PluginsSection";
+import { ThemePicker } from "./ThemePicker";
 import { UpdatesSection } from "./UpdatesSection";
 import styles from "./Settings.module.css";
 
@@ -20,7 +22,7 @@ const ALLOW_KEY = "threadline.allowCommands";
 
 const text: Dict<
   | "foldersTitle" | "removeShipped" | "foldersHelp" | "noFolders" | "inUse" | "shipped" | "inProgress" | "keep" | "keepLabel" | "remove"
-  | "settings" | "appearance" | "language" | "theme" | "matchSystem" | "light" | "dark" | "termSize"
+  | "settings" | "appearance" | "language" | "theme" | "termSize"
   | "notifications" | "notifyTitle" | "notifyMeta" | "sound" | "soundLabel" | "muted" | "unmute" | "muteHelp"
   | "agents" | "runTitle" | "runMeta" | "allowLabel" | "defaultsTitle" | "defaultsMeta" | "repoSetup"
   | "privacy" | "noUsage" | "noUsageMeta"
@@ -40,9 +42,6 @@ const text: Dict<
     appearance: "Appearance",
     language: "Language",
     theme: "Theme",
-    matchSystem: "Match the system",
-    light: "Light",
-    dark: "Dark",
     termSize: "Terminal text size",
     notifications: "Notifications",
     notifyTitle: "Notify me when I’m in another app",
@@ -79,9 +78,6 @@ const text: Dict<
     language: "언어",
     theme: "테마",
     termSize: "터미널 글자 크기",
-    matchSystem: "시스템 설정 따르기",
-    light: "라이트",
-    dark: "다크",
     notifications: "알림",
     notifyTitle: "다른 앱을 쓰는 중에도 알려 주기",
     notifyMeta: "에이전트 작업이 끝나거나, 디자인 시안이 나오거나, 점검이 끝나거나, 기능이 출시되면 알려요.",
@@ -161,10 +157,8 @@ function Folders({ repo }: { repo: RepoInfo }) {
 
 export function SettingsScreen({ repo }: { repo: RepoInfo }) {
   const t = useT(text);
-  const theme = useTheme((s) => s.theme);
   const langPref = useLang((s) => s.pref);
   const setLangPref = useLang((s) => s.setPref);
-  const setTheme = useTheme((s) => s.setTheme);
   const termSize = useTermFont((s) => s.size);
   const setTermSize = useTermFont((s) => s.setSize);
   const prefs = useNotifyPrefs();
@@ -190,15 +184,11 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
                 ))}
               </span>
             </div>
-            <div className={styles.row}>
-              <span className={styles.rowTitle}>{t("theme")}</span>
-              <span className={styles.segment} role="radiogroup" aria-label={t("theme")}>
-                {(["system", "light", "dark"] as Theme[]).map((m) => (
-                  <button key={m} role="radio" aria-checked={theme === m} className={theme === m ? styles.segOn : styles.seg} onClick={() => setTheme(m)}>
-                    {m === "system" ? t("matchSystem") : m === "light" ? t("light") : t("dark")}
-                  </button>
-                ))}
-              </span>
+            <div className={styles.block}>
+              <div className={styles.row}>
+                <span className={styles.rowTitle}>{t("theme")}</span>
+              </div>
+              <ThemePicker />
             </div>
             <div className={styles.row}>
               <span className={styles.rowTitle}>{t("termSize")}</span>
@@ -270,7 +260,9 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
             </div>
           </div>
         </section>
+        <AgentClisSection />
         <AgentToolsSection repo={repo} />
+        <PluginsSection />
         <section className={styles.section}>
           <h2 className={styles.sectionTitle}>{t("privacy")}</h2>
           <div className={styles.card}>

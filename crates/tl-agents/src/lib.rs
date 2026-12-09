@@ -80,6 +80,7 @@ pub fn native_source(agent: &str) -> Option<(&'static str, InstallSource, &'stat
 /// Each agent CLI as Settings lists it, with where it was found and how to install it.
 pub fn cli_views(drivers: &[Arc<dyn AgentDriver>], custom: &[AgentSpec]) -> Vec<AgentCliView> {
     let generic = merged(custom);
+    let presets = presets();
     let views = std::thread::scope(|s| {
         let jobs: Vec<_> = drivers.iter().map(|d| s.spawn(move || d.detect())).collect();
         jobs.into_iter().map(|j| j.join().ok()).collect::<Vec<_>>()
@@ -107,6 +108,7 @@ pub fn cli_views(drivers: &[Arc<dyn AgentDriver>], custom: &[AgentSpec]) -> Vec<
                 install: updates::install_command(&source),
                 docs,
                 setup_note: note,
+                changes_preset: origin == AgentOrigin::Custom && presets.iter().any(|p| p.id == d.id()),
                 spec,
             })
         })
