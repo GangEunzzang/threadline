@@ -291,6 +291,8 @@ pub struct PaneSnapshot {
     pub end: u64,
     pub running: bool,
     pub exit_code: Option<i32>,
+    /// Output the pane had before the background service restarted, if any.
+    pub before: Vec<u8>,
 }
 
 /// Interactive terminals the daemon owns, so they outlive the window.
@@ -302,6 +304,8 @@ pub trait Terminals: Send + Sync {
     fn resize(&self, pane: &str, cols: u16, rows: u16) -> PortResult<()>;
     /// Asks programs to draw again, for a window that comes back to a running pane.
     fn redraw(&self, _pane: &str) {}
+    /// Saves every pane's output now, before the background service stops.
+    fn flush(&self) {}
     fn close(&self, pane: &str);
 }
 

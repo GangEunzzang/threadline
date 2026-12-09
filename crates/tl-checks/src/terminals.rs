@@ -1,9 +1,10 @@
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread;
+use std::time::Duration;
 use tl_core::ports::{PaneSnapshot, PortError, PortResult, TermOutput, Terminals};
 use tl_core::t;
 
@@ -12,9 +13,13 @@ const KEEP: usize = 512 * 1024;
 
 pub type TermSink = Arc<dyn Fn(TermOutput) + Send + Sync>;
 
+/// How often output that changed is written to disk, so a crash loses little.
+const SAVE_EVERY: Duration = Duration::from_secs(20);
+
 struct Scrollback {
     data: Vec<u8>,
     end: u64,
+    saved_end: u64,
     exit: Option<Option<i32>>,
 }
 
@@ -23,20 +28,68 @@ struct Pane {
     writer: Mutex<Box<dyn Write + Send>>,
     child: Arc<Mutex<Box<dyn Child + Send + Sync>>>,
     out: Arc<Mutex<Scrollback>>,
+    /// Output this pane had before the background service last stopped.
+    before: Vec<u8>,
 }
 
+type Panes = Arc<Mutex<HashMap<String, Arc<Pane>>>>;
+
 pub struct PtyTerminals {
-    panes: Mutex<HashMap<String, Arc<Pane>>>,
+    panes: Panes,
     sink: TermSink,
+    store: Option<PathBuf>,
 }
 
 impl PtyTerminals {
     pub fn new(sink: TermSink) -> Self {
-        Self { panes: Mutex::new(HashMap::new()), sink }
+        Self { panes: Arc::new(Mutex::new(HashMap::new())), sink, store: None }
+    }
+
+    /// Keeps each pane's output in `dir` as well, and saves what changed every little while.
+    pub fn saving_to(sink: TermSink, dir: PathBuf) -> Self {
+        let terms = Self { panes: Arc::new(Mutex::new(HashMap::new())), sink, store: Some(dir.clone()) };
+        let panes = Arc::downgrade(&terms.panes);
+        thread::spawn(move || saver(panes, dir));
+        terms
     }
 
     fn pane(&self, id: &str) -> PortResult<Arc<Pane>> {
         self.panes.lock().ok().and_then(|p| p.get(id).cloned()).ok_or_else(|| PortError(t!("This terminal has closed.", "이 터미널은 닫혔어요.")))
+    }
+}
+
+fn saved_file(dir: &Path, pane: &str) -> Option<PathBuf> {
+    let safe = !pane.is_empty() && pane.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    safe.then(|| dir.join(format!("{pane}.log")))
+}
+
+fn save(dir: &Path, panes: &Mutex<HashMap<String, Arc<Pane>>>) {
+    let all: Vec<(String, Arc<Pane>)> = match panes.lock() {
+        Ok(p) => p.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        Err(_) => return,
+    };
+    let _ = std::fs::create_dir_all(dir);
+    for (id, pane) in all {
+        let Some(path) = saved_file(dir, &id) else { continue };
+        let data = match pane.out.lock() {
+            Ok(mut o) if o.end != o.saved_end => {
+                o.saved_end = o.end;
+                o.data.clone()
+            }
+            _ => continue,
+        };
+        let tmp = path.with_extension("tmp");
+        if std::fs::write(&tmp, &data).is_ok() {
+            let _ = std::fs::rename(&tmp, &path);
+        }
+    }
+}
+
+fn saver(panes: Weak<Mutex<HashMap<String, Arc<Pane>>>>, dir: PathBuf) {
+    loop {
+        thread::sleep(SAVE_EVERY);
+        let Some(panes) = panes.upgrade() else { return };
+        save(&dir, &panes);
     }
 }
 
@@ -97,8 +150,9 @@ impl Terminals for PtyTerminals {
         drop(pair.slave);
         let mut reader = pair.master.try_clone_reader().map_err(|e| fail(e.to_string()))?;
         let writer = pair.master.take_writer().map_err(|e| fail(e.to_string()))?;
-        let out = Arc::new(Mutex::new(Scrollback { data: Vec::new(), end: 0, exit: None }));
-        let pane = Arc::new(Pane { master: Mutex::new(pair.master), writer: Mutex::new(writer), child: Arc::new(Mutex::new(child)), out: out.clone() });
+        let out = Arc::new(Mutex::new(Scrollback { data: Vec::new(), end: 0, saved_end: 0, exit: None }));
+        let before = self.store.as_deref().and_then(|d| saved_file(d, id)).and_then(|f| std::fs::read(f).ok()).unwrap_or_default();
+        let pane = Arc::new(Pane { master: Mutex::new(pair.master), writer: Mutex::new(writer), child: Arc::new(Mutex::new(child)), out: out.clone(), before });
         let child = pane.child.clone();
         panes.insert(id.to_string(), pane);
         drop(panes);
@@ -136,7 +190,7 @@ impl Terminals for PtyTerminals {
     fn snapshot(&self, id: &str) -> Option<PaneSnapshot> {
         let pane = self.pane(id).ok()?;
         let out = pane.out.lock().ok()?;
-        Some(PaneSnapshot { data: out.data.clone(), end: out.end, running: out.exit.is_none(), exit_code: out.exit.flatten() })
+        Some(PaneSnapshot { data: out.data.clone(), end: out.end, running: out.exit.is_none(), exit_code: out.exit.flatten(), before: pane.before.clone() })
     }
 
     fn write(&self, id: &str, data: &[u8]) -> PortResult<()> {
@@ -163,7 +217,16 @@ impl Terminals for PtyTerminals {
         let _ = master.resize(now);
     }
 
+    fn flush(&self) {
+        if let Some(dir) = &self.store {
+            save(dir, &self.panes);
+        }
+    }
+
     fn close(&self, id: &str) {
+        if let Some(path) = self.store.as_deref().and_then(|d| saved_file(d, id)) {
+            let _ = std::fs::remove_file(path);
+        }
         let removed = self.panes.lock().ok().and_then(|mut p| p.remove(id));
         if let Some(pane) = removed
             && let Ok(mut child) = pane.child.lock()
@@ -175,7 +238,8 @@ impl Terminals for PtyTerminals {
 
 impl Drop for PtyTerminals {
     fn drop(&mut self) {
-        if let Ok(panes) = self.panes.get_mut() {
+        self.flush();
+        if let Ok(panes) = self.panes.lock() {
             for pane in panes.values() {
                 if let Ok(mut child) = pane.child.lock() {
                     let _ = child.kill();
@@ -225,6 +289,30 @@ mod tests {
         let streamed: u64 = seen.lock().expect("lock").iter().map(|o| if let TermOutput::Data { pane, bytes, .. } = o && pane == "p3" { bytes.len() as u64 } else { 0 }).sum();
         assert_eq!(streamed, snap.end, "every byte kept was also streamed");
         assert!(terms.write("p1", b"x").is_err());
+    }
+
+    #[test]
+    fn output_saved_before_a_restart_comes_back_above_the_new_shell() {
+        let dir = std::env::temp_dir().join(format!("tl-term-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let first = PtyTerminals::saving_to(Arc::new(|_| {}), dir.clone());
+        let tmp = std::env::temp_dir();
+        first.open("p1", &tmp, Some("printf 'built ok'; sleep 30"), 80, 24).expect("opens");
+        assert!(wait_for(|| first.snapshot("p1").is_some_and(|s| String::from_utf8_lossy(&s.data).contains("built ok"))));
+        assert!(first.snapshot("p1").expect("snapshot").before.is_empty());
+        first.flush();
+        drop(first);
+        assert!(String::from_utf8_lossy(&std::fs::read(dir.join("p1.log")).expect("saved")).contains("built ok"));
+
+        let second = PtyTerminals::saving_to(Arc::new(|_| {}), dir.clone());
+        second.open("p1", &tmp, Some("sleep 30"), 80, 24).expect("opens again");
+        let snap = second.snapshot("p1").expect("snapshot");
+        assert!(String::from_utf8_lossy(&snap.before).contains("built ok"));
+        assert!(!String::from_utf8_lossy(&snap.data).contains("built ok"));
+        second.close("p1");
+        assert!(!dir.join("p1.log").exists(), "closing a pane forgets its output");
+        assert!(saved_file(&dir, "../x").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

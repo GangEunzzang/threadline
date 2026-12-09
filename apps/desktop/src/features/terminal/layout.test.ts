@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TermLayout } from "@threadline/api-client";
 import { activeTab, addTab, allPanes, closePane, closeTab, focusPane, hasSession, newPane, place, setRatio, split } from "./layout";
-import { fresh } from "./stream";
+import { fresh, restoredBlock } from "./stream";
 
 const shell = () => newPane({ kind: "shell" });
 
@@ -66,6 +66,10 @@ describe("live output", () => {
     expect(fresh(10, 6, bytes(10)).bytes?.length).toBe(6);
     expect(fresh(10, 10, bytes(3)).bytes?.length).toBe(3);
     expect(fresh(10, 12, bytes(3))).toEqual({ bytes: null, gap: true });
+  });
+
+  it("shows output from before a restart dimmed, above a divider", () => {
+    expect(restoredBlock("a\nb", "Restored")).toBe("\x1b[2ma\r\nb\x1b[0m\r\n\x1b[2m── Restored ──\x1b[0m\r\n");
   });
 });
 

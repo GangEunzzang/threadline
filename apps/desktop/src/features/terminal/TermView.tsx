@@ -11,12 +11,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { useTermFont } from "../../shared/termFont";
 import { attach, resize } from "./api";
-import { decode, fresh, subscribe, writer, type PaneEvent } from "./stream";
+import { decode, fresh, restoredBlock, subscribe, writer, type PaneEvent } from "./stream";
 import styles from "./Terminal.module.css";
 
 const text: Dict<
   | "splitRight" | "splitDown" | "close" | "exited" | "exitedCode" | "restart" | "find" | "prev" | "next" | "closeFind" | "noMatches"
-  | "matches" | "starting" | "lost"
+  | "matches" | "starting" | "lost" | "restored"
 > = {
   en: {
     splitRight: "Split right (⌘D)",
@@ -33,6 +33,7 @@ const text: Dict<
     matches: "{n} of {total}",
     starting: "Starting…",
     lost: "Lost this terminal: {error}",
+    restored: "Restored from before restart",
   },
   ko: {
     splitRight: "오른쪽으로 나누기 (⌘D)",
@@ -49,6 +50,7 @@ const text: Dict<
     matches: "{n} / {total}",
     starting: "시작하는 중…",
     lost: "터미널 연결 끊김: {error}",
+    restored: "재시작 전 출력",
   },
 };
 
@@ -96,9 +98,10 @@ export function TermView({ repo, feature, pane, title, agent, focused, visible, 
   const search = useRef<SearchAddon | null>(null);
   const findInput = useRef<HTMLInputElement>(null);
   const restartRef = useRef<() => void>(() => undefined);
-  const handlers = useRef({ onFocus, onSplit, onRunning, onTitle });
+  const restoredLabel = t("restored");
+  const handlers = useRef({ onFocus, onSplit, onRunning, onTitle, restoredLabel });
   useLayoutEffect(() => {
-    handlers.current = { onFocus, onSplit, onRunning, onTitle };
+    handlers.current = { onFocus, onSplit, onRunning, onTitle, restoredLabel };
   });
   const fontSize = useTermFont((s) => s.size);
   const [state, setState] = useState<State>({ kind: "starting" });
@@ -174,6 +177,7 @@ export function TermView({ repo, feature, pane, title, agent, focused, visible, 
         const res = await attach(repo, feature, pane, xterm.cols, xterm.rows, restart);
         if (disposed) return;
         xterm.reset();
+        if (res.restored) xterm.write(restoredBlock(res.restored, handlers.current.restoredLabel));
         xterm.write(decode(res.data));
         shown = res.end;
         size = { cols: xterm.cols, rows: xterm.rows };

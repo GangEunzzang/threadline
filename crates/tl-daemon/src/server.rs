@@ -22,12 +22,28 @@ pub async fn serve(data_dir: PathBuf) -> Result<(), String> {
     eprintln!("threadline-daemon: listening on {}", sock.display());
     let repos = Arc::new(Repos::new(data_dir));
     watch_pull_requests(repos.clone());
+    save_terminals_on_stop(repos.clone());
     let counted = Arc::downgrade(&repos);
     repos.machine.watch(move || counted.upgrade().map(|r| r.running()).unwrap_or(0));
     loop {
         let (stream, _) = listener.accept().await.map_err(|e| e.to_string())?;
         tokio::spawn(connection(stream, repos.clone()));
     }
+}
+
+/// A daemon told to stop keeps its terminals' output on disk first.
+fn save_terminals_on_stop(repos: Arc<Repos>) {
+    use tokio::signal::unix::{signal, SignalKind};
+    let (Ok(mut term), Ok(mut int), Ok(mut hup)) = (signal(SignalKind::terminate()), signal(SignalKind::interrupt()), signal(SignalKind::hangup())) else { return };
+    tokio::spawn(async move {
+        tokio::select! {
+            _ = term.recv() => {}
+            _ = int.recv() => {}
+            _ = hup.recv() => {}
+        }
+        repos.save_terminals();
+        std::process::exit(0);
+    });
 }
 
 /// Open pull requests are checked from here, so a merge on GitHub lands in the thread even with no screen open.

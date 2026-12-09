@@ -59,3 +59,10 @@ export function writer(repo: string, pane: string, onError: (e: Error) => void) 
     void flush();
   };
 }
+
+/** Output from before a restart, dimmed, with a divider line between it and the new shell. */
+export function restoredBlock(text: string, label: string): string {
+  const dim = "\x1b[2m";
+  const reset = "\x1b[0m";
+  return `${dim}${text.replace(/\r?\n/g, "\r\n")}${reset}\r\n${dim}── ${label} ──${reset}\r\n`;
+}

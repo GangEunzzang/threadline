@@ -489,6 +489,8 @@ pub struct FakeTerminals {
     pub opened: Mutex<Vec<(String, PathBuf, Option<String>)>>,
     pub live: Mutex<Vec<String>>,
     pub written: Mutex<Vec<(String, Vec<u8>)>>,
+    /// Output every pane reports from before a restart.
+    pub before: Mutex<Vec<u8>>,
 }
 
 impl tl_core::ports::Terminals for FakeTerminals {
@@ -504,7 +506,7 @@ impl tl_core::ports::Terminals for FakeTerminals {
     fn snapshot(&self, pane: &str) -> Option<tl_core::ports::PaneSnapshot> {
         let live = self.live.lock().expect("lock").iter().any(|p| p == pane);
         let data: Vec<u8> = self.written.lock().expect("lock").iter().filter(|w| w.0 == pane).flat_map(|w| w.1.clone()).collect();
-        live.then_some(tl_core::ports::PaneSnapshot { end: data.len() as u64, data, running: true, exit_code: None })
+        live.then_some(tl_core::ports::PaneSnapshot { end: data.len() as u64, data, running: true, exit_code: None, before: self.before.lock().expect("lock").clone() })
     }
     fn write(&self, pane: &str, data: &[u8]) -> PortResult<()> {
         if !self.live.lock().expect("lock").iter().any(|p| p == pane) {

@@ -69,6 +69,9 @@ pub struct TermAttached {
     pub end: u64,
     pub running: bool,
     pub exit_code: Option<i32>,
+    /// Plain text the pane showed before the background service restarted, to show dimmed above the new output.
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub restored: Option<String>,
 }
 
 impl PaneNode {
@@ -152,6 +155,50 @@ impl PaneKind {
     }
 }
 
+/// Terminal output as plain lines: escape sequences and control characters go, and a line redrawn with `\r` keeps what was drawn last.
+pub fn plain_text(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\u{1b}' => match chars.next() {
+                Some('[') => {
+                    for n in chars.by_ref() {
+                        if ('@'..='~').contains(&n) {
+                            break;
+                        }
+                    }
+                }
+                Some(']') | Some('P') | Some('_') | Some('^') => {
+                    while let Some(n) = chars.next() {
+                        if n == '\u{7}' || (n == '\u{1b}' && chars.next_if_eq(&'\\').is_some()) {
+                            break;
+                        }
+                    }
+                }
+                Some('(') | Some(')') | Some('#') => {
+                    chars.next();
+                }
+                _ => {}
+            },
+            '\n' | '\r' | '\t' => out.push(c),
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    let lines: Vec<&str> = out
+        .split('\n')
+        .map(|line| {
+            let line = line.trim_end_matches('\r');
+            line.rsplit('\r').find(|part| !part.trim().is_empty()).unwrap_or("").trim_end()
+        })
+        .collect();
+    let start = lines.iter().position(|l| !l.is_empty()).unwrap_or(lines.len());
+    let end = lines.iter().rposition(|l| !l.is_empty()).map_or(start, |i| i + 1);
+    lines[start..end].join("\n")
+}
+
 fn is_session_id(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
@@ -199,6 +246,14 @@ mod tests {
         assert_eq!(next.pane("a").map(|p| p.kind.command()), Some(Some("claude --resume s1".into())));
         assert_eq!(saved.removed_in(&next), vec!["c".to_string()]);
         assert_eq!(next.panes().len(), 2);
+    }
+
+    #[test]
+    fn restored_output_is_plain_text() {
+        let raw = "\u{1b}]0;title\u{7}\u{1b}[1;32mok\u{1b}[0m done\r\n50%\r100%\r\n\u{1b}[?1049h\u{1b}(B한글\u{1b}[K\r\n\r\n";
+        assert_eq!(plain_text(raw.as_bytes()), "ok done\n100%\n한글");
+        assert_eq!(plain_text(b"\x1b]8;;https://a.b\x1b\\link\x1b]8;;\x1b\\"), "link");
+        assert_eq!(plain_text(b""), "");
     }
 
     #[test]

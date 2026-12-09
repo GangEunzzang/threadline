@@ -1,6 +1,6 @@
 use crate::{App, AppError, AppResult};
 use base64::Engine;
-use tl_core::terminal::{PaneKind, TermAttached, TermLayout};
+use tl_core::terminal::{plain_text, PaneKind, TermAttached, TermLayout};
 use tl_core::{t, FeatureId};
 
 impl App {
@@ -42,7 +42,8 @@ impl App {
             }
         }
         let snap = terminals.snapshot(pane).ok_or_else(|| AppError::Rejected(t!("This terminal has closed.", "이 터미널은 닫혔어요.")))?;
-        Ok(TermAttached { data: base64::engine::general_purpose::STANDARD.encode(&snap.data), end: snap.end, running: snap.running, exit_code: snap.exit_code })
+        let restored = Some(plain_text(&snap.before)).filter(|t| !t.is_empty());
+        Ok(TermAttached { data: base64::engine::general_purpose::STANDARD.encode(&snap.data), end: snap.end, running: snap.running, exit_code: snap.exit_code, restored })
     }
 
     pub fn write_pane(&self, pane: &str, data: &str) -> AppResult<()> {

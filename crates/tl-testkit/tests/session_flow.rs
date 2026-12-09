@@ -1244,6 +1244,10 @@ fn terminal_panes_restore_their_agent_session_and_close_with_the_layout() {
     app.save_term_layout(&f.id, only_agent).expect("closes the shell pane");
     assert!(app.write_pane("p-shell", "x").is_err());
     assert!(app.attach_pane(&f.id, "p-shell", 100, 30, false).is_err());
+
+    assert_eq!(app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("attaches").restored, None);
+    *terminals.before.lock().expect("lock") = b"\x1b[32m12 passed\x1b[0m\r\n".to_vec();
+    assert_eq!(app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("attaches").restored.as_deref(), Some("12 passed"));
 }
 
 /// Replays `script` on every run and keeps the extra tool rules each run was given.

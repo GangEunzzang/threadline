@@ -51,7 +51,7 @@ impl Repos {
         let machine = Arc::new(crate::machine::Machine::load(&data_dir));
         let claude = Arc::new(tl_agents::ClaudeSetup::new(data_dir.join("agent-tools")));
         claude.set(machine.prefs().user_tools);
-        let terminals = Arc::new(tl_checks::PtyTerminals::new(term_sink(events.clone())));
+        let terminals = Arc::new(tl_checks::PtyTerminals::saving_to(term_sink(events.clone()), data_dir.join("terminals")));
         claude.set_allow_user_mcp(machine.prefs().allow_user_mcp);
         Self {
             data_dir,
@@ -64,6 +64,11 @@ impl Repos {
             claude,
             terminals,
         }
+    }
+
+    /// Writes every terminal's output to disk, so it shows again after the background service restarts.
+    pub fn save_terminals(&self) {
+        tl_core::ports::Terminals::flush(self.terminals.as_ref());
     }
 
     pub fn open(&self, path: &str) -> Result<(App, RepoInfo), String> {

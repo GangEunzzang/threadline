@@ -11,4 +11,8 @@ data: string,
 /**
  * Bytes written by the pane since it started; live output continues from here.
  */
-end: number, running: boolean, exit_code: number | null, };
+end: number, running: boolean, exit_code: number | null, 
+/**
+ * Plain text the pane showed before the background service restarted, to show dimmed above the new output.
+ */
+restored?: string, };
