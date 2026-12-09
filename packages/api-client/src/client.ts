@@ -47,7 +47,11 @@ type Results = {
   "spec.review": FeatureView;
   "spec.answer": FeatureView;
   "spec.verify": FeatureView;
+  "spec.ask": FeatureView;
+  "spec.add": FeatureView;
   "message.send": FeatureView;
+  "message.cancel": FeatureView;
+  "message.send_queued": FeatureView;
   "term.run": ProcessView;
   "ship.draft": PrDraft;
   "design.import": FeatureView;

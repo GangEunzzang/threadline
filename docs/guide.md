@@ -66,12 +66,14 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - Later messages continue the same session, so the agent remembers what it did.
 - **Can run commands** (on by default) lets the agent run tests and builds in its folder. Turn it off for edit-only runs.
 - **Stop** ends the current run. Your changes so far stay in the feature's folder.
+- You can send a message while the agent works. Claude Code gets it right away, in the same run. Codex can't take messages mid-run, so the message waits under the chat as **Queued** and goes out as the next turn when the run ends; **Cancel** drops it. Messages with attached files always wait for the next turn. Several queued messages go out together. If you press **Stop**, queued messages stay unsent; **Send now** sends them, **Cancel** drops one.
 
 ## Spec review and done-when
 
 - New specs start with **Done when** and **Out of scope** sections.
 - **Ask the agent to review** has it read the spec and the code (without changing files). It comes back with up to 5 questions, each with answers to click.
 - Approve stays locked until every question is answered. Answers are added to the spec under **Decisions**.
+- Before approving, the chat box asks the agent about the spec instead of starting a build. The agent answers from the spec and the code without changing files. When its answer means the spec should change, it lists the lines to add; **Add to spec** puts each one under **Done when** or **Decisions**.
 - While building, the agent reports each Done-when item as done, partly done or not done. You see this on the Changes tab.
 - **Check against the spec** on the Checks tab has the agent verify each item. When all of them pass, QA is done.
 
