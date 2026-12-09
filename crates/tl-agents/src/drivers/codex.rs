@@ -234,6 +234,10 @@ pub fn run_args(req: &RunRequest) -> Vec<String> {
         args.push("-c".into());
         args.push(c);
     }
+    if let Some(model) = &req.model {
+        args.push("--model".into());
+        args.push(model.clone());
+    }
     args.push("-".into());
     args
 }
@@ -431,7 +435,7 @@ mod turn_tests {
     use super::*;
 
     fn req(resume: Option<&str>, read_only: bool, allow_commands: bool) -> RunRequest {
-        RunRequest { cwd: "/w".into(), prompt: "hi".into(), resume_session: resume.map(String::from), allow_commands, read_only, extra_dirs: vec!["/tmp/picks".into()], allowed_tools: Vec::new() }
+        RunRequest { cwd: "/w".into(), prompt: "hi".into(), resume_session: resume.map(String::from), allow_commands, read_only, extra_dirs: vec!["/tmp/picks".into()], allowed_tools: Vec::new(), model: None }
     }
 
     #[test]
@@ -450,6 +454,9 @@ mod turn_tests {
         assert_eq!(&review[..3], ["exec", "resume", "t-1"]);
         assert!(review.contains(&"sandbox_mode=\"read-only\"".to_string()));
         assert!(!review.iter().any(|a| a.starts_with("sandbox_workspace_write")), "read-only runs get no writable folders or network");
+        let model = run_args(&RunRequest { model: Some("gpt-5-mini".into()), ..req(None, false, true) });
+        assert!(model.windows(2).any(|w| w == ["--model", "gpt-5-mini"]));
+        assert_eq!(model.last().map(String::as_str), Some("-"));
     }
 
     #[test]

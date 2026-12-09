@@ -225,8 +225,22 @@ Threadline speaks English and Korean. It follows your Mac's language until you p
 - **⌘K** jumps to any feature, page or action, including switching between light, dark and system themes.
 - Below that, the rest of the features, filtered by Others in progress, Shipped or All.
 - On a feature, one stepper (Spec, Design, Build, Checks, Ship) shows every stage, and the Next step line above the panel says what to do now.
-- When Threadline isn't the window you're using, it sends a notification when an agent finishes, asks you something or needs permission to run a command, designs are ready, checks finish, CI fails on a pull request, a pull request is merged or closed, or a feature ships. The Dock icon shows how many features are waiting on you.
+- When Threadline isn't the window you're using, it sends a notification when an agent finishes, an automation run ends, asks you something or needs permission to run a command, designs are ready, checks finish, CI fails on a pull request, a pull request is merged or closed, or a feature ships. The Dock icon shows how many features are waiting on you.
 - Threadline reopens the screen you were on for each repository.
+
+## Automations
+
+**Automations** in the sidebar runs a prompt on a schedule, for chores like a nightly dependency bump or a weekly changelog draft.
+
+- **New automation**: a name, the prompt, when (every hour, every day, weekdays, every week, every month at a time, or a cron line in this Mac's time zone), and the agent and model (empty means the repository's agent and its default model).
+- Each run starts a new feature in its own feature folder from the freshly fetched default branch. The prompt is its approved spec, and the agent is told nobody is watching, so it makes choices instead of asking.
+- **When it's done**: open a draft PR, open a PR, or only tell you. **Run checks first** runs the repository's checks before that; if they fail, the run waits for you on its feature instead of opening the pull request. A run that changed nothing just says so.
+- **Missed while the Mac was off or asleep**: run once when it wakes (however many times were missed), or skip.
+- **Near the plan limit** (90% or more of a 5-hour or weekly limit): wait for the reset, or skip.
+- **Agents at once** (under the list, per Mac): scheduled runs wait while that many agents are working. **Run now** starts right away, paused or not.
+- **Last runs** lists each run's result with its feature and pull request. You get a notification when a run opens a pull request, finishes, fails or needs you; with no Threadline window open, macOS shows it.
+- Schedules run in the background service, so they keep running after you close the window. If the background service wasn't running at the time, the missed-run choice applies when it starts again.
+- The list is saved in `threadline/config.json`, so committing it shares the automations with your team. Whether each one runs is up to each Mac: a new one is on on the Mac that made it, and one that arrives from a teammate stays off until you turn it on with its switch.
 
 ## Matching your existing screens
 
@@ -304,7 +318,7 @@ Change anything that looks wrong and continue. You can reopen this screen at any
 
 | Path | What it is | Committed? |
 |---|---|---|
-| `threadline/config.json` | The repository setup above, shared with your team | Yes, if you commit it |
+| `threadline/config.json` | The repository setup above and the automations, shared with your team | Yes, if you commit it |
 | `threadline/specs/FEAT-n.md` | The approved spec, committed on the feature branch when you ship | Yes, with the feature |
 | `threadline/designs/<screen>/vN/*.html` | Every design option, one folder per round | Yes, with the feature |
 | Your docs (`README.md`, `docs/**`) | Changed only through an "Update docs" feature you ship | Yes, with that feature |

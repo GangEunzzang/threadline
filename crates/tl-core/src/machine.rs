@@ -43,6 +43,9 @@ pub struct MachinePrefs {
     /// Every tool of the person's own MCP servers is allowed without asking.
     #[serde(default)]
     pub allow_user_mcp: bool,
+    /// How many agents automations let work at once; none means the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agents_at_once: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -218,6 +221,6 @@ mod tests {
     #[test]
     fn missing_prefs_mean_the_defaults() {
         let prefs: MachinePrefs = serde_json::from_str("{}").expect("test files");
-        assert_eq!(prefs, MachinePrefs { keep_awake: KeepAwake::WhileAgents, user_tools: UserTools::Tools, allow_user_mcp: false });
+        assert_eq!(prefs, MachinePrefs { keep_awake: KeepAwake::WhileAgents, user_tools: UserTools::Tools, allow_user_mcp: false, agents_at_once: None });
     }
 }

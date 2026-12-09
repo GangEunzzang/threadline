@@ -6,4 +6,8 @@ export type MachinePrefs = { keep_awake: KeepAwake, user_tools: UserTools,
 /**
  * Every tool of the person's own MCP servers is allowed without asking.
  */
-allow_user_mcp: boolean, };
+allow_user_mcp: boolean, 
+/**
+ * How many agents automations let work at once; none means the default.
+ */
+agents_at_once?: number | null, };

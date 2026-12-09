@@ -4492,6 +4492,7 @@ name = "tl-daemon"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "chrono",
  "dirs",
  "serde",
  "serde_json",

@@ -13,6 +13,8 @@ pub const DEFAULT_AGENT: &str = "claude_code";
 #[derive(Clone, Debug)]
 pub struct SendOptions {
     pub agent: Option<String>,
+    /// A model other than the agent's default.
+    pub model: Option<String>,
     pub allow_commands: bool,
     pub attachments: Vec<String>,
     /// The design option the message is about; only that option is revised.
@@ -21,7 +23,7 @@ pub struct SendOptions {
 
 impl Default for SendOptions {
     fn default() -> Self {
-        Self { agent: None, allow_commands: true, attachments: Vec::new(), target: None }
+        Self { agent: None, model: None, allow_commands: true, attachments: Vec::new(), target: None }
     }
 }
 
@@ -118,7 +120,7 @@ impl App {
         let text = queued.iter().map(|q| q.text.as_str()).collect::<Vec<_>>().join("\n\n");
         let attachments: Vec<String> = queued.iter().flat_map(|q| q.attachments.iter().cloned()).collect();
         let target = queued.iter().rev().find_map(|q| q.target.clone());
-        let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments, target };
+        let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), model: None, allow_commands: last.allow_commands, attachments, target };
         self.send_message(id, &text, options).map(|_| ()).inspect_err(|_| {
             for q in queued {
                 let _ = self.record(id, EventKind::MessageQueued { text: q.text.clone(), attachments: q.attachments.clone(), allow_commands: q.allow_commands, target: q.target.clone() });
@@ -273,6 +275,9 @@ impl App {
                     if ok && purpose == RunPurpose::Build {
                         app.after_build(&feature_id);
                     }
+                    if purpose == RunPurpose::Build {
+                        app.automation_after_run(&feature_id);
+                    }
                     return;
                 }
             };
@@ -286,7 +291,8 @@ impl App {
             prompt
         };
         let allowed_tools = self.allowed_tools(id);
-        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools };
+        let model = options.model.clone().or_else(|| self.automation_model(id, driver.id()));
+        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools, model };
         if let Ok(mut stopped) = self.inner.stopped.lock() {
             stopped.remove(id);
         }

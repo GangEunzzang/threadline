@@ -47,6 +47,7 @@ import type { BranchUpdate } from "./generated/BranchUpdate";
 import type { MachineView } from "./generated/MachineView";
 import type { OpenApp } from "./generated/OpenApp";
 import type { AgentToolsView } from "./generated/AgentToolsView";
+import type { AutomationsView } from "./generated/AutomationsView";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -178,6 +179,11 @@ type Results = {
   "pins.set": FeatureId[];
   "crash.list": CrashList;
   "crash.delete": null;
+  "automations.list": AutomationsView;
+  "automation.save": AutomationsView;
+  "automation.delete": AutomationsView;
+  "automation.set_on": AutomationsView;
+  "automation.run": AutomationsView;
 };
 
 export type Method = Request["method"];

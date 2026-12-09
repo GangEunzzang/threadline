@@ -161,7 +161,7 @@ impl App {
             }
             AgentEvent::Session(_) | AgentEvent::Tool { .. } | AgentEvent::Asked(_) | AgentEvent::Refused { .. } | AgentEvent::Limits { .. } | AgentEvent::Usage(_) => {}
         });
-        let request = RunRequest { cwd: worktree.clone().into(), prompt: text, resume_session: None, allow_commands: false, read_only: true, extra_dirs: Vec::new(), allowed_tools: Vec::new() };
+        let request = RunRequest { cwd: worktree.clone().into(), prompt: text, resume_session: None, allow_commands: false, read_only: true, extra_dirs: Vec::new(), allowed_tools: Vec::new(), model: None };
         match driver.start(request, sink) {
             Ok(handle) => {
                 if let Ok(mut d) = self.inner.doc_drafts.lock()

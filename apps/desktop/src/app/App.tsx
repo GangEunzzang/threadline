@@ -6,6 +6,7 @@ import { EditorScreen, StartScreen, SystemScreen } from "../features/design-syst
 import { DesignsScreen, ScreenDetail } from "../features/designs-library";
 import { needOf } from "../entities/feature";
 import { AgentsScreen } from "../features/agents";
+import { AutomationsScreen } from "../features/automations";
 import { FeatureListScreen } from "../features/feature-list";
 import { SettingsScreen } from "../features/settings";
 import { MapScreen } from "../features/feature-map";
@@ -136,6 +137,7 @@ function Screens() {
             {view.name === "map" && <MapScreen repo={repo} />}
             {view.name === "docs" && <DocsScreen repo={repo} path={view.path} />}
             {view.name === "releases" && <ReleasesScreen repo={repo} />}
+            {view.name === "automations" && <AutomationsScreen repo={repo} />}
           </div>
           {guideOpen && <GuidePanel feature={view.name === "feature" ? (feature.data ?? null) : null} onShow={view.name === "feature" ? showTab : undefined} onShortcuts={() => setShortcuts(true)} />}
         </div>

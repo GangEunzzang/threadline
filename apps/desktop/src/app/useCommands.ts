@@ -9,7 +9,7 @@ import { useTrySample } from "../shared/useTrySample";
 import type { Command } from "./palette";
 
 const text: Dict<
-  | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "agents" | "agentsHint" | "settings" | "settingsHint" | "docs" | "docsHint"
+  | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "agents" | "agentsHint" | "settings" | "settingsHint" | "docs" | "docsHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
   | "pin" | "unpin" | "pinned" | "openIn" | "openInHint"
 > = {
@@ -24,6 +24,8 @@ const text: Dict<
     docsHint: "README and docs/, changes to review",
     releases: "Releases",
     releasesHint: "Environments, pipeline, history",
+    automations: "Automations",
+    automationsHint: "Scheduled prompts",
     agents: "Agents",
     agentsHint: "Running, spend, history",
     settings: "Settings",
@@ -55,6 +57,8 @@ const text: Dict<
     docsHint: "README와 docs/, 검토할 변경",
     releases: "릴리스",
     releasesHint: "환경, 배포 단계, 기록",
+    automations: "자동화",
+    automationsHint: "예약 프롬프트",
     agents: "에이전트",
     agentsHint: "실행 중, 사용량, 기록",
     settings: "설정",
@@ -105,6 +109,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     { id: "go-map", label: t("map"), hint: t("mapHint"), group: "Go to", run: () => go({ name: "map" }) },
     { id: "go-docs", label: t("docs"), hint: t("docsHint"), group: "Go to", run: () => go({ name: "docs" }) },
     { id: "go-releases", label: t("releases"), hint: t("releasesHint"), group: "Go to", run: () => go({ name: "releases" }) },
+    { id: "go-automations", label: t("automations"), hint: t("automationsHint"), group: "Go to", run: () => go({ name: "automations" }) },
     { id: "go-agents", label: t("agents"), hint: t("agentsHint"), group: "Go to", run: () => go({ name: "agents" }) },
     { id: "go-settings", label: t("settings"), hint: t("settingsHint"), group: "Go to", run: () => go({ name: "settings" }) },
     { id: "a-setup", label: t("setup"), group: "Actions", run: onSetup },

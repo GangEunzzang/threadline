@@ -31,4 +31,8 @@ screen_checks: Array<ScreenCheckView>, qa_verified: boolean, shipped: ShipView |
 /**
  * The branch the feature starts from, when it isn't the repository's default.
  */
-branch_from: string | null, asked: AgentAsk | null, created_ms: number, updated_ms: number, };
+branch_from: string | null, asked: AgentAsk | null, 
+/**
+ * The automation this feature is a run of, by name.
+ */
+automation: string | null, created_ms: number, updated_ms: number, };

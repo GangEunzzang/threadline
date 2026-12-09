@@ -74,7 +74,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::TermWrite { repo, pane, data } => json(repos.get(&repo)?.write_pane(&pane, &data).map_err(e)?),
         Request::TermResize { repo, pane, cols, rows } => json(repos.get(&repo)?.resize_pane(&pane, cols, rows).map_err(e)?),
         Request::MessageSend { repo, id, text, agent, allow_commands, attachments, target } => {
-            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target };
+            let options = SendOptions { agent, model: None, allow_commands: allow_commands.unwrap_or(true), attachments, target };
             json(repos.get(&repo)?.send_message(&id, &text, options).map_err(e)?)
         }
         Request::FeatureDiff { repo, id, path } => json(repos.get(&repo)?.file_diff(&id, &path).map_err(e)?),
@@ -201,5 +201,26 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::PinsSet { repo, ids } => json(repos.get(&repo)?.set_pins(&ids).map_err(e)?),
         Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
         Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),
+        Request::AutomationsList { repo } => json(repos.get(&repo)?.automations(repos.agents_at_once()).map_err(e)?),
+        Request::AutomationSave { repo, automation } => {
+            let app = repos.get(&repo)?;
+            app.save_automation(&automation).map_err(e)?;
+            json(app.automations(repos.agents_at_once()).map_err(e)?)
+        }
+        Request::AutomationDelete { repo, id } => {
+            let app = repos.get(&repo)?;
+            app.delete_automation(&id).map_err(e)?;
+            json(app.automations(repos.agents_at_once()).map_err(e)?)
+        }
+        Request::AutomationSetOn { repo, id, on } => {
+            let app = repos.get(&repo)?;
+            app.set_automation_on(&id, on).map_err(e)?;
+            json(app.automations(repos.agents_at_once()).map_err(e)?)
+        }
+        Request::AutomationRun { repo, id } => {
+            let app = repos.get(&repo)?;
+            app.run_automation_now(&id).map_err(e)?;
+            json(app.automations(repos.agents_at_once()).map_err(e)?)
+        }
     }
 }

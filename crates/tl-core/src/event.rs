@@ -138,6 +138,16 @@ pub enum EventKind {
     PrChecks { url: String, commit: String, failing: Vec<String> },
     PrMerged { url: String },
     PrClosed { url: String },
+    /// The feature is one run of a scheduled automation.
+    /// `model` is used for every run of `agent` in this feature.
+    AutomationStarted {
+        automation: String,
+        name: String,
+        run: String,
+        agent: String,
+        #[serde(default)]
+        model: Option<String>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

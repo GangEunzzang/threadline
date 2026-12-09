@@ -30,6 +30,13 @@ pub trait EventStore: Send + Sync {
     fn set_term_layout(&self, _feature: &FeatureId, _layout: &crate::terminal::TermLayout) -> PortResult<()> {
         Ok(())
     }
+    /// What this Mac keeps about the repository's automations.
+    fn automation_local(&self) -> PortResult<crate::automation::AutomationLocal> {
+        Ok(Default::default())
+    }
+    fn set_automation_local(&self, _local: &crate::automation::AutomationLocal) -> PortResult<()> {
+        Ok(())
+    }
 }
 
 pub trait SpecFiles: Send + Sync {
@@ -176,6 +183,10 @@ pub trait ConfigFile: Send + Sync {
 
 pub trait Clock: Send + Sync {
     fn now_ms(&self) -> i64;
+    /// Local time minus UTC at that moment, for schedules written in local time.
+    fn local_offset_ms(&self, _at_ms: i64) -> i64 {
+        0
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -200,6 +211,8 @@ pub struct RunRequest {
     pub extra_dirs: Vec<PathBuf>,
     /// Tool rules allowed on top of the agent's defaults, e.g. `mcp__pencil` or `WebFetch(domain:docs.rs)`.
     pub allowed_tools: Vec<String>,
+    /// A model other than the agent's default, e.g. `haiku`.
+    pub model: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

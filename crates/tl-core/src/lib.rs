@@ -1,3 +1,4 @@
+pub mod automation;
 pub mod branch;
 pub mod design;
 pub mod crash;
@@ -27,6 +28,7 @@ pub mod workspace;
 pub mod stage;
 pub mod usage;
 
+pub use automation::{Automation, AutomationNotice, AutomationRun, AutomationView, AutomationsView, Finish, Missed, NearLimit, RunOutcome, SkipReason, Trigger, WaitReason};
 pub use design::{Pin, PinAuthor, VariantTarget};
 pub use design_system::{ComponentInfo, DesignSystemView, OffSystem, PresetInfo, SystemSource, Token, TokenKind, TokenValue};
 pub use docs::{DocChange, DocDraft, DocEntry, DocHit, DocSource, DocsView, DraftState, PendingDocChange};

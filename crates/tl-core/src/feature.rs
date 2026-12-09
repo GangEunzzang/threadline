@@ -298,6 +298,8 @@ pub struct FeatureView {
     /// The branch the feature starts from, when it isn't the repository's default.
     pub branch_from: Option<String>,
     pub asked: Option<AgentAsk>,
+    /// The automation this feature is a run of, by name.
+    pub automation: Option<String>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub created_ms: i64,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
@@ -323,6 +325,7 @@ impl FeatureView {
         let mut shipped: Option<ShipView> = None;
         let mut branch_from = None;
         let mut asked: Option<AgentAsk> = None;
+        let mut automation = None;
         let created_ms = events.first()?.at_ms;
         let updated_ms = events.last()?.at_ms;
 
@@ -526,6 +529,7 @@ impl FeatureView {
                     }
                 }
                 EventKind::BranchFromChosen { from } => branch_from = Some(from.clone()),
+                EventKind::AutomationStarted { name, .. } => automation = Some(name.clone()),
                 EventKind::BranchUpdated { commit, .. } => {
                     if let Some(r) = last_run.as_mut() {
                         r.base = commit.clone();
@@ -677,6 +681,7 @@ impl FeatureView {
             shipped,
             branch_from,
             asked,
+            automation,
             created_ms,
             updated_ms,
         })

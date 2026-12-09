@@ -22,6 +22,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - A real terminal in the workspace: shells in the feature folder with tabs and split panes, find, clickable links and the text size from Settings. The background service owns them, so they keep running when the window closes, and tabs come back after a restart with each pane's earlier output shown dimmed above the new shell.
 - Continue a chat's agent session in a terminal pane, or start another Claude Code or Codex session next to it in the same folder.
 
+- Automations (APP-13): prompts that run on a schedule (presets or cron) in their own feature folders, with checks and a draft PR when done, run history, pause per Mac, Run now, a choice for times missed while the Mac slept, waiting or skipping near the plan limit, and a cap on agents at once. Shared through `threadline/config.json`; the background service runs them with the window closed.
+
 ### Changed
 
 - Opening a pull request no longer counts as shipped: the Ship stage waits until the pull request is merged.

@@ -40,6 +40,10 @@ impl AgentDriver for ClaudeCode {
             args.push("--resume".into());
             args.push(session.clone());
         }
+        if let Some(model) = &req.model {
+            args.push("--model".into());
+            args.push(model.clone());
+        }
         let turns = Arc::new(Mutex::new(Turns::default()));
         let reader = turns.clone();
         let started = Instant::now();
