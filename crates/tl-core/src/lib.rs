@@ -22,6 +22,7 @@ pub mod prototype;
 pub mod starter;
 pub mod session;
 pub mod spec;
+pub mod terminal;
 pub mod workspace;
 pub mod stage;
 pub mod usage;

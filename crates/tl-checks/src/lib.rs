@@ -149,3 +149,5 @@ mod tests {
 mod processes;
 pub use processes::ShellProcesses;
 mod picker;
+mod terminals;
+pub use terminals::{PtyTerminals, TermSink};

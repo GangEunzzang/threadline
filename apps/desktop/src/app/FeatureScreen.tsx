@@ -17,7 +17,8 @@ import { OpenInButton } from "../features/open-in";
 import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useSetupDialog } from "../shared/setupDialog";
-import { PreviewPanel, TerminalPanel } from "../features/tools";
+import { PreviewPanel } from "../features/tools";
+import { TerminalPanel } from "../features/terminal";
 import styles from "./FeatureScreen.module.css";
 
 type Tab = "spec" | "design" | "changes" | "checks" | "ship";
