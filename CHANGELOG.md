@@ -21,10 +21,15 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - Plan limits per agent account (APP-10): the 5-hour and weekly limits of Claude Code and Codex with their reset times on the Agents screen, a short reading next to the agent in the message box, and runs stopped by a limit say "Hit the rate limit, resumes 14:20" and go on by themselves after the reset.
 - A real terminal in the workspace: shells in the feature folder with tabs and split panes, find, clickable links and the text size from Settings. The background service owns them, so they keep running when the window closes, and tabs come back after a restart with each pane's earlier output shown dimmed above the new shell.
 - Continue a chat's agent session in a terminal pane, or start another Claude Code or Codex session next to it in the same folder.
+- Model and effort picker in the chat, with Claude Code's fast mode: the pick stays with each feature, and one click makes it the repository default (WK-10).
+- A context gauge beside the model picker, from the token use Claude Code and Codex report (WK-11).
+- Paste images into the chat, mention files with @ and a fuzzy search of the feature's folder, bring back earlier messages with ↑, and find in the chat with ⌘F (WK-12).
+- Saved prompts per repository, kept in the app data so every window sees them: save one from the chat, insert it from the bookmark menu, by typing / or from ⌘K (WK-13).
 
 ### Changed
 
 - Opening a pull request no longer counts as shipped: the Ship stage waits until the pull request is merged.
+- Queued messages sit above the message box, where you can edit, reorder or remove them, and **Send now** sends the queue while the agent works: into Claude Code's running session, or by stopping the run and sending it as the next turn (BD-6).
 
 ## 0.1.0
 

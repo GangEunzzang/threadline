@@ -23,6 +23,13 @@ pub trait EventStore: Send + Sync {
     /// Features pinned to the sidebar, in the order shown. Private to this machine.
     fn pins(&self) -> PortResult<Vec<FeatureId>>;
     fn set_pins(&self, ids: &[FeatureId]) -> PortResult<()>;
+    /// Prompts saved for this repository, in the order they were saved. Private to this machine.
+    fn prompts(&self) -> PortResult<Vec<crate::prompts::SavedPrompt>> {
+        Ok(Vec::new())
+    }
+    fn set_prompts(&self, _prompts: &[crate::prompts::SavedPrompt]) -> PortResult<()> {
+        Err(PortError::new("saved prompts aren't kept here"))
+    }
     /// A feature's terminal tabs. Private to this machine.
     fn term_layout(&self, _feature: &FeatureId) -> PortResult<Option<crate::terminal::TermLayout>> {
         Ok(None)
@@ -51,6 +58,10 @@ pub trait Vcs: Send + Sync {
     fn remove_worktree(&self, repo: &Path, path: &Path) -> PortResult<()>;
     /// Checks an existing branch out again at `path`, after its folder was removed.
     fn restore_worktree(&self, repo: &Path, path: &Path, branch: &str) -> PortResult<()>;
+    /// Files in a checkout, tracked or new but not ignored, relative to `dir`.
+    fn list_files(&self, _dir: &Path) -> PortResult<Vec<String>> {
+        Ok(Vec::new())
+    }
     /// Updates `origin/<branch>` (every branch when None) from the remote.
     fn fetch(&self, _repo: &Path, _branch: Option<&str>) -> PortResult<()> {
         Ok(())
@@ -198,6 +209,7 @@ pub struct RunRequest {
     pub allow_commands: bool,
     pub read_only: bool,
     pub extra_dirs: Vec<PathBuf>,
+    pub model: crate::model::ModelChoice,
     /// Tool rules allowed on top of the agent's defaults, e.g. `mcp__pencil` or `WebFetch(domain:docs.rs)`.
     pub allowed_tools: Vec<String>,
 }
@@ -318,6 +330,8 @@ pub enum AgentEvent {
     Asked(String),
     Refused { name: String, target: String, rule: String },
     Finished { ok: bool, summary: Option<String>, duration_ms: u64, cost_usd: Option<f64> },
+    /// Tokens in the context window after the latest reply; `window` once the agent reports it.
+    Context { used: u64, window: Option<u64>, model: Option<String> },
     /// Plan limits as the agent reported them mid-run. `hit` means it stopped working because one ran out.
     Limits { windows: Vec<crate::usage::LimitWindow>, hit: bool, resets_ms: Option<i64> },
     /// Tokens this run used.
@@ -346,6 +360,10 @@ pub trait AgentDriver: Send + Sync {
     fn label(&self) -> &'static str;
     fn detect(&self) -> Detection;
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>>;
+    /// Models the person can pick; empty when the agent offers no choice.
+    fn models(&self) -> crate::model::AgentModels {
+        crate::model::AgentModels { agent: self.id().into(), models: Vec::new(), efforts: Vec::new(), fast: false }
+    }
     /// Plan limits of the signed-in account. None when the agent has none to report.
     fn usage(&self) -> Option<UsageReading> {
         None

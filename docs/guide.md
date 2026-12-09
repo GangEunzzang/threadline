@@ -70,11 +70,17 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 
 - **Enter** sends. **Shift+Enter** adds a new line.
 - Later messages continue the same session, so the agent remembers what it did. This works for Claude Code and Codex.
-- You can switch the agent under the message box at any point. The new agent starts its own session and gets a short summary of the thread first: what you asked, the files changed so far, the last reply, and what's still open. Switching back later starts a new session the same way.
+- You can switch the agent in the agent and model menu next to the send button at any point. The new agent starts its own session and gets a short summary of the thread first: what you asked, the files changed so far, the last reply, and what's still open. Switching back later starts a new session the same way.
 - A finished run shows how long it took, its cost (Claude Code), and the tokens it used (Codex).
-- **Can run commands** (on by default) lets the agent run tests and builds in its folder. Turn it off for edit-only runs.
+- **Can run commands** (on by default, in the agent and model menu next to the send button) lets the agent run tests and builds in its folder. Turn it off for edit-only runs; the button then says **Edit only**.
 - **Stop** ends the current run. Your changes so far stay in the feature's folder.
-- You can send a message while the agent works. Claude Code gets it right away, in the same run. Codex can't take messages mid-run, so the message waits under the chat as **Queued** and goes out as the next turn when the run ends; **Cancel** drops it. Messages with attached files always wait for the next turn. Several queued messages go out together. If you press **Stop**, queued messages stay unsent; **Send now** sends them, **Cancel** drops one.
+- You can send a message while the agent works. Claude Code gets it right away, in the same run. Codex can't take messages mid-run, so the message waits above the message box under **Queued** and goes out as the next turn when the run ends. Messages with attached files always wait for the next turn. Several queued messages go out together, in the order shown.
+- In the queue, **Edit** rewrites a message, the arrows (or **⌥↑**/**⌥↓** on a focused row) change the order, and **×** removes one. **Send now** sends the whole queue at once: while the agent works, Claude Code gets plain messages in the running session; otherwise the run stops and the queue goes out as the next turn. If you press **Stop**, queued messages stay unsent until you press **Send now**.
+- The agent and model button next to the send button picks the agent (before the first run), the model and effort for this chat, and **Fast mode** for Claude Code's Opus and Fable (quicker replies, billed at a higher rate). Claude Code lists Fable, Opus, Sonnet and Haiku; Codex lists the models it shows in its own picker. The pick stays with the feature. **Use for new chats in this repository** saves it as the repository's default in `threadline/config.json`, which also applies to design, spec and docs runs.
+- The ring beside it shows how full the agent's context window was after its last reply, for example 34% of 200k tokens. It turns orange past 85%. Claude Code updates it with every reply; Codex when each turn ends.
+- Paste an image (⌘V), such as a screenshot, to attach it like a dropped file. Type **@** to mention a file in the feature's folder: matches show as you type, **↑**/**↓** move, **Enter** or **Tab** puts the path in the message. In an empty or unchanged message, **↑** brings back your earlier messages in this chat and **↓** returns to your draft.
+- **⌘F** finds words in the chat; **Enter** and **Shift+Enter** step through the matches.
+- Save a message you send often with the bookmark button next to **+** (**Save this message as a prompt**). Insert it from the same menu, by typing **/** at the start of a message, or from ⌘K (**Insert prompt**). Saved prompts are kept per repository on this Mac.
 
 ## Spec review and done-when
 
@@ -309,6 +315,7 @@ Change anything that looks wrong and continue. You can reopen this screen at any
 | `threadline/designs/<screen>/vN/*.html` | Every design option, one folder per round | Yes, with the feature |
 | Your docs (`README.md`, `docs/**`) | Changed only through an "Update docs" feature you ship | Yes, with that feature |
 | `.threadline/worktrees/FEAT-n/` | Each feature's working folder | No. Ignored locally through `.git/info/exclude` |
+| `.threadline/attachments/FEAT-n/` | Images pasted into the chat, for the agent to read | No |
 | `.threadline/releases/n/` | Each release's record, and its build folder while it runs | No |
 
 Threadline's own history (the threads, runs and check results) lives on your machine in `~/Library/Application Support/dev.threadline/`.
@@ -325,6 +332,10 @@ Press **⌘/** in the app to see this list.
 | Go back | ⌘[ |
 | Open a repository | ⌘O |
 | Send a message | Enter |
+| Bring back an earlier message | ↑ in an empty message |
+| Mention a file | @ |
+| Insert a saved prompt | / at the start of a message |
+| Find in the chat | ⌘F |
 | Start a spec | ⌘Enter |
 
 ## Troubleshooting
@@ -338,7 +349,7 @@ Threadline looks for `claude` and `codex` using your login shell's `PATH`.
 - Then quit and reopen Threadline.
 
 **The agent says a command needs approval.**
-Turn on **Can run commands** under the message box, or allow the tool from the chat. Codex always runs in its own sandbox: it can write only in the feature's folder, reads only during spec review, and reaches the network only when **Can run commands** is on. When a Codex command fails because it had no network, the chat shows it under **Not allowed yet**; **Allow once** or **Always in this repository** lets the next run reach the network.
+Turn on **Can run commands** in the agent and model menu next to the send button, or allow the tool from the chat. Codex always runs in its own sandbox: it can write only in the feature's folder, reads only during spec review, and reaches the network only when **Can run commands** is on. When a Codex command fails because it had no network, the chat shows it under **Not allowed yet**; **Allow once** or **Always in this repository** lets the next run reach the network.
 
 **Merge is disabled.**
 Your main checkout has uncommitted changes, or it isn't on a branch. Commit or stash them, then try again.

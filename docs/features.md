@@ -54,6 +54,10 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | WK-7 | Terminal tab | 21 · Terminal | built (real shells in the feature folder: tabs, split right/down, drag to resize, find, links, copy/paste, text size from Settings; they keep running when the window closes and come back after a restart; extra Claude Code or Codex sessions in panes. After the background service restarts, shells start fresh under their earlier output, shown dimmed as plain text) | v0.1 |
 | WK-8 | Switch a chat to the raw terminal and back | 21 · Terminal | built (Continue this chat here resumes the agent session in a pane; Terminal.app stays as an option) | v0.1 |
 | WK-9 | Drag files and images into the chat | 22 · Drop files | built (drop or attach; the agent gets read access to their folders) | v0.1 |
+| WK-10 | Model, effort and fast-mode picker per chat, with a repository default | 13 · Workspace | built (Claude Code `--model`/`--effort`, fast mode through `--settings`; Codex gets `model` and `model_reasoning_effort` as `-c` settings, models read from Codex's own model cache; the pick stays with the feature, the default lives in `threadline/config.json` and also applies to design, spec and docs runs) | v0.2 |
+| WK-11 | Context-window gauge beside the model picker | 13 · Workspace | built (Claude Code: tokens of the latest main-conversation reply, window from its result; Codex: last model call and window from its session file, shown when a turn ends) | v0.2 |
+| WK-12 | Composer helpers: paste images, @ file mentions, ↑ recall, ⌘F find | 13 · Workspace | built (pasted images saved under `.threadline/attachments/` and attached like dropped files; mentions search the feature folder's files, tracked and new but not ignored, up to 20,000) | v0.2 |
+| WK-13 | Saved prompts per repository, inserted from the composer, / and ⌘K | 13 · Workspace | built (kept in the repository's app data on this Mac, shared by every window; not shared with the team) | v0.2 |
 
 ## SP · Spec
 
@@ -87,7 +91,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | BD-3 | Run log with steps and durations | 4 · Build | built (steps grouped in chat) | v0.1 |
 | BD-4 | Progress per done-when criterion | 4 · Build | built | v0.1 |
 | BD-5 | Changed files and diff | 4 · Build | built | v0.1 |
-| BD-6 | Message the agent while it works | 4 · Build | built (Claude Code: delivered into the running session; Codex and messages with files: queued as the next turn, cancelable; Stop keeps them with Send now; not during spec review) | v0.1 |
+| BD-6 | Message the agent while it works | 4 · Build | built (Claude Code: delivered into the running session; Codex and messages with files: queued as the next turn; the queue above the composer edits, reorders and removes them; Send now delivers plain messages into Claude Code's session, otherwise stops the run and sends the queue as the next turn; Stop keeps them; not during spec review) | v0.1 |
 | BD-7 | Stop a run | 4 · Build | built | v0.1 |
 | BD-8 | Comment on diff lines and send them to the agent as one batch | 23 · Review comments | built | v0.1 |
 
