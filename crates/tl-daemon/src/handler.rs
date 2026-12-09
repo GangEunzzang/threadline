@@ -38,7 +38,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             let feature = app.create_feature(crate::sample::FEATURE).map_err(e)?;
             json(tl_api::SampleCreated { repo: info, feature: feature.id })
         }
-        Request::AgentsDetect => json(tl_agents::builtin().iter().map(|a| a.detect()).collect::<Vec<_>>()),
+        Request::AgentsDetect => json(tl_agents::builtin(repos.claude.clone()).iter().map(|a| a.detect()).collect::<Vec<_>>()),
         Request::FeaturesList { repo } => json(repos.get(&repo)?.list_features().map_err(e)?),
         Request::FeatureGet { repo, id } => json(repos.get(&repo)?.feature(&id).map_err(e)?),
         Request::FeatureThread { repo, id } => json(repos.get(&repo)?.thread(&id).map_err(e)?),
@@ -85,6 +85,24 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::FeatureFromIssue { repo, issue } => json(repos.get(&repo)?.feature_from_issue(issue).map_err(e)?),
         Request::DesignReopen { repo, id } => json(repos.get(&repo)?.reopen_design(&id).map_err(e)?),
         Request::DesignImport { repo, id, image } => json(repos.get(&repo)?.import_design(&id, &image).map_err(e)?),
+        Request::MachineGet => json(repos.machine.view()),
+        Request::MachineSet { prefs } => {
+            repos.machine.save(prefs)?;
+            repos.claude.set(prefs.user_tools);
+            repos.machine.keep_awake(repos.running());
+            json(repos.machine.view())
+        }
+        Request::OpenApps => json(tl_core::ports::Processes::installed_apps(repos.processes())),
+        Request::OpenIn { repo, id, app } => json(repos.get(&repo)?.open_in(&id, app).map_err(e)?),
+        Request::AgentsTools { repo } => {
+            let app = repo.as_deref().map(|r| repos.get(r)).transpose()?;
+            let allowed = app.as_ref().map(|a| a.always_allowed()).unwrap_or_default();
+            json(repos.claude.view(app.as_ref().map(|a| a.repo()), allowed))
+        }
+        Request::ToolsAllow { repo, id, rule, always, allow_commands } => {
+            json(repos.get(&repo)?.allow_tool(&id, &rule, always, allow_commands.unwrap_or(true)).map_err(e)?)
+        }
+        Request::ToolsForget { repo, rule } => json(repos.get(&repo)?.forget_tool(&rule).map_err(e)?),
         Request::SettingsLocale { lang } => {
             tl_core::i18n::set_korean(lang == "ko");
             json(())

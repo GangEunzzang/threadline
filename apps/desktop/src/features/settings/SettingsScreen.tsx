@@ -8,8 +8,10 @@ import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useSetupDialog } from "../../shared/setupDialog";
 import { useTheme, type Theme } from "../../shared/theme";
 import { relativeTime } from "../../shared/time";
+import { AgentToolsSection } from "./AgentToolsSection";
 import { CrashReports } from "./CrashReports";
 import { Integrations } from "./Integrations";
+import { MachineSection } from "./MachineSection";
 import { UpdatesSection } from "./UpdatesSection";
 import styles from "./Settings.module.css";
 
@@ -195,6 +197,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
             </div>
           </div>
         </section>
+        <MachineSection />
         <UpdatesSection />
         <section className={styles.section}>
           <h2 className={styles.sectionTitle}>{t("notifications")}</h2>
@@ -252,6 +255,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
             </div>
           </div>
         </section>
+        <AgentToolsSection repo={repo} />
         <section className={styles.section}>
           <h2 className={styles.sectionTitle}>{t("privacy")}</h2>
           <div className={styles.card}>

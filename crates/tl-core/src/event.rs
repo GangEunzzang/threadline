@@ -52,6 +52,9 @@ pub enum EventKind {
     AgentSession { run_id: RunId, session_id: String },
     AgentText { run_id: RunId, text: String },
     AgentTool { run_id: RunId, tool: String, target: String },
+    /// The agent tried a tool its permissions don't cover. `rule` is what allowing it would add.
+    ToolRefused { run_id: RunId, tool: String, target: String, rule: String },
+    ToolAllowed { rule: String, always: bool },
     RunFinished {
         run_id: RunId,
         ok: bool,

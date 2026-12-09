@@ -38,6 +38,9 @@ import type { ShipOptions } from "./generated/ShipOptions";
 import type { Request } from "./generated/Request";
 import type { NoteDraft } from "./generated/NoteDraft";
 import type { ReleasesView } from "./generated/ReleasesView";
+import type { MachineView } from "./generated/MachineView";
+import type { OpenApp } from "./generated/OpenApp";
+import type { AgentToolsView } from "./generated/AgentToolsView";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -67,6 +70,13 @@ type Results = {
   "design.import": FeatureView;
   "design.reopen": FeatureView;
   "settings.locale": null;
+  "machine.get": MachineView;
+  "machine.set": MachineView;
+  "open.apps": OpenApp[];
+  "open.in": string;
+  "agents.tools": AgentToolsView;
+  "tools.allow": FeatureView;
+  "tools.forget": string[];
   "map.get": MapView;
   "map.draft": FeatureMap;
   "map.save": MapView;
