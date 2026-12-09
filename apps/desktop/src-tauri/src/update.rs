@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::sync::Mutex;
 
@@ -68,6 +68,25 @@ pub fn percent(done: u64, total: Option<u64>) -> Option<u8> {
     Some((done.min(total) * 100 / total) as u8)
 }
 
+fn restart_marker() -> PathBuf {
+    data_dir().join("restarted-for-update")
+}
+
+/// The relaunched app can open behind other windows, and its page stays blank until it is in front.
+pub fn come_forward_after_update(app: &AppHandle) {
+    if take_marker(&restart_marker())
+        && let Some(window) = app.get_webview_window("main")
+    {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn take_marker(path: &Path) -> bool {
+    std::fs::remove_file(path).is_ok()
+}
+
 fn prefs_path() -> PathBuf {
     data_dir().join("update.json")
 }
@@ -123,6 +142,7 @@ async fn busy(bridge: &Bridge) -> usize {
 
 /// Stop the old background service so the relaunched app starts the new one, then relaunch.
 async fn restart(app: &AppHandle, bridge: &Bridge) {
+    let _ = std::fs::write(restart_marker(), b"");
     let _ = bridge.call("daemon.shutdown", None).await;
     tokio::time::sleep(std::time::Duration::from_millis(400)).await;
     app.restart();
@@ -251,6 +271,15 @@ pub async fn update_restart(app: AppHandle, bridge: State<'_, Arc<Bridge>>, pend
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_restart_marker_is_taken_once() {
+        let path = std::env::temp_dir().join(format!("tl-marker-{}", std::process::id()));
+        assert!(!take_marker(&path), "a normal launch has no marker");
+        std::fs::write(&path, b"").expect("write");
+        assert!(take_marker(&path), "the launch after an update restart finds it");
+        assert!(!take_marker(&path), "and the next launch is normal again");
+    }
 
     #[test]
     fn prefs_default_to_ask_on_stable_and_survive_a_bad_file() {

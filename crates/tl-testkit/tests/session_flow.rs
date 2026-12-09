@@ -1188,3 +1188,18 @@ fn a_queued_option_message_that_cant_go_out_stays_queued_with_its_option() {
     let prompt = agent.prompts.lock().expect("lock").last().cloned().expect("prompt").0;
     assert!(prompt.contains("Change only option B") && prompt.contains("pick-1.png"), "{prompt}");
 }
+
+#[test]
+fn opening_a_repo_closes_runs_no_daemon_owns() {
+    let (app, _, _) = app(vec![AgentEvent::Session("s-1".into())]);
+    let f = app.create_feature("Screen").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("starts");
+    assert_eq!(app.close_unowned_runs().expect("checks"), 0, "a run this daemon owns stays open");
+    app.stop_run(&f.id).expect("cancels the live handle");
+    assert!(app.feature(&f.id).expect("loads").last_run.expect("run").running, "the agent never reported back");
+    assert_eq!(app.close_unowned_runs().expect("closes"), 1);
+    let run = app.feature(&f.id).expect("loads").last_run.expect("run");
+    assert!(!run.running, "the repo no longer shows as working");
+    assert_eq!(app.close_unowned_runs().expect("checks again"), 0, "closing twice changes nothing");
+}

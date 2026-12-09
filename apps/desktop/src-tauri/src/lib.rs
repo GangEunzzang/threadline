@@ -34,6 +34,7 @@ pub fn run() {
             app.manage(hangs.clone());
             hangs.clone().watch();
             crash::crash_test(app.handle(), hangs);
+            update::come_forward_after_update(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![rpc, daemon_connected, update::update_state, update::update_prefs, update::update_check, update::update_download, update::update_restart, crash::record_crash, crash::heartbeat])
