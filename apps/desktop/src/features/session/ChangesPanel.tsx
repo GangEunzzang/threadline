@@ -7,7 +7,7 @@ import { useT, type Dict } from "../../shared/i18n";
 import { useSend } from "./api";
 import { commentsMessage, useComments } from "./comments";
 import { DiffView } from "./DiffView";
-import { useAllowCommands } from "./useAllowCommands";
+import { useAllowCommands } from "../../shared/useAllowCommands";
 import styles from "./Changes.module.css";
 
 const text: Dict<

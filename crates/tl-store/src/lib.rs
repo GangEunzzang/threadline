@@ -174,7 +174,21 @@ fn html_title(text: &str) -> Option<String> {
     (!title.is_empty()).then(|| title.to_string())
 }
 
+fn variant_from(file: &Path, key: &str, path: String) -> Option<DesignVariant> {
+    let text = fs::read_to_string(file).ok()?;
+    let title = html_title(&text).unwrap_or_else(|| key.to_string());
+    let files = html_meta(&text, "threadline:files").map(|f| f.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()).unwrap_or_default();
+    Some(DesignVariant { key: key.into(), title, path, covers: html_covers(&text), route: html_meta(&text, "threadline:route"), files })
+}
+
 impl DesignFiles for RepoDesignFiles {
+    fn variant_at(&self, worktree: &Path, path: &str, key: &str) -> Option<DesignVariant> {
+        if path.contains("..") {
+            return None;
+        }
+        variant_from(&worktree.join(path), key, path.to_string())
+    }
+
     fn variants(&self, worktree: &Path, dir: &str) -> Vec<DesignVariant> {
         let Ok(entries) = fs::read_dir(worktree.join(dir)) else { return Vec::new() };
         let mut out: Vec<DesignVariant> = entries
@@ -183,11 +197,11 @@ impl DesignFiles for RepoDesignFiles {
             .filter(|p| p.extension().is_some_and(|x| x == "html"))
             .filter_map(|p| {
                 let key = p.file_stem()?.to_string_lossy().into_owned();
+                if key.contains('.') {
+                    return None;
+                }
                 let name = p.file_name()?.to_string_lossy().into_owned();
-                let text = fs::read_to_string(&p).unwrap_or_default();
-                let title = html_title(&text).unwrap_or_else(|| key.clone());
-                let files = html_meta(&text, "threadline:files").map(|f| f.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()).unwrap_or_default();
-                Some(DesignVariant { key, title, path: format!("{dir}/{name}"), covers: html_covers(&text), route: html_meta(&text, "threadline:route"), files })
+                variant_from(&p, &key, format!("{dir}/{name}"))
             })
             .collect();
         out.sort_by(|a, b| a.key.cmp(&b.key));
@@ -225,7 +239,7 @@ impl DesignFiles for RepoDesignFiles {
         fs::read_to_string(worktree.join(dir).join("options.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
     }
 
-    fn save_live(&self, worktree: &Path, dir: &str, option: &tl_core::LiveOption, shot: Option<&Path>, note: &str) -> PortResult<()> {
+    fn save_live(&self, worktree: &Path, path: &str, option: &tl_core::LiveOption, shot: Option<&Path>, note: &str) -> PortResult<()> {
         use base64::Engine;
         let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;");
         let body = match shot.and_then(|p| fs::read(p).ok()) {
@@ -239,9 +253,11 @@ impl DesignFiles for RepoDesignFiles {
             esc(&option.route),
             esc(&option.files.join(",")),
         );
-        let folder = worktree.join(dir);
-        fs::create_dir_all(&folder).map_err(err)?;
-        fs::write(folder.join(format!("{}.html", option.key)), html).map_err(err)
+        let file = worktree.join(path);
+        if let Some(folder) = file.parent() {
+            fs::create_dir_all(folder).map_err(err)?;
+        }
+        fs::write(file, html).map_err(err)
     }
 
     fn read(&self, worktree: &Path, path: &str) -> PortResult<String> {
@@ -269,7 +285,10 @@ mod tests {
         assert_eq!(options.len(), 1);
         let shot = d.join("A.png");
         fs::write(&shot, [137u8, 80, 78, 71]).expect("png");
-        RepoDesignFiles.save_live(&d, dir, &options[0], Some(&shot), "").expect("saves");
+        RepoDesignFiles.save_live(&d, &format!("{dir}/A.html"), &options[0], Some(&shot), "").expect("saves");
+        RepoDesignFiles.save_live(&d, &tl_core::design::revision_path(dir, "A", 2), &options[0], Some(&shot), "").expect("saves a revision");
+        assert_eq!(RepoDesignFiles.variants(&d, dir).len(), 1, "revisions are not options of their own");
+        assert_eq!(RepoDesignFiles.variant_at(&d, &format!("{dir}/A.r2.html"), "A").expect("revision").route.as_deref(), Some("/threadline-preview/tutor-a"));
         let v = RepoDesignFiles.variants(&d, dir);
         assert_eq!(v[0].title, "A · Cards");
         assert_eq!(v[0].route.as_deref(), Some("/threadline-preview/tutor-a"));

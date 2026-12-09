@@ -121,6 +121,11 @@ type Results = {
   "ds.import": DesignSystemView;
   "ds.fix": FeatureView;
   "run.stop": null;
+  "design.pin_add": FeatureView;
+  "design.pin_resolve": FeatureView;
+  "design.pins_send": FeatureView;
+  "preview.pick_shot": string;
+  "preview.save_pick": string;
   "docs.get": DocsView;
   "docs.read": string;
   "docs.image": string;

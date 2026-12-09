@@ -72,6 +72,12 @@ pub enum EventKind {
     DesignApproved { round: u32, key: String },
     DesignSkipped,
     DesignReopened,
+    DesignRevisionRequested { round: u32, key: String, revision: u32, brief: String },
+    /// `variant` is the new version; none means the agent didn't produce one and the option stays as it was.
+    DesignRevised { round: u32, key: String, revision: u32, variant: Option<Box<DesignVariant>> },
+    PinAdded { pin: crate::design::Pin },
+    PinResolved { id: String },
+    PinsSent { ids: Vec<String> },
     WorktreeKept { keep: bool },
     IssueLinked { issue: crate::issues::Issue },
     SpecQuestions { questions: Vec<crate::spec::Question> },

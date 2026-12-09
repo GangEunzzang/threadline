@@ -26,6 +26,9 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - A click-through prototype of the map's last passing runs, viewed in the app or exported as one HTML file.
 - Starter journey commands in Repository setup: Playwright for web, plus iOS Simulator, Android and Maestro scripts, each writing step screenshots and `manifest.json`.
 - ⌘K palette, light and dark themes, notifications and a Dock badge.
+- Design canvas: options side by side with pan, zoom and fit; a message aimed at one option revises only it and keeps its earlier versions (WK-6).
+- Pinned comments on design options from people and agents, resolved one by one or sent to the agent as one batch (DS-3).
+- Pick an element in the preview and talk about it: its selector, text, box and a screenshot of it as it looks now go to the agent with your message (WK-4).
 - Automatic updates with Stable and Beta channels, and updates from source for apps built with `pnpm app:install`.
 - Pinned features in the sidebar, per repository, reordered by dragging.
 - Crash and hang reports kept on this Mac, listed in Settings → Privacy with what each contains, scrubbed of paths, repository names, emails and tokens, and reported only through a GitHub issue you submit.

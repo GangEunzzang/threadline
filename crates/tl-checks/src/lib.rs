@@ -148,3 +148,4 @@ mod tests {
 }
 mod processes;
 pub use processes::ShellProcesses;
+mod picker;

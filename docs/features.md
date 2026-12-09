@@ -45,9 +45,9 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | WK-1 | Chat with the agent through every stage, with plan, steps and file changes inline | 13 · Workspace | built (spec review, design and build in one chat; the agent’s plan shows as a checklist) | v0.1 |
 | WK-2 | Agent questions as click-to-answer cards that pause the run | 13 · Workspace | built (answers become spec decisions) | v0.1 |
 | WK-3 | Live preview of the app running from the feature branch | 13 · Workspace | built (runs the preview command in the feature folder, shown once it answers) | v0.1 |
-| WK-4 | Pick an element in the preview and talk about it | 13 · Workspace | mockup | later |
+| WK-4 | Pick an element in the preview and talk about it | 13 · Workspace | built (http:// and https:// previews through a local proxy that adds the picker; the screenshot is drawn by the page as it looks right now, and falls back to a fresh load when the page can't draw itself; images from other sites can be missing from it, and https cookies marked Secure don't reach the proxied page) | v0.2.1 |
 | WK-5 | Code tab: changed files, diff, agent notes on lines | 14 · Workspace code | built (comments on lines; agent notes on lines later) | v0.1 |
-| WK-6 | Design tab: canvas of variants, edited by chat | 15 · Workspace design | mockup | later |
+| WK-6 | Design tab: canvas of variants, edited by chat | 15 · Workspace design | built (pan, zoom, fit; a message aimed at one option revises only it and keeps earlier versions) | v0.2.1 |
 | WK-7 | Terminal tab | 21 · Terminal | built (command runner with output; full shell in Terminal.app) | v0.1 |
 | WK-8 | Switch a chat to the raw terminal and back | 21 · Terminal | built (Continue this chat in Terminal resumes the agent session) | v0.1 |
 | WK-9 | Drag files and images into the chat | 22 · Drop files | built (drop or attach; the agent gets read access to their folders) | v0.1 |
@@ -67,7 +67,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 |---|---|---|---|---|
 | DS-1 | Add mockup variants from an image, a Figma link, or have an agent generate one | 7 · Design | built (agent options, or an image such as a screenshot or Figma export; Figma links go in the direction) | v0.1 |
 | DS-2 | Spec coverage: which done-when criteria each variant shows | 7 · Design | built (each option says which done-when items it shows) | v0.1 |
-| DS-3 | Pinned comments on a mockup, from people and agents | 7 · Design | mockup | later |
+| DS-3 | Pinned comments on a mockup, from people and agents | 7 · Design | built (pins kept in the thread; agents return them in a pins block; open pins go to the agent as one batch) | v0.2.1 |
 | DS-4 | Approve one variant; it becomes the build reference | 7 · Design | built | v0.1 |
 | DS-6 | Designs library: every designed screen in the repo, grouped by status | 31 · Designs | built | v0.1 |
 | DS-7 | Screen history and design vs the running app, captured with a local browser | 32 · Screen | built (side by side; differences are not listed yet) | v0.1 |

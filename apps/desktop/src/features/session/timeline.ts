@@ -4,6 +4,7 @@ import { tr, type Dict } from "../../shared/i18n";
 const text: Dict<
   | "created" | "specApproved" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "released" | "imageAdded"
   | "drafting" | "designsReadyOne" | "designsReady" | "noDesigns" | "designApproved" | "designSkipped" | "designReopened"
+  | "questionsOne" | "questions" | "noGaps" | "criteria" | "revising" | "revised" | "notRevised" | "agentPinOne" | "agentPins" | "pinsSentOne" | "pinsSent"
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenPassedOne" | "screenFailedOne" | "screenRuns"
   | "docsDrafting" | "docsReadyOne" | "docsReady" | "docsNone" | "docsFailed" | "docAccepted" | "docApplied"
 > = {
@@ -28,6 +29,13 @@ const text: Dict<
     questions: "The agent asked {n} questions about the spec.",
     noGaps: "The agent found no gaps in the spec.",
     criteria: "{met} of {total} done-when items met",
+    revising: "Revising option {key} · v{revision}",
+    revised: "Option {key} v{revision} is ready. The earlier version is kept.",
+    notRevised: "Option {key} didn’t change this time.",
+    agentPinOne: "The agent left {n} pin on the designs.",
+    agentPins: "The agent left {n} pins on the designs.",
+    pinsSentOne: "{n} pin sent to the agent.",
+    pinsSent: "{n} pins sent to the agent.",
     docsDrafting: "Drafting doc changes from what shipped",
     docsReadyOne: "{n} doc change ready. Review it on the Docs screen.",
     docsReady: "{n} doc changes ready. Review them on the Docs screen.",
@@ -62,6 +70,13 @@ const text: Dict<
     questions: "에이전트가 스펙에 대해 질문 {n}개를 남겼어요.",
     noGaps: "에이전트가 스펙에서 빠진 곳을 찾지 못했어요.",
     criteria: "완료 조건 {total}개 중 {met}개 충족",
+    revising: "시안 {key} 고치는 중 · v{revision}",
+    revised: "시안 {key} v{revision}이 나왔어요. 이전 버전도 남겨 뒀어요.",
+    notRevised: "이번에는 시안 {key}가 바뀌지 않았어요.",
+    agentPinOne: "에이전트가 시안에 핀 {n}개를 남겼어요.",
+    agentPins: "에이전트가 시안에 핀 {n}개를 남겼어요.",
+    pinsSentOne: "에이전트에게 핀 {n}개를 보냈어요.",
+    pinsSent: "에이전트에게 핀 {n}개를 보냈어요.",
     docsDrafting: "출시한 내용으로 문서 변경을 만드는 중",
     docsReadyOne: "문서 변경 {n}개가 나왔어요. 문서 화면에서 검토해 주세요.",
     docsReady: "문서 변경 {n}개가 나왔어요. 문서 화면에서 검토해 주세요.",
@@ -112,6 +127,7 @@ export function buildTimeline(events: Event[]): Item[] {
   const runs = new Map<string, AgentItem>();
   let current: string | null = null;
   const imported = new Set<number>();
+  let agentPins: { item: Extract<Item, { kind: "system" }>; n: number } | null = null;
   const screenRuns = new Map<string, { item: Item; count: number }>();
   for (const e of events) {
     const k = e.kind;
@@ -248,6 +264,30 @@ export function buildTimeline(events: Event[]): Item[] {
         items.push({ kind: "system", key: `s${e.seq}`, text: t("criteria", { met, total: k.items.length }), tone: met === k.items.length ? "ok" : "neutral" });
         break;
       }
+      case "design_revision_requested":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("revising", { key: k.key, revision: k.revision }), tone: "neutral" });
+        break;
+      case "design_revised":
+        items.push({
+          kind: "system",
+          key: `s${e.seq}`,
+          text: k.variant ? t("revised", { key: k.key, revision: k.revision }) : t("notRevised", { key: k.key }),
+          tone: k.variant ? "ok" : "bad",
+        });
+        break;
+      case "pin_added": {
+        if (k.pin.by !== "agent") break;
+        if (agentPins && items[items.length - 1] === agentPins.item) agentPins.n += 1;
+        else {
+          agentPins = { item: { kind: "system", key: `s${e.seq}`, text: "", tone: "neutral" }, n: 1 };
+          items.push(agentPins.item);
+        }
+        agentPins.item.text = t.plural(agentPins.n, "agentPinOne", "agentPins");
+        break;
+      }
+      case "pins_sent":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t.plural(k.ids.length, "pinsSentOne", "pinsSent"), tone: "neutral" });
+        break;
       case "docs_draft_started":
         items.push({ kind: "system", key: `s${e.seq}`, text: t("docsDrafting"), tone: "neutral" });
         break;
@@ -267,6 +307,7 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       case "doc_change_dismissed":
       case "doc_change_restored":
+      case "pin_resolved":
       case "spec_answered":
       case "message_queued":
       case "message_unqueued":

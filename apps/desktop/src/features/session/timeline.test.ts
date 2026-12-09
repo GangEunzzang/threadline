@@ -89,6 +89,26 @@ describe("plans", () => {
     expect(plans[0]).toEqual({ type: "plan", items: [{ state: "done", text: "Add button" }, { state: "doing", text: "Test" }] });
   });
 
+  it("tells about option revisions and pins in plain lines", () => {
+    const pin = (id: string, by: "agent" | "person") => ev({ type: "pin_added", pin: { id, round: 1, key: "B", x: 1, y: 2, text: "t", by } });
+    const items = buildTimeline([
+      ev({ type: "design_revision_requested", round: 1, key: "B", revision: 2, brief: "sticky" }),
+      pin("pin-1", "agent"),
+      pin("pin-2", "agent"),
+      pin("pin-3", "person"),
+      ev({ type: "design_revised", round: 1, key: "B", revision: 2, variant: { key: "B", title: "B", path: "p", covers: [], route: null, files: [] } }),
+      ev({ type: "design_revised", round: 1, key: "B", revision: 3, variant: null }),
+      ev({ type: "pins_sent", ids: ["pin-3"] }),
+    ]);
+    expect(items.map((i) => (i.kind === "system" ? i.text : i.kind))).toEqual([
+      "Revising option B · v2",
+      "The agent left 2 pins on the designs.",
+      "Option B v2 is ready. The earlier version is kept.",
+      "Option B didn’t change this time.",
+      "1 pin sent to the agent.",
+    ]);
+  });
+
   it("keeps one line per screen check, moved to the latest result with a run count", () => {
     const screen = (passed: boolean, name = "Cart") =>
       ev({ type: "screen_run_finished", run: `r${seq}`, screen: name.toLowerCase(), name, passed, steps: 3, steps_passed: passed ? 3 : 2, auto: false });

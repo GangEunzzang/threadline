@@ -16,6 +16,7 @@ pub struct ThreadFacts {
     pub design_skipped: bool,
     pub design_reopened: bool,
     pub design_to_build: bool,
+    pub design_revising: Option<String>,
     pub open_questions: usize,
     pub verified_ok: Option<bool>,
     pub files_changed: usize,
@@ -156,6 +157,37 @@ pub struct DesignRound {
     pub brief: String,
     pub running: bool,
     pub variants: Vec<DesignVariant>,
+    /// The option an agent is revising right now.
+    pub revising: Option<String>,
+    /// Every version of each revised option, oldest first; the last one per key is in `variants`.
+    pub versions: Vec<VariantVersion>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct VariantVersion {
+    pub key: String,
+    pub revision: u32,
+    pub brief: String,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
+    pub variant: DesignVariant,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct PinView {
+    pub id: String,
+    pub round: u32,
+    pub key: String,
+    pub x: u32,
+    pub y: u32,
+    pub text: String,
+    pub by: crate::design::PinAuthor,
+    pub resolved: bool,
+    pub sent: bool,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -165,6 +197,7 @@ pub struct DesignView {
     pub rounds: Vec<DesignRound>,
     pub approved: Option<DesignVariant>,
     pub skipped: bool,
+    pub pins: Vec<PinView>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -268,6 +301,10 @@ impl FeatureView {
                             if let Some(r) = design.as_mut().and_then(|d| d.rounds.last_mut()) {
                                 r.running = false;
                             }
+                            for r in design.iter_mut().flat_map(|d| d.rounds.iter_mut()) {
+                                r.revising = None;
+                            }
+                            facts.design_revising = None;
                         }
                         RunPurpose::Build => facts.last_run_ok = Some(*ok),
                         RunPurpose::SpecReview | RunPurpose::SpecAsk | RunPurpose::Verify | RunPurpose::Docs => {}
@@ -323,8 +360,8 @@ impl FeatureView {
                 EventKind::QaVerified => facts.qa_verified = true,
                 EventKind::DesignRequested { round, screen, brief } => {
                     facts.design_rounds += 1;
-                    let d = design.get_or_insert_with(|| DesignView { screen: screen.clone(), rounds: Vec::new(), approved: None, skipped: false });
-                    d.rounds.push(DesignRound { round: *round, at_ms: e.at_ms, brief: brief.clone(), running: true, variants: Vec::new() });
+                    let d = design.get_or_insert_with(|| DesignView { screen: screen.clone(), rounds: Vec::new(), approved: None, skipped: false, pins: Vec::new() });
+                    d.rounds.push(DesignRound { round: *round, at_ms: e.at_ms, brief: brief.clone(), running: true, variants: Vec::new(), revising: None, versions: Vec::new() });
                 }
                 EventKind::DesignRoundFinished { round, variants } => {
                     facts.design_ready = !variants.is_empty();
@@ -385,6 +422,59 @@ impl FeatureView {
                         at_ms: e.at_ms,
                         stale: false,
                     });
+                }
+                EventKind::DesignRevisionRequested { round, key, .. } => {
+                    facts.design_revising = Some(key.clone());
+                    if let Some(r) = design.as_mut().and_then(|d| d.rounds.iter_mut().find(|r| r.round == *round)) {
+                        r.revising = Some(key.clone());
+                    }
+                }
+                EventKind::DesignRevised { round, key, revision, variant } => {
+                    facts.design_revising = None;
+                    let brief = events
+                        .iter()
+                        .rev()
+                        .find_map(|p| match &p.kind {
+                            EventKind::DesignRevisionRequested { round: r, key: k, revision: n, brief } if r == round && k == key && n == revision => Some(brief.clone()),
+                            _ => None,
+                        })
+                        .unwrap_or_default();
+                    if let Some(r) = design.as_mut().and_then(|d| d.rounds.iter_mut().find(|r| r.round == *round)) {
+                        r.revising = None;
+                        if let (Some(new), Some(slot)) = (variant, r.variants.iter_mut().find(|v| v.key == *key)) {
+                            if !r.versions.iter().any(|v| v.key == *key) {
+                                r.versions.push(VariantVersion { key: key.clone(), revision: 1, brief: r.brief.clone(), at_ms: r.at_ms, variant: slot.clone() });
+                            }
+                            r.versions.push(VariantVersion { key: key.clone(), revision: *revision, brief, at_ms: e.at_ms, variant: (**new).clone() });
+                            *slot = (**new).clone();
+                        }
+                    }
+                }
+                EventKind::PinAdded { pin } => {
+                    if let Some(d) = design.as_mut() {
+                        d.pins.push(PinView {
+                            id: pin.id.clone(),
+                            round: pin.round,
+                            key: pin.key.clone(),
+                            x: pin.x,
+                            y: pin.y,
+                            text: pin.text.clone(),
+                            by: pin.by,
+                            resolved: false,
+                            sent: false,
+                            at_ms: e.at_ms,
+                        });
+                    }
+                }
+                EventKind::PinResolved { id } => {
+                    if let Some(p) = design.as_mut().and_then(|d| d.pins.iter_mut().find(|p| p.id == *id)) {
+                        p.resolved = true;
+                    }
+                }
+                EventKind::PinsSent { ids } => {
+                    for p in design.iter_mut().flat_map(|d| d.pins.iter_mut()).filter(|p| ids.contains(&p.id)) {
+                        p.sent = true;
+                    }
                 }
                 EventKind::ScreenRunFinished { run, screen, name, passed, steps, steps_passed, auto } => {
                     screen_checks.retain(|c| c.screen != *screen);

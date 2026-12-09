@@ -17,7 +17,7 @@ impl App {
             Ok(url) => url,
             Err(note) => {
                 for o in &options {
-                    let _ = designs.save_live(worktree, dir, o, None, &note);
+                    let _ = designs.save_live(worktree, &format!("{dir}/{}.html", o.key), o, None, &note);
                 }
                 return;
             }
@@ -31,11 +31,33 @@ impl App {
             }
             match self.inner.ports.captures.capture_to(&url, &png) {
                 Ok(()) => {
-                    let _ = designs.save_live(worktree, dir, o, Some(&png), "");
+                    let _ = designs.save_live(worktree, &format!("{dir}/{}.html", o.key), o, Some(&png), "");
                 }
                 Err(e) => {
-                    let _ = designs.save_live(worktree, dir, o, None, &t!("Couldn't capture {url}: {e}", "{url}을 캡처하지 못했어요: {e}"));
+                    let _ = designs.save_live(worktree, &format!("{dir}/{}.html", o.key), o, None, &t!("Couldn't capture {url}: {e}", "{url}을 캡처하지 못했어요: {e}"));
                 }
+            }
+        }
+    }
+
+    /// Screenshots one real-page option again, after a revision, into the HTML file at `path`.
+    pub(crate) fn render_live_option(&self, id: &FeatureId, worktree: &Path, path: &str, option: &tl_core::LiveOption) {
+        let designs = &self.inner.ports.designs;
+        let base = match self.ensure_preview(id) {
+            Ok(url) => url,
+            Err(note) => {
+                let _ = designs.save_live(worktree, path, option, None, &note);
+                return;
+            }
+        };
+        let url = format!("{}/{}", base.trim_end_matches('/'), option.route.trim_start_matches('/'));
+        let png = worktree.join(format!("{}.png", path.trim_end_matches(".html")));
+        match self.inner.ports.captures.capture_to(&url, &png) {
+            Ok(()) => {
+                let _ = designs.save_live(worktree, path, option, Some(&png), "");
+            }
+            Err(e) => {
+                let _ = designs.save_live(worktree, path, option, None, &t!("Couldn't capture {url}: {e}", "{url}을 캡처하지 못했어요: {e}"));
             }
         }
     }
