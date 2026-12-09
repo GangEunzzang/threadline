@@ -1,3 +1,5 @@
+mod terminal;
+
 use tl_core::t;
 use crate::{App, AppError, AppResult};
 use std::path::PathBuf;
@@ -11,7 +13,7 @@ impl App {
     }
 
     /// The feature's own folder once the agent has started, otherwise the repository.
-    fn feature_dir(&self, id: &FeatureId) -> AppResult<PathBuf> {
+    pub(crate) fn feature_dir(&self, id: &FeatureId) -> AppResult<PathBuf> {
         let feature = self.load(id)?;
         Ok(feature.last_run.map(|r| PathBuf::from(r.worktree)).filter(|p| p.exists()).unwrap_or_else(|| self.repo().to_path_buf()))
     }
@@ -96,15 +98,20 @@ impl App {
             let session = run.session_id.ok_or_else(|| AppError::Rejected(t!("This chat has no session to continue yet.", "이 대화에는 이어 갈 세션이 아직 없어요.")))?;
             let resume = if run.agent == "codex" { format!("codex resume {session}") } else { format!("claude --resume {session}") };
             let account = run.account.as_deref().unwrap_or(tl_core::SYSTEM_ACCOUNT);
-            let env = self.inner.ports.agents.iter().find(|a| a.id() == run.agent).and_then(|a| a.sign_in()).map(|s| s.env);
-            Some(match (env, self.inner.ports.usage.home(&run.agent, account)) {
-                (Some(env), Some(home)) => format!("{env}='{}' {resume}", home.to_string_lossy().replace('\'', "'\\''")),
-                _ => resume,
-            })
+            Some(self.with_account(&run.agent, account, resume))
         } else {
             None
         };
         Ok(self.inner.ports.processes.open_terminal(&dir, command.as_deref())?)
+    }
+
+    /// Prefixes an agent command with the folder of the account it should sign in with.
+    pub(crate) fn with_account(&self, agent: &str, account: &str, command: String) -> String {
+        let env = self.inner.ports.agents.iter().find(|a| a.id() == agent).and_then(|a| a.sign_in()).map(|s| s.env);
+        match (env, self.inner.ports.usage.home(agent, account)) {
+            (Some(env), Some(home)) => format!("{env}='{}' {command}", home.to_string_lossy().replace('\'', "'\\''")),
+            _ => command,
+        }
     }
 }
 

@@ -22,6 +22,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             if repos.running() > 0 {
                 return Err(t!("Agents are still working.", "에이전트가 아직 작업 중이에요."));
             }
+            repos.save_terminals();
             std::thread::spawn(|| {
                 std::thread::sleep(std::time::Duration::from_millis(150));
                 std::process::exit(0);
@@ -67,6 +68,11 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::PreviewGet { repo, id } => json(repos.get(&repo)?.preview(&id).map_err(e)?),
         Request::PreviewStart { repo, id } => json(repos.get(&repo)?.start_preview(&id).map_err(e)?),
         Request::TermOpen { repo, id, resume } => json(repos.get(&repo)?.open_terminal(&id, resume).map_err(e)?),
+        Request::TermLayout { repo, id } => json(repos.get(&repo)?.term_layout(&id).map_err(e)?),
+        Request::TermSave { repo, id, layout } => json(repos.get(&repo)?.save_term_layout(&id, layout).map_err(e)?),
+        Request::TermAttach { repo, id, pane, cols, rows, restart } => json(repos.get(&repo)?.attach_pane(&id, &pane, cols, rows, restart).map_err(e)?),
+        Request::TermWrite { repo, pane, data } => json(repos.get(&repo)?.write_pane(&pane, &data).map_err(e)?),
+        Request::TermResize { repo, pane, cols, rows } => json(repos.get(&repo)?.resize_pane(&pane, cols, rows).map_err(e)?),
         Request::MessageSend { repo, id, text, agent, allow_commands, attachments, target } => {
             let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target, account: None };
             json(repos.get(&repo)?.send_message(&id, &text, options).map_err(e)?)

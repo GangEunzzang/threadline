@@ -20,6 +20,19 @@ impl Clock for SystemClock {
     }
 }
 
+fn term_sink(tx: broadcast::Sender<String>) -> tl_checks::TermSink {
+    use base64::Engine;
+    Arc::new(move |out: tl_core::ports::TermOutput| {
+        let event = match out {
+            tl_core::ports::TermOutput::Data { pane, at, bytes } => DaemonEvent::TermData { pane, at, data: base64::engine::general_purpose::STANDARD.encode(bytes) },
+            tl_core::ports::TermOutput::Exit { pane, code } => DaemonEvent::TermExit { pane, code },
+        };
+        if let Ok(line) = serde_json::to_string(&ServerMessage::Event { event }) {
+            let _ = tx.send(line);
+        }
+    })
+}
+
 pub struct Repos {
     pub data_dir: PathBuf,
     apps: Mutex<HashMap<PathBuf, App>>,
@@ -29,14 +42,16 @@ pub struct Repos {
     pub usage: Arc<tl_app::usage::UsageBook>,
     pub machine: Arc<crate::machine::Machine>,
     pub claude: Arc<tl_agents::ClaudeSetup>,
+    terminals: Arc<tl_checks::PtyTerminals>,
 }
 
 impl Repos {
     pub fn new(data_dir: PathBuf) -> Self {
-        let (events, _) = broadcast::channel(1024);
+        let (events, _) = broadcast::channel(4096);
         let machine = Arc::new(crate::machine::Machine::load(&data_dir));
         let claude = Arc::new(tl_agents::ClaudeSetup::new(data_dir.join("agent-tools")));
         claude.set(machine.prefs().user_tools);
+        let terminals = Arc::new(tl_checks::PtyTerminals::saving_to(term_sink(events.clone()), data_dir.join("terminals")));
         claude.set_allow_user_mcp(machine.prefs().allow_user_mcp);
         let accounts = Arc::new(tl_agents::LocalAccounts::new(&data_dir));
         Self {
@@ -48,7 +63,13 @@ impl Repos {
             usage: Arc::new(tl_app::usage::UsageBook::with_accounts(tl_agents::builtin(claude.clone()), Arc::new(SystemClock), accounts)),
             machine,
             claude,
+            terminals,
         }
+    }
+
+    /// Writes every terminal's output to disk, so it shows again after the background service restarts.
+    pub fn save_terminals(&self) {
+        tl_core::ports::Terminals::flush(self.terminals.as_ref());
     }
 
     pub fn open(&self, path: &str) -> Result<(App, RepoInfo), String> {
@@ -116,6 +137,7 @@ impl Repos {
             docs: Arc::new(tl_project::LocalDocs),
             deployer: Arc::new(tl_deploy::CommandDeployer::default()),
             releases: Arc::new(tl_deploy::LocalReleases),
+            terminals: self.terminals.clone(),
             usage: self.usage.clone(),
         };
         let tx = self.events.clone();
