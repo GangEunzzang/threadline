@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 use tl_core::t;
-use tl_core::ports::{PortError, PortResult};
+use tl_core::ports::{CookieJar, PortError, PortResult};
 
 const SCRIPT: &str = include_str!("picker.js");
 const MAX_HEAD: usize = 64 * 1024;
@@ -55,12 +55,20 @@ fn local(host: &str) -> bool {
 trait Duplex: Read + Write + Send {}
 impl<T: Read + Write + Send> Duplex for T {}
 
+type Jar = Option<Arc<dyn CookieJar>>;
+
 impl Pickers {
     pub fn picker(&self, upstream: &str) -> PortResult<String> {
+        self.picker_with(upstream, None)
+    }
+
+    /// One proxy per preview address and cookie jar, so each browser profile gets its own address.
+    pub fn picker_with(&self, upstream: &str, jar: Jar) -> PortResult<String> {
         let up = parse(upstream).ok_or_else(|| PortError::new(t!("Picking needs a preview address that starts with http:// or https://.", "요소 고르기는 http:// 또는 https:// 미리보기 주소에서 돼요.")))?;
         let path = path_of(upstream);
         let mut map = self.by_upstream.lock().map_err(|_| PortError::new("picker lock"))?;
-        if let Some(origin) = map.get(&up.origin) {
+        let key = format!("{}#{}", up.origin, jar.as_ref().map(|j| j.id()).unwrap_or_default());
+        if let Some(origin) = map.get(&key) {
             return Ok(format!("{origin}{path}"));
         }
         let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| PortError::new(e.to_string()))?;
@@ -73,12 +81,13 @@ impl Pickers {
             for stream in listener.incoming().flatten() {
                 let up = served.clone();
                 let own = own.clone();
+                let jar = jar.clone();
                 thread::spawn(move || {
-                    let _ = serve(stream, &up, &own);
+                    let _ = serve(stream, &up, &own, jar.as_deref());
                 });
             }
         });
-        map.insert(up.origin, origin.clone());
+        map.insert(key, origin.clone());
         Ok(format!("{origin}{path}"))
     }
 }
@@ -113,6 +122,37 @@ fn header<'a>(lines: &'a [String], name: &str) -> Option<&'a str> {
     })
 }
 
+fn target_path(first: &str) -> &str {
+    first.split(' ').nth(1).unwrap_or("/")
+}
+
+/// The jar's cookies first; the window's own ones only for names the jar doesn't have.
+fn cookie_line(lines: &[String], up: &Upstream, path: &str, jar: Option<&dyn CookieJar>) -> Option<String> {
+    let own = header(lines, "cookie").map(str::to_string);
+    let Some(jar) = jar else { return own.map(|c| format!("Cookie: {c}")) };
+    let kept = jar.header(&up.host, path, up.tls || local(&up.host));
+    let names: Vec<&str> = kept.iter().flat_map(|k| k.split("; ")).filter_map(|p| p.split('=').next()).collect();
+    let extra: Vec<&str> = own.iter().flat_map(|o| o.split(';')).map(str::trim).filter(|p| !p.is_empty() && !names.contains(&p.split('=').next().unwrap_or(""))).collect();
+    let all: Vec<String> = kept.into_iter().chain(extra.into_iter().map(str::to_string)).collect();
+    (!all.is_empty()).then(|| format!("Cookie: {}", all.join("; ")))
+}
+
+/// A cookie the page's own script may read goes on to the window, made to work on the proxy's plain http address.
+fn for_window(set_cookie: &str) -> Option<String> {
+    let mut parts = set_cookie.split(';').map(str::trim);
+    let first = parts.next()?.to_string();
+    let mut out = vec![first];
+    for p in parts {
+        let name = p.split('=').next().unwrap_or("").trim().to_ascii_lowercase();
+        match name.as_str() {
+            "httponly" => return None,
+            "domain" | "secure" | "samesite" | "partitioned" => {}
+            _ => out.push(p.to_string()),
+        }
+    }
+    Some(out.join("; "))
+}
+
 fn connect(up: &Upstream) -> io::Result<Box<dyn Duplex>> {
     let tcp = connect_tcp(up)?;
     if !up.tls {
@@ -143,12 +183,15 @@ fn pipe(mut from: TcpStream, mut to: TcpStream) {
     let _ = to.shutdown(Shutdown::Write);
 }
 
-fn upgrade_head(first: &str, lines: &[String], up: &Upstream, own: &str) -> String {
+fn upgrade_head(first: &str, lines: &[String], up: &Upstream, own: &str, jar: Option<&dyn CookieJar>) -> String {
     let mut out = format!("{first}\r\nHost: {}", up.host_port);
+    if let Some(c) = cookie_line(lines, up, target_path(first), jar) {
+        out.push_str(&format!("\r\n{c}"));
+    }
     for l in lines.iter().skip(1) {
         let name = l.split(':').next().unwrap_or("").trim().to_ascii_lowercase();
         match name.as_str() {
-            "host" | "accept-encoding" => {}
+            "host" | "accept-encoding" | "cookie" => {}
             "origin" | "referer" => out.push_str(&format!("\r\n{}", l.replace(own, &up.origin))),
             _ => out.push_str(&format!("\r\n{l}")),
         }
@@ -158,13 +201,13 @@ fn upgrade_head(first: &str, lines: &[String], up: &Upstream, own: &str) -> Stri
 }
 
 /// A TLS stream can't be split across threads, so websocket traffic to an https preview is pumped from one thread.
-fn pump_tls(mut client: TcpStream, up: &Upstream, own: &str, first: &str, lines: &[String], rest: &[u8]) -> io::Result<()> {
+fn pump_tls(mut client: TcpStream, up: &Upstream, own: &str, first: &str, lines: &[String], rest: &[u8], jar: Option<&dyn CookieJar>) -> io::Result<()> {
     let tcp = connect_tcp(up)?;
     let raw = tcp.try_clone()?;
     let insecure = local(&up.host);
     let connector = native_tls::TlsConnector::builder().danger_accept_invalid_certs(insecure).danger_accept_invalid_hostnames(insecure).build().map_err(io::Error::other)?;
     let mut tls = connector.connect(&up.host, tcp).map_err(io::Error::other)?;
-    tls.write_all(upgrade_head(first, lines, up, own).as_bytes())?;
+    tls.write_all(upgrade_head(first, lines, up, own, jar).as_bytes())?;
     tls.write_all(rest)?;
     let tick = Some(Duration::from_millis(15));
     client.set_read_timeout(tick)?;
@@ -189,18 +232,18 @@ fn pump_tls(mut client: TcpStream, up: &Upstream, own: &str, first: &str, lines:
     Ok(())
 }
 
-fn serve(mut client: TcpStream, up: &Upstream, own: &str) -> io::Result<()> {
+fn serve(mut client: TcpStream, up: &Upstream, own: &str, jar: Option<&dyn CookieJar>) -> io::Result<()> {
     let (head, rest) = read_head(&mut client)?;
     let text = String::from_utf8_lossy(&head);
     let lines: Vec<String> = text.split("\r\n").filter(|l| !l.is_empty()).map(str::to_string).collect();
     let Some(first) = lines.first() else { return Ok(()) };
     let upgrade = header(&lines, "upgrade").is_some();
     if upgrade && up.tls {
-        return pump_tls(client, up, own, first, &lines, &rest);
+        return pump_tls(client, up, own, first, &lines, &rest, jar);
     }
     if upgrade {
         let mut upstream = connect_tcp(up)?;
-        upstream.write_all(upgrade_head(first, &lines, up, own).as_bytes())?;
+        upstream.write_all(upgrade_head(first, &lines, up, own, jar).as_bytes())?;
         upstream.write_all(&rest)?;
         let (c2, u2) = (client.try_clone()?, upstream.try_clone()?);
         let t = thread::spawn(move || pipe(c2, u2));
@@ -211,8 +254,9 @@ fn serve(mut client: TcpStream, up: &Upstream, own: &str) -> io::Result<()> {
     let mut upstream = connect(up)?;
     let keep = |l: &&String| {
         let name = l.split(':').next().unwrap_or("").trim().to_ascii_lowercase();
-        !matches!(name.as_str(), "host" | "accept-encoding" | "connection" | "keep-alive" | "proxy-connection" | "origin" | "referer")
+        !matches!(name.as_str(), "host" | "accept-encoding" | "connection" | "keep-alive" | "proxy-connection" | "origin" | "referer" | "cookie")
     };
+    let path = target_path(first).to_string();
     let mut out = String::new();
     {
         let mut parts = first.splitn(3, ' ');
@@ -223,6 +267,9 @@ fn serve(mut client: TcpStream, up: &Upstream, own: &str) -> io::Result<()> {
     for l in lines.iter().skip(1).filter(keep) {
         out.push_str("\r\n");
         out.push_str(l);
+    }
+    if let Some(c) = cookie_line(&lines, up, &path, jar) {
+        out.push_str(&format!("\r\n{c}"));
     }
     if let Some(v) = header(&lines, "origin") {
         out.push_str(&format!("\r\nOrigin: {}", v.replace(own, &up.origin)));
@@ -246,8 +293,20 @@ fn serve(mut client: TcpStream, up: &Upstream, own: &str) -> io::Result<()> {
     let rlines: Vec<String> = rtext.split("\r\n").filter(|l| !l.is_empty()).map(str::to_string).collect();
     let html = header(&rlines, "content-type").is_some_and(|v| v.to_ascii_lowercase().contains("text/html"));
     let mut reply = rlines.first().cloned().unwrap_or_else(|| "HTTP/1.1 502 Bad Gateway".into());
+    if let Some(jar) = jar {
+        let set: Vec<String> = rlines.iter().skip(1).filter_map(|l| l.split_once(':').filter(|(k, _)| k.trim().eq_ignore_ascii_case("set-cookie")).map(|(_, v)| v.trim().to_string())).collect();
+        if !set.is_empty() {
+            jar.keep(&up.host, &path, &set);
+        }
+    }
     for l in rlines.iter().skip(1) {
         let name = l.split(':').next().unwrap_or("").trim().to_ascii_lowercase();
+        if name == "set-cookie" && jar.is_some() {
+            if let Some(c) = l.split_once(':').and_then(|(_, v)| for_window(v.trim())) {
+                reply.push_str(&format!("\r\nSet-Cookie: {c}"));
+            }
+            continue;
+        }
         if matches!(name.as_str(), "x-frame-options" | "content-security-policy" | "content-security-policy-report-only" | "connection" | "keep-alive") {
             continue;
         }
@@ -345,5 +404,58 @@ mod tests {
         let js = get("/app.js");
         assert!(js.ends_with("console.log(1)") && !js.contains("threadline-picker"));
         assert!(pickers.picker("ftp://example.com").is_err());
+    }
+
+    struct TestJar(Mutex<tl_core::browser::Jar>);
+
+    impl CookieJar for TestJar {
+        fn id(&self) -> String {
+            "test".into()
+        }
+        fn header(&self, host: &str, path: &str, secure: bool) -> Option<String> {
+            self.0.lock().ok()?.header(host, path, secure, 0)
+        }
+        fn keep(&self, host: &str, path: &str, set_cookies: &[String]) {
+            if let Ok(mut jar) = self.0.lock() {
+                for c in set_cookies {
+                    jar.set(c, host, path, 0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_profile_keeps_the_apps_cookies_and_sends_them_back() {
+        let server = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = server.local_addr().expect("addr").port();
+        thread::spawn(move || {
+            for mut s in server.incoming().flatten() {
+                let mut buf = [0u8; 4096];
+                let n = s.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                let cookie = req.lines().find(|l| l.to_ascii_lowercase().starts_with("cookie:")).unwrap_or("Cookie: none").to_string();
+                let set = if req.starts_with("GET /login") { "Set-Cookie: sid=s3cret; Path=/; HttpOnly; Secure\r\nSet-Cookie: csrf=t1; Path=/; SameSite=None; Secure\r\n" } else { "" };
+                let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n{set}Content-Length: {}\r\n\r\n{cookie}", cookie.len());
+            }
+        });
+        let pickers = Pickers::default();
+        let jar: Arc<dyn CookieJar> = Arc::new(TestJar(Mutex::new(tl_core::browser::Jar::default())));
+        let url = pickers.picker_with(&format!("http://127.0.0.1:{port}/"), Some(jar.clone())).expect("proxy");
+        let plain = pickers.picker(&format!("http://127.0.0.1:{port}/")).expect("proxy");
+        assert_ne!(url, plain);
+        let get = |base: &str, path: &str, cookie: &str| {
+            let addr = base.trim_start_matches("http://").split('/').next().expect("addr").to_string();
+            let mut s = TcpStream::connect(addr).expect("connect");
+            write!(s, "GET {path} HTTP/1.1\r\nHost: x\r\n{cookie}\r\n").expect("write");
+            let mut out = String::new();
+            s.read_to_string(&mut out).expect("read");
+            out
+        };
+        let login = get(&url, "/login", "");
+        assert!(!login.contains("sid=s3cret"), "{login}");
+        assert!(login.contains("Set-Cookie: csrf=t1; Path=/\r\n"), "{login}");
+        let after = get(&url, "/cart", "Cookie: csrf=old; other=1\r\n");
+        assert!(after.ends_with("Cookie: sid=s3cret; csrf=t1; other=1"), "{after}");
+        assert!(get(&plain, "/cart", "").ends_with("Cookie: none"));
     }
 }

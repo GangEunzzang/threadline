@@ -36,8 +36,92 @@ impl Checks for FakeChecks {
     fn suggest(&self, _dir: &Path) -> Option<String> {
         Some("cargo test".into())
     }
-    fn run(&self, _dir: &Path, command: &str) -> CheckOutcome {
-        CheckOutcome { ok: self.ok, output: format!("ran {command}"), duration_ms: 5 }
+    fn run(&self, dir: &Path, command: &str) -> CheckOutcome {
+        self.run_with(dir, command, &[])
+    }
+    fn run_with(&self, _dir: &Path, command: &str, env: &[(String, String)]) -> CheckOutcome {
+        let vars: String = env.iter().map(|(k, v)| format!(" {k}={v}")).collect();
+        CheckOutcome { ok: self.ok, output: format!("ran {command}{vars}"), duration_ms: 5 }
+    }
+}
+
+/// Environment settings, keychain secrets, `.env` files and 1Password answers held in memory.
+#[derive(Default)]
+pub struct FakeVault {
+    pub settings: Mutex<tl_core::secrets::EnvSettings>,
+    pub secrets: Mutex<std::collections::HashMap<String, String>>,
+    /// (file name, contents) at the top of every folder.
+    pub files: Mutex<Vec<(String, String)>>,
+    pub op: Mutex<std::collections::HashMap<String, String>>,
+}
+
+impl tl_core::ports::Vault for FakeVault {
+    fn settings(&self, _repo: &Path) -> tl_core::secrets::EnvSettings {
+        self.settings.lock().map(|s| s.clone()).unwrap_or_default()
+    }
+    fn save(&self, _repo: &Path, settings: &tl_core::secrets::EnvSettings) -> PortResult<()> {
+        *self.settings.lock().map_err(|_| tl_core::ports::PortError::new("lock"))? = settings.clone();
+        Ok(())
+    }
+    fn secret(&self, _repo: &Path, name: &str) -> Option<String> {
+        self.secrets.lock().ok()?.get(name).cloned()
+    }
+    fn set_secret(&self, _repo: &Path, name: &str, value: &str) -> PortResult<()> {
+        self.secrets.lock().map_err(|_| tl_core::ports::PortError::new("lock"))?.insert(name.into(), value.into());
+        Ok(())
+    }
+    fn remove_secret(&self, _repo: &Path, name: &str) {
+        if let Ok(mut s) = self.secrets.lock() {
+            s.remove(name);
+        }
+    }
+    fn one_password(&self) -> tl_core::OnePassword {
+        tl_core::OnePassword::Ready
+    }
+    fn op_read(&self, reference: &str) -> PortResult<String> {
+        self.op.lock().ok().and_then(|o| o.get(reference).cloned()).ok_or_else(|| tl_core::ports::PortError::new("no item"))
+    }
+    fn env_files(&self, _dir: &Path) -> Vec<String> {
+        self.files.lock().map(|f| f.iter().map(|(n, _)| n.clone()).collect()).unwrap_or_default()
+    }
+    fn read_env_file(&self, _dir: &Path, name: &str) -> Option<String> {
+        self.files.lock().ok()?.iter().find(|(n, _)| n == name).map(|(_, b)| b.clone())
+    }
+}
+
+/// Two built-in profiles and no cookies.
+#[derive(Default)]
+pub struct FakeBrowser {
+    pub active: Mutex<Option<String>>,
+}
+
+impl tl_core::ports::Browser for FakeBrowser {
+    fn view(&self, _repo: &Path) -> tl_core::BrowserView {
+        let profile = |id: &str, guest| tl_core::BrowserProfile { id: id.into(), name: id.into(), guest, cookies: 0 };
+        let active = self.active.lock().ok().and_then(|a| a.clone()).unwrap_or_else(|| "default".into());
+        tl_core::BrowserView { profiles: vec![profile("default", false), profile("guest", true)], active, sources: Vec::new() }
+    }
+    fn add(&self, _repo: &Path, name: &str) -> PortResult<tl_core::BrowserProfile> {
+        Ok(tl_core::BrowserProfile { id: name.into(), name: name.into(), guest: false, cookies: 0 })
+    }
+    fn rename(&self, _repo: &Path, _id: &str, _name: &str) -> PortResult<()> {
+        Ok(())
+    }
+    fn remove(&self, _repo: &Path, _id: &str) -> PortResult<()> {
+        Ok(())
+    }
+    fn clear(&self, _repo: &Path, _id: &str) -> PortResult<()> {
+        Ok(())
+    }
+    fn select(&self, _repo: &Path, id: &str) -> PortResult<()> {
+        *self.active.lock().map_err(|_| tl_core::ports::PortError::new("lock"))? = Some(id.into());
+        Ok(())
+    }
+    fn jar(&self, _repo: &Path, _id: &str) -> Option<std::sync::Arc<dyn tl_core::ports::CookieJar>> {
+        None
+    }
+    fn import(&self, _repo: &Path, _id: &str, _source: &str, _domain: &str) -> PortResult<u32> {
+        Ok(0)
     }
 }
 

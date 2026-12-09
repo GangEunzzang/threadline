@@ -24,6 +24,9 @@ const paths = {
   splitDown: "M2.5 3h11v10h-11zM2.5 8h11",
   sun: "M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 1.5V3M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1",
   lock: "M4.5 7.5h7v6h-7zM6 7.5v-2a2 2 0 0 1 4 0v2",
+  reload: "M12.5 8a4.5 4.5 0 1 1-1.3-3.2M12.5 2.5v2.8H9.7",
+  rotate: "M3.5 5.5h6v8h-6zM10.5 2.5a3 3 0 0 1 3 3M13.5 5.5l-1.2-.6M13.5 5.5l.6-1.2",
+  unlock: "M4.5 7.5h7v6h-7zM6 7.5v-2a2 2 0 0 1 3.9-.6",
 } as const;
 
 export type IconName = keyof typeof paths;

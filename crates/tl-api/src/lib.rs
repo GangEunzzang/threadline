@@ -231,6 +231,33 @@ pub enum Request {
     PreviewPickShot { repo: String, id: FeatureId, url: String, width: u32, height: u32 },
     #[serde(rename = "preview.save_pick")]
     PreviewSavePick { repo: String, id: FeatureId, png_base64: String },
+    #[serde(rename = "browser.get")]
+    BrowserGet { repo: String },
+    #[serde(rename = "browser.add")]
+    BrowserAdd { repo: String, name: String },
+    #[serde(rename = "browser.rename")]
+    BrowserRename { repo: String, profile: String, name: String },
+    #[serde(rename = "browser.remove")]
+    BrowserRemove { repo: String, profile: String },
+    #[serde(rename = "browser.clear")]
+    BrowserClear { repo: String, profile: String },
+    #[serde(rename = "browser.select")]
+    BrowserSelect { repo: String, profile: String },
+    /// Copies cookies for `domain` from another browser on this Mac; the person agreed first.
+    #[serde(rename = "browser.import")]
+    BrowserImport { repo: String, profile: String, source: String, domain: String },
+    #[serde(rename = "env.get")]
+    EnvGet { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId> },
+    /// For `keychain`, `value` is the secret and an empty value keeps the stored one.
+    #[serde(rename = "env.set")]
+    EnvSet { repo: String, name: String, source: tl_core::EnvSource, value: String },
+    #[serde(rename = "env.remove")]
+    EnvRemove { repo: String, name: String },
+    /// Without `id`, the repository's default files; with `id` and no `files`, the feature goes back to the default.
+    #[serde(rename = "env.files")]
+    EnvFiles { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId>, #[serde(default)] #[ts(optional)] files: Option<Vec<String>> },
+    #[serde(rename = "env.mark")]
+    EnvMark { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId>, name: String, secret: bool },
     #[serde(rename = "releases.get")]
     ReleasesGet { repo: String },
     #[serde(rename = "release.draft")]

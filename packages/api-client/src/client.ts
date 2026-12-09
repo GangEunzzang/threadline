@@ -49,6 +49,8 @@ import type { BranchUpdate } from "./generated/BranchUpdate";
 import type { MachineView } from "./generated/MachineView";
 import type { OpenApp } from "./generated/OpenApp";
 import type { AgentToolsView } from "./generated/AgentToolsView";
+import type { BrowserView } from "./generated/BrowserView";
+import type { RunEnvView } from "./generated/RunEnvView";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -165,6 +167,18 @@ type Results = {
   "design.pins_send": FeatureView;
   "preview.pick_shot": string;
   "preview.save_pick": string;
+  "browser.get": BrowserView;
+  "browser.add": BrowserView;
+  "browser.rename": BrowserView;
+  "browser.remove": BrowserView;
+  "browser.clear": BrowserView;
+  "browser.select": BrowserView;
+  "browser.import": number;
+  "env.get": RunEnvView;
+  "env.set": RunEnvView;
+  "env.remove": RunEnvView;
+  "env.files": RunEnvView;
+  "env.mark": RunEnvView;
   "docs.get": DocsView;
   "docs.read": string;
   "docs.image": string;

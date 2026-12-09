@@ -20,15 +20,46 @@ impl Clock for SystemClock {
     }
 }
 
-fn term_sink(tx: broadcast::Sender<String>) -> tl_checks::TermSink {
+/// Bytes held back at the end of a pane's output because they might be the start of a secret.
+#[derive(Default)]
+struct Held {
+    at: u64,
+    bytes: Vec<u8>,
+}
+
+fn term_sink(tx: broadcast::Sender<String>, redactor: Arc<tl_core::Redactor>) -> tl_checks::TermSink {
     use base64::Engine;
-    Arc::new(move |out: tl_core::ports::TermOutput| {
-        let event = match out {
-            tl_core::ports::TermOutput::Data { pane, at, bytes } => DaemonEvent::TermData { pane, at, data: base64::engine::general_purpose::STANDARD.encode(bytes) },
-            tl_core::ports::TermOutput::Exit { pane, code } => DaemonEvent::TermExit { pane, code },
-        };
+    let held: Mutex<HashMap<String, Held>> = Mutex::new(HashMap::new());
+    let send = move |event: DaemonEvent| {
         if let Ok(line) = serde_json::to_string(&ServerMessage::Event { event }) {
             let _ = tx.send(line);
+        }
+    };
+    let data = |pane: String, at: u64, bytes: &[u8]| DaemonEvent::TermData { pane, at, data: base64::engine::general_purpose::STANDARD.encode(bytes) };
+    Arc::new(move |out: tl_core::ports::TermOutput| match out {
+        tl_core::ports::TermOutput::Data { pane, at, bytes } => {
+            let Ok(mut held) = held.lock() else { return };
+            let h = held.entry(pane.clone()).or_default();
+            if h.bytes.is_empty() || h.at + h.bytes.len() as u64 != at {
+                h.bytes.clear();
+                h.at = at;
+            }
+            h.bytes.extend_from_slice(&bytes);
+            redactor.mask_bytes(&mut h.bytes);
+            let keep = redactor.hold(&h.bytes);
+            let ready: Vec<u8> = h.bytes.drain(..h.bytes.len() - keep).collect();
+            let start = h.at;
+            h.at += ready.len() as u64;
+            if !ready.is_empty() {
+                send(data(pane, start, &ready));
+            }
+        }
+        tl_core::ports::TermOutput::Exit { pane, code } => {
+            let rest = held.lock().ok().and_then(|mut h| h.remove(&pane));
+            if let Some(rest) = rest.filter(|r| !r.bytes.is_empty()) {
+                send(data(pane.clone(), rest.at, &rest.bytes));
+            }
+            send(DaemonEvent::TermExit { pane, code });
         }
     })
 }
@@ -43,6 +74,9 @@ pub struct Repos {
     pub machine: Arc<crate::machine::Machine>,
     pub claude: Arc<tl_agents::ClaudeSetup>,
     terminals: Arc<tl_checks::PtyTerminals>,
+    browser: Arc<tl_project::LocalBrowser>,
+    vault: Arc<tl_project::LocalVault>,
+    redactor: Arc<tl_core::Redactor>,
 }
 
 impl Repos {
@@ -51,10 +85,10 @@ impl Repos {
         let machine = Arc::new(crate::machine::Machine::load(&data_dir));
         let claude = Arc::new(tl_agents::ClaudeSetup::new(data_dir.join("agent-tools")));
         claude.set(machine.prefs().user_tools);
-        let terminals = Arc::new(tl_checks::PtyTerminals::saving_to(term_sink(events.clone()), data_dir.join("terminals")));
+        let redactor = Arc::new(tl_core::Redactor::default());
+        let terminals = Arc::new(tl_checks::PtyTerminals::saving_to(term_sink(events.clone(), redactor.clone()), data_dir.join("terminals")));
         claude.set_allow_user_mcp(machine.prefs().allow_user_mcp);
         Self {
-            data_dir,
             apps: Mutex::new(HashMap::new()),
             events,
             started_ms: SystemClock.now_ms(),
@@ -63,6 +97,10 @@ impl Repos {
             machine,
             claude,
             terminals,
+            browser: Arc::new(tl_project::LocalBrowser::new(&data_dir)),
+            vault: Arc::new(tl_project::LocalVault::new(&data_dir)),
+            redactor,
+            data_dir,
         }
     }
 
@@ -137,6 +175,9 @@ impl Repos {
             deployer: Arc::new(tl_deploy::CommandDeployer::default()),
             releases: Arc::new(tl_deploy::LocalReleases),
             terminals: self.terminals.clone(),
+            browser: self.browser.clone(),
+            vault: self.vault.clone(),
+            redactor: self.redactor.clone(),
             usage: self.usage.clone(),
         };
         let tx = self.events.clone();
@@ -154,6 +195,7 @@ impl Repos {
         if let Err(e) = app.arm_paused_runs() {
             eprintln!("threadline-daemon: could not set up paused runs in {}: {e}", root.display());
         }
+        app.learn_secrets(root);
         apps.insert(root.to_path_buf(), app.clone());
         Ok(app)
     }

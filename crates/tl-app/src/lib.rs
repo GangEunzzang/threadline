@@ -64,6 +64,10 @@ pub struct Ports {
     pub deployer: Arc<dyn tl_core::ports::Deployer>,
     pub releases: Arc<dyn tl_core::ports::ReleaseStore>,
     pub terminals: Arc<dyn tl_core::ports::Terminals>,
+    pub browser: Arc<dyn tl_core::ports::Browser>,
+    pub vault: Arc<dyn tl_core::ports::Vault>,
+    /// Secret values seen so far, shared by every repository.
+    pub redactor: Arc<tl_core::Redactor>,
     /// Plan limits per agent account, shared by every repository.
     pub usage: Arc<usage::UsageBook>,
 }
@@ -129,6 +133,7 @@ impl App {
     }
 
     fn record(&self, feature: &FeatureId, kind: EventKind) -> AppResult<Event> {
+        let kind = self.inner.ports.redactor.mask_value(kind);
         let event = self.inner.ports.store.append(feature, kind, self.inner.ports.clock.now_ms())?;
         (self.inner.publish)(&event);
         self.react(&event);

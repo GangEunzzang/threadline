@@ -11,6 +11,7 @@ import { useTrySample } from "../../shared/useTrySample";
 import { Environments } from "./Environments";
 import { SharedFolders } from "./SharedFolders";
 import styles from "./Setup.module.css";
+import { SecretsEnv } from "./SecretsEnv";
 import { Starters, useStarters } from "./Starters";
 
 type State = "ok" | "fix" | "optional";
@@ -27,7 +28,7 @@ const text: Dict<
   | "docs" | "docsBody" | "docsDraft" | "docsHint"
   | "design" | "found" | "tokensAfter" | "andComponents" | "componentsAfter" | "foundEndTokens" | "foundEndComponents" | "noTokens"
   | "signedIn" | "runIt" | "trySample" | "startOwn" | "savedBefore" | "savedAfter"
-  | "environments" | "saveClose"
+  | "environments" | "secrets" | "saveClose"
   | "guide" | "close" | "settingUp" | "setupTitle" | "almost" | "lead" | "looking" | "journeys"
 > = {
   en: {
@@ -94,6 +95,7 @@ const text: Dict<
     savedBefore: "Saved to ",
     savedAfter: ", so your team gets the same setup.",
     environments: "Environments",
+    secrets: "Secrets and environment",
     saveClose: "Save and close",
     guide: "Read the guide",
     close: "Close",
@@ -168,6 +170,7 @@ const text: Dict<
     savedBefore: "",
     savedAfter: "에 저장돼 팀도 같은 설정을 써요.",
     environments: "환경",
+    secrets: "비밀 값과 환경 변수",
     saveClose: "저장하고 닫기",
     guide: "가이드 보기",
     close: "닫기",
@@ -353,6 +356,9 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
           <span className={styles.hint}>{t("foldersShared")}</span>
           <SharedFolders value={config.shared ?? []} onChange={(shared) => set({ shared })} />
           <span className={styles.hint}>{t("sharedHint")}</span>
+        </Row>
+        <Row state="optional" title={t("secrets")}>
+          <SecretsEnv repo={repo.path} />
         </Row>
         <Row state={config.app?.trim() || (config.ignore?.length ?? 0) > 0 ? "ok" : "optional"} title={t("scope")}>
           <span>{t("scopeBody")}</span>

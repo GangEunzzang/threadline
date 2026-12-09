@@ -1,4 +1,5 @@
 pub mod branch;
+pub mod browser;
 pub mod design;
 pub mod crash;
 pub mod design_system;
@@ -21,6 +22,7 @@ pub mod pins;
 pub mod prompts;
 pub mod pr;
 pub mod release;
+pub mod secrets;
 pub mod prototype;
 pub mod starter;
 pub mod spec;
@@ -39,6 +41,8 @@ pub use event::{DesignVariant, Event, EventKind, FileChange, LiveOption, RunPurp
 pub use feature::{CriteriaView, QuestionView, ChecksView, ScreenCheckView, DesignRound, DesignView, PinView, VariantVersion, FeatureGroup, FeatureView, PausedRun, RunState, ShipOptions, ShipView, AgentAsk, AskKind};
 pub use ids::{FeatureId, RunId};
 pub use prompts::SavedPrompt;
+pub use browser::{BrowserProfile, BrowserView, CookieSource};
+pub use secrets::{EnvFileView, EnvRow, EnvSource, RunEnvView, OnePassword, Redactor};
 pub use model::{AgentModels, ContextView, ModelChoice, ModelOption, ModelsView};
 pub use machine::{AgentTool, AgentToolsView, KeepAwake, MachinePrefs, MachineView, OpenApp, ToolOrigin, UserTools};
 pub use library::{Capture, ScreenStatus, ScreenVersion, ScreenView};

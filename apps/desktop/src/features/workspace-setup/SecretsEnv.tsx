@@ -1,0 +1,202 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { call, type EnvRow, type EnvSource, type RunEnvView } from "@threadline/api-client";
+import { Badge, Button, Icon } from "@threadline/ui";
+import { useState } from "react";
+import { Notice } from "../../shared/Notice";
+import { useT, type Dict } from "../../shared/i18n";
+import styles from "./SecretsEnv.module.css";
+
+const text: Dict<
+  | "intro" | "files" | "noFiles" | "fileVars" | "useFile" | "onePassword" | "opReady" | "opSignedOut" | "opMissing"
+  | "vars" | "none" | "name" | "value" | "secretValue" | "reference" | "add" | "keychain" | "plain" | "op" | "file"
+  | "remove" | "replaced" | "missing" | "markSecret" | "markPlain" | "hidden" | "never" | "loading" | "keep" | "source"
+> = {
+  en: {
+    intro: "Variables for the preview, checks and journeys Threadline runs. Agent runs don't get them.",
+    files: ".env files",
+    noFiles: "No .env files at the top of the repository.",
+    fileVars: "{n} variables",
+    useFile: "Load {name}",
+    onePassword: "1Password",
+    opReady: "Signed in. op:// references are read when a command starts.",
+    opSignedOut: "Installed, not signed in. Run op signin in a terminal.",
+    opMissing: "Install the 1Password CLI (op) to use op:// references.",
+    vars: "Variables",
+    none: "No variables yet.",
+    name: "Name",
+    value: "Value",
+    secretValue: "Secret value",
+    reference: "op://vault/item/field",
+    add: "Add",
+    keychain: "Keychain",
+    plain: "Plain",
+    op: "1Password",
+    file: ".env",
+    remove: "Remove {name}",
+    replaced: "replaced",
+    missing: "missing",
+    markSecret: "Hide {name}",
+    markPlain: "Show {name}",
+    hidden: "hidden",
+    never: "Values reach the dev server and tests only. Secrets are masked in run logs, the terminal and chat.",
+    loading: "Loading…",
+    keep: "Leave empty to keep the stored value",
+    source: "Where the value comes from",
+  },
+  ko: {
+    intro: "Threadline이 실행하는 미리보기, 점검, 사용 흐름에 넣을 변수. 에이전트 실행에는 전달 안 됨",
+    files: ".env 파일",
+    noFiles: "저장소 맨 위에 .env 파일 없음",
+    fileVars: "변수 {n}개",
+    useFile: "{name} 불러오기",
+    onePassword: "1Password",
+    opReady: "로그인됨. 명령 시작 시 op:// 참조를 읽음",
+    opSignedOut: "설치됨, 로그인 안 됨. 터미널에서 op signin 실행",
+    opMissing: "op:// 참조를 쓰려면 1Password CLI(op) 설치 필요",
+    vars: "변수",
+    none: "아직 변수 없음",
+    name: "이름",
+    value: "값",
+    secretValue: "비밀 값",
+    reference: "op://vault/item/field",
+    add: "추가",
+    keychain: "키체인",
+    plain: "일반",
+    op: "1Password",
+    file: ".env",
+    remove: "{name} 지우기",
+    replaced: "대체됨",
+    missing: "값 없음",
+    markSecret: "{name} 숨기기",
+    markPlain: "{name} 보이기",
+    hidden: "숨김",
+    never: "값은 개발 서버와 테스트에만 전달. 비밀 값은 실행 로그, 터미널, 채팅에서 가려짐",
+    loading: "불러오는 중…",
+    keep: "비워 두면 저장된 값 유지",
+    source: "값 출처",
+  },
+};
+
+const SOURCES: EnvSource[] = ["keychain", "plain", "one_password"];
+
+export function sourceLabel(t: (k: "keychain" | "plain" | "op" | "file") => string, s: EnvSource) {
+  return s === "keychain" ? t("keychain") : s === "plain" ? t("plain") : s === "one_password" ? t("op") : t("file");
+}
+
+export function SecretsEnv({ repo }: { repo: string }) {
+  const t = useT(text);
+  const client = useQueryClient();
+  const key = ["env", repo, null] as const;
+  const view = useQuery({ queryKey: key, queryFn: () => call("env.get", { repo }) });
+  const put = (v: RunEnvView) => client.setQueryData(key, v);
+  const change = useMutation({
+    mutationFn: (f: () => Promise<RunEnvView>) => f(),
+    onSuccess: put,
+  });
+  const [name, setName] = useState("");
+  const [source, setSource] = useState<EnvSource>("keychain");
+  const [value, setValue] = useState("");
+  const v = view.data;
+  const add = () =>
+    change.mutate(() => call("env.set", { repo, name: name.trim(), source, value }), {
+      onSuccess: () => {
+        setName("");
+        setValue("");
+      },
+    });
+  const files = v?.files ?? [];
+  const toggleFile = (file: string, on: boolean) => {
+    const chosen = files.filter((f) => (f.name === file ? on : f.on)).map((f) => f.name);
+    change.mutate(() => call("env.files", { repo, files: chosen }));
+  };
+
+  if (view.error) return <Notice>{view.error.message}</Notice>;
+  if (!v) return <span className={styles.meta}>{t("loading")}</span>;
+  return (
+    <div className={styles.box}>
+      <span>{t("intro")}</span>
+      <div className={styles.group}>
+        <span className={styles.label}>{t("files")}</span>
+        {files.length === 0 && <span className={styles.meta}>{t("noFiles")}</span>}
+        {files.map((f) => (
+          <label key={f.name} className={styles.check}>
+            <input type="checkbox" checked={f.on} aria-label={t("useFile", { name: f.name })} onChange={(e) => toggleFile(f.name, e.target.checked)} />
+            <code>{f.name}</code>
+            <span className={styles.meta}>{t("fileVars", { n: f.vars })}</span>
+          </label>
+        ))}
+      </div>
+      <div className={styles.group}>
+        <span className={styles.label}>{t("onePassword")}</span>
+        <span className={styles.meta}>{v.one_password === "ready" ? t("opReady") : v.one_password === "signed_out" ? t("opSignedOut") : t("opMissing")}</span>
+      </div>
+      <div className={styles.group}>
+        <span className={styles.label}>{t("vars")}</span>
+        {v.rows.length === 0 && <span className={styles.meta}>{t("none")}</span>}
+        {v.rows.map((r) => (
+          <Row key={`${r.name}-${r.file ?? r.source}`} row={r} onRemove={() => change.mutate(() => call("env.remove", { repo, name: r.name }))} onMark={(secret) => change.mutate(() => call("env.mark", { repo, name: r.name, secret }))} />
+        ))}
+        <span className={styles.addRow}>
+          <input className={styles.input} value={name} onChange={(e) => setName(e.target.value.toUpperCase())} placeholder="STRIPE_SECRET_KEY" spellCheck={false} aria-label={t("name")} />
+          <select className={styles.select} value={source} onChange={(e) => setSource(e.target.value as EnvSource)} aria-label={t("source")}>
+            {SOURCES.map((s) => (
+              <option key={s} value={s}>
+                {sourceLabel(t, s)}
+              </option>
+            ))}
+          </select>
+          <input
+            className={styles.input}
+            type={source === "keychain" ? "password" : "text"}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing && name.trim()) {
+                e.preventDefault();
+                add();
+              }
+            }}
+            placeholder={source === "one_password" ? t("reference") : source === "keychain" ? (v.rows.some((r) => r.name === name.trim() && r.source === "keychain") ? t("keep") : t("secretValue")) : t("value")}
+            spellCheck={false}
+            autoComplete="off"
+            aria-label={source === "keychain" ? t("secretValue") : t("value")}
+          />
+          <Button onClick={add} disabled={!name.trim() || change.isPending}>
+            {t("add")}
+          </Button>
+        </span>
+      </div>
+      {change.error && <Notice onDismiss={() => change.reset()}>{change.error.message}</Notice>}
+      <span className={styles.meta}>{t("never")}</span>
+    </div>
+  );
+}
+
+function Row({ row, onRemove, onMark }: { row: EnvRow; onRemove: () => void; onMark: (secret: boolean) => void }) {
+  const t = useT(text);
+  const fromFile = row.source === "file";
+  return (
+    <div className={`${styles.row} ${row.replaced ? styles.replaced : ""}`}>
+      <code className={styles.name} title={row.name}>
+        {row.name}
+      </code>
+      <span className={styles.source}>{fromFile ? row.file : sourceLabel(t, row.source)}</span>
+      <code className={styles.value} title={row.shown ?? undefined}>
+        {row.shown ?? "••••••••"}
+      </code>
+      <span className={styles.tags}>
+        {row.replaced && <Badge tone="neutral">{t("replaced")}</Badge>}
+        {row.missing && <Badge tone="bad">{t("missing")}</Badge>}
+      </span>
+      {fromFile ? (
+        <button type="button" className={styles.icon} aria-label={row.secret ? t("markPlain", { name: row.name }) : t("markSecret", { name: row.name })} aria-pressed={row.secret} onClick={() => onMark(!row.secret)}>
+          <Icon name={row.secret ? "lock" : "unlock"} size={12} />
+        </button>
+      ) : (
+        <button type="button" className={styles.icon} aria-label={t("remove", { name: row.name })} onClick={onRemove}>
+          <Icon name="x" size={12} />
+        </button>
+      )}
+    </div>
+  );
+}

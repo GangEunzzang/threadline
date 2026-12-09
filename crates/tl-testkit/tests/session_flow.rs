@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use tl_app::session::SendOptions;
 use tl_app::{App, Ports};
 use tl_core::ports::AgentEvent;
-use tl_core::{EventKind, FeatureGroup, ShipMethod, StageStatus};
+use tl_core::{EnvSource, EventKind, FeatureGroup, ShipMethod, StageStatus};
 use tl_store::SqliteEventStore;
 use tl_testkit::{HeldAgent, FakeSystems, FakeCaptures, FakeChecks, FakeDesigns, FakePrs, FakeProject, FakeVcs, FixedClock, MemoryConfig, MemorySpecs, Prompts, ScriptedAgent};
 
@@ -14,6 +14,7 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
 
 thread_local! {
     static TERMINALS: Arc<tl_testkit::FakeTerminals> = Arc::new(tl_testkit::FakeTerminals::default());
+    static VAULT: Arc<tl_testkit::FakeVault> = Arc::new(tl_testkit::FakeVault::default());
 }
 
 type Parts = (App, Prompts, Arc<Mutex<usize>>, Arc<tl_testkit::FakeProcesses>, Arc<tl_testkit::MemoryRuns>);
@@ -63,6 +64,9 @@ fn app_from(agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts,
         runs: runs.clone(),
         deployer,
         releases: Arc::new(tl_testkit::MemoryReleases::default()),
+        browser: Arc::new(tl_testkit::FakeBrowser::default()),
+        vault: VAULT.with(|v| v.clone()),
+        redactor: Arc::new(tl_core::Redactor::default()),
         docs,
         terminals: TERMINALS.with(|t| t.clone()),
     };
@@ -159,6 +163,47 @@ fn checks_then_merge_ships_the_feature() {
     let shipped = app.ship(&id, ShipMethod::Merge).expect("ships");
     assert_eq!(shipped.group, FeatureGroup::Shipped);
     assert_eq!(shipped.shipped.expect("record").commit, "m3rg3");
+}
+
+#[test]
+fn checks_get_the_environment_and_secrets_stay_masked() {
+    let (app, id) = built_app();
+    let vault = VAULT.with(|v| v.clone());
+    vault.files.lock().expect("files").push((".env.local".into(), "API_BASE_URL=http://localhost:8000\nSENTRY_DSN=https://dsn-FAKE-9f3a@sentry.test/1\n".into()));
+    vault.op.lock().expect("op").insert("op://Dev/Stripe/key".into(), "sk_test_FROM_OP_42".into());
+    app.env_set("STRIPE_SECRET_KEY", EnvSource::OnePassword, "op://Dev/Stripe/key").expect("links 1Password");
+    app.env_set("DB_PASSWORD", EnvSource::Keychain, "hunter2-FAKE").expect("keeps the secret");
+    app.env_set("MODE", EnvSource::Plain, "test").expect("sets a value");
+    assert!(app.env_set("bad name", EnvSource::Plain, "x").is_err());
+    let view = app.env_files(Some(&id), Some(vec![".env.local".into()])).expect("picks files");
+    assert!(view.own_files);
+    let shown: Vec<(&str, Option<&str>)> = view.rows.iter().map(|r| (r.name.as_str(), r.shown.as_deref())).collect();
+    assert_eq!(
+        shown,
+        vec![
+            ("API_BASE_URL", Some("http://localhost:8000")),
+            ("SENTRY_DSN", None),
+            ("STRIPE_SECRET_KEY", Some("op://Dev/Stripe/key")),
+            ("DB_PASSWORD", None),
+            ("MODE", Some("test")),
+        ]
+    );
+    assert!(!serde_json::to_string(&view).expect("json").contains("hunter2-FAKE"));
+
+    app.run_checks(&id, "npm test").expect("starts");
+    let output = wait_for_checks(&app, &id).checks.expect("checks").output;
+    assert!(output.contains("API_BASE_URL=http://localhost:8000") && output.contains("MODE=test"), "{output}");
+    for secret in ["sk_test_FROM_OP_42", "hunter2-FAKE", "dsn-FAKE-9f3a"] {
+        assert!(!output.contains(secret), "{secret} leaked: {output}");
+    }
+    assert!(output.contains("STRIPE_SECRET_KEY=••••••••"));
+
+    app.send_message(&id, "the key is sk_test_FROM_OP_42", SendOptions::default()).expect("sends");
+    let thread = serde_json::to_string(&app.thread(&id).expect("thread")).expect("json");
+    assert!(!thread.contains("sk_test_FROM_OP_42") && !thread.contains("hunter2-FAKE"));
+
+    app.env_remove("DB_PASSWORD").expect("removes");
+    assert!(vault.secrets.lock().expect("secrets").is_empty());
 }
 
 #[test]

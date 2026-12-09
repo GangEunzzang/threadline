@@ -1,0 +1,287 @@
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::sync::RwLock;
+
+/// Where a variable's value comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum EnvSource {
+    /// A secret kept in the macOS keychain.
+    Keychain,
+    /// A value that isn't secret, kept in Threadline's app data.
+    Plain,
+    /// An `op://` reference read with the 1Password CLI when a command starts.
+    OnePassword,
+    /// A line in one of the chosen `.env` files.
+    File,
+}
+
+/// One variable set for commands Threadline runs in a repository. Keychain values are never stored here.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EnvVar {
+    pub name: String,
+    pub source: EnvSource,
+    /// The plain value or the `op://` reference; empty for keychain secrets.
+    #[serde(default)]
+    pub value: String,
+}
+
+/// A repository's environment settings, kept in Threadline's app data on this Mac.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EnvSettings {
+    #[serde(default)]
+    pub vars: Vec<EnvVar>,
+    /// `.env` files loaded for every feature that hasn't picked its own.
+    #[serde(default)]
+    pub files: Vec<String>,
+    #[serde(default)]
+    pub feature_files: BTreeMap<String, Vec<String>>,
+    /// Names from `.env` files marked secret or not by hand, over the guess from the name.
+    #[serde(default)]
+    pub marked: BTreeMap<String, bool>,
+}
+
+impl EnvSettings {
+    pub fn files_for(&self, feature: Option<&str>) -> &[String] {
+        feature.and_then(|f| self.feature_files.get(f)).unwrap_or(&self.files)
+    }
+
+    pub fn file_secret(&self, name: &str) -> bool {
+        self.marked.get(name).copied().unwrap_or_else(|| looks_secret(name))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum OnePassword {
+    Missing,
+    SignedOut,
+    Ready,
+}
+
+/// One variable as the screen may show it: secret values never leave the daemon.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct EnvRow {
+    pub name: String,
+    pub source: EnvSource,
+    /// The plain value or the 1Password reference; None for secrets.
+    pub shown: Option<String>,
+    pub secret: bool,
+    /// The `.env` file the value comes from.
+    pub file: Option<String>,
+    /// A variable set here replaces the same name from a file.
+    pub replaced: bool,
+    /// A keychain secret with nothing stored under it any more.
+    pub missing: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct EnvFileView {
+    pub name: String,
+    pub vars: u32,
+    pub on: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct RunEnvView {
+    pub rows: Vec<EnvRow>,
+    pub files: Vec<EnvFileView>,
+    /// The feature picked its own files instead of the repository's.
+    pub own_files: bool,
+    pub one_password: OnePassword,
+}
+
+/// Reads `KEY=value` lines the way dotenv does: comments, `export`, and single or double quotes.
+pub fn parse_dotenv(text: &str) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut lines = text.lines();
+    while let Some(line) = lines.next() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let line = line.strip_prefix("export ").unwrap_or(line).trim_start();
+        let Some((key, rest)) = line.split_once('=') else { continue };
+        let key = key.trim();
+        if !valid_name(key) {
+            continue;
+        }
+        let rest = rest.trim_start();
+        let value = match rest.chars().next() {
+            Some(q @ ('"' | '\'')) => {
+                let mut body = rest[1..].to_string();
+                while !body.contains(q) {
+                    match lines.next() {
+                        Some(next) => {
+                            body.push('\n');
+                            body.push_str(next);
+                        }
+                        None => break,
+                    }
+                }
+                let body = body.split(q).next().unwrap_or("").to_string();
+                if q == '"' { body.replace("\\n", "\n") } else { body }
+            }
+            _ => rest.split(" #").next().unwrap_or("").trim().to_string(),
+        };
+        out.retain(|(k, _)| k != key);
+        out.push((key.to_string(), value));
+    }
+    out
+}
+
+pub fn valid_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// A guess from the variable's name; people can mark it either way.
+pub fn looks_secret(name: &str) -> bool {
+    let n = name.to_ascii_uppercase();
+    const WORDS: &[&str] = &["KEY", "SECRET", "TOKEN", "PASSWORD", "PASSWD", "PWD", "DSN", "PRIVATE", "CREDENTIAL", "AUTH", "SESSION", "COOKIE", "SALT", "SIGNATURE", "CERT"];
+    WORDS.iter().any(|w| n.contains(w)) || (n.ends_with("_URL") && ["DATABASE", "DB_", "REDIS", "MONGO", "POSTGRES", "MYSQL", "AMQP"].iter().any(|w| n.contains(w)))
+}
+
+pub const HIDDEN: &str = "••••••••";
+/// Shorter values would hide ordinary words and numbers everywhere.
+const SHORTEST: usize = 4;
+/// A terminal holds back a chunk's end only when this much of a secret might be starting there.
+const HOLD_FROM: usize = 4;
+
+/// Secret values seen by the daemon, masked out of everything it stores or shows.
+#[derive(Default)]
+pub struct Redactor {
+    values: RwLock<Vec<String>>,
+}
+
+impl Redactor {
+    pub fn add<I: IntoIterator<Item = String>>(&self, values: I) {
+        let Ok(mut list) = self.values.write() else { return };
+        let before = list.len();
+        for value in values {
+            let lines: Vec<String> = if value.contains('\n') { value.lines().map(str::trim).filter(|l| l.len() >= 8).map(str::to_string).collect() } else { Vec::new() };
+            for v in std::iter::once(value.trim().to_string()).chain(lines) {
+                if v.chars().count() >= SHORTEST && !list.contains(&v) {
+                    list.push(v);
+                }
+            }
+        }
+        if list.len() != before {
+            list.sort_by_key(|v| std::cmp::Reverse(v.len()));
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.values.read().map(|v| v.is_empty()).unwrap_or(true)
+    }
+
+    pub fn mask(&self, text: &str) -> String {
+        let Ok(list) = self.values.read() else { return text.to_string() };
+        let mut out = text.to_string();
+        for v in list.iter() {
+            if out.contains(v.as_str()) {
+                out = out.replace(v.as_str(), HIDDEN);
+            }
+        }
+        out
+    }
+
+    /// Masks in place with `*`, keeping the byte count, for streams whose positions are counted in bytes.
+    pub fn mask_bytes(&self, bytes: &mut [u8]) {
+        let Ok(list) = self.values.read() else { return };
+        for v in list.iter() {
+            let needle = v.as_bytes();
+            let mut i = 0;
+            while i + needle.len() <= bytes.len() {
+                if &bytes[i..i + needle.len()] == needle {
+                    bytes[i..i + needle.len()].fill(b'*');
+                    i += needle.len();
+                } else {
+                    i += 1;
+                }
+            }
+        }
+    }
+
+    /// How many bytes at the end of `bytes` could be the start of a secret, to keep until more arrives.
+    pub fn hold(&self, bytes: &[u8]) -> usize {
+        let Ok(list) = self.values.read() else { return 0 };
+        let longest = list.iter().map(String::len).max().unwrap_or(0);
+        (HOLD_FROM..longest.min(bytes.len() + 1))
+            .rev()
+            .find(|&n| list.iter().any(|v| v.len() > n && v.as_bytes().starts_with(&bytes[bytes.len() - n..])))
+            .unwrap_or(0)
+    }
+
+    /// Masks every string inside a value that serializes to JSON, such as an event.
+    pub fn mask_value<T: Serialize + serde::de::DeserializeOwned>(&self, value: T) -> T {
+        if self.is_empty() {
+            return value;
+        }
+        let Ok(mut json) = serde_json::to_value(&value) else { return value };
+        let mut changed = false;
+        self.walk(&mut json, &mut changed);
+        if !changed {
+            return value;
+        }
+        serde_json::from_value(json).unwrap_or(value)
+    }
+
+    fn walk(&self, json: &mut serde_json::Value, changed: &mut bool) {
+        match json {
+            serde_json::Value::String(s) => {
+                let masked = self.mask(s);
+                if masked != *s {
+                    *s = masked;
+                    *changed = true;
+                }
+            }
+            serde_json::Value::Array(items) => items.iter_mut().for_each(|v| self.walk(v, changed)),
+            serde_json::Value::Object(map) => map.values_mut().for_each(|v| self.walk(v, changed)),
+            _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_dotenv_lines() {
+        let vars = parse_dotenv("# c\nexport A=1\nB = \"two words\" \nC='x # y'\nD=plain # note\nbad-key=1\nE=\"multi\nline\"\nA=3\n");
+        assert_eq!(
+            vars,
+            vec![("B".into(), "two words".into()), ("C".into(), "x # y".into()), ("D".into(), "plain".into()), ("E".into(), "multi\nline".into()), ("A".into(), "3".into())]
+        );
+    }
+
+    #[test]
+    fn guesses_secrets_from_names() {
+        assert!(looks_secret("STRIPE_SECRET_KEY") && looks_secret("DATABASE_URL") && looks_secret("SENTRY_DSN"));
+        assert!(!looks_secret("API_BASE_URL") && !looks_secret("PORT"));
+        let mut s = EnvSettings::default();
+        s.marked.insert("PORT".into(), true);
+        assert!(s.file_secret("PORT"));
+    }
+
+    #[test]
+    fn masks_secrets_in_text_bytes_and_events() {
+        let r = Redactor::default();
+        r.add(["sk_test_FAKE123".to_string(), "abc".to_string(), "-----BEGIN-----\nline-of-key-material\n-----END-----".to_string()]);
+        assert_eq!(r.mask("key=sk_test_FAKE123 abc"), format!("key={HIDDEN} abc"));
+        assert_eq!(r.mask("x line-of-key-material"), format!("x {HIDDEN}"));
+        let mut bytes = b"[sk_test_FAKE123]".to_vec();
+        r.mask_bytes(&mut bytes);
+        assert_eq!(bytes, b"[***************]");
+        assert_eq!(r.hold(b"echo sk_te"), 5);
+        assert_eq!(r.hold(b"echo sk"), 0);
+        let v: Vec<String> = r.mask_value(vec!["sk_test_FAKE123".to_string()]);
+        assert_eq!(v, vec![HIDDEN.to_string()]);
+    }
+}
