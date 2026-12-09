@@ -42,3 +42,6 @@
 .repoItem:hover .repoRemove, .repoRemove:focus-visible { opacity: 1; }
 .repoRemove:hover { background: var(--tl-soft); color: var(--tl-ink); }
 .repoItem:hover .count { visibility: hidden; }
+.update, .updateError { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; background: var(--tl-accent-soft); color: var(--tl-ink); font-size: 12px; border-bottom: 1px solid var(--tl-line); }
+.updateError { background: var(--tl-you-soft); color: var(--tl-you); border-bottom-color: var(--tl-you-line); }
+.updateText { flex: 1; min-width: 0; }

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { UpdateBanner } from "./UpdateBanner";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { call } from "@threadline/api-client";
 import { useEffect, useState } from "react";
@@ -112,6 +113,7 @@ function Screens() {
             {t("lost")}
           </div>
         )}
+        <UpdateBanner />
         <div className={styles.content}>
           <div className={styles.screen}>
             {(view.name === "features" || view.name === "inbox") && <FeatureListScreen repo={repo} />}

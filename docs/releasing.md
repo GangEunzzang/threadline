@@ -35,8 +35,17 @@ People then install with `brew install --cask <owner>/tap/threadline`.
 
 ## 4. Automatic updates
 
-Not wired in yet. To turn it on:
+Installed apps check `stable.json` or `beta.json` on the rolling **update-manifests** release, depending on Settings → Updates → Channel.
 
-1. Run `pnpm tauri signer generate` and keep the private key as the `TAURI_SIGNING_PRIVATE_KEY` secret.
-2. Add `tauri-plugin-updater` with the public key and `https://github.com/<owner>/threadline/releases/latest/download/latest.json` as its endpoint.
-3. Set `createUpdaterArtifacts` in the bundle config so releases include the update files.
+- The Release workflow signs the update files with the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` repository secrets and attaches `latest.json` to the draft. The public key is in `apps/desktop/src-tauri/tauri.conf.json` under `plugins.updater`.
+- Choose **channel: beta** to draft a prerelease that only Beta apps take. **stable** drafts a normal release.
+- **Publishing** the draft runs `update-manifests.yml`: every published release becomes `beta.json`; a non-prerelease also becomes `stable.json`. Until something is published, no app sees the update.
+- Keep the private key. Apps only accept updates signed with it; losing it means everyone reinstalls once by hand.
+
+### Update from source
+
+An app installed with `pnpm app:install` records the checkout it was built from (`THREADLINE_SOURCE_DIR`, set by `app:build`). It ignores the channels and instead compares that checkout with `origin/main`. Update fast-forwards it (a detached checkout follows `origin/main`; a dirty checkout or another branch is left alone), runs `pnpm install --frozen-lockfile` and `pnpm app:install`, and restarts.
+
+### Restarting
+
+Updates wait while an agent or a journey run is working. When they install, Threadline asks the background service to stop, then relaunches; the new app starts the new background service and reopens the repository and screen you were on.

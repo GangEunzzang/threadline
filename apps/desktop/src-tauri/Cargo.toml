@@ -11,11 +11,13 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [dependencies]
 dirs = "7.0.0"
+serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 tauri = { version = "2.13.0", features = [] }
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-notification = "2.8.1"
 tauri-plugin-opener = "2.7.3"
+tauri-plugin-updater = "2.14.1"
 tokio = { version = "1.54.1", features = ["full"] }
 
 [lints]
