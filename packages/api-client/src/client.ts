@@ -38,6 +38,9 @@ import type { ShipOptions } from "./generated/ShipOptions";
 import type { Request } from "./generated/Request";
 import type { NoteDraft } from "./generated/NoteDraft";
 import type { ReleasesView } from "./generated/ReleasesView";
+import type { BranchList } from "./generated/BranchList";
+import type { BranchStatus } from "./generated/BranchStatus";
+import type { BranchUpdate } from "./generated/BranchUpdate";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -93,6 +96,13 @@ type Results = {
   "repo.clone": RepoInfo;
   "pr.status": PrStatus;
   "pr.feedback": FeatureView;
+  "pr.merge": PrStatus;
+  "pr.auto_off": PrStatus;
+  "pr.ready": PrStatus;
+  "branches.list": BranchList;
+  "branch.status": BranchStatus | null;
+  "branch.update": BranchUpdate;
+  "branch.send_conflicts": FeatureView;
   "term.open": null;
   "process.get": ProcessView | null;
   "process.stop": null;

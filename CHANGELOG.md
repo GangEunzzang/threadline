@@ -4,6 +4,18 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ## Unreleased
 
+### Added
+
+- New feature folders start from a freshly fetched `origin/main` instead of the main checkout's HEAD. **Branch from** picks another local or remote branch, and pull requests go into it.
+- "N commits behind main · Update" on a feature merges main into its branch; conflicts undo the merge and can be sent to the agent with the files listed.
+- Finish pull requests in the app: merge (squash, merge commit or rebase, remembered per repository), merge when checks pass, open as a draft and mark ready for review.
+- The daemon watches open pull requests and marks the feature shipped when GitHub merges it, even with the Ship step closed.
+- Notifications and inbox items when the agent asks a question or needs permission mid-run, when CI fails on a pull request, and when it's merged or closed. Inbox rows can be marked unread.
+
+### Changed
+
+- Opening a pull request no longer counts as shipped: the Ship stage waits until the pull request is merged.
+
 ## 0.1.0
 
 ### Added

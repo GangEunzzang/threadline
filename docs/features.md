@@ -25,6 +25,7 @@ The single list of what Threadline does. Every screen, issue and PR points back 
 | WS-5 | Repository settings: default agent, QA command | — | built | v0.1 |
 | WS-6 | Per-repo config file: setup script, gitignored files to copy, default commands | 27 · Settings repo | built (setup command and files to copy into each new feature folder) | v0.1 |
 | WS-7 | Clean up old worktrees, keep marked ones | 27 · Settings repo | built (keep, remove one, remove all shipped; folders come back on the next run) | v0.1 |
+| WS-10 | Feature folders start from the freshly fetched default branch; "Branch from" another local or remote branch; "N commits behind · Update" merges it in, conflicts go to the agent | 2 · New feature | built (fetches with a 30 s limit and falls back to the last fetched state offline; a commit SHA can't be picked yet) | v0.4 |
 
 ## FL · Feature list
 
@@ -109,10 +110,11 @@ Where people actually work: chat with the agent on the left, the work itself on 
 |---|---|---|---|---|
 | SH-1 | Trace timeline linking spec, design, build and QA | 6 · Ship | built | v0.1 |
 | SH-2 | Ready-to-merge checklist | 6 · Ship | built | v0.1 |
-| SH-3 | Merge into main from the app | 6 · Ship | built (local merge, no push) | v0.1 |
+| SH-3 | Merge into main from the app | 6 · Ship | built (local merge, no push; or merge the pull request on GitHub with squash, merge commit or rebase, remembered per repository) | v0.1 |
 | SH-4 | Release note drafted from the thread | 6 · Ship | built (spec summary, decisions, done-when and checks of each feature shipped since the last release; editable before and after) | v0.3 |
 | SH-5 | AI-drafted commit and PR text, open the PR on GitHub | 24 · Open PR | built (drafted from the agent summary, done-when progress, decisions and checks; editable) | v0.1 |
 | SH-6 | Failing CI checks and PR review comments go back to the agent | 25 · PR checks | built (failing checks and review comments in one message; ship again pushes to the same PR) | v0.1 |
+| SH-7 | Finish the pull request in the app: draft → ready, merge, auto-merge when checks pass; shipped when GitHub reports it merged | 25 · PR checks | built (the daemon polls open pull requests: 30 s while checks run, 2 min otherwise, backing off to 15 min on errors; GitHub only, through `gh`) | v0.4 |
 
 ## MAP · Feature map
 
@@ -164,7 +166,7 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 | APP-4 | Agents: running and past runs, pause reasons, stop | 17 · Agents | built (running now with stop, recent runs with duration, cost and result) | v0.1 |
 | APP-5 | Settings: agents, who does what, agent permissions | 10 · Settings | built (theme, notifications, default command permission; team defaults in Repository setup) | v0.1 |
 | APP-7 | Restore windows, chats and tabs after restart | 20 · Notifications | built (last screen per repository, last tab per feature, chat and spec drafts) | v0.1 |
-| APP-8 | Notifications: agent done or needs you; Dock badge, sound, mute per feature | 20 · Notifications, 28 · Settings app | built (notify when away, sound, mute per feature, Dock badge) | v0.1 |
+| APP-8 | Notifications: agent done or needs you; Dock badge, sound, mute per feature | 20 · Notifications, 28 · Settings app | built (notify when away, sound, mute per feature, Dock badge; also when the agent asks or is refused a command mid-run, CI fails on a pull request, or it's merged or closed; inbox rows can be marked unread. Permission requests come from Claude Code; Codex runs don't report them) | v0.1 |
 | APP-9 | Command palette and quick jump (⌘K) | 19 · Palette | built | v0.1 |
 | APP-10 | Rate limits and reset time per agent account | 17 · Agents | prototype (spend per agent; plan limits and reset times are not reported by the CLIs) | v0.1 |
 | APP-6 | Paid team features: sync, shared workspaces, SSO (separate private code) | — | later | later |

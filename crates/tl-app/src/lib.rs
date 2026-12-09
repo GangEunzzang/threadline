@@ -79,6 +79,9 @@ struct Inner {
     turns: Mutex<()>,
     /// Runs the person stopped; what they queued stays queued instead of going out.
     stopped: Mutex<std::collections::HashSet<FeatureId>>,
+    /// When each remote branch was last fetched, by name.
+    fetched: Mutex<HashMap<String, i64>>,
+    pr_polls: Mutex<HashMap<FeatureId, ship::Poll>>,
 }
 
 #[derive(Clone)]
@@ -101,6 +104,8 @@ impl App {
                 turns: Mutex::new(()),
                 stopped: Mutex::new(Default::default()),
                 doc_drafts: Mutex::new(HashMap::new()),
+                fetched: Mutex::new(HashMap::new()),
+                pr_polls: Mutex::new(HashMap::new()),
             }),
         })
     }

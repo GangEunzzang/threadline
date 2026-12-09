@@ -34,16 +34,78 @@ pub struct PrComment {
     pub line: Option<u32>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// How GitHub lands a pull request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum MergeStyle {
+    Squash,
+    Merge,
+    Rebase,
+}
+
+impl MergeStyle {
+    pub fn flag(self) -> &'static str {
+        match self {
+            Self::Squash => "--squash",
+            Self::Merge => "--merge",
+            Self::Rebase => "--rebase",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct PrStatus {
     pub url: String,
     pub state: String,
     pub checks: Vec<PrCheck>,
     pub comments: Vec<PrComment>,
+    #[serde(default)]
+    pub draft: bool,
+    /// The commit the checks ran on.
+    #[serde(default)]
+    pub head: String,
+    #[serde(default)]
+    pub base: String,
+    /// GitHub's `mergeStateStatus`: CLEAN, BLOCKED, BEHIND, DIRTY, UNSTABLE, DRAFT or UNKNOWN.
+    #[serde(default)]
+    pub merge_state: String,
+    /// Set while GitHub waits for the checks to pass before merging.
+    #[serde(default)]
+    pub auto_merge: Option<MergeStyle>,
+    /// Ways the repository allows merging.
+    #[serde(default)]
+    pub methods: Vec<MergeStyle>,
+    #[serde(default)]
+    pub auto_merge_allowed: bool,
 }
 
 impl PrStatus {
+    pub fn open(&self) -> bool {
+        self.state.eq_ignore_ascii_case("OPEN")
+    }
+
+    pub fn merged(&self) -> bool {
+        self.state.eq_ignore_ascii_case("MERGED")
+    }
+
+    pub fn closed(&self) -> bool {
+        self.state.eq_ignore_ascii_case("CLOSED")
+    }
+
+    pub fn checks_pending(&self) -> bool {
+        self.checks.iter().any(|c| c.state == CheckState::Pending)
+    }
+
+    /// Names of the failing checks once every check has finished; None while one is still running or none ran.
+    pub fn settled_failures(&self) -> Option<Vec<String>> {
+        if self.checks.is_empty() || self.checks_pending() {
+            return None;
+        }
+        Some(self.checks.iter().filter(|c| c.state == CheckState::Fail).map(|c| c.name.clone()).collect())
+    }
+
     /// Failing checks and every comment, as one message for the agent; None when there's nothing to act on.
     pub fn feedback(&self) -> Option<String> {
         let failing: Vec<&PrCheck> = self.checks.iter().filter(|c| c.state == CheckState::Fail).collect();
@@ -79,11 +141,23 @@ mod tests {
 
     #[test]
     fn feedback_lists_failures_and_comments() {
-        let mut s = PrStatus { url: "u".into(), state: "OPEN".into(), checks: vec![PrCheck { name: "web".into(), state: CheckState::Pass, url: None }], comments: vec![] };
+        let mut s = PrStatus { url: "u".into(), state: "OPEN".into(), checks: vec![PrCheck { name: "web".into(), state: CheckState::Pass, url: None }], ..PrStatus::default() };
         assert!(s.feedback().is_none());
         s.checks.push(PrCheck { name: "rust".into(), state: CheckState::Fail, url: Some("https://ci/1".into()) });
         s.comments.push(PrComment { author: "ana".into(), body: "Rename this".into(), path: Some("a.rs".into()), line: Some(3) });
         let text = s.feedback().expect("feedback");
         assert!(text.contains("- rust (https://ci/1)") && text.contains("- ana on a.rs:3: Rename this") && !text.contains("- web"));
+    }
+
+    #[test]
+    fn failures_count_only_once_every_check_finished() {
+        let check = |name: &str, state| PrCheck { name: name.into(), state, url: None };
+        let mut s = PrStatus { state: "OPEN".into(), ..PrStatus::default() };
+        assert_eq!(s.settled_failures(), None, "no checks ran");
+        s.checks = vec![check("rust", CheckState::Fail), check("web", CheckState::Pending)];
+        assert_eq!(s.settled_failures(), None);
+        s.checks[1].state = CheckState::Pass;
+        assert_eq!(s.settled_failures(), Some(vec!["rust".to_string()]));
+        assert!(s.open() && !s.merged());
     }
 }

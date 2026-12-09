@@ -9,6 +9,7 @@ import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { useDraft } from "../../shared/useDraft";
+import { BranchFrom } from "./BranchFrom";
 import { IssuePicker } from "./IssuePicker";
 import styles from "./NewFeature.module.css";
 
@@ -90,12 +91,13 @@ export function NewFeatureScreen({ repo }: { repo: RepoInfo }) {
   const client = useQueryClient();
   const [text, setText, clear] = useDraft(`new:${repo.path}`);
   const [mode, setMode] = useState<"write" | "issue">("write");
+  const [from, setFrom] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => input.current?.focus(), []);
 
   const create = useMutation({
-    mutationFn: () => call("feature.create", { repo: repo.path, description: text }),
+    mutationFn: () => call("feature.create", { repo: repo.path, description: text, from: from || undefined }),
     onSuccess: (feature) => {
       clear();
       void client.invalidateQueries({ queryKey: keys.features(repo.path) });
@@ -117,6 +119,7 @@ export function NewFeatureScreen({ repo }: { repo: RepoInfo }) {
               <h1 className={styles.title}>{t("title")}</h1>
               <p className={styles.lead}>{t("lead")}</p>
             </div>
+            <div className={styles.startRow}>
             <span className={styles.modes} role="tablist" aria-label={t("startFrom")}>
               <button role="tab" aria-selected={mode === "write"} className={mode === "write" ? styles.modeOn : styles.mode} onClick={() => setMode("write")}>
                 {t("describe")}
@@ -125,8 +128,10 @@ export function NewFeatureScreen({ repo }: { repo: RepoInfo }) {
                 {t("fromIssue")}
               </button>
             </span>
+            <BranchFrom repo={repo.path} value={from} onChange={setFrom} />
+            </div>
             {mode === "issue" ? (
-              <IssuePicker repo={repo} />
+              <IssuePicker repo={repo} from={from} />
             ) : (
             <div className={styles.box}>
               <label htmlFor="idea" className="tl-sr-only">

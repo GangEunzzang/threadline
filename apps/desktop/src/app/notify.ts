@@ -5,7 +5,10 @@ import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
 import { tr, type Dict } from "../shared/i18n";
 import { keys } from "../shared/queryKeys";
 
-const text: Dict<"runDone" | "runFailed" | "designsReadyOne" | "designsReady" | "noDesigns" | "checksPassed" | "checksFailed" | "merged" | "prOpened" | "screenFailed" | "docsReady"> = {
+const text: Dict<
+  | "runDone" | "runFailed" | "designsReadyOne" | "designsReady" | "noDesigns" | "checksPassed" | "checksFailed" | "merged" | "prOpened"
+  | "screenFailed" | "docsReady" | "asked" | "blocked" | "ciFailed" | "prMerged" | "prClosed"
+> = {
   en: {
     runDone: "The agent finished. Take a look.",
     runFailed: "The agent’s run failed.",
@@ -18,6 +21,11 @@ const text: Dict<"runDone" | "runFailed" | "designsReadyOne" | "designsReady" | 
     prOpened: "Pull request opened.",
     docsReady: "Doc changes are ready to review.",
     screenFailed: "The {name} screen check failed.",
+    asked: "The agent asked: {question}",
+    blocked: "The agent needs permission to run {what}.",
+    ciFailed: "CI checks failed on the pull request: {names}.",
+    prMerged: "Pull request merged. The feature is shipped.",
+    prClosed: "Pull request closed without merging.",
   },
   ko: {
     runDone: "에이전트가 작업을 마쳤어요. 확인해 보세요.",
@@ -31,6 +39,11 @@ const text: Dict<"runDone" | "runFailed" | "designsReadyOne" | "designsReady" | 
     prOpened: "PR을 열었어요.",
     docsReady: "검토할 문서 변경이 나왔어요.",
     screenFailed: "{name} 화면 점검에 실패했어요.",
+    asked: "에이전트 질문: {question}",
+    blocked: "에이전트가 {what} 실행 권한을 기다려요.",
+    ciFailed: "PR의 CI 점검에 실패했어요: {names}.",
+    prMerged: "PR이 병합돼서 출시를 마쳤어요.",
+    prClosed: "PR이 병합되지 않고 닫혔어요.",
   },
 };
 
@@ -42,7 +55,7 @@ async function canNotify(): Promise<boolean> {
   return allowed;
 }
 
-function message(event: Event): string | null {
+export function message(event: Event): string | null {
   const k = event.kind;
   const t = tr(text);
   switch (k.type) {
@@ -58,6 +71,16 @@ function message(event: Event): string | null {
       return k.method === "merge" ? t("merged", { target: k.target }) : t("prOpened");
     case "docs_drafted":
       return k.ok && k.changes.length > 0 ? t("docsReady") : null;
+    case "agent_asked":
+      return t("asked", { question: k.question });
+    case "agent_blocked":
+      return t("blocked", { what: k.target || k.tool });
+    case "pr_checks":
+      return k.failing.length > 0 ? t("ciFailed", { names: k.failing.join(", ") }) : null;
+    case "pr_merged":
+      return t("prMerged");
+    case "pr_closed":
+      return t("prClosed");
     default:
       return null;
   }

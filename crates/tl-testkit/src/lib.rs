@@ -190,7 +190,60 @@ impl PullRequests for FakePrs {
             state: "OPEN".into(),
             checks: vec![tl_core::PrCheck { name: "test".into(), state: tl_core::CheckState::Fail, url: None }],
             comments: vec![tl_core::PrComment { author: "ana".into(), body: "Use the token".into(), path: Some("style.css".into()), line: Some(4) }],
+            ..tl_core::PrStatus::default()
         })
+    }
+}
+
+/// A pull request host whose answers a test sets, keeping what it was asked to do in `calls`.
+#[derive(Default)]
+pub struct ScriptedPrs {
+    pub status: Mutex<tl_core::PrStatus>,
+    pub calls: Mutex<Vec<String>>,
+    /// The host can't be reached.
+    pub down: AtomicBool,
+}
+
+impl ScriptedPrs {
+    pub fn set(&self, f: impl FnOnce(&mut tl_core::PrStatus)) {
+        if let Ok(mut s) = self.status.lock() {
+            f(&mut s);
+        }
+    }
+
+    fn call(&self, what: String) -> PortResult<()> {
+        if let Ok(mut c) = self.calls.lock() {
+            c.push(what);
+        }
+        Ok(())
+    }
+}
+
+impl PullRequests for ScriptedPrs {
+    fn unavailable_reason(&self) -> Option<String> {
+        None
+    }
+    fn open(&self, pr: PullRequest<'_>) -> PortResult<String> {
+        self.call(format!("open {} into {}{}", pr.branch, pr.base, if pr.draft { " as draft" } else { "" }))?;
+        Ok("https://github.com/o/r/pull/1".into())
+    }
+    fn status(&self, _dir: &Path, url: &str) -> PortResult<tl_core::PrStatus> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err(tl_core::ports::PortError::new("gh: offline"));
+        }
+        self.call("status".into())?;
+        let mut s = self.status.lock().map_err(|_| tl_core::ports::PortError::new("lock"))?.clone();
+        s.url = url.into();
+        Ok(s)
+    }
+    fn merge(&self, _dir: &Path, _url: &str, style: tl_core::MergeStyle, auto: bool) -> PortResult<()> {
+        self.call(format!("merge {style:?}{}", if auto { " auto" } else { "" }))
+    }
+    fn cancel_auto_merge(&self, _dir: &Path, _url: &str) -> PortResult<()> {
+        self.call("auto off".into())
+    }
+    fn mark_ready(&self, _dir: &Path, _url: &str) -> PortResult<()> {
+        self.call("ready".into())
     }
 }
 
@@ -202,6 +255,12 @@ pub struct FakeVcs {
     pub commits: Mutex<Vec<String>>,
     pub merges: Mutex<Vec<String>>,
     pub dirty: AtomicBool,
+    /// Commits each new feature folder started from.
+    pub bases: Mutex<Vec<String>>,
+    pub fetches: Mutex<Vec<String>>,
+    pub behind: std::sync::atomic::AtomicU32,
+    /// Files the next merge from upstream conflicts on.
+    pub conflicts: Mutex<Vec<String>>,
 }
 
 impl Vcs for FakeVcs {
@@ -216,11 +275,46 @@ impl Vcs for FakeVcs {
     fn head(&self, _repo: &Path) -> PortResult<String> {
         Ok("c0ffee".into())
     }
-    fn create_worktree(&self, _repo: &Path, _path: &Path, branch: &str, _base: &str) -> PortResult<()> {
+    fn create_worktree(&self, _repo: &Path, _path: &Path, branch: &str, base: &str) -> PortResult<()> {
         if let Ok(mut w) = self.worktrees.lock() {
             w.push(branch.into());
         }
+        if let Ok(mut b) = self.bases.lock() {
+            b.push(base.into());
+        }
         Ok(())
+    }
+    fn fetch(&self, _repo: &Path, branch: Option<&str>) -> PortResult<()> {
+        if let Ok(mut f) = self.fetches.lock() {
+            f.push(branch.unwrap_or("*").into());
+        }
+        Ok(())
+    }
+    fn default_branch(&self, _repo: &Path) -> Option<String> {
+        Some("main".into())
+    }
+    fn resolve(&self, _repo: &Path, git_ref: &str) -> PortResult<String> {
+        if git_ref.contains("missing") {
+            return Err(tl_core::ports::PortError::new(format!("There's no branch called {git_ref}.")));
+        }
+        Ok(format!("tip-of-{git_ref}"))
+    }
+    fn branches(&self, _repo: &Path) -> PortResult<tl_core::BranchList> {
+        Ok(tl_core::BranchList { default: "origin/main".into(), local: vec!["main".into(), "stack-base".into()], remote: vec!["origin/main".into(), "origin/release".into()] })
+    }
+    fn behind(&self, _dir: &Path, _upstream: &str) -> PortResult<u32> {
+        Ok(self.behind.load(Ordering::SeqCst))
+    }
+    fn merge_in(&self, _dir: &Path, git_ref: &str, _message: &str) -> PortResult<tl_core::MergeIn> {
+        let conflicts = self.conflicts.lock().map(|c| c.clone()).unwrap_or_default();
+        if !conflicts.is_empty() {
+            return Ok(tl_core::MergeIn::Conflicts(conflicts));
+        }
+        if let Ok(mut m) = self.merges.lock() {
+            m.push(format!("{git_ref} into feature"));
+        }
+        self.behind.store(0, Ordering::SeqCst);
+        Ok(tl_core::MergeIn::Merged)
     }
     fn changed_files(&self, _worktree: &Path, _base: &str) -> PortResult<Vec<FileChange>> {
         Ok(vec![FileChange { path: "src/lib.rs".into(), added: 4, removed: 1 }])
