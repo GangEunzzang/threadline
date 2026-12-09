@@ -61,6 +61,29 @@ export function useSendQueued(repo: string, id: FeatureId) {
   return useFeatureMutation(repo, id, () => call("message.send_queued", { repo, id }));
 }
 
+export function useRewindPreview(repo: string, id: FeatureId, seq: number) {
+  return useQuery({ queryKey: ["rewind-preview", repo, id, seq], queryFn: () => call("session.rewind_preview", { repo, id, seq }), staleTime: 0 });
+}
+
+export function useRewind(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, ({ seq, chat, files }: { seq: number; chat: boolean; files: boolean }) => call("session.rewind", { repo, id, seq, chat, files }));
+}
+
+export function useUndoRewind(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, () => call("session.undo_rewind", { repo, id }));
+}
+
+export function useFork(repo: string, id: FeatureId) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (seq: number) => call("session.fork", { repo, id, seq }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: keys.features(repo) });
+      void client.invalidateQueries({ queryKey: keys.feature(repo, id) });
+    },
+  });
+}
+
 export function useModels(repo: string) {
   return useQuery({ queryKey: models(repo), queryFn: () => call("models.list", { repo }), staleTime: 5 * 60_000 });
 }
@@ -109,6 +132,10 @@ export function useUpdateBranch(repo: string, id: FeatureId) {
       void client.invalidateQueries({ queryKey: ["branch-status", repo, id] });
     },
   });
+}
+
+export function useStopTask(repo: string, id: FeatureId) {
+  return useMutation({ mutationFn: (task: string) => call("task.stop", { repo, id, task }) });
 }
 
 export function useSendConflicts(repo: string, id: FeatureId) {

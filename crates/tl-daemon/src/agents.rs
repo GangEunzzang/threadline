@@ -152,6 +152,9 @@ impl Agents {
             extra_dirs: Vec::new(),
             model: Default::default(),
             allowed_tools: Vec::new(),
+            resume_at: None,
+            fork_session: false,
+            home: None,
         };
         use tl_core::ports::AgentDriver;
         let handle = match driver.start(req, Arc::new(move |e| sink_events.lock().map(|mut v| v.push(e)).unwrap_or(()))) {

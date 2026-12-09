@@ -1,6 +1,12 @@
+mod accounts;
+
+pub use accounts::SignInCommand;
+
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use tl_core::ports::{AgentDriver, AgentList, Clock, UsageReading};
+use tl_core::account::{AccountBook, SYSTEM_ACCOUNT};
+use tl_core::ports::{AccountFiles, AgentDriver, Clock, UsageReading};
 use tl_core::usage::{backoff_ms, merge, LimitWindow, UsageReport, UsageStatus};
 
 const FRESH_MS: i64 = 5 * 60_000;
@@ -17,48 +23,98 @@ struct Entry {
     failures: u32,
     fetching: bool,
     reports: bool,
+    /// Who was signed in at the last look; a change asks the account again.
+    email: Option<String>,
 }
 
 /// Plan limits per agent account, shared by every repository. Readings are kept for five minutes,
 /// and a failed one waits longer each time before the account is asked again.
 pub struct UsageBook {
-    agents: AgentList,
+    agents: Vec<Arc<dyn AgentDriver>>,
     clock: Arc<dyn Clock>,
     entries: Mutex<HashMap<String, Entry>>,
+    files: Option<Arc<dyn AccountFiles>>,
+    book: Mutex<AccountBook>,
 }
 
+fn key(agent: &str, account: &str) -> String {
+    format!("{agent}/{account}")
+}
+
+/// One account to read: its agent, its id and its config folder.
+type Target = (Arc<dyn AgentDriver>, String, Option<PathBuf>);
+
 impl UsageBook {
-    pub fn new(agents: AgentList, clock: Arc<dyn Clock>) -> Self {
-        Self { agents, clock, entries: Mutex::new(HashMap::new()) }
+    /// Each agent with only its own sign-in, kept in memory.
+    pub fn new(agents: Vec<Arc<dyn AgentDriver>>, clock: Arc<dyn Clock>) -> Self {
+        let ids: Vec<&str> = agents.iter().map(|a| a.id()).collect();
+        let book = AccountBook::default().with_system(&ids);
+        Self { agents, clock, entries: Mutex::new(HashMap::new()), files: None, book: Mutex::new(book) }
     }
 
-    /// Every agent's limits. `refresh` asks the accounts again unless they were asked moments ago.
+    /// Accounts added in Threadline are kept in `files` across restarts.
+    pub fn with_accounts(agents: Vec<Arc<dyn AgentDriver>>, clock: Arc<dyn Clock>, files: Arc<dyn AccountFiles>) -> Self {
+        let ids: Vec<&str> = agents.iter().map(|a| a.id()).collect();
+        let book = files.load().with_system(&ids);
+        Self { agents, clock, entries: Mutex::new(HashMap::new()), files: Some(files), book: Mutex::new(book) }
+    }
+
+    fn driver(&self, agent: &str) -> Option<Arc<dyn AgentDriver>> {
+        self.agents.iter().find(|a| a.id() == agent).cloned()
+    }
+
+    fn target(&self, agent: &str, account: &str) -> Option<Target> {
+        Some((self.driver(agent)?, account.to_string(), self.home(agent, account)))
+    }
+
+    /// The config folder of an account; None for the agent's own sign-in.
+    pub fn home(&self, agent: &str, account: &str) -> Option<PathBuf> {
+        self.book.lock().ok()?.get(agent, account)?.dir.as_ref().map(PathBuf::from)
+    }
+
+    pub fn default_account(&self, agent: &str) -> String {
+        self.book.lock().map(|b| b.default_for(agent)).unwrap_or_else(|_| SYSTEM_ACCOUNT.into())
+    }
+
+    /// Every agent's limits on its default account. `refresh` asks the accounts again unless they were asked moments ago.
     pub fn reports(&self, refresh: bool) -> Vec<UsageReport> {
-        let ids: Vec<String> = self.agents.all().iter().map(|a| a.id().to_string()).collect();
-        self.fetch_due(&ids, refresh);
-        let entries = self.entries.lock().map(|e| ids.iter().filter_map(|id| e.get(id).and_then(|x| x.report.clone())).collect());
-        entries.unwrap_or_default()
+        let targets: Vec<Target> = self.agents.iter().filter_map(|a| self.target(a.id(), &self.default_account(a.id()))).collect();
+        self.fetch_due(&targets, refresh);
+        let Ok(entries) = self.entries.lock() else { return Vec::new() };
+        targets.iter().filter_map(|(a, id, _)| entries.get(&key(a.id(), id)).and_then(|e| e.report.clone())).collect()
     }
 
     pub fn report(&self, agent: &str) -> Option<UsageReport> {
-        let id = self.agents.find(agent)?.id().to_string();
-        self.fetch_due(&[id], false);
-        self.entries.lock().ok()?.get(agent)?.report.clone()
+        self.report_on(agent, &self.default_account(agent))
     }
 
-    /// When the agent can work again, if one of its limits is used up.
+    pub fn report_on(&self, agent: &str, account: &str) -> Option<UsageReport> {
+        let target = self.target(agent, account)?;
+        self.fetch_due(&[target], false);
+        self.entries.lock().ok()?.get(&key(agent, account))?.report.clone()
+    }
+
+    /// When the agent's default account can work again, if one of its limits is used up.
     pub fn blocked_until(&self, agent: &str) -> Option<i64> {
-        self.report(agent)?.blocked_until(self.clock.now_ms())
+        self.blocked_until_on(agent, &self.default_account(agent))
+    }
+
+    pub fn blocked_until_on(&self, agent: &str, account: &str) -> Option<i64> {
+        self.report_on(agent, account)?.blocked_until(self.clock.now_ms())
     }
 
     /// Limits the agent reported while it ran replace the same windows of the last reading.
     pub fn note_run(&self, agent: &str, windows: &[LimitWindow]) {
+        self.note_run_on(agent, &self.default_account(agent), windows);
+    }
+
+    pub fn note_run_on(&self, agent: &str, account: &str, windows: &[LimitWindow]) {
         if windows.is_empty() {
             return;
         }
         let now = self.clock.now_ms();
         if let Ok(mut entries) = self.entries.lock() {
-            let entry = entries.entry(agent.to_string()).or_default();
+            let entry = entries.entry(key(agent, account)).or_default();
             let keep = entry.report.as_ref().filter(|r| r.status == UsageStatus::Ok);
             entry.report = Some(merge(keep, agent, windows, now));
             entry.reports = true;
@@ -67,23 +123,25 @@ impl UsageBook {
 
     /// A run just ended, so the next look asks the account again.
     pub fn ran(&self, agent: &str) {
+        self.ran_on(agent, &self.default_account(agent));
+    }
+
+    pub fn ran_on(&self, agent: &str, account: &str) {
         if let Ok(mut entries) = self.entries.lock()
-            && let Some(entry) = entries.get_mut(agent)
+            && let Some(entry) = entries.get_mut(&key(agent, account))
         {
             entry.fresh_until = 0;
         }
     }
 
-    fn fetch_due(&self, ids: &[String], refresh: bool) {
+    fn fetch_due(&self, targets: &[Target], refresh: bool) {
         let now = self.clock.now_ms();
-        let due: Vec<Arc<dyn AgentDriver>> = {
+        let due: Vec<&Target> = {
             let Ok(mut entries) = self.entries.lock() else { return };
-            self.agents
-                .all()
-                .into_iter()
-                .filter(|a| ids.iter().any(|id| id == a.id()))
-                .filter(|a| {
-                    let e = entries.entry(a.id().to_string()).or_default();
+            targets
+                .iter()
+                .filter(|(a, id, _)| {
+                    let e = entries.entry(key(a.id(), id)).or_default();
                     let due = !e.fetching && if refresh { now - e.last_try >= MANUAL_GAP_MS } else { now >= e.fresh_until && now >= e.next_try };
                     if due {
                         e.fetching = true;
@@ -94,19 +152,19 @@ impl UsageBook {
                 .collect()
         };
         std::thread::scope(|s| {
-            for agent in &due {
+            for (agent, id, home) in due {
                 s.spawn(move || {
-                    let reading = agent.usage();
-                    self.store(agent.id(), reading);
+                    let reading = agent.usage(home.as_deref());
+                    self.store(&key(agent.id(), id), reading);
                 });
             }
         });
     }
 
-    fn store(&self, agent: &str, reading: Option<UsageReading>) {
+    fn store(&self, key: &str, reading: Option<UsageReading>) {
         let now = self.clock.now_ms();
         let Ok(mut entries) = self.entries.lock() else { return };
-        let e = entries.entry(agent.to_string()).or_default();
+        let e = entries.entry(key.to_string()).or_default();
         e.fetching = false;
         let Some(UsageReading { report, retry_after_ms }) = reading else {
             e.fresh_until = i64::MAX;
@@ -174,7 +232,7 @@ mod tests {
         fn start(&self, _: RunRequest, _: AgentSink) -> PortResult<Box<dyn RunHandle>> {
             Err(tl_core::ports::PortError::new("not here"))
         }
-        fn usage(&self) -> Option<UsageReading> {
+        fn usage(&self, _: Option<&std::path::Path>) -> Option<UsageReading> {
             self.calls.fetch_add(1, Ordering::SeqCst);
             let status = *self.status.lock().expect("status");
             let report = match status {
@@ -188,7 +246,7 @@ mod tests {
     fn book() -> (UsageBook, Arc<Account>, Arc<Clockwork>) {
         let account = Arc::new(Account { calls: AtomicUsize::new(0), status: Mutex::new(UsageStatus::Ok) });
         let clock = Arc::new(Clockwork(AtomicI64::new(1_000)));
-        (UsageBook::new(vec![account.clone() as Arc<dyn AgentDriver>].into(), clock.clone()), account, clock)
+        (UsageBook::new(vec![account.clone()], clock.clone()), account, clock)
     }
 
     #[test]

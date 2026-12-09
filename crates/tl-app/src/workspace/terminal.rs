@@ -28,12 +28,23 @@ impl App {
         if restart {
             terminals.close(pane);
         }
-        let command = match &spec.kind {
-            PaneKind::Agent { agent, session, started } => match self.inner.ports.agents.find(agent) {
-                Some(driver) => driver.terminal_command(session.as_deref().filter(|_| *started)).or_else(|| spec.kind.command()),
-                None => spec.kind.command(),
-            },
+        let generic = match &spec.kind {
+            PaneKind::Agent { agent, session, started } => self.inner.ports.agents.find(agent).and_then(|d| d.terminal_command(session.as_deref().filter(|_| *started))),
             PaneKind::Shell => None,
+        };
+        let command = match (&spec.kind, generic.or_else(|| spec.kind.command())) {
+            (PaneKind::Agent { agent, .. }, Some(command)) => {
+                let feature = self.load(id)?;
+                let account = feature
+                    .last_run
+                    .as_ref()
+                    .filter(|r| r.agent == *agent)
+                    .and_then(|r| r.account.clone())
+                    .or_else(|| feature.accounts.iter().find(|p| p.agent == *agent).map(|p| p.account.clone()))
+                    .unwrap_or_else(|| self.inner.ports.usage.default_account(agent));
+                Some(self.with_account(agent, &account, command))
+            }
+            (_, command) => command,
         };
         let started = terminals.open(pane, &self.feature_dir(id)?, command.as_deref(), cols, rows)?;
         if started {

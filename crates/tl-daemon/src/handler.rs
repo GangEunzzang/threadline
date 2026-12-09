@@ -4,6 +4,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tl_api::Request;
 use tl_app::session::SendOptions;
+use tl_core::ports::Terminals;
 
 fn json<T: Serialize>(v: T) -> Result<Value, String> {
     serde_json::to_value(v).map_err(|e| e.to_string())
@@ -75,7 +76,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::TermWrite { repo, pane, data } => json(repos.get(&repo)?.write_pane(&pane, &data).map_err(e)?),
         Request::TermResize { repo, pane, cols, rows } => json(repos.get(&repo)?.resize_pane(&pane, cols, rows).map_err(e)?),
         Request::MessageSend { repo, id, text, agent, allow_commands, attachments, target, model } => {
-            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target, model };
+            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target, model, account: None, fresh: false };
             json(repos.get(&repo)?.send_message(&id, &text, options).map_err(e)?)
         }
         Request::MessageEditQueued { repo, id, seq, text } => json(repos.get(&repo)?.edit_queued(&id, seq, &text).map_err(e)?),
@@ -108,6 +109,38 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         }
         Request::DesignReopen { repo, id } => json(repos.get(&repo)?.reopen_design(&id).map_err(e)?),
         Request::DesignImport { repo, id, image } => json(repos.get(&repo)?.import_design(&id, &image).map_err(e)?),
+        Request::AccountsList { refresh } => json(repos.usage.accounts(refresh.unwrap_or(false))),
+        Request::AccountsAdd { agent } => {
+            let account = repos.usage.add_account(&agent).map_err(e)?;
+            let cmd = repos.usage.sign_in_command(&agent, &account).map_err(e)?;
+            json(tl_api::AccountSignIn { agent, account, command: cmd.command, opened: false, error: None })
+        }
+        Request::AccountsPane { agent, id, cols, rows, restart } => json(repos.sign_in_pane(&agent, &id, cols, rows, restart)?),
+        Request::AccountsPaneWrite { pane, data } => json(repos.account_pane(&pane)?.write(&pane, data.as_bytes()).map_err(|err| err.to_string())?),
+        Request::AccountsPaneResize { pane, cols, rows } => json(repos.account_pane(&pane)?.resize(&pane, cols, rows).map_err(|err| err.to_string())?),
+        Request::AccountsPaneClose { pane } => {
+            repos.account_pane(&pane)?.close(&pane);
+            json(())
+        }
+        Request::AccountsSignIn { agent, id } => json(sign_in(repos, &agent, &id)?),
+        Request::AccountsRemove { agent, id } => {
+            repos.close_sign_in(&agent, &id);
+            repos.usage.remove_account(&agent, &id).map_err(e)?;
+            json(repos.usage.accounts(false))
+        }
+        Request::AccountsOrder { agent, ids } => {
+            repos.usage.reorder_accounts(&agent, &ids).map_err(e)?;
+            json(repos.usage.accounts(false))
+        }
+        Request::AccountsDefault { agent, id } => {
+            repos.usage.set_default_account(&agent, &id).map_err(e)?;
+            json(repos.usage.accounts(false))
+        }
+        Request::AccountsPrefs { prefs } => {
+            repos.usage.set_prefs(prefs).map_err(e)?;
+            json(repos.usage.accounts(false))
+        }
+        Request::FeatureAccount { repo, id, agent, account } => json(repos.get(&repo)?.pick_account(&id, &agent, &account).map_err(e)?),
         Request::MachineGet => json(repos.machine.view()),
         Request::MachineSet { prefs } => {
             repos.machine.save(prefs)?;
@@ -208,6 +241,14 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::PromptsSave { repo, text, name } => json(repos.get(&repo)?.save_prompt(&text, name.as_deref()).map_err(e)?),
         Request::PromptsRemove { repo, id } => json(repos.get(&repo)?.remove_prompt(&id).map_err(e)?),
         Request::PinsSet { repo, ids } => json(repos.get(&repo)?.set_pins(&ids).map_err(e)?),
+        Request::SessionRewindPreview { repo, id, seq } => json(repos.get(&repo)?.rewind_preview(&id, seq).map_err(e)?),
+        Request::SessionRewind { repo, id, seq, chat, files } => json(repos.get(&repo)?.rewind(&id, seq, chat, files).map_err(e)?),
+        Request::SessionUndoRewind { repo, id } => json(repos.get(&repo)?.undo_rewind(&id).map_err(e)?),
+        Request::SessionFork { repo, id, seq } => json(repos.get(&repo)?.fork(&id, seq).map_err(e)?),
+        Request::TaskStop { repo, id, task } => json(repos.get(&repo)?.stop_task(&id, &task).map_err(e)?),
+        Request::SessionsList { repo, query } => json(repos.get(&repo)?.agent_sessions(&query).map_err(e)?),
+        Request::SessionsGet { repo, agent, id } => json(repos.get(&repo)?.agent_session(&agent, &id).map_err(e)?),
+        Request::SessionsAdopt { repo, agent, id, into } => json(repos.get(&repo)?.adopt_session(&agent, &id, into.as_ref()).map_err(e)?),
         Request::FilesList { repo, id, dir } => json(repos.get(&repo)?.list_files(&id, &dir).map_err(e)?),
         Request::FilesRead { repo, id, path } => json(repos.get(&repo)?.read_file(&id, &path).map_err(e)?),
         Request::FilesWrite { repo, id, path, text, version } => json(repos.get(&repo)?.write_file(&id, &path, &text, &version).map_err(e)?),
@@ -235,4 +276,11 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::PluginsRun { id, command, repo, feature } => json(repos.plugins.run(&id, &command, repo, feature)?),
         Request::PluginHello { .. } | Request::PluginPanel { .. } => Err(t!("Only a plugin's own connection can do that.", "플러그인 자신의 연결에서만 할 수 있어요.")),
     }
+}
+
+/// Opens Terminal on the agent's sign-in for one account. The command names a folder, never a secret.
+fn sign_in(repos: &Repos, agent: &str, account: &str) -> Result<tl_api::AccountSignIn, String> {
+    let cmd = repos.usage.sign_in_command(agent, account).map_err(|err| err.to_string())?;
+    let opened = tl_core::ports::Processes::open_terminal(repos.processes(), &cmd.dir, Some(&cmd.command));
+    Ok(tl_api::AccountSignIn { agent: agent.into(), account: account.into(), command: cmd.command, opened: opened.is_ok(), error: opened.err().map(|err| err.to_string()) })
 }

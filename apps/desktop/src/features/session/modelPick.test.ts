@@ -22,6 +22,7 @@ const run = (agent: string, model: RunState["model"]): RunState => ({
   worktree: "w",
   base: "c",
   model,
+  account: null,
 });
 
 describe("model pick", () => {

@@ -119,6 +119,36 @@ pub enum Request {
     DesignReopen { repo: String, id: FeatureId },
     #[serde(rename = "design.import")]
     DesignImport { repo: String, id: FeatureId, image: String },
+    /// Every agent account with who is signed in, its plan and limits.
+    #[serde(rename = "accounts.list")]
+    AccountsList { #[serde(default)] #[ts(optional)] refresh: Option<bool> },
+    /// Adds an account in its own folder, waiting for its sign-in.
+    #[serde(rename = "accounts.add")]
+    AccountsAdd { agent: String },
+    /// Opens Terminal.app on the agent's sign-in for the account.
+    #[serde(rename = "accounts.sign_in")]
+    AccountsSignIn { agent: String, id: String },
+    /// Runs the agent's sign-in for the account in an in-app terminal pane, and hands back its output so far.
+    #[serde(rename = "accounts.pane")]
+    AccountsPane { agent: String, id: String, cols: u16, rows: u16, #[serde(default)] restart: bool },
+    #[serde(rename = "accounts.pane_write")]
+    AccountsPaneWrite { pane: String, data: String },
+    #[serde(rename = "accounts.pane_resize")]
+    AccountsPaneResize { pane: String, cols: u16, rows: u16 },
+    #[serde(rename = "accounts.pane_close")]
+    AccountsPaneClose { pane: String },
+    #[serde(rename = "accounts.remove")]
+    AccountsRemove { agent: String, id: String },
+    /// The order switching tries an agent's accounts in.
+    #[serde(rename = "accounts.order")]
+    AccountsOrder { agent: String, ids: Vec<String> },
+    #[serde(rename = "accounts.default")]
+    AccountsDefault { agent: String, id: String },
+    #[serde(rename = "accounts.prefs")]
+    AccountsPrefs { prefs: tl_core::AccountPrefs },
+    /// The account a feature's runs of `agent` use.
+    #[serde(rename = "feature.account")]
+    FeatureAccount { repo: String, id: FeatureId, agent: String, account: String },
     #[serde(rename = "machine.get")]
     MachineGet,
     #[serde(rename = "machine.set")]
@@ -277,6 +307,22 @@ pub enum Request {
     PromptsRemove { repo: String, id: String },
     #[serde(rename = "pins.set")]
     PinsSet { repo: String, ids: Vec<FeatureId> },
+    #[serde(rename = "session.rewind_preview")]
+    SessionRewindPreview { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64 },
+    #[serde(rename = "session.rewind")]
+    SessionRewind { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64, chat: bool, files: bool },
+    #[serde(rename = "session.undo_rewind")]
+    SessionUndoRewind { repo: String, id: FeatureId },
+    #[serde(rename = "session.fork")]
+    SessionFork { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64 },
+    #[serde(rename = "task.stop")]
+    TaskStop { repo: String, id: FeatureId, task: String },
+    #[serde(rename = "sessions.list")]
+    SessionsList { repo: String, query: String },
+    #[serde(rename = "sessions.get")]
+    SessionsGet { repo: String, agent: String, id: String },
+    #[serde(rename = "sessions.adopt")]
+    SessionsAdopt { repo: String, agent: String, id: String, into: Option<FeatureId> },
     #[serde(rename = "files.list")]
     FilesList { repo: String, id: FeatureId, dir: String },
     #[serde(rename = "files.read")]
@@ -379,6 +425,26 @@ pub struct DaemonInfo {
     pub running: usize,
 }
 
+/// A sign-in running in an in-app terminal pane.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AccountPane {
+    pub pane: String,
+    pub command: String,
+    pub attached: tl_core::terminal::TermAttached,
+}
+
+/// A sign-in started in Terminal. `command` is what runs there, for running it by hand when Terminal didn't open.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AccountSignIn {
+    pub agent: String,
+    pub account: String,
+    pub command: String,
+    pub opened: bool,
+    pub error: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SampleCreated {
@@ -416,7 +482,7 @@ impl Request {
 
     /// Typing and resizing must reach a terminal in the order they were sent.
     pub fn ordered(&self) -> bool {
-        matches!(self, Request::TermWrite { .. } | Request::TermResize { .. })
+        matches!(self, Request::TermWrite { .. } | Request::TermResize { .. } | Request::AccountsPaneWrite { .. } | Request::AccountsPaneResize { .. })
     }
 }
 

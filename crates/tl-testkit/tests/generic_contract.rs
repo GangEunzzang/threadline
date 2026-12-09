@@ -169,6 +169,9 @@ fn start(driver: &Generic, dir: &Path, prompt: &str, resume: Option<&str>) -> (A
         extra_dirs: vec![],
         model: Default::default(),
         allowed_tools: vec![],
+        resume_at: None,
+        fork_session: false,
+        home: None,
     };
     let handle = driver.start(req, Arc::new(move |e| sink_events.lock().expect("events").push(e))).expect("starts");
     (events, handle)
@@ -225,7 +228,7 @@ fn a_missing_program_is_not_installed() {
     let driver = Generic { spec: spec("tl-no-such-agent".into(), &["{prompt}"], PromptIn::Argument, OutputFormat::Text) };
     assert!(!driver.detect().installed);
     let dir = temp("missing");
-    let req = RunRequest { cwd: dir.clone(), prompt: "x".into(), resume_session: None, allow_commands: true, read_only: false, extra_dirs: vec![], model: Default::default(), allowed_tools: vec![] };
+    let req = RunRequest { cwd: dir.clone(), prompt: "x".into(), resume_session: None, allow_commands: true, read_only: false, extra_dirs: vec![], model: Default::default(), allowed_tools: vec![], resume_at: None, fork_session: false, home: None };
     assert!(driver.start(req, Arc::new(|_| {})).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }

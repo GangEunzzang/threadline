@@ -6,7 +6,9 @@ import { useT, type Dict } from "../../shared/i18n";
 import { isSendKey } from "../../shared/isSendKey";
 import { Notice } from "../../shared/Notice";
 import { usePromptInsert, useRepoPrompts, type SavedPrompt } from "../../shared/savedPrompts";
+import { nextAccount, useAccounts } from "../../entities/account";
 import { LimitsChip, useUsage } from "../../entities/usage";
+import { AccountPicker } from "./AccountPicker";
 import { useDraft } from "../../shared/useDraft";
 import {
   useAsk,
@@ -22,6 +24,7 @@ import {
   useStop,
   useThread,
 } from "./api";
+import { useSessionPanel } from "./panel";
 import { earlierPrompts, recallStep, replaceTrigger, triggerAt, type Recall, type Trigger } from "./composerText";
 import { currentChoice, optionsFor, useModelPick } from "./modelPick";
 import { ContextGauge, ModelPicker } from "./ModelPicker";
@@ -262,12 +265,21 @@ export function Composer({
   const installed = agents.filter((a) => a.installed);
   const allowCommands = commands.on;
   const usage = useUsage();
+  const accounts = useAccounts();
   const input = useRef<HTMLTextAreaElement>(null);
   const refs = useComposerRefs((s) => s.byFeature[feature.id]) ?? [];
   const removeRef = useComposerRefs((s) => s.remove);
   const clearRefs = useComposerRefs((s) => s.clear);
   const shownRefs = asking ? refs.filter((r) => r.kind === "file") : refs;
   const target = refTarget(refs);
+  const refill = useSessionPanel((s) => s.refill[feature.id]);
+  const setRefill = useSessionPanel((s) => s.setRefill);
+  useEffect(() => {
+    if (refill === undefined) return;
+    setDraft(refill);
+    setRefill(feature.id, undefined);
+    input.current?.focus();
+  }, [refill, feature.id, setDraft, setRefill]);
   const prompts = saved.list;
   const pending = usePromptInsert((s) => s.pending);
   const takePending = usePromptInsert((s) => s.take);
@@ -617,7 +629,8 @@ export function Composer({
                 onMakeDefault={() => setDefault.mutate({ agent, choice })}
               />
             )}
-            {!asking && <LimitsChip agent={agent} label={agentLabel(agent)} report={usage.data?.find((r) => r.agent === agent)} />}
+            {!asking && <LimitsChip agent={agent} label={agentLabel(agent)} report={nextAccount(accounts.data, feature, agent)?.usage ?? usage.data?.find((r) => r.agent === agent)} />}
+            {!asking && <AccountPicker repo={repo} feature={feature} agent={agent} agentLabel={agentLabel(agent)} />}
             {!asking && <ContextGauge context={feature.context} window={optionsFor(agentModels, choice).window} />}
             {running && (
               <Button icon={<Icon name="stop" size={13} />} onClick={() => stop.mutate()} disabled={stop.isPending}>

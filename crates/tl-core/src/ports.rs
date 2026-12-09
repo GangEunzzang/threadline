@@ -88,6 +88,37 @@ pub trait Vcs: Send + Sync {
     fn is_ancestor(&self, _dir: &Path, _ancestor: &str, _of: &str) -> bool {
         false
     }
+    /// Saves the folder's files as they are, tracked or not, as a commit nothing points at; returns its id.
+    fn snapshot(&self, _worktree: &Path) -> PortResult<String> {
+        Err(PortError::new("saving files is not supported"))
+    }
+    /// What putting the folder back to `snapshot` would change.
+    fn snapshot_changes(&self, _worktree: &Path, _snapshot: &str) -> PortResult<Vec<SnapshotChange>> {
+        Err(PortError::new("saving files is not supported"))
+    }
+    /// Puts the folder's files back as they were in `snapshot`, leaving commits and ignored files alone.
+    fn restore_snapshot(&self, _worktree: &Path, _snapshot: &str) -> PortResult<Vec<SnapshotChange>> {
+        Err(PortError::new("saving files is not supported"))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum SnapshotChangeKind {
+    /// The file is different now; it goes back.
+    Changed,
+    /// The file is new since; it is removed.
+    Added,
+    /// The file was deleted since; it comes back.
+    Deleted,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct SnapshotChange {
+    pub path: String,
+    pub kind: SnapshotChangeKind,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -205,9 +236,15 @@ pub struct RunRequest {
     pub allow_commands: bool,
     pub read_only: bool,
     pub extra_dirs: Vec<PathBuf>,
+    /// Continue `resume_session` only up to this message of it.
+    pub resume_at: Option<String>,
+    /// Continue in a copy of `resume_session`, leaving the saved one as it was.
+    pub fork_session: bool,
     pub model: crate::model::ModelChoice,
     /// Tool rules allowed on top of the agent's defaults, e.g. `mcp__pencil` or `WebFetch(domain:docs.rs)`.
     pub allowed_tools: Vec<String>,
+    /// The config folder of the account to sign in with; None uses the agent's own.
+    pub home: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -353,6 +390,12 @@ pub enum AgentEvent {
     Asked(String),
     Refused { name: String, target: String, rule: String },
     Finished { ok: bool, summary: Option<String>, duration_ms: u64, cost_usd: Option<f64> },
+    /// The agent's last message in its session at the end of a turn.
+    Checkpoint(String),
+    Compacted { before_tokens: Option<u64>, after_tokens: Option<u64>, summary: Option<String> },
+    TaskStarted { id: String, handle: String, kind: crate::session::TaskKind, name: String, description: String, prompt: String },
+    TaskStep { id: String, tool: String, target: String },
+    TaskFinished { id: String, status: crate::session::TaskStatus, summary: Option<String>, duration_ms: u64 },
     /// Tokens in the context window after the latest reply; `window` once the agent reports it.
     Context { used: u64, window: Option<u64>, model: Option<String> },
     /// Plan limits as the agent reported them mid-run. `hit` means it stopped working because one ran out.
@@ -376,6 +419,10 @@ pub trait RunHandle: Send + Sync {
     fn send(&self, _text: &str) -> PortResult<()> {
         Err(PortError::new("this agent can't take messages while it works"))
     }
+    /// Stops one helper the agent started, by the handle it reported, and leaves the run going.
+    fn stop_task(&self, _handle: &str) -> PortResult<()> {
+        Err(PortError::new("this agent can't stop one helper on its own"))
+    }
 }
 
 pub trait AgentDriver: Send + Sync {
@@ -383,14 +430,43 @@ pub trait AgentDriver: Send + Sync {
     fn label(&self) -> &str;
     fn detect(&self) -> Detection;
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>>;
+    /// Runs can continue a saved session by id.
+    fn can_resume(&self) -> bool {
+        false
+    }
+    /// Runs can continue a session from one of its messages, in a copy (rewind, fork, `/compact`).
+    fn can_rewind(&self) -> bool {
+        false
+    }
+    /// Sessions this agent saved whose folder is `root` or inside it, newest first; `query` keeps those that mention it.
+    fn sessions(&self, _root: &Path, _query: &str) -> Vec<crate::session::SessionSummary> {
+        Vec::new()
+    }
+    fn transcript(&self, _id: &str) -> Option<crate::session::Transcript> {
+        None
+    }
     /// Models the person can pick; empty when the agent offers no choice.
     fn models(&self) -> crate::model::AgentModels {
         crate::model::AgentModels { agent: self.id().into(), models: Vec::new(), efforts: Vec::new(), fast: false }
     }
-    /// Plan limits of the signed-in account. None when the agent has none to report.
-    fn usage(&self) -> Option<UsageReading> {
+    /// Plan limits of the account kept in `home` (the agent's own when None). None when the agent has none to report.
+    fn usage(&self, _home: Option<&Path>) -> Option<UsageReading> {
         None
     }
+    /// Who is signed in at `home`, from the CLI's own files.
+    fn identity(&self, _home: Option<&Path>) -> crate::account::AccountIdentity {
+        crate::account::AccountIdentity::default()
+    }
+    /// The variable that points the CLI at an account's folder, and the command that signs in there.
+    fn sign_in(&self) -> Option<SignIn> {
+        None
+    }
+    /// Makes a session started with the account at `from` resumable with the one at `to`.
+    fn carry_session(&self, _session: &str, _from: Option<&Path>, _to: Option<&Path>) -> bool {
+        false
+    }
+    /// Signs the account at `home` out, so its saved sign-in doesn't outlive it.
+    fn sign_out(&self, _home: &Path) {}
     /// The shell command that picks the session up in a terminal. None for the native drivers, whose commands the terminal knows.
     fn terminal_command(&self, _session: Option<&str>) -> Option<String> {
         None
@@ -421,6 +497,21 @@ impl From<Vec<Arc<dyn AgentDriver>>> for AgentList {
     fn from(agents: Vec<Arc<dyn AgentDriver>>) -> Self {
         Self(Arc::new(std::sync::RwLock::new(agents)))
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SignIn {
+    pub env: &'static str,
+    pub command: &'static str,
+}
+
+/// Threadline's list of agent accounts and the folders it keeps them in, on this Mac.
+pub trait AccountFiles: Send + Sync {
+    fn load(&self) -> crate::account::AccountBook;
+    fn save(&self, book: &crate::account::AccountBook) -> PortResult<()>;
+    /// A new folder for an account to sign in to, with the person's own agent settings linked in.
+    fn create_profile(&self, agent: &str, id: &str) -> PortResult<PathBuf>;
+    fn remove_profile(&self, dir: &Path);
 }
 
 /// An account reading, with how long the account asked us to wait when it refused.

@@ -1,12 +1,15 @@
+pub mod accounts;
 pub mod drivers;
 mod process;
 pub mod updates;
+pub mod sessions;
 mod usage;
 
 use std::sync::Arc;
 use tl_core::agent_cli::{AgentCliView, AgentOrigin, AgentSpec, InstallSource};
 use tl_core::ports::AgentDriver;
 
+pub use accounts::LocalAccounts;
 pub use drivers::claude_tools::ClaudeSetup;
 pub use drivers::generic::{which, Generic};
 pub use process::parse_version;

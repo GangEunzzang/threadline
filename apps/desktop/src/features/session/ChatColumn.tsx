@@ -13,7 +13,9 @@ import { Refused, type ToolLink } from "./Refused";
 import styles from "./Chat.module.css";
 import { Composer } from "./Composer";
 import { FindBar } from "./FindBar";
-import { agentLabel, buildTimeline, tokenCount, type AgentItem, type Item, type PlanItem } from "./timeline";
+import { agentLabel, buildTimeline, latestTasks, tokenCount, type AgentItem, type Item, type PlanItem } from "./timeline";
+import { CompactCard, FeatureLink, ReplyActions, RewoundRow, UserRow } from "./ChatRows";
+import { HelpersChip, HelpersStrip } from "./Helpers";
 
 const text: Dict<
   | "workedThrough" | "planLabel" | "planTitle" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn" | "tokens" | "stopped"
@@ -155,7 +157,9 @@ function Suggestions({ items, spec }: { items: SpecSuggestion[]; spec: SpecLink 
   );
 }
 
-function AgentMessage({ item, running, spec, tools }: { item: AgentItem; running: boolean; spec: SpecLink; tools: ToolLink }) {
+type Ctx = { repo: string; feature: FeatureView };
+
+function AgentMessage({ item, running, spec, tools, ctx }: { item: AgentItem; running: boolean; spec: SpecLink; tools: ToolLink; ctx: Ctx }) {
   const t = useT(text);
   const lastText = [...item.blocks].reverse().find((b) => b.type === "text");
   return (
@@ -186,6 +190,7 @@ function AgentMessage({ item, running, spec, tools }: { item: AgentItem; running
           ))}
         </div>
       )}
+      {item.tasks.length > 0 && <HelpersChip featureId={ctx.feature.id} tasks={item.tasks} running={!item.finished && running} />}
       {item.suggestions.length > 0 && <Suggestions items={item.suggestions} spec={spec} />}
       {item.refused.length > 0 && <Refused items={item.refused} tools={tools} />}
       {!item.finished && !item.continued && running && (
@@ -201,6 +206,7 @@ function AgentMessage({ item, running, spec, tools }: { item: AgentItem; running
           {item.tokens != null ? ` · ${t("tokens", { n: tokenCount(item.tokens) })}` : ""}
         </span>
       )}
+      {item.finished?.ok && item.turn != null && !item.continued && !running && <ReplyActions repo={ctx.repo} feature={ctx.feature} turn={item.turn} reply={lastText?.type === "text" ? lastText.text : ""} />}
       {item.finished && !item.finished.ok && (
         <span className={styles.failed}>
           {item.finished.summary && item.finished.summary !== lastText?.text ? item.finished.summary : t("stopped")}
@@ -210,17 +216,28 @@ function AgentMessage({ item, running, spec, tools }: { item: AgentItem; running
   );
 }
 
-function Row({ item, running, spec, tools }: { item: Item; running: boolean; spec: SpecLink; tools: ToolLink }) {
-  if (item.kind === "user") return <div className={styles.user} data-selectable>{item.text}</div>;
+function Row({ item, running, spec, tools, ctx }: { item: Item; running: boolean; spec: SpecLink; tools: (item: Item) => ToolLink; ctx: Ctx }) {
+  const rows = (list: Item[]) => list.map((i) => <Row key={i.key} item={i} running={running} spec={spec} tools={tools} ctx={ctx} />);
+  if (item.kind === "user")
+    return (
+      <UserRow feature={ctx.feature} seq={item.seq} text={item.text}>
+        <div className={styles.user} data-selectable>
+          {item.text}
+        </div>
+      </UserRow>
+    );
   if (item.kind === "system")
     return (
       <div className={`${styles.system} ${item.tone === "ok" ? styles.systemOk : item.tone === "bad" ? styles.systemBad : ""}`}>
         {item.tone === "ok" && <Icon name="check" size={12} />}
         {item.tone === "bad" && <Icon name="x" size={12} />}
         <span className={styles.systemText}>{item.text}</span>
+        {item.feature && <FeatureLink id={item.feature} />}
       </div>
     );
-  return <AgentMessage item={item} running={running} spec={spec} tools={tools} />;
+  if (item.kind === "compact") return <CompactCard item={item} render={rows} />;
+  if (item.kind === "rewound") return <RewoundRow repo={ctx.repo} feature={ctx.feature} item={item} render={rows} />;
+  return <AgentMessage item={item} running={running} spec={spec} tools={tools(item)} ctx={ctx} />;
 }
 
 export function ChatColumn({
@@ -264,6 +281,9 @@ export function ChatColumn({
   const [files, setFiles] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
   const [finding, setFinding] = useState(false);
+  const helpers = latestTasks(items);
+  const lastAgent = [...items].reverse().find((i) => i.kind === "agent");
+  const ctx: Ctx = { repo, feature };
   const addFiles = (paths: string[]) => setFiles((prev) => [...prev, ...paths.filter((p) => !prev.includes(p))].slice(0, 10));
 
   useEffect(() => {
@@ -327,7 +347,7 @@ export function ChatColumn({
       <div className={styles.scroll} ref={scroller} onScroll={onScroll} aria-live="polite">
         {thread.isPending && <span className={styles.system}>{t("loading")}</span>}
         {items.map((item) => (
-          <Row key={item.key} item={item} running={running} spec={spec} tools={tools(item)} />
+          <Row key={item.key} item={item} running={running} spec={spec} tools={tools} ctx={ctx} />
         ))}
         {feature.paused?.resumes && feature.paused.resets_ms != null && !running && (
           <span className={styles.queuedMeta} role="status">
@@ -357,6 +377,7 @@ export function ChatColumn({
         </div>
       )}
       {asking && locked && <div className={styles.locked}>{locked}</div>}
+      {helpers && lastAgent?.kind === "agent" && lastAgent.tasks === helpers.tasks && <HelpersStrip key={lastAgent.key} featureId={feature.id} tasks={helpers.tasks} live={helpers.running} />}
       <Composer
         repo={repo}
         feature={feature}

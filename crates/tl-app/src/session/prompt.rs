@@ -21,6 +21,18 @@ pub fn first_run(feature: &FeatureView, message: &str) -> String {
     )
 }
 
+/// A conversation that started elsewhere (another folder, a fork, a session from the terminal) goes on in this feature's folder.
+pub fn carried(feature: &FeatureView, folder: &str, message: &str) -> String {
+    format!(
+        "We're continuing our conversation as {id}: {title}. From now on, work only in this folder: {folder}. \
+         It is a git worktree on its own branch; paths you used before may point somewhere else. Do not commit; Threadline records your changes.\n\n\
+         My message:\n{message}{reminder}",
+        id = feature.id,
+        title = feature.title,
+        reminder = criteria_reminder(feature),
+    )
+}
+
 /// `live` means the app has a preview: options are built as real pages and screenshotted, not drawn.
 pub fn design(feature: &FeatureView, dir: &str, previous: Option<&str>, brief: &str, sources: &DesignSources, references: &[String], live: bool) -> String {
     let mut lines = vec![
@@ -213,4 +225,68 @@ fn live_cleanup(feature: &FeatureView) -> String {
         approved.files.join(", "),
         temporary.iter().map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n")
     )
+}
+
+/// What the last run did, for a session that can't pick it up itself (another account, or an agent that doesn't resume).
+pub fn handoff(feature: &FeatureView, events: &[tl_core::Event]) -> String {
+    use tl_core::EventKind;
+    let clip = |s: &str, n: usize| -> String {
+        let s = s.trim();
+        if s.chars().count() <= n { s.to_string() } else { format!("{}…", s.chars().take(n).collect::<String>().trim_end()) }
+    };
+    let asked: Vec<String> = events
+        .iter()
+        .filter_map(|e| match &e.kind {
+            EventKind::MessageSent { text } => Some(clip(text, 400)),
+            _ => None,
+        })
+        .collect();
+    let said: Vec<&str> = events
+        .iter()
+        .filter_map(|e| match &e.kind {
+            EventKind::AgentText { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    let mut lines = vec!["The previous session stopped at its plan limit and can't be resumed here. What happened so far:".to_string()];
+    let recent: Vec<&String> = asked.iter().rev().take(4).rev().collect();
+    if !recent.is_empty() {
+        lines.push("Recent requests:".into());
+        lines.extend(recent.iter().map(|m| format!("- {m}")));
+    }
+    if !feature.files.is_empty() {
+        lines.push("Files changed so far (already in this folder):".into());
+        lines.extend(feature.files.iter().take(30).map(|f| format!("- {} (+{} −{})", f.path, f.added, f.removed)));
+    }
+    if let Some(last) = said.last() {
+        lines.push(format!("Its last words:\n{}", clip(last, 1200)));
+    }
+    lines.push("Check the files before you change them, then go on where it stopped.".into());
+    lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::handoff;
+    use tl_core::{Event, EventKind, FeatureId, FileChange, RunId, RunPurpose};
+
+    #[test]
+    fn a_handoff_names_the_requests_files_and_last_words() {
+        let id = FeatureId::from_number(1);
+        let run = RunId::new(&id, 2);
+        let ev = |seq: i64, kind: EventKind| Event { seq, feature_id: id.clone(), at_ms: seq, v: 1, kind };
+        let events = vec![
+            ev(1, EventKind::FeatureCreated { title: "Alerts".into(), description: "Low-stock alerts".into() }),
+            ev(2, EventKind::MessageSent { text: "Add the banner".into() }),
+            ev(3, EventKind::RunStarted { run_id: run.clone(), agent: "codex".into(), branch: "b".into(), worktree: "w".into(), base: "c".into(), purpose: RunPurpose::Build }),
+            ev(4, EventKind::AgentText { run_id: run.clone(), text: "Added AlertBanner; next the count.".into() }),
+            ev(5, EventKind::FilesChanged { run_id: run.clone(), files: vec![FileChange { path: "src/AlertBanner.tsx".into(), added: 14, removed: 3 }] }),
+            ev(6, EventKind::RunFinished { run_id: run, ok: false, summary: Some("usage limit".into()), duration_ms: 1, cost_usd: None }),
+        ];
+        let feature = tl_core::FeatureView::project(&id, &events).expect("feature");
+        let text = handoff(&feature, &events);
+        assert!(text.contains("- Add the banner"));
+        assert!(text.contains("src/AlertBanner.tsx (+14 −3)"));
+        assert!(text.contains("Added AlertBanner; next the count."));
+    }
 }

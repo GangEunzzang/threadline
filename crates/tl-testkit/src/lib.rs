@@ -270,6 +270,9 @@ pub struct FakeVcs {
     pub commits: Mutex<Vec<String>>,
     pub merges: Mutex<Vec<String>>,
     pub dirty: AtomicBool,
+    pub snapshots: Mutex<Vec<String>>,
+    /// `<folder>@<snapshot>` for every time files were put back.
+    pub restored_snapshots: Mutex<Vec<String>>,
     /// Commits each new feature folder started from.
     pub bases: Mutex<Vec<String>>,
     pub fetches: Mutex<Vec<String>>,
@@ -367,7 +370,23 @@ impl Vcs for FakeVcs {
     fn push(&self, _worktree: &Path, _branch: &str) -> PortResult<()> {
         Ok(())
     }
+    fn snapshot(&self, _worktree: &Path) -> PortResult<String> {
+        let mut snaps = self.snapshots.lock().expect("lock");
+        let next = format!("snap-{}", snaps.len() + 1);
+        snaps.push(next);
+        Ok(snaps.last().cloned().unwrap_or_default())
+    }
+    fn snapshot_changes(&self, _worktree: &Path, _snapshot: &str) -> PortResult<Vec<tl_core::ports::SnapshotChange>> {
+        Ok(vec![tl_core::ports::SnapshotChange { path: "src/lib.rs".into(), kind: tl_core::ports::SnapshotChangeKind::Changed }])
+    }
+    fn restore_snapshot(&self, worktree: &Path, snapshot: &str) -> PortResult<Vec<tl_core::ports::SnapshotChange>> {
+        self.restored_snapshots.lock().expect("lock").push(format!("{}@{snapshot}", worktree.display()));
+        self.snapshot_changes(worktree, snapshot)
+    }
 }
+
+/// Session, message to continue after, and whether to continue in a copy, per run.
+pub type Resumes = Arc<Mutex<Vec<(Option<String>, Option<String>, bool)>>>;
 
 pub type Prompts = Arc<Mutex<Vec<(String, Option<String>)>>>;
 
@@ -411,6 +430,10 @@ pub struct HeldAgent {
     pub received: Arc<Mutex<Vec<String>>>,
     /// The next start fails, as when the agent CLI can't be launched.
     pub refuse_next: AtomicBool,
+    /// How each run was asked to continue: session, message to continue after, copy or not.
+    pub resumes: Resumes,
+    /// Events each run reports right after it starts, before the session id.
+    pub opening: Mutex<Vec<AgentEvent>>,
     /// The model each run was started with.
     pub models: Mutex<Vec<tl_core::ModelChoice>>,
     pub cancelled: Arc<AtomicBool>,
@@ -425,6 +448,8 @@ impl HeldAgent {
     pub fn finish(&self, summary: &str) {
         let sink = self.sink.lock().ok().and_then(|mut s| s.take());
         if let Some(sink) = sink {
+            let n = self.resumes.lock().map(|r| r.len()).unwrap_or(0);
+            sink(AgentEvent::Checkpoint(format!("m{n}")));
             sink(AgentEvent::Finished { ok: true, summary: Some(summary.into()), duration_ms: 1, cost_usd: None });
         }
     }
@@ -471,6 +496,9 @@ impl AgentDriver for HeldAgent {
         if self.refuse_next.swap(false, Ordering::SeqCst) {
             return Err(tl_core::ports::PortError::new("could not start claude"));
         }
+        if let Ok(mut r) = self.resumes.lock() {
+            r.push((req.resume_session.clone(), req.resume_at.clone(), req.fork_session));
+        }
         if let Ok(mut p) = self.prompts.lock() {
             p.push((req.prompt, req.resume_session));
         }
@@ -478,11 +506,21 @@ impl AgentDriver for HeldAgent {
             m.push(req.model.clone());
         }
         self.cancelled.store(false, Ordering::SeqCst);
-        sink(AgentEvent::Session("held".into()));
+        let n = self.resumes.lock().map(|r| r.len()).unwrap_or(0);
+        sink(AgentEvent::Session(format!("held-{n}")));
+        for e in self.opening.lock().map(|o| o.clone()).unwrap_or_default() {
+            sink(e);
+        }
         if let Ok(mut s) = self.sink.lock() {
             *s = Some(sink);
         }
         Ok(Box::new(HeldHandle { live: self.live, received: self.received.clone(), cancelled: self.cancelled.clone() }))
+    }
+    fn can_resume(&self) -> bool {
+        true
+    }
+    fn can_rewind(&self) -> bool {
+        true
     }
 }
 
@@ -730,6 +768,33 @@ impl tl_core::ports::DocFiles for MemoryDocs {
     }
     fn image(&self, _root: &Path, path: &str) -> PortResult<String> {
         Ok(format!("data:image/png;base64,{path}"))
+    }
+}
+
+/// Agent accounts kept in memory; each added one gets a folder under `/accounts/<agent>/<id>`.
+#[derive(Default)]
+pub struct MemoryAccounts {
+    pub book: Mutex<tl_core::account::AccountBook>,
+    pub removed: Mutex<Vec<PathBuf>>,
+}
+
+impl tl_core::ports::AccountFiles for MemoryAccounts {
+    fn load(&self) -> tl_core::account::AccountBook {
+        self.book.lock().map(|b| b.clone()).unwrap_or_default()
+    }
+    fn save(&self, book: &tl_core::account::AccountBook) -> PortResult<()> {
+        if let Ok(mut b) = self.book.lock() {
+            *b = book.clone();
+        }
+        Ok(())
+    }
+    fn create_profile(&self, agent: &str, id: &str) -> PortResult<PathBuf> {
+        Ok(PathBuf::from(format!("/accounts/{agent}/{id}")))
+    }
+    fn remove_profile(&self, dir: &Path) {
+        if let Ok(mut r) = self.removed.lock() {
+            r.push(dir.to_path_buf());
+        }
     }
 }
 
