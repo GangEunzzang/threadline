@@ -45,3 +45,4 @@
 .json:focus { border-color: var(--tl-accent); }
 .editorActions { display: flex; justify-content: flex-end; gap: 6px; }
 @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
+.layout { flex: 1; min-height: 0; min-width: 0; display: flex; }

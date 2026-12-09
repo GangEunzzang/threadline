@@ -12,4 +12,12 @@ interrupted: boolean, target: string, steps: Array<EvidenceStep>,
 /**
  * The end of the command's output, for runs whose steps don't explain the result.
  */
-output: string, };
+output: string, 
+/**
+ * While running: the step on screen now, the steps still to come, and an image of the screen.
+ */
+current: EvidenceStep | null, pending: Array<EvidenceStep>, live: string | null, 
+/**
+ * A recording of the run to play back.
+ */
+video: string | null, };

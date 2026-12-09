@@ -436,3 +436,36 @@ fn a_map_run_keeps_its_evidence_and_sends_a_failed_step_back() {
     assert!(sent.contains("Shows the total") && sent.contains("Total not found"), "{sent}");
     assert!(sent.contains(&format!("{dir}/2.jpg")), "the screenshot goes with it: {sent}");
 }
+
+#[test]
+fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
+    let (app, _, _, processes, runs) = app_parts(vec![AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);
+    app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    app.run_screen("home").expect("runs");
+    let dir = processes.envs.lock().expect("lock").last().cloned().expect("env").into_iter().find(|e| e.0 == "THREADLINE_RUN_DIR").expect("dir").1;
+    let id = dir.rsplit('/').next().expect("id").to_string();
+
+    let write = |json: &str| {
+        let mut files = runs.files.lock().expect("lock");
+        files.retain(|f| f.0 .1 != "manifest.json");
+        files.push(((id.clone(), "manifest.json".into()), json.into()));
+    };
+    write(
+        r#"{"steps":[{"name":"Opens","status":"pass"}],"current":{"name":"Shows the total"},"pending":[{"name":"Saves"}],"live":"live.jpg"}"#,
+    );
+    let run = app.screen_runs("home").expect("runs").remove(0);
+    assert!(run.running());
+    assert_eq!(run.steps.len(), 1);
+    assert_eq!(run.current.as_ref().map(|s| s.name.as_str()), Some("Shows the total"));
+    assert_eq!((run.pending.len(), run.live.as_deref()), (1, Some("live.jpg")));
+
+    write(
+        r#"{"steps":[{"name":"Opens","status":"pass"},{"name":"Shows the total","status":"pass"},{"name":"Saves","status":"pass"}],"video":"run.mp4"}"#,
+    );
+    let key = processes.started.lock().expect("lock").last().map(|s| s.0.clone()).expect("key");
+    processes.finished.lock().expect("lock").push((key, 0));
+    let done = app.screen_runs("home").expect("runs").remove(0);
+    assert!(done.passed());
+    assert_eq!((done.current, done.pending.len(), done.live), (None, 0, None), "progress goes away when the run ends");
+    assert_eq!(done.video.as_deref(), Some("run.mp4"));
+}

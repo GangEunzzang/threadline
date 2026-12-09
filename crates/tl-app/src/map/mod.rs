@@ -45,9 +45,23 @@ impl App {
                     if let Some(m) = ports.runs.manifest(self.repo(), &run.id) {
                         run.target = m.target;
                         run.steps = m.steps;
+                        run.video = m.video;
                     }
+                    run.current = None;
+                    run.pending = Vec::new();
+                    run.live = None;
                 }
-                None if i == 0 && process.as_ref().is_some_and(|p| p.running) => continue,
+                None if i == 0 && process.as_ref().is_some_and(|p| p.running) => {
+                    // Shown, not saved: the command rewrites its manifest as it goes.
+                    if let Some(m) = ports.runs.manifest(self.repo(), &run.id) {
+                        run.target = m.target;
+                        run.steps = m.steps;
+                        run.current = m.current;
+                        run.pending = m.pending;
+                        run.live = m.live;
+                    }
+                    continue;
+                }
                 None => run.interrupted = true,
             }
             run.finished_ms = Some(ports.clock.now_ms());
