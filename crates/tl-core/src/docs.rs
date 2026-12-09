@@ -294,7 +294,7 @@ pub fn project(features: &[(FeatureId, String, Vec<Event>)], running: &dyn Fn(&F
                 EventKind::DocsDraftStarted { .. } => {
                     draft = Some(DocDraft { feature: id.clone(), feature_title: title.clone(), state: DraftState::Drafting, note: None, at_ms: e.at_ms });
                 }
-                EventKind::DocsDrafted { ok, changes, note } => {
+                EventKind::DocsDrafted { ok, changes, note, .. } => {
                     mine = changes
                         .iter()
                         .map(|c| PendingDocChange { feature: id.clone(), feature_title: title.clone(), change: c.clone(), dismissed: false, at_ms: e.at_ms })
@@ -448,7 +448,7 @@ mod tests {
         let id = FeatureId::from_number(1);
         let events = vec![
             ev(1, EventKind::DocsDraftStarted { agent: "claude_code".into() }),
-            ev(2, EventKind::DocsDrafted { ok: true, changes: vec![change("a.md"), change("b.md"), change("c.md")], note: None }),
+            ev(2, EventKind::DocsDrafted { ok: true, changes: vec![change("a.md"), change("b.md"), change("c.md")], note: None, duration_ms: 0, cost_usd: None }),
             ev(3, EventKind::DocChangeAccepted { path: "a.md".into(), into: FeatureId::from_number(2) }),
             ev(4, EventKind::DocChangeDismissed { path: "b.md".into() }),
             ev(5, EventKind::DocChangeDismissed { path: "c.md".into() }),
@@ -462,7 +462,7 @@ mod tests {
         assert_eq!(drafts[0].state, DraftState::Drafting);
         let (_, drafts) = project(&[(id.clone(), "T".into(), events[..1].to_vec())], &|_| false);
         assert_eq!(drafts[0].state, DraftState::Stopped);
-        let empty = vec![ev(1, EventKind::DocsDraftStarted { agent: "a".into() }), ev(2, EventKind::DocsDrafted { ok: true, changes: vec![], note: None })];
+        let empty = vec![ev(1, EventKind::DocsDraftStarted { agent: "a".into() }), ev(2, EventKind::DocsDrafted { ok: true, changes: vec![], note: None, duration_ms: 0, cost_usd: None })];
         assert_eq!(project(&[(id, "T".into(), empty)], &|_| false).1[0].state, DraftState::NothingToChange);
     }
 

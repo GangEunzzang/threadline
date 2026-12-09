@@ -127,7 +127,7 @@ impl App {
                                 let _ = app.record(&feature_id, EventKind::CriteriaReport { purpose, items });
                             }
                         }
-                        RunPurpose::Design => {}
+                        RunPurpose::Design | RunPurpose::Docs => {}
                     }
                     if let Some((round, dir)) = &design_dir {
                         app.render_live_options(&feature_id, std::path::Path::new(&sink_worktree), dir);
@@ -221,6 +221,9 @@ impl App {
 
     pub fn stop_run(&self, id: &FeatureId) -> AppResult<()> {
         if let Some(handle) = self.inner.runs.lock().ok().and_then(|mut r| r.remove(id)) {
+            handle.cancel();
+        }
+        if let Some(Some(handle)) = self.inner.doc_drafts.lock().ok().and_then(|mut d| d.remove(id)) {
             handle.cancel();
         }
         Ok(())

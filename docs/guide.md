@@ -133,6 +133,7 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
   - **Dismiss** hides the change. **Undo** brings it back for 10 seconds.
   - If the doc changed after the draft, accepting is blocked so your newer edits aren't lost. **Draft again** drafts from the current text.
   - **Stop** ends a draft in progress; **Draft again** retries one that failed or stopped.
+  - Each draft is listed under **Agents** with its time and cost, and counts toward spend.
 
 ## Several repositories
 

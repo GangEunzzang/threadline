@@ -236,7 +236,7 @@ impl FeatureView {
                             }
                         }
                         RunPurpose::Build => facts.last_run_ok = Some(*ok),
-                        RunPurpose::SpecReview | RunPurpose::Verify => {}
+                        RunPurpose::SpecReview | RunPurpose::Verify | RunPurpose::Docs => {}
                     }
                     if let Some(r) = last_run.as_mut() {
                         r.running = false;

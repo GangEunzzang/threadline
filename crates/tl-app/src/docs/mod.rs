@@ -29,7 +29,7 @@ fn title(events: &[Event]) -> String {
 }
 
 impl App {
-    fn drafting(&self, id: &FeatureId) -> bool {
+    pub(crate) fn drafting(&self, id: &FeatureId) -> bool {
         self.inner.doc_drafts.lock().is_ok_and(|d| d.contains_key(id))
     }
 
@@ -86,7 +86,7 @@ impl App {
         if let Err(e) = self.start_doc_draft(id, &feature)
             && !matches!(e, AppError::Rejected(ref m) if m == &no_docs())
         {
-            let _ = self.record(id, EventKind::DocsDrafted { ok: false, changes: Vec::new(), note: Some(e.to_string()) });
+            let _ = self.record(id, EventKind::DocsDrafted { ok: false, changes: Vec::new(), note: Some(e.to_string()), duration_ms: 0, cost_usd: None });
         }
     }
 
@@ -147,13 +147,16 @@ impl App {
                     s.push('\n');
                 }
             }
-            AgentEvent::Finished { ok, summary, .. } => {
+            AgentEvent::Finished { ok, summary, duration_ms, cost_usd } => {
                 let still = app.inner.doc_drafts.lock().ok().and_then(|mut d| d.remove(&feature_id)).is_some();
                 if !still {
                     return;
                 }
                 let reply = summary.unwrap_or_else(|| said.lock().map(|s| s.clone()).unwrap_or_default());
-                let kind = app.collect_doc_changes(&root, &scope, ok, &reply);
+                let kind = match app.collect_doc_changes(&root, &scope, ok, &reply) {
+                    EventKind::DocsDrafted { ok, changes, note, .. } => EventKind::DocsDrafted { ok, changes, note, duration_ms, cost_usd },
+                    other => other,
+                };
                 let _ = app.record(&feature_id, kind);
             }
             AgentEvent::Session(_) | AgentEvent::Tool { .. } => {}
@@ -172,7 +175,7 @@ impl App {
                 if let Ok(mut d) = self.inner.doc_drafts.lock() {
                     d.remove(id);
                 }
-                self.record(id, EventKind::DocsDrafted { ok: false, changes: Vec::new(), note: Some(e.to_string()) })?;
+                self.record(id, EventKind::DocsDrafted { ok: false, changes: Vec::new(), note: Some(e.to_string()), duration_ms: 0, cost_usd: None })?;
                 Err(e.into())
             }
         }
@@ -181,7 +184,7 @@ impl App {
     fn collect_doc_changes(&self, root: &Path, scope: &tl_core::ScanScope, ok: bool, reply: &str) -> EventKind {
         let Some(proposals) = docs::docs_block(reply) else {
             let note = if ok { t!("The agent didn't return doc changes. {}", "에이전트가 문서 변경을 돌려주지 않았어요. {}", short(reply)) } else { short(reply) };
-            return EventKind::DocsDrafted { ok: false, changes: Vec::new(), note: Some(note.trim().to_string()) };
+            return EventKind::DocsDrafted { ok: false, changes: Vec::new(), note: Some(note.trim().to_string()), duration_ms: 0, cost_usd: None };
         };
         let mut changes: Vec<DocChange> = Vec::new();
         for p in proposals.iter().filter(|p| docs::is_doc(&p.path, scope)) {
@@ -194,7 +197,7 @@ impl App {
             }
         }
         let note = (changes.is_empty() && !proposals.is_empty()).then(|| t!("The agent's edits didn't match the current docs.", "에이전트가 고친 내용이 지금 문서와 맞지 않았어요."));
-        EventKind::DocsDrafted { ok, changes, note: note.or_else(|| Some(short(reply)).filter(|s| !s.is_empty())) }
+        EventKind::DocsDrafted { ok, changes, note: note.or_else(|| Some(short(reply)).filter(|s| !s.is_empty())), duration_ms: 0, cost_usd: None }
     }
 
     fn pending_change(&self, source: &FeatureId, path: &str) -> AppResult<PendingDocChange> {

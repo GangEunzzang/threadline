@@ -65,7 +65,16 @@ pub enum EventKind {
     CriteriaReport { purpose: RunPurpose, items: Vec<crate::spec::CriterionStatus> },
     Shipped { method: ShipMethod, commit: String, target: String, url: Option<String> },
     DocsDraftStarted { agent: String },
-    DocsDrafted { ok: bool, changes: Vec<crate::docs::DocChange>, note: Option<String> },
+    DocsDrafted {
+        ok: bool,
+        changes: Vec<crate::docs::DocChange>,
+        note: Option<String>,
+        #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        duration_ms: u64,
+        #[serde(default)]
+        cost_usd: Option<f64>,
+    },
     DocChangeAccepted { path: String, into: FeatureId },
     DocChangeDismissed { path: String },
     DocChangeRestored { path: String },
@@ -82,6 +91,7 @@ pub enum RunPurpose {
     Design,
     SpecReview,
     Verify,
+    Docs,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
