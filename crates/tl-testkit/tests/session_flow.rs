@@ -1203,3 +1203,78 @@ fn opening_a_repo_closes_runs_no_daemon_owns() {
     assert!(!run.running, "the repo no longer shows as working");
     assert_eq!(app.close_unowned_runs().expect("checks again"), 0, "closing twice changes nothing");
 }
+
+struct AsCodex(ScriptedAgent);
+
+impl tl_core::ports::AgentDriver for AsCodex {
+    fn id(&self) -> &'static str {
+        "codex"
+    }
+    fn label(&self) -> &'static str {
+        "Codex"
+    }
+    fn detect(&self) -> tl_core::ports::Detection {
+        self.0.detect()
+    }
+    fn start(&self, req: tl_core::ports::RunRequest, sink: tl_core::ports::AgentSink) -> tl_core::ports::PortResult<Box<dyn tl_core::ports::RunHandle>> {
+        self.0.start(req, sink)
+    }
+}
+
+#[test]
+fn switching_agents_hands_over_the_thread_and_each_agent_resumes_its_own_session() {
+    let claude_prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let codex_prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let claude = ScriptedAgent {
+        script: vec![
+            AgentEvent::Session("s-1".into()),
+            AgentEvent::Text("Added the dialog.".into()),
+            AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: Some(0.02) },
+        ],
+        prompts: claude_prompts.clone(),
+    };
+    let usage = tl_core::ports::TokenUsage { input_tokens: 1200, cached_input_tokens: 800, output_tokens: 40 };
+    let limits = vec![tl_core::ports::RateLimitWindow { used_percent: 12.0, window_minutes: Some(300), resets_at_ms: Some(1_000) }];
+    let codex = AsCodex(ScriptedAgent {
+        script: vec![
+            AgentEvent::Session("t-1".into()),
+            AgentEvent::Tool { name: "Bash".into(), target: "npm test".into() },
+            AgentEvent::Usage(usage),
+            AgentEvent::RateLimits(limits.clone()),
+            AgentEvent::Finished { ok: true, summary: Some("Tests added.".into()), duration_ms: 1, cost_usd: None },
+        ],
+        prompts: codex_prompts.clone(),
+    });
+    let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(claude), Arc::new(codex)];
+    let (app, _, _, _, _) = app_from(agents, Arc::new(Mutex::new(Vec::new())), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()));
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let with = |agent: &str| SendOptions { agent: Some(agent.into()), ..SendOptions::default() };
+    app.send_message(&f.id, "Build the dialog", with("claude_code")).expect("claude runs");
+    app.send_message(&f.id, "Now add tests", with("codex")).expect("codex runs");
+    app.send_message(&f.id, "Make them faster", with("codex")).expect("codex resumes");
+    app.send_message(&f.id, "Polish the copy", with("claude_code")).expect("claude takes it back");
+
+    let codex_prompts = codex_prompts.lock().expect("lock");
+    let (handover, resume) = &codex_prompts[0];
+    assert_eq!(resume, &None, "Claude Code's session can't be resumed by Codex");
+    assert!(handover.contains("taking over this thread from Scripted"));
+    assert!(handover.contains("- Build the dialog"));
+    assert!(handover.contains("The last reply:\nAdded the dialog."));
+    assert!(handover.contains("Approved spec:"), "a new session gets the whole brief");
+    assert!(handover.contains("My message:\nNow add tests"));
+    assert!(!handover.contains("- Now add tests"), "the message being sent is not repeated as history");
+    assert_eq!(codex_prompts[1].1.as_deref(), Some("t-1"), "Codex resumes its own thread");
+    assert!(!codex_prompts[1].0.contains("taking over"));
+
+    let claude_prompts = claude_prompts.lock().expect("lock");
+    assert_eq!(claude_prompts[1].1, None, "switching back starts a new Claude Code session");
+    assert!(claude_prompts[1].0.contains("taking over this thread from Codex"));
+    assert!(claude_prompts[1].0.contains("The last reply:\nTests added."));
+
+    let kinds: Vec<_> = app.thread(&f.id).expect("thread").into_iter().map(|e| e.kind).collect();
+    assert_eq!(kinds.iter().filter(|k| matches!(k, EventKind::AgentUsage { input_tokens: 1200, output_tokens: 40, .. })).count(), 2);
+    assert_eq!(app.agent_rate_limits("codex"), Some(limits));
+    assert_eq!(app.agent_rate_limits("claude_code"), None);
+    assert_eq!(app.feature(&f.id).expect("loads").last_run.and_then(|r| r.session_id), Some("s-1".into()));
+}

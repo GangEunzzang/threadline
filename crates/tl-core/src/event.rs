@@ -52,6 +52,15 @@ pub enum EventKind {
     AgentSession { run_id: RunId, session_id: String },
     AgentText { run_id: RunId, text: String },
     AgentTool { run_id: RunId, tool: String, target: String },
+    AgentUsage {
+        run_id: RunId,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        input_tokens: u64,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        cached_input_tokens: u64,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        output_tokens: u64,
+    },
     RunFinished {
         run_id: RunId,
         ok: bool,

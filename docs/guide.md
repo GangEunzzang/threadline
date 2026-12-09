@@ -63,7 +63,9 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 ### Talking to the agent
 
 - **Enter** sends. **Shift+Enter** adds a new line.
-- Later messages continue the same session, so the agent remembers what it did.
+- Later messages continue the same session, so the agent remembers what it did. This works for Claude Code and Codex.
+- You can switch the agent under the message box at any point. The new agent starts its own session and gets a short summary of the thread first: what you asked, the files changed so far, the last reply, and what's still open. Switching back later starts a new session the same way.
+- A finished run shows how long it took, its cost (Claude Code), and the tokens it used (Codex).
 - **Can run commands** (on by default) lets the agent run tests and builds in its folder. Turn it off for edit-only runs.
 - **Stop** ends the current run. Your changes so far stay in the feature's folder.
 - You can send a message while the agent works. Claude Code gets it right away, in the same run. Codex can't take messages mid-run, so the message waits under the chat as **Queued** and goes out as the next turn when the run ends; **Cancel** drops it. Messages with attached files always wait for the next turn. Several queued messages go out together. If you press **Stop**, queued messages stay unsent; **Send now** sends them, **Cancel** drops one.
@@ -304,7 +306,7 @@ Threadline looks for `claude` and `codex` using your login shell's `PATH`.
 - Then quit and reopen Threadline.
 
 **The agent says a command needs approval.**
-Turn on **Can run commands** under the message box. Codex always runs in its own sandbox.
+Turn on **Can run commands** under the message box. Codex always runs in its own sandbox: it can write only in the feature's folder, reads only during spec review, and reaches the network only when **Can run commands** is on.
 
 **Merge is disabled.**
 Your main checkout has uncommitted changes, or it isn't on a branch. Commit or stash them, then try again.

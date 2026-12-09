@@ -80,7 +80,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
 | BD-1 | Run the agent on its own branch and worktree | 4 · Build | built | v0.1 |
-| BD-2 | Choose the agent: Claude Code or Codex | 4 · Build | built | v0.1 |
+| BD-2 | Choose the agent: Claude Code or Codex | 4 · Build | built (Codex runs `codex exec --json`: steps, file changes, plan, tokens and plan limits; the same thread resumes on the next message and in Terminal; switching agents hands over a summary of the thread; Codex can't take messages mid-run and reports no cost) | v0.1 |
 | BD-3 | Run log with steps and durations | 4 · Build | built (steps grouped in chat) | v0.1 |
 | BD-4 | Progress per done-when criterion | 4 · Build | built | v0.1 |
 | BD-5 | Changed files and diff | 4 · Build | built | v0.1 |

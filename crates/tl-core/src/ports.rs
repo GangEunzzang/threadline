@@ -223,6 +223,24 @@ pub enum AgentEvent {
     Text(String),
     Tool { name: String, target: String },
     Finished { ok: bool, summary: Option<String>, duration_ms: u64, cost_usd: Option<f64> },
+    /// Tokens this run used.
+    Usage(TokenUsage),
+    /// How much of the agent account's plan limits is used, as last reported by the agent.
+    RateLimits(Vec<RateLimitWindow>),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TokenUsage {
+    pub input_tokens: u64,
+    pub cached_input_tokens: u64,
+    pub output_tokens: u64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RateLimitWindow {
+    pub used_percent: f64,
+    pub window_minutes: Option<u64>,
+    pub resets_at_ms: Option<i64>,
 }
 
 pub type AgentSink = Arc<dyn Fn(AgentEvent) + Send + Sync>;

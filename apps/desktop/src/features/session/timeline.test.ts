@@ -1,7 +1,7 @@
 import type { Event, EventKind } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
 import { useLang } from "../../shared/i18n";
-import { buildTimeline, type AgentItem } from "./timeline";
+import { buildTimeline, tokenCount, type AgentItem } from "./timeline";
 
 useLang.getState().setPref("en");
 
@@ -30,6 +30,22 @@ describe("buildTimeline", () => {
     ]);
     expect(agent.files).toHaveLength(1);
     expect(agent.finished?.ok).toBe(true);
+  });
+
+  it("adds up the tokens a run reports", () => {
+    const run_id = "FEAT-1-run-5";
+    const items = buildTimeline([
+      ev({ type: "run_started", run_id, agent: "codex", branch: "b", worktree: "w", base: "c", purpose: "build" }),
+      ev({ type: "agent_text", run_id, text: "Done" }),
+      ev({ type: "agent_usage", run_id, input_tokens: 145098, cached_input_tokens: 112000, output_tokens: 335 }),
+      ev({ type: "run_finished", run_id, ok: true, summary: "Done", duration_ms: 4000, cost_usd: null }),
+    ]);
+    const agent = items[0] as AgentItem;
+    expect(agent.tokens).toBe(145433);
+    expect(tokenCount(agent.tokens ?? 0)).toBe("145k");
+    expect(tokenCount(1250)).toBe("1.3k");
+    expect(tokenCount(950)).toBe("950");
+    expect(tokenCount(2_400_000)).toBe("2.4M");
   });
 
   it("splits a run around a message sent while it works, and keeps its suggestions", () => {

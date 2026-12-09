@@ -79,6 +79,8 @@ struct Inner {
     turns: Mutex<()>,
     /// Runs the person stopped; what they queued stays queued instead of going out.
     stopped: Mutex<std::collections::HashSet<FeatureId>>,
+    /// The latest plan limits each agent reported, by agent id.
+    rate_limits: Mutex<HashMap<String, Vec<tl_core::ports::RateLimitWindow>>>,
 }
 
 #[derive(Clone)]
@@ -101,6 +103,7 @@ impl App {
                 turns: Mutex::new(()),
                 stopped: Mutex::new(Default::default()),
                 doc_drafts: Mutex::new(HashMap::new()),
+                rate_limits: Mutex::new(HashMap::new()),
             }),
         })
     }

@@ -4,6 +4,11 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ## Unreleased
 
+### Added
+
+- Codex is a first-class agent: its steps, file changes, plan and token use show in the chat, the next message resumes the same Codex session, and **Continue in Terminal** opens it in Codex.
+- Switching the agent mid-thread hands the new agent a short summary of the thread, built from the thread itself.
+
 ## 0.1.0
 
 ### Added

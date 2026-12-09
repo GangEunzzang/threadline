@@ -64,8 +64,9 @@ impl App {
         }
         let text = &with_attachments(text, &options.attachments);
         let sent = self.record(id, EventKind::MessageSent { text: text.clone() })?;
+        let agent = self.agent_driver(options.agent.as_deref())?.id();
         let prompt = match &feature.last_run {
-            Some(run) if feature.build_started && run.session_id.is_some() => {
+            Some(run) if feature.build_started && run.session_id.is_some() && run.agent == agent => {
                 format!("{}{text}{}", prompt::design_update(&feature), prompt::criteria_reminder(&feature))
             }
             _ => prompt::first_run(&feature, text),
@@ -169,6 +170,18 @@ impl App {
     ) -> AppResult<FeatureView> {
         let driver = self.agent_driver(options.agent.as_deref())?;
         let (branch, worktree, base, resume) = self.ensure_worktree(id, feature)?;
+        let resume = resume.filter(|_| feature.last_run.as_ref().is_some_and(|r| r.agent == driver.id()));
+        let prompt = match resume {
+            Some(_) => prompt,
+            None => {
+                let before: Vec<_> = self.thread(id)?.into_iter().filter(|e| e.seq < seq).collect();
+                match tl_core::handoff::summary(&before, driver.id(), |a| self.agent_label(a)) {
+                    Some(summary) => format!("{summary}\n\n---\n\n{prompt}"),
+                    None => prompt,
+                }
+            }
+        };
+        let agent_id = driver.id();
         let run_id = RunId::new(id, seq);
         self.record(
             id,
@@ -198,6 +211,18 @@ impl App {
                     EventKind::AgentText { run_id: sink_run.clone(), text }
                 }
                 AgentEvent::Tool { name, target } => EventKind::AgentTool { run_id: sink_run.clone(), tool: name, target },
+                AgentEvent::Usage(u) => EventKind::AgentUsage {
+                    run_id: sink_run.clone(),
+                    input_tokens: u.input_tokens,
+                    cached_input_tokens: u.cached_input_tokens,
+                    output_tokens: u.output_tokens,
+                },
+                AgentEvent::RateLimits(windows) => {
+                    if let Ok(mut limits) = app.inner.rate_limits.lock() {
+                        limits.insert(agent_id.to_string(), windows);
+                    }
+                    return;
+                }
                 AgentEvent::Finished { ok, summary, duration_ms, cost_usd } => {
                     let said = summary.clone().unwrap_or_else(|| last_text.lock().map(|t| t.clone()).unwrap_or_default());
                     match purpose {
@@ -250,6 +275,15 @@ impl App {
             runs.insert(id.clone(), handle);
         }
         Ok(view)
+    }
+
+    fn agent_label(&self, id: &str) -> String {
+        self.inner.ports.agents.iter().find(|a| a.id() == id).map(|a| a.label().to_string()).unwrap_or_else(|| id.to_string())
+    }
+
+    /// Plan limits the agent last reported in this session of the app, if its CLI reports them.
+    pub fn agent_rate_limits(&self, agent: &str) -> Option<Vec<tl_core::ports::RateLimitWindow>> {
+        self.inner.rate_limits.lock().ok()?.get(agent).cloned()
     }
 
     /// The asked-for agent, else the repository's configured one, else the default.
