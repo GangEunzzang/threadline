@@ -5,4 +5,8 @@ export type AgentTool = { name: string, origin: ToolOrigin,
 /**
  * A command, an address or a one-line description.
  */
-detail: string, };
+detail: string, 
+/**
+ * For an MCP server, the rule that allows all its tools.
+ */
+rule: string | null, };

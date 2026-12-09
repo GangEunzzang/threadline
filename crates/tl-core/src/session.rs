@@ -163,19 +163,38 @@ pub struct RewindPlan {
     pub snapshot: Option<String>,
 }
 
-pub fn rewind_plan(feature: &FeatureId, events: &[Event], seq: i64) -> Option<RewindPlan> {
-    let run = RunId::new(feature, seq);
-    let shown = visible(events);
-    let sent = shown.iter().any(|e| e.seq == seq && matches!(e.kind, EventKind::MessageSent { .. }));
-    let started = shown.iter().any(|e| matches!(&e.kind, EventKind::RunStarted { run_id, .. } if *run_id == run));
-    if !sent || !started {
+/// The run a message at `seq` belongs to: the one it started, or the one it was sent into while it worked.
+fn turn_run(feature: &FeatureId, shown: &[&Event], seq: i64) -> Option<(RunId, bool)> {
+    if !shown.iter().any(|e| e.seq == seq && matches!(e.kind, EventKind::MessageSent { .. })) {
         return None;
     }
+    let own = RunId::new(feature, seq);
+    if shown.iter().any(|e| matches!(&e.kind, EventKind::RunStarted { run_id, .. } if *run_id == own)) {
+        return Some((own, false));
+    }
+    let running = shown.iter().filter(|e| e.seq < seq).fold(None, |run, e| match &e.kind {
+        EventKind::RunStarted { run_id, .. } => Some(run_id.clone()),
+        EventKind::RunFinished { run_id, .. } if run.as_ref() == Some(run_id) => None,
+        _ => run,
+    })?;
+    Some((running, true))
+}
+
+pub fn rewind_plan(feature: &FeatureId, events: &[Event], seq: i64) -> Option<RewindPlan> {
+    let shown = visible(events);
+    let (run, mid_run) = turn_run(feature, &shown, seq)?;
+    let own = RunId::new(feature, seq);
     let snapshot = events.iter().find_map(|e| match &e.kind {
-        EventKind::FilesSnapshot { run_id, commit } if *run_id == run => Some(commit.clone()),
+        EventKind::FilesSnapshot { run_id, commit } if *run_id == own => Some(commit.clone()),
         _ => None,
     });
-    Some(RewindPlan { session: point_before(events, seq), snapshot })
+    // A message sent mid-run was read by the agent after its last message then; that checkpoint is recorded once it was read.
+    let read = shown.iter().find(|e| e.seq > seq && matches!(&e.kind, EventKind::AgentCheckpoint { run_id, .. } if *run_id == run)).map(|e| e.seq);
+    let session = match read.filter(|_| mid_run) {
+        Some(at) => point_before(events, at + 1),
+        None => point_before(events, seq),
+    };
+    Some(RewindPlan { session, snapshot })
 }
 
 /// Where a fork made after the run started at `seq` picks up: that run's last message in its session.
@@ -210,11 +229,10 @@ pub fn project(feature: &FeatureId, events: &[Event]) -> SessionView {
         })
         .collect();
     for e in &shown {
-        if let EventKind::MessageSent { .. } = e.kind {
-            let run = RunId::new(feature, e.seq);
-            if shown.iter().any(|r| matches!(&r.kind, EventKind::RunStarted { run_id, .. } if *run_id == run)) {
-                view.turns.push(TurnPoint { seq: e.seq, files: snapshots.contains(&&run) });
-            }
+        if let EventKind::MessageSent { .. } = e.kind
+            && turn_run(feature, &shown, e.seq).is_some()
+        {
+            view.turns.push(TurnPoint { seq: e.seq, files: snapshots.contains(&&RunId::new(feature, e.seq)) });
         }
     }
     let mut last_run_at = 0;
@@ -405,6 +423,27 @@ mod tests {
         assert!(files_after(&f(), &log.0, a).is_some_and(|s| s.starts_with("snap-")));
         log.push(EventKind::SessionCleared);
         assert_eq!(project(&f(), &log.0).next, None);
+    }
+
+    #[test]
+    fn a_message_sent_mid_run_goes_back_to_where_the_agent_read_it() {
+        let mut log = Log(Vec::new());
+        let a = log.push(EventKind::MessageSent { text: "a".into() });
+        let run_id = RunId::new(&f(), a);
+        log.push(EventKind::RunStarted { run_id: run_id.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "/w".into(), base: "c0".into(), purpose: RunPurpose::Build });
+        log.push(EventKind::AgentSession { run_id: run_id.clone(), session_id: "s1".into() });
+        let b = log.push(EventKind::MessageSent { text: "also b".into() });
+        log.push(EventKind::FilesSnapshot { run_id: RunId::new(&f(), b), commit: "snap-b".into() });
+        log.push(EventKind::AgentCheckpoint { run_id: run_id.clone(), message: "m-before-b".into() });
+        log.push(EventKind::AgentCheckpoint { run_id: run_id.clone(), message: "m-end".into() });
+        log.push(EventKind::RunFinished { run_id, ok: true, summary: None, duration_ms: 1, cost_usd: None });
+        let plan = rewind_plan(&f(), &log.0, b).expect("a mid-run message is a point to go back to");
+        assert_eq!(plan.snapshot.as_deref(), Some("snap-b"));
+        assert_eq!(plan.session.and_then(|p| p.at), Some("m-before-b".into()));
+        let turns = project(&f(), &log.0).turns;
+        assert_eq!(turns, vec![TurnPoint { seq: a, files: false }, TurnPoint { seq: b, files: true }]);
+        let idle = log.push(EventKind::MessageSent { text: "/clear".into() });
+        assert!(rewind_plan(&f(), &log.0, idle).is_none(), "a message that didn't reach the agent isn't one");
     }
 
     #[test]

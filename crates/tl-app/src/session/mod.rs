@@ -49,6 +49,9 @@ impl App {
             return Err(AppError::Rejected(t!("Type a message first.", "먼저 메시지를 입력해 주세요.")));
         }
         if let Some(command) = tl_core::session::session_command(text) {
+            if let Some(view) = self.queue_while_running(id, text, &options)? {
+                return Ok(view);
+            }
             return self.session_command(id, text, command, options);
         }
         if let Some(view) = self.send_while_running(id, text, &options)? {
@@ -92,15 +95,28 @@ impl App {
             return Err(AppError::Rejected(t!("The agent is reading the spec. Wait for it to finish first.", "에이전트가 스펙을 읽고 있어요. 끝날 때까지 기다려 주세요.")));
         }
         // A message about one design option has to start that option's revision, so it waits for its own turn.
-        let live = options.attachments.is_empty()
-            && options.target.is_none()
-            && self.inner.runs.lock().ok().is_some_and(|runs| runs.get(id).is_some_and(|h| h.send(text).is_ok()));
-        let kind = if live {
-            EventKind::MessageSent { text: text.into() }
+        let can_go_now = options.attachments.is_empty() && options.target.is_none();
+        let before = can_go_now.then(|| self.inner.ports.vcs.snapshot(std::path::Path::new(&run.worktree)).ok()).flatten();
+        let live = can_go_now && self.inner.runs.lock().ok().is_some_and(|runs| runs.get(id).is_some_and(|h| h.send(text).is_ok()));
+        if live {
+            let sent = self.record(id, EventKind::MessageSent { text: text.into() })?;
+            if let Some(commit) = before {
+                self.record(id, EventKind::FilesSnapshot { run_id: RunId::new(id, sent.seq), commit })?;
+            }
         } else {
-            EventKind::MessageQueued { text: text.into(), attachments: options.attachments.clone(), allow_commands: options.allow_commands, target: options.target.clone() }
-        };
-        self.record(id, kind)?;
+            self.record(id, EventKind::MessageQueued { text: text.into(), attachments: options.attachments.clone(), allow_commands: options.allow_commands, target: options.target.clone() })?;
+        }
+        self.load(id).map(Some)
+    }
+
+    /// `/compact` and `/clear` typed while the agent works wait for the run to end, then act on the session.
+    fn queue_while_running(&self, id: &FeatureId, text: &str, options: &SendOptions) -> AppResult<Option<FeatureView>> {
+        let _turn = self.inner.turns.lock().map_err(|_| AppError::Rejected("busy".into()))?;
+        let feature = self.load(id)?;
+        if !feature.last_run.as_ref().is_some_and(|r| r.running) {
+            return Ok(None);
+        }
+        self.record(id, EventKind::MessageQueued { text: text.into(), attachments: Vec::new(), allow_commands: options.allow_commands, target: None })?;
         self.load(id).map(Some)
     }
 
@@ -115,21 +131,34 @@ impl App {
     }
 
     /// Everything that waited during a run goes out together as the next turn.
+    /// Messages queued together go out as one turn; a `/compact` or `/clear` among them goes on its own, in order.
     fn deliver_queued(&self, id: &FeatureId, feature: &FeatureView) -> AppResult<()> {
-        let queued = &feature.queued;
-        let Some(last) = queued.last() else { return Ok(()) };
-        for q in queued {
-            self.record(id, EventKind::MessageUnqueued { seq: q.seq, sent: true })?;
-        }
-        let text = queued.iter().map(|q| q.text.as_str()).collect::<Vec<_>>().join("\n\n");
-        let attachments: Vec<String> = queued.iter().flat_map(|q| q.attachments.iter().cloned()).collect();
-        let target = queued.iter().rev().find_map(|q| q.target.clone());
-        let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments, target };
-        self.send_message(id, &text, options).map(|_| ()).inspect_err(|_| {
-            for q in queued {
-                let _ = self.record(id, EventKind::MessageQueued { text: q.text.clone(), attachments: q.attachments.clone(), allow_commands: q.allow_commands, target: q.target.clone() });
+        let mut feature = feature.clone();
+        loop {
+            let command = |q: &tl_core::feature::QueuedMessage| tl_core::session::session_command(&q.text).is_some();
+            let queued: Vec<tl_core::feature::QueuedMessage> = match feature.queued.first() {
+                None => return Ok(()),
+                Some(first) if command(first) => vec![first.clone()],
+                Some(_) => feature.queued.iter().take_while(|q| !command(q)).cloned().collect(),
+            };
+            let Some(last) = queued.last() else { return Ok(()) };
+            for q in &queued {
+                self.record(id, EventKind::MessageUnqueued { seq: q.seq, sent: true })?;
             }
-        })
+            let text = queued.iter().map(|q| q.text.as_str()).collect::<Vec<_>>().join("\n\n");
+            let attachments: Vec<String> = queued.iter().flat_map(|q| q.attachments.iter().cloned()).collect();
+            let target = queued.iter().rev().find_map(|q| q.target.clone());
+            let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments, target };
+            self.send_message(id, &text, options).map(|_| ()).inspect_err(|_| {
+                for q in &queued {
+                    let _ = self.record(id, EventKind::MessageQueued { text: q.text.clone(), attachments: q.attachments.clone(), allow_commands: q.allow_commands, target: q.target.clone() });
+                }
+            })?;
+            feature = self.load(id)?;
+            if feature.last_run.as_ref().is_some_and(|r| r.running) {
+                return Ok(());
+            }
+        }
     }
 
     /// Sends what is still queued after a stopped run, without waiting for another run to end.
@@ -365,14 +394,15 @@ impl App {
     /// Shares the heavy folders, copies the configured untracked files in and runs the setup command, as the team configured.
     fn prepare_worktree(&self, path: &std::path::Path) {
         let Ok(Some(config)) = self.inner.ports.config.read(&self.inner.repo) else { return };
-        for folder in config.shared.iter().filter_map(|f| tl_core::setup::clean_relative(f)) {
+        for shared in &config.shared {
+            let Some(folder) = tl_core::setup::clean_relative(&shared.path) else { continue };
             let from = self.inner.repo.join(&folder);
             let to = path.join(&folder);
             if from.is_dir() && !to.exists() {
                 if let Some(dir) = to.parent() {
                     let _ = std::fs::create_dir_all(dir);
                 }
-                let _ = self.inner.ports.project.share(&from, &to);
+                let _ = self.inner.ports.project.share(&from, &to, shared.link);
             }
         }
         for file in &config.copy {

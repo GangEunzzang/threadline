@@ -1266,7 +1266,6 @@ fn forking_a_reply_starts_a_feature_that_continues_from_it() {
 #[test]
 fn clear_and_compact_act_on_the_session() {
     let (app, agent, id) = held(true);
-    assert!(app.send_message(&id, "/clear", SendOptions::default()).is_err(), "not while it works");
     agent.finish("built");
     let view = app.send_message(&id, "/compact", SendOptions::default()).expect("compacts");
     assert_eq!(view.last_run.as_ref().map(|r| r.purpose), Some(tl_core::RunPurpose::Compact));
@@ -1357,7 +1356,8 @@ fn a_refused_tool_shows_in_the_thread_and_can_be_allowed_once_or_always() {
     assert!(kinds.iter().any(|k| matches!(k, EventKind::ToolAllowed { always: true, .. })));
     assert!(kinds.iter().any(|k| matches!(k, EventKind::MessageSent { text } if text.contains("WebFetch(domain:docs.rs)"))));
 
-    assert!(app.forget_tool("WebFetch(domain:docs.rs)").expect("forgets").is_empty());
+    assert_eq!(app.remember_tool("mcp__pencil__*").expect("remembers"), ["WebFetch(domain:docs.rs)", "mcp__pencil__*"]);
+    assert_eq!(app.forget_tool("WebFetch(domain:docs.rs)").expect("forgets"), ["mcp__pencil__*"]);
     assert!(app.allow_tool(&f.id, "  ", true, true).is_err());
 }
 
@@ -1486,4 +1486,33 @@ fn a_design_round_stopped_by_the_limit_is_drawn_again_with_the_same_brief() {
     let briefs: Vec<String> = kinds(&app, &f.id).into_iter().filter_map(|k| if let EventKind::DesignRequested { brief, .. } = k { Some(brief) } else { None }).collect();
     assert_eq!(briefs, ["Calm and roomy", "Calm and roomy"]);
     assert_eq!(app.feature(&f.id).expect("loads").last_run.expect("run").purpose, tl_core::RunPurpose::Design);
+}
+
+#[test]
+fn compact_and_clear_typed_while_the_agent_works_wait_for_the_run_and_go_out_in_order() {
+    let (app, agent, id) = held(true);
+    let view = app.send_message(&id, "/compact", SendOptions::default()).expect("queues");
+    assert_eq!(view.queued.len(), 1, "a session command never goes into the running turn");
+    app.send_message(&id, "/clear", SendOptions::default()).expect("queues");
+    app.send_message(&id, "Then add tests", SendOptions::default()).expect("goes in live");
+    assert_eq!(*agent.received.lock().expect("lock"), vec!["Then add tests".to_string()]);
+    agent.finish("built");
+    let view = app.feature(&id).expect("loads");
+    assert_eq!(view.last_run.as_ref().map(|r| (r.purpose, r.running)), Some((tl_core::RunPurpose::Compact, true)), "/compact runs first");
+    assert_eq!(view.queued.len(), 1, "/clear waits for the compaction");
+    agent.finish("compacted");
+    let view = app.feature(&id).expect("loads");
+    assert!(view.queued.is_empty());
+    assert!(view.session.next.is_none(), "/clear went out after it");
+}
+
+#[test]
+fn a_message_sent_mid_run_is_a_point_to_rewind_to_with_its_files() {
+    let (app, agent, id) = held(true);
+    let view = app.send_message(&id, "Use a dropdown", SendOptions::default()).expect("goes in live");
+    let mid = view.session.turns.last().expect("turn");
+    assert!(mid.files, "the folder was saved before the message went in");
+    agent.finish("done");
+    let view = app.rewind(&id, mid.seq, true, true).expect("rewinds to before the mid-run message");
+    assert_eq!(view.session.turns.len(), 1);
 }

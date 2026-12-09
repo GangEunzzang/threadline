@@ -13,6 +13,7 @@ import { agentLabel, type Task } from "./timeline";
 const text: Dict<
   | "helpers" | "agentsOne" | "agents" | "shellsOne" | "shells" | "running" | "failed" | "stopped" | "subagent" | "shell" | "startedBy"
   | "task" | "result" | "working" | "stop" | "close" | "noSteps" | "helper" | "ended" | "show" | "hide" | "startedOne" | "started" | "waiting"
+  | "messageIt" | "messageTitle"
 > = {
   en: {
     helpers: "Helpers",
@@ -39,6 +40,8 @@ const text: Dict<
     startedOne: "Started {n} helper",
     started: "Started {n} helpers",
     waiting: "Waiting for {names}",
+    messageIt: "Message it",
+    messageTitle: "Claude Code takes messages for a subagent only from its own app, not from tools like Threadline. Message the main agent instead.",
   },
   ko: {
     helpers: "도우미",
@@ -65,6 +68,8 @@ const text: Dict<
     startedOne: "도우미 {n}개 시작",
     started: "도우미 {n}개 시작",
     waiting: "{names} 기다리는 중",
+    messageIt: "메시지 보내기",
+    messageTitle: "서브에이전트 메시지는 Claude Code 앱에서만 가능 · 메인 에이전트에게 보내기",
   },
 };
 
@@ -180,11 +185,23 @@ export function HelpersPanel({ repo, feature, tasks, agent, taskId }: { repo: st
             {t("stop")}
           </Button>
         )}
+        {running && task.kind === "agent" && (
+          <span title={t("messageTitle")}>
+            <Button kind="secondary" icon={<Icon name="send" size={12} />} disabled aria-describedby="helper-message-why">
+              {t("messageIt")}
+            </Button>
+          </span>
+        )}
         <Button kind="ghost" onClick={() => close(feature.id)}>
           {t("close")}
         </Button>
       </div>
       {stop.error && <Notice onDismiss={() => stop.reset()}>{stop.error.message}</Notice>}
+      {running && task.kind === "agent" && (
+        <span id="helper-message-why" className="tl-sr-only">
+          {t("messageTitle")}
+        </span>
+      )}
       {(task.prompt || task.description) && (
         <div className={styles.brief}>
           <span className={styles.briefLabel}>{t("task", { agent: who })}</span>

@@ -151,8 +151,8 @@ pub trait Project: Send + Sync {
     /// The platforms the app in `dir` builds for, and its ids, for starter journey commands.
     fn stacks(&self, dir: &Path, scope: &crate::setup::ScanScope) -> crate::starter::StackHints;
     fn has_file(&self, dir: &Path, path: &str) -> bool;
-    /// Puts `from` at `to` as a copy-on-write clone, or a link where cloning isn't possible.
-    fn share(&self, _from: &Path, _to: &Path) -> PortResult<crate::machine::Shared> {
+    /// Puts `from` at `to` as a copy-on-write clone (a link where cloning isn't possible), or as a link when asked.
+    fn share(&self, _from: &Path, _to: &Path, _link: bool) -> PortResult<crate::machine::Shared> {
         Err(PortError::new("sharing folders isn't supported here"))
     }
     /// Writes a new file under `dir`, making its folders; `executable` sets the run bits.

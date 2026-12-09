@@ -1,7 +1,7 @@
 import type { Event, EventKind } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
 import { useLang } from "../../shared/i18n";
-import { buildTimeline, latestTasks, toolLabel, type AgentItem } from "./timeline";
+import { buildTimeline, latestTasks, serverOf, toolLabel, type AgentItem } from "./timeline";
 
 useLang.getState().setPref("en");
 
@@ -160,6 +160,10 @@ describe("plans", () => {
     expect(after.refused.map((r) => r.allowed)).toEqual([null, "always"]);
     expect(toolLabel("mcp__pencil__get_guidelines")).toBe("pencil · get_guidelines");
     expect(toolLabel("WebFetch")).toBe("WebFetch");
+    const server = buildTimeline([...events, ev({ type: "tool_allowed", rule: "mcp__pencil__*", always: true })])[0] as AgentItem;
+    expect(server.refused.map((r) => r.allowed)).toEqual(["always", null]);
+    expect(serverOf("mcp__claude_ai_Figma__get_code")).toEqual({ name: "claude_ai_Figma", rule: "mcp__claude_ai_Figma__*" });
+    expect(serverOf("Bash")).toBeNull();
   });
 });
 

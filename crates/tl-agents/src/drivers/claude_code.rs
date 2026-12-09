@@ -32,7 +32,7 @@ impl AgentDriver for ClaudeCode {
 
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
         let mut args = run_args(req.allow_commands, req.read_only, &req.allowed_tools);
-        args.extend(self.setup.args());
+        args.extend(self.setup.args(req.read_only));
         for dir in &req.extra_dirs {
             args.push("--add-dir".into());
             args.push(dir.to_string_lossy().into_owned());
@@ -56,6 +56,10 @@ impl AgentDriver for ClaudeCode {
                 if let Ok(mut t) = reader.lock() {
                     t.replayed = true;
                     t.unread = t.unread.saturating_sub(1);
+                }
+                // A message sent mid-run is read after this one; a rewind to before it goes back here.
+                if let Some(id) = &last_message {
+                    sink(AgentEvent::Checkpoint(id.clone()));
                 }
                 return false;
             }
