@@ -1,3 +1,4 @@
+mod bots;
 mod crashes;
 mod env;
 mod handler;

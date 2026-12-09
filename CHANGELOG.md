@@ -6,6 +6,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Added
 
+- Bots in Slack, GitHub and Linear (INT-4 to INT-7): mention `@threadline` in Slack, or comment it on a GitHub issue or pull request or a Linear issue, to start a feature from there. The bot replies in the thread with the agent's questions (buttons in Slack), approves and builds, opens the pull request and posts checks and the merge. Everything runs in the background service on your Mac: Slack over Socket Mode with your own app made from a manifest, GitHub through `gh`, Linear with your API key. Settings → Bots sets each bot's repositories, who may ask and whether it may build, plus asking you first, how many at once, an off switch and an activity log.
 - Codex is a first-class agent: its steps, file changes, plan and token use show in the chat, the next message resumes the same Codex session, and **Continue in Terminal** opens it in Codex.
 - Switching the agent mid-thread hands the new agent a short summary of the thread, built from the thread itself.
 - A Codex command that failed because its sandbox had no network shows under **Not allowed yet**, where you can allow the network once or always in the repository.

@@ -8,6 +8,7 @@ import { needOf } from "../entities/feature";
 import { AgentsScreen } from "../features/agents";
 import { FeatureListScreen } from "../features/feature-list";
 import { SettingsScreen } from "../features/settings";
+import { BotsScreen } from "../features/bots";
 import { MapScreen } from "../features/feature-map";
 import { DocsScreen } from "../features/docs";
 import { ReleasesScreen } from "../features/releases";
@@ -133,6 +134,7 @@ function Screens() {
             {view.name === "system-start" && <StartScreen repo={repo} />}
             {view.name === "system-edit" && <EditorScreen repo={repo} />}
             {view.name === "settings" && <SettingsScreen repo={repo} />}
+            {view.name === "bots" && <BotsScreen repo={repo} />}
             {view.name === "agents" && <AgentsScreen repo={repo} />}
             {view.name === "map" && <MapScreen repo={repo} />}
             {view.name === "docs" && <DocsScreen repo={repo} path={view.path} />}

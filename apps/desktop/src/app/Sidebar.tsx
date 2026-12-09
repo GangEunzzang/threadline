@@ -134,7 +134,7 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
           <Icon name="agents" />
           {t("agents")}
         </button>
-        <button className={`${styles.navItem} ${view.name === "settings" ? styles.navActive : ""}`} onClick={() => go({ name: "settings" })}>
+        <button className={`${styles.navItem} ${view.name === "settings" || view.name === "bots" ? styles.navActive : ""}`} onClick={() => go({ name: "settings" })}>
           <Icon name="docs" />
           {t("settings")}
         </button>

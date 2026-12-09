@@ -45,9 +45,14 @@ pub struct Repos {
     pub machine: Arc<crate::machine::Machine>,
     pub claude: Arc<tl_agents::ClaudeSetup>,
     terminals: Arc<tl_checks::PtyTerminals>,
+    pub desk: std::sync::OnceLock<Arc<tl_app::bots::BotDesk>>,
 }
 
 impl Repos {
+    pub fn bots(&self) -> Result<&tl_app::bots::BotDesk, String> {
+        self.desk.get().map(|d| d.as_ref()).ok_or_else(|| "bots are starting".to_string())
+    }
+
     pub fn new(data_dir: PathBuf) -> Self {
         let (events, _) = broadcast::channel(4096);
         let machine = Arc::new(crate::machine::Machine::load(&data_dir));
@@ -66,6 +71,7 @@ impl Repos {
             machine,
             claude,
             terminals,
+            desk: std::sync::OnceLock::new(),
         }
     }
 

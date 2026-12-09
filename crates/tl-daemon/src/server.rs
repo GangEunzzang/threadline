@@ -22,6 +22,7 @@ pub async fn serve(data_dir: PathBuf) -> Result<(), String> {
     eprintln!("threadline-daemon: listening on {}", sock.display());
     let repos = Arc::new(Repos::new(data_dir));
     watch_pull_requests(repos.clone());
+    crate::bots::start(&repos);
     save_terminals_on_stop(repos.clone());
     let counted = Arc::downgrade(&repos);
     repos.machine.watch(move || counted.upgrade().map(|r| r.running()).unwrap_or(0));

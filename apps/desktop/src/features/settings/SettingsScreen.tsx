@@ -7,6 +7,7 @@ import { Notice } from "../../shared/Notice";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useSetupDialog } from "../../shared/setupDialog";
 import { TERM_SIZES, useTermFont } from "../../shared/termFont";
+import { useRoute } from "../../shared/route";
 import { useTheme, type Theme } from "../../shared/theme";
 import { relativeTime } from "../../shared/time";
 import { AccountsSection } from "./AccountsSection";
@@ -25,7 +26,7 @@ const text: Dict<
   | "settings" | "appearance" | "language" | "theme" | "matchSystem" | "light" | "dark" | "termSize"
   | "notifications" | "notifyTitle" | "notifyMeta" | "sound" | "soundLabel" | "muted" | "unmute" | "muteHelp"
   | "agents" | "runTitle" | "runMeta" | "allowLabel" | "defaultsTitle" | "defaultsMeta" | "repoSetup"
-  | "privacy" | "noUsage" | "noUsageMeta"
+  | "privacy" | "noUsage" | "noUsageMeta" | "bots" | "botsMeta" | "openBots"
 > = {
   en: {
     foldersTitle: "Feature folders · {name}",
@@ -64,6 +65,9 @@ const text: Dict<
     privacy: "Privacy",
     noUsage: "Threadline sends no usage data",
     noUsageMeta: "No analytics. Crash reports stay on this Mac unless you report one. Your code, specs and chats stay on this Mac and in your repository.",
+    bots: "Bots",
+    botsMeta: "Start and follow features from Slack, GitHub and Linear.",
+    openBots: "Open",
   },
   ko: {
     foldersTitle: "기능 폴더 · {name}",
@@ -102,6 +106,9 @@ const text: Dict<
     privacy: "개인정보",
     noUsage: "Threadline은 사용 데이터를 보내지 않아요",
     noUsageMeta: "분석 데이터는 보내지 않아요. 크래시 보고는 직접 보고할 때만 나가요. 코드·스펙·대화는 이 Mac과 저장소에만 있어요.",
+    bots: "봇",
+    botsMeta: "Slack·GitHub·Linear에서 기능 시작과 진행 확인",
+    openBots: "열기",
   },
 };
 
@@ -167,6 +174,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
   const setTermSize = useTermFont((s) => s.setSize);
   const prefs = useNotifyPrefs();
   const openSetup = useSetupDialog((s) => s.setOpen);
+  const go = useRoute((s) => s.go);
   const features = useQuery({ queryKey: ["features", repo.path], queryFn: () => call("features.list", { repo: repo.path }) });
   const mutedHere = (features.data ?? []).filter((f) => prefs.muted.includes(muteKey(repo.path, f.id)));
   const allow = localStorage.getItem(ALLOW_KEY) !== "false";
@@ -283,6 +291,18 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
           <CrashReports />
         </section>
         <Integrations repo={repo} />
+        <section className={styles.section}>
+          <h2 className={styles.sectionTitle}>{t("bots")}</h2>
+          <div className={styles.card}>
+            <div className={styles.row}>
+              <span className={styles.rowText}>
+                <span className={styles.rowTitle}>{t("bots")}</span>
+                <span className={styles.rowMeta}>{t("botsMeta")}</span>
+              </span>
+              <Button onClick={() => go({ name: "bots" })}>{t("openBots")}</Button>
+            </div>
+          </div>
+        </section>
         <Folders repo={repo} />
       </div>
     </>

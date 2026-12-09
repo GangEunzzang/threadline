@@ -350,6 +350,16 @@ pub enum Request {
     CrashList,
     #[serde(rename = "crash.delete")]
     CrashDelete { id: String },
+    #[serde(rename = "bots.get")]
+    BotsGet,
+    #[serde(rename = "bots.save")]
+    BotsSave { settings: tl_core::BotSettings },
+    /// Saves a bot's credentials in the keychain after checking them; empty fields remove them.
+    #[serde(rename = "bots.connect")]
+    BotsConnect { kind: tl_core::BotKind, fields: std::collections::BTreeMap<String, String> },
+    /// Starts or turns down a request that waited for an OK.
+    #[serde(rename = "bots.decide")]
+    BotsDecide { id: String, start: bool },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -406,6 +416,8 @@ pub enum DaemonEvent {
     /// Live output of a terminal pane, base64; `at` is the pane's byte count before it.
     TermData { pane: String, #[ts(type = "number")] at: u64, data: String },
     TermExit { pane: String, code: Option<i32> },
+    /// A bot received something, posted something or its settings changed.
+    Bots,
 }
 
 impl Request {

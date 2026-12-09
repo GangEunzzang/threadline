@@ -60,6 +60,7 @@ import type { FileDir } from "./generated/FileDir";
 import type { FileHit } from "./generated/FileHit";
 import type { FileWrite } from "./generated/FileWrite";
 import type { FileTrashed } from "./generated/FileTrashed";
+import type { BotsView } from "./generated/BotsView";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -222,6 +223,10 @@ type Results = {
   "files.import": string[];
   "crash.list": CrashList;
   "crash.delete": null;
+  "bots.get": BotsView;
+  "bots.save": BotsView;
+  "bots.connect": BotsView;
+  "bots.decide": BotsView;
   "session.rewind_preview": RewindPreview;
   "session.rewind": FeatureView;
   "session.undo_rewind": FeatureView;

@@ -261,6 +261,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::FilesSearch { repo, id, query, limit } => json(repos.get(&repo)?.search_files(id.as_ref(), &query, limit).map_err(e)?),
         Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
         Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),
+        Request::BotsGet => json(repos.bots()?.view()),
+        Request::BotsSave { settings } => json(repos.bots()?.save(settings).map_err(e)?),
+        Request::BotsConnect { kind, fields } => json(repos.bots()?.connect(kind, &fields).map_err(e)?),
+        Request::BotsDecide { id, start } => json(repos.bots()?.decide(&id, start).map_err(e)?),
     }
 }
 

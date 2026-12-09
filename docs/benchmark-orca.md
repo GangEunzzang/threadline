@@ -56,8 +56,14 @@ Feature IDs point to [features.md](features.md).
 - Plugins and themes.
 - i18n.
 
+## Being built
+
+These were once listed under "Not doing". They're wanted after all, built in Threadline's own way:
+
+- Bots in Slack, GitHub and Linear (INT-4 to INT-7). Unlike Orca's, which reach Slack through Orca Cloud, they run in the background service on your Mac: Slack over Socket Mode with your own app, GitHub through `gh`, Linear through its API.
+- Mobile apps, cloud VMs and computer use.
+- More agents beyond Claude Code and Codex, through the adapter interface.
+
 ## Not doing
 
-- Bots in Slack, GitHub and Linear. This is Orca's least stable area, and it is not Threadline's job.
-- Mobile apps, cloud VMs, desktop pet, computer use.
-- Supporting 34 agents at launch. Start with Claude Code and Codex, and add more through a small adapter interface.
+- Desktop pet.

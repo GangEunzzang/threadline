@@ -1,6 +1,7 @@
 export const keys = {
   recent: ["recent"] as const,
   agents: ["agents"] as const,
+  bots: ["bots"] as const,
   usage: ["usage"] as const,
   accounts: ["accounts"] as const,
   setup: (repo: string) => ["setup", repo] as const,

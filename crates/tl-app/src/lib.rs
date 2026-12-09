@@ -1,3 +1,4 @@
+pub mod bots;
 pub mod changes;
 pub mod design;
 pub mod design_system;
