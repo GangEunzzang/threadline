@@ -8,6 +8,7 @@ import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useSetupDialog } from "../../shared/setupDialog";
 import { useTheme, type Theme } from "../../shared/theme";
 import { relativeTime } from "../../shared/time";
+import { CrashReports } from "./CrashReports";
 import { Integrations } from "./Integrations";
 import styles from "./Settings.module.css";
 
@@ -18,7 +19,7 @@ const text: Dict<
   | "settings" | "appearance" | "language" | "theme" | "matchSystem" | "light" | "dark"
   | "notifications" | "notifyTitle" | "notifyMeta" | "sound" | "soundLabel" | "muted" | "unmute" | "muteHelp"
   | "agents" | "runTitle" | "runMeta" | "allowLabel" | "defaultsTitle" | "defaultsMeta" | "repoSetup"
-  | "privacy" | "noUsage" | "noUsageMeta" | "crashLogs" | "crashMeta"
+  | "privacy" | "noUsage" | "noUsageMeta"
 > = {
   en: {
     foldersTitle: "Feature folders · {name}",
@@ -55,9 +56,7 @@ const text: Dict<
     repoSetup: "Repository setup",
     privacy: "Privacy",
     noUsage: "Threadline sends no usage data",
-    noUsageMeta: "No analytics and no crash uploads. Your code, specs and chats stay on this Mac and in your repository.",
-    crashLogs: "Crash logs",
-    crashMeta: "Kept on this Mac in ~/Library/Application Support/dev.threadline/logs. Attach them to a bug report if you like.",
+    noUsageMeta: "No analytics. Crash reports stay on this Mac unless you report one. Your code, specs and chats stay on this Mac and in your repository.",
   },
   ko: {
     foldersTitle: "기능 폴더 · {name}",
@@ -94,9 +93,7 @@ const text: Dict<
     repoSetup: "저장소 설정",
     privacy: "개인정보",
     noUsage: "Threadline은 사용 데이터를 보내지 않아요",
-    noUsageMeta: "분석 데이터도 크래시 보고도 보내지 않아요. 코드·스펙·대화는 이 Mac과 저장소에만 있어요.",
-    crashLogs: "크래시 로그",
-    crashMeta: "이 Mac의 ~/Library/Application Support/dev.threadline/logs에 남아요. 버그를 알릴 때 첨부해도 돼요.",
+    noUsageMeta: "분석 데이터는 보내지 않아요. 크래시 보고는 직접 보고할 때만 나가요. 코드·스펙·대화는 이 Mac과 저장소에만 있어요.",
   },
 };
 
@@ -262,15 +259,8 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
                 <span className={styles.rowMeta}>{t("noUsageMeta")}</span>
               </span>
             </div>
-            <div className={styles.row}>
-              <span className={styles.rowText}>
-                <span className={styles.rowTitle}>{t("crashLogs")}</span>
-                <span className={styles.rowMeta} data-selectable>
-                  {t("crashMeta")}
-                </span>
-              </span>
-            </div>
           </div>
+          <CrashReports />
         </section>
         <Integrations repo={repo} />
         <Folders repo={repo} />

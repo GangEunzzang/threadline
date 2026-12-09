@@ -115,5 +115,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DsImport { repo, file } => json(repos.get(&repo)?.import_design_tokens(&file).map_err(e)?),
         Request::DsFix { repo } => json(repos.get(&repo)?.fix_off_system().map_err(e)?),
         Request::RunStop { repo, id } => json(repos.get(&repo)?.stop_run(&id).map_err(e)?),
+        Request::PinsList { repo } => json(repos.get(&repo)?.pins().map_err(e)?),
+        Request::PinsSet { repo, ids } => json(repos.get(&repo)?.set_pins(&ids).map_err(e)?),
+        Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
+        Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),
     }
 }

@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { DaemonEvent } from "./generated/DaemonEvent";
 import type { Capture } from "./generated/Capture";
+import type { CrashList } from "./generated/CrashList";
+import type { FeatureId } from "./generated/FeatureId";
 import type { DaemonInfo } from "./generated/DaemonInfo";
 import type { DesignSystemView } from "./generated/DesignSystemView";
 import type { DesignVariant } from "./generated/DesignVariant";
@@ -97,6 +99,10 @@ type Results = {
   "ds.import": DesignSystemView;
   "ds.fix": FeatureView;
   "run.stop": null;
+  "pins.list": FeatureId[];
+  "pins.set": FeatureId[];
+  "crash.list": CrashList;
+  "crash.delete": null;
 };
 
 export type Method = Request["method"];
@@ -121,6 +127,11 @@ export function onDaemonEvent(handler: (event: DaemonEvent) => void): Promise<Un
 
 export function onDaemonStatus(handler: (status: { connected: boolean; failed?: boolean }) => void): Promise<UnlistenFn> {
   return listen<{ connected: boolean; failed?: boolean }>("daemon://status", (e) => handler(e.payload));
+}
+
+/** Written straight to this Mac's crash folder by the app shell, so it works while the daemon is down. */
+export function recordCrash(kind: "error" | "hang", message: string, details: string): Promise<void> {
+  return invoke<void>("record_crash", { kind, message, details }).catch(() => undefined);
 }
 
 export function daemonConnected(): Promise<boolean> {

@@ -2,6 +2,8 @@
 
 Threadline keeps one thread per feature, from the first sentence you write to the merged code. AI coding agents you already use (Claude Code or Codex) do the work. You decide what gets built and what ships.
 
+New here? [Your first feature in 10 minutes](first-feature.md) walks one small change from a sentence to merged code.
+
 - [Install](#install)
 - [Your first five minutes](#your-first-five-minutes)
 - [How a feature moves](#how-a-feature-moves)
@@ -128,6 +130,13 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - **+** adds another (open, clone or sample). Hover a repository and press **×** to take it off the list. Nothing is deleted.
 - ⌘K also has **Switch to …** for each repository.
 
+## Pinned features
+
+- Pin the features you come back to. They show in the sidebar under the repository, on every screen.
+- Pin from a feature row in the list (the pin on the right), with **Pin** at the top of a feature, or from ⌘K while a feature is open.
+- Drag a pinned feature to reorder, or press ⌥↑ and ⌥↓. Hover one and press **×** to unpin it.
+- A dot means the feature is waiting on you. Pins are kept on this Mac for each repository, not in the repository.
+
 ## Language
 
 Threadline speaks English and Korean. It follows your Mac's language until you pick one in **Settings → Appearance → Language**. When it's set to Korean, agents reply to you in Korean too, while code, commit messages and pull requests stay in English.
@@ -244,3 +253,11 @@ Your main checkout has uncommitted changes, or it isn't on a branch. Commit or s
 
 **Something else.**
 [Open an issue](https://github.com/GangEunzzang/threadline/issues/new). Include the last lines of `~/Library/Application Support/dev.threadline/daemon.log`.
+
+## Crash reports and privacy
+
+Threadline sends no usage data. When the background service or the app crashes, hits an error, or the window freezes for 5 seconds or more, a report is kept on this Mac in `~/Library/Application Support/dev.threadline/logs/crashes/` (the last 50).
+
+**Settings → Privacy → Crash reports** lists them. Each says what it contains (the message, a stack trace, the app version, macOS and chip) and what was removed before you see it: your home folder in paths becomes `~`, and repository names, emails and tokens are replaced. **Show** shows the exact text. **Report** opens a GitHub issue with that text filled in; nothing is sent until you submit it there. **Delete** removes a report.
+
+With `DO_NOT_TRACK` set (to anything but `0` or `false`) in the environment Threadline starts from, **Report** is hidden.

@@ -1,4 +1,4 @@
-export { call, daemonConnected, onDaemonEvent, onDaemonStatus, RpcError, type Method } from "./client";
+export { call, daemonConnected, onDaemonEvent, onDaemonStatus, recordCrash, RpcError, type Method } from "./client";
 export type { DaemonEvent } from "./generated/DaemonEvent";
 export type { Detection } from "./generated/Detection";
 export type { Event } from "./generated/Event";
@@ -66,3 +66,9 @@ export type { MapRun } from "./generated/MapRun";
 export type { EvidenceStep } from "./generated/EvidenceStep";
 export type { RunSummary } from "./generated/RunSummary";
 export type { StepStatus } from "./generated/StepStatus";
+export type { CrashKind } from "./generated/CrashKind";
+export type { CrashList } from "./generated/CrashList";
+export type { CrashPart } from "./generated/CrashPart";
+export type { CrashReport } from "./generated/CrashReport";
+export type { CrashSource } from "./generated/CrashSource";
+export type { Scrubbed } from "./generated/Scrubbed";

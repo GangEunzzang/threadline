@@ -1,3 +1,4 @@
+mod crashes;
 mod env;
 mod handler;
 mod repos;
@@ -34,16 +35,19 @@ fn main() {
     }
 }
 
-/// Crashes stay on this Mac: they're appended to `logs/daemon.log` and never sent anywhere.
+/// Crashes stay on this Mac: they're appended to `logs/daemon.log` and kept as a report in `logs/crashes/`.
 fn record_panics(dir: &std::path::Path) {
     let log = dir.join("logs").join("daemon.log");
+    let data = dir.to_path_buf();
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        let trace = std::backtrace::Backtrace::force_capture().to_string();
+        crashes::write(&data, tl_core::crash::CrashSource::Daemon, tl_core::crash::CrashKind::Panic, info.to_string(), trace.clone());
         if let Some(parent) = log.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
         let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let line = format!("{secs} panic: {info}\n{}\n", std::backtrace::Backtrace::force_capture());
+        let line = format!("{secs} panic: {info}\n{trace}\n");
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&log) {
             use std::io::Write;
             let _ = f.write_all(line.as_bytes());

@@ -21,7 +21,7 @@ pub struct Bridge {
     next: AtomicU64,
 }
 
-fn data_dir() -> PathBuf {
+pub fn data_dir() -> PathBuf {
     std::env::var_os("THREADLINE_DATA_DIR")
         .map(PathBuf::from)
         .or_else(|| dirs::data_dir().map(|d| d.join("dev.threadline")))

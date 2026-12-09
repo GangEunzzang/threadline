@@ -13,5 +13,7 @@ export const keys = {
   capture: (repo: string, screen: string) => ["capture", repo, screen] as const,
   system: (repo: string) => ["system", repo] as const,
   presets: ["presets"] as const,
+  pins: (repo: string) => ["pins", repo] as const,
+  crashes: ["crashes"] as const,
   diff: (repo: string, id: string, path: string, version: number) => ["diff", repo, id, path, version] as const,
 };

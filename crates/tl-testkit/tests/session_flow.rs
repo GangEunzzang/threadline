@@ -469,3 +469,17 @@ fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
     assert_eq!((done.current, done.pending.len(), done.live), (None, 0, None), "progress goes away when the run ends");
     assert_eq!(done.video.as_deref(), Some("run.mp4"));
 }
+
+#[test]
+fn pinned_features_keep_their_order_and_drop_unknown_ids() {
+    let (app, _, _) = app(vec![]);
+    let a = app.create_feature("Coupons in cart").expect("creates").id;
+    let b = app.create_feature("Low-stock alerts").expect("creates").id;
+    assert!(app.pins().expect("pins").is_empty());
+    let ghost = tl_core::FeatureId::from_number(99);
+    let saved = app.set_pins(&[b.clone(), ghost, a.clone(), b.clone()]).expect("pins");
+    assert_eq!(saved, vec![b.clone(), a.clone()]);
+    assert_eq!(app.pins().expect("pins"), vec![b.clone(), a]);
+    app.set_pins(std::slice::from_ref(&b)).expect("unpins");
+    assert_eq!(app.pins().expect("pins"), vec![b]);
+}

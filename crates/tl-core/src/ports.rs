@@ -20,6 +20,9 @@ pub trait EventStore: Send + Sync {
     fn append(&self, feature: &FeatureId, kind: EventKind, at_ms: i64) -> PortResult<Event>;
     fn events(&self, feature: &FeatureId) -> PortResult<Vec<Event>>;
     fn feature_ids(&self) -> PortResult<Vec<FeatureId>>;
+    /// Features pinned to the sidebar, in the order shown. Private to this machine.
+    fn pins(&self) -> PortResult<Vec<FeatureId>>;
+    fn set_pins(&self, ids: &[FeatureId]) -> PortResult<()>;
 }
 
 pub trait SpecFiles: Send + Sync {

@@ -1,4 +1,5 @@
-import { Component, type ReactNode } from "react";
+import { Component, type ErrorInfo, type ReactNode } from "react";
+import { describe, record } from "./crashCapture";
 import { tr, type Dict } from "../shared/i18n";
 import styles from "./ErrorBoundary.module.css";
 
@@ -22,6 +23,11 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
 
   static getDerivedStateFromError(error: Error): State {
     return { error };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    const [message, stack] = describe(error);
+    record("error", message, `${stack}\n${info.componentStack ?? ""}`.trim());
   }
 
   render() {
