@@ -60,7 +60,7 @@ pub fn private(path: &Path) {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Redeem {
-    Paired { token: String, device: Device },
+    Paired { token: String, device: Box<Device> },
     Wrong,
     Expired,
 }
@@ -117,7 +117,7 @@ impl Store {
         let token = B64.encode(random(32));
         let device = Device { id: B64.encode(random(9)), name: name.to_string(), token_sha256: sha256(&token), paired_ms: now, seen_ms: now, push: None };
         self.devices.push(device.clone());
-        Redeem::Paired { token, device }
+        Redeem::Paired { token, device: Box::new(device) }
     }
 
     pub fn device_for(&mut self, token: &str, now: i64) -> Option<Device> {

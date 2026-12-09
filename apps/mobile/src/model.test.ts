@@ -51,8 +51,8 @@ describe("needs", () => {
   });
 
   it("reads failures and running agents", () => {
-    expect(needOf(feature({ stages: [{ id: "build", status: "failed", note: "" }] }))).toEqual({ kind: "failed", stage: "build" });
-    expect(toneOf(feature({ stages: [{ id: "build", status: "failed", note: "" }] }))).toBe("bad");
+    expect(needOf(feature({ stages: [{ id: "build", status: "failed", note: "", say: { code: "build_failed", vars: {} } }] }))).toEqual({ kind: "failed", stage: "build" });
+    expect(toneOf(feature({ stages: [{ id: "build", status: "failed", note: "", say: { code: "build_failed", vars: {} } }] }))).toBe("bad");
     const running = feature({ last_run: { run_id: "r", agent: "codex", running: true, purpose: "build", session_id: null, branch: "", worktree: "", base: "", account: null, model: null } });
     expect(toneOf(running)).toBe("working");
     expect(toneOf(feature({ group: "shipped" }))).toBe("ok");

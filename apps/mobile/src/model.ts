@@ -1,4 +1,4 @@
-import type { Event, FeatureView, FileChange, Question, StageId } from "@threadline/api-client";
+import type { Event, FeatureView, FileChange, Question, Say, StageId } from "@threadline/api-client";
 
 export type Tone = "working" | "you" | "bad" | "ok" | "idle";
 
@@ -9,7 +9,7 @@ export type Need =
   | { kind: "permission"; text: string }
   | { kind: "limit"; resets: number | null }
   | { kind: "failed"; stage: StageId }
-  | { kind: "decide"; stage: StageId; note: string }
+  | { kind: "decide"; stage: StageId; say: Say }
   | { kind: "ready" };
 
 function stage(f: FeatureView, id: StageId) {
@@ -27,7 +27,7 @@ export function needOf(f: FeatureView): Need | null {
   for (const id of ["design", "build", "qa", "ship"] as StageId[]) {
     const s = stage(f, id);
     if (s?.status === "failed") return { kind: "failed", stage: id };
-    if (s?.status === "needs_you") return id === "ship" ? { kind: "ready" } : { kind: "decide", stage: id, note: s.note };
+    if (s?.status === "needs_you") return id === "ship" ? { kind: "ready" } : { kind: "decide", stage: id, say: s.say };
   }
   return null;
 }

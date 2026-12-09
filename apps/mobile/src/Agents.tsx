@@ -4,6 +4,7 @@ import { call } from "./api";
 import { ago, duration, useT, type Dict } from "./i18n";
 import { agentLabel } from "./model";
 import { href } from "./route";
+import { statusText } from "./say";
 import ui from "./ui.module.css";
 
 const purposes: Dict<RunPurpose> = {
@@ -81,7 +82,7 @@ export function Agents({ repo }: { repo: RepoInfo }) {
             <a className={ui.rowText} href={href({ name: "feature", repo: repo.path, id: f.id, view: "chat" })}>
               <span className={ui.rowTitle}>{f.title}</span>
               <span className={ui.rowMeta}>
-                {f.id} · {agentLabel(f.last_run?.agent ?? "")} · {f.status_line}
+                {f.id} · {agentLabel(f.last_run?.agent ?? "")} · {statusText(f)}
               </span>
             </a>
             <button className={`${ui.danger} ${ui.rowButton}`} disabled={stop.isPending} onClick={() => stop.mutate(f.id)}>

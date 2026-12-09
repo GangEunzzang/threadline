@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 use tl_api::{PhoneScope, Request};
-use tl_core::companion::{AddressKind, address_kind, device_name, push_text};
+use tl_core::companion::{AddressKind, address_kind, device_name, push_say};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tokio::sync::broadcast;
@@ -274,7 +274,8 @@ fn subscription(v: &Value) -> Option<Subscription> {
         return None;
     }
     let keys = v.get("keys")?;
-    Some(Subscription { endpoint, p256dh: keys.get("p256dh")?.as_str()?.to_string(), auth: keys.get("auth")?.as_str()?.to_string() })
+    let lang = v.get("lang").and_then(Value::as_str).unwrap_or("").chars().take(12).collect();
+    Some(Subscription { endpoint, p256dh: keys.get("p256dh")?.as_str()?.to_string(), auth: keys.get("auth")?.as_str()?.to_string(), lang })
 }
 
 fn pair(c: &Companion, req: &Req) -> Res {
@@ -310,11 +311,21 @@ async fn rpc(c: &Arc<Companion>, req: &Req) -> Res {
         Request::ToolsAllow { allow_commands, .. } => *allow_commands = Some(prefs.allow_commands),
         _ => {}
     }
-    let answer = tokio::task::spawn_blocking(move || crate::handler::handle(&repos, request)).await.unwrap_or_else(|e| Err(e.to_string()));
+    let korean = phone_korean(req);
+    let answer = tokio::task::spawn_blocking(move || tl_core::i18n::speaking(korean, || crate::handler::handle(&repos, request))).await.unwrap_or_else(|e| Err(e.to_string()));
     match answer {
         Ok(result) => Res::json(200, json!({ "ok": true, "result": result })),
         Err(e) => Res::json(200, json!({ "ok": false, "result": e })),
     }
+}
+
+/// The phone's own language, for text the daemon writes while answering it (errors).
+fn phone_korean(req: &Req) -> bool {
+    let lang = match req.header("x-threadline-lang") {
+        "" => req.header("accept-language"),
+        l => l,
+    };
+    lang.trim().to_ascii_lowercase().starts_with("ko")
 }
 
 /// Thread events for the phone as newline-delimited JSON, until it disconnects or is unpaired.
@@ -414,7 +425,7 @@ pub fn watch_for_push(c: Arc<Companion>, repos: Arc<Repos>) {
                 continue;
             }
             let (Some(repo), Ok(event)) = (value.get("repo").and_then(Value::as_str).map(str::to_string), serde_json::from_value::<tl_core::Event>(value["event"].clone())) else { continue };
-            let Some(body) = push_text(&event.kind) else { continue };
+            let Some(say) = push_say(&event.kind) else { continue };
             let prefs = c.prefs();
             if !prefs.enabled || !prefs.notify || prefs.is_muted(&repo, event.feature_id.as_str()) {
                 continue;
@@ -424,7 +435,7 @@ pub fn watch_for_push(c: Arc<Companion>, repos: Arc<Repos>) {
                 let id = event.feature_id.to_string();
                 let title = weak.upgrade().and_then(|r| r.get(&repo).ok()).and_then(|app| app.feature(&event.feature_id).ok()).map(|f| f.title).unwrap_or_default();
                 let url = format!("/#/f/{}/{}", urlencode(&repo), id);
-                let payload = json!({ "title": if title.is_empty() { id.clone() } else { format!("{id} · {title}") }, "body": body, "url": url, "tag": format!("{repo}#{id}") });
+                let payload = json!({ "title": if title.is_empty() { id.clone() } else { format!("{id} · {title}") }, "say": say, "url": url, "tag": format!("{repo}#{id}") });
                 if let Err(e) = c.notify(None, &payload) {
                     eprintln!("threadline-daemon: phone notification: {e}");
                 }
@@ -461,6 +472,22 @@ mod tests {
         assert_eq!(static_file(Some(&dir), "/../../etc/passwd").body, b"index");
         assert_eq!(static_file(Some(&dir), "/f/x/FEAT-1").body, b"index");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn answers_in_the_phone_language() {
+        let req = |h: &[(&str, &str)]| Req { method: "POST".into(), path: "/api/rpc".into(), headers: h.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), body: vec![] };
+        assert!(phone_korean(&req(&[("x-threadline-lang", "ko")])));
+        assert!(!phone_korean(&req(&[("x-threadline-lang", "en"), ("accept-language", "ko-KR")])));
+        assert!(phone_korean(&req(&[("accept-language", "ko-KR,ko;q=0.9")])));
+        assert!(!phone_korean(&req(&[])));
+    }
+
+    #[test]
+    fn subscriptions_keep_the_phone_language() {
+        let sub = subscription(&json!({ "endpoint": "https://fcm.googleapis.com/x", "keys": { "p256dh": "k", "auth": "a" }, "lang": "ko" })).expect("sub");
+        assert_eq!(sub.lang, "ko");
+        assert!(subscription(&json!({ "endpoint": "http://evil.test/x", "keys": { "p256dh": "k", "auth": "a" } })).is_none());
     }
 
     #[test]

@@ -6,6 +6,7 @@ import { call } from "./api";
 import { useT, type Dict } from "./i18n";
 import { agentLabel, needOf, toneOf } from "./model";
 import { NeedCard } from "./NeedCard";
+import { statusText } from "./say";
 import { go, href } from "./route";
 import ui from "./ui.module.css";
 
@@ -60,7 +61,7 @@ const text: Dict<
 export function FeatureRow({ repo, f }: { repo: string; f: FeatureView }) {
   const t = useT(text);
   const tone = toneOf(f);
-  const meta = f.last_run?.running ? t("working_on", { agent: agentLabel(f.last_run.agent) }) : f.status_line;
+  const meta = f.last_run?.running ? t("working_on", { agent: agentLabel(f.last_run.agent) }) : statusText(f);
   return (
     <li>
       <a className={ui.row} href={href({ name: "feature", repo, id: f.id, view: "chat" })}>

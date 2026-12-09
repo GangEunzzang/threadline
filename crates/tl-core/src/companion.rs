@@ -1,6 +1,6 @@
 //! The phone companion: a paired phone reads and answers features over the local network.
 use crate::event::EventKind;
-use crate::t;
+use crate::say::Say;
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 
@@ -164,27 +164,18 @@ pub fn device_name(user_agent: &str) -> String {
     name.to_string()
 }
 
-/// The notification text for a thread event, the same moments the Mac notifies about.
-pub fn push_text(kind: &EventKind) -> Option<String> {
+/// The notification for a thread event, the same moments the Mac notifies about. The phone writes it in its own language.
+pub fn push_say(kind: &EventKind) -> Option<Say> {
     Some(match kind {
-        EventKind::RunFinished { ok: true, .. } => t!("The agent finished. Take a look.", "에이전트가 작업을 마쳤어요. 확인해 보세요."),
-        EventKind::RunFinished { ok: false, .. } => t!("The agent’s run failed.", "에이전트 작업이 실패했어요."),
-        EventKind::AgentAsked { question, .. } => t!("The agent asked: {question}", "에이전트 질문: {question}"),
-        EventKind::ToolRefused { tool, target, .. } => {
-            let what = if target.is_empty() { tool } else { target };
-            t!("The agent needs permission to run {what}.", "에이전트가 {what} 실행 권한을 기다려요.")
-        }
-        EventKind::SpecQuestions { questions } if !questions.is_empty() => {
-            let n = questions.len();
-            t!("The agent asked {n} questions about the spec.", "스펙 질문 {n}개")
-        }
-        EventKind::ChecksFinished { ok: false, .. } => t!("Checks failed.", "점검에 실패했어요."),
-        EventKind::ScreenRunFinished { passed: false, name, .. } => t!("The {name} screen check failed.", "{name} 화면 점검에 실패했어요."),
-        EventKind::PrChecks { failing, .. } if !failing.is_empty() => {
-            let names = failing.join(", ");
-            t!("CI checks failed on the pull request: {names}.", "PR의 CI 점검에 실패했어요: {names}.")
-        }
-        EventKind::PrMerged { .. } => t!("Pull request merged. The feature is shipped.", "PR이 병합돼서 출시를 마쳤어요."),
+        EventKind::RunFinished { ok: true, .. } => Say::new("run_done"),
+        EventKind::RunFinished { ok: false, .. } => Say::new("run_failed"),
+        EventKind::AgentAsked { question, .. } => Say::new("asked").with("question", question),
+        EventKind::ToolRefused { tool, target, .. } => Say::new("blocked").with("what", if target.is_empty() { tool } else { target }),
+        EventKind::SpecQuestions { questions } if !questions.is_empty() => Say::new("spec_questions").with("n", questions.len()),
+        EventKind::ChecksFinished { ok: false, .. } => Say::new("checks_failed"),
+        EventKind::ScreenRunFinished { passed: false, name, .. } => Say::new("screen_failed").with("name", name),
+        EventKind::PrChecks { failing, .. } if !failing.is_empty() => Say::new("ci_failed").with("names", failing.join(", ")),
+        EventKind::PrMerged { .. } => Say::new("pr_merged"),
         _ => return None,
     })
 }
@@ -225,11 +216,11 @@ mod tests {
 
     #[test]
     fn notifies_on_the_moments_that_need_you() {
-        crate::i18n::set_korean(false);
         let run = RunId::new(&FeatureId::from_number(1), 1);
-        assert_eq!(push_text(&EventKind::RunFinished { run_id: run.clone(), ok: true, summary: None, duration_ms: 1, cost_usd: None }).as_deref(), Some("The agent finished. Take a look."));
-        assert!(push_text(&EventKind::ToolRefused { run_id: run.clone(), tool: "Bash".into(), target: "npm i".into(), rule: "Bash(npm i)".into() }).is_some_and(|s| s.contains("npm i")));
-        assert_eq!(push_text(&EventKind::AgentText { run_id: run, text: "hi".into() }), None);
+        assert_eq!(push_say(&EventKind::RunFinished { run_id: run.clone(), ok: true, summary: None, duration_ms: 1, cost_usd: None }), Some(Say::new("run_done")));
+        assert_eq!(push_say(&EventKind::ToolRefused { run_id: run.clone(), tool: "Bash".into(), target: "npm i".into(), rule: "Bash(npm i)".into() }), Some(Say::new("blocked").with("what", "npm i")));
+        assert_eq!(push_say(&EventKind::ToolRefused { run_id: run.clone(), tool: "WebFetch".into(), target: String::new(), rule: "WebFetch".into() }), Some(Say::new("blocked").with("what", "WebFetch")));
+        assert_eq!(push_say(&EventKind::AgentText { run_id: run, text: "hi".into() }), None);
         assert_eq!(device_name("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"), "iPhone");
     }
 }

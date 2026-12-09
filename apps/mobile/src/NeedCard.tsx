@@ -6,6 +6,7 @@ import { call } from "./api";
 import { useT, type Dict } from "./i18n";
 import type { Need } from "./model";
 import { href } from "./route";
+import { sayText } from "./say";
 import ui from "./ui.module.css";
 
 const text: Dict<
@@ -120,7 +121,7 @@ export function NeedCard({ repo, feature, need, inChat = false }: { repo: string
       body = t(`failed_${need.stage}` as "failed_build");
       break;
     case "decide":
-      body = need.stage === "build" && need.note ? need.note : t(`decide_${need.stage}` as "decide_build");
+      body = (need.stage === "build" && sayText(need.say)) || t(`decide_${need.stage}` as "decide_build");
       break;
     case "ready":
       body = t("ready");

@@ -31,6 +31,8 @@ pub mod spec;
 pub mod terminal;
 pub mod workspace;
 pub mod stage;
+pub mod say;
+pub use say::Say;
 pub mod usage;
 
 pub use design::{Pin, PinAuthor, VariantTarget};

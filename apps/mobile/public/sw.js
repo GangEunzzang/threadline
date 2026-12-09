@@ -1,6 +1,45 @@
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
+const copy = {
+  en: {
+    run_done: "The agent finished. Take a look.",
+    run_failed: "The agent’s run failed.",
+    asked: "The agent asked: {question}",
+    blocked: "The agent needs permission to run {what}.",
+    spec_question: "The agent asked {n} question about the spec.",
+    spec_questions: "The agent asked {n} questions about the spec.",
+    checks_failed: "Checks failed.",
+    screen_failed: "The {name} screen check failed.",
+    ci_failed: "CI checks failed on the pull request: {names}.",
+    pr_merged: "Pull request merged. The feature is shipped.",
+    test: "Notifications work on this phone.",
+  },
+  ko: {
+    run_done: "에이전트 작업 완료",
+    run_failed: "에이전트 작업 실패",
+    asked: "에이전트 질문: {question}",
+    blocked: "{what} 실행 권한 요청",
+    spec_question: "스펙 질문 {n}개",
+    spec_questions: "스펙 질문 {n}개",
+    checks_failed: "점검 실패",
+    screen_failed: "{name} 화면 점검 실패",
+    ci_failed: "PR CI 점검 실패: {names}",
+    pr_merged: "PR 병합, 출시 완료",
+    test: "이 휴대폰에서 알림 수신 가능",
+  },
+};
+
+/** The daemon sends a code and values; the phone writes the sentence in its own language. */
+function sayText(say, lang) {
+  if (!say || !say.code) return "";
+  const dict = (lang || self.navigator.language || "en").toLowerCase().startsWith("ko") ? copy.ko : copy.en;
+  const vars = say.vars || {};
+  const code = say.code === "spec_questions" && vars.n === "1" ? "spec_question" : say.code;
+  const text = dict[code] || copy.en[code] || "";
+  return text.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+}
+
 self.addEventListener("push", (event) => {
   let data = {};
   try {
@@ -11,7 +50,7 @@ self.addEventListener("push", (event) => {
   const title = data.title || "Threadline";
   event.waitUntil(
     self.registration.showNotification(title, {
-      body: data.body || "",
+      body: sayText(data.say, data.lang) || data.body || "",
       tag: data.tag,
       data: { url: data.url || "/" },
       icon: "/icon-192.png",

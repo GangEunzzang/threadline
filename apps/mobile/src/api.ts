@@ -1,4 +1,6 @@
 import type { DaemonEvent, DeviceView, Method, ParamsOf, Results } from "@threadline/api-client";
+import { lang } from "./i18n";
+import { errorText } from "./say";
 
 const TOKEN = "threadline.token";
 
@@ -23,7 +25,8 @@ export function forget(): void {
 
 function headers(): Record<string, string> {
   const t = token();
-  return t ? { Authorization: `Bearer ${t}`, "Content-Type": "application/json" } : { "Content-Type": "application/json" };
+  const base = { "Content-Type": "application/json", "X-Threadline-Lang": lang };
+  return t ? { ...base, Authorization: `Bearer ${t}` } : base;
 }
 
 async function send(path: string, init: RequestInit = {}): Promise<Response> {
@@ -38,8 +41,8 @@ async function send(path: string, init: RequestInit = {}): Promise<Response> {
 export async function call<M extends Method>(method: M, ...params: ParamsOf<M> extends undefined ? [] : [ParamsOf<M>]): Promise<Results[M]> {
   const res = await send("/api/rpc", { method: "POST", body: JSON.stringify(params[0] === undefined ? { method } : { method, params: params[0] }) });
   const body = (await res.json().catch(() => ({}))) as { ok?: boolean; result?: unknown; error?: string };
-  if (res.status === 403) throw new RpcError(body.error ?? "not_from_phone");
-  if (!body.ok) throw new RpcError(typeof body.result === "string" ? body.result : (body.error ?? "error"));
+  if (res.status === 403) throw new RpcError(errorText(body.error ?? "not_from_phone"));
+  if (!body.ok) throw new RpcError(errorText(typeof body.result === "string" ? body.result : (body.error ?? "error")));
   return body.result as Results[M];
 }
 
@@ -150,7 +153,7 @@ export async function turnOnPush(): Promise<PushState> {
   await navigator.serviceWorker.ready;
   const key = (await (await send("/api/key")).json()) as { key: string };
   const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key.key) });
-  const res = await send("/api/push", { method: "POST", body: JSON.stringify(sub.toJSON()) });
+  const res = await send("/api/push", { method: "POST", body: JSON.stringify({ ...sub.toJSON(), lang }) });
   if (!res.ok) throw new RpcError("push");
   return "on";
 }

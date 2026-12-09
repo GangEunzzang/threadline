@@ -285,12 +285,13 @@ impl Companion {
             .filter_map(|d| d.push.clone().map(|p| (d.id.clone(), p)))
             .collect();
         let vapid = self.vapid()?;
-        let body = payload.to_string();
         let dir = self.dir();
         let mut sent = 0;
         let mut last_error = None;
         for (id, sub) in targets {
-            match vapid.send(&sub, body.as_bytes(), &dir) {
+            let mut payload = payload.clone();
+            payload["lang"] = serde_json::Value::String(sub.lang.clone());
+            match vapid.send(&sub, payload.to_string().as_bytes(), &dir) {
                 Ok(true) => sent += 1,
                 Ok(false) => {
                     let _ = self.set_push(&id, None);
@@ -309,7 +310,7 @@ impl Companion {
         if !has {
             return Err(t!("That phone hasn't turned on notifications.", "그 휴대폰은 알림을 켜지 않았어요."));
         }
-        let payload = serde_json::json!({ "title": "Threadline", "body": t!("Notifications work on this phone.", "이 휴대폰에서 알림을 받을 수 있어요."), "url": "/" });
+        let payload = serde_json::json!({ "title": "Threadline", "say": tl_core::Say::new("test"), "url": "/" });
         self.notify(Some(device), &payload).map(|_| ())
     }
 }

@@ -18,6 +18,9 @@ pub struct Subscription {
     pub p256dh: String,
     /// 16-byte secret, base64url.
     pub auth: String,
+    /// The phone's language; its service worker writes the notification in it.
+    #[serde(default)]
+    pub lang: String,
 }
 
 /// This Mac's VAPID key, made once and kept with the companion's files.
@@ -182,7 +185,7 @@ mod tests {
         let ua_private = agreement::EphemeralPrivateKey::generate(&agreement::ECDH_P256, &rng).expect("key");
         let ua_public = ua_private.compute_public_key().expect("pub").as_ref().to_vec();
         let auth = [7u8; 16];
-        let sub = Subscription { endpoint: "https://push.example/x".into(), p256dh: B64.encode(&ua_public), auth: B64.encode(auth) };
+        let sub = Subscription { endpoint: "https://push.example/x".into(), p256dh: B64.encode(&ua_public), auth: B64.encode(auth), lang: String::new() };
         let body = encrypt(&sub, b"{\"title\":\"FEAT-1\"}").expect("encrypt");
         assert_eq!(u32::from_be_bytes([body[16], body[17], body[18], body[19]]), 4096);
         assert_eq!(open(&body, ua_private, &ua_public, &auth), b"{\"title\":\"FEAT-1\"}");

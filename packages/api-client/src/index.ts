@@ -32,6 +32,7 @@ export type { SuggestionKind } from "./generated/SuggestionKind";
 export type { StageId } from "./generated/StageId";
 export type { StageStatus } from "./generated/StageStatus";
 export type { StageView } from "./generated/StageView";
+export type { Say } from "./generated/Say";
 export type { ChecksView } from "./generated/ChecksView";
 export type { ShipMethod } from "./generated/ShipMethod";
 export type { ShipOptions } from "./generated/ShipOptions";
