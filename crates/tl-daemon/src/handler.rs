@@ -148,6 +148,8 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::PrResolve { repo, id, thread, resolved } => json(repos.get(&repo)?.pr_resolve(&id, &thread, resolved).map_err(e)?),
         Request::PrReact { repo, id, comment, reaction, on } => json(repos.get(&repo)?.pr_react(&id, &comment, reaction, on).map_err(e)?),
         Request::PrThreadToAgent { repo, id, thread } => json(repos.get(&repo)?.pr_thread_to_agent(&id, &thread).map_err(e)?),
+        Request::PrDraftReply { repo, id, thread } => json(repos.get(&repo)?.draft_reply(&id, &thread).map_err(e)?),
+        Request::PrDraftReplyStop { repo, id, thread } => json(repos.get(&repo)?.stop_reply_draft(&id, &thread).map_err(e)?),
         Request::FeatureStack { repo, id } => json(repos.get(&repo)?.stack(&id).map_err(e)?),
         Request::HostsList { repo } => json(repos.get(&repo)?.git_hosts()),
         Request::HostsConnect { repo, host, fields } => json(repos.get(&repo)?.connect_host(host, &fields).map_err(e)?),

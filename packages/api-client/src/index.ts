@@ -70,6 +70,7 @@ export type { ThreadComment } from "./generated/ThreadComment";
 export type { Reaction } from "./generated/Reaction";
 export type { ReactionCount } from "./generated/ReactionCount";
 export type { StackEntry } from "./generated/StackEntry";
+export type { ReplyDraftView } from "./generated/ReplyDraftView";
 export type { StackState } from "./generated/StackState";
 export type { GitHost } from "./generated/GitHost";
 export type { HostStatus } from "./generated/HostStatus";

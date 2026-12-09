@@ -57,6 +57,9 @@ impl App {
             url: f.shipped.as_ref().and_then(|s| s.url.clone()),
             state: state(f),
             current,
+            draft: false,
+            auto_merge: false,
+            checks: None,
         };
         let Some(me) = find(id) else { return Err(AppError::NotFound(id.clone())) };
         let mut below = Vec::new();
@@ -84,7 +87,26 @@ impl App {
         above.reverse();
         above.push(entry(me, true));
         above.extend(below);
+        for e in above.iter_mut().filter(|e| e.state == StackState::Open) {
+            if let Some(s) = self.seen_status(&e.id, &all) {
+                e.draft = s.draft;
+                e.auto_merge = s.auto_merge.is_some();
+                e.checks = s.checks_summary();
+            }
+        }
         Ok(above)
+    }
+
+    /// The host's last answer for a feature's open pull request, asking it when there's none yet.
+    fn seen_status(&self, id: &FeatureId, all: &[FeatureView]) -> Option<tl_core::PrStatus> {
+        if let Some(s) = self.inner.pr_seen.lock().ok().and_then(|m| m.get(id).cloned()) {
+            return Some(s);
+        }
+        let feature = all.iter().find(|f| &f.id == id)?;
+        let url = feature.shipped.as_ref()?.open_pr()?.to_string();
+        let status = self.inner.ports.prs.status(&self.inner.repo, &url).ok()?;
+        self.observe_pr(id, feature, &status);
+        Some(status)
     }
 
     /// After `parent` landed, the features on top of it move to where it landed: their branch is replayed there and their pull request retargeted.

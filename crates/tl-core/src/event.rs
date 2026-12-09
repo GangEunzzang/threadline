@@ -142,6 +142,16 @@ pub enum EventKind {
     StackedOn { parent: FeatureId, branch: String },
     /// The feature it built on landed; it follows the default branch `onto` now, and its pull request was moved there.
     Restacked { onto: String },
+    /// An agent started drafting a reply to review thread `thread`, reading the code without changing it.
+    ReplyDraftStarted { thread: String, agent: String },
+    /// The draft is waiting to be edited and sent by you; `ok` false keeps the reason in `text`.
+    ReplyDrafted {
+        thread: String,
+        ok: bool,
+        text: String,
+        #[serde(default)]
+        cost_usd: Option<f64>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

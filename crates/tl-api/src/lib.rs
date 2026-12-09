@@ -179,6 +179,10 @@ pub enum Request {
     PrReact { repo: String, id: FeatureId, comment: String, reaction: tl_core::Reaction, on: bool },
     #[serde(rename = "pr.thread_to_agent")]
     PrThreadToAgent { repo: String, id: FeatureId, thread: String },
+    #[serde(rename = "pr.draft_reply")]
+    PrDraftReply { repo: String, id: FeatureId, thread: String },
+    #[serde(rename = "pr.draft_reply_stop")]
+    PrDraftReplyStop { repo: String, id: FeatureId, thread: String },
     #[serde(rename = "feature.stack")]
     FeatureStack { repo: String, id: FeatureId },
     #[serde(rename = "hosts.list")]

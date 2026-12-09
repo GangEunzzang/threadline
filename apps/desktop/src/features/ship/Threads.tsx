@@ -1,18 +1,18 @@
-import type { FeatureView, Reaction, ReviewThread, ThreadComment } from "@threadline/api-client";
+import type { FeatureView, Reaction, ReplyDraftView, ReviewThread, ThreadComment } from "@threadline/api-client";
 import { Button, Icon, type IconName } from "@threadline/ui";
 import { useState } from "react";
 import { HOST_LABEL } from "../../shared/hosts";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { relativeTime } from "../../shared/time";
-import { usePrThreads, useThreadAction, useThreadToAgent } from "./api";
+import { useDraftReply, usePrThreads, useThreadAction, useThreadToAgent } from "./api";
 import { isLong, readable } from "./commentText";
 import { Markdown } from "../../shared/Markdown";
 import styles from "./Ship.module.css";
 
 type Key =
   | "title" | "loading" | "empty" | "conversation" | "line" | "open" | "resolved" | "resolvedSome" | "on" | "reply" | "replyLabel" | "placeholder"
-  | "send" | "sending" | "comment" | "more" | "less" | "toAgent" | "resolve" | "reopen" | "addReaction" | "cancel" | Reaction;
+  | "send" | "sending" | "comment" | "more" | "less" | "toAgent" | "resolve" | "reopen" | "addReaction" | "cancel" | "draftReply" | "redraft" | "drafting" | "drafted" | "draftFailed" | "stop" | Reaction;
 
 const text: Dict<Key> = {
   en: {
@@ -38,6 +38,12 @@ const text: Dict<Key> = {
     more: "Show more",
     less: "Show less",
     cancel: "Cancel",
+    draftReply: "Draft a reply",
+    redraft: "Draft again",
+    drafting: "{agent} is drafting a reply…",
+    drafted: "{agent} drafted this · not sent. Edit it, then send.",
+    draftFailed: "No draft: {why}",
+    stop: "Stop",
     thumbs_up: "Thumbs up",
     thumbs_down: "Thumbs down",
     heart: "Heart",
@@ -68,6 +74,12 @@ const text: Dict<Key> = {
     more: "더 보기",
     less: "접기",
     cancel: "취소",
+    draftReply: "답글 초안 받기",
+    redraft: "다시 받기",
+    drafting: "{agent} 답글 초안 작성 중…",
+    drafted: "{agent} 초안 · 보내지 않음. 고친 뒤 보내기",
+    draftFailed: "초안 없음: {why}",
+    stop: "멈추기",
     thumbs_up: "좋아요",
     thumbs_down: "싫어요",
     heart: "하트",
@@ -84,6 +96,10 @@ function initials(name: string): string {
 }
 
 type Act = ReturnType<typeof useThreadAction>;
+
+function agentName(id: string): string {
+  return id === "codex" ? "Codex" : "Claude Code";
+}
 
 function Comment({ c, host, reactions, act }: { c: ThreadComment; host: string; reactions: Reaction[]; act: Act }) {
   const t = useT(text);
@@ -151,9 +167,28 @@ function Comment({ c, host, reactions, act }: { c: ThreadComment; host: string; 
   );
 }
 
-function Thread({ thread, host, reactions, act, toAgent, running }: { thread: ReviewThread; host: string; reactions: Reaction[]; act: Act; toAgent: ReturnType<typeof useThreadToAgent>; running: boolean }) {
+type ThreadProps = {
+  thread: ReviewThread;
+  host: string;
+  reactions: Reaction[];
+  act: Act;
+  toAgent: ReturnType<typeof useThreadToAgent>;
+  drafter: ReturnType<typeof useDraftReply>;
+  drafts: ReplyDraftView[];
+  running: boolean;
+};
+
+function Thread({ thread, host, reactions, act, toAgent, drafter, drafts, running }: ThreadProps) {
   const t = useT(text);
   const [draft, setDraft] = useState("");
+  const agentDraft = drafts.find((d) => d.thread === thread.id);
+  const [taken, setTaken] = useState<number | null>(null);
+  const sent = !!agentDraft && thread.comments.some((c) => c.body.trim() === agentDraft.text.trim());
+  if (agentDraft && !agentDraft.running && agentDraft.ok && !sent && agentDraft.at_ms !== taken) {
+    setTaken(agentDraft.at_ms);
+    setDraft(agentDraft.text);
+  }
+  const fromAgent = !!agentDraft?.ok && !agentDraft.running && draft === agentDraft.text && draft !== "";
   const conversation = thread.path == null;
   const first = thread.comments[0];
   const sending = act.isPending && act.variables?.kind === "reply" && act.variables.thread === (conversation ? null : thread.id);
@@ -174,11 +209,26 @@ function Thread({ thread, host, reactions, act, toAgent, running }: { thread: Re
       <label className="tl-sr-only" htmlFor={inputId}>
         {t("replyLabel", { who: first?.author ?? "" })}
       </label>
-      <textarea id={inputId} className={styles.replyInput} rows={2} value={draft} placeholder={t("placeholder", { host })} onChange={(e) => setDraft(e.target.value)} />
+      {fromAgent && agentDraft && <span className={styles.draftNote}>{t("drafted", { agent: agentName(agentDraft.agent) })}</span>}
+      <textarea id={inputId} className={styles.replyInput} rows={fromAgent ? 4 : 2} value={draft} placeholder={t("placeholder", { host })} onChange={(e) => setDraft(e.target.value)} />
+      {agentDraft && !agentDraft.running && !agentDraft.ok && <span className={styles.blockedNote}>{t("draftFailed", { why: agentDraft.text })}</span>}
       <div className={styles.threadActions}>
         <Button kind="primary" icon={<Icon name="reply" size={13} />} disabled={!draft.trim() || sending} onClick={send}>
           {sending ? t("sending") : conversation ? t("comment") : t("reply")}
         </Button>
+        {thread.comments.length > 0 &&
+          (agentDraft?.running ? (
+            <>
+              <span className={styles.drafting}>{t("drafting", { agent: agentName(agentDraft.agent) })}</span>
+              <Button kind="ghost" icon={<Icon name="stop" size={12} />} disabled={drafter.isPending} onClick={() => drafter.mutate({ thread: thread.id, stop: true })}>
+                {t("stop")}
+              </Button>
+            </>
+          ) : (
+            <Button icon={<Icon name="comment" size={13} />} disabled={drafter.isPending} onClick={() => drafter.mutate({ thread: thread.id })}>
+              {t(agentDraft?.ok ? "redraft" : "draftReply")}
+            </Button>
+          ))}
         {!conversation && (
           <Button icon={<Icon name="agents" size={13} />} disabled={running || toAgent.isPending} onClick={() => toAgent.mutate(thread.id)}>
             {t("toAgent")}
@@ -200,6 +250,7 @@ export function Threads({ repo, feature }: { repo: string; feature: FeatureView 
   const threads = usePrThreads(repo, feature.id, url);
   const act = useThreadAction(repo, feature.id, url);
   const toAgent = useThreadToAgent(repo, feature.id);
+  const drafter = useDraftReply(repo, feature.id);
   if (!url) return null;
   const data = threads.data;
   const host = data ? HOST_LABEL[data.host] : "";
@@ -207,7 +258,7 @@ export function Threads({ repo, feature }: { repo: string; feature: FeatureView 
   const open = list.filter((th) => !th.resolved);
   const done = list.filter((th) => th.resolved);
   const running = !!feature.last_run?.running;
-  const props = { host, reactions: data?.reactions ?? [], act, toAgent, running };
+  const props = { host, reactions: data?.reactions ?? [], act, toAgent, drafter, drafts: feature.reply_drafts, running };
   return (
     <section className={styles.card} aria-label={t("title")}>
       <div className={styles.cardHead}>
@@ -233,6 +284,7 @@ export function Threads({ repo, feature }: { repo: string; feature: FeatureView 
       )}
       {act.error && <Notice onDismiss={() => act.reset()}>{act.error.message}</Notice>}
       {toAgent.error && <Notice onDismiss={() => toAgent.reset()}>{toAgent.error.message}</Notice>}
+      {drafter.error && <Notice onDismiss={() => drafter.reset()}>{drafter.error.message}</Notice>}
     </section>
   );
 }

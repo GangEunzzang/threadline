@@ -34,7 +34,7 @@ pub use evidence::{EvidenceStep, Hotspot, MapRun, QueueView, QueuedRun, RunCompa
 pub use prototype::{ProtoFrame, ProtoJourney, ProtoScreen, Prototype};
 pub use starter::{StackHints, Starter, StarterKind, StarterWritten};
 pub use event::{DesignVariant, Event, EventKind, FileChange, LiveOption, RunPurpose, ShipMethod};
-pub use feature::{CriteriaView, QuestionView, ChecksView, ScreenCheckView, DesignRound, DesignView, PinView, VariantVersion, FeatureGroup, FeatureView, PausedRun, RunState, ShipOptions, ShipView, AgentAsk, AskKind};
+pub use feature::{CriteriaView, QuestionView, ChecksView, ScreenCheckView, DesignRound, DesignView, PinView, VariantVersion, FeatureGroup, FeatureView, PausedRun, RunState, ShipOptions, ShipView, AgentAsk, AskKind, ReplyDraftView};
 pub use ids::{FeatureId, RunId};
 pub use machine::{AgentTool, AgentToolsView, KeepAwake, MachinePrefs, MachineView, OpenApp, ToolOrigin, UserTools};
 pub use library::{Capture, ScreenStatus, ScreenVersion, ScreenView};

@@ -23,6 +23,7 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
   if (event.kind.type === "run_finished" || event.kind.type === "run_paused") void client.invalidateQueries({ queryKey: keys.usage });
   if (event.kind.type === "shipped" || event.kind.type === "released" || event.kind.type === "pr_merged") void client.invalidateQueries({ queryKey: keys.releases(repo) });
   if (event.kind.type.startsWith("pr_")) void client.invalidateQueries({ queryKey: ["pr-status", repo, event.feature_id] });
+  if (event.kind.type.startsWith("pr_") || ["shipped", "stacked_on", "restacked"].includes(event.kind.type)) void client.invalidateQueries({ queryKey: ["stack", repo] });
   if (event.kind.type === "branch_updated" || event.kind.type === "run_finished") void client.invalidateQueries({ queryKey: ["branch-status", repo, event.feature_id] });
   notifyIfAway(client, repo, event);
 }

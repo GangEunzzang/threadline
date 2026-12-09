@@ -10,6 +10,7 @@ import type { Issue } from "./Issue";
 import type { PausedRun } from "./PausedRun";
 import type { QuestionView } from "./QuestionView";
 import type { QueuedMessage } from "./QueuedMessage";
+import type { ReplyDraftView } from "./ReplyDraftView";
 import type { RunState } from "./RunState";
 import type { ScreenCheckView } from "./ScreenCheckView";
 import type { ShipView } from "./ShipView";
@@ -35,4 +36,8 @@ branch_from: string | null,
 /**
  * The feature whose branch this one builds on, until that one lands.
  */
-stacked_on: FeatureId | null, asked: AgentAsk | null, created_ms: number, updated_ms: number, };
+stacked_on: FeatureId | null, 
+/**
+ * The latest reply an agent drafted for each review thread.
+ */
+reply_drafts: Array<ReplyDraftView>, asked: AgentAsk | null, created_ms: number, updated_ms: number, };

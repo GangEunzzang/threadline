@@ -252,6 +252,43 @@ fn a_stacked_feature_opens_into_its_parent_and_moves_to_main_when_the_parent_mer
 }
 
 #[test]
+fn the_stack_shows_draft_auto_merge_and_checks_of_every_open_pull_request() {
+    let k = kit(done("Built."));
+    let parent = built(&k, None);
+    let child = stacked(&k, &parent);
+    k.app.verify_qa(&parent).expect("verified");
+    k.app.verify_qa(&child).expect("verified");
+    k.prs.set(|s| {
+        s.draft = true;
+        s.auto_merge = Some(MergeStyle::Squash);
+        s.checks = vec![PrCheck { name: "ci".into(), state: CheckState::Pending, url: None }];
+    });
+    k.app.ship(&parent, ShipMethod::PullRequest).expect("parent opens");
+    k.app.ship(&child, ShipMethod::PullRequest).expect("child opens");
+    let stack = k.app.stack(&child).expect("stack");
+    assert!(stack.iter().all(|e| e.draft && e.auto_merge && e.checks == Some(CheckState::Pending)), "{stack:?}");
+    k.prs.set(|s| s.checks[0].state = CheckState::Fail);
+    k.app.pr_status(&parent).expect("looked again");
+    let stack = k.app.stack(&child).expect("stack");
+    assert_eq!(stack.iter().find(|e| e.id == parent).and_then(|e| e.checks), Some(CheckState::Fail), "the last answer is what shows");
+}
+
+#[test]
+fn the_agent_drafts_a_reply_you_send_yourself() {
+    let k = kit(done("Rounding once at the end matches the receipt."));
+    let id = built(&k, None);
+    k.app.verify_qa(&id).expect("verified");
+    k.app.ship(&id, ShipMethod::PullRequest).expect("opens");
+    let view = k.app.draft_reply(&id, "T1").expect("drafts");
+    let draft = view.reply_drafts.iter().find(|d| d.thread == "T1").expect("draft");
+    assert!(draft.ok && !draft.running && draft.text == "Rounding once at the end matches the receipt.", "{draft:?}");
+    let prompt = k.prompts.lock().expect("lock").last().map(|p| p.0.clone()).unwrap_or_default();
+    assert!(prompt.contains("mina: Should rounding happen per code?") && prompt.contains("change nothing") && !prompt.contains("Change the code"), "{prompt}");
+    assert!(!k.prs.calls.lock().expect("lock").iter().any(|c| c.starts_with("reply")), "nothing is posted until you send it");
+    assert!(k.app.draft_reply(&id, "gone").is_err());
+}
+
+#[test]
 fn only_a_built_feature_that_hasnt_landed_can_be_stacked_on() {
     let k = kit(done("Built."));
     let bare = k.app.create_feature("Nothing yet").expect("creates");

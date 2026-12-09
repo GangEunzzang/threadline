@@ -1,13 +1,15 @@
-import type { FeatureView, StackEntry, StackState } from "@threadline/api-client";
-import { Icon } from "@threadline/ui";
+import type { CheckState, FeatureView, StackEntry, StackState } from "@threadline/api-client";
+import { Icon, type IconName } from "@threadline/ui";
 import { useT, type Dict } from "../../shared/i18n";
 import { prNumber } from "../../shared/hosts";
 import { useRoute } from "../../shared/route";
 import { useStack } from "./api";
-import { stackNote } from "./stack";
+import { badgeOf, stackNote, type Badge } from "./stack";
 import styles from "./Ship.module.css";
 
-const text: Dict<"title" | "sub" | "on" | "thisOne" | StackState | "parentMerges" | "thisMerges" | "failed"> = {
+type Key = "title" | "sub" | "on" | "thisOne" | StackState | "draft" | "auto" | "checksPass" | "checksFail" | "checksRun" | "parentMerges" | "thisMerges" | "failed";
+
+const text: Dict<Key> = {
   en: {
     title: "Stacked pull requests",
     sub: "each one builds on the one below",
@@ -17,6 +19,11 @@ const text: Dict<"title" | "sub" | "on" | "thisOne" | StackState | "parentMerges
     open: "Open",
     merged: "Merged",
     closed: "Closed",
+    draft: "Draft",
+    auto: "Auto-merge on",
+    checksPass: "checks passed",
+    checksFail: "checks failing",
+    checksRun: "checks running",
     parentMerges: "When {parent} merges, this one moves onto {base} by itself and its checks run again.",
     thisMerges: "When this one merges, {child} moves onto {base} by itself and its checks run again.",
     failed: "Couldn’t read the stack.",
@@ -30,6 +37,11 @@ const text: Dict<"title" | "sub" | "on" | "thisOne" | StackState | "parentMerges
     open: "열림",
     merged: "병합됨",
     closed: "닫힘",
+    draft: "초안",
+    auto: "자동 병합 켜짐",
+    checksPass: "점검 통과",
+    checksFail: "점검 실패",
+    checksRun: "점검 중",
     parentMerges: "{parent} 병합 시 이 기능도 {base} 위로 자동 이동, 점검 다시 실행",
     thisMerges: "이 기능 병합 시 {child}도 {base} 위로 자동 이동, 점검 다시 실행",
     failed: "스택을 못 읽었어요.",
@@ -37,7 +49,27 @@ const text: Dict<"title" | "sub" | "on" | "thisOne" | StackState | "parentMerges
 };
 
 const muted = styles.stackMuted ?? "";
-const TONE: Record<StackState, string> = { not_shipped: muted, open: styles.stackOpen ?? "", merged: styles.stackMerged ?? "", closed: muted };
+const open = styles.stackOpen ?? "";
+const TONE: Record<Badge, string> = { not_shipped: muted, open, draft: muted, auto: open, merged: styles.stackMerged ?? "", closed: muted };
+const CHECKS: Record<CheckState, { key: "checksPass" | "checksFail" | "checksRun"; icon: IconName; tone: string } | null> = {
+  pass: { key: "checksPass", icon: "check", tone: styles.stackMerged ?? "" },
+  fail: { key: "checksFail", icon: "x", tone: styles.bad ?? "" },
+  pending: { key: "checksRun", icon: "stop", tone: muted },
+  skipped: null,
+};
+
+function Checks({ state }: { state: CheckState | null }) {
+  const t = useT(text);
+  const c = state ? CHECKS[state] : null;
+  if (!c) return null;
+  return (
+    <span className={`${styles.stackChecks} ${c.tone}`}>
+      {" · "}
+      <Icon name={c.icon} size={11} />
+      {t(c.key)}
+    </span>
+  );
+}
 
 function name(e: StackEntry): string {
   return prNumber(e.url) ?? e.id;
@@ -67,7 +99,7 @@ export function StackCard({ repo, feature }: { repo: string; feature: FeatureVie
         {list.map((e) => (
           <li key={e.id}>
             <button className={e.current ? styles.stackRowOn : styles.stackRow} disabled={e.current} onClick={() => go({ name: "feature", id: e.id })}>
-              <span className={`${styles.stackDot} ${TONE[e.state]}`} aria-hidden="true" />
+              <span className={`${styles.stackDot} ${TONE[badgeOf(e)]}`} aria-hidden="true" />
               <span className={styles.stackText}>
                 <span className={styles.stackName}>
                   {name(e)} · {e.title}
@@ -75,9 +107,10 @@ export function StackCard({ repo, feature }: { repo: string; feature: FeatureVie
                 <span className={styles.stackOn}>
                   {t("on", { base: label(e.on) })}
                   {e.current ? ` · ${t("thisOne")}` : ""}
+                  <Checks state={e.checks} />
                 </span>
               </span>
-              <span className={`${styles.stackBadge} ${TONE[e.state]}`}>{t(e.state)}</span>
+              <span className={`${styles.stackBadge} ${TONE[badgeOf(e)]}`}>{t(badgeOf(e))}</span>
             </button>
           </li>
         ))}

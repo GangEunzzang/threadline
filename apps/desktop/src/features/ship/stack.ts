@@ -13,3 +13,12 @@ export function stackNote(list: StackEntry[]): StackNote | null {
   if (above) return { kind: "child", child: above.id, base };
   return null;
 }
+
+export type Badge = StackEntry["state"] | "draft" | "auto";
+
+/** The row's badge: a draft or auto-merge says more than plain "open". */
+export function badgeOf(e: StackEntry): Badge {
+  if (e.state !== "open") return e.state;
+  if (e.draft) return "draft";
+  return e.auto_merge ? "auto" : "open";
+}

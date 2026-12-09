@@ -122,6 +122,8 @@ type Results = {
   "pr.resolve": PrThreads;
   "pr.react": PrThreads;
   "pr.thread_to_agent": FeatureView;
+  "pr.draft_reply": FeatureView;
+  "pr.draft_reply_stop": FeatureView;
   "feature.stack": StackEntry[];
   "hosts.list": HostStatus[];
   "hosts.connect": HostStatus[];

@@ -269,6 +269,18 @@ pub struct ShipOptions {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ReplyDraftView {
+    pub thread: String,
+    pub agent: String,
+    pub running: bool,
+    pub ok: bool,
+    pub text: String,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct FeatureView {
     pub id: FeatureId,
     pub title: String,
@@ -301,6 +313,8 @@ pub struct FeatureView {
     pub branch_from: Option<String>,
     /// The feature whose branch this one builds on, until that one lands.
     pub stacked_on: Option<FeatureId>,
+    /// The latest reply an agent drafted for each review thread.
+    pub reply_drafts: Vec<ReplyDraftView>,
     pub asked: Option<AgentAsk>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub created_ms: i64,
@@ -327,6 +341,7 @@ impl FeatureView {
         let mut shipped: Option<ShipView> = None;
         let mut branch_from = None;
         let mut stacked_on = None;
+        let mut reply_drafts: Vec<ReplyDraftView> = Vec::new();
         let mut asked: Option<AgentAsk> = None;
         let created_ms = events.first()?.at_ms;
         let updated_ms = events.last()?.at_ms;
@@ -539,6 +554,18 @@ impl FeatureView {
                     branch_from = None;
                     stacked_on = None;
                 }
+                EventKind::ReplyDraftStarted { thread, agent } => {
+                    reply_drafts.retain(|d: &ReplyDraftView| d.thread != *thread);
+                    reply_drafts.push(ReplyDraftView { thread: thread.clone(), agent: agent.clone(), running: true, ok: false, text: String::new(), at_ms: e.at_ms });
+                }
+                EventKind::ReplyDrafted { thread, ok, text, .. } => {
+                    if let Some(d) = reply_drafts.iter_mut().find(|d| d.thread == *thread) {
+                        d.running = false;
+                        d.ok = *ok;
+                        d.text = text.clone();
+                        d.at_ms = e.at_ms;
+                    }
+                }
                 EventKind::BranchUpdated { commit, .. } => {
                     if let Some(r) = last_run.as_mut() {
                         r.base = commit.clone();
@@ -690,6 +717,7 @@ impl FeatureView {
             shipped,
             branch_from,
             stacked_on,
+            reply_drafts,
             asked,
             created_ms,
             updated_ms,

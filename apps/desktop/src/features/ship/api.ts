@@ -92,6 +92,14 @@ export function useThreadToAgent(repo: string, id: FeatureId) {
   });
 }
 
+export function useDraftReply(repo: string, id: FeatureId) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ thread, stop }: { thread: string; stop?: boolean }) => call(stop ? "pr.draft_reply_stop" : "pr.draft_reply", { repo, id, thread }),
+    onSuccess: (view) => client.setQueryData(keys.feature(repo, id), view),
+  });
+}
+
 const METHOD_KEY = "threadline.merge-method";
 
 /** The merge method last used in this repository, kept on this Mac. */

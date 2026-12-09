@@ -276,6 +276,29 @@ pub struct StackEntry {
     pub url: Option<String>,
     pub state: StackState,
     pub current: bool,
+    /// From the host's last answer for an open pull request.
+    #[serde(default)]
+    pub draft: bool,
+    #[serde(default)]
+    pub auto_merge: bool,
+    /// Every check rolled into one: failing if any fails, running if any runs; None when none ran.
+    #[serde(default)]
+    pub checks: Option<CheckState>,
+}
+
+impl PrStatus {
+    /// All checks as one state for a summary.
+    pub fn checks_summary(&self) -> Option<CheckState> {
+        if self.checks.is_empty() {
+            None
+        } else if self.checks.iter().any(|c| c.state == CheckState::Fail) {
+            Some(CheckState::Fail)
+        } else if self.checks_pending() {
+            Some(CheckState::Pending)
+        } else {
+            Some(CheckState::Pass)
+        }
+    }
 }
 
 /// A field a host asks for when connecting it in Settings.

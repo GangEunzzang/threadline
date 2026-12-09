@@ -1,10 +1,10 @@
 import type { StackEntry } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { stackNote } from "./stack";
+import { badgeOf, stackNote } from "./stack";
 import { prNumber } from "../../shared/hosts";
 import { readable } from "./commentText";
 
-const entry = (id: string, on: string, state: StackEntry["state"], current = false): StackEntry => ({ id: id as StackEntry["id"], title: id, on, url: null, state, current });
+const entry = (id: string, on: string, state: StackEntry["state"], current = false): StackEntry => ({ id: id as StackEntry["id"], title: id, on, url: null, state, current, draft: false, auto_merge: false, checks: null });
 
 describe("stackNote", () => {
   it("says the open feature moves when the one below merges", () => {
@@ -19,6 +19,16 @@ describe("stackNote", () => {
 
   it("is quiet for a feature alone", () => {
     expect(stackNote([entry("FEAT-1", "main", "open", true)])).toBeNull();
+  });
+});
+
+describe("badgeOf", () => {
+  it("prefers draft, then auto-merge, over open", () => {
+    const open = entry("FEAT-1", "main", "open");
+    expect(badgeOf(open)).toBe("open");
+    expect(badgeOf({ ...open, auto_merge: true })).toBe("auto");
+    expect(badgeOf({ ...open, draft: true, auto_merge: true })).toBe("draft");
+    expect(badgeOf({ ...entry("FEAT-1", "main", "merged"), draft: true })).toBe("merged");
   });
 });
 
