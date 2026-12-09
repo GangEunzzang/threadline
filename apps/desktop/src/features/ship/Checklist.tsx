@@ -5,7 +5,7 @@ import styles from "./Ship.module.css";
 
 const text: Dict<
   | "spec" | "design" | "criteria" | "ofTotal" | "noReport" | "checks" | "lastFailed" | "notRun" | "ci" | "failing" | "running"
-  | "noneSetUp" | "review" | "toLook" | "none" | "title" | "done" | "notDone" | "waiting"
+  | "noneSetUp" | "review" | "toLook" | "none" | "title" | "done" | "notDone" | "waiting" | "screens" | "screensFailed" | "screensStale" | "screensPassed"
 > = {
   en: {
     spec: "Spec approved",
@@ -27,6 +27,10 @@ const text: Dict<
     done: "Done",
     notDone: "Not done",
     waiting: "Waiting",
+    screens: "Screen checks",
+    screensFailed: "Failed on {names}",
+    screensStale: "Code changed since",
+    screensPassed: "{n} passed",
   },
   ko: {
     spec: "스펙 승인",
@@ -48,10 +52,19 @@ const text: Dict<
     done: "완료",
     notDone: "안 됨",
     waiting: "기다리는 중",
+    screens: "화면 점검",
+    screensFailed: "{names} 실패",
+    screensStale: "이후 코드 바뀜",
+    screensPassed: "{n}개 통과",
   },
 };
 
 type Item = { label: string; ok: boolean | null; note?: string };
+
+/** Screens whose latest check in this feature's folder failed on the current code. They warn before ship; they never block it. */
+export function failedScreens(f: FeatureView): string[] {
+  return f.screen_checks.filter((c) => !c.passed && !c.stale).map((c) => c.name);
+}
 
 export function checklist(f: FeatureView, pr: PrStatus | undefined): Item[] {
   const t = tr(text);
@@ -66,6 +79,15 @@ export function checklist(f: FeatureView, pr: PrStatus | undefined): Item[] {
     items.push({ label: t("criteria"), ok: f.progress ? met >= f.criteria.length : null, note: f.progress ? t("ofTotal", { met, total: f.criteria.length }) : t("noReport") });
   }
   items.push({ label: t("checks"), ok: status("qa") === "done" ? true : f.checks?.ok === false && !f.checks.stale ? false : null, note: status("qa") === "done" ? undefined : f.checks?.ok === false ? t("lastFailed") : t("notRun") });
+  if (f.screen_checks.length > 0) {
+    const failed = failedScreens(f);
+    const stale = f.screen_checks.some((c) => c.stale);
+    items.push({
+      label: t("screens"),
+      ok: failed.length > 0 ? false : stale ? null : true,
+      note: failed.length > 0 ? t("screensFailed", { names: failed.join(", ") }) : stale ? t("screensStale") : t("screensPassed", { n: f.screen_checks.length }),
+    });
+  }
   if (pr) {
     const failing = pr.checks.filter((c) => c.state === "fail").length;
     const pending = pr.checks.filter((c) => c.state === "pending").length;

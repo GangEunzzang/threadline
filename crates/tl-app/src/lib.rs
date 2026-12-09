@@ -64,6 +64,9 @@ struct Inner {
     ports: Ports,
     publish: Publish,
     runs: Mutex<HashMap<FeatureId, Box<dyn RunHandle>>>,
+    queue: Mutex<map::Queue>,
+    /// Held while map runs are finished and saved, so each finish is recorded once.
+    settling: Mutex<()>,
 }
 
 #[derive(Clone)]
@@ -75,7 +78,14 @@ impl App {
     pub fn new(repo: &Path, ports: Ports, publish: Publish) -> AppResult<Self> {
         ports.vcs.ignore_locally(repo, ".threadline/")?;
         Ok(Self {
-            inner: Arc::new(Inner { repo: repo.to_path_buf(), ports, publish, runs: Mutex::new(HashMap::new()) }),
+            inner: Arc::new(Inner {
+                repo: repo.to_path_buf(),
+                ports,
+                publish,
+                runs: Mutex::new(HashMap::new()),
+                queue: Mutex::new(map::Queue::default()),
+                settling: Mutex::new(()),
+            }),
         })
     }
 

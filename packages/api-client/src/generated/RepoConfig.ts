@@ -24,4 +24,8 @@ ignore?: Array<string>,
 /**
  * Design rules the agent reads before drawing (files or folders, in or outside the repository), e.g. a design system's DESIGN-LANGUAGE.md.
  */
-design_guides?: Array<string>, };
+design_guides?: Array<string>, 
+/**
+ * After the agent builds, run the journeys of the screens the feature changed. Off unless the team turns it on.
+ */
+auto_runs?: boolean, };

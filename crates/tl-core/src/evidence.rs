@@ -122,6 +122,12 @@ pub struct MapRun {
     /// A recording of the run to play back.
     #[serde(default)]
     pub video: Option<String>,
+    /// The feature whose folder the run used; none for the repository itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feature: Option<crate::ids::FeatureId>,
+    /// Started on its own after a build, not by a person.
+    #[serde(default)]
+    pub auto: bool,
 }
 
 impl MapRun {
@@ -151,6 +157,129 @@ pub fn strip_order(steps: &[EvidenceStep]) -> Vec<usize> {
     let mut idx: Vec<usize> = (0..steps.len()).collect();
     idx.sort_by_key(|&i| (steps[i].status != StepStatus::Fail, i));
     idx
+}
+
+/// A screen to run in the repository's queue, for a feature's folder or the repository itself.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct QueuedRun {
+    pub feature: Option<crate::ids::FeatureId>,
+    pub screen: String,
+    pub name: String,
+    pub auto: bool,
+}
+
+/// The repository's run queue: one screen runs at a time, the rest wait in order.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct QueueView {
+    pub current: Option<QueuedRun>,
+    pub waiting: Vec<QueuedRun>,
+}
+
+impl QueueView {
+    pub fn has(&self, feature: Option<&crate::ids::FeatureId>, screen: &str) -> bool {
+        self.current.iter().chain(&self.waiting).any(|q| q.feature.as_ref() == feature && q.screen == screen)
+    }
+}
+
+/// The newest passing run that started before `run`: what a run is compared with. Runs are newest first.
+pub fn baseline<'a>(runs: &'a [MapRun], run: &MapRun) -> Option<&'a MapRun> {
+    runs.iter().find(|r| r.id != run.id && r.started_ms <= run.started_ms && r.passed())
+}
+
+/// A screenshot decoded to 8-bit RGBA.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pixels {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// A pixel counts as changed when any channel moved by more than this, so compression noise doesn't.
+pub const PIXEL_TOLERANCE: u8 = 24;
+/// A screenshot counts as changed when more than this share of its pixels changed.
+pub const SCREEN_CHANGED: f32 = 0.01;
+
+/// The share of pixels that changed between two screenshots, from 0 to 1. Different sizes count as all changed.
+pub fn pixel_change(a: &Pixels, b: &Pixels) -> f32 {
+    let n = (a.width as usize) * (a.height as usize);
+    if a.width != b.width || a.height != b.height || n == 0 || a.rgba.len() != n * 4 || b.rgba.len() != n * 4 {
+        return 1.0;
+    }
+    let changed = a.rgba.as_chunks::<4>().0.iter().zip(b.rgba.as_chunks::<4>().0).filter(|(p, q)| p.iter().zip(q.iter()).any(|(x, y)| x.abs_diff(*y) > PIXEL_TOLERANCE)).count();
+    changed as f32 / n as f32
+}
+
+/// Why a step is tagged as changed against the last passing run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum StepChange {
+    Same,
+    /// Passed before and not now, or the other way round.
+    Status,
+    /// The screenshot looks different, or only one run has one.
+    Screen,
+    /// The step is only in this run.
+    New,
+    /// The step was in the last passing run and isn't now.
+    Gone,
+}
+
+/// One step side by side: its place in this run and in the last passing run.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct StepPair {
+    pub now: Option<u32>,
+    pub before: Option<u32>,
+    pub change: StepChange,
+    /// The share of pixels that changed, when both screenshots could be read.
+    pub screen_change: Option<f32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct RunComparison {
+    pub run: MapRun,
+    pub baseline: Option<MapRun>,
+    pub pairs: Vec<StepPair>,
+}
+
+fn step_key(s: &EvidenceStep) -> (String, String) {
+    let name = if s.id.trim().is_empty() { s.name.trim() } else { s.id.trim() };
+    (s.journey.trim().to_lowercase(), name.to_lowercase())
+}
+
+/// Matches steps by journey and id (or name), the n-th repeat with the n-th. This run's steps keep their order; steps only in `before` come last.
+pub fn pair_steps(now: &[EvidenceStep], before: &[EvidenceStep]) -> Vec<(Option<usize>, Option<usize>)> {
+    let mut used = vec![false; before.len()];
+    let mut pairs: Vec<(Option<usize>, Option<usize>)> = now
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let key = step_key(s);
+            let found = (0..before.len()).find(|&j| !used[j] && step_key(&before[j]) == key);
+            if let Some(j) = found {
+                used[j] = true;
+            }
+            (Some(i), found)
+        })
+        .collect();
+    pairs.extend(used.iter().enumerate().filter(|(_, u)| !**u).map(|(j, _)| (None, Some(j))));
+    pairs
+}
+
+/// The rule for the "changed" tag: the step is new or gone, its result differs, or more than `SCREEN_CHANGED` of its screenshot changed.
+/// `screen` is the share of changed pixels; callers pass 1.0 when only one run has a screenshot or the files can't be decoded and differ.
+pub fn step_change(now: Option<&EvidenceStep>, before: Option<&EvidenceStep>, screen: Option<f32>) -> StepChange {
+    match (now, before) {
+        (Some(_), None) => StepChange::New,
+        (None, _) => StepChange::Gone,
+        (Some(a), Some(b)) if a.status != b.status => StepChange::Status,
+        _ if screen.is_some_and(|s| s > SCREEN_CHANGED) => StepChange::Screen,
+        _ => StepChange::Same,
+    }
 }
 
 /// What a run looks like on its map card.
@@ -185,6 +314,40 @@ impl From<&MapRun> for RunSummary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn steps_pair_by_journey_and_name_and_change_by_a_simple_rule() {
+        let step = |j: &str, n: &str, st| EvidenceStep { journey: j.into(), name: n.into(), status: st, ..EvidenceStep::default() };
+        let now = vec![step("cart", "Opens", StepStatus::Pass), step("cart", "Adds", StepStatus::Fail), step("cart", "Pays", StepStatus::Pass)];
+        let before = vec![step("cart", "Adds", StepStatus::Pass), step("cart", "Opens", StepStatus::Pass), step("cart", "Leaves", StepStatus::Pass)];
+        assert_eq!(pair_steps(&now, &before), vec![(Some(0), Some(1)), (Some(1), Some(0)), (Some(2), None), (None, Some(2))]);
+        assert_eq!(step_change(now.first(), before.get(1), Some(0.0)), StepChange::Same);
+        assert_eq!(step_change(now.first(), before.get(1), Some(0.005)), StepChange::Same, "under 1% is noise");
+        assert_eq!(step_change(now.first(), before.get(1), Some(0.2)), StepChange::Screen);
+        assert_eq!(step_change(now.get(1), before.first(), Some(0.0)), StepChange::Status, "the result changes first");
+        assert_eq!(step_change(now.get(2), None, None), StepChange::New);
+        assert_eq!(step_change(None, before.get(2), None), StepChange::Gone);
+    }
+
+    #[test]
+    fn pixel_change_counts_pixels_past_the_tolerance() {
+        let img = |v: &[u8]| Pixels { width: 2, height: 2, rgba: v.iter().flat_map(|&x| [x, x, x, 255]).collect() };
+        let a = img(&[0, 0, 0, 0]);
+        assert_eq!(pixel_change(&a, &a), 0.0);
+        assert_eq!(pixel_change(&a, &img(&[10, 20, 0, 0])), 0.0, "small shifts are noise");
+        assert_eq!(pixel_change(&a, &img(&[200, 0, 0, 0])), 0.25);
+        assert_eq!(pixel_change(&a, &Pixels { width: 4, height: 1, rgba: a.rgba.clone() }), 1.0, "a different size is a different screen");
+    }
+
+    #[test]
+    fn the_baseline_is_the_newest_earlier_pass() {
+        let mut runs: Vec<MapRun> = (0..4).rev().map(|i| MapRun { started_ms: i, ..run(&format!("r{i}"), Some(1), true) }).collect();
+        runs[2].exit_code = Some(0);
+        runs[3].exit_code = Some(0);
+        assert_eq!(baseline(&runs, &runs[0]).map(|r| r.id.as_str()), Some("r1"));
+        assert_eq!(baseline(&runs, &runs[2]).map(|r| r.id.as_str()), Some("r0"), "never itself");
+        assert!(baseline(&runs, &runs[3]).is_none());
+    }
 
     fn run(id: &str, code: Option<i32>, finished: bool) -> MapRun {
         MapRun { id: id.into(), screen: "home".into(), exit_code: code, finished_ms: finished.then_some(1), ..MapRun::default() }

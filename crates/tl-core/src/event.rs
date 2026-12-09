@@ -64,6 +64,8 @@ pub enum EventKind {
     SpecAnswered { id: String, answer: String },
     CriteriaReport { purpose: RunPurpose, items: Vec<crate::spec::CriterionStatus> },
     Shipped { method: ShipMethod, commit: String, target: String, url: Option<String> },
+    /// A map screen's journeys ran in the feature's folder.
+    ScreenRunFinished { run: String, screen: String, name: String, passed: bool, steps: u32, steps_passed: u32, auto: bool },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

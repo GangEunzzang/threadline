@@ -94,11 +94,12 @@ Where people actually work: chat with the agent on the left, the work itself on 
 |---|---|---|---|---|
 | QA-1 | Run the repository's test command on the feature branch | 5 · QA | built (suggests npm/pnpm/yarn/cargo/go/pytest/make) | v0.1 |
 | QA-2 | Results grouped by done-when criterion | 5 · QA | built (agent checks each Done when item, read-only) | v0.1 |
-| QA-3 | Screen checks with screenshots | 5 · QA | partly built (map runs show each step's screenshot via QA-6/QA-7; not yet in the feature's QA step) | v0.2 |
+| QA-3 | Screen checks with screenshots | 5 · QA | built (the screens a feature changes run in its folder from its Checks step; runs and step screenshots grouped per screen) | v0.2 |
 | QA-4 | Send a failure back to the agent | 5 · QA | built | v0.1 |
 | QA-5 | Accept a failed check by hand | 5 · QA | built (mark as verified) | v0.1 |
 | QA-6 | Read step evidence from journey runs: `THREADLINE_RUN_DIR`, `manifest.json`, runs kept per repository | 8 · Feature map | built (last 20 runs plus the last passing one, in `.threadline/runs/`) | v0.2 |
 | QA-7 | Runs tab: run list, step strip with failures first, full-size step, send the failed step back with its screenshot | 8 · Feature map | built (to the feature changing the screen, or a new feature) | v0.2 |
+| QA-9 | Compare a run with the last passing run of the same screen, side by side, with a "changed" tag per step | 8 · Feature map | built (changed = result differs, step new or gone, or over 1% of screenshot pixels moved by more than 24 of 255; PNG and JPEG are compared by pixels, other formats by bytes) | v0.3 |
 | QA-8 | Watch a run live in a right panel (screen image refreshed under a second, steps ticking off), replay the recording afterwards, page through steps full size with ← → | 8 · Feature map | built (`current`, `pending`, `live`, `video` in `manifest.json`) | v0.2.1 |
 
 ## SH · Ship
@@ -124,6 +125,7 @@ The map of the user's own app: every screen, how to reach it, and what "working"
 | MAP-4 | Show which features changed a screen | 8 · Feature map | built | v0.1 |
 | MAP-5 | Run a screen's journeys, or all of them | 8 · Feature map | built (runs each screen’s journey commands; results kept as runs, QA-6) | v0.1 |
 | MAP-6 | Latest screenshot on map cards | 8 · Feature map | built | v0.2 |
+| MAP-7 | Auto-runs: after the agent builds a feature, run the journeys of the screens it changed before ship; off by default, one queue per repository, a failure warns and doesn't block | 8 · Feature map | built (Repository setup switch; queue shown on the map and the Checks step; no way to cancel a queued run yet) | v0.2.1 |
 
 ## DP · Releases
 

@@ -6,7 +6,7 @@ import styles from "./Ship.module.css";
 
 const text: Dict<
   | "created" | "questionsOne" | "questions" | "specApproved" | "drafted" | "designApproved" | "designSkipped" | "checksPassed"
-  | "checksFailed" | "verified" | "specChecked" | "merged" | "pr" | "runsOne" | "runs" | "label" | "title"
+  | "checksFailed" | "verified" | "specChecked" | "merged" | "pr" | "runsOne" | "runs" | "label" | "title" | "screenPassed" | "screenFailed"
 > = {
   en: {
     created: "Feature created",
@@ -26,6 +26,8 @@ const text: Dict<
     runs: "Agent built it over {n} runs",
     label: "How this feature got here",
     title: "How it got here",
+    screenPassed: "Screen check passed on {name}",
+    screenFailed: "Screen check failed on {name}",
   },
   ko: {
     created: "기능을 만들었어요",
@@ -45,6 +47,8 @@ const text: Dict<
     runs: "에이전트가 {n}번 작업해서 만들었어요",
     label: "이 기능이 여기까지 온 과정",
     title: "지나온 과정",
+    screenPassed: "{name} 화면 점검 통과",
+    screenFailed: "{name} 화면 점검 실패",
   },
 };
 
@@ -92,6 +96,9 @@ export function steps(events: Event[]): Step[] {
         break;
       case "qa_verified":
         push(t("verified"));
+        break;
+      case "screen_run_finished":
+        push(t(k.passed ? "screenPassed" : "screenFailed", { name: k.name }));
         break;
       case "criteria_report": {
         const met = k.items.filter((i) => i.status === "done").length;

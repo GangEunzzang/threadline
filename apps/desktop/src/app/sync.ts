@@ -14,6 +14,10 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
   void client.invalidateQueries({ queryKey: keys.features(repo) });
   void client.invalidateQueries({ queryKey: keys.feature(repo, event.feature_id) });
   if (event.kind.type.startsWith("design") || event.kind.type === "shipped") void client.invalidateQueries({ queryKey: keys.library(repo) });
+  if (event.kind.type === "screen_run_finished" || event.kind.type === "run_finished") {
+    void client.invalidateQueries({ queryKey: keys.screenChecks(repo, event.feature_id) });
+    void client.invalidateQueries({ queryKey: ["map", repo] });
+  }
   notifyIfAway(client, repo, event);
 }
 

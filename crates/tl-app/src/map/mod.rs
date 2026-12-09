@@ -1,9 +1,14 @@
+mod queue;
+
+pub(crate) use queue::Queue;
+
 use tl_core::t;
 use crate::{App, AppError, AppResult};
 use crate::session::SendOptions;
-use tl_core::evidence::{to_prune, MapRun, RunSummary, StepStatus};
-use tl_core::map::{health, FeatureMap, MapScreen, MapView, ScreenChange, MapScreenView};
-use tl_core::FeatureView;
+use std::collections::HashSet;
+use tl_core::evidence::{baseline, pair_steps, pixel_change, step_change, to_prune, MapRun, RunComparison, RunSummary, StepPair, StepStatus};
+use tl_core::map::{health, FeatureMap, FeatureScreen, FeatureScreens, MapScreen, MapView, ScreenChange, MapScreenView};
+use tl_core::{EventKind, FeatureId, FeatureView};
 
 /// The end of the output kept with a run, enough to explain a failure that wrote no steps.
 const OUTPUT_TAIL: usize = 6_000;
@@ -20,8 +25,12 @@ fn tail(text: &str) -> String {
 }
 
 impl App {
-    fn map_key(&self, screen: &str) -> String {
-        format!("{}#map#{screen}", self.repo().display())
+    /// Runs in a feature's folder have their own process, so they can go while the repository's own run of the screen does.
+    fn map_key(&self, screen: &str, feature: Option<&FeatureId>) -> String {
+        match feature {
+            Some(f) => format!("{}#map#{screen}#{f}", self.repo().display()),
+            None => format!("{}#map#{screen}", self.repo().display()),
+        }
     }
 
     fn screen(&self, map: &FeatureMap, id: &str) -> AppResult<MapScreen> {
@@ -31,11 +40,19 @@ impl App {
     /// Finishes runs whose command has ended, reads their evidence, and drops old runs.
     fn settle_runs(&self, screen: &str) -> Vec<MapRun> {
         let ports = &self.inner.ports;
+        let guard = self.inner.settling.lock();
         let mut runs = ports.runs.list(self.repo(), screen);
-        let process = ports.processes.view(&self.map_key(screen));
-        for (i, run) in runs.iter_mut().enumerate().filter(|(_, r)| r.running()) {
+        let mut seen = HashSet::new();
+        let mut ended_runs = Vec::new();
+        for run in runs.iter_mut() {
+            let key = self.map_key(screen, run.feature.as_ref());
+            let newest = seen.insert(key.clone());
+            if !run.running() {
+                continue;
+            }
+            let process = if newest { ports.processes.view(&key) } else { None };
             let ended = match &process {
-                Some(p) if i == 0 && p.command == run.command => (!p.running).then(|| (p.exit_code, tail(&p.output))),
+                Some(p) if p.command == run.command => (!p.running).then(|| (p.exit_code, tail(&p.output))),
                 _ => None,
             };
             match ended {
@@ -51,7 +68,7 @@ impl App {
                     run.pending = Vec::new();
                     run.live = None;
                 }
-                None if i == 0 && process.as_ref().is_some_and(|p| p.running) => {
+                None if process.as_ref().is_some_and(|p| p.running) => {
                     // Shown, not saved: the command rewrites its manifest as it goes.
                     if let Some(m) = ports.runs.manifest(self.repo(), &run.id) {
                         run.target = m.target;
@@ -66,13 +83,28 @@ impl App {
             }
             run.finished_ms = Some(ports.clock.now_ms());
             let _ = ports.runs.save(self.repo(), run);
+            if run.feature.is_some() {
+                ended_runs.push(run.clone());
+            }
         }
         let gone = to_prune(&runs);
         for id in &gone {
             ports.runs.remove(self.repo(), id);
         }
         runs.retain(|r| !gone.contains(&r.id));
+        drop(guard);
+        for run in ended_runs {
+            self.record_screen_run(&run);
+        }
         runs
+    }
+
+    fn record_screen_run(&self, run: &MapRun) {
+        let Some(feature) = &run.feature else { return };
+        let map = self.inner.ports.maps.read(self.repo()).ok().flatten().unwrap_or_default();
+        let name = self.screen(&map, &run.screen).map(|s| s.name).unwrap_or_else(|_| run.screen.clone());
+        let s = RunSummary::from(run);
+        let _ = self.record(feature, EventKind::ScreenRunFinished { run: run.id.clone(), screen: run.screen.clone(), name, passed: s.passed, steps: s.steps, steps_passed: s.steps_passed, auto: run.auto });
     }
 
     pub fn feature_map(&self) -> AppResult<MapView> {
@@ -90,13 +122,13 @@ impl App {
                     .filter(|f| f.files.iter().any(|c| s.touches(&c.path)))
                     .map(|f| ScreenChange { feature: f.id.clone(), title: f.title.clone(), shipped: f.shipped.as_ref().is_some_and(|x| !x.stale) })
                     .collect();
-                let last_run = self.inner.ports.processes.view(&self.map_key(&s.id));
-                let latest = self.settle_runs(&s.id).first().map(RunSummary::from);
+                let last_run = self.inner.ports.processes.view(&self.map_key(&s.id, None));
+                let latest = self.settle_runs(&s.id).iter().find(|r| r.feature.is_none()).map(RunSummary::from);
                 let changing = changed_by.iter().any(|c| !c.shipped);
                 MapScreenView { id: s.id.clone(), health: health(last_run.as_ref(), latest.as_ref(), changing), changed_by, last_run, latest }
             })
             .collect();
-        Ok(MapView { exists, map, screens })
+        Ok(MapView { exists, map, screens, queue: self.queue_view() })
     }
 
     pub fn draft_map(&self) -> AppResult<FeatureMap> {
@@ -120,35 +152,127 @@ impl App {
 
     /// Runs the screen's journey commands from the repository root, in a fresh run folder the commands can write evidence to.
     pub fn run_screen(&self, screen: &str) -> AppResult<MapView> {
-        let view = self.feature_map()?;
-        let s = self.screen(&view.map, screen)?;
+        let map = self.inner.ports.maps.read(self.repo())?.unwrap_or_default();
+        let s = self.screen(&map, screen)?;
+        self.start_run(&s, None, false)?;
+        self.feature_map()
+    }
+
+    /// Starts one run of a screen's journeys, in the feature's folder when one is given. Returns the run's id.
+    fn start_run(&self, s: &MapScreen, feature: Option<&FeatureView>, auto: bool) -> AppResult<String> {
         let command = s.command().ok_or_else(|| AppError::Rejected(t!("Give a journey a command first, such as an end-to-end test.", "먼저 사용 흐름에 명령을 정해 주세요. 예: end-to-end 테스트")))?;
-        if self.inner.ports.processes.view(&self.map_key(screen)).is_some_and(|p| p.running) {
+        let key = self.map_key(&s.id, feature.map(|f| &f.id));
+        if self.inner.ports.processes.view(&key).is_some_and(|p| p.running) {
             return Err(AppError::Rejected(t!("This screen is already running.", "이 화면은 이미 실행 중이에요.")));
         }
+        let cwd = match feature {
+            Some(f) => std::path::PathBuf::from(self.ensure_worktree_for(&f.id, f)?.1),
+            None => self.repo().to_path_buf(),
+        };
         let ports = &self.inner.ports;
         let now = ports.clock.now_ms();
-        let id = run_id(now, screen);
+        let id = run_id(now, &s.id);
         let dir = ports.runs.folder(self.repo(), &id)?;
         let journeys = s.journeys.iter().filter(|j| j.command.as_deref().is_some_and(|c| !c.trim().is_empty())).map(|j| j.name.replace(',', " ")).collect::<Vec<_>>().join(",");
         let env = vec![
             ("THREADLINE_RUN_DIR".to_string(), dir.display().to_string()),
-            ("THREADLINE_SCREEN".to_string(), screen.to_string()),
+            ("THREADLINE_SCREEN".to_string(), s.id.clone()),
             ("THREADLINE_JOURNEYS".to_string(), journeys),
         ];
-        ports.runs.save(self.repo(), &MapRun { id: id.clone(), screen: screen.into(), command: command.clone(), started_ms: now, ..MapRun::default() })?;
-        if let Err(e) = ports.processes.start_with(&self.map_key(screen), self.repo(), &command, &env) {
+        let run = MapRun { id: id.clone(), screen: s.id.clone(), command: command.clone(), started_ms: now, feature: feature.map(|f| f.id.clone()), auto, ..MapRun::default() };
+        ports.runs.save(self.repo(), &run)?;
+        if let Err(e) = ports.processes.start_with(&key, &cwd, &command, &env) {
             ports.runs.remove(self.repo(), &id);
             return Err(e.into());
         }
-        self.feature_map()
+        Ok(id)
     }
 
-    /// Runs of one screen, newest first.
-    pub fn screen_runs(&self, screen: &str) -> AppResult<Vec<MapRun>> {
+    /// Runs of one screen, newest first; only one feature's when `feature` is given.
+    pub fn screen_runs(&self, screen: &str, feature: Option<&FeatureId>) -> AppResult<Vec<MapRun>> {
         let map = self.inner.ports.maps.read(self.repo())?.unwrap_or_default();
         self.screen(&map, screen)?;
-        Ok(self.settle_runs(screen))
+        let mut runs = self.settle_runs(screen);
+        if let Some(f) = feature {
+            runs.retain(|r| r.feature.as_ref() == Some(f));
+        }
+        Ok(runs)
+    }
+
+    /// The map screens a feature changes, with the runs made in its folder.
+    pub fn feature_screens(&self, id: &FeatureId) -> AppResult<FeatureScreens> {
+        let feature = self.load(id)?;
+        let saved = self.inner.ports.maps.read(self.repo())?;
+        let map_exists = saved.is_some();
+        let screens = changed_screens(&saved.unwrap_or_default(), &feature)
+            .into_iter()
+            .map(|s| {
+                let runs = self.settle_runs(&s.id).into_iter().filter(|r| r.feature.as_ref() == Some(id)).collect();
+                FeatureScreen { runnable: s.command().is_some(), id: s.id, name: s.name, route: s.route, runs }
+            })
+            .collect();
+        let auto_runs = self.repo_config().ok().flatten().is_some_and(|c| c.auto_runs);
+        Ok(FeatureScreens { map_exists, screens, queue: self.queue_view(), auto_runs })
+    }
+
+    /// Queues every screen the feature changes to run in its folder, one at a time.
+    pub fn run_feature_screens(&self, id: &FeatureId) -> AppResult<FeatureScreens> {
+        self.enqueue_feature(id, false)?;
+        self.feature_screens(id)
+    }
+
+    /// After a build, when the repository turned auto-runs on. Failures only show as a warning before ship.
+    pub(crate) fn after_build(&self, id: &FeatureId) {
+        if self.repo_config().ok().flatten().is_some_and(|c| c.auto_runs) {
+            let _ = self.enqueue_feature(id, true);
+        }
+    }
+
+    fn enqueue_feature(&self, id: &FeatureId, auto: bool) -> AppResult<()> {
+        let feature = self.load(id)?;
+        crate::qa::idle_run(&feature)?;
+        let map = self.inner.ports.maps.read(self.repo())?.ok_or_else(|| AppError::Rejected(t!("Draft the map first, on the Map screen.", "먼저 지도 화면에서 지도를 그려 주세요.")))?;
+        let screens: Vec<MapScreen> = changed_screens(&map, &feature).into_iter().filter(|s| s.command().is_some()).collect();
+        if screens.is_empty() {
+            return Err(AppError::Rejected(t!(
+                "None of the screens this feature changes has a journey command to run.",
+                "이 기능이 바꾸는 화면 중 실행할 사용 흐름 명령이 있는 화면이 없어요."
+            )));
+        }
+        self.enqueue(screens.into_iter().map(|s| tl_core::QueuedRun { feature: Some(id.clone()), screen: s.id, name: s.name, auto }).collect());
+        Ok(())
+    }
+
+    /// A run side by side with the last passing run of the same screen, each step tagged when it changed.
+    pub fn compare_run(&self, screen: &str, run: &str) -> AppResult<RunComparison> {
+        let runs = self.screen_runs(screen, None)?;
+        let now = runs.iter().find(|r| r.id == run).cloned().ok_or_else(|| AppError::Rejected(t!("That run is gone.", "그 실행 기록은 지워졌어요.")))?;
+        let Some(before) = baseline(&runs, &now).cloned() else {
+            return Ok(RunComparison { run: now, baseline: None, pairs: Vec::new() });
+        };
+        let pairs = pair_steps(&now.steps, &before.steps)
+            .into_iter()
+            .map(|(i, j)| {
+                let a = i.and_then(|i| now.steps.get(i));
+                let b = j.and_then(|j| before.steps.get(j));
+                let screen_change = match (a.and_then(|s| s.screenshot.as_deref()), b.and_then(|s| s.screenshot.as_deref())) {
+                    (Some(x), Some(y)) => Some(self.screen_change((&now.id, x), (&before.id, y))),
+                    (Some(_), None) | (None, Some(_)) if a.is_some() && b.is_some() => Some(1.0),
+                    _ => None,
+                };
+                StepPair { now: i.map(|i| i as u32), before: j.map(|j| j as u32), change: step_change(a, b, screen_change), screen_change }
+            })
+            .collect();
+        Ok(RunComparison { run: now, baseline: Some(before), pairs })
+    }
+
+    fn screen_change(&self, a: (&str, &str), b: (&str, &str)) -> f32 {
+        let runs = &self.inner.ports.runs;
+        match (runs.pixels(self.repo(), a.0, a.1), runs.pixels(self.repo(), b.0, b.1)) {
+            (Some(x), Some(y)) => pixel_change(&x, &y),
+            _ if runs.same_file(self.repo(), a, b) => 0.0,
+            _ => 1.0,
+        }
     }
 
     /// A screenshot or screen tree from a run.
@@ -156,7 +280,7 @@ impl App {
         Ok(self.inner.ports.runs.file(self.repo(), run, name)?)
     }
 
-    /// Sends a failing step to an agent with its screenshot: to the feature changing this screen, or as a new feature.
+    /// Sends a failing step to an agent with its screenshot: to the feature the run checked or the one changing this screen, or as a new feature.
     pub fn send_back_step(&self, screen: &str, run: &str, step: usize) -> AppResult<FeatureView> {
         let view = self.feature_map()?;
         let s = self.screen(&view.map, screen)?;
@@ -180,12 +304,18 @@ impl App {
             None => text.push_str(&t!("\nThere is no screenshot for this step.", "\n이 단계에는 스크린샷이 없어요.")),
         }
         text.push_str(&t!("\nFix it so the step passes, then say what you changed.", "\n이 단계가 통과하도록 고친 뒤 무엇을 바꿨는지 알려 주세요."));
-        if let Some(c) = view.screens.iter().find(|v| v.id == screen).and_then(|v| v.changed_by.iter().find(|c| !c.shipped)) {
+        let changing = view.screens.iter().find(|v| v.id == screen).and_then(|v| v.changed_by.iter().find(|c| !c.shipped)).map(|c| c.feature.clone());
+        let target = found.feature.clone().filter(|f| self.load(f).is_ok_and(|v| v.shipped.as_ref().is_none_or(|x| x.stale))).or(changing);
+        if let Some(feature) = target {
             let options = SendOptions { attachments: shot.iter().map(|p| p.display().to_string()).collect(), ..SendOptions::default() };
-            return self.send_message(&c.feature, &text, options);
+            return self.send_message(&feature, &text, options);
         }
         self.create_feature(&format!("{}\n{text}", t!("Fix the {} screen", "{} 화면 고치기", s.name)))
     }
+}
+
+fn changed_screens(map: &FeatureMap, feature: &FeatureView) -> Vec<MapScreen> {
+    map.areas.iter().flat_map(|a| &a.screens).filter(|s| feature.files.iter().any(|c| s.touches(&c.path))).cloned().collect()
 }
 
 #[cfg(test)]

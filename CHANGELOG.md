@@ -14,4 +14,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - Settings, an agents page with spend, feature folder housekeeping, and clone from GitHub.
 - Features from GitHub, Linear and Jira issues.
 - A feature map of screens, journeys and health.
+- Screen checks on a feature's Checks step: the journeys of the screens it changes run in its folder, with every step's screenshot.
+- Auto-runs (off by default): after the agent builds, changed screens run one at a time in a per-repository queue; a failure warns before ship and doesn't block it.
+- Compare a run with the last passing run of the same screen, side by side, with a "changed" tag on each step that differs.
 - ⌘K palette, light and dark themes, notifications and a Dock badge.

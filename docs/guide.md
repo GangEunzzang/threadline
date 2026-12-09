@@ -119,7 +119,14 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - **Run** opens a panel on the right that shows the app moving through the steps live, each one ticking off as it passes or fails. When the run ends the panel plays back the recording, or the step screenshots in order. **Watch it live** or **Watch the replay** under **Runs** opens it again. Drag its left edge to make it wider.
 - Click a step to see it full size; ← and → move through the run's screenshots and Esc closes.
 - Open a failed step and press **Send back to the agent**. It goes, with its screenshot, to the feature that is changing the screen, or starts a new feature.
+- **Compare with the last pass** (under **Runs**) puts a finished run next to the last run of the same screen that passed. A step is tagged **Changed** when its result differs, it is new or gone, or more than 1% of its screenshot changed (a pixel counts when a color channel moved by more than 24 of 255, so compression noise doesn't). PNG and JPEG screenshots are compared pixel by pixel; other formats only by their bytes.
 - **Edit map** edits the JSON directly.
+
+### Screen checks on a feature
+
+- The **Checks** step lists the map screens the feature changes (screens whose files it touched). **Run screen checks** runs their journeys in the feature's own folder, so you see the feature's version of each screen, step by step with screenshots. Open a failed step to send it back to the agent.
+- Runs wait in one queue per repository and go one screen at a time. What runs now and how many wait shows on the Checks step and on the map.
+- **Repository setup → Screen checks after each build** (off by default) queues these runs on its own every time the agent finishes building. If a screen fails, Ship shows a warning and the ready-to-merge list marks it, but you can still ship.
 
 ## Several repositories
 

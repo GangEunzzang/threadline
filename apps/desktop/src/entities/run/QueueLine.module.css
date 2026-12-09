@@ -1,0 +1,6 @@
+.line { margin: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--tl-size-meta); color: var(--tl-accent-deep); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tl-accent); animation: pulse 1.2s ease-in-out infinite; }
+.auto { font-weight: 600; }
+.meta { color: var(--tl-muted); }
+@keyframes pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .dot { animation: none; } }

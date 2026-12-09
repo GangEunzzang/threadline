@@ -33,6 +33,9 @@ pub struct RepoConfig {
     /// Design rules the agent reads before drawing (files or folders, in or outside the repository), e.g. a design system's DESIGN-LANGUAGE.md.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub design_guides: Vec<String>,
+    /// After the agent builds, run the journeys of the screens the feature changed. Off unless the team turns it on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_runs: bool,
 }
 
 /// Which part of the repository the map draft and design scans read.

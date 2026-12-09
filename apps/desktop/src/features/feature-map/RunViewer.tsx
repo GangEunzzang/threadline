@@ -5,10 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { ago, duration } from "../../shared/time";
-import { Shot } from "./Runs";
+import { liveRows, outcome, Shot, shotIndexes, StepViewer, type LiveRow, type RunOutcome } from "../../entities/run";
 import { clampWidth, useRunViewer } from "./runViewerStore";
-import { liveRows, outcome, shotIndexes, type LiveRow, type RunOutcome } from "./runModel";
-import { StepViewer } from "./StepViewer";
 import styles from "./RunViewer.module.css";
 
 const text: Dict<
@@ -207,8 +205,8 @@ export function RunViewer({ repo, screenName, onSent }: { repo: string; screenNa
   const width = useRunViewer((s) => s.width);
   const close = useRunViewer((s) => s.close);
   const runs = useQuery({
-    queryKey: ["mapRuns", repo, screen],
-    queryFn: () => call("map.runs", { repo, screen: screen ?? "" }),
+    queryKey: ["mapRuns", repo, screen, null],
+    queryFn: () => call("map.runs", { repo, screen: screen ?? "", feature: null }),
     enabled: Boolean(screen),
     refetchInterval: (q) => (q.state.data?.some((r) => r.finished_ms === null) ? 700 : false),
   });

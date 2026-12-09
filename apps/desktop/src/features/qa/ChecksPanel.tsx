@@ -8,6 +8,7 @@ import { useT, type Dict } from "../../shared/i18n";
 import { useAskForFix, useRunChecks, useSuggestedChecks, useVerify, useVerifySpec } from "./api";
 import styles from "./Checks.module.css";
 import { fixPrompt } from "./fixPrompt";
+import { ScreenChecks } from "./ScreenChecks";
 
 const text: Dict<
   | "command" | "runAgain" | "runChecks" | "formHelp" | "runBefore" | "runAfter" | "lastResult" | "passed" | "failed"
@@ -227,6 +228,7 @@ export function ChecksPanel({ repo, feature }: { repo: string; feature: FeatureV
     <div className={styles.panel}>
       {suggestion.isSuccess && <CommandForm repo={repo} feature={feature} initial={suggestion.data ?? ""} />}
       <Result repo={repo} feature={feature} />
+      <ScreenChecks repo={repo} feature={feature} />
       <Verify2 repo={repo} feature={feature} />
       <Verify repo={repo} feature={feature} />
     </div>

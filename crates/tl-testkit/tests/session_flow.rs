@@ -413,7 +413,7 @@ fn a_map_run_keeps_its_evidence_and_sends_a_failed_step_back() {
     assert_eq!(var("THREADLINE_SCREEN").as_deref(), Some("home"));
     assert!(app.run_screen("home").is_err(), "one run of a screen at a time");
     let id = dir.rsplit('/').next().expect("id").to_string();
-    assert!(app.screen_runs("home").expect("runs")[0].running());
+    assert!(app.screen_runs("home", None).expect("runs")[0].running());
 
     runs.files.lock().expect("lock").extend([
         ((id.clone(), "manifest.json".into()), r#"{"target":"iPhone","steps":[{"journey":"home","name":"Opens","status":"pass","screenshot":"1.jpg"},{"journey":"home","name":"Shows the total","status":"fail","detail":"Total not found","screenshot":"2.jpg"}]}"#.into()),
@@ -426,7 +426,7 @@ fn a_map_run_keeps_its_evidence_and_sends_a_failed_step_back() {
     assert_eq!((latest.steps, latest.steps_passed, latest.passed), (2, 1, false), "a failed step fails the run even with exit 0");
     assert_eq!(latest.cover.as_deref(), Some("2.jpg"));
     assert_eq!(view.screens[0].health, tl_core::map::Health::Failing);
-    let recorded = app.screen_runs("home").expect("runs");
+    let recorded = app.screen_runs("home", None).expect("runs");
     assert_eq!(recorded[0].target, "iPhone");
     assert!(app.run_file(&id, "2.jpg").expect("file").starts_with("data:image/jpeg"));
 
@@ -453,7 +453,7 @@ fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
     write(
         r#"{"steps":[{"name":"Opens","status":"pass"}],"current":{"name":"Shows the total"},"pending":[{"name":"Saves"}],"live":"live.jpg"}"#,
     );
-    let run = app.screen_runs("home").expect("runs").remove(0);
+    let run = app.screen_runs("home", None).expect("runs").remove(0);
     assert!(run.running());
     assert_eq!(run.steps.len(), 1);
     assert_eq!(run.current.as_ref().map(|s| s.name.as_str()), Some("Shows the total"));
@@ -464,8 +464,93 @@ fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
     );
     let key = processes.started.lock().expect("lock").last().map(|s| s.0.clone()).expect("key");
     processes.finished.lock().expect("lock").push((key, 0));
-    let done = app.screen_runs("home").expect("runs").remove(0);
+    let done = app.screen_runs("home", None).expect("runs").remove(0);
     assert!(done.passed());
     assert_eq!((done.current, done.pending.len(), done.live), (None, 0, None), "progress goes away when the run ends");
     assert_eq!(done.video.as_deref(), Some("run.mp4"));
+}
+
+fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
+    for _ in 0..250 {
+        if done() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    panic!("timed out waiting for {what}");
+}
+
+fn put_files(runs: &tl_testkit::MemoryRuns, id: &str, files: &[(&str, &str)]) {
+    runs.files.lock().expect("lock").extend(files.iter().map(|(n, body)| ((id.to_string(), n.to_string()), body.to_string())));
+}
+
+#[test]
+fn after_a_build_changed_screens_run_in_the_feature_folder_and_compare_with_the_last_pass() {
+    let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
+    let (app, _, _, processes, runs) = app_parts(script);
+    app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    app.save_config(&tl_core::RepoConfig { auto_runs: true, ..tl_core::RepoConfig::default() }).expect("turns auto-runs on");
+
+    app.run_screen("home").expect("runs on the repository");
+    let base = app.screen_runs("home", None).expect("runs")[0].id.clone();
+    put_files(&runs, &base, &[
+        ("manifest.json", r#"{"steps":[{"journey":"home","name":"Opens","status":"pass","screenshot":"1.png"},{"journey":"home","name":"Shows the total","status":"pass","screenshot":"2.png"},{"journey":"home","name":"Saves","status":"pass"}]}"#),
+        ("1.png", "gray:10"),
+        ("2.png", "gray:10"),
+    ]);
+    let key = processes.started.lock().expect("lock").last().map(|s| s.0.clone()).expect("key");
+    processes.finished.lock().expect("lock").push((key, 0));
+    assert!(app.screen_runs("home", None).expect("runs")[0].passed());
+
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
+    wait_until("the auto-run to start", || processes.started.lock().expect("lock").iter().any(|s| s.0.ends_with("#FEAT-1")));
+    let (key, dir, _) = processes.started.lock().expect("lock").last().cloned().expect("started");
+    assert!(dir.ends_with(".threadline/worktrees/FEAT-1"), "runs in the feature folder: {}", dir.display());
+    let queue = app.queue_view();
+    assert!(queue.current.as_ref().is_some_and(|q| q.auto && q.screen == "home"));
+    assert!(app.run_feature_screens(&f.id).expect("asks again").queue.waiting.is_empty(), "a screen already queued isn't queued twice");
+
+    let run = app.screen_runs("home", Some(&f.id)).expect("runs").remove(0);
+    assert!(run.auto && run.running());
+    put_files(&runs, &run.id, &[
+        ("manifest.json", r#"{"steps":[{"journey":"home","name":"Opens","status":"pass","screenshot":"1.png"},{"journey":"home","name":"Shows the total","status":"pass","screenshot":"2.png"},{"journey":"home","name":"Pays","status":"fail"}]}"#),
+        ("1.png", "gray:12"),
+        ("2.png", "gray:200"),
+    ]);
+    processes.finished.lock().expect("lock").push((key, 0));
+    wait_until("the queue to empty", || app.queue_view().current.is_none());
+
+    let view = app.feature(&f.id).expect("loads");
+    let check = view.screen_checks.first().expect("screen check recorded");
+    assert_eq!((check.screen.as_str(), check.passed, check.auto, check.steps, check.steps_passed), ("home", false, true, 3, 2));
+    let screens = app.feature_screens(&f.id).expect("screens");
+    assert_eq!(screens.screens[0].runs.len(), 1, "only this feature's runs");
+    assert!(screens.auto_runs);
+    let map = app.feature_map().expect("map");
+    assert_eq!(map.screens[0].latest.as_ref().map(|l| l.id.as_str()), Some(base.as_str()), "the map shows the repository's own runs");
+
+    let compared = app.compare_run("home", &run.id).expect("compares");
+    assert_eq!(compared.baseline.as_ref().map(|b| b.id.as_str()), Some(base.as_str()));
+    let changes: Vec<_> = compared.pairs.iter().map(|p| p.change).collect();
+    use tl_core::StepChange::*;
+    assert_eq!(changes, vec![Same, Screen, New, Gone]);
+    assert_eq!(compared.pairs[0].screen_change, Some(0.0), "a small shift in gray is noise");
+    assert!(app.compare_run("home", &base).expect("compares").baseline.is_none(), "nothing passed before the first run");
+}
+
+#[test]
+fn auto_runs_stay_off_unless_the_repository_turns_them_on() {
+    let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
+    let (app, _, _, processes, _) = app_parts(script);
+    app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(processes.started.lock().expect("lock").is_empty());
+    assert!(!app.feature_screens(&f.id).expect("screens").auto_runs);
+    app.run_feature_screens(&f.id).expect("runs on request");
+    wait_until("the run to start", || !processes.started.lock().expect("lock").is_empty());
 }
