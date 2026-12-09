@@ -24,6 +24,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
                 return Err(t!("Agents are still working.", "에이전트가 아직 작업 중이에요."));
             }
             repos.save_terminals();
+            repos.stop_processes();
             std::thread::spawn(|| {
                 std::thread::sleep(std::time::Duration::from_millis(150));
                 std::process::exit(0);

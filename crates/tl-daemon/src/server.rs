@@ -43,6 +43,7 @@ fn save_terminals_on_stop(repos: Arc<Repos>) {
             _ = hup.recv() => {}
         }
         repos.save_terminals();
+        repos.stop_processes();
         std::process::exit(0);
     });
 }

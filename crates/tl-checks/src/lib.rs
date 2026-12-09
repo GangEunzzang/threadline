@@ -146,6 +146,7 @@ mod tests {
         assert!(fail.output.contains("code 3"));
     }
 }
+mod orphans;
 mod processes;
 pub use processes::ShellProcesses;
 mod picker;

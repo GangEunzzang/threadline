@@ -54,6 +54,7 @@ impl Repos {
         let machine = Arc::new(crate::machine::Machine::load(&data_dir));
         let claude = Arc::new(tl_agents::ClaudeSetup::new(data_dir.join("agent-tools")));
         claude.set(machine.prefs().user_tools);
+        let processes = Arc::new(tl_checks::ShellProcesses::recording_to(data_dir.join("processes.json")));
         let terminals = Arc::new(tl_checks::PtyTerminals::saving_to(term_sink(events.clone()), data_dir.join("terminals")));
         claude.set_allow_user_mcp(machine.prefs().allow_user_mcp);
         let accounts = Arc::new(tl_agents::LocalAccounts::new(&data_dir));
@@ -62,7 +63,7 @@ impl Repos {
             apps: Mutex::new(HashMap::new()),
             events,
             started_ms: SystemClock.now_ms(),
-            processes: Arc::new(tl_checks::ShellProcesses::default()),
+            processes,
             usage: Arc::new(tl_app::usage::UsageBook::with_accounts(tl_agents::builtin(claude.clone()), Arc::new(SystemClock), accounts)),
             machine,
             claude,
@@ -101,6 +102,11 @@ impl Repos {
 
     pub fn save_terminals(&self) {
         tl_core::ports::Terminals::flush(self.terminals.as_ref());
+    }
+
+    /// Stops preview servers and other commands, with everything they started, before the background service exits.
+    pub fn stop_processes(&self) {
+        self.processes.stop_all();
     }
 
     pub fn open(&self, path: &str) -> Result<(App, RepoInfo), String> {
