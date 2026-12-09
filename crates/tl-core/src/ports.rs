@@ -23,6 +23,13 @@ pub trait EventStore: Send + Sync {
     /// Features pinned to the sidebar, in the order shown. Private to this machine.
     fn pins(&self) -> PortResult<Vec<FeatureId>>;
     fn set_pins(&self, ids: &[FeatureId]) -> PortResult<()>;
+    /// A feature's terminal tabs. Private to this machine.
+    fn term_layout(&self, _feature: &FeatureId) -> PortResult<Option<crate::terminal::TermLayout>> {
+        Ok(None)
+    }
+    fn set_term_layout(&self, _feature: &FeatureId, _layout: &crate::terminal::TermLayout) -> PortResult<()> {
+        Ok(())
+    }
 }
 
 pub trait SpecFiles: Send + Sync {
@@ -314,6 +321,36 @@ pub trait Processes: Send + Sync {
     }
 }
 
+/// Output from a terminal pane, as it happens. `at` counts the pane's bytes before this chunk.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TermOutput {
+    Data { pane: String, at: u64, bytes: Vec<u8> },
+    Exit { pane: String, code: Option<i32> },
+}
+
+pub struct PaneSnapshot {
+    pub data: Vec<u8>,
+    pub end: u64,
+    pub running: bool,
+    pub exit_code: Option<i32>,
+    /// Output the pane had before the background service restarted, if any.
+    pub before: Vec<u8>,
+}
+
+/// Interactive terminals the daemon owns, so they outlive the window.
+pub trait Terminals: Send + Sync {
+    /// Starts `command` (or the login shell) in a new terminal, unless the pane already has one. True when it started now.
+    fn open(&self, pane: &str, dir: &Path, command: Option<&str>, cols: u16, rows: u16) -> PortResult<bool>;
+    fn snapshot(&self, pane: &str) -> Option<PaneSnapshot>;
+    fn write(&self, pane: &str, data: &[u8]) -> PortResult<()>;
+    fn resize(&self, pane: &str, cols: u16, rows: u16) -> PortResult<()>;
+    /// Asks programs to draw again, for a window that comes back to a running pane.
+    fn redraw(&self, _pane: &str) {}
+    /// Saves every pane's output now, before the background service stops.
+    fn flush(&self) {}
+    fn close(&self, pane: &str);
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum AgentEvent {
     Session(String),
@@ -325,6 +362,15 @@ pub enum AgentEvent {
     Finished { ok: bool, summary: Option<String>, duration_ms: u64, cost_usd: Option<f64> },
     /// Plan limits as the agent reported them mid-run. `hit` means it stopped working because one ran out.
     Limits { windows: Vec<crate::usage::LimitWindow>, hit: bool, resets_ms: Option<i64> },
+    /// Tokens this run used.
+    Usage(TokenUsage),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TokenUsage {
+    pub input_tokens: u64,
+    pub cached_input_tokens: u64,
+    pub output_tokens: u64,
 }
 
 pub type AgentSink = Arc<dyn Fn(AgentEvent) + Send + Sync>;

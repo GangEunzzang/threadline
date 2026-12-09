@@ -65,6 +65,16 @@ pub enum Request {
     PreviewStart { repo: String, id: FeatureId },
     #[serde(rename = "term.open")]
     TermOpen { repo: String, id: FeatureId, resume: bool },
+    #[serde(rename = "term.layout")]
+    TermLayout { repo: String, id: FeatureId },
+    #[serde(rename = "term.save")]
+    TermSave { repo: String, id: FeatureId, layout: tl_core::terminal::TermLayout },
+    #[serde(rename = "term.attach")]
+    TermAttach { repo: String, id: FeatureId, pane: String, cols: u16, rows: u16, #[serde(default)] restart: bool },
+    #[serde(rename = "term.write")]
+    TermWrite { repo: String, pane: String, data: String },
+    #[serde(rename = "term.resize")]
+    TermResize { repo: String, pane: String, cols: u16, rows: u16 },
     #[serde(rename = "feature.diff")]
     FeatureDiff { repo: String, id: FeatureId, path: String },
     #[serde(rename = "checks.suggest")]
@@ -304,6 +314,16 @@ pub struct RepoInfo {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DaemonEvent {
     Thread { repo: String, event: Event },
+    /// Live output of a terminal pane, base64; `at` is the pane's byte count before it.
+    TermData { pane: String, #[ts(type = "number")] at: u64, data: String },
+    TermExit { pane: String, code: Option<i32> },
+}
+
+impl Request {
+    /// Typing and resizing must reach a terminal in the order they were sent.
+    pub fn ordered(&self) -> bool {
+        matches!(self, Request::TermWrite { .. } | Request::TermResize { .. })
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]

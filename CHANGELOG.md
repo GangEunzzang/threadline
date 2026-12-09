@@ -6,6 +6,9 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Added
 
+- Codex is a first-class agent: its steps, file changes, plan and token use show in the chat, the next message resumes the same Codex session, and **Continue in Terminal** opens it in Codex.
+- Switching the agent mid-thread hands the new agent a short summary of the thread, built from the thread itself.
+- A Codex command that failed because its sandbox had no network shows under **Not allowed yet**, where you can allow the network once or always in the repository.
 - Open a feature's folder in VS Code, Cursor, Zed, Xcode, JetBrains IDEs (IntelliJ IDEA, WebStorm, PyCharm, GoLand, RustRover, Android Studio), a terminal (Terminal, iTerm, Ghostty, Warp) or Finder from the top of the feature or ⌘K, with a default app in Settings → This Mac (WS-10).
 - Keep the Mac awake while agents work, always, or never; the background service holds `caffeinate` and the sidebar says when (APP-11).
 - Heavy folders such as `node_modules` go into each new feature folder before the setup command runs, each as a clone (APFS) or a link (WS-11).
@@ -19,6 +22,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - GitLab, Bitbucket Cloud, Azure DevOps and Gitea / Forgejo next to GitHub (INT-3), picked from the `origin` remote and connected in **Settings → Git hosts** with tokens kept in the keychain.
 - Notifications and inbox items when the agent asks a question or needs permission mid-run, when CI fails on a pull request, and when it's merged or closed. Inbox rows can be marked unread.
 - Plan limits per agent account (APP-10): the 5-hour and weekly limits of Claude Code and Codex with their reset times on the Agents screen, a short reading next to the agent in the message box, and runs stopped by a limit say "Hit the rate limit, resumes 14:20" and go on by themselves after the reset.
+- A real terminal in the workspace: shells in the feature folder with tabs and split panes, find, clickable links and the text size from Settings. The background service owns them, so they keep running when the window closes, and tabs come back after a restart with each pane's earlier output shown dimmed above the new shell.
+- Continue a chat's agent session in a terminal pane, or start another Claude Code or Codex session next to it in the same folder.
 
 ### Changed
 

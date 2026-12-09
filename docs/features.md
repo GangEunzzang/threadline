@@ -51,8 +51,8 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | WK-4 | Pick an element in the preview and talk about it | 13 · Workspace | built (http:// and https:// previews through a local proxy that adds the picker; the screenshot is drawn by the page as it looks right now, and falls back to a fresh load when the page can't draw itself; images from other sites can be missing from it, and https cookies marked Secure don't reach the proxied page) | v0.2.1 |
 | WK-5 | Code tab: changed files, diff, agent notes on lines | 14 · Workspace code | built (comments on lines; agent notes on lines later) | v0.1 |
 | WK-6 | Design tab: canvas of variants, edited by chat | 15 · Workspace design | built (pan, zoom, fit; a message aimed at one option revises only it and keeps earlier versions) | v0.2.1 |
-| WK-7 | Terminal tab | 21 · Terminal | built (command runner with output; full shell in Terminal.app) | v0.1 |
-| WK-8 | Switch a chat to the raw terminal and back | 21 · Terminal | built (Continue this chat in Terminal resumes the agent session) | v0.1 |
+| WK-7 | Terminal tab | 21 · Terminal | built (real shells in the feature folder: tabs, split right/down, drag to resize, find, links, copy/paste, text size from Settings; they keep running when the window closes and come back after a restart; extra Claude Code or Codex sessions in panes. After the background service restarts, shells start fresh under their earlier output, shown dimmed as plain text) | v0.1 |
+| WK-8 | Switch a chat to the raw terminal and back | 21 · Terminal | built (Continue this chat here resumes the agent session in a pane; Terminal.app stays as an option) | v0.1 |
 | WK-9 | Drag files and images into the chat | 22 · Drop files | built (drop or attach; the agent gets read access to their folders) | v0.1 |
 
 ## SP · Spec
@@ -83,7 +83,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
 | BD-1 | Run the agent on its own branch and worktree | 4 · Build | built | v0.1 |
-| BD-2 | Choose the agent: Claude Code or Codex | 4 · Build | built | v0.1 |
+| BD-2 | Choose the agent: Claude Code or Codex | 4 · Build | built (Codex runs `codex exec --json`: steps, file changes, plan, tokens and plan limits; the same thread resumes on the next message and in Terminal; switching agents hands over a summary of the thread; a command refused the network shows in the refused-tools card (Codex's sandbox reports no other refusals in `exec --json`); Codex can't take messages mid-run and reports no cost) | v0.1 |
 | BD-3 | Run log with steps and durations | 4 · Build | built (steps grouped in chat) | v0.1 |
 | BD-4 | Progress per done-when criterion | 4 · Build | built | v0.1 |
 | BD-5 | Changed files and diff | 4 · Build | built | v0.1 |
@@ -173,7 +173,7 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 | APP-8 | Notifications: agent done or needs you; Dock badge, sound, mute per feature | 20 · Notifications, 28 · Settings app | built (notify when away, sound, mute per feature, Dock badge; also when the agent asks or is refused a command mid-run, CI fails on a pull request, or it's merged or closed; inbox rows can be marked unread. Permission requests come from Claude Code; Codex runs don't report them) | v0.1 |
 | APP-9 | Command palette and quick jump (⌘K) | 19 · Palette | built | v0.1 |
 | APP-11 | Keep the Mac awake: always, while agents work, or off | 28 · Settings app | built (`caffeinate -i -s` held by the background service; sidebar shows when it's on) | v0.1 |
-| APP-12 | Agent tools: your MCP servers and skills reach Claude Code runs; refused tool calls shown in the chat with allow once / always | 28 · Settings app | built (Claude Code only; allow one tool, all of one server's tools (`mcp__<server>__*`) from the chat or Settings, or every server in ~/.claude.json up front; Settings lists MCP servers and skills read from your files rather than from a live run; plugin skills and servers only with Everything) | v0.1 |
+| APP-12 | Agent tools: your MCP servers and skills reach Claude Code runs; refused tool calls shown in the chat with allow once / always | 28 · Settings app | built (Codex: network refusals use the same card, and Settings says Codex uses ~/.codex as is; its other sandbox refusals never reach `exec --json`. Claude Code: allow one tool, all of one server's tools (`mcp__<server>__*`) from the chat or Settings, or every server in ~/.claude.json up front; Settings lists MCP servers and skills read from your files rather than from a live run; plugin skills and servers only with Everything) | v0.1 |
 | APP-10 | Rate limits and reset time per agent account | 17 · Agents | built (5-hour and weekly limits with reset times from each agent's account, refreshed every 5 minutes and after runs; per-model weekly limits for Claude Code; a run stopped by a limit (build, design, spec review, spec question, spec check) goes on after the reset. Not yet: Claude Code's statusline feed) | v0.1 |
 | APP-6 | Paid team features: sync, shared workspaces, SSO (separate private code) | — | later | later |
 

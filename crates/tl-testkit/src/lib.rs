@@ -522,6 +522,46 @@ impl tl_core::ports::Processes for FakeProcesses {
     }
 }
 
+/// Terminals that remember what they were asked to run; each open pane echoes nothing.
+#[derive(Default)]
+pub struct FakeTerminals {
+    pub opened: Mutex<Vec<(String, PathBuf, Option<String>)>>,
+    pub live: Mutex<Vec<String>>,
+    pub written: Mutex<Vec<(String, Vec<u8>)>>,
+    /// Output every pane reports from before a restart.
+    pub before: Mutex<Vec<u8>>,
+}
+
+impl tl_core::ports::Terminals for FakeTerminals {
+    fn open(&self, pane: &str, dir: &Path, command: Option<&str>, _cols: u16, _rows: u16) -> PortResult<bool> {
+        let mut live = self.live.lock().expect("lock");
+        if live.iter().any(|p| p == pane) {
+            return Ok(false);
+        }
+        live.push(pane.into());
+        self.opened.lock().expect("lock").push((pane.into(), dir.into(), command.map(String::from)));
+        Ok(true)
+    }
+    fn snapshot(&self, pane: &str) -> Option<tl_core::ports::PaneSnapshot> {
+        let live = self.live.lock().expect("lock").iter().any(|p| p == pane);
+        let data: Vec<u8> = self.written.lock().expect("lock").iter().filter(|w| w.0 == pane).flat_map(|w| w.1.clone()).collect();
+        live.then_some(tl_core::ports::PaneSnapshot { end: data.len() as u64, data, running: true, exit_code: None, before: self.before.lock().expect("lock").clone() })
+    }
+    fn write(&self, pane: &str, data: &[u8]) -> PortResult<()> {
+        if !self.live.lock().expect("lock").iter().any(|p| p == pane) {
+            return Err(tl_core::ports::PortError::new("closed"));
+        }
+        self.written.lock().expect("lock").push((pane.into(), data.to_vec()));
+        Ok(())
+    }
+    fn resize(&self, _pane: &str, _cols: u16, _rows: u16) -> PortResult<()> {
+        Ok(())
+    }
+    fn close(&self, pane: &str) {
+        self.live.lock().expect("lock").retain(|p| p != pane);
+    }
+}
+
 pub struct FakeTrackers;
 
 impl tl_core::ports::IssueTrackers for FakeTrackers {

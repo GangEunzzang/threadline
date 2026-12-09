@@ -10,6 +10,7 @@ tl-core = { version = "0.1.0", path = "../tl-core" }
 
 [dev-dependencies]
 serde_json = "1.0.157"
+tl-agents = { path = "../tl-agents" }
 tl-app = { path = "../tl-app" }
 tl-store = { path = "../tl-store" }
 
