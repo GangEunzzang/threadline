@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type FeatureId, type PrDraft, type ShipMethod } from "@threadline/api-client";
+import { call, type FeatureId, type MergeStyle, type PrDraft, type PrStatus, type ShipMethod } from "@threadline/api-client";
 import { keys } from "../../shared/queryKeys";
 
 export function useShipOptions(repo: string, id: FeatureId, version: number, enabled: boolean) {
@@ -14,7 +14,7 @@ export function useShipOptions(repo: string, id: FeatureId, version: number, ena
 export function useShip(repo: string, id: FeatureId) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ method, text }: { method: ShipMethod; text?: PrDraft }) => call("ship.run", { repo, id, method, text: text ?? null }),
+    mutationFn: ({ method, text, draft }: { method: ShipMethod; text?: PrDraft; draft?: boolean }) => call("ship.run", { repo, id, method, text: text ?? null, draft }),
     onSuccess: (view) => client.setQueryData(keys.feature(repo, id), view),
   });
 }
@@ -42,4 +42,39 @@ export function usePrFeedback(repo: string, id: FeatureId) {
 
 export function useThreadEvents(repo: string, id: FeatureId) {
   return useQuery({ queryKey: keys.thread(repo, id), queryFn: () => call("feature.thread", { repo, id }), staleTime: Infinity });
+}
+
+type PrAction = { kind: "merge"; method: MergeStyle; auto: boolean } | { kind: "auto_off" } | { kind: "ready" };
+
+export function usePrAction(repo: string, id: FeatureId, url: string | null) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (a: PrAction) =>
+      a.kind === "merge" ? call("pr.merge", { repo, id, method: a.method, auto: a.auto }) : a.kind === "ready" ? call("pr.ready", { repo, id }) : call("pr.auto_off", { repo, id }),
+    onSuccess: (status: PrStatus) => {
+      client.setQueryData(["pr-status", repo, id, url], status);
+      void client.invalidateQueries({ queryKey: keys.feature(repo, id) });
+    },
+  });
+}
+
+const METHOD_KEY = "threadline.merge-method";
+
+/** The merge method last used in this repository, kept on this Mac. */
+export function savedMethod(repo: string): MergeStyle | null {
+  try {
+    const all = JSON.parse(localStorage.getItem(METHOD_KEY) ?? "{}") as Record<string, MergeStyle>;
+    return all[repo] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveMethod(repo: string, method: MergeStyle) {
+  try {
+    const all = JSON.parse(localStorage.getItem(METHOD_KEY) ?? "{}") as Record<string, MergeStyle>;
+    localStorage.setItem(METHOD_KEY, JSON.stringify({ ...all, [repo]: method }));
+  } catch {
+    return;
+  }
 }

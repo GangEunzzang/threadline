@@ -4,7 +4,7 @@ import { Button, Icon } from "@threadline/ui";
 import { Notice } from "../../shared/Notice";
 import { ago } from "../../shared/time";
 import { useT, type Dict } from "../../shared/i18n";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useDraft, usePrStatus, useShip, useShipOptions } from "./api";
 import { Checklist, checklist, failedScreens } from "./Checklist";
 import { PrPanel } from "./PrPanel";
@@ -16,6 +16,7 @@ const text: Dict<
   | "shipping" | "prText" | "title" | "description" | "prTitle" | "prDescription" | "drafted" | "branch" | "changes"
   | "filesOne" | "files" | "stale" | "mergeTitle" | "mergeAction" | "mergeBody" | "updatePr" | "openPrTitle" | "pushChanges"
   | "openPrAction" | "updateBody" | "openBody" | "stillWorking" | "nothingYet" | "screensWarn"
+  | "mergedOnGithub" | "mergedAt" | "prClosed" | "closedBody" | "asDraft" | "prOpenTitle"
 > = {
   en: {
     shipped: "Shipped",
@@ -23,7 +24,7 @@ const text: Dict<
     prAgainst: "Pull request opened against {target}",
     mergeCommit: "Merge commit",
     nothingPushed: " · {ago}. Nothing was pushed.",
-    pushed: "Pushed {ago}. Review and merge it on GitHub.",
+    pushed: "Pushed {ago}. Once it’s reviewed, merge it here or on GitHub.",
     openPr: "Open the pull request",
     reopensPr: "If the agent changes the code again, Ship opens up again and pushes to the same pull request.",
     reopens: "If the agent changes the code again, Ship opens up again.",
@@ -51,6 +52,12 @@ const text: Dict<
     stillWorking: "The agent is still working. You can ship when it finishes.",
     nothingYet: "Nothing to ship yet. Ship opens once the agent has changed something.",
     screensWarn: "The screen check failed on {names}. You can still ship.",
+    mergedOnGithub: "Merged into {target} on GitHub",
+    mergedAt: "Merged {ago}. The feature is shipped.",
+    prClosed: "Pull request closed without merging",
+    closedBody: "Open a new pull request below, or reopen this one on GitHub.",
+    asDraft: "Open as a draft",
+    prOpenTitle: "Pull request open against {target}",
   },
   ko: {
     shipped: "출시함",
@@ -58,7 +65,7 @@ const text: Dict<
     prAgainst: "{target} 대상으로 PR을 열었어요",
     mergeCommit: "병합 커밋",
     nothingPushed: " · {ago}. 푸시는 하지 않았어요.",
-    pushed: "{ago} 푸시했어요. GitHub에서 리뷰하고 병합하세요.",
+    pushed: "{ago} 푸시했어요. 리뷰가 끝나면 여기나 GitHub에서 병합하세요.",
     openPr: "PR 열기",
     reopensPr: "에이전트가 코드를 다시 바꾸면 출시가 다시 열리고, 같은 PR에 푸시해요.",
     reopens: "에이전트가 코드를 다시 바꾸면 출시가 다시 열려요.",
@@ -86,6 +93,12 @@ const text: Dict<
     stillWorking: "에이전트가 아직 작업 중이에요. 끝나면 출시할 수 있어요.",
     nothingYet: "아직 출시할 게 없어요. 에이전트가 무언가를 바꾸면 출시가 열려요.",
     screensWarn: "{names} 화면 점검에 실패했어요. 출시는 할 수 있어요.",
+    mergedOnGithub: "GitHub에서 {target}에 병합했어요",
+    mergedAt: "{ago} 병합했어요. 출시를 마쳤어요.",
+    prClosed: "PR이 병합되지 않고 닫혔어요",
+    closedBody: "아래에서 새 PR을 열거나, GitHub에서 이 PR을 다시 열어 주세요.",
+    asDraft: "초안으로 열기",
+    prOpenTitle: "{target} 대상 PR 열림",
   },
 };
 
@@ -93,18 +106,30 @@ function Shipped({ feature }: { feature: FeatureView }) {
   const t = useT(text);
   const s = feature.shipped;
   if (!s || s.stale) return null;
+  const pr = s.method === "pull_request";
+  const merged = pr && s.merged_ms != null;
+  if (pr && s.closed && !merged) {
+    return (
+      <section className={styles.prOpen} aria-label={t("shipped")}>
+        <p className={styles.closedTitle}>{t("prClosed")}</p>
+        <p className={styles.help}>{t("closedBody")}</p>
+      </section>
+    );
+  }
   return (
-    <section className={styles.shipped} aria-label={t("shipped")}>
-      <p className={styles.shippedTitle}>
-        <Icon name="check" size={14} />
-        {s.method === "merge" ? t("mergedInto", { target: s.target }) : t("prAgainst", { target: s.target })}
+    <section className={pr && !merged ? styles.prOpen : styles.shipped} aria-label={t("shipped")}>
+      <p className={pr && !merged ? styles.openTitle : styles.shippedTitle}>
+        {(!pr || merged) && <Icon name="check" size={14} />}
+        {!pr ? t("mergedInto", { target: s.target }) : merged ? t("mergedOnGithub", { target: s.target }) : t("prOpenTitle", { target: s.target })}
       </p>
       <p className={styles.help}>
-        {s.method === "merge" ? (
+        {!pr ? (
           <>
             {t("mergeCommit")} <code data-selectable>{s.commit.slice(0, 7)}</code>
             {t("nothingPushed", { ago: ago(s.at_ms) })}
           </>
+        ) : merged ? (
+          <>{t("mergedAt", { ago: ago(s.merged_ms!) })}</>
         ) : (
           <>{t("pushed", { ago: ago(s.at_ms) })}</>
         )}
@@ -116,7 +141,7 @@ function Shipped({ feature }: { feature: FeatureView }) {
           </Button>
         </span>
       )}
-      <p className={styles.help}>{t(s.url ? "reopensPr" : "reopens")}</p>
+      <p className={styles.help}>{t(s.url && !merged ? "reopensPr" : "reopens")}</p>
     </section>
   );
 }
@@ -129,7 +154,9 @@ function Option({
   primary,
   busy,
   onClick,
+  children,
 }: {
+  children?: ReactNode;
   title: string;
   action: string;
   body: string;
@@ -145,6 +172,7 @@ function Option({
         <p className={styles.optionTitle}>{title}</p>
         <p className={styles.help}>{body}</p>
         {blocked && <p className={styles.blocked}>{blocked}</p>}
+        {children}
       </div>
       <Button kind={primary ? "primary" : "secondary"} disabled={!!blocked || busy} onClick={onClick}>
         {busy ? t("shipping") : action}
@@ -176,7 +204,9 @@ function PrText({ feature, title, body, setTitle, setBody }: { feature: FeatureV
 function Options({ repo, feature, options }: { repo: string; feature: FeatureView; options: ShipOptions }) {
   const t = useT(text);
   const ship = useShip(repo, feature.id);
-  const reopen = feature.shipped?.url ?? null;
+  const s = feature.shipped;
+  const reopen = s && s.method === "pull_request" && s.merged_ms == null && !s.closed ? s.url : null;
+  const [draftPr, setDraftPr] = useState(false);
   const draft = useDraft(repo, feature.id, feature.updated_ms, !reopen);
   const [edits, setEdits] = useState<{ title?: string; body?: string }>({});
   const title = edits.title ?? draft.data?.title ?? "";
@@ -214,12 +244,19 @@ function Options({ repo, feature, options }: { repo: string; feature: FeatureVie
         <Option
           title={reopen ? t("updatePr") : t("openPrTitle")}
           action={reopen ? t("pushChanges") : t("openPrAction")}
-          body={reopen ? t("updateBody", { branch: options.branch }) : t("openBody", { branch: options.branch, target: options.target })}
+          body={reopen ? t("updateBody", { branch: options.branch }) : t("openBody", { branch: options.branch, target: options.pr_base })}
           blocked={options.pull_request_blocked}
           primary={!!reopen}
           busy={busy && ship.variables?.method === "pull_request"}
-          onClick={() => ship.mutate({ method: "pull_request", text: reopen ? undefined : { title, body } })}
-        />
+          onClick={() => ship.mutate({ method: "pull_request", text: reopen ? undefined : { title, body }, draft: reopen ? undefined : draftPr })}
+        >
+          {!reopen && !options.pull_request_blocked && (
+            <label className={styles.check}>
+              <input type="checkbox" checked={draftPr} onChange={(e) => setDraftPr(e.target.checked)} />
+              {t("asDraft")}
+            </label>
+          )}
+        </Option>
       </div>
       {!reopen && !options.pull_request_blocked && <PrText feature={feature} title={title} body={body} setTitle={setTitle} setBody={setBody} />}
       {ship.error && <Notice onDismiss={() => ship.reset()}>{ship.error.message}</Notice>}
@@ -231,7 +268,9 @@ export function ShipPanel({ repo, feature }: { repo: string; feature: FeatureVie
   const t = useT(text);
   const run = feature.last_run;
   const ready = !!run && !run.running && feature.files.length > 0;
-  const options = useShipOptions(repo, feature.id, feature.updated_ms, ready && !(feature.shipped && !feature.shipped.stale));
+  const s = feature.shipped;
+  const settled = !!s && !s.stale && !(s.method === "pull_request" && s.closed && s.merged_ms == null);
+  const options = useShipOptions(repo, feature.id, feature.updated_ms, ready && !settled);
   const pr = usePrStatus(repo, feature.id, feature.shipped?.url ?? null);
 
   if (!ready) {

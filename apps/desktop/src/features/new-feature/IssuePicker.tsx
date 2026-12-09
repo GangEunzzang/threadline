@@ -50,7 +50,7 @@ const text: Dict<
   },
 };
 
-export function IssuePicker({ repo }: { repo: RepoInfo }) {
+export function IssuePicker({ repo, from }: { repo: RepoInfo; from: string }) {
   const t = useT(text);
   const client = useQueryClient();
   const go = useRoute((s) => s.go);
@@ -77,7 +77,7 @@ export function IssuePicker({ repo }: { repo: RepoInfo }) {
   });
   const start = useMutation({
     mutationFn: (issue: Issue) =>
-      call("feature.from_issue", { repo: repo.path, issue }),
+      call("feature.from_issue", { repo: repo.path, issue, from: from || undefined }),
     onSuccess: (f) => {
       void client.invalidateQueries({ queryKey: keys.features(repo.path) });
       go({ name: "feature", id: f.id });

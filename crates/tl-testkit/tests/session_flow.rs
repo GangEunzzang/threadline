@@ -1340,3 +1340,28 @@ fn switching_agents_hands_over_the_thread_and_each_agent_resumes_its_own_session
     assert_eq!(app.agent_rate_limits("claude_code"), None);
     assert_eq!(app.feature(&f.id).expect("loads").last_run.and_then(|r| r.session_id), Some("s-1".into()));
 }
+
+#[test]
+fn a_codex_command_refused_the_network_asks_for_permission_like_claude() {
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let codex = AsCodex(ScriptedAgent {
+        script: vec![
+            AgentEvent::Session("t-1".into()),
+            AgentEvent::Refused { name: "Bash".into(), target: "curl https://example.com".into(), rule: "codex:network".into() },
+            AgentEvent::Finished { ok: true, summary: Some("6".into()), duration_ms: 1, cost_usd: None },
+        ],
+        prompts: prompts.clone(),
+    });
+    let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(codex)];
+    let (app, _, _, _, _) = app_from(agents, prompts.clone(), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()));
+    let f = app.create_feature("Fetch rates").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Get today's rates", SendOptions { agent: Some("codex".into()), allow_commands: false, ..SendOptions::default() }).expect("runs");
+    let asked = app.feature(&f.id).expect("loads").asked.expect("needs permission");
+    assert_eq!(asked.kind, tl_core::feature::AskKind::Permission);
+    assert_eq!(asked.text, "curl https://example.com");
+    app.allow_tool(&f.id, "codex:network", false, false).expect("allows");
+    let kinds: Vec<_> = app.thread(&f.id).expect("thread").into_iter().map(|e| e.kind).collect();
+    assert!(kinds.iter().any(|k| matches!(k, EventKind::ToolAllowed { rule, always: false } if rule == "codex:network")));
+    assert_eq!(prompts.lock().expect("lock").len(), 2, "allowing asks Codex to try again");
+}
