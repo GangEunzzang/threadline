@@ -21,12 +21,23 @@ pub async fn serve(data_dir: PathBuf) -> Result<(), String> {
     let listener = UnixListener::bind(&sock).map_err(|e| format!("bind {}: {e}", sock.display()))?;
     eprintln!("threadline-daemon: listening on {}", sock.display());
     let repos = Arc::new(Repos::new(data_dir));
+    watch_pull_requests(repos.clone());
     let counted = Arc::downgrade(&repos);
     repos.machine.watch(move || counted.upgrade().map(|r| r.running()).unwrap_or(0));
     loop {
         let (stream, _) = listener.accept().await.map_err(|e| e.to_string())?;
         tokio::spawn(connection(stream, repos.clone()));
     }
+}
+
+/// Open pull requests are checked from here, so a merge on GitHub lands in the thread even with no screen open.
+fn watch_pull_requests(repos: Arc<Repos>) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_secs(15));
+        for app in repos.apps() {
+            app.poll_prs();
+        }
+    });
 }
 
 async fn connection(stream: UnixStream, repos: Arc<Repos>) {

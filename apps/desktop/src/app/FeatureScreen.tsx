@@ -2,8 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureId, type FeatureView, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useState } from "react";
-import { needOf, usePins } from "../entities/feature";
-import { ChangesPanel, ChatColumn, useFeature } from "../features/session";
+import { needOf, useInbox, usePins } from "../entities/feature";
+import { BehindBar, ChangesPanel, ChatColumn, useFeature } from "../features/session";
 import { DocMarkdown } from "../features/docs";
 import { featureKey, FilesPanel, useFiles, type MarkdownRenderer } from "../features/files";
 import { DesignPanel } from "../features/design";
@@ -221,6 +221,13 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
   const toggleMute = useNotifyPrefs((s) => s.toggleMute);
   const pins = usePins(repo.path);
   const pinned = pins.isPinned(f.id);
+  const markRead = useInbox((s) => s.markRead);
+  const need = needOf(f);
+  const needText = need?.text;
+  useEffect(() => {
+    if (need) markRead(repo.path, f, need);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- need is rebuilt each render; its text and ask time say when it changed
+  }, [repo.path, f.id, needText, f.asked?.at_ms]);
   const requested = useGuide((s) => s.tab);
   const [seen, setSeen] = useState(requested?.at ?? 0);
   if (requested && requested.at !== seen) {
@@ -308,6 +315,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             })}
           </div>
           {!tool && <NextStep f={f} active={active} onOpen={setTab} />}
+          {!tool && <BehindBar repo={repo.path} feature={f} />}
           <div className={styles.sideBody} role="tabpanel">
             {tool === "preview" && <PreviewPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
             {tool === "terminal" && <TerminalPanel repo={repo.path} feature={f} />}

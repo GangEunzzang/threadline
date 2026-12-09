@@ -1,0 +1,197 @@
+use std::path::Path;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+use tl_app::session::SendOptions;
+use tl_app::{App, Ports};
+use tl_core::ports::AgentEvent;
+use tl_core::{AskKind, CheckState, EventKind, FeatureGroup, FeatureId, MergeStyle, PrCheck, ShipMethod, StageStatus};
+use tl_store::SqliteEventStore;
+use tl_testkit::*;
+
+struct Kit {
+    app: App,
+    vcs: Arc<FakeVcs>,
+    prs: Arc<ScriptedPrs>,
+    prompts: Prompts,
+}
+
+fn kit(script: Vec<AgentEvent>) -> Kit {
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let vcs = Arc::new(FakeVcs::default());
+    let prs = Arc::new(ScriptedPrs::default());
+    prs.set(|s| s.state = "OPEN".into());
+    let ports = Ports {
+        store: Arc::new(SqliteEventStore::in_memory().expect("store")),
+        specs: Arc::new(MemorySpecs::default()),
+        vcs: vcs.clone(),
+        clock: Arc::new(FixedClock::default()),
+        agents: vec![Arc::new(ScriptedAgent { script, prompts: prompts.clone() })],
+        checks: Arc::new(FakeChecks { ok: true }),
+        prs: prs.clone(),
+        project: Arc::new(FakeProject::default()),
+        config: Arc::new(MemoryConfig::default()),
+        designs: Arc::new(FakeDesigns),
+        captures: Arc::new(FakeCaptures),
+        systems: Arc::new(FakeSystems::default()),
+        processes: Arc::new(FakeProcesses::default()),
+        issues: Arc::new(FakeTrackers),
+        maps: Arc::new(MemoryMaps::default()),
+        runs: Arc::new(MemoryRuns::default()),
+        deployer: Arc::new(FakeDeployer::default()),
+        releases: Arc::new(MemoryReleases::default()),
+        docs: Arc::new(MemoryDocs::default()),
+        files: Arc::new(tl_testkit::MemoryFiles::default()),
+    };
+    let app = App::new(Path::new("/repo"), ports, Arc::new(|_: &tl_core::Event| {})).expect("app");
+    Kit { app, vcs, prs, prompts }
+}
+
+fn done(summary: &str) -> Vec<AgentEvent> {
+    vec![AgentEvent::Finished { ok: true, summary: Some(summary.into()), duration_ms: 1, cost_usd: None }]
+}
+
+fn built(k: &Kit, from: Option<&str>) -> FeatureId {
+    let from = k.app.branch_from(from).expect("branch");
+    let f = k.app.create_feature("Add a coupon field").expect("creates");
+    k.app.start_from(&f.id, from).expect("from");
+    k.app.approve_spec(&f.id).expect("approves");
+    k.app.skip_design(&f.id).expect("skips design");
+    k.app.send_message(&f.id, "build it", SendOptions::default()).expect("runs");
+    f.id
+}
+
+#[test]
+fn a_new_feature_folder_starts_from_the_fetched_default_branch() {
+    let k = kit(done("Built."));
+    built(&k, None);
+    assert_eq!(*k.vcs.bases.lock().expect("lock"), vec!["tip-of-origin/main".to_string()], "not the main checkout's HEAD");
+    assert!(k.vcs.fetches.lock().expect("lock").contains(&"main".to_string()));
+}
+
+#[test]
+fn a_picked_branch_is_where_the_folder_starts_and_where_the_pull_request_goes() {
+    let k = kit(done("Built."));
+    assert_eq!(k.app.branch_from(Some("origin/main")).expect("default"), None, "the default isn't stored");
+    assert!(k.app.branch_from(Some("origin/missing")).is_err());
+    assert_eq!(k.app.branches().expect("list").default, "origin/main");
+    let id = built(&k, Some("origin/release"));
+    assert_eq!(k.app.feature(&id).expect("loads").branch_from.as_deref(), Some("origin/release"));
+    assert_eq!(*k.vcs.bases.lock().expect("lock"), vec!["tip-of-origin/release".to_string()]);
+    k.app.verify_qa(&id).expect("verified");
+    assert_eq!(k.app.ship_options(&id).expect("options").pr_base, "release");
+    k.app.ship_as(&id, ShipMethod::PullRequest, None, true).expect("opens");
+    assert!(k.prs.calls.lock().expect("lock").iter().any(|c| c.ends_with("into release as draft")));
+}
+
+#[test]
+fn a_feature_can_start_from_a_commit_and_still_follows_the_default_branch() {
+    let k = kit(done("Built."));
+    assert!(k.app.branch_from(Some("0000000")).is_err(), "a commit that isn't there after fetching");
+    let id = built(&k, Some("8c1f7e6"));
+    let full = format!("{:0<40}", "8c1f7e6");
+    assert_eq!(k.app.feature(&id).expect("loads").branch_from.as_deref(), Some(full.as_str()));
+    assert_eq!(*k.vcs.bases.lock().expect("lock"), vec![full], "the folder starts at that commit");
+    assert!(k.vcs.fetches.lock().expect("lock").contains(&"*".to_string()), "everything is fetched before looking for the commit");
+    k.app.verify_qa(&id).expect("verified");
+    assert_eq!(k.app.ship_options(&id).expect("options").pr_base, "main");
+}
+
+#[test]
+fn behind_counts_and_update_merges_the_default_branch_in() {
+    let k = kit(done("Built."));
+    let id = built(&k, None);
+    k.vcs.behind.store(3, Ordering::SeqCst);
+    let status = k.app.branch_status(&id).expect("status");
+    assert!(status.is_none(), "the sample folder isn't on disk here");
+
+    *k.vcs.conflicts.lock().expect("lock") = vec!["src/cart.rs".into()];
+    let update = k.app.update_branch(&id).expect("tries");
+    assert_eq!(update.conflicts, vec!["src/cart.rs".to_string()]);
+    assert_eq!(update.feature.last_run.as_ref().map(|r| r.base.as_str()), Some("tip-of-origin/main"));
+    assert!(k.vcs.commits.lock().expect("lock").iter().any(|c| c.starts_with(&format!("{id}: "))), "work so far is committed before merging");
+
+    k.app.send_conflicts(&id, &update.conflicts).expect("hands over");
+    let prompt = k.prompts.lock().expect("lock").last().map(|p| p.0.clone()).unwrap_or_default();
+    assert!(prompt.contains("git merge origin/main") && prompt.contains("- src/cart.rs"));
+
+    k.vcs.conflicts.lock().expect("lock").clear();
+    let update = k.app.update_branch(&id).expect("merges");
+    assert!(update.conflicts.is_empty());
+    assert!(k.vcs.merges.lock().expect("lock").contains(&"origin/main into feature".to_string()));
+    let thread = k.app.thread(&id).expect("thread");
+    assert!(thread.iter().any(|e| matches!(&e.kind, EventKind::BranchUpdated { from, commit } if from == "main" && commit == "tip-of-origin/main")));
+}
+
+#[test]
+fn a_pull_request_waits_fails_and_lands_through_what_github_reports() {
+    let k = kit(done("Built."));
+    let id = built(&k, None);
+    k.app.verify_qa(&id).expect("verified");
+    let opened = k.app.ship(&id, ShipMethod::PullRequest).expect("opens");
+    let ship = opened.stages.iter().find(|s| s.id == tl_core::StageId::Ship).expect("ship");
+    assert_eq!((ship.status, ship.note.as_str()), (StageStatus::Waiting, "Pull request open"));
+    assert_eq!(opened.group, FeatureGroup::InProgress, "not shipped until GitHub merges it");
+
+    k.prs.set(|s| {
+        s.head = "h1".into();
+        s.checks = vec![PrCheck { name: "rust".into(), state: CheckState::Pending, url: None }];
+    });
+    assert_eq!(k.app.poll_prs(), 1);
+    assert_eq!(k.app.poll_prs(), 0, "not due again yet");
+    assert!(!k.app.thread(&id).expect("thread").iter().any(|e| matches!(e.kind, EventKind::PrChecks { .. })), "nothing settled yet");
+
+    k.prs.set(|s| s.checks[0].state = CheckState::Fail);
+    k.app.pr_status(&id).expect("status");
+    let failed = k.app.feature(&id).expect("loads");
+    assert_eq!(failed.shipped.as_ref().map(|s| s.failing.clone()), Some(vec!["rust".to_string()]));
+    assert_eq!(failed.group, FeatureGroup::NeedsYou);
+    k.app.pr_status(&id).expect("status");
+    let checks = k.app.thread(&id).expect("thread").iter().filter(|e| matches!(e.kind, EventKind::PrChecks { .. })).count();
+    assert_eq!(checks, 1, "the same result on the same commit is recorded once");
+    let pushed = k.app.ship(&id, ShipMethod::PullRequest).expect("pushes the fix");
+    assert!(pushed.shipped.as_ref().is_some_and(|s| s.failing.is_empty()), "a new push starts its checks over");
+    assert_eq!(pushed.group, FeatureGroup::InProgress);
+
+    k.prs.set(|s| {
+        s.head = "h2".into();
+        s.checks[0].state = CheckState::Pass;
+    });
+    k.app.merge_pr(&id, MergeStyle::Squash, true).expect("auto-merge on");
+    assert!(k.prs.calls.lock().expect("lock").contains(&"merge Squash auto".to_string()));
+    assert_eq!(k.app.feature(&id).expect("loads").shipped.map(|s| s.failing), Some(vec![]));
+
+    k.prs.set(|s| s.state = "MERGED".into());
+    k.app.pr_status(&id).expect("status");
+    let landed = k.app.feature(&id).expect("loads");
+    assert_eq!(landed.group, FeatureGroup::Shipped);
+    assert!(landed.shipped.as_ref().is_some_and(|s| s.landed() && s.merged_ms.is_some()));
+    assert!(k.app.merge_pr(&id, MergeStyle::Squash, false).is_err(), "nothing left to merge");
+}
+
+#[test]
+fn polling_backs_off_while_github_cant_be_reached() {
+    let k = kit(done("Built."));
+    let id = built(&k, None);
+    k.app.verify_qa(&id).expect("verified");
+    k.app.ship(&id, ShipMethod::PullRequest).expect("opens");
+    k.prs.down.store(true, Ordering::SeqCst);
+    assert_eq!(k.app.poll_prs(), 1);
+    assert_eq!(k.app.poll_prs(), 0);
+    assert_eq!(k.app.feature(&id).expect("loads").group, FeatureGroup::InProgress);
+}
+
+#[test]
+fn the_agent_asking_or_being_refused_waits_on_you_until_you_reply() {
+    let mut script = vec![AgentEvent::Refused { name: "Bash".into(), target: "curl -s https://example.com".into(), rule: "Bash(curl:*)".into() }];
+    script.extend(done("I added the field.\n\nShould the code be case-sensitive?"));
+    let k = kit(script);
+    let id = built(&k, None);
+    let f = k.app.feature(&id).expect("loads");
+    let asked = f.asked.expect("asked");
+    assert_eq!((asked.kind, asked.text.as_str()), (AskKind::Question, "Should the code be case-sensitive?"));
+    assert_eq!(f.group, FeatureGroup::NeedsYou);
+    let thread = k.app.thread(&id).expect("thread");
+    assert!(thread.iter().any(|e| matches!(&e.kind, EventKind::ToolRefused { tool, .. } if tool == "Bash")));
+    let moved_on = k.app.verify_qa(&id).expect("verified by hand");
+    assert!(moved_on.asked.is_none(), "moving on answers it");
+}

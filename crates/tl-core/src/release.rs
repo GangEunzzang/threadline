@@ -292,7 +292,7 @@ pub fn unreleased<'a>(features: &'a [FeatureView], releases: &[Release]) -> Vec<
     let since = done.iter().map(|r| r.created_ms).max().unwrap_or(i64::MIN);
     let mut out: Vec<&FeatureView> = features
         .iter()
-        .filter(|f| f.shipped.as_ref().is_some_and(|s| !s.stale && s.at_ms > since))
+        .filter(|f| f.shipped.as_ref().is_some_and(|s| s.landed() && s.at_ms > since))
         .filter(|f| !done.iter().any(|r| r.features.contains(&f.id)))
         .collect();
     out.sort_by_key(|f| f.shipped.as_ref().map(|s| s.at_ms).unwrap_or_default());

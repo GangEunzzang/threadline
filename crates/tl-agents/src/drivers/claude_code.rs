@@ -41,6 +41,9 @@ impl AgentDriver for ClaudeCode {
         let turns = Arc::new(Mutex::new(Turns::default()));
         let reader = turns.clone();
         let started = Instant::now();
+        let mut tools: std::collections::HashMap<String, (String, Option<Value>)> = std::collections::HashMap::new();
+        // Refusals are reported as they happen and again in the result; each rule is told once per run.
+        let mut told = std::collections::HashSet::new();
         let (child, stdin) = spawn(BIN, &args, &req.cwd, sink, move |line, sink| {
             if is_replay(line) {
                 if let Ok(mut t) = reader.lock() {
@@ -49,8 +52,21 @@ impl AgentDriver for ClaudeCode {
                 }
                 return false;
             }
+            tools.extend(tool_uses(line));
+            for id in refused(line) {
+                let Some((name, input)) = tools.get(&id) else { continue };
+                let rule = allow_rule(name, input.as_ref());
+                if name != "AskUserQuestion" && told.insert(rule.clone()) {
+                    sink(AgentEvent::Refused { name: name.clone(), target: target_of(input.as_ref()), rule });
+                }
+            }
             let mut done = false;
             for event in parse_line(line) {
+                if let AgentEvent::Refused { rule, .. } = &event
+                    && !told.insert(rule.clone())
+                {
+                    continue;
+                }
                 if let AgentEvent::Finished { ok, summary, cost_usd, .. } = event {
                     if !reader.lock().map(|mut t| t.turn_ended()).unwrap_or(true) {
                         continue;
@@ -169,6 +185,21 @@ pub fn parse_line(line: &str) -> Vec<AgentEvent> {
     }
 }
 
+/// Tool calls in an assistant line, by id, so a refusal mid-run can say what was refused.
+fn tool_uses(line: &str) -> Vec<(String, (String, Option<Value>))> {
+    let Ok(v) = serde_json::from_str::<Value>(line) else { return Vec::new() };
+    if v.get("type").and_then(Value::as_str) != Some("assistant") {
+        return Vec::new();
+    }
+    v.pointer("/message/content")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|b| b.get("type").and_then(Value::as_str) == Some("tool_use"))
+        .filter_map(|b| Some((b.get("id")?.as_str()?.to_string(), (b.get("name")?.as_str()?.to_string(), b.get("input").cloned()))))
+        .collect()
+}
+
 fn refusals(result: &Value) -> Vec<AgentEvent> {
     let mut seen = std::collections::HashSet::new();
     result
@@ -183,6 +214,34 @@ fn refusals(result: &Value) -> Vec<AgentEvent> {
             seen.insert(rule.clone()).then(|| AgentEvent::Refused { target: target_of(input), name, rule })
         })
         .collect()
+}
+
+/// Tool calls the permission settings turned down, from a tool-result line.
+fn refused(line: &str) -> Vec<String> {
+    let Ok(v) = serde_json::from_str::<Value>(line) else { return Vec::new() };
+    if v.get("type").and_then(Value::as_str) != Some("user") {
+        return Vec::new();
+    }
+    let mut ids: Vec<String> = v
+        .get("tool_result_meta")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|m| m.pointer("/permission_decision/decision").and_then(Value::as_str) == Some("reject"))
+        .filter_map(|m| m.get("id").and_then(Value::as_str).map(str::to_string))
+        .collect();
+    if ids.is_empty() {
+        ids = v
+            .pointer("/message/content")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|b| b.get("is_error").and_then(Value::as_bool) == Some(true))
+            .filter(|b| b.get("content").and_then(Value::as_str).is_some_and(|c| c.contains("requires approval") || c.contains("haven't granted")))
+            .filter_map(|b| b.get("tool_use_id").and_then(Value::as_str).map(str::to_string))
+            .collect();
+    }
+    ids
 }
 
 fn target_of(input: Option<&Value>) -> String {
@@ -204,6 +263,10 @@ fn block_event(b: &Value) -> Option<AgentEvent> {
         "tool_use" => {
             let input = b.get("input");
             let name = b.get("name")?.as_str()?.to_string();
+            if name == "AskUserQuestion" {
+                let question = input.and_then(|i| i.pointer("/questions/0/question")).and_then(Value::as_str).unwrap_or_default().trim();
+                return (!question.is_empty()).then(|| AgentEvent::Asked(question.to_string()));
+            }
             if name == "TodoWrite" {
                 let plan = input
                     .and_then(|i| i.get("todos"))
@@ -276,6 +339,22 @@ mod tests {
         let plan = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"TodoWrite","input":{"todos":[{"content":"Add delete button","status":"completed"},{"content":"Update count","status":"in_progress"},{"content":"Test it","status":"pending"}]}}]}}"#;
         assert_eq!(parse_line(plan), vec![AgentEvent::Tool { name: "TodoWrite".into(), target: "[x] Add delete button\n[~] Update count\n[ ] Test it".into() }]);
         assert!(parse_line(r#"{"type":"system","subtype":"hook_started"}"#).is_empty());
+    }
+
+    #[test]
+    fn finds_questions_and_refused_tools() {
+        let call = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"curl -s https://example.com"}}]}}"#;
+        let uses = tool_uses(call);
+        assert_eq!((uses[0].0.as_str(), uses[0].1.0.as_str()), ("t1", "Bash"));
+        assert_eq!(target_of(uses[0].1.1.as_ref()), "curl -s https://example.com");
+        let denied = r#"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"This command requires approval","is_error":true,"tool_use_id":"t1"}]},"tool_result_meta":[{"id":"t1","non_execution_kind":"user-rejected","permission_decision":{"decision":"reject","source":"config"}}]}"#;
+        assert_eq!(refused(denied), vec!["t1".to_string()]);
+        let older = r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"Claude requested permissions to use Bash, but you haven't granted it yet.","is_error":true,"tool_use_id":"t2"}]}}"#;
+        assert_eq!(refused(older), vec!["t2".to_string()]);
+        let ran = r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"hello","is_error":false,"tool_use_id":"t3"}]},"tool_result_meta":[{"id":"t3","permission_decision":{"decision":"accept"}}]}"#;
+        assert!(refused(ran).is_empty());
+        let ask = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"q1","name":"AskUserQuestion","input":{"questions":[{"question":"Which table holds coupons?","options":[]}]}}]}}"#;
+        assert_eq!(parse_line(ask), vec![AgentEvent::Asked("Which table holds coupons?".into())]);
     }
 
     #[test]

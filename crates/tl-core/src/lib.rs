@@ -1,3 +1,4 @@
+pub mod branch;
 pub mod design;
 pub mod crash;
 pub mod design_system;
@@ -31,14 +32,15 @@ pub use evidence::{EvidenceStep, Hotspot, MapRun, QueueView, QueuedRun, RunCompa
 pub use prototype::{ProtoFrame, ProtoJourney, ProtoScreen, Prototype};
 pub use starter::{StackHints, Starter, StarterKind, StarterWritten};
 pub use event::{DesignVariant, Event, EventKind, FileChange, LiveOption, RunPurpose, ShipMethod};
-pub use feature::{CriteriaView, QuestionView, ChecksView, ScreenCheckView, DesignRound, DesignView, PinView, VariantVersion, FeatureGroup, FeatureView, RunState, ShipOptions, ShipView};
+pub use feature::{CriteriaView, QuestionView, ChecksView, ScreenCheckView, DesignRound, DesignView, PinView, VariantVersion, FeatureGroup, FeatureView, RunState, ShipOptions, ShipView, AgentAsk, AskKind};
 pub use ids::{FeatureId, RunId};
 pub use machine::{AgentTool, AgentToolsView, KeepAwake, MachinePrefs, MachineView, OpenApp, ToolOrigin, UserTools};
 pub use library::{Capture, ScreenStatus, ScreenVersion, ScreenView};
 pub use setup::{DesignSources, Preview, RepoConfig, ScanScope, SetupReport};
 pub use issues::{Issue, IssueSource, TrackerStatus};
 pub use release::{DeployConfig, EnvKind, Environment, Release, ReleaseKind, ReleaseState, ReleaseStep, ReleasesView, StepKind, StepState};
-pub use pr::{CheckState, PrCheck, PrComment, PrDraft, PrStatus};
+pub use branch::{BranchList, BranchStatus, BranchUpdate, MergeIn};
+pub use pr::{CheckState, MergeStyle, PrCheck, PrComment, PrDraft, PrStatus};
 pub use spec::{CriterionState, CriterionStatus, Question};
 pub use stage::{StageId, StageStatus, StageView};
 pub use files::{ChangedPath, FileContent, FileDir, FileHit, FileKind, FileNode, FileRoot, FileStatus, FileWrite};

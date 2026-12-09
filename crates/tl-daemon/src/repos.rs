@@ -64,6 +64,10 @@ impl Repos {
         Ok((app, info))
     }
 
+    pub fn apps(&self) -> Vec<App> {
+        self.apps.lock().map(|a| a.values().cloned().collect()).unwrap_or_default()
+    }
+
     pub fn processes(&self) -> &tl_checks::ShellProcesses {
         &self.processes
     }
