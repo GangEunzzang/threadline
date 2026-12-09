@@ -476,6 +476,13 @@ fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
     assert_eq!(done.video.as_deref(), Some("run.mp4"));
 }
 
+fn deploy_waits(app: &App, config: &mut tl_core::RepoConfig) {
+    if let Some(d) = config.deploy.as_mut() {
+        d.environments[0].deploy = "deploy staging and wait".into();
+    }
+    app.save_config(config).expect("saves");
+}
+
 fn wait_release(app: &App, id: u32, state: tl_core::ReleaseState) -> tl_core::Release {
     for _ in 0..300 {
         if let Some(r) = app.releases().expect("releases").releases.into_iter().find(|r| r.id == id && r.state == state) {
@@ -570,6 +577,18 @@ fn a_release_deploys_smoke_runs_waits_for_approval_and_rolls_back() {
     assert!(failed.steps.iter().filter(|s| s.production).all(|s| s.state == StepState::Skipped));
     assert!(deployer.removed.lock().expect("lock").contains(&5), "the release folder is cleaned up");
     assert!(app.cancel_release(5).is_err());
+
+    deploy_waits(&app, &mut config);
+    app.start_release("slow").expect("starts");
+    for _ in 0..300 {
+        if app.releases().expect("view").releases[0].steps.iter().any(|s| s.state == StepState::Running && s.command.contains("wait")) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    app.cancel_release(6).expect("cancels");
+    let cancelled = wait_release(&app, 6, ReleaseState::Cancelled);
+    assert_eq!(cancelled.steps.iter().map(|s| s.state).collect::<Vec<_>>()[..3], [StepState::Passed, StepState::Cancelled, StepState::Skipped]);
     app.edit_release_note(5, "Edited").expect("edits");
-    assert_eq!(app.releases().expect("view").releases[0].note, "Edited");
+    assert_eq!(app.releases().expect("view").releases[1].note, "Edited");
 }

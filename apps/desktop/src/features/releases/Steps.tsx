@@ -8,7 +8,7 @@ import { stepMs } from "./model";
 import styles from "./Releases.module.css";
 
 const text: Dict<
-  | "build" | "deploy" | "health" | "smoke" | "waiting" | "running" | "passed" | "failed" | "skipped" | "approval"
+  | "build" | "deploy" | "health" | "smoke" | "waiting" | "running" | "passed" | "failed" | "cancelled" | "skipped" | "approval"
   | "noOutput" | "smokeSteps" | "smokePassed" | "smokeFailed" | "openMap" | "steps" | "showLog" | "hideLog"
 > = {
   en: {
@@ -20,6 +20,7 @@ const text: Dict<
     running: "Running · {time}",
     passed: "Passed · {time}",
     failed: "Failed · {time}",
+    cancelled: "Cancelled · {time}",
     skipped: "Skipped",
     approval: "Needs approval",
     noOutput: "No output.",
@@ -40,6 +41,7 @@ const text: Dict<
     running: "실행 중 · {time}",
     passed: "통과 · {time}",
     failed: "실패 · {time}",
+    cancelled: "취소됨 · {time}",
     skipped: "건너뜀",
     approval: "승인 필요",
     noOutput: "출력이 없어요.",
@@ -82,7 +84,7 @@ function Step({ step, index, release }: { step: ReleaseStep; index: number; rele
     <li className={styles.step}>
       <button className={styles.stepRow} aria-expanded={shown} aria-label={t(shown ? "hideLog" : "showLog", { step: label })} onClick={() => setOpen(!shown)}>
         <span className={`${styles.mark} ${styles[`mark_${step.state}`]}`} aria-hidden>
-          {step.state === "passed" ? <Icon name="check" size={12} /> : step.state === "failed" ? <Icon name="x" size={12} /> : step.state === "skipped" ? "–" : index + 1}
+          {step.state === "passed" ? <Icon name="check" size={12} /> : step.state === "failed" || step.state === "cancelled" ? <Icon name="x" size={12} /> : step.state === "skipped" ? "–" : index + 1}
         </span>
         <span className={styles.stepText}>
           <span className={styles.stepName}>{label}</span>

@@ -126,6 +126,8 @@ pub enum StepState {
     Passed,
     Failed,
     Skipped,
+    /// Stopped part way because the release was cancelled.
+    Cancelled,
 }
 
 /// One screen's journeys run against a deployed environment; the evidence is kept as a map run.
@@ -297,12 +299,11 @@ pub fn unreleased<'a>(features: &'a [FeatureView], releases: &[Release]) -> Vec<
     out
 }
 
-/// The first paragraph of a spec, without headings.
-fn summary(spec: &str) -> String {
+/// The first paragraph of a spec, without headings or the title line it usually starts with.
+fn summary(spec: &str, title: &str) -> String {
     spec.split("\n\n")
-        .map(str::trim)
+        .map(|p| p.lines().map(str::trim).filter(|l| !l.is_empty() && *l != title.trim()).collect::<Vec<_>>().join(" "))
         .find(|p| !p.is_empty() && !p.starts_with('#'))
-        .map(|p| p.lines().map(str::trim).collect::<Vec<_>>().join(" "))
         .unwrap_or_default()
 }
 
@@ -333,7 +334,7 @@ pub fn draft_note(features: &[&FeatureView]) -> String {
     let mut note = String::new();
     for f in features {
         note.push_str(&format!("## {} ({})\n\n", f.title, f.id));
-        let about = summary(&f.spec);
+        let about = summary(&f.spec, &f.title);
         if !about.is_empty() && about != f.title {
             note.push_str(&format!("{about}\n\n"));
         }
@@ -469,7 +470,7 @@ mod tests {
     fn drafts_the_note_from_shipped_features() {
         use crate::event::{Event, EventKind, ShipMethod};
         let id = FeatureId::from_number(3);
-        let spec = "Ask why people cancel.\n\n## Done when\n- A reason is required\n\n## Decisions\n- Reasons are a fixed list\n";
+        let spec = "Cancel reasons\nAsk why people cancel.\n\n## Done when\n- A reason is required\n\n## Decisions\n- Reasons are a fixed list\n";
         let ev = |seq: i64, at_ms: i64, kind: EventKind| Event { seq, feature_id: id.clone(), at_ms, v: 1, kind };
         let events = vec![
             ev(1, 100, EventKind::FeatureCreated { title: "Cancel reasons".into(), description: spec.into() }),

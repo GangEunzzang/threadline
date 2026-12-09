@@ -374,7 +374,7 @@ impl tl_core::ports::MapRuns for MemoryRuns {
 /// Folder, command and environment of one command the fake deployer ran.
 pub type Ran = (PathBuf, String, Vec<(String, String)>);
 
-/// Runs nothing: records each command with its environment. A command containing "fail" exits 1.
+/// Runs nothing: records each command with its environment. A command containing "fail" exits 1; one containing "wait" runs until stopped.
 #[derive(Default)]
 pub struct FakeDeployer {
     pub ran: Mutex<Vec<Ran>>,
@@ -389,9 +389,15 @@ impl tl_core::ports::Deployer for FakeDeployer {
     fn remove_checkout(&self, _repo: &Path, release: u32) {
         self.removed.lock().expect("lock").push(release);
     }
-    fn run(&self, step: tl_core::ports::StepCommand<'_>, log: &dyn Fn(&str), _stop: &dyn Fn() -> bool) -> PortResult<tl_core::ports::StepEnd> {
+    fn run(&self, step: tl_core::ports::StepCommand<'_>, log: &dyn Fn(&str), stop: &dyn Fn() -> bool) -> PortResult<tl_core::ports::StepEnd> {
         self.ran.lock().expect("lock").push((step.dir.to_path_buf(), step.command.to_string(), step.env.to_vec()));
         log(&format!("ran {}\n", step.command));
+        if step.command.contains("wait") {
+            while !stop() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            return Ok(tl_core::ports::StepEnd::Stopped);
+        }
         Ok(tl_core::ports::StepEnd::Exited(if step.command.contains("fail") { 1 } else { 0 }))
     }
 }

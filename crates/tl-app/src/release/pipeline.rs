@@ -242,7 +242,7 @@ impl Run<'_> {
             let now = self.now();
             self.with(|r| {
                 let s = &mut r.steps[i];
-                s.state = if result.is_ok() { StepState::Passed } else { StepState::Failed };
+                s.state = if result.is_ok() { StepState::Passed } else if self.stopped() { StepState::Cancelled } else { StepState::Failed };
                 s.finished_ms = Some(now);
             });
             self.save();

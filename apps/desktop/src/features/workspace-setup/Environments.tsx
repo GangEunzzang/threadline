@@ -1,6 +1,7 @@
 import type { DeployConfig, EnvKind, Environment } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useT, type Dict } from "../../shared/i18n";
+import { nextEnvironment } from "./newEnvironment";
 import styles from "./Setup.module.css";
 
 const text: Dict<
@@ -18,7 +19,7 @@ const text: Dict<
     health: "Health check (optional)",
     remove: "Remove {name}",
     add: "Add environment",
-    hint: "Commands run from a clean copy of the release's commit and get THREADLINE_ENV, THREADLINE_BASE_URL, THREADLINE_REF, THREADLINE_BRANCH and THREADLINE_RELEASE. In a preview address, {branch} becomes the branch name.",
+    hint: "Commands run from a clean copy of the release's commit and get THREADLINE_ENV, THREADLINE_BASE_URL, THREADLINE_REF, THREADLINE_BRANCH, THREADLINE_RELEASE and THREADLINE_REPO. In a preview address, {branch} becomes the branch name.",
     staging: "Staging",
     production: "Production",
     preview: "Branch preview",
@@ -35,7 +36,7 @@ const text: Dict<
     health: "상태 확인 명령 (선택)",
     remove: "{name} 빼기",
     add: "환경 추가",
-    hint: "명령은 릴리스 커밋의 깨끗한 복사본에서 실행되고 THREADLINE_ENV, THREADLINE_BASE_URL, THREADLINE_REF, THREADLINE_BRANCH, THREADLINE_RELEASE를 받아요. 미리보기 주소의 {branch}는 브랜치 이름으로 바뀌어요.",
+    hint: "명령은 릴리스 커밋의 깨끗한 복사본에서 실행되고 THREADLINE_ENV, THREADLINE_BASE_URL, THREADLINE_REF, THREADLINE_BRANCH, THREADLINE_RELEASE, THREADLINE_REPO를 받아요. 미리보기 주소의 {branch}는 브랜치 이름으로 바뀌어요.",
     staging: "스테이징",
     production: "프로덕션",
     preview: "브랜치 미리보기",
@@ -44,12 +45,6 @@ const text: Dict<
 };
 
 const KINDS: EnvKind[] = ["staging", "production", "preview"];
-
-function next(list: Environment[]): Environment {
-  const has = (k: EnvKind) => list.some((e) => e.kind === k);
-  const kind: EnvKind = !has("staging") ? "staging" : !has("production") ? "production" : "preview";
-  return { name: kind, kind, deploy: "", url: "" };
-}
 
 export function Environments({ value, onChange }: { value: DeployConfig | null | undefined; onChange: (next: DeployConfig) => void }) {
   const t = useT(text);
@@ -104,7 +99,7 @@ export function Environments({ value, onChange }: { value: DeployConfig | null |
         </fieldset>
       ))}
       <span>
-        <Button onClick={() => onChange({ ...config, environments: [...list, next(list)] })}>{t("add")}</Button>
+        <Button onClick={() => onChange({ ...config, environments: [...list, nextEnvironment(list)] })}>{t("add")}</Button>
       </span>
       <span className={styles.hint}>{t("hint")}</span>
     </>
