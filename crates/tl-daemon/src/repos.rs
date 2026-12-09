@@ -52,7 +52,7 @@ impl Repos {
     }
 
     pub fn running(&self) -> usize {
-        self.apps.lock().map(|a| a.values().map(App::running_runs).sum()).unwrap_or(0)
+        self.apps.lock().map(|a| a.values().map(|app| app.running_runs() + app.running_map_runs()).sum()).unwrap_or(0)
     }
 
     pub fn get(&self, path: &str) -> Result<App, String> {

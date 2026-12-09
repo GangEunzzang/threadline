@@ -4,6 +4,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ## Unreleased
 
+## 0.1.0
+
 ### Added
 
 - Spec → design → build → checks → ship for each feature, with Claude Code or Codex working on its own branch and folder.
@@ -16,3 +18,4 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - A feature map of screens, journeys and health.
 - A Docs screen: browse and search the repository's Markdown docs (with coloured code), have an agent draft doc changes for a shipped feature (by hand, or after every ship when turned on in Repository setup), then accept, edit or dismiss them. Accepted changes ship as their own docs feature.
 - ⌘K palette, light and dark themes, notifications and a Dock badge.
+- Automatic updates with Stable and Beta channels, and updates from source for apps built with `pnpm app:install`.
