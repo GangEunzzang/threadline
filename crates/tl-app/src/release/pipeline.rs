@@ -177,23 +177,23 @@ impl Run<'_> {
         }
     }
 
+    /// Everything a finished release leads to (thread events, cleanup) happens before its new state is visible.
     fn finish(&self, state: ReleaseState, error: Option<String>) {
-        let now = self.now();
-        let (id, kind) = self.with(|r| {
-            r.state = state;
-            r.error = error;
-            r.finished_ms = Some(now);
-            r.waiting_steps_to_skipped();
-            (r.id, r.kind)
-        });
-        self.save();
-        self.app.inner.ports.deployer.remove_checkout(self.app.repo(), id);
+        let (id, kind, features, environment, commit) = self.with(|r| (r.id, r.kind, r.features.clone(), r.deployed_to().last().map(|s| s.to_string()).unwrap_or_default(), r.commit.clone()));
         if state == ReleaseState::Done && kind == ReleaseKind::Release {
-            let (features, environment, commit) = self.with(|r| (r.features.clone(), r.deployed_to().last().map(|s| s.to_string()).unwrap_or_default(), r.commit.clone()));
             for f in features {
                 let _ = self.app.record(&f, EventKind::Released { release: id, environment: environment.clone(), commit: commit.clone() });
             }
         }
+        self.app.inner.ports.deployer.remove_checkout(self.app.repo(), id);
+        let now = self.now();
+        self.with(|r| {
+            r.state = state;
+            r.error = error;
+            r.finished_ms = Some(now);
+            r.waiting_steps_to_skipped();
+        });
+        self.save();
     }
 
     fn drive(&self, git_ref: &str) {
