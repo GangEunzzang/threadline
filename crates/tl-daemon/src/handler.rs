@@ -39,6 +39,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             json(tl_api::SampleCreated { repo: info, feature: feature.id })
         }
         Request::AgentsDetect => json(tl_agents::builtin(repos.claude.clone()).iter().map(|a| a.detect()).collect::<Vec<_>>()),
+        Request::AgentsUsage { refresh } => json(repos.usage.reports(refresh.unwrap_or(false))),
         Request::FeaturesList { repo } => json(repos.get(&repo)?.list_features().map_err(e)?),
         Request::FeatureGet { repo, id } => json(repos.get(&repo)?.feature(&id).map_err(e)?),
         Request::FeatureThread { repo, id } => json(repos.get(&repo)?.thread(&id).map_err(e)?),
@@ -170,6 +171,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DsImport { repo, file } => json(repos.get(&repo)?.import_design_tokens(&file).map_err(e)?),
         Request::DsFix { repo } => json(repos.get(&repo)?.fix_off_system().map_err(e)?),
         Request::RunStop { repo, id } => json(repos.get(&repo)?.stop_run(&id).map_err(e)?),
+        Request::RunCancelResume { repo, id } => json(repos.get(&repo)?.cancel_resume(&id).map_err(e)?),
         Request::DocsGet { repo } => json(repos.get(&repo)?.docs_view().map_err(e)?),
         Request::DocsRead { repo, path } => json(repos.get(&repo)?.read_doc(&path).map_err(e)?),
         Request::DocsImage { repo, path } => json(repos.get(&repo)?.doc_image(&path).map_err(e)?),

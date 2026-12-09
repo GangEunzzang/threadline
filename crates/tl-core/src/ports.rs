@@ -293,6 +293,8 @@ pub enum AgentEvent {
     Asked(String),
     Refused { name: String, target: String, rule: String },
     Finished { ok: bool, summary: Option<String>, duration_ms: u64, cost_usd: Option<f64> },
+    /// Plan limits as the agent reported them mid-run. `hit` means it stopped working because one ran out.
+    Limits { windows: Vec<crate::usage::LimitWindow>, hit: bool, resets_ms: Option<i64> },
 }
 
 pub type AgentSink = Arc<dyn Fn(AgentEvent) + Send + Sync>;
@@ -310,6 +312,17 @@ pub trait AgentDriver: Send + Sync {
     fn label(&self) -> &'static str;
     fn detect(&self) -> Detection;
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>>;
+    /// Plan limits of the signed-in account. None when the agent has none to report.
+    fn usage(&self) -> Option<UsageReading> {
+        None
+    }
+}
+
+/// An account reading, with how long the account asked us to wait when it refused.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UsageReading {
+    pub report: crate::usage::UsageReport,
+    pub retry_after_ms: Option<i64>,
 }
 
 /// A clean copy of the code at one commit, to build and deploy from.

@@ -16,6 +16,7 @@ pub mod session;
 pub mod setup;
 pub mod ship;
 pub mod spec;
+pub mod usage;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -64,6 +65,8 @@ pub struct Ports {
     pub files: Arc<dyn tl_core::ports::WorkFiles>,
     pub deployer: Arc<dyn tl_core::ports::Deployer>,
     pub releases: Arc<dyn tl_core::ports::ReleaseStore>,
+    /// Plan limits per agent account, shared by every repository.
+    pub usage: Arc<usage::UsageBook>,
 }
 
 struct Inner {

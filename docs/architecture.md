@@ -182,7 +182,7 @@ pub trait AgentDriver {
     fn id(&self) -> AgentId;
     fn detect(&self) -> Detection;                         // installed? version? signed in?
     fn start(&self, req: RunRequest, sink: AgentSink) -> RunHandle; // prompt, cwd, permissions; events go to sink
-    fn usage(&self) -> Option<UsageReport>;               // APP-10
+    fn usage(&self) -> Option<UsageReading>;              // APP-10: plan limits of the signed-in account
 }
 
 pub trait RunHandle {

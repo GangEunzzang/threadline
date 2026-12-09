@@ -22,6 +22,9 @@ pub enum Request {
     SampleCreate,
     #[serde(rename = "agents.detect")]
     AgentsDetect,
+    /// Plan limits per agent account. `refresh` asks the accounts again instead of using the last reading.
+    #[serde(rename = "agents.usage")]
+    AgentsUsage { #[serde(default)] #[ts(optional)] refresh: Option<bool> },
     #[serde(rename = "features.list")]
     FeaturesList { repo: String },
     #[serde(rename = "feature.get")]
@@ -222,6 +225,8 @@ pub enum Request {
     ReleaseNote { repo: String, id: u32, note: String },
     #[serde(rename = "run.stop")]
     RunStop { repo: String, id: FeatureId },
+    #[serde(rename = "run.cancel_resume")]
+    RunCancelResume { repo: String, id: FeatureId },
     #[serde(rename = "docs.get")]
     DocsGet { repo: String },
     #[serde(rename = "docs.read")]
