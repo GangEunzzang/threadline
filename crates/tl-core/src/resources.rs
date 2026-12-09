@@ -177,6 +177,9 @@ pub struct ResourceItem {
     pub idle_ms: Option<u64>,
     #[cfg_attr(feature = "ts", ts(type = "number | null"))]
     pub asleep_since_ms: Option<i64>,
+    /// The agent session a hibernated terminal resumes.
+    #[serde(default)]
+    pub session: Option<String>,
 }
 
 /// A feature folder and the disk it takes.
@@ -210,6 +213,19 @@ pub struct ResourcesView {
     pub idle_memory: u64,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub sampled_ms: i64,
+}
+
+/// A part stopped while idle, kept on this Mac so it can be woken after the background service restarts.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AsleepPart {
+    pub id: String,
+    pub feature: FeatureId,
+    pub kind: ResourceKind,
+    pub label: String,
+    pub since_ms: i64,
+    /// The agent session the terminal picks up again, when it has one.
+    #[serde(default)]
+    pub session: Option<String>,
 }
 
 /// What can be put to sleep: a preview server, or an agent CLI in a terminal pane that can pick its session back up.

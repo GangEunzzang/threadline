@@ -156,11 +156,11 @@ impl Monitor {
                 }
                 let working = o.kind == ResourceKind::Agent || u.cpu >= BUSY_CPU;
                 let idle_ms = if working { None } else { o.idle_ms.filter(|ms| *ms != u64::MAX) };
-                items.push(ResourceItem { id: o.id, repo: repo.clone(), repo_name: repo_name.clone(), feature: o.feature, title: o.title, kind: o.kind, label: o.label, cpu: u.cpu, memory: u.memory, processes: u.processes, state: state_for(working, false), idle_ms, asleep_since_ms: None });
+                items.push(ResourceItem { id: o.id, repo: repo.clone(), repo_name: repo_name.clone(), feature: o.feature, title: o.title, kind: o.kind, label: o.label, cpu: u.cpu, memory: u.memory, processes: u.processes, state: state_for(working, false), idle_ms, asleep_since_ms: None, session: None });
             }
             for a in app.asleep_parts() {
                 let title = app.feature(&a.feature).ok().map(|f| f.title);
-                items.push(ResourceItem { id: a.id, repo: repo.clone(), repo_name: repo_name.clone(), feature: Some(a.feature), title, kind: a.kind, label: a.label, cpu: 0.0, memory: 0, processes: 0, state: state_for(false, true), idle_ms: None, asleep_since_ms: Some(a.since_ms) });
+                items.push(ResourceItem { id: a.id, repo: repo.clone(), repo_name: repo_name.clone(), feature: Some(a.feature), title, kind: a.kind, label: a.label, cpu: 0.0, memory: 0, processes: 0, state: state_for(false, true), idle_ms: None, asleep_since_ms: Some(a.since_ms), session: a.session });
             }
             if full {
                 for w in app.worktrees().unwrap_or_default().into_iter().filter(|w| w.exists) {
@@ -191,6 +191,7 @@ impl Monitor {
             state: state_for(daemon.cpu >= BUSY_CPU, false),
             idle_ms: None,
             asleep_since_ms: None,
+            session: None,
         });
         let cpu = items.iter().map(|i| i.cpu).sum();
         let memory = items.iter().map(|i| i.memory).sum();

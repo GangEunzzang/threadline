@@ -16,14 +16,22 @@ struct Parts {
 }
 
 fn parts() -> Parts {
+    parts_on(Arc::new(SqliteEventStore::in_memory().expect("store")), Arc::new(FakeTerminals::default()))
+}
+
+/// An app over an existing store and terminals, as after the background service restarts.
+fn parts_on(store: Arc<SqliteEventStore>, terminals: Arc<FakeTerminals>) -> Parts {
+    parts_at(Path::new("/repo"), store, terminals)
+}
+
+fn parts_at(repo: &Path, store: Arc<SqliteEventStore>, terminals: Arc<FakeTerminals>) -> Parts {
     let processes = Arc::new(FakeProcesses::default());
-    let terminals = Arc::new(FakeTerminals::default());
     let agent = Arc::new(HeldAgent::new(true));
     let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![agent.clone()];
     let clock: Arc<dyn tl_core::ports::Clock> = Arc::new(FixedClock::default());
     let config = RepoConfig { preview: Some(Preview { command: "npm run dev".into(), url: "http://127.0.0.1:9".into() }), ..RepoConfig::default() };
     let ports = Ports {
-        store: Arc::new(SqliteEventStore::in_memory().expect("store")),
+        store,
         specs: Arc::new(MemorySpecs::default()),
         vcs: Arc::new(FakeVcs::default()),
         clock: clock.clone(),
@@ -46,7 +54,7 @@ fn parts() -> Parts {
         files: Arc::new(tl_testkit::MemoryFiles::default()),
         terminals: terminals.clone(),
     };
-    let app = App::new(Path::new("/repo"), ports, Arc::new(|_: &tl_core::Event| {})).expect("app");
+    let app = App::new(repo, ports, Arc::new(|_: &tl_core::Event| {})).expect("app");
     Parts { app, processes, terminals, agent }
 }
 
@@ -122,4 +130,45 @@ fn stopping_parts_from_the_resources_list() {
     p.app.stop_resource("pane:p-sh").expect("closes the shell");
     assert!(p.terminals.slept.lock().expect("lock").is_empty(), "a shell closes instead of sleeping");
     assert!(p.app.asleep_parts().is_empty());
+}
+
+#[test]
+fn hibernated_parts_and_their_sessions_survive_a_restart() {
+    let store = Arc::new(SqliteEventStore::in_memory().expect("store"));
+    let p = parts_on(store.clone(), Arc::new(FakeTerminals::default()));
+    let f = p.app.create_feature("Coupons in cart").expect("creates");
+    p.app.start_preview(&f.id).expect("starts the preview");
+    let claude = TermPane { id: "p-claude".into(), kind: PaneKind::Agent { agent: "claude_code".into(), session: Some("5d1c-aa".into()), started: false } };
+    p.app.save_term_layout(&f.id, layout(vec![claude])).expect("saves");
+    p.app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("opens claude");
+    *p.terminals.idle_ms.lock().expect("lock") = 2 * HOUR;
+    assert_eq!(p.app.sleep_idle(1), 2);
+
+    let fresh = Arc::new(FakeTerminals::default());
+    let after = parts_on(store.clone(), fresh.clone());
+    let asleep = after.app.asleep_parts();
+    assert_eq!(asleep.len(), 2, "both are still hibernated after the restart");
+    let pane = asleep.iter().find(|a| a.kind == ResourceKind::AgentPane).expect("the agent terminal");
+    assert_eq!(pane.session.as_deref(), Some("5d1c-aa"));
+    assert!(after.app.preview(&f.id).expect("preview").asleep, "opening the preview starts it again");
+    after.app.wake(&pane.id).expect("wakes the terminal");
+    assert_eq!(fresh.opened.lock().expect("lock").last().and_then(|o| o.2.clone()).as_deref(), Some("claude --resume 5d1c-aa"));
+    assert_eq!(after.app.asleep_parts().len(), 1);
+    assert_eq!(parts_on(store, Arc::new(FakeTerminals::default())).app.asleep_parts().len(), 1, "waking is kept too");
+}
+
+#[test]
+fn a_folder_made_before_the_first_run_is_listed_with_its_size_and_can_be_removed() {
+    let repo = std::env::temp_dir().join(format!("tl-res-folders-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&repo);
+    let p = parts_at(&repo, Arc::new(SqliteEventStore::in_memory().expect("store")), Arc::new(FakeTerminals::default()));
+    let f = p.app.create_feature("Order export").expect("creates");
+    assert!(p.app.worktrees().expect("lists").is_empty());
+    std::fs::create_dir_all(repo.join(".threadline/worktrees").join(f.id.as_str())).expect("test folder");
+    let list = p.app.worktrees().expect("lists");
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].branch, "thread/feat-1-order-export");
+    assert!(list[0].exists && !list[0].running);
+    p.app.remove_worktree(&f.id).expect("removes");
+    let _ = std::fs::remove_dir_all(&repo);
 }

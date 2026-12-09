@@ -104,6 +104,7 @@ pub struct App {
 impl App {
     pub fn new(repo: &Path, ports: Ports, publish: Publish) -> AppResult<Self> {
         ports.vcs.ignore_locally(repo, ".threadline/")?;
+        let ports_store = ports.store.clone();
         Ok(Self {
             inner: Arc::new(Inner {
                 repo: repo.to_path_buf(),
@@ -120,7 +121,7 @@ impl App {
                 doc_drafts: Mutex::new(HashMap::new()),
                 fetched: Mutex::new(HashMap::new()),
                 pr_polls: Mutex::new(HashMap::new()),
-                sleep: Mutex::new(resources::Sleep::default()),
+                sleep: Mutex::new(resources::Sleep::load(ports_store.as_ref())),
             }),
         })
     }

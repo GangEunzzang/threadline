@@ -15,7 +15,7 @@ const text: Dict<
   | "byFeature" | "sleepNow" | "slept" | "feature" | "state" | "none" | "stateWorking" | "stateIdle" | "stateAsleep" | "idleFor" | "asleepFor"
   | "stop" | "wake" | "open" | "daemon" | "daemonMeta" | "sleepTitle" | "sleepHelp" | "min" | "hour" | "never" | "pressureWarn" | "pressureWarnNone" | "pressureCritical"
   | "agent" | "agentPane" | "terminal" | "preview" | "command" | "journey" | "folders" | "foldersHelp" | "noFolders" | "remove" | "shipped" | "kept" | "runningHere"
-  | "loading" | "threadline" | "processes"
+  | "loading" | "threadline" | "processes" | "session"
 > = {
   en: {
     agents: "Agents",
@@ -70,6 +70,7 @@ const text: Dict<
     loading: "Reading what runs…",
     threadline: "Threadline uses {cpu} CPU and {memory}",
     processes: "{n} processes",
+    session: "session {id}",
   },
   ko: {
     agents: "에이전트",
@@ -124,6 +125,7 @@ const text: Dict<
     loading: "실행 중인 항목 읽는 중…",
     threadline: "Threadline 사용량 · CPU {cpu} · 메모리 {memory}",
     processes: "프로세스 {n}개",
+    session: "세션 {id}",
   },
 };
 
@@ -165,6 +167,7 @@ export function ResourcesScreen() {
     if (i.label) parts.push(i.label);
     if (i.state === "asleep" && i.asleep_since_ms && v && v.sampled_ms - i.asleep_since_ms >= 60_000) parts.push(t("asleepFor", { time: relativeTime(i.asleep_since_ms, v?.sampled_ms) }));
     else if (i.idle_ms != null && i.idle_ms >= 60_000 && v) parts.push(t("idleFor", { time: relativeTime(v.sampled_ms - i.idle_ms, v.sampled_ms) }));
+    if (i.state === "asleep" && i.session) parts.push(t("session", { id: i.session.slice(0, 8) }));
     if (i.processes > 1) parts.push(t("processes", { n: i.processes }));
     return parts.join(" · ");
   };

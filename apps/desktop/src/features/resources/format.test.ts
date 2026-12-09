@@ -16,6 +16,7 @@ const item = (over: Partial<ResourceItem>): ResourceItem => ({
   state: "idle",
   idle_ms: null,
   asleep_since_ms: null,
+  session: null,
   ...over,
 });
 

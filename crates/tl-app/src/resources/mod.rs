@@ -1,7 +1,7 @@
 //! What this repository runs (agent runs, terminals, previews, commands, journeys) and putting idle parts to sleep.
 use crate::{App, AppError, AppResult};
 use std::collections::HashMap;
-use tl_core::resources::{should_sleep, ResourceKind, Sleeper};
+use tl_core::resources::{should_sleep, AsleepPart, ResourceKind, Sleeper};
 use tl_core::terminal::{PaneKind, TermPane};
 use tl_core::{t, FeatureId};
 
@@ -17,21 +17,21 @@ pub struct Owner {
     pub idle_ms: Option<u64>,
 }
 
-/// A part stopped while idle, waiting to be opened again.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Asleep {
-    pub id: String,
-    pub feature: FeatureId,
-    pub kind: ResourceKind,
-    pub label: String,
-    pub since_ms: i64,
-}
+pub type Asleep = AsleepPart;
 
 /// Feature screens seen lately and the parts that are asleep, by id.
 #[derive(Default)]
 pub(crate) struct Sleep {
     seen: HashMap<FeatureId, i64>,
     asleep: HashMap<String, Asleep>,
+}
+
+impl Sleep {
+    /// What was asleep when the background service last stopped.
+    pub(crate) fn load(store: &dyn tl_core::ports::EventStore) -> Self {
+        let asleep = store.asleep().unwrap_or_default().into_iter().map(|a| (a.id.clone(), a)).collect();
+        Self { seen: HashMap::new(), asleep }
+    }
 }
 
 enum Part {
@@ -56,7 +56,18 @@ impl App {
     }
 
     pub(crate) fn wake_mark(&self, id: &str) -> bool {
-        self.sleep_state().asleep.remove(id).is_some()
+        let removed = self.sleep_state().asleep.remove(id).is_some();
+        if removed {
+            self.save_asleep();
+        }
+        removed
+    }
+
+    fn save_asleep(&self) {
+        let parts: Vec<Asleep> = self.sleep_state().asleep.values().cloned().collect();
+        if let Err(e) = self.inner.ports.store.set_asleep(&parts) {
+            eprintln!("threadline-daemon: could not keep what is hibernated: {e}");
+        }
     }
 
     pub(crate) fn is_asleep(&self, id: &str) -> bool {
@@ -160,7 +171,7 @@ impl App {
         self.inner.runs.lock().is_ok_and(|r| r.contains_key(id))
     }
 
-    fn put_to_sleep(&self, owner: &Owner, feature: &FeatureId) {
+    fn put_to_sleep(&self, owner: &Owner, feature: &FeatureId, session: Option<String>) {
         match owner.kind {
             ResourceKind::Preview => {
                 if let Some(key) = owner.id.strip_prefix("proc:") {
@@ -175,7 +186,17 @@ impl App {
             _ => return,
         }
         let since_ms = self.inner.ports.clock.now_ms();
-        self.sleep_state().asleep.insert(owner.id.clone(), Asleep { id: owner.id.clone(), feature: feature.clone(), kind: owner.kind, label: owner.label.clone(), since_ms });
+        self.sleep_state().asleep.insert(owner.id.clone(), Asleep { id: owner.id.clone(), feature: feature.clone(), kind: owner.kind, label: owner.label.clone(), since_ms, session });
+        self.save_asleep();
+    }
+
+    /// The session an agent terminal resumes, from its saved layout.
+    fn pane_session(&self, id: &str) -> Option<String> {
+        let pane = id.strip_prefix("pane:")?;
+        match self.panes().remove(pane)?.1.kind {
+            PaneKind::Agent { session, .. } => session,
+            PaneKind::Shell => None,
+        }
     }
 
     /// Puts preview servers and agent terminals idle for `after_ms` to sleep; never while the feature's agent works.
@@ -189,7 +210,8 @@ impl App {
             };
             let (Some(feature), Some(idle)) = (owner.feature.as_ref(), owner.idle_ms) else { continue };
             if should_sleep(sleeper, idle, after_ms, self.working(feature)) {
-                self.put_to_sleep(&owner, feature);
+                let session = self.pane_session(&owner.id);
+                self.put_to_sleep(&owner, feature, session);
                 n += 1;
             }
         }
@@ -206,9 +228,9 @@ impl App {
             }
             Part::Pane { pane, feature, spec } => {
                 match &spec.kind {
-                    PaneKind::Agent { agent, .. } => {
+                    PaneKind::Agent { agent, session, .. } => {
                         let owner = Owner { id: id.to_string(), feature: Some(feature.clone()), title: None, kind: ResourceKind::AgentPane, label: agent_name(agent), pid: 0, idle_ms: None };
-                        self.put_to_sleep(&owner, &feature);
+                        self.put_to_sleep(&owner, &feature, session.clone());
                     }
                     PaneKind::Shell => self.inner.ports.terminals.close(&pane),
                 }
@@ -219,7 +241,14 @@ impl App {
 
     /// Starts a part that was put to sleep: the preview runs again, an agent terminal resumes its session.
     pub fn wake(&self, id: &str) -> AppResult<()> {
-        match self.part(id)? {
+        let part = match self.part(id) {
+            Ok(p) => p,
+            Err(e) => {
+                self.wake_mark(id);
+                return Err(e);
+            }
+        };
+        match part {
             Part::Process { kind: ResourceKind::Preview, feature: Some(feature), .. } => {
                 self.start_preview(&feature)?;
             }

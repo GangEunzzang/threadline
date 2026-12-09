@@ -37,6 +37,13 @@ pub trait EventStore: Send + Sync {
     fn set_term_layout(&self, _feature: &FeatureId, _layout: &crate::terminal::TermLayout) -> PortResult<()> {
         Ok(())
     }
+    /// Parts put to sleep while idle. Private to this machine.
+    fn asleep(&self) -> PortResult<Vec<crate::resources::AsleepPart>> {
+        Ok(Vec::new())
+    }
+    fn set_asleep(&self, _parts: &[crate::resources::AsleepPart]) -> PortResult<()> {
+        Ok(())
+    }
 }
 
 pub trait SpecFiles: Send + Sync {

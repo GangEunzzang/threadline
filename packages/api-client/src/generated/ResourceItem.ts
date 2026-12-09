@@ -15,4 +15,8 @@ label: string,
 /**
  * Percent of one core.
  */
-cpu: number, memory: number, processes: number, state: ResourceState, idle_ms: number | null, asleep_since_ms: number | null, };
+cpu: number, memory: number, processes: number, state: ResourceState, idle_ms: number | null, asleep_since_ms: number | null, 
+/**
+ * The agent session a hibernated terminal resumes.
+ */
+session: string | null, };
