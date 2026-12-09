@@ -2,7 +2,7 @@ use tl_core::t;
 use std::collections::HashMap;
 use std::io::Read;
 use std::os::unix::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -111,13 +111,14 @@ impl Processes for ShellProcesses {
     }
 
     fn installed_apps(&self) -> Vec<OpenApp> {
-        OpenApp::ALL.into_iter().filter(|app| *app == OpenApp::Finder || app_path(*app).is_some()).collect()
+        let found = app_paths(&OpenApp::ALL);
+        OpenApp::ALL.into_iter().filter(|app| *app == OpenApp::Finder || found.iter().any(|(a, _)| a == app)).collect()
     }
 
     fn open_in(&self, app: OpenApp, dir: &Path) -> PortResult<()> {
         let mut open = Command::new("open");
         if app != OpenApp::Finder {
-            let path = app_path(app).ok_or_else(|| PortError(t!("{} isn't installed.", "{}이(가) 설치돼 있지 않아요.", app.app_name())))?;
+            let (_, path) = app_paths(&[app]).into_iter().next().ok_or_else(|| PortError(t!("{} isn't installed.", "{}이(가) 설치돼 있지 않아요.", app.app_name())))?;
             open.arg("-a").arg(path);
         }
         match open.arg(dir).status() {
@@ -128,16 +129,44 @@ impl Processes for ShellProcesses {
     }
 }
 
-/// Where the app is: the usual Applications folders first, then a Spotlight lookup by bundle id.
-fn app_path(app: OpenApp) -> Option<std::path::PathBuf> {
-    let bundle = format!("{}.app", app.app_name());
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-    let usual = [Some(std::path::PathBuf::from("/Applications")), home.map(|h| h.join("Applications"))];
-    if let Some(found) = usual.into_iter().flatten().map(|d| d.join(&bundle)).find(|p| p.is_dir()) {
-        return Some(found);
+/// Where each app is: the usual Applications folders first (JetBrains Toolbox installs to ~/Applications),
+/// then one Spotlight lookup by bundle id for the rest.
+fn app_paths(apps: &[OpenApp]) -> Vec<(OpenApp, PathBuf)> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let dirs: Vec<PathBuf> = [
+        Some(PathBuf::from("/Applications")),
+        home.as_ref().map(|h| h.join("Applications")),
+        Some(PathBuf::from("/System/Applications/Utilities")),
+        Some(PathBuf::from("/Applications/Utilities")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let mut found = Vec::new();
+    let mut missing = Vec::new();
+    for app in apps.iter().copied().filter(|a| *a != OpenApp::Finder) {
+        let hit = app.app_names().iter().flat_map(|n| dirs.iter().map(move |d| d.join(format!("{n}.app")))).find(|p| p.is_dir());
+        match hit {
+            Some(path) => found.push((app, path)),
+            None => missing.push(app),
+        }
     }
-    let out = Command::new("mdfind").arg(format!("kMDItemCFBundleIdentifier == '{}'", app.bundle_id())).output().ok()?;
-    String::from_utf8_lossy(&out.stdout).lines().map(std::path::PathBuf::from).find(|p| p.is_dir())
+    if missing.is_empty() {
+        return found;
+    }
+    let query = missing.iter().flat_map(|a| a.bundle_ids()).map(|id| format!("kMDItemCFBundleIdentifier == '{id}'")).collect::<Vec<_>>().join(" || ");
+    let Ok(out) = Command::new("mdfind").args(["-attr", "kMDItemCFBundleIdentifier"]).arg(query).output() else { return found };
+    let listed: Vec<(PathBuf, String)> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| l.split_once("   kMDItemCFBundleIdentifier = ").map(|(p, id)| (PathBuf::from(p.trim()), id.trim().to_string())))
+        .filter(|(p, _)| p.is_dir())
+        .collect();
+    for app in missing {
+        if let Some((path, _)) = listed.iter().find(|(_, id)| app.bundle_ids().contains(&id.as_str())) {
+            found.push((app, path.clone()));
+        }
+    }
+    found
 }
 
 impl Drop for ShellProcesses {

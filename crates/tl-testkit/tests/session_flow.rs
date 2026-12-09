@@ -1264,7 +1264,8 @@ fn a_refused_tool_shows_in_the_thread_and_can_be_allowed_once_or_always() {
     assert!(kinds.iter().any(|k| matches!(k, EventKind::ToolAllowed { always: true, .. })));
     assert!(kinds.iter().any(|k| matches!(k, EventKind::MessageSent { text } if text.contains("WebFetch(domain:docs.rs)"))));
 
-    assert!(app.forget_tool("WebFetch(domain:docs.rs)").expect("forgets").is_empty());
+    assert_eq!(app.remember_tool("mcp__pencil__*").expect("remembers"), ["WebFetch(domain:docs.rs)", "mcp__pencil__*"]);
+    assert_eq!(app.forget_tool("WebFetch(domain:docs.rs)").expect("forgets"), ["mcp__pencil__*"]);
     assert!(app.allow_tool(&f.id, "  ", true, true).is_err());
 }
 
