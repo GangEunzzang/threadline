@@ -30,6 +30,9 @@ pub struct RepoConfig {
     /// Paths that map drafts and design scans leave out, e.g. `frontend/**`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ignore: Vec<String>,
+    /// Design rules the agent reads before drawing (files or folders, in or outside the repository), e.g. a design system's DESIGN-LANGUAGE.md.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub design_guides: Vec<String>,
 }
 
 /// Which part of the repository the map draft and design scans read.
@@ -64,6 +67,8 @@ pub struct DesignSources {
     pub components: Option<String>,
     /// UI packages the app's screens are built with, from package.json (e.g. @mui/material, an in-house kit).
     pub libraries: Vec<String>,
+    /// Design rule documents found in the repository or its UI kit packages.
+    pub guides: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

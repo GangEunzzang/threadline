@@ -28,6 +28,11 @@ pub fn design(feature: &FeatureView, dir: &str, previous: Option<&str>, brief: &
         "2. Draw every option inside that same layout, built from the same components the app uses there, with their real spacing, font sizes, colors, borders and radii. Copy values from the source; don't guess them.".to_string(),
         "3. Don't invent navigation, icons, colors or components the app doesn't have. If something new is truly needed, make it from existing pieces.".to_string(),
     ];
+    if !sources.guides.is_empty() {
+        lines.push("Design rules: read these first and follow them; they win over your own taste (layout skeleton, color use, type sizes, tables, empty states):".to_string());
+        lines.extend(sources.guides.iter().map(|g| format!("- {g}")));
+    }
+    lines.push("Use the layout most of the app's screens share (the full navigation, page header and toolbar pattern), not a stripped-down or special-purpose layout, unless the spec says the screen lives elsewhere.".to_string());
     if !sources.libraries.is_empty() {
         lines.push(format!(
             "UI kit: {}. Draw its components the way they actually render (read their styles in node_modules if needed) and keep their names in class names.",
@@ -38,9 +43,10 @@ pub fn design(feature: &FeatureView, dir: &str, previous: Option<&str>, brief: &
     if let Some(c) = &sources.components {
         lines.push(format!("App components: {c}"));
     }
-    if !references.is_empty() {
+    let shots: Vec<&String> = references.iter().filter(|r| [".png", ".jpg", ".jpeg", ".webp", ".gif"].iter().any(|e| r.to_ascii_lowercase().ends_with(e))).collect();
+    if !shots.is_empty() {
         lines.push("Screenshots of the existing app are attached. The options must look like these screens (same shell, density, type and colors):".to_string());
-        lines.extend(references.iter().map(|r| format!("- {r}")));
+        lines.extend(shots.iter().map(|r| format!("- {r}")));
     }
     lines.push("In each option's <head>, add <meta name=\"threadline:reference\" content=\"path/to/ClosestScreen.tsx\"> naming the existing screens it follows.".to_string());
     let system = lines.join("\n");

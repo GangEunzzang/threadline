@@ -16,7 +16,7 @@ const text: Dict<
   | "noTokens" | "direction" | "optional" | "briefPlaceholder" | "draft3" | "addImage" | "skip" | "hint" | "approved" | "ready"
   | "open" | "covers" | "misses" | "option" | "drafting" | "noDesigns" | "approveSpecFirst" | "skipped" | "rounds"
   | "isApproved" | "buildFollows" | "tellAgent" | "allOptions" | "approveThis" | "ownDesign" | "askedFor" | "saved" | "committed" | "tip"
-  | "designAgain" | "designAgainHint" | "uiKit"
+  | "designAgain" | "designAgainHint" | "uiKit" | "rules"
 > = {
   en: {
     stepRead: "Read design system",
@@ -48,6 +48,7 @@ const text: Dict<
     skipped: "Design was skipped for this feature.",
     designAgain: "Design again",
     uiKit: " · UI kit: ",
+    rules: "· {n} design rule documents",
     designAgainHint: "Opens the design step again. When you approve a new design, the next build message tells the agent to follow it.",
     rounds: "Rounds",
     isApproved: " is approved.",
@@ -91,6 +92,7 @@ const text: Dict<
     skipped: "이 기능은 디자인을 건너뛰었어요.",
     designAgain: "디자인 다시 하기",
     uiKit: " · UI 키트: ",
+    rules: "· 디자인 규칙 문서 {n}개",
     designAgainHint: "디자인 단계를 다시 열어요. 새 시안을 승인하면, 다음 빌드 메시지에서 에이전트가 그 시안을 따르게 해요.",
     rounds: "회차",
     isApproved: " 시안을 승인했어요.",
@@ -158,6 +160,11 @@ function Start({ repo, feature }: { repo: string; feature: FeatureView }) {
             {(setup.data?.design.libraries.length ?? 0) > 0 && (
               <>
                 {" "}{t("uiKit")}<code>{setup.data?.design.libraries.join(", ")}</code>
+              </>
+            )}
+            {((setup.data?.design.guides.length ?? 0) > 0 || (setup.data?.config.design_guides?.length ?? 0) > 0) && (
+              <>
+                {" "}{t("rules", { n: (setup.data?.design.guides.length ?? 0) + (setup.data?.config.design_guides?.length ?? 0) })}
               </>
             )}
             {setup.data?.design.components && (

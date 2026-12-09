@@ -106,7 +106,8 @@ pub fn design_sources(dir: &Path, scope: &ScanScope) -> DesignSources {
     let mut libraries = app.as_deref().map(ui_libraries).unwrap_or_default();
     libraries.extend(ui_libraries(dir).into_iter().filter(|l| !libraries.contains(l)).collect::<Vec<_>>());
     libraries.truncate(6);
-    DesignSources { tokens, components: components_dir(dir, scope), libraries }
+    let guides = design_guides(dir, &libraries);
+    DesignSources { tokens, components: components_dir(dir, scope), libraries, guides }
 }
 
 fn component_count(dir: &Path) -> usize {
@@ -211,6 +212,11 @@ mod tests {
         fs::write(d.join("package.json"), r#"{"dependencies":{"@acme/ui-web":"1","@acme/api":"1","@mui/material":"5","react":"19"},"devDependencies":{"tailwindcss":"4"}}"#).expect("write");
         let found = design_sources(&d, &ScanScope::default());
         assert_eq!(found.libraries, vec!["@acme/ui-web", "@mui/material", "tailwindcss"]);
+        assert!(found.guides.is_empty());
+        fs::create_dir_all(d.join("docs")).expect("docs");
+        fs::write(d.join("docs/DESIGN-LANGUAGE.md"), "# rules").expect("write");
+        fs::write(d.join("docs/notes.md"), "x").expect("write");
+        assert_eq!(design_sources(&d, &ScanScope::default()).guides, vec!["docs/DESIGN-LANGUAGE.md"]);
         assert_eq!(found.tokens, vec!["src/styles/tokens.css".to_string()]);
         assert_eq!(found.components.as_deref(), Some("src/components"));
 
@@ -266,3 +272,31 @@ mod map;
 pub use map::LocalMaps;
 mod runs;
 pub use runs::LocalRuns;
+
+fn is_guide(name: &str) -> bool {
+    let upper = name.to_ascii_uppercase();
+    upper.ends_with(".MD") && (upper.starts_with("DESIGN") || upper.starts_with("UX-") || upper.starts_with("UI-") || upper.contains("DESIGN-LANGUAGE"))
+}
+
+/// DESIGN*.md / UX-*.md at the root, in docs/, and in the docs of the UI kit packages.
+fn design_guides(dir: &Path, libraries: &[String]) -> Vec<String> {
+    let mut folders: Vec<String> = vec![String::new(), "docs".into()];
+    folders.extend(libraries.iter().flat_map(|l| [format!("node_modules/{l}"), format!("node_modules/{l}/docs")]));
+    let mut found: Vec<String> = folders
+        .iter()
+        .flat_map(|f| {
+            fs::read_dir(dir.join(f))
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| is_guide(n))
+                .map(|n| if f.is_empty() { n } else { format!("{f}/{n}") })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    found.sort();
+    found.dedup();
+    found.truncate(10);
+    found
+}

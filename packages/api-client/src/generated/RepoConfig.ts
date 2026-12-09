@@ -20,4 +20,8 @@ app?: string | null,
 /**
  * Paths that map drafts and design scans leave out, e.g. `frontend/**`.
  */
-ignore?: Array<string>, };
+ignore?: Array<string>, 
+/**
+ * Design rules the agent reads before drawing (files or folders, in or outside the repository), e.g. a design system's DESIGN-LANGUAGE.md.
+ */
+design_guides?: Array<string>, };
