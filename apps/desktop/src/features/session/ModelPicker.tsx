@@ -115,13 +115,13 @@ export function ModelPicker({
   const choices = models?.models ?? [];
 
   return (
-    <div className={styles.popRoot} ref={popRoot}>
+    <div className={`${styles.popRoot} ${styles.pickerRoot}`} ref={popRoot}>
       <button ref={popButton} type="button" className={styles.pill} aria-haspopup="dialog" aria-expanded={popOpen} aria-label={`${t("picker")}: ${label}`} title={label} onClick={() => setOpen(!popOpen)}>
         <span className={styles.pillText}>{label}</span>
         <Icon name="down" size={11} />
       </button>
       {popOpen && (
-        <div className={styles.menu} role="dialog" aria-label={t("picker")}>
+        <div className={`${styles.menu} ${styles.menuStart}`} role="dialog" aria-label={t("picker")}>
           {agents && (
             <fieldset className={styles.group}>
               <legend className={styles.groupTitle}>{t("agent")}</legend>

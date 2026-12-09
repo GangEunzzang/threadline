@@ -1,5 +1,7 @@
 .anchor { position: relative; }
 .popRoot { position: relative; display: inline-flex; flex: none; }
+.pickerRoot { flex: 0 1 auto; min-width: 56px; }
+.pickerRoot .pill { max-width: 100%; min-width: 0; }
 
 .pill { display: inline-flex; align-items: center; gap: 4px; height: 26px; max-width: 180px; padding: 0 6px 0 8px; border: 0; border-radius: 6px; background: none; font-size: 12px; color: var(--tl-sub); white-space: nowrap; }
 .pill:hover, .pill[aria-expanded="true"] { background: var(--tl-soft); color: var(--tl-ink); }

@@ -581,6 +581,9 @@ export function Composer({
             onKeyDown={onKeyDown}
             onPaste={onPaste}
           />
+          <span className={chat.hint} title={hint}>
+            {hint}
+          </span>
           <div className={chat.bar}>
             {!asking && (
               <>
@@ -598,9 +601,6 @@ export function Composer({
                 />
               </>
             )}
-            <span className={chat.hint} title={hint}>
-              {hint}
-            </span>
             {!asking && (
               <ModelPicker
                 agents={installed.length > 1 && !running ? { list: installed, current: agent, set: setAgent } : null}
