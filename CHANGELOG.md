@@ -6,10 +6,10 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Added
 
-- More agents (APP-14): Gemini CLI, OpenCode, Aider, Cursor Agent, Amp, Qwen Code, Goose, Copilot CLI and Crush run through one generic driver configured in YAML. Settings → Agent CLIs shows how to install the missing ones, and **Custom command…** adds any other CLI, with **Try it on a sample** before saving.
-- Agent CLI updates (APP-15): each agent's installed and newest version, and **Update** runs `brew upgrade`, `npm install -g` or the agent's own updater, whichever fits how it was installed.
-- Themes (APP-16): Solarized light and dark and High contrast, and **Import theme…** for a JSON of `--tl-*` colors or a VS Code color theme, previewed with a contrast check.
-- Plugins (APP-17): programs that run beside the background service, talk to it over its socket with only the methods their permissions open, and add ⌘K commands and a sidebar panel. Feature pulse ships as an example; the API is in docs/plugins.md.
+- More agents (APP-18): Gemini CLI, OpenCode, Aider, Cursor Agent, Amp, Qwen Code, Goose, Copilot CLI and Crush run through one generic driver configured in YAML. Settings → Agent CLIs shows how to install the missing ones, and **Custom command…** adds any other CLI, with **Try it on a sample** before saving.
+- Agent CLI updates (APP-19): each agent's installed and newest version, and **Update** runs `brew upgrade`, `npm install -g` or the agent's own updater, whichever fits how it was installed.
+- Themes (APP-20): Solarized light and dark and High contrast, and **Import theme…** for a JSON of `--tl-*` colors or a VS Code color theme, previewed with a contrast check.
+- Plugins (APP-21): programs that run beside the background service, talk to it over its socket with only the methods their permissions open, and add ⌘K commands and a sidebar panel. Feature pulse ships as an example; the API is in docs/plugins.md.
 
 - Codex is a first-class agent: its steps, file changes, plan and token use show in the chat, the next message resumes the same Codex session, and **Continue in Terminal** opens it in Codex.
 - Switching the agent mid-thread hands the new agent a short summary of the thread, built from the thread itself.
