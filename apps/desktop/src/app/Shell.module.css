@@ -13,7 +13,7 @@
 .navActive { background: var(--tl-panel); color: var(--tl-ink); font-weight: 600; box-shadow: var(--tl-shadow); }
 .navActive svg { color: var(--tl-accent); }
 .navActive:hover { background: var(--tl-panel); }
-.count { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--tl-you); color: #fff; font-size: 11px; font-weight: 600; display: grid; place-items: center; }
+.count { margin-left: auto; padding: 0 2px; color: var(--tl-sub); font-size: var(--tl-size-meta); font-weight: 500; font-variant-numeric: tabular-nums; }
 .spacer { flex: 1; }
 .footer { display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-size: 12px; color: var(--tl-muted); }
 .statusDot { width: 6px; height: 6px; border-radius: 50%; background: var(--tl-ok); flex: none; }

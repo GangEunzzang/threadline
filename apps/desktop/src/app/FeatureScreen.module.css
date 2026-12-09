@@ -6,10 +6,10 @@
 .step:hover { background: var(--tl-soft); }
 .stepOn, .stepOn:hover { background: var(--tl-panel); box-shadow: var(--tl-shadow); }
 .stepMark { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 12px; font-weight: 650; background: var(--tl-soft); color: var(--tl-muted); }
-.mark_done { background: var(--tl-ok); color: #fff; }
-.mark_active { background: var(--tl-accent); color: #fff; }
-.mark_needs_you { background: var(--tl-you); color: #fff; }
-.mark_failed { background: var(--tl-bad); color: #fff; }
+.mark_done { background: var(--tl-ok); color: var(--tl-accent-ink); }
+.mark_active { background: var(--tl-accent); color: var(--tl-accent-ink); }
+.mark_needs_you { background: var(--tl-you); color: var(--tl-accent-ink); }
+.mark_failed { background: var(--tl-bad); color: var(--tl-accent-ink); }
 .mark_skipped { background: var(--tl-soft); color: var(--tl-muted); }
 .stepText { display: flex; flex-direction: column; min-width: 0; }
 .stepLabel { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--tl-ink); }
