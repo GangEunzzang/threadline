@@ -129,7 +129,7 @@ pub fn starters(hints: &StackHints, preview: Option<&Preview>) -> Vec<Starter> {
             &hints.maestro,
             "maestro.sh",
             t!("Maestro CLI and a running simulator or emulator", "Maestro CLI와 켜진 시뮬레이터·에뮬레이터"),
-            false,
+            true,
             MAESTRO.replace("__APP_ID__", &app_id).replace("__SCHEME__", &scheme),
         ),
     ];
@@ -160,7 +160,7 @@ mod tests {
         assert_eq!(web.command, "node threadline/journeys/web.mjs");
         assert!(web.needs.starts_with("pnpm add -D playwright"));
         assert!(web.verified);
-        assert!(!all.iter().find(|s| s.kind == StarterKind::Maestro).expect("maestro").verified, "Maestro has not been run on a device");
+        assert!(all.iter().all(|s| s.verified), "every starter has been run on a browser or device");
         let ios = all.iter().find(|s| s.kind == StarterKind::Simctl).expect("ios");
         assert!(ios.body.contains(r#"${THREADLINE_BUNDLE_ID:-com.acme.shoprm-rf}"#), "nothing can break out of the shell string");
         let maestro = all.iter().find(|s| s.kind == StarterKind::Maestro).expect("maestro");

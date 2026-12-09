@@ -2,7 +2,7 @@
 # Threadline journey command for a mobile app, using Maestro (https://maestro.mobile.dev).
 # Run from the repository root: bash threadline/journeys/maestro.sh
 # Needs the Maestro CLI and a running simulator or emulator with the app installed.
-# Not run on a device by Threadline yet. Check it once on your machine.
+# With more than one device connected, set ANDROID_SERIAL (Android) for Maestro to pick.
 #
 # A screen with a flow in threadline/journeys/maestro/<screen id>.yaml runs that flow.
 # Every takeScreenshot in it becomes a step, named after the screenshot:
@@ -49,27 +49,42 @@ if [ ! -f "$FLOW" ]; then
   {
     printf 'appId: %s\n---\n- launchApp\n' "$APP_ID"
     if [ -n "$SCHEME" ] && [ -n "$ROUTE" ] && [ "$ROUTE" != "/" ]; then printf -- '- openLink: "%s://%s"\n' "$SCHEME" "${ROUTE#/}"; fi
+    printf -- '- waitForAnimationToEnd\n'
     LABEL=$(printf '%s' "${ROUTE#/}" | tr '/' ' ')
     printf -- '- takeScreenshot: "01 Opens %s"\n' "${LABEL:-the app}"
   } > "$FLOW"
 fi
 
-OUT=$(cd "$RUN_DIR" && maestro test "$FLOW" 2>&1)
+# Maestro 1.x saves screenshots in the working folder; 2.x under --test-output-dir/<time>/<flow>/takeScreenshot/.
+OUTPUT_DIR="$RUN_DIR/maestro"
+if maestro test --help 2>&1 | grep -q -- '--test-output-dir'; then
+  OUT=$(cd "$RUN_DIR" && maestro test --test-output-dir "$OUTPUT_DIR" "$FLOW" 2>&1)
+else
+  OUT=$(cd "$RUN_DIR" && maestro test "$FLOW" 2>&1)
+fi
 CODE=$?
 
 STEPS=""
 LAST=""
-while IFS= read -r shot; do
+FAILED_SHOT=""
+while IFS=$'\t' read -r _ shot; do
   [ -n "$shot" ] || continue
   file="${shot#"$RUN_DIR"/}"
+  # Only takeScreenshot files are steps; Maestro's other captures show where a flow failed.
+  case "$file" in
+    maestro/*/takeScreenshot/*) ;;
+    maestro/*|*/*|screenshot-*) FAILED_SHOT="$file"; continue ;;
+  esac
   name=$(basename "$shot" .png | sed -E 's/^[0-9]+[ _-]*//')
   LAST="$file"
   STEPS="$STEPS${STEPS:+,}{\"journey\":\"$(json "$JOURNEY")\",\"name\":\"$(json "$name")\",\"status\":\"pass\",\"screenshot\":\"$(json "$file")\"}"
-done < <(find "$RUN_DIR" -name '*.png' | sort)
+done < <(find "$RUN_DIR" -name '*.png' | while IFS= read -r f; do printf '%s\t%s\n' "$(basename "$f")" "$f"; done | sort)
 
 if [ "$CODE" != 0 ]; then
-  DETAIL=$(printf '%s' "$OUT" | tail -n 5)
-  STEPS="$STEPS${STEPS:+,}{\"journey\":\"$(json "$JOURNEY")\",\"name\":\"Finishes the flow\",\"status\":\"fail\",\"detail\":\"$(json "$DETAIL")\"${LAST:+,\"screenshot\":\"$(json "$LAST")\"}}"
+  DETAIL=$(printf '%s' "$OUT" | grep -E 'FAILED|not found|Assertion|Error' | grep -vE '[│╭╰─]' | head -n 3)
+  [ -n "$DETAIL" ] || DETAIL=$(printf '%s' "$OUT" | grep -vE '^[[:space:]]*$|[│╭╰─]' | tail -n 5)
+  SHOT="${FAILED_SHOT:-$LAST}"
+  STEPS="$STEPS${STEPS:+,}{\"journey\":\"$(json "$JOURNEY")\",\"name\":\"Finishes the flow\",\"status\":\"fail\",\"detail\":\"$(json "$DETAIL")\"${SHOT:+,\"screenshot\":\"$(json "$SHOT")\"}}"
 fi
 
 printf '{"target":"Maestro","steps":[%s]}\n' "$STEPS" > "$RUN_DIR/manifest.json"
