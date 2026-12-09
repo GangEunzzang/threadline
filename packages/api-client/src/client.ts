@@ -10,6 +10,7 @@ import type { DesignVariant } from "./generated/DesignVariant";
 import type { DocHit } from "./generated/DocHit";
 import type { DocsView } from "./generated/DocsView";
 import type { Detection } from "./generated/Detection";
+import type { UsageReport } from "./generated/UsageReport";
 import type { Event } from "./generated/Event";
 import type { FeatureView } from "./generated/FeatureView";
 import type { PresetInfo } from "./generated/PresetInfo";
@@ -48,6 +49,7 @@ type Results = {
   "config.save": SetupReport;
   "sample.create": SampleCreated;
   "agents.detect": Detection[];
+  "agents.usage": UsageReport[];
   "features.list": FeatureView[];
   "feature.get": FeatureView;
   "feature.thread": Event[];
@@ -121,6 +123,7 @@ type Results = {
   "ds.import": DesignSystemView;
   "ds.fix": FeatureView;
   "run.stop": null;
+  "run.cancel_resume": FeatureView;
   "design.pin_add": FeatureView;
   "design.pin_resolve": FeatureView;
   "design.pins_send": FeatureView;

@@ -4,6 +4,10 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ## Unreleased
 
+### Added
+
+- Plan limits per agent account (APP-10): the 5-hour and weekly limits of Claude Code and Codex with their reset times on the Agents screen, a short reading next to the agent in the message box, and runs stopped by a limit say "Hit the rate limit, resumes 14:20" and go on by themselves after the reset.
+
 ## 0.1.0
 
 ### Added

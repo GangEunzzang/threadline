@@ -119,6 +119,13 @@ impl Stage for BuildStage {
             return view(self.id(), StageStatus::Waiting, t!("Waiting for design", "디자인을 기다리고 있어요"));
         }
         let running = f.run_running && f.run_purpose == crate::event::RunPurpose::Build;
+        if !running && f.last_run_ok == Some(false) {
+            match f.limit_paused {
+                Some(true) => return view(self.id(), StageStatus::Waiting, t!("Hit the rate limit · goes on after the reset", "사용 한도 도달 · 초기화 후 재개")),
+                Some(false) => return view(self.id(), StageStatus::Failed, t!("Hit the rate limit", "사용 한도 도달")),
+                None => {}
+            }
+        }
         match (f.spec_approved, running, f.last_run_ok) {
             (false, false, _) => view(self.id(), StageStatus::Waiting, t!("Waiting", "대기 중이에요")),
             (_, true, _) => view(self.id(), StageStatus::Active, t!("{} working", "{}가 작업하고 있어요", f.agent_label())),

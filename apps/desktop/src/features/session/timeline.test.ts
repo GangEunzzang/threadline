@@ -128,4 +128,18 @@ describe("plans", () => {
       "Screen check passed · Cart · 3 of 3 steps · run 3 times",
     ]);
   });
+  it("says why a run paused at the plan limit and when it goes on", () => {
+    const run_id = "FEAT-1-run-9";
+    const at = new Date(2026, 11, 9, 14, 20).getTime();
+    const items = buildTimeline([
+      ev({ type: "run_started", run_id, agent: "claude_code", branch: "b", worktree: "w", base: "c", purpose: "build" }),
+      ev({ type: "run_finished", run_id, ok: false, summary: "You've hit your limit", duration_ms: 1, cost_usd: null }),
+      ev({ type: "run_paused", run_id, resets_ms: at, resumes: true }),
+      ev({ type: "pause_ended", run_id, resumed: true }),
+      ev({ type: "run_paused", run_id, resets_ms: null, resumes: false }),
+    ]);
+    const lines = items.flatMap((i) => (i.kind === "system" ? [i.text] : []));
+    expect(lines[0]).toMatch(/^Hit the rate limit, resumes (14:20|\w{3} 14:20|.+ 14:20)$/);
+    expect(lines.slice(1)).toEqual(["The limit reset. Going on.", "Hit the rate limit"]);
+  });
 });

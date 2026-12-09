@@ -97,7 +97,19 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - **Settings**: theme, notifications (with sound) and whether new chats can run commands by default. Mute a single feature with **Mute** at the top of its screen.
 - **Feature folders** (in Settings): keep a folder, remove one, or remove every shipped one at once. Removing keeps the branch and history. The folder comes back the next time the agent runs.
 - **Repository setup → Feature folders**: a command that runs once in each new folder (such as `npm install`) and untracked files to copy in (such as `.env`).
-- **Agents**: what's running now (with Stop), spend per agent today and over 7 days, and recent runs with their duration, cost and result.
+- **Agents**: what's running now (with Stop), plan limits per agent, spend per agent today and over 7 days, and recent runs with their duration, cost and result.
+
+### Plan limits
+
+**Agents → Plan limits** shows, for each agent account, how much of its 5-hour and weekly limits is used and when each resets ("resets 14:20", "resets Fri 09:00"). Claude Code also shows per-model weekly limits when your plan has them. The message box shows the same in short next to the agent ("5-hour 42% · Weekly 68%"); it turns orange from 80% and red when a limit is used up.
+
+- Threadline reads them with the sign-in the agent already has: Claude Code's in the macOS keychain (or `~/.claude/.credentials.json`; `CLAUDE_CONFIG_DIR` is respected), Codex's in `~/.codex/auth.json` (`CODEX_HOME` is respected). The sign-in is sent only to the agent's own service (`api.anthropic.com` or `chatgpt.com`) and is never stored or logged by Threadline.
+- Readings are kept for 5 minutes while the window is open and taken again after each run. **Refresh** asks right away. If the service can't be reached, the last reading stays with a note, and Threadline waits longer before asking again.
+- Claude Code also reports its limits while it runs, and Codex keeps them in its session logs; Threadline uses those when the account can't be asked.
+- **Signed in with an API key**: there are no plan limits to show.
+- **macOS asks whether `security` may use "Claude Code-credentials"**: choose **Allow** (or **Always Allow**). If you deny it, the card says so and Threadline doesn't ask again for an hour; **Refresh** asks again.
+
+When a run stops because a limit is used up, the thread says so: "Hit the rate limit, resumes 14:20". A build run goes on by itself shortly after the limit resets, together with anything you queued meanwhile. **Don't go on** under the thread keeps it stopped. Other runs (designs, spec review) say when the limit resets; start them again then.
 - **Clone from GitHub** on the welcome screen takes `owner/repo` or a URL, asks where to put it, then opens it.
 
 ## Issues

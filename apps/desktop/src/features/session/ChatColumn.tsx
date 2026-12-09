@@ -5,12 +5,13 @@ import { elementLabel, refShots, refTarget, useComposerRefs, withRefs } from "..
 import { isSendKey } from "../../shared/isSendKey";
 import { Markdown } from "../../shared/Markdown";
 import { Notice } from "../../shared/Notice";
-import { duration } from "../../shared/time";
+import { duration, resetTime } from "../../shared/time";
 import { useDraft } from "../../shared/useDraft";
 import { useLang, useT, type Dict } from "../../shared/i18n";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useAddToSpec, useAsk, useCancelQueued, useSend, useSendQueued, useStop, useThread } from "./api";
+import { useAddToSpec, useAsk, useCancelQueued, useCancelResume, useSend, useSendQueued, useStop, useThread } from "./api";
+import { LimitsChip, useUsage } from "../../entities/usage";
 import styles from "./Chat.module.css";
 import { useAllowCommands } from "../../shared/useAllowCommands";
 import { agentLabel, buildTimeline, type AgentItem, type Item, type PlanItem } from "./timeline";
@@ -21,7 +22,7 @@ const text: Dict<
   | "cancelTitle" | "suggested" | "criterion" | "decision" | "addToSpec" | "added" | "hintNewRound" | "hintSkipDesign" | "hintContinue" | "hintNew" | "dropHint"
   | "loading" | "jump" | "attached" | "remove" | "messageAgent" | "phDesign" | "phChange" | "phFirst" | "attachFiles"
   | "attachFilesTitle" | "agent" | "canRunTitle" | "editOnlyTitle" | "canRun" | "stop" | "send" | "hintTarget" | "refs" | "optionRef"
-  | "phTarget" | "phElement"
+  | "phTarget" | "phElement" | "pausedUntil" | "dontResume" | "dontResumeTitle"
 > = {
   en: {
     workedThrough: "Worked through {n} steps",
@@ -71,6 +72,9 @@ const text: Dict<
     editOnlyTitle: "The agent can only edit files.",
     canRun: "Can run commands",
     stop: "Stop",
+    pausedUntil: "Goes on at {time}",
+    dontResume: "Don’t go on",
+    dontResumeTitle: "Keep the run stopped; send a message when you want it to go on",
     send: "Send (Enter)",
     hintTarget: "Revises option {key} only",
     refs: "What this message is about",
@@ -126,6 +130,9 @@ const text: Dict<
     editOnlyTitle: "에이전트는 파일만 고칠 수 있어요.",
     canRun: "명령 실행 허용",
     stop: "중지",
+    pausedUntil: "{time}에 자동 재개",
+    dontResume: "재개 안 함",
+    dontResumeTitle: "실행 멈춘 상태 유지 · 이어 가려면 메시지 전송",
     send: "보내기 (Enter)",
     hintTarget: "시안 {key}만 고쳐요",
     refs: "이 메시지가 가리키는 것",
@@ -307,7 +314,9 @@ export function ChatColumn({
   const sendQueued = useSendQueued(repo, feature.id);
   const addToSpec = useAddToSpec(repo, feature.id);
   const stop = useStop(repo, feature.id);
-  const error = send.error ?? ask.error ?? cancel.error ?? addToSpec.error ?? sendQueued.error;
+  const cancelResume = useCancelResume(repo, feature.id);
+  const usage = useUsage();
+  const error = send.error ?? ask.error ?? cancel.error ?? addToSpec.error ?? sendQueued.error ?? cancelResume.error;
   const asking = !feature.spec_approved;
   const runPurpose = feature.last_run?.purpose;
   const readingSpec = running && (runPurpose === "spec_review" || runPurpose === "spec_ask");
@@ -398,6 +407,7 @@ export function ChatColumn({
     );
   };
 
+  const chipAgent = feature.last_run?.agent ?? agent;
   const designStatus = feature.stages.find((s) => s.id === "design")?.status;
   const designOpen = designStatus === "needs_you" || designStatus === "failed";
   const live = !!agents.find((a) => a.agent === feature.last_run?.agent)?.live_input && files.length === 0;
@@ -444,6 +454,14 @@ export function ChatColumn({
             </span>
           </div>
         ))}
+        {feature.paused?.resumes && feature.paused.resets_ms != null && !running && (
+          <span className={styles.queuedMeta} role="status">
+            {t("pausedUntil", { time: resetTime(feature.paused.resets_ms) })}
+            <button className={styles.queuedCancel} title={t("dontResumeTitle")} onClick={() => cancelResume.mutate(undefined)} disabled={cancelResume.isPending}>
+              {t("dontResume")}
+            </button>
+          </span>
+        )}
         {!pinned && (
           <button className={styles.jump} onClick={() => setPinned(true)}>
             {t("jump")}
@@ -459,6 +477,7 @@ export function ChatColumn({
               cancel.reset();
               addToSpec.reset();
               sendQueued.reset();
+              cancelResume.reset();
             }}
           >
             {error.message}
@@ -543,6 +562,7 @@ export function ChatColumn({
                 ))}
               </select>
             )}
+            {!asking && <LimitsChip agent={chipAgent} label={agentLabel(chipAgent)} report={usage.data?.find((r) => r.agent === chipAgent)} />}
             {!asking && agent === "claude_code" && (
               <button
                 type="button"

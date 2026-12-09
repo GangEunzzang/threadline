@@ -23,6 +23,10 @@ export function useStop(repo: string, id: FeatureId) {
   return useMutation({ mutationFn: () => call("run.stop", { repo, id }) });
 }
 
+export function useCancelResume(repo: string, id: FeatureId) {
+  return useFeatureMutation(repo, id, () => call("run.cancel_resume", { repo, id }));
+}
+
 function useFeatureMutation<T>(repo: string, id: FeatureId, fn: (arg: T) => Promise<FeatureView>) {
   const client = useQueryClient();
   return useMutation({ mutationFn: fn, onSuccess: (view) => client.setQueryData(keys.feature(repo, id), view) });

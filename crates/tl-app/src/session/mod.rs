@@ -187,8 +187,17 @@ impl App {
         let sink_run = run_id.clone();
         let sink_worktree = worktree.clone();
         let last_text = Arc::new(std::sync::Mutex::new(String::new()));
+        let agent_id = driver.id();
+        let limit_hit: Arc<std::sync::Mutex<Option<Option<i64>>>> = Arc::default();
         let sink = Arc::new(move |ev: AgentEvent| {
             let kind = match ev {
+                AgentEvent::Limits { windows, hit, resets_ms } => {
+                    app.inner.ports.usage.note_run(agent_id, &windows);
+                    if hit && let Ok(mut h) = limit_hit.lock() {
+                        *h = Some(resets_ms);
+                    }
+                    return;
+                }
                 AgentEvent::Session(session_id) => EventKind::AgentSession { run_id: sink_run.clone(), session_id },
                 AgentEvent::Text(text) => {
                     if let Ok(mut last) = last_text.lock() {
@@ -220,7 +229,20 @@ impl App {
                     if let Some(job) = &design_job {
                         app.finish_design(&feature_id, std::path::Path::new(&sink_worktree), job, &said, ok);
                     }
-                    app.finish_run(&feature_id, &sink_run, &sink_worktree, &base, ok, summary, duration_ms, cost_usd);
+                    let hit = limit_hit.lock().ok().and_then(|h| *h);
+                    let limited = if ok {
+                        None
+                    } else if let Some(resets) = hit {
+                        Some(resets.or_else(|| app.inner.ports.usage.blocked_until(agent_id)))
+                    } else if summary.as_deref().is_some_and(tl_core::usage::says_limit_hit) {
+                        app.inner.ports.usage.ran(agent_id);
+                        Some(app.inner.ports.usage.blocked_until(agent_id))
+                    } else {
+                        None
+                    };
+                    app.inner.ports.usage.ran(agent_id);
+                    let paused = limited.map(|resets_ms| (resets_ms, purpose == RunPurpose::Build));
+                    app.finish_run(&feature_id, &sink_run, &sink_worktree, &base, ok, summary, duration_ms, cost_usd, paused);
                     if ok && purpose == RunPurpose::Build {
                         app.after_build(&feature_id);
                     }
@@ -366,6 +388,7 @@ impl App {
         summary: Option<String>,
         duration_ms: u64,
         cost_usd: Option<f64>,
+        paused: Option<(Option<i64>, bool)>,
     ) {
         let after = {
             let _turn = self.inner.turns.lock();
@@ -379,9 +402,67 @@ impl App {
             self.load(id)
         };
         let stopped = self.inner.stopped.lock().is_ok_and(|mut s| s.remove(id));
+        if !stopped && let Some((resets_ms, can_resume)) = paused {
+            let resumes = can_resume && resets_ms.is_some();
+            if self.record(id, EventKind::RunPaused { run_id: run_id.clone(), resets_ms, resumes }).is_ok()
+                && let (true, Some(at)) = (resumes, resets_ms)
+            {
+                self.arm_resume(id, run_id, at);
+            }
+            return;
+        }
         if !stopped && let Ok(feature) = &after {
             let _ = self.deliver_queued(id, feature);
         }
+    }
+
+    /// Goes on with a run that stopped at a plan limit, a little after the limit resets.
+    fn arm_resume(&self, id: &FeatureId, run_id: &RunId, at_ms: i64) {
+        const AFTER_RESET_MS: i64 = 30_000;
+        let now = self.inner.ports.clock.now_ms();
+        let wait = if at_ms > now { at_ms - now + AFTER_RESET_MS } else { 0 };
+        let (app, id, run_id) = (self.clone(), id.clone(), run_id.clone());
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(wait as u64));
+            let _ = app.resume_paused(&id, &run_id);
+        });
+    }
+
+    /// Sets the timers again for runs that were waiting on a limit when the daemon last stopped.
+    pub fn arm_paused_runs(&self) -> AppResult<usize> {
+        let mut armed = 0;
+        for feature in self.list_features()? {
+            if let Some(p) = feature.paused.filter(|p| p.resumes)
+                && let Some(at) = p.resets_ms
+            {
+                self.arm_resume(&feature.id, &p.run_id, at);
+                armed += 1;
+            }
+        }
+        Ok(armed)
+    }
+
+    fn resume_paused(&self, id: &FeatureId, run_id: &RunId) -> AppResult<FeatureView> {
+        let feature = self.load(id)?;
+        let waiting = feature.paused.as_ref().is_some_and(|p| p.run_id == *run_id && p.resumes);
+        if !waiting || feature.last_run.as_ref().is_some_and(|r| r.running) {
+            return Ok(feature);
+        }
+        self.record(id, EventKind::PauseEnded { run_id: run_id.clone(), resumed: true })?;
+        if !feature.queued.is_empty() {
+            self.deliver_queued(id, &feature)?;
+            return self.load(id);
+        }
+        let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), ..SendOptions::default() };
+        self.send_message(id, &t!("The limit reset. Go on where you stopped.", "한도가 초기화됐어요. 멈춘 곳부터 이어서 해 주세요."), options)
+    }
+
+    /// The person doesn't want a paused run to go on by itself.
+    pub fn cancel_resume(&self, id: &FeatureId) -> AppResult<FeatureView> {
+        let feature = self.load(id)?;
+        let Some(paused) = feature.paused else { return Ok(feature) };
+        self.record(id, EventKind::PauseEnded { run_id: paused.run_id, resumed: false })?;
+        self.load(id)
     }
 }
 

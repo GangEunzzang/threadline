@@ -1,5 +1,6 @@
 import type { Event, FileChange, SpecSuggestion } from "@threadline/api-client";
 import { tr, type Dict } from "../../shared/i18n";
+import { resetTime } from "../../shared/time";
 
 const text: Dict<
   | "created" | "specApproved" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "released" | "imageAdded"
@@ -7,6 +8,7 @@ const text: Dict<
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "revising" | "revised" | "notRevised" | "agentPinOne" | "agentPins" | "pinsSentOne" | "pinsSent"
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenPassedOne" | "screenFailedOne" | "screenRuns"
   | "docsDrafting" | "docsReadyOne" | "docsReady" | "docsNone" | "docsFailed" | "docAccepted" | "docApplied"
+  | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays"
 > = {
   en: {
     created: "Feature created. Edit the spec on the right, then approve it.",
@@ -48,6 +50,11 @@ const text: Dict<
     screenPassedOne: "Screen check passed · {name} · {passed} of {total} step",
     screenFailedOne: "Screen check failed · {name} · {passed} of {total} step",
     screenRuns: " · run {n} times",
+    limitResumes: "Hit the rate limit, resumes {time}",
+    limitResets: "Hit the rate limit · resets {time}",
+    limitHit: "Hit the rate limit",
+    limitGoingOn: "The limit reset. Going on.",
+    limitStays: "Won’t go on by itself.",
   },
   ko: {
     created: "기능을 만들었어요. 오른쪽에서 스펙을 고친 뒤 승인해 주세요.",
@@ -89,6 +96,11 @@ const text: Dict<
     screenPassedOne: "화면 점검 통과 · {name} · {total}단계 중 {passed}단계",
     screenFailedOne: "화면 점검 실패 · {name} · {total}단계 중 {passed}단계",
     screenRuns: " · {n}번 실행",
+    limitResumes: "사용 한도 도달 · {time}에 재개",
+    limitResets: "사용 한도 도달 · {time} 초기화",
+    limitHit: "사용 한도 도달",
+    limitGoingOn: "한도 초기화 · 이어서 진행",
+    limitStays: "자동 재개 취소",
   },
 };
 
@@ -191,6 +203,17 @@ export function buildTimeline(events: Event[]): Item[] {
         if (run) run.finished = { ok: k.ok, summary: k.summary, durationMs: k.duration_ms, costUsd: k.cost_usd };
         break;
       }
+      case "run_paused":
+        items.push({
+          kind: "system",
+          key: `s${e.seq}`,
+          text: k.resets_ms == null ? t("limitHit") : t(k.resumes ? "limitResumes" : "limitResets", { time: resetTime(k.resets_ms) }),
+          tone: "bad",
+        });
+        break;
+      case "pause_ended":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t(k.resumed ? "limitGoingOn" : "limitStays"), tone: "neutral" });
+        break;
       case "checks_finished":
         items.push({
           kind: "system",

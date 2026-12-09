@@ -1,5 +1,6 @@
 import type { FeatureView } from "@threadline/api-client";
 import { tr, type Dict } from "../../shared/i18n";
+import { resetTime } from "../../shared/time";
 
 export type NeedTab = "spec" | "design" | "changes" | "checks" | "ship";
 export type Need = { kind: "approve" | "decide" | "failed" | "ready"; text: string; action: string; tab: NeedTab; chat?: boolean };
@@ -7,7 +8,7 @@ export type Need = { kind: "approve" | "decide" | "failed" | "ready"; text: stri
 const text: Dict<
   | "specWaiting" | "reviewSpec" | "noDesigns" | "openDesign" | "designsReady" | "pickDesign" | "designOrSkip" | "decide"
   | "runFailed" | "replyInChat" | "tellAgent" | "writeInChat" | "checksFailed" | "seeChecks" | "runChecksOn" | "runChecks"
-  | "readyToShip" | "shipIt"
+  | "readyToShip" | "shipIt" | "limitHit" | "limitResets"
 > = {
   en: {
     specWaiting: "Spec waiting for your approval",
@@ -28,6 +29,8 @@ const text: Dict<
     runChecks: "Run checks",
     readyToShip: "Ready to ship",
     shipIt: "Ship it",
+    limitHit: "Hit the rate limit",
+    limitResets: "Hit the rate limit · resets {time}",
   },
   ko: {
     specWaiting: "스펙 승인을 기다려요",
@@ -48,6 +51,8 @@ const text: Dict<
     runChecks: "점검 실행",
     readyToShip: "출시할 수 있어요",
     shipIt: "출시하기",
+    limitHit: "사용 한도 도달",
+    limitResets: "사용 한도 도달 · {time} 초기화",
   },
 };
 
@@ -65,6 +70,10 @@ export function needOf(f: FeatureView): Need | null {
   if (design?.status === "failed") return { kind: "failed", text: t("noDesigns"), action: t("openDesign"), tab: "design" };
   if (design?.status === "needs_you") {
     return f.design ? { kind: "decide", text: t("designsReady"), action: t("pickDesign"), tab: "design" } : { kind: "decide", text: t("designOrSkip"), action: t("decide"), tab: "design" };
+  }
+  if (build?.status === "failed" && f.paused) {
+    const text = f.paused.resets_ms != null ? t("limitResets", { time: resetTime(f.paused.resets_ms) }) : t("limitHit");
+    return { kind: "failed", text, action: t("replyInChat"), tab: "changes", chat: true };
   }
   if (build?.status === "failed") return { kind: "failed", text: t("runFailed"), action: t("replyInChat"), tab: "changes", chat: true };
   if (build?.status === "needs_you") {

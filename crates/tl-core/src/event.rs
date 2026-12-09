@@ -60,6 +60,15 @@ pub enum EventKind {
         duration_ms: u64,
         cost_usd: Option<f64>,
     },
+    /// The agent stopped because a plan limit ran out. With `resumes`, the run goes on by itself at `resets_ms`.
+    RunPaused {
+        run_id: RunId,
+        #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+        resets_ms: Option<i64>,
+        resumes: bool,
+    },
+    /// A paused run went on (`resumed`) or the person called it off.
+    PauseEnded { run_id: RunId, resumed: bool },
     FilesChanged { run_id: RunId, files: Vec<FileChange> },
     ChecksStarted { command: String },
     ChecksFinished {

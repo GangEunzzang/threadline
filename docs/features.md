@@ -166,7 +166,7 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 | APP-7 | Restore windows, chats and tabs after restart | 20 · Notifications | built (last screen per repository, last tab per feature, chat and spec drafts) | v0.1 |
 | APP-8 | Notifications: agent done or needs you; Dock badge, sound, mute per feature | 20 · Notifications, 28 · Settings app | built (notify when away, sound, mute per feature, Dock badge) | v0.1 |
 | APP-9 | Command palette and quick jump (⌘K) | 19 · Palette | built | v0.1 |
-| APP-10 | Rate limits and reset time per agent account | 17 · Agents | prototype (spend per agent; plan limits and reset times are not reported by the CLIs) | v0.1 |
+| APP-10 | Rate limits and reset time per agent account | 17 · Agents | built (5-hour and weekly limits with reset times from each agent's account, refreshed every 5 minutes and after runs; per-model weekly limits for Claude Code; a build run stopped by a limit resumes after the reset. Not yet: auto-resume for design and spec runs; Claude Code's statusline feed) | v0.1 |
 | APP-6 | Paid team features: sync, shared workspaces, SSO (separate private code) | — | later | later |
 
 ## INT · Integrations

@@ -25,6 +25,8 @@ pub struct ThreadFacts {
     pub checks_ok: Option<bool>,
     pub qa_verified: bool,
     pub shipped: Option<(ShipMethod, String)>,
+    /// The last run stopped at a plan limit; `true` when it goes on by itself after the reset.
+    pub limit_paused: Option<bool>,
 }
 
 impl ThreadFacts {
@@ -61,6 +63,15 @@ pub enum FeatureGroup {
     NeedsYou,
     InProgress,
     Shipped,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct PausedRun {
+    pub run_id: RunId,
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub resets_ms: Option<i64>,
+    pub resumes: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -221,6 +232,8 @@ pub struct FeatureView {
     pub group: FeatureGroup,
     pub status_line: String,
     pub last_run: Option<RunState>,
+    /// The last run stopped at a plan limit and hasn't gone on yet.
+    pub paused: Option<PausedRun>,
     pub files: Vec<FileChange>,
     pub build_started: bool,
     /// A design was approved after building started; the next build message points the agent at it.
@@ -250,6 +263,7 @@ impl FeatureView {
         let mut spec = String::new();
         let mut facts = ThreadFacts::default();
         let mut last_run: Option<RunState> = None;
+        let mut paused: Option<PausedRun> = None;
         let mut files: Vec<FileChange> = Vec::new();
         let mut checks: Option<ChecksView> = None;
         let mut screen_checks: Vec<ScreenCheckView> = Vec::new();
@@ -272,6 +286,7 @@ impl FeatureView {
                 EventKind::SpecEdited { body } => spec = body.clone(),
                 EventKind::SpecApproved => facts.spec_approved = true,
                 EventKind::RunStarted { run_id, agent, branch, worktree, base, purpose } => {
+                    paused = None;
                     facts.run_running = true;
                     facts.run_purpose = *purpose;
                     if *purpose == RunPurpose::Build {
@@ -499,6 +514,12 @@ impl FeatureView {
                     target: target.clone(),
                 }),
                 EventKind::MessageUnqueued { seq, .. } => queued.retain(|q| q.seq != *seq),
+                EventKind::RunPaused { run_id, resets_ms, resumes } => paused = Some(PausedRun { run_id: run_id.clone(), resets_ms: *resets_ms, resumes: *resumes }),
+                EventKind::PauseEnded { run_id, .. } => {
+                    if paused.as_ref().is_some_and(|p| p.run_id == *run_id) {
+                        paused = None;
+                    }
+                }
                 EventKind::MessageSent { .. }
                 | EventKind::AgentText { .. }
                 | EventKind::AgentTool { .. }
@@ -513,6 +534,7 @@ impl FeatureView {
             }
         }
 
+        facts.limit_paused = paused.as_ref().map(|p| p.resumes);
         facts.open_questions = questions.iter().filter(|q| q.answer.is_none()).count();
         let criteria = crate::spec::criteria(&spec);
         let stages: Vec<StageView> = registry().iter().map(|s| s.view(&facts)).collect();
@@ -538,6 +560,7 @@ impl FeatureView {
             group,
             status_line,
             last_run,
+            paused,
             files,
             build_started: facts.build_started,
             design_to_build: facts.design_to_build,
