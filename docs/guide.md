@@ -121,6 +121,18 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 - Open a failed step and press **Send back to the agent**. It goes, with its screenshot, to the feature that is changing the screen, or starts a new feature.
 - **Edit map** edits the JSON directly.
 
+## Docs
+
+- **Docs** in the sidebar lists the repository's Markdown: README files, Markdown at the root and everything under `docs/`. With an app folder in **Repository setup**, nested docs come from that folder only; paths to leave out are left out here too.
+- Pick a doc to read it rendered, with tables, code, images next to the doc and links. A link to another doc opens it here; a link to a heading scrolls to it.
+- Search (⌘F) looks through titles and text. Pick a result to open the doc with the matches marked.
+- When a feature ships, an agent reads what changed (it can't edit files) and drafts doc changes. They show under **To review**, and on the doc as green additions and red removals. You get a notification if Threadline isn't in front.
+  - **Accept** writes the change into a feature called "Update docs for FEAT-n". Open it and ship it like any feature. Later changes from the same feature go into the same docs feature until it ships.
+  - **Edit** lets you change the proposed text first; the preview follows as you type and your edits are kept if you leave. **Accept edited** writes your version.
+  - **Dismiss** hides the change. **Undo** brings it back for 10 seconds.
+  - If the doc changed after the draft, accepting is blocked so your newer edits aren't lost. **Draft again** drafts from the current text.
+  - **Stop** ends a draft in progress; **Draft again** retries one that failed or stopped.
+
 ## Several repositories
 
 - The sidebar lists the repositories you've added, each with how many features are waiting on you.
@@ -208,6 +220,7 @@ Change anything that looks wrong and continue. You can reopen this screen at any
 | `threadline/config.json` | The repository setup above, shared with your team | Yes, if you commit it |
 | `threadline/specs/FEAT-n.md` | The approved spec, committed on the feature branch when you ship | Yes, with the feature |
 | `threadline/designs/<screen>/vN/*.html` | Every design option, one folder per round | Yes, with the feature |
+| Your docs (`README.md`, `docs/**`) | Changed only through an "Update docs" feature you ship | Yes, with that feature |
 | `.threadline/worktrees/FEAT-n/` | Each feature's working folder | No. Ignored locally through `.git/info/exclude` |
 
 Threadline's own history (the threads, runs and check results) lives on your machine in `~/Library/Application Support/dev.threadline/`.

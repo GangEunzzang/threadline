@@ -9,6 +9,7 @@ import { AgentsScreen } from "../features/agents";
 import { FeatureListScreen } from "../features/feature-list";
 import { SettingsScreen } from "../features/settings";
 import { MapScreen } from "../features/feature-map";
+import { DocsScreen } from "../features/docs";
 import { GuidePanel } from "../features/guide";
 import { NewFeatureScreen } from "../features/new-feature";
 import { FirstRunScreen, SetupScreen } from "../features/workspace-setup";
@@ -72,6 +73,12 @@ function Screens() {
     enabled: !!repo && connected,
   });
   const waiting = (features.data ?? []).filter((f) => needOf(f) !== null).length;
+  const docs = useQuery({
+    queryKey: keys.docs(repo?.path ?? ""),
+    queryFn: () => call("docs.get", { repo: repo?.path ?? "" }),
+    enabled: !!repo && connected,
+  });
+  const docChanges = (docs.data?.pending ?? []).filter((p) => !p.dismissed).length;
   useEffect(() => {
     void getCurrentWindow()
       .setBadgeCount(waiting > 0 ? waiting : undefined)
@@ -105,7 +112,7 @@ function Screens() {
 
   return (
     <div className={styles.shell}>
-      <Sidebar connection={connection} waiting={waiting} onSetup={() => setSetupOpen(true)} onShortcuts={() => setShortcuts(true)} onPalette={() => setPalette(true)} />
+      <Sidebar connection={connection} waiting={waiting} docChanges={docChanges} onSetup={() => setSetupOpen(true)} onShortcuts={() => setShortcuts(true)} onPalette={() => setPalette(true)} />
       <main className={styles.panel}>
         {connection === "lost" && (
           <div className={styles.banner} role="alert">
@@ -125,6 +132,7 @@ function Screens() {
             {view.name === "settings" && <SettingsScreen repo={repo} />}
             {view.name === "agents" && <AgentsScreen repo={repo} />}
             {view.name === "map" && <MapScreen repo={repo} />}
+            {view.name === "docs" && <DocsScreen repo={repo} path={view.path} />}
           </div>
           {guideOpen && <GuidePanel feature={view.name === "feature" ? (feature.data ?? null) : null} onShow={view.name === "feature" ? showTab : undefined} onShortcuts={() => setShortcuts(true)} />}
         </div>

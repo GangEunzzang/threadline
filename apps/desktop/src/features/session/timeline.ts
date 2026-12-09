@@ -5,6 +5,7 @@ const text: Dict<
   | "created" | "specApproved" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "imageAdded"
   | "drafting" | "designsReadyOne" | "designsReady" | "noDesigns" | "designApproved" | "designSkipped" | "designReopened"
   | "questionsOne" | "questions" | "noGaps" | "criteria"
+  | "docsDrafting" | "docsReadyOne" | "docsReady" | "docsNone" | "docsFailed" | "docAccepted" | "docApplied"
 > = {
   en: {
     created: "Feature created. Edit the spec on the right, then approve it.",
@@ -26,6 +27,13 @@ const text: Dict<
     questions: "The agent asked {n} questions about the spec.",
     noGaps: "The agent found no gaps in the spec.",
     criteria: "{met} of {total} done-when items met",
+    docsDrafting: "Drafting doc changes from what shipped",
+    docsReadyOne: "{n} doc change ready. Review it on the Docs screen.",
+    docsReady: "{n} doc changes ready. Review them on the Docs screen.",
+    docsNone: "No doc changes needed.",
+    docsFailed: "Couldn’t draft doc changes.",
+    docAccepted: "Doc change to {path} accepted into {into}.",
+    docApplied: "Doc change to {path} added from {source}.",
   },
   ko: {
     created: "기능을 만들었어요. 오른쪽에서 스펙을 고친 뒤 승인해 주세요.",
@@ -47,6 +55,13 @@ const text: Dict<
     questions: "에이전트가 스펙에 대해 질문 {n}개를 남겼어요.",
     noGaps: "에이전트가 스펙에서 빠진 곳을 찾지 못했어요.",
     criteria: "완료 조건 {total}개 중 {met}개 충족",
+    docsDrafting: "출시한 내용으로 문서 변경을 만드는 중",
+    docsReadyOne: "문서 변경 {n}개가 나왔어요. 문서 화면에서 검토해 주세요.",
+    docsReady: "문서 변경 {n}개가 나왔어요. 문서 화면에서 검토해 주세요.",
+    docsNone: "바꿀 문서가 없어요.",
+    docsFailed: "문서 변경을 만들지 못했어요.",
+    docAccepted: "{path} 문서 변경을 {into}에 반영했어요.",
+    docApplied: "{source}의 {path} 문서 변경을 넣었어요.",
   },
 };
 
@@ -183,6 +198,25 @@ export function buildTimeline(events: Event[]): Item[] {
         items.push({ kind: "system", key: `s${e.seq}`, text: t("criteria", { met, total: k.items.length }), tone: met === k.items.length ? "ok" : "neutral" });
         break;
       }
+      case "docs_draft_started":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("docsDrafting"), tone: "neutral" });
+        break;
+      case "docs_drafted":
+        items.push({
+          kind: "system",
+          key: `s${e.seq}`,
+          text: !k.ok ? t("docsFailed") : k.changes.length > 0 ? t.plural(k.changes.length, "docsReadyOne", "docsReady") : t("docsNone"),
+          tone: !k.ok ? "bad" : k.changes.length > 0 ? "ok" : "neutral",
+        });
+        break;
+      case "doc_change_accepted":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("docAccepted", { path: k.path, into: k.into }), tone: "ok" });
+        break;
+      case "docs_applied":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t("docApplied", { path: k.path, source: k.source }), tone: "neutral" });
+        break;
+      case "doc_change_dismissed":
+      case "doc_change_restored":
       case "spec_answered":
       case "agent_session":
       case "spec_edited":
@@ -194,5 +228,5 @@ export function buildTimeline(events: Event[]): Item[] {
 }
 
 export function agentLabel(id: string): string {
-  return id === "codex" ? "Codex" : "Claude Code";
+  return id === "codex" ? "Codex" : id === "threadline" ? "Threadline" : "Claude Code";
 }

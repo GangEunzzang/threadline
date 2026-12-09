@@ -5,7 +5,7 @@ import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
 import { tr, type Dict } from "../shared/i18n";
 import { keys } from "../shared/queryKeys";
 
-const text: Dict<"runDone" | "runFailed" | "designsReady" | "noDesigns" | "checksPassed" | "checksFailed" | "merged" | "prOpened"> = {
+const text: Dict<"runDone" | "runFailed" | "designsReady" | "noDesigns" | "checksPassed" | "checksFailed" | "merged" | "prOpened" | "docsReady"> = {
   en: {
     runDone: "The agent finished. Take a look.",
     runFailed: "The agent’s run failed.",
@@ -15,6 +15,7 @@ const text: Dict<"runDone" | "runFailed" | "designsReady" | "noDesigns" | "check
     checksFailed: "Checks failed.",
     merged: "Merged into {target}.",
     prOpened: "Pull request opened.",
+    docsReady: "Doc changes are ready to review.",
   },
   ko: {
     runDone: "에이전트가 작업을 마쳤어요. 확인해 보세요.",
@@ -25,6 +26,7 @@ const text: Dict<"runDone" | "runFailed" | "designsReady" | "noDesigns" | "check
     checksFailed: "점검에 실패했어요.",
     merged: "{target}에 병합했어요.",
     prOpened: "PR을 열었어요.",
+    docsReady: "검토할 문서 변경이 나왔어요.",
   },
 };
 
@@ -48,6 +50,8 @@ function message(event: Event): string | null {
       return k.ok ? t("checksPassed") : t("checksFailed");
     case "shipped":
       return k.method === "merge" ? t("merged", { target: k.target }) : t("prOpened");
+    case "docs_drafted":
+      return k.ok && k.changes.length > 0 ? t("docsReady") : null;
     default:
       return null;
   }

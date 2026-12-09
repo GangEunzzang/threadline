@@ -162,6 +162,16 @@ pub trait MapRuns: Send + Sync {
     fn remove(&self, repo: &Path, id: &str);
 }
 
+/// Markdown docs in a checkout (the repository or a feature folder). Paths are relative to `root`.
+pub trait DocFiles: Send + Sync {
+    fn list(&self, root: &Path, scope: &crate::setup::ScanScope) -> Vec<crate::docs::DocEntry>;
+    /// None when the doc doesn't exist.
+    fn read(&self, root: &Path, path: &str) -> PortResult<Option<String>>;
+    fn write(&self, root: &Path, path: &str, text: &str) -> PortResult<()>;
+    /// An image a doc shows, as a data URL.
+    fn image(&self, root: &Path, path: &str) -> PortResult<String>;
+}
+
 pub trait IssueTrackers: Send + Sync {
     fn status(&self, repo: &Path) -> Vec<crate::issues::TrackerStatus>;
     fn list(&self, repo: &Path, source: crate::issues::IssueSource, query: &str) -> PortResult<Vec<crate::issues::Issue>>;

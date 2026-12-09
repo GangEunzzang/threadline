@@ -64,6 +64,13 @@ pub enum EventKind {
     SpecAnswered { id: String, answer: String },
     CriteriaReport { purpose: RunPurpose, items: Vec<crate::spec::CriterionStatus> },
     Shipped { method: ShipMethod, commit: String, target: String, url: Option<String> },
+    DocsDraftStarted { agent: String },
+    DocsDrafted { ok: bool, changes: Vec<crate::docs::DocChange>, note: Option<String> },
+    DocChangeAccepted { path: String, into: FeatureId },
+    DocChangeDismissed { path: String },
+    DocChangeRestored { path: String },
+    /// Marks a feature that carries doc edits drafted for `source`.
+    DocsApplied { source: FeatureId, path: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

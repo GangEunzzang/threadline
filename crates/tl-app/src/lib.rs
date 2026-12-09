@@ -1,6 +1,7 @@
 pub mod changes;
 pub mod design;
 pub mod design_system;
+pub mod docs;
 pub mod features;
 pub mod library;
 pub mod qa;
@@ -18,7 +19,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tl_core::ports::{
-    AgentDriver, Captures, Checks, Clock, ConfigFile, DesignFiles, DesignSystems, EventStore, PortError, Project, PullRequests, RunHandle, SpecFiles, Vcs, Processes, IssueTrackers, FeatureMaps, MapRuns,
+    AgentDriver, Captures, Checks, Clock, ConfigFile, DesignFiles, DocFiles, DesignSystems, EventStore, PortError, Project, PullRequests, RunHandle, SpecFiles, Vcs, Processes, IssueTrackers, FeatureMaps, MapRuns,
 };
 use tl_core::{Event, EventKind, FeatureId, FeatureView};
 
@@ -57,6 +58,7 @@ pub struct Ports {
     pub issues: Arc<dyn IssueTrackers>,
     pub maps: Arc<dyn FeatureMaps>,
     pub runs: Arc<dyn MapRuns>,
+    pub docs: Arc<dyn DocFiles>,
 }
 
 struct Inner {
@@ -64,6 +66,8 @@ struct Inner {
     ports: Ports,
     publish: Publish,
     runs: Mutex<HashMap<FeatureId, Box<dyn RunHandle>>>,
+    /// Doc drafts in progress; the handle arrives once the agent has started.
+    doc_drafts: Mutex<HashMap<FeatureId, Option<Box<dyn RunHandle>>>>,
 }
 
 #[derive(Clone)]
@@ -75,12 +79,12 @@ impl App {
     pub fn new(repo: &Path, ports: Ports, publish: Publish) -> AppResult<Self> {
         ports.vcs.ignore_locally(repo, ".threadline/")?;
         Ok(Self {
-            inner: Arc::new(Inner { repo: repo.to_path_buf(), ports, publish, runs: Mutex::new(HashMap::new()) }),
+            inner: Arc::new(Inner { repo: repo.to_path_buf(), ports, publish, runs: Mutex::new(HashMap::new()), doc_drafts: Mutex::new(HashMap::new()) }),
         })
     }
 
     pub fn running_runs(&self) -> usize {
-        self.inner.runs.lock().map(|r| r.len()).unwrap_or(0)
+        self.inner.runs.lock().map(|r| r.len()).unwrap_or(0) + self.inner.doc_drafts.lock().map(|r| r.len()).unwrap_or(0)
     }
 
     pub fn repo(&self) -> &Path {
@@ -90,7 +94,15 @@ impl App {
     fn record(&self, feature: &FeatureId, kind: EventKind) -> AppResult<Event> {
         let event = self.inner.ports.store.append(feature, kind, self.inner.ports.clock.now_ms())?;
         (self.inner.publish)(&event);
+        self.react(&event);
         Ok(event)
+    }
+
+    /// Where one area's event starts work in another.
+    fn react(&self, event: &Event) {
+        if matches!(event.kind, EventKind::Shipped { .. }) {
+            self.draft_docs_after_ship(&event.feature_id);
+        }
     }
 
     fn load(&self, feature: &FeatureId) -> AppResult<FeatureView> {

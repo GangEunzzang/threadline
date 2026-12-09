@@ -6,7 +6,7 @@ import styles from "./Ship.module.css";
 
 const text: Dict<
   | "created" | "questionsOne" | "questions" | "specApproved" | "drafted" | "designApproved" | "designSkipped" | "checksPassed"
-  | "checksFailed" | "verified" | "specChecked" | "merged" | "pr" | "runsOne" | "runs" | "label" | "title"
+  | "checksFailed" | "verified" | "specChecked" | "merged" | "pr" | "runsOne" | "runs" | "label" | "title" | "docApplied"
 > = {
   en: {
     created: "Feature created",
@@ -24,6 +24,7 @@ const text: Dict<
     pr: "Pull request opened or updated",
     runsOne: "Agent built it over {n} run",
     runs: "Agent built it over {n} runs",
+    docApplied: "Doc change to {path} added from {source}",
     label: "How this feature got here",
     title: "How it got here",
   },
@@ -43,6 +44,7 @@ const text: Dict<
     pr: "PR을 열거나 갱신했어요",
     runsOne: "에이전트가 {n}번 작업해서 만들었어요",
     runs: "에이전트가 {n}번 작업해서 만들었어요",
+    docApplied: "{source}의 {path} 문서 변경을 넣었어요",
     label: "이 기능이 여기까지 온 과정",
     title: "지나온 과정",
   },
@@ -79,7 +81,7 @@ export function steps(events: Event[]): Step[] {
         push(t("designSkipped"));
         break;
       case "run_started":
-        if (k.purpose === "build") {
+        if (k.purpose === "build" && k.agent !== "threadline") {
           runs += 1;
           if (!firstRun) firstRun = e.at_ms;
         }
@@ -91,13 +93,16 @@ export function steps(events: Event[]): Step[] {
         push(t(k.ok ? "checksPassed" : "checksFailed"));
         break;
       case "qa_verified":
-        push(t("verified"));
+        if (out[out.length - 1]?.text !== t("verified")) push(t("verified"));
         break;
       case "criteria_report": {
         const met = k.items.filter((i) => i.status === "done").length;
         if (k.purpose === "verify") push(t("specChecked", { met, total: k.items.length }));
         break;
       }
+      case "docs_applied":
+        push(t("docApplied", { path: k.path, source: k.source }));
+        break;
       case "shipped":
         push(k.method === "merge" ? t("merged", { target: k.target }) : t("pr"));
         break;

@@ -7,7 +7,7 @@ import { useTrySample } from "../shared/useTrySample";
 import type { Command } from "./palette";
 
 const text: Dict<
-  | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "agents" | "agentsHint" | "settings" | "settingsHint"
+  | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "docs" | "docsHint" | "agents" | "agentsHint" | "settings" | "settingsHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
 > = {
   en: {
@@ -17,6 +17,8 @@ const text: Dict<
     system: "Design system",
     map: "Map",
     mapHint: "Screens, journeys and health",
+    docs: "Docs",
+    docsHint: "README and docs/, changes to review",
     agents: "Agents",
     agentsHint: "Running, spend, history",
     settings: "Settings",
@@ -39,6 +41,8 @@ const text: Dict<
     system: "디자인 시스템",
     map: "지도",
     mapHint: "화면, 사용 흐름, 상태",
+    docs: "문서",
+    docsHint: "README와 docs/, 검토할 변경",
     agents: "에이전트",
     agentsHint: "실행 중, 사용량, 기록",
     settings: "설정",
@@ -74,6 +78,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     { id: "go-designs", label: t("designs"), group: "Go to", run: () => go({ name: "designs" }) },
     { id: "go-system", label: t("system"), group: "Go to", run: () => go({ name: "system" }) },
     { id: "go-map", label: t("map"), hint: t("mapHint"), group: "Go to", run: () => go({ name: "map" }) },
+    { id: "go-docs", label: t("docs"), hint: t("docsHint"), group: "Go to", run: () => go({ name: "docs" }) },
     { id: "go-agents", label: t("agents"), hint: t("agentsHint"), group: "Go to", run: () => go({ name: "agents" }) },
     { id: "go-settings", label: t("settings"), hint: t("settingsHint"), group: "Go to", run: () => go({ name: "settings" }) },
     { id: "a-setup", label: t("setup"), group: "Actions", run: onSetup },

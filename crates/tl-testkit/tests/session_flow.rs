@@ -15,6 +15,10 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
 type Parts = (App, Prompts, Arc<Mutex<usize>>, Arc<tl_testkit::FakeProcesses>, Arc<tl_testkit::MemoryRuns>);
 
 fn app_parts(script: Vec<AgentEvent>) -> Parts {
+    app_parts_with(script, Arc::new(tl_testkit::MemoryDocs::default()))
+}
+
+fn app_parts_with(script: Vec<AgentEvent>, docs: Arc<tl_testkit::MemoryDocs>) -> Parts {
     let processes = Arc::new(tl_testkit::FakeProcesses::default());
     let runs = Arc::new(tl_testkit::MemoryRuns::default());
     let prompts = Arc::new(Mutex::new(Vec::new()));
@@ -37,6 +41,7 @@ fn app_parts(script: Vec<AgentEvent>) -> Parts {
         issues: Arc::new(tl_testkit::FakeTrackers),
         maps: Arc::new(tl_testkit::MemoryMaps::default()),
         runs: runs.clone(),
+        docs,
     };
     let publish = Arc::new(move |_: &tl_core::Event| {
         if let Ok(mut n) = counter.lock() {
@@ -468,4 +473,65 @@ fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
     assert!(done.passed());
     assert_eq!((done.current, done.pending.len(), done.live), (None, 0, None), "progress goes away when the run ends");
     assert_eq!(done.video.as_deref(), Some("run.mp4"));
+}
+
+const DOCS_REPLY: &str = "Updated the guide.\n```docs\n[{\"path\": \"docs/guide.md\", \"reason\": \"Mention the fast flag\", \"edits\": [{\"find\": \"Run it.\", \"replace\": \"Run it with --fast.\"}]}]\n```";
+
+fn shipped_with_docs(reply: &str) -> (App, Prompts, Arc<tl_testkit::MemoryDocs>, tl_core::FeatureId) {
+    let docs = Arc::new(tl_testkit::MemoryDocs::with(&[("README.md", "# Shop\n"), ("docs/guide.md", "# Guide\n\nRun it.\n"), ("src/notes.md", "not a doc")]));
+    let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: Some(reply.into()), duration_ms: 5, cost_usd: None }];
+    let (app, prompts, _, _, _) = app_parts_with(script, docs.clone());
+    let f = app.create_feature("Fast mode").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    app.ship(&f.id, ShipMethod::Merge).expect("ships");
+    (app, prompts, docs, f.id)
+}
+
+#[test]
+fn shipping_drafts_doc_changes_that_can_be_dismissed_restored_and_accepted_into_a_docs_feature() {
+    let (app, prompts, docs, id) = shipped_with_docs(DOCS_REPLY);
+    let view = app.docs_view().expect("docs");
+    assert_eq!(view.docs.iter().map(|d| d.path.as_str()).collect::<Vec<_>>(), vec!["README.md", "docs/guide.md"]);
+    assert_eq!(view.pending.len(), 1);
+    let change = &view.pending[0].change;
+    assert_eq!((change.path.as_str(), change.reason.as_str()), ("docs/guide.md", "Mention the fast flag"));
+    assert_eq!(change.after, "# Guide\n\nRun it with --fast.\n");
+    let draft_prompt = prompts.lock().expect("lock").last().cloned().expect("prompt").0;
+    assert!(draft_prompt.contains("has shipped") && draft_prompt.contains("- docs/guide.md · Guide") && !draft_prompt.contains("src/notes.md"));
+
+    assert!(app.dismiss_doc_change(&id, "docs/guide.md").expect("dismisses").pending[0].dismissed);
+    assert!(!app.restore_doc_change(&id, "docs/guide.md").expect("restores").pending[0].dismissed);
+
+    let target = app.accept_doc_change(&id, "docs/guide.md", Some("# Guide\n\nRun it fast.\n".into())).expect("accepts");
+    assert_ne!(target.id, id);
+    assert_eq!(target.stages.iter().map(|s| s.status).collect::<Vec<_>>()[..4], [StageStatus::Done, StageStatus::Skipped, StageStatus::Done, StageStatus::Done]);
+    assert_eq!(docs.files.lock().expect("lock").get("docs/guide.md").map(String::as_str), Some("# Guide\n\nRun it fast.\n"));
+    assert!(docs.writes.lock().expect("lock")[0].0.ends_with(target.id.as_str()), "written in the docs feature's folder");
+    assert!(app.docs_view().expect("docs").pending.is_empty());
+    assert!(app.accept_doc_change(&id, "docs/guide.md", None).is_err(), "accepted changes are gone");
+
+    let before = prompts.lock().expect("lock").len();
+    app.ship(&target.id, ShipMethod::Merge).expect("ships the docs");
+    assert_eq!(prompts.lock().expect("lock").len(), before, "a docs update doesn't draft more doc changes");
+    assert!(app.draft_docs(&target.id).is_err());
+}
+
+#[test]
+fn a_doc_that_changed_since_the_draft_is_not_overwritten() {
+    let (app, _, docs, id) = shipped_with_docs(DOCS_REPLY);
+    docs.files.lock().expect("lock").insert("docs/guide.md".into(), "# Guide\n\nRewritten.\n".into());
+    assert!(app.accept_doc_change(&id, "docs/guide.md", None).is_err());
+    let again = app.draft_docs(&id).expect("drafts again");
+    assert!(again.pending.is_empty(), "the new draft's edit doesn't match the rewritten doc");
+    assert_eq!(again.drafts[0].state, tl_core::DraftState::NothingToChange);
+}
+
+#[test]
+fn a_reply_without_doc_changes_shows_as_a_failed_draft() {
+    let (app, _, _, id) = shipped_with_docs("I looked around.");
+    let view = app.docs_view().expect("docs");
+    assert!(view.pending.is_empty());
+    assert_eq!((view.drafts[0].feature.clone(), view.drafts[0].state), (id, tl_core::DraftState::Failed));
+    assert!(view.drafts[0].note.as_deref().is_some_and(|n| n.contains("I looked around.")));
 }

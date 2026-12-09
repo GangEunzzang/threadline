@@ -141,9 +141,9 @@ Threadline runs the user's own deploy commands. It never hosts the app.
 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
-| DC-1 | Docs as Markdown in the repo, browsable in the app | 18 · Docs | mockup | later |
-| DC-2 | Doc changes drafted from merged features, shown inline | 18 · Docs | mockup | later |
-| DC-3 | Accept or edit pending doc changes | 18 · Docs | mockup | later |
+| DC-1 | Docs as Markdown in the repo, browsable in the app | 18 · Docs | built (README files, root Markdown and docs/**; tree, rendered view with tables, code, links between docs and relative images, search over titles and text; respects the app folder and paths to leave out. No syntax colors in code blocks; raw HTML shows only its text and images) | later |
+| DC-2 | Doc changes drafted from merged features, shown inline | 18 · Docs | built (a read-only agent round starts when a feature ships, by merge or PR; edits show block by block as added and removed on the doc; Draft again and Stop. No setting to turn the round off yet) | later |
+| DC-3 | Accept or edit pending doc changes | 18 · Docs | built (accept or edit writes the doc into an "Update docs for FEAT-n" feature that ships like any other; dismiss with 10 s undo; a doc that changed since the draft must be drafted again) | later |
 
 ## APP · App-wide
 

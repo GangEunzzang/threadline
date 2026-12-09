@@ -5,6 +5,8 @@ import type { Capture } from "./generated/Capture";
 import type { DaemonInfo } from "./generated/DaemonInfo";
 import type { DesignSystemView } from "./generated/DesignSystemView";
 import type { DesignVariant } from "./generated/DesignVariant";
+import type { DocHit } from "./generated/DocHit";
+import type { DocsView } from "./generated/DocsView";
 import type { Detection } from "./generated/Detection";
 import type { Event } from "./generated/Event";
 import type { FeatureView } from "./generated/FeatureView";
@@ -97,6 +99,15 @@ type Results = {
   "ds.import": DesignSystemView;
   "ds.fix": FeatureView;
   "run.stop": null;
+  "docs.get": DocsView;
+  "docs.read": string;
+  "docs.image": string;
+  "docs.search": DocHit[];
+  "docs.draft": DocsView;
+  "docs.stop": DocsView;
+  "docs.accept": FeatureView;
+  "docs.dismiss": DocsView;
+  "docs.restore": DocsView;
 };
 
 export type Method = Request["method"];

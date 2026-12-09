@@ -115,5 +115,14 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DsImport { repo, file } => json(repos.get(&repo)?.import_design_tokens(&file).map_err(e)?),
         Request::DsFix { repo } => json(repos.get(&repo)?.fix_off_system().map_err(e)?),
         Request::RunStop { repo, id } => json(repos.get(&repo)?.stop_run(&id).map_err(e)?),
+        Request::DocsGet { repo } => json(repos.get(&repo)?.docs_view().map_err(e)?),
+        Request::DocsRead { repo, path } => json(repos.get(&repo)?.read_doc(&path).map_err(e)?),
+        Request::DocsImage { repo, path } => json(repos.get(&repo)?.doc_image(&path).map_err(e)?),
+        Request::DocsSearch { repo, query } => json(repos.get(&repo)?.search_docs(&query).map_err(e)?),
+        Request::DocsDraft { repo, id } => json(repos.get(&repo)?.draft_docs(&id).map_err(e)?),
+        Request::DocsStop { repo, id } => json(repos.get(&repo)?.stop_doc_draft(&id).map_err(e)?),
+        Request::DocsAccept { repo, id, path, text } => json(repos.get(&repo)?.accept_doc_change(&id, &path, text).map_err(e)?),
+        Request::DocsDismiss { repo, id, path } => json(repos.get(&repo)?.dismiss_doc_change(&id, &path).map_err(e)?),
+        Request::DocsRestore { repo, id, path } => json(repos.get(&repo)?.restore_doc_change(&id, &path).map_err(e)?),
     }
 }

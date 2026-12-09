@@ -84,16 +84,7 @@ impl App {
         design_dir: Option<(u32, String)>,
         options: &SendOptions,
     ) -> AppResult<FeatureView> {
-        let configured = self.repo_config().ok().flatten().and_then(|c| c.agent);
-        let agent_id = options.agent.as_deref().or(configured.as_deref()).unwrap_or(DEFAULT_AGENT);
-        let driver = self
-            .inner
-            .ports
-            .agents
-            .iter()
-            .find(|a| a.id() == agent_id)
-            .cloned()
-            .ok_or_else(|| AppError::Rejected(t!("Unknown agent: {agent_id}", "알 수 없는 에이전트예요: {agent_id}")))?;
+        let driver = self.agent_driver(options.agent.as_deref())?;
         let (branch, worktree, base, resume) = self.ensure_worktree(id, feature)?;
         let run_id = RunId::new(id, seq);
         self.record(
@@ -162,6 +153,19 @@ impl App {
             runs.insert(id.clone(), handle);
         }
         self.load(id)
+    }
+
+    /// The asked-for agent, else the repository's configured one, else the default.
+    pub(crate) fn agent_driver(&self, requested: Option<&str>) -> AppResult<Arc<dyn tl_core::ports::AgentDriver>> {
+        let configured = self.repo_config().ok().flatten().and_then(|c| c.agent);
+        let agent_id = requested.or(configured.as_deref()).unwrap_or(DEFAULT_AGENT);
+        self.inner
+            .ports
+            .agents
+            .iter()
+            .find(|a| a.id() == agent_id)
+            .cloned()
+            .ok_or_else(|| AppError::Rejected(t!("Unknown agent: {agent_id}", "알 수 없는 에이전트예요: {agent_id}")))
     }
 
     /// Where the feature's folder is, whether or not the agent has run there yet.

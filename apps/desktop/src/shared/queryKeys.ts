@@ -13,5 +13,9 @@ export const keys = {
   capture: (repo: string, screen: string) => ["capture", repo, screen] as const,
   system: (repo: string) => ["system", repo] as const,
   presets: ["presets"] as const,
+  docs: (repo: string) => ["docs", repo] as const,
+  doc: (repo: string, path: string) => ["doc", repo, path] as const,
+  docImage: (repo: string, path: string) => ["doc-image", repo, path] as const,
+  docSearch: (repo: string, query: string) => ["doc-search", repo, query] as const,
   diff: (repo: string, id: string, path: string, version: number) => ["diff", repo, id, path, version] as const,
 };

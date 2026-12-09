@@ -349,7 +349,15 @@ impl FeatureView {
                         stale: false,
                     });
                 }
-                EventKind::MessageSent { .. } | EventKind::AgentText { .. } | EventKind::AgentTool { .. } => {}
+                EventKind::MessageSent { .. }
+                | EventKind::AgentText { .. }
+                | EventKind::AgentTool { .. }
+                | EventKind::DocsDraftStarted { .. }
+                | EventKind::DocsDrafted { .. }
+                | EventKind::DocChangeAccepted { .. }
+                | EventKind::DocChangeDismissed { .. }
+                | EventKind::DocChangeRestored { .. }
+                | EventKind::DocsApplied { .. } => {}
             }
         }
 
