@@ -33,6 +33,19 @@ pub enum EventKind {
         /// The design option the message is about, kept until the message goes out.
         #[serde(default)]
         target: Option<crate::design::VariantTarget>,
+        #[serde(default)]
+        model: Option<crate::model::ModelChoice>,
+    },
+    /// The person rewrote a queued message before it went out.
+    MessageQueueEdited {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        seq: i64,
+        text: String,
+    },
+    /// The queue's new order, by the `seq` of each waiting message.
+    MessageQueueReordered {
+        #[cfg_attr(feature = "ts", ts(type = "number[]"))]
+        seqs: Vec<i64>,
     },
     /// A queued message left the queue: sent as a turn, or cancelled.
     MessageUnqueued {
@@ -50,6 +63,17 @@ pub enum EventKind {
         purpose: RunPurpose,
     },
     AgentSession { run_id: RunId, session_id: String },
+    /// The model and effort a run was started with, when the person chose them.
+    RunModel { run_id: RunId, model: crate::model::ModelChoice },
+    /// How much of the context window the agent's latest reply used.
+    AgentUsage {
+        run_id: RunId,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        used: u64,
+        #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+        window: Option<u64>,
+        model: Option<String>,
+    },
     AgentText { run_id: RunId, text: String },
     AgentTool { run_id: RunId, tool: String, target: String },
     RunFinished {

@@ -1,27 +1,21 @@
 import type { Detection, FeatureView, SpecSuggestion } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { elementLabel, refShots, refTarget, useComposerRefs, withRefs } from "../../shared/composerRefs";
-import { isSendKey } from "../../shared/isSendKey";
 import { Markdown } from "../../shared/Markdown";
 import { Notice } from "../../shared/Notice";
 import { duration } from "../../shared/time";
-import { useDraft } from "../../shared/useDraft";
 import { useLang, useT, type Dict } from "../../shared/i18n";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useAddToSpec, useAsk, useCancelQueued, useSend, useSendQueued, useStop, useThread } from "./api";
+import { useAddToSpec, useThread } from "./api";
 import styles from "./Chat.module.css";
-import { useAllowCommands } from "../../shared/useAllowCommands";
+import { Composer } from "./Composer";
+import { FindBar } from "./FindBar";
 import { agentLabel, buildTimeline, type AgentItem, type Item, type PlanItem } from "./timeline";
 
 const text: Dict<
-  | "workedThrough" | "planLabel" | "planTitle" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn"
-  | "stopped" | "attachTitle" | "hintLive" | "hintQueue" | "hintReading" | "hintAsk" | "phAsk" | "askLabel" | "queued" | "notSent" | "sendNow" | "cancel"
-  | "cancelTitle" | "suggested" | "criterion" | "decision" | "addToSpec" | "added" | "hintNewRound" | "hintSkipDesign" | "hintContinue" | "hintNew" | "dropHint"
-  | "loading" | "jump" | "attached" | "remove" | "messageAgent" | "phDesign" | "phChange" | "phFirst" | "attachFiles"
-  | "attachFilesTitle" | "agent" | "canRunTitle" | "editOnlyTitle" | "canRun" | "stop" | "send" | "hintTarget" | "refs" | "optionRef"
-  | "phTarget" | "phElement"
+  | "workedThrough" | "planLabel" | "planTitle" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn" | "stopped"
+  | "attachTitle" | "suggested" | "criterion" | "decision" | "addToSpec" | "added" | "dropHint" | "loading" | "jump"
 > = {
   en: {
     workedThrough: "Worked through {n} steps",
@@ -35,48 +29,14 @@ const text: Dict<
     finishedIn: "Finished in {time}",
     stopped: "The run stopped before finishing.",
     attachTitle: "Attach files for the agent",
-    hintLive: "Goes to {agent} now",
-    hintQueue: "Sends when {agent} finishes",
-    hintReading: "{agent} is reading the spec.",
-    hintAsk: "Answers only. No file changes.",
-    phAsk: "Ask the agent about the spec…",
-    askLabel: "Ask about the spec",
-    queued: "Queued · goes out when {agent} finishes",
-    notSent: "Not sent yet",
-    sendNow: "Send now",
-    cancel: "Cancel",
-    cancelTitle: "Don't send this message",
     suggested: "Suggested for the spec",
     criterion: "Done when",
     decision: "Decision",
     addToSpec: "Add to spec",
     added: "Added",
-    hintNewRound: "Starts a new design round",
-    hintSkipDesign: "Skips design and builds",
-    hintContinue: "Continues on {branch}",
-    hintNew: "Starts a new branch and folder for this feature",
     dropHint: "Drop files to attach them to your message",
     loading: "Loading the thread…",
     jump: "Jump to latest",
-    attached: "Attached files",
-    remove: "Remove {name}",
-    messageAgent: "Message the agent",
-    phDesign: "Describe what to change in the designs…",
-    phChange: "Tell the agent what to change…",
-    phFirst: "What should the agent build first?",
-    attachFiles: "Attach files",
-    attachFilesTitle: "Attach files, or drop them here",
-    agent: "Agent",
-    canRunTitle: "The agent can run commands such as tests and builds in its folder.",
-    editOnlyTitle: "The agent can only edit files.",
-    canRun: "Can run commands",
-    stop: "Stop",
-    send: "Send (Enter)",
-    hintTarget: "Revises option {key} only",
-    refs: "What this message is about",
-    optionRef: "Option {key}",
-    phTarget: "What should change in option {key}?",
-    phElement: "What about this element?",
   },
   ko: {
     workedThrough: "{n}단계를 진행했어요",
@@ -90,48 +50,14 @@ const text: Dict<
     finishedIn: "{time} 만에 끝났어요",
     stopped: "끝나기 전에 멈췄어요.",
     attachTitle: "에이전트에게 줄 파일 첨부",
-    hintLive: "{agent}에게 바로 전달돼요",
-    hintQueue: "{agent}가 끝나면 보내요",
-    hintReading: "{agent}가 스펙을 읽고 있어요.",
-    hintAsk: "답만 해요. 파일은 고치지 않아요.",
-    phAsk: "스펙에 대해 에이전트에게 물어보세요…",
-    askLabel: "스펙 질문",
-    queued: "대기 중 · {agent}가 끝나면 보내요",
-    notSent: "아직 보내지 않았어요",
-    sendNow: "지금 보내기",
-    cancel: "취소",
-    cancelTitle: "이 메시지 보내지 않기",
     suggested: "스펙 수정 제안",
     criterion: "완료 조건",
     decision: "결정",
     addToSpec: "스펙에 추가",
     added: "추가함",
-    hintNewRound: "새 디자인 회차를 시작해요",
-    hintSkipDesign: "디자인을 건너뛰고 빌드해요",
-    hintContinue: "{branch}에서 이어서 작업해요",
-    hintNew: "이 기능의 새 브랜치와 기능 폴더를 만들어요",
     dropHint: "파일을 놓으면 메시지에 첨부돼요",
     loading: "대화를 불러오는 중…",
     jump: "최신으로 이동",
-    attached: "첨부한 파일",
-    remove: "{name} 빼기",
-    messageAgent: "에이전트에게 메시지 보내기",
-    phDesign: "디자인 시안에서 바꿀 점을 적어 주세요…",
-    phChange: "에이전트에게 바꿀 점을 알려 주세요…",
-    phFirst: "에이전트가 먼저 무엇을 만들까요?",
-    attachFiles: "파일 첨부",
-    attachFilesTitle: "파일을 첨부하거나 여기에 끌어다 놓으세요",
-    agent: "에이전트",
-    canRunTitle: "에이전트가 자기 폴더에서 테스트·빌드 같은 명령을 실행할 수 있어요.",
-    editOnlyTitle: "에이전트는 파일만 고칠 수 있어요.",
-    canRun: "명령 실행 허용",
-    stop: "중지",
-    send: "보내기 (Enter)",
-    hintTarget: "시안 {key}만 고쳐요",
-    refs: "이 메시지가 가리키는 것",
-    optionRef: "시안 {key}",
-    phTarget: "시안 {key}에서 무엇을 바꿀까요?",
-    phElement: "이 요소에 대해 무엇을 할까요?",
   },
 };
 
@@ -301,36 +227,20 @@ export function ChatColumn({
   // eslint-disable-next-line react-hooks/exhaustive-deps -- buildTimeline reads the language through tr()
   const items = useMemo(() => buildTimeline(thread.data ?? []), [thread.data, lang]);
   const running = !!feature.last_run?.running;
-  const send = useSend(repo, feature.id);
-  const ask = useAsk(repo, feature.id);
-  const cancel = useCancelQueued(repo, feature.id);
-  const sendQueued = useSendQueued(repo, feature.id);
   const addToSpec = useAddToSpec(repo, feature.id);
-  const stop = useStop(repo, feature.id);
-  const error = send.error ?? ask.error ?? cancel.error ?? addToSpec.error ?? sendQueued.error;
   const asking = !feature.spec_approved;
-  const runPurpose = feature.last_run?.purpose;
-  const readingSpec = running && (runPurpose === "spec_review" || runPurpose === "spec_ask");
-  const runAgent = agentLabel(feature.last_run?.agent ?? "claude_code");
   const spec: SpecLink = {
     approved: feature.spec_approved,
     has: (s) => feature.spec.split("\n").some((l) => l.trim() === `- ${s.text}`),
     add: (s) => addToSpec.mutate(s),
     adding: addToSpec.isPending,
   };
-  const [draft, setDraft, clearDraft] = useDraft(`chat:${repo}:${feature.id}`);
-  const installed = agents.filter((a) => a.installed);
-  const [agent, setAgent] = useState(feature.last_run?.agent ?? installed[0]?.agent ?? "claude_code");
-  const [allowCommands, setAllowCommands] = useAllowCommands();
+  const column = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLTextAreaElement>(null);
   const [pinned, setPinned] = useState(true);
   const [files, setFiles] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
-  const refs = useComposerRefs((s) => s.byFeature[feature.id]) ?? [];
-  const removeRef = useComposerRefs((s) => s.remove);
-  const clearRefs = useComposerRefs((s) => s.clear);
-  const target = refTarget(refs);
+  const [finding, setFinding] = useState(false);
   const addFiles = (paths: string[]) => setFiles((prev) => [...prev, ...paths.filter((p) => !prev.includes(p))].slice(0, 10));
 
   useEffect(() => {
@@ -350,6 +260,18 @@ export function ChatColumn({
     };
   }, []);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "f" || e.shiftKey || e.altKey) return;
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && focused.closest(".cm-editor") && !column.current?.contains(focused)) return;
+      e.preventDefault();
+      setFinding(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const pickFiles = async () => {
     const picked = await open({ multiple: true, title: t("attachTitle") });
     if (Array.isArray(picked)) addFiles(picked);
@@ -358,214 +280,45 @@ export function ChatColumn({
 
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && pinned) el.scrollTop = el.scrollHeight;
-  }, [items, pinned, running, feature.queued.length]);
-
-  useEffect(() => {
-    const el = input.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
-  }, [draft]);
+    if (el && pinned && !finding) el.scrollTop = el.scrollHeight;
+  }, [items, pinned, running, feature.queued.length, finding]);
 
   const onScroll = () => {
     const el = scroller.current;
     if (el) setPinned(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
   };
 
-  const submit = () => {
-    const message = draft.trim();
-    if (!message || readingSpec || send.isPending || ask.isPending) return;
-    if (asking) {
-      ask.mutate(message, {
-        onSuccess: () => {
-          clearDraft();
-          setPinned(true);
-        },
-      });
-      return;
-    }
-    send.mutate(
-      { text: withRefs(message, refs), agent, allowCommands, attachments: [...files, ...refShots(refs)], target },
-      {
-        onSuccess: () => {
-          clearDraft();
-          setFiles([]);
-          clearRefs(feature.id);
-          setPinned(true);
-        },
-      },
-    );
-  };
-
-  const designStatus = feature.stages.find((s) => s.id === "design")?.status;
-  const designOpen = designStatus === "needs_you" || designStatus === "failed";
-  const live = !!agents.find((a) => a.agent === feature.last_run?.agent)?.live_input && files.length === 0;
-  const hint = readingSpec
-    ? t("hintReading", { agent: runAgent })
-    : asking
-      ? t("hintAsk")
-      : running
-        ? t(live ? "hintLive" : "hintQueue", { agent: runAgent })
-        : designOpen && target
-          ? t("hintTarget", { key: target.key })
-          : designOpen && feature.design
-      ? t("hintNewRound")
-      : designOpen
-        ? t("hintSkipDesign")
-        : feature.last_run
-          ? t("hintContinue", { branch: feature.last_run.branch })
-          : t("hintNew");
-
   return (
-    <div className={`${styles.column} ${dragging ? styles.dropping : ""}`}>
+    <div ref={column} className={`${styles.column} ${dragging ? styles.dropping : ""}`}>
       {dragging && <div className={styles.dropHint}>{t("dropHint")}</div>}
+      {finding && (
+        <FindBar
+          scope={scroller}
+          version={items}
+          onClose={() => {
+            setFinding(false);
+            document.getElementById("composer")?.focus();
+          }}
+        />
+      )}
       <div className={styles.scroll} ref={scroller} onScroll={onScroll} aria-live="polite">
         {thread.isPending && <span className={styles.system}>{t("loading")}</span>}
         {items.map((item) => (
           <Row key={item.key} item={item} running={running} spec={spec} />
         ))}
-        {feature.queued.map((q, i) => (
-          <div key={`q${q.seq}`} className={styles.queuedItem}>
-            <div className={`${styles.user} ${styles.userQueued}`} data-selectable>
-              {q.text}
-            </div>
-            <span className={styles.queuedMeta}>
-              {running ? t("queued", { agent: runAgent }) : t("notSent")}
-              {q.target && ` · ${t("optionRef", { key: q.target.key })}`}
-              {!running && i === feature.queued.length - 1 && (
-                <button className={styles.queuedCancel} onClick={() => sendQueued.mutate()} disabled={sendQueued.isPending}>
-                  {t("sendNow")}
-                </button>
-              )}
-              <button className={styles.queuedCancel} title={t("cancelTitle")} onClick={() => cancel.mutate(q.seq)} disabled={cancel.isPending}>
-                {t("cancel")}
-              </button>
-            </span>
-          </div>
-        ))}
         {!pinned && (
-          <button className={styles.jump} onClick={() => setPinned(true)}>
+          <button className={styles.jump} onClick={() => setPinned(true)} data-find-skip>
             {t("jump")}
           </button>
         )}
       </div>
-      {error && (
+      {addToSpec.error && (
         <div className={styles.noticeWrap}>
-          <Notice
-            onDismiss={() => {
-              send.reset();
-              ask.reset();
-              cancel.reset();
-              addToSpec.reset();
-              sendQueued.reset();
-            }}
-          >
-            {error.message}
-          </Notice>
+          <Notice onDismiss={() => addToSpec.reset()}>{addToSpec.error.message}</Notice>
         </div>
       )}
       {asking && locked && <div className={styles.locked}>{locked}</div>}
-      <div className={`${styles.composerWrap} ${asking ? styles.composerAsk : ""}`}>
-        <div className={styles.composer}>
-          {!asking && refs.length > 0 && (
-            <ul className={styles.attachments} aria-label={t("refs")}>
-              {refs.map((r) => {
-                const label = r.kind === "variant" ? t("optionRef", { key: r.key }) : elementLabel(r);
-                return (
-                  <li key={r.id} className={`${styles.attachment} ${styles.ref}`} title={r.kind === "variant" ? r.title : `${r.selector}\n${r.url}`}>
-                    <Icon name={r.kind === "variant" ? "image" : "search"} size={12} />
-                    <span className={styles.fileName}>{label}</span>
-                    <button className={styles.fileRemove} aria-label={t("remove", { name: label })} onClick={() => removeRef(feature.id, r.id)}>
-                      <Icon name="x" size={10} />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {files.length > 0 && (
-            <ul className={styles.attachments} aria-label={t("attached")}>
-              {files.map((f) => (
-                <li key={f} className={styles.attachment} title={f}>
-                  <Icon name="docs" size={12} />
-                  <span className={styles.fileName}>{f.split("/").pop()}</span>
-                  <button className={styles.fileRemove} aria-label={t("remove", { name: f.split("/").pop() ?? f })} onClick={() => setFiles(files.filter((x) => x !== f))}>
-                    <Icon name="x" size={10} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <label htmlFor="composer" className="tl-sr-only">
-            {asking ? t("askLabel") : t("messageAgent")}
-          </label>
-          <textarea
-            id="composer"
-            ref={input}
-            rows={2}
-            className={styles.input}
-            value={draft}
-            placeholder={
-              asking
-                ? t("phAsk")
-                : designOpen && target
-                  ? t("phTarget", { key: target.key })
-                  : refs.some((r) => r.kind === "element")
-                    ? t("phElement")
-                    : designOpen && feature.design
-                      ? t("phDesign")
-                      : feature.last_run
-                        ? t("phChange")
-                        : t("phFirst")
-            }
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (isSendKey(e)) {
-                e.preventDefault();
-                submit();
-              }
-            }}
-          />
-          <div className={styles.bar}>
-            {!asking && (
-              <button type="button" className={styles.attach} onClick={() => void pickFiles()} aria-label={t("attachFiles")} title={t("attachFilesTitle")}>
-                <Icon name="plus" size={13} />
-              </button>
-            )}
-            <span className={styles.hint} title={hint}>{hint}</span>
-            {!asking && installed.length > 1 && !feature.last_run && (
-              <select className={styles.select} value={agent} onChange={(e) => setAgent(e.target.value)} aria-label={t("agent")}>
-                {installed.map((a) => (
-                  <option key={a.agent} value={a.agent}>
-                    {a.label}
-                  </option>
-                ))}
-              </select>
-            )}
-            {!asking && agent === "claude_code" && (
-              <button
-                type="button"
-                className={styles.toggle}
-                aria-pressed={allowCommands}
-                onClick={() => setAllowCommands(!allowCommands)}
-                title={allowCommands ? t("canRunTitle") : t("editOnlyTitle")}
-              >
-                <span className={styles.check} aria-hidden>{allowCommands ? "✓" : ""}</span>
-                {t("canRun")}
-              </button>
-            )}
-            {running && (
-              <Button icon={<Icon name="stop" size={13} />} onClick={() => stop.mutate()} disabled={stop.isPending}>
-                {t("stop")}
-              </Button>
-            )}
-            <button className={styles.send} aria-label={t("send")} onClick={submit} disabled={!draft.trim() || readingSpec || send.isPending || ask.isPending}>
-              <Icon name="send" size={14} color="var(--tl-panel)" />
-            </button>
-          </div>
-        </div>
-      </div>
+      <Composer repo={repo} feature={feature} agents={agents} files={files} setFiles={setFiles} onPickFiles={() => void pickFiles()} onSent={() => setPinned(true)} />
     </div>
   );
 }

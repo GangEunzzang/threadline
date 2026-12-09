@@ -45,11 +45,23 @@ pub enum Request {
     #[serde(rename = "spec.approve")]
     SpecApprove { repo: String, id: FeatureId },
     #[serde(rename = "message.send")]
-    MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String>, allow_commands: Option<bool>, #[serde(default)] attachments: Vec<String>, #[serde(default)] #[ts(optional)] target: Option<tl_core::VariantTarget> },
+    MessageSend { repo: String, id: FeatureId, text: String, agent: Option<String>, allow_commands: Option<bool>, #[serde(default)] attachments: Vec<String>, #[serde(default)] #[ts(optional)] target: Option<tl_core::VariantTarget>, #[serde(default)] #[ts(optional)] model: Option<tl_core::ModelChoice> },
     #[serde(rename = "message.send_queued")]
     MessageSendQueued { repo: String, id: FeatureId },
     #[serde(rename = "message.cancel")]
     MessageCancel { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64 },
+    #[serde(rename = "message.edit_queued")]
+    MessageEditQueued { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64, text: String },
+    #[serde(rename = "message.reorder_queued")]
+    MessageReorderQueued { repo: String, id: FeatureId, #[ts(type = "number[]")] seqs: Vec<i64> },
+    #[serde(rename = "models.list")]
+    ModelsList { repo: String },
+    #[serde(rename = "models.set_default")]
+    ModelsSetDefault { repo: String, agent: String, choice: tl_core::ModelChoice },
+    #[serde(rename = "files.list")]
+    FilesList { repo: String, id: FeatureId },
+    #[serde(rename = "attach.paste")]
+    AttachPaste { repo: String, id: FeatureId, png_base64: String },
     #[serde(rename = "term.run")]
     TermRun { repo: String, id: FeatureId, command: String },
     #[serde(rename = "process.get")]

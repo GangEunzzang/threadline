@@ -197,3 +197,37 @@ fn open_questions_hold_the_spec_and_verify_reports_finish_qa() {
     assert_eq!(f.stages[3].status, StageStatus::Done);
     assert_eq!(f.stages[2].status, StageStatus::Done, "a verify run is not a build");
 }
+
+#[test]
+fn queued_messages_keep_edits_and_the_chosen_order() {
+    let queued = |seq: i64, text: &str| ev(seq, EventKind::MessageQueued { text: text.into(), attachments: vec![], allow_commands: true, target: None, model: None });
+    let events = vec![
+        created(),
+        queued(2, "one"),
+        queued(3, "two"),
+        queued(4, "three"),
+        ev(5, EventKind::MessageQueueEdited { seq: 3, text: "two, edited".into() }),
+        ev(6, EventKind::MessageQueueReordered { seqs: vec![4, 2, 3] }),
+        ev(7, EventKind::MessageUnqueued { seq: 2, sent: false }),
+    ];
+    let f = FeatureView::project(&FeatureId::from_number(1), &events).expect("projects");
+    assert_eq!(f.queued.iter().map(|q| q.text.as_str()).collect::<Vec<_>>(), ["three", "two, edited"]);
+}
+
+#[test]
+fn a_new_agent_session_starts_an_empty_context() {
+    let run = RunId::new(&FeatureId::from_number(1), 2);
+    let started = |seq| ev(seq, EventKind::RunStarted { run_id: run.clone(), agent: "claude_code".into(), branch: "b".into(), worktree: "w".into(), base: "c0".into(), purpose: RunPurpose::Build });
+    let session = |seq, id: &str| ev(seq, EventKind::AgentSession { run_id: run.clone(), session_id: id.into() });
+    let usage = ev(4, EventKind::AgentUsage { run_id: run.clone(), used: 9_000, window: None, model: Some("claude-sonnet-4-5".into()) });
+    let mut events = vec![created(), started(2), session(3, "s-1"), usage];
+    let f = FeatureView::project(&FeatureId::from_number(1), &events).expect("projects");
+    assert_eq!(f.context.map(|c| (c.used, c.window)), Some((9_000, None)), "the window is known once the agent reports it");
+    events.extend([started(5), session(6, "s-1")]);
+    assert!(FeatureView::project(&FeatureId::from_number(1), &events).expect("projects").context.is_some(), "a resumed session keeps its context");
+    events.push(session(7, "s-2"));
+    assert!(FeatureView::project(&FeatureId::from_number(1), &events).expect("projects").context.is_none());
+    events.push(ev(8, EventKind::RunModel { run_id: run.clone(), model: tl_core::ModelChoice { model: Some("opus".into()), effort: None, fast: true } }));
+    let f = FeatureView::project(&FeatureId::from_number(1), &events).expect("projects");
+    assert!(f.last_run.and_then(|r| r.model).is_some_and(|m| m.fast));
+}

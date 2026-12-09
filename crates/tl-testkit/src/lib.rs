@@ -255,6 +255,9 @@ impl Vcs for FakeVcs {
     fn push(&self, _worktree: &Path, _branch: &str) -> PortResult<()> {
         Ok(())
     }
+    fn list_files(&self, _dir: &Path) -> PortResult<Vec<String>> {
+        Ok(vec!["src/lib.rs".into(), "src/cart/coupon.rs".into(), "README.md".into()])
+    }
 }
 
 pub type Prompts = Arc<Mutex<Vec<(String, Option<String>)>>>;
@@ -299,6 +302,9 @@ pub struct HeldAgent {
     pub received: Arc<Mutex<Vec<String>>>,
     /// The next start fails, as when the agent CLI can't be launched.
     pub refuse_next: AtomicBool,
+    /// The model each run was started with.
+    pub models: Mutex<Vec<tl_core::ModelChoice>>,
+    pub cancelled: Arc<AtomicBool>,
     sink: Mutex<Option<AgentSink>>,
 }
 
@@ -313,15 +319,26 @@ impl HeldAgent {
             sink(AgentEvent::Finished { ok: true, summary: Some(summary.into()), duration_ms: 1, cost_usd: None });
         }
     }
+
+    /// Hands the app an event from the running session, as the agent's output would.
+    pub fn report(&self, event: AgentEvent) {
+        let sink = self.sink.lock().ok().and_then(|s| s.clone());
+        if let Some(sink) = sink {
+            sink(event);
+        }
+    }
 }
 
 struct HeldHandle {
     live: bool,
     received: Arc<Mutex<Vec<String>>>,
+    cancelled: Arc<AtomicBool>,
 }
 
 impl RunHandle for HeldHandle {
-    fn cancel(&self) {}
+    fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+    }
     fn send(&self, text: &str) -> PortResult<()> {
         if !self.live {
             return Err(tl_core::ports::PortError::new("not live"));
@@ -348,11 +365,15 @@ impl AgentDriver for HeldAgent {
         if let Ok(mut p) = self.prompts.lock() {
             p.push((req.prompt, req.resume_session));
         }
+        if let Ok(mut m) = self.models.lock() {
+            m.push(req.model.clone());
+        }
+        self.cancelled.store(false, Ordering::SeqCst);
         sink(AgentEvent::Session("held".into()));
         if let Ok(mut s) = self.sink.lock() {
             *s = Some(sink);
         }
-        Ok(Box::new(HeldHandle { live: self.live, received: self.received.clone() }))
+        Ok(Box::new(HeldHandle { live: self.live, received: self.received.clone(), cancelled: self.cancelled.clone() }))
     }
 }
 

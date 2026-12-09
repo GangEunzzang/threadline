@@ -4,6 +4,17 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ## Unreleased
 
+### Added
+
+- Model and effort picker in the chat, with Claude Code's fast mode: the pick stays with each feature, and one click makes it the repository default (WK-10).
+- A context gauge beside the model picker, from the token use Claude Code reports with each reply (WK-11).
+- Paste images into the chat, mention files with @ and a fuzzy search of the feature's folder, bring back earlier messages with ↑, and find in the chat with ⌘F (WK-12).
+- Saved prompts per repository: save one from the chat, insert it from the bookmark menu, by typing / or from ⌘K (WK-13).
+
+### Changed
+
+- Queued messages sit above the message box, where you can edit, reorder or remove them, and **Send now** sends the queue while the agent works: into Claude Code's running session, or by stopping the run and sending it as the next turn (BD-6).
+
 ## 0.1.0
 
 ### Added

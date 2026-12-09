@@ -38,6 +38,7 @@ import type { ShipOptions } from "./generated/ShipOptions";
 import type { Request } from "./generated/Request";
 import type { NoteDraft } from "./generated/NoteDraft";
 import type { ReleasesView } from "./generated/ReleasesView";
+import type { ModelsView } from "./generated/ModelsView";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -62,6 +63,12 @@ type Results = {
   "message.send": FeatureView;
   "message.cancel": FeatureView;
   "message.send_queued": FeatureView;
+  "message.edit_queued": FeatureView;
+  "message.reorder_queued": FeatureView;
+  "models.list": ModelsView;
+  "models.set_default": ModelsView;
+  "files.list": string[];
+  "attach.paste": string;
   "term.run": ProcessView;
   "ship.draft": PrDraft;
   "design.import": FeatureView;

@@ -44,6 +44,10 @@ pub trait Vcs: Send + Sync {
     fn remove_worktree(&self, repo: &Path, path: &Path) -> PortResult<()>;
     /// Checks an existing branch out again at `path`, after its folder was removed.
     fn restore_worktree(&self, repo: &Path, path: &Path, branch: &str) -> PortResult<()>;
+    /// Files in a checkout, tracked or new but not ignored, relative to `dir`.
+    fn list_files(&self, _dir: &Path) -> PortResult<Vec<String>> {
+        Ok(Vec::new())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -145,6 +149,7 @@ pub struct RunRequest {
     pub allow_commands: bool,
     pub read_only: bool,
     pub extra_dirs: Vec<PathBuf>,
+    pub model: crate::model::ModelChoice,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -223,6 +228,8 @@ pub enum AgentEvent {
     Text(String),
     Tool { name: String, target: String },
     Finished { ok: bool, summary: Option<String>, duration_ms: u64, cost_usd: Option<f64> },
+    /// Tokens in the context window after the latest reply; `window` once the agent reports it.
+    Usage { used: u64, window: Option<u64>, model: Option<String> },
 }
 
 pub type AgentSink = Arc<dyn Fn(AgentEvent) + Send + Sync>;
@@ -240,6 +247,10 @@ pub trait AgentDriver: Send + Sync {
     fn label(&self) -> &'static str;
     fn detect(&self) -> Detection;
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>>;
+    /// Models the person can pick; empty when the agent offers no choice.
+    fn models(&self) -> crate::model::AgentModels {
+        crate::model::AgentModels { agent: self.id().into(), models: Vec::new(), efforts: Vec::new(), fast: false }
+    }
 }
 
 /// A clean copy of the code at one commit, to build and deploy from.

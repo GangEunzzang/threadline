@@ -60,6 +60,13 @@ impl Vcs for GitCli {
         current_branch(repo)
     }
 
+    fn list_files(&self, dir: &Path) -> PortResult<Vec<String>> {
+        let out = git(dir, &["ls-files", "--cached", "--others", "--exclude-standard", "-z"])?;
+        let mut files: Vec<String> = out.split('\0').filter(|p| !p.is_empty() && !p.starts_with(".threadline/")).map(str::to_string).collect();
+        files.dedup();
+        Ok(files)
+    }
+
     fn has_uncommitted(&self, repo: &Path) -> PortResult<bool> {
         Ok(!git(repo, &["status", "--porcelain", "--untracked-files=no"])?.is_empty())
     }

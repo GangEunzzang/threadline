@@ -30,17 +30,11 @@
 .input::placeholder { color: var(--tl-muted); }
 .bar { display: flex; align-items: center; gap: 6px; }
 .hint { flex: 1; font-size: 12px; color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.select { height: 26px; border: 0; background: none; font-size: 12px; color: var(--tl-sub); border-radius: 6px; padding: 0 4px; }
-.select:hover { background: var(--tl-soft); }
 .send { width: 30px; height: 30px; border-radius: 8px; border: 0; background: var(--tl-ink); display: grid; place-items: center; }
 .send:disabled { opacity: 0.35; }
 .locked { margin: 0 14px 14px; padding: 14px; border-radius: 14px; background: var(--tl-you-soft); display: flex; flex-direction: column; gap: 10px; }
 .lockedText { line-height: 1.5; }
 .jump { position: sticky; bottom: 0; align-self: center; border: 1px solid var(--tl-line); background: var(--tl-panel); border-radius: 14px; height: 28px; padding: 0 12px; font-size: 12px; box-shadow: var(--tl-shadow-pop); }
-.toggle { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: none; font-size: 12px; color: var(--tl-sub); white-space: nowrap; }
-.toggle:hover { background: var(--tl-soft); }
-.check { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--tl-line); font-size: 10px; line-height: 1; color: var(--tl-accent-ink); }
-.toggle[aria-pressed="true"] .check { background: var(--tl-accent); border-color: var(--tl-accent); }
 .systemBad { color: var(--tl-bad); }
 .stepsChev { display: inline-flex; transition: transform 120ms ease; }
 .stepsToggle[aria-expanded="true"] .stepsChev { transform: rotate(90deg); }
@@ -67,11 +61,6 @@
 .planDoing { border-color: var(--tl-accent); }
 .planItemDone { color: var(--tl-muted); text-decoration: line-through; }
 .composerAsk { padding-top: 0; }
-.queuedItem { align-self: flex-end; max-width: 86%; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-.userQueued { max-width: 100%; background: var(--tl-panel); border: 1px dashed var(--tl-line-strong); color: var(--tl-sub); }
-.queuedMeta { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--tl-muted); }
-.queuedCancel { border: 0; background: none; padding: 0; font-size: 12px; color: var(--tl-sub); text-decoration: underline; text-underline-offset: 2px; }
-.queuedCancel:hover { color: var(--tl-ink); }
 .suggestions { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--tl-sunken); }
 .suggestion { display: flex; align-items: center; justify-content: space-between; gap: 10px; line-height: 1.45; }
 .suggestionText { min-width: 0; flex: 1; overflow-wrap: anywhere; }

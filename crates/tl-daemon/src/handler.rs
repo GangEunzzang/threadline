@@ -61,10 +61,16 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::PreviewGet { repo, id } => json(repos.get(&repo)?.preview(&id).map_err(e)?),
         Request::PreviewStart { repo, id } => json(repos.get(&repo)?.start_preview(&id).map_err(e)?),
         Request::TermOpen { repo, id, resume } => json(repos.get(&repo)?.open_terminal(&id, resume).map_err(e)?),
-        Request::MessageSend { repo, id, text, agent, allow_commands, attachments, target } => {
-            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target };
+        Request::MessageSend { repo, id, text, agent, allow_commands, attachments, target, model } => {
+            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target, model };
             json(repos.get(&repo)?.send_message(&id, &text, options).map_err(e)?)
         }
+        Request::MessageEditQueued { repo, id, seq, text } => json(repos.get(&repo)?.edit_queued(&id, seq, &text).map_err(e)?),
+        Request::MessageReorderQueued { repo, id, seqs } => json(repos.get(&repo)?.reorder_queued(&id, &seqs).map_err(e)?),
+        Request::ModelsList { repo } => json(repos.get(&repo)?.models().map_err(e)?),
+        Request::ModelsSetDefault { repo, agent, choice } => json(repos.get(&repo)?.set_default_model(&agent, &choice).map_err(e)?),
+        Request::FilesList { repo, id } => json(repos.get(&repo)?.feature_files(&id).map_err(e)?),
+        Request::AttachPaste { repo, id, png_base64 } => json(repos.get(&repo)?.save_paste(&id, &png_base64).map_err(e)?),
         Request::FeatureDiff { repo, id, path } => json(repos.get(&repo)?.file_diff(&id, &path).map_err(e)?),
         Request::ChecksSuggest { repo, id } => json(repos.get(&repo)?.suggest_checks(&id).map_err(e)?),
         Request::ChecksRun { repo, id, command } => json(repos.get(&repo)?.run_checks(&id, &command).map_err(e)?),
