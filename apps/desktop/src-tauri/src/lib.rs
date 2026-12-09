@@ -1,5 +1,6 @@
 mod bridge;
 mod crash;
+mod watchdog;
 
 use bridge::Bridge;
 use serde_json::Value;
@@ -26,9 +27,13 @@ pub fn run() {
             let bridge = Arc::new(Bridge::new(app.handle().clone()));
             app.manage(bridge.clone());
             tauri::async_runtime::spawn(async move { bridge.run().await });
+            let hangs = Arc::new(crash::Hangs::default());
+            app.manage(hangs.clone());
+            hangs.clone().watch();
+            crash::crash_test(app.handle(), hangs);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rpc, daemon_connected, crash::record_crash])
+        .invoke_handler(tauri::generate_handler![rpc, daemon_connected, crash::record_crash, crash::heartbeat])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| eprintln!("threadline: {e}"));
 }

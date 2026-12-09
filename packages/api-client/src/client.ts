@@ -130,8 +130,13 @@ export function onDaemonStatus(handler: (status: { connected: boolean; failed?: 
 }
 
 /** Written straight to this Mac's crash folder by the app shell, so it works while the daemon is down. */
-export function recordCrash(kind: "error" | "hang", message: string, details: string): Promise<void> {
-  return invoke<void>("record_crash", { kind, message, details }).catch(() => undefined);
+export function recordCrash(message: string, details: string): Promise<void> {
+  return invoke<void>("record_crash", { kind: "error", message, details }).catch(() => undefined);
+}
+
+/** Tells the app shell's freeze watchdog the window is alive; `awake` is false while the window is hidden. */
+export function heartbeat(awake: boolean, screen: string): Promise<void> {
+  return invoke<void>("heartbeat", { awake, screen }).catch(() => undefined);
 }
 
 export function daemonConnected(): Promise<boolean> {

@@ -256,7 +256,7 @@ Your main checkout has uncommitted changes, or it isn't on a branch. Commit or s
 
 ## Crash reports and privacy
 
-Threadline sends no usage data. When the background service or the app crashes, hits an error, or the window freezes for 5 seconds or more, a report is kept on this Mac in `~/Library/Application Support/dev.threadline/logs/crashes/` (the last 50).
+Threadline sends no usage data. When the background service or the app crashes, hits an error, or the window freezes for 5 seconds or more (even if it never recovers), a report is kept on this Mac in `~/Library/Application Support/dev.threadline/logs/crashes/` (the last 50).
 
 **Settings → Privacy → Crash reports** lists them. Each says what it contains (the message, a stack trace, the app version, macOS and chip) and what was removed before you see it: your home folder in paths becomes `~`, and repository names, emails and tokens are replaced. **Show** shows the exact text. **Report** opens a GitHub issue with that text filled in; nothing is sent until you submit it there. **Delete** removes a report.
 

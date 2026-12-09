@@ -21,7 +21,7 @@ const text: Dict<"pinned" | "unpin" | "unpinTitle" | "reorder" | "failed" | "wai
     pinned: "고정한 기능",
     unpin: "{name} 고정 해제",
     unpinTitle: "고정 해제",
-    reorder: "끌어서 순서 변경 · ⌥↑ ⌥↓",
+    reorder: "끌어서 순서 바꾸기 · ⌥↑ ⌥↓",
     failed: "고정 목록을 저장하지 못했어요.",
     waiting: "내 차례",
   },

@@ -22,6 +22,9 @@ fn main() {
         std::process::exit(1);
     }
     record_panics(&dir);
+    if cfg!(debug_assertions) && std::env::var("THREADLINE_CRASH_TEST").is_ok_and(|v| v.split(',').any(|t| t.trim() == "daemon-panic")) {
+        let _ = std::thread::spawn(|| panic!("crash test: daemon panic")).join();
+    }
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(rt) => rt,
         Err(e) => {

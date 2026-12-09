@@ -4,7 +4,11 @@ import type { CrashPart } from "./CrashPart";
 import type { CrashSource } from "./CrashSource";
 import type { Scrubbed } from "./Scrubbed";
 
-export type CrashReport = { id: string, source: CrashSource, kind: CrashKind, at_ms: number, title: string, contains: Array<CrashPart>, removed: Scrubbed, 
+export type CrashReport = { id: string, source: CrashSource, kind: CrashKind, at_ms: number, title: string, 
+/**
+ * The first line of the scrubbed message, for a title in the interface language.
+ */
+summary: string, contains: Array<CrashPart>, removed: Scrubbed, 
 /**
  * The scrubbed text exactly as it would be sent.
  */

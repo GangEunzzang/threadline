@@ -1,4 +1,4 @@
-export { call, daemonConnected, onDaemonEvent, onDaemonStatus, recordCrash, RpcError, type Method } from "./client";
+export { call, daemonConnected, onDaemonEvent, onDaemonStatus, heartbeat, recordCrash, RpcError, type Method } from "./client";
 export type { DaemonEvent } from "./generated/DaemonEvent";
 export type { Detection } from "./generated/Detection";
 export type { Event } from "./generated/Event";

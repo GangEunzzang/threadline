@@ -27,7 +27,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     const [message, stack] = describe(error);
-    record("error", message, `${stack}\n${info.componentStack ?? ""}`.trim());
+    record(message, `${stack}\n${info.componentStack ?? ""}`.trim());
   }
 
   render() {

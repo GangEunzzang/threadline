@@ -11,7 +11,7 @@ import styles from "./Settings.module.css";
 
 const text: Dict<
   | "title" | "help" | "none" | "loading" | "daemon" | "app" | "shell" | "contains" | "removed" | "nothingRemoved"
-  | "message" | "trace" | "version" | "system" | "paths" | "repos" | "emails" | "tokens" | "pathsOne" | "reposOne" | "emailsOne" | "tokensOne" | "show" | "hide" | "send" | "sendTitle" | "remove" | "dnt" | "showLabel"
+  | "message" | "trace" | "version" | "system" | "paths" | "repos" | "emails" | "tokens" | "pathsOne" | "reposOne" | "emailsOne" | "tokensOne" | "show" | "hide" | "send" | "sendTitle" | "remove" | "dnt" | "showLabel" | "panic" | "error" | "hang"
 > = {
   en: {
     title: "Crash reports",
@@ -43,18 +43,21 @@ const text: Dict<
     remove: "Delete",
     dnt: "Reporting is off because DO_NOT_TRACK is set.",
     showLabel: "Show the report that would be sent",
+    panic: "Crash",
+    error: "Error",
+    hang: "Freeze",
   },
   ko: {
     title: "크래시 보고",
-    help: "이 Mac의 {folder}에만 보관 · 보고를 누르면 확인용 GitHub 이슈 초안 열림",
-    none: "크래시 보고 없음",
+    help: "이 Mac의 {folder}에만 남아요. 보고를 누르면 GitHub 이슈 작성 화면이 열리고, 직접 제출해야 보내져요.",
+    none: "크래시 보고가 없어요.",
     loading: "불러오는 중…",
     daemon: "백그라운드 서비스",
     app: "창",
     shell: "앱",
-    contains: "포함: {parts}",
-    removed: "제거: {parts}",
-    nothingRemoved: "개인 정보 없음",
+    contains: "담긴 내용: {parts}",
+    removed: "지운 정보: {parts}",
+    nothingRemoved: "지울 개인 정보가 없었어요",
     message: "메시지",
     trace: "스택 트레이스",
     version: "앱 버전",
@@ -68,12 +71,15 @@ const text: Dict<
     emailsOne: "이메일 1개",
     tokensOne: "토큰 1개",
     show: "보기",
-    hide: "닫기",
+    hide: "접기",
     send: "보고",
     sendTitle: "이 보고로 GitHub 이슈 작성",
-    remove: "삭제",
-    dnt: "DO_NOT_TRACK 설정으로 보고 꺼짐",
-    showLabel: "보낼 보고 내용 보기",
+    remove: "지우기",
+    dnt: "보고가 꺼져 있어요. DO_NOT_TRACK이 설정돼 있어요.",
+    showLabel: "보낼 내용 보기",
+    panic: "크래시",
+    error: "오류",
+    hang: "멈춤",
   },
 };
 
@@ -89,7 +95,7 @@ function Row({ report, onDelete, deleting }: { report: CrashReport; onDelete: ()
       <div className={styles.row}>
         <span className={styles.rowText}>
           <span className={styles.rowTitle} data-selectable>
-            {report.title}
+            {t(report.kind)}: {report.summary}
           </span>
           <span className={styles.rowMeta}>
             {t(SOURCE_KEY[report.source])} · {ago(report.at_ms)} · {t("contains", { parts: report.contains.map((p) => t(PART_KEY[p])).join(", ") })}

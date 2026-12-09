@@ -64,6 +64,8 @@ pub struct CrashReport {
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub at_ms: i64,
     pub title: String,
+    /// The first line of the scrubbed message, for a title in the interface language.
+    pub summary: String,
     pub contains: Vec<CrashPart>,
     pub removed: Scrubbed,
     /// The scrubbed text exactly as it would be sent.
@@ -345,7 +347,8 @@ pub fn report(id: &str, record: &CrashRecord, home: Option<&str>, repos: &[Strin
     if !record.os.is_empty() {
         contains.push(CrashPart::System);
     }
-    let title = format!("{}: {}", kind_label(record.kind), first_line(&message, 80));
+    let summary = first_line(&message, 80);
+    let title = format!("{}: {summary}", kind_label(record.kind));
     CrashReport {
         id: id.to_string(),
         source: record.source,
@@ -354,6 +357,7 @@ pub fn report(id: &str, record: &CrashRecord, home: Option<&str>, repos: &[Strin
         body: body_of(record, &message, &details),
         issue_url: can_send.then(|| issue_url(&title, record, &message, &details)),
         title,
+        summary,
         contains,
         removed,
     }
