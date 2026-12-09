@@ -502,6 +502,8 @@ impl FeatureView {
                 EventKind::MessageSent { .. }
                 | EventKind::AgentText { .. }
                 | EventKind::AgentTool { .. }
+                | EventKind::ToolRefused { .. }
+                | EventKind::ToolAllowed { .. }
                 | EventKind::SpecSuggestions { .. }
                 | EventKind::Released { .. }
                 | EventKind::DocsDraftStarted { .. }

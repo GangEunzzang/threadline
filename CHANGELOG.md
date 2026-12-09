@@ -4,6 +4,13 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ## Unreleased
 
+### Added
+
+- Open a feature's folder in VS Code, Cursor, Zed, Xcode or Finder from the top of the feature or ⌘K, with a default app in Settings → This Mac (WS-10).
+- Keep the Mac awake while agents work, always, or never; the background service holds `caffeinate` and the sidebar says when (APP-11).
+- Heavy folders such as `node_modules` are cloned (APFS) or linked into each new feature folder before the setup command runs (WS-11).
+- Agent runs keep your MCP servers, skills, subagents and commands while leaving out your hooks, plugins and permission rules; Settings lists what agents can use and can bring in everything. Tools the agent was refused show in the chat with Allow once and Always in this repository (APP-12).
+
 ## 0.1.0
 
 ### Added

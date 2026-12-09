@@ -78,6 +78,10 @@ pub trait Project: Send + Sync {
     /// The platforms the app in `dir` builds for, and its ids, for starter journey commands.
     fn stacks(&self, dir: &Path, scope: &crate::setup::ScanScope) -> crate::starter::StackHints;
     fn has_file(&self, dir: &Path, path: &str) -> bool;
+    /// Puts `from` at `to` as a copy-on-write clone, or a link where cloning isn't possible.
+    fn share(&self, _from: &Path, _to: &Path) -> PortResult<crate::machine::Shared> {
+        Err(PortError::new("sharing folders isn't supported here"))
+    }
     /// Writes a new file under `dir`, making its folders; `executable` sets the run bits.
     fn write_file(&self, dir: &Path, path: &str, body: &str, executable: bool) -> PortResult<()>;
 }
@@ -145,6 +149,8 @@ pub struct RunRequest {
     pub allow_commands: bool,
     pub read_only: bool,
     pub extra_dirs: Vec<PathBuf>,
+    /// Tool rules allowed on top of the agent's defaults, e.g. `mcp__pencil` or `WebFetch(domain:docs.rs)`.
+    pub allowed_tools: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -211,6 +217,13 @@ pub trait Processes: Send + Sync {
     fn view(&self, key: &str) -> Option<ProcessView>;
     fn stop(&self, key: &str);
     fn open_terminal(&self, dir: &Path, command: Option<&str>) -> PortResult<()>;
+    /// The apps from `OpenApp::ALL` installed on this Mac.
+    fn installed_apps(&self) -> Vec<crate::machine::OpenApp> {
+        Vec::new()
+    }
+    fn open_in(&self, _app: crate::machine::OpenApp, _dir: &Path) -> PortResult<()> {
+        Err(PortError::new("opening folders in other apps isn't supported here"))
+    }
     /// An address that shows `upstream` with Threadline's element picker added to its pages.
     fn picker(&self, upstream: &str) -> PortResult<String> {
         Ok(upstream.to_string())
@@ -222,6 +235,7 @@ pub enum AgentEvent {
     Session(String),
     Text(String),
     Tool { name: String, target: String },
+    Refused { name: String, target: String, rule: String },
     Finished { ok: bool, summary: Option<String>, duration_ms: u64, cost_usd: Option<f64> },
 }
 

@@ -1,0 +1,94 @@
+import type { KeepAwake } from "@threadline/api-client";
+import { useT, type Dict } from "../../shared/i18n";
+import { useMachine, useSetMachine } from "../../shared/machine";
+import { Notice } from "../../shared/Notice";
+import { APP_LABELS, pickApp, useOpenApps, useOpenInPref } from "../../shared/openIn";
+import styles from "./Settings.module.css";
+
+const text: Dict<
+  "title" | "awake" | "awakeMeta" | "awakeNow" | "on" | "whileAgents" | "off" | "openIn" | "openInMeta" | "loading" | "noEditors"
+> = {
+  en: {
+    title: "This Mac",
+    awake: "Keep the Mac awake",
+    awakeMeta: "So agents keep working when you step away. The screen can still turn off.",
+    awakeNow: "Keeping the Mac awake now.",
+    on: "Always",
+    whileAgents: "While agents work",
+    off: "Off",
+    openIn: "Open feature folders in",
+    openInMeta: "The app behind Open in at the top of each feature and in ⌘K.",
+    loading: "Looking for editors…",
+    noEditors: "No VS Code, Cursor, Zed or Xcode found. Folders open in Finder.",
+  },
+  ko: {
+    title: "이 Mac",
+    awake: "잠자기 방지",
+    awakeMeta: "자리를 비워도 에이전트가 계속 일해요. 화면은 꺼질 수 있어요.",
+    awakeNow: "지금 잠자기를 막고 있어요.",
+    on: "항상",
+    whileAgents: "에이전트 작업 중에만",
+    off: "끄기",
+    openIn: "기능 폴더를 열 앱",
+    openInMeta: "각 기능 위쪽의 열기 버튼과 ⌘K에서 써요.",
+    loading: "편집기 찾는 중…",
+    noEditors: "VS Code·Cursor·Zed·Xcode를 찾지 못했어요. 폴더는 Finder로 열어요.",
+  },
+};
+
+export function MachineSection() {
+  const t = useT(text);
+  const machine = useMachine();
+  const save = useSetMachine();
+  const apps = useOpenApps();
+  const preferred = useOpenInPref((s) => s.app);
+  const setApp = useOpenInPref((s) => s.setApp);
+  const prefs = machine.data?.prefs;
+  const installed = apps.data ?? [];
+  const chosen = pickApp(installed, preferred);
+  const onlyFinder = installed.every((a) => a === "finder");
+
+  return (
+    <section className={styles.section}>
+      <h2 className={styles.sectionTitle}>{t("title")}</h2>
+      {(machine.error || save.error) && <Notice onDismiss={() => save.reset()}>{(save.error ?? machine.error)?.message ?? ""}</Notice>}
+      <div className={styles.card}>
+        <div className={styles.row}>
+          <span className={styles.rowText}>
+            <span className={styles.rowTitle}>{t("awake")}</span>
+            <span className={styles.rowMetaWrap}>{machine.data?.awake ? t("awakeNow") : t("awakeMeta")}</span>
+          </span>
+          <span className={styles.segment} role="radiogroup" aria-label={t("awake")}>
+            {(["on", "while_agents", "off"] as KeepAwake[]).map((k) => (
+              <button
+                key={k}
+                role="radio"
+                aria-checked={prefs?.keep_awake === k}
+                className={prefs?.keep_awake === k ? styles.segOn : styles.seg}
+                disabled={!prefs || save.isPending}
+                onClick={() => prefs && save.mutate({ ...prefs, keep_awake: k })}
+              >
+                {k === "on" ? t("on") : k === "while_agents" ? t("whileAgents") : t("off")}
+              </button>
+            ))}
+          </span>
+        </div>
+        <div className={styles.row}>
+          <span className={styles.rowText}>
+            <span className={styles.rowTitle}>{t("openIn")}</span>
+            <span className={styles.rowMetaWrap}>{apps.isLoading ? t("loading") : onlyFinder ? t("noEditors") : t("openInMeta")}</span>
+          </span>
+          {!apps.isLoading && installed.length > 1 && (
+            <span className={styles.segment} role="radiogroup" aria-label={t("openIn")}>
+              {installed.map((a) => (
+                <button key={a} role="radio" aria-checked={chosen === a} className={chosen === a ? styles.segOn : styles.seg} onClick={() => setApp(a)}>
+                  {APP_LABELS[a]}
+                </button>
+              ))}
+            </span>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

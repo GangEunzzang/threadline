@@ -96,6 +96,20 @@ pub enum Request {
     DesignReopen { repo: String, id: FeatureId },
     #[serde(rename = "design.import")]
     DesignImport { repo: String, id: FeatureId, image: String },
+    #[serde(rename = "machine.get")]
+    MachineGet,
+    #[serde(rename = "machine.set")]
+    MachineSet { prefs: tl_core::MachinePrefs },
+    #[serde(rename = "open.apps")]
+    OpenApps,
+    #[serde(rename = "open.in")]
+    OpenIn { repo: String, id: FeatureId, app: tl_core::OpenApp },
+    #[serde(rename = "agents.tools")]
+    AgentsTools { repo: Option<String> },
+    #[serde(rename = "tools.allow")]
+    ToolsAllow { repo: String, id: FeatureId, rule: String, always: bool, allow_commands: Option<bool> },
+    #[serde(rename = "tools.forget")]
+    ToolsForget { repo: String, rule: String },
     #[serde(rename = "settings.locale")]
     SettingsLocale { lang: String },
     #[serde(rename = "map.get")]

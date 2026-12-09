@@ -21,6 +21,8 @@ pub async fn serve(data_dir: PathBuf) -> Result<(), String> {
     let listener = UnixListener::bind(&sock).map_err(|e| format!("bind {}: {e}", sock.display()))?;
     eprintln!("threadline-daemon: listening on {}", sock.display());
     let repos = Arc::new(Repos::new(data_dir));
+    let counted = Arc::downgrade(&repos);
+    repos.machine.watch(move || counted.upgrade().map(|r| r.running()).unwrap_or(0));
     loop {
         let (stream, _) = listener.accept().await.map_err(|e| e.to_string())?;
         tokio::spawn(connection(stream, repos.clone()));
