@@ -937,7 +937,6 @@ fn asking_about_the_spec_answers_read_only_and_suggestions_go_into_the_spec() {
 fn stopping_keeps_queued_messages_until_sent_by_hand() {
     let (app, agent, id) = held(false);
     app.send_message(&id, "Add a test", SendOptions::default()).expect("queues");
-    assert!(app.send_queued(&id).is_err(), "nothing goes out by hand while the run works");
     app.stop_run(&id).expect("stops");
     agent.finish("stopped");
     let view = app.feature(&id).expect("loads");
@@ -1124,6 +1123,21 @@ fn pinned_features_keep_their_order_and_drop_unknown_ids() {
 }
 
 #[test]
+fn saved_prompts_are_kept_per_repository_once_each() {
+    let (app, _, _) = app(vec![]);
+    assert!(app.prompts().expect("lists").is_empty());
+    let list = app.save_prompt("Write one test per done-when item\nthen run them", None).expect("saves");
+    assert_eq!(list[0].name, "Write one test per done-when item");
+    assert_eq!(app.save_prompt("Write one test per done-when item\nthen run them", None).expect("same").len(), 1);
+    assert!(app.save_prompt("   ", None).is_err());
+    let list = app.save_prompt("Update the changelog", Some("Changelog")).expect("saves");
+    assert_eq!(list.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Write one test per done-when item", "Changelog"]);
+    let first = list[0].id.clone();
+    assert_eq!(app.remove_prompt(&first).expect("removes").len(), 1);
+    assert_eq!(app.prompts().expect("lists")[0].name, "Changelog");
+}
+
+#[test]
 fn a_queued_message_keeps_its_option_and_picked_element_until_it_goes_out() {
     let agent = Arc::new(HeldAgent::new(true));
     let (app, ..) = app_with(agent.clone(), agent.prompts.clone());
@@ -1209,6 +1223,94 @@ fn opening_a_repo_closes_runs_no_daemon_owns() {
     let run = app.feature(&f.id).expect("loads").last_run.expect("run");
     assert!(!run.running, "the repo no longer shows as working");
     assert_eq!(app.close_unowned_runs().expect("checks again"), 0, "closing twice changes nothing");
+}
+
+fn opus() -> tl_core::ModelChoice {
+    tl_core::ModelChoice { model: Some("opus".into()), effort: Some("high".into()), fast: false }
+}
+
+#[test]
+fn the_picked_model_reaches_the_agent_and_is_remembered_per_feature_then_per_repo() {
+    let agent = Arc::new(HeldAgent::new(true));
+    let (app, ..) = app_with(agent.clone(), agent.prompts.clone());
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let view = app.send_message(&f.id, "Build it", SendOptions { model: Some(opus()), ..SendOptions::default() }).expect("runs");
+    assert_eq!(view.last_run.as_ref().and_then(|r| r.model.clone()), Some(opus()));
+    agent.finish("done");
+    app.send_message(&f.id, "Now the tests", SendOptions::default()).expect("runs again");
+    agent.finish("done");
+    assert_eq!(*agent.models.lock().expect("lock"), vec![opus(), opus()], "the feature keeps its pick");
+
+    let sonnet = tl_core::ModelChoice { model: Some("sonnet".into()), ..Default::default() };
+    let models = app.set_default_model("claude_code", &sonnet).expect("saves the default");
+    assert_eq!(models.defaults.get("claude_code"), Some(&sonnet));
+    assert!(app.set_default_model("gemini", &sonnet).is_err());
+    let g = app.create_feature("Coupons").expect("creates");
+    app.approve_spec(&g.id).expect("approves");
+    app.send_message(&g.id, "Build it", SendOptions::default()).expect("runs");
+    agent.finish("done");
+    assert_eq!(agent.models.lock().expect("lock").last(), Some(&sonnet), "a new feature starts with the repository default");
+    let models = app.set_default_model("claude_code", &tl_core::ModelChoice::default()).expect("clears");
+    assert!(models.defaults.is_empty());
+}
+
+#[test]
+fn the_context_gauge_follows_the_latest_reply() {
+    let (app, agent, id) = held(true);
+    assert!(app.feature(&id).expect("loads").context.is_none());
+    agent.report(AgentEvent::Context { used: 42_000, window: None, model: Some("claude-opus-4-6".into()) });
+    let context = app.feature(&id).expect("loads").context.expect("gauge");
+    assert_eq!((context.used, context.window), (42_000, None), "the window comes with the end of the turn");
+    agent.report(AgentEvent::Context { used: 50_000, window: Some(1_000_000), model: Some("claude-opus-4-6".into()) });
+    agent.report(AgentEvent::Context { used: 51_000, window: None, model: Some("claude-opus-4-6".into()) });
+    let context = app.feature(&id).expect("loads").context.expect("gauge");
+    assert_eq!((context.used, context.window), (51_000, Some(1_000_000)), "the reported window sticks");
+}
+
+#[test]
+fn queued_messages_can_be_edited_reordered_and_sent_now() {
+    let (app, agent, id) = held(false);
+    app.send_message(&id, "Add a test", SendOptions::default()).expect("queues");
+    let view = app.send_message(&id, "And a docs line", SendOptions::default()).expect("queues");
+    let (a, b) = (view.queued[0].seq, view.queued[1].seq);
+    let view = app.edit_queued(&id, a, "Add two tests").expect("edits");
+    assert_eq!(view.queued[0].text, "Add two tests");
+    assert!(app.edit_queued(&id, a, "  ").is_err());
+    assert!(app.edit_queued(&id, 999, "x").is_err());
+    let view = app.reorder_queued(&id, &[b, a]).expect("reorders");
+    assert_eq!(view.queued.iter().map(|q| q.text.as_str()).collect::<Vec<_>>(), ["And a docs line", "Add two tests"]);
+    assert!(app.reorder_queued(&id, &[b]).is_err(), "the order must name every waiting message");
+
+    let view = app.send_queued(&id).expect("stops the run to send now");
+    assert!(agent.cancelled.load(std::sync::atomic::Ordering::SeqCst), "an agent without live input is stopped");
+    assert_eq!(view.queued.len(), 2, "they wait for the run to end");
+    agent.finish("stopped");
+    let view = app.feature(&id).expect("loads");
+    assert!(view.queued.is_empty(), "the queue went out as the next turn even though the run was stopped");
+    assert_eq!(agent.prompts.lock().expect("lock")[1].0, "And a docs line\n\nAdd two tests");
+}
+
+#[test]
+fn send_now_stops_a_live_session_when_its_queue_needs_a_new_turn() {
+    let (app, agent, id) = held(true);
+    let with_file = SendOptions { attachments: vec!["/tmp/shot.png".into()], ..SendOptions::default() };
+    app.send_message(&id, "Like this", with_file).expect("queues");
+    let view = app.send_queued(&id).expect("sends now");
+    assert!(agent.cancelled.load(std::sync::atomic::Ordering::SeqCst), "files need a new turn, so the run stops first");
+    assert_eq!(view.queued.len(), 1);
+    agent.finish("stopped");
+    assert!(app.feature(&id).expect("loads").queued.is_empty());
+}
+
+#[test]
+fn mentions_list_the_feature_files_and_pasted_images_are_saved() {
+    let (app, _, id) = held(true);
+    let files = app.feature_files(&id).expect("lists");
+    assert!(files.contains(&"src/cart/coupon.rs".to_string()));
+    let path = app.save_paste(&id, "iVBORw0KGgo=").expect("saves");
+    assert!(path.starts_with("/repo/.threadline/attachments/FEAT-1/paste-") && path.ends_with(".png"), "{path}");
+    assert!(app.save_paste(&id, "").is_err());
 }
 
 #[test]

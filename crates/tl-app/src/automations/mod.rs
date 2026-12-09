@@ -241,7 +241,8 @@ impl App {
             r.started_ms = Some(now);
             r.outcome = RunOutcome::Running;
         });
-        let options = SendOptions { agent: a.agent.clone(), model: a.model.clone(), ..SendOptions::default() };
+        let model = a.model.clone().map(|m| tl_core::ModelChoice { model: Some(m), ..Default::default() });
+        let options = SendOptions { agent: a.agent.clone(), model, ..SendOptions::default() };
         if let Err(e) = self.send_message(&feature, RUN_MESSAGE, options) {
             self.set_outcome(run_id, RunOutcome::Failed { reason: e.to_string() });
             return Err(e);
@@ -303,14 +304,6 @@ impl App {
     fn origin(&self, feature: &FeatureId) -> Option<Origin> {
         self.inner.ports.store.events(feature).ok()?.into_iter().find_map(|e| match e.kind {
             EventKind::AutomationStarted { automation, run, .. } => Some(Origin { automation, run }),
-            _ => None,
-        })
-    }
-
-    /// The model an automation chose, for runs of the agent it chose.
-    pub(crate) fn automation_model(&self, feature: &FeatureId, agent: &str) -> Option<String> {
-        self.inner.ports.store.events(feature).ok()?.into_iter().find_map(|e| match e.kind {
-            EventKind::AutomationStarted { agent: a, model, .. } if a == agent => model,
             _ => None,
         })
     }

@@ -51,6 +51,9 @@ pub struct RepoConfig {
     /// Prompts that run on a schedule. Whether each one runs is up to each Mac.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub automations: Vec<crate::automation::Automation>,
+    /// The model each agent starts with in this repository, keyed by agent id.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub models: std::collections::BTreeMap<String, crate::model::ModelChoice>,
 }
 
 /// Which part of the repository the map draft and design scans read.

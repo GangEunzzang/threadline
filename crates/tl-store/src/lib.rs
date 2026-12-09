@@ -44,6 +44,12 @@ impl SqliteEventStore {
                position INTEGER PRIMARY KEY,
                feature_id TEXT NOT NULL
              );
+             CREATE TABLE IF NOT EXISTS prompts (
+               position INTEGER PRIMARY KEY,
+               id TEXT NOT NULL,
+               name TEXT NOT NULL,
+               text TEXT NOT NULL
+             );
              CREATE TABLE IF NOT EXISTS term_layouts (
                feature_id TEXT PRIMARY KEY,
                layout TEXT NOT NULL
@@ -114,6 +120,25 @@ impl EventStore for SqliteEventStore {
         tx.execute("DELETE FROM pins", []).map_err(err)?;
         for (i, id) in ids.iter().enumerate() {
             tx.execute("INSERT INTO pins (position, feature_id) VALUES (?1, ?2)", params![i as i64, id.as_str()]).map_err(err)?;
+        }
+        tx.commit().map_err(err)
+    }
+
+    fn prompts(&self) -> PortResult<Vec<tl_core::SavedPrompt>> {
+        let conn = self.lock()?;
+        let mut stmt = conn.prepare("SELECT id, name, text FROM prompts ORDER BY position").map_err(err)?;
+        let rows = stmt
+            .query_map([], |r| Ok(tl_core::SavedPrompt { id: r.get(0)?, name: r.get(1)?, text: r.get(2)? }))
+            .map_err(err)?;
+        rows.map(|r| r.map_err(err)).collect()
+    }
+
+    fn set_prompts(&self, prompts: &[tl_core::SavedPrompt]) -> PortResult<()> {
+        let mut conn = self.lock()?;
+        let tx = conn.transaction().map_err(err)?;
+        tx.execute("DELETE FROM prompts", []).map_err(err)?;
+        for (i, p) in prompts.iter().enumerate() {
+            tx.execute("INSERT INTO prompts (position, id, name, text) VALUES (?1, ?2, ?3, ?4)", params![i as i64, p.id, p.name, p.text]).map_err(err)?;
         }
         tx.commit().map_err(err)
     }
