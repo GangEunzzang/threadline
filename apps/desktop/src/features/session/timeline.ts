@@ -1,5 +1,6 @@
 import type { Event, FileChange, SpecSuggestion } from "@threadline/api-client";
 import { tr, type Dict } from "../../shared/i18n";
+import { resetTime } from "../../shared/time";
 
 const text: Dict<
   | "created" | "specApproved" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "released" | "imageAdded"
@@ -7,7 +8,7 @@ const text: Dict<
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "revising" | "revised" | "notRevised" | "agentPinOne" | "agentPins" | "pinsSentOne" | "pinsSent"
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenPassedOne" | "screenFailedOne" | "screenRuns"
   | "docsDrafting" | "docsReadyOne" | "docsReady" | "docsNone" | "docsFailed" | "docAccepted" | "docApplied"
-  | "branchFrom" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed"
+  | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "branchFrom" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed"
 > = {
   en: {
     created: "Feature created. Edit the spec on the right, then approve it.",
@@ -49,6 +50,11 @@ const text: Dict<
     screenPassedOne: "Screen check passed · {name} · {passed} of {total} step",
     screenFailedOne: "Screen check failed · {name} · {passed} of {total} step",
     screenRuns: " · run {n} times",
+    limitResumes: "Hit the rate limit, resumes {time}",
+    limitResets: "Hit the rate limit · resets {time}",
+    limitHit: "Hit the rate limit",
+    limitGoingOn: "The limit reset. Going on.",
+    limitStays: "Won’t go on by itself.",
     branchFrom: "Starts from {from}.",
     branchUpdated: "Brought in the latest {from}.",
     asked: "Asked you · {question}",
@@ -97,6 +103,11 @@ const text: Dict<
     screenPassedOne: "화면 점검 통과 · {name} · {total}단계 중 {passed}단계",
     screenFailedOne: "화면 점검 실패 · {name} · {total}단계 중 {passed}단계",
     screenRuns: " · {n}번 실행",
+    limitResumes: "사용 한도 도달 · {time}에 재개",
+    limitResets: "사용 한도 도달 · {time} 초기화",
+    limitHit: "사용 한도 도달",
+    limitGoingOn: "한도 초기화 · 이어서 진행",
+    limitStays: "자동 재개 취소",
     branchFrom: "{from}에서 시작해요.",
     branchUpdated: "{from}의 최신 변경을 가져왔어요.",
     asked: "질문 · {question}",
@@ -124,6 +135,13 @@ export type Refusal = { tool: string; target: string; rule: string; allowed: nul
 export function toolLabel(tool: string): string {
   const m = /^mcp__(.+?)__(.+)$/.exec(tool);
   return m ? `${m[1]} · ${m[2]}` : tool;
+}
+
+/** For an MCP tool, its server and the rule that allows all of that server's tools. */
+export function serverOf(tool: string): { name: string; rule: string } | null {
+  const m = /^mcp__(.+?)__(.+)$/.exec(tool);
+  const server = m?.[1];
+  return server ? { name: server, rule: `mcp__${server}__*` } : null;
 }
 
 export type AgentItem = {
@@ -210,7 +228,8 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       }
       case "tool_allowed": {
-        for (const run of runs.values()) for (const r of run.refused) if (r.rule === k.rule && !r.allowed) r.allowed = k.always ? "always" : "once";
+        for (const run of runs.values())
+          for (const r of run.refused) if (!r.allowed && (r.rule === k.rule || serverOf(r.tool)?.rule === k.rule)) r.allowed = k.always ? "always" : "once";
         break;
       }
       case "files_changed": {
@@ -223,6 +242,17 @@ export function buildTimeline(events: Event[]): Item[] {
         if (run) run.finished = { ok: k.ok, summary: k.summary, durationMs: k.duration_ms, costUsd: k.cost_usd };
         break;
       }
+      case "run_paused":
+        items.push({
+          kind: "system",
+          key: `s${e.seq}`,
+          text: k.resets_ms == null ? t("limitHit") : t(k.resumes ? "limitResumes" : "limitResets", { time: resetTime(k.resets_ms) }),
+          tone: "bad",
+        });
+        break;
+      case "pause_ended":
+        items.push({ kind: "system", key: `s${e.seq}`, text: t(k.resumed ? "limitGoingOn" : "limitStays"), tone: "neutral" });
+        break;
       case "checks_finished":
         items.push({
           kind: "system",

@@ -8,11 +8,12 @@ import { ScreenHeader } from "../../shared/ScreenHeader";
 import { relativeTime } from "../../shared/time";
 import styles from "./Agents.module.css";
 import { spend } from "./summary";
+import { AgentLimits, useRefreshUsage, useUsage } from "../../entities/usage";
 
 const text: Dict<
   | "agents" | "workingOne" | "workingMany" | "noneWorking" | "started" | "stop" | "spendIn" | "version" | "installed" | "notInstalled"
   | "today" | "week" | "runs" | "spendHelp" | "recent" | "noRuns" | "running" | "done" | "failed" | "secs" | "mins"
-  | "build" | "design" | "specReview" | "specAsk" | "specCheck" | "docs"
+  | "build" | "design" | "specReview" | "specAsk" | "specCheck" | "docs" | "limits" | "refresh" | "limitsHelp" | "noAgents"
 > = {
   en: {
     agents: "Agents",
@@ -28,7 +29,11 @@ const text: Dict<
     today: "Today",
     week: "7 days",
     runs: "Runs",
-    spendHelp: "Costs are what each agent reports for its runs here. Plan limits and reset times stay in each agent’s own account, since the CLIs don’t report them.",
+    spendHelp: "Costs are what each agent reports for its runs here.",
+    limits: "Plan limits",
+    refresh: "Refresh",
+    limitsHelp: "Read from each agent’s own sign-in every five minutes while Threadline is open, and after each run.",
+    noAgents: "No agents installed.",
     recent: "Recent runs",
     noRuns: "No runs yet.",
     running: "Running",
@@ -57,7 +62,11 @@ const text: Dict<
     today: "오늘",
     week: "7일",
     runs: "실행",
-    spendHelp: "비용은 여기서 실행한 만큼 에이전트가 알려 준 값이에요. 요금제 한도와 초기화 시각은 CLI가 알려 주지 않아서 각 에이전트 계정에서 확인해요.",
+    spendHelp: "비용은 여기서 실행한 만큼 에이전트가 알려 준 값이에요.",
+    limits: "요금제 한도",
+    refresh: "새로고침",
+    limitsHelp: "각 에이전트 로그인 기준 · Threadline이 열려 있는 동안 5분마다, 실행이 끝날 때마다 확인",
+    noAgents: "설치된 에이전트 없음",
     recent: "최근 실행",
     noRuns: "아직 실행한 적이 없어요.",
     running: "실행 중",
@@ -90,6 +99,9 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
   const now = runs.dataUpdatedAt;
   const running = list.filter((r) => r.ok === null && now - r.started_ms < 6 * 60 * 60 * 1000);
   const totals = spend(list, now);
+  const usage = useUsage();
+  const refresh = useRefreshUsage();
+  const installed = (agents.data ?? []).filter((a) => a.installed);
 
   return (
     <>
@@ -118,6 +130,34 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
             </div>
           )}
           {stop.error && <Notice onDismiss={() => stop.reset()}>{stop.error.message}</Notice>}
+        </section>
+        <section className={styles.section}>
+          <div className={styles.sectionHead}>
+            <h2 className={styles.sectionTitle}>{t("limits")}</h2>
+            {installed.length > 0 && (
+              <Button onClick={() => refresh.mutate()} disabled={refresh.isPending || usage.isFetching}>
+                {t("refresh")}
+              </Button>
+            )}
+          </div>
+          <div className={styles.spend}>
+            {agents.isPending && <div className={styles.spendCard} aria-hidden />}
+            {agents.isSuccess && installed.length === 0 && <p className={styles.none}>{t("noAgents")}</p>}
+            {installed.map((a) => {
+              const report = usage.data?.find((r) => r.agent === a.agent);
+              return (
+                <div key={a.agent} className={styles.spendCard}>
+                  <span className={styles.rowTitle}>
+                    {a.label}
+                    {report?.plan && <span className={styles.plan}>{report.plan}</span>}
+                  </span>
+                  <AgentLimits agent={a.agent} report={report} loading={usage.isPending || refresh.isPending} />
+                </div>
+              );
+            })}
+          </div>
+          {(usage.error ?? refresh.error) && <Notice onDismiss={() => refresh.reset()}>{(usage.error ?? refresh.error)?.message ?? ""}</Notice>}
+          <p className={styles.help}>{t("limitsHelp")}</p>
         </section>
         <section className={styles.section}>
           <h2 className={styles.sectionTitle}>{t("spendIn", { name: repo.name })}</h2>

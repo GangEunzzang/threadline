@@ -127,8 +127,8 @@ pub trait Project: Send + Sync {
     /// The platforms the app in `dir` builds for, and its ids, for starter journey commands.
     fn stacks(&self, dir: &Path, scope: &crate::setup::ScanScope) -> crate::starter::StackHints;
     fn has_file(&self, dir: &Path, path: &str) -> bool;
-    /// Puts `from` at `to` as a copy-on-write clone, or a link where cloning isn't possible.
-    fn share(&self, _from: &Path, _to: &Path) -> PortResult<crate::machine::Shared> {
+    /// Puts `from` at `to` as a copy-on-write clone (a link where cloning isn't possible), or as a link when asked.
+    fn share(&self, _from: &Path, _to: &Path, _link: bool) -> PortResult<crate::machine::Shared> {
         Err(PortError::new("sharing folders isn't supported here"))
     }
     /// Writes a new file under `dir`, making its folders; `executable` sets the run bits.
@@ -314,6 +314,8 @@ pub enum AgentEvent {
     Asked(String),
     Refused { name: String, target: String, rule: String },
     Finished { ok: bool, summary: Option<String>, duration_ms: u64, cost_usd: Option<f64> },
+    /// Plan limits as the agent reported them mid-run. `hit` means it stopped working because one ran out.
+    Limits { windows: Vec<crate::usage::LimitWindow>, hit: bool, resets_ms: Option<i64> },
 }
 
 pub type AgentSink = Arc<dyn Fn(AgentEvent) + Send + Sync>;
@@ -331,6 +333,17 @@ pub trait AgentDriver: Send + Sync {
     fn label(&self) -> &'static str;
     fn detect(&self) -> Detection;
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>>;
+    /// Plan limits of the signed-in account. None when the agent has none to report.
+    fn usage(&self) -> Option<UsageReading> {
+        None
+    }
+}
+
+/// An account reading, with how long the account asked us to wait when it refused.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UsageReading {
+    pub report: crate::usage::UsageReport,
+    pub retry_after_ms: Option<i64>,
 }
 
 /// A clean copy of the code at one commit, to build and deploy from.

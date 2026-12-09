@@ -5,7 +5,9 @@ use std::io::Write;
 use std::process::ChildStdin;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
-use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortError, PortResult, RunHandle, RunRequest};
+use crate::usage::time_ms;
+use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortError, PortResult, RunHandle, RunRequest, UsageReading};
+use tl_core::usage::{LimitWindow, FIVE_HOURS_MIN, WEEK_MIN};
 
 pub struct ClaudeCode {
     pub setup: Arc<ClaudeSetup>,
@@ -29,7 +31,7 @@ impl AgentDriver for ClaudeCode {
 
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
         let mut args = run_args(req.allow_commands, req.read_only, &req.allowed_tools);
-        args.extend(self.setup.args());
+        args.extend(self.setup.args(req.read_only));
         for dir in &req.extra_dirs {
             args.push("--add-dir".into());
             args.push(dir.to_string_lossy().into_owned());
@@ -85,6 +87,10 @@ impl AgentDriver for ClaudeCode {
         }
         session.send(&req.prompt)?;
         Ok(Box::new(session))
+    }
+
+    fn usage(&self) -> Option<UsageReading> {
+        Some(account_usage())
     }
 }
 
@@ -171,6 +177,7 @@ pub fn parse_line(line: &str) -> Vec<AgentEvent> {
             .and_then(Value::as_array)
             .map(|blocks| blocks.iter().filter_map(block_event).collect())
             .unwrap_or_default(),
+        (Some("rate_limit_event"), _) => v.get("rate_limit_info").and_then(limit_event).into_iter().collect(),
         (Some("result"), _) => {
             let mut events = refusals(&v);
             events.push(AgentEvent::Finished {
@@ -183,6 +190,45 @@ pub fn parse_line(line: &str) -> Vec<AgentEvent> {
         }
         _ => Vec::new(),
     }
+}
+
+fn window_minutes(name: &str) -> Option<(u32, Option<String>)> {
+    match name {
+        "five_hour" => Some((FIVE_HOURS_MIN, None)),
+        "seven_day" => Some((WEEK_MIN, None)),
+        other => other.strip_prefix("seven_day_").filter(|m| !m.is_empty() && !m.contains("overage")).map(|m| (WEEK_MIN, Some(title(m)))),
+    }
+}
+
+fn title(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+/// Claude Code's `rate_limit_event`: use per window as a fraction, and whether the account refused the request.
+fn limit_event(info: &Value) -> Option<AgentEvent> {
+    let mut windows = Vec::new();
+    if let Some(map) = info.get("unifiedWindows").and_then(Value::as_object) {
+        for (name, w) in map {
+            let (Some((minutes, scope)), Some(used)) = (window_minutes(name), w.get("utilization").and_then(Value::as_f64)) else { continue };
+            let mut window = LimitWindow::new(minutes, used * 100.0, w.get("resetsAt").and_then(time_ms));
+            window.scope = scope;
+            windows.push(window);
+        }
+    }
+    let covered = matches!(info.get("overageStatus").and_then(Value::as_str), Some("allowed" | "allowed_warning"));
+    let hit = info.get("status").and_then(Value::as_str) == Some("rejected") && !covered;
+    let resets_ms = info.get("resetsAt").and_then(time_ms);
+    if hit
+        && let Some((minutes, scope)) = info.get("rateLimitType").and_then(Value::as_str).and_then(window_minutes)
+        && !windows.iter().any(|w| w.minutes == minutes && w.scope == scope)
+    {
+        let mut window = LimitWindow::new(minutes, 100.0, resets_ms);
+        window.scope = scope;
+        windows.push(window);
+    }
+    tl_core::usage::sort(&mut windows);
+    (hit || !windows.is_empty()).then_some(AgentEvent::Limits { windows, hit, resets_ms: if hit { resets_ms } else { None } })
 }
 
 /// Tool calls in an assistant line, by id, so a refusal mid-run can say what was refused.
@@ -294,9 +340,196 @@ fn block_event(b: &Value) -> Option<AgentEvent> {
     }
 }
 
+const USAGE_URL: &str = "https://api.anthropic.com/api/oauth/usage";
+
+fn config_dir() -> (std::path::PathBuf, bool) {
+    match std::env::var_os("CLAUDE_CONFIG_DIR").filter(|d| !d.is_empty()) {
+        Some(dir) => (dir.into(), true),
+        None => (std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".claude"), false),
+    }
+}
+
+/// Claude Code keeps its sign-in under a keychain name tied to its config folder when one is set,
+/// so a custom folder never falls back to the default account.
+fn keychain_services(dir: &std::path::Path, custom: bool) -> Vec<String> {
+    const BASE: &str = "Claude Code-credentials";
+    if !custom {
+        return vec![BASE.into()];
+    }
+    use sha2::Digest;
+    let hash = sha2::Sha256::digest(dir.to_string_lossy().as_bytes());
+    let short: String = hash.iter().take(4).map(|b| format!("{b:02x}")).collect();
+    vec![format!("{BASE}-{short}")]
+}
+
+enum Credentials {
+    Token { token: String, plan: Option<String> },
+    None,
+    Denied,
+}
+
+fn parse_credentials(json: &str) -> Option<(String, Option<String>)> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    let oauth = v.get("claudeAiOauth")?;
+    let token = oauth.get("accessToken")?.as_str().filter(|t| !t.is_empty())?.to_string();
+    Some((token, plan_name(oauth)))
+}
+
+fn plan_name(oauth: &Value) -> Option<String> {
+    let kind = oauth.get("subscriptionType")?.as_str()?.trim();
+    if kind.is_empty() {
+        return None;
+    }
+    let tier = oauth
+        .get("rateLimitTier")
+        .and_then(Value::as_str)
+        .and_then(|t| t.rsplit('_').next())
+        .filter(|t| t.len() > 1 && t.ends_with('x') && t[..t.len() - 1].chars().all(|c| c.is_ascii_digit()));
+    Some(match tier {
+        Some(t) if kind.eq_ignore_ascii_case("max") => format!("Max {t}"),
+        _ => title(kind),
+    })
+}
+
+fn credentials() -> Credentials {
+    let (dir, custom) = config_dir();
+    let user = std::env::var("USER").unwrap_or_default();
+    let mut denied = false;
+    for service in keychain_services(&dir, custom) {
+        match crate::usage::keychain(&service, &user) {
+            crate::usage::Secret::Found(json) => {
+                if let Some((token, plan)) = parse_credentials(&json) {
+                    return Credentials::Token { token, plan };
+                }
+            }
+            crate::usage::Secret::Denied => denied = true,
+            crate::usage::Secret::Missing => {}
+        }
+    }
+    if let Some((token, plan)) = std::fs::read_to_string(dir.join(".credentials.json")).ok().as_deref().and_then(parse_credentials) {
+        return Credentials::Token { token, plan };
+    }
+    if denied { Credentials::Denied } else { Credentials::None }
+}
+
+/// Signed in with an API key rather than a Claude plan.
+fn uses_api_key() -> bool {
+    if std::env::var_os("ANTHROPIC_API_KEY").is_some_and(|k| !k.is_empty()) {
+        return true;
+    }
+    let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    std::fs::read_to_string(home.join(".claude.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .is_some_and(|v| v.get("primaryApiKey").and_then(Value::as_str).is_some_and(|k| !k.is_empty()))
+}
+
+fn account_usage() -> UsageReading {
+    use tl_core::usage::{UsageReport, UsageSource, UsageStatus};
+    let now = crate::usage::now_ms();
+    let failed = |status, detail: Option<String>| UsageReading { report: UsageReport::failed("claude_code", status, detail, now), retry_after_ms: None };
+    let (token, plan) = match credentials() {
+        Credentials::Token { token, plan } => (token, plan),
+        Credentials::Denied => return failed(UsageStatus::KeychainDenied, None),
+        Credentials::None if uses_api_key() => return failed(UsageStatus::ApiKey, None),
+        Credentials::None => return failed(UsageStatus::SignedOut, None),
+    };
+    let auth = format!("Bearer {token}");
+    let response = match crate::usage::get(USAGE_URL, &[("Authorization", &auth), ("anthropic-beta", "oauth-2025-04-20")]) {
+        Ok(r) => r,
+        Err(e) => return failed(UsageStatus::Unavailable, Some(e)),
+    };
+    match response.status {
+        200 => UsageReading { report: UsageReport::ok("claude_code", parse_usage(&response.body), plan, UsageSource::Account, now), retry_after_ms: None },
+        401 | 403 => failed(UsageStatus::Expired, None),
+        status => UsageReading {
+            report: UsageReport::failed("claude_code", UsageStatus::Unavailable, Some(crate::usage::error_text(status, &response.body)), now),
+            retry_after_ms: response.retry_after_ms,
+        },
+    }
+}
+
+/// The account's limits: the five-hour and weekly windows, then any per-model weekly limits.
+pub(crate) fn parse_usage(v: &Value) -> Vec<LimitWindow> {
+    let window = |key: &str, minutes: u32| -> Option<LimitWindow> {
+        let w = v.get(key)?;
+        let used = w.get("utilization").or_else(|| w.get("used_percentage")).and_then(Value::as_f64)?;
+        Some(LimitWindow::new(minutes, used, w.get("resets_at").and_then(time_ms)))
+    };
+    let mut windows = vec![window("five_hour", FIVE_HOURS_MIN).unwrap_or_else(|| LimitWindow::new(FIVE_HOURS_MIN, 0.0, None))];
+    windows.extend(window("seven_day", WEEK_MIN));
+    for l in v.get("limits").and_then(Value::as_array).into_iter().flatten() {
+        if l.get("kind").and_then(Value::as_str) != Some("weekly_scoped") {
+            continue;
+        }
+        let name = l.pointer("/scope/model/display_name").and_then(Value::as_str);
+        let used = l.get("percent_precise").or_else(|| l.get("percent")).and_then(Value::as_f64);
+        let (Some(name), Some(used)) = (name, used) else { continue };
+        let mut w = LimitWindow::new(WEEK_MIN, used, l.get("resets_at").and_then(time_ms));
+        w.scope = Some(name.trim().to_string());
+        windows.push(w);
+    }
+    for (key, name) in [("seven_day_opus", "Opus"), ("seven_day_sonnet", "Sonnet")] {
+        if windows.iter().any(|w| w.scope.as_deref() == Some(name)) {
+            continue;
+        }
+        if let Some(mut w) = window(key, WEEK_MIN) {
+            w.scope = Some(name.into());
+            windows.push(w);
+        }
+    }
+    tl_core::usage::sort(&mut windows);
+    windows
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_account_limits() {
+        let body = serde_json::json!({
+            "five_hour": null,
+            "seven_day": {"utilization": 68.0, "resets_at": "2026-12-12T15:00:00.330999+00:00"},
+            "seven_day_opus": null,
+            "limits": [
+                {"kind": "weekly_all", "percent": 68, "resets_at": "2026-12-12T15:00:00+00:00"},
+                {"kind": "weekly_scoped", "percent": 48, "percent_precise": 47.2, "resets_at": "2026-12-12T15:00:00+00:00", "scope": {"model": {"display_name": "Fable"}}}
+            ]
+        });
+        let w = parse_usage(&body);
+        assert_eq!(w.len(), 3);
+        assert_eq!((w[0].kind, w[0].used_percent, w[0].resets_ms), (tl_core::LimitKind::FiveHour, 0.0, None), "no five-hour window yet reads as unused");
+        assert_eq!((w[1].kind, w[1].used_percent, w[1].resets_ms), (tl_core::LimitKind::Weekly, 68.0, Some(1_797_087_600_330)));
+        assert_eq!((w[2].scope.as_deref(), w[2].used_percent), (Some("Fable"), 47.2));
+    }
+
+    #[test]
+    fn names_the_plan_and_finds_the_keychain_item() {
+        let oauth = serde_json::json!({"subscriptionType": "max", "rateLimitTier": "default_claude_max_20x"});
+        assert_eq!(plan_name(&oauth).as_deref(), Some("Max 20x"));
+        assert_eq!(plan_name(&serde_json::json!({"subscriptionType": "pro"})).as_deref(), Some("Pro"));
+        assert_eq!(keychain_services(std::path::Path::new("/x"), false), vec!["Claude Code-credentials".to_string()]);
+        let custom = keychain_services(std::path::Path::new("/Users/me/.claude-work"), true);
+        assert!(custom.len() == 1 && custom[0].starts_with("Claude Code-credentials-") && custom[0].len() == "Claude Code-credentials-".len() + 8);
+        assert_eq!(parse_credentials(r#"{"claudeAiOauth":{"accessToken":"t","subscriptionType":"pro"}}"#), Some(("t".into(), Some("Pro".into()))));
+        assert_eq!(parse_credentials(r#"{"mcpOAuth":{}}"#), None);
+    }
+
+    #[test]
+    fn reads_limits_from_the_run_stream() {
+        let allowed = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1797087600,"rateLimitType":"seven_day","overageStatus":"rejected","unifiedWindows":{"seven_day":{"utilization":0.68,"resetsAt":1797087600,"status":"allowed"}}}}"#;
+        let AgentEvent::Limits { windows, hit, resets_ms } = &parse_line(allowed)[0] else { panic!("limits") };
+        assert!(!hit && resets_ms.is_none());
+        assert_eq!((windows[0].kind, windows[0].used_percent.round(), windows[0].resets_ms), (tl_core::LimitKind::Weekly, 68.0, Some(1_797_087_600_000)));
+        let rejected = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1797000000,"rateLimitType":"five_hour","overageStatus":"rejected"}}"#;
+        let AgentEvent::Limits { windows, hit, resets_ms } = &parse_line(rejected)[0] else { panic!("limits") };
+        assert!(*hit);
+        assert_eq!(*resets_ms, Some(1_797_000_000_000));
+        assert_eq!((windows[0].kind, windows[0].used_percent), (tl_core::LimitKind::FiveHour, 100.0));
+        let paid = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1797000000,"rateLimitType":"five_hour","overageStatus":"allowed"}}"#;
+        assert!(parse_line(paid).is_empty(), "extra usage keeps the run going");
+    }
 
     #[test]
     fn commands_are_allowed_only_when_asked() {

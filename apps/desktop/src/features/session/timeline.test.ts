@@ -1,7 +1,7 @@
 import type { Event, EventKind } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
 import { useLang } from "../../shared/i18n";
-import { buildTimeline, toolLabel, type AgentItem } from "./timeline";
+import { buildTimeline, serverOf, toolLabel, type AgentItem } from "./timeline";
 
 useLang.getState().setPref("en");
 
@@ -128,6 +128,20 @@ describe("plans", () => {
       "Screen check passed · Cart · 3 of 3 steps · run 3 times",
     ]);
   });
+  it("says why a run paused at the plan limit and when it goes on", () => {
+    const run_id = "FEAT-1-run-9";
+    const at = new Date(2026, 11, 9, 14, 20).getTime();
+    const items = buildTimeline([
+      ev({ type: "run_started", run_id, agent: "claude_code", branch: "b", worktree: "w", base: "c", purpose: "build" }),
+      ev({ type: "run_finished", run_id, ok: false, summary: "You've hit your limit", duration_ms: 1, cost_usd: null }),
+      ev({ type: "run_paused", run_id, resets_ms: at, resumes: true }),
+      ev({ type: "pause_ended", run_id, resumed: true }),
+      ev({ type: "run_paused", run_id, resets_ms: null, resumes: false }),
+    ]);
+    const lines = items.flatMap((i) => (i.kind === "system" ? [i.text] : []));
+    expect(lines[0]).toMatch(/^Hit the rate limit, resumes (14:20|\w{3} 14:20|.+ 14:20)$/);
+    expect(lines.slice(1)).toEqual(["The limit reset. Going on.", "Hit the rate limit"]);
+  });
 
   it("keeps refused tools on their run until they're allowed", () => {
     const run_id = "FEAT-1-run-20";
@@ -146,5 +160,9 @@ describe("plans", () => {
     expect(after.refused.map((r) => r.allowed)).toEqual([null, "always"]);
     expect(toolLabel("mcp__pencil__get_guidelines")).toBe("pencil · get_guidelines");
     expect(toolLabel("WebFetch")).toBe("WebFetch");
+    const server = buildTimeline([...events, ev({ type: "tool_allowed", rule: "mcp__pencil__*", always: true })])[0] as AgentItem;
+    expect(server.refused.map((r) => r.allowed)).toEqual(["always", null]);
+    expect(serverOf("mcp__claude_ai_Figma__get_code")).toEqual({ name: "claude_ai_Figma", rule: "mcp__claude_ai_Figma__*" });
+    expect(serverOf("Bash")).toBeNull();
   });
 });

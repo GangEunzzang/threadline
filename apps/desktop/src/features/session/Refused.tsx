@@ -1,15 +1,16 @@
 import { Button, Icon } from "@threadline/ui";
 import { useT, type Dict } from "../../shared/i18n";
-import { toolLabel, type Refusal } from "./timeline";
+import { serverOf, toolLabel, type Refusal } from "./timeline";
 import styles from "./Refused.module.css";
 
-const text: Dict<"title" | "resolved" | "help" | "once" | "always" | "allowedOnce" | "allowedAlways" | "rule"> = {
+const text: Dict<"title" | "resolved" | "help" | "once" | "always" | "server" | "allowedOnce" | "allowedAlways" | "rule"> = {
   en: {
     title: "Not allowed yet",
     resolved: "Tools you allowed",
     help: "Allowing one tells the agent to try again.",
     once: "Allow once",
     always: "Always in this repository",
+    server: "All {server} tools, always",
     allowedOnce: "Allowed once",
     allowedAlways: "Always allowed",
     rule: "Rule: {rule}",
@@ -20,6 +21,7 @@ const text: Dict<"title" | "resolved" | "help" | "once" | "always" | "allowedOnc
     help: "허용하면 에이전트가 다시 시도해요.",
     once: "이번만 허용",
     always: "이 저장소에서 항상 허용",
+    server: "{server} 도구 전부 항상 허용",
     allowedOnce: "이번만 허용함",
     allowedAlways: "항상 허용함",
     rule: "규칙: {rule}",
@@ -60,6 +62,11 @@ export function Refused({ items, tools }: { items: Refusal[]; tools: ToolLink })
                   <Button kind="ghost" onClick={() => tools.allow(r.rule, true)} disabled={tools.pending}>
                     {t("always")}
                   </Button>
+                  {serverOf(r.tool) && (
+                    <Button kind="ghost" onClick={() => tools.allow(serverOf(r.tool)!.rule, true)} disabled={tools.pending}>
+                      {t("server", { server: serverOf(r.tool)!.name })}
+                    </Button>
+                  )}
                 </span>
               )
             )}

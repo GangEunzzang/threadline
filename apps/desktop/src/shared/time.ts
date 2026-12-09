@@ -26,6 +26,20 @@ export function duration(ms: number): string {
   return t("ms", { m: Math.floor(s / 60), s: s % 60 });
 }
 
+const days: Dict<"d0" | "d1" | "d2" | "d3" | "d4" | "d5" | "d6"> = {
+  en: { d0: "Sun", d1: "Mon", d2: "Tue", d3: "Wed", d4: "Thu", d5: "Fri", d6: "Sat" },
+  ko: { d0: "일", d1: "월", d2: "화", d3: "수", d4: "목", d5: "금", d6: "토" },
+};
+
+/** A 24-hour clock time: "14:20" today, "Fri 09:00" within the week, "Dec 12 09:00" after that. */
+export function resetTime(ms: number, now = Date.now()): string {
+  const d = new Date(Math.round(ms / 60_000) * 60_000);
+  const clock = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  if (d.toDateString() === new Date(now).toDateString()) return clock;
+  if (ms - now < 6 * 24 * 60 * 60 * 1000) return `${tr(days)(`d${d.getDay()}` as "d0")} ${clock}`;
+  return `${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })} ${clock}`;
+}
+
 export function ago(ms: number, now = Date.now()): string {
   const t = tr(text);
   const r = relativeTime(ms, now);
