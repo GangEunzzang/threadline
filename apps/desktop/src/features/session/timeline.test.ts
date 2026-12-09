@@ -159,6 +159,19 @@ describe("plans", () => {
     expect(lines.slice(1)).toEqual(["The limit reset. Going on.", "Hit the rate limit"]);
   });
 
+  it("notes when a run went on with another account", () => {
+    const back = new Date(2026, 11, 9, 14, 20).getTime();
+    const items = buildTimeline([
+      ev({ type: "account_switched", agent: "codex", from: "system", to: "a1", from_label: "you@personal.dev", to_label: "kang@work.dev", back_ms: back }),
+      ev({ type: "account_switched", agent: "claude_code", from: "system", to: "a2", from_label: "Claude Code", to_label: "Claude Code 2", back_ms: null }),
+      ev({ type: "account_picked", agent: "codex", account: "a1" }),
+      ev({ type: "run_account", run_id: "FEAT-1-run-3", account: "a1" }),
+    ]);
+    const lines = items.flatMap((i) => (i.kind === "system" ? [i.text] : []));
+    expect(lines[0]).toMatch(/^Switched Codex to kang@work\.dev — you@personal\.dev hit its limit\. Back to it after .*14:20\.$/);
+    expect(lines.slice(1)).toEqual(["Switched Claude Code to Claude Code 2 — Claude Code hit its limit."]);
+  });
+
   it("keeps refused tools on their run until they're allowed", () => {
     const run_id = "FEAT-1-run-20";
     const events = [

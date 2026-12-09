@@ -1,0 +1,16 @@
+.wrap { position: relative; flex: 0 1 auto; min-width: 44px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; max-width: 160px; width: 100%; height: 26px; padding: 0 8px; border: 1px solid var(--tl-line); border-radius: 8px; background: var(--tl-panel); color: var(--tl-sub); font: inherit; font-size: 12px; cursor: pointer; }
+.chip:hover, .chip[aria-expanded="true"] { background: var(--tl-soft); color: var(--tl-ink); }
+.chipText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 30; width: 280px; padding: 6px; border: 1px solid var(--tl-line); border-radius: 12px; background: var(--tl-raised); box-shadow: var(--tl-shadow-pop); display: flex; flex-direction: column; gap: 2px; }
+.head { padding: 4px 8px 6px; font-size: 11px; color: var(--tl-muted); }
+.item { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 8px; border: 0; border-radius: 8px; background: none; color: var(--tl-ink); font: inherit; text-align: left; cursor: pointer; }
+.item:hover, .item:focus-visible { background: var(--tl-soft); outline: none; }
+.itemOn { background: var(--tl-accent-soft); color: var(--tl-accent-deep); }
+.itemOn:hover { background: var(--tl-accent-soft); }
+.itemOff .itemName { color: var(--tl-bad); }
+.itemText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.itemName { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.itemMeta { font-size: 11px; color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reset { font-size: 11px; color: var(--tl-you); font-variant-numeric: tabular-nums; }
+.sep { height: 1px; margin: 4px 0; background: var(--tl-line); }

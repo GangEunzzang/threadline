@@ -4,6 +4,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tl_api::Request;
 use tl_app::session::SendOptions;
+use tl_core::ports::Terminals;
 
 fn json<T: Serialize>(v: T) -> Result<Value, String> {
     serde_json::to_value(v).map_err(|e| e.to_string())
@@ -74,7 +75,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::TermWrite { repo, pane, data } => json(repos.get(&repo)?.write_pane(&pane, &data).map_err(e)?),
         Request::TermResize { repo, pane, cols, rows } => json(repos.get(&repo)?.resize_pane(&pane, cols, rows).map_err(e)?),
         Request::MessageSend { repo, id, text, agent, allow_commands, attachments, target, model } => {
-            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target, model };
+            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target, model, account: None, fresh: false };
             json(repos.get(&repo)?.send_message(&id, &text, options).map_err(e)?)
         }
         Request::MessageEditQueued { repo, id, seq, text } => json(repos.get(&repo)?.edit_queued(&id, seq, &text).map_err(e)?),
@@ -107,6 +108,38 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         }
         Request::DesignReopen { repo, id } => json(repos.get(&repo)?.reopen_design(&id).map_err(e)?),
         Request::DesignImport { repo, id, image } => json(repos.get(&repo)?.import_design(&id, &image).map_err(e)?),
+        Request::AccountsList { refresh } => json(repos.usage.accounts(refresh.unwrap_or(false))),
+        Request::AccountsAdd { agent } => {
+            let account = repos.usage.add_account(&agent).map_err(e)?;
+            let cmd = repos.usage.sign_in_command(&agent, &account).map_err(e)?;
+            json(tl_api::AccountSignIn { agent, account, command: cmd.command, opened: false, error: None })
+        }
+        Request::AccountsPane { agent, id, cols, rows, restart } => json(repos.sign_in_pane(&agent, &id, cols, rows, restart)?),
+        Request::AccountsPaneWrite { pane, data } => json(repos.account_pane(&pane)?.write(&pane, data.as_bytes()).map_err(|err| err.to_string())?),
+        Request::AccountsPaneResize { pane, cols, rows } => json(repos.account_pane(&pane)?.resize(&pane, cols, rows).map_err(|err| err.to_string())?),
+        Request::AccountsPaneClose { pane } => {
+            repos.account_pane(&pane)?.close(&pane);
+            json(())
+        }
+        Request::AccountsSignIn { agent, id } => json(sign_in(repos, &agent, &id)?),
+        Request::AccountsRemove { agent, id } => {
+            repos.close_sign_in(&agent, &id);
+            repos.usage.remove_account(&agent, &id).map_err(e)?;
+            json(repos.usage.accounts(false))
+        }
+        Request::AccountsOrder { agent, ids } => {
+            repos.usage.reorder_accounts(&agent, &ids).map_err(e)?;
+            json(repos.usage.accounts(false))
+        }
+        Request::AccountsDefault { agent, id } => {
+            repos.usage.set_default_account(&agent, &id).map_err(e)?;
+            json(repos.usage.accounts(false))
+        }
+        Request::AccountsPrefs { prefs } => {
+            repos.usage.set_prefs(prefs).map_err(e)?;
+            json(repos.usage.accounts(false))
+        }
+        Request::FeatureAccount { repo, id, agent, account } => json(repos.get(&repo)?.pick_account(&id, &agent, &account).map_err(e)?),
         Request::MachineGet => json(repos.machine.view()),
         Request::MachineSet { prefs } => {
             repos.machine.save(prefs)?;
@@ -229,4 +262,11 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
         Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),
     }
+}
+
+/// Opens Terminal on the agent's sign-in for one account. The command names a folder, never a secret.
+fn sign_in(repos: &Repos, agent: &str, account: &str) -> Result<tl_api::AccountSignIn, String> {
+    let cmd = repos.usage.sign_in_command(agent, account).map_err(|err| err.to_string())?;
+    let opened = tl_core::ports::Processes::open_terminal(repos.processes(), &cmd.dir, Some(&cmd.command));
+    Ok(tl_api::AccountSignIn { agent: agent.into(), account: account.into(), command: cmd.command, opened: opened.is_ok(), error: opened.err().map(|err| err.to_string()) })
 }

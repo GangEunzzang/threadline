@@ -7,7 +7,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tl_core::model::{AgentModels, ModelChoice, ModelOption};
 use crate::usage::time_ms;
-use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortError, PortResult, RunHandle, RunRequest, UsageReading};
+use std::path::{Path, PathBuf};
+use tl_core::account::AccountIdentity;
+use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortError, PortResult, RunHandle, RunRequest, SignIn, UsageReading};
 use tl_core::session::{SessionSummary, TaskKind, TaskStatus, Transcript};
 use tl_core::usage::{LimitWindow, FIVE_HOURS_MIN, WEEK_MIN};
 
@@ -16,6 +18,7 @@ pub struct ClaudeCode {
 }
 
 const BIN: &str = "claude";
+const HOME_ENV: &str = "CLAUDE_CONFIG_DIR";
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 /// Aliases the CLI resolves to the latest model of each family.
 const MODELS: [(&str, &str, bool); 4] = [("fable", "Fable", true), ("opus", "Opus", true), ("sonnet", "Sonnet", false), ("haiku", "Haiku", false)];
@@ -52,7 +55,8 @@ impl AgentDriver for ClaudeCode {
         let mut tools: std::collections::HashMap<String, (String, Option<Value>)> = std::collections::HashMap::new();
         // Refusals are reported as they happen and again in the result; each rule is told once per run.
         let mut told = std::collections::HashSet::new();
-        let (child, stdin) = spawn(BIN, &args, &req.cwd, sink, move |line, sink| {
+        let env = req.home.as_deref().map(|h| (HOME_ENV, h));
+        let (child, stdin) = spawn(BIN, &args, &req.cwd, env, sink, move |line, sink| {
             if let Some(summary) = compact_summary(line)
                 && let Some(AgentEvent::Compacted { before_tokens, after_tokens, .. }) = compacting.take()
             {
@@ -134,8 +138,26 @@ impl AgentDriver for ClaudeCode {
         crate::sessions::claude_transcript(id)
     }
 
-    fn usage(&self) -> Option<UsageReading> {
-        Some(account_usage())
+    fn usage(&self, home: Option<&Path>) -> Option<UsageReading> {
+        Some(account_usage(home))
+    }
+
+    fn identity(&self, home: Option<&Path>) -> AccountIdentity {
+        identity(&account_file(home))
+    }
+
+    fn sign_in(&self) -> Option<SignIn> {
+        Some(SignIn { env: HOME_ENV, command: "claude auth login" })
+    }
+
+    fn carry_session(&self, session: &str, from: Option<&Path>, to: Option<&Path>) -> bool {
+        let (from, _) = config_dir(from);
+        let (to, _) = config_dir(to);
+        crate::accounts::carry_session_file(&from.join("projects"), &to.join("projects"), session)
+    }
+
+    fn sign_out(&self, home: &Path) {
+        crate::accounts::run_quietly(BIN, &["auth", "logout"], (HOME_ENV, home));
     }
 
     fn models(&self) -> AgentModels {
@@ -150,6 +172,27 @@ impl AgentDriver for ClaudeCode {
             fast: false,
         }
     }
+}
+
+/// Claude Code keeps the signed-in person next to its settings: in the config folder when one is set, else in `~/.claude.json`.
+fn account_file(home: Option<&Path>) -> PathBuf {
+    match home {
+        Some(dir) => dir.join(".claude.json"),
+        None => match std::env::var_os(HOME_ENV).filter(|d| !d.is_empty()) {
+            Some(dir) => PathBuf::from(dir).join(".claude.json"),
+            None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".claude.json"),
+        },
+    }
+}
+
+fn identity(file: &Path) -> AccountIdentity {
+    let Some(v) = std::fs::read_to_string(file).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()) else { return AccountIdentity::default() };
+    let Some(oauth) = v.get("oauthAccount") else { return AccountIdentity::default() };
+    let text = |k: &str| oauth.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    let email = text("emailAddress");
+    // A personal plan's organization is named "<email>'s Organization", which says nothing new.
+    let org = text("organizationName").filter(|o| email.as_ref().is_none_or(|e| !o.starts_with(e.as_str())));
+    AccountIdentity { email, org, plan: text("planDisplayName") }
 }
 
 fn model_args(choice: &ModelChoice) -> Vec<String> {
@@ -552,8 +595,11 @@ fn block_event(b: &Value) -> Option<AgentEvent> {
 
 const USAGE_URL: &str = "https://api.anthropic.com/api/oauth/usage";
 
-fn config_dir() -> (std::path::PathBuf, bool) {
-    match std::env::var_os("CLAUDE_CONFIG_DIR").filter(|d| !d.is_empty()) {
+fn config_dir(home: Option<&Path>) -> (std::path::PathBuf, bool) {
+    if let Some(dir) = home {
+        return (dir.to_path_buf(), true);
+    }
+    match std::env::var_os(HOME_ENV).filter(|d| !d.is_empty()) {
         Some(dir) => (dir.into(), true),
         None => (std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".claude"), false),
     }
@@ -601,8 +647,8 @@ fn plan_name(oauth: &Value) -> Option<String> {
     })
 }
 
-fn credentials() -> Credentials {
-    let (dir, custom) = config_dir();
+fn credentials(home: Option<&Path>) -> Credentials {
+    let (dir, custom) = config_dir(home);
     let user = std::env::var("USER").unwrap_or_default();
     let mut denied = false;
     for service in keychain_services(&dir, custom) {
@@ -623,25 +669,24 @@ fn credentials() -> Credentials {
 }
 
 /// Signed in with an API key rather than a Claude plan.
-fn uses_api_key() -> bool {
+fn uses_api_key(home: Option<&Path>) -> bool {
     if std::env::var_os("ANTHROPIC_API_KEY").is_some_and(|k| !k.is_empty()) {
         return true;
     }
-    let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-    std::fs::read_to_string(home.join(".claude.json"))
+    std::fs::read_to_string(account_file(home))
         .ok()
         .and_then(|s| serde_json::from_str::<Value>(&s).ok())
         .is_some_and(|v| v.get("primaryApiKey").and_then(Value::as_str).is_some_and(|k| !k.is_empty()))
 }
 
-fn account_usage() -> UsageReading {
+fn account_usage(home: Option<&Path>) -> UsageReading {
     use tl_core::usage::{UsageReport, UsageSource, UsageStatus};
     let now = crate::usage::now_ms();
     let failed = |status, detail: Option<String>| UsageReading { report: UsageReport::failed("claude_code", status, detail, now), retry_after_ms: None };
-    let (token, plan) = match credentials() {
+    let (token, plan) = match credentials(home) {
         Credentials::Token { token, plan } => (token, plan),
         Credentials::Denied => return failed(UsageStatus::KeychainDenied, None),
-        Credentials::None if uses_api_key() => return failed(UsageStatus::ApiKey, None),
+        Credentials::None if uses_api_key(home) => return failed(UsageStatus::ApiKey, None),
         Credentials::None => return failed(UsageStatus::SignedOut, None),
     };
     let auth = format!("Bearer {token}");
@@ -727,6 +772,22 @@ mod tests {
     }
 
     #[test]
+    fn reads_who_is_signed_in_without_the_token() {
+        let dir = std::env::temp_dir().join(format!("tl-claude-id-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let file = dir.join(".claude.json");
+        std::fs::write(&file, r#"{"oauthAccount":{"emailAddress":"me@x.dev","organizationName":"me@x.dev's Organization","planDisplayName":"Max"}}"#).expect("write");
+        assert_eq!(identity(&file), AccountIdentity { email: Some("me@x.dev".into()), org: None, plan: Some("Max".into()) });
+        std::fs::write(&file, r#"{"oauthAccount":{"emailAddress":"kang@work.dev","organizationName":"Nexcube"}}"#).expect("write");
+        assert_eq!(identity(&file).org.as_deref(), Some("Nexcube"));
+        std::fs::write(&file, r#"{"firstStartTime":"x"}"#).expect("write");
+        assert_eq!(identity(&file), AccountIdentity::default(), "a folder nobody signed in to yet");
+        assert_eq!(account_file(Some(&dir)), file);
+        assert_eq!(config_dir(Some(&dir)), (dir.clone(), true));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn reads_limits_from_the_run_stream() {
         let allowed = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1797087600,"rateLimitType":"seven_day","overageStatus":"rejected","unifiedWindows":{"seven_day":{"utilization":0.68,"resetsAt":1797087600,"status":"allowed"}}}}"#;
         let AgentEvent::Limits { windows, hit, resets_ms } = &parse_line(allowed)[0] else { panic!("limits") };
@@ -799,6 +860,7 @@ mod tests {
             fork_session: fork,
             allowed_tools: Vec::new(),
             model: Default::default(),
+            home: None,
         };
         assert_eq!(resume_args(&req(None, false)), vec!["--resume", "s1"]);
         assert_eq!(resume_args(&req(None, true)), vec!["--resume", "s1", "--fork-session"]);
