@@ -45,6 +45,8 @@ import type { BranchUpdate } from "./generated/BranchUpdate";
 import type { MachineView } from "./generated/MachineView";
 import type { OpenApp } from "./generated/OpenApp";
 import type { AgentToolsView } from "./generated/AgentToolsView";
+import type { AccountsView } from "./generated/AccountsView";
+import type { AccountSignIn } from "./generated/AccountSignIn";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -56,6 +58,14 @@ type Results = {
   "sample.create": SampleCreated;
   "agents.detect": Detection[];
   "agents.usage": UsageReport[];
+  "accounts.list": AccountsView;
+  "accounts.add": AccountSignIn;
+  "accounts.sign_in": AccountSignIn;
+  "accounts.remove": AccountsView;
+  "accounts.order": AccountsView;
+  "accounts.default": AccountsView;
+  "accounts.prefs": AccountsView;
+  "feature.account": FeatureView;
   "features.list": FeatureView[];
   "feature.get": FeatureView;
   "feature.thread": Event[];

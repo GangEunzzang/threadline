@@ -8,7 +8,7 @@ const text: Dict<
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "revising" | "revised" | "notRevised" | "agentPinOne" | "agentPins" | "pinsSentOne" | "pinsSent"
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenPassedOne" | "screenFailedOne" | "screenRuns"
   | "docsDrafting" | "docsReadyOne" | "docsReady" | "docsNone" | "docsFailed" | "docAccepted" | "docApplied"
-  | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "branchFrom" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed"
+  | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "switched" | "switchedBack" | "branchFrom" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed"
 > = {
   en: {
     created: "Feature created. Edit the spec on the right, then approve it.",
@@ -55,6 +55,8 @@ const text: Dict<
     limitHit: "Hit the rate limit",
     limitGoingOn: "The limit reset. Going on.",
     limitStays: "Won’t go on by itself.",
+    switched: "Switched {agent} to {to} — {from} hit its limit.",
+    switchedBack: "Switched {agent} to {to} — {from} hit its limit. Back to it after {time}.",
     branchFrom: "Starts from {from}.",
     branchUpdated: "Brought in the latest {from}.",
     asked: "Asked you · {question}",
@@ -108,6 +110,8 @@ const text: Dict<
     limitHit: "사용 한도 도달",
     limitGoingOn: "한도 초기화 · 이어서 진행",
     limitStays: "자동 재개 취소",
+    switched: "{agent} 계정 전환 · {from} 한도 도달 → {to}",
+    switchedBack: "{agent} 계정 전환 · {from} 한도 도달 → {to} · {time} 이후 복귀",
     branchFrom: "{from}에서 시작해요.",
     branchUpdated: "{from}의 최신 변경을 가져왔어요.",
     asked: "질문 · {question}",
@@ -240,6 +244,14 @@ export function buildTimeline(events: Event[]): Item[] {
           key: `s${e.seq}`,
           text: k.resets_ms == null ? t("limitHit") : t(k.resumes ? "limitResumes" : "limitResets", { time: resetTime(k.resets_ms) }),
           tone: "bad",
+        });
+        break;
+      case "account_switched":
+        items.push({
+          kind: "system",
+          key: `s${e.seq}`,
+          text: t(k.back_ms == null ? "switched" : "switchedBack", { agent: agentLabel(k.agent), to: k.to_label, from: k.from_label, time: k.back_ms == null ? "" : resetTime(k.back_ms) }),
+          tone: "neutral",
         });
         break;
       case "pause_ended":

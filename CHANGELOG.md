@@ -17,6 +17,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - Notifications and inbox items when the agent asks a question or needs permission mid-run, when CI fails on a pull request, and when it's merged or closed. Inbox rows can be marked unread.
 - Plan limits per agent account (APP-10): the 5-hour and weekly limits of Claude Code and Codex with their reset times on the Agents screen, a short reading next to the agent in the message box, and runs stopped by a limit say "Hit the rate limit, resumes 14:20" and go on by themselves after the reset.
 
+- Several accounts per agent (APP-13): Settings → Accounts adds Claude Code and Codex accounts in their own folders with a guided sign-in in Terminal, shows each account's plan and limits, picks one per feature or by default, and moves a run that hits its limit to the next ready account (carrying the Claude Code session, or handing over in writing). Paused runs go on with whichever account is ready first.
+
 ### Changed
 
 - Opening a pull request no longer counts as shipped: the Ship stage waits until the pull request is merged.

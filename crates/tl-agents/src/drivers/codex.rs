@@ -2,12 +2,14 @@ use crate::process::{spawn_lines, version};
 use crate::usage::time_ms;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortResult, RunHandle, RunRequest, UsageReading};
+use tl_core::account::AccountIdentity;
+use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortResult, RunHandle, RunRequest, SignIn, UsageReading};
 use tl_core::usage::{LimitWindow, UsageReport, UsageSource, UsageStatus};
 
 pub struct Codex;
 
 const BIN: &str = "codex";
+const HOME_ENV: &str = "CODEX_HOME";
 const USAGE_URL: &str = "https://chatgpt.com/backend-api/wham/usage";
 
 impl AgentDriver for Codex {
@@ -27,7 +29,8 @@ impl AgentDriver for Codex {
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
         let sandbox: &[&str] = if req.read_only { &["exec", "--sandbox", "read-only", "-"] } else { &["exec", "--full-auto", "-"] };
         let args: Vec<String> = sandbox.iter().map(|s| s.to_string()).collect();
-        spawn_lines(BIN, &args, &req.cwd, &req.prompt, sink, |line, sink| {
+        let env = req.home.as_deref().map(|h| (HOME_ENV, h));
+        spawn_lines(BIN, &args, &req.cwd, env, &req.prompt, sink, |line, sink| {
             let text = line.trim();
             if !text.is_empty() {
                 sink(AgentEvent::Text(text.to_string()));
@@ -36,13 +39,28 @@ impl AgentDriver for Codex {
         })
     }
 
-    fn usage(&self) -> Option<UsageReading> {
-        Some(account_usage(&home()))
+    fn usage(&self, home: Option<&Path>) -> Option<UsageReading> {
+        Some(account_usage(&home_dir(home)))
+    }
+
+    fn identity(&self, home: Option<&Path>) -> AccountIdentity {
+        identity(&home_dir(home))
+    }
+
+    fn sign_in(&self) -> Option<SignIn> {
+        Some(SignIn { env: HOME_ENV, command: "codex login" })
+    }
+
+    fn sign_out(&self, home: &Path) {
+        crate::accounts::run_quietly(BIN, &["logout"], (HOME_ENV, home));
     }
 }
 
-fn home() -> PathBuf {
-    match std::env::var_os("CODEX_HOME").filter(|d| !d.is_empty()) {
+fn home_dir(home: Option<&Path>) -> PathBuf {
+    if let Some(dir) = home {
+        return dir.to_path_buf();
+    }
+    match std::env::var_os(HOME_ENV).filter(|d| !d.is_empty()) {
         Some(dir) => dir.into(),
         None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".codex"),
     }
@@ -88,6 +106,18 @@ fn account_usage(home: &Path) -> UsageReading {
         Some(windows) => UsageReading { report: UsageReport::ok("codex", windows, None, UsageSource::LastRun, now), retry_after_ms },
         None => failed(UsageStatus::Unavailable, Some(detail), retry_after_ms),
     }
+}
+
+/// The email and plan from the sign-in's ID token. Only its public claims are read; no token leaves the file.
+fn identity(home: &Path) -> AccountIdentity {
+    let claims = std::fs::read_to_string(home.join("auth.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|v| v.pointer("/tokens/id_token").and_then(Value::as_str).and_then(crate::accounts::jwt_claims));
+    let Some(claims) = claims else { return AccountIdentity::default() };
+    let email = claims.get("email").and_then(Value::as_str).map(str::to_string);
+    let plan = claims.pointer("/https:~1~1api.openai.com~1auth/chatgpt_plan_type").and_then(|p| plan(&serde_json::json!({ "plan_type": p })));
+    AccountIdentity { email, org: None, plan }
 }
 
 fn plan(v: &Value) -> Option<String> {
@@ -175,6 +205,10 @@ mod tests {
         assert!(matches!(auth(&home), Auth::ApiKey));
         std::fs::write(home.join("auth.json"), r#"{"tokens":{"access_token":"t","account_id":"a"}}"#).expect("write");
         assert!(matches!(auth(&home), Auth::Token { ref account, .. } if account.as_deref() == Some("a")));
+        assert_eq!(identity(&home), AccountIdentity::default());
+        let id_token = "e30.eyJlbWFpbCI6ImthbmdAd29yay5kZXYiLCJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9wbGFuX3R5cGUiOiJwbHVzIn19.sig";
+        std::fs::write(home.join("auth.json"), format!(r#"{{"tokens":{{"access_token":"t","id_token":"{id_token}"}}}}"#)).expect("write");
+        assert_eq!(identity(&home), AccountIdentity { email: Some("kang@work.dev".into()), org: None, plan: Some("Plus".into()) });
         let _ = std::fs::remove_dir_all(&home);
     }
 }

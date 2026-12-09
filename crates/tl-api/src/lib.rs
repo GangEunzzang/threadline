@@ -99,6 +99,26 @@ pub enum Request {
     DesignReopen { repo: String, id: FeatureId },
     #[serde(rename = "design.import")]
     DesignImport { repo: String, id: FeatureId, image: String },
+    /// Every agent account with who is signed in, its plan and limits.
+    #[serde(rename = "accounts.list")]
+    AccountsList { #[serde(default)] #[ts(optional)] refresh: Option<bool> },
+    /// Adds an account in its own folder and opens Terminal on the agent's sign-in there.
+    #[serde(rename = "accounts.add")]
+    AccountsAdd { agent: String },
+    #[serde(rename = "accounts.sign_in")]
+    AccountsSignIn { agent: String, id: String },
+    #[serde(rename = "accounts.remove")]
+    AccountsRemove { agent: String, id: String },
+    /// The order switching tries an agent's accounts in.
+    #[serde(rename = "accounts.order")]
+    AccountsOrder { agent: String, ids: Vec<String> },
+    #[serde(rename = "accounts.default")]
+    AccountsDefault { agent: String, id: String },
+    #[serde(rename = "accounts.prefs")]
+    AccountsPrefs { prefs: tl_core::AccountPrefs },
+    /// The account a feature's runs of `agent` use.
+    #[serde(rename = "feature.account")]
+    FeatureAccount { repo: String, id: FeatureId, agent: String, account: String },
     #[serde(rename = "machine.get")]
     MachineGet,
     #[serde(rename = "machine.set")]
@@ -264,6 +284,17 @@ pub struct DaemonInfo {
     pub started_ms: i64,
     #[ts(type = "number")]
     pub running: usize,
+}
+
+/// A sign-in started in Terminal. `command` is what runs there, for running it by hand when Terminal didn't open.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AccountSignIn {
+    pub agent: String,
+    pub account: String,
+    pub command: String,
+    pub opened: bool,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

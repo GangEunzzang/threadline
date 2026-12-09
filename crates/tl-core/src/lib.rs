@@ -1,3 +1,4 @@
+pub mod account;
 pub mod branch;
 pub mod design;
 pub mod crash;
@@ -43,4 +44,5 @@ pub use branch::{BranchList, BranchStatus, BranchUpdate, MergeIn};
 pub use pr::{CheckState, MergeStyle, PrCheck, PrComment, PrDraft, PrStatus};
 pub use spec::{CriterionState, CriterionStatus, Question};
 pub use stage::{StageId, StageStatus, StageView};
+pub use account::{AccountPick, AccountPrefs, AccountView, AccountsView, SYSTEM_ACCOUNT};
 pub use usage::{LimitKind, LimitWindow, UsageReport, UsageSource, UsageStatus};

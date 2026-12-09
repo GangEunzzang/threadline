@@ -193,6 +193,8 @@ pub struct RunRequest {
     pub extra_dirs: Vec<PathBuf>,
     /// Tool rules allowed on top of the agent's defaults, e.g. `mcp__pencil` or `WebFetch(domain:docs.rs)`.
     pub allowed_tools: Vec<String>,
+    /// The config folder of the account to sign in with; None uses the agent's own.
+    pub home: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -300,10 +302,39 @@ pub trait AgentDriver: Send + Sync {
     fn label(&self) -> &'static str;
     fn detect(&self) -> Detection;
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>>;
-    /// Plan limits of the signed-in account. None when the agent has none to report.
-    fn usage(&self) -> Option<UsageReading> {
+    /// Plan limits of the account kept in `home` (the agent's own when None). None when the agent has none to report.
+    fn usage(&self, _home: Option<&Path>) -> Option<UsageReading> {
         None
     }
+    /// Who is signed in at `home`, from the CLI's own files.
+    fn identity(&self, _home: Option<&Path>) -> crate::account::AccountIdentity {
+        crate::account::AccountIdentity::default()
+    }
+    /// The variable that points the CLI at an account's folder, and the command that signs in there.
+    fn sign_in(&self) -> Option<SignIn> {
+        None
+    }
+    /// Makes a session started with the account at `from` resumable with the one at `to`.
+    fn carry_session(&self, _session: &str, _from: Option<&Path>, _to: Option<&Path>) -> bool {
+        false
+    }
+    /// Signs the account at `home` out, so its saved sign-in doesn't outlive it.
+    fn sign_out(&self, _home: &Path) {}
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SignIn {
+    pub env: &'static str,
+    pub command: &'static str,
+}
+
+/// Threadline's list of agent accounts and the folders it keeps them in, on this Mac.
+pub trait AccountFiles: Send + Sync {
+    fn load(&self) -> crate::account::AccountBook;
+    fn save(&self, book: &crate::account::AccountBook) -> PortResult<()>;
+    /// A new folder for an account to sign in to, with the person's own agent settings linked in.
+    fn create_profile(&self, agent: &str, id: &str) -> PortResult<PathBuf>;
+    fn remove_profile(&self, dir: &Path);
 }
 
 /// An account reading, with how long the account asked us to wait when it refused.

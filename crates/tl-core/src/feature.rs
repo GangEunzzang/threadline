@@ -89,6 +89,8 @@ pub struct RunState {
     pub branch: String,
     pub worktree: String,
     pub base: String,
+    /// The agent account it ran with; none for runs from before accounts.
+    pub account: Option<String>,
 }
 
 /// `stale` marks results recorded before the latest code change.
@@ -298,6 +300,8 @@ pub struct FeatureView {
     /// The branch the feature starts from, when it isn't the repository's default.
     pub branch_from: Option<String>,
     pub asked: Option<AgentAsk>,
+    /// Accounts the person chose for this feature, per agent.
+    pub accounts: Vec<crate::account::AccountPick>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub created_ms: i64,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
@@ -323,6 +327,7 @@ impl FeatureView {
         let mut shipped: Option<ShipView> = None;
         let mut branch_from = None;
         let mut asked: Option<AgentAsk> = None;
+        let mut accounts: Vec<crate::account::AccountPick> = Vec::new();
         let created_ms = events.first()?.at_ms;
         let updated_ms = events.last()?.at_ms;
 
@@ -353,7 +358,17 @@ impl FeatureView {
                         branch: branch.clone(),
                         worktree: worktree.clone(),
                         base: base.clone(),
+                        account: None,
                     });
+                }
+                EventKind::RunAccount { run_id, account } => {
+                    if let Some(r) = last_run.as_mut().filter(|r| r.run_id == *run_id) {
+                        r.account = Some(account.clone());
+                    }
+                }
+                EventKind::AccountPicked { agent, account } => {
+                    accounts.retain(|p| p.agent != *agent);
+                    accounts.push(crate::account::AccountPick { agent: agent.clone(), account: account.clone() });
                 }
                 EventKind::AgentSession { session_id, .. } => {
                     if let Some(r) = last_run.as_mut() {
@@ -627,7 +642,8 @@ impl FeatureView {
                 | EventKind::DocChangeAccepted { .. }
                 | EventKind::DocChangeDismissed { .. }
                 | EventKind::DocChangeRestored { .. }
-                | EventKind::DocsApplied { .. } => {}
+                | EventKind::DocsApplied { .. }
+                | EventKind::AccountSwitched { .. } => {}
             }
         }
 
@@ -676,6 +692,7 @@ impl FeatureView {
             shipped,
             branch_from,
             asked,
+            accounts,
             created_ms,
             updated_ms,
         })

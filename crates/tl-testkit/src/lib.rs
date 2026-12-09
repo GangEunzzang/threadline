@@ -659,3 +659,30 @@ impl tl_core::ports::DocFiles for MemoryDocs {
         Ok(format!("data:image/png;base64,{path}"))
     }
 }
+
+/// Agent accounts kept in memory; each added one gets a folder under `/accounts/<agent>/<id>`.
+#[derive(Default)]
+pub struct MemoryAccounts {
+    pub book: Mutex<tl_core::account::AccountBook>,
+    pub removed: Mutex<Vec<PathBuf>>,
+}
+
+impl tl_core::ports::AccountFiles for MemoryAccounts {
+    fn load(&self) -> tl_core::account::AccountBook {
+        self.book.lock().map(|b| b.clone()).unwrap_or_default()
+    }
+    fn save(&self, book: &tl_core::account::AccountBook) -> PortResult<()> {
+        if let Ok(mut b) = self.book.lock() {
+            *b = book.clone();
+        }
+        Ok(())
+    }
+    fn create_profile(&self, agent: &str, id: &str) -> PortResult<PathBuf> {
+        Ok(PathBuf::from(format!("/accounts/{agent}/{id}")))
+    }
+    fn remove_profile(&self, dir: &Path) {
+        if let Ok(mut r) = self.removed.lock() {
+            r.push(dir.to_path_buf());
+        }
+    }
+}

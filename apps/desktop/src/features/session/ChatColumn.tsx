@@ -12,7 +12,9 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useAddToSpec, useAllowTool, useAsk, useCancelQueued, useCancelResume, useSend, useSendQueued, useStop, useThread } from "./api";
 import { Refused, type ToolLink } from "./Refused";
+import { nextAccount, useAccounts } from "../../entities/account";
 import { LimitsChip, useUsage } from "../../entities/usage";
+import { AccountPicker } from "./AccountPicker";
 import styles from "./Chat.module.css";
 import { useAllowCommands } from "../../shared/useAllowCommands";
 import { agentLabel, buildTimeline, type AgentItem, type Item, type PlanItem } from "./timeline";
@@ -319,6 +321,7 @@ export function ChatColumn({
   const allowTool = useAllowTool(repo, feature.id);
   const cancelResume = useCancelResume(repo, feature.id);
   const usage = useUsage();
+  const accounts = useAccounts();
   const error = send.error ?? ask.error ?? cancel.error ?? addToSpec.error ?? sendQueued.error ?? allowTool.error ?? cancelResume.error;
   const asking = !feature.spec_approved;
   const runPurpose = feature.last_run?.purpose;
@@ -572,7 +575,14 @@ export function ChatColumn({
                 ))}
               </select>
             )}
-            {!asking && <LimitsChip agent={chipAgent} label={agentLabel(chipAgent)} report={usage.data?.find((r) => r.agent === chipAgent)} />}
+            {!asking && (
+              <LimitsChip
+                agent={chipAgent}
+                label={agentLabel(chipAgent)}
+                report={nextAccount(accounts.data, feature, chipAgent)?.usage ?? usage.data?.find((r) => r.agent === chipAgent)}
+              />
+            )}
+            {!asking && <AccountPicker repo={repo} feature={feature} agent={chipAgent} agentLabel={agentLabel(chipAgent)} />}
             {!asking && agent === "claude_code" && (
               <button
                 type="button"

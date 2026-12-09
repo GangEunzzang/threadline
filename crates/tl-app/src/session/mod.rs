@@ -5,7 +5,7 @@ mod tools;
 use tl_core::t;
 use crate::{App, AppError, AppResult};
 use std::sync::Arc;
-use tl_core::ports::{AgentEvent, RunRequest};
+use tl_core::ports::{AgentDriver, AgentEvent, RunRequest};
 use tl_core::{EventKind, FeatureId, FeatureView, RunId, RunPurpose, StageId, StageStatus, VariantTarget};
 
 pub const DEFAULT_AGENT: &str = "claude_code";
@@ -17,11 +17,13 @@ pub struct SendOptions {
     pub attachments: Vec<String>,
     /// The design option the message is about; only that option is revised.
     pub target: Option<VariantTarget>,
+    /// The agent account already chosen for this run; None picks one.
+    pub account: Option<String>,
 }
 
 impl Default for SendOptions {
     fn default() -> Self {
-        Self { agent: None, allow_commands: true, attachments: Vec::new(), target: None }
+        Self { agent: None, allow_commands: true, attachments: Vec::new(), target: None, account: None }
     }
 }
 
@@ -65,9 +67,14 @@ impl App {
             self.record(id, EventKind::DesignSkipped)?;
         }
         let text = &with_attachments(text, &options.attachments);
+        let mut options = options;
+        let driver = self.agent_driver(options.agent.as_deref())?;
+        let account = self.account_for(id, &feature, driver.id(), options.account.as_deref())?;
+        options.account = Some(account.clone());
+        let resumes = self.resumable(&feature, driver.as_ref(), &account).is_some();
         let sent = self.record(id, EventKind::MessageSent { text: text.clone() })?;
         let prompt = match &feature.last_run {
-            Some(run) if feature.build_started && run.session_id.is_some() => {
+            Some(_) if feature.build_started && resumes => {
                 format!("{}{text}{}", prompt::design_update(&feature), prompt::criteria_reminder(&feature))
             }
             _ => prompt::first_run(&feature, text),
@@ -117,7 +124,7 @@ impl App {
         let text = queued.iter().map(|q| q.text.as_str()).collect::<Vec<_>>().join("\n\n");
         let attachments: Vec<String> = queued.iter().flat_map(|q| q.attachments.iter().cloned()).collect();
         let target = queued.iter().rev().find_map(|q| q.target.clone());
-        let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments, target };
+        let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments, target, account: None };
         self.send_message(id, &text, options).map(|_| ()).inspect_err(|_| {
             for q in queued {
                 let _ = self.record(id, EventKind::MessageQueued { text: q.text.clone(), attachments: q.attachments.clone(), allow_commands: q.allow_commands, target: q.target.clone() });
@@ -170,7 +177,13 @@ impl App {
         options: &SendOptions,
     ) -> AppResult<FeatureView> {
         let driver = self.agent_driver(options.agent.as_deref())?;
-        let (branch, worktree, base, resume) = self.ensure_worktree(id, feature)?;
+        let account = match &options.account {
+            Some(account) => account.clone(),
+            None => self.account_for(id, feature, driver.id(), None)?,
+        };
+        let home = self.inner.ports.usage.home(driver.id(), &account);
+        let (branch, worktree, base, _) = self.ensure_worktree(id, feature)?;
+        let resume = self.resumable(feature, driver.as_ref(), &account);
         let run_id = RunId::new(id, seq);
         self.record(
             id,
@@ -183,6 +196,7 @@ impl App {
                 purpose,
             },
         )?;
+        self.record(id, EventKind::RunAccount { run_id: run_id.clone(), account: account.clone() })?;
 
         let app = self.clone();
         let feature_id = id.clone();
@@ -190,11 +204,12 @@ impl App {
         let sink_worktree = worktree.clone();
         let last_text = Arc::new(std::sync::Mutex::new(String::new()));
         let agent_id = driver.id();
+        let run_account = account.clone();
         let limit_hit: Arc<std::sync::Mutex<Option<Option<i64>>>> = Arc::default();
         let sink = Arc::new(move |ev: AgentEvent| {
             let kind = match ev {
                 AgentEvent::Limits { windows, hit, resets_ms } => {
-                    app.inner.ports.usage.note_run(agent_id, &windows);
+                    app.inner.ports.usage.note_run_on(agent_id, &run_account, &windows);
                     if hit && let Ok(mut h) = limit_hit.lock() {
                         *h = Some(resets_ms);
                     }
@@ -240,18 +255,20 @@ impl App {
                         app.finish_design(&feature_id, std::path::Path::new(&sink_worktree), job, &said, ok);
                     }
                     let hit = limit_hit.lock().ok().and_then(|h| *h);
+                    let usage = &app.inner.ports.usage;
                     let limited = if ok {
                         None
                     } else if let Some(resets) = hit {
-                        Some(resets.or_else(|| app.inner.ports.usage.blocked_until(agent_id)))
+                        Some(resets.or_else(|| usage.blocked_until_on(agent_id, &run_account)))
                     } else if summary.as_deref().is_some_and(tl_core::usage::says_limit_hit) {
-                        app.inner.ports.usage.ran(agent_id);
-                        Some(app.inner.ports.usage.blocked_until(agent_id))
+                        usage.ran_on(agent_id, &run_account);
+                        Some(usage.blocked_until_on(agent_id, &run_account))
                     } else {
                         None
                     };
-                    app.inner.ports.usage.ran(agent_id);
-                    app.finish_run(&feature_id, &sink_run, &sink_worktree, &base, ok, summary, duration_ms, cost_usd, limited);
+                    usage.ran_on(agent_id, &run_account);
+                    let limit = limited.map(|resets_ms| Limited { agent: agent_id, account: run_account.clone(), resets_ms });
+                    app.finish_run(&feature_id, &sink_run, &sink_worktree, &base, ok, summary, duration_ms, cost_usd, limit);
                     if ok && purpose == RunPurpose::Build {
                         app.after_build(&feature_id);
                     }
@@ -268,7 +285,7 @@ impl App {
             prompt
         };
         let allowed_tools = self.allowed_tools(id);
-        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools };
+        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools, home };
         if let Ok(mut stopped) = self.inner.stopped.lock() {
             stopped.remove(id);
         }
@@ -295,6 +312,60 @@ impl App {
             .find(|a| a.id() == agent_id)
             .cloned()
             .ok_or_else(|| AppError::Rejected(t!("Unknown agent: {agent_id}", "알 수 없는 에이전트예요: {agent_id}")))
+    }
+
+    /// The account this feature's next run of `agent` uses: the one it picked, else the default, unless
+    /// that one is at its limit and another is ready. A switch away from the last run's account is noted.
+    fn account_for(&self, id: &FeatureId, feature: &FeatureView, agent: &str, decided: Option<&str>) -> AppResult<String> {
+        if let Some(account) = decided {
+            return Ok(account.to_string());
+        }
+        let usage = &self.inner.ports.usage;
+        let wanted = feature.accounts.iter().find(|p| p.agent == agent).map(|p| p.account.clone()).unwrap_or_else(|| usage.default_account(agent));
+        let chosen = usage.choose(agent, Some(&wanted), None);
+        let last = feature.last_run.as_ref().filter(|r| r.agent == agent).and_then(|r| r.account.clone());
+        if chosen != wanted && last.as_deref() != Some(chosen.as_str()) {
+            self.note_switch(id, agent, &wanted, &chosen, usage.blocked_until_on(agent, &wanted))?;
+        }
+        Ok(chosen)
+    }
+
+    fn note_switch(&self, id: &FeatureId, agent: &str, from: &str, to: &str, back_ms: Option<i64>) -> AppResult<()> {
+        let usage = &self.inner.ports.usage;
+        if !usage.prefs().note_switch {
+            return Ok(());
+        }
+        let kind = EventKind::AccountSwitched {
+            agent: agent.into(),
+            from: from.into(),
+            to: to.into(),
+            from_label: usage.label(agent, from),
+            to_label: usage.label(agent, to),
+            back_ms,
+        };
+        self.record(id, kind).map(|_| ())
+    }
+
+    /// The session the next run can pick up: the same agent's, moved to `account` when it ran on another one.
+    fn resumable(&self, feature: &FeatureView, driver: &dyn AgentDriver, account: &str) -> Option<String> {
+        let run = feature.last_run.as_ref().filter(|r| r.agent == driver.id())?;
+        let session = run.session_id.clone()?;
+        let from = run.account.as_deref().unwrap_or(tl_core::SYSTEM_ACCOUNT);
+        if from == account {
+            return Some(session);
+        }
+        let usage = &self.inner.ports.usage;
+        driver.carry_session(&session, usage.home(driver.id(), from).as_deref(), usage.home(driver.id(), account).as_deref()).then_some(session)
+    }
+
+    /// The person picks which of an agent's accounts this feature's runs use.
+    pub fn pick_account(&self, id: &FeatureId, agent: &str, account: &str) -> AppResult<FeatureView> {
+        let known = self.inner.ports.usage.accounts(false).accounts.iter().any(|a| a.agent == agent && a.id == account);
+        if !known {
+            return Err(AppError::Rejected(t!("That account was removed.", "삭제된 계정이에요.")));
+        }
+        self.record(id, EventKind::AccountPicked { agent: agent.into(), account: account.into() })?;
+        self.load(id)
     }
 
     /// Where the feature's folder is, whether or not the agent has run there yet.
@@ -408,7 +479,7 @@ impl App {
         summary: Option<String>,
         duration_ms: u64,
         cost_usd: Option<f64>,
-        paused: Option<Option<i64>>,
+        limited: Option<Limited>,
     ) {
         let after = {
             let _turn = self.inner.turns.lock();
@@ -424,8 +495,16 @@ impl App {
             self.load(id)
         };
         let stopped = self.inner.stopped.lock().is_ok_and(|mut s| s.remove(id));
-        if !stopped && let Some(resets_ms) = paused {
-            let resumes = resets_ms.is_some();
+        if !stopped && let Some(limit) = limited {
+            let usage = &self.inner.ports.usage;
+            let next = usage.choose(limit.agent, Some(&limit.account), Some(&limit.account));
+            let back_ms = limit.resets_ms.or_else(|| usage.blocked_until_on(limit.agent, &limit.account));
+            if next != limit.account && self.note_switch(id, limit.agent, &limit.account, &next, back_ms).is_ok() {
+                let _ = self.go_on(id, run_id, &next);
+                return;
+            }
+            let resets_ms = [limit.resets_ms, usage.next_ready_at(limit.agent, &limit.account)].into_iter().flatten().min();
+            let resumes = resets_ms.is_some() && usage.prefs().auto_continue;
             if self.record(id, EventKind::RunPaused { run_id: run_id.clone(), resets_ms, resumes }).is_ok()
                 && let (true, Some(at)) = (resumes, resets_ms)
             {
@@ -472,14 +551,31 @@ impl App {
         }
         self.record(id, EventKind::PauseEnded { run_id: run_id.clone(), resumed: true })?;
         let Some(run) = feature.last_run.as_ref().filter(|r| r.run_id == *run_id) else { return self.load(id) };
-        let options = SendOptions { agent: Some(run.agent.clone()), ..SendOptions::default() };
+        let account = self.account_for(id, &feature, &run.agent, None)?;
+        self.go_on(id, run_id, &account)
+    }
+
+    /// Runs again what a limit stopped, with `account`. A session that can't follow the account is handed over in the prompt.
+    fn go_on(&self, id: &FeatureId, run_id: &RunId, account: &str) -> AppResult<FeatureView> {
+        let feature = self.load(id)?;
+        let Some(run) = feature.last_run.as_ref().filter(|r| r.run_id == *run_id) else { return Ok(feature) };
+        let options = SendOptions { agent: Some(run.agent.clone()), account: Some(account.to_string()), ..SendOptions::default() };
         match run.purpose {
             RunPurpose::Build => {
                 if !feature.queued.is_empty() {
                     self.deliver_queued(id, &feature)?;
                     return self.load(id);
                 }
-                self.send_message(id, &t!("The limit reset. Go on where you stopped.", "한도가 초기화됐어요. 멈춘 곳부터 이어서 해 주세요."), options)
+                let text = t!("Go on where you stopped.", "멈춘 곳부터 이어서 해 주세요.");
+                let driver = self.agent_driver(Some(&run.agent))?;
+                if self.resumable(&feature, driver.as_ref(), account).is_some() {
+                    return self.send_message(id, &text, options);
+                }
+                let feature = self.ready_to_run(id)?;
+                let events = self.inner.ports.store.events(id)?;
+                let sent = self.record(id, EventKind::MessageSent { text: text.clone() })?;
+                let prompt = prompt::first_run(&feature, &format!("{text}\n\n{}", prompt::handoff(&feature, &events)));
+                self.launch(id, &feature, sent.seq, prompt, RunPurpose::Build, None, &options)
             }
             RunPurpose::SpecReview => self.review_spec(id),
             RunPurpose::Verify => self.verify_spec(id),
@@ -509,6 +605,13 @@ impl App {
         self.record(id, EventKind::PauseEnded { run_id: paused.run_id, resumed: false })?;
         self.load(id)
     }
+}
+
+/// A run that stopped at a plan limit: the account that ran out and when it starts over.
+pub(crate) struct Limited {
+    agent: &'static str,
+    account: String,
+    resets_ms: Option<i64>,
 }
 
 pub(crate) fn design_open(feature: &FeatureView) -> bool {

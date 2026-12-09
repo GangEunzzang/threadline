@@ -49,6 +49,8 @@ pub enum EventKind {
         #[serde(default)]
         purpose: RunPurpose,
     },
+    /// The agent account a run signed in with, right after it started.
+    RunAccount { run_id: RunId, account: String },
     AgentSession { run_id: RunId, session_id: String },
     AgentText { run_id: RunId, text: String },
     AgentTool { run_id: RunId, tool: String, target: String },
@@ -72,6 +74,18 @@ pub enum EventKind {
     },
     /// A paused run went on (`resumed`) or the person called it off.
     PauseEnded { run_id: RunId, resumed: bool },
+    /// The person chose which account of an agent this feature's runs use.
+    AccountPicked { agent: String, account: String },
+    /// A run went on with another account because `from` hit its limit. Labels are as shown at the time.
+    AccountSwitched {
+        agent: String,
+        from: String,
+        to: String,
+        from_label: String,
+        to_label: String,
+        #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+        back_ms: Option<i64>,
+    },
     FilesChanged { run_id: RunId, files: Vec<FileChange> },
     ChecksStarted { command: String },
     ChecksFinished {
