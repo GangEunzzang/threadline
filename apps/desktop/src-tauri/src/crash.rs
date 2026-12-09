@@ -70,8 +70,17 @@ pub struct Hangs {
     open: Mutex<Option<i64>>,
 }
 
+/// A page that starts over while a freeze is open was reloaded (for example after WebKit replaced a stuck web process).
+fn ended(secs: u64, reloaded: bool) -> (String, String) {
+    if reloaded {
+        (format!("The window stopped responding and was reloaded after {secs} s"), format!("Reloaded after {secs} s"))
+    } else {
+        (format!("The window stopped responding for {secs} s"), format!("Recovered after {secs} s"))
+    }
+}
+
 impl Hangs {
-    fn apply(&self, action: Option<Action>) {
+    fn apply(&self, action: Option<Action>, reloaded: bool) {
         let screen = self.screen.lock().map(|s| s.clone()).unwrap_or_default();
         let Ok(mut open) = self.open.lock() else { return };
         match action {
@@ -82,7 +91,8 @@ impl Hangs {
             }
             Some(Action::Ended { secs }) => {
                 if let Some(at) = open.take() {
-                    write_at(&folder(), at, "app", "hang", &format!("The window stopped responding for {secs} s"), &format!("Recovered after {secs} s\nScreen: {screen}"));
+                    let (message, details) = ended(secs, reloaded);
+                    write_at(&folder(), at, "app", "hang", &message, &format!("{details}\nScreen: {screen}"));
                 }
             }
             None => {}
@@ -93,21 +103,21 @@ impl Hangs {
         std::thread::spawn(move || loop {
             std::thread::sleep(Duration::from_secs(1));
             let action = self.dog.lock().ok().and_then(|mut d| d.tick(Instant::now()));
-            self.apply(action);
+            self.apply(action, false);
         });
     }
 }
 
 #[tauri::command]
-pub fn heartbeat(awake: bool, screen: String, hangs: tauri::State<'_, Arc<Hangs>>) {
+pub fn heartbeat(awake: bool, screen: String, first: bool, hangs: tauri::State<'_, Arc<Hangs>>) {
+    let action = hangs.dog.lock().ok().and_then(|mut d| d.beat(Instant::now(), awake));
+    hangs.apply(action, first);
     if let Ok(mut s) = hangs.screen.lock() {
         *s = screen;
     }
-    let action = hangs.dog.lock().ok().and_then(|mut d| d.beat(Instant::now(), awake));
-    hangs.apply(action);
 }
 
-/// Debug builds only: `THREADLINE_CRASH_TEST=shell-panic,app-error,app-hang,app-freeze` exercises every capture path for real.
+/// Debug builds only: `THREADLINE_CRASH_TEST=shell-panic,app-error,app-freeze,app-loop` exercises every capture path for real.
 pub fn crash_test(app: &tauri::AppHandle, hangs: Arc<Hangs>) {
     if !cfg!(debug_assertions) {
         return;
@@ -129,6 +139,7 @@ pub fn crash_test(app: &tauri::AppHandle, hangs: Arc<Hangs>) {
                 }
                 "app-error" => "setTimeout(() => { throw new Error('crash test: window error in ' + location.href) }, 0)",
                 "app-hang" => "setTimeout(() => { const t = Date.now(); while (Date.now() - t < 8000) {} }, 0)",
+                "app-loop" => "setTimeout(() => { for (;;) {} }, 0)",
                 "app-freeze" => "setTimeout(() => { const t = Date.now(); while (Date.now() - t < 60000) {} }, 0)",
                 _ => continue,
             };
@@ -143,6 +154,12 @@ pub fn crash_test(app: &tauri::AppHandle, hangs: Arc<Hangs>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_freeze_ended_by_a_reload_says_so() {
+        assert_eq!(ended(40, true).0, "The window stopped responding and was reloaded after 40 s");
+        assert_eq!(ended(12, false), ("The window stopped responding for 12 s".to_string(), "Recovered after 12 s".to_string()));
+    }
 
     #[test]
     fn panics_and_window_errors_become_report_files() {

@@ -135,8 +135,8 @@ export function recordCrash(message: string, details: string): Promise<void> {
 }
 
 /** Tells the app shell's freeze watchdog the window is alive; `awake` is false while the window is hidden. */
-export function heartbeat(awake: boolean, screen: string): Promise<void> {
-  return invoke<void>("heartbeat", { awake, screen }).catch(() => undefined);
+export function heartbeat(awake: boolean, screen: string, first: boolean): Promise<void> {
+  return invoke<void>("heartbeat", { awake, screen, first }).catch(() => undefined);
 }
 
 export function daemonConnected(): Promise<boolean> {

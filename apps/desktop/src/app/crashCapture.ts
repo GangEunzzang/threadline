@@ -33,7 +33,11 @@ export function startCrashCapture(where: () => string) {
     const [message, stack] = describe(e.reason);
     record(`Unhandled promise rejection: ${message}`, stack);
   };
-  const beat = () => void heartbeat(document.visibilityState === "visible", where());
+  let first = true;
+  const beat = () => {
+    void heartbeat(document.visibilityState === "visible", where(), first);
+    first = false;
+  };
   window.addEventListener("error", onError);
   window.addEventListener("unhandledrejection", onRejection);
   document.addEventListener("visibilitychange", beat);

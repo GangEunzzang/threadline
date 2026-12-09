@@ -174,6 +174,9 @@ fn looks_like_token(word: &str) -> bool {
     if let Some(p) = TOKEN_PREFIXES.iter().find(|p| word.starts_with(*p)) {
         return word.len() >= p.len() + 10;
     }
+    if word.chars().all(|c| c.is_ascii_hexdigit()) {
+        return false;
+    }
     let digits = word.chars().filter(char::is_ascii_digit).count();
     let letters = word.chars().filter(char::is_ascii_alphabetic).count();
     word.len() >= 32 && digits >= 4 && letters >= 4
@@ -394,8 +397,17 @@ mod tests {
         let (out, r) = scrubbed("panicked at crates/tl-daemon/src/main.rs:12:5 @ step 3");
         assert_eq!(out, "panicked at crates/tl-daemon/src/main.rs:12:5 @ step 3");
         assert_eq!(r, Scrubbed::default());
-        let (out, _) = scrubbed("sha 4f9c2d1e8b7a6c5d4e3f2a1b0c9d8e7f6a5b4c3d");
-        assert_eq!(out, "sha <token>");
+    }
+
+    #[test]
+    fn keeps_commit_and_build_hashes_but_hides_real_token_shapes() {
+        let trace = "at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std/src/rt.rs:12 sha256 9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08";
+        let (out, r) = scrubbed(trace);
+        assert_eq!(out, trace, "hex hashes are not secrets");
+        assert_eq!(r.tokens, 0);
+        let (out, r) = scrubbed("ghp_ABCDEFGHIJKLMNOP1234 sk-ant-api03-aB3dE5gH7jK9mN1pQ3 xoxb-1234567890-abcdefghij eyJhbGciOiJIUzI1NiJ9abc sQ8vK2pX9mL4nR7tW1yZ3bC6dF0gH5jA api_key=0123456789abcdef");
+        assert_eq!(out, "<token> <token> <token> <token> <token> api_key=<token>");
+        assert_eq!(r.tokens, 6);
     }
 
     #[test]
