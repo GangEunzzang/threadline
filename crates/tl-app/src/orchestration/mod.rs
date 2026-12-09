@@ -1,0 +1,196 @@
+use crate::session::SendOptions;
+use crate::{App, AppError, AppResult};
+use std::sync::mpsc;
+use std::time::Duration;
+use tl_core::orchestration::{log, worker_view, WorkersView};
+use tl_core::{t, EventKind, FeatureId, FeatureView, RunId};
+
+/// How agent runs reach the `threadline` command: what goes into their environment and where its guide is.
+#[derive(Clone, Debug, Default)]
+pub struct CliSetup {
+    pub env: Vec<(String, String)>,
+    pub guide: Option<String>,
+}
+
+/// A part of a feature's work, handed to another agent in its own feature folder.
+#[derive(Clone, Debug, Default)]
+pub struct WorkerRequest {
+    pub title: Option<String>,
+    pub task: String,
+    pub agent: Option<String>,
+    /// The branch or commit to start from; the lead's branch when left out.
+    pub from: Option<String>,
+}
+
+pub(crate) struct PendingAsk {
+    token: u64,
+    answer: mpsc::Sender<String>,
+}
+
+/// Rule that lets Claude Code call the command line without asking, even when other commands need approval.
+const CLI_RULE: &str = "Bash(threadline:*)";
+
+impl App {
+    pub fn set_cli(&self, cli: CliSetup) {
+        if let Ok(mut slot) = self.inner.cli.lock() {
+            *slot = Some(cli);
+        }
+    }
+
+    pub(crate) fn agent_env(&self, id: &FeatureId) -> Vec<(String, String)> {
+        let Some(cli) = self.inner.cli.lock().ok().and_then(|c| c.clone()) else { return Vec::new() };
+        let mut env = cli.env;
+        env.push(("THREADLINE_FEATURE".into(), id.to_string()));
+        env.push(("THREADLINE_REPO".into(), self.inner.repo.to_string_lossy().into_owned()));
+        env
+    }
+
+    pub(crate) fn cli_rules(&self, read_only: bool) -> Vec<String> {
+        let ready = self.inner.cli.lock().ok().is_some_and(|c| c.as_ref().is_some_and(|c| c.guide.is_some()));
+        if ready && !read_only { vec![CLI_RULE.to_string()] } else { Vec::new() }
+    }
+
+    /// One line at the start of a new agent session saying the command line is there and where its guide is.
+    pub(crate) fn cli_note(&self, id: &FeatureId) -> Option<String> {
+        let guide = self.inner.cli.lock().ok()?.as_ref()?.guide.clone()?;
+        Some(format!(
+            "Threadline's `threadline` command is on your PATH; you work on {id}. Before you split work into worker features, wait on or answer them, or ask for a decision, run `threadline guide` (the same text is in {guide})."
+        ))
+    }
+
+    pub fn start_worker(&self, parent: &FeatureId, req: WorkerRequest) -> AppResult<FeatureView> {
+        let lead = self.load(parent)?;
+        let task = req.task.trim();
+        if task.is_empty() {
+            return Err(AppError::Rejected(t!("Say what the worker should do.", "워커가 할 일을 적어 주세요.")));
+        }
+        if lead.parent.is_some() {
+            return Err(AppError::Rejected(t!(
+                "{parent} is itself a worker. Start workers from its lead, {lead}.",
+                "{parent}은 워커예요. 리드인 {lead}에서 워커를 시작해 주세요.",
+                lead = lead.parent.as_ref().map(|p| p.to_string()).unwrap_or_default()
+            )));
+        }
+        let driver = self.agent_driver(req.agent.as_deref())?;
+        if !driver.detect().installed {
+            return Err(AppError::Rejected(t!("{agent} isn’t installed on this Mac.", "이 Mac에 {agent}가 설치돼 있지 않아요.", agent = driver.label())));
+        }
+        let from = match req.from.as_deref() {
+            Some(from) => self.branch_from(Some(from))?,
+            None => match lead.last_run.as_ref() {
+                Some(run) => self.branch_from(Some(&run.branch))?,
+                None => None,
+            },
+        };
+        let description = match req.title.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+            Some(title) => format!("{title}\n\n{task}"),
+            None => task.to_string(),
+        };
+        let worker = self.create_feature(&description)?;
+        self.record(&worker.id, EventKind::WorkerOf { parent: parent.clone() })?;
+        self.start_from(&worker.id, from)?;
+        self.approve_spec(&worker.id)?;
+        self.record(parent, EventKind::WorkerStarted { worker: worker.id.clone(), agent: driver.id().into(), task: description })?;
+        let brief = worker_brief(&lead);
+        self.send_message(&worker.id, &brief, SendOptions { agent: Some(driver.id().into()), ..SendOptions::default() })
+    }
+
+    pub fn workers(&self, id: &FeatureId) -> AppResult<WorkersView> {
+        let lead = self.load(id)?;
+        let lead_events = self.thread(id)?;
+        let mut workers = Vec::new();
+        let mut threads = Vec::new();
+        for wid in &lead.workers {
+            let events = self.thread(wid)?;
+            if let Some(view) = FeatureView::project(wid, &events) {
+                workers.push(worker_view(&view, &events));
+                threads.push((wid.clone(), events));
+            }
+        }
+        Ok(WorkersView { lead: worker_view(&lead, &lead_events), log: log(&lead_events, &threads), workers })
+    }
+
+    /// Records the question and waits for its answer; `None` when none came in time.
+    pub fn ask(&self, id: &FeatureId, question: &str, timeout: Duration) -> AppResult<Option<String>> {
+        let question = question.trim();
+        if question.is_empty() {
+            return Err(AppError::Rejected(t!("Write the question first.", "먼저 질문을 적어 주세요.")));
+        }
+        let feature = self.load(id)?;
+        let run_id = feature.last_run.as_ref().map(|r| r.run_id.clone()).unwrap_or_else(|| RunId::new(id, 0));
+        let (tx, rx) = mpsc::channel();
+        let token = self.inner.ask_tokens.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if let Ok(mut asks) = self.inner.asks.lock() {
+            asks.insert(id.clone(), PendingAsk { token, answer: tx });
+        }
+        self.record(id, EventKind::AgentAsked { run_id, question: question.into() })?;
+        match rx.recv_timeout(timeout) {
+            Ok(answer) => Ok(Some(answer)),
+            Err(_) => {
+                if let Ok(mut asks) = self.inner.asks.lock()
+                    && asks.get(id).is_some_and(|a| a.token == token)
+                {
+                    asks.remove(id);
+                }
+                Ok(None)
+            }
+        }
+    }
+
+    /// Answers what the feature's agent asked: straight back to an agent that is waiting on `threadline ask`, otherwise as its next message.
+    pub fn reply(&self, id: &FeatureId, answer: &str) -> AppResult<FeatureView> {
+        let answer = answer.trim();
+        if answer.is_empty() {
+            return Err(AppError::Rejected(t!("Write the answer first.", "먼저 답을 적어 주세요.")));
+        }
+        let waiting = self.inner.asks.lock().ok().and_then(|mut a| a.remove(id));
+        if let Some(pending) = waiting
+            && pending.answer.send(answer.to_string()).is_ok()
+        {
+            self.record(id, EventKind::AskAnswered { answer: answer.into() })?;
+            return self.load(id);
+        }
+        let feature = self.load(id)?;
+        if feature.last_run.is_none() && feature.asked.is_some() {
+            self.record(id, EventKind::AskAnswered { answer: answer.into() })?;
+            return self.load(id);
+        }
+        let agent = feature.last_run.as_ref().map(|r| r.agent.clone());
+        self.send_message(id, answer, SendOptions { agent, ..SendOptions::default() })
+    }
+
+    pub fn lead_note(&self, id: &FeatureId, text: &str) -> AppResult<()> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err(AppError::Rejected(t!("Write the note first.", "먼저 메모를 적어 주세요.")));
+        }
+        self.record(id, EventKind::LeadNote { text: text.into() })?;
+        Ok(())
+    }
+
+    /// Stops the feature's agent and every worker's; returns how many were working.
+    pub fn stop_all(&self, id: &FeatureId) -> AppResult<usize> {
+        let lead = self.load(id)?;
+        let mut stopped = 0;
+        for fid in std::iter::once(id).chain(lead.workers.iter()) {
+            if let Ok(mut asks) = self.inner.asks.lock() {
+                asks.remove(fid);
+            }
+            if self.load(fid)?.last_run.is_some_and(|r| r.running) {
+                self.stop_run(fid)?;
+                stopped += 1;
+            }
+        }
+        Ok(stopped)
+    }
+}
+
+fn worker_brief(lead: &FeatureView) -> String {
+    format!(
+        "You are a worker for {id} ({title}). Do the task in the spec above, in this folder only.\n\
+         If you need a decision you can't make from the task, run `threadline ask \"<question>\"`; it waits for the answer.\n\
+         When you're done, reply with a short summary: what you changed and how you checked it.",
+        id = lead.id,
+        title = lead.title,
+    )
+}

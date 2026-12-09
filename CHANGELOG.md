@@ -22,6 +22,9 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - A real terminal in the workspace: shells in the feature folder with tabs and split panes, find, clickable links and the text size from Settings. The background service owns them, so they keep running when the window closes, and tabs come back after a restart with each pane's earlier output shown dimmed above the new shell.
 - Continue a chat's agent session in a terminal pane, or start another Claude Code or Codex session next to it in the same folder.
 
+- A `threadline` command line on the same connection as the app: list, start and show features, send messages, stop, approve specs, run checks, ship, run map screens, read and type into terminals, and wait for a state, with `--json` everywhere. Settings → Command line installs it on the PATH (CLI-1, CLI-2).
+- Orchestration: agents in Threadline runs have the command and a short guide, so a lead agent can start worker features with another agent (`--parent FEAT-n --agent codex`), wait for them, answer their questions and apply their changes. The **Workers** view shows the lead, each worker's state, questions you can answer in place, and the lead's log (CLI-3 to CLI-5).
+
 ### Changed
 
 - Opening a pull request no longer counts as shipped: the Ship stage waits until the pull request is merged.

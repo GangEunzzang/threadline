@@ -39,7 +39,7 @@ impl AgentDriver for Codex {
             .unwrap_or_default();
         let state = Arc::new(Mutex::new(Turn { offline: !req.read_only && !network(&req), ..Turn::resumed(req.cwd.clone(), before) }));
         let started = Instant::now();
-        spawn_lines(BIN, &args, &req.cwd, &req.prompt, sink, move |line, sink| {
+        spawn_lines(BIN, &args, &req.cwd, &req.env, &req.prompt, sink, move |line, sink| {
             let Ok(mut turn) = state.lock() else { return false };
             let mut done = false;
             for event in turn.read(line) {
@@ -431,7 +431,7 @@ mod turn_tests {
     use super::*;
 
     fn req(resume: Option<&str>, read_only: bool, allow_commands: bool) -> RunRequest {
-        RunRequest { cwd: "/w".into(), prompt: "hi".into(), resume_session: resume.map(String::from), allow_commands, read_only, extra_dirs: vec!["/tmp/picks".into()], allowed_tools: Vec::new() }
+        RunRequest { cwd: "/w".into(), prompt: "hi".into(), resume_session: resume.map(String::from), allow_commands, read_only, extra_dirs: vec!["/tmp/picks".into()], allowed_tools: Vec::new(), env: Vec::new() }
     }
 
     #[test]

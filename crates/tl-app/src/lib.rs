@@ -9,6 +9,7 @@ pub mod release;
 pub mod housekeeping;
 pub mod issues;
 pub mod map;
+pub mod orchestration;
 pub mod review;
 pub mod workspace;
 pub mod session;
@@ -88,6 +89,10 @@ struct Inner {
     pr_polls: Mutex<HashMap<FeatureId, ship::Poll>>,
     /// Tool rules allowed once, used by the feature's next run.
     allowed_once: Mutex<HashMap<FeatureId, Vec<String>>>,
+    cli: Mutex<Option<orchestration::CliSetup>>,
+    /// Agents waiting on `threadline ask` for an answer.
+    asks: Mutex<HashMap<FeatureId, orchestration::PendingAsk>>,
+    ask_tokens: std::sync::atomic::AtomicU64,
 }
 
 #[derive(Clone)]
@@ -113,6 +118,9 @@ impl App {
                 doc_drafts: Mutex::new(HashMap::new()),
                 fetched: Mutex::new(HashMap::new()),
                 pr_polls: Mutex::new(HashMap::new()),
+                cli: Mutex::new(None),
+                asks: Mutex::new(HashMap::new()),
+                ask_tokens: std::sync::atomic::AtomicU64::new(1),
             }),
         })
     }

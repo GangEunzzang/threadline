@@ -201,5 +201,23 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::PinsSet { repo, ids } => json(repos.get(&repo)?.set_pins(&ids).map_err(e)?),
         Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
         Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),
+        Request::WorkerStart { repo, parent, task, title, agent, from } => {
+            json(repos.get(&repo)?.start_worker(&parent, tl_app::orchestration::WorkerRequest { title, task, agent, from }).map_err(e)?)
+        }
+        Request::WorkersGet { repo, id } => json(repos.get(&repo)?.workers(&id).map_err(e)?),
+        Request::WorkerAsk { repo, id, question, timeout_s } => {
+            let wait = std::time::Duration::from_secs(u64::from(timeout_s.unwrap_or(600).clamp(1, 3600)));
+            json(tl_api::AskAnswer { answer: repos.get(&repo)?.ask(&id, &question, wait).map_err(e)? })
+        }
+        Request::WorkerReply { repo, id, answer } => json(repos.get(&repo)?.reply(&id, &answer).map_err(e)?),
+        Request::LeadNote { repo, id, text } => json(repos.get(&repo)?.lead_note(&id, &text).map_err(e)?),
+        Request::WorkersStop { repo, id } => json(repos.get(&repo)?.stop_all(&id).map_err(e)?),
+        Request::TermRead { repo, pane } => {
+            let (text, running, exit_code) = repos.get(&repo)?.read_pane(&pane).map_err(e)?;
+            json(tl_api::TermText { text, running, exit_code })
+        }
+        Request::CliStatus => json(crate::cli::status()),
+        Request::CliInstall => json(crate::cli::install()?),
+        Request::CliUninstall => json(crate::cli::uninstall()?),
     }
 }

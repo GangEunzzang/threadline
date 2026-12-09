@@ -36,11 +36,12 @@ pub fn spawn_lines(
     bin: &str,
     args: &[String],
     cwd: &Path,
+    env: &[(String, String)],
     stdin: &str,
     sink: AgentSink,
     on_line: impl FnMut(&str, &AgentSink) -> bool + Send + 'static,
 ) -> PortResult<Box<dyn RunHandle>> {
-    let (handle, input) = spawn(bin, args, cwd, sink, on_line)?;
+    let (handle, input) = spawn(bin, args, cwd, env, sink, on_line)?;
     if let Some(mut input) = input {
         input.write_all(stdin.as_bytes()).map_err(|e| PortError::new(e.to_string()))?;
     }
@@ -52,12 +53,14 @@ pub fn spawn(
     bin: &str,
     args: &[String],
     cwd: &Path,
+    env: &[(String, String)],
     sink: AgentSink,
     mut on_line: impl FnMut(&str, &AgentSink) -> bool + Send + 'static,
 ) -> PortResult<(ChildHandle, Option<ChildStdin>)> {
     let mut child = Command::new(bin)
         .args(args)
         .current_dir(cwd)
+        .envs(env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

@@ -10,6 +10,7 @@ import { TERM_SIZES, useTermFont } from "../../shared/termFont";
 import { useTheme, type Theme } from "../../shared/theme";
 import { relativeTime } from "../../shared/time";
 import { AgentToolsSection } from "./AgentToolsSection";
+import { CliSection } from "./CliSection";
 import { CrashReports } from "./CrashReports";
 import { Integrations } from "./Integrations";
 import { MachineSection } from "./MachineSection";
@@ -271,6 +272,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
           </div>
         </section>
         <AgentToolsSection repo={repo} />
+        <CliSection />
         <section className={styles.section}>
           <h2 className={styles.sectionTitle}>{t("privacy")}</h2>
           <div className={styles.card}>

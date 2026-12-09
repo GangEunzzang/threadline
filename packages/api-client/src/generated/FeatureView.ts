@@ -31,4 +31,12 @@ screen_checks: Array<ScreenCheckView>, qa_verified: boolean, shipped: ShipView |
 /**
  * The branch the feature starts from, when it isn't the repository's default.
  */
-branch_from: string | null, asked: AgentAsk | null, created_ms: number, updated_ms: number, };
+branch_from: string | null, asked: AgentAsk | null, 
+/**
+ * The feature this one works for, when it was started as a worker.
+ */
+parent: FeatureId | null, 
+/**
+ * Worker features started for this one's work, oldest first.
+ */
+workers: Array<FeatureId>, created_ms: number, updated_ms: number, };

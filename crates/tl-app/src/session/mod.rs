@@ -177,8 +177,12 @@ impl App {
             Some(_) => prompt,
             None => {
                 let before: Vec<_> = self.thread(id)?.into_iter().filter(|e| e.seq < seq).collect();
-                match tl_core::handoff::summary(&before, driver.id(), |a| self.agent_label(a)) {
+                let prompt = match tl_core::handoff::summary(&before, driver.id(), |a| self.agent_label(a)) {
                     Some(summary) => format!("{summary}\n\n---\n\n{prompt}"),
+                    None => prompt,
+                };
+                match self.cli_note(id).filter(|_| matches!(purpose, RunPurpose::Build)) {
+                    Some(note) => format!("{note}\n\n{prompt}"),
                     None => prompt,
                 }
             }
@@ -285,8 +289,10 @@ impl App {
         } else {
             prompt
         };
-        let allowed_tools = self.allowed_tools(id);
-        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools };
+        let mut allowed_tools = self.allowed_tools(id);
+        allowed_tools.extend(self.cli_rules(read_only));
+        let env = self.agent_env(id);
+        let request = RunRequest { cwd: worktree.into(), prompt, resume_session: resume, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools, env };
         if let Ok(mut stopped) = self.inner.stopped.lock() {
             stopped.remove(id);
         }

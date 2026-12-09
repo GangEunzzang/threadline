@@ -89,6 +89,8 @@ pub struct RunState {
     pub branch: String,
     pub worktree: String,
     pub base: String,
+    /// How the run ended; none while it runs.
+    pub ok: Option<bool>,
 }
 
 /// `stale` marks results recorded before the latest code change.
@@ -298,6 +300,10 @@ pub struct FeatureView {
     /// The branch the feature starts from, when it isn't the repository's default.
     pub branch_from: Option<String>,
     pub asked: Option<AgentAsk>,
+    /// The feature this one works for, when it was started as a worker.
+    pub parent: Option<FeatureId>,
+    /// Worker features started for this one's work, oldest first.
+    pub workers: Vec<FeatureId>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub created_ms: i64,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
@@ -323,6 +329,8 @@ impl FeatureView {
         let mut shipped: Option<ShipView> = None;
         let mut branch_from = None;
         let mut asked: Option<AgentAsk> = None;
+        let mut parent = None;
+        let mut workers: Vec<FeatureId> = Vec::new();
         let created_ms = events.first()?.at_ms;
         let updated_ms = events.last()?.at_ms;
 
@@ -353,6 +361,7 @@ impl FeatureView {
                         branch: branch.clone(),
                         worktree: worktree.clone(),
                         base: base.clone(),
+                        ok: None,
                     });
                 }
                 EventKind::AgentSession { session_id, .. } => {
@@ -377,6 +386,7 @@ impl FeatureView {
                     }
                     if let Some(r) = last_run.as_mut() {
                         r.running = false;
+                        r.ok = Some(*ok);
                     }
                 }
                 EventKind::FilesChanged { files: f, .. } => {
@@ -536,7 +546,13 @@ impl FeatureView {
                     let text = if target.is_empty() { tool.clone() } else { target.clone() };
                     asked = Some(AgentAsk { kind: AskKind::Permission, text, at_ms: e.at_ms });
                 }
-                EventKind::MessageSent { .. } | EventKind::ToolAllowed { .. } => asked = None,
+                EventKind::MessageSent { .. } | EventKind::ToolAllowed { .. } | EventKind::AskAnswered { .. } => asked = None,
+                EventKind::WorkerOf { parent: p } => parent = Some(p.clone()),
+                EventKind::WorkerStarted { worker, .. } => {
+                    if !workers.contains(worker) {
+                        workers.push(worker.clone());
+                    }
+                }
                 EventKind::DesignRevisionRequested { round, key, .. } => {
                     facts.design_revising = Some(key.clone());
                     if let Some(r) = design.as_mut().and_then(|d| d.rounds.iter_mut().find(|r| r.round == *round)) {
@@ -628,7 +644,8 @@ impl FeatureView {
                 | EventKind::DocChangeAccepted { .. }
                 | EventKind::DocChangeDismissed { .. }
                 | EventKind::DocChangeRestored { .. }
-                | EventKind::DocsApplied { .. } => {}
+                | EventKind::DocsApplied { .. }
+                | EventKind::LeadNote { .. } => {}
             }
         }
 
@@ -677,6 +694,8 @@ impl FeatureView {
             shipped,
             branch_from,
             asked,
+            parent,
+            workers,
             created_ms,
             updated_ms,
         })

@@ -1537,3 +1537,58 @@ fn a_design_round_stopped_by_the_limit_is_drawn_again_with_the_same_brief() {
     assert_eq!(briefs, ["Calm and roomy", "Calm and roomy"]);
     assert_eq!(app.feature(&f.id).expect("loads").last_run.expect("run").purpose, tl_core::RunPurpose::Design);
 }
+
+fn until(mut done: impl FnMut() -> bool) {
+    for _ in 0..200 {
+        if done() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("timed out");
+}
+
+#[test]
+fn a_lead_starts_a_worker_that_asks_and_gets_its_answer() {
+    use tl_app::orchestration::{CliSetup, WorkerRequest};
+    use tl_core::orchestration::{LogKind, WorkState};
+    let (app, agent, lead) = held(true);
+    app.set_cli(CliSetup { env: vec![("THREADLINE_SOCKET".into(), "/data/daemon.sock".into())], guide: Some("/data/cli/threadline-guide.md".into()) });
+    assert!(app.start_worker(&lead, WorkerRequest { task: "  ".into(), ..WorkerRequest::default() }).is_err());
+    let w = app.start_worker(&lead, WorkerRequest { title: Some("API".into()), task: "Add the redeem endpoint".into(), ..WorkerRequest::default() }).expect("starts");
+    assert_eq!((w.title.as_str(), w.parent.as_ref()), ("API", Some(&lead)));
+    assert!(w.spec_approved && w.last_run.as_ref().is_some_and(|r| r.running));
+    assert_eq!(w.branch_from, app.feature(&lead).expect("lead").last_run.map(|r| r.branch), "starts from the lead's branch");
+    assert_eq!(app.feature(&lead).expect("lead").workers, vec![w.id.clone()]);
+    {
+        let prompts = agent.prompts.lock().expect("lock");
+        let first = &prompts.last().expect("prompt").0;
+        assert!(first.contains("You are a worker for FEAT-1") && first.contains("Add the redeem endpoint"));
+        assert!(first.contains("/data/cli/threadline-guide.md"));
+        let env = agent.envs.lock().expect("lock").last().cloned().expect("env");
+        assert!(env.contains(&("THREADLINE_FEATURE".into(), w.id.to_string())));
+        assert!(env.contains(&("THREADLINE_SOCKET".into(), "/data/daemon.sock".into())));
+    }
+    assert!(app.start_worker(&w.id, WorkerRequest { task: "Nested".into(), ..WorkerRequest::default() }).is_err(), "workers don't start workers");
+
+    let asker = {
+        let (app, id) = (app.clone(), w.id.clone());
+        std::thread::spawn(move || app.ask(&id, "Same field as coupons?", std::time::Duration::from_secs(5)))
+    };
+    until(|| app.feature(&w.id).is_ok_and(|f| f.asked.is_some()));
+    assert_eq!(WorkState::of(&app.feature(&w.id).expect("loads")), WorkState::NeedsYou);
+    app.reply(&w.id, "Yes, the same field").expect("answers");
+    assert_eq!(asker.join().expect("joins").expect("asks").as_deref(), Some("Yes, the same field"));
+    assert_eq!(WorkState::of(&app.feature(&w.id).expect("loads")), WorkState::Working);
+
+    app.reply(&w.id, "Also handle expired cards").expect("goes in as a message");
+    assert!(agent.received.lock().expect("lock").contains(&"Also handle expired cards".to_string()));
+    assert_eq!(app.ask(&w.id, "Anything else?", std::time::Duration::from_millis(20)).expect("asks"), None);
+
+    app.lead_note(&lead, "API first, then UI").expect("notes");
+    let view = app.workers(&lead).expect("view");
+    assert_eq!(view.workers.len(), 1);
+    let kinds: Vec<LogKind> = view.log.iter().map(|l| l.kind).collect();
+    assert_eq!(kinds, [LogKind::Started, LogKind::Asked, LogKind::Answered, LogKind::Asked, LogKind::Note]);
+    assert_eq!(app.stop_all(&lead).expect("stops"), 2);
+}

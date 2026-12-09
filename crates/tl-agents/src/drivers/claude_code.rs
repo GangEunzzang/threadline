@@ -46,7 +46,7 @@ impl AgentDriver for ClaudeCode {
         let mut tools: std::collections::HashMap<String, (String, Option<Value>)> = std::collections::HashMap::new();
         // Refusals are reported as they happen and again in the result; each rule is told once per run.
         let mut told = std::collections::HashSet::new();
-        let (child, stdin) = spawn(BIN, &args, &req.cwd, sink, move |line, sink| {
+        let (child, stdin) = spawn(BIN, &args, &req.cwd, &req.env, sink, move |line, sink| {
             if is_replay(line) {
                 if let Ok(mut t) = reader.lock() {
                     t.replayed = true;

@@ -138,6 +138,14 @@ pub enum EventKind {
     PrChecks { url: String, commit: String, failing: Vec<String> },
     PrMerged { url: String },
     PrClosed { url: String },
+    /// This feature does part of `parent`'s work as one of its workers.
+    WorkerOf { parent: FeatureId },
+    /// A worker feature took on part of this feature's work.
+    WorkerStarted { worker: FeatureId, agent: String, task: String },
+    /// The answer to what the agent asked while it waited for one.
+    AskAnswered { answer: String },
+    /// A line the lead agent wrote to its workers' log.
+    LeadNote { text: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

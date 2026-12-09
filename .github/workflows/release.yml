@@ -39,11 +39,12 @@ jobs:
       - name: Set the version
         run: |
           sed -i '' "s/\"version\": \"[^\"]*\"/\"version\": \"${{ inputs.version }}\"/" apps/desktop/src-tauri/tauri.conf.json
-      - name: Build the daemon for the bundle
+      - name: Build the daemon and the command line for the bundle
         run: |
-          cargo build --release -p tl-daemon --target ${{ matrix.target }}
+          cargo build --release -p tl-daemon -p tl-cli --target ${{ matrix.target }}
           mkdir -p target/release
           cp target/${{ matrix.target }}/release/threadline-daemon target/release/threadline-daemon
+          cp target/${{ matrix.target }}/release/threadline target/release/threadline
       # An empty APPLE_CERTIFICATE still makes the bundler try to import it, so pass Apple values only when they exist.
       - name: Apple signing, when configured
         env:

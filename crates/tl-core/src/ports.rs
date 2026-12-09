@@ -200,6 +200,8 @@ pub struct RunRequest {
     pub extra_dirs: Vec<PathBuf>,
     /// Tool rules allowed on top of the agent's defaults, e.g. `mcp__pencil` or `WebFetch(domain:docs.rs)`.
     pub allowed_tools: Vec<String>,
+    /// Added to the agent's environment, e.g. so it can reach Threadline from the command line.
+    pub env: Vec<(String, String)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

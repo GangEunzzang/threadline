@@ -46,6 +46,12 @@ impl App {
         Ok(TermAttached { data: base64::engine::general_purpose::STANDARD.encode(&snap.data), end: snap.end, running: snap.running, exit_code: snap.exit_code, restored })
     }
 
+    /// A pane's output as plain text, with whether its program still runs.
+    pub fn read_pane(&self, pane: &str) -> AppResult<(String, bool, Option<i32>)> {
+        let snap = self.inner.ports.terminals.snapshot(pane).ok_or_else(|| AppError::Rejected(t!("This terminal isn’t open. Open it in the app first.", "이 터미널은 열려 있지 않아요. 먼저 앱에서 열어 주세요.")))?;
+        Ok((plain_text(&snap.data), snap.running, snap.exit_code))
+    }
+
     pub fn write_pane(&self, pane: &str, data: &str) -> AppResult<()> {
         Ok(self.inner.ports.terminals.write(pane, data.as_bytes())?)
     }

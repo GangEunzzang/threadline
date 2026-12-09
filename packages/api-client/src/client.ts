@@ -47,6 +47,10 @@ import type { BranchUpdate } from "./generated/BranchUpdate";
 import type { MachineView } from "./generated/MachineView";
 import type { OpenApp } from "./generated/OpenApp";
 import type { AgentToolsView } from "./generated/AgentToolsView";
+import type { AskAnswer } from "./generated/AskAnswer";
+import type { CliStatus } from "./generated/CliStatus";
+import type { TermText } from "./generated/TermText";
+import type { WorkersView } from "./generated/WorkersView";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -178,6 +182,16 @@ type Results = {
   "pins.set": FeatureId[];
   "crash.list": CrashList;
   "crash.delete": null;
+  "worker.start": FeatureView;
+  "workers.get": WorkersView;
+  "worker.ask": AskAnswer;
+  "worker.reply": FeatureView;
+  "lead.note": null;
+  "workers.stop": number;
+  "term.read": TermText;
+  "cli.status": CliStatus;
+  "cli.install": CliStatus;
+  "cli.uninstall": CliStatus;
 };
 
 export type Method = Request["method"];
