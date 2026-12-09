@@ -1,0 +1,7 @@
+.bar { display: flex; flex-direction: column; gap: 8px; margin: 8px 16px 0; }
+.row, .conflicts { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 12px; border-radius: 12px; font-size: 12px; line-height: 1.5; }
+.row { background: var(--tl-you-soft); color: var(--tl-ink); }
+.conflicts { background: var(--tl-panel); box-shadow: var(--tl-shadow); }
+.text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.muted { color: var(--tl-muted); }
+.ok { margin: 0; padding: 0 2px; font-size: 12px; color: var(--tl-ok); }

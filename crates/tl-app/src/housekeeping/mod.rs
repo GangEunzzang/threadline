@@ -21,7 +21,7 @@ impl App {
                     branch: run.branch.clone(),
                     path: run.worktree.clone(),
                     exists: Path::new(&run.worktree).exists(),
-                    shipped: f.shipped.as_ref().is_some_and(|s| !s.stale),
+                    shipped: f.shipped.as_ref().is_some_and(|s| s.landed()),
                     running: run.running || f.checks.as_ref().is_some_and(|c| c.running),
                     kept: f.worktree_kept,
                     updated_ms: f.updated_ms,

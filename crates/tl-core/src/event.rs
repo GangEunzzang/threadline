@@ -110,6 +110,16 @@ pub enum EventKind {
     /// A map screen's journeys ran in the feature's folder.
     ScreenRunFinished { run: String, screen: String, name: String, passed: bool, steps: u32, steps_passed: u32, auto: bool },
     Released { release: u32, environment: String, commit: String },
+    /// The feature starts from this branch instead of the repository's default.
+    BranchFromChosen { from: String },
+    /// `from` was merged into the feature's branch; `commit` is its tip then, the new base for the feature's changes.
+    BranchUpdated { from: String, commit: String },
+    /// The agent asked something it needs answered.
+    AgentAsked { run_id: RunId, question: String },
+    /// Every CI check on the pull request finished for `commit`; `failing` is empty when they passed.
+    PrChecks { url: String, commit: String, failing: Vec<String> },
+    PrMerged { url: String },
+    PrClosed { url: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
