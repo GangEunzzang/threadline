@@ -19,7 +19,7 @@
 .tab[aria-selected="true"] { color: var(--tl-ink); border-bottom-color: var(--tl-accent); }
 .tab:focus-visible { outline: 2px solid var(--tl-accent); outline-offset: 2px; border-radius: var(--tl-radius-control); }
 .screenText { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.screenName { font-weight: var(--tl-weight-medium); }
+.screenName { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-weight: var(--tl-weight-medium); }
 .screenMeta { font-size: var(--tl-size-meta); color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .health { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--tl-line); font-size: var(--tl-size-micro); font-weight: var(--tl-weight-medium); white-space: nowrap; color: var(--tl-sub); }
 .health::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
@@ -28,13 +28,13 @@
 .failing, .health.failing { color: var(--tl-bad); }
 .running { color: var(--tl-accent); }
 .changing { color: var(--tl-you); }
-.untested { color: var(--tl-muted); }
-.health.passing, .health.failing, .health.running, .health.changing, .health.untested { color: var(--tl-sub); }
+.untested, .no_journey { color: var(--tl-muted); }
+.health.passing, .health.failing, .health.running, .health.changing, .health.untested, .health.no_journey { color: var(--tl-sub); }
 .health.passing::before { background: var(--tl-ok); }
 .health.failing::before { background: var(--tl-bad); }
 .health.running::before { background: var(--tl-accent); }
 .health.changing::before { background: var(--tl-you); }
-.health.untested::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--tl-line-strong); }
+.health.untested::before, .health.no_journey::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--tl-line-strong); }
 .detail { display: flex; flex-direction: column; gap: 10px; padding: 0 8px 14px 34px; }
 .journey { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--tl-radius-control); background: var(--tl-sunken); }
 .journeyName { font-weight: var(--tl-weight-strong); }
@@ -60,3 +60,5 @@
 .nowCount { flex: none; color: var(--tl-muted); font-weight: var(--tl-weight-medium); font-variant-numeric: tabular-nums; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2400ms; } }
+.repair { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--tl-size-meta); }
+.cause { font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-sub); }

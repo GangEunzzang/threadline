@@ -163,6 +163,7 @@ impl App {
         let title = format!("{id}: {}", draft.title.trim());
         let open_pr = feature.shipped.as_ref().and_then(|s| s.open_pr()).map(str::to_string);
         ports.specs.write(worktree, id, &feature.title, &feature.spec)?;
+        self.write_feature_doc(id, &feature, worktree);
         ports.vcs.commit_all(worktree, &format!("{title}\n\nSpec: threadline/specs/{id}.md"))?;
         let body = format!("{}\n\n---\nShipped from Threadline · {id}", draft.body.trim());
         let linked_prs = self.ship_linked(id, &feature, method, &title, &body, as_draft)?;

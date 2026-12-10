@@ -27,6 +27,7 @@ pub mod housekeeping;
 pub mod i18n;
 pub mod issues;
 pub mod map;
+pub mod living;
 pub mod model;
 pub mod notes;
 pub mod pins;

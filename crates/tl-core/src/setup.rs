@@ -45,6 +45,18 @@ pub struct RepoConfig {
     /// After the agent builds, run the journeys of the screens the feature changed. Off unless the team turns it on.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto_runs: bool,
+    /// The map changes only by hand. Unless set, it follows the code: new routes, removed routes and changed screens.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub manual_map: bool,
+    /// When an out-of-date screen's journey fails, an agent updates the journey on its own. Off by default: each one is an agent run.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_repair: bool,
+    /// No per-feature doc or map changelog is written when features ship.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_feature_docs: bool,
+    /// Where per-feature docs go; `docs/features` when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feature_docs_dir: Option<String>,
     /// How releases are built and deployed: the person's own commands, per environment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deploy: Option<crate::release::DeployConfig>,
@@ -108,7 +120,17 @@ pub fn clean_relative(path: &str) -> Option<String> {
     Some(path.to_string())
 }
 
+pub const FEATURE_DOCS: &str = "docs/features";
+
 impl RepoConfig {
+    /// The folder per-feature docs go to, or none when they are turned off.
+    pub fn feature_docs(&self) -> Option<String> {
+        if self.no_feature_docs {
+            return None;
+        }
+        Some(self.feature_docs_dir.as_deref().and_then(clean_relative).unwrap_or_else(|| FEATURE_DOCS.to_string()))
+    }
+
     pub fn scope(&self) -> ScanScope {
         let app = self.app.as_deref().map(|a| a.trim().trim_matches('/').to_string()).filter(|a| !a.is_empty() && a != ".");
         ScanScope { app, ignore: self.ignore.iter().map(|i| i.trim().to_string()).filter(|i| !i.is_empty()).collect() }
@@ -166,6 +188,10 @@ mod tests {
         assert!(!scope.ignores("frontend-old/x.ts"));
         assert!(!scope.ignores("mobile/src/app/index.tsx"));
         assert_eq!(RepoConfig { app: Some(".".into()), ..RepoConfig::default() }.scope().app, None);
+        assert_eq!(RepoConfig::default().feature_docs().as_deref(), Some(FEATURE_DOCS));
+        assert_eq!(RepoConfig { feature_docs_dir: Some("../x".into()), ..RepoConfig::default() }.feature_docs().as_deref(), Some(FEATURE_DOCS));
+        assert_eq!(RepoConfig { feature_docs_dir: Some("notes/".into()), ..RepoConfig::default() }.feature_docs().as_deref(), Some("notes"));
+        assert_eq!(RepoConfig { no_feature_docs: true, ..RepoConfig::default() }.feature_docs(), None);
         assert_eq!(clean_relative(" node_modules/ "), Some("node_modules".into()));
         assert_eq!(clean_relative("apps/web/node_modules"), Some("apps/web/node_modules".into()));
         assert_eq!(clean_relative("../elsewhere"), None);

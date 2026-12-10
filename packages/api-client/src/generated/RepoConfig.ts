@@ -46,6 +46,22 @@ docs_drafts?: boolean,
  */
 auto_runs?: boolean, 
 /**
+ * The map changes only by hand. Unless set, it follows the code: new routes, removed routes and changed screens.
+ */
+manual_map?: boolean, 
+/**
+ * When an out-of-date screen's journey fails, an agent updates the journey on its own. Off by default: each one is an agent run.
+ */
+auto_repair?: boolean, 
+/**
+ * No per-feature doc or map changelog is written when features ship.
+ */
+no_feature_docs?: boolean, 
+/**
+ * Where per-feature docs go; `docs/features` when unset.
+ */
+feature_docs_dir?: string | null, 
+/**
  * How releases are built and deployed: the person's own commands, per environment.
  */
 deploy?: DeployConfig | null, 

@@ -3,4 +3,8 @@
 /**
  * What a run looks like on its map card.
  */
-export type RunSummary = { id: string, started_ms: number, running: boolean, passed: boolean, steps: number, steps_passed: number, cover: string | null, };
+export type RunSummary = { id: string, started_ms: number, running: boolean, passed: boolean, steps: number, steps_passed: number, cover: string | null, 
+/**
+ * The journey file the command names isn't there, so nothing was checked.
+ */
+no_journey: boolean, };

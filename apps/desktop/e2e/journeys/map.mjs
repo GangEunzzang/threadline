@@ -1,8 +1,9 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { macCalls, pretendMac, SIM_UDID } from "../lib/mac.mjs";
 import { batchDone, fleet, makeFrames } from "../lib/fleet.mjs";
 import { measureFps, measureUnits } from "../lib/stream.mjs";
+import { git } from "../lib/repo.mjs";
 
 const DOCKER_OFF = "Docker off: ask then start it";
 const DOCKER_MISSING = "Docker missing: install it first";
@@ -59,7 +60,247 @@ async function passingRun(t) {
   }, { what: "the home run to pass" });
 }
 
+const shopScreen = (id, name, route, files, command, journey = "Add to cart") => ({
+  id, name, route, files, journeys: [{ name: journey, steps: ["Open the page"], pass_when: "It passes", watch_out: "", command }],
+});
+
+/** Commits on the repository's main branch, the way a teammate's merge lands. */
+function land(repo, message, files, drop = []) {
+  for (const [p, body] of Object.entries(files)) writeFileSync(join(repo, p), body);
+  for (const p of drop) retried(() => git(repo, "rm", "-q", p));
+  retried(() => git(repo, "add", "-A"));
+  retried(() => git(repo, "commit", "-q", "-m", message));
+}
+
+/** A person's git command, retried while the background service briefly holds the index. */
+function retried(fn) {
+  for (let i = 0; ; i++) {
+    try {
+      return fn();
+    } catch (e) {
+      if (i >= 20 || !String(e.message).includes("index.lock")) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+  }
+}
+
+/** The map took note of where the code is, so the next commit is a change. */
+async function followed(t) {
+  await t.until(async () => (await t.rpc("map.follow", { repo: t.repo })).follows, { what: "the map to follow the code" });
+}
+
+const UPDATE = "Update a broken journey";
+const STALE = "Run against stale code";
+const NO_JOURNEY = "A screen with no journey file";
+
+/** A shop whose origin is a bare folder two commits ahead of its detached checkout. */
+function behindShop(t) {
+  const repo = t.fixture();
+  const bare = join(t.work, "remotes", `${repo.split("/").pop()}.git`);
+  mkdirSync(bare, { recursive: true });
+  git(bare, "init", "-q", "--bare", "-b", "main");
+  git(repo, "remote", "add", "origin", bare);
+  land(repo, "Rename the cart", { "src/cart.js": "export const label = 'Bag';\n" });
+  land(repo, "Add a footer", { "index.html": readFileSync(join(repo, "index.html"), "utf8") + "<!-- footer -->\n" });
+  git(repo, "push", "-q", "-u", "origin", "main");
+  git(repo, "checkout", "-q", "--detach", "HEAD~2");
+  return { repo, bare };
+}
+const FOLLOWS = "The map follows new commits";
+const LINKED = "Click from one screen to the next";
+
 export default {
+  [STALE]: async (t) => {
+    const { repo } = behindShop(t);
+    await t.open(repo, { name: "map" });
+    const card = () => t.page.getByRole("alert").filter({ hasText: /commits? behind origin\/main/ });
+    await t.step("Run on a detached checkout two commits behind", async () => {
+      await runHome(t);
+      await t.see(card().getByText("The code here is 2 commits behind origin/main"), 20_000);
+      await t.see(card().getByText("This checkout isn’t on a branch. A run now tests old code."));
+      const runs = await t.rpc("map.runs", { repo: t.repo, screen: "home", feature: null });
+      if (runs.length) throw new Error("the run started before anyone answered");
+    });
+    await t.step("Update to latest, then it runs", async () => {
+      await t.tap(card().getByRole("button", { name: "Update to latest" }));
+      await t.see(t.page.getByText("Passing", { exact: true }).first(), 20_000);
+      if (git(repo, "rev-parse", "HEAD") !== git(repo, "rev-parse", "origin/main")) throw new Error("the checkout wasn't moved to origin/main");
+    });
+    await t.step("A dirty checkout isn't touched", async () => {
+      git(repo, "checkout", "-q", "--detach", "HEAD~1");
+      writeFileSync(join(repo, "src/cart.js"), "export const label = 'Mine';\n");
+      await runHome(t);
+      await t.see(card().getByText(/uncommitted changes here/), 20_000);
+      if ((await card().getByRole("button", { name: "Update to latest" }).count()) !== 0) throw new Error("Update offered on a dirty tree");
+    });
+    await t.step("Dark and Korean", async () => {
+      await t.theme("dark");
+      await t.lang("ko");
+      await t.tap(t.page.getByRole("button", { name: "실행", exact: true }));
+      await t.see(t.page.getByText("코드가 origin/main보다 커밋 1개 뒤처짐"), 20_000);
+    });
+    await t.step("Run anyway runs the old code", async () => {
+      await t.lang("en");
+      await t.theme("light");
+      await runHome(t);
+      await t.tap(t.page.getByRole("alert").getByRole("button", { name: "Run anyway" }));
+      await t.until(async () => (await t.rpc("map.runs", { repo: t.repo, screen: "home", feature: null })).length >= 2, { what: "the second run" });
+      if (readFileSync(join(repo, "src/cart.js"), "utf8") !== "export const label = 'Mine';\n") throw new Error("the dirty change was touched");
+    });
+  },
+
+  [NO_JOURNEY]: async (t) => {
+    const map = { areas: [{ name: "Shop", screens: [shopScreen("home", "Home", "/", ["index.html"], "node journeys/home.mjs"), shopScreen("extra", "Screens extra", "/extra", ["src/extra.js"], "node journeys/screens-extra.mjs", "Extra screens")] }] };
+    await t.open(t.fixture("shop", { files: { "threadline/map.json": map } }), { name: "map" });
+    await t.step("Run all", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Run all", exact: true }));
+      await t.until(async () => (await t.rpc("map.get", { repo: t.repo })).queue.batch?.finished_ms, { timeout: 40_000, what: "Run all to finish" });
+    });
+    await t.step("The screen without its journey file says No journey, not failing", async () => {
+      await t.see(t.page.getByText("No journey", { exact: true }), 10_000);
+      await t.see(t.page.getByText(/1 skipped/));
+      const view = await t.rpc("map.get", { repo: t.repo });
+      const extra = view.screens.find((s) => s.id === "extra");
+      if (extra.health !== "no_journey") throw new Error(`extra is ${extra.health}`);
+      if (view.queue.batch.items.find((i) => i.screen === "extra").outcome !== "skipped") throw new Error("Run all counted it");
+    });
+    await t.step("Korean", async () => {
+      await t.lang("ko");
+      await t.see(t.page.getByText("사용 흐름 파일 없음", { exact: true }));
+    });
+  },
+
+  [FOLLOWS]: async (t) => {
+    const map = { areas: [{ name: "Shop", screens: [shopScreen("home", "Home", "/", ["index.html", "src/cart.js"], "node journeys/home.mjs"), shopScreen("help", "Help", "/help.html", ["help.html"], "node journeys/home.mjs", "Read help")] }] };
+    const repo = t.fixture("shop", { files: { "help.html": "<!doctype html><title>Help</title>\n", "threadline/map.json": map } });
+    await t.open(repo, { name: "map" });
+    await followed(t);
+    await t.step("A teammate's commits land on main", async () => {
+      land(repo, "Add about, drop help, rename the cart button", { "about.html": "<!doctype html><title>About</title>\n", "src/cart.js": "export const label = 'Pay';\n" }, ["help.html"]);
+      await t.page.reload();
+      await t.see(t.page.getByText("Map updated · 3 changes"), 15_000);
+      await t.see(/from [0-9a-f]{7} Add about/);
+    });
+    await t.step("Review what changed", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Review" }));
+      const list = t.page.getByRole("list", { name: "Changes" });
+      await t.see(list.getByText("New", { exact: true }));
+      await t.see(list.getByText("Route gone", { exact: true }));
+      await t.see(list.getByText("Out of date", { exact: true }));
+      await t.see(list.getByText("About.html", { exact: true }));
+    });
+    await t.step("The screens show it", async () => {
+      await t.see(t.page.getByRole("button", { name: /About/ }).first());
+      await t.see(t.page.getByRole("button", { name: "Keep" }));
+      await t.see(t.page.getByRole("button", { name: "Remove from map" }));
+      const saved = JSON.parse(readFileSync(join(repo, "threadline/map.json"), "utf8"));
+      if (saved.areas[0].screens[0].journeys[0].name !== "Add to cart") throw new Error("the hand-written journey was lost");
+      if (!readFileSync(join(repo, "threadline/map-changelog.md"), "utf8").includes("Route gone: Help")) throw new Error("no changelog entry");
+    });
+    await t.step("Dark and Korean", async () => {
+      await t.theme("dark");
+      await t.lang("ko");
+      await t.see(t.page.getByText("지도 갱신 · 변경 3개"));
+      await t.see(t.page.getByText("사라진 경로").first());
+    });
+    await t.step("Undo takes it back", async () => {
+      await t.lang("en");
+      await t.theme("light");
+      await t.tap(t.page.getByRole("button", { name: "Undo" }));
+      await t.until(async () => (await t.rpc("map.get", { repo: t.repo })).living.updates.length === 0, { what: "the update to be undone" });
+      await t.page.reload();
+      await t.see(t.page.getByText("Help", { exact: true }).first());
+      const saved = JSON.parse(readFileSync(join(repo, "threadline/map.json"), "utf8"));
+      if (saved.areas.some((a) => a.screens.some((s) => s.route === "/about.html"))) throw new Error("the new screen stayed after undo");
+    });
+  },
+
+  [UPDATE]: async (t) => {
+    const script = `import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const dir = process.env.THREADLINE_RUN_DIR ?? "run";
+mkdirSync(dir, { recursive: true });
+const ok = existsSync("journeys/pay.txt");
+writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps: [{ journey: "Add to cart", name: "Press the pay button", status: ok ? "pass" : "fail", detail: ok ? "" : "No Checkout button" }] }));
+console.log(ok ? "home: passed" : "home: No Checkout button");
+process.exit(ok ? 0 : 1);
+`;
+    const repo = t.fixture("shop", { files: { "journeys/home.mjs": script } });
+    t.scenario([{ match: "journey now fails", mode: "edit", edits: { "journeys/pay.txt": "Pay\n" }, text: "The button says Pay now; the journey presses Pay." }]);
+    await t.open(repo, { name: "map" });
+    await followed(t);
+    await t.step("A commit renames the button and Home is out of date", async () => {
+      land(repo, "Rename Checkout to Pay", { "src/cart.js": "export const label = 'Pay';\n" });
+      await t.page.reload();
+      await t.see(t.page.getByText("Out of date", { exact: true }).first(), 15_000);
+    });
+    await t.step("Its journey fails", async () => {
+      await runHome(t);
+      await t.see(t.page.getByText("Failing", { exact: true }).first(), 20_000);
+    });
+    await t.step("Update journey starts the agent", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Update journey" }));
+      await t.see(t.page.getByText(/Updating the journey in FEAT-1|Running the updated journey in FEAT-1/), 10_000);
+      await t.see(t.page.getByText(/Updating journey|Checking the fix|Fix passes/).first());
+      const call = await t.until(() => t.calls("claude").find((c) => c.prompt.includes("journey now fails")), { what: "the agent to start" });
+      if (!call?.prompt.includes("No Checkout button") || !call.prompt.includes("Rename Checkout to Pay")) throw new Error("the agent didn't get the failure and the change");
+    });
+    await t.step("The updated journey passes in its feature", async () => {
+      await t.see(t.page.getByText("Updated journey passes in FEAT-1. Ship it to keep it."), 40_000);
+      if (existsSync(join(repo, "journeys/pay.txt"))) throw new Error("the fix landed on main before anyone shipped it");
+    });
+    await t.step("Korean", async () => {
+      await t.lang("ko");
+      await t.see(t.page.getByText("수정 통과", { exact: true }));
+      await t.tap(t.page.getByRole("button", { name: /Home/ }).first());
+      await t.see(t.page.getByText("FEAT-1의 고친 사용 흐름 통과. 출시하면 반영"));
+    });
+  },
+
+  [LINKED]: async (t) => {
+    const frames = await makeFrames(t, 2);
+    const script = `import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const dir = process.env.THREADLINE_RUN_DIR ?? "run";
+mkdirSync(dir, { recursive: true });
+copyFileSync(${JSON.stringify(join(frames, "00.jpg"))}, join(dir, "1.jpg"));
+copyFileSync(${JSON.stringify(join(frames, "01.jpg"))}, join(dir, "2.jpg"));
+const all = { x: 0, y: 0, w: 1, h: 1 };
+const steps = process.env.THREADLINE_SCREEN === "cart"
+  ? [{ journey: "Pay", name: "See the bag", status: "pass", route: "/cart", screenshot: "1.jpg" }]
+  : [{ journey: "Add to cart", name: "Open the bag", status: "pass", route: "http://localhost:4173/", screenshot: "1.jpg", hotspot: all }, { journey: "Add to cart", name: "The bag", status: "pass", route: "/cart?from=home", screenshot: "2.jpg" }];
+writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
+`;
+    const map = { areas: [{ name: "Shop", screens: [shopScreen("home", "Home", "/", ["index.html"], "node journeys/linked.mjs"), shopScreen("cart", "Cart", "/cart", ["src/cart.js"], "node journeys/linked.mjs", "Pay")] }] };
+    await t.open(t.fixture("shop", { files: { "journeys/linked.mjs": script, "threadline/map.json": map } }), { name: "map" });
+    await t.step("Both screens have a passing run", async () => {
+      for (const screen of ["home", "cart"]) {
+        await t.rpc("map.run", { repo: t.repo, screen });
+        await t.until(async () => (await t.rpc("map.runs", { repo: t.repo, screen, feature: null })).some((r) => r.finished_ms && r.exit_code === 0), { what: `${screen} to pass` });
+      }
+      const proto = await t.rpc("map.prototype", { repo: t.repo });
+      if (proto.links.length !== 1 || proto.links[0].to !== "cart") throw new Error(`links: ${JSON.stringify(proto.links)}`);
+    });
+    await t.step("The prototype shows where a tap leads", async () => {
+      await t.page.reload();
+      await t.tap(t.page.getByRole("button", { name: "Prototype" }));
+      const dialog = t.page.getByRole("dialog");
+      await t.see(dialog.getByText("Opens Cart"));
+      await t.see(dialog.getByText("Leads to"));
+    });
+    await t.step("Tapping it opens the next screen", async () => {
+      const dialog = t.page.getByRole("dialog");
+      await t.tap(dialog.getByRole("button", { name: /Open the bag/ }).first());
+      await t.see(dialog.getByText("See the bag"));
+      await t.see(dialog.getByText("Reached from"));
+    });
+    await t.step("Dark", async () => {
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("button", { name: "Prototype" }));
+      await t.see(t.page.getByRole("dialog").getByText("Leads to"));
+    });
+  },
+
   "Run a screen's journeys": async (t) => {
     await t.open(t.fixture(), { name: "map" });
     await t.step("See the shop's screens", async () => {

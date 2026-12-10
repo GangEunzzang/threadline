@@ -28,4 +28,7 @@
 .end, .empty { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 460px; text-align: center; color: var(--tl-sub); }
 .end p { margin: 0; }
 .help { margin: 0; font-size: var(--tl-size-body); color: var(--tl-muted); line-height: 1.6; }
+.links { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: var(--tl-size-meta); }
+.linkRow { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; }
+.linkLabel { color: var(--tl-muted); }
 @media (prefers-reduced-motion: reduce) { .spots rect { transition: none; } }

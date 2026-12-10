@@ -300,14 +300,14 @@ pub fn unreleased<'a>(features: &'a [FeatureView], releases: &[Release]) -> Vec<
 }
 
 /// The first paragraph of a spec, without headings or the title line it usually starts with.
-fn summary(spec: &str, title: &str) -> String {
+pub(crate) fn summary(spec: &str, title: &str) -> String {
     spec.split("\n\n")
         .map(|p| p.lines().map(str::trim).filter(|l| !l.is_empty() && *l != title.trim()).collect::<Vec<_>>().join(" "))
         .find(|p| !p.is_empty() && !p.starts_with('#'))
         .unwrap_or_default()
 }
 
-fn decisions(spec: &str) -> Vec<String> {
+pub(crate) fn decisions(spec: &str) -> Vec<String> {
     let mut inside = false;
     let mut out = Vec::new();
     for line in spec.lines() {

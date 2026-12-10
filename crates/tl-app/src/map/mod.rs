@@ -1,5 +1,8 @@
+mod checkout;
+mod living;
 mod prototype;
 mod queue;
+mod repair;
 
 pub(crate) use queue::Queue;
 
@@ -54,6 +57,7 @@ impl App {
         let mut runs = ports.runs.list(self.repo(), screen);
         let mine = self.inner.map_runs.lock().map(|m| m.clone()).unwrap_or_default();
         let mut ended_runs = Vec::new();
+        let mut ended_here = Vec::new();
         for run in runs.iter_mut() {
             if !run.running() {
                 continue;
@@ -101,6 +105,8 @@ impl App {
             let _ = ports.runs.save(self.repo(), run);
             if run.feature.is_some() && !run.interrupted {
                 ended_runs.push(run.clone());
+            } else if run.feature.is_none() {
+                ended_here.push(run.clone());
             }
         }
         let gone = to_prune(&runs);
@@ -111,6 +117,9 @@ impl App {
         drop(guard);
         for run in ended_runs {
             self.record_screen_run(&run);
+        }
+        for run in ended_here {
+            self.after_screen_run(&run);
         }
         runs
     }
@@ -128,25 +137,41 @@ impl App {
         let exists = saved.is_some();
         let map = saved.unwrap_or_default();
         let features = self.list_features()?;
+        let settled: Vec<Vec<MapRun>> = map.areas.iter().flat_map(|a| &a.screens).map(|s| self.settle_runs(&s.id)).collect();
+        self.settle_repairs();
+        let life = self.living();
         let screens = map
             .areas
             .iter()
             .flat_map(|a| &a.screens)
-            .map(|s| {
+            .zip(settled)
+            .map(|(s, runs)| {
                 let changed_by: Vec<ScreenChange> = features
                     .iter()
                     .filter(|f| f.files.iter().any(|c| s.touches(&c.path)))
                     .map(|f| ScreenChange { feature: f.id.clone(), title: f.title.clone(), shipped: f.shipped.as_ref().is_some_and(|x| !x.stale) })
                     .collect();
                 let last_run = self.inner.ports.processes.view(&self.map_key(&s.id, None));
-                let runs = self.settle_runs(&s.id);
                 let latest = runs.iter().find(|r| r.feature.is_none()).map(RunSummary::from);
                 let running = runs.iter().find(|r| r.running()).map(tl_core::map::RunningNow::of);
                 let changing = changed_by.iter().any(|c| !c.shipped);
-                MapScreenView { id: s.id.clone(), health: health(last_run.as_ref(), latest.as_ref(), changing), changed_by, last_run, latest, running }
+                let passed_ms = runs.iter().find(|r| r.feature.is_none() && r.passed()).map(|r| r.started_ms);
+                let out_of_date = life.out_of_date(&s.id, passed_ms);
+                MapScreenView {
+                    id: s.id.clone(),
+                    health: health(last_run.as_ref(), latest.as_ref(), changing),
+                    changed_by,
+                    last_run,
+                    latest,
+                    running,
+                    mark: life.mark(&s.id),
+                    out_of_date,
+                    repair: life.repair_for(&s.id).cloned(),
+                }
             })
             .collect();
-        Ok(MapView { exists, map, screens, queue: self.queue_view() })
+        let living = self.living_view(&life);
+        Ok(MapView { exists, map, screens, queue: self.queue_view(), living })
     }
 
     pub fn draft_map(&self) -> AppResult<FeatureMap> {
@@ -252,6 +277,9 @@ impl App {
 
     /// After a build, when the repository turned auto-runs on. Failures only show as a warning before ship.
     pub(crate) fn after_build(&self, id: &FeatureId) {
+        if self.repair_built(id) {
+            return;
+        }
         if self.repo_config().ok().flatten().is_some_and(|c| c.auto_runs) {
             let _ = self.enqueue_feature(id, true);
         }
@@ -343,7 +371,7 @@ impl App {
     }
 }
 
-fn changed_screens(map: &FeatureMap, feature: &FeatureView) -> Vec<MapScreen> {
+pub(super) fn changed_screens(map: &FeatureMap, feature: &FeatureView) -> Vec<MapScreen> {
     map.areas.iter().flat_map(|a| &a.screens).filter(|s| feature.files.iter().any(|c| s.touches(&c.path))).cloned().collect()
 }
 
