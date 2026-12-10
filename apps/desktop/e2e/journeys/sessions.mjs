@@ -85,7 +85,7 @@ export default {
       if (existsSync(join(after.last_run.worktree, "src/footer.js"))) throw new Error("src/footer.js is still in the feature folder");
       if (!existsSync(join(after.last_run.worktree, "src/header.js"))) throw new Error("src/header.js from the first turn is gone");
       await t.see(t.composer());
-      if ((await t.composer().inputValue()) !== "Do the second pass") throw new Error("the message didn't come back to the box");
+      await t.until(async () => (await t.composer().inputValue()) === "Do the second pass", { timeout: 5_000, what: "the message to come back to the box" });
     });
     await t.step("Undo the rewind", async () => {
       await t.tap(t.page.getByRole("button", { name: "Undo", exact: true }).first());
