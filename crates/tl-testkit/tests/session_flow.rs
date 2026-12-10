@@ -968,17 +968,28 @@ fn a_release_deploys_smoke_runs_waits_for_approval_and_rolls_back() {
 
     deploy_waits(&app, &mut config);
     app.start_release("slow").expect("starts");
-    for _ in 0..300 {
-        if app.releases().expect("view").releases[0].steps.iter().any(|s| s.state == StepState::Running && s.command.contains("wait")) {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    wait_until("the slow deploy to start", || app.releases().expect("view").releases[0].steps.iter().any(|s| s.state == StepState::Running && s.command.contains("wait")));
     app.cancel_release(6).expect("cancels");
     let cancelled = wait_release(&app, 6, ReleaseState::Cancelled);
     assert_eq!(cancelled.steps.iter().map(|s| s.state).collect::<Vec<_>>()[..3], [StepState::Passed, StepState::Cancelled, StepState::Skipped]);
     app.edit_release_note(5, "Edited").expect("edits");
     assert_eq!(app.releases().expect("view").releases[1].note, "Edited");
+}
+
+#[test]
+fn a_release_that_ends_while_the_list_is_read_is_not_taken_for_a_closed_daemon() {
+    use tl_core::release::{DeployConfig, EnvKind, Environment};
+    use tl_core::ReleaseState;
+    let (app, ..) = app_parts(vec![]);
+    let mut config = app.setup_report().expect("report").config;
+    let staging = Environment { name: "staging".into(), kind: EnvKind::Staging, deploy: "deploy staging".into(), url: "http://localhost:8401".into(), health: None };
+    config.deploy = Some(DeployConfig { build: Some("make build".into()), environments: vec![staging] });
+    app.save_config(&config).expect("saves");
+
+    app.start_release("slow listing").expect("starts");
+    let done = wait_release(&app, 1, ReleaseState::Done);
+    assert_eq!(done.error, None);
+    assert!(app.cancel_release(1).is_err(), "an ended release can't be cancelled");
 }
 
 fn held(live: bool) -> (App, Arc<HeldAgent>, tl_core::FeatureId) {
