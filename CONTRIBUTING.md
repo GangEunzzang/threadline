@@ -53,9 +53,17 @@ Read [docs/architecture.md](docs/architecture.md) first. In short:
 - **Words people understand.** Interface text is short and says what happened or what to do next. See [docs/ux-principles.md](docs/ux-principles.md).
 - **Few comments.** Comment only what the code can't say: an invariant, or why a workaround exists.
 
+## Language
+
+Threadline is open source for people everywhere, so everything in the repository and on GitHub is written in English: code, comments, docs, commit messages, branch names, issues, pull request titles and descriptions, and review comments. Korean appears only as interface copy in the Korean locale files.
+
 ## Commit messages
 
 Use `type: summary` in the imperative (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`), then a short body that says what changed and why.
+
+## Pull requests
+
+Title in the same `type: summary` form, in English. Fill in the template: what changes, how it was checked (commands run and what you saw in the app), and what was not verified. Link the issue with `Closes #n`.
 
 ## Reporting bugs and asking for features
 
