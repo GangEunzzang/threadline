@@ -29,4 +29,8 @@ feature?: FeatureId | null,
 /**
  * Started on its own after a build, not by a person.
  */
-auto: boolean, };
+auto: boolean, 
+/**
+ * The background service that started the run; while it is up, only it finishes the run.
+ */
+service?: number | null, };

@@ -774,6 +774,8 @@ pub struct FakeProcesses {
     /// Keys whose process has ended, with the exit code.
     pub finished: Mutex<Vec<(String, i32)>>,
     pub terminals: Mutex<Vec<(PathBuf, Option<String>)>>,
+    /// Other background services that are up.
+    pub services: Mutex<Vec<u32>>,
     /// Runs as a start begins, before the process exists: a test can read the app from another thread there.
     #[allow(clippy::type_complexity)]
     pub before_start: Mutex<Option<Box<dyn Fn() + Send>>>,
@@ -800,6 +802,9 @@ impl tl_core::ports::Processes for FakeProcesses {
     fn running(&self) -> Vec<(String, u32)> {
         let finished = self.finished.lock().expect("lock");
         self.started.lock().expect("lock").iter().enumerate().filter(|(_, s)| !finished.iter().any(|f| f.0 == s.0)).map(|(i, s)| (s.0.clone(), 1000 + i as u32)).collect()
+    }
+    fn service_alive(&self, pid: u32) -> bool {
+        self.services.lock().expect("lock").contains(&pid)
     }
     fn open_terminal(&self, dir: &Path, command: Option<&str>) -> PortResult<()> {
         self.terminals.lock().expect("lock").push((dir.into(), command.map(String::from)));
