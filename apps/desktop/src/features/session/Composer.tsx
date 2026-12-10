@@ -1,4 +1,5 @@
-import type { Detection, FeatureView } from "@threadline/api-client";
+import { useQuery } from "@tanstack/react-query";
+import { call, type Detection, type FeatureView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { elementLabel, fileLabel, refShots, refTarget, useComposerRefs, withRefs } from "../../shared/composerRefs";
@@ -10,6 +11,7 @@ import { nextAccount, useAccounts } from "../../entities/account";
 import { LimitsChip, useUsage } from "../../entities/usage";
 import { AccountPicker } from "./AccountPicker";
 import { useDraft } from "../../shared/useDraft";
+import { keys } from "../../shared/queryKeys";
 import { isVoiceKey, spliceDictation } from "../../shared/voice";
 import { DictationBar, useDictation, VoiceButton } from "./Dictation";
 import {
@@ -264,6 +266,13 @@ export function Composer({
   const readingSpec = running && (runPurpose === "spec_review" || runPurpose === "spec_ask");
   const runAgent = agentLabel(feature.last_run?.agent ?? "claude_code");
   const [draft, setDraft, clearDraft] = useDraft(`chat:${repo}:${feature.id}`);
+  const latest = useRef(draft);
+  useLayoutEffect(() => {
+    latest.current = draft;
+  }, [draft]);
+  const clearSent = (sent: string) => {
+    if (latest.current.trim() === sent) clearDraft();
+  };
   const installed = agents.filter((a) => a.installed);
   const allowCommands = commands.on;
   const usage = useUsage();
@@ -287,7 +296,9 @@ export function Composer({
   const takePending = usePromptInsert((s) => s.take);
   const pick = useModelPick((s) => s.byFeature[feature.id]);
   const setPick = useModelPick((s) => s.set);
-  const agent = pick?.agent ?? feature.last_run?.agent ?? installed[0]?.agent ?? "claude_code";
+  const setup = useQuery({ queryKey: keys.setup(repo), queryFn: () => call("repo.setup", { repo }), staleTime: 60_000 });
+  const configured = installed.find((a) => a.agent === setup.data?.config.agent)?.agent;
+  const agent = pick?.agent ?? feature.last_run?.agent ?? configured ?? installed[0]?.agent ?? "claude_code";
   const setAgent = (next: string) => setPick(feature.id, { agent: next, choice: currentChoice(next, undefined, feature.last_run, models.data?.defaults ?? {}) });
   const agentModels = models.data?.agents.find((a) => a.agent === agent);
   const choice = currentChoice(agent, pick, feature.last_run, models.data?.defaults ?? {});
@@ -374,7 +385,7 @@ export function Composer({
     if (asking) {
       ask.mutate(withRefs(message, shownRefs), {
         onSuccess: () => {
-          clearDraft();
+          clearSent(message);
           shownRefs.forEach((r) => removeRef(feature.id, r.id));
           onSent();
         },
@@ -385,7 +396,7 @@ export function Composer({
       { text: withRefs(message, refs), agent, allowCommands, attachments: [...files, ...refShots(refs)], target, model: choice },
       {
         onSuccess: () => {
-          clearDraft();
+          clearSent(message);
           setFiles([]);
           clearRefs(feature.id);
           onSent();

@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { call } from "@threadline/api-client";
 import { useEffect, useState } from "react";
@@ -73,9 +73,11 @@ function Screens() {
     enabled: !!repo && !!featureId && connected,
   });
   const lang = useLang((s) => s.lang);
+  const queries = useQueryClient();
   useEffect(() => {
-    if (connected) void call("settings.locale", { lang }).catch(() => undefined);
-  }, [lang, connected]);
+    // The service writes stage notes and errors in the language it last heard; answers fetched before that are refetched.
+    if (connected) void call("settings.locale", { lang }).then(() => queries.invalidateQueries(), () => undefined);
+  }, [lang, connected, queries]);
   useEffect(() => (connected ? keepCompanionInSync() : undefined), [connected]);
   const features = useQuery({
     queryKey: keys.features(repo?.path ?? ""),

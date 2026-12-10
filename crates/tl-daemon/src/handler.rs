@@ -216,6 +216,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::CompanionTestPush { device } => json(repos.companion.test_push(&device)?),
         Request::SettingsLocale { lang } => {
             tl_core::i18n::set_korean(lang == "ko");
+            let _ = std::fs::write(crate::server::locale_file(&repos.data_dir), &lang);
             json(())
         }
         Request::MapGet { repo } => json(repos.get(&repo)?.feature_map().map_err(e)?),

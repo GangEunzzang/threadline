@@ -66,6 +66,15 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- **Check against the spec** now runs read-only, as it says: the agent can no longer change files while it checks the done-when items.
+- Choosing Korean now reaches the text the background service writes (stage notes, errors) right away, and the service keeps the language after a restart.
+- A repository's default agent in Repository setup is the one a new feature's chat starts with.
+- A message typed while the previous one is still being sent is kept in the chat box instead of being cleared.
+- The sidebar says "Looking for agents…" while it checks, instead of "No agent found".
+- Plan limits an agent reports during a run show on the Agents screen even when its account can't be read (signed out, API key).
+- A run that stopped at a plan limit no longer shows the agent's raw limit message under the reply; a reply's file chips no longer grow with files you edit afterwards.
+- `threadline` given only `THREADLINE_SOCKET` says nothing answers there instead of starting a service with that folder as its data.
+- Stage notes under the feature steps wrap to two lines instead of cutting off after a few letters; "1 of 1 step passed" in release smoke runs.
 - An agent that ends without a word (killed by a signal, or quitting with an error code and nothing on stderr) no longer ends its run silently: the thread, and any bot conversation, says how it ended, such as "Claude Code was stopped (signal 15) before it finished."
 
 ## 0.1.0

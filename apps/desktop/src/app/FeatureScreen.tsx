@@ -382,7 +382,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
                       {t(tab.id)}
                       {tab.id === "changes" && f.files.length > 0 && <span className={styles.count}>{f.files.length}</span>}
                     </span>
-                    <span className={`${styles.stepNote} ${status === "needs_you" ? styles.noteYou : status === "failed" ? styles.noteBad : ""}`}>{stage?.note || t("waiting")}</span>
+                    <span className={`${styles.stepNote} ${status === "needs_you" ? styles.noteYou : status === "failed" ? styles.noteBad : ""}`} title={stage?.note || undefined}>{stage?.note || t("waiting")}</span>
                   </span>
                 </button>
               );

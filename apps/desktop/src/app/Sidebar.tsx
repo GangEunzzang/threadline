@@ -16,7 +16,7 @@ import { rememberAgentNames } from "../shared/agentName";
 
 const text: Dict<
   | "main" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "automations" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting"
-  | "starting" | "ready" | "noAgent" | "awake" | "awakeTitle" | "sessions" | "plugins" | "pluginStopped"
+  | "starting" | "looking" | "ready" | "noAgent" | "awake" | "awakeTitle" | "sessions" | "plugins" | "pluginStopped"
 > = {
   en: {
     main: "Main",
@@ -37,6 +37,7 @@ const text: Dict<
     setup: "Repository setup",
     shortcuts: "Shortcuts",
     starting: "Starting background service…",
+    looking: "Looking for agents…",
     ready: "{agents} ready",
     noAgent: "No agent found",
     awake: "Keeping the Mac awake",
@@ -63,6 +64,7 @@ const text: Dict<
     setup: "저장소 설정",
     shortcuts: "단축키",
     starting: "백그라운드 서비스를 시작하는 중…",
+    looking: "에이전트 찾는 중…",
     ready: "{agents} 준비됐어요",
     noAgent: "에이전트를 찾지 못했어요",
     awake: "잠자기 방지 중",
@@ -190,7 +192,9 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
         <span className={`${styles.statusDot} ${connection !== "connected" || ready.length === 0 ? styles.statusDotOff : ""}`} />
         {connection !== "connected"
           ? t("starting")
-          : ready.length > 0
+          : agents.isPending
+            ? t("looking")
+            : ready.length > 0
             ? t("ready", { agents: ready.join(" · ") })
             : t("noAgent")}
       </div>

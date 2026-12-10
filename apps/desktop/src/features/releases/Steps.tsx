@@ -9,7 +9,7 @@ import styles from "./Releases.module.css";
 
 const text: Dict<
   | "build" | "deploy" | "health" | "smoke" | "waiting" | "running" | "passed" | "failed" | "cancelled" | "skipped" | "approval"
-  | "noOutput" | "smokeSteps" | "smokePassed" | "smokeFailed" | "openMap" | "steps" | "showLog" | "hideLog"
+  | "noOutput" | "smokeStepsOne" | "smokeSteps" | "smokePassed" | "smokeFailed" | "openMap" | "steps" | "showLog" | "hideLog"
 > = {
   en: {
     build: "Build",
@@ -24,6 +24,7 @@ const text: Dict<
     skipped: "Skipped",
     approval: "Needs approval",
     noOutput: "No output.",
+    smokeStepsOne: "{passed} of {total} step passed",
     smokeSteps: "{passed} of {total} steps passed",
     smokePassed: "Passed",
     smokeFailed: "Failed",
@@ -45,6 +46,7 @@ const text: Dict<
     skipped: "건너뜀",
     approval: "승인 필요",
     noOutput: "출력이 없어요.",
+    smokeStepsOne: "{total}단계 중 {passed}단계 통과",
     smokeSteps: "{total}단계 중 {passed}단계 통과",
     smokePassed: "통과",
     smokeFailed: "실패",
@@ -97,7 +99,7 @@ function Step({ step, index, release }: { step: ReleaseStep; index: number; rele
           {step.smoke.map((s) => (
             <li key={s.run} className={styles.smokeRow}>
               <span className={styles.smokeName}>{s.name}</span>
-              <span className={s.passed ? styles.passed : styles.failed}>{s.steps > 0 ? t("smokeSteps", { passed: s.steps_passed, total: s.steps }) : s.passed ? t("smokePassed") : t("smokeFailed")}</span>
+              <span className={s.passed ? styles.passed : styles.failed}>{s.steps > 0 ? t.plural(s.steps, "smokeStepsOne", "smokeSteps", { passed: s.steps_passed, total: s.steps }) : s.passed ? t("smokePassed") : t("smokeFailed")}</span>
               <button className={styles.link} onClick={() => go({ name: "map" })}>
                 {t("openMap")}
               </button>

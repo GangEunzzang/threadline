@@ -49,12 +49,20 @@ fn start_daemon() -> Result<(), String> {
     cmd.spawn().map(|_| ()).map_err(|e| format!("Couldn't start the Threadline background service: {e}"))
 }
 
+/// A socket given on its own belongs to a service someone else runs (an agent run, a plugin); starting one there would use its folder as data.
+fn may_start(socket_set: bool, data_dir_set: bool) -> bool {
+    !socket_set || data_dir_set
+}
+
 impl Client {
     /// Connects to the running background service, starting it when nothing answers.
     pub fn connect() -> Result<Self, String> {
         let sock = socket_path();
         if let Ok(stream) = UnixStream::connect(&sock) {
             return Self::over(stream);
+        }
+        if !may_start(std::env::var_os("THREADLINE_SOCKET").is_some(), std::env::var_os("THREADLINE_DATA_DIR").is_some()) {
+            return Err(format!("Nothing answers at {}. Is Threadline running?", sock.display()));
         }
         start_daemon()?;
         let started = Instant::now();
@@ -131,3 +139,13 @@ impl Client {
 }
 
 const TIMED_OUT: &str = "timed out";
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn starts_a_service_only_where_it_owns_the_data() {
+        assert!(super::may_start(false, false));
+        assert!(super::may_start(true, true));
+        assert!(!super::may_start(true, false));
+    }
+}
