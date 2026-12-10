@@ -273,6 +273,8 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::EnvRemove { repo, name } => json(repos.get(&repo)?.env_remove(&name).map_err(e)?),
         Request::EnvFiles { repo, id, files } => json(repos.get(&repo)?.env_files(id.as_ref(), files).map_err(e)?),
         Request::EnvMark { repo, id, name, secret } => json(repos.get(&repo)?.env_mark(id.as_ref(), &name, secret).map_err(e)?),
+        Request::EnvNeeds { repo } => json(repos.get(&repo)?.env_needs()),
+        Request::EnvLend { repo, keychain, refs } => json(repos.get(&repo)?.env_lend(&keychain, &refs).map_err(e)?),
         Request::PreviewSavePick { repo, id, png_base64 } => json(repos.get(&repo)?.save_pick(&id, &png_base64).map_err(e)?),
         Request::DesignStart { repo, id, brief, allow_commands, references } => {
             let options = SendOptions { allow_commands: allow_commands.unwrap_or(true), attachments: references.unwrap_or_default(), ..SendOptions::default() };

@@ -119,6 +119,29 @@ pub struct RunEnvView {
     pub doppler: ProviderStatus,
 }
 
+/// What a repository on an SSH host needs from this Mac before its commands can get their secrets:
+/// keychain names, and 1Password or Doppler references.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct EnvNeeds {
+    pub keychain: Vec<String>,
+    pub refs: Vec<String>,
+}
+
+impl EnvSettings {
+    pub fn needs(&self) -> EnvNeeds {
+        let mut needs = EnvNeeds::default();
+        for v in &self.vars {
+            match v.source {
+                EnvSource::Keychain => needs.keychain.push(v.name.clone()),
+                EnvSource::OnePassword | EnvSource::Doppler => needs.refs.push(v.value.clone()),
+                EnvSource::Plain | EnvSource::File => {}
+            }
+        }
+        needs
+    }
+}
+
 /// Reads `KEY=value` lines the way dotenv does: comments, `export`, and single or double quotes.
 pub fn parse_dotenv(text: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
@@ -309,6 +332,15 @@ mod tests {
         assert!(s.to_agents("API_BASE_URL", false) && !s.to_agents("STRIPE_KEY", true));
         s.agents.insert("STRIPE_KEY".into(), true);
         assert!(s.to_agents("STRIPE_KEY", true));
+    }
+
+    #[test]
+    fn lists_what_a_host_needs_from_this_mac() {
+        let mut s = EnvSettings::default();
+        for (name, source, value) in [("A", EnvSource::Plain, "1"), ("STRIPE_KEY", EnvSource::Keychain, ""), ("DB", EnvSource::OnePassword, "op://dev/db/url"), ("SENTRY", EnvSource::Doppler, "doppler://shop/dev/SENTRY")] {
+            s.vars.push(EnvVar { name: name.into(), source, value: value.into() });
+        }
+        assert_eq!(s.needs(), EnvNeeds { keychain: vec!["STRIPE_KEY".into()], refs: vec!["op://dev/db/url".into(), "doppler://shop/dev/SENTRY".into()] });
     }
 
     #[test]

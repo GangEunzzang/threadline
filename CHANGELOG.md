@@ -66,6 +66,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- Repositories on a remote host now get their secrets: keychain values are kept in this Mac's keychain and 1Password and Doppler references are read on this Mac, then handed to the host's service in memory (never written on the host) when the repository is first used after connecting, so agents, checks, the preview, journeys and deploys there get them, masked as on this Mac (WS-13, RMT-1).
 - Cloud: a stopped Docker Desktop now shows "Docker isn't running." with `open -a Docker` to copy, instead of looking uninstalled when Threadline was opened from Finder. Docker and the other providers' checks give up after a few seconds ("Docker isn't answering"), so a hung CLI no longer holds the Cloud panel, and only the last line of what a CLI said is shown.
 - `THREADLINE_KEYCHAIN` now moves every keychain item Threadline owns (environment secrets, git host tokens, Linear and Jira keys, bots), so a test copy of the app no longer reads or overwrites the real ones.
 - A release that finished or paused for approval while the release list was being read could be marked "Stopped when Threadline closed", and cancelling a release that had just ended said it was cancelled.
