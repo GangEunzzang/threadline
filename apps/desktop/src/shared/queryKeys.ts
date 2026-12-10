@@ -2,6 +2,7 @@ export const keys = {
   recent: ["recent"] as const,
   agents: ["agents"] as const,
   usage: ["usage"] as const,
+  accounts: ["accounts"] as const,
   setup: (repo: string) => ["setup", repo] as const,
   features: (repo: string) => ["features", repo] as const,
   feature: (repo: string, id: string) => ["feature", repo, id] as const,
@@ -26,4 +27,8 @@ export const keys = {
   workers: (repo: string, id: string) => ["workers", repo, id] as const,
   cli: ["cli"] as const,
   diff: (repo: string, id: string, path: string, version: number) => ["diff", repo, id, path, version] as const,
+  files: (repo: string, id: string) => ["files", repo, id] as const,
+  fileDir: (repo: string, id: string, dir: string) => ["files", repo, id, "dir", dir] as const,
+  file: (repo: string, id: string, path: string) => ["files", repo, id, "file", path] as const,
+  fileSearch: (repo: string, id: string | null, query: string) => ["file-search", repo, id, query] as const,
 };

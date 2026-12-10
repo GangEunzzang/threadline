@@ -21,7 +21,7 @@ and branch, started from your branch, and its agent starts right away:
 
 - `--agent` is `claude` or `codex`. Give each worker a self-contained prompt: the goal, the files it may touch, and how to check it.
 - A worker that needs another one's result first: add `--after FEAT-4` (or `--after FEAT-4,FEAT-5`). It starts by itself once
-  those are done, and gives up if one fails. At most 3 agents work at once in a repository; later workers wait for a free slot.
+  those are done, and gives up if one fails. Only a few agents work at once in a repository (3 unless the person changed it); later workers wait for a free slot.
 - Workers can start their own workers the same way, up to 3 levels below the first lead.
 - Wait for workers. `wait` returns when every one has settled (done, failed or stopped) or as soon as one asks a question:
 

@@ -47,7 +47,7 @@ threadline/
 │  ├─ tl-git/                  Worktrees, diff, commit, branch (port: Vcs)
 │  ├─ tl-agents/               Port AgentDriver + drivers/{claude_code, codex, generic}
 │  ├─ tl-checks/               Port CheckRunner + runners/{command, screen}
-│  ├─ tl-integrations/         Ports IssueSource, PrHost + github/, linear/, jira/
+│  ├─ tl-integrations/         PrHost (the PullRequests port) router + github/, gitlab/, bitbucket/, azure/, gitea/
 │  ├─ tl-deploy/               Port Deployer + command/ (runs the user's deploy script)
 │  └─ tl-testkit/              Fakes for every port, contract test suites
 ├─ packages/                   TypeScript
@@ -114,6 +114,7 @@ The area code in features.md is the folder name in Rust and in TS. A feature ID 
 | Releases | DP | `release/` | `releases/` |
 | Feature map | MAP | `map/` | `feature-map/` |
 | Docs | DC | `docs/` | `docs/` |
+| Files | FI | `files/` | `files/` |
 | Workspace screen (chat + tabs) | WK | `session/` | `workspace/` |
 | Integrations | INT | `integrations/` | `integrations/` |
 | App-wide | APP | `inbox/`, `notify/`, `usage/` | `inbox/`, `palette/`, `notifications/`, `settings/`, `agents/` |
@@ -225,7 +226,7 @@ pub trait RunHandle {
 |---|---|
 | New agent | Config entry for `generic`, or a new driver folder |
 | New stage | New `Stage` module + registry line + TS area |
-| Linear, Jira, GitLab | New folder under `tl-integrations` |
+| Another git host | New folder under `tl-integrations`, passing its contract suite (`contract.rs`) on recorded answers |
 | CLI (`threadline checks run FEAT-24`) | `tl-cli` crate on the same RPC (built: CLI-1 to CLI-4) |
 | Team sync (paid) | Sync the event log and the `threadline/` files; the private repo adds a sync adapter |
 | Mobile or web viewer | Another RPC client |

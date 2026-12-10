@@ -1,13 +1,27 @@
 import { useQuery } from "@tanstack/react-query";
-import { call } from "@threadline/api-client";
+import { call, type FeatureId, type FeatureView } from "@threadline/api-client";
 import { Icon } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
+import { keys } from "../../shared/queryKeys";
 import styles from "./NewFeature.module.css";
 
 const COMMIT = "__commit";
+const ON = "feature:";
 
-const text: Dict<"label" | "latest" | "loading" | "local" | "remote" | "failed" | "commit" | "sha" | "shaLabel"> = {
+/** What the create call takes for a "Branch from" pick: a branch or commit, or a feature to stack on. */
+export function startParams(value: string): { from?: string; on?: FeatureId } {
+  if (value.startsWith(ON)) return { on: value.slice(ON.length) as FeatureId };
+  return value ? { from: value } : {};
+}
+
+function stackable(f: FeatureView): boolean {
+  const s = f.shipped;
+  const landed = !!s && !s.stale && (s.method === "merge" || s.merged_ms != null);
+  return !!f.last_run && !landed;
+}
+
+const text: Dict<"label" | "latest" | "loading" | "local" | "remote" | "failed" | "commit" | "sha" | "shaLabel" | "features" | "onFeature"> = {
   en: {
     label: "Branch from",
     latest: "{name} · latest",
@@ -18,6 +32,8 @@ const text: Dict<"label" | "latest" | "loading" | "local" | "remote" | "failed" 
     commit: "A commit…",
     sha: "Commit SHA",
     shaLabel: "Commit to start from",
+    features: "On top of a feature",
+    onFeature: "{id} · {title}",
   },
   ko: {
     label: "시작 브랜치",
@@ -29,6 +45,8 @@ const text: Dict<"label" | "latest" | "loading" | "local" | "remote" | "failed" 
     commit: "커밋 지정…",
     sha: "커밋 SHA",
     shaLabel: "시작할 커밋",
+    features: "기능 위에 쌓기",
+    onFeature: "{id} · {title}",
   },
 };
 
@@ -37,6 +55,8 @@ export function BranchFrom({ repo, value, onChange }: { repo: string; value: str
   const t = useT(text);
   const [commit, setCommit] = useState(false);
   const list = useQuery({ queryKey: ["branches", repo], queryFn: () => call("branches.list", { repo }), staleTime: 60_000, retry: false });
+  const features = useQuery({ queryKey: keys.features(repo), queryFn: () => call("features.list", { repo }) });
+  const parents = (features.data ?? []).filter(stackable);
   if (list.error) return <span className={styles.branchNote}>{t("failed")}</span>;
   const d = list.data;
   const local = d?.local.filter((b) => b !== d.default) ?? [];
@@ -71,6 +91,15 @@ export function BranchFrom({ repo, value, onChange }: { repo: string; value: str
                 {remote.map((b) => (
                   <option key={b} value={b}>
                     {b}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {parents.length > 0 && (
+              <optgroup label={t("features")}>
+                {parents.map((f) => (
+                  <option key={f.id} value={`${ON}${f.id}`}>
+                    {t("onFeature", { id: f.id, title: f.title })}
                   </option>
                 ))}
               </optgroup>

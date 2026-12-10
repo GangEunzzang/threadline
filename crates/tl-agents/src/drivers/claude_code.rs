@@ -7,7 +7,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tl_core::model::{AgentModels, ModelChoice, ModelOption};
 use crate::usage::time_ms;
-use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortError, PortResult, RunHandle, RunRequest, UsageReading};
+use std::path::{Path, PathBuf};
+use tl_core::account::AccountIdentity;
+use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortError, PortResult, RunHandle, RunRequest, SignIn, UsageReading};
+use tl_core::session::{SessionSummary, TaskKind, TaskStatus, Transcript};
 use tl_core::usage::{LimitWindow, FIVE_HOURS_MIN, WEEK_MIN};
 
 pub struct ClaudeCode {
@@ -15,6 +18,7 @@ pub struct ClaudeCode {
 }
 
 const BIN: &str = "claude";
+const HOME_ENV: &str = "CLAUDE_CONFIG_DIR";
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 /// Aliases the CLI resolves to the latest model of each family.
 const MODELS: [(&str, &str, bool); 4] = [("fable", "Fable", true), ("opus", "Opus", true), ("sonnet", "Sonnet", false), ("haiku", "Haiku", false)];
@@ -41,18 +45,23 @@ impl AgentDriver for ClaudeCode {
             args.push("--add-dir".into());
             args.push(dir.to_string_lossy().into_owned());
         }
-        if let Some(session) = &req.resume_session {
-            args.push("--resume".into());
-            args.push(session.clone());
-        }
+        args.extend(resume_args(&req));
         let turns = Arc::new(Mutex::new(Turns::default()));
         let reader = turns.clone();
         let started = Instant::now();
+        let mut last_message: Option<String> = None;
+        let mut compacting: Option<AgentEvent> = None;
         let mut context = Context::default();
         let mut tools: std::collections::HashMap<String, (String, Option<Value>)> = std::collections::HashMap::new();
         // Refusals are reported as they happen and again in the result; each rule is told once per run.
         let mut told = std::collections::HashSet::new();
-        let (child, stdin) = spawn(BIN, &args, &req.cwd, &req.env, sink, move |line, sink| {
+        let env = crate::process::run_env(&req, HOME_ENV);
+        let (child, stdin) = spawn(BIN, &args, &req.cwd, &env, sink, move |line, sink| {
+            if let Some(summary) = compact_summary(line)
+                && let Some(AgentEvent::Compacted { before_tokens, after_tokens, .. }) = compacting.take()
+            {
+                sink(AgentEvent::Compacted { before_tokens, after_tokens, summary: Some(summary) });
+            }
             if let Some(usage) = context.read(line) {
                 sink(usage);
             }
@@ -61,6 +70,17 @@ impl AgentDriver for ClaudeCode {
                     t.replayed = true;
                     t.unread = t.unread.saturating_sub(1);
                 }
+                // A message sent mid-run is read after this one; a rewind to before it goes back here.
+                if let Some(id) = &last_message {
+                    sink(AgentEvent::Checkpoint(id.clone()));
+                }
+                return false;
+            }
+            if let Some(id) = main_message(line) {
+                last_message = Some(id);
+            }
+            // A resumed session first reports what was left over from its last run (a background command that ended with it) as a result of its own.
+            if leftover_result(line) && reader.lock().is_ok_and(|t| !t.replayed) {
                 return false;
             }
             tools.extend(tool_uses(line));
@@ -73,19 +93,23 @@ impl AgentDriver for ClaudeCode {
             }
             let mut done = false;
             for event in parse_line(line) {
-                if let AgentEvent::Refused { rule, .. } = &event
-                    && !told.insert(rule.clone())
-                {
-                    continue;
-                }
-                if let AgentEvent::Finished { ok, summary, cost_usd, .. } = event {
-                    if !reader.lock().map(|mut t| t.turn_ended()).unwrap_or(true) {
-                        continue;
+                match event {
+                    AgentEvent::Refused { ref rule, .. } if !told.insert(rule.clone()) => {}
+                    AgentEvent::Finished { ok, summary, cost_usd, .. } => {
+                        if let Some(pending) = compacting.take() {
+                            sink(pending);
+                        }
+                        if let Some(id) = last_message.take() {
+                            sink(AgentEvent::Checkpoint(id));
+                        }
+                        if !reader.lock().map(|mut t| t.turn_ended()).unwrap_or(true) {
+                            continue;
+                        }
+                        done = true;
+                        sink(AgentEvent::Finished { ok, summary, duration_ms: started.elapsed().as_millis() as u64, cost_usd });
                     }
-                    done = true;
-                    sink(AgentEvent::Finished { ok, summary, duration_ms: started.elapsed().as_millis() as u64, cost_usd });
-                } else {
-                    sink(event);
+                    compacted @ AgentEvent::Compacted { .. } => compacting = Some(compacted),
+                    other => sink(other),
                 }
             }
             done
@@ -98,8 +122,42 @@ impl AgentDriver for ClaudeCode {
         Ok(Box::new(session))
     }
 
-    fn usage(&self) -> Option<UsageReading> {
-        Some(account_usage())
+    fn can_resume(&self) -> bool {
+        true
+    }
+
+    fn can_rewind(&self) -> bool {
+        true
+    }
+
+    fn sessions(&self, root: &std::path::Path, query: &str) -> Vec<SessionSummary> {
+        crate::sessions::claude_sessions(root, query)
+    }
+
+    fn transcript(&self, id: &str) -> Option<Transcript> {
+        crate::sessions::claude_transcript(id)
+    }
+
+    fn usage(&self, home: Option<&Path>) -> Option<UsageReading> {
+        Some(account_usage(home))
+    }
+
+    fn identity(&self, home: Option<&Path>) -> AccountIdentity {
+        identity(&account_file(home))
+    }
+
+    fn sign_in(&self) -> Option<SignIn> {
+        Some(SignIn { env: HOME_ENV, command: "claude auth login" })
+    }
+
+    fn carry_session(&self, session: &str, from: Option<&Path>, to: Option<&Path>) -> bool {
+        let (from, _) = config_dir(from);
+        let (to, _) = config_dir(to);
+        crate::accounts::carry_session_file(&from.join("projects"), &to.join("projects"), session)
+    }
+
+    fn sign_out(&self, home: &Path) {
+        crate::accounts::run_quietly(BIN, &["auth", "logout"], (HOME_ENV, home));
     }
 
     fn models(&self) -> AgentModels {
@@ -114,6 +172,27 @@ impl AgentDriver for ClaudeCode {
             fast: false,
         }
     }
+}
+
+/// Claude Code keeps the signed-in person next to its settings: in the config folder when one is set, else in `~/.claude.json`.
+fn account_file(home: Option<&Path>) -> PathBuf {
+    match home {
+        Some(dir) => dir.join(".claude.json"),
+        None => match std::env::var_os(HOME_ENV).filter(|d| !d.is_empty()) {
+            Some(dir) => PathBuf::from(dir).join(".claude.json"),
+            None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".claude.json"),
+        },
+    }
+}
+
+fn identity(file: &Path) -> AccountIdentity {
+    let Some(v) = std::fs::read_to_string(file).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()) else { return AccountIdentity::default() };
+    let Some(oauth) = v.get("oauthAccount") else { return AccountIdentity::default() };
+    let text = |k: &str| oauth.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    let email = text("emailAddress");
+    // A personal plan's organization is named "<email>'s Organization", which says nothing new.
+    let org = text("organizationName").filter(|o| email.as_ref().is_none_or(|e| !o.starts_with(e.as_str())));
+    AccountIdentity { email, org, plan: text("planDisplayName") }
 }
 
 fn model_args(choice: &ModelChoice) -> Vec<String> {
@@ -207,6 +286,52 @@ impl RunHandle for Session {
         turns.unread += 1;
         Ok(())
     }
+
+    fn stop_task(&self, handle: &str) -> PortResult<()> {
+        let mut turns = self.turns.lock().map_err(|_| PortError::new("session lock"))?;
+        let stdin = turns.stdin.as_mut().ok_or_else(|| PortError::new("the run is ending"))?;
+        let line = serde_json::json!({"type": "control_request", "request_id": format!("stop-{handle}"), "request": {"subtype": "stop_task", "task_id": handle}});
+        writeln!(stdin, "{line}").and_then(|_| stdin.flush()).map_err(|e| PortError::new(e.to_string()))
+    }
+}
+
+fn resume_args(req: &RunRequest) -> Vec<String> {
+    let Some(session) = &req.resume_session else { return Vec::new() };
+    let mut args = vec!["--resume".to_string(), session.clone()];
+    if let Some(at) = &req.resume_at {
+        args.push("--resume-session-at".into());
+        args.push(at.clone());
+    }
+    if req.fork_session || req.resume_at.is_some() {
+        args.push("--fork-session".into());
+    }
+    args
+}
+
+/// The id of a message the main agent wrote, not one of its helpers.
+fn main_message(line: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(line).ok()?;
+    if v.get("type").and_then(Value::as_str) != Some("assistant") || v.get("parent_tool_use_id").is_some_and(|p| !p.is_null()) {
+        return None;
+    }
+    v.get("uuid").and_then(Value::as_str).map(str::to_string)
+}
+
+fn leftover_result(line: &str) -> bool {
+    serde_json::from_str::<Value>(line).is_ok_and(|v| v.get("type").and_then(Value::as_str) == Some("result") && v.get("num_turns").and_then(Value::as_u64) == Some(0))
+}
+
+fn compact_summary(line: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(line).ok()?;
+    if v.get("type").and_then(Value::as_str) != Some("user") {
+        return None;
+    }
+    let text = v.pointer("/message/content").and_then(Value::as_str)?;
+    if !text.starts_with("This session is being continued") {
+        return None;
+    }
+    let body = text.split_once("Summary:").map(|(_, rest)| rest).unwrap_or(text);
+    Some(body.trim().chars().take(4000).collect())
 }
 
 fn is_replay(line: &str) -> bool {
@@ -246,8 +371,60 @@ pub fn parse_line(line: &str) -> Vec<AgentEvent> {
         return Vec::new();
     };
     let s = |k: &str| v.get(k).and_then(Value::as_str);
+    let helper = v.get("parent_tool_use_id").and_then(Value::as_str);
     match (s("type"), s("subtype")) {
         (Some("system"), Some("init")) => s("session_id").map(|id| vec![AgentEvent::Session(id.into())]).unwrap_or_default(),
+        (Some("system"), Some("compact_boundary")) => {
+            let meta = v.get("compact_metadata");
+            let tokens = |k: &str| meta.and_then(|m| m.get(k)).and_then(Value::as_u64);
+            vec![AgentEvent::Compacted { before_tokens: tokens("pre_tokens"), after_tokens: tokens("post_tokens"), summary: None }]
+        }
+        (Some("system"), Some("task_started")) => {
+            let Some(id) = s("tool_use_id").or(s("task_id")) else { return Vec::new() };
+            let kind = match s("task_type") {
+                Some("local_agent" | "remote_agent") => TaskKind::Agent,
+                Some("local_bash") => TaskKind::Shell,
+                _ => TaskKind::Other,
+            };
+            vec![AgentEvent::TaskStarted {
+                id: id.into(),
+                handle: s("task_id").unwrap_or(id).into(),
+                kind,
+                name: s("subagent_type").unwrap_or_default().into(),
+                description: s("description").unwrap_or_default().into(),
+                prompt: s("prompt").unwrap_or_default().chars().take(4000).collect(),
+            }]
+        }
+        (Some("system"), Some("task_notification")) => {
+            let Some(id) = s("tool_use_id").or(s("task_id")) else { return Vec::new() };
+            let duration_ms = v
+                .pointer("/usage/duration_ms")
+                .or(v.get("duration_ms"))
+                .and_then(|d| d.as_u64().or_else(|| d.as_str().and_then(|s| s.parse().ok())))
+                .unwrap_or(0);
+            vec![AgentEvent::TaskFinished {
+                id: id.into(),
+                status: TaskStatus::from_agent(s("status").unwrap_or("")),
+                summary: s("summary").map(|t| t.chars().take(4000).collect()),
+                duration_ms,
+            }]
+        }
+        (Some("assistant"), _) if helper.is_some() => {
+            let id = helper.unwrap_or_default();
+            v.pointer("/message/content")
+                .and_then(Value::as_array)
+                .map(|blocks| {
+                    blocks
+                        .iter()
+                        .filter_map(block_event)
+                        .filter_map(|e| match e {
+                            AgentEvent::Tool { name, target } => Some(AgentEvent::TaskStep { id: id.into(), tool: name, target }),
+                            _ => None,
+                        })
+                        .collect()
+                })
+                .unwrap_or_default()
+        }
         (Some("assistant"), _) => v
             .pointer("/message/content")
             .and_then(Value::as_array)
@@ -418,8 +595,11 @@ fn block_event(b: &Value) -> Option<AgentEvent> {
 
 const USAGE_URL: &str = "https://api.anthropic.com/api/oauth/usage";
 
-fn config_dir() -> (std::path::PathBuf, bool) {
-    match std::env::var_os("CLAUDE_CONFIG_DIR").filter(|d| !d.is_empty()) {
+fn config_dir(home: Option<&Path>) -> (std::path::PathBuf, bool) {
+    if let Some(dir) = home {
+        return (dir.to_path_buf(), true);
+    }
+    match std::env::var_os(HOME_ENV).filter(|d| !d.is_empty()) {
         Some(dir) => (dir.into(), true),
         None => (std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".claude"), false),
     }
@@ -467,8 +647,8 @@ fn plan_name(oauth: &Value) -> Option<String> {
     })
 }
 
-fn credentials() -> Credentials {
-    let (dir, custom) = config_dir();
+fn credentials(home: Option<&Path>) -> Credentials {
+    let (dir, custom) = config_dir(home);
     let user = std::env::var("USER").unwrap_or_default();
     let mut denied = false;
     for service in keychain_services(&dir, custom) {
@@ -489,25 +669,24 @@ fn credentials() -> Credentials {
 }
 
 /// Signed in with an API key rather than a Claude plan.
-fn uses_api_key() -> bool {
+fn uses_api_key(home: Option<&Path>) -> bool {
     if std::env::var_os("ANTHROPIC_API_KEY").is_some_and(|k| !k.is_empty()) {
         return true;
     }
-    let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-    std::fs::read_to_string(home.join(".claude.json"))
+    std::fs::read_to_string(account_file(home))
         .ok()
         .and_then(|s| serde_json::from_str::<Value>(&s).ok())
         .is_some_and(|v| v.get("primaryApiKey").and_then(Value::as_str).is_some_and(|k| !k.is_empty()))
 }
 
-fn account_usage() -> UsageReading {
+fn account_usage(home: Option<&Path>) -> UsageReading {
     use tl_core::usage::{UsageReport, UsageSource, UsageStatus};
     let now = crate::usage::now_ms();
     let failed = |status, detail: Option<String>| UsageReading { report: UsageReport::failed("claude_code", status, detail, now), retry_after_ms: None };
-    let (token, plan) = match credentials() {
+    let (token, plan) = match credentials(home) {
         Credentials::Token { token, plan } => (token, plan),
         Credentials::Denied => return failed(UsageStatus::KeychainDenied, None),
-        Credentials::None if uses_api_key() => return failed(UsageStatus::ApiKey, None),
+        Credentials::None if uses_api_key(home) => return failed(UsageStatus::ApiKey, None),
         Credentials::None => return failed(UsageStatus::SignedOut, None),
     };
     let auth = format!("Bearer {token}");
@@ -593,6 +772,22 @@ mod tests {
     }
 
     #[test]
+    fn reads_who_is_signed_in_without_the_token() {
+        let dir = std::env::temp_dir().join(format!("tl-claude-id-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let file = dir.join(".claude.json");
+        std::fs::write(&file, r#"{"oauthAccount":{"emailAddress":"me@x.dev","organizationName":"me@x.dev's Organization","planDisplayName":"Max"}}"#).expect("write");
+        assert_eq!(identity(&file), AccountIdentity { email: Some("me@x.dev".into()), org: None, plan: Some("Max".into()) });
+        std::fs::write(&file, r#"{"oauthAccount":{"emailAddress":"kang@work.dev","organizationName":"Nexcube"}}"#).expect("write");
+        assert_eq!(identity(&file).org.as_deref(), Some("Nexcube"));
+        std::fs::write(&file, r#"{"firstStartTime":"x"}"#).expect("write");
+        assert_eq!(identity(&file), AccountIdentity::default(), "a folder nobody signed in to yet");
+        assert_eq!(account_file(Some(&dir)), file);
+        assert_eq!(config_dir(Some(&dir)), (dir.clone(), true));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn reads_limits_from_the_run_stream() {
         let allowed = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1797087600,"rateLimitType":"seven_day","overageStatus":"rejected","unifiedWindows":{"seven_day":{"utilization":0.68,"resetsAt":1797087600,"status":"allowed"}}}}"#;
         let AgentEvent::Limits { windows, hit, resets_ms } = &parse_line(allowed)[0] else { panic!("limits") };
@@ -650,6 +845,50 @@ mod tests {
         assert!(silent.turn_ended(), "without echoes, the first result ends the run");
         assert!(is_replay(r#"{"type":"user","isReplay":true,"message":{"content":"hi"}}"#));
         assert!(!is_replay(r#"{"type":"user","message":{"content":[{"type":"tool_result"}]}}"#));
+    }
+
+    #[test]
+    fn resumes_at_a_message_in_a_copy() {
+        let req = |at: Option<&str>, fork: bool| RunRequest {
+            env: Vec::new(),
+            cwd: ".".into(),
+            prompt: String::new(),
+            resume_session: Some("s1".into()),
+            allow_commands: false,
+            read_only: false,
+            extra_dirs: Vec::new(),
+            resume_at: at.map(str::to_string),
+            fork_session: fork,
+            allowed_tools: Vec::new(),
+            model: Default::default(),
+            home: None,
+        };
+        assert_eq!(resume_args(&req(None, false)), vec!["--resume", "s1"]);
+        assert_eq!(resume_args(&req(None, true)), vec!["--resume", "s1", "--fork-session"]);
+        assert_eq!(resume_args(&req(Some("m1"), false)), vec!["--resume", "s1", "--resume-session-at", "m1", "--fork-session"]);
+    }
+
+    #[test]
+    fn parses_helpers_and_compaction() {
+        let started = r#"{"type":"system","subtype":"task_started","task_id":"a55","tool_use_id":"toolu_1","description":"Count lines","subagent_type":"general-purpose","task_type":"local_agent","prompt":"Read a.txt"}"#;
+        assert_eq!(
+            parse_line(started),
+            vec![AgentEvent::TaskStarted { id: "toolu_1".into(), handle: "a55".into(), kind: TaskKind::Agent, name: "general-purpose".into(), description: "Count lines".into(), prompt: "Read a.txt".into() }]
+        );
+        let shell = r#"{"type":"system","subtype":"task_started","task_id":"b7","tool_use_id":"toolu_2","description":"npm run dev","task_type":"local_bash","is_backgrounded":true}"#;
+        assert!(matches!(&parse_line(shell)[0], AgentEvent::TaskStarted { kind: TaskKind::Shell, .. }));
+        let step = r#"{"type":"assistant","parent_tool_use_id":"toolu_1","uuid":"x","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"a.txt"}},{"type":"text","text":"reading"}]}}"#;
+        assert_eq!(parse_line(step), vec![AgentEvent::TaskStep { id: "toolu_1".into(), tool: "Read".into(), target: "a.txt".into() }]);
+        assert_eq!(main_message(step), None, "a helper's message is not a point to rewind to");
+        assert_eq!(main_message(r#"{"type":"assistant","parent_tool_use_id":null,"uuid":"m1","message":{"content":[]}}"#).as_deref(), Some("m1"));
+        let done = r#"{"type":"system","subtype":"task_notification","task_id":"a55","tool_use_id":"toolu_1","status":"completed","summary":"2 lines","usage":{"duration_ms":5172}}"#;
+        assert_eq!(parse_line(done), vec![AgentEvent::TaskFinished { id: "toolu_1".into(), status: TaskStatus::Done, summary: Some("2 lines".into()), duration_ms: 5172 }]);
+        let boundary = r#"{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"manual","pre_tokens":39741,"post_tokens":4962}}"#;
+        assert_eq!(parse_line(boundary), vec![AgentEvent::Compacted { before_tokens: Some(39741), after_tokens: Some(4962), summary: None }]);
+        assert!(leftover_result(r#"{"type":"result","num_turns":0,"duration_api_ms":0}"#));
+        assert!(!leftover_result(r#"{"type":"result","num_turns":3}"#));
+        let summary = r#"{"type":"user","message":{"role":"user","content":"This session is being continued from a previous conversation.\n\nSummary:\n1. Coupons stack."}}"#;
+        assert_eq!(compact_summary(summary).as_deref(), Some("1. Coupons stack."));
     }
 
     #[test]

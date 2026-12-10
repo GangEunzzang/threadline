@@ -166,7 +166,8 @@ pub fn workers(w: &WorkersView) -> String {
                 LogKind::Note => "",
                 LogKind::Dropped => "won't start: ",
             };
-            out.push_str(&format!("  {:>4} {who}{what}{}\n", ago(l.at_ms), clip(&l.text, 80)));
+            let text = l.reason.as_ref().map(|r| r.english()).unwrap_or_else(|| l.text.clone());
+            out.push_str(&format!("  {:>4} {who}{what}{}\n", ago(l.at_ms), clip(&text, 80)));
         }
     }
     out

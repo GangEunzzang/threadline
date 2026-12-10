@@ -3,6 +3,7 @@ import { onDaemonEvent, type DaemonEvent, type Event } from "@threadline/api-cli
 import { keys } from "../shared/queryKeys";
 import { notifyIfAway } from "./notify";
 
+const WRITES = /edit|write|patch|bash|command|exec|shell/i;
 
 export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
   if (msg.kind !== "thread") return;
@@ -10,6 +11,9 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
   client.setQueryData<Event[]>(keys.thread(repo, event.feature_id), (prev) =>
     prev && !prev.some((e) => e.seq === event.seq) ? [...prev, event] : prev,
   );
+  if (event.kind.type === "agent_tool" || event.kind.type === "files_changed" || event.kind.type === "run_finished") {
+    if (event.kind.type !== "agent_tool" || WRITES.test(event.kind.tool)) void client.invalidateQueries({ queryKey: keys.files(repo, event.feature_id) });
+  }
   if (event.kind.type === "agent_text" || event.kind.type === "agent_tool" || event.kind.type === "agent_usage") return;
   void client.invalidateQueries({ queryKey: keys.features(repo) });
   void client.invalidateQueries({ queryKey: keys.feature(repo, event.feature_id) });
@@ -24,6 +28,7 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
   if (event.kind.type === "run_finished" || event.kind.type === "run_paused") void client.invalidateQueries({ queryKey: keys.usage });
   if (event.kind.type === "shipped" || event.kind.type === "released" || event.kind.type === "pr_merged") void client.invalidateQueries({ queryKey: keys.releases(repo) });
   if (event.kind.type.startsWith("pr_")) void client.invalidateQueries({ queryKey: ["pr-status", repo, event.feature_id] });
+  if (event.kind.type.startsWith("pr_") || ["shipped", "stacked_on", "restacked"].includes(event.kind.type)) void client.invalidateQueries({ queryKey: ["stack", repo] });
   if (event.kind.type === "branch_updated" || event.kind.type === "run_finished") void client.invalidateQueries({ queryKey: ["branch-status", repo, event.feature_id] });
   notifyIfAway(client, repo, event);
 }

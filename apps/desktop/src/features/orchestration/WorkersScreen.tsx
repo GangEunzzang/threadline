@@ -1,4 +1,4 @@
-import type { FeatureId, LogLine, RepoInfo, WorkerView, WorkersView, WorkState } from "@threadline/api-client";
+import type { DropReason, FeatureId, LogLine, RepoInfo, WorkerView, WorkersView, WorkState } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useRef, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
@@ -12,7 +12,7 @@ import styles from "./Workers.module.css";
 
 type Key =
   | "features" | "workers" | "stopAll" | "summaryOne" | "summaryMany" | "working" | "asking" | "lead" | "answer" | "answerTo" | "placeholder"
-  | "send" | "filesOne" | "filesMany" | "log" | "logEmpty" | "emptyTitle" | "emptyBody" | "loading" | "open" | "copy" | "copied" | "after" | "slot"
+  | "send" | "filesOne" | "filesMany" | "log" | "logEmpty" | "emptyTitle" | "emptyBody" | "loading" | "open" | "copy" | "copied" | "after" | "slot" | "whyFailed" | "whyGone" | "whyStopped" | "whyStart"
   | `log_${LogLine["kind"]}`;
 
 const text: Dict<Key> = {
@@ -48,6 +48,10 @@ const text: Dict<Key> = {
     log_dropped: "{who} won’t start: {text}",
     after: "Starts after {ids}",
     slot: "Starts when an agent is free",
+    whyFailed: "{id} failed",
+    whyGone: "{id} no longer exists",
+    whyStopped: "stopped",
+    whyStart: "couldn’t start ({message})",
   },
   ko: {
     features: "기능",
@@ -81,6 +85,10 @@ const text: Dict<Key> = {
     log_dropped: "{who} 시작 안 함: {text}",
     after: "{ids} 다음에 시작",
     slot: "에이전트가 비면 시작",
+    whyFailed: "{id} 실패",
+    whyGone: "{id} 없음",
+    whyStopped: "멈춤",
+    whyStart: "시작 실패 ({message})",
   },
 };
 
@@ -174,8 +182,22 @@ function WorkerCard({ repo, lead, w, answerRef }: { repo: string; lead: FeatureI
   );
 }
 
+function why(t: ReturnType<typeof useT<Key>>, reason: DropReason): string {
+  switch (reason.kind) {
+    case "dependency_failed":
+      return t("whyFailed", { id: reason.feature });
+    case "dependency_gone":
+      return t("whyGone", { id: reason.feature });
+    case "stopped":
+      return t("whyStopped");
+    case "start_failed":
+      return t("whyStart", { message: reason.message });
+  }
+}
+
 function logText(t: ReturnType<typeof useT<Key>>, line: LogLine, names: Map<string, string>): string {
   const who = line.worker ? (names.get(line.worker) ?? line.worker) : "";
+  if (line.reason) return t("log_dropped", { who, text: why(t, line.reason) });
   if (!line.text && (line.kind === "done" || line.kind === "failed" || line.kind === "dropped")) return t(`log_${line.kind}`, { who, text: "" }).replace(/:\s*$/, "");
   return t(`log_${line.kind}`, { who, text: line.text });
 }

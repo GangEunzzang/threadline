@@ -9,6 +9,10 @@ export type RunState = { run_id: RunId, agent: string, running: boolean, purpose
  */
 ok: boolean | null, 
 /**
+ * The agent account it ran with; none for runs from before accounts.
+ */
+account: string | null, 
+/**
  * The model the person chose for this run; none means the agent's default.
  */
 model: ModelChoice | null, };

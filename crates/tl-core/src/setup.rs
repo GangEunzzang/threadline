@@ -51,6 +51,12 @@ pub struct RepoConfig {
     /// The model each agent starts with in this repository, keyed by agent id.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub models: std::collections::BTreeMap<String, crate::model::ModelChoice>,
+    /// How hand-made commit messages are drafted, e.g. `feat: {title}\n\n{summary}`. None uses the built-in recipe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit_message: Option<String>,
+    /// Branches are `thread/<id>` only, without the feature title.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub plain_branches: bool,
 }
 
 /// Which part of the repository the map draft and design scans read.

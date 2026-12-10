@@ -2,6 +2,7 @@ pub mod changes;
 pub mod design;
 pub mod design_system;
 pub mod docs;
+pub mod files;
 pub mod features;
 pub mod library;
 pub mod qa;
@@ -62,6 +63,7 @@ pub struct Ports {
     pub maps: Arc<dyn FeatureMaps>,
     pub runs: Arc<dyn MapRuns>,
     pub docs: Arc<dyn DocFiles>,
+    pub files: Arc<dyn tl_core::ports::WorkFiles>,
     pub deployer: Arc<dyn tl_core::ports::Deployer>,
     pub releases: Arc<dyn tl_core::ports::ReleaseStore>,
     pub terminals: Arc<dyn tl_core::ports::Terminals>,
@@ -89,6 +91,10 @@ struct Inner {
     /// When each remote branch was last fetched, by name.
     fetched: Mutex<HashMap<String, i64>>,
     pr_polls: Mutex<HashMap<FeatureId, ship::Poll>>,
+    /// The host's last answer per open pull request, for features shown next to another one.
+    pr_seen: Mutex<HashMap<FeatureId, tl_core::PrStatus>>,
+    /// Reply drafts in progress by feature and thread; the handle arrives once the agent has started.
+    reply_drafts: Mutex<HashMap<(FeatureId, String), PendingRun>>,
     /// Tool rules allowed once, used by the feature's next run.
     allowed_once: Mutex<HashMap<FeatureId, Vec<String>>>,
     cli: Mutex<Option<orchestration::CliSetup>>,
@@ -98,7 +104,11 @@ struct Inner {
     /// Held while waiting workers are started; `reschedule` asks the holder to look again.
     scheduling: Mutex<()>,
     reschedule: std::sync::atomic::AtomicBool,
+    parallel: std::sync::atomic::AtomicUsize,
 }
+
+/// A run whose handle arrives once the agent has started.
+type PendingRun = Option<Box<dyn RunHandle>>;
 
 #[derive(Clone)]
 pub struct App {
@@ -129,12 +139,15 @@ impl App {
                 ask_tokens: std::sync::atomic::AtomicU64::new(1),
                 scheduling: Mutex::new(()),
                 reschedule: std::sync::atomic::AtomicBool::new(false),
+                parallel: std::sync::atomic::AtomicUsize::new(tl_core::machine::PARALLEL_AGENTS_DEFAULT as usize),
+                pr_seen: Mutex::new(HashMap::new()),
+                reply_drafts: Mutex::new(HashMap::new()),
             }),
         })
     }
 
     pub fn running_runs(&self) -> usize {
-        self.inner.runs.lock().map(|r| r.len()).unwrap_or(0) + self.inner.jobs.running() + self.inner.doc_drafts.lock().map(|r| r.len()).unwrap_or(0)
+        self.inner.runs.lock().map(|r| r.len()).unwrap_or(0) + self.inner.jobs.running() + self.inner.doc_drafts.lock().map(|r| r.len()).unwrap_or(0) + self.inner.reply_drafts.lock().map(|r| r.len()).unwrap_or(0)
     }
 
     pub fn repo(&self) -> &Path {
@@ -152,6 +165,9 @@ impl App {
     fn react(&self, event: &Event) {
         if matches!(event.kind, EventKind::Shipped { .. }) {
             self.draft_docs_after_ship(&event.feature_id);
+        }
+        if matches!(event.kind, EventKind::PrMerged { .. } | EventKind::Shipped { method: tl_core::ShipMethod::Merge, .. }) {
+            self.restack_children(&event.feature_id);
         }
     }
 

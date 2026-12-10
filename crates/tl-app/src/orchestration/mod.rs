@@ -3,7 +3,7 @@ use crate::{App, AppError, AppResult};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::time::Duration;
-use tl_core::orchestration::{log, worker_view, WorkState, WorkerView, WorkersView, MAX_WORKER_DEPTH, PARALLEL_AGENTS};
+use tl_core::orchestration::{log, worker_view, WorkState, WorkerView, WorkersView, DropReason, MAX_WORKER_DEPTH};
 use tl_core::{t, EventKind, FeatureId, FeatureView, RunId};
 
 /// How agent runs reach the `threadline` command: what goes into their environment and where its guide is.
@@ -99,7 +99,7 @@ impl App {
         self.start_from(&worker.id, from)?;
         self.approve_spec(&worker.id)?;
         self.record(parent, EventKind::WorkerStarted { worker: worker.id.clone(), agent: driver.id().into(), task: description })?;
-        if req.after.is_empty() && self.agents_working() < PARALLEL_AGENTS {
+        if req.after.is_empty() && self.agents_working() < self.parallel_agents() {
             let brief = worker_brief(&lead);
             return self.send_message(&worker.id, &brief, SendOptions { agent: Some(driver.id().into()), ..SendOptions::default() });
         }
@@ -119,6 +119,16 @@ impl App {
             up = self.load(&p)?.parent;
         }
         Ok(depth)
+    }
+
+    /// Sets how many agents may work at once here before further workers wait; at least one.
+    pub fn set_parallel_agents(&self, n: usize) {
+        self.inner.parallel.store(n.max(1), Ordering::SeqCst);
+        self.start_ready_workers();
+    }
+
+    pub fn parallel_agents(&self) -> usize {
+        self.inner.parallel.load(Ordering::SeqCst)
     }
 
     fn agents_working(&self) -> usize {
@@ -152,22 +162,22 @@ impl App {
             for dep in &after {
                 match self.load(dep).map(|d| WorkState::of(&d)) {
                     Ok(WorkState::Done) => {}
-                    Ok(WorkState::Failed) => dropped = Some(t!("{dep} failed", "{dep} 실패")),
+                    Ok(WorkState::Failed) => dropped = Some(DropReason::DependencyFailed { feature: dep.clone() }),
                     Ok(_) => ready = false,
-                    Err(_) => dropped = Some(t!("{dep} is gone", "{dep} 없음")),
+                    Err(_) => dropped = Some(DropReason::DependencyGone { feature: dep.clone() }),
                 }
             }
             if let Some(reason) = dropped {
                 self.record(&f.id, EventKind::WorkerWaitEnded { reason })?;
                 continue;
             }
-            if !ready || self.agents_working() >= PARALLEL_AGENTS {
+            if !ready || self.agents_working() >= self.parallel_agents() {
                 continue;
             }
             let Some(lead) = f.parent.as_ref().map(|p| self.load(p)).transpose()? else { continue };
             let options = SendOptions { agent: f.waiting_agent.clone(), ..SendOptions::default() };
             if let Err(e) = self.send_message(&f.id, &worker_brief(&lead), options) {
-                self.record(&f.id, EventKind::WorkerWaitEnded { reason: e.to_string() })?;
+                self.record(&f.id, EventKind::WorkerWaitEnded { reason: DropReason::StartFailed { message: e.to_string() } })?;
             }
         }
         Ok(())
@@ -274,7 +284,7 @@ impl App {
             }
             let f = self.load(fid)?;
             if f.waiting_for.is_some() && !f.last_run.as_ref().is_some_and(|r| r.running) {
-                self.record(fid, EventKind::WorkerWaitEnded { reason: t!("Stopped", "멈춤") })?;
+                self.record(fid, EventKind::WorkerWaitEnded { reason: DropReason::Stopped })?;
             }
             if f.last_run.is_some_and(|r| r.running) {
                 self.stop_run(fid)?;

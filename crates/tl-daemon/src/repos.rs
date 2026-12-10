@@ -12,6 +12,8 @@ use tl_git::GitCli;
 use tl_store::{RepoConfigFile, RepoDesignFiles, RepoSpecFiles, SqliteEventStore};
 use tokio::sync::broadcast;
 
+const ACCOUNT_PANE: &str = "account-sign-in-";
+
 pub struct SystemClock;
 
 impl Clock for SystemClock {
@@ -55,13 +57,14 @@ impl Repos {
         let terminals = Arc::new(tl_checks::PtyTerminals::saving_to(term_sink(events.clone()), data_dir.join("terminals")));
         claude.set_allow_user_mcp(machine.prefs().allow_user_mcp);
         let cli = crate::cli::setup(&data_dir, &crate::server::socket_path(&data_dir));
+        let accounts = Arc::new(tl_agents::LocalAccounts::new(&data_dir));
         Self {
             data_dir,
             apps: Mutex::new(HashMap::new()),
             events,
             started_ms: SystemClock.now_ms(),
             processes: Arc::new(tl_checks::ShellProcesses::default()),
-            usage: Arc::new(tl_app::usage::UsageBook::new(tl_agents::builtin(claude.clone()), Arc::new(SystemClock))),
+            usage: Arc::new(tl_app::usage::UsageBook::with_accounts(tl_agents::builtin(claude.clone()), Arc::new(SystemClock), accounts)),
             machine,
             claude,
             terminals,
@@ -70,6 +73,33 @@ impl Repos {
     }
 
     /// Writes every terminal's output to disk, so it shows again after the background service restarts.
+    /// Runs an account's sign-in in its own pane, not tied to any feature. The pane is reused while it runs.
+    pub fn sign_in_pane(&self, agent: &str, account: &str, cols: u16, rows: u16, restart: bool) -> Result<tl_api::AccountPane, String> {
+        use base64::Engine;
+        use tl_core::ports::Terminals;
+        let cmd = self.usage.sign_in_command(agent, account).map_err(|e| e.to_string())?;
+        let pane = format!("{ACCOUNT_PANE}{agent}-{account}");
+        if restart {
+            self.terminals.close(&pane);
+        }
+        if !self.terminals.open(&pane, &cmd.dir, Some(&cmd.command), cols, rows).map_err(|e| e.to_string())? {
+            let _ = self.terminals.resize(&pane, cols, rows);
+            self.terminals.redraw(&pane);
+        }
+        let snap = self.terminals.snapshot(&pane).ok_or_else(|| t!("The sign-in terminal closed.", "로그인 터미널이 닫혔어요."))?;
+        let attached = tl_core::terminal::TermAttached { data: base64::engine::general_purpose::STANDARD.encode(&snap.data), end: snap.end, running: snap.running, exit_code: snap.exit_code, restored: None };
+        Ok(tl_api::AccountPane { pane, command: cmd.command, attached })
+    }
+
+    pub fn close_sign_in(&self, agent: &str, account: &str) {
+        tl_core::ports::Terminals::close(self.terminals.as_ref(), &format!("{ACCOUNT_PANE}{agent}-{account}"));
+    }
+
+    /// The terminals, for a pane that belongs to an account sign-in; feature panes can't be reached this way.
+    pub fn account_pane(&self, pane: &str) -> Result<&tl_checks::PtyTerminals, String> {
+        if pane.starts_with(ACCOUNT_PANE) { Ok(self.terminals.as_ref()) } else { Err("not a sign-in terminal".into()) }
+    }
+
     pub fn save_terminals(&self) {
         tl_core::ports::Terminals::flush(self.terminals.as_ref());
     }
@@ -126,7 +156,7 @@ impl Repos {
             clock: Arc::new(SystemClock),
             agents: tl_agents::builtin(self.claude.clone()),
             checks: Arc::new(tl_checks::ShellChecks),
-            prs: Arc::new(tl_git::GhCli),
+            prs: Arc::new(tl_integrations::Hosts::system()),
             project: Arc::new(tl_project::LocalProject),
             config: Arc::new(RepoConfigFile),
             designs: Arc::new(RepoDesignFiles),
@@ -137,6 +167,7 @@ impl Repos {
             maps: Arc::new(tl_project::LocalMaps),
             runs: Arc::new(tl_project::LocalRuns),
             docs: Arc::new(tl_project::LocalDocs),
+            files: Arc::new(tl_project::LocalFiles::default()),
             deployer: Arc::new(tl_deploy::CommandDeployer::default()),
             releases: Arc::new(tl_deploy::LocalReleases),
             terminals: self.terminals.clone(),
@@ -152,6 +183,7 @@ impl Repos {
         });
         let app = App::new(root, ports, publish).map_err(|e| e.to_string())?;
         app.set_cli(self.cli.clone());
+        app.set_parallel_agents(self.machine.prefs().parallel_agents as usize);
         if let Err(e) = app.close_unowned_runs() {
             eprintln!("threadline-daemon: could not close runs left open in {}: {e}", root.display());
         }

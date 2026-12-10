@@ -276,7 +276,7 @@ fn feature_new(ctx: &mut Ctx) -> Result<Out, String> {
         let f: FeatureView = parse(ctx.call(Request::WorkerStart { repo, parent: parent.clone(), task, title, agent, from, after })?)?;
         let line = match &f.waiting_for {
             Some(after) if !after.is_empty() => format!("Starts after {}", after.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(", ")),
-            Some(_) => format!("Waiting for a free agent slot ({} at once)", tl_core::orchestration::PARALLEL_AGENTS),
+            Some(_) => "Waiting for a free agent slot (Settings → This Mac → Agents at once)".to_string(),
             None => show::agent_line(&f),
         };
         let text = format!("✓ {} · {} · worker of {parent}\n  {line}", f.id, f.title);
@@ -286,7 +286,7 @@ fn feature_new(ctx: &mut Ctx) -> Result<Out, String> {
         return Err("Describe the feature: threadline feature new \"<description>\"".into());
     }
     let from = ctx.args.value("from").map(str::to_string);
-    let mut f: FeatureView = parse(ctx.call(Request::FeatureCreate { repo: repo.clone(), description, from })?)?;
+    let mut f: FeatureView = parse(ctx.call(Request::FeatureCreate { repo: repo.clone(), description, from, on: None })?)?;
     if prompt.is_some() || ctx.args.flag("approve") {
         f = parse(ctx.call(Request::SpecApprove { repo: repo.clone(), id: f.id.clone() })?)?;
     }

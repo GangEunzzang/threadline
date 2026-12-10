@@ -6,8 +6,57 @@ use serde::{Deserialize, Serialize};
 /// What agents in Threadline runs read to use the `threadline` command.
 pub const AGENT_GUIDE: &str = include_str!("agent_guide.md");
 
-/// How many agents may work at once in one repository before new workers wait for a slot.
-pub const PARALLEL_AGENTS: usize = 3;
+/// Why a waiting worker stopped waiting without starting; the app words it in the person's language.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum DropReason {
+    DependencyFailed { feature: FeatureId },
+    DependencyGone { feature: FeatureId },
+    Stopped,
+    /// The agent couldn't be started; `message` is what it said.
+    StartFailed { message: String },
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Coded {
+    DependencyFailed { feature: FeatureId },
+    DependencyGone { feature: FeatureId },
+    Stopped,
+    StartFailed { message: String },
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Stored {
+    Code(Coded),
+    Text(String),
+}
+
+/// Also reads early builds, which saved the reason as text.
+impl<'de> Deserialize<'de> for DropReason {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(match Stored::deserialize(d)? {
+            Stored::Code(Coded::DependencyFailed { feature }) => Self::DependencyFailed { feature },
+            Stored::Code(Coded::DependencyGone { feature }) => Self::DependencyGone { feature },
+            Stored::Code(Coded::Stopped) => Self::Stopped,
+            Stored::Code(Coded::StartFailed { message }) => Self::StartFailed { message },
+            Stored::Text(message) => Self::StartFailed { message },
+        })
+    }
+}
+
+impl DropReason {
+    pub fn english(&self) -> String {
+        match self {
+            Self::DependencyFailed { feature } => format!("{feature} failed"),
+            Self::DependencyGone { feature } => format!("{feature} no longer exists"),
+            Self::Stopped => "stopped".into(),
+            Self::StartFailed { message } => format!("couldn't start: {message}"),
+        }
+    }
+}
 
 /// How deep workers may nest: a lead's workers are level 1, their workers level 2, and so on.
 pub const MAX_WORKER_DEPTH: u32 = 3;
@@ -118,6 +167,8 @@ pub struct LogLine {
     /// The worker it is about; none for the lead's own notes.
     pub worker: Option<FeatureId>,
     pub text: String,
+    /// Why a waiting worker won't start, for `Dropped` lines.
+    pub reason: Option<DropReason>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -193,7 +244,7 @@ pub fn log(lead: &[Event], workers: &[(FeatureId, Vec<Event>)]) -> Vec<LogLine> 
     for (who, events) in threads {
         let mut asking = false;
         for e in events {
-            let line = |kind, worker: Option<&FeatureId>, text: &str| LogLine { at_ms: e.at_ms, kind, worker: worker.cloned(), text: clip(text.trim(), SAID_CHARS) };
+            let line = |kind, worker: Option<&FeatureId>, text: &str| LogLine { at_ms: e.at_ms, kind, worker: worker.cloned(), text: clip(text.trim(), SAID_CHARS), reason: None };
             match &e.kind {
                 EventKind::WorkerStarted { worker, task, .. } => out.push(line(LogKind::Started, Some(worker), &first_line(task))),
                 EventKind::LeadNote { text } => out.push(line(LogKind::Note, who, text)),
@@ -214,7 +265,7 @@ pub fn log(lead: &[Event], workers: &[(FeatureId, Vec<Event>)]) -> Vec<LogLine> 
                     let text = summary.as_deref().map(first_line).unwrap_or_default();
                     out.push(line(if *ok { LogKind::Done } else { LogKind::Failed }, who, &text));
                 }
-                EventKind::WorkerWaitEnded { reason } => out.push(line(LogKind::Dropped, who, reason)),
+                EventKind::WorkerWaitEnded { reason } => out.push(LogLine { reason: Some(reason.clone()), ..line(LogKind::Dropped, who, "") }),
                 _ => {}
             }
         }
@@ -330,9 +381,12 @@ mod tests {
         running.push(started(3, "FEAT-3"));
         assert_eq!(worker(&running).state, WorkState::Working);
         assert!(worker(&running).after.is_empty());
-        events.push(ev(3, "FEAT-3", EventKind::WorkerWaitEnded { reason: "FEAT-2 failed".into() }));
+        events.push(ev(3, "FEAT-3", EventKind::WorkerWaitEnded { reason: DropReason::DependencyFailed { feature: FeatureId::from_number(2) } }));
         assert_eq!(worker(&events).state, WorkState::Queued);
         let lines = log(&[], &[(FeatureId::from_number(3), events)]);
-        assert_eq!(lines.last().map(|l| (l.kind, l.text.as_str())), Some((LogKind::Dropped, "FEAT-2 failed")));
+        let old: EventKind = serde_json::from_str(r#"{"type":"worker_wait_ended","reason":"FEAT-2 failed"}"#).expect("reads old text");
+        assert_eq!(old, EventKind::WorkerWaitEnded { reason: DropReason::StartFailed { message: "FEAT-2 failed".into() } });
+        let last = lines.last().expect("line");
+        assert_eq!((last.kind, last.reason.as_ref().map(DropReason::english).as_deref()), (LogKind::Dropped, Some("FEAT-2 failed")));
     }
 }
