@@ -5,6 +5,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useRef, useState } from "react";
 import { elementLabel, useComposerRefs, type ElementRef } from "../../shared/composerRefs";
 import { Notice } from "../../shared/Notice";
+import { BlockerCards } from "../../entities/blocker";
 import { useT, type Dict } from "../../shared/i18n";
 import { useStartPreview, usePreview, useSendToAgent, useStopProcess } from "./api";
 import { addEntry, customSize, errorsMessage, FIT, PRESETS, readConsole, readLocation, rotate, toApp, toProxy, type ConsoleEntry, type Viewport } from "./browser";
@@ -137,6 +138,7 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
   const send = useSendToAgent(repo, feature.id);
   const [reload, setReload] = useState(0);
   const [showLog, setShowLog] = useState(false);
+  const [blocked, setBlocked] = useState(false);
   const v = preview.data;
   const running = !!v?.process?.running;
   const frame = useRef<HTMLIFrameElement>(null);
@@ -284,7 +286,7 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
           </>
         )}
         {!running && (
-          <Button kind="primary" onClick={() => start.mutate()} disabled={start.isPending || !v}>
+          <Button kind={blocked ? "secondary" : "primary"} onClick={() => start.mutate()} disabled={start.isPending || !v}>
             {t("start")}
           </Button>
         )}
@@ -417,6 +419,7 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
         </div>
       )}
       {start.error && <Notice onDismiss={() => start.reset()}>{start.error.message}</Notice>}
+      {v?.process && !running && v.process.exit_code !== 0 && v.process.output && <BlockerCards repo={repo} text={v.process.output} onRetry={() => start.mutate()} onFound={setBlocked} />}
       {v?.process && !running && v.process.output && (
         <pre className={styles.pre} data-selectable>
           {v.process.output.slice(-4000)}

@@ -211,6 +211,14 @@ pub enum Request {
     MapRuns { repo: String, screen: String, feature: Option<tl_core::FeatureId> },
     #[serde(rename = "map.cancel")]
     MapCancel { repo: String, feature: Option<tl_core::FeatureId>, screen: String },
+    /// Cards for what a failure needs: `needs` from a run's manifest, what `text` (its output) points at, and `probes` to check.
+    #[serde(rename = "blockers.find")]
+    BlockersFind { repo: String, #[serde(default)] text: String, #[serde(default)] needs: Vec<tl_core::blocker::Blocker>, #[serde(default)] probes: Vec<tl_core::blocker::Probe> },
+    /// Runs one of a card's fixes; only ever sent when the person pressed it or allowed it for the repository.
+    #[serde(rename = "blockers.fix")]
+    BlockersFix { repo: String, blocker: tl_core::blocker::Blocker, fix: u32 },
+    #[serde(rename = "blockers.auto")]
+    BlockersAuto { repo: String, id: String, on: bool },
     #[serde(rename = "map.compare")]
     MapCompare { repo: String, screen: String, run: String },
     #[serde(rename = "qa.screens")]

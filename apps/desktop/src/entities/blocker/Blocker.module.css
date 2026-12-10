@@ -1,0 +1,21 @@
+.list { display: flex; flex-direction: column; gap: 8px; }
+.card { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--tl-radius-card); border: 1px solid var(--tl-you-line); background: var(--tl-you-soft); color: var(--tl-ink); }
+.cleared { border-color: var(--tl-line); background: var(--tl-ok-soft); }
+.head { display: flex; align-items: flex-start; gap: 10px; }
+.icon { flex: none; display: inline-flex; margin-top: 2px; color: var(--tl-you); }
+.cleared .icon { color: var(--tl-ok); }
+.text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.title { margin: 0; font-size: var(--tl-size-body); font-weight: 600; overflow-wrap: anywhere; }
+.inline { font-family: var(--tl-mono); font-size: 0.92em; }
+.detail { margin: 0; font-size: 12px; line-height: 1.5; color: var(--tl-sub); overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 26px; }
+.runs { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 26px; font-size: 12px; color: var(--tl-sub); }
+.code { font-family: var(--tl-mono); font-size: 11px; padding: 2px 6px; border-radius: 6px; background: var(--tl-raised); border: 1px solid var(--tl-line); color: var(--tl-ink); overflow-wrap: anywhere; max-width: 100%; }
+.status { margin: 0; display: flex; align-items: center; gap: 8px; padding-left: 26px; font-size: 12px; color: var(--tl-sub); }
+.pulse { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--tl-you); animation: pulse 1.2s ease-in-out infinite; }
+.output { margin-left: 26px; font-size: 12px; color: var(--tl-sub); }
+.output pre { margin: 6px 0 0; max-height: 160px; overflow: auto; padding: 8px; border-radius: 8px; background: var(--tl-sunken); font-family: var(--tl-mono); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.auto { display: flex; align-items: center; gap: 6px; padding-left: 26px; font-size: 12px; color: var(--tl-sub); }
+.auto input { margin: 0; accent-color: var(--tl-you); }
+@keyframes pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }

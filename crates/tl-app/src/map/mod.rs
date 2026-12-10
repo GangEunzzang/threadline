@@ -73,6 +73,7 @@ impl App {
                         run.target = m.target;
                         run.steps = m.steps;
                         run.video = m.video;
+                        run.needs = m.needs.into_iter().filter_map(tl_core::blocker::Need::into_blocker).collect();
                     }
                     run.current = None;
                     run.pending = Vec::new();

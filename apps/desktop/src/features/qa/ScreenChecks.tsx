@@ -54,7 +54,7 @@ const text: Dict<
 
 const STATE_CLASS = { notRun: styles.stateNotRun, running: styles.stateRunning, passed: styles.statePassed, failed: styles.stateFailed };
 
-function Screen({ repo, feature, screen }: { repo: string; feature: FeatureView; screen: FeatureScreen }) {
+function Screen({ repo, feature, screen, onRunAgain }: { repo: string; feature: FeatureView; screen: FeatureScreen; onRunAgain: () => void }) {
   const t = useT(text);
   const go = useRoute((s) => s.go);
   const latest = screen.runs[0];
@@ -71,7 +71,7 @@ function Screen({ repo, feature, screen }: { repo: string; feature: FeatureView;
         {latest && <span className={styles.meta}>· {ago(latest.started_ms)}{latest.auto ? ` · ${t("auto")}` : ""}</span>}
       </summary>
       {screen.runnable ? (
-        <RunsPanel repo={repo} screen={screen.id} feature={feature.id} onSent={(id) => go({ name: "feature", id })} />
+        <RunsPanel repo={repo} screen={screen.id} feature={feature.id} onSent={(id) => go({ name: "feature", id })} onRunAgain={onRunAgain} />
       ) : (
         <p className={styles.help}>{t("noCommand")}</p>
       )}
@@ -117,7 +117,7 @@ export function ScreenChecks({ repo, feature }: { repo: string; feature: Feature
         </div>
       )}
       {data && data.map_exists && data.screens.length === 0 && <p className={styles.help}>{t("noScreens")}</p>}
-      {data?.screens.map((s) => <Screen key={s.id} repo={repo} feature={feature} screen={s} />)}
+      {data?.screens.map((s) => <Screen key={s.id} repo={repo} feature={feature} screen={s} onRunAgain={() => run.mutate(undefined)} />)}
     </section>
   );
 }

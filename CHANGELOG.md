@@ -6,6 +6,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Added
 
+- When a map run, the checks, the preview or a cloud machine fails because something on this Mac is off or missing, a card says what and offers the fix (MAP-8): Docker Desktop off (**Start Docker**) or not installed (**Install with Homebrew**, **Get Docker Desktop**), the simulator shut down (**Start it again**), idb's simulator helper stopped (**Start it**), an Android emulator off, a CLI such as `maestro`, `gh`, `glab`, `op` or `doppler` missing (**Install**), or a port another program holds (**Stop** it). The card shows what will run before you press it, nothing starts or installs without your click, it shows progress (“Starting Docker… 12 s”) and runs the step again once the Mac is ready. **Always start Docker when a run here needs it** is an opt-in per repository. Journey commands can name what they need with `needs` in `manifest.json`.
 - Cloud workspaces (CLD-1–4): **Cloud** at the top of a feature moves it to a machine made with your own Docker, a remote host you added, GitHub Codespaces, Fly.io, Daytona or E2B. The feature folder goes up before each message, the agent runs there with its output in the chat, and its changes come back when it finishes. The bar shows uptime and cost so far, stops the machine after the idle time you pick, and **Bring it to this Mac** deletes it.
 - Computer use (QA-11–13): agents drive desktop apps on this Mac with the `threadline-computer` tool after you allow each app; every action shows in the chat with its screenshot and a replay, kept as run evidence, and journey commands can use the same tool as steps, with a starter journey command for macOS apps in Repository setup.
 - Phone companion (MOB-1..6): turn it on in Settings → Phone and pair a phone with a QR code. The background service serves a phone web app over HTTPS on your local network, with this Mac's own certificate: the feature list, inbox, a feature's chat (reply, answer, allow a command, approve the spec, stop), screen checks with screenshots, and agents. Notifications reach the phone through Web Push; Tailscale is an opt-in way in from elsewhere.
@@ -66,6 +67,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- Shutting down or swapping the background service no longer kills helpers that a finished journey command left running, such as the simulator's `idb_companion`; only commands still running are stopped.
 - The phone companion listens only on this Mac's private addresses and loopback, not on every network interface, and moves to the new address when you change networks.
 - Design options the agent drew no longer count as the Build step's changed files.
 - The sidebar's memory warning says it's the Mac that is short of memory, and that the number is what Threadline uses.

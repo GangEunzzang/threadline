@@ -271,6 +271,17 @@
               "pass_when": "The second message is queued, sent, or still in the composer",
               "watch_out": "While the first send is still on its way, Enter does nothing; its reply must not wipe what was typed since",
               "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "A preview port that's taken",
+              "steps": [
+                "Another program listens on the preview's port",
+                "Preview → Start preview",
+                "Stop it"
+              ],
+              "pass_when": "The card names the program and its pid with kill <pid>; after it stops the preview starts again by itself",
+              "watch_out": "The port holder is a node process the journey starts itself; lsof is the real one",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
             }
           ]
         }
@@ -511,6 +522,17 @@
               "pass_when": "Each done-when item shows as met",
               "watch_out": "Verification is a read-only agent run; it must not change files.",
               "command": "node apps/desktop/e2e/run.mjs checks"
+            },
+            {
+              "name": "A missing tool in the checks",
+              "steps": [
+                "Checks command glab --version on a Mac without glab",
+                "Run checks",
+                "Install"
+              ],
+              "pass_when": "The card says `glab` isn't installed with brew install glab; after the install the checks run again by themselves and pass",
+              "watch_out": "Runs on a pretend Mac (e2e/fakes/mac): docker, brew, open, xcrun and idb_companion are stand-ins, so nothing real starts, installs or opens.",
+              "command": "node apps/desktop/e2e/run.mjs checks"
             }
           ]
         }
@@ -655,6 +677,76 @@
               ],
               "pass_when": "The prototype shows the passing run's step 'Open the page'",
               "watch_out": "Only screens with a passing run that has screenshots are in it.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Docker off: ask then start it",
+              "steps": [
+                "A journey that needs Docker, with Docker Desktop off",
+                "Run",
+                "See the card in the run panel",
+                "Start Docker",
+                "Korean and dark"
+              ],
+              "pass_when": "The card says 'Docker Desktop is off' and shows open -a \"Docker\" before anything runs; Start Docker shows 'Starting Docker… N s', and once Docker answers the run goes again by itself and passes",
+              "watch_out": "Runs on a pretend Mac (e2e/fakes/mac): docker, brew, open, xcrun and idb_companion are stand-ins, so nothing real starts, installs or opens.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Docker missing: install it first",
+              "steps": [
+                "A journey that needs Docker, on a Mac without it",
+                "Run",
+                "Get Docker Desktop",
+                "Install with Homebrew",
+                "Start Docker"
+              ],
+              "pass_when": "The card offers Install with Homebrew (brew install --cask docker) and Get Docker Desktop; after the install it asks to start Docker, and only then the run passes",
+              "watch_out": "Runs on a pretend Mac (e2e/fakes/mac): docker, brew, open, xcrun and idb_companion are stand-ins, so nothing real starts, installs or opens.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Always start Docker for this repository",
+              "steps": [
+                "Run with Docker off",
+                "Tick Always start Docker",
+                "Stop Docker and run again"
+              ],
+              "pass_when": "Ticking it starts Docker and runs again; the next run that needs Docker starts it without asking; the choice is kept in .threadline/fixes.json",
+              "watch_out": "Runs on a pretend Mac (e2e/fakes/mac): docker, brew, open, xcrun and idb_companion are stand-ins, so nothing real starts, installs or opens.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "The simulator shut down",
+              "steps": [
+                "A journey whose simulator was shut down",
+                "Run",
+                "Start it again"
+              ],
+              "pass_when": "The card says the simulator is off, shows xcrun simctl boot <udid>; open -a Simulator, and after it boots the run passes",
+              "watch_out": "Runs on a pretend Mac (e2e/fakes/mac): docker, brew, open, xcrun and idb_companion are stand-ins, so nothing real starts, installs or opens.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "The simulator's control helper stopped",
+              "steps": [
+                "A journey whose idb call fails with a stale companion socket",
+                "Run",
+                "Start it"
+              ],
+              "pass_when": "The card says the simulator's control helper isn't running, shows the idb_companion command, and after it answers on its socket the run passes",
+              "watch_out": "Runs on a pretend Mac (e2e/fakes/mac): docker, brew, open, xcrun and idb_companion are stand-ins, so nothing real starts, installs or opens.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "A journey command names what it needs",
+              "steps": [
+                "A journey command writes needs to manifest.json",
+                "Run",
+                "Install the dev build"
+              ],
+              "pass_when": "The card uses the manifest's title and fix, runs its command on the click, and the run passes after it succeeds",
+              "watch_out": "Runs on a pretend Mac (e2e/fakes/mac): docker, brew, open, xcrun and idb_companion are stand-ins, so nothing real starts, installs or opens.",
               "command": "node apps/desktop/e2e/run.mjs map"
             }
           ]
@@ -1383,8 +1475,19 @@
                 "A PATH with no docker",
                 "Open a feature → Cloud"
               ],
-              "pass_when": "Docker reads 'isn't installed' with brew install --cask docker to copy, and can't be picked",
+              "pass_when": "Docker reads 'isn't installed' with a card that offers Get Docker Desktop (and Install with Homebrew when brew is there), and can't be picked",
               "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs cloud"
+            },
+            {
+              "name": "Docker off in the cloud picker",
+              "steps": [
+                "Docker Desktop installed and off",
+                "Feature → Cloud",
+                "Start Docker"
+              ],
+              "pass_when": "The Docker row shows the card; after Docker answers the providers are checked again and Docker can be picked",
+              "watch_out": "Runs on a pretend Mac (e2e/fakes/mac): docker, brew, open, xcrun and idb_companion are stand-ins, so nothing real starts, installs or opens.",
               "command": "node apps/desktop/e2e/run.mjs cloud"
             }
           ]

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Notice } from "../../shared/Notice";
 import { ago, duration } from "../../shared/time";
 import { CriteriaList } from "../../entities/feature";
+import { BlockerCards } from "../../entities/blocker";
 import { useT, type Dict } from "../../shared/i18n";
 import { useAskForFix, useRunChecks, useSuggestedChecks, useVerify, useVerifySpec } from "./api";
 import styles from "./Checks.module.css";
@@ -116,6 +117,8 @@ function Result({ repo, feature }: { repo: string; feature: FeatureView }) {
   const t = useT(text);
   const checks = feature.checks;
   const fix = useAskForFix(repo, feature.id);
+  const again = useRunChecks(repo, feature.id);
+  const [blocked, setBlocked] = useState(false);
   if (!checks) return null;
   if (checks.running) {
     return (
@@ -138,6 +141,7 @@ function Result({ repo, feature }: { repo: string; feature: FeatureView }) {
         </span>
       </div>
       {checks.stale && <p className={styles.stale}>{t("stale")}</p>}
+      {!ok && !checks.stale && <BlockerCards repo={repo} text={checks.output} onRetry={() => again.mutate(checks.command)} onFound={setBlocked} />}
       {checks.output ? (
         <pre className={styles.output} data-selectable tabIndex={0} aria-label={t("output")}>
           {checks.output}
@@ -147,7 +151,7 @@ function Result({ repo, feature }: { repo: string; feature: FeatureView }) {
       )}
       {!ok && !checks.stale && (
         <div className={styles.actions}>
-          <Button kind="primary" icon={<Icon name="agents" size={13} />} disabled={fix.isPending} onClick={() => fix.mutate(fixPrompt(checks.command, checks.output))}>
+          <Button kind={blocked ? "secondary" : "primary"} icon={<Icon name="agents" size={13} />} disabled={fix.isPending} onClick={() => fix.mutate(fixPrompt(checks.command, checks.output))}>
             {t("askFix")}
           </Button>
           <span className={styles.help}>{t("fixHelp")}</span>

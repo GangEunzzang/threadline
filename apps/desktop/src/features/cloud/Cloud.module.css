@@ -18,6 +18,7 @@
 .price { flex: none; font-size: 12px; color: var(--tl-sub); text-align: right; max-width: 40%; }
 .badge { white-space: nowrap; font-size: 10px; font-weight: 500; padding: 1px 6px; border-radius: 999px; background: var(--tl-sunken); border: 1px solid var(--tl-line); color: var(--tl-sub); }
 .fix { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px 54px; font-size: 12px; color: var(--tl-sub); }
+.blocker { display: block; padding: 0 10px 10px; }
 .code { font-family: var(--tl-mono); font-size: 11px; padding: 2px 6px; border-radius: 6px; background: var(--tl-sunken); color: var(--tl-ink); overflow-wrap: anywhere; }
 .loading { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-size: 12px; color: var(--tl-sub); }
 .row { display: flex; align-items: center; gap: 8px; }

@@ -166,6 +166,7 @@ The map of the user's own app: every screen, how to reach it, and what "working"
 | MAP-4 | Show which features changed a screen | 8 · Feature map | built | v0.1 |
 | MAP-5 | Run a screen's journeys, or all of them | 8 · Feature map | built (runs each screen’s journey commands; results kept as runs, QA-6) | v0.1 |
 | MAP-6 | Latest screenshot on map cards | 8 · Feature map | built | v0.2 |
+| MAP-8 | What a run needs on this Mac: a card that names the blocker (Docker off or missing, simulator off, idb helper stopped, Android emulator off, a CLI missing, a port taken), shows the fix, runs it only on a click, shows progress and runs the step again; journey commands can report `needs` in `manifest.json` | 8 · Feature map | built (on map runs, the run panel, Checks, the preview and the cloud picker; the Android emulator card needs an AVD to start and isn't covered by a journey) | v0.4 |
 | MAP-7 | Auto-runs: after the agent builds a feature, run the journeys of the screens it changed before ship; off by default, one queue per repository, a failure warns and doesn't block | 8 · Feature map | built (Repository setup switch; queue shown on the map and the Checks step, where a waiting run can be removed and the running one stopped) | v0.2.1 |
 
 ## PT · Prototypes

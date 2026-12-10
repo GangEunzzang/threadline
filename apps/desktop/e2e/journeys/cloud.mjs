@@ -2,12 +2,15 @@ import { mkdirSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
+import { macCalls, pretendMac } from "../lib/mac.mjs";
 
 const FAKES = join(dirname(fileURLToPath(import.meta.url)), "..", "fakes");
 const NO_DOCKER = "Without Docker on the PATH";
+const DOCKER_OFF = "Docker off in the cloud picker";
 
 // One journey runs with a PATH that has node and git but no docker, the way a Mac without Docker looks.
-export const env = ({ work, journey }) => {
+export const env = ({ work, fakeDir, journey }) => {
+  if (journey === DOCKER_OFF) return pretendMac({ fakeDir, tools: ["docker"], apps: ["Docker"], state: { docker: "stopped" } });
   if (journey !== NO_DOCKER) return {};
   const bin = join(work, "no-docker-bin");
   mkdirSync(bin, { recursive: true });
@@ -18,7 +21,7 @@ export const env = ({ work, journey }) => {
       /* already linked */
     }
   }
-  return { PATH: `${FAKES}:${bin}:/usr/bin:/bin:/usr/sbin:/sbin` };
+  return { PATH: `${FAKES}:${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, THREADLINE_TOOL_DIRS: "" };
 };
 
 const RAW = /failed to connect to the docker API|dial unix|Cannot connect to the Docker daemon|No such file or directory|os error/i;
@@ -99,12 +102,30 @@ export default {
       await providersLoaded(t);
     });
     await t.step("Docker says it isn't installed and how to get it", async () => {
-      // Docker Desktop installed outside the PATH is still found, and then reads as not running instead.
+      await t.see(t.page.getByText("Docker isn’t installed", { exact: true }), 15_000);
+      await t.see(t.page.getByRole("button", { name: "Get Docker Desktop" }));
       const note = await docker(t).innerText();
-      if (/isn’t installed/.test(note)) await t.see(t.page.getByText("brew install --cask docker").first());
-      else if (!/isn’t running|isn’t answering/.test(note)) throw new Error(`Docker says: ${note}`);
       if (RAW.test(note)) throw new Error(`raw Docker error: ${note}`);
       if (await docker(t).isEnabled()) throw new Error("Docker can be picked");
+    });
+  },
+
+  [DOCKER_OFF]: async (t) => {
+    await t.step("Feature → Cloud with Docker Desktop off", async () => {
+      await openCloud(t);
+      await providersLoaded(t);
+      await t.see(t.page.getByText("Docker Desktop is off", { exact: true }), 15_000);
+      if (await docker(t).isEnabled()) throw new Error("Docker can be picked while it is off");
+      if (macCalls(t.fakeDir, "open").length) throw new Error("Docker started without a click");
+    });
+    await t.step("Start Docker, and Docker can be picked", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Start Docker" }));
+      await t.see(t.page.getByText(/Starting Docker… \d+ s/), 5_000);
+      await t.until(async () => docker(t).isEnabled(), { timeout: 30_000, what: "the Docker row to be ready" });
+    });
+    await t.step("Korean", async () => {
+      await t.lang("ko");
+      await t.tap(t.page.getByRole("button", { name: "클라우드", exact: true })).catch(() => undefined);
     });
   },
 };

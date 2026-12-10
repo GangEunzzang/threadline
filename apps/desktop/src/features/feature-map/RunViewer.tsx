@@ -6,6 +6,7 @@ import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { ago, duration } from "../../shared/time";
 import { liveRows, outcome, Shot, shotIndexes, StepViewer, type LiveRow, type RunOutcome } from "../../entities/run";
+import { BlockerCards, runText } from "../../entities/blocker";
 import { clampWidth, useRunViewer } from "./runViewerStore";
 import styles from "./RunViewer.module.css";
 
@@ -200,7 +201,7 @@ function Resizer() {
 }
 
 /** The right-hand panel: the app moving through a run live, then the recording and every step. */
-export function RunViewer({ repo, screenName, onSent }: { repo: string; screenName: string; onSent: (id: FeatureId) => void }) {
+export function RunViewer({ repo, screenName, onSent, onRunAgain }: { repo: string; screenName: string; onSent: (id: FeatureId) => void; onRunAgain?: () => void }) {
   const t = useT(text);
   const screen = useRunViewer((s) => s.screen);
   const chosen = useRunViewer((s) => s.run);
@@ -254,6 +255,7 @@ export function RunViewer({ repo, screenName, onSent }: { repo: string; screenNa
       {runs.data && !run && <p className={styles.meta}>{t("noRuns")}</p>}
       {run && (
         <>
+          {state === "failed" && run.id === runs.data?.[0]?.id && <BlockerCards repo={repo} text={runText(run)} needs={run.needs} onRetry={onRunAgain} />}
           <div className={styles.stage}>{state === "running" ? <LiveScreen repo={repo} run={run} /> : <Replay key={run.id} repo={repo} run={run} />}</div>
           <ol className={styles.rows} aria-label={t("steps")}>
             {rows.map((r, i) => (

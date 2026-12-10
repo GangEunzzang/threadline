@@ -1,0 +1,9 @@
+#!/usr/bin/env node
+// Stand-in for macOS `open`: never opens anything. `open -a Docker` starts the pretend Docker.
+import { record, write } from "./state.mjs";
+
+const args = process.argv.slice(2);
+record("open", args);
+const app = args[0] === "-a" ? args[1] : null;
+if (app === "Docker") write({ docker: "starting", docker_at: Date.now() });
+process.exit(0);

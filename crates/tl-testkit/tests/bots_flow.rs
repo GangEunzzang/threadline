@@ -70,6 +70,7 @@ fn kit_with(agent: Arc<dyn AgentDriver>, at_once: u32, settings: impl FnOnce(&mu
     let ports = Ports {
         providers: Arc::new(Vec::new),
         computer: Arc::new(tl_testkit::MemoryComputerPrefs::default()),
+        probes: Arc::new(tl_testkit::FakeProbes::default()),
         agent_env: Vec::new(),
         store: Arc::new(SqliteEventStore::in_memory().expect("store")),
         specs: Arc::new(MemorySpecs::default()),

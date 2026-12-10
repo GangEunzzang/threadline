@@ -3,6 +3,7 @@ import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
+import { BlockerCards, providerProbe } from "../../entities/blocker";
 import { useCloudActions, useProviders } from "./api";
 import { CloudStatus } from "./CloudBar";
 import { dollars, IDLE_CHOICES, sortProviders } from "./model";
@@ -11,7 +12,7 @@ import styles from "./Cloud.module.css";
 const text: Dict<
   | "kicker" | "where" | "thisMac" | "thisMacNote" | "free" | "perHour" | "billed" | "untested" | "untestedTitle" | "idle" | "min" | "hour"
   | "cancel" | "start" | "starting" | "loading" | "failedToList" | "retry" | "fix" | "kickerOn" | "steps" | "shell" | "openShell" | "install"
-  | "remove" | "note" | "copy" | "copied"
+  | "remove" | "note" | "copy" | "copied" | "checkAgain"
 > = {
   en: {
     kicker: "Run on a cloud machine",
@@ -42,6 +43,7 @@ const text: Dict<
     note: "Each message copies the feature folder up first; what the agent changes comes back when its run ends. The agent signs in there with ANTHROPIC_API_KEY or OPENAI_API_KEY, or in the machine’s shell.",
     copy: "Copy",
     copied: "Copied",
+    checkAgain: "Check again",
   },
   ko: {
     kicker: "클라우드 머신에서 실행",
@@ -72,6 +74,7 @@ const text: Dict<
     note: "메시지를 보낼 때마다 기능 폴더를 먼저 올리고, 실행이 끝나면 에이전트가 바꾼 내용을 가져와요. 에이전트는 ANTHROPIC_API_KEY·OPENAI_API_KEY나 머신 셸에서 로그인해요.",
     copy: "복사",
     copied: "복사함",
+    checkAgain: "다시 확인",
   },
 };
 
@@ -94,8 +97,9 @@ function Fix({ command }: { command: string }) {
   );
 }
 
-function Option({ p, on, pick }: { p: CloudProvider; on: boolean; pick: () => void }) {
+function Option({ repo, p, on, pick, recheck }: { repo: string; p: CloudProvider; on: boolean; pick: () => void; recheck: () => void }) {
   const t = useT(text);
+  const probe = providerProbe(p);
   const price = p.free ? t("free") : p.cost_per_hour != null ? t("perHour", { cost: dollars(p.cost_per_hour) }) : t("billed");
   return (
     <li className={on ? styles.optionOn : p.ready ? styles.option : styles.optionOff}>
@@ -112,11 +116,17 @@ function Option({ p, on, pick }: { p: CloudProvider; on: boolean; pick: () => vo
               </span>
             )}
           </span>
-          <span className={styles.optionNote}>{p.ready ? p.machine : p.reason}</span>
+          <span className={styles.optionNote}>{p.ready || probe ? p.machine : p.reason}</span>
         </span>
         <span className={styles.price}>{price}</span>
       </button>
-      {!p.ready && p.fix && <Fix command={p.fix} />}
+      {probe ? (
+        <span className={styles.blocker}>
+          <BlockerCards repo={repo} probes={[probe]} onRetry={recheck} retryLabel={t("checkAgain")} />
+        </span>
+      ) : (
+        !p.ready && p.fix && <Fix command={p.fix} />
+      )}
     </li>
   );
 }
@@ -152,7 +162,7 @@ function Picker({ repo, feature, onClose }: { repo: string; feature: FeatureView
           </li>
         )}
         {list.map((p) => (
-          <Option key={p.id} p={p} on={picked === p.id} pick={() => setPicked(p.id)} />
+          <Option key={p.id} repo={repo} p={p} on={picked === p.id} pick={() => setPicked(p.id)} recheck={() => void providers.refetch()} />
         ))}
       </ul>
       {providers.isError && (

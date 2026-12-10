@@ -1,3 +1,9 @@
+import { macCalls, pretendMac } from "../lib/mac.mjs";
+
+const MISSING_TOOL = "A missing tool in the checks";
+
+export const env = ({ fakeDir, journey }) => (journey === MISSING_TOOL ? pretendMac({ fakeDir, tools: ["brew"] }) : {});
+
 const SPEC = "Show the cart count in the header\nCustomers see how many items are in the cart.\n\n## Done when\n- The header shows the count\n- An empty cart shows 0";
 
 const criteria = (items) => "Checked both.\n\n```criteria\n" + JSON.stringify(items) + "\n```";
@@ -86,6 +92,36 @@ export default {
     await t.step("The check could not change files", async () => {
       const call = t.calls("claude").at(-1);
       if (call.mode !== "plan") throw new Error(`the spec check ran with --permission-mode ${call.args[call.args.indexOf("--permission-mode") + 1]}, so the agent may change files`);
+    });
+  },
+
+  [MISSING_TOOL]: async (t) => {
+    const config = { agent: "claude_code", checks: "glab --version", preview: { command: "npm start", url: "http://localhost:4173" } };
+    await t.open(t.fixture("shop", { files: { "threadline/config.json": config } }));
+    await t.step("A feature the agent built", async () => {
+      await built(t, { "src/header.js": "export const header = (n) => `Cart (${n})`;\n" });
+    });
+    await t.step("The checks need glab, which isn't installed", async () => {
+      await checksTab(t);
+      await t.tap(t.page.getByRole("button", { name: "Run checks" }).last());
+      await t.see(t.page.getByText("Failed", { exact: true }).first(), 20_000);
+      await t.see(t.page.getByRole("heading", { name: "glab isn’t installed" }), 10_000);
+      await t.see(t.page.getByText("brew install glab", { exact: true }));
+      if (macCalls(t.fakeDir, "brew").length) throw new Error("brew ran without a click");
+    });
+    await t.step("Install shows progress", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Install", exact: true }));
+      await t.see(t.page.getByText(/Installing… \d+ s/), 5_000);
+    });
+    await t.step("Installed, the checks run again and pass", async () => {
+      await t.see(t.page.getByText("Passed", { exact: true }).first(), 30_000);
+      const brew = macCalls(t.fakeDir, "brew");
+      if (brew.length !== 1 || brew[0].args.join(" ") !== "install glab") throw new Error(`brew got ${JSON.stringify(brew)}`);
+    });
+    await t.step("Korean", async () => {
+      await t.lang("ko");
+      await checksTab(t).catch(() => undefined);
+      await t.see(t.page.getByText("통과", { exact: true }).first());
     });
   },
 };

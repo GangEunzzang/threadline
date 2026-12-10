@@ -1,0 +1,31 @@
+#!/usr/bin/env node
+// Stand-in for Homebrew: "installs" a stand-in CLI into `$TL_BIN` after a pause, so the card shows progress.
+import { existsSync, symlinkSync, writeFileSync, chmodSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { record, sleep, write } from "./state.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const args = process.argv.slice(2);
+record("brew", args);
+if (args[0] === "--version") {
+  console.log("Homebrew 4.6.0 (stand-in)");
+  process.exit(0);
+}
+if (args[0] !== "install") process.exit(0);
+const name = args.filter((a) => !a.startsWith("-")).slice(1).pop()?.split("/").pop();
+console.log(`==> Downloading ${name}`);
+await sleep(1500);
+const bin = process.env.TL_BIN;
+const target = join(bin, name === "docker" ? "docker" : name);
+if (!existsSync(target)) {
+  if (name === "docker") {
+    symlinkSync(join(here, "docker"), target);
+    write({ docker: "stopped" });
+  } else {
+    writeFileSync(target, `#!/bin/sh\necho "${name} 1.0.0 (stand-in)"\n`);
+    chmodSync(target, 0o755);
+  }
+}
+console.log(`🍺  ${name} was successfully installed!`);
+process.exit(0);

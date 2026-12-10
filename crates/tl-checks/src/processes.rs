@@ -35,10 +35,10 @@ impl ShellProcesses {
     pub fn stop_all(&self) {
         let all: Vec<Proc> = self.procs.lock().map(|mut p| p.drain().map(|(_, v)| v).collect()).unwrap_or_default();
         for mut p in all {
-            if p.exit.is_none() {
+            // A command that already ended may have left helpers in its group (an idb_companion, say) meant to outlive it.
+            if p.exit.is_none() && matches!(p.child.try_wait(), Ok(None)) {
                 crate::orphans::stop_group(p.child.id());
             }
-            let _ = p.child.try_wait();
         }
         self.record.clear();
     }
@@ -115,6 +115,7 @@ impl Processes for ShellProcesses {
             && let Ok(Some(status)) = p.child.try_wait()
         {
             p.exit = Some(status.code().unwrap_or(-1));
+            self.record.remove(key);
         }
         let output = p.output.lock().map(|o| String::from_utf8_lossy(&o).into_owned()).unwrap_or_default();
         Some(ProcessView { command: p.command.clone(), running: p.exit.is_none(), exit_code: p.exit, output })
@@ -137,6 +138,7 @@ impl Processes for ShellProcesses {
         let removed = self.procs.lock().ok().and_then(|mut procs| procs.remove(key));
         if let Some(mut p) = removed
             && p.exit.is_none()
+            && matches!(p.child.try_wait(), Ok(None))
         {
             kill_group(&p.child);
             let _ = p.child.wait();
@@ -223,8 +225,8 @@ fn app_paths(apps: &[OpenApp]) -> Vec<(OpenApp, PathBuf)> {
 impl Drop for ShellProcesses {
     fn drop(&mut self) {
         if let Ok(procs) = self.procs.get_mut() {
-            for p in procs.values() {
-                if p.exit.is_none() {
+            for p in procs.values_mut() {
+                if p.exit.is_none() && matches!(p.child.try_wait(), Ok(None)) {
                     kill_group(&p.child);
                 }
             }
@@ -267,6 +269,34 @@ mod tests {
 
     fn group_alive(pgid: u32) -> bool {
         Command::new("pgrep").args(["-g", &pgid.to_string()]).output().is_ok_and(|o| !o.stdout.is_empty())
+    }
+
+    /// A journey command that leaves a helper behind (idb_companion, say) and ends: shutting the service down must not take the helper with it.
+    #[test]
+    fn helpers_left_by_a_finished_command_outlive_the_service() {
+        let file = std::env::temp_dir().join(format!("tl-procs-helper-{}.json", std::process::id()));
+        let dir = std::env::temp_dir();
+        let marker = std::env::temp_dir().join(format!("tl-helper-{}.sh", std::process::id()));
+        std::fs::write(&marker, "sleep 64\n").expect("writes");
+        let marker = marker.display().to_string();
+        let p = ShellProcesses::recording_to(file.clone());
+        p.start("repo#map#budget", &dir, &format!("sh '{marker}' >/dev/null 2>&1 &\necho started")).expect("starts");
+        let helper = || Command::new("pgrep").args(["-f", &marker]).output().ok().and_then(|o| String::from_utf8_lossy(&o.stdout).lines().next().and_then(|l| l.trim().parse::<u32>().ok()));
+        let mut pid = None;
+        for _ in 0..100 {
+            pid = helper();
+            if pid.is_some() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        let pid = pid.expect("the helper started");
+        thread::sleep(Duration::from_millis(300));
+        p.stop_all();
+        assert!(helper().is_some(), "the helper a finished command left was killed");
+        let _ = Command::new("kill").arg(pid.to_string()).status();
+        let _ = std::fs::remove_file(file);
+        let _ = std::fs::remove_file(marker);
     }
 
     #[test]

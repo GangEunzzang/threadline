@@ -105,6 +105,7 @@ pub struct Repos {
     pub projects: crate::projects::Projects,
     pub remotes: Arc<crate::remote::Remotes>,
     browser: Arc<tl_project::LocalBrowser>,
+    probes: Arc<tl_checks::LocalProbes>,
     vault: Arc<tl_project::LocalVault>,
     redactor: Arc<tl_core::Redactor>,
     /// Windows connected right now; with none, automation notices go to macOS directly.
@@ -153,6 +154,7 @@ impl Repos {
             companion,
             desk: std::sync::OnceLock::new(),
             browser: Arc::new(tl_project::LocalBrowser::new(&data_dir)),
+            probes: Arc::default(),
             vault,
             redactor,
             data_dir,
@@ -294,6 +296,7 @@ impl Repos {
                 Arc::new(move || tl_cloud::builtin(&data))
             },
             computer: Arc::new(tl_computer::LocalComputerPrefs),
+            probes: self.probes.clone(),
             agent_env: crate::computer_cli::agent_env(&self.data_dir),
         };
         let tx = self.events.clone();
