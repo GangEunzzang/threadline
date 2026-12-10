@@ -8,6 +8,10 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 - Preview browser tools (WK-14): an address bar with back, forward and reload; phone, tablet, desktop and custom sizes with rotate; browser profiles per repository with their own cookies, shared with screen captures; import a site's cookies from Chrome, Arc, Brave, Edge or Safari; a console with an error count that sends errors to the agent; and the Web Inspector.
 - Secrets and environment (WS-13): variables for the preview, checks, journeys, deploys and agent runs from the keychain, 1Password `op://` and Doppler `doppler://` references, plain values or `.env` files picked per feature; each variable says whether agents get it. Secret values are masked in run logs, deploy logs, check output, the terminal and the chat.
+- More agents (APP-18): Gemini CLI, OpenCode, Aider, Cursor Agent, Amp, Qwen Code, Goose, Copilot CLI and Crush run through one generic driver configured in YAML. Settings → Agent CLIs shows how to install the missing ones, and **Custom command…** adds any other CLI, with **Try it on a sample** before saving. The message box lists their models (asked from the CLI where it can say), and Amp takes messages mid-run through its JSON input.
+- Agent CLI updates (APP-19): each agent's installed and newest version, and **Update** runs `brew upgrade`, `npm install -g` or the agent's own updater, whichever fits how it was installed.
+- Themes (APP-20): Solarized light and dark and High contrast, and **Import theme…** for a JSON of `--tl-*` colors or a VS Code color theme, previewed with a contrast check.
+- Plugins (APP-21): programs that run beside the background service, talk to it over its socket with only the methods their permissions open, and add ⌘K commands and a sidebar panel. Feature pulse ships as an example; the API is in docs/plugins.md.
 
 - Codex is a first-class agent: its steps, file changes, plan and token use show in the chat, the next message resumes the same Codex session, and **Continue in Terminal** opens it in Codex.
 - Switching the agent mid-thread hands the new agent a short summary of the thread, built from the thread itself.

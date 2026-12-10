@@ -6,6 +6,7 @@ import { notifyAutomation, notifyIfAway } from "./notify";
 const WRITES = /edit|write|patch|bash|command|exec|shell/i;
 
 export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
+  if (msg.kind === "plugins") void client.invalidateQueries({ queryKey: keys.plugins });
   if (msg.kind === "automations") {
     void client.invalidateQueries({ queryKey: keys.automations(msg.repo) });
     if (msg.notice) notifyAutomation(msg.repo, msg.notice);

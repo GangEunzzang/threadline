@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","cwd":"/work/probe","session_id":"T-0e1","tools":[],"mcp_servers":[]}
+{"type":"result","subtype":"error_during_execution","duration_ms":300,"is_error":true,"num_turns":0,"error":"Tool Bash needs approval; run with --dangerously-allow-all","session_id":"T-0e1"}

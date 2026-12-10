@@ -214,8 +214,8 @@ impl App {
         }
         for run in waiting {
             let Some(a) = list.iter().find(|a| a.id == run.automation) else { continue };
-            let agent = self.agent_driver(a.agent.as_deref()).map(|d| d.id()).unwrap_or(crate::session::DEFAULT_AGENT);
-            let windows = self.inner.ports.usage.report(agent).map(|r| r.windows).unwrap_or_default();
+            let agent = self.agent_driver(a.agent.as_deref()).map(|d| d.id().to_string()).unwrap_or_else(|_| crate::session::DEFAULT_AGENT.into());
+            let windows = self.inner.ports.usage.report(&agent).map(|r| r.windows).unwrap_or_default();
             if let Some(resets) = automation::near_limit(&windows, a.model.as_deref(), now) {
                 let outcome = match a.near_limit {
                     NearLimit::Skip => RunOutcome::Skipped { reason: SkipReason::Limit },

@@ -95,6 +95,9 @@ pub struct Repos {
     pub usage: Arc<tl_app::usage::UsageBook>,
     pub machine: Arc<crate::machine::Machine>,
     pub claude: Arc<tl_agents::ClaudeSetup>,
+    pub agents: tl_core::ports::AgentList,
+    pub clis: Arc<crate::agents::Agents>,
+    pub plugins: Arc<crate::plugins::Plugins>,
     terminals: Arc<tl_checks::PtyTerminals>,
     browser: Arc<tl_project::LocalBrowser>,
     vault: Arc<tl_project::LocalVault>,
@@ -113,14 +116,20 @@ impl Repos {
         let redactor = Arc::new(tl_core::Redactor::default());
         let terminals = Arc::new(tl_checks::PtyTerminals::saving_to(term_sink(events.clone(), redactor.clone()), data_dir.join("terminals")));
         claude.set_allow_user_mcp(machine.prefs().allow_user_mcp);
+        let clis = Arc::new(crate::agents::Agents::load(&data_dir, claude.clone()));
+        let agents = clis.list.clone();
+        let plugins = crate::plugins::Plugins::load(&data_dir, crate::server::socket_path(&data_dir), events.clone());
         let cli = crate::cli::setup(&data_dir, &crate::server::socket_path(&data_dir));
         let accounts = Arc::new(tl_agents::LocalAccounts::new(&data_dir));
         Self {
+            clis,
+            plugins,
             apps: Mutex::new(HashMap::new()),
             events,
             started_ms: SystemClock.now_ms(),
             processes: Arc::new(tl_checks::ShellProcesses::default()),
             usage: Arc::new(tl_app::usage::UsageBook::with_accounts(tl_agents::builtin(claude.clone()), Arc::new(SystemClock), accounts)),
+            agents,
             machine,
             claude,
             terminals,
@@ -235,7 +244,7 @@ impl Repos {
             specs: Arc::new(RepoSpecFiles),
             vcs: Arc::new(GitCli),
             clock: Arc::new(SystemClock),
-            agents: tl_agents::builtin(self.claude.clone()),
+            agents: self.agents.clone(),
             checks: Arc::new(tl_checks::ShellChecks),
             prs: Arc::new(tl_integrations::Hosts::system()),
             project: Arc::new(tl_project::LocalProject),

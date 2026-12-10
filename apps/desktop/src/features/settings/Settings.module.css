@@ -21,7 +21,7 @@
 .segment { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--tl-soft); gap: 2px; }
 .seg, .segOn { height: 28px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--tl-sub); font-size: 12px; font-weight: 500; }
 .segOn { background: var(--tl-panel); color: var(--tl-ink); box-shadow: var(--tl-shadow); }
-.block + .block { border-top: 1px solid var(--tl-soft); }
+.block + .block, .row + .block, .block + .row { border-top: 1px solid var(--tl-soft); }
 .block .row + .row { border-top: 0; }
 .form { display: flex; flex-direction: column; gap: 10px; padding: 0 0 14px; }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--tl-sub); }

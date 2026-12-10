@@ -44,7 +44,7 @@ impl UsageBook {
         if let Some(email) = self.identity(agent, account).email {
             return email;
         }
-        let name = self.driver(agent).map(|d| d.label()).unwrap_or("Agent");
+        let name = self.driver(agent).map(|d| d.label().to_string()).unwrap_or_else(|| "Agent".into());
         let place = self.book.lock().ok().and_then(|b| b.of(agent).iter().position(|a| a.id == account)).unwrap_or(0);
         if place == 0 { name.to_string() } else { format!("{name} {}", place + 1) }
     }

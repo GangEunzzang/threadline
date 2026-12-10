@@ -271,8 +271,10 @@ impl App {
                 let events = self.thread(id)?;
                 let before: Vec<_> = tl_core::session::kept(&events).into_iter().filter(|e| e.seq < seq).collect();
                 let label = |a: &str| self.agent_label(a);
+                let lost = tl_core::session::resume_for(&events, driver.id()).is_some_and(|p| !driver.resumes(&p.id));
                 let handoff = match tl_core::handoff::summary(&before, driver.id(), label) {
                     Some(s) => Some(s),
+                    None if lost => tl_core::handoff::recap(&before),
                     None => self.recap_before(id, seq)?,
                 };
                 let prompt = match handoff {
@@ -312,13 +314,13 @@ impl App {
         let sink_run = run_id.clone();
         let sink_worktree = worktree.clone();
         let last_text = Arc::new(std::sync::Mutex::new(String::new()));
-        let agent_id = driver.id();
+        let agent_id = driver.id().to_string();
         let run_account = account.clone();
         let limit_hit: Arc<std::sync::Mutex<Option<Option<i64>>>> = Arc::default();
         let sink = Arc::new(move |ev: AgentEvent| {
             let kind = match ev {
                 AgentEvent::Limits { windows, hit, resets_ms } => {
-                    app.inner.ports.usage.note_run_on(agent_id, &run_account, &windows);
+                    app.inner.ports.usage.note_run_on(&agent_id, &run_account, &windows);
                     if hit && let Ok(mut h) = limit_hit.lock() {
                         *h = Some(resets_ms);
                     }
@@ -387,15 +389,15 @@ impl App {
                     let limited = if ok {
                         None
                     } else if let Some(resets) = hit {
-                        Some(resets.or_else(|| usage.blocked_until_on(agent_id, &run_account)))
+                        Some(resets.or_else(|| usage.blocked_until_on(&agent_id, &run_account)))
                     } else if summary.as_deref().is_some_and(tl_core::usage::says_limit_hit) {
-                        usage.ran_on(agent_id, &run_account);
-                        Some(usage.blocked_until_on(agent_id, &run_account))
+                        usage.ran_on(&agent_id, &run_account);
+                        Some(usage.blocked_until_on(&agent_id, &run_account))
                     } else {
                         None
                     };
-                    usage.ran_on(agent_id, &run_account);
-                    let limit = limited.map(|resets_ms| Limited { agent: agent_id, account: run_account.clone(), resets_ms });
+                    usage.ran_on(&agent_id, &run_account);
+                    let limit = limited.map(|resets_ms| Limited { agent: agent_id.clone(), account: run_account.clone(), resets_ms });
                     let silent = last_text.lock().map(|t| t.trim().is_empty()).unwrap_or(false);
                     let refused_move = moved && !ok && limit.is_none() && silent && purpose == RunPurpose::Build;
                     app.finish_run(&feature_id, &sink_run, &sink_worktree, &base, ok, summary, duration_ms, cost_usd, limit);
@@ -447,7 +449,7 @@ impl App {
     }
 
     fn agent_label(&self, id: &str) -> String {
-        self.inner.ports.agents.iter().find(|a| a.id() == id).map(|a| a.label().to_string()).unwrap_or_else(|| id.to_string())
+        self.inner.ports.agents.find(id).map(|a| a.label().to_string()).unwrap_or_else(|| id.to_string())
     }
 
     /// The asked-for agent, else the repository's configured one, else the default.
@@ -457,9 +459,7 @@ impl App {
         self.inner
             .ports
             .agents
-            .iter()
-            .find(|a| a.id() == agent_id)
-            .cloned()
+            .find(agent_id)
             .ok_or_else(|| AppError::Rejected(t!("Unknown agent: {agent_id}", "알 수 없는 에이전트예요: {agent_id}")))
     }
 
@@ -499,7 +499,7 @@ impl App {
     /// account. The flag says it was moved.
     fn resumable(&self, id: &FeatureId, driver: &dyn AgentDriver, account: &str) -> AppResult<Option<(tl_core::session::SessionPoint, bool)>> {
         let thread = self.thread(id)?;
-        let Some(point) = tl_core::session::resume_for(&thread, driver.id()) else { return Ok(None) };
+        let Some(point) = tl_core::session::resume_for(&thread, driver.id()).filter(|p| driver.resumes(&p.id)) else { return Ok(None) };
         let from = tl_core::account::session_account(&thread, &point.id);
         let from = from.as_deref().unwrap_or(tl_core::SYSTEM_ACCOUNT);
         if from == account {
@@ -659,13 +659,13 @@ impl App {
         let steered = self.inner.steering.lock().is_ok_and(|mut s| s.remove(id));
         if !stopped && let Some(limit) = limited {
             let usage = &self.inner.ports.usage;
-            let next = usage.choose(limit.agent, Some(&limit.account), Some(&limit.account));
-            let back_ms = limit.resets_ms.or_else(|| usage.blocked_until_on(limit.agent, &limit.account));
-            if next != limit.account && self.note_switch(id, limit.agent, &limit.account, &next, back_ms).is_ok() {
+            let next = usage.choose(&limit.agent, Some(&limit.account), Some(&limit.account));
+            let back_ms = limit.resets_ms.or_else(|| usage.blocked_until_on(&limit.agent, &limit.account));
+            if next != limit.account && self.note_switch(id, &limit.agent, &limit.account, &next, back_ms).is_ok() {
                 let _ = self.go_on(id, run_id, &next);
                 return;
             }
-            let resets_ms = [limit.resets_ms, usage.next_ready_at(limit.agent, &limit.account)].into_iter().flatten().min();
+            let resets_ms = [limit.resets_ms, usage.next_ready_at(&limit.agent, &limit.account)].into_iter().flatten().min();
             let resumes = resets_ms.is_some() && usage.prefs().auto_continue;
             if self.record(id, EventKind::RunPaused { run_id: run_id.clone(), resets_ms, resumes }).is_ok()
                 && let (true, Some(at)) = (resumes, resets_ms)
@@ -786,7 +786,7 @@ impl App {
 
 /// A run that stopped at a plan limit: the account that ran out and when it starts over.
 pub(crate) struct Limited {
-    agent: &'static str,
+    agent: String,
     account: String,
     resets_ms: Option<i64>,
 }

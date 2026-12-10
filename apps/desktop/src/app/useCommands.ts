@@ -1,5 +1,6 @@
 import type { FeatureView } from "@threadline/api-client";
 import { usePins } from "../entities/feature";
+import { panelsOf, usePlugins, useRunPluginCommand } from "../entities/plugin";
 import { useGuide } from "../shared/guide";
 import { APP_LABELS, useOpenApps, useOpenIn } from "../shared/openIn";
 import { useT, type Dict } from "../shared/i18n";
@@ -14,7 +15,7 @@ import type { Command } from "./palette";
 const text: Dict<
   | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "settings" | "settingsHint" | "docs" | "docsHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
-  | "pin" | "unpin" | "pinned" | "insertPrompt" | "openIn" | "openInHint" | "editShortcuts"
+  | "pin" | "unpin" | "pinned" | "insertPrompt" | "openIn" | "openInHint" | "editShortcuts" | "themeSolarizedLight" | "themeSolarizedDark" | "themeContrast" | "pluginHint"
 > = {
   en: {
     features: "Features",
@@ -51,6 +52,10 @@ const text: Dict<
     insertPrompt: "Insert prompt: {name}",
     openIn: "Open {id} in {app}",
     openInHint: "Feature folder",
+    themeSolarizedLight: "Theme: Solarized light",
+    themeSolarizedDark: "Theme: Solarized dark",
+    themeContrast: "Theme: high contrast",
+    pluginHint: "Plugin · {name}",
     editShortcuts: "Change keyboard shortcuts",
   },
   ko: {
@@ -88,6 +93,10 @@ const text: Dict<
     insertPrompt: "프롬프트 넣기: {name}",
     openIn: "{id} {app}에서 열기",
     openInHint: "기능 폴더",
+    themeSolarizedLight: "테마: Solarized 밝게",
+    themeSolarizedDark: "테마: Solarized 어둡게",
+    themeContrast: "테마: 고대비",
+    pluginHint: "플러그인 · {name}",
     editShortcuts: "키보드 단축키 바꾸기",
   },
 };
@@ -114,6 +123,12 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
   const insertPrompt = usePromptInsert((s) => s.insert);
   const apps = useOpenApps();
   const openIn = useOpenIn(current?.path ?? "", here ?? "");
+  const plugins = usePlugins().data;
+  const runPlugin = useRunPluginCommand();
+  const pluginCommands: Command[] = (plugins ?? [])
+    .filter((p) => p.enabled && p.state === "running")
+    .flatMap((p) => p.manifest.commands.map((c) => ({ id: `plugin-${p.manifest.id}-${c.id}`, label: c.title, hint: t("pluginHint", { name: p.manifest.name }), group: "Actions" as const, run: () => runPlugin.mutate({ id: p.manifest.id, command: c.id, repo: current?.path, feature: here ?? undefined }) })));
+  const pluginPanels: Command[] = panelsOf(plugins).map((p) => ({ id: `go-plugin-${p.manifest.id}`, label: p.panel?.title ?? p.manifest.name, hint: t("pluginHint", { name: p.manifest.name }), group: "Go to" as const, run: () => go({ name: "plugin", id: p.manifest.id }) }));
   const ordered = [...features].sort((a, b) => Number(pins.isPinned(b.id)) - Number(pins.isPinned(a.id)));
   return [
     ...ordered.map((f) => ({ id: `f-${f.id}`, label: `${f.id} · ${f.title}`, hint: pins.isPinned(f.id) ? `${t("pinned")} · ${f.status_line}` : f.status_line, group: "Features" as const, run: () => go({ name: "feature", id: f.id }) })),
@@ -143,5 +158,10 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     { id: "t-system", label: t("themeSystem"), group: "Actions", run: () => setTheme("system") },
     { id: "t-light", label: t("themeLight"), group: "Actions", run: () => setTheme("light") },
     { id: "t-dark", label: t("themeDark"), group: "Actions", run: () => setTheme("dark") },
+    { id: "t-solarized-light", label: t("themeSolarizedLight"), group: "Actions", run: () => setTheme("solarized-light") },
+    { id: "t-solarized-dark", label: t("themeSolarizedDark"), group: "Actions", run: () => setTheme("solarized-dark") },
+    { id: "t-contrast", label: t("themeContrast"), group: "Actions", run: () => setTheme("contrast") },
+    ...pluginPanels,
+    ...pluginCommands,
   ];
 }

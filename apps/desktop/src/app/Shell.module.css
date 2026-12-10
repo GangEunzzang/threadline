@@ -10,6 +10,9 @@
 .nav { display: flex; flex-direction: column; gap: 2px; }
 .navItem { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 10px; border: 0; background: none; color: var(--tl-sub); font-weight: 500; text-align: left; width: 100%; }
 .navItem:hover { background: rgb(255 255 255 / 0.6); color: var(--tl-ink); }
+.navHeading { padding: 10px 10px 4px; font-size: 11px; font-weight: 600; color: var(--tl-muted); }
+.navLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.navDot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--tl-bad); }
 .navActive { background: var(--tl-panel); color: var(--tl-ink); font-weight: 600; box-shadow: var(--tl-shadow); }
 .navActive svg { color: var(--tl-accent); }
 .navActive:hover { background: var(--tl-panel); }

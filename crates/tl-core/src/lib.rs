@@ -1,5 +1,6 @@
 pub mod automation;
 pub mod account;
+pub mod agent_cli;
 pub mod branch;
 pub mod browser;
 pub mod commit;
@@ -24,6 +25,7 @@ pub mod map;
 pub mod model;
 pub mod notes;
 pub mod pins;
+pub mod plugin;
 pub mod prompts;
 pub mod pr;
 pub mod release;

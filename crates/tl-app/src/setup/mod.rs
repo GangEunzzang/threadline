@@ -26,7 +26,7 @@ impl App {
         if config.preview.is_none() {
             config.preview = ports.project.preview(repo);
         }
-        let agents: Vec<_> = ports.agents.iter().map(|a| a.detect()).collect();
+        let agents: Vec<_> = ports.agents.all().iter().map(|a| a.detect()).collect();
         if config.agent.is_none() {
             config.agent = agents.iter().find(|a| a.installed).map(|a| a.agent.clone());
         }

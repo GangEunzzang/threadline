@@ -80,7 +80,7 @@ fn setup(script: Vec<AgentEvent>, checks_ok: bool) -> Setup {
         vcs: vcs.clone(),
         clock: clock.clone(),
         usage: usage.clone(),
-        agents,
+        agents: agents.into(),
         checks: Arc::new(FakeChecks { ok: checks_ok }),
         prs: prs.clone(),
         project: Arc::new(FakeProject::default()),

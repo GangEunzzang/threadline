@@ -54,8 +54,8 @@ impl ThreadFacts {
 
     pub fn agent_label(&self) -> &str {
         match self.agent.as_deref() {
-            Some("codex") => "Codex",
-            _ => "Claude Code",
+            None => "Claude Code",
+            Some(id) => crate::agent_cli::known_label(id).unwrap_or(id),
         }
     }
 }

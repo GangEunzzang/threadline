@@ -25,7 +25,7 @@ fn kit(script: Vec<AgentEvent>) -> Kit {
         specs: Arc::new(MemorySpecs::default()),
         vcs: vcs.clone(),
         clock: Arc::new(FixedClock::default()),
-        agents: vec![Arc::new(ScriptedAgent { script, prompts: prompts.clone() })],
+        agents: vec![Arc::new(ScriptedAgent { script, prompts: prompts.clone() }) as Arc<dyn tl_core::ports::AgentDriver>].into(),
         checks: Arc::new(FakeChecks { ok: true }),
         prs: prs.clone(),
         project: Arc::new(FakeProject::default()),
@@ -45,7 +45,7 @@ fn kit(script: Vec<AgentEvent>) -> Kit {
         docs: Arc::new(MemoryDocs::default()),
         files: Arc::new(tl_testkit::MemoryFiles::default()),
         terminals: Arc::new(tl_testkit::FakeTerminals::default()),
-        usage: Arc::new(tl_app::usage::UsageBook::new(Vec::new(), Arc::new(FixedClock::default()))),
+        usage: Arc::new(tl_app::usage::UsageBook::new(Default::default(), Arc::new(FixedClock::default()))),
     };
     let app = App::new(Path::new("/repo"), ports, Arc::new(|_: &tl_core::Event| {})).expect("app");
     Kit { app, vcs, prs, prompts }

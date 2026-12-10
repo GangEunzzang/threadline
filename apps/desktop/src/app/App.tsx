@@ -11,6 +11,7 @@ import { FeatureListScreen } from "../features/feature-list";
 import { MapScreen } from "../features/feature-map";
 import { DocsScreen } from "../features/docs";
 import { ReleasesScreen } from "../features/releases";
+import { PluginPanelScreen } from "../features/plugins";
 import { SessionsScreen } from "../features/session-history";
 import { GuidePanel } from "../features/guide";
 import { NewFeatureScreen } from "../features/new-feature";
@@ -139,6 +140,7 @@ function Screens() {
             {view.name === "map" && <MapScreen repo={repo} />}
             {view.name === "docs" && <DocsScreen repo={repo} path={view.path} />}
             {view.name === "releases" && <ReleasesScreen repo={repo} />}
+            {view.name === "plugin" && <PluginPanelScreen key={view.id} repo={repo} id={view.id} />}
             {view.name === "automations" && <AutomationsScreen repo={repo} />}
             {view.name === "sessions" && <SessionsScreen repo={repo} />}
           </div>

@@ -485,6 +485,68 @@ pub enum Request {
     CliInstall,
     #[serde(rename = "cli.uninstall")]
     CliUninstall,
+    /// Every agent CLI: the native drivers, the presets and the person's own, with where each was found.
+    #[serde(rename = "agents.clis")]
+    AgentsClis,
+    /// Adds an agent for the generic driver, or replaces `editing` (a preset or one added before).
+    #[serde(rename = "agents.save")]
+    AgentsSave { spec: tl_core::agent_cli::AgentSpec, #[serde(default)] #[ts(optional)] editing: Option<String> },
+    /// Removes an agent the person added; a preset they changed goes back to how it shipped.
+    #[serde(rename = "agents.remove")]
+    AgentsRemove { agent: String },
+    /// Runs an agent entry once on a scratch folder, before it is saved.
+    #[serde(rename = "agents.try")]
+    AgentsTry { spec: tl_core::agent_cli::AgentSpec },
+    /// Installed against newest versions. Kept for an hour unless `refresh`.
+    #[serde(rename = "agents.updates")]
+    AgentsUpdates { #[serde(default)] #[ts(optional)] refresh: Option<bool> },
+    #[serde(rename = "agents.update")]
+    AgentsUpdate { agent: String },
+    #[serde(rename = "plugins.list")]
+    PluginsList,
+    /// Adds the plugin in `folder` (it holds threadline-plugin.json). It starts switched off.
+    #[serde(rename = "plugins.add")]
+    PluginsAdd { folder: String },
+    /// Adds the example plugin that ships with the app.
+    #[serde(rename = "plugins.add_example")]
+    PluginsAddExample,
+    #[serde(rename = "plugins.enable")]
+    PluginsEnable { id: String, enabled: bool },
+    #[serde(rename = "plugins.remove")]
+    PluginsRemove { id: String },
+    /// Runs one of a plugin's commands, from the command palette or a panel button.
+    #[serde(rename = "plugins.run")]
+    PluginsRun { id: String, command: String, #[serde(default)] #[ts(optional)] repo: Option<String>, #[serde(default)] #[ts(optional)] feature: Option<FeatureId> },
+    /// A plugin's first message on its connection; the token scopes the connection to its permissions.
+    #[serde(rename = "plugin.hello")]
+    PluginHello { token: String },
+    /// A plugin sets what its sidebar panel shows.
+    #[serde(rename = "plugin.panel")]
+    PluginPanel { nodes: Vec<tl_core::plugin::UiNode> },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AgentTrial {
+    pub ok: bool,
+    /// What the run reported, one line per event.
+    pub lines: Vec<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AgentUpdateRun {
+    pub ok: bool,
+    pub output: String,
+    pub version: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginHello {
+    pub id: String,
+    pub permissions: Vec<tl_core::plugin::PluginPermission>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -572,11 +634,20 @@ pub enum DaemonEvent {
     /// Live output of a terminal pane, base64; `at` is the pane's byte count before it.
     TermData { pane: String, #[ts(type = "number")] at: u64, data: String },
     TermExit { pane: String, code: Option<i32> },
+    /// A plugin was added, switched, failed, or changed its panel.
+    Plugins,
+    /// Sent only to the plugin's own connection: run this command.
+    PluginCommand { command: String, repo: Option<String>, feature: Option<FeatureId> },
     /// A repository's automations changed; `notice` when a run finished, failed or needs you.
     Automations { repo: String, notice: Option<tl_core::AutomationNotice> },
 }
 
 impl Request {
+    /// The method name on the wire, e.g. `features.list`.
+    pub fn method(&self) -> String {
+        serde_json::to_value(self).ok().and_then(|v| v.get("method").and_then(serde_json::Value::as_str).map(str::to_string)).unwrap_or_default()
+    }
+
     /// Typing and resizing must reach a terminal in the order they were sent.
     pub fn ordered(&self) -> bool {
         matches!(self, Request::TermWrite { .. } | Request::TermResize { .. } | Request::AccountsPaneWrite { .. } | Request::AccountsPaneResize { .. })

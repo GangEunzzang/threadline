@@ -103,6 +103,90 @@
   --tl-shadow-pop: 0 20px 48px rgb(0 0 0 / 0.5);
 }
 
+:root[data-theme="solarized-light"] {
+  color-scheme: light;
+  --tl-chrome: #eee8d5;
+  --tl-panel: #fdf6e3;
+  --tl-sunken: #f6efdb;
+  --tl-raised: #fdf6e3;
+  --tl-soft: #eee8d5;
+  --tl-line: #e2dbc6;
+  --tl-line-strong: #cfc7b0;
+  --tl-ink: #073642;
+  --tl-sub: #4f646b;
+  --tl-muted: #52676e;
+  --tl-accent: #1c6ba5;
+  --tl-accent-ink: #fdf6e3;
+  --tl-accent-soft: #dde8ea;
+  --tl-accent-deep: #13507d;
+  --tl-ok: #566b00;
+  --tl-ok-soft: #e8ebc9;
+  --tl-bad: #c42b28;
+  --tl-bad-soft: #f6dfd3;
+  --tl-you: #b5410f;
+  --tl-you-soft: #f8e3cf;
+  --tl-you-line: #ecc6a3;
+  --tl-scrim: rgb(7 54 66 / 0.3);
+  --tl-shadow: 0 1px 3px rgb(7 54 66 / 0.05), 0 4px 16px rgb(7 54 66 / 0.05);
+  --tl-shadow-pop: 0 20px 48px rgb(7 54 66 / 0.18);
+}
+
+:root[data-theme="solarized-dark"] {
+  color-scheme: dark;
+  --tl-chrome: #00212b;
+  --tl-panel: #002b36;
+  --tl-sunken: #00252f;
+  --tl-raised: #073642;
+  --tl-soft: #073642;
+  --tl-line: #0d3f4c;
+  --tl-line-strong: #1c4f5c;
+  --tl-ink: #eee8d5;
+  --tl-sub: #a7b4b4;
+  --tl-muted: #93a1a1;
+  --tl-accent: #3d9be0;
+  --tl-accent-ink: #002b36;
+  --tl-accent-soft: #0b3d57;
+  --tl-accent-deep: #8cc5ef;
+  --tl-ok: #a2b61a;
+  --tl-ok-soft: #1f3a1c;
+  --tl-bad: #f66663;
+  --tl-bad-soft: #3d1f22;
+  --tl-you: #e5733f;
+  --tl-you-soft: #3a2a1c;
+  --tl-you-line: #5c3d26;
+  --tl-scrim: rgb(0 0 0 / 0.5);
+  --tl-shadow: none;
+  --tl-shadow-pop: 0 20px 48px rgb(0 0 0 / 0.5);
+}
+
+:root[data-theme="contrast"] {
+  color-scheme: dark;
+  --tl-chrome: #000000;
+  --tl-panel: #0a0a0a;
+  --tl-sunken: #000000;
+  --tl-raised: #141414;
+  --tl-soft: #1a1a1a;
+  --tl-line: #5c5c5c;
+  --tl-line-strong: #8a8a8a;
+  --tl-ink: #ffffff;
+  --tl-sub: #e6e6e6;
+  --tl-muted: #c8c8c8;
+  --tl-accent: #4cc2ff;
+  --tl-accent-ink: #000000;
+  --tl-accent-soft: #10293a;
+  --tl-accent-deep: #9adcff;
+  --tl-ok: #3ddc84;
+  --tl-ok-soft: #0f2a1c;
+  --tl-bad: #ff7070;
+  --tl-bad-soft: #331414;
+  --tl-you: #ffa94d;
+  --tl-you-soft: #33230f;
+  --tl-you-line: #664a1f;
+  --tl-scrim: rgb(0 0 0 / 0.7);
+  --tl-shadow: none;
+  --tl-shadow-pop: 0 0 0 1px #8a8a8a;
+}
+
 html,
 body,
 #root {
