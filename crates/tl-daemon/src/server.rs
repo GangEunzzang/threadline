@@ -169,7 +169,11 @@ async fn serve_client(stream: UnixStream, repos: Arc<Repos>) {
                 let tx = tx.clone();
                 tokio::spawn(async move { send(&tx, answer(repos, id, req).await) });
             }
-            Err(err) => send(&tx, ServerMessage::Reply { id: 0, ok: false, result: serde_json::Value::String(err) }),
+            Err(err) => {
+                // A caller waits on its own id, so an unknown method still answers that id.
+                let id = serde_json::from_str::<serde_json::Value>(&line).ok().and_then(|v| v.get("id").and_then(serde_json::Value::as_u64)).unwrap_or(0);
+                send(&tx, ServerMessage::Reply { id, ok: false, result: serde_json::Value::String(err) });
+            }
         }
     }
     if let Some(manifest) = plugin.lock().ok().and_then(|p| p.clone()) {

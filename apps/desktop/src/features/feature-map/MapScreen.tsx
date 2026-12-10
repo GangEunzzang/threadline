@@ -144,6 +144,7 @@ function ScreenCard({ repo, screen, view, waiting, onWatch, gate, selected, onSe
 
 function SelectedPanel({ repo, screen, view, tab, onTab, onClose, onWatch, gate }: { repo: string; screen: Screen; view?: MapScreenView; tab: DetailTab; onTab: (t: DetailTab) => void; onClose: () => void; onWatch: (screen: string, run?: string | null) => void; gate: (go: () => void) => void }) {
   const t = useT(mapText);
+  const go = useRoute((s) => s.go);
   const ref = useRef<HTMLElement>(null);
   const runAgain = useScreenActions(repo, screen.id, () => onWatch(screen.id));
   useEffect(() => {
@@ -156,6 +157,9 @@ function SelectedPanel({ repo, screen, view, tab, onTab, onClose, onWatch, gate 
         <code className={styles.route}>{screen.route}</code>
         <span className={styles.screenMeta}>{t.plural(screen.journeys.length, "journeyOne", "journeyMany")}</span>
         <span className={styles.spacer} />
+        <Button kind="ghost" onClick={() => go({ name: "screen", screen: screen.id })}>
+          {t("screenPage")}
+        </Button>
         <Button kind="ghost" aria-label={t("close")} title={t("close")} icon={<Icon name="x" size={14} />} onClick={onClose} />
       </div>
       <ActionErrors actions={runAgain} />

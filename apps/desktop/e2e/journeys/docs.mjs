@@ -1,11 +1,13 @@
+import { richShop } from "../lib/rich.mjs";
+
 const docsBlock = (changes) => "One doc describes the cart total.\n\n```docs\n" + JSON.stringify(changes) + "\n```";
 
 export default {
   "Read a doc": async (t) => {
     await t.open(t.fixture(), { name: "docs" });
     await t.step("The docs are listed", async () => {
-      await t.see(t.page.getByRole("treeitem").filter({ hasText: /checkout/i }).first());
-      await t.see(t.page.getByRole("treeitem").filter({ hasText: /README|Shop/ }).first());
+      await t.see(t.page.getByRole("region", { name: "Unsorted" }).getByRole("button", { name: "Checkout", exact: true }));
+      await t.see(t.page.getByRole("region", { name: "Engineering" }).getByRole("button", { name: "Shop", exact: true }));
     });
     await t.step("Open checkout.md", async () => {
       await t.tap(t.page.getByRole("button", { name: "Checkout", exact: true }));
@@ -58,6 +60,37 @@ export default {
       await t.see("The total now has the launch discount");
       await t.tap(t.page.getByRole("button", { name: "Accept", exact: true }));
       await t.see(t.page.getByText(/Added to FEAT-2/).first(), 15_000);
+    });
+  },
+
+  "Docs grouped by kind on the tree": async (t) => {
+    await t.step("Northwind with a shipped feature", async () => {
+      await richShop(t);
+      await t.nav("Docs");
+      await t.see(t.page.getByRole("region", { name: "Engineering" }).getByText("Architecture"), 15_000);
+    });
+    await t.step("Kinds, with the shipped feature's doc under Product", async () => {
+      await t.see(t.page.getByRole("region", { name: "Product" }).getByText(/FEAT-1/).first());
+      await t.see(t.page.getByRole("region", { name: "Changelog" }).getByText("Changelog").first());
+      await t.see(t.page.getByRole("region", { name: "Unsorted" }).getByText("Gift wrapping"));
+    });
+    await t.step("A screen shows only its docs", async () => {
+      await t.tap(t.page.getByRole("navigation", { name: "Areas and screens" }).getByRole("button", { name: /^Checkout/ }));
+      await t.see(t.page.getByText("Checkout screens").first());
+      if (await t.page.getByRole("button", { name: "Architecture", exact: true }).count()) throw new Error("a repository doc shows under Checkout");
+      await t.tap(t.page.getByRole("navigation", { name: "Areas and screens" }).getByRole("button", { name: /^Everything/ }));
+    });
+    await t.step("File the unsorted doc under Product", async () => {
+      await t.tap(t.page.getByRole("region", { name: "Unsorted" }).getByRole("button", { name: "File under…" }));
+      await t.tap(t.page.getByRole("group", { name: "Kind" }).getByRole("menuitem", { name: "Product" }));
+      await t.until(async () => (await t.rpc("repo.setup", { repo: t.repo })).config.filed?.["doc:docs/notes/gift-wrap.md"] === "kind:product", { what: "the filing in threadline/config.json" });
+      await t.see(t.page.getByRole("region", { name: "Product" }).getByText("Gift wrapping"));
+      if (await t.page.getByRole("region", { name: "Unsorted" }).count()) throw new Error("Unsorted still shows");
+    });
+    await t.step("Dark, in Korean", async () => {
+      await t.theme("dark");
+      await t.lang("ko");
+      await t.see(t.page.getByRole("region", { name: "엔지니어링" }));
     });
   },
 };

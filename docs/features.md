@@ -82,6 +82,8 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | SP-2 | Agent reads spec and code, asks about gaps as click-to-answer questions | 3 · Spec | built | v0.1 |
 | SP-3 | Approve spec; blocked while questions are open | 3 · Spec | built | v0.1 |
 | SP-4 | Ask the agent about the spec | 3 · Spec | built (before approval; read-only answer in the chat, suggested done-when items and decisions added with one click) | v0.1 |
+| SP-5 | A spec drafted from one line: problem, who, done-when, out of scope, screens picked from the map (new ones marked), draft journeys, risks, and open questions to click | 3 · Spec | built (starts by itself when a feature is created from a request without sections, or with **Draft the spec**; replaces the spec only while it is still the bare request) | v0.4 |
+| SP-6 | The spec as a document, always reachable: sections, a rail with live done-when status, journey results, affected screens with screenshots, decisions, and a version history with a diff | 3 · Spec | built (versions are the request, the agent's draft, bursts of edits and the approved one; an approved spec can't be edited yet, so later versions come only from reopening) | v0.4 |
 
 ## DS · Design
 
@@ -96,6 +98,8 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | DS-8 | Design system learned from the code: tokens, components, usage, values outside the system | 33 · Design system | built | v0.1 |
 | DS-9 | Start from an open-source system (Material, Carbon, Primer, Fluent, Ant) or import tokens | 36 · Starting point | built | v0.1 |
 | DS-10 | Token editor with live preview and contrast check | 37 · Editor | built | v0.1 |
+| DS-11 | Options as a comparison board: side by side, fit or actual size (1280px), a coverage chip per done-when item, pins, **Pick this**, and the picked option next to the screen as it is now | 7 · Design | built (the canvas stays one click away; the before is the screen's latest map screenshot, so it needs a map run) | v0.4 |
+| DS-12 | Designs library as a gallery grouped by map screen, with thumbnails, version scrubbing, the shared tree and filters, and Unsorted with **File under…** | 31 · Designs | built | v0.4 |
 
 ## BD · Build
 
@@ -109,6 +113,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | BD-6 | Message the agent while it works | 4 · Build | built (Claude Code: delivered into the running session; Codex and messages with files: queued as the next turn; the queue above the composer edits, reorders and removes them; Send now delivers plain messages into Claude Code's session, otherwise stops the run and sends the queue as the next turn; Stop keeps them; not during spec review) | v0.1 |
 | BD-7 | Stop a run | 4 · Build | built | v0.1 |
 | BD-8 | Comment on diff lines and send them to the agent as one batch | 23 · Review comments | built (in split and unified layouts; removed lines are sent as such) | v0.1 |
+| BD-10 | Build progress: the run's plan and timed steps, done-when items as they're met, the changed files as a tree with +/− counts, and the screens the feature changes with their latest screenshot | 4 · Build | built (the screen card shows the latest screenshot and a running run's step; the live video stays in the run panel) | v0.4 |
 | BD-9 | Commit by hand: staged and unstaged changes, stage files or parts, amend, a drafted message from a per-repository recipe, branches renamed after the feature title | 55 · Shortcuts and commit | built (new and deleted files go in whole; amend is refused once the commit is pushed or the feature has shipped) | v0.4 |
 
 ## QA · Check
@@ -154,6 +159,12 @@ A feature can run on a machine elsewhere, made with the person's own account and
 | SH-8 | Stacked pull requests: start a feature on top of another feature's branch; its pull request goes into that branch; when the one below merges, it moves onto main (its own commits replayed, force-pushed with lease, pull request retargeted); the stack shows in the feature list and on the Ship step | 47 · Finish the pull request | built (each open pull request in the stack shows draft, auto-merge and checks from the host's last answer; a replay that conflicts is left for Update from main) | v0.4 |
 | SH-9 | Pull request comments in the app: review threads with file and line, reply, comment, resolve and reopen, reactions as icons, one thread to the agent | 56 · Integrations and PR comments | built (Draft a reply: a read-only agent run drafts a reply you edit before sending; Bitbucket has no reactions and Gitea can't resolve, because their APIs don't) | v0.4 |
 
+## IA · One tree
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| IA-1 | One tree across the app, Area → Screen → Feature, taken from the map: features filed by the screens their spec names, then the screens their changes touch; designs under their feature's screen; docs by kind (Product, Design, Engineering, Changelog) and by screen; the same left tree and filters (feature, status, date) in Designs, Docs and screen pages; a screen page with its screenshot, design history, features, journeys, decisions and docs; Unsorted with **File under…**, saved in `threadline/config.json` | 31 · Designs, 18 · Docs | built (runs and screenshots come from the map; the living map's new screens get no filing suggestion yet) | v0.4 |
+
 ## MAP · Feature map
 
 The map of the user's own app: every screen, how to reach it, and what "working" means there. QA and smoke runs drive it; shipped features update it.
@@ -172,7 +183,7 @@ The map of the user's own app: every screen, how to reach it, and what "working"
 | MAP-11 | Runs check the code first: before **Run** or **Run all** on the Map, the repository's checkout is compared with its upstream (or `origin/<default>` when on the default branch or detached) after a quiet fetch that gives up after 8 s; behind, a card says "The code here is N commits behind origin/main" with **Update to latest** (fast-forward, or a detached checkout of the upstream) and **Run anyway**; a tree with uncommitted changes is never touched | 8 · Feature map | built (the check is on the Map's buttons and ⌘K; runs from the CLI, automations and bots aren't asked; a failed check never blocks a run) | v0.4 |
 | MAP-12 | A screen whose journey command names a missing journey file shows **No journey** instead of failing, and Run all counts it skipped | 8 · Feature map | built (a run with no steps whose output says a module, script or file isn't there) | v0.4 |
 | MAP-13 | The Map as a grid of screen cards by area: the latest screenshot, a health dot and a short state (`3/3`, **Out of date**, **New**, **No journey**, **Route gone**), the features that changed it; a card opens the screen's journeys, runs and features; **Grid** / **List** toggle kept per Mac | 8 · Feature map | built (screens with no run show a placeholder; Run and Watch appear on the card on hover or focus) | v0.4 |
-| MAP-14 | The map linked to the feature: **Screens it changes** on a feature (its files, journeys it adds or changes in its copy of `threadline/map.json`, screens it adds) with before (the repository's newest run) and after (the feature's newest run) screenshots and each added or updated journey with its latest result; **Features that changed it** on a screen with each feature's newest run there; feature screen checks run the feature's version of the journeys | 8 · Feature map | built (before/after compare runs, not designs against the running app; mounted on the Checks step, and `entities/map` exports `FeatureScreensPanel` and `ScreenFeatures` for other views) | v0.4 |
+| MAP-14 | The map linked to the feature: **Screens it changes** on a feature (its files, journeys it adds or changes in its copy of `threadline/map.json`, screens it adds) with before (the repository's newest run) and after (the feature's newest run) screenshots and each added or updated journey with its latest result; **Features that changed it** on a screen with each feature's newest run there; feature screen checks run the feature's version of the journeys | 8 · Feature map | built (before/after compare runs, not designs against the running app; mounted in Build progress and the spec rail, and `entities/map` exports `FeatureScreensPanel` and `ScreenFeatures` for other views) | v0.4 |
 | MAP-7 | Auto-runs: after the agent builds a feature, run the journeys of the screens it changed before ship; off by default, one queue per repository, a failure warns and doesn't block | 8 · Feature map | built (Repository setup switch; queue shown on the map and the Checks step, where a waiting run can be removed and the running one stopped) | v0.2.1 |
 
 ## PT · Prototypes

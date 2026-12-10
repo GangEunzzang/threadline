@@ -1,3 +1,6 @@
+import { showcase, snap } from "../lib/showcase.mjs";
+
+const SCREENS = "A feature shows its screens before and after";
 const CART = `export function total(items) {
   return items.reduce((sum, item) => sum + item.price * item.qty, 0);
 }
@@ -17,11 +20,66 @@ async function built(t) {
   const f = await t.feature("Let customers remove an item\nA remove button on each cart line.", { message: "Build it" });
   await t.goFeature(f.id);
   await t.tap(t.page.getByRole("tab", { name: /Build/ }));
-  await t.see(t.page.getByRole("tablist", { name: "Changes or commit" }));
+  await t.see(t.page.getByRole("tablist", { name: "Progress, changes or commit" }));
+  await t.tap(t.page.getByRole("tab", { name: /^Changes/ }));
   return f;
 }
 
 export default {
+  [SCREENS]: async (t) => {
+    let made;
+    await t.step("A feature that changes the cart and checkout, run before and after", async () => {
+      made = await showcase(t);
+    });
+    const open = async () => {
+      await t.goFeature(made.ship.id);
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      const panel = t.page.getByRole("region", { name: "Screens it changes" }).or(t.page.getByText("Screen checks", { exact: true })).first();
+      await t.see(panel, 15_000);
+      await panel.scrollIntoViewIfNeeded();
+    };
+    if (process.env.MAP_SHOTS) await t.step("Screenshots", () => snap(t, "feature-screens", open));
+    await t.step("Each screen it changes shows before and after", async () => {
+      await open();
+      const panel = t.page.getByRole("region", { name: "Screens it changes" });
+      const cart = panel.getByRole("listitem", { name: "Cart" });
+      await t.see(cart.getByRole("img", { name: "Before" }));
+      await t.see(cart.getByRole("img", { name: "After" }));
+      await t.see(panel.getByRole("listitem", { name: "Checkout" }));
+    });
+    await t.step("The journeys it adds or changes, with their latest result", async () => {
+      const panel = t.page.getByRole("region", { name: "Screens it changes" });
+      const cart = panel.getByRole("listitem", { name: "Cart" });
+      await t.see(cart.getByText("Free shipping", { exact: true }));
+      await t.see(cart.getByText("Added", { exact: true }));
+      await t.see(cart.getByText("2/2", { exact: true }).first());
+      const checkout = panel.getByRole("listitem", { name: "Checkout" });
+      await t.see(checkout.getByText("Updated", { exact: true }));
+      await t.see(checkout.getByText("4/4", { exact: true }).first());
+    });
+    await t.step("Show on map opens that screen on the Map", async () => {
+      await t.tap(t.page.getByRole("region", { name: "Screens it changes" }).getByRole("listitem", { name: "Checkout" }).getByRole("button", { name: "Show on map" }));
+      const panel = t.page.getByRole("region", { name: "Checkout" });
+      await t.see(panel.getByText("Features that changed it"), 15_000);
+      await t.see(panel.getByRole("button", { name: /FEAT-1/ }));
+    });
+    await t.step("A feature not run yet says so", async () => {
+      await t.goFeature(made.heart.id);
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      const products = t.page.getByRole("region", { name: "Screens it changes" }).getByRole("listitem", { name: "Products" });
+      await t.see(products.getByText("Not run in this feature yet"), 15_000);
+      await t.see(products.getByText("No journey added or changed"));
+    });
+    await t.step("Dark and Korean", async () => {
+      await t.theme("dark");
+      await t.lang("ko");
+      await t.goFeature(made.ship.id);
+      await t.tap(t.page.getByRole("tab", { name: /빌드/ }));
+      await t.see(t.page.getByRole("region", { name: "바꾸는 화면" }), 15_000);
+      await t.see(t.page.getByText("추가", { exact: true }).first());
+    });
+  },
+
   "Review the diff": async (t) => {
     await t.open(t.fixture());
     let f;
@@ -45,6 +103,7 @@ export default {
     await t.step("Dark mode", async () => {
       await t.theme("dark");
       await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      await t.tap(t.page.getByRole("tab", { name: /^Changes/ }));
       await t.see("1 of 2 viewed");
     });
     if (!f) throw new Error("no feature");
@@ -103,6 +162,43 @@ export default {
       const stages = await t.page.getByRole("tablist").first().innerText();
       const english = ["files changed", "Approved", "Skipped", "Waiting", "Run checks"].filter((w) => stages.includes(w));
       if (english.length) throw new Error(`stage notes still in English after switching to Korean: ${english.join(", ")}`);
+    });
+  },
+
+  "Follow the build's progress": async (t) => {
+    await t.open(t.fixture());
+    let f;
+    await t.step("A feature the agent built step by step", async () => {
+      t.scenario([
+        {
+          mode: "edit",
+          match: "Build",
+          step_ms: 150,
+          plan: ["Read the cart", "Add remove()", "Run the checks"],
+          plan_done: ["completed", "completed", "in_progress"],
+          tools: [{ name: "Read", target: "src/cart.js", first: true }, { name: "Bash", target: "npm test" }],
+          edits: BUILD.edits,
+          text: "Added remove().",
+          result: 'Added remove().\n```criteria\n[{"criterion":"Each line has a Remove button","status":"done"},{"criterion":"The total updates","status":"partial","note":"Only on reload"}]\n```',
+        },
+      ]);
+      f = await t.feature("Let customers remove an item\n\n## Done when\n- Each line has a Remove button\n- The total updates\n");
+      await t.goFeature(f.id);
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      await t.see(t.page.getByRole("tab", { name: "Progress", selected: true }));
+    });
+    await t.step("Steps, plan, done-when and files", async () => {
+      await t.see(/Claude Code · built in/);
+      await t.see(t.page.getByText("src/cart.js", { exact: true }).first());
+      await t.see(t.page.getByText("2 of 3", { exact: true }));
+      await t.see(t.page.getByText("1 of 2 met"));
+      await t.see(t.page.getByText("RemoveButton.js", { exact: true }));
+      await t.see(t.page.getByText("Changed files"));
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      await t.see(t.page.getByText("Changed files"));
     });
   },
 };

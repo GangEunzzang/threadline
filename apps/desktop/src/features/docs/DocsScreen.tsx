@@ -10,7 +10,9 @@ import { useDoc, useDocActions, useDocs, useDocSearch } from "./api";
 import { ChangeReview } from "./ChangeReview";
 import { DocMarkdown, type DocContext } from "./DocMarkdown";
 import { DocsNav } from "./DocsNav";
-import { buildTree, changeKey, openChanges } from "./model";
+import { changeKey, openChanges } from "./model";
+import { FileUnder, FilterBar, iaText, KINDS, NO_FILTERS, passes, ScreenTree, useFileUnder, useIa, type Filters, type IaDoc, type Place } from "../../entities/ia";
+import type { DocGroup } from "./DocsNav";
 import styles from "./Docs.module.css";
 
 const text: Dict<
@@ -118,7 +120,19 @@ export function DocsScreen({ repo, path: routePath }: { repo: RepoInfo; path?: s
   const list = useMemo(() => docs.data?.docs ?? [], [docs.data]);
   const pending = useMemo(() => openChanges(docs.data?.pending ?? []), [docs.data]);
   const known = useMemo(() => new Set(list.map((d) => d.path)), [list]);
-  const tree = useMemo(() => buildTree(list), [list]);
+  const it = useT(iaText);
+  const { ia, map, features } = useIa(repo.path);
+  const file = useFileUnder(repo.path);
+  const [place, setPlace] = useState<Place>({ kind: "all" });
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const dated = (d: IaDoc) => passes(filters, { features: d.feature ? [d.feature] : [], shipped: null, at: d.feature ? (features.find((f) => f.id === d.feature)?.updated_ms ?? null) : null });
+  const inPlace = (d: IaDoc) => (place.kind === "all" ? true : place.kind === "screen" ? d.screen === place.id : !d.kind);
+  const shown = ia.docs.filter((d) => dated(d) && inPlace(d));
+  const groups: DocGroup[] = [
+    ...KINDS.map((k) => ({ key: k, label: it(k), docs: shown.filter((d) => d.kind === k) })),
+    { key: "unsorted", label: it("unsorted"), docs: shown.filter((d) => !d.kind) },
+  ].filter((g) => g.docs.length > 0);
+  const countDocs = (id: string | null) => ia.docs.filter((d) => dated(d) && (id === null || d.screen === id)).length;
   const fallback = list.find((d) => /^readme\./i.test(d.path))?.path ?? list[0]?.path ?? pending[0]?.change.path ?? null;
   const path = routePath && (known.has(routePath) || pending.some((p) => p.change.path === routePath)) ? routePath : routePath && docs.isLoading ? routePath : fallback;
   const changes = path ? openChanges(pending, path) : [];
@@ -261,7 +275,9 @@ export function DocsScreen({ repo, path: routePath }: { repo: RepoInfo; path?: s
     <>
       {header}
       <div className={styles.layout}>
+        <ScreenTree ia={ia} map={map} at={place} onPick={setPlace} count={countDocs} unsorted={ia.unsorted.docs.length} />
         <aside className={styles.side}>
+          <FilterBar value={filters} onChange={setFilters} features={features} scope={false} />
           <div className={styles.searchBox}>
             <Icon name="search" size={14} />
             <input
@@ -290,7 +306,8 @@ export function DocsScreen({ repo, path: routePath }: { repo: RepoInfo; path?: s
             )}
           </div>
           <DocsNav
-            tree={tree}
+            groups={groups}
+            fileUnder={(p) => <FileUnder ia={ia} kinds disabled={file.isPending} onFile={(place) => file.mutate({ key: `doc:${p}`, place })} />}
             selected={path}
             pending={pending}
             drafts={docs.data?.drafts ?? []}

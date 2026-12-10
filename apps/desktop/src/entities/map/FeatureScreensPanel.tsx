@@ -13,7 +13,7 @@ import styles from "./MapLinks.module.css";
 
 const text: Dict<
   | "title" | "help" | "before" | "after" | "noBefore" | "noAfter" | "newScreen" | "journeys" | "added" | "updated" | "noJourneys"
-  | "passed" | "failed" | "running" | "notRun" | "steps" | "onMap" | "loading" | "noMap" | "openMap" | "noScreens" | "run" | "queued" | "repo"
+  | "passed" | "failed" | "running" | "notRun" | "steps" | "onMap" | "page" | "loading" | "noMap" | "openMap" | "noScreens" | "run" | "queued" | "repo"
 > = {
   en: {
     title: "Screens it changes",
@@ -33,6 +33,7 @@ const text: Dict<
     notRun: "Not run yet",
     steps: "{passed}/{total}",
     onMap: "Show on map",
+    page: "Screen page",
     loading: "Finding the screens it changes…",
     noMap: "There’s no map yet, so the screens it changes aren’t known.",
     openMap: "Open the map",
@@ -59,6 +60,7 @@ const text: Dict<
     notRun: "아직 실행 안 함",
     steps: "{passed}/{total}",
     onMap: "지도에서 보기",
+    page: "화면 페이지",
     loading: "바꾸는 화면 찾는 중…",
     noMap: "지도가 없어 바꾸는 화면을 알 수 없음",
     openMap: "지도 열기",
@@ -74,7 +76,7 @@ const outcomeOf = (r: RunSummary | null): Outcome => (!r ? "notRun" : r.running 
 const dotClass: Record<Outcome, string | undefined> = { passed: styles.dotOk, failed: styles.dotBad, running: styles.dotAccent, notRun: styles.dotNone };
 
 /** The screens a feature changes, fetched with its runs; shared with the Checks step's list. */
-export function useFeatureScreens(repo: string, id: FeatureId) {
+export function useFeatureScreenRuns(repo: string, id: FeatureId) {
   return useQuery({
     queryKey: keys.screenChecks(repo, id),
     queryFn: () => call("qa.screens", { repo, id }),
@@ -127,6 +129,11 @@ function ScreenBlock({ repo, feature, screen }: { repo: string; feature: Feature
             {t("onMap")}
           </Button>
         )}
+        {!screen.added && (
+          <Button kind="ghost" onClick={() => go({ name: "screen", screen: screen.id })}>
+            {t("page")}
+          </Button>
+        )}
       </div>
       <div className={styles.compare}>
         <Frame repo={repo} label={t("before")} run={screen.before} empty={t("noBefore")} by={t("repo")} />
@@ -162,7 +169,7 @@ export function FeatureScreensPanel({ repo, feature, embedded = false }: { repo:
   const t = useT(text);
   const go = useRoute((s) => s.go);
   const client = useQueryClient();
-  const screens = useFeatureScreens(repo, feature);
+  const screens = useFeatureScreenRuns(repo, feature);
   const run = useMutation({
     mutationFn: () => call("qa.run_screens", { repo, id: feature }),
     onSuccess: (data) => {

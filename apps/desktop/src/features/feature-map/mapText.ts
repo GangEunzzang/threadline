@@ -14,7 +14,7 @@ export const mapText: Dict<
   | "new" | "gone" | "outOfDate" | "goneBody" | "removeScreen" | "keepScreen" | "changedSince" | "updateJourney" | "updating"
   | "repair_building" | "repair_checking" | "repair_passed" | "repair_failed" | "manual"
   | "pill_building" | "pill_checking" | "pill_passed" | "pill_failed"
-  | "grid" | "list" | "layout" | "close" | "featureOne" | "featureMany"
+  | "grid" | "list" | "layout" | "close" | "featureOne" | "featureMany" | "screenPage"
 > = {
   en: {
     journeyOne: "{n} journey",
@@ -82,6 +82,7 @@ export const mapText: Dict<
     list: "List",
     layout: "Show screens as",
     close: "Close",
+    screenPage: "Screen page",
     featureOne: "{n} feature",
     featureMany: "{n} features",
   },
@@ -151,6 +152,7 @@ export const mapText: Dict<
     list: "목록",
     layout: "화면 보기 방식",
     close: "닫기",
+    screenPage: "화면 페이지",
     featureOne: "기능 {n}개",
     featureMany: "기능 {n}개",
   },

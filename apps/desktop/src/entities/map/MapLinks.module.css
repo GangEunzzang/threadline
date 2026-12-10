@@ -9,7 +9,7 @@
 .bar + .bar { width: 40%; }
 .blocks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--tl-space-5); }
 .block { display: flex; flex-direction: column; gap: var(--tl-space-5); padding: var(--tl-space-5) var(--tl-space-6) var(--tl-space-6); border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); min-width: 0; }
-.blockHead { display: flex; align-items: center; gap: var(--tl-space-4); min-width: 0; }
+.blockHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tl-space-3) var(--tl-space-4); min-width: 0; }
 .blockName { font-weight: var(--tl-weight-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .route { flex: none; padding: 0 var(--tl-space-2); border-radius: var(--tl-radius-sm); background: var(--tl-soft); color: var(--tl-sub); font-family: var(--tl-mono); font-size: var(--tl-size-micro); }
 .spacer { flex: 1; }

@@ -122,7 +122,9 @@ macOS asks once to let Threadline control your computer (Privacy & Security → 
 
 ## Spec review and done-when
 
-- New specs start with **Done when** and **Out of scope** sections.
+- Describe a feature in one line and the agent drafts the whole spec (**Draft the spec**, or by itself when you start a feature from **New feature**): the problem, who it's for, **Done when**, **Out of scope**, the screens it touches picked from the map (a screen that doesn't exist yet is marked **New**), draft journeys and risks. What only you can decide comes back as questions to click. It never overwrites a spec you already wrote.
+- The Spec tab reads as a document. **Edit** switches to the Markdown. On the right: each Done-when item with its latest status, journey results, the screens with their latest screenshot (click one to open its screen page), the decisions, and **History**: every version, from the request through the agent's draft and your edits to the approved one. Pick a version to see what changed since.
+- **Wider** hides the chat for the Spec, Design and Build steps.
 - **Ask the agent to review** has it read the spec and the code (without changing files). It comes back with up to 5 questions, each with answers to click.
 - Approve stays locked until every question is answered. Answers are added to the spec under **Decisions**.
 - Before approving, the chat box asks the agent about the spec instead of starting a build. The agent answers from the spec and the code without changing files. When its answer means the spec should change, it lists the lines to add; **Add to spec** puts each one under **Done when** or **Decisions**.
@@ -138,6 +140,8 @@ macOS asks once to let Threadline control your computer (Privacy & Security → 
 - On the Build step, click a line number (or the **+** at the end of a line) to leave a comment, in either layout. Comments collect at the top of the panel. **Send to the agent** sends them all as one message.
 
 ## Reviewing changes
+
+The Build step opens on **Progress**: the latest run with its plan and each step with how long it took, the Done-when items as the agent reports them, the screens the feature changes with their latest screenshot, and the changed files by folder with added and removed lines.
 
 The Build step's **Changes** view shows every file the agent changed, coloured by language:
 
@@ -414,7 +418,7 @@ Threadline runs your own build and deploy commands. It never hosts your app.
 
 ### Screen checks on a feature
 
-- The **Checks** step shows **Screens it changes**: each map screen the feature touches (its files, a journey it adds or changes in its copy of `threadline/map.json`, or a screen it adds) with **Before**, the newest run on the repository, next to **After**, the feature's newest run, and the journeys it **Added** or **Updated** with their latest result. **Show on map** opens that screen on the Map.
+- **Build** progress shows **Screens it changes**: each map screen the feature touches (its files, a journey it adds or changes in its copy of `threadline/map.json`, or a screen it adds) with **Before**, the newest run on the repository, next to **After**, the feature's newest run, and the journeys it **Added** or **Updated** with their latest result. **Show on map** opens that screen on the Map and **Screen page** its screen page. The spec rail shows the feature's latest result next to each screen.
 - **Run screen checks** runs their journeys, as the feature has them, in the feature's own folder, so you see the feature's version of each screen, step by step with screenshots. Open a failed step to send it back to the agent.
 - Runs wait in one queue per repository and go one screen at a time. What runs now and what waits shows on the Checks step and on the map: **Stop** ends the run on screen now (it's kept as stopped and doesn't count as a failure), **Remove** takes a waiting one off.
 - The chat keeps one line per screen with its latest result and how many times it ran, so running checks again doesn't fill the chat.
@@ -422,7 +426,7 @@ Threadline runs your own build and deploy commands. It never hosts your app.
 
 ## Docs
 
-- **Docs** in the sidebar lists the repository's Markdown: README files, Markdown at the root and everything under `docs/`. With an app folder in **Repository setup**, nested docs come from that folder only; paths to leave out are left out here too.
+- **Docs** in the sidebar lists the repository's Markdown: README files, Markdown at the root, everything under `docs/` and `threadline/map-changelog.md`. They are grouped by kind: **Product** (feature docs, specs, decisions), **Design**, **Engineering** (architecture, runbooks, the README) and **Changelog**. The tree on the left is the map's areas and screens: pick a screen to see only its docs, such as the shipped features' docs that list it. A doc Threadline can't place is under **Unsorted**; **File under…** gives it a kind or a screen, saved in `threadline/config.json` for the team. With an app folder in **Repository setup**, nested docs come from that folder only; paths to leave out are left out here too.
 - Pick a doc to read it rendered, with tables, coloured code, images next to the doc and links. A link to another doc opens it here; a link to a heading scrolls to it.
 - Search (⌘F) looks through titles and text. Pick a result to open the doc with the matches marked.
 - An agent can read what a shipped feature changed (it can't edit files) and draft doc changes. Pick the feature under **Draft from a shipped feature** and press **Draft doc changes**, or turn on **Draft doc changes after each ship** under **Docs** in **Repository setup** to do it on every ship. It's off by default because each draft is one agent run.
@@ -540,7 +544,9 @@ Options are drawn to fit the app you already have. Threadline finds your UI kit 
 
 ## The design canvas
 
-The Design step shows a round's options side by side on a canvas. Drag or scroll to move, ⌘ + scroll (or + and −) to zoom, and **Fit** (or 0) to see them all; in a narrow window they wrap into rows.
+The Design step shows a round's options side by side: each option at the window size it was drawn for (**Actual size**) or fitted to the column (**Fit**), with a chip for every Done-when item it shows or misses, its pins, and **Pick this**. Once you pick one, it sits next to the screen as it looks now, from the screen's latest map run. **Canvas** switches to the canvas below.
+
+On the canvas, drag or scroll to move, ⌘ + scroll (or + and −) to zoom, and **Fit** (or 0) to see them all; in a narrow window they wrap into rows.
 
 - **Revise one option**: click an option, then **Talk about it**. Your next message changes only that option, and the agent's new version replaces it. Naming it works too: "make option B's header sticky" or "B안 헤더 고정". Earlier versions stay; pick one from the version list to look at it again.
 - **Pins**: turn on **Add pin** and click a spot on an option to leave a numbered comment there. Agents can leave pins too, when they want your eye on something. Resolve a pin when it's done. **Send pins** sends every open pin of the latest round as one message: pins on one option revise that option, pins on several start a new round.
@@ -555,9 +561,12 @@ On the Design step, **Add an image** adds a screenshot or a Figma export as an o
 
 ## Designs
 
-**Designs** in the sidebar collects every screen that has been designed in this repository, from all features. They are grouped as in design, approved, built, or shipped.
+**Designs** in the sidebar collects every design in this repository, from all features, filed under the map's screens: a design goes under the first screen its feature's spec names, or the screen its changes touched. The tree on the left picks an area's screen; **Any feature**, **All / Open / Shipped** and **Any time / 7 days / 30 days** narrow the gallery. Each card scrubs through its versions. Designs whose feature names no screen are under **Unsorted**, with **File under…**.
 
-Open a screen to see:
+**Open screen** opens the screen page: its latest screenshot, its design history, the features that changed it, its journeys, the decisions from those features' specs and the docs filed under it. Specs and the Build step link to the same page.
+
+Open a design to see:
+
 - every version (each design round and which one was approved)
 - the feature each version came from
 - a side-by-side comparison with your running app
@@ -618,7 +627,7 @@ Change anything that looks wrong and continue. You can reopen this screen at any
 
 | Path | What it is | Committed? |
 |---|---|---|
-| `threadline/config.json` | The repository setup above and the automations, shared with your team | Yes, if you commit it |
+| `threadline/config.json` | The repository setup above, the automations and where unsorted designs and docs were filed, shared with your team | Yes, if you commit it |
 | `threadline/specs/FEAT-n.md` | The approved spec, committed on the feature branch when you ship | Yes, with the feature |
 | `threadline/designs/<screen>/vN/*.html` | Every design option, one folder per round | Yes, with the feature |
 | `docs/features/FEAT-n.md` | A short doc of the shipped feature (turn off in Repository setup) | Yes, with the feature |

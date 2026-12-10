@@ -124,6 +124,7 @@ export type Results = {
   "spec.edit": FeatureView;
   "spec.approve": FeatureView;
   "spec.review": FeatureView;
+  "spec.draft": FeatureView;
   "spec.answer": FeatureView;
   "spec.verify": FeatureView;
   "spec.ask": FeatureView;
