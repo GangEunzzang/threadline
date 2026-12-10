@@ -1,4 +1,4 @@
-use crate::run::{installed, must, run, ENSURE_GIT};
+use crate::run::{installed, must, probe, run, Probe, ENSURE_GIT, PROBE_NETWORK};
 use std::path::Path;
 use tl_core::cloud::{shell_quote, CloudProvider, RemoteExec};
 use tl_core::ports::{Exec, Machine, MachineState, PortResult, WorkspaceProvider};
@@ -121,11 +121,15 @@ impl WorkspaceProvider for CommandProvider {
         if !installed(self.t.bin) {
             p.reason = Some(t!("The {label} CLI isn’t installed.", "{label} CLI가 설치돼 있지 않아요."));
             p.fix = Some(self.t.install.into());
-        } else if !run(&self.sh(self.t.whoami), None, &[]).is_ok_and(|o| o.ok) {
-            p.reason = Some(t!("The {label} CLI isn’t signed in.", "{label} CLI에 로그인돼 있지 않아요."));
-            p.fix = Some(self.t.sign_in.into());
         } else {
-            p.ready = true;
+            match probe(&self.sh(self.t.whoami), None, PROBE_NETWORK) {
+                found if found.ok() => p.ready = true,
+                Probe::Slow => p.reason = Some(t!("The {label} CLI isn’t answering. Try again in a moment.", "{label} CLI가 응답하지 않아요. 잠시 뒤 다시 시도해 주세요.")),
+                _ => {
+                    p.reason = Some(t!("The {label} CLI isn’t signed in.", "{label} CLI에 로그인돼 있지 않아요."));
+                    p.fix = Some(self.t.sign_in.into());
+                }
+            }
         }
         p
     }

@@ -1,4 +1,4 @@
-use crate::run::{must, run, words};
+use crate::run::{last_line, must, probe, run, words, Probe, PROBE_NETWORK};
 use std::path::Path;
 use tl_core::cloud::{shell_quote, CloudProvider, RemoteExec};
 use tl_core::ports::{Exec, Machine, MachineState, PortError, PortResult, WorkspaceProvider};
@@ -57,8 +57,8 @@ impl WorkspaceProvider for SshHost {
             free: true,
             tested: false,
         };
-        match run(&self.sh("uname -sm; command -v git >/dev/null || echo NO_GIT"), None, &[]) {
-            Ok(out) if out.ok => {
+        match probe(&self.sh("uname -sm; command -v git >/dev/null || echo NO_GIT"), None, PROBE_NETWORK) {
+            Probe::Done(out) if out.ok => {
                 let text = String::from_utf8_lossy(&out.stdout);
                 if text.contains("NO_GIT") {
                     p.reason = Some(t!("git isn’t installed on {}.", "{}에 git이 설치돼 있지 않아요.", self.alias));
@@ -69,11 +69,15 @@ impl WorkspaceProvider for SshHost {
                     }
                 }
             }
-            Ok(out) => {
-                p.reason = Some(t!("{} can’t be reached: {}", "{}에 연결하지 못했어요: {}", self.alias, out.stderr.trim()));
+            Probe::Done(out) => {
+                p.reason = Some(t!("{} can’t be reached: {}", "{}에 연결하지 못했어요: {}", self.alias, last_line(&out.stderr)));
                 p.fix = Some(format!("ssh {}", self.alias));
             }
-            Err(e) => p.reason = Some(e.to_string()),
+            Probe::Slow => {
+                p.reason = Some(t!("{} isn’t answering.", "{}가 응답하지 않아요.", self.alias));
+                p.fix = Some(format!("ssh {}", self.alias));
+            }
+            Probe::Missing => p.reason = Some(t!("ssh isn’t installed.", "ssh가 설치돼 있지 않아요.")),
         }
         p
     }
