@@ -363,6 +363,11 @@ impl App {
                     }
                     match purpose {
                         RunPurpose::SpecReview => {
+                            if let Some(body) = tl_core::spec::spec_block(&said)
+                                && app.load(&feature_id).is_ok_and(|f| !f.spec_approved && tl_core::spec::is_thin(&f.spec))
+                            {
+                                let _ = app.record(&feature_id, EventKind::SpecEdited { body });
+                            }
                             let questions = tl_core::spec::questions_block(&said).unwrap_or_default();
                             let _ = app.record(&feature_id, EventKind::SpecQuestions { questions });
                         }

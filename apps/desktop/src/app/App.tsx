@@ -4,6 +4,7 @@ import { call } from "@threadline/api-client";
 import { useEffect, useState } from "react";
 import { EditorScreen, StartScreen, SystemScreen } from "../features/design-system";
 import { DesignsScreen, ScreenDetail } from "../features/designs-library";
+import { ScreenPage } from "../features/screens";
 import { needOf } from "../entities/feature";
 import { AgentsScreen } from "../features/agents";
 import { ResourcesScreen } from "../features/resources";
@@ -136,7 +137,8 @@ function Screens() {
             {view.name === "feature" && <FeatureScreen key={view.id} repo={repo} id={view.id} />}
             {view.name === "workers" && <WorkersScreen key={view.id} repo={repo} id={view.id} />}
             {view.name === "designs" && <DesignsScreen repo={repo} />}
-            {view.name === "screen" && <ScreenDetail key={view.screen} repo={repo} screen={view.screen} />}
+            {view.name === "screen" && <ScreenPage key={view.screen} repo={repo} screen={view.screen} fallback={<ScreenDetail repo={repo} screen={view.screen} />} />}
+            {view.name === "design" && <ScreenDetail key={view.screen} repo={repo} screen={view.screen} />}
             {view.name === "system" && <SystemScreen repo={repo} />}
             {view.name === "system-start" && <StartScreen repo={repo} />}
             {view.name === "system-edit" && <EditorScreen repo={repo} />}

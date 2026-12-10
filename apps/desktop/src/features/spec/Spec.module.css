@@ -27,3 +27,21 @@
 .answered { display: flex; gap: 8px; align-items: baseline; font-size: var(--tl-size-meta); color: var(--tl-sub); line-height: 1.5; }
 .answered strong { color: var(--tl-ink); font-weight: var(--tl-weight-strong); }
 .editor:focus { border-color: var(--tl-accent); }
+.grow { flex: 1; }
+.seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--tl-radius-control); background: var(--tl-soft); }
+.segItem { height: 24px; padding: 0 10px; border: 0; border-radius: var(--tl-radius-sm); background: none; color: var(--tl-sub); font: inherit; font-weight: var(--tl-weight-medium); cursor: pointer; }
+.segItem[aria-selected="true"] { background: var(--tl-raised); color: var(--tl-ink); box-shadow: var(--tl-shadow); }
+.draftCard { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 28px 32px; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }
+.tile { width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--tl-radius-card); background: var(--tl-raised); box-shadow: var(--tl-shadow); color: var(--tl-sub); margin-bottom: 4px; }
+.draftTitle { margin: 0; font-size: var(--tl-size-title); font-weight: var(--tl-weight-strong); letter-spacing: -0.015em; }
+.draftRequest { margin: 0; font-size: var(--tl-size-doc); color: var(--tl-ink); }
+.draftActions { display: flex; gap: 8px; margin-top: 8px; }
+.drafting { display: flex; flex-direction: column; gap: 8px; padding: 24px 28px; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }
+.draftingHead { display: flex; align-items: center; gap: 8px; color: var(--tl-accent); }
+.skeleton { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.skelLine { display: block; height: 10px; border-radius: var(--tl-radius-sm); background: var(--tl-soft); width: 60%; }
+.skelLine[data-w="40"] { width: 40%; }
+.skelLine[data-w="70"] { width: 70%; }
+.skelLine[data-w="75"] { width: 75%; }
+.skelLine[data-w="85"] { width: 85%; }
+.skelLine[data-w="90"] { width: 90%; }

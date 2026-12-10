@@ -96,6 +96,20 @@ pub fn questions_block(text: &str) -> Option<Vec<Question>> {
     Some(list)
 }
 
+/// The whole spec the agent drafted, written in a ```spec block of Markdown.
+pub fn spec_block(text: &str) -> Option<String> {
+    let body = fenced(text, "spec")?.trim();
+    (!body.is_empty() && body.lines().any(|l| l.starts_with("## "))).then(|| format!("{body}\n"))
+}
+
+/// Only the request is written: every section is still empty, so a draft can replace it.
+pub fn is_thin(spec: &str) -> bool {
+    spec.lines().skip_while(|l| !l.trim_start().starts_with("## ")).all(|l| {
+        let t = l.trim();
+        t.is_empty() || t.starts_with("## ") || t == "-" || t == "*"
+    })
+}
+
 pub fn criteria_block(text: &str) -> Option<Vec<CriterionStatus>> {
     serde_json::from_str(fenced(text, "criteria")?).ok()
 }
@@ -130,7 +144,7 @@ pub fn with_item(spec: &str, heading: &str, line: &str) -> String {
 /// Text to show people: the JSON blocks are for Threadline, not for reading.
 pub fn without_blocks(text: &str) -> String {
     let mut out = text.to_string();
-    for lang in ["questions", "criteria", "suggestions", "pins", "notes"] {
+    for lang in ["questions", "criteria", "suggestions", "pins", "notes", "spec"] {
         let open = format!("```{lang}");
         while let Some(start) = out.find(&open) {
             let Some(rel) = out[start + open.len()..].find("```") else { break };
@@ -165,6 +179,17 @@ mod tests {
         let asked = "Yes, it is.\n```suggestions\n[{\"kind\":\"criterion\",\"text\":\"- Empty reasons are rejected\"},{\"kind\":\"decision\",\"text\":\" \"}]\n```";
         assert_eq!(suggestions_block(asked).expect("parses"), vec![SpecSuggestion { kind: SuggestionKind::Criterion, text: "Empty reasons are rejected".into() }]);
         assert_eq!(without_blocks(asked), "Yes, it is.");
+    }
+
+    #[test]
+    fn a_drafted_spec_replaces_only_a_bare_request() {
+        assert!(is_thin(&template("Low-stock alerts")));
+        assert!(is_thin("Low-stock alerts"));
+        assert!(!is_thin("Low-stock alerts\n\n## Done when\n- Says how many are left\n"));
+        let reply = "Drafted.\n```spec\nLow-stock alerts\n\n## Problem\nPeople find out late.\n```\n```questions\n[]\n```";
+        assert_eq!(spec_block(reply).as_deref(), Some("Low-stock alerts\n\n## Problem\nPeople find out late.\n"));
+        assert!(spec_block("```spec\njust a line\n```").is_none());
+        assert_eq!(without_blocks(reply), "Drafted.");
     }
 
     #[test]

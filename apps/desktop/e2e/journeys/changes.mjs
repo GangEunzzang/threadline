@@ -17,7 +17,8 @@ async function built(t) {
   const f = await t.feature("Let customers remove an item\nA remove button on each cart line.", { message: "Build it" });
   await t.goFeature(f.id);
   await t.tap(t.page.getByRole("tab", { name: /Build/ }));
-  await t.see(t.page.getByRole("tablist", { name: "Changes or commit" }));
+  await t.see(t.page.getByRole("tablist", { name: "Progress, changes or commit" }));
+  await t.tap(t.page.getByRole("tab", { name: /^Changes/ }));
   return f;
 }
 
@@ -45,6 +46,7 @@ export default {
     await t.step("Dark mode", async () => {
       await t.theme("dark");
       await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      await t.tap(t.page.getByRole("tab", { name: /^Changes/ }));
       await t.see("1 of 2 viewed");
     });
     if (!f) throw new Error("no feature");
@@ -103,6 +105,43 @@ export default {
       const stages = await t.page.getByRole("tablist").first().innerText();
       const english = ["files changed", "Approved", "Skipped", "Waiting", "Run checks"].filter((w) => stages.includes(w));
       if (english.length) throw new Error(`stage notes still in English after switching to Korean: ${english.join(", ")}`);
+    });
+  },
+
+  "Follow the build's progress": async (t) => {
+    await t.open(t.fixture());
+    let f;
+    await t.step("A feature the agent built step by step", async () => {
+      t.scenario([
+        {
+          mode: "edit",
+          match: "Build",
+          step_ms: 150,
+          plan: ["Read the cart", "Add remove()", "Run the checks"],
+          plan_done: ["completed", "completed", "in_progress"],
+          tools: [{ name: "Read", target: "src/cart.js", first: true }, { name: "Bash", target: "npm test" }],
+          edits: BUILD.edits,
+          text: "Added remove().",
+          result: 'Added remove().\n```criteria\n[{"criterion":"Each line has a Remove button","status":"done"},{"criterion":"The total updates","status":"partial","note":"Only on reload"}]\n```',
+        },
+      ]);
+      f = await t.feature("Let customers remove an item\n\n## Done when\n- Each line has a Remove button\n- The total updates\n");
+      await t.goFeature(f.id);
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      await t.see(t.page.getByRole("tab", { name: "Progress", selected: true }));
+    });
+    await t.step("Steps, plan, done-when and files", async () => {
+      await t.see(/Claude Code · built in/);
+      await t.see(t.page.getByText("src/cart.js", { exact: true }).first());
+      await t.see(t.page.getByText("2 of 3", { exact: true }));
+      await t.see(t.page.getByText("1 of 2 met"));
+      await t.see(t.page.getByText("RemoveButton.js", { exact: true }));
+      await t.see(t.page.getByText("Changed files"));
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      await t.see(t.page.getByText("Changed files"));
     });
   },
 };

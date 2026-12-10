@@ -49,13 +49,24 @@ if (rule?.plan) say([{ type: "tool_use", id: "plan", name: "TodoWrite", input: {
 if (rule?.ask) {
   say([{ type: "tool_use", id: "ask", name: "AskUserQuestion", input: { questions: [{ question: rule.ask }] } }]);
 }
+for (const t of (rule?.tools ?? []).filter((t) => t.first)) {
+  if (rule?.step_ms) await sleep(rule.step_ms);
+  say([{ type: "tool_use", id: `t-${t.name}`, name: t.name, input: { command: t.target, file_path: t.target, pattern: t.target } }]);
+}
 let summary = rule?.result;
 if (mode === "edit" && !rule?.ask && !rule?.error && rule?.edits !== null) {
   const files = applyEdits(rule);
-  say(files.map((f, i) => ({ type: "tool_use", id: `w${i}`, name: "Write", input: { file_path: f } })));
+  for (const [i, f] of files.entries()) {
+    if (rule?.step_ms) await sleep(rule.step_ms);
+    say([{ type: "tool_use", id: `w${i}`, name: "Write", input: { file_path: f } }]);
+  }
   summary ??= `Changed ${files.join(", ")}.`;
 }
-for (const t of rule?.tools ?? []) say([{ type: "tool_use", id: `t-${t.name}`, name: t.name, input: { command: t.target, file_path: t.target } }]);
+for (const t of (rule?.tools ?? []).filter((t) => !t.first)) {
+  if (rule?.step_ms) await sleep(rule.step_ms);
+  say([{ type: "tool_use", id: `t-${t.name}`, name: t.name, input: { command: t.target, file_path: t.target } }]);
+}
+if (rule?.plan_done) say([{ type: "tool_use", id: "plan2", name: "TodoWrite", input: { todos: rule.plan.map((content, i) => ({ content, status: rule.plan_done[i] ?? "completed" })) } }]);
 const text = rule?.text ?? (rule?.ask ? rule.ask : mode === "plan" ? "Looks clear." : "Done.");
 say([{ type: "text", text }]);
 const denials = (rule?.refuse ?? []).map((r) => ({ tool_name: r.tool ?? "Bash", tool_input: { command: r.command, file_path: r.path } }));

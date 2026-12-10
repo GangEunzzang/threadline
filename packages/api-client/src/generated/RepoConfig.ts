@@ -8,7 +8,11 @@ import type { SharedFolder } from "./SharedFolder";
 /**
  * Shared by the team through `threadline/config.json`.
  */
-export type RepoConfig = { agent?: string | null, checks?: string | null, preview?: Preview | null, 
+export type RepoConfig = { 
+/**
+ * Where artifacts that couldn't be placed by themselves were filed by hand: `FEAT-3` or `doc:notes/ideas.md` → `screen:<id>` or `kind:<kind>`.
+ */
+filed?: { [key in string]: string }, agent?: string | null, checks?: string | null, preview?: Preview | null, 
 /**
  * Runs once in each new feature folder, e.g. `npm install`.
  */

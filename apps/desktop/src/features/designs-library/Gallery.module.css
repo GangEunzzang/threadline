@@ -1,0 +1,42 @@
+.body { flex: 1; min-height: 0; display: flex; }
+.main { flex: 1; min-width: 0; overflow: auto; padding: 16px 24px 32px; display: flex; flex-direction: column; gap: 24px; }
+.top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.total { margin-left: auto; font-size: var(--tl-size-meta); color: var(--tl-muted); }
+.grow { flex: 1; }
+.group { display: flex; flex-direction: column; gap: 10px; }
+.groupHead { display: flex; align-items: center; gap: 10px; min-height: var(--tl-control); border-bottom: 1px solid var(--tl-line); padding-bottom: 6px; }
+.groupTitle { margin: 0; font-size: var(--tl-size-section); font-weight: var(--tl-weight-strong); letter-spacing: -0.01em; }
+.groupMeta { font-size: var(--tl-size-meta); color: var(--tl-muted); }
+.groupMeta code { font-family: var(--tl-mono); font-size: var(--tl-size-micro); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+.card { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); min-width: 0; }
+.thumb { display: block; padding: 0; border: 0; border-radius: var(--tl-radius-control); overflow: hidden; background: none; cursor: pointer; box-shadow: 0 0 0 1px var(--tl-line); transition: box-shadow var(--tl-dur-fast) var(--tl-ease); }
+.thumb:hover { box-shadow: 0 0 0 1px var(--tl-accent); }
+.thumb:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 2px; }
+.cardBody { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.cardTitle { font-weight: var(--tl-weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cardSub { font-size: var(--tl-size-meta); color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scrub { display: flex; align-items: center; gap: 6px; }
+.scrubBtn { width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: var(--tl-radius-sm); background: none; color: var(--tl-sub); cursor: pointer; }
+.scrubBtn:hover:not(:disabled) { background: var(--tl-hover); color: var(--tl-ink); }
+.scrubBtn:disabled { color: var(--tl-line-strong); cursor: default; }
+.dots { display: flex; gap: 4px; flex: 1; }
+.scrubDot { flex: 1; max-width: 28px; height: 4px; padding: 0; border: 0; border-radius: 2px; background: var(--tl-soft); cursor: pointer; }
+.scrubDot[aria-current="true"] { background: var(--tl-accent); }
+.scrubLabel { font-size: var(--tl-size-micro); color: var(--tl-muted); font-variant-numeric: tabular-nums; }
+.cardFoot { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: var(--tl-size-meta); }
+.meta { color: var(--tl-muted); white-space: nowrap; }
+.status { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--tl-line); color: var(--tl-sub); font-size: var(--tl-size-micro); min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+.accent .dot { background: var(--tl-accent); }
+.you .dot { background: var(--tl-you); }
+.sub .dot { background: var(--tl-muted); }
+.ok .dot { background: var(--tl-ok); }
+.fileRow { display: flex; justify-content: flex-end; border-top: 1px solid var(--tl-line); padding-top: 6px; }
+.empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 72px 32px; text-align: center; color: var(--tl-muted); }
+.empty p { margin: 0; max-width: 400px; line-height: 1.6; }
+.tile { width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--tl-radius-card); background: var(--tl-raised); box-shadow: var(--tl-shadow); color: var(--tl-sub); }
+.emptyTitle { color: var(--tl-ink); font-size: var(--tl-size-title); font-weight: var(--tl-weight-strong); }
+.noMatch { margin: 0; color: var(--tl-muted); }
+.skeleton { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+.skelCard { display: block; aspect-ratio: 16 / 12; border-radius: var(--tl-radius-card); background: var(--tl-soft); }

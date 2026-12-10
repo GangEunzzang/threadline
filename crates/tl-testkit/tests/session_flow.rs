@@ -408,6 +408,20 @@ fn spec_review_questions_block_approval_until_answered() {
 }
 
 #[test]
+fn a_one_line_request_becomes_a_drafted_spec_with_questions() {
+    let reply = "Drafted.\n```spec\nLow-stock alerts\n\n## Problem\nPeople find out late.\n\n## Done when\n- Says how many are left\n\n## Screens\n- Product\n```\n```questions\n[{\"id\":\"q1\",\"question\":\"Per size?\",\"options\":[\"Yes\",\"No\"]}]\n```";
+    let (app, prompts, _) = app(vec![AgentEvent::Finished { ok: true, summary: Some(reply.into()), duration_ms: 1, cost_usd: None }]);
+    let f = app.create_feature("Low-stock alerts").expect("creates");
+    let view = app.draft_spec(&f.id).expect("drafts");
+    let prompt = &prompts.lock().expect("lock")[0].0;
+    assert!(prompt.contains("```spec") && prompt.contains("Do not change any files"));
+    assert!(view.spec.starts_with("Low-stock alerts\n\n## Problem"), "{}", view.spec);
+    assert_eq!(view.criteria, vec!["Says how many are left"]);
+    assert_eq!(view.questions.len(), 1);
+    assert!(app.draft_spec(&f.id).is_err(), "a written spec is reviewed, not drafted again");
+}
+
+#[test]
 fn build_replies_report_progress_per_criterion() {
     let reply = "Done.\n```criteria\n[{\"criterion\":\"People pick a reason\",\"status\":\"done\",\"note\":\"\"}]\n```";
     let (app, prompts, _) = app(vec![AgentEvent::Finished { ok: true, summary: Some(reply.into()), duration_ms: 1, cost_usd: None }]);

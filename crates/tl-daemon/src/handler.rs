@@ -54,6 +54,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         }
         Request::SpecEdit { repo, id, body } => json(repos.get(&repo)?.edit_spec(&id, &body).map_err(e)?),
         Request::SpecReview { repo, id } => json(repos.get(&repo)?.review_spec(&id).map_err(e)?),
+        Request::SpecDraft { repo, id } => json(repos.get(&repo)?.draft_spec(&id).map_err(e)?),
         Request::SpecAnswer { repo, id, question, answer } => json(repos.get(&repo)?.answer_question(&id, &question, &answer).map_err(e)?),
         Request::SpecAsk { repo, id, question } => json(repos.get(&repo)?.ask_spec(&id, &question).map_err(e)?),
         Request::SpecAdd { repo, id, suggestion } => json(repos.get(&repo)?.add_to_spec(&id, &suggestion).map_err(e)?),
