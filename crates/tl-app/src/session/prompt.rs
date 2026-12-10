@@ -177,6 +177,31 @@ pub fn review(feature: &FeatureView) -> String {
     )
 }
 
+/// Turns a one-line request into a whole spec the person only has to edit.
+pub fn draft(feature: &FeatureView, map: &tl_core::map::FeatureMap) -> String {
+    let screens: Vec<String> = map
+        .areas
+        .iter()
+        .flat_map(|a| a.screens.iter().map(move |s| format!("- {} ({}, {}): {}", s.name, a.name, s.route, s.journeys.iter().map(|j| j.name.as_str()).collect::<Vec<_>>().join("; "))))
+        .collect();
+    let screens = if screens.is_empty() { "(no map yet)".to_string() } else { screens.join("\n") };
+    format!(
+        "Draft the spec for {id}: {title}. Read the code it touches so the spec is concrete. Do not change any files.\n\n\
+         The request:\n{request}\n\n\
+         Screens on the app's map (name, area, route: journeys):\n{screens}\n\n\
+         Write the whole spec in plain, short sentences, so the person only edits it. Use exactly these sections, in this order: \
+         the title on the first line, then ## Problem, ## Who it's for, ## Done when (checkable items), ## Out of scope, \
+         ## Screens (one per line, using the map's screen names; prefix a screen that doesn't exist yet with \"New: \"), \
+         ## Journeys (one line each: name: steps; what passes), ## Risks.\n\
+         Reply with one sentence, then the spec in a block:\n```spec\n<the spec in Markdown>\n```\n\
+         then the decisions only the person can make, at most 5, each with 2 to 4 short answers, the one you'd recommend first:\n\
+         ```questions\n[{{\"id\": \"q1\", \"question\": \"...\", \"options\": [\"...\", \"...\"]}}]\n```",
+        id = feature.id,
+        title = feature.title,
+        request = feature.spec.trim(),
+    )
+}
+
 pub fn ask(feature: &FeatureView, question: &str) -> String {
     format!(
         "Answer my question about the spec for {id}: {title}. Read the code it touches if that helps. Do not change any files.\n\n\

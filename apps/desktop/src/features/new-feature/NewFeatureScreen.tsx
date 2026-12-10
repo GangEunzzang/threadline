@@ -99,6 +99,7 @@ export function NewFeatureScreen({ repo }: { repo: RepoInfo }) {
   const create = useMutation({
     mutationFn: () => call("feature.create", { repo: repo.path, description: text, ...startParams(from) }),
     onSuccess: (feature) => {
+      if (!/^## /m.test(text)) void call("spec.draft", { repo: repo.path, id: feature.id }).then((v) => client.setQueryData(keys.feature(repo.path, feature.id), v), () => undefined);
       clear();
       void client.invalidateQueries({ queryKey: keys.features(repo.path) });
       go({ name: "feature", id: feature.id });

@@ -6,6 +6,7 @@ import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { NO_IMAGE, useImportDesign, useApproveDesign, useSkipDesign, useStartDesign, useReopenDesign } from "./api";
+import { Board, BeforeAfter } from "./Board";
 import { Canvas } from "./Canvas";
 import { Compare } from "./Compare";
 import { References } from "./References";
@@ -17,7 +18,7 @@ const text: Dict<
   | "noTokens" | "direction" | "optional" | "briefPlaceholder" | "draft3" | "addImage" | "skip" | "hint" | "approved"
   | "noDesigns" | "approveSpecFirst" | "skipped" | "rounds"
   | "isApproved" | "buildFollows" | "tellAgent" | "allOptions" | "approveThis" | "ownDesign" | "askedFor" | "saved" | "committed" | "tip"
-  | "designAgain" | "designAgainHint" | "uiKit" | "rules"
+  | "designAgain" | "designAgainHint" | "uiKit" | "rules" | "board" | "canvas" | "view" | "wider" | "narrower"
 > = {
   en: {
     stepRead: "Read design system",
@@ -46,6 +47,11 @@ const text: Dict<
     rules: "· {n} design rule documents",
     designAgainHint: "Opens the design step again. When you approve a new design, the next build message tells the agent to follow it.",
     rounds: "Rounds",
+    board: "Side by side",
+    canvas: "Canvas",
+    view: "View",
+    wider: "Wider",
+    narrower: "Show chat",
     isApproved: " is approved.",
     buildFollows: "The build follows it.",
     tellAgent: "Tell the agent to build it in the chat.",
@@ -55,7 +61,7 @@ const text: Dict<
     askedFor: "Asked for: “{brief}”",
     saved: "Saved",
     committed: "Committed with this feature when you ship.",
-    tip: "Open an option to approve it, or describe what to change in the chat for another round.",
+    tip: "Pick an option, or describe what to change in the chat for another round.",
   },
   ko: {
     stepRead: "디자인 시스템 읽기",
@@ -84,6 +90,11 @@ const text: Dict<
     rules: "· 디자인 규칙 문서 {n}개",
     designAgainHint: "디자인 단계를 다시 열어요. 새 시안을 승인하면, 다음 빌드 메시지에서 에이전트가 그 시안을 따르게 해요.",
     rounds: "회차",
+    board: "나란히",
+    canvas: "캔버스",
+    view: "보기",
+    wider: "넓게",
+    narrower: "채팅 보기",
     isApproved: " 시안을 승인했어요.",
     buildFollows: "빌드가 이 시안을 따라가요.",
     tellAgent: "채팅에서 에이전트에게 빌드하라고 말하세요.",
@@ -93,7 +104,7 @@ const text: Dict<
     askedFor: "요청: “{brief}”",
     saved: "저장됨",
     committed: "출시할 때 이 기능과 함께 커밋돼요.",
-    tip: "시안을 열어 승인하거나, 채팅에서 고칠 점을 말하면 한 번 더 그려요.",
+    tip: "시안을 고르거나, 채팅에서 고칠 점을 말하면 한 번 더 그려요.",
   },
 };
 
@@ -197,8 +208,9 @@ function Start({ repo, feature }: { repo: string; feature: FeatureView }) {
   );
 }
 
-export function DesignPanel({ repo, feature }: { repo: string; feature: FeatureView }) {
+export function DesignPanel({ repo, feature, wide, onWide }: { repo: string; feature: FeatureView; wide?: boolean; onWide?: (wide: boolean) => void }) {
   const t = useT(text);
+  const [view, setView] = useState<"board" | "canvas">("board");
   const design = feature.design;
   const rounds = design?.rounds ?? [];
   const [picked, setPicked] = useState<number | null>(null);
@@ -252,6 +264,19 @@ export function DesignPanel({ repo, feature }: { repo: string; feature: FeatureV
       <div className={styles.toolbar}>
         <Progress feature={feature} />
         <span className={styles.spacer} />
+        <span className={styles.versions} role="tablist" aria-label={t("view")}>
+          <button role="tab" aria-selected={view === "board"} className={view === "board" ? styles.versionOn : styles.version} onClick={() => setView("board")}>
+            {t("board")}
+          </button>
+          <button role="tab" aria-selected={view === "canvas"} className={view === "canvas" ? styles.versionOn : styles.version} onClick={() => setView("canvas")}>
+            {t("canvas")}
+          </button>
+        </span>
+        {onWide && (
+          <Button kind="ghost" aria-pressed={!!wide} icon={<Icon name={wide ? "comment" : "splitRight"} size={14} />} onClick={() => onWide(!wide)}>
+            {wide ? t("narrower") : t("wider")}
+          </Button>
+        )}
         {rounds.length > 1 && (
           <span className={styles.versions} role="group" aria-label={t("rounds")}>
             {rounds.map((r) => (
@@ -272,6 +297,7 @@ export function DesignPanel({ repo, feature }: { repo: string; feature: FeatureV
           </span>
         </div>
       )}
+      {design?.approved && <BeforeAfter repo={repo} feature={feature} />}
       {design?.approved && feature.build_started && <Compare repo={repo} feature={feature} />}
 
       {open ? (
@@ -295,7 +321,11 @@ export function DesignPanel({ repo, feature }: { repo: string; feature: FeatureV
         (!current.running && current.variants.length === 0 ? (
           <Notice>{t("noDesigns")}</Notice>
         ) : (
-          <Canvas repo={repo} feature={feature} round={current} locked={locked} onOpen={setOpen} />
+          view === "board" && !current.running ? (
+            <Board repo={repo} feature={feature} round={current} locked={locked} onOpen={setOpen} />
+          ) : (
+            <Canvas repo={repo} feature={feature} round={current} locked={locked} onOpen={setOpen} />
+          )
         ))
       )}
       {current?.brief && !open && <p className={styles.brief2}>{current.brief.startsWith("Imported ") ? t("ownDesign") : t("askedFor", { brief: current.brief })}</p>}

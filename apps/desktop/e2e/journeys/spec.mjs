@@ -3,9 +3,37 @@ const DRAFT = "Let customers remove an item\nA remove button on each cart line."
 async function draft(t) {
   const f = await t.rpc("feature.create", { repo: t.repo, description: DRAFT });
   await t.goFeature(f.id);
+  await t.tap(t.page.getByRole("button", { name: "Write it myself" }));
   await t.see(t.page.locator("#spec-body"));
   return f;
 }
+
+const DRAFTED = `Low-stock alerts on product pages
+
+## Problem
+People find out an item sold out only at checkout.
+
+## Who it's for
+Shoppers looking at items with fewer than 5 left.
+
+## Done when
+- A product with fewer than 5 left says how many are left
+- Sold-out sizes are greyed out
+
+## Out of scope
+- Back-in-stock emails
+
+## Screens
+- Home
+- New: Stock alerts
+
+## Journeys
+- See low stock: open a product with 3 left; it says Only 3 left
+
+## Risks
+- Stock counts lag the warehouse
+`;
+const DRAFT_REPLY = `Drafted it.\n\`\`\`spec\n${DRAFTED}\`\`\`\n\`\`\`questions\n[{"id":"q1","question":"Count per size or in total?","options":["Per size","In total"]}]\n\`\`\``;
 
 const QUESTIONS = 'Two gaps.\n```questions\n[{"id": "q1", "question": "Ask before removing the last item?", "options": ["No, remove at once", "Yes, confirm"]}, {"id": "q2", "question": "Can a removed item be undone?", "options": ["Yes, for 5 seconds", "No"]}]\n```';
 const SUGGESTION = 'They count as items until removed.\n```suggestions\n[{"kind": "criterion", "text": "Removing an item updates the total at once"}]\n```';
@@ -87,6 +115,65 @@ export default {
     await t.step("In Korean", async () => {
       await t.lang("ko");
       await t.see("스펙 승인");
+    });
+  },
+
+  "Draft the spec from one line": async (t) => {
+    await t.open(t.fixture());
+    let f;
+    await t.step("A feature that is only a request", async () => {
+      f = await t.rpc("feature.create", { repo: t.repo, description: "Low-stock alerts on product pages" });
+      await t.goFeature(f.id);
+      await t.see("Let the agent write the spec");
+    });
+    t.scenario([{ mode: "plan", match: "Draft the spec", text: "Drafted it.", result: DRAFT_REPLY, sleep_ms: 800 }]);
+    await t.step("Draft the spec", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Draft the spec" }));
+      await t.see("Drafting the spec…");
+      await t.see("1 question from the agent", 20_000);
+      const after = await t.rpc("feature.get", { repo: t.repo, id: f.id });
+      if (after.criteria.length !== 2 || !after.spec.includes("## Risks")) throw new Error(`spec: ${after.spec}`);
+    });
+    await t.step("It reads as a document with its screens", async () => {
+      await t.see(t.page.getByRole("heading", { name: "Problem" }));
+      await t.see(t.page.getByRole("button", { name: "Home", exact: true }).first());
+      await t.see(t.page.getByText("Stock alerts", { exact: true }).first());
+      await t.see(t.page.getByRole("complementary", { name: "About this spec" }).getByText("Done when"));
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.see(t.page.getByRole("heading", { name: "Low-stock alerts on product pages" }));
+    });
+  },
+
+  "Read the approved spec and its history": async (t) => {
+    await t.open(t.fixture());
+    let f;
+    await t.step("An approved spec that was edited", async () => {
+      f = await t.rpc("feature.create", { repo: t.repo, description: "Low-stock alerts on product pages" });
+      await t.rpc("spec.edit", { repo: t.repo, id: f.id, body: DRAFTED });
+      await t.rpc("spec.approve", { repo: t.repo, id: f.id });
+      await t.goFeature(f.id);
+      await t.tap(t.page.getByRole("tab", { name: /Spec/ }));
+      await t.see(t.page.getByRole("heading", { name: "Who it's for" }));
+    });
+    await t.step("The rail shows done-when, decisions and versions", async () => {
+      const rail = t.page.getByRole("complementary", { name: "About this spec" });
+      await t.see(rail.getByText("A product with fewer than 5 left says how many are left"));
+      await t.see(rail.getByText("History"));
+      await t.see(rail.getByText("Approved").first());
+    });
+    await t.step("Compare the request with the approved spec", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Version 1" }));
+      await t.see("v1 → current");
+      await t.see(t.page.getByText("## Problem").first());
+      await t.tap(t.page.getByRole("button", { name: "Back to the spec" }));
+      await t.see(t.page.getByRole("heading", { name: "Problem" }));
+    });
+    await t.step("In Korean, dark", async () => {
+      await t.lang("ko");
+      await t.theme("dark");
+      await t.see(t.page.getByText("이력").first());
     });
   },
 };

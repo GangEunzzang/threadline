@@ -21,6 +21,21 @@ impl App {
         self.launch(id, &feature, sent.seq, prompt::review(&feature), RunPurpose::SpecReview, None, &options)
     }
 
+    /// The agent writes the whole spec from the request, read-only; its questions come back like a review's.
+    pub fn draft_spec(&self, id: &FeatureId) -> AppResult<FeatureView> {
+        let feature = self.idle(id)?;
+        if feature.spec_approved {
+            return Err(AppError::Rejected(t!("The spec is already approved.", "스펙을 이미 승인했어요.")));
+        }
+        if !tl_core::spec::is_thin(&feature.spec) {
+            return Err(AppError::Rejected(t!("The spec is already written. Ask the agent to review it instead.", "스펙이 이미 있어요. 대신 검토를 요청해 주세요.")));
+        }
+        let map = self.inner.ports.maps.read(self.repo()).ok().flatten().unwrap_or_default();
+        let sent = self.record(id, EventKind::MessageSent { text: "Draft the spec from my request.".into() })?;
+        let options = SendOptions { allow_commands: false, ..SendOptions::default() };
+        self.launch(id, &feature, sent.seq, prompt::draft(&feature, &map), RunPurpose::SpecReview, None, &options)
+    }
+
     /// The agent answers a question about the draft spec, read-only, and may suggest lines to add.
     pub fn ask_spec(&self, id: &FeatureId, question: &str) -> AppResult<FeatureView> {
         let question = question.trim();

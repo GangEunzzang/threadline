@@ -2,7 +2,8 @@
 // { "rules": [{ "match": "text in the prompt", "mode": "plan" | "edit", "once": true,
 //   "text": "…", "ask": "a question?", "plan": ["step", …], "edits": { "path": "content" },
 //   "refuse": [{ "tool": "Bash", "command": "npm i x" }], "limits": { "five_hour": 0.4, "seven_day": 0.9, "hit": false },
-//   "usage": { "input": 1200, "output": 300 }, "result": "summary", "error": true, "sleep_ms": 500, "env": ["NAME"] }] }
+//   "usage": { "input": 1200, "output": 300 }, "result": "summary", "error": true, "sleep_ms": 500, "env": ["NAME"],
+//   "tools": [{ "name": "Read", "target": "a.ts" }], "step_ms": 300, "plan_done": ["completed", "in_progress"] }] }
 // The first rule that matches answers; `once` rules are used up. Every call is appended to `calls.jsonl`.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

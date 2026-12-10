@@ -5,13 +5,16 @@ import { useEffect, useRef, useState } from "react";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useT, type Dict } from "../../shared/i18n";
+import { relativeTime } from "../../shared/time";
 import styles from "./Spec.module.css";
 import { Questions } from "./Questions";
+import { SpecDoc } from "./SpecDoc";
 import { useApproveSpec } from "./useApproveSpec";
 
 const text: Dict<
   | "spec" | "saved" | "saving" | "editing" | "reviewing" | "reviewAgain" | "askReview" | "approving" | "approve"
-  | "approved" | "readingSpec" | "answerFirst" | "help" | "noMore"
+  | "approved" | "readingSpec" | "answerFirst" | "help" | "noMore" | "document" | "edit" | "view" | "wider" | "narrower"
+  | "draftTitle" | "draftBody" | "draft" | "drafting" | "draftingBody" | "writeMyself" | "metaApproved" | "metaDraft"
 > = {
   en: {
     spec: "Spec",
@@ -28,6 +31,19 @@ const text: Dict<
     answerFirst: "Answer the questions below to approve.",
     help: "Write what it should do and how you’ll know it’s done. Ask the agent to review it for gaps, then approve to let it start.",
     noMore: "The agent had no more questions.",
+    document: "Document",
+    edit: "Edit",
+    view: "Spec view",
+    wider: "Wider",
+    narrower: "Show chat",
+    draftTitle: "Let the agent write the spec",
+    draftBody: "From your request it fills in the problem, done-when, screens, journeys and risks, and asks what only you can decide.",
+    draft: "Draft the spec",
+    drafting: "Drafting the spec…",
+    draftingBody: "The agent is reading the code and the map. You’ll only need to edit.",
+    writeMyself: "Write it myself",
+    metaApproved: "{id} · Approved · updated {when}",
+    metaDraft: "{id} · Draft · updated {when}",
   },
   ko: {
     spec: "스펙",
@@ -44,14 +60,45 @@ const text: Dict<
     answerFirst: "아래 질문에 답하면 승인할 수 있어요.",
     help: "무엇을 해야 하는지, 언제 다 됐다고 볼지 적어 주세요. 에이전트에게 빠진 곳을 검토받은 뒤 승인하면 작업을 시작해요.",
     noMore: "에이전트의 질문이 더 없어요.",
+    document: "문서",
+    edit: "편집",
+    view: "스펙 보기",
+    wider: "넓게",
+    narrower: "채팅 보기",
+    draftTitle: "에이전트가 스펙 쓰기",
+    draftBody: "요청을 바탕으로 문제, 완료 조건, 화면, 사용 흐름, 위험을 채우고 직접 정할 것만 질문",
+    draft: "스펙 초안 쓰기",
+    drafting: "스펙 초안 쓰는 중…",
+    draftingBody: "에이전트가 코드와 지도를 읽는 중. 고치기만 하면 됨",
+    writeMyself: "직접 쓰기",
+    metaApproved: "{id} · 승인됨 · {when} 수정",
+    metaDraft: "{id} · 초안 · {when} 수정",
   },
 };
 
-export function SpecPanel({ repo, feature }: { repo: string; feature: FeatureView }) {
+/** Only the request is written; every section is still empty. */
+export function isThin(spec: string): boolean {
+  const lines = spec.split("\n");
+  const at = lines.findIndex((l) => l.trimStart().startsWith("## "));
+  return at < 0 || lines.slice(at).every((l) => !l.trim() || l.trim().startsWith("## ") || l.trim() === "-" || l.trim() === "*");
+}
+
+function Skeleton() {
+  return (
+    <div className={styles.skeleton} aria-hidden>
+      {[70, 40, 90, 85, 60, 40, 75].map((w, i) => (
+        <span key={i} className={styles.skelLine} data-w={w} />
+      ))}
+    </div>
+  );
+}
+
+export function SpecPanel({ repo, feature, wide, onWide }: { repo: string; feature: FeatureView; wide?: boolean; onWide?: (wide: boolean) => void }) {
   const t = useT(text);
   const client = useQueryClient();
   const [body, setBody] = useState(feature.spec);
   const [state, setState] = useState<"saved" | "editing" | "saving">("saved");
+  const [mode, setMode] = useState<"doc" | "edit">("doc");
   const timer = useRef<number | undefined>(undefined);
   const approve = useApproveSpec(repo, feature.id);
   const [synced, setSynced] = useState(feature.spec);
@@ -59,18 +106,19 @@ export function SpecPanel({ repo, feature }: { repo: string; feature: FeatureVie
     setSynced(feature.spec);
     setBody(feature.spec);
   }
-  const review = useMutation({
-    mutationFn: () => call("spec.review", { repo, id: feature.id }),
-    onSuccess: (view) => client.setQueryData(keys.feature(repo, feature.id), view),
-  });
+  const put = (view: FeatureView) => client.setQueryData(keys.feature(repo, feature.id), view);
+  const review = useMutation({ mutationFn: () => call("spec.review", { repo, id: feature.id }), onSuccess: put });
+  const draft = useMutation({ mutationFn: () => call("spec.draft", { repo, id: feature.id }), onSuccess: put });
   const openQuestions = feature.questions.filter((q) => !q.answer).length;
   const blocked = openQuestions > 0 || feature.reviewing;
+  const thin = !feature.spec_approved && isThin(body);
+  const drafting = feature.reviewing && thin;
 
   const save = useMutation({
     mutationFn: (text: string) => call("spec.edit", { repo, id: feature.id, body: text }),
     onMutate: () => setState("saving"),
     onSuccess: (view) => {
-      client.setQueryData(keys.feature(repo, feature.id), view);
+      put(view);
       setState("saved");
     },
     onError: () => setState("editing"),
@@ -91,14 +139,34 @@ export function SpecPanel({ repo, feature }: { repo: string; feature: FeatureVie
     approve.mutate();
   };
 
+  const editing = !feature.spec_approved && (mode === "edit" || (thin && !drafting && mode !== "doc"));
+  const showDraftCard = thin && !feature.reviewing && mode === "doc";
+
   return (
     <div className={styles.panel}>
       <div className={styles.head}>
-        <h2 className={styles.title}>{t("spec")}</h2>
+        {!feature.spec_approved ? (
+          <span className={styles.seg} role="tablist" aria-label={t("view")}>
+            <button role="tab" aria-selected={mode === "doc"} className={styles.segItem} onClick={() => setMode("doc")}>
+              {t("document")}
+            </button>
+            <button role="tab" aria-selected={mode === "edit"} className={styles.segItem} onClick={() => setMode("edit")}>
+              {t("edit")}
+            </button>
+          </span>
+        ) : (
+          <h2 className={styles.title}>{t("spec")}</h2>
+        )}
         {!feature.spec_approved && (
           <span className={styles.saved} aria-live="polite">
             {state === "saved" ? t("saved") : state === "saving" ? t("saving") : t("editing")}
           </span>
+        )}
+        <span className={styles.grow} />
+        {onWide && (
+          <Button kind="ghost" aria-pressed={!!wide} icon={<Icon name={wide ? "comment" : "splitRight"} size={14} />} onClick={() => onWide(!wide)}>
+            {wide ? t("narrower") : t("wider")}
+          </Button>
         )}
         {!feature.spec_approved && (
           <Button
@@ -114,7 +182,7 @@ export function SpecPanel({ repo, feature }: { repo: string; feature: FeatureVie
           </Button>
         )}
         {!feature.spec_approved && (
-          <Button kind="primary" icon={<Icon name="check" size={14} />} onClick={() => void flushAndApprove()} disabled={approve.isPending || !body.trim() || blocked}>
+          <Button kind={thin ? "secondary" : "primary"} icon={<Icon name="check" size={14} />} onClick={() => void flushAndApprove()} disabled={approve.isPending || !body.trim() || blocked}>
             {approve.isPending ? t("approving") : t("approve")}
           </Button>
         )}
@@ -124,33 +192,52 @@ export function SpecPanel({ repo, feature }: { repo: string; feature: FeatureVie
           <Icon name="check" size={14} />
           {t("approved", { id: feature.id })}
         </div>
-      ) : feature.reviewing ? (
+      ) : drafting ? null : feature.reviewing ? (
         <span className={styles.reviewing} role="status">
           <span className={styles.pulse} />
           {t("readingSpec")}
         </span>
-      ) : (
-        <span className={styles.help}>
-          {openQuestions > 0
-            ? t("answerFirst")
-            : t("help")}
-        </span>
-      )}
+      ) : openQuestions > 0 ? (
+        <span className={styles.help}>{t("answerFirst")}</span>
+      ) : null}
       {!feature.spec_approved && <Questions repo={repo} feature={feature} />}
-      {feature.questions.length > 0 && openQuestions === 0 && !feature.spec_approved && !feature.reviewing && feature.last_run && (
-        <span className={styles.help}>{t("noMore")}</span>
+      {feature.questions.length > 0 && openQuestions === 0 && !feature.spec_approved && !feature.reviewing && feature.last_run && <span className={styles.help}>{t("noMore")}</span>}
+      {drafting && (
+        <div className={styles.drafting} role="status">
+          <span className={styles.draftingHead}>
+            <span className={styles.pulse} />
+            <strong>{t("drafting")}</strong>
+          </span>
+          <span className={styles.help}>{t("draftingBody")}</span>
+          <Skeleton />
+        </div>
       )}
-      <label htmlFor="spec-body" className="tl-sr-only">
-        {t("spec")}
-      </label>
-      <textarea
-        id="spec-body"
-        className={styles.editor}
-        value={body}
-        readOnly={feature.spec_approved}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      {(save.error || approve.error || review.error) && <Notice>{(save.error ?? approve.error ?? review.error)?.message ?? ""}</Notice>}
+      {showDraftCard && (
+        <div className={styles.draftCard}>
+          <span className={styles.tile}>
+            <Icon name="agents" size={20} />
+          </span>
+          <h3 className={styles.draftTitle}>{t("draftTitle")}</h3>
+          <p className={styles.draftRequest}>“{body.split("\n")[0]}”</p>
+          <p className={styles.help}>{t("draftBody")}</p>
+          <span className={styles.draftActions}>
+            <Button kind="primary" icon={<Icon name="agents" size={14} />} disabled={draft.isPending || !!feature.last_run?.running} onClick={() => draft.mutate()}>
+              {t("draft")}
+            </Button>
+            <Button onClick={() => setMode("edit")}>{t("writeMyself")}</Button>
+          </span>
+        </div>
+      )}
+      {editing && (
+        <>
+          <label htmlFor="spec-body" className="tl-sr-only">
+            {t("spec")}
+          </label>
+          <textarea id="spec-body" className={styles.editor} value={body} onChange={(e) => onChange(e.target.value)} />
+        </>
+      )}
+      {!editing && !drafting && !showDraftCard && <SpecDoc repo={repo} feature={feature} meta={t(feature.spec_approved ? "metaApproved" : "metaDraft", { id: feature.id, when: relativeTime(feature.updated_ms) })} />}
+      {(save.error || approve.error || review.error || draft.error) && <Notice>{(save.error ?? approve.error ?? review.error ?? draft.error)?.message ?? ""}</Notice>}
     </div>
   );
 }

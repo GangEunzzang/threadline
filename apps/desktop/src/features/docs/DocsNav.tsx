@@ -1,8 +1,8 @@
 import type { DocDraft, DocHit, DocSource, FeatureId, PendingDocChange } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useT, type Dict } from "../../shared/i18n";
-import { changeKey, type TreeNode } from "./model";
+import { changeKey } from "./model";
 import styles from "./Docs.module.css";
 
 const text: Dict<
@@ -47,36 +47,32 @@ const text: Dict<
   },
 };
 
-function Tree({ nodes, selected, onOpen, depth }: { nodes: TreeNode[]; selected: string | null; onOpen: (path: string) => void; depth: number }) {
-  const [closed, setClosed] = useState<string[]>([]);
+export type DocGroup = { key: string; label: string; docs: { path: string; title: string }[] };
+
+function Group({ group, selected, onOpen, fileUnder }: { group: DocGroup; selected: string | null; onOpen: (path: string) => void; fileUnder?: (path: string) => ReactNode }) {
   return (
-    <ul className={styles.tree} role={depth === 0 ? "tree" : "group"}>
-      {nodes.map((n) =>
-        n.kind === "folder" ? (
-          <li key={n.path} role="treeitem" aria-expanded={!closed.includes(n.path)}>
-            <button className={styles.folder} data-depth={Math.min(depth, 6)} onClick={() => setClosed((c) => (c.includes(n.path) ? c.filter((p) => p !== n.path) : [...c, n.path]))}>
-              <span className={styles.chev} aria-hidden>
-                <Icon name="chev" size={12} />
-              </span>
-              {n.name}
-            </button>
-            {!closed.includes(n.path) && <Tree nodes={n.children} selected={selected} onOpen={onOpen} depth={depth + 1} />}
-          </li>
-        ) : (
-          <li key={n.doc.path} role="treeitem" aria-selected={selected === n.doc.path}>
-            <button className={`${styles.docItem} ${selected === n.doc.path ? styles.docOn : ""}`} data-depth={Math.min(depth, 6)} title={n.doc.path} onClick={() => onOpen(n.doc.path)}>
+    <section className={styles.navSection} aria-label={group.label}>
+      <h2 className={styles.navTitle}>
+        {group.label} <span className={styles.navCount}>{group.docs.length}</span>
+      </h2>
+      <ul className={styles.tree}>
+        {group.docs.map((d) => (
+          <li key={d.path} className={styles.docRow}>
+            <button className={`${styles.docItem} ${selected === d.path ? styles.docOn : ""}`} data-depth={0} title={d.path} aria-current={selected === d.path} onClick={() => onOpen(d.path)}>
               <Icon name="docs" size={14} />
-              <span className={styles.ellipsis}>{n.doc.title}</span>
+              <span className={styles.ellipsis}>{d.title}</span>
             </button>
+            {fileUnder?.(d.path)}
           </li>
-        ),
-      )}
-    </ul>
+        ))}
+      </ul>
+    </section>
   );
 }
 
 type Props = {
-  tree: TreeNode[];
+  groups: DocGroup[];
+  fileUnder?: (path: string) => ReactNode;
   selected: string | null;
   pending: PendingDocChange[];
   drafts: DocDraft[];
@@ -115,7 +111,7 @@ function ManualDraft({ sources, drafts, busy, onDraft }: { sources: DocSource[];
   );
 }
 
-export function DocsNav({ tree, selected, pending, drafts, sources, known, hits, query, busy, onOpen, onStop, onDraft }: Props) {
+export function DocsNav({ groups, fileUnder, selected, pending, drafts, sources, known, hits, query, busy, onOpen, onStop, onDraft }: Props) {
   const t = useT(text);
   if (hits) {
     return (
@@ -177,12 +173,9 @@ export function DocsNav({ tree, selected, pending, drafts, sources, known, hits,
         </section>
       )}
       <ManualDraft sources={sources} drafts={drafts} busy={busy} onDraft={onDraft} />
-      {tree.length > 0 && (
-        <section className={styles.navSection} aria-label={t("docs")}>
-          <h2 className={styles.navTitle}>{t("docs")}</h2>
-          <Tree nodes={tree} selected={selected} onOpen={(p) => onOpen(p)} depth={0} />
-        </section>
-      )}
+      {groups.map((g) => (
+        <Group key={g.key} group={g} selected={selected} onOpen={(p) => onOpen(p)} fileUnder={g.key === "unsorted" ? fileUnder : undefined} />
+      ))}
     </>
   );
 }

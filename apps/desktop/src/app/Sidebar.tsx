@@ -110,11 +110,11 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
             </span>
           )}
         </button>
-        <button className={`${styles.navItem} ${["designs", "screen", "system", "system-start", "system-edit"].includes(view.name) ? styles.navActive : ""}`} onClick={() => go({ name: "designs" })}>
+        <button className={`${styles.navItem} ${["designs", "design", "system", "system-start", "system-edit"].includes(view.name) ? styles.navActive : ""}`} onClick={() => go({ name: "designs" })}>
           <Icon name="image" />
           {t("designs")}
         </button>
-        <button className={`${styles.navItem} ${view.name === "map" ? styles.navActive : ""}`} onClick={() => go({ name: "map" })}>
+        <button className={`${styles.navItem} ${view.name === "map" || view.name === "screen" ? styles.navActive : ""}`} onClick={() => go({ name: "map" })}>
           <Icon name="branch" />
           {t("map")}
         </button>

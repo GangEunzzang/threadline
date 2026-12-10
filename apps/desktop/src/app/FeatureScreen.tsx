@@ -388,7 +388,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
         </div>
       )}
       <div className={styles.body}>
-        <section ref={chatRef} className={wide && reviewing ? styles.chatHidden : styles.chat} aria-label={t("chat")}>
+        <section ref={chatRef} className={wide && (reviewing || (!shown && !side && (active === "spec" || active === "design"))) ? styles.chatHidden : styles.chat} aria-label={t("chat")}>
           <ChatColumn
             repo={repo.path}
             feature={f}
@@ -436,8 +436,8 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             {shown === "terminal" && <TerminalPanel repo={repo.path} feature={f} />}
             {shown === "cloud" && <CloudPanel repo={repo.path} feature={f} onClose={() => setTool(null)} />}
             {shown === "files" && <FilesPanel repo={repo.path} repoName={repo.name} feature={f} renderMarkdown={renderMarkdown} />}
-            {!shown && !side && active === "spec" && <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} />}
-            {!shown && !side && active === "design" && <DesignPanel repo={repo.path} feature={f} />}
+            {!shown && !side && active === "spec" && <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} wide={wide} onWide={setWide} />}
+            {!shown && !side && active === "design" && <DesignPanel repo={repo.path} feature={f} wide={wide} onWide={setWide} />}
             {reviewing && (
               <div className={styles.linkedSlot}>
                 <LinkedRepos repo={repo.path} repoName={repo.name} feature={f} />

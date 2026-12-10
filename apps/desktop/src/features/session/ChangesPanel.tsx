@@ -7,11 +7,12 @@ import { useT, type Dict } from "../../shared/i18n";
 import { useCommitStatus, useSend } from "./api";
 import { commentsMessage, useComments } from "./comments";
 import { CommitPanel } from "./CommitPanel";
+import { ProgressPanel } from "./ProgressPanel";
 import { ReviewPanel } from "./ReviewPanel";
 import { useAllowCommands } from "../../shared/useAllowCommands";
 import styles from "./Changes.module.css";
 
-const text: Dict<"empty" | "commentsOne" | "comments" | "discard" | "sendAgent" | "pending" | "noFiles" | "view" | "review" | "commit"> = {
+const text: Dict<"empty" | "commentsOne" | "comments" | "discard" | "sendAgent" | "pending" | "noFiles" | "view" | "review" | "commit" | "progress"> = {
   en: {
     empty: "No changes yet. When the agent starts, it works in its own folder on a new branch.",
     commentsOne: "{n} comment on the diff, not sent yet",
@@ -20,7 +21,8 @@ const text: Dict<"empty" | "commentsOne" | "comments" | "discard" | "sendAgent" 
     sendAgent: "Send to the agent",
     pending: "Changes show up here when the agent finishes this run.",
     noFiles: "This run didn’t change any files.",
-    view: "Changes or commit",
+    view: "Progress, changes or commit",
+    progress: "Progress",
     review: "Changes",
     commit: "Commit",
   },
@@ -32,7 +34,8 @@ const text: Dict<"empty" | "commentsOne" | "comments" | "discard" | "sendAgent" 
     sendAgent: "에이전트에게 보내기",
     pending: "에이전트가 이번 작업을 끝내면 변경 내용이 여기에 나와요.",
     noFiles: "이번 작업에서 바뀐 파일이 없어요.",
-    view: "변경 내용 또는 커밋",
+    view: "진행, 변경 내용, 커밋",
+    progress: "진행",
     review: "변경 내용",
     commit: "커밋",
   },
@@ -47,7 +50,7 @@ export function ChangesPanel({ repo, feature, wide, onWide }: Props) {
   const clearComments = useComments((s) => s.clear);
   const send = useSend(repo, feature.id);
   const [allowCommands] = useAllowCommands();
-  const [view, setView] = useState<"review" | "commit">("review");
+  const [view, setView] = useState<"progress" | "review" | "commit">("progress");
   const status = useCommitStatus(repo, feature);
   const uncommitted = status.data?.files.length ?? 0;
   if (!run) {
@@ -76,12 +79,15 @@ export function ChangesPanel({ repo, feature, wide, onWide }: Props) {
         </div>
       )}
       {send.error && <Notice onDismiss={() => send.reset()}>{send.error.message}</Notice>}
-      {!wide && (
+      {!wide && view === "review" && (
         <div className={styles.criteria}>
           <CriteriaList feature={feature} only="build" />
         </div>
       )}
       <span className={styles.segment} role="tablist" aria-label={t("view")}>
+        <button role="tab" aria-selected={view === "progress"} className={view === "progress" ? styles.segOn : styles.seg} onClick={() => setView("progress")}>
+          {t("progress")}
+        </button>
         <button role="tab" aria-selected={view === "review"} className={view === "review" ? styles.segOn : styles.seg} onClick={() => setView("review")}>
           {t("review")}
           {feature.files.length > 0 && <span className={styles.count}>{feature.files.length}</span>}
@@ -91,7 +97,9 @@ export function ChangesPanel({ repo, feature, wide, onWide }: Props) {
           {uncommitted > 0 && <span className={styles.count}>{uncommitted}</span>}
         </button>
       </span>
-      {view === "commit" ? (
+      {view === "progress" ? (
+        <ProgressPanel repo={repo} feature={feature} />
+      ) : view === "commit" ? (
         <CommitPanel repo={repo} feature={feature} />
       ) : feature.files.length === 0 ? (
         <p className={styles.note}>{run.running ? t("pending") : t("noFiles")}</p>

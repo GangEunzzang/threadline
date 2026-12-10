@@ -1,3 +1,5 @@
+import { richShop } from "../lib/rich.mjs";
+
 const TITLE = "Pick a cancel reason";
 const SPEC = `${TITLE}\nCustomers pick why they cancel.\n\n## Done when\n- A reason is required`;
 const DIR = "threadline/designs/pick-a-cancel-reason/v1";
@@ -35,16 +37,12 @@ export default {
     await t.step("Draft 3 designs", async () => {
       await t.page.getByPlaceholder(/Keep it calm/).fill("Keep it calm");
       await t.tap(t.page.getByRole("button", { name: "Draft 3 designs" }));
-      await t.see("A · Radio list", 20_000);
-      await t.see("C · Chips", 20_000);
+      await t.see("3 options side by side", 20_000);
+      await t.see(t.page.getByRole("region", { name: "C · Chips" }));
       await t.idle(f.id);
     });
     await t.step("Open option B", async () => {
-      const title = t.page.getByText("B · Dropdown", { exact: true }).first();
-      const box = await title.boundingBox();
-      await t.page.mouse.click(box.x + 60, box.y + 90);
-      t.hotspot = { x: (box.x + 20) / 1440, y: (box.y + 30) / 900, w: 0.2, h: 0.15 };
-      await t.tap(t.page.getByRole("button", { name: "Open", exact: true }).first());
+      await t.tap(t.page.getByRole("button", { name: "Open B · Dropdown" }));
       await t.see(t.page.getByRole("button", { name: "Approve this design" }));
     });
     await t.step("Approve it", async () => {
@@ -67,7 +65,7 @@ export default {
     t.scenario([DRAFT]);
     await t.step("Draft 3 designs", async () => {
       await t.tap(t.page.getByRole("button", { name: "Draft 3 designs" }));
-      await t.see("C · Chips", 20_000);
+      await t.see("3 options side by side", 20_000);
       await t.idle(f.id);
     });
     await t.step("Build shows nothing built yet", async () => {
@@ -113,7 +111,8 @@ export default {
     await t.step("The screen shows in Designs", async () => {
       await t.nav("Designs");
       await t.see("Pick a cancel reason", 10_000);
-      await t.see(t.page.getByText(/^1 version · FEAT-1/).first());
+      await t.see(t.page.getByRole("heading", { name: "Unsorted" }));
+      await t.see(t.page.getByText(/^FEAT-1 · /).first());
     });
     await t.step("Dark mode", async () => {
       await t.theme("dark");
@@ -139,6 +138,66 @@ export default {
     await t.step("Tokens are in the repository", async () => {
       await t.tap(t.page.getByRole("button", { name: "Design system" }).or(t.page.getByText("Design system", { exact: true })).first());
       await t.see(t.page.getByText(/Colors · \d+/), 10_000);
+    });
+  },
+
+  "Pick an option on the board": async (t) => {
+    await t.open(repo(t));
+    let f;
+    await t.step("Open the Design step of an approved feature", async () => {
+      f = await designStep(t);
+    });
+    t.scenario([DRAFT]);
+    await t.step("Three options side by side", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Draft 3 designs" }));
+      await t.see("3 options side by side", 20_000);
+      await t.idle(f.id);
+      await t.see(t.page.getByText("Shows 0 of 1").first());
+    });
+    await t.step("Actual size", async () => {
+      await t.tap(t.page.getByRole("tab", { name: "Actual size" }));
+      const box = await t.page.getByRole("region", { name: "A · Radio list" }).boundingBox();
+      if (!box || box.width < 1200) throw new Error(`option is ${box?.width}px wide`);
+      await t.tap(t.page.getByRole("tab", { name: "Fit" }));
+    });
+    await t.step("Pick C", async () => {
+      await t.tap(t.page.getByRole("region", { name: "C · Chips" }).getByRole("button", { name: "Pick this" }));
+      await t.until(async () => (await t.rpc("feature.get", { repo: t.repo, id: f.id })).design?.approved?.key === "C", { what: "C approved" });
+      await t.see(t.page.getByRole("region", { name: "C · Chips" }).getByText("Picked"));
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.see(t.page.getByText("Picked").first());
+    });
+  },
+
+  "Designs gallery files designs under screens": async (t) => {
+    await t.step("Northwind with designs on three screens", async () => {
+      await richShop(t);
+      await t.nav("Designs");
+      await t.see(t.page.getByRole("heading", { name: "Checkout", exact: true }), 15_000);
+    });
+    await t.step("Scrub through a screen's versions", async () => {
+      const card = t.page.getByRole("article").filter({ hasText: "Pick a delivery slot at checkout" });
+      await t.see(card.getByText("v2 of 2"));
+      await t.tap(card.getByRole("button", { name: "Earlier version" }));
+      await t.see(card.getByText("v1 of 2"));
+      await t.see(card.getByText("A · Day strip ·"));
+    });
+    await t.step("One screen from the tree", async () => {
+      await t.tap(t.page.getByRole("navigation", { name: "Areas and screens" }).getByRole("button", { name: /^Cart/ }));
+      await t.see(t.page.getByText("Apply coupon codes in the cart").first());
+      if (await t.page.getByRole("heading", { name: "Checkout", exact: true }).count()) throw new Error("Checkout still shows");
+    });
+    await t.step("Shipped only", async () => {
+      await t.tap(t.page.getByRole("navigation", { name: "Areas and screens" }).getByRole("button", { name: /^Everything/ }));
+      await t.tap(t.page.getByRole("tab", { name: "Shipped" }));
+      await t.see(t.page.getByText("Save cards for faster checkout").first());
+      if (await t.page.getByText("Pick a delivery slot at checkout").count()) throw new Error("an open design shows under Shipped");
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.see(t.page.getByRole("heading", { name: "Checkout", exact: true }));
     });
   },
 };
