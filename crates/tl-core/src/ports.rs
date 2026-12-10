@@ -212,6 +212,10 @@ pub struct CheckOutcome {
 pub trait Checks: Send + Sync {
     fn suggest(&self, dir: &Path) -> Option<String>;
     fn run(&self, dir: &Path, command: &str) -> CheckOutcome;
+    /// Like `run`, with extra environment variables for the command.
+    fn run_with(&self, dir: &Path, command: &str, _env: &[(String, String)]) -> CheckOutcome {
+        self.run(dir, command)
+    }
 }
 
 pub struct PullRequest<'a> {
@@ -474,6 +478,46 @@ pub trait Processes: Send + Sync {
     fn picker(&self, upstream: &str) -> PortResult<String> {
         Ok(upstream.to_string())
     }
+    /// Like `picker`, sending the jar's cookies instead of the window's and keeping the ones the app sets.
+    fn picker_with(&self, upstream: &str, _jar: Option<Arc<dyn CookieJar>>) -> PortResult<String> {
+        self.picker(upstream)
+    }
+}
+
+/// One browser profile's cookies, shared by the preview's proxy and screen captures.
+pub trait CookieJar: Send + Sync {
+    fn id(&self) -> String;
+    fn header(&self, host: &str, path: &str, secure: bool) -> Option<String>;
+    fn keep(&self, host: &str, path: &str, set_cookies: &[String]);
+}
+
+/// Browser profiles per repository, kept on this Mac.
+pub trait Browser: Send + Sync {
+    fn view(&self, repo: &Path) -> crate::browser::BrowserView;
+    fn add(&self, repo: &Path, name: &str) -> PortResult<crate::browser::BrowserProfile>;
+    fn rename(&self, repo: &Path, id: &str, name: &str) -> PortResult<()>;
+    fn remove(&self, repo: &Path, id: &str) -> PortResult<()>;
+    fn clear(&self, repo: &Path, id: &str) -> PortResult<()>;
+    fn select(&self, repo: &Path, id: &str) -> PortResult<()>;
+    fn jar(&self, repo: &Path, id: &str) -> Option<Arc<dyn CookieJar>>;
+    /// Copies the cookies of `domain` and its subdomains from another browser (one of its profiles) into a profile. Returns how many.
+    fn import(&self, repo: &Path, id: &str, source: &str, from_profile: Option<&str>, domain: &str) -> PortResult<u32>;
+}
+
+/// Environment settings, keychain secrets and the 1Password CLI.
+pub trait Vault: Send + Sync {
+    fn settings(&self, repo: &Path) -> crate::secrets::EnvSettings;
+    fn save(&self, repo: &Path, settings: &crate::secrets::EnvSettings) -> PortResult<()>;
+    fn secret(&self, repo: &Path, name: &str) -> Option<String>;
+    fn set_secret(&self, repo: &Path, name: &str, value: &str) -> PortResult<()>;
+    fn remove_secret(&self, repo: &Path, name: &str);
+    fn one_password(&self) -> crate::secrets::ProviderStatus;
+    fn op_read(&self, reference: &str) -> PortResult<String>;
+    fn doppler(&self) -> crate::secrets::ProviderStatus;
+    fn doppler_read(&self, reference: &str) -> PortResult<String>;
+    /// `.env` files at the top of `dir`.
+    fn env_files(&self, dir: &Path) -> Vec<String>;
+    fn read_env_file(&self, dir: &Path, name: &str) -> Option<String>;
 }
 
 /// Output from a terminal pane, as it happens. `at` counts the pane's bytes before this chunk.

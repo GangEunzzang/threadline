@@ -54,8 +54,9 @@ impl App {
                 terminals.redraw(pane);
             }
         }
-        let snap = terminals.snapshot(pane).ok_or_else(|| AppError::Rejected(t!("This terminal has closed.", "이 터미널은 닫혔어요.")))?;
-        let restored = Some(plain_text(&snap.before)).filter(|t| !t.is_empty());
+        let mut snap = terminals.snapshot(pane).ok_or_else(|| AppError::Rejected(t!("This terminal has closed.", "이 터미널은 닫혔어요.")))?;
+        self.inner.ports.redactor.mask_bytes(&mut snap.data);
+        let restored = Some(self.inner.ports.redactor.mask(&plain_text(&snap.before))).filter(|t| !t.is_empty());
         Ok(TermAttached { data: base64::engine::general_purpose::STANDARD.encode(&snap.data), end: snap.end, running: snap.running, exit_code: snap.exit_code, restored })
     }
 

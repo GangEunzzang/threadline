@@ -163,7 +163,7 @@ impl App {
             _ => {}
         });
         let home = self.inner.ports.usage.home(driver.id(), &self.inner.ports.usage.choose(driver.id(), None, None));
-        let request = RunRequest { env: Vec::new(), cwd: worktree.clone().into(), prompt: text, resume_session: None, allow_commands: false, read_only: true, extra_dirs: Vec::new(), allowed_tools: Vec::new(), model, resume_at: None, fork_session: false, home };
+        let request = RunRequest { env: self.repo_agent_env(std::path::Path::new(&worktree)).unwrap_or_default(), cwd: worktree.clone().into(), prompt: text, resume_session: None, allow_commands: false, read_only: true, extra_dirs: Vec::new(), allowed_tools: Vec::new(), model, resume_at: None, fork_session: false, home };
         match driver.start(request, sink) {
             Ok(handle) => {
                 if let Ok(mut d) = self.inner.doc_drafts.lock()

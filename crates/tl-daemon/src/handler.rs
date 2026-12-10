@@ -233,6 +233,19 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             json(repos.get(&repo)?.send_pins(&id, options).map_err(e)?)
         }
         Request::PreviewPickShot { repo, id, url, width, height } => json(repos.get(&repo)?.pick_shot(&id, &url, width, height).map_err(e)?),
+        Request::BrowserGet { repo } => json(repos.get(&repo)?.browser()),
+        Request::BrowserAdd { repo, name } => json(repos.get(&repo)?.add_profile(&name).map_err(e)?),
+        Request::BrowserRename { repo, profile, name } => json(repos.get(&repo)?.rename_profile(&profile, &name).map_err(e)?),
+        Request::BrowserRemove { repo, profile } => json(repos.get(&repo)?.remove_profile(&profile).map_err(e)?),
+        Request::BrowserClear { repo, profile } => json(repos.get(&repo)?.clear_profile(&profile).map_err(e)?),
+        Request::BrowserSelect { repo, profile } => json(repos.get(&repo)?.select_profile(&profile).map_err(e)?),
+        Request::BrowserImport { repo, profile, source, from_profile, domain } => json(repos.get(&repo)?.import_cookies(&profile, &source, from_profile.as_deref(), &domain).map_err(e)?),
+        Request::EnvAgents { repo, id, name, on } => json(repos.get(&repo)?.env_agents(id.as_ref(), &name, on).map_err(e)?),
+        Request::EnvGet { repo, id } => json(repos.get(&repo)?.env_view(id.as_ref()).map_err(e)?),
+        Request::EnvSet { repo, name, source, value } => json(repos.get(&repo)?.env_set(&name, source, &value).map_err(e)?),
+        Request::EnvRemove { repo, name } => json(repos.get(&repo)?.env_remove(&name).map_err(e)?),
+        Request::EnvFiles { repo, id, files } => json(repos.get(&repo)?.env_files(id.as_ref(), files).map_err(e)?),
+        Request::EnvMark { repo, id, name, secret } => json(repos.get(&repo)?.env_mark(id.as_ref(), &name, secret).map_err(e)?),
         Request::PreviewSavePick { repo, id, png_base64 } => json(repos.get(&repo)?.save_pick(&id, &png_base64).map_err(e)?),
         Request::DesignStart { repo, id, brief, allow_commands, references } => {
             let options = SendOptions { allow_commands: allow_commands.unwrap_or(true), attachments: references.unwrap_or_default(), ..SendOptions::default() };

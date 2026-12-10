@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use tl_app::session::SendOptions;
 use tl_app::{App, Ports};
 use tl_core::ports::AgentEvent;
-use tl_core::{EventKind, FeatureGroup, ShipMethod, StageStatus};
+use tl_core::{EnvSource, EventKind, FeatureGroup, ShipMethod, StageStatus};
 use tl_store::SqliteEventStore;
 use tl_testkit::{HeldAgent, FakeSystems, FakeCaptures, FakeChecks, FakeDesigns, FakePrs, FakeProject, FakeVcs, FixedClock, MemoryConfig, MemorySpecs, Prompts, ScriptedAgent};
 
@@ -14,6 +14,7 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
 
 thread_local! {
     static TERMINALS: Arc<tl_testkit::FakeTerminals> = Arc::new(tl_testkit::FakeTerminals::default());
+    static VAULT: Arc<tl_testkit::FakeVault> = Arc::new(tl_testkit::FakeVault::default());
 }
 
 type Parts = (App, Prompts, Arc<Mutex<usize>>, Arc<tl_testkit::FakeProcesses>, Arc<tl_testkit::MemoryRuns>);
@@ -71,6 +72,9 @@ fn app_at(repo: &Path, agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompt
         runs: runs.clone(),
         deployer,
         releases: Arc::new(tl_testkit::MemoryReleases::default()),
+        browser: Arc::new(tl_testkit::FakeBrowser::default()),
+        vault: VAULT.with(|v| v.clone()),
+        redactor: Arc::new(tl_core::Redactor::default()),
         docs,
         files,
         terminals: TERMINALS.with(|t| t.clone()),
@@ -168,6 +172,82 @@ fn checks_then_merge_ships_the_feature() {
     let shipped = app.ship(&id, ShipMethod::Merge).expect("ships");
     assert_eq!(shipped.group, FeatureGroup::Shipped);
     assert_eq!(shipped.shipped.expect("record").commit, "m3rg3");
+}
+
+#[test]
+fn checks_get_the_environment_and_secrets_stay_masked() {
+    let (app, id) = built_app();
+    let vault = VAULT.with(|v| v.clone());
+    vault.files.lock().expect("files").push((".env.local".into(), "API_BASE_URL=http://localhost:8000\nSENTRY_DSN=https://dsn-FAKE-9f3a@sentry.test/1\n".into()));
+    vault.op.lock().expect("op").insert("op://Dev/Stripe/key".into(), "sk_test_FROM_OP_42".into());
+    app.env_set("STRIPE_SECRET_KEY", EnvSource::OnePassword, "op://Dev/Stripe/key").expect("links 1Password");
+    app.env_set("DB_PASSWORD", EnvSource::Keychain, "hunter2-FAKE").expect("keeps the secret");
+    app.env_set("MODE", EnvSource::Plain, "test").expect("sets a value");
+    assert!(app.env_set("bad name", EnvSource::Plain, "x").is_err());
+    let view = app.env_files(Some(&id), Some(vec![".env.local".into()])).expect("picks files");
+    assert!(view.own_files);
+    let shown: Vec<(&str, Option<&str>)> = view.rows.iter().map(|r| (r.name.as_str(), r.shown.as_deref())).collect();
+    assert_eq!(
+        shown,
+        vec![
+            ("API_BASE_URL", Some("http://localhost:8000")),
+            ("SENTRY_DSN", None),
+            ("STRIPE_SECRET_KEY", Some("op://Dev/Stripe/key")),
+            ("DB_PASSWORD", None),
+            ("MODE", Some("test")),
+        ]
+    );
+    assert!(!serde_json::to_string(&view).expect("json").contains("hunter2-FAKE"));
+
+    app.run_checks(&id, "npm test").expect("starts");
+    let output = wait_for_checks(&app, &id).checks.expect("checks").output;
+    assert!(output.contains("API_BASE_URL=http://localhost:8000") && output.contains("MODE=test"), "{output}");
+    for secret in ["sk_test_FROM_OP_42", "hunter2-FAKE", "dsn-FAKE-9f3a"] {
+        assert!(!output.contains(secret), "{secret} leaked: {output}");
+    }
+    assert!(output.contains("STRIPE_SECRET_KEY=••••••••"));
+
+    app.send_message(&id, "the key is sk_test_FROM_OP_42", SendOptions::default()).expect("sends");
+    let thread = serde_json::to_string(&app.thread(&id).expect("thread")).expect("json");
+    assert!(!thread.contains("sk_test_FROM_OP_42") && !thread.contains("hunter2-FAKE"));
+
+    app.env_remove("DB_PASSWORD").expect("removes");
+    assert!(vault.secrets.lock().expect("secrets").is_empty());
+}
+
+#[test]
+fn agents_get_only_the_variables_given_to_them_and_their_output_is_masked() {
+    let script = vec![
+        AgentEvent::Session("s-1".into()),
+        AgentEvent::Text("Used dp_FAKE_DOPPLER_77 and hunter2-FAKE to call the API.".into()),
+        AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None },
+    ];
+    let (app, _, _) = app(script);
+    let vault = VAULT.with(|v| v.clone());
+    vault.files.lock().expect("files").push((".env".into(), "API_BASE_URL=http://localhost:8000\nSESSION_SECRET=sess-FAKE-123\n".into()));
+    vault.op.lock().expect("op").insert("op://Dev/Stripe/key".into(), "sk_test_FROM_OP_42".into());
+    vault.op.lock().expect("op").insert("doppler://shop/dev/PAY_KEY".into(), "dp_FAKE_DOPPLER_77".into());
+    app.env_files(None, Some(vec![".env".into()])).expect("files");
+    app.env_set("STRIPE_SECRET_KEY", EnvSource::OnePassword, "op://Dev/Stripe/key").expect("1Password");
+    app.env_set("PAY_KEY", EnvSource::Doppler, "doppler://shop/dev/PAY_KEY").expect("Doppler");
+    app.env_set("DB_PASSWORD", EnvSource::Keychain, "hunter2-FAKE").expect("keychain");
+    assert!(app.env_set("BAD", EnvSource::Doppler, "doppler://shop/PAY_KEY").is_err());
+    let view = app.env_agents(None, "PAY_KEY", true).expect("gives one secret to agents");
+    let agents: Vec<(&str, bool)> = view.rows.iter().map(|r| (r.name.as_str(), r.agents)).collect();
+    assert_eq!(agents, vec![("API_BASE_URL", true), ("SESSION_SECRET", false), ("STRIPE_SECRET_KEY", false), ("PAY_KEY", true), ("DB_PASSWORD", false)]);
+
+    let f = app.create_feature("Pay with a saved card").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    let env = tl_testkit::AGENT_ENV.with(|e| e.borrow().clone());
+    let names: Vec<&str> = env.iter().map(|(k, _)| k.as_str()).collect();
+    assert_eq!(names, vec!["API_BASE_URL", "PAY_KEY"]);
+    assert_eq!(env[1].1, "dp_FAKE_DOPPLER_77");
+
+    app.env_set("STRIPE_SECRET_KEY", EnvSource::Plain, "pk_test_public").expect("now plain");
+    let thread = serde_json::to_string(&app.thread(&f.id).expect("thread")).expect("json");
+    assert!(!thread.contains("dp_FAKE_DOPPLER_77") && !thread.contains("hunter2-FAKE"), "{thread}");
+    assert!(thread.contains("Used •••••••• and •••••••• to call the API."));
 }
 
 #[test]
@@ -794,6 +874,7 @@ fn a_release_deploys_smoke_runs_waits_for_approval_and_rolls_back() {
     let mut config = app.setup_report().expect("report").config;
     config.deploy = Some(deploy.clone());
     app.save_config(&config).expect("saves");
+    app.env_set("DEPLOY_TOKEN", tl_core::EnvSource::Keychain, "dtok-FAKE-991").expect("keeps the deploy secret");
     let mut map = app.draft_map().expect("drafts");
     map.areas[0].screens[0].journeys[0].command = Some("sh smoke.sh".into());
     app.save_map(&map).expect("saves map");
@@ -814,6 +895,7 @@ fn a_release_deploys_smoke_runs_waits_for_approval_and_rolls_back() {
     assert!(smoke.2.iter().any(|(k, _)| k == "THREADLINE_RUN_DIR"));
     let deploy_env = &ran.iter().find(|r| r.1 == "deploy staging").expect("deployed").2;
     assert!(deploy_env.contains(&("THREADLINE_REF".into(), r1.commit.clone())));
+    assert!(deploy_env.contains(&("DEPLOY_TOKEN".into(), "dtok-FAKE-991".into())), "deploy commands get the repository's variables");
     assert_eq!(runs.runs.lock().expect("lock")[0].target, "staging", "the smoke run is kept as a map run");
     assert_eq!(r1.steps[3].smoke.len(), 1);
 

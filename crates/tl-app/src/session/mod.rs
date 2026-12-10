@@ -428,7 +428,8 @@ impl App {
         };
         let mut allowed_tools = self.allowed_tools(id);
         allowed_tools.extend(self.cli_rules(read_only));
-        let env = self.agent_env(id);
+        let mut env = self.repo_agent_env(std::path::Path::new(&worktree))?;
+        env.extend(self.agent_env(id));
         let request = RunRequest { cwd: worktree.into(), prompt, resume_session, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools, model, resume_at, fork_session, home, env };
         if let Ok(mut stopped) = self.inner.stopped.lock() {
             stopped.remove(id);

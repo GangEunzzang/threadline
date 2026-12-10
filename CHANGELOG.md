@@ -6,6 +6,9 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Added
 
+- Preview browser tools (WK-14): an address bar with back, forward and reload; phone, tablet, desktop and custom sizes with rotate; browser profiles per repository with their own cookies, shared with screen captures; import a site's cookies from Chrome, Arc, Brave, Edge or Safari; a console with an error count that sends errors to the agent; and the Web Inspector.
+- Secrets and environment (WS-13): variables for the preview, checks, journeys, deploys and agent runs from the keychain, 1Password `op://` and Doppler `doppler://` references, plain values or `.env` files picked per feature; each variable says whether agents get it. Secret values are masked in run logs, deploy logs, check output, the terminal and the chat.
+
 - Codex is a first-class agent: its steps, file changes, plan and token use show in the chat, the next message resumes the same Codex session, and **Continue in Terminal** opens it in Codex.
 - Switching the agent mid-thread hands the new agent a short summary of the thread, built from the thread itself.
 - A Codex command that failed because its sandbox had no network shows under **Not allowed yet**, where you can allow the network once or always in the repository.

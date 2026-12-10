@@ -1,8 +1,12 @@
+mod browser;
 mod capture;
+mod vault;
 mod design_system;
 mod stacks;
 
+pub use browser::LocalBrowser;
 pub use capture::ChromeCaptures;
+pub use vault::LocalVault;
 pub use design_system::{presets as design_presets, LocalDesignSystems};
 use serde_json::Value;
 use std::fs;
