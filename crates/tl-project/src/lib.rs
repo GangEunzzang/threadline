@@ -74,7 +74,14 @@ pub fn preview(dir: &Path) -> Option<Preview> {
     let pkg: Value = serde_json::from_str(&fs::read_to_string(dir.join("package.json")).ok()?).ok()?;
     let script = ["dev", "start", "serve"].into_iter().find(|s| pkg.pointer(&format!("/scripts/{s}")).is_some())?;
     let has = |dep: &str| ["dependencies", "devDependencies"].iter().any(|k| pkg.pointer(&format!("/{k}/{dep}")).is_some());
-    let port = if has("vite") {
+    let line = pkg.pointer(&format!("/scripts/{script}")).and_then(Value::as_str).unwrap_or_default();
+    let named = port_in(line).or_else(|| {
+        let file = line.split_whitespace().skip_while(|w| *w != "node").nth(1)?;
+        port_in(&fs::read_to_string(dir.join(file)).ok()?)
+    });
+    let port = if let Some(p) = named {
+        p
+    } else if has("vite") {
         5173
     } else if has("astro") {
         4321
@@ -88,6 +95,17 @@ pub fn preview(dir: &Path) -> Option<Preview> {
     let run = runner(dir);
     let command = format!("{run} {script}");
     Some(Preview { command, url: format!("http://localhost:{port}") })
+}
+
+/// A port the start script or the server file it runs names: `--port 4000`, `PORT=4000`, `PORT ?? 4173`, `.listen(8000`.
+fn port_in(text: &str) -> Option<u16> {
+    const AFTER: [&str; 9] = ["--port=", "--port ", "-p ", "PORT=", "PORT ?? ", "PORT || ", ".listen(", "port: ", "port = "];
+    AFTER.iter().find_map(|marker| {
+        text.match_indices(marker).find_map(|(i, _)| {
+            let digits: String = text[i + marker.len()..].chars().take_while(char::is_ascii_digit).collect();
+            digits.parse::<u16>().ok().filter(|p| *p >= 1024)
+        })
+    })
 }
 
 pub(crate) fn walk_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
@@ -230,6 +248,16 @@ mod tests {
         assert_eq!(preview(&vite), Some(Preview { command: "pnpm dev".into(), url: "http://localhost:5173".into() }));
         let plain = dir("plain", &[("index.html", "")]);
         assert_eq!(preview(&plain), None);
+    }
+
+    #[test]
+    fn reads_the_port_the_server_names() {
+        let node = dir("node-server", &[("package.json", r#"{"scripts":{"start":"node server.mjs"}}"#), ("server.mjs", "const port = Number(process.env.PORT ?? 4173);\n")]);
+        assert_eq!(preview(&node).map(|p| p.url), Some("http://localhost:4173".into()));
+        let flag = dir("port-flag", &[("package.json", r#"{"scripts":{"dev":"vite --port 3100"},"devDependencies":{"vite":"6"}}"#)]);
+        assert_eq!(preview(&flag).map(|p| p.url), Some("http://localhost:3100".into()));
+        assert_eq!(port_in("app.listen(8000, () => {})"), Some(8000));
+        assert_eq!(port_in("-p 80"), None, "privileged ports are left to the defaults");
     }
 
     #[test]

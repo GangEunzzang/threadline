@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureId, type FeatureView, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
-import { needOf, useInbox, usePins } from "../entities/feature";
+import { isDesignDraft, needOf, useInbox, usePins } from "../entities/feature";
 import { BehindBar, ChangesPanel, ChatColumn, SessionSide, useFeature, useSessionPanel, useSessionSide } from "../features/session";
 import { DocMarkdown } from "../features/docs";
 import { featureKey, FilesPanel, useFiles, type MarkdownRenderer } from "../features/files";
@@ -211,6 +211,7 @@ export function FeatureScreen({ repo, id }: { repo: RepoInfo; id: FeatureId }) {
 }
 
 function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
+  const built = f.files.filter((c) => !isDesignDraft(c.path)).length;
   const t = useT(text);
   const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), staleTime: 300_000 });
   const tabKey = `threadline.tab.${repo.path}.${f.id}`;
@@ -380,7 +381,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
                   <span className={styles.stepText}>
                     <span className={styles.stepLabel}>
                       {t(tab.id)}
-                      {tab.id === "changes" && f.files.length > 0 && <span className={styles.count}>{f.files.length}</span>}
+                      {tab.id === "changes" && built > 0 && <span className={styles.count}>{built}</span>}
                     </span>
                     <span className={`${styles.stepNote} ${status === "needs_you" ? styles.noteYou : status === "failed" ? styles.noteBad : ""}`} title={stage?.note || undefined}>{stage?.note || t("waiting")}</span>
                   </span>

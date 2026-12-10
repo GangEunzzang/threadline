@@ -472,7 +472,7 @@ Threadline speaks English and Korean. It follows your Mac's language until you p
 
 Threadline runs on your phone as a web app served by the Mac, with no account and no server in between.
 
-- **Turn it on:** Settings → Phone → **Phone companion**. The Mac listens on port 7463 on your local network (7464 hands out its certificate) and only answers addresses on private networks.
+- **Turn it on:** Settings → Phone → **Phone companion**. The Mac listens on port 7463 on its private-network addresses only (7464 hands out its certificate), never on every interface, and only answers phones on private networks. Nothing listens while it's off.
 - **Pair a phone:** pick the Mac's address and press **Pair a phone**. Two QR codes show up.
   1. **Trust this Mac** (once per phone): scan it, download the certificate and install it. On iPhone, install the profile in Settings → General → VPN & Device Management, then turn on **Threadline on this Mac** in Settings → General → About → Certificate Trust Settings. On Android: Settings → Security → Install a certificate → CA certificate. The certificate is this Mac's own and can only vouch for local and private-network addresses; compare its SHA-256 with the one under the QR codes.
   2. **Open and pair:** scan it with the camera. The code works once, for 10 minutes; five wrong tries throw it away. You can also type the code (`ABCD-EFGH`) into the app.

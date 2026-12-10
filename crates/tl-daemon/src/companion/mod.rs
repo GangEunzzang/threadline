@@ -38,6 +38,33 @@ pub struct Companion {
     web: Option<PathBuf>,
 }
 
+/// The companion listens only on this Mac's private addresses (and loopback, which `tailscale serve` forwards to), never on every interface.
+fn listen_hosts(reachable: &[(IpAddr, AddressKind)]) -> Vec<IpAddr> {
+    let mut hosts = vec![IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)];
+    for (ip, _) in reachable {
+        if !hosts.contains(ip) {
+            hosts.push(*ip);
+        }
+    }
+    hosts
+}
+
+/// Joining another Wi-Fi changes the Mac's address; listen on the new one.
+async fn watch_addresses(c: Arc<Companion>, listening: Vec<IpAddr>) {
+    loop {
+        tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+        if listen_hosts(&c.reachable()) != listening {
+            let c = c.clone();
+            tokio::spawn(async move {
+                c.stop();
+                let started = c.start();
+                c.set_error(started.err());
+            });
+            return;
+        }
+    }
+}
+
 /// Where the built phone app is: next to the daemon in the app bundle, or the source checkout's build in development.
 fn web_dir() -> Option<PathBuf> {
     let from_env = std::env::var_os("THREADLINE_MOBILE_DIR").map(PathBuf::from);
@@ -188,21 +215,33 @@ impl Companion {
     fn start(self: &Arc<Self>) -> Result<(), String> {
         self.refresh_cert()?;
         let port = self.prefs().port;
+        let hosts = listen_hosts(&self.reachable());
         let _guard = self.runtime.enter();
-        let bind = |p: u16| -> Result<tokio::net::TcpListener, String> {
-            let std = std::net::TcpListener::bind(("0.0.0.0", p)).map_err(|e| {
-                if e.kind() == std::io::ErrorKind::AddrInUse {
-                    t!("Port {p} is in use by another app.", "{p}번 포트를 다른 앱이 쓰고 있어요.")
-                } else {
-                    e.to_string()
-                }
-            })?;
+        let bind = |ip: IpAddr, p: u16| -> Result<Option<tokio::net::TcpListener>, String> {
+            let std = match std::net::TcpListener::bind((ip, p)) {
+                Ok(l) => l,
+                Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => return Err(t!("Port {p} is in use by another app.", "{p}번 포트를 다른 앱이 쓰고 있어요.")),
+                // An address that went away between listing and binding; the watch below picks up the new ones.
+                Err(_) if !ip.is_loopback() => return Ok(None),
+                Err(e) => return Err(e.to_string()),
+            };
             std.set_nonblocking(true).map_err(|e| e.to_string())?;
-            tokio::net::TcpListener::from_std(std).map_err(|e| e.to_string())
+            tokio::net::TcpListener::from_std(std).map(Some).map_err(|e| e.to_string())
         };
-        let https = bind(port)?;
-        let plain = bind(port.saturating_add(1))?;
-        let tasks = vec![self.runtime.spawn(http::accept_https(https, self.clone())), self.runtime.spawn(http::accept_setup(plain, self.clone()))];
+        let mut listeners = Vec::new();
+        for ip in &hosts {
+            listeners.push((bind(*ip, port)?, bind(*ip, port.saturating_add(1))?));
+        }
+        let mut tasks: Vec<JoinHandle<()>> = Vec::new();
+        for (https, plain) in listeners {
+            if let Some(l) = https {
+                tasks.push(self.runtime.spawn(http::accept_https(l, self.clone())));
+            }
+            if let Some(l) = plain {
+                tasks.push(self.runtime.spawn(http::accept_setup(l, self.clone())));
+            }
+        }
+        tasks.push(self.runtime.spawn(watch_addresses(self.clone(), hosts)));
         if let Ok(mut s) = self.server.lock() {
             s.tasks = tasks;
             s.error = None;
@@ -318,4 +357,18 @@ impl Companion {
 fn qr(text: &str) -> Result<String, String> {
     let code = qrcode::QrCode::new(text.as_bytes()).map_err(|e| e.to_string())?;
     Ok(code.render::<qrcode::render::svg::Color<'_>>().min_dimensions(220, 220).quiet_zone(true).dark_color(qrcode::render::svg::Color("#000000")).light_color(qrcode::render::svg::Color("#ffffff")).build())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn listens_on_loopback_and_private_addresses_only() {
+        let lan: IpAddr = "192.168.0.76".parse().expect("ip");
+        let hosts = listen_hosts(&[(lan, AddressKind::Lan)]);
+        assert_eq!(hosts, vec![IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), lan]);
+        assert!(hosts.iter().all(|ip| !ip.is_unspecified()));
+        assert_eq!(listen_hosts(&[]).len(), 1);
+    }
 }

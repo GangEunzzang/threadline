@@ -58,6 +58,27 @@ export default {
     });
   },
 
+  "Drafts are not built changes": async (t) => {
+    await t.open(repo(t));
+    let f;
+    await t.step("Open the Design step of an approved feature", async () => {
+      f = await designStep(t);
+    });
+    t.scenario([DRAFT]);
+    await t.step("Draft 3 designs", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Draft 3 designs" }));
+      await t.see("C · Chips", 20_000);
+      await t.idle(f.id);
+    });
+    await t.step("Build shows nothing built yet", async () => {
+      const after = await t.rpc("feature.get", { repo: t.repo, id: f.id });
+      const build = after.stages.find((s) => s.id === "build");
+      if (/files? changed/.test(build?.note ?? "")) throw new Error(`build stage says "${build.note}" with only design drafts`);
+      const tab = (await t.page.getByRole("tab", { name: /Build/ }).first().innerText()).replace(/\s+/g, " ");
+      if (/Build \d/.test(tab)) throw new Error(`Build tab counts changes: ${tab}`);
+    });
+  },
+
   "Skip design": async (t) => {
     await t.open(repo(t));
     let f;

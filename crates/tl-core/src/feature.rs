@@ -478,7 +478,7 @@ impl FeatureView {
                             c.stale = true;
                         }
                     }
-                    facts.files_changed = f.len();
+                    facts.files_changed = f.iter().filter(|c| !crate::design::is_draft(&c.path)).count();
                     files = f.clone();
                 }
                 EventKind::ChecksStarted { command } => {

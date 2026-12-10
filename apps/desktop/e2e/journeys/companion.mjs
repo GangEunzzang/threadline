@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { execFileSync } from "node:child_process";
 
 // The companion listens on the LAN; a port of its own keeps it off the installed app's 7463.
 const PORT = 17463 + (Number(process.env.E2E_PORT_OFFSET) || 0);
@@ -9,6 +10,16 @@ export const env = ({ dataDir }) => {
   writeFileSync(join(dataDir, "companion", "prefs.json"), JSON.stringify({ enabled: false, port: PORT, allow_commands: true, notify: true, tunnel: false, muted: [] }));
   return {};
 };
+
+/** Addresses something listens on at this port, from lsof, e.g. "127.0.0.1:17463". */
+function listening(port) {
+  try {
+    const out = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fn"], { encoding: "utf8" });
+    return out.split("\n").filter((l) => l.startsWith("n")).map((l) => l.slice(1));
+  } catch {
+    return [];
+  }
+}
 
 async function phone(t) {
   await t.open(t.fixture());
@@ -45,6 +56,23 @@ export default {
       await t.theme("dark");
       await sw(t).scrollIntoViewIfNeeded();
       await t.see(sw(t));
+    });
+  },
+  "Listens on private addresses only": async (t) => {
+    await t.step("Settings → Phone", () => phone(t));
+    await t.step("Nothing listens while it is off", async () => {
+      if (listening(PORT).length) throw new Error(`listening while off: ${listening(PORT).join(", ")}`);
+    });
+    await t.step("Turn it on", async () => {
+      await t.tap(sw(t));
+      await t.until(async () => (await sw(t).getAttribute("aria-checked")) === "true", { what: "the companion to turn on" });
+      await t.until(() => listening(PORT).length > 0, { what: "the companion to listen" });
+    });
+    await t.step("Never on every interface", async () => {
+      const at = listening(PORT);
+      const open = at.filter((a) => a.startsWith("*:") || a.startsWith("0.0.0.0:") || a.startsWith("[::]:"));
+      if (open.length) throw new Error(`listening on every interface: ${at.join(", ")}`);
+      if (!at.some((a) => a.startsWith("127.0.0.1:"))) throw new Error(`not on loopback: ${at.join(", ")}`);
     });
   },
   "No phone paired yet": async (t) => {

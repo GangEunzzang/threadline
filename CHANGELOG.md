@@ -66,6 +66,10 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- The phone companion listens only on this Mac's private addresses and loopback, not on every network interface, and moves to the new address when you change networks.
+- Design options the agent drew no longer count as the Build step's changed files.
+- The sidebar's memory warning says it's the Mac that is short of memory, and that the number is what Threadline uses.
+- Repository setup reads the preview port from the start script or the server file it runs (`--port`, `PORT ?? 4173`, `.listen(…)`) instead of guessing 8080.
 - **Check against the spec** now runs read-only, as it says: the agent can no longer change files while it checks the done-when items.
 - Choosing Korean now reaches the text the background service writes (stage notes, errors) right away, and the service keeps the language after a restart.
 - A repository's default agent in Repository setup is the one a new feature's chat starts with.

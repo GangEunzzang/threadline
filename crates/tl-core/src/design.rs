@@ -107,6 +107,11 @@ pub fn pins_message(pins: &[Pin], titles: &[(String, String)]) -> String {
 
 pub const PINS_CONTRACT: &str = "If something in an option deserves my attention (a trade-off, a question, a part you weren't sure about), you may end your reply with at most 3 pins per option:\n```pins\n[{\"key\": \"A\", \"x\": 640, \"y\": 120, \"text\": \"<one short line>\"}]\n```\nx and y are CSS pixels in the 1280×800 window the option is drawn for, pointing at the part you mean.";
 
+/// Design options the agent drew; they go with the feature but aren't the build's changes.
+pub fn is_draft(path: &str) -> bool {
+    path.starts_with("threadline/designs/")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,5 +150,6 @@ mod tests {
         assert!(msg.contains("Option A (A):\n1. at (10, 20): Bigger"));
         assert!(msg.contains("Option B (B · Cards):\n1. at (10, 20): Sticky header\n2. at (10, 20): Less gray"));
         assert_eq!(revision_path("threadline/designs/x/v1", "B", 2), "threadline/designs/x/v1/B.r2.html");
+        assert!(is_draft("threadline/designs/x/v1/A.html") && !is_draft("src/designs/a.ts"));
     }
 }
