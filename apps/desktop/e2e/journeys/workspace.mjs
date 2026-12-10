@@ -27,6 +27,8 @@ async function freePort() {
   });
 }
 
+export const macOnly = ["A preview port that's taken"];
+
 export default {
   "Build a feature in the chat": async (t) => {
     await t.open(t.fixture());

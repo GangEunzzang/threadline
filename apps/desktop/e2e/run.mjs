@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Threadline's own journeys, run against a real daemon with the UI in headless Chromium.
-//   node apps/desktop/e2e/run.mjs <screen id>… | all  [--journey "<name>"] [--shard 1/3] [--list] [--check] [--keep]
+//   node apps/desktop/e2e/run.mjs <screen id>… | all  [--journey "<name>"] [--shard 1/3] [--mac-only] [--list] [--check] [--keep]
+//   Journeys a screen file lists in `export const macOnly` run only on macOS; --mac-only runs just those.
 // Threadline's Map runs it with THREADLINE_RUN_DIR / THREADLINE_SCREEN / THREADLINE_JOURNEYS set (docs/guide.md → Map).
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,11 +39,13 @@ async function freePort(from) {
 /** A journey file may also `export const env = { … }` or `(ctx) => ({ … })` with `{ work, home, dataDir, fakeDir, journey }`: extra daemon environment. */
 const journeyEnv = new Map();
 
+const macOnly = new Map();
 async function journeysOf(id) {
   const file = join(JOURNEYS, `${id}.mjs`);
   try {
     const mod = await import(pathToFileURL(file).href);
     journeyEnv.set(id, mod.env);
+    macOnly.set(id, new Set(mod.macOnly ?? []));
     return mod.default;
   } catch (e) {
     if (e.code === "ERR_MODULE_NOT_FOUND") return null;
@@ -137,7 +140,12 @@ try {
   for (const id of picked) {
     const screen = screens.find((s) => s.id === id);
     const code = await journeysOf(id);
-    const names = screen.journeys.map((j) => j.name).filter((n) => !only || only.includes(n));
+    const mac = macOnly.get(id) ?? new Set();
+    const names = screen.journeys
+      .map((j) => j.name)
+      .filter((n) => !only || only.includes(n))
+      .filter((n) => (flag("--mac-only") ? mac.has(n) : process.platform === "darwin" || !mac.has(n)));
+    if (!names.length) continue;
     const evidence = new Evidence(multi ? join(runDir, id) : runDir, `Threadline · ${screen.name}`);
     evidence.plan(names);
     console.log(`${screen.area} · ${screen.name}`);

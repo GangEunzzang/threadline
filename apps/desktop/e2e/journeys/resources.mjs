@@ -1,5 +1,7 @@
 const pill = (t) => t.page.getByTitle("What Threadline is using. Open Resources.");
 
+export const macOnly = ["Open Resources from the sidebar pill", "A working agent is listed by feature"];
+
 export default {
   "Open Resources from the sidebar pill": async (t) => {
     await t.open(t.fixture());
