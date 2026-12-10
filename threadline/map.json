@@ -1465,7 +1465,7 @@
                 "Open a feature → Cloud",
                 "Look in dark and Korean"
               ],
-              "pass_when": "Docker reads 'isn't running. Start Docker Desktop.' and can't be picked; nothing launches Docker Desktop",
+              "pass_when": "The Docker row shows a 'Docker Desktop is off' card with Start Docker, and can't be picked; nothing launches Docker Desktop until it's pressed",
               "watch_out": "Depends on the Mac: on a Mac with Docker running the Docker row is ready instead",
               "command": "node apps/desktop/e2e/run.mjs cloud"
             },

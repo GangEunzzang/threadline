@@ -80,7 +80,8 @@ export default {
       if (d.ready) return;
       const note = await docker(t).innerText();
       if (RAW.test(note)) throw new Error(`raw Docker error: ${note}`);
-      if (!/isn’t running|isn’t installed/.test(note)) throw new Error(`Docker says: ${note}`);
+      await t.see(t.page.getByRole("heading", { name: /^(Docker Desktop is off|Docker isn’t installed)$/ }), 15_000);
+      if (/isn’t running|isn’t installed/.test(note)) throw new Error(`the row repeats the card: ${note}`);
     });
     await t.step("Cloud panel in dark", async () => {
       await t.theme("dark");
