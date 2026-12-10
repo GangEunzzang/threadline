@@ -1,6 +1,6 @@
 use super::Job;
 use crate::map::{journey_env, run_id, tail};
-use crate::{App, AppError, AppResult};
+use crate::{App, AppResult};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -189,13 +189,23 @@ impl Run<'_> {
         }
         self.app.inner.ports.deployer.remove_checkout(self.app.repo(), id);
         let now = self.now();
-        self.with(|r| {
+        self.end(|r| {
             r.state = state;
             r.error = error;
             r.finished_ms = Some(now);
             r.waiting_steps_to_skipped();
         });
+    }
+
+    /// Leaves the daemon's running jobs with the release's next state saved.
+    fn end(&self, f: impl FnOnce(&mut Release)) {
+        let mut jobs = self.app.inner.jobs.lock();
+        let id = self.with(|r| {
+            f(r);
+            r.id
+        });
         self.save();
+        jobs.remove(&id);
     }
 
     fn drive(&self, git_ref: &str) {
@@ -221,9 +231,7 @@ impl Run<'_> {
                 continue;
             }
             if production && self.with(|r| r.approved_ms.is_none()) {
-                self.with(|r| r.state = ReleaseState::WaitingForUser);
-                self.save();
-                return;
+                return self.end(|r| r.state = ReleaseState::WaitingForUser);
             }
             let now = self.now();
             self.with(|r| {
@@ -273,23 +281,13 @@ impl App {
         let shared = Arc::new(Mutex::new(release));
         let stop = Arc::new(AtomicBool::new(false));
         {
-            let mut jobs = self.inner.jobs.0.lock().map_err(|_| AppError::Rejected("lock".into()))?;
+            let mut jobs = self.inner.jobs.lock();
+            let snapshot = shared.lock().map(|r| r.clone()).unwrap_or_default();
+            self.inner.ports.releases.save(self.repo(), &snapshot)?;
             jobs.insert(id, Job { release: shared.clone(), stop: stop.clone() });
         }
-        let snapshot = shared.lock().map(|r| r.clone()).unwrap_or_default();
-        if let Err(e) = self.inner.ports.releases.save(self.repo(), &snapshot) {
-            if let Ok(mut jobs) = self.inner.jobs.0.lock() {
-                jobs.remove(&id);
-            }
-            return Err(e.into());
-        }
         let app = self.clone();
-        std::thread::spawn(move || {
-            Run { app: &app, release: &shared, stop: &stop }.drive(&git_ref);
-            if let Ok(mut jobs) = app.inner.jobs.0.lock() {
-                jobs.remove(&id);
-            }
-        });
+        std::thread::spawn(move || Run { app: &app, release: &shared, stop: &stop }.drive(&git_ref));
         Ok(())
     }
 }

@@ -57,6 +57,7 @@ import type { OpenApp } from "./generated/OpenApp";
 import type { AgentToolsView } from "./generated/AgentToolsView";
 import type { BrowserView } from "./generated/BrowserView";
 import type { RunEnvView } from "./generated/RunEnvView";
+import type { EnvNeeds } from "./generated/EnvNeeds";
 import type { AutomationsView } from "./generated/AutomationsView";
 import type { AskAnswer } from "./generated/AskAnswer";
 import type { CliStatus } from "./generated/CliStatus";
@@ -254,6 +255,8 @@ export type Results = {
   "env.files": RunEnvView;
   "env.mark": RunEnvView;
   "env.agents": RunEnvView;
+  "env.needs": EnvNeeds;
+  "env.lend": null;
   "docs.get": DocsView;
   "docs.read": string;
   "docs.image": string;

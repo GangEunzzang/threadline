@@ -1,5 +1,6 @@
 mod browser;
 mod env;
+pub use env::secrets_to_lend;
 mod terminal;
 
 use tl_core::t;

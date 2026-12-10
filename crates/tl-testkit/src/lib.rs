@@ -108,6 +108,12 @@ impl tl_core::ports::Vault for FakeVault {
     fn read_env_file(&self, _dir: &Path, name: &str) -> Option<String> {
         self.files.lock().ok()?.iter().find(|(n, _)| n == name).map(|(_, b)| b.clone())
     }
+    fn lend(&self, _repo: &Path, keychain: &std::collections::BTreeMap<String, String>, refs: &std::collections::BTreeMap<String, String>) -> PortResult<()> {
+        let lock = |_| tl_core::ports::PortError::new("lock");
+        self.secrets.lock().map_err(lock)?.extend(keychain.clone());
+        self.op.lock().map_err(lock)?.extend(refs.clone());
+        Ok(())
+    }
 }
 
 /// Two built-in profiles and no cookies.
@@ -994,6 +1000,9 @@ impl tl_core::ports::ReleaseStore for MemoryReleases {
     fn list(&self, _repo: &Path) -> Vec<tl_core::Release> {
         let mut list = self.0.lock().expect("lock").clone();
         list.sort_by_key(|r| std::cmp::Reverse(r.id));
+        if list.iter().any(|r| r.state == tl_core::ReleaseState::Running && r.note == "slow listing") {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
         list
     }
     fn save(&self, _repo: &Path, release: &tl_core::Release) -> PortResult<()> {

@@ -546,6 +546,10 @@ pub trait Vault: Send + Sync {
     /// `.env` files at the top of `dir`.
     fn env_files(&self, dir: &Path) -> Vec<String>;
     fn read_env_file(&self, dir: &Path, name: &str) -> Option<String>;
+    /// Secret values this Mac read for a repository on an SSH host, held in memory there: keychain values by name, 1Password and Doppler values by reference.
+    fn lend(&self, _repo: &Path, _keychain: &std::collections::BTreeMap<String, String>, _refs: &std::collections::BTreeMap<String, String>) -> PortResult<()> {
+        Err(PortError::new(crate::t!("This service reads its own secrets.", "이 서비스는 비밀 값을 직접 읽어요.")))
+    }
 }
 
 /// Output from a terminal pane, as it happens. `at` counts the pane's bytes before this chunk.
