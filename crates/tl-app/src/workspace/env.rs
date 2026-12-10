@@ -179,7 +179,7 @@ impl App {
     }
 
     /// The variables marked for agents. One that can't be read right now is left out rather than stopping the run.
-    pub(crate) fn agent_env(&self, dir: &Path) -> AppResult<Vec<(String, String)>> {
+    pub(crate) fn repo_agent_env(&self, dir: &Path) -> AppResult<Vec<(String, String)>> {
         self.resolve_env(None, dir, true)
     }
 

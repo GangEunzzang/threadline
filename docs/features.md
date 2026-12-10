@@ -50,7 +50,7 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | WK-2 | Agent questions as click-to-answer cards that pause the run | 13 · Workspace | built (answers become spec decisions) | v0.1 |
 | WK-3 | Live preview of the app running from the feature branch | 13 · Workspace | built (runs the preview command in the feature folder, shown once it answers) | v0.1 |
 | WK-4 | Pick an element in the preview and talk about it | 13 · Workspace | built (http:// and https:// previews through a local proxy that adds the picker; the screenshot is drawn by the page as it looks right now, and falls back to a fresh load when the page can't draw itself; images from other sites can be missing from it) | v0.2.1 |
-| WK-5 | Code tab: changed files, diff, agent notes on lines | 14 · Workspace code | built (comments on lines; agent notes on lines later) | v0.1 |
+| WK-5 | Code tab: changed files, diff, agent notes on lines | 14 · Workspace code | built (comments on lines; agent notes from the build reply shown under their lines) | v0.1 |
 | WK-6 | Design tab: canvas of variants, edited by chat | 15 · Workspace design | built (pan, zoom, fit; a message aimed at one option revises only it and keeps earlier versions) | v0.2.1 |
 | WK-7 | Terminal tab | 21 · Terminal | built (real shells in the feature folder: tabs, split right/down, drag to resize, find, links, copy/paste, text size from Settings; they keep running when the window closes and come back after a restart; extra Claude Code or Codex sessions in panes. After the background service restarts, shells start fresh under their earlier output, shown dimmed as plain text) | v0.1 |
 | WK-8 | Switch a chat to the raw terminal and back | 21 · Terminal | built (Continue this chat here resumes the agent session in a pane; Terminal.app stays as an option) | v0.1 |
@@ -95,10 +95,11 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | BD-2 | Choose the agent: Claude Code or Codex | 4 · Build | built (Codex runs `codex exec --json`: steps, file changes, plan, tokens and plan limits; the same thread resumes on the next message and in Terminal; switching agents hands over a summary of the thread; a command refused the network shows in the refused-tools card (Codex's sandbox reports no other refusals in `exec --json`); Codex can't take messages mid-run and reports no cost) | v0.1 |
 | BD-3 | Run log with steps and durations | 4 · Build | built (steps grouped in chat) | v0.1 |
 | BD-4 | Progress per done-when criterion | 4 · Build | built | v0.1 |
-| BD-5 | Changed files and diff | 4 · Build | built | v0.1 |
+| BD-5 | Changed files and diff | 4 · Build, 51 · Better diff | built (split or unified, colours for 16 languages, wrap, unchanged lines folded with expand, hide whitespace, file tree with Viewed marks kept per feature, ] [ J K V to move, only visible lines drawn; "since last review" from the last time every file was marked viewed; agent notes on lines from a notes block in the build reply; changed images side by side or with a swipe) | v0.1 |
 | BD-6 | Message the agent while it works | 4 · Build | built (Claude Code: delivered into the running session; Codex and messages with files: queued as the next turn; the queue above the composer edits, reorders and removes them; Send now delivers plain messages into Claude Code's session, otherwise stops the run and sends the queue as the next turn; Stop keeps them; not during spec review) | v0.1 |
 | BD-7 | Stop a run | 4 · Build | built | v0.1 |
-| BD-8 | Comment on diff lines and send them to the agent as one batch | 23 · Review comments | built | v0.1 |
+| BD-8 | Comment on diff lines and send them to the agent as one batch | 23 · Review comments | built (in split and unified layouts; removed lines are sent as such) | v0.1 |
+| BD-9 | Commit by hand: staged and unstaged changes, stage files or parts, amend, a drafted message from a per-repository recipe, branches renamed after the feature title | 55 · Shortcuts and commit | built (new and deleted files go in whole; amend is refused once the commit is pushed or the feature has shipped) | v0.4 |
 
 ## QA · Check
 
@@ -125,7 +126,9 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | SH-4 | Release note drafted from the thread | 6 · Ship | built (spec summary, decisions, done-when and checks of each feature shipped since the last release; editable before and after) | v0.3 |
 | SH-5 | AI-drafted commit and PR text, open the PR on GitHub | 24 · Open PR | built (drafted from the agent summary, done-when progress, decisions and checks; editable) | v0.1 |
 | SH-6 | Failing CI checks and PR review comments go back to the agent | 25 · PR checks | built (failing checks and review comments in one message; ship again pushes to the same PR) | v0.1 |
-| SH-7 | Finish the pull request in the app: draft → ready, merge, auto-merge when checks pass; shipped when GitHub reports it merged | 25 · PR checks | built (the daemon polls open pull requests: 30 s while checks run, 2 min otherwise, backing off to 15 min on errors; GitHub only, through `gh`) | v0.4 |
+| SH-7 | Finish the pull request in the app: draft → ready, merge, auto-merge when checks pass; shipped when the host reports it merged | 25 · PR checks | built (the daemon polls open pull requests: 30 s while checks run, 2 min otherwise, backing off to 15 min on errors; on every host in INT-3) | v0.4 |
+| SH-8 | Stacked pull requests: start a feature on top of another feature's branch; its pull request goes into that branch; when the one below merges, it moves onto main (its own commits replayed, force-pushed with lease, pull request retargeted); the stack shows in the feature list and on the Ship step | 47 · Finish the pull request | built (each open pull request in the stack shows draft, auto-merge and checks from the host's last answer; a replay that conflicts is left for Update from main) | v0.4 |
+| SH-9 | Pull request comments in the app: review threads with file and line, reply, comment, resolve and reopen, reactions as icons, one thread to the agent | 56 · Integrations and PR comments | built (Draft a reply: a read-only agent run drafts a reply you edit before sending; Bitbucket has no reactions and Gitea can't resolve, because their APIs don't) | v0.4 |
 
 ## MAP · Feature map
 
@@ -190,11 +193,24 @@ The feature's own folder, browsed and edited next to the chat (**Files** at the 
 | APP-5 | Settings: agents, who does what, agent permissions | 10 · Settings | built (theme, notifications, default command permission; team defaults in Repository setup) | v0.1 |
 | APP-7 | Restore windows, chats and tabs after restart | 20 · Notifications | built (last screen per repository, last tab per feature, chat and spec drafts) | v0.1 |
 | APP-8 | Notifications: agent done or needs you; Dock badge, sound, mute per feature | 20 · Notifications, 28 · Settings app | built (notify when away, sound, mute per feature, Dock badge; also when the agent asks or is refused a command mid-run, CI fails on a pull request, or it's merged or closed; inbox rows can be marked unread. Permission requests come from Claude Code; Codex runs don't report them) | v0.1 |
-| APP-9 | Command palette and quick jump (⌘K) | 19 · Palette | built | v0.1 |
+| APP-9 | Command palette and quick jump (⌘K) | 19 · Palette | built (shows the current keys; ⌘J jumps to a feature) | v0.1 |
+| APP-14 | Keyboard shortcuts: every command with its keys, remap with conflict check, reset; stored in app data | 55 · Shortcuts and commit | built (Default, VS Code and Vim presets; keys inside text fields such as Enter, and the terminal's own keys, stay fixed) | v0.4 |
 | APP-11 | Keep the Mac awake: always, while agents work, or off | 28 · Settings app | built (`caffeinate -i -s` held by the background service; sidebar shows when it's on) | v0.1 |
 | APP-12 | Agent tools: your MCP servers and skills reach Claude Code runs; refused tool calls shown in the chat with allow once / always | 28 · Settings app | built (Codex: network refusals use the same card, and Settings says Codex uses ~/.codex as is; its other sandbox refusals never reach `exec --json`. Claude Code: allow one tool, all of one server's tools (`mcp__<server>__*`) from the chat or Settings, or every server in ~/.claude.json up front; Settings lists MCP servers and skills read from your files rather than from a live run; plugin skills and servers only with Everything) | v0.1 |
 | APP-10 | Rate limits and reset time per agent account | 17 · Agents | built (5-hour and weekly limits with reset times from each agent's account, refreshed every 5 minutes and after runs; per-model weekly limits for Claude Code; a run stopped by a limit (build, design, spec review, spec question, spec check) goes on after the reset. Not yet: Claude Code's statusline feed) | v0.1 |
+| APP-13 | Several accounts per agent: add one with a guided sign-in, plan and limits per account, pick one per feature or by default, switch accounts automatically when a run hits its limit | 39 · Accounts | built (Claude Code through its own `CLAUDE_CONFIG_DIR` per account, Codex through `CODEX_HOME`; sign-in runs `claude auth login` / `codex login` in that folder in a terminal inside Settings, with Terminal.app as a fallback; the session moves with the switch (Claude Code transcript, Codex rollout file), and a moved session the service refuses starts over with a written handoff; paused runs go on with whichever account is ready first. Not yet: MCP servers from `~/.claude.json` when agent tools are set to Everything on an added Claude Code account) | v0.1 |
+| APP-15 | Automations: prompts on a schedule, on a push or when a pull request opens, per repository; each run a new feature that can run checks and open a draft PR; run history, pause, run now, missed-run and near-limit choices, agents-at-once cap; background service at login | 57 · Automations | built (presets and cron in this Mac's time zone; push and pull request triggers poll the remote once a minute (no webhooks) and skip Threadline's own `thread/` branches; a branch filter picks the branch to start from, to watch, or pull requests into; list committed in threadline/config.json, on/off and history per Mac; Settings → This Mac adds a LaunchAgent that starts the background service at login) | v0.4 |
 | APP-6 | Paid team features: sync, shared workspaces, SSO (separate private code) | — | later | later |
+
+## CLI · Command line and orchestration
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| CLI-1 | `threadline` command on the same socket as the app: status, features list/new/show, spec approve, run (send a message), stop, checks run, ship, map run, folder and diff, terminals list/open/read/send, wait for an agent's state, a feature's checks or a map screen's journeys; `--json` on every command; starts the background service when it isn't running | 54 · CLI | built | v0.4 |
+| CLI-2 | Install command-line tool from Settings: a link in /usr/local/bin, or ~/.local/bin when that isn't writable; remove it again | 54 · CLI | built (says when the folder isn't on the PATH; the app bundle ships the command next to the background service) | v0.4 |
+| CLI-3 | Agents in Threadline runs get the command on their PATH, their feature and repository in the environment, and a short guide (`threadline guide`) pointed to from the first prompt of each session | 54 · CLI | built (Claude Code may run `threadline` without asking; Codex reaches the app only when its sandbox allows the network) | v0.4 |
+| CLI-4 | Worker features: an agent (or you) starts workers for parts of a feature with `feature new --parent FEAT-n --agent claude\|codex --prompt …`; each gets its own folder and branch from its lead's branch; workers can start workers, 3 levels deep; `--after FEAT-a,FEAT-b` starts one once those are done (and drops it if one fails); at most 3 agents (Settings → This Mac → Agents at once) work at once per repository and later workers wait for a slot; `wait` returns when they settle or one asks; `ask` waits for an answer from the lead or you, `reply` answers; `note` writes to the lead's log; `diff` gives a worker's changes as a patch for the lead to apply | 54 · CLI | built (the limit counts agent runs in one repository and holds back only workers, not runs you start) | v0.4 |
+| CLI-5 | Workers view: the lead and every worker under it as a tree of cards with agent, state, what a waiting worker waits for, last reply or question and changed files; answer a waiting worker in place; the lead's log; Stop all (also calls off waiting workers); reached from **Workers · N** at the top of a lead and **Lead FEAT-n** on a worker | 54 · CLI | built | v0.4 |
 
 ## INT · Integrations
 
@@ -202,6 +218,7 @@ The feature's own folder, browsed and edited next to the chat (**Files** at the 
 |---|---|---|---|---|
 | INT-1 | GitHub: start from an issue, link PRs and checks | 26 · Issue picker | built (pick an open issue; the spec links back and the pull request closes it) | v0.1 |
 | INT-2 | Linear and Jira issues | 26 · Issue picker | built (Linear API key or Jira site, email and token, kept in the keychain; issues assigned to you) | v0.1 |
+| INT-3 | More git hosts behind the pull request port: GitLab (merge requests), Bitbucket Cloud, Azure DevOps, Gitea and Forgejo; open, checks, merge, auto-merge, comments; picked from the origin remote, tokens in the keychain, set in Settings → Git hosts | 56 · Integrations and PR comments | built (GitHub and Gitea run end to end against real servers; GitLab, Bitbucket and Azure DevOps pass the same contract suite on recorded answers but haven't met a live server; Bitbucket Data Center and Azure DevOps Server aren't covered; GitLab goes through its REST API, not `glab`) | v0.4 |
 
 ## OPS · Running the open-source project
 
@@ -213,7 +230,7 @@ The feature's own folder, browsed and edited next to the chat (**Files** at the 
 | OPS-4 | Opt-in telemetry, "never sent" list, DO_NOT_TRACK | 28 · Settings app | built (no telemetry at all; Settings → Privacy says so) | v0.1 |
 | OPS-5 | Crash and hang capture with opt-in scrubbed upload | 28 · Settings app | built (daemon and app-shell panics, window errors, and freezes of 5 s or more caught by a shell-side heartbeat watchdog (also when they never recover) kept in logs/crashes; Settings → Privacy lists them with what each contains and what was removed; Report opens a prefilled GitHub issue; off under DO_NOT_TRACK) | v0.1 |
 | OPS-6 | Issue templates, SECURITY.md, CONTRIBUTING, Dependabot | [operations.md](operations.md) | built | v0.1 |
-| OPS-7 | Homebrew cask and beta cask, bumped by CI | [releasing.md](releasing.md) | prepared (cask template; needs a tap repository) | v0.1 |
+| OPS-7 | Homebrew cask and beta cask, bumped by CI | [releasing.md](releasing.md) | built (`threadline` and `threadline@beta` casks in GangEunzzang/homebrew-tap; its workflow moves them to the newest stable and newest release every 6 hours and audits them) | v0.1 |
 | OPS-8 | Docs site with a "first feature in 10 minutes" page | 29 · Docs website | built (apps/docs builds docs/*.md into a static site; .github/workflows/docs.yml publishes it to GitHub Pages once Pages is set to GitHub Actions) | v0.1 |
 | OPS-9 | Curated CHANGELOG.md | [operations.md](operations.md) | built | v0.1 |
 

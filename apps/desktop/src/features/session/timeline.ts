@@ -9,7 +9,7 @@ const text: Dict<
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenPassedOne" | "screenFailedOne" | "screenRuns"
   | "docsDrafting" | "docsReadyOne" | "docsReady" | "docsNone" | "docsFailed" | "docAccepted" | "docApplied"
   | "cleared" | "forkedInto" | "forkedFrom" | "adopted" | "compactFailed"
-  | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "branchFrom" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed"
+  | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "switched" | "switchedBack" | "branchFrom" | "automation" | "stackedOn" | "restacked" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed" | "committed" | "amended" | "renamed" | "notesOne" | "notes"
 > = {
   en: {
     created: "Feature created. Edit the spec on the right, then approve it.",
@@ -61,13 +61,23 @@ const text: Dict<
     limitHit: "Hit the rate limit",
     limitGoingOn: "The limit reset. Going on.",
     limitStays: "Won’t go on by itself.",
+    switched: "Switched {agent} to {to} — {from} hit its limit.",
+    switchedBack: "Switched {agent} to {to} — {from} hit its limit. Back to it after {time}.",
     branchFrom: "Starts from {from}.",
+    automation: "Started by the automation “{name}”.",
+    stackedOn: "Builds on {parent}, starting from its branch.",
+    restacked: "{parent} landed. Moved onto {onto}; the pull request goes there now.",
     branchUpdated: "Brought in the latest {from}.",
     asked: "Asked you · {question}",
     ciFailed: "CI checks failed · {names}",
     ciPassed: "CI checks passed.",
-    prMerged: "Pull request merged on GitHub.",
+    prMerged: "Pull request merged.",
     prClosed: "Pull request closed without merging.",
+    committed: "Committed · {subject}",
+    amended: "Amended the last commit · {subject}",
+    renamed: "Branch renamed to {to}.",
+    notesOne: "{n} note on changed lines. See it in Changes.",
+    notes: "{n} notes on changed lines. See them in Changes.",
   },
   ko: {
     created: "기능을 만들었어요. 오른쪽에서 스펙을 고친 뒤 승인해 주세요.",
@@ -119,13 +129,23 @@ const text: Dict<
     limitHit: "사용 한도 도달",
     limitGoingOn: "한도 초기화 · 이어서 진행",
     limitStays: "자동 재개 취소",
+    switched: "{agent} 계정 전환 · {from} 한도 도달 → {to}",
+    switchedBack: "{agent} 계정 전환 · {from} 한도 도달 → {to} · {time} 이후 복귀",
     branchFrom: "{from}에서 시작해요.",
+    automation: "자동화 “{name}”에서 시작",
+    stackedOn: "{parent} 위에 쌓음 · 그 브랜치에서 시작",
+    restacked: "{parent} 병합됨 · {onto} 위로 이동, PR 대상도 {onto}",
     branchUpdated: "{from}의 최신 변경을 가져왔어요.",
     asked: "질문 · {question}",
     ciFailed: "CI 점검 실패 · {names}",
     ciPassed: "CI 점검을 통과했어요.",
-    prMerged: "GitHub에서 PR을 병합했어요.",
+    prMerged: "PR을 병합했어요.",
     prClosed: "PR이 병합되지 않고 닫혔어요.",
+    committed: "커밋했어요 · {subject}",
+    amended: "마지막 커밋을 고쳤어요 · {subject}",
+    renamed: "브랜치 이름을 바꿨어요 · {to}",
+    notesOne: "바뀐 줄에 메모 {n}개를 남겼어요. 변경 내용에서 볼 수 있어요.",
+    notes: "바뀐 줄에 메모 {n}개를 남겼어요. 변경 내용에서 볼 수 있어요.",
   },
 };
 
@@ -266,8 +286,11 @@ export function buildTimeline(events: Event[]): Item[] {
   const imported = new Set<number>();
   let agentPins: { item: Extract<Item, { kind: "system" }>; n: number } | null = null;
   const screenRuns = new Map<string, { item: Item; count: number }>();
+  let stackedOn: string | null = null;
+  let restacked = false;
   for (const e of events) {
     const k = e.kind;
+    if (!["restacked", "branch_updated", "files_changed", "shipped"].includes(k.type)) restacked = false;
     at = e.seq;
     switch (k.type) {
       case "feature_created":
@@ -401,6 +424,14 @@ export function buildTimeline(events: Event[]): Item[] {
           tone: "bad",
         });
         break;
+      case "account_switched":
+        push({
+          kind: "system",
+          key: `s${e.seq}`,
+          text: t(k.back_ms == null ? "switched" : "switchedBack", { agent: agentLabel(k.agent), to: k.to_label, from: k.from_label, time: k.back_ms == null ? "" : resetTime(k.back_ms) }),
+          tone: "neutral",
+        });
+        break;
       case "pause_ended":
         push({ kind: "system", key: `s${e.seq}`, text: t(k.resumed ? "limitGoingOn" : "limitStays"), tone: "neutral" });
         break;
@@ -431,6 +462,10 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       }
       case "shipped":
+        if (restacked && k.method === "pull_request") {
+          restacked = false;
+          break;
+        }
         push({
           kind: "system",
           key: `s${e.seq}`,
@@ -519,8 +554,19 @@ export function buildTimeline(events: Event[]): Item[] {
       case "docs_applied":
         push({ kind: "system", key: `s${e.seq}`, text: t("docApplied", { path: k.path, source: k.source }), tone: "neutral" });
         break;
+      case "stacked_on":
+        stackedOn = k.parent;
+        push({ kind: "system", key: `s${e.seq}`, text: t("stackedOn", { parent: k.parent }), tone: "neutral" });
+        break;
+      case "restacked":
+        restacked = true;
+        push({ kind: "system", key: `s${e.seq}`, text: t("restacked", { parent: stackedOn ?? "", onto: k.onto }), tone: "neutral" });
+        break;
       case "branch_from_chosen":
         push({ kind: "system", key: `s${e.seq}`, text: t("branchFrom", { from: k.from }), tone: "neutral" });
+        break;
+      case "automation_started":
+        push({ kind: "system", key: `s${e.seq}`, text: t("automation", { name: k.name }), tone: "neutral" });
         break;
       case "branch_updated":
         push({ kind: "system", key: `s${e.seq}`, text: t("branchUpdated", { from: k.from }), tone: "neutral" });
@@ -542,6 +588,17 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       case "pr_closed":
         push({ kind: "system", key: `s${e.seq}`, text: t("prClosed"), tone: "bad" });
+        break;
+      case "committed":
+        push({ kind: "system", key: `s${e.seq}`, text: t(k.amend ? "amended" : "committed", { subject: k.subject }), tone: "neutral" });
+        break;
+      case "line_notes":
+        push({ kind: "system", key: `s${e.seq}`, text: t.plural(k.notes.length, "notesOne", "notes"), tone: "neutral" });
+        break;
+      case "review_marked":
+        break;
+      case "branch_renamed":
+        push({ kind: "system", key: `s${e.seq}`, text: t("renamed", { to: k.to }), tone: "neutral" });
         break;
       case "doc_change_dismissed":
       case "doc_change_restored":

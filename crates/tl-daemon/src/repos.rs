@@ -12,11 +12,18 @@ use tl_git::GitCli;
 use tl_store::{RepoConfigFile, RepoDesignFiles, RepoSpecFiles, SqliteEventStore};
 use tokio::sync::broadcast;
 
+const ACCOUNT_PANE: &str = "account-sign-in-";
+
 pub struct SystemClock;
 
 impl Clock for SystemClock {
     fn now_ms(&self) -> i64 {
         SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    }
+
+    fn local_offset_ms(&self, at_ms: i64) -> i64 {
+        use chrono::{Offset, TimeZone};
+        chrono::Local.timestamp_millis_opt(at_ms).single().map(|d| i64::from(d.offset().fix().local_minus_utc()) * 1000).unwrap_or(0)
     }
 }
 
@@ -64,6 +71,21 @@ fn term_sink(tx: broadcast::Sender<String>, redactor: Arc<tl_core::Redactor>) ->
     })
 }
 
+/// Tells every window, and macOS itself when no window is connected.
+fn automation_listener(tx: broadcast::Sender<String>, repo: String, clients: Arc<std::sync::atomic::AtomicUsize>) -> tl_app::automations::AutomationListener {
+    Arc::new(move |notice: Option<tl_core::AutomationNotice>| {
+        if let Some(n) = &notice
+            && clients.load(std::sync::atomic::Ordering::Relaxed) == 0
+        {
+            crate::notify::post(n);
+        }
+        let msg = ServerMessage::Event { event: DaemonEvent::Automations { repo: repo.clone(), notice } };
+        if let Ok(line) = serde_json::to_string(&msg) {
+            let _ = tx.send(line);
+        }
+    })
+}
+
 pub struct Repos {
     pub data_dir: PathBuf,
     apps: Mutex<HashMap<PathBuf, App>>,
@@ -77,6 +99,9 @@ pub struct Repos {
     browser: Arc<tl_project::LocalBrowser>,
     vault: Arc<tl_project::LocalVault>,
     redactor: Arc<tl_core::Redactor>,
+    /// Windows connected right now; with none, automation notices go to macOS directly.
+    pub clients: Arc<std::sync::atomic::AtomicUsize>,
+    cli: tl_app::orchestration::CliSetup,
 }
 
 impl Repos {
@@ -88,12 +113,14 @@ impl Repos {
         let redactor = Arc::new(tl_core::Redactor::default());
         let terminals = Arc::new(tl_checks::PtyTerminals::saving_to(term_sink(events.clone(), redactor.clone()), data_dir.join("terminals")));
         claude.set_allow_user_mcp(machine.prefs().allow_user_mcp);
+        let cli = crate::cli::setup(&data_dir, &crate::server::socket_path(&data_dir));
+        let accounts = Arc::new(tl_agents::LocalAccounts::new(&data_dir));
         Self {
             apps: Mutex::new(HashMap::new()),
             events,
             started_ms: SystemClock.now_ms(),
             processes: Arc::new(tl_checks::ShellProcesses::default()),
-            usage: Arc::new(tl_app::usage::UsageBook::new(tl_agents::builtin(claude.clone()), Arc::new(SystemClock))),
+            usage: Arc::new(tl_app::usage::UsageBook::with_accounts(tl_agents::builtin(claude.clone()), Arc::new(SystemClock), accounts)),
             machine,
             claude,
             terminals,
@@ -101,10 +128,59 @@ impl Repos {
             vault: Arc::new(tl_project::LocalVault::new(&data_dir)),
             redactor,
             data_dir,
+            clients: Arc::default(),
+            cli,
         }
     }
 
+    pub fn agents_at_once(&self) -> u32 {
+        self.machine.prefs().parallel_agents.max(1)
+    }
+
+    /// Repositories that have automations: the ones open here and the recent ones whose config lists some.
+    pub fn automated(&self) -> Vec<App> {
+        let mut out: Vec<App> = self.apps().into_iter().filter(|a| a.has_automations()).collect();
+        for info in self.recent() {
+            let path = Path::new(&info.path);
+            if out.iter().any(|a| a.repo() == path) {
+                continue;
+            }
+            let listed = tl_core::ports::ConfigFile::read(&RepoConfigFile, path).ok().flatten().is_some_and(|c| !c.automations.is_empty());
+            if listed && let Ok(app) = self.get(&info.path) {
+                out.push(app);
+            }
+        }
+        out
+    }
+
     /// Writes every terminal's output to disk, so it shows again after the background service restarts.
+    /// Runs an account's sign-in in its own pane, not tied to any feature. The pane is reused while it runs.
+    pub fn sign_in_pane(&self, agent: &str, account: &str, cols: u16, rows: u16, restart: bool) -> Result<tl_api::AccountPane, String> {
+        use base64::Engine;
+        use tl_core::ports::Terminals;
+        let cmd = self.usage.sign_in_command(agent, account).map_err(|e| e.to_string())?;
+        let pane = format!("{ACCOUNT_PANE}{agent}-{account}");
+        if restart {
+            self.terminals.close(&pane);
+        }
+        if !self.terminals.open(&pane, &cmd.dir, Some(&cmd.command), cols, rows).map_err(|e| e.to_string())? {
+            let _ = self.terminals.resize(&pane, cols, rows);
+            self.terminals.redraw(&pane);
+        }
+        let snap = self.terminals.snapshot(&pane).ok_or_else(|| t!("The sign-in terminal closed.", "로그인 터미널이 닫혔어요."))?;
+        let attached = tl_core::terminal::TermAttached { data: base64::engine::general_purpose::STANDARD.encode(&snap.data), end: snap.end, running: snap.running, exit_code: snap.exit_code, restored: None };
+        Ok(tl_api::AccountPane { pane, command: cmd.command, attached })
+    }
+
+    pub fn close_sign_in(&self, agent: &str, account: &str) {
+        tl_core::ports::Terminals::close(self.terminals.as_ref(), &format!("{ACCOUNT_PANE}{agent}-{account}"));
+    }
+
+    /// The terminals, for a pane that belongs to an account sign-in; feature panes can't be reached this way.
+    pub fn account_pane(&self, pane: &str) -> Result<&tl_checks::PtyTerminals, String> {
+        if pane.starts_with(ACCOUNT_PANE) { Ok(self.terminals.as_ref()) } else { Err("not a sign-in terminal".into()) }
+    }
+
     pub fn save_terminals(&self) {
         tl_core::ports::Terminals::flush(self.terminals.as_ref());
     }
@@ -161,7 +237,7 @@ impl Repos {
             clock: Arc::new(SystemClock),
             agents: tl_agents::builtin(self.claude.clone()),
             checks: Arc::new(tl_checks::ShellChecks),
-            prs: Arc::new(tl_git::GhCli),
+            prs: Arc::new(tl_integrations::Hosts::system()),
             project: Arc::new(tl_project::LocalProject),
             config: Arc::new(RepoConfigFile),
             designs: Arc::new(RepoDesignFiles),
@@ -190,9 +266,13 @@ impl Repos {
             }
         });
         let app = App::new(root, ports, publish).map_err(|e| e.to_string())?;
+        app.on_automations(automation_listener(self.events.clone(), root.to_string_lossy().into_owned(), self.clients.clone()));
+        app.set_cli(self.cli.clone());
+        app.set_parallel_agents(self.machine.prefs().parallel_agents as usize);
         if let Err(e) = app.close_unowned_runs() {
             eprintln!("threadline-daemon: could not close runs left open in {}: {e}", root.display());
         }
+        app.start_ready_workers();
         if let Err(e) = app.arm_paused_runs() {
             eprintln!("threadline-daemon: could not set up paused runs in {}: {e}", root.display());
         }

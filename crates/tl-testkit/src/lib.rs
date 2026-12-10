@@ -315,7 +315,8 @@ impl PullRequests for ScriptedPrs {
     }
     fn open(&self, pr: PullRequest<'_>) -> PortResult<String> {
         self.call(format!("open {} into {}{}", pr.branch, pr.base, if pr.draft { " as draft" } else { "" }))?;
-        Ok("https://github.com/o/r/pull/1".into())
+        let n = self.calls.lock().map(|c| c.iter().filter(|c| c.starts_with("open ")).count()).unwrap_or(1);
+        Ok(format!("https://github.com/o/r/pull/{n}"))
     }
     fn status(&self, _dir: &Path, url: &str) -> PortResult<tl_core::PrStatus> {
         if self.down.load(Ordering::SeqCst) {
@@ -335,6 +336,33 @@ impl PullRequests for ScriptedPrs {
     fn mark_ready(&self, _dir: &Path, _url: &str) -> PortResult<()> {
         self.call("ready".into())
     }
+    fn retarget(&self, _dir: &Path, url: &str, base: &str) -> PortResult<()> {
+        self.call(format!("retarget {url} to {base}"))
+    }
+    fn threads(&self, _dir: &Path, _url: &str) -> PortResult<tl_core::PrThreads> {
+        let comment = |id: &str, author: &str, body: &str| tl_core::ThreadComment { id: id.into(), author: author.into(), body: body.into(), at_ms: Some(1), reactions: Vec::new() };
+        Ok(tl_core::PrThreads {
+            host: tl_core::GitHost::Github,
+            threads: vec![tl_core::ReviewThread {
+                id: "T1".into(),
+                path: Some("src/cart.rs".into()),
+                line: Some(23),
+                resolved: false,
+                resolvable: true,
+                comments: vec![comment("C1", "mina", "Should rounding happen per code?")],
+            }],
+            reactions: tl_core::Reaction::ALL.to_vec(),
+        })
+    }
+    fn reply(&self, _dir: &Path, _url: &str, thread: Option<&str>, body: &str) -> PortResult<()> {
+        self.call(format!("reply {} {body}", thread.unwrap_or("-")))
+    }
+    fn resolve(&self, _dir: &Path, _url: &str, thread: &str, resolved: bool) -> PortResult<()> {
+        self.call(format!("resolve {thread} {resolved}"))
+    }
+    fn react(&self, _dir: &Path, _url: &str, comment: &str, reaction: tl_core::Reaction, on: bool) -> PortResult<()> {
+        self.call(format!("react {comment} {reaction:?} {on}"))
+    }
 }
 
 #[derive(Default)]
@@ -351,9 +379,29 @@ pub struct FakeVcs {
     /// Commits each new feature folder started from.
     pub bases: Mutex<Vec<String>>,
     pub fetches: Mutex<Vec<String>>,
+    /// What `resolve` answers for a ref, instead of `tip-of-<ref>`.
+    pub tips: Mutex<std::collections::HashMap<String, String>>,
     pub behind: std::sync::atomic::AtomicU32,
     /// Files the next merge from upstream conflicts on.
     pub conflicts: Mutex<Vec<String>>,
+    pub pushes: Mutex<Vec<String>>,
+    pub rebases: Mutex<Vec<String>>,
+    /// Uncommitted files once something touched them; until then one unstaged change to `src/lib.rs`.
+    pub work: Mutex<Option<Vec<tl_core::WorkFile>>>,
+    pub renames: Mutex<Vec<String>>,
+}
+
+impl FakeVcs {
+    fn work_files(&self) -> Vec<tl_core::WorkFile> {
+        let default = || vec![tl_core::WorkFile { path: "src/lib.rs".into(), kind: tl_core::ChangeKind::Modified, staged: None, unstaged: Some(tl_core::LineCount { added: 4, removed: 1 }) }];
+        self.work.lock().ok().and_then(|w| w.clone()).unwrap_or_else(default)
+    }
+
+    fn set_work(&self, files: Vec<tl_core::WorkFile>) {
+        if let Ok(mut w) = self.work.lock() {
+            *w = Some(files);
+        }
+    }
 }
 
 impl Vcs for FakeVcs {
@@ -390,6 +438,9 @@ impl Vcs for FakeVcs {
         if git_ref.contains("missing") || git_ref.starts_with("0000000") {
             return Err(tl_core::ports::PortError::new(format!("There's no branch called {git_ref}.")));
         }
+        if let Some(tip) = self.tips.lock().ok().and_then(|t| t.get(git_ref).cloned()) {
+            return Ok(tip);
+        }
         if tl_core::branch::is_commit(git_ref) {
             return Ok(format!("{git_ref:0<40}"));
         }
@@ -411,6 +462,71 @@ impl Vcs for FakeVcs {
         }
         self.behind.store(0, Ordering::SeqCst);
         Ok(tl_core::MergeIn::Merged)
+    }
+    fn work_status(&self, _dir: &Path) -> PortResult<Vec<tl_core::WorkFile>> {
+        Ok(self.work_files())
+    }
+    fn work_diff(&self, _dir: &Path, path: &str, _staged: bool) -> PortResult<String> {
+        Ok(format!("--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-old\n+new"))
+    }
+    fn stage(&self, _dir: &Path, paths: &[String]) -> PortResult<()> {
+        let files = self.work_files().into_iter().map(|mut f| {
+            if paths.contains(&f.path) {
+                f.staged = f.unstaged.take().or(f.staged);
+            }
+            f
+        });
+        self.set_work(files.collect());
+        Ok(())
+    }
+    fn unstage(&self, _dir: &Path, paths: &[String]) -> PortResult<()> {
+        let files = self.work_files().into_iter().map(|mut f| {
+            if paths.contains(&f.path) {
+                f.unstaged = f.staged.take().or(f.unstaged);
+            }
+            f
+        });
+        self.set_work(files.collect());
+        Ok(())
+    }
+    fn apply_to_index(&self, dir: &Path, patch: &str, reverse: bool) -> PortResult<()> {
+        let paths: Vec<String> = patch.lines().filter_map(|l| l.strip_prefix("+++ b/")).map(str::to_string).collect();
+        if reverse { self.unstage(dir, &paths) } else { self.stage(dir, &paths) }
+    }
+    fn commit_staged(&self, _dir: &Path, message: &str, amend: bool) -> PortResult<String> {
+        let files = self.work_files();
+        if !amend && files.iter().all(|f| f.staged.is_none()) {
+            return Err(tl_core::ports::PortError::new("Nothing is staged to commit."));
+        }
+        self.set_work(files.into_iter().filter_map(|mut f| {
+            f.staged = None;
+            f.unstaged.is_some().then_some(f)
+        }).collect());
+        if let Ok(mut c) = self.commits.lock() {
+            c.push(message.into());
+        }
+        Ok("c0mm1t".into())
+    }
+    fn subject(&self, _dir: &Path, _commit: &str) -> PortResult<String> {
+        Ok(self.commits.lock().ok().and_then(|c| c.last().cloned()).unwrap_or_else(|| "Earlier work".into()).lines().next().unwrap_or_default().to_string())
+    }
+    fn review_snapshot(&self, _dir: &Path, reference: &str) -> PortResult<String> {
+        Ok(format!("point-{}", reference.rsplit('/').next().unwrap_or_default()))
+    }
+    fn changes_since(&self, _dir: &Path, _point: &str) -> PortResult<Vec<FileChange>> {
+        Ok(vec![FileChange { path: "logo.png".into(), added: 0, removed: 0 }, FileChange { path: "src/lib.rs".into(), added: 1, removed: 0 }])
+    }
+    fn diff_since(&self, _dir: &Path, _point: &str, path: &str, _options: tl_core::ports::DiffOptions) -> PortResult<String> {
+        Ok(format!("--- a/{path}\n+++ b/{path}\n@@ -1 +1,2 @@\n new\n+newer"))
+    }
+    fn file_bytes(&self, _dir: &Path, rev: Option<&str>, _path: &str) -> PortResult<Option<Vec<u8>>> {
+        Ok(Some(if rev.is_some() { b"old".to_vec() } else { b"new".to_vec() }))
+    }
+    fn rename_branch(&self, _dir: &Path, from: &str, to: &str) -> PortResult<()> {
+        if let Ok(mut r) = self.renames.lock() {
+            r.push(format!("{from} -> {to}"));
+        }
+        Ok(())
     }
     fn changed_files(&self, _worktree: &Path, _base: &str) -> PortResult<Vec<FileChange>> {
         Ok(vec![FileChange { path: "src/lib.rs".into(), added: 4, removed: 1 }])
@@ -442,8 +558,17 @@ impl Vcs for FakeVcs {
     fn has_remote(&self, _repo: &Path) -> bool {
         true
     }
-    fn push(&self, _worktree: &Path, _branch: &str) -> PortResult<()> {
+    fn push(&self, _worktree: &Path, branch: &str) -> PortResult<()> {
+        self.pushes.lock().expect("lock").push(branch.into());
         Ok(())
+    }
+    fn force_push(&self, _worktree: &Path, branch: &str) -> PortResult<()> {
+        self.pushes.lock().expect("lock").push(format!("{branch} (force)"));
+        Ok(())
+    }
+    fn rebase_onto(&self, _dir: &Path, onto: &str, old_base: &str) -> PortResult<tl_core::MergeIn> {
+        self.rebases.lock().expect("lock").push(format!("{old_base}..HEAD onto {onto}"));
+        Ok(tl_core::MergeIn::Merged)
     }
     fn snapshot(&self, _worktree: &Path) -> PortResult<String> {
         let mut snaps = self.snapshots.lock().expect("lock");
@@ -511,6 +636,8 @@ pub struct HeldAgent {
     pub received: Arc<Mutex<Vec<String>>>,
     /// The next start fails, as when the agent CLI can't be launched.
     pub refuse_next: AtomicBool,
+    /// The environment each run started with.
+    pub envs: Mutex<Vec<Vec<(String, String)>>>,
     /// How each run was asked to continue: session, message to continue after, copy or not.
     pub resumes: Resumes,
     /// Events each run reports right after it starts, before the session id.
@@ -582,6 +709,9 @@ impl AgentDriver for HeldAgent {
         }
         if let Ok(mut p) = self.prompts.lock() {
             p.push((req.prompt, req.resume_session));
+        }
+        if let Ok(mut e) = self.envs.lock() {
+            e.push(req.env);
         }
         if let Ok(mut m) = self.models.lock() {
             m.push(req.model.clone());
@@ -849,6 +979,33 @@ impl tl_core::ports::DocFiles for MemoryDocs {
     }
     fn image(&self, _root: &Path, path: &str) -> PortResult<String> {
         Ok(format!("data:image/png;base64,{path}"))
+    }
+}
+
+/// Agent accounts kept in memory; each added one gets a folder under `/accounts/<agent>/<id>`.
+#[derive(Default)]
+pub struct MemoryAccounts {
+    pub book: Mutex<tl_core::account::AccountBook>,
+    pub removed: Mutex<Vec<PathBuf>>,
+}
+
+impl tl_core::ports::AccountFiles for MemoryAccounts {
+    fn load(&self) -> tl_core::account::AccountBook {
+        self.book.lock().map(|b| b.clone()).unwrap_or_default()
+    }
+    fn save(&self, book: &tl_core::account::AccountBook) -> PortResult<()> {
+        if let Ok(mut b) = self.book.lock() {
+            *b = book.clone();
+        }
+        Ok(())
+    }
+    fn create_profile(&self, agent: &str, id: &str) -> PortResult<PathBuf> {
+        Ok(PathBuf::from(format!("/accounts/{agent}/{id}")))
+    }
+    fn remove_profile(&self, dir: &Path) {
+        if let Ok(mut r) = self.removed.lock() {
+            r.push(dir.to_path_buf());
+        }
     }
 }
 

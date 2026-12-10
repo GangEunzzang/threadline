@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type FeatureId, type MergeStyle, type PrDraft, type PrStatus, type ShipMethod } from "@threadline/api-client";
+import { call, type FeatureId, type MergeStyle, type PrDraft, type PrStatus, type PrThreads, type Reaction, type ShipMethod } from "@threadline/api-client";
 import { keys } from "../../shared/queryKeys";
 
 export function useShipOptions(repo: string, id: FeatureId, version: number, enabled: boolean) {
@@ -55,6 +55,48 @@ export function usePrAction(repo: string, id: FeatureId, url: string | null) {
       client.setQueryData(["pr-status", repo, id, url], status);
       void client.invalidateQueries({ queryKey: keys.feature(repo, id) });
     },
+  });
+}
+
+export function useStack(repo: string, id: FeatureId, version: number) {
+  return useQuery({ queryKey: ["stack", repo, id, version], queryFn: () => call("feature.stack", { repo, id }), staleTime: 30_000 });
+}
+
+export function usePrThreads(repo: string, id: FeatureId, url: string | null) {
+  return useQuery({ queryKey: ["pr-threads", repo, id, url], queryFn: () => call("pr.threads", { repo, id }), enabled: !!url, refetchInterval: 120_000, retry: false });
+}
+
+export type ThreadAction =
+  | { kind: "reply"; thread: string | null; body: string }
+  | { kind: "resolve"; thread: string; resolved: boolean }
+  | { kind: "react"; comment: string; reaction: Reaction; on: boolean };
+
+export function useThreadAction(repo: string, id: FeatureId, url: string | null) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (a: ThreadAction) =>
+      a.kind === "reply"
+        ? call("pr.reply", { repo, id, thread: a.thread, body: a.body })
+        : a.kind === "resolve"
+          ? call("pr.resolve", { repo, id, thread: a.thread, resolved: a.resolved })
+          : call("pr.react", { repo, id, comment: a.comment, reaction: a.reaction, on: a.on }),
+    onSuccess: (threads: PrThreads) => client.setQueryData(["pr-threads", repo, id, url], threads),
+  });
+}
+
+export function useThreadToAgent(repo: string, id: FeatureId) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (thread: string) => call("pr.thread_to_agent", { repo, id, thread }),
+    onSuccess: (view) => client.setQueryData(keys.feature(repo, id), view),
+  });
+}
+
+export function useDraftReply(repo: string, id: FeatureId) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ thread, stop }: { thread: string; stop?: boolean }) => call(stop ? "pr.draft_reply_stop" : "pr.draft_reply", { repo, id, thread }),
+    onSuccess: (view) => client.setQueryData(keys.feature(repo, id), view),
   });
 }
 

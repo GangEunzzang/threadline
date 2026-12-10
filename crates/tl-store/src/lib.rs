@@ -53,6 +53,10 @@ impl SqliteEventStore {
              CREATE TABLE IF NOT EXISTS term_layouts (
                feature_id TEXT PRIMARY KEY,
                layout TEXT NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS local_state (
+               key TEXT PRIMARY KEY,
+               value TEXT NOT NULL
              );",
         )
         .map_err(err)?;
@@ -146,6 +150,23 @@ impl EventStore for SqliteEventStore {
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
             Err(e) => Err(err(e)),
         }
+    }
+
+    fn automation_local(&self) -> PortResult<tl_core::automation::AutomationLocal> {
+        let conn = self.lock()?;
+        match conn.query_row("SELECT value FROM local_state WHERE key = 'automations'", [], |r| r.get::<_, String>(0)) {
+            Ok(text) => Ok(serde_json::from_str(&text).unwrap_or_default()),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(Default::default()),
+            Err(e) => Err(err(e)),
+        }
+    }
+
+    fn set_automation_local(&self, local: &tl_core::automation::AutomationLocal) -> PortResult<()> {
+        let json = serde_json::to_string(local).map_err(err)?;
+        self.lock()?
+            .execute("INSERT INTO local_state (key, value) VALUES ('automations', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![json])
+            .map(|_| ())
+            .map_err(err)
     }
 
     fn set_term_layout(&self, feature: &FeatureId, layout: &TermLayout) -> PortResult<()> {
@@ -323,6 +344,18 @@ impl DesignFiles for RepoDesignFiles {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_this_macs_automation_state() {
+        let store = SqliteEventStore::in_memory().expect("opens");
+        assert_eq!(store.automation_local().expect("reads"), Default::default());
+        let mut local = tl_core::automation::AutomationLocal::default();
+        local.set_on("nightly", true, 7);
+        store.set_automation_local(&local).expect("saves");
+        local.set_on("weekly", true, 9);
+        store.set_automation_local(&local).expect("replaces");
+        assert_eq!(store.automation_local().expect("reads"), local);
+    }
 
     #[test]
     fn keeps_one_terminal_layout_per_feature() {

@@ -1,0 +1,307 @@
+import { useMutation } from "@tanstack/react-query";
+import { call, type FeatureView, type WorkFile } from "@threadline/api-client";
+import { Button } from "@threadline/ui";
+import { useMemo, useState } from "react";
+import { useT, type Dict } from "../../shared/i18n";
+import { Notice } from "../../shared/Notice";
+import { useCommitAction, useCommitDiff, useCommitStatus } from "./api";
+import { partPatch, splitPatch, type Hunk } from "./commitModel";
+import styles from "./Commit.module.css";
+
+const text: Dict<
+  | "title" | "branch" | "folder" | "basedOn" | "loading" | "clean" | "cleanSub" | "stageAll" | "unstageAll" | "stageLabel" | "partly"
+  | "part" | "partLabel" | "wholeFile" | "more" | "message" | "messagePh" | "write" | "writing" | "amend" | "amendNone" | "amendPushed"
+  | "commitOne" | "commit" | "commitNone" | "amendButton" | "committing" | "done" | "amended" | "added" | "modified" | "deleted" | "partsLoading" | "working" | "hint"
+> = {
+  en: {
+    title: "Commit · {id} · {name}",
+    branch: "Branch",
+    folder: "Folder",
+    basedOn: "Based on",
+    loading: "Reading the feature folder…",
+    clean: "Nothing to commit",
+    cleanSub: "Every change in the feature folder is committed. Ship takes it from here.",
+    stageAll: "Stage all",
+    unstageAll: "Unstage all",
+    stageLabel: "Include {path} in the commit",
+    partly: "Some parts",
+    part: "Part {n} · {title}",
+    partLabel: "Include part {n} of {path}",
+    wholeFile: "New and deleted files go in whole.",
+    more: "{n} more lines",
+    message: "Message",
+    messagePh: "What this commit does",
+    write: "Write it for me",
+    writing: "Writing…",
+    amend: "Amend the last commit",
+    amendNone: "No commit of this feature to amend yet",
+    amendPushed: "Already pushed",
+    commitOne: "Commit {n} file",
+    commitNone: "Commit",
+    commit: "Commit {n} files",
+    amendButton: "Amend commit",
+    committing: "Committing…",
+    done: "Committed {sha} · {subject}",
+    amended: "Amended {sha} · {subject}",
+    added: "Added",
+    modified: "Changed",
+    deleted: "Deleted",
+    partsLoading: "Loading the parts…",
+    working: "The agent is working. Commit when it finishes.",
+    hint: "Ship commits whatever is left.",
+  },
+  ko: {
+    title: "커밋 · {id} · {name}",
+    branch: "브랜치",
+    folder: "기능 폴더",
+    basedOn: "기준 커밋",
+    loading: "기능 폴더 읽는 중…",
+    clean: "커밋할 변경 없음",
+    cleanSub: "기능 폴더의 변경이 모두 커밋됨. 이제 출시 단계",
+    stageAll: "모두 담기",
+    unstageAll: "모두 빼기",
+    stageLabel: "{path} 커밋에 담기",
+    partly: "일부만",
+    part: "{n}번째 부분 · {title}",
+    partLabel: "{path}의 {n}번째 부분 담기",
+    wholeFile: "새 파일과 지운 파일은 통째로 담김",
+    more: "{n}줄 더 있음",
+    message: "메시지",
+    messagePh: "이 커밋이 하는 일",
+    write: "대신 써 주기",
+    writing: "쓰는 중…",
+    amend: "마지막 커밋 고치기",
+    amendNone: "아직 고칠 이 기능의 커밋 없음",
+    amendPushed: "이미 푸시됨",
+    commitOne: "파일 {n}개 커밋",
+    commitNone: "커밋",
+    commit: "파일 {n}개 커밋",
+    amendButton: "커밋 고치기",
+    committing: "커밋하는 중…",
+    done: "커밋함 · {sha} · {subject}",
+    amended: "커밋 고침 · {sha} · {subject}",
+    added: "추가",
+    modified: "수정",
+    deleted: "삭제",
+    partsLoading: "부분 불러오는 중…",
+    working: "에이전트 작업 중. 끝나면 커밋",
+    hint: "남은 변경은 출시할 때 함께 커밋됨",
+  },
+};
+
+const LETTER = { added: "A", modified: "M", deleted: "D" } as const;
+const PREVIEW = 12;
+
+function PartLines({ hunk }: { hunk: Hunk }) {
+  const t = useT(text);
+  const shown = hunk.lines.slice(0, PREVIEW);
+  return (
+    <div className={styles.code}>
+      {shown.map((l, i) => {
+        const kind = l.startsWith("+") ? styles.add : l.startsWith("-") ? styles.del : "";
+        return (
+          <div key={i} className={`${styles.codeLine} ${kind}`}>
+            <span className={styles.codeMark}>{l[0] === "-" ? "−" : l[0] === "+" ? "+" : ""}</span>
+            <span className={styles.codeText}>{l.slice(1) || " "}</span>
+          </div>
+        );
+      })}
+      {hunk.lines.length > PREVIEW && <div className={styles.more}>{t("more", { n: hunk.lines.length - PREVIEW })}</div>}
+    </div>
+  );
+}
+
+function Parts({ repo, feature, file, onPart, busy }: { repo: string; feature: FeatureView; file: WorkFile; onPart: (patch: string, unstage: boolean) => void; busy: boolean }) {
+  const t = useT(text);
+  const wholeOnly = file.kind !== "modified";
+  const staged = useCommitDiff(repo, feature.id, file.path, true, !wholeOnly && !!file.staged);
+  const unstaged = useCommitDiff(repo, feature.id, file.path, false, !wholeOnly && !!file.unstaged);
+  if (wholeOnly) return <p className={styles.note}>{t("wholeFile")}</p>;
+  if ((file.staged && staged.isLoading) || (file.unstaged && unstaged.isLoading)) return <p className={styles.note}>{t("partsLoading")}</p>;
+  const error = staged.error ?? unstaged.error;
+  if (error) return <Notice>{error.message}</Notice>;
+  const sides = [
+    { split: splitPatch(staged.data ?? ""), staged: true },
+    { split: splitPatch(unstaged.data ?? ""), staged: false },
+  ];
+  const parts = sides
+    .flatMap(({ split, staged: on }) => split.hunks.map((hunk, i) => ({ hunk, on, patch: partPatch(split, i), line: Number(/\+(\d+)/.exec(hunk.text)?.[1] ?? 0) })))
+    .sort((a, b) => a.line - b.line);
+  return (
+    <div className={styles.parts}>
+      {parts.map((p, i) => (
+        <div key={`${p.on}-${p.line}-${i}`} className={styles.part}>
+          <label className={styles.partHead}>
+            <input
+              type="checkbox"
+              checked={p.on}
+              disabled={busy || !p.patch}
+              aria-label={t("partLabel", { n: i + 1, path: file.path })}
+              onChange={() => p.patch && onPart(p.patch, p.on)}
+            />
+            {t("part", { n: i + 1, title: p.hunk.title })}
+          </label>
+          <div className={p.on ? "" : styles.dim}>
+            <PartLines hunk={p.hunk} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const partsCount = (f: WorkFile) => (f.staged && f.unstaged ? "partial" : f.staged ? "all" : "none");
+
+export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureView }) {
+  const t = useT(text);
+  const run = feature.last_run;
+  const status = useCommitStatus(repo, feature);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [message, setMessage] = useState("");
+  const [amend, setAmend] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const stage = useCommitAction(repo, feature, (paths: string[]) => call("commit.stage", { repo, id: feature.id, paths }));
+  const unstage = useCommitAction(repo, feature, (paths: string[]) => call("commit.unstage", { repo, id: feature.id, paths }));
+  const part = useCommitAction(repo, feature, ({ patch, off }: { patch: string; off: boolean }) => call("commit.part", { repo, id: feature.id, patch, unstage: off }));
+  const commit = useCommitAction(repo, feature, ({ text: msg, amend: a }: { text: string; amend: boolean }) => call("commit.create", { repo, id: feature.id, message: msg, amend: a }));
+  const draft = useMutation({ mutationFn: () => call("commit.draft", { repo, id: feature.id }), onSuccess: (m) => setMessage(m) });
+
+  const files = useMemo(() => status.data?.files ?? [], [status.data]);
+  const head = status.data?.head ?? null;
+  const stagedFiles = files.filter((f) => f.staged);
+  const current = files.find((f) => f.path === selected) ?? files[0] ?? null;
+  const busy = stage.isPending || unstage.isPending || part.isPending || commit.isPending || !!run?.running;
+  const error = stage.error ?? unstage.error ?? part.error ?? commit.error ?? draft.error;
+  const canAmend = !!head && !head.pushed && !feature.shipped;
+  const amending = amend && canAmend;
+
+  if (!run) return null;
+  const submit = () => {
+    if (!message.trim() || busy || (!amending && stagedFiles.length === 0)) return;
+    commit.mutate(
+      { text: message, amend: amending },
+      {
+        onSuccess: (s) => {
+          setDone(t(amending ? "amended" : "done", { sha: s.head?.sha.slice(0, 7) ?? "", subject: s.head?.subject ?? "" }));
+          setMessage("");
+          setAmend(false);
+        },
+      },
+    );
+  };
+
+  return (
+    <div className={styles.panel}>
+      <div className={styles.kicker}>{t("title", { id: feature.id, name: feature.title })}</div>
+      <dl className={styles.meta}>
+        <dt>{t("branch")}</dt>
+        <dd data-selectable>{status.data?.branch ?? run.branch}</dd>
+        <dt>{t("folder")}</dt>
+        <dd data-selectable title={run.worktree}>
+          {run.worktree}
+        </dd>
+        <dt>{t("basedOn")}</dt>
+        <dd data-selectable>{run.base.slice(0, 7)}</dd>
+      </dl>
+      {run.running && <p className={styles.note}>{t("working")}</p>}
+      {status.error && <Notice>{status.error.message}</Notice>}
+      {error && <Notice onDismiss={() => [stage, unstage, part, commit, draft].forEach((m) => m.reset())}>{error.message}</Notice>}
+      {done && (
+        <p className={styles.done} role="status">
+          {done}
+        </p>
+      )}
+      {status.isLoading && <p className={styles.note}>{t("loading")}</p>}
+      {status.data && files.length === 0 && (
+        <div className={styles.clean}>
+          <span className={styles.cleanTitle}>{t("clean")}</span>
+          <span className={styles.note}>{t("cleanSub")}</span>
+        </div>
+      )}
+      {files.length > 0 && (
+        <>
+          <div className={styles.listHead}>
+            <span />
+            <span className={styles.links}>
+              <button className={styles.link} disabled={busy || files.every((f) => f.staged && !f.unstaged)} onClick={() => stage.mutate(files.map((f) => f.path))}>
+                {t("stageAll")}
+              </button>
+              <button className={styles.link} disabled={busy || stagedFiles.length === 0} onClick={() => unstage.mutate(stagedFiles.map((f) => f.path))}>
+                {t("unstageAll")}
+              </button>
+            </span>
+          </div>
+          <ul className={styles.files}>
+            {files.map((f) => {
+              const state = partsCount(f);
+              const counts = f.staged && f.unstaged ? { added: f.staged.added + f.unstaged.added, removed: f.staged.removed + f.unstaged.removed } : (f.staged ?? f.unstaged ?? { added: 0, removed: 0 });
+              return (
+                <li key={f.path} className={`${styles.file} ${current?.path === f.path ? styles.fileOn : ""}`}>
+                  <input
+                    type="checkbox"
+                    checked={state !== "none"}
+                    ref={(el) => {
+                      if (el) el.indeterminate = state === "partial";
+                    }}
+                    disabled={busy}
+                    aria-label={t("stageLabel", { path: f.path })}
+                    onChange={() => (state === "all" ? unstage.mutate([f.path]) : stage.mutate([f.path]))}
+                  />
+                  <span className={`${styles.kind} ${styles[`kind_${f.kind}`]}`} title={t(f.kind)}>
+                    {LETTER[f.kind]}
+                  </span>
+                  <button className={styles.path} title={f.path} onClick={() => setSelected(f.path)}>
+                    {f.path}
+                  </button>
+                  {state === "partial" && <span className={styles.partial}>{t("partly")}</span>}
+                  <span className={styles.stat}>
+                    <span className={styles.plus}>+{counts.added}</span> <span className={styles.minus}>−{counts.removed}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {current && <Parts key={current.path} repo={repo} feature={feature} file={current} busy={busy} onPart={(patch, off) => part.mutate({ patch, off })} />}
+        </>
+      )}
+      {(files.length > 0 || canAmend) && (
+        <div className={styles.compose}>
+          <div className={styles.messageHead}>
+            <label htmlFor="commit-message" className={styles.messageLabel}>
+              {t("message")}
+            </label>
+            <Button kind="ghost" disabled={draft.isPending} onClick={() => draft.mutate()}>
+              {draft.isPending ? t("writing") : t("write")}
+            </Button>
+          </div>
+          <textarea
+            id="commit-message"
+            className={styles.message}
+            rows={4}
+            value={message}
+            placeholder={t("messagePh")}
+            onChange={(e) => setMessage(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+          />
+          <div className={styles.amendRow}>
+            <button role="switch" aria-checked={amending} aria-label={t("amend")} disabled={!canAmend} className={amending ? styles.switchOn : styles.switch} onClick={() => setAmend(!amending)} />
+            <span className={canAmend ? "" : styles.muted}>{t("amend")}</span>
+            <span className={styles.subject}>{head ? `“${head.subject}”${head.pushed ? ` · ${t("amendPushed")}` : ""}` : t("amendNone")}</span>
+          </div>
+          <div className={styles.actions}>
+            <span className={styles.note}>{t("hint")}</span>
+            <Button kind="primary" disabled={busy || !message.trim() || (!amending && stagedFiles.length === 0)} onClick={submit}>
+              {commit.isPending ? t("committing") : amending ? t("amendButton") : stagedFiles.length === 0 ? t("commitNone") : t.plural(stagedFiles.length, "commitOne", "commit")}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

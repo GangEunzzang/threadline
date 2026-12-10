@@ -88,6 +88,28 @@ describe("buildTimeline · QA and ship", () => {
       { kind: "system", key: "s3", seq: 3, text: "Merged into main as abcdef1.", tone: "ok" },
     ]);
   });
+
+  it("tells when a stacked feature moves onto main, without a second 'opened' line", () => {
+    const at = (seq: number, kind: Event["kind"]): Event => ({ seq, feature_id: "FEAT-2", at_ms: seq, v: 1, kind });
+    const pr = (seq: number, target: string) => at(seq, { type: "shipped", method: "pull_request", commit: "c", target, url: "https://github.com/o/r/pull/2" });
+    const items = buildTimeline([
+      at(1, { type: "stacked_on", parent: "FEAT-1", branch: "thread/feat-1" }),
+      pr(2, "thread/feat-1"),
+      at(3, { type: "restacked", onto: "main" }),
+      at(4, { type: "branch_updated", from: "main", commit: "t" }),
+      pr(5, "main"),
+      at(6, { type: "spec_approved" }),
+      pr(7, "main"),
+    ]).map((i) => (i.kind === "system" ? i.text : i.kind));
+    expect(items).toEqual([
+      "Builds on FEAT-1, starting from its branch.",
+      "Pull request opened against thread/feat-1.",
+      "FEAT-1 landed. Moved onto main; the pull request goes there now.",
+      "Brought in the latest main.",
+      expect.stringContaining("Spec approved"),
+      "Pull request opened against main.",
+    ]);
+  });
 });
 
 describe("plans", () => {
@@ -157,6 +179,19 @@ describe("plans", () => {
     const lines = items.flatMap((i) => (i.kind === "system" ? [i.text] : []));
     expect(lines[0]).toMatch(/^Hit the rate limit, resumes (14:20|\w{3} 14:20|.+ 14:20)$/);
     expect(lines.slice(1)).toEqual(["The limit reset. Going on.", "Hit the rate limit"]);
+  });
+
+  it("notes when a run went on with another account", () => {
+    const back = new Date(2026, 11, 9, 14, 20).getTime();
+    const items = buildTimeline([
+      ev({ type: "account_switched", agent: "codex", from: "system", to: "a1", from_label: "you@personal.dev", to_label: "kang@work.dev", back_ms: back }),
+      ev({ type: "account_switched", agent: "claude_code", from: "system", to: "a2", from_label: "Claude Code", to_label: "Claude Code 2", back_ms: null }),
+      ev({ type: "account_picked", agent: "codex", account: "a1" }),
+      ev({ type: "run_account", run_id: "FEAT-1-run-3", account: "a1" }),
+    ]);
+    const lines = items.flatMap((i) => (i.kind === "system" ? [i.text] : []));
+    expect(lines[0]).toMatch(/^Switched Codex to kang@work\.dev — you@personal\.dev hit its limit\. Back to it after .*14:20\.$/);
+    expect(lines.slice(1)).toEqual(["Switched Claude Code to Claude Code 2 — Claude Code hit its limit."]);
   });
 
   it("keeps refused tools on their run until they're allowed", () => {

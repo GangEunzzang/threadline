@@ -64,6 +64,8 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 
 - A new feature folder starts from the latest `origin/main` (or whatever the remote's default branch is). Threadline fetches it first, so a main checkout you haven't pulled in a while doesn't matter. Without a remote, it starts from the branch your main checkout is on.
 - **Branch from** on the New feature screen picks another starting point: a local branch, or a branch on origin (handy for stacking work on a pull request still in review). A pull request for that feature goes into the branch it started from. **A commit…** takes a commit SHA instead (Threadline fetches first and checks the commit exists); such a feature follows the default branch afterwards.
+- **Branch from → On top of a feature** stacks the new feature on another feature's branch, so you can keep going while that one is in review. Threadline commits what the other feature's agent left first. The new feature's pull request goes into the other feature's branch (its branch is pushed too), and merging it on this machine waits until the one below lands. The feature list marks it **on FEAT-21**.
+- When the feature below merges, the ones on top move by themselves: their own commits are replayed onto main and pushed (with anything the agent did since the last push), and their pull requests are pointed at main, so their checks run again. If the replay conflicts, nothing changes and **Update** takes it from there.
 - When the starting branch moves on, the feature shows **N commits behind main · Update**. **Update** commits the work so far and merges main into the feature's branch. If files conflict, nothing changes: the merge is undone, the files are listed, and **Send to the agent** asks the agent to do the merge and resolve them.
 
 ### Talking to the agent
@@ -117,7 +119,29 @@ When the agent hands work to subagents or starts commands in the background, its
 - **Terminal** opens real shells in the feature's folder. Use **+** for a new tab, the split buttons (or ⌘D and ⇧⌘D) to put shells side by side or one under the other, and drag the line between them to resize. ⌘F finds text in a pane's output, ⌘K clears it, and links open in your browser. The text size is in **Settings → Appearance**. Shells keep running when you close the window, and your tabs come back the next time you open the app. If the background service restarts, each pane starts a fresh shell and shows what it had before, dimmed, above a "Restored from before restart" line.
 - **Add agent** starts another Claude Code or Codex session in a pane, in the same folder and branch, so two agents can work on one feature. The bar under the panes lists the agents on the feature.
 - **Continue this chat here** opens the chat's agent session in a pane, so you can keep talking to it in the CLI (for Codex, `codex resume`; the first time, Codex asks whether you trust the folder). **Continue in Terminal.app** (or **Open in Terminal.app** before the agent has run) does the same in macOS Terminal.
-- On the Build step, click a line number (or the **+** at the end of a line) to leave a comment. Comments collect at the top of the panel. **Send to the agent** sends them all as one message.
+- On the Build step, click a line number (or the **+** at the end of a line) to leave a comment, in either layout. Comments collect at the top of the panel. **Send to the agent** sends them all as one message.
+
+## Reviewing changes
+
+The Build step's **Changes** view shows every file the agent changed, coloured by language:
+
+- **Split** puts the old and new lines side by side; **Unified** shows them in one column. **Wrap** wraps long lines, **Hide unchanged** folds unchanged lines down to three around each change (click a fold to open it), and **Hide whitespace** leaves out changes that only touch spaces.
+- The file tree on the left groups files by folder with A (added), M (changed) or D (deleted). Tick a file as **Viewed** and it folds away; the count at the top says how many you've seen. Marks are kept per feature, and a file that changes again comes back unticked.
+- **]** and **[** go to the next and previous file, **J** and **K** to the next and previous change, and **V** marks the current file as viewed.
+- **Since last review** shows only what changed after the last time you marked every file viewed, such as the agent's next round of fixes. Marking the last file viewed sets that point; until then the button is off.
+- The agent can leave a short note on a line it changed (a trade-off, a guess, something to check). Notes show under their line with the agent's name; **Reply** opens a comment on that line.
+- A changed image shows before and after, side by side or stacked with a handle to swipe between them.
+- **Wider** hides the chat to give the diff the whole window; **Show chat** brings it back.
+- Large diffs stay fast: only the lines on screen are drawn.
+
+## Committing by hand
+
+The Build step's **Commit** view shows what isn't committed yet in the feature's folder. Nothing is staged for you; the agent's changes start unticked.
+
+- Tick a file to include it. Click a changed file's name to see its parts, and tick only the parts you want; the file then reads **Some parts**. New and deleted files go in whole.
+- **Write it for me** drafts the message from the agent's summary, the feature title and the staged files, following the repository's commit recipe (see [Repository setup](#repository-setup)). Edit it, then **Commit** (or ⌘Enter).
+- **Amend the last commit** rewrites the feature's own last commit with what's staged and the new message. It's off when the branch has no commit of its own yet, when that commit is already pushed, or once the feature has shipped.
+- You don't have to commit anything: **Ship** commits whatever is left and goes on as before.
 - Drop files or images on the chat, or press **+** next to the message box, to attach them. The agent can read them.
 - The bar above the preview has **back**, **forward**, **reload** and the address. Type a path such as `/cart` or an address of your app and press Return; other sites open in your browser instead.
 - **390 · 768 · 1280** show the page at phone, tablet and desktop widths, **Fit** fills the panel, and **Custom** takes a width and height. The rotate button swaps them.
@@ -148,10 +172,26 @@ When the agent hands work to subagents or starts commands in the background, its
 - **Pull request text** is drafted from the agent's summary, the Done-when progress, the decisions and the checks. Edit the title and description before you open it.
 - **Open as a draft** opens the pull request as a draft. **Ready for review** on the Ship step takes it out of draft.
 - Once the pull request is open, its CI checks and review comments appear on the Ship step. **Send to the agent** hands failures and comments over in one message. When it's done, **Push changes** updates the same pull request.
-- **Merge** merges the pull request on GitHub after you confirm, with **Squash and merge**, **Merge commit** or **Rebase and merge**. Only the methods the repository allows are offered, and the one you used last is picked next time.
+- **Merge** merges the pull request on its host after you confirm, with **Squash and merge**, **Merge commit** or **Rebase and merge**. Only the methods the repository allows are offered, and the one you used last is picked next time.
 - **Merge when checks pass** turns on GitHub's auto-merge while checks or required reviews still hold the merge back (the repository has to allow auto-merge). **Turn off** cancels it.
 - Threadline keeps checking open pull requests in the background, every 30 seconds while checks run and every 2 minutes otherwise, backing off when GitHub can't be reached. When GitHub merges the pull request, the feature moves to Shipped, even if you never opened the Ship step. A pull request closed without merging asks you to open a new one.
+- **Review comments** on the Ship step shows each conversation from the pull request: the file and line, who said what, and whether it's resolved. Reply in a thread, comment on the pull request, **Resolve** or **Reopen**, and add or take back reactions (icons). **Draft a reply** has the agent read the code (changing nothing) and write a reply into the box, marked as not sent; edit it, then send. **Ask agent to change it** sends that one conversation to the agent. Resolved conversations fold away at the bottom.
+- **Stacked pull requests** on the Ship step lists the features stacked with this one, top first, with each pull request's state (draft, auto-merge on, open, merged), its checks, and what happens when the one below merges. Click one to open it.
 - **How it got here** shows the feature's history: spec, questions, designs, agent runs and their cost, checks and shipping.
+
+### Git hosts
+
+Threadline reads the repository's `origin` to know where pull requests live. Connect hosts in **Settings → Git hosts**; tokens are saved in the macOS keychain and checked when you save.
+
+| Host | Connect with | Opens | Notes |
+|---|---|---|---|
+| GitHub | The GitHub CLI (`gh auth login`) | Pull requests | Every feature above |
+| GitLab | Server address (gitlab.com or your own) and a personal access token with the `api` scope | Merge requests | Auto-merge is GitLab's "merge when pipeline succeeds"; a draft gets the `Draft:` prefix |
+| Bitbucket Cloud | Atlassian account email and an API token | Pull requests | No auto-merge and no reactions; Bitbucket's API has neither |
+| Azure DevOps | Organization address and a personal access token (Code read and write) | Pull requests | Auto-merge is auto-complete; reactions are likes only |
+| Gitea / Forgejo | Server address and an access token | Pull requests | A draft gets the `WIP:` prefix; conversations can't be resolved through Gitea's API |
+
+GitHub and Gitea have been run end to end against real servers. GitLab, Bitbucket and Azure DevOps are built from their API documentation and tested against recorded answers, not yet against a live server; Settings says so next to them. A self-hosted GitLab or Gitea is recognized once its address is saved.
 
 ## Settings and agents
 
@@ -178,6 +218,22 @@ When the agent hands work to subagents or starts commands in the background, its
 - **macOS asks whether `security` may use "Claude Code-credentials"**: choose **Allow** (or **Always Allow**). If you deny it, the card says so and Threadline doesn't ask again for an hour; **Refresh** asks again.
 
 When a run stops because a limit is used up, the thread says so: "Hit the rate limit, resumes 14:20". Shortly after the limit resets, the run goes on by itself: a build continues where it stopped, together with anything you queued meanwhile; a design round, a design revision, a spec review, a spec question or a spec check runs again as you asked it. **Don’t go on** under the thread keeps it stopped.
+
+### Accounts
+
+**Settings → Accounts** lists every Claude Code and Codex account Threadline can run with: who is signed in, the plan, how much of the limit that runs out first is used, and when it resets.
+
+- The first account of each agent is the agent's own sign-in (`~/.claude`, `~/.codex`, or whatever `CLAUDE_CONFIG_DIR` / `CODEX_HOME` says).
+- **Sign in to an account** (or **Add account** on an agent) makes a new folder for the account under Threadline's data folder and runs the agent's own sign-in there in a terminal inside Settings: `CLAUDE_CONFIG_DIR=… claude auth login` or `CODEX_HOME=… codex login`. Finish signing in in the browser the CLI opens; the sheet says **Signed in as …** when it's done. **Use Terminal instead** runs the same command in Terminal.app; until it's done the row shows **Not signed in yet** with **Sign in**. **Cancel** before signing in removes the new account. Threadline never sees your password or copies the sign-in; the CLI keeps it (Claude Code in the macOS keychain, Codex in the folder's `auth.json`). If Terminal doesn't open, the row shows the command to run yourself.
+- A new account's folder links your own settings, `CLAUDE.md`/`AGENTS.md`, skills, subagents, commands and Codex `config.toml`, so runs behave the same on every account.
+- **In use** is the account new runs use; **Use by default** in the **···** menu changes it. **Remove** signs the account out and deletes its folder. The agent's own sign-in can't be removed here.
+- In a feature, the account chip next to the agent in the message box picks the account for that feature's runs.
+
+**When an account hits its limit**:
+
+- **Switch to the next ready account** (on by default): a run that hits its limit goes on right away with the next account down the list that isn't used up. Drag the rows (or use **Move up**/**Move down**) to change the order. The session moves to the next account (Claude Code's transcript, Codex's rollout file), so the agent keeps its conversation. If the service turns the moved session down before the agent says anything, the run starts fresh with a short handoff (recent requests, changed files and the agent's last words). New messages go to the next ready account until the first one resets.
+- **Continue paused runs after the reset** (on by default): when no account is ready, the run waits and goes on by itself when the first account resets.
+- **Tell me when it switches**: a line in the chat, such as "Switched Codex to kang@work.dev — you@personal.dev hit its limit. Back to it after 14:20."
 - **Clone from GitHub** on the welcome screen takes `owner/repo` or a URL, asks where to put it, then opens it.
 
 ## Issues
@@ -247,6 +303,19 @@ Threadline runs your own build and deploy commands. It never hosts your app.
   - **Stop** ends a draft in progress; **Draft again** retries one that failed or stopped.
   - Each draft is listed under **Agents** with its time and cost, and counts toward spend.
 
+## Command line and workers
+
+Threadline has a `threadline` command that talks to the same background service as the app. Install it from **Settings → Command line** (it links into `/usr/local/bin`, or `~/.local/bin` when that isn't writable), then run `threadline --help`.
+
+- `threadline status` lists features, with each lead's workers under it: step, agent, state and how long.
+- `threadline feature new "<description>"` starts a feature; add `--prompt "<message>"` to approve the spec and start the agent at once.
+- `threadline run FEAT-3 "<message>"`, `stop`, `spec approve`, `checks run`, `ship --pr` (or `--merge`), `map run <screen>`, `folder`, `diff`, `terminals list|read|send` do what the app's buttons do.
+- `threadline wait FEAT-3 FEAT-4` waits until they finish or one of them asks something; `wait FEAT-3 --checks` waits for its checks and `wait --map <screen>` for a map screen's journeys. `threadline terminals open FEAT-3` starts a shell in the feature folder without the app. Add `--json` to any command for scripts.
+
+Agents in Threadline runs always have the command, with a short guide (`threadline guide`). A lead agent can hand parts of its feature to **workers**: `threadline feature new "API" --parent FEAT-3 --agent codex --prompt "<task>"` makes a worker feature with its own folder and branch, started from the lead's branch, and starts its agent. The lead waits with `threadline wait`, answers questions with `threadline reply`, and brings a worker's changes in with `threadline diff FEAT-4 | git apply`. `--after FEAT-4` makes a worker wait until FEAT-4 is done. At most three agents work at once in a repository (change it in **Settings → This Mac → Agents at once**); further workers wait for a free slot and start by themselves. Workers can start their own workers, up to three levels deep.
+
+Open **Workers · N** at the top of the lead (or **Lead FEAT-3** on a worker) to watch them: one card per worker, nested workers under their own lead, with its agent, state, last reply or question and changed files, and the lead's log below. When a worker asks something with `threadline ask`, its card turns orange; type the answer in the card (or press **Answer …** at the top) and the worker goes on. **Stop all** stops the lead and every worker, and calls off workers still waiting to start.
+
 ## Several repositories
 
 - The sidebar lists the repositories you've added, each with how many features are waiting on you.
@@ -272,8 +341,25 @@ Threadline speaks English and Korean. It follows your Mac's language until you p
 - **⌘K** jumps to any feature, page or action, including switching between light, dark and system themes.
 - Below that, the rest of the features, filtered by Others in progress, Shipped or All.
 - On a feature, one stepper (Spec, Design, Build, Checks, Ship) shows every stage, and the Next step line above the panel says what to do now.
-- When Threadline isn't the window you're using, it sends a notification when an agent finishes, asks you something or needs permission to run a command, designs are ready, checks finish, CI fails on a pull request, a pull request is merged or closed, or a feature ships. The Dock icon shows how many features are waiting on you.
+- When Threadline isn't the window you're using, it sends a notification when an agent finishes, an automation run ends, asks you something or needs permission to run a command, designs are ready, checks finish, CI fails on a pull request, a pull request is merged or closed, or a feature ships. The Dock icon shows how many features are waiting on you.
 - Threadline reopens the screen you were on for each repository.
+
+## Automations
+
+**Automations** in the sidebar runs a prompt on a schedule, for chores like a nightly dependency bump or a weekly changelog draft.
+
+- **New automation**: a name, the prompt, when, and the agent and model (empty means the repository's agent and its default model). When is one of:
+  - a schedule: every hour, every day, weekdays, every week, every month at a time, or a cron line in this Mac's time zone. **Branch** (optional) is the branch each run starts from.
+  - **On push**: new commits on a branch (the default branch unless you name one). Threadline fetches it once a minute; the agent is told which commits came in.
+  - **On pull request opened**: each new pull request, only those into **Branch** when you name one. The run starts from the pull request's branch and the agent is told which one it is. Pull requests Threadline opened itself (`thread/…` branches) don't count, and ones already open when you turn it on don't either.
+- Each run starts a new feature in its own feature folder from the freshly fetched default branch. The prompt is its approved spec, and the agent is told nobody is watching, so it makes choices instead of asking.
+- **When it's done**: open a draft PR, open a PR, or only tell you. **Run checks first** runs the repository's checks before that; if they fail, the run waits for you on its feature instead of opening the pull request. A run that changed nothing just says so.
+- **Missed while the Mac was off or asleep**: run once when it wakes (however many times were missed), or skip.
+- **Near the plan limit** (90% or more of a 5-hour or weekly limit): wait for the reset, or skip.
+- **Agents at once** (under the list, per Mac): scheduled runs wait while that many agents are working. **Run now** starts right away, paused or not.
+- **Last runs** lists each run's result with its feature and pull request. You get a notification when a run opens a pull request, finishes, fails or needs you; with no Threadline window open, macOS shows it.
+- Schedules run in the background service, so they keep running after you close the window. If the background service wasn't running at the time, the missed-run choice applies when it starts again. To have it start when you log in, turn on **Settings → This Mac → Start the background service at login**; this adds a LaunchAgent to `~/Library/LaunchAgents`, and turning it off removes it.
+- The list is saved in `threadline/config.json`, so committing it shares the automations with your team. Whether each one runs is up to each Mac: a new one is on on the Mac that made it, and one that arrives from a teammate stays off until you turn it on with its switch.
 
 ## Matching your existing screens
 
@@ -352,6 +438,8 @@ The first time you open a repository, Threadline checks it and fills in what it 
   - **iOS Simulator** (`xcrun simctl`, taps through `idb`), **Android** (`adb`) and **Maestro** write a shell script under `threadline/journeys/`. They read the bundle id, package name and URL scheme from `app.json`, the Xcode project or Gradle when they can, and take `THREADLINE_BUNDLE_ID`, `THREADLINE_PACKAGE`, `THREADLINE_APP_ID` and `THREADLINE_SCHEME` otherwise. All three were run on a simulator or emulator. The Maestro script runs `threadline/journeys/maestro/<screen id>.yaml` when it exists (each `takeScreenshot` becomes a step; works with Maestro 1.x and 2.x), and otherwise launches the app, waits for it to settle and takes one screenshot. Set `THREADLINE_DEVICE` (iOS) or `ANDROID_SERIAL` (Android) when more than one is running, and `THREADLINE_STEP_TIMEOUT` (seconds, default 60) to give up on a stuck step.
 - **App folder**: when the repository holds more than one app (say `mobile/` and an older `frontend/`), the folder Threadline maps and scans for design, and paths to leave out such as `frontend/**`. Empty means the whole repository.
 - **Docs**: whether an agent drafts doc changes after every ship. Off by default, since each draft is one agent run.
+- **Commits**: the recipe **Write it for me** follows, with `{id}`, `{title}`, `{summary}` (the agent's last summary), `{files}` (the staged files) and `{issue}` (the closing line of a linked issue). Empty uses `{title}`, a blank line and `{summary}`.
+- **Branch names**: on, branches are named after the feature, such as `thread/feat-3-coupons-in-cart`; Korean titles are spelled out in Latin letters (`thread/feat-3-kupon-jeokyong`). Off gives `thread/feat-3`. A branch that hasn't been pushed is renamed to match at its next commit or ship.
 - **Design system**: CSS files that define design tokens, and your components folder.
 - **GitHub**: whether pull requests can be opened from here.
 
@@ -361,7 +449,7 @@ Change anything that looks wrong and continue. You can reopen this screen at any
 
 | Path | What it is | Committed? |
 |---|---|---|
-| `threadline/config.json` | The repository setup above, shared with your team | Yes, if you commit it |
+| `threadline/config.json` | The repository setup above and the automations, shared with your team | Yes, if you commit it |
 | `threadline/specs/FEAT-n.md` | The approved spec, committed on the feature branch when you ship | Yes, with the feature |
 | `threadline/designs/<screen>/vN/*.html` | Every design option, one folder per round | Yes, with the feature |
 | Your docs (`README.md`, `docs/**`) | Changed only through an "Update docs" feature you ship | Yes, with that feature |
@@ -373,21 +461,32 @@ Threadline's own history (the threads, runs and check results) lives on your mac
 
 ## Keyboard shortcuts
 
-Press **⌘/** in the app to see this list.
+Press **⌘/** in the app to see every shortcut. **Settings → Keyboard shortcuts → Change** lists each command with its keys: click the keys, then press the new ones. A shortcut that is already taken asks whether to replace it; keys macOS or text editing need (⌘Q, ⌘C, Enter…) are refused, and shortcuts outside the Changes view need ⌘, ⌃ or ⌥ so typing never sets them off. Backspace turns a shortcut off, **Reset** puts one back and **Reset all** puts them all back. **VS Code** and **Vim** at the top switch to a ready-made set (for VS Code: ⇧⌘P palette, F7 / ⇧F7 between changes; for Vim: ⌃O back, ⌃P jump to a feature, N / ⇧N between changes); **Default** goes back. Changes are kept in `keybindings.json` in Threadline's data folder. ⌘K shows the keys as they are now.
 
 | Action | Keys |
 |---|---|
-| Jump to a feature, page or action | ⌘K |
+| Command palette | ⌘K |
+| Jump to a feature | ⌘J |
 | New feature | ⌘N |
 | All features | ⌘1 |
+| Next feature that needs you | ⌥↓ |
 | Go back | ⌘[ |
+| Settings | ⌘, |
+| Next / previous stage tab | ⌘⇧] / ⌘⇧[ |
+| Show or hide the terminal | ⌃` |
+| Switch between chat and terminal | ⌘⇧J |
+| Next / previous file in Changes | ] / [ |
+| Next / previous change | J / K |
+| Mark the file as viewed | V |
+| Split the terminal right / down | ⌘D / ⇧⌘D |
+| Find in / clear the terminal | ⌘F / ⌘K (while the terminal has focus) |
 | Open a repository | ⌘O |
 | Send a message | Enter |
 | Bring back an earlier message | ↑ in an empty message |
 | Mention a file | @ |
 | Insert a saved prompt | / at the start of a message |
 | Find in the chat | ⌘F |
-| Start a spec | ⌘Enter |
+| Start a spec, commit | ⌘Enter |
 | Open a file in the feature | ⌘P |
 | Save the file | ⌘S |
 

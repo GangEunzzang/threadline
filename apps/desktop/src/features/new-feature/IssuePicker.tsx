@@ -11,6 +11,7 @@ import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
+import { startParams } from "./BranchFrom";
 import styles from "./NewFeature.module.css";
 
 const LABEL: Record<IssueSource, string> = {
@@ -77,7 +78,7 @@ export function IssuePicker({ repo, from }: { repo: RepoInfo; from: string }) {
   });
   const start = useMutation({
     mutationFn: (issue: Issue) =>
-      call("feature.from_issue", { repo: repo.path, issue, from: from || undefined }),
+      call("feature.from_issue", { repo: repo.path, issue, ...startParams(from) }),
     onSuccess: (f) => {
       void client.invalidateQueries({ queryKey: keys.features(repo.path) });
       go({ name: "feature", id: f.id });

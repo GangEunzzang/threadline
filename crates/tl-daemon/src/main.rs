@@ -1,7 +1,11 @@
+mod cli;
 mod crashes;
 mod env;
 mod handler;
+mod login;
+mod keys;
 mod machine;
+mod notify;
 mod repos;
 mod sample;
 mod server;

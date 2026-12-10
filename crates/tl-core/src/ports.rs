@@ -37,6 +37,13 @@ pub trait EventStore: Send + Sync {
     fn set_term_layout(&self, _feature: &FeatureId, _layout: &crate::terminal::TermLayout) -> PortResult<()> {
         Ok(())
     }
+    /// What this Mac keeps about the repository's automations.
+    fn automation_local(&self) -> PortResult<crate::automation::AutomationLocal> {
+        Ok(Default::default())
+    }
+    fn set_automation_local(&self, _local: &crate::automation::AutomationLocal) -> PortResult<()> {
+        Ok(())
+    }
 }
 
 pub trait SpecFiles: Send + Sync {
@@ -88,6 +95,73 @@ pub trait Vcs: Send + Sync {
     fn is_ancestor(&self, _dir: &Path, _ancestor: &str, _of: &str) -> bool {
         false
     }
+    /// Replays the commits after `old_base` onto `onto`; on conflicts the rebase is undone and the files are listed.
+    fn rebase_onto(&self, _dir: &Path, _onto: &str, _old_base: &str) -> PortResult<crate::branch::MergeIn> {
+        Err(PortError::new("not supported"))
+    }
+    /// Pushes a branch whose history was rewritten, unless the remote moved since the last fetch.
+    fn force_push(&self, worktree: &Path, branch: &str) -> PortResult<()> {
+        self.push(worktree, branch)
+    }
+    /// What happened to each file changed since `base`, untracked files included.
+    fn change_kinds(&self, _worktree: &Path, _base: &str) -> PortResult<Vec<(String, crate::ChangeKind)>> {
+        Ok(Vec::new())
+    }
+    fn file_diff_with(&self, worktree: &Path, base: &str, path: &str, _options: DiffOptions) -> PortResult<String> {
+        self.file_diff(worktree, base, path)
+    }
+    /// Uncommitted files, each with what is staged and what isn't.
+    fn work_status(&self, _dir: &Path) -> PortResult<Vec<crate::WorkFile>> {
+        Err(PortError::new("not supported"))
+    }
+    /// The staged (index against HEAD) or unstaged (working tree against index) patch of one file.
+    fn work_diff(&self, _dir: &Path, _path: &str, _staged: bool) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    fn stage(&self, _dir: &Path, _paths: &[String]) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    fn unstage(&self, _dir: &Path, _paths: &[String]) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Applies a patch to the index only; `reverse` takes it back out.
+    fn apply_to_index(&self, _dir: &Path, _patch: &str, _reverse: bool) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Commits what is staged and returns the new commit.
+    fn commit_staged(&self, _dir: &Path, _message: &str, _amend: bool) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    /// The subject line of a commit.
+    fn subject(&self, _dir: &Path, _commit: &str) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    /// Some remote branch already has this commit.
+    fn on_remote(&self, _dir: &Path, _commit: &str) -> bool {
+        false
+    }
+    fn rename_branch(&self, _dir: &Path, _from: &str, _to: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// `origin/<branch>` exists.
+    fn branch_pushed(&self, _dir: &Path, _branch: &str) -> bool {
+        false
+    }
+    /// A commit holding the folder exactly as it is now, untracked files included, kept under `reference`; the index is left alone.
+    fn review_snapshot(&self, _dir: &Path, _reference: &str) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    /// Files that differ between the commit `point` and the folder now, untracked files included.
+    fn changes_since(&self, _dir: &Path, _point: &str) -> PortResult<Vec<FileChange>> {
+        Err(PortError::new("not supported"))
+    }
+    fn diff_since(&self, _dir: &Path, _point: &str, _path: &str, _options: DiffOptions) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    /// A file's bytes at `rev`, or in the folder when `rev` is None; None when it isn't there.
+    fn file_bytes(&self, _dir: &Path, _rev: Option<&str>, _path: &str) -> PortResult<Option<Vec<u8>>> {
+        Err(PortError::new("not supported"))
+    }
     /// Saves the folder's files as they are, tracked or not, as a commit nothing points at; returns its id.
     fn snapshot(&self, _worktree: &Path) -> PortResult<String> {
         Err(PortError::new("saving files is not supported"))
@@ -119,6 +193,13 @@ pub enum SnapshotChangeKind {
 pub struct SnapshotChange {
     pub path: String,
     pub kind: SnapshotChangeKind,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DiffOptions {
+    pub ignore_whitespace: bool,
+    /// The whole file as context, so unchanged parts can be folded and opened in the app.
+    pub full: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -159,6 +240,44 @@ pub trait PullRequests: Send + Sync {
     }
     /// Takes a draft pull request out of draft.
     fn mark_ready(&self, _dir: &Path, _url: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// The repository's open pull requests, newest first.
+    fn open_list(&self, _dir: &Path) -> PortResult<Vec<crate::automation::OpenPr>> {
+        Ok(Vec::new())
+    }
+    /// Why pull requests can't be opened for the repository at `dir`; None when they can.
+    fn unavailable_at(&self, _dir: &Path) -> Option<String> {
+        self.unavailable_reason()
+    }
+    /// The host the repository at `dir` pushes to.
+    fn host(&self, _dir: &Path) -> crate::pr::GitHost {
+        crate::pr::GitHost::Github
+    }
+    /// Points the pull request at another base branch.
+    fn retarget(&self, _dir: &Path, _url: &str, _base: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    fn threads(&self, _dir: &Path, _url: &str) -> PortResult<crate::pr::PrThreads> {
+        Err(PortError::new("not supported"))
+    }
+    /// Replies in a review thread, or comments on the pull request when `thread` is None.
+    fn reply(&self, _dir: &Path, _url: &str, _thread: Option<&str>, _body: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    fn resolve(&self, _dir: &Path, _url: &str, _thread: &str, _resolved: bool) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Adds (`on`) or takes back your reaction on a comment.
+    fn react(&self, _dir: &Path, _url: &str, _comment: &str, _reaction: crate::pr::Reaction, _on: bool) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Every host, whether it's connected, and what connecting it asks for.
+    fn hosts(&self, _dir: &Path) -> Vec<crate::pr::HostStatus> {
+        Vec::new()
+    }
+    /// Checks and saves a host's credentials in the system keychain; an empty map disconnects.
+    fn connect(&self, _host: crate::pr::GitHost, _fields: &std::collections::BTreeMap<String, String>) -> PortResult<()> {
         Err(PortError::new("not supported"))
     }
 }
@@ -218,6 +337,10 @@ pub trait ConfigFile: Send + Sync {
 
 pub trait Clock: Send + Sync {
     fn now_ms(&self) -> i64;
+    /// Local time minus UTC at that moment, for schedules written in local time.
+    fn local_offset_ms(&self, _at_ms: i64) -> i64 {
+        0
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -247,8 +370,10 @@ pub struct RunRequest {
     pub model: crate::model::ModelChoice,
     /// Tool rules allowed on top of the agent's defaults, e.g. `mcp__pencil` or `WebFetch(domain:docs.rs)`.
     pub allowed_tools: Vec<String>,
-    /// Variables set for agents in Repository setup.
+    /// Added to the agent's environment, e.g. so it can reach Threadline from the command line.
     pub env: Vec<(String, String)>,
+    /// The config folder of the account to sign in with; None uses the agent's own.
+    pub home: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -493,10 +618,39 @@ pub trait AgentDriver: Send + Sync {
     fn models(&self) -> crate::model::AgentModels {
         crate::model::AgentModels { agent: self.id().into(), models: Vec::new(), efforts: Vec::new(), fast: false }
     }
-    /// Plan limits of the signed-in account. None when the agent has none to report.
-    fn usage(&self) -> Option<UsageReading> {
+    /// Plan limits of the account kept in `home` (the agent's own when None). None when the agent has none to report.
+    fn usage(&self, _home: Option<&Path>) -> Option<UsageReading> {
         None
     }
+    /// Who is signed in at `home`, from the CLI's own files.
+    fn identity(&self, _home: Option<&Path>) -> crate::account::AccountIdentity {
+        crate::account::AccountIdentity::default()
+    }
+    /// The variable that points the CLI at an account's folder, and the command that signs in there.
+    fn sign_in(&self) -> Option<SignIn> {
+        None
+    }
+    /// Makes a session started with the account at `from` resumable with the one at `to`.
+    fn carry_session(&self, _session: &str, _from: Option<&Path>, _to: Option<&Path>) -> bool {
+        false
+    }
+    /// Signs the account at `home` out, so its saved sign-in doesn't outlive it.
+    fn sign_out(&self, _home: &Path) {}
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SignIn {
+    pub env: &'static str,
+    pub command: &'static str,
+}
+
+/// Threadline's list of agent accounts and the folders it keeps them in, on this Mac.
+pub trait AccountFiles: Send + Sync {
+    fn load(&self) -> crate::account::AccountBook;
+    fn save(&self, book: &crate::account::AccountBook) -> PortResult<()>;
+    /// A new folder for an account to sign in to, with the person's own agent settings linked in.
+    fn create_profile(&self, agent: &str, id: &str) -> PortResult<PathBuf>;
+    fn remove_profile(&self, dir: &Path);
 }
 
 /// An account reading, with how long the account asked us to wait when it refused.
