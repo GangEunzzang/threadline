@@ -66,6 +66,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- A release that finished or paused for approval while the release list was being read could be marked "Stopped when Threadline closed", and cancelling a release that had just ended said it was cancelled.
 - An agent that ends without a word (killed by a signal, or quitting with an error code and nothing on stderr) no longer ends its run silently: the thread, and any bot conversation, says how it ended, such as "Claude Code was stopped (signal 15) before it finished."
 
 ## 0.1.0
