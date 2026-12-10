@@ -39,6 +39,29 @@ export default {
       if (!values.includes("http://localhost:4173")) throw new Error(`the setup screen shows ${values.join(", ")}`);
     });
   },
+  "Living map settings": async (t) => {
+    const repo = t.fixture();
+    await t.open(repo);
+    await t.step("The map follows the code unless turned off", async () => {
+      await t.nav("Repository setup");
+      const follows = t.page.getByRole("switch", { name: "Keep the map up to date" });
+      await t.see(follows);
+      if ((await follows.getAttribute("aria-checked")) !== "true") throw new Error("the map should follow by default");
+      if ((await t.page.getByRole("switch", { name: "Fix broken journeys on their own" }).getAttribute("aria-checked")) !== "false") throw new Error("auto repair should start off");
+      await t.see(t.page.getByLabel("Folder for feature docs"));
+    });
+    await t.step("Turn feature docs off and save", async () => {
+      await t.tap(t.page.getByRole("switch", { name: "Write feature docs" }));
+      await t.tap(t.page.getByRole("button", { name: "Save and close" }));
+      await t.until(() => config(repo).no_feature_docs === true && config(repo).manual_map === undefined, { what: "the saved settings" });
+    });
+    await t.step("Korean and dark", async () => {
+      await t.theme("dark");
+      await t.lang("ko");
+      await t.nav("저장소 설정");
+      await t.see(t.page.getByRole("switch", { name: "지도 자동 갱신" }));
+    });
+  },
   "Change the checks command later": async (t) => {
     const repo = t.fixture();
     await t.open(repo);

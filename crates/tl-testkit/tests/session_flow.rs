@@ -736,7 +736,7 @@ fn shipped_with(reply: &str, auto: bool) -> (App, Prompts, Arc<tl_testkit::Memor
     let docs = Arc::new(tl_testkit::MemoryDocs::with(&[("README.md", "# Shop\n"), ("docs/guide.md", "# Guide\n\nRun it.\n"), ("src/notes.md", "not a doc")]));
     let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: Some(reply.into()), duration_ms: 5, cost_usd: Some(0.03) }];
     let (app, prompts, _, _, _) = app_parts_with(script, docs.clone());
-    app.save_config(&tl_core::RepoConfig { docs_drafts: auto, ..tl_core::RepoConfig::default() }).expect("saves");
+    app.save_config(&tl_core::RepoConfig { docs_drafts: auto, no_feature_docs: true, ..tl_core::RepoConfig::default() }).expect("saves");
     let f = app.create_feature("Fast mode").expect("creates");
     app.approve_spec(&f.id).expect("approves");
     app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");

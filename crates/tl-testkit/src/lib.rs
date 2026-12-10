@@ -417,6 +417,12 @@ pub struct FakeVcs {
     /// Uncommitted files once something touched them; until then one unstaged change to `src/lib.rs`.
     pub work: Mutex<Option<Vec<tl_core::WorkFile>>>,
     pub renames: Mutex<Vec<String>>,
+    /// What `head` answers instead of `c0ffee`.
+    pub head: Mutex<Option<String>>,
+    /// What `commits_since` answers.
+    pub log: Mutex<Vec<tl_core::ports::CommitFiles>>,
+    /// `<to> detached|fast-forward` for every checkout update.
+    pub updates: Mutex<Vec<String>>,
 }
 
 impl FakeVcs {
@@ -442,7 +448,15 @@ impl Vcs for FakeVcs {
         Ok(())
     }
     fn head(&self, _repo: &Path) -> PortResult<String> {
-        Ok("c0ffee".into())
+        Ok(self.head.lock().expect("lock").clone().unwrap_or_else(|| "c0ffee".into()))
+    }
+    fn update_to(&self, _dir: &Path, to: &str, detach: bool) -> PortResult<()> {
+        self.updates.lock().expect("lock").push(format!("{to} {}", if detach { "detached" } else { "fast-forward" }));
+        self.behind.store(0, Ordering::SeqCst);
+        Ok(())
+    }
+    fn commits_since(&self, _dir: &Path, _since: &str) -> PortResult<Vec<tl_core::ports::CommitFiles>> {
+        Ok(self.log.lock().expect("lock").clone())
     }
     fn create_worktree(&self, _repo: &Path, _path: &Path, branch: &str, base: &str) -> PortResult<()> {
         if let Ok(mut w) = self.worktrees.lock() {
@@ -782,6 +796,8 @@ pub struct FakeProcesses {
     pub terminals: Mutex<Vec<(PathBuf, Option<String>)>>,
     /// Other background services that are up.
     pub services: Mutex<Vec<u32>>,
+    /// What a process printed, by key.
+    pub outputs: Mutex<Vec<(String, String)>>,
     /// Runs as a start begins, before the process exists: a test can read the app from another thread there.
     #[allow(clippy::type_complexity)]
     pub before_start: Mutex<Option<Box<dyn Fn() + Send>>>,
@@ -800,7 +816,8 @@ impl tl_core::ports::Processes for FakeProcesses {
     fn view(&self, key: &str) -> Option<tl_core::ports::ProcessView> {
         let started = self.started.lock().expect("lock");
         let exit = self.finished.lock().expect("lock").iter().find(|f| f.0 == key).map(|f| f.1);
-        started.iter().rev().find(|s| s.0 == key).map(|s| tl_core::ports::ProcessView { command: s.2.clone(), running: exit.is_none(), exit_code: exit, output: String::new() })
+        let output = self.outputs.lock().expect("lock").iter().rev().find(|o| o.0 == key).map(|o| o.1.clone()).unwrap_or_default();
+        started.iter().rev().find(|s| s.0 == key).map(|s| tl_core::ports::ProcessView { command: s.2.clone(), running: exit.is_none(), exit_code: exit, output })
     }
     fn stop(&self, key: &str) {
         self.started.lock().expect("lock").retain(|s| s.0 != key);
@@ -885,7 +902,8 @@ impl tl_core::ports::IssueTrackers for FakeTrackers {
 }
 
 #[derive(Default)]
-pub struct MemoryMaps(pub Mutex<Option<tl_core::map::FeatureMap>>);
+/// The saved map, and what a draft finds instead of the built-in one when set.
+pub struct MemoryMaps(pub Mutex<Option<tl_core::map::FeatureMap>>, pub Mutex<Option<tl_core::map::FeatureMap>>);
 
 impl tl_core::ports::FeatureMaps for MemoryMaps {
     fn read(&self, _repo: &Path) -> PortResult<Option<tl_core::map::FeatureMap>> {
@@ -897,6 +915,9 @@ impl tl_core::ports::FeatureMaps for MemoryMaps {
     }
     fn draft(&self, _repo: &Path, test_command: Option<&str>, _scope: &tl_core::ScanScope) -> tl_core::map::FeatureMap {
         use tl_core::map::*;
+        if let Some(m) = self.1.lock().expect("lock").clone() {
+            return m;
+        }
         FeatureMap {
             areas: vec![MapArea {
                 name: "Home".into(),

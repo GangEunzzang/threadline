@@ -51,6 +51,13 @@ pub trait EventStore: Send + Sync {
     fn set_asleep(&self, _parts: &[crate::resources::AsleepPart]) -> PortResult<()> {
         Ok(())
     }
+    /// What this Mac keeps about the map following the code.
+    fn map_living(&self) -> PortResult<crate::living::LivingMap> {
+        Ok(Default::default())
+    }
+    fn set_map_living(&self, _living: &crate::living::LivingMap) -> PortResult<()> {
+        Ok(())
+    }
 }
 
 pub trait SpecFiles: Send + Sync {
@@ -75,6 +82,18 @@ pub trait Vcs: Send + Sync {
     /// Updates `origin/<branch>` (every branch when None) from the remote.
     fn fetch(&self, _repo: &Path, _branch: Option<&str>) -> PortResult<()> {
         Ok(())
+    }
+    /// Like `fetch`, giving up after a few seconds, for a check that runs before something else.
+    fn fetch_quick(&self, repo: &Path, branch: Option<&str>) -> PortResult<()> {
+        self.fetch(repo, branch)
+    }
+    /// The branch the checked-out branch tracks, such as `origin/feature`.
+    fn upstream(&self, _dir: &Path) -> Option<String> {
+        None
+    }
+    /// Moves the checkout up to `to`: a fast-forward of its branch, or a detached checkout of `to`.
+    fn update_to(&self, _dir: &Path, _to: &str, _detach: bool) -> PortResult<()> {
+        Err(PortError::new("not supported"))
     }
     /// The remote's default branch name, such as `main`.
     fn default_branch(&self, _repo: &Path) -> Option<String> {
@@ -137,6 +156,10 @@ pub trait Vcs: Send + Sync {
     }
     /// Commits what is staged and returns the new commit.
     fn commit_staged(&self, _dir: &Path, _message: &str, _amend: bool) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    /// Commits reachable from HEAD but not from `since`, oldest first, with the files each touched; an error when `since` isn't behind HEAD.
+    fn commits_since(&self, _dir: &Path, _since: &str) -> PortResult<Vec<CommitFiles>> {
         Err(PortError::new("not supported"))
     }
     /// The subject line of a commit.
@@ -403,6 +426,13 @@ pub struct ProcessView {
     pub running: bool,
     pub exit_code: Option<i32>,
     pub output: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CommitFiles {
+    pub id: String,
+    pub subject: String,
+    pub files: Vec<String>,
 }
 
 pub trait FeatureMaps: Send + Sync {

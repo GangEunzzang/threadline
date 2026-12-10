@@ -9,8 +9,10 @@ mod work;
 pub struct GitCli;
 
 fn git(cwd: &Path, args: &[&str]) -> PortResult<String> {
+    // Background reads like `git status` must not take the index lock a person's own commit needs.
     let out = Command::new("git")
         .args(args)
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .current_dir(cwd)
         .output()
         .map_err(|e| PortError::new(format!("git: {e}")))?;
@@ -114,6 +116,17 @@ pub fn parse_numstat(out: &str) -> Vec<FileChange> {
         .collect()
 }
 
+fn parse_log(out: &str) -> Vec<tl_core::ports::CommitFiles> {
+    out.split('\u{1e}')
+        .filter_map(|block| {
+            let mut lines = block.lines();
+            let (id, subject) = lines.next()?.split_once('\u{1f}')?;
+            let files = lines.map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
+            Some(tl_core::ports::CommitFiles { id: id.trim().to_string(), subject: subject.trim().to_string(), files })
+        })
+        .collect()
+}
+
 impl Vcs for GitCli {
     fn head(&self, repo: &Path) -> PortResult<String> {
         git(repo, &["rev-parse", "HEAD"])
@@ -166,6 +179,15 @@ impl Vcs for GitCli {
 
     fn subject(&self, dir: &Path, commit: &str) -> PortResult<String> {
         git(dir, &["log", "-1", "--format=%s", commit])
+    }
+
+    fn commits_since(&self, dir: &Path, since: &str) -> PortResult<Vec<tl_core::ports::CommitFiles>> {
+        if !self.is_ancestor(dir, since, "HEAD") {
+            return Err(PortError::new(format!("{since} isn't behind HEAD")));
+        }
+        let range = format!("{since}..HEAD");
+        let out = git(dir, &["log", "--reverse", "-n", "300", "--name-only", "--format=%x1e%h%x1f%s", &range])?;
+        Ok(parse_log(&out))
     }
 
     fn on_remote(&self, dir: &Path, commit: &str) -> bool {
@@ -313,6 +335,24 @@ impl Vcs for GitCli {
         let mut args = vec!["fetch", "--quiet", "--no-tags", "origin"];
         args.extend(branch);
         fetch_with_timeout(repo, &args, std::time::Duration::from_secs(30))
+    }
+
+    fn fetch_quick(&self, repo: &Path, branch: Option<&str>) -> PortResult<()> {
+        let mut args = vec!["fetch", "--quiet", "--no-tags", "origin"];
+        args.extend(branch);
+        fetch_with_timeout(repo, &args, std::time::Duration::from_secs(8))
+    }
+
+    fn upstream(&self, dir: &Path) -> Option<String> {
+        git(dir, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]).ok().filter(|u| !u.is_empty())
+    }
+
+    fn update_to(&self, dir: &Path, to: &str, detach: bool) -> PortResult<()> {
+        if detach {
+            git(dir, &["checkout", "--quiet", "--detach", to]).map(|_| ())
+        } else {
+            git(dir, &["merge", "--ff-only", "--quiet", to]).map(|_| ())
+        }
     }
 
     fn default_branch(&self, repo: &Path) -> Option<String> {
@@ -472,6 +512,50 @@ mod tests {
         std::fs::write(dir.join(file), body).expect("write");
         git(dir, &["add", "-A"]).expect("add");
         git(dir, &["-c", "user.name=T", "-c", "user.email=t@t", "commit", "--quiet", "-m", message]).expect("commit");
+    }
+
+    #[test]
+    fn lists_commits_since_a_point_with_their_files() {
+        let dir = scratch("log");
+        init_repo_with(&dir, "a.txt", "one\n");
+        let start = GitCli.head(&dir).expect("head");
+        assert!(GitCli.commits_since(&dir, &start).expect("log").is_empty());
+        commit(&dir, "b.txt", "two\n", "FEAT-2: Add b");
+        commit(&dir, "a.txt", "three\n", "Change a");
+        let log = GitCli.commits_since(&dir, &start).expect("log");
+        assert_eq!(log.iter().map(|c| (c.subject.as_str(), c.files.clone())).collect::<Vec<_>>(), vec![("FEAT-2: Add b", vec!["b.txt".to_string()]), ("Change a", vec!["a.txt".to_string()])]);
+        assert!(log.iter().all(|c| c.id.len() >= 7));
+        git(&dir, &["checkout", "-q", "-b", "other", &start]).expect("branch");
+        commit(&dir, "c.txt", "four\n", "Elsewhere");
+        let tip = GitCli.head(&dir).expect("head");
+        git(&dir, &["checkout", "-q", "main"]).expect("back");
+        assert!(GitCli.commits_since(&dir, &tip).is_err(), "a commit on another branch isn't a point to follow from");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_checkout_behind_its_remote_moves_up_fast_forward_or_detached() {
+        let root = scratch("behind");
+        let origin = root.join("origin");
+        std::fs::create_dir_all(&origin).expect("dir");
+        init_repo_with(&origin, "a.txt", "one\n");
+        let clone = root.join("clone");
+        git(&root, &["clone", "--quiet", origin.to_str().expect("path"), "clone"]).expect("clone");
+        assert_eq!(GitCli.upstream(&clone).as_deref(), Some("origin/main"));
+        commit(&origin, "b.txt", "two\n", "Two");
+        commit(&origin, "c.txt", "three\n", "Three");
+        GitCli.fetch_quick(&clone, Some("main")).expect("fetch");
+        assert_eq!(GitCli.behind(&clone, "origin/main").expect("behind"), 2);
+        GitCli.update_to(&clone, "origin/main", false).expect("fast-forward");
+        assert_eq!(GitCli.behind(&clone, "origin/main").expect("behind"), 0);
+        assert_eq!(current_branch(&clone).expect("branch"), "main");
+
+        git(&clone, &["checkout", "--quiet", "--detach", "HEAD~2"]).expect("detach");
+        assert_eq!(current_branch(&clone).expect("branch"), "HEAD");
+        GitCli.update_to(&clone, "origin/main", true).expect("detached checkout");
+        assert_eq!(GitCli.behind(&clone, "origin/main").expect("behind"), 0);
+        assert_eq!(current_branch(&clone).expect("branch"), "HEAD", "it stays detached");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

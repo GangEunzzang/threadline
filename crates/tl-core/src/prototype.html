@@ -180,7 +180,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         const inside = x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h;
         if (!inside && e.detail > 0) { frame.classList.add("flash"); setTimeout(() => next(), 220); return; }
       }
-      next();
+      const to = cur.f.go ? flat.findIndex((x) => x.s.id === cur.f.go) : -1;
+      if (to >= 0) go(to, true);
+      else next();
     });
     stage.appendChild(frame);
     const cap = el("div", "caption");

@@ -5,12 +5,12 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { Shot } from "../../entities/run";
-import { flatten, goBack, goNext, goPrev, goTo, inside, journeyStart, startNav, type Nav } from "./prototypeModel";
+import { flatten, goBack, goNext, goPrev, goTo, inside, journeyStart, linksOf, screenStart, startNav, type Nav } from "./prototypeModel";
 import styles from "./PrototypeViewer.module.css";
 
 const text: Dict<
   | "title" | "loading" | "empty" | "back" | "prev" | "next" | "of" | "end" | "restart" | "close" | "export" | "exporting" | "saved" | "missing"
-  | "hint" | "fileName" | "htmlFiles" | "screens"
+  | "hint" | "fileName" | "htmlFiles" | "screens" | "leadsTo" | "reachedFrom" | "goesTo"
 > = {
   en: {
     title: "Prototype",
@@ -31,6 +31,9 @@ const text: Dict<
     fileName: "prototype.html",
     htmlFiles: "Web page",
     screens: "Screens",
+    leadsTo: "Leads to",
+    reachedFrom: "Reached from",
+    goesTo: "Opens {screen}",
   },
   ko: {
     title: "프로토타입",
@@ -51,6 +54,9 @@ const text: Dict<
     fileName: "prototype.html",
     htmlFiles: "웹 페이지",
     screens: "화면",
+    leadsTo: "다음 화면",
+    reachedFrom: "이전 화면",
+    goesTo: "{screen} 열기",
   },
 };
 
@@ -85,13 +91,21 @@ export function PrototypeViewer({ repo, onClose }: { repo: string; onClose: () =
   const screen = spot && proto.data?.screens[spot.screen];
   const journey = spot && screen?.journeys[spot.journey];
 
+  const nameOf = (id: string) => proto.data?.screens.find((s) => s.id === id)?.name ?? id;
+  const links = screen && proto.data ? linksOf(proto.data, screen.id) : { out: [], in: [] };
+  const target = spot?.data.go ? screenStart(spots, proto.data, spot.data.go) : -1;
+
   const onFrame = (e: MouseEvent<HTMLButtonElement>) => {
     const h = spot?.data.hotspot;
     if (h && e.detail > 0) {
       const box = e.currentTarget.getBoundingClientRect();
-      if (!inside(h, (e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height)) setFlash(true);
+      if (!inside(h, (e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height)) {
+        setFlash(true);
+        setNav((n) => goNext(n, total));
+        return;
+      }
     }
-    setNav((n) => goNext(n, total));
+    setNav((n) => (target >= 0 ? goTo(n, target, total) : goNext(n, total)));
   };
 
   return (
@@ -191,7 +205,29 @@ export function PrototypeViewer({ repo, onClose }: { repo: string; onClose: () =
               <div className={styles.caption}>
                 {spot.data.name && <b>{spot.data.name}</b>}
                 {spot.data.detail && <span>{spot.data.detail}</span>}
+                {target >= 0 && spot.data.go && <span>{t("goesTo", { screen: nameOf(spot.data.go) })}</span>}
               </div>
+              {(links.out.length > 0 || links.in.length > 0) && (
+                <div className={styles.links}>
+                  {([["leadsTo", links.out], ["reachedFrom", links.in]] as const).map(
+                    ([label, list]) =>
+                      list.length > 0 && (
+                        <span key={label} className={styles.linkRow}>
+                          <span className={styles.linkLabel}>{t(label)}</span>
+                          {list.map((l) => {
+                            const id = label === "leadsTo" ? l.to : l.from;
+                            const at = screenStart(spots, proto.data, id);
+                            return (
+                              <Button key={`${l.from}-${l.to}`} kind="ghost" disabled={at < 0} onClick={() => setNav((n) => goTo(n, at, total))}>
+                                {nameOf(id)} · {l.via}
+                              </Button>
+                            );
+                          })}
+                        </span>
+                      ),
+                  )}
+                </div>
+              )}
             </>
           )}
         </div>

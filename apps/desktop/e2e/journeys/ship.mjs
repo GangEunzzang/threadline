@@ -95,6 +95,35 @@ export default {
     });
   },
 
+  "Shipping writes a feature doc": async (t) => {
+    const repo = t.fixture();
+    await t.open(repo);
+    let f;
+    await t.step("A feature with a decision, built by the agent", async () => {
+      t.scenario([{ mode: "edit", edits: { "src/header.js": "export const header = (n) => `Cart (${n})`;\n" }, text: "Built it.", result: "The header shows the cart count." }]);
+      f = await t.feature("Show the cart count in the header\nCustomers see how many items are in the cart.\n\n## Decisions\n- Count items, not lines");
+      await t.goFeature(f.id);
+      await t.see("Built it.");
+    });
+    await t.step("Merge it on this Mac", async () => {
+      await shipTab(t);
+      await t.tap(t.page.getByRole("button", { name: "Merge into main" }));
+      await t.see(t.page.getByText("Merged into main").first(), 20_000);
+    });
+    await t.step("The feature doc is on main", async () => {
+      const doc = git(repo, "show", `main:docs/features/${f.id}.md`);
+      for (const want of [`# Show the cart count in the header (${f.id})`, "Count items, not lines", "The header shows the cart count.", "src/header.js"]) {
+        if (!doc.includes(want)) throw new Error(`the doc lacks "${want}":\n${doc}`);
+      }
+    });
+    await t.step("It shows on the Docs screen", async () => {
+      await t.nav("Docs");
+      await t.tap(t.page.getByRole("button", { name: new RegExp(f.id) }).first());
+      await t.see(t.page.getByRole("heading", { name: new RegExp(`Show the cart count in the header \\(${f.id}\\)`) }));
+      await t.see("Count items, not lines");
+    });
+  },
+
   "Stack a feature on another": async (t) => {
     await t.open(t.fixture());
     let first;

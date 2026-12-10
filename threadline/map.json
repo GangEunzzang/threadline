@@ -98,6 +98,17 @@
               "pass_when": "The new command is saved in threadline/config.json",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs setup"
+            },
+            {
+              "name": "Living map settings",
+              "steps": [
+                "Open Repository setup",
+                "See Keep the map up to date on and the other two off",
+                "Turn feature docs off and save"
+              ],
+              "pass_when": "threadline/config.json keeps manual_map unset and has no_feature_docs true",
+              "watch_out": "The map follows by default, so its switch starts on",
+              "command": "node apps/desktop/e2e/run.mjs setup"
             }
           ]
         }
@@ -584,6 +595,17 @@
               "pass_when": "The second feature says it is stacked on the first",
               "watch_out": "A stacked feature ships after the one it builds on.",
               "command": "node apps/desktop/e2e/run.mjs ship"
+            },
+            {
+              "name": "Shipping writes a feature doc",
+              "steps": [
+                "Build a feature with the stand-in agent",
+                "Merge it on this Mac",
+                "Open the doc on the Docs screen"
+              ],
+              "pass_when": "docs/features/FEAT-1.md is on main with the feature's title and decisions, and the Docs screen shows it",
+              "watch_out": "Turned off in Repository setup, nothing is written",
+              "command": "node apps/desktop/e2e/run.mjs ship"
             }
           ]
         }
@@ -643,7 +665,8 @@
             "apps/desktop/src/entities/run",
             "crates/tl-app/src/map",
             "crates/tl-project/src/map.rs",
-            "crates/tl-cli/src/live.rs"
+            "crates/tl-cli/src/live.rs",
+            "crates/tl-core/src/living.rs"
           ],
           "journeys": [
             {
@@ -825,6 +848,65 @@
               ],
               "pass_when": "The card shows node harness/ctl.mjs \"qa maps\" down with a Fix it and run again button, and the run passes after it",
               "watch_out": "Threadline completes the fix from the screen's own journey command; when it can't, the card shows no command.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "The map follows new commits",
+              "steps": [
+                "Open the shop's map",
+                "Commit a new page, a removed page and a changed file on main",
+                "See the Map updated note and review it",
+                "See New, Route gone and Out of date on the screens",
+                "Undo the update"
+              ],
+              "pass_when": "The note counts 3 changes, the hand-written journey stays, the changelog has the entry, and Undo removes the new screen",
+              "watch_out": "The first look only takes note of the code; only later commits are changes",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Update a broken journey",
+              "steps": [
+                "Commit a change to Home's files",
+                "Run Home and see it fail",
+                "Press Update journey",
+                "Wait for the agent and the run in its feature"
+              ],
+              "pass_when": "The agent gets the failure and the commit, and the row says the updated journey passes in FEAT-1 without touching main",
+              "watch_out": "Uses the stand-in agent; the fix stays in its feature until shipped",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Click from one screen to the next",
+              "steps": [
+                "Run Home and Cart",
+                "Open the prototype",
+                "Tap Home's hotspot"
+              ],
+              "pass_when": "The frame says it opens Cart, Leads to lists Cart, and the tap shows Cart's frame with Reached from",
+              "watch_out": "Links come from the routes the journey command reports per step",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Run against stale code",
+              "steps": [
+                "Open a shop whose detached checkout is 2 commits behind origin/main",
+                "Press Run and see the card",
+                "Update to latest and see the run pass",
+                "Make the tree dirty and see no Update",
+                "Run anyway"
+              ],
+              "pass_when": "Nothing runs before an answer, Update moves HEAD to origin/main, a dirty tree is never touched, Run anyway runs",
+              "watch_out": "The fetch is quiet and gives up offline; a failed check never blocks a run",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "A screen with no journey file",
+              "steps": [
+                "Map a screen whose command names a missing journey file",
+                "Run all"
+              ],
+              "pass_when": "The screen says No journey, Run all counts it skipped, not failed",
+              "watch_out": "Only a run with zero steps and a missing-file error counts",
               "command": "node apps/desktop/e2e/run.mjs map"
             }
           ]
