@@ -3,7 +3,7 @@ mod pipeline;
 use crate::{App, AppError, AppResult};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use tl_core::release::{draft_note, live_on, plan, unreleased, DeployConfig, EnvView, NoteDraft, Release, ReleaseKind, ReleaseState, ReleasesView, StepState};
 use tl_core::t;
 
@@ -13,6 +13,8 @@ struct Job {
 }
 
 /// Releases whose pipeline is running in the daemon right now.
+/// A pipeline leaves Running, saves and drops out of this map in one step under its lock,
+/// so whoever holds the lock sees either the job here or its final state on disk.
 #[derive(Default)]
 pub(crate) struct Jobs(Mutex<HashMap<u32, Job>>);
 
@@ -21,12 +23,8 @@ impl Jobs {
         self.0.lock().map(|j| j.len()).unwrap_or(0)
     }
 
-    fn live(&self, id: u32) -> Option<Release> {
-        self.0.lock().ok()?.get(&id).and_then(|j| j.release.lock().ok().map(|r| r.clone()))
-    }
-
-    fn has(&self, id: u32) -> bool {
-        self.0.lock().is_ok_and(|j| j.contains_key(&id))
+    fn lock(&self) -> MutexGuard<'_, HashMap<u32, Job>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -38,11 +36,12 @@ impl App {
     /// Stored releases with running ones as they are right now. A release left running by a closed daemon is marked stopped.
     fn history(&self) -> Vec<Release> {
         let ports = &self.inner.ports;
+        let jobs = self.inner.jobs.lock();
         let mut list = ports.releases.list(self.repo());
         for r in &mut list {
-            if let Some(live) = self.inner.jobs.live(r.id) {
-                *r = live;
-            } else if r.state == ReleaseState::Running && !self.inner.jobs.has(r.id) {
+            if let Some(job) = jobs.get(&r.id) {
+                *r = job.release.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            } else if r.state == ReleaseState::Running {
                 for s in r.steps.iter_mut().filter(|s| s.state == StepState::Running) {
                     s.state = StepState::Failed;
                 }
@@ -187,8 +186,8 @@ impl App {
     }
 
     pub fn cancel_release(&self, id: u32) -> AppResult<ReleasesView> {
-        if let Some(job) = self.inner.jobs.0.lock().ok().and_then(|j| j.get(&id).map(|j| j.stop.clone())) {
-            job.store(true, Ordering::SeqCst);
+        let running = self.inner.jobs.lock().get(&id).map(|job| job.stop.store(true, Ordering::SeqCst)).is_some();
+        if running {
             return self.releases();
         }
         let mut release = self.find_release(id)?;
@@ -204,10 +203,8 @@ impl App {
     }
 
     pub fn edit_release_note(&self, id: u32, note: &str) -> AppResult<ReleasesView> {
-        if let Some(job) = self.inner.jobs.0.lock().ok().and_then(|j| j.get(&id).map(|j| j.release.clone())) {
-            if let Ok(mut r) = job.lock() {
-                r.note = note.to_string();
-            }
+        let running = self.inner.jobs.lock().get(&id).map(|job| job.release.lock().unwrap_or_else(|e| e.into_inner()).note = note.to_string()).is_some();
+        if running {
             return self.releases();
         }
         let mut release = self.find_release(id)?;

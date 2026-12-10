@@ -258,6 +258,40 @@ fn agents_get_only_the_variables_given_to_them_and_their_output_is_masked() {
 }
 
 #[test]
+fn a_repository_on_an_ssh_host_gets_its_secrets_from_this_mac() {
+    let script = vec![
+        AgentEvent::Session("s-1".into()),
+        AgentEvent::Text("Connected with hunter2-FAKE and sk_test_FROM_MAC_42.".into()),
+        AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None },
+    ];
+    let (host, _, _) = app(script);
+    let host_vault = VAULT.with(|v| v.clone());
+    host.env_set("DB_PASSWORD", EnvSource::Keychain, "hunter2-FAKE").expect("keychain");
+    host.env_set("STRIPE_SECRET_KEY", EnvSource::OnePassword, "op://Dev/Stripe/key").expect("1Password");
+    host.env_agents(None, "DB_PASSWORD", true).expect("to agents");
+    host.env_agents(None, "STRIPE_SECRET_KEY", true).expect("to agents");
+    host_vault.secrets.lock().expect("secrets").clear();
+    assert!(host.env_view(None).expect("view").rows.iter().find(|r| r.name == "DB_PASSWORD").expect("row").missing, "the host has no keychain value of its own");
+
+    let mac = tl_testkit::FakeVault::default();
+    mac.secrets.lock().expect("secrets").insert("DB_PASSWORD".into(), "hunter2-FAKE".into());
+    mac.op.lock().expect("op").insert("op://Dev/Stripe/key".into(), "sk_test_FROM_MAC_42".into());
+    let needs = host.env_needs();
+    assert_eq!(needs, tl_core::EnvNeeds { keychain: vec!["DB_PASSWORD".into()], refs: vec!["op://Dev/Stripe/key".into()] });
+    let (keychain, refs) = tl_app::workspace::secrets_to_lend(&mac, Path::new("ssh://box/repo"), &needs);
+    host.env_lend(&keychain, &refs).expect("lends");
+    assert!(!host.env_view(None).expect("view").rows.iter().any(|r| r.missing));
+
+    let f = host.create_feature("Charge saved cards").expect("creates");
+    host.approve_spec(&f.id).expect("approves");
+    host.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    let env: Vec<(String, String)> = tl_testkit::AGENT_ENV.with(|e| e.borrow().clone()).into_iter().filter(|(k, _)| !k.starts_with("THREADLINE_") && k != "PATH").collect();
+    assert_eq!(env, vec![("DB_PASSWORD".to_string(), "hunter2-FAKE".to_string()), ("STRIPE_SECRET_KEY".to_string(), "sk_test_FROM_MAC_42".to_string())]);
+    let thread = serde_json::to_string(&host.thread(&f.id).expect("thread")).expect("json");
+    assert!(thread.contains("Connected with •••••••• and ••••••••."), "{thread}");
+}
+
+#[test]
 fn pull_requests_record_their_link() {
     let (app, id) = built_app();
     app.verify_qa(&id).expect("verifies");
@@ -992,17 +1026,28 @@ fn a_release_deploys_smoke_runs_waits_for_approval_and_rolls_back() {
 
     deploy_waits(&app, &mut config);
     app.start_release("slow").expect("starts");
-    for _ in 0..300 {
-        if app.releases().expect("view").releases[0].steps.iter().any(|s| s.state == StepState::Running && s.command.contains("wait")) {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    wait_until("the slow deploy to start", || app.releases().expect("view").releases[0].steps.iter().any(|s| s.state == StepState::Running && s.command.contains("wait")));
     app.cancel_release(6).expect("cancels");
     let cancelled = wait_release(&app, 6, ReleaseState::Cancelled);
     assert_eq!(cancelled.steps.iter().map(|s| s.state).collect::<Vec<_>>()[..3], [StepState::Passed, StepState::Cancelled, StepState::Skipped]);
     app.edit_release_note(5, "Edited").expect("edits");
     assert_eq!(app.releases().expect("view").releases[1].note, "Edited");
+}
+
+#[test]
+fn a_release_that_ends_while_the_list_is_read_is_not_taken_for_a_closed_daemon() {
+    use tl_core::release::{DeployConfig, EnvKind, Environment};
+    use tl_core::ReleaseState;
+    let (app, ..) = app_parts(vec![]);
+    let mut config = app.setup_report().expect("report").config;
+    let staging = Environment { name: "staging".into(), kind: EnvKind::Staging, deploy: "deploy staging".into(), url: "http://localhost:8401".into(), health: None };
+    config.deploy = Some(DeployConfig { build: Some("make build".into()), environments: vec![staging] });
+    app.save_config(&config).expect("saves");
+
+    app.start_release("slow listing").expect("starts");
+    let done = wait_release(&app, 1, ReleaseState::Done);
+    assert_eq!(done.error, None);
+    assert!(app.cancel_release(1).is_err(), "an ended release can't be cancelled");
 }
 
 fn held(live: bool) -> (App, Arc<HeldAgent>, tl_core::FeatureId) {

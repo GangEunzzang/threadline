@@ -75,6 +75,10 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - A run that stopped at a plan limit no longer shows the agent's raw limit message under the reply; a reply's file chips no longer grow with files you edit afterwards.
 - `threadline` given only `THREADLINE_SOCKET` says nothing answers there instead of starting a service with that folder as its data.
 - Stage notes under the feature steps wrap to two lines instead of cutting off after a few letters; "1 of 1 step passed" in release smoke runs.
+- Repositories on a remote host now get their secrets: keychain values are kept in this Mac's keychain and 1Password and Doppler references are read on this Mac, then handed to the host's service in memory (never written on the host) when the repository is first used after connecting, so agents, checks, the preview, journeys and deploys there get them, masked as on this Mac (WS-13, RMT-1).
+- Cloud: a stopped Docker Desktop now shows "Docker isn't running." with `open -a Docker` to copy, instead of looking uninstalled when Threadline was opened from Finder. Docker and the other providers' checks give up after a few seconds ("Docker isn't answering"), so a hung CLI no longer holds the Cloud panel, and only the last line of what a CLI said is shown.
+- `THREADLINE_KEYCHAIN` now moves every keychain item Threadline owns (environment secrets, git host tokens, Linear and Jira keys, bots), so a test copy of the app no longer reads or overwrites the real ones.
+- A release that finished or paused for approval while the release list was being read could be marked "Stopped when Threadline closed", and cancelling a release that had just ended said it was cancelled.
 - An agent that ends without a word (killed by a signal, or quitting with an error code and nothing on stderr) no longer ends its run silently: the thread, and any bot conversation, says how it ended, such as "Claude Code was stopped (signal 15) before it finished."
 
 ## 0.1.0

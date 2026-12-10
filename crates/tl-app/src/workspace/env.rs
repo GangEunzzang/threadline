@@ -1,6 +1,8 @@
 use crate::{App, AppError, AppResult};
+use std::collections::BTreeMap;
 use std::path::Path;
-use tl_core::secrets::{parse_dotenv, valid_name, EnvFileView, EnvRow, EnvSettings, EnvSource, EnvVar, ProviderStatus, RunEnvView};
+use tl_core::ports::Vault;
+use tl_core::secrets::{parse_dotenv, valid_name, EnvFileView, EnvNeeds, EnvRow, EnvSettings, EnvSource, EnvVar, ProviderStatus, RunEnvView};
 use tl_core::{t, FeatureId};
 
 impl App {
@@ -231,4 +233,28 @@ impl App {
         self.learn_secrets(dir);
         Ok(env)
     }
+
+    /// What this repository's commands need from the Mac when it lives on an SSH host.
+    pub fn env_needs(&self) -> EnvNeeds {
+        self.env_settings().needs()
+    }
+
+    /// Takes the secret values the Mac read for this repository; they stay in memory and are masked like any other.
+    pub fn env_lend(&self, keychain: &BTreeMap<String, String>, refs: &BTreeMap<String, String>) -> AppResult<()> {
+        self.inner.ports.vault.lend(self.repo(), keychain, refs)?;
+        self.inner.ports.redactor.add(keychain.values().chain(refs.values()).cloned());
+        Ok(())
+    }
+}
+
+/// Reads on this Mac what a repository on an SSH host needs, under `key` (its `ssh://` name).
+/// A value that can't be read is left out; the host then reads it itself if it can.
+pub fn secrets_to_lend(vault: &dyn Vault, key: &Path, needs: &EnvNeeds) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
+    let keychain = needs.keychain.iter().filter_map(|name| vault.secret(key, name).map(|v| (name.clone(), v))).collect();
+    let refs = needs
+        .refs
+        .iter()
+        .filter_map(|r| if r.starts_with("op://") { vault.op_read(r) } else { vault.doppler_read(r) }.ok().map(|v| (r.clone(), v)))
+        .collect();
+    (keychain, refs)
 }

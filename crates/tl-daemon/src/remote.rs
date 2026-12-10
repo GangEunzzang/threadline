@@ -3,12 +3,13 @@
 //! are passed through, and the host's events come back with their paths turned into `ssh://` keys.
 
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tl_api::{DaemonEvent, ServerMessage};
+use tl_core::ports::Vault;
 use tl_core::remote::{self, HostAgent, HostState, HostView, HostsView, SshConfigHost};
 use tl_core::t;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -35,12 +36,16 @@ struct Link {
     tunnel: tokio::sync::Mutex<Option<Child>>,
     /// Preview ports forwarded from the host: its port → (this Mac's port, the `ssh -L` doing it).
     ports: tokio::sync::Mutex<HashMap<u16, (u16, Child)>>,
+    /// Repositories (`ssh://` keys) whose secrets were lent to the host on this connection.
+    lent: Mutex<HashSet<String>>,
 }
 
 pub struct Remotes {
     data_dir: PathBuf,
     events: broadcast::Sender<String>,
     links: Mutex<HashMap<String, Arc<Link>>>,
+    /// This Mac's keychain, 1Password and Doppler: a host repository's secrets are read here and lent to the host.
+    vault: Arc<dyn Vault>,
     runtime: tokio::runtime::Handle,
 }
 
@@ -197,6 +202,7 @@ impl Link {
             wake: Notify::new(),
             tunnel: tokio::sync::Mutex::new(None),
             ports: tokio::sync::Mutex::new(HashMap::new()),
+            lent: Mutex::new(HashSet::new()),
         }
     }
 
@@ -277,8 +283,8 @@ impl Link {
 }
 
 impl Remotes {
-    pub fn new(data_dir: PathBuf, events: broadcast::Sender<String>, runtime: tokio::runtime::Handle) -> Arc<Self> {
-        let remotes = Arc::new(Self { data_dir, events, links: Mutex::new(HashMap::new()), runtime });
+    pub fn new(data_dir: PathBuf, events: broadcast::Sender<String>, vault: Arc<dyn Vault>, runtime: tokio::runtime::Handle) -> Arc<Self> {
+        let remotes = Arc::new(Self { data_dir, events, links: Mutex::new(HashMap::new()), vault, runtime });
         for alias in remotes.saved() {
             remotes.start(&alias, true);
         }
@@ -454,6 +460,9 @@ impl Remotes {
             self.set(&link, |v| v.state = if attempts > 0 { HostState::Reconnecting } else { HostState::Connecting });
             match self.connect_once(&link).await {
                 Ok(connection) => {
+                    if let Ok(mut lent) = link.lent.lock() {
+                        lent.clear();
+                    }
                     self.set(&link, |v| {
                         v.state = HostState::Connected;
                         v.error = None;
@@ -531,7 +540,7 @@ impl Remotes {
             self.set(link, |v| v.state = HostState::Connecting);
         }
         let data = format!("{remote_dir}/data");
-        let start = format!("mkdir -p '{data}' && cd \"$HOME\" && THREADLINE_DATA_DIR='{data}' '{remote_bin}' >/dev/null 2>>'{data}/daemon.log' </dev/null & sleep 0.3");
+        let start = format!("mkdir -p '{data}' && cd \"$HOME\" && THREADLINE_DATA_DIR='{data}' THREADLINE_HOSTED=1 '{remote_bin}' >/dev/null 2>>'{data}/daemon.log' </dev/null & sleep 0.3");
         run_ssh(&alias, &start, None, Duration::from_secs(30)).await?;
 
         let mut connection = self.open_tunnel(link, &format!("{data}/daemon.sock")).await?;
@@ -796,6 +805,9 @@ impl Remotes {
             self.upload_params(&link, &method, params).await?;
             self.unforward(&link, params).await;
         }
+        if let Some(params) = msg.get("params") {
+            self.lend_secrets(&link, &method, params).await?;
+        }
         if let Some(params) = msg.get_mut("params") {
             let mut seen = Vec::new();
             remote::strip_host(params, alias, &mut seen);
@@ -805,6 +817,58 @@ impl Remotes {
             return Err(t!("Opening a folder on an SSH host in an app on this Mac isn't supported yet. Use the terminal tab.", "SSH 호스트의 폴더를 이 Mac의 앱으로 여는 건 아직 안 돼요. 터미널 탭을 써 주세요."));
         }
         link.send(msg).await
+    }
+
+    /// Secrets of a host repository live on this Mac: keychain values typed for it are kept in this Mac's keychain, and before its
+    /// first request on each connection the host gets them, with 1Password and Doppler values read here, in memory only.
+    async fn lend_secrets(&self, link: &Link, method: &str, params: &Value) -> Result<(), String> {
+        let Some(key) = params.get("repo").and_then(Value::as_str).filter(|k| remote::split_key(k).is_some()).map(str::to_string) else { return Ok(()) };
+        let name = params.get("name").and_then(Value::as_str).unwrap_or_default().to_string();
+        let vault = self.vault.clone();
+        let at = PathBuf::from(&key);
+        let mut new_ref = None;
+        match method {
+            "env.set" => {
+                let source = params.get("source").and_then(Value::as_str).unwrap_or_default();
+                let keychain = source == "keychain";
+                let value = params.get("value").and_then(Value::as_str).unwrap_or_default().to_string();
+                if matches!(source, "one_password" | "doppler") {
+                    new_ref = Some(value.trim().to_string());
+                }
+                let at = at.clone();
+                tokio::task::spawn_blocking(move || match (keychain, value.is_empty()) {
+                    (true, false) => vault.set_secret(&at, &name, &value).map_err(|e| e.0),
+                    (true, true) => Ok(()),
+                    (false, _) => {
+                        vault.remove_secret(&at, &name);
+                        Ok(())
+                    }
+                })
+                .await
+                .map_err(|e| e.to_string())??;
+            }
+            "env.remove" => {
+                tokio::task::spawn_blocking(move || vault.remove_secret(&at, &name)).await.map_err(|e| e.to_string())?;
+            }
+            _ => {}
+        }
+        if new_ref.is_none() && link.lent.lock().map(|l| l.contains(&key)).unwrap_or(true) {
+            return Ok(());
+        }
+        let root = remote::split_key(&key).map(|(_, path)| path.to_string()).unwrap_or_default();
+        let needs = link.request("env.needs", json!({ "repo": root })).await;
+        if let Ok(mut lent) = link.lent.lock() {
+            lent.insert(key.clone());
+        }
+        let Ok(mut needs) = needs.and_then(|n| serde_json::from_value::<tl_core::EnvNeeds>(n).map_err(|e| e.to_string())) else { return Ok(()) };
+        needs.refs.extend(new_ref);
+        if needs.keychain.is_empty() && needs.refs.is_empty() {
+            return Ok(());
+        }
+        let vault = self.vault.clone();
+        let (keychain, refs) = tokio::task::spawn_blocking(move || tl_app::workspace::secrets_to_lend(&*vault, Path::new(&key), &needs)).await.map_err(|e| e.to_string())?;
+        let _ = link.request("env.lend", json!({ "repo": root, "keychain": keychain, "refs": refs })).await;
+        Ok(())
     }
 
     /// Opens a remote feature's folder in an editor's Remote-SSH or in Terminal over `ssh -t`.
