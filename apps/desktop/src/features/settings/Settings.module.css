@@ -21,7 +21,7 @@
 .segment { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--tl-soft); gap: 2px; }
 .seg, .segOn { height: 28px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--tl-sub); font-size: 12px; font-weight: 500; }
 .segOn { background: var(--tl-panel); color: var(--tl-ink); box-shadow: var(--tl-shadow); }
-.block + .block { border-top: 1px solid var(--tl-soft); }
+.block + .block, .row + .block, .block + .row { border-top: 1px solid var(--tl-soft); }
 .block .row + .row { border-top: 0; }
 .form { display: flex; flex-direction: column; gap: 10px; padding: 0 0 14px; }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--tl-sub); }
@@ -50,3 +50,5 @@
 .member { display: flex; align-items: center; gap: 12px; min-height: 40px; }
 .memberName { font-size: 13px; font-weight: 500; }
 .memberAdd { padding: 6px 0 12px 14px; }
+.hostMark { width: 28px; height: 28px; flex: none; border-radius: 8px; display: grid; place-items: center; background: var(--tl-sunken); color: var(--tl-sub); font-size: 11px; font-weight: 650; }
+.hostHere { margin-left: 8px; padding: 1px 7px; border-radius: 9px; background: var(--tl-accent-soft); color: var(--tl-accent); font-size: 11px; font-weight: 600; }

@@ -47,3 +47,4 @@
 .markUnread { flex: none; height: 24px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--tl-muted); font: inherit; font-size: 12px; cursor: pointer; opacity: 0; }
 .row:hover .markUnread, .markUnread:focus-visible { opacity: 1; }
 .markUnread:hover { background: var(--tl-soft); color: var(--tl-ink); }
+.stacked { display: inline-flex; align-items: center; gap: 3px; white-space: pre; color: var(--tl-sub); }

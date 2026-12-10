@@ -26,9 +26,9 @@ jobs:
       matrix:
         include:
           - target: x86_64-unknown-linux-musl
-            name: threadline-daemon-linux-x86_64
+            arch: x86_64
           - target: aarch64-unknown-linux-musl
-            name: threadline-daemon-linux-aarch64
+            arch: aarch64
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -42,12 +42,15 @@ jobs:
         with:
           tool: cargo-zigbuild
       - run: mkdir -p apps/desktop/dist
-      - run: cargo zigbuild --release -p tl-daemon --target ${{ matrix.target }}
-      - run: cp target/${{ matrix.target }}/release/threadline-daemon ${{ matrix.name }}
+      - run: cargo zigbuild --release -p tl-daemon -p tl-cli --target ${{ matrix.target }}
+      - run: |
+          mkdir -p out
+          cp target/${{ matrix.target }}/release/threadline-daemon out/threadline-daemon-linux-${{ matrix.arch }}
+          cp target/${{ matrix.target }}/release/threadline out/threadline-linux-${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.name }}
-          path: ${{ matrix.name }}
+          name: threadline-linux-${{ matrix.arch }}
+          path: out/*
 
   macos:
     needs: linux-daemon
@@ -70,17 +73,18 @@ jobs:
       - name: Set the version
         run: |
           sed -i '' "s/\"version\": \"[^\"]*\"/\"version\": \"${{ inputs.version }}\"/" apps/desktop/src-tauri/tauri.conf.json
-      - name: Build the daemon for the bundle
+      - name: Build the daemon and the command line for the bundle
         run: |
-          cargo build --release -p tl-daemon --target ${{ matrix.target }}
+          cargo build --release -p tl-daemon -p tl-cli --target ${{ matrix.target }}
           mkdir -p target/release
           cp target/${{ matrix.target }}/release/threadline-daemon target/release/threadline-daemon
+          cp target/${{ matrix.target }}/release/threadline target/release/threadline
       - uses: actions/download-artifact@v4
         with:
-          pattern: threadline-daemon-linux-*
+          pattern: threadline-linux-*
           path: target/linux
           merge-multiple: true
-      - run: chmod +x target/linux/threadline-daemon-linux-*
+      - run: chmod +x target/linux/*
       # An empty APPLE_CERTIFICATE still makes the bundler try to import it, so pass Apple values only when they exist.
       - name: Apple signing, when configured
         env:
@@ -112,4 +116,4 @@ jobs:
           releaseDraft: true
           prerelease: ${{ inputs.channel == 'beta' }}
           includeUpdaterJson: true
-          args: --target ${{ matrix.target }} --config '{"build":{"beforeBuildCommand":"pnpm build"},"bundle":{"createUpdaterArtifacts":true,"macOS":{"files":{"MacOS/threadline-daemon-linux-x86_64":"../../../target/linux/threadline-daemon-linux-x86_64","MacOS/threadline-daemon-linux-aarch64":"../../../target/linux/threadline-daemon-linux-aarch64"}}}}'
+          args: --target ${{ matrix.target }} --config '{"build":{"beforeBuildCommand":"pnpm build"},"bundle":{"createUpdaterArtifacts":true,"macOS":{"files":{"MacOS/threadline-daemon-linux-x86_64":"../../../target/linux/threadline-daemon-linux-x86_64","MacOS/threadline-daemon-linux-aarch64":"../../../target/linux/threadline-daemon-linux-aarch64","MacOS/threadline-linux-x86_64":"../../../target/linux/threadline-linux-x86_64","MacOS/threadline-linux-aarch64":"../../../target/linux/threadline-linux-aarch64"}}}}'

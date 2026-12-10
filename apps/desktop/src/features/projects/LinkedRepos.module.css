@@ -1,4 +1,4 @@
-.section { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 16px; }
+.section { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
 .head { display: flex; align-items: center; gap: 8px; }
 .title { font-size: 12px; font-weight: 650; color: var(--tl-sub); }
 .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--tl-soft); color: var(--tl-sub); font-size: 11px; line-height: 18px; text-align: center; }

@@ -139,6 +139,14 @@ fn binary_for(platform: (&str, &str)) -> Option<PathBuf> {
     sibling.exists().then_some(sibling)
 }
 
+/// The `threadline` command for the host, so agents running there can use it too.
+fn cli_for(platform: (&str, &str)) -> Option<PathBuf> {
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let name = if platform == (std::env::consts::OS, std::env::consts::ARCH) { "threadline".to_string() } else { format!("threadline-{}-{}", platform.0, platform.1) };
+    let path = dir.join(name);
+    path.is_file().then_some(path)
+}
+
 /// Names the installed binary by version and content, so a rebuilt service is installed again.
 fn install_name(binary: &Path) -> std::io::Result<String> {
     use std::hash::{Hash, Hasher};
@@ -515,6 +523,11 @@ impl Remotes {
                 "mkdir -p '{remote_dir}/bin' && cat > '{remote_bin}.part' && chmod 755 '{remote_bin}.part' && mv '{remote_bin}.part' '{remote_bin}' && find '{remote_dir}/bin' -name 'threadline-daemon-*' ! -name '{name}' -delete; true"
             );
             run_ssh(&alias, &script, Some(bytes), Duration::from_secs(300)).await?;
+            if let Some(cli) = cli_for(platform) {
+                let bytes = tokio::fs::read(&cli).await.map_err(|e| Failure::new(e.to_string(), false))?;
+                let target = format!("{remote_dir}/bin/threadline");
+                run_ssh(&alias, &format!("cat > '{target}.part' && chmod 755 '{target}.part' && mv '{target}.part' '{target}'"), Some(bytes), Duration::from_secs(300)).await?;
+            }
             self.set(link, |v| v.state = HostState::Connecting);
         }
         let data = format!("{remote_dir}/data");
@@ -612,7 +625,7 @@ impl Remotes {
                 let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };
                 if let Some(event) = msg.get("event") {
                     let kind = event.get("kind").and_then(Value::as_str).unwrap_or_default();
-                    if !matches!(kind, "thread" | "term_data" | "term_exit") {
+                    if !matches!(kind, "thread" | "term_data" | "term_exit" | "automations") {
                         continue;
                     }
                     let mut event = event.clone();

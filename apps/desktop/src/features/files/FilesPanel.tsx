@@ -2,6 +2,7 @@ import type { FeatureView, FileTrashed } from "@threadline/api-client";
 import { Button, Icon, Kbd } from "@threadline/ui";
 import { useEffect, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
+import { showKeys, useBinding } from "../../shared/keymap";
 import { Notice } from "../../shared/Notice";
 import { useFileDir, useFileOps } from "./api";
 import { Explorer } from "./Explorer";
@@ -37,6 +38,7 @@ const text: Dict<"tabs" | "close" | "unsaved" | "empty" | "emptyHint" | "noFolde
 
 export function FilesPanel({ repo, repoName, feature, renderMarkdown }: { repo: string; repoName: string; feature: FeatureView; renderMarkdown: MarkdownRenderer }) {
   const t = useT(text);
+  const quickKeys = showKeys(useBinding("quickOpen"));
   const fkey = featureKey(repo, feature.id);
   const files = useFeatureFiles(fkey);
   const dirty = useFiles((s) => s.dirty);
@@ -134,7 +136,7 @@ export function FilesPanel({ repo, repoName, feature, renderMarkdown }: { repo: 
               <span className={styles.emptyTitle}>{t("empty")}</span>
               <span className={styles.emptySub}>
                 {before}
-                <Kbd>⌘P</Kbd>
+                {quickKeys && <Kbd>{quickKeys}</Kbd>}
                 {after}
               </span>
             </div>

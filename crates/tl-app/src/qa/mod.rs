@@ -29,8 +29,9 @@ impl App {
         self.record(id, EventKind::ChecksStarted { command: command.clone() })?;
         let app = self.clone();
         let feature_id = id.clone();
+        let env = self.run_env(Some(id), Path::new(&run.worktree))?;
         std::thread::spawn(move || {
-            let outcome = app.inner.ports.checks.run(Path::new(&run.worktree), &command);
+            let outcome = app.inner.ports.checks.run_with(Path::new(&run.worktree), &command, &env);
             let _ = app.record(
                 &feature_id,
                 EventKind::ChecksFinished { command, ok: outcome.ok, output: outcome.output, duration_ms: outcome.duration_ms },

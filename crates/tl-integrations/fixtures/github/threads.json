@@ -1,0 +1,27 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "reviewThreads": {
+          "nodes": [
+            {
+              "id": "PRRT_1",
+              "isResolved": false,
+              "path": "src/cart.rs",
+              "line": 23,
+              "originalLine": 23,
+              "comments": {
+                "nodes": [
+                  { "id": "PRRC_1", "author": { "login": "mina" }, "body": "Should rounding happen per code?", "createdAt": "2026-12-10T09:05:00Z", "reactionGroups": [{ "content": "THUMBS_UP", "viewerHasReacted": false, "reactors": { "totalCount": 1 } }, { "content": "HEART", "viewerHasReacted": true, "reactors": { "totalCount": 1 } }, { "content": "LAUGH", "viewerHasReacted": false, "reactors": { "totalCount": 0 } }] },
+                  { "id": "PRRC_2", "author": { "login": "you" }, "body": "Once at the end, like the receipt.", "createdAt": "2026-12-10T09:10:00Z", "reactionGroups": [] }
+                ]
+              }
+            }
+          ]
+        },
+        "reviews": { "nodes": [{ "id": "PRR_1", "author": { "login": "mina" }, "body": "", "createdAt": "2026-12-10T09:05:00Z", "reactionGroups": [] }] },
+        "comments": { "nodes": [{ "id": "IC_1", "author": { "login": "ana" }, "body": "Looks close", "createdAt": "2026-12-10T09:00:00Z", "reactionGroups": [] }] }
+      }
+    }
+  }
+}

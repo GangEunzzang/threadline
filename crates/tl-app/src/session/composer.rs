@@ -14,12 +14,12 @@ impl App {
 
     pub fn models(&self) -> AppResult<ModelsView> {
         let defaults = self.repo_config()?.map(|c| c.models).unwrap_or_default();
-        Ok(ModelsView { agents: self.inner.ports.agents.iter().map(|a| a.models()).collect(), defaults })
+        Ok(ModelsView { agents: self.inner.ports.agents.all().iter().map(|a| a.models()).collect(), defaults })
     }
 
     /// Sets the model new chats in this repository start with; the agent's own default clears it.
     pub fn set_default_model(&self, agent: &str, choice: &ModelChoice) -> AppResult<ModelsView> {
-        if !self.inner.ports.agents.iter().any(|a| a.id() == agent) {
+        if self.inner.ports.agents.find(agent).is_none() {
             return Err(AppError::Rejected(t!("Unknown agent: {agent}", "알 수 없는 에이전트예요: {agent}")));
         }
         let mut config = self.repo_config()?.unwrap_or_default();

@@ -5,7 +5,7 @@ import { useComposerRefs } from "../../shared/composerRefs";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useBaseFile, useFile, useFileDir, useSaveFile } from "./api";
-import { ImageCompare } from "./Inspect";
+import { ImageCompare } from "../../shared/ImageCompare";
 import type { Selection } from "./CodeEditor";
 import { baseName, dirtyKey, formatSize, useFiles, viewerFor } from "./model";
 import { CsvView, ImageView, MermaidView, PdfView, useCsv } from "./Viewers";
@@ -165,7 +165,7 @@ function Loaded({ repo, id, fileKey, path, file, renderMarkdown, onOpen }: Props
       <div className={styles.viewer}>
         {viewer === "binary" && <p className={styles.viewerNote}>{t("binary", { size: formatSize(file.size) })}</p>}
         {(viewer === "image" || viewer === "pdf") && !file.body && <p className={styles.viewerNote}>{t("tooLarge", { size: formatSize(file.size) })}</p>}
-        {viewer === "image" && file.body && (beforeSrc ? <ImageCompare before={beforeSrc} after={file.body} name={baseName(path)} /> : <ImageView src={file.body} name={baseName(path)} />)}
+        {viewer === "image" && file.body && (beforeSrc ? <ImageCompare before={beforeSrc} after={file.body} name={baseName(path)} fill /> : <ImageView src={file.body} name={baseName(path)} />)}
         {viewer === "pdf" && file.body && <PdfView src={file.body} />}
         {viewer === "mermaid" && <MermaidView source={file.body ?? ""} />}
         {viewer === "csv" && <CsvView rows={csv} />}

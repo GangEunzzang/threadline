@@ -9,6 +9,7 @@ import { relativeTime } from "../../shared/time";
 import styles from "./Agents.module.css";
 import { spend } from "./summary";
 import { AgentLimits, useRefreshUsage, useUsage } from "../../entities/usage";
+import { agentName } from "../../shared/agentName";
 
 const text: Dict<
   | "agents" | "workingOne" | "workingMany" | "noneWorking" | "started" | "stop" | "spendIn" | "version" | "installed" | "notInstalled"
@@ -85,7 +86,6 @@ const text: Dict<
   },
 };
 
-const NAME: Record<string, string> = { claude_code: "Claude Code", codex: "Codex" };
 const PURPOSE = { build: "build", design: "design", spec_review: "specReview", spec_ask: "specAsk", verify: "specCheck", docs: "docs", compact: "compact" } as const;
 const money = (n: number) => `$${n.toFixed(2)}`;
 
@@ -121,7 +121,7 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
                       {r.feature} · {r.title}
                     </span>
                     <span className={styles.rowMeta}>
-                      {NAME[r.agent] ?? r.agent} · {t(PURPOSE[r.purpose])} · {t("started", { when: relativeTime(r.started_ms) })}
+                      {agentName(r.agent)} · {t(PURPOSE[r.purpose])} · {t("started", { when: relativeTime(r.started_ms) })}
                     </span>
                   </button>
                   <Button icon={<Icon name="stop" size={12} />} onClick={() => stop.mutate(r.feature)} disabled={stop.isPending}>
@@ -195,7 +195,7 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
                     {r.feature} · {r.title}
                   </span>
                   <span className={styles.rowMeta}>
-                    {NAME[r.agent] ?? r.agent} · {t(PURPOSE[r.purpose])} · {relativeTime(r.started_ms)}
+                    {agentName(r.agent)} · {t(PURPOSE[r.purpose])} · {relativeTime(r.started_ms)}
                   </span>
                 </button>
                 <span className={styles.num}>{secs(r.duration_ms)}</span>

@@ -7,7 +7,7 @@ How a version of Threadline gets from `main` to people's Macs.
 1. Move the **Unreleased** section of `CHANGELOG.md` under the new version and merge that.
 2. Run **Actions → Release → Run workflow** with the version (for example `0.1.0`).
 3. The workflow builds the app for Apple silicon and Intel and drafts a GitHub release with both DMGs. Check the draft, then publish it.
-   - Each app also carries the background service built for Linux (`threadline-daemon-linux-x86_64` and `-linux-aarch64`, static musl builds made with `cargo zigbuild`), next to its own in `Contents/MacOS`. It installs them on Linux SSH hosts. CI builds both on every pull request so they keep compiling.
+   - Each app also carries the background service and the `threadline` command built for Linux (`threadline-daemon-linux-x86_64`, `threadline-linux-x86_64` and their `aarch64` twins, static musl builds made with `cargo zigbuild`), next to its own in `Contents/MacOS`. It installs them on Linux SSH hosts. CI builds both on every pull request so they keep compiling.
 
 ## 2. Signing and notarization
 
@@ -26,13 +26,19 @@ These need an Apple Developer Program membership.
 
 ## 3. Homebrew
 
-`packaging/homebrew/threadline.rb` is a cask template.
+The casks live in the [GangEunzzang/homebrew-tap](https://github.com/GangEunzzang/homebrew-tap) repository:
 
-1. Create a tap repository, for example `homebrew-tap`.
-2. Copy the cask in as `Casks/threadline.rb`.
-3. Fill in the version and each DMG's sha256 (`shasum -a 256 <file>`).
+```sh
+brew install --cask gangeunzzang/tap/threadline        # stable
+brew install --cask gangeunzzang/tap/threadline@beta   # prereleases too
+```
 
-People then install with `brew install --cask <owner>/tap/threadline`.
+Nothing to do per release. The tap's **Bump casks** workflow runs every 6 hours (or from its Actions tab) and:
+
+- moves `threadline` to the newest published release that is not a prerelease,
+- moves `threadline@beta` to the newest published release, prereleases included,
+
+downloading both DMGs for their sha256 and committing to the tap's main. It reads releases tagged `vX.Y.Z` or `vX.Y.Z-pre` and expects `Threadline_<version>_aarch64.dmg` and `Threadline_<version>_x64.dmg`, which the Release workflow produces. Drafts are ignored, so a cask moves only once the release is published. After each bump, the tap's **Audit casks** workflow runs `brew style`, `brew audit --online` and `brew livecheck`.
 
 ## 4. Automatic updates
 

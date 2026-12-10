@@ -26,7 +26,7 @@ impl App {
         if config.preview.is_none() {
             config.preview = ports.project.preview(repo);
         }
-        let agents: Vec<_> = ports.agents.iter().map(|a| a.detect()).collect();
+        let agents: Vec<_> = ports.agents.all().iter().map(|a| a.detect()).collect();
         if config.agent.is_none() {
             config.agent = agents.iter().find(|a| a.installed).map(|a| a.agent.clone());
         }
@@ -34,7 +34,7 @@ impl App {
         let github_blocked = if !ports.vcs.has_remote(repo) {
             Some(t!("This repository has no origin remote. You can still merge on this machine.", "이 저장소에는 origin 원격이 없어요. 이 컴퓨터에서 병합은 할 수 있어요."))
         } else {
-            ports.prs.unavailable_reason()
+            ports.prs.unavailable_at(repo)
         };
         Ok(SetupReport {
             name: repo.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
@@ -63,6 +63,8 @@ impl App {
         }
         config.app = scope.app;
         config.ignore = scope.ignore;
+        // Automations have their own screen; a setup form opened earlier mustn't undo their changes.
+        config.automations = self.repo_config()?.map(|c| c.automations).unwrap_or_default();
         self.inner.ports.config.write(&self.inner.repo, &config)?;
         self.setup_report()
     }

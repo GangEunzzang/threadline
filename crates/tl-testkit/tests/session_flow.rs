@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use tl_app::session::SendOptions;
 use tl_app::{App, Ports};
 use tl_core::ports::AgentEvent;
-use tl_core::{EventKind, FeatureGroup, ShipMethod, StageStatus};
+use tl_core::{EnvSource, EventKind, FeatureGroup, ShipMethod, StageStatus};
 use tl_store::SqliteEventStore;
 use tl_testkit::{HeldAgent, FakeSystems, FakeCaptures, FakeChecks, FakeDesigns, FakePrs, FakeProject, FakeVcs, FixedClock, MemoryConfig, MemorySpecs, Prompts, ScriptedAgent};
 
@@ -14,6 +14,7 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
 
 thread_local! {
     static TERMINALS: Arc<tl_testkit::FakeTerminals> = Arc::new(tl_testkit::FakeTerminals::default());
+    static VAULT: Arc<tl_testkit::FakeVault> = Arc::new(tl_testkit::FakeVault::default());
 }
 
 type Parts = (App, Prompts, Arc<Mutex<usize>>, Arc<tl_testkit::FakeProcesses>, Arc<tl_testkit::MemoryRuns>);
@@ -38,6 +39,11 @@ fn app_with_deployer(agent: Arc<dyn tl_core::ports::AgentDriver>, prompts: Promp
 }
 
 fn app_from(agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts, deployer: Arc<tl_testkit::FakeDeployer>, docs: Arc<tl_testkit::MemoryDocs>, files: Arc<tl_testkit::MemoryFiles>, accounts: Option<Arc<tl_testkit::MemoryAccounts>>) -> Parts {
+    app_at(Path::new("/repo"), agents, prompts, deployer, docs, files, accounts, Arc::new(FakeVcs::default()), Arc::new(MemoryConfig::default()))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn app_at(repo: &Path, agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts, deployer: Arc<tl_testkit::FakeDeployer>, docs: Arc<tl_testkit::MemoryDocs>, files: Arc<tl_testkit::MemoryFiles>, accounts: Option<Arc<tl_testkit::MemoryAccounts>>, vcs: Arc<FakeVcs>, config: Arc<MemoryConfig>) -> Parts {
     let processes = Arc::new(tl_testkit::FakeProcesses::default());
     let runs = Arc::new(tl_testkit::MemoryRuns::default());
     let published = Arc::new(Mutex::new(0usize));
@@ -46,17 +52,17 @@ fn app_from(agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts,
     let ports = Ports {
         store: Arc::new(SqliteEventStore::in_memory().expect("store")),
         specs: Arc::new(MemorySpecs::default()),
-        vcs: Arc::new(FakeVcs::default()),
+        vcs,
         clock: clock.clone(),
         usage: Arc::new(match accounts {
             Some(files) => tl_app::usage::UsageBook::with_accounts(agents.clone(), clock, files),
             None => tl_app::usage::UsageBook::new(agents.clone(), clock),
         }),
-        agents,
+        agents: agents.into(),
         checks: Arc::new(FakeChecks { ok: true }),
         prs: Arc::new(FakePrs),
         project: Arc::new(FakeProject::default()),
-        config: Arc::new(MemoryConfig::default()),
+        config,
         designs: Arc::new(FakeDesigns),
         captures: Arc::new(FakeCaptures),
         systems: Arc::new(FakeSystems::default()),
@@ -66,6 +72,9 @@ fn app_from(agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts,
         runs: runs.clone(),
         deployer,
         releases: Arc::new(tl_testkit::MemoryReleases::default()),
+        browser: Arc::new(tl_testkit::FakeBrowser::default()),
+        vault: VAULT.with(|v| v.clone()),
+        redactor: Arc::new(tl_core::Redactor::default()),
         docs,
         files,
         terminals: TERMINALS.with(|t| t.clone()),
@@ -75,7 +84,7 @@ fn app_from(agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompts: Prompts,
             *n += 1;
         }
     });
-    (App::new(Path::new("/repo"), ports, publish).expect("app"), prompts, published, processes, runs)
+    (App::new(repo, ports, publish).expect("app"), prompts, published, processes, runs)
 }
 
 #[test]
@@ -163,6 +172,82 @@ fn checks_then_merge_ships_the_feature() {
     let shipped = app.ship(&id, ShipMethod::Merge).expect("ships");
     assert_eq!(shipped.group, FeatureGroup::Shipped);
     assert_eq!(shipped.shipped.expect("record").commit, "m3rg3");
+}
+
+#[test]
+fn checks_get_the_environment_and_secrets_stay_masked() {
+    let (app, id) = built_app();
+    let vault = VAULT.with(|v| v.clone());
+    vault.files.lock().expect("files").push((".env.local".into(), "API_BASE_URL=http://localhost:8000\nSENTRY_DSN=https://dsn-FAKE-9f3a@sentry.test/1\n".into()));
+    vault.op.lock().expect("op").insert("op://Dev/Stripe/key".into(), "sk_test_FROM_OP_42".into());
+    app.env_set("STRIPE_SECRET_KEY", EnvSource::OnePassword, "op://Dev/Stripe/key").expect("links 1Password");
+    app.env_set("DB_PASSWORD", EnvSource::Keychain, "hunter2-FAKE").expect("keeps the secret");
+    app.env_set("MODE", EnvSource::Plain, "test").expect("sets a value");
+    assert!(app.env_set("bad name", EnvSource::Plain, "x").is_err());
+    let view = app.env_files(Some(&id), Some(vec![".env.local".into()])).expect("picks files");
+    assert!(view.own_files);
+    let shown: Vec<(&str, Option<&str>)> = view.rows.iter().map(|r| (r.name.as_str(), r.shown.as_deref())).collect();
+    assert_eq!(
+        shown,
+        vec![
+            ("API_BASE_URL", Some("http://localhost:8000")),
+            ("SENTRY_DSN", None),
+            ("STRIPE_SECRET_KEY", Some("op://Dev/Stripe/key")),
+            ("DB_PASSWORD", None),
+            ("MODE", Some("test")),
+        ]
+    );
+    assert!(!serde_json::to_string(&view).expect("json").contains("hunter2-FAKE"));
+
+    app.run_checks(&id, "npm test").expect("starts");
+    let output = wait_for_checks(&app, &id).checks.expect("checks").output;
+    assert!(output.contains("API_BASE_URL=http://localhost:8000") && output.contains("MODE=test"), "{output}");
+    for secret in ["sk_test_FROM_OP_42", "hunter2-FAKE", "dsn-FAKE-9f3a"] {
+        assert!(!output.contains(secret), "{secret} leaked: {output}");
+    }
+    assert!(output.contains("STRIPE_SECRET_KEY=••••••••"));
+
+    app.send_message(&id, "the key is sk_test_FROM_OP_42", SendOptions::default()).expect("sends");
+    let thread = serde_json::to_string(&app.thread(&id).expect("thread")).expect("json");
+    assert!(!thread.contains("sk_test_FROM_OP_42") && !thread.contains("hunter2-FAKE"));
+
+    app.env_remove("DB_PASSWORD").expect("removes");
+    assert!(vault.secrets.lock().expect("secrets").is_empty());
+}
+
+#[test]
+fn agents_get_only_the_variables_given_to_them_and_their_output_is_masked() {
+    let script = vec![
+        AgentEvent::Session("s-1".into()),
+        AgentEvent::Text("Used dp_FAKE_DOPPLER_77 and hunter2-FAKE to call the API.".into()),
+        AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None },
+    ];
+    let (app, _, _) = app(script);
+    let vault = VAULT.with(|v| v.clone());
+    vault.files.lock().expect("files").push((".env".into(), "API_BASE_URL=http://localhost:8000\nSESSION_SECRET=sess-FAKE-123\n".into()));
+    vault.op.lock().expect("op").insert("op://Dev/Stripe/key".into(), "sk_test_FROM_OP_42".into());
+    vault.op.lock().expect("op").insert("doppler://shop/dev/PAY_KEY".into(), "dp_FAKE_DOPPLER_77".into());
+    app.env_files(None, Some(vec![".env".into()])).expect("files");
+    app.env_set("STRIPE_SECRET_KEY", EnvSource::OnePassword, "op://Dev/Stripe/key").expect("1Password");
+    app.env_set("PAY_KEY", EnvSource::Doppler, "doppler://shop/dev/PAY_KEY").expect("Doppler");
+    app.env_set("DB_PASSWORD", EnvSource::Keychain, "hunter2-FAKE").expect("keychain");
+    assert!(app.env_set("BAD", EnvSource::Doppler, "doppler://shop/PAY_KEY").is_err());
+    let view = app.env_agents(None, "PAY_KEY", true).expect("gives one secret to agents");
+    let agents: Vec<(&str, bool)> = view.rows.iter().map(|r| (r.name.as_str(), r.agents)).collect();
+    assert_eq!(agents, vec![("API_BASE_URL", true), ("SESSION_SECRET", false), ("STRIPE_SECRET_KEY", false), ("PAY_KEY", true), ("DB_PASSWORD", false)]);
+
+    let f = app.create_feature("Pay with a saved card").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    let env = tl_testkit::AGENT_ENV.with(|e| e.borrow().clone());
+    let names: Vec<&str> = env.iter().map(|(k, _)| k.as_str()).collect();
+    assert_eq!(names, vec!["API_BASE_URL", "PAY_KEY"]);
+    assert_eq!(env[1].1, "dp_FAKE_DOPPLER_77");
+
+    app.env_set("STRIPE_SECRET_KEY", EnvSource::Plain, "pk_test_public").expect("now plain");
+    let thread = serde_json::to_string(&app.thread(&f.id).expect("thread")).expect("json");
+    assert!(!thread.contains("dp_FAKE_DOPPLER_77") && !thread.contains("hunter2-FAKE"), "{thread}");
+    assert!(thread.contains("Used •••••••• and •••••••• to call the API."));
 }
 
 #[test]
@@ -789,6 +874,7 @@ fn a_release_deploys_smoke_runs_waits_for_approval_and_rolls_back() {
     let mut config = app.setup_report().expect("report").config;
     config.deploy = Some(deploy.clone());
     app.save_config(&config).expect("saves");
+    app.env_set("DEPLOY_TOKEN", tl_core::EnvSource::Keychain, "dtok-FAKE-991").expect("keeps the deploy secret");
     let mut map = app.draft_map().expect("drafts");
     map.areas[0].screens[0].journeys[0].command = Some("sh smoke.sh".into());
     app.save_map(&map).expect("saves map");
@@ -809,6 +895,7 @@ fn a_release_deploys_smoke_runs_waits_for_approval_and_rolls_back() {
     assert!(smoke.2.iter().any(|(k, _)| k == "THREADLINE_RUN_DIR"));
     let deploy_env = &ran.iter().find(|r| r.1 == "deploy staging").expect("deployed").2;
     assert!(deploy_env.contains(&("THREADLINE_REF".into(), r1.commit.clone())));
+    assert!(deploy_env.contains(&("DEPLOY_TOKEN".into(), "dtok-FAKE-991".into())), "deploy commands get the repository's variables");
     assert_eq!(runs.runs.lock().expect("lock")[0].target, "staging", "the smoke run is kept as a map run");
     assert_eq!(r1.steps[3].smoke.len(), 1);
 
@@ -1446,6 +1533,24 @@ fn terminal_panes_restore_their_agent_session_and_close_with_the_layout() {
     assert_eq!(app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("attaches").restored.as_deref(), Some("12 passed"));
 }
 
+#[test]
+fn the_command_line_opens_a_terminal_without_a_window() {
+    let (app, _, _) = app(vec![]);
+    let f = app.create_feature("Coupons in cart").expect("creates");
+    let pane = app.new_pane(&f.id, None).expect("opens");
+    let layout = app.term_layout(&f.id).expect("layout");
+    assert_eq!(layout.tabs.len(), 1);
+    assert_eq!(layout.active.as_deref(), Some(layout.tabs[0].id.as_str()));
+    assert_eq!(layout.tabs[0].focus, pane);
+    app.write_pane(&pane, "ls\r").expect("types");
+    let (text, running, _) = app.read_pane(&pane).expect("reads");
+    assert!(running && text.contains("ls"));
+    let agent = app.new_pane(&f.id, Some("codex".into())).expect("opens an agent");
+    assert_ne!(agent, pane);
+    assert_eq!(app.term_layout(&f.id).expect("layout").tabs.len(), 2);
+    assert!(app.read_pane("nope").is_err());
+}
+
 /// Replays `script` on every run and keeps the extra tool rules each run was given.
 struct RuleWatcher {
     script: Vec<AgentEvent>,
@@ -1776,6 +1881,107 @@ fn a_design_round_stopped_by_the_limit_is_drawn_again_with_the_same_brief() {
     let briefs: Vec<String> = kinds(&app, &f.id).into_iter().filter_map(|k| if let EventKind::DesignRequested { brief, .. } = k { Some(brief) } else { None }).collect();
     assert_eq!(briefs, ["Calm and roomy", "Calm and roomy"]);
     assert_eq!(app.feature(&f.id).expect("loads").last_run.expect("run").purpose, tl_core::RunPurpose::Design);
+}
+
+fn until(mut done: impl FnMut() -> bool) {
+    for _ in 0..200 {
+        if done() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("timed out");
+}
+
+#[test]
+fn a_lead_starts_a_worker_that_asks_and_gets_its_answer() {
+    use tl_app::orchestration::{CliSetup, WorkerRequest};
+    use tl_core::orchestration::{LogKind, WorkState};
+    let (app, agent, lead) = held(true);
+    app.set_cli(CliSetup { env: vec![("THREADLINE_SOCKET".into(), "/data/daemon.sock".into())], guide: Some("/data/cli/threadline-guide.md".into()) });
+    assert!(app.start_worker(&lead, WorkerRequest { task: "  ".into(), ..WorkerRequest::default() }).is_err());
+    let w = app.start_worker(&lead, WorkerRequest { title: Some("API".into()), task: "Add the redeem endpoint".into(), ..WorkerRequest::default() }).expect("starts");
+    assert_eq!((w.title.as_str(), w.parent.as_ref()), ("API", Some(&lead)));
+    assert!(w.spec_approved && w.last_run.as_ref().is_some_and(|r| r.running));
+    assert_eq!(w.branch_from, app.feature(&lead).expect("lead").last_run.map(|r| r.branch), "starts from the lead's branch");
+    assert_eq!(app.feature(&lead).expect("lead").workers, vec![w.id.clone()]);
+    {
+        let prompts = agent.prompts.lock().expect("lock");
+        let first = &prompts.last().expect("prompt").0;
+        assert!(first.contains("You are a worker for FEAT-1") && first.contains("Add the redeem endpoint"));
+        assert!(first.contains("/data/cli/threadline-guide.md"));
+        let env = agent.envs.lock().expect("lock").last().cloned().expect("env");
+        assert!(env.contains(&("THREADLINE_FEATURE".into(), w.id.to_string())));
+        assert!(env.contains(&("THREADLINE_SOCKET".into(), "/data/daemon.sock".into())));
+    }
+
+    let asker = {
+        let (app, id) = (app.clone(), w.id.clone());
+        std::thread::spawn(move || app.ask(&id, "Same field as coupons?", std::time::Duration::from_secs(5)))
+    };
+    until(|| app.feature(&w.id).is_ok_and(|f| f.asked.is_some()));
+    assert_eq!(WorkState::of(&app.feature(&w.id).expect("loads")), WorkState::NeedsYou);
+    app.reply(&w.id, "Yes, the same field").expect("answers");
+    assert_eq!(asker.join().expect("joins").expect("asks").as_deref(), Some("Yes, the same field"));
+    assert_eq!(WorkState::of(&app.feature(&w.id).expect("loads")), WorkState::Working);
+
+    app.reply(&w.id, "Also handle expired cards").expect("goes in as a message");
+    assert!(agent.received.lock().expect("lock").contains(&"Also handle expired cards".to_string()));
+    assert_eq!(app.ask(&w.id, "Anything else?", std::time::Duration::from_millis(20)).expect("asks"), None);
+
+    app.lead_note(&lead, "API first, then UI").expect("notes");
+    let view = app.workers(&lead).expect("view");
+    assert_eq!(view.workers.len(), 1);
+    let kinds: Vec<LogKind> = view.log.iter().map(|l| l.kind).collect();
+    assert_eq!(kinds, [LogKind::Started, LogKind::Asked, LogKind::Answered, LogKind::Asked, LogKind::Note]);
+    assert_eq!(app.stop_all(&lead).expect("stops"), 2);
+}
+
+#[test]
+fn workers_wait_for_their_dependencies_and_a_free_slot_and_nest_three_deep() {
+    use tl_app::orchestration::WorkerRequest;
+    use tl_core::orchestration::{DropReason, LogKind, WorkState};
+    use tl_core::FeatureId;
+    let (app, agent, lead) = held(true);
+    let task = |t: &str| WorkerRequest { task: t.into(), ..WorkerRequest::default() };
+    let state = |id: &FeatureId| WorkState::of(&app.feature(id).expect("loads"));
+    assert_eq!(app.parallel_agents(), 3);
+
+    let a = app.start_worker(&lead, task("API")).expect("starts").id;
+    let b = app.start_worker(&lead, WorkerRequest { after: vec![a.clone()], ..task("UI") }).expect("waits").id;
+    assert_eq!(state(&b), WorkState::Waiting);
+    assert!(app.start_worker(&lead, WorkerRequest { after: vec![lead.clone()], ..task("Loop") }).is_err());
+    agent.finish("API done");
+    assert_eq!(state(&a), WorkState::Done);
+    assert_eq!(state(&b), WorkState::Working, "starts once API is done");
+    assert!(agent.prompts.lock().expect("lock").last().expect("prompt").0.contains("You are a worker for FEAT-1"));
+
+    let c = app.start_worker(&lead, task("Docs")).expect("starts").id;
+    let d = app.start_worker(&lead, task("Tests")).expect("waits for a slot").id;
+    assert_eq!((state(&c), state(&d)), (WorkState::Working, WorkState::Waiting));
+    assert_eq!(app.feature(&d).expect("loads").waiting_for, Some(vec![]));
+    agent.finish("Docs done");
+    assert_eq!(state(&d), WorkState::Working, "takes the freed slot");
+
+    let e = app.start_worker(&b, task("UI copy")).expect("nests").id;
+    let f = app.start_worker(&e, task("Korean copy")).expect("nests again").id;
+    assert!(app.start_worker(&f, task("Too deep")).is_err());
+    let view = app.workers(&lead).expect("view");
+    let tree: Vec<(String, u32)> = view.workers.iter().map(|w| (w.id.to_string(), w.depth)).collect();
+    let expect = |id: &FeatureId, depth: u32| (id.to_string(), depth);
+    assert_eq!(tree, [expect(&a, 1), expect(&b, 1), expect(&e, 2), expect(&f, 3), expect(&c, 1), expect(&d, 1)]);
+    assert_eq!(view.workers[2].parent.as_ref(), Some(&b));
+
+    app.stop_all(&lead).expect("stops");
+    assert_eq!((state(&e), state(&f)), (WorkState::Queued, WorkState::Queued), "waiting workers are called off");
+    assert!(app.workers(&lead).expect("view").log.iter().any(|l| l.kind == LogKind::Dropped && l.worker.as_ref() == Some(&f) && l.reason == Some(DropReason::Stopped)));
+
+    app.set_parallel_agents(1);
+    let g = app.start_worker(&lead, task("Changelog")).expect("starts");
+    let g2 = app.start_worker(&lead, task("Release note")).expect("waits");
+    assert_eq!((WorkState::of(&g), WorkState::of(&g2)), (WorkState::Working, WorkState::Waiting), "one agent at once");
+    let h = app.start_worker(&lead, WorkerRequest { after: vec![FeatureId::from_number(99)], ..task("Ghost") }).is_err();
+    assert!(h, "dependencies must exist");
 }
 
 const FAR: i64 = 9_000_000_000_000;
@@ -2165,4 +2371,118 @@ fn a_feature_spans_another_repository_of_the_project() {
     let after = app.unlink_repo(&f.id, &web_key).expect("unlinks");
     assert!(after.linked.is_empty());
     let _ = std::fs::remove_dir_all(web.parent().expect("parent"));
+}
+
+/// An agent whose sessions can't be picked up again, like one the generic driver runs without resume arguments.
+struct NoResume(ScriptedAgent);
+
+impl tl_core::ports::AgentDriver for NoResume {
+    fn id(&self) -> &str {
+        "crush"
+    }
+    fn label(&self) -> &str {
+        "Crush"
+    }
+    fn detect(&self) -> tl_core::ports::Detection {
+        tl_core::ports::Detection { agent: "crush".into(), label: "Crush".into(), installed: true, version: None, live_input: false }
+    }
+    fn start(&self, req: tl_core::ports::RunRequest, sink: tl_core::ports::AgentSink) -> tl_core::ports::PortResult<Box<dyn tl_core::ports::RunHandle>> {
+        self.0.start(req, sink)
+    }
+    fn resumes(&self, _session: &str) -> bool {
+        false
+    }
+}
+
+#[test]
+fn an_agent_that_cant_continue_its_session_gets_a_recap_on_the_next_turn() {
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let script = vec![
+        AgentEvent::Session("local-19a".into()),
+        AgentEvent::Text("Added the toggle.".into()),
+        AgentEvent::Finished { ok: true, summary: Some("Added the toggle.".into()), duration_ms: 1, cost_usd: None },
+    ];
+    let (app, ..) = app_with(Arc::new(NoResume(ScriptedAgent { script, prompts: prompts.clone() })), prompts.clone());
+    let f = app.create_feature("Mark todos done").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let crush = || SendOptions { agent: Some("crush".into()), ..SendOptions::default() };
+    app.send_message(&f.id, "Build the toggle", crush()).expect("first turn");
+    app.send_message(&f.id, "Now count what's left", crush()).expect("second turn");
+    let prompts = prompts.lock().expect("lock");
+    let (second, resume) = &prompts[1];
+    assert_eq!(resume, &None, "nothing to resume");
+    assert!(second.contains("- Build the toggle") && second.contains("Added the toggle."), "{second}");
+    assert!(second.contains("Now count what's left"));
+}
+
+#[test]
+fn hand_commits_stage_parts_amend_and_rename_the_branch() {
+    let repo = std::env::temp_dir().join(format!("tl-commit-flow-{}", std::process::id()));
+    std::fs::create_dir_all(repo.join(".threadline/worktrees/FEAT-1")).expect("folder");
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let script = vec![AgentEvent::Finished { ok: true, summary: Some("Percent codes multiply.".into()), duration_ms: 10, cost_usd: None }];
+    let agent: Arc<dyn tl_core::ports::AgentDriver> = Arc::new(ScriptedAgent { script, prompts: prompts.clone() });
+    let vcs = Arc::new(FakeVcs::default());
+    let config = Arc::new(MemoryConfig::default());
+    let (app, ..) = app_at(&repo, vec![agent], prompts, Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), Arc::default(), None, vcs.clone(), config);
+    let f = app.create_feature("쿠폰 적용").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    assert_eq!(app.feature(&f.id).expect("loads").last_run.expect("run").branch, "thread/feat-1-kupon-jeokyong");
+
+    let status = app.commit_status(&f.id).expect("status");
+    assert_eq!(status.files.len(), 1);
+    assert!(status.files[0].staged.is_none());
+    assert!(app.commit(&f.id, "Too early", false).is_err(), "nothing staged");
+    assert!(app.stage(&f.id, &["../etc/passwd".into()]).is_err());
+    let patch = app.commit_diff(&f.id, "src/lib.rs", false).expect("diff");
+    let status = app.stage_part(&f.id, &patch, false).expect("stages the part");
+    assert!(status.files[0].staged.is_some());
+
+    let draft = app.commit_draft(&f.id).expect("draft");
+    assert_eq!(draft, "쿠폰 적용\n\nPercent codes multiply.");
+    app.save_config(&tl_core::RepoConfig { commit_message: Some("{id}: {title}\n\n{files}".into()), plain_branches: true, ..tl_core::RepoConfig::default() }).expect("saves");
+    assert_eq!(app.commit_draft(&f.id).expect("draft"), "FEAT-1: 쿠폰 적용\n\n- src/lib.rs");
+
+    let status = app.commit(&f.id, "FEAT-1: coupons", false).expect("commits");
+    assert!(status.files.is_empty());
+    assert_eq!(status.branch, "thread/feat-1", "plain branch names rename the branch before the commit");
+    assert_eq!(vcs.renames.lock().expect("lock").as_slice(), ["thread/feat-1-kupon-jeokyong -> thread/feat-1"]);
+    assert_eq!(status.head.expect("own commit").subject, "FEAT-1: coupons");
+    app.commit(&f.id, "FEAT-1: coupons, fixed", true).expect("amends");
+    let kinds: Vec<_> = app.thread(&f.id).expect("thread").into_iter().map(|e| e.kind).collect();
+    assert!(kinds.iter().any(|k| matches!(k, EventKind::Committed { amend: true, .. })));
+    assert!(kinds.iter().any(|k| matches!(k, EventKind::BranchRenamed { .. })));
+    app.verify_qa(&f.id).expect("verifies");
+    app.ship(&f.id, ShipMethod::Merge).expect("ships what was committed and what is left");
+    assert!(app.commit(&f.id, "too late", true).is_err(), "shipped commits stay as they are");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+#[test]
+fn agent_line_notes_and_review_points() {
+    let summary = "Done.\n```notes\n[{\"path\": \"src/lib.rs\", \"line\": 2, \"text\": \"Rounds once at the end\"}]\n```";
+    let script = vec![AgentEvent::Finished { ok: true, summary: Some(summary.into()), duration_ms: 10, cost_usd: None }];
+    let (app, prompts, _) = app(script);
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    assert!(prompts.lock().expect("lock")[0].0.contains("```notes"), "the build prompt asks for line notes");
+    let kinds: Vec<_> = app.thread(&f.id).expect("thread").into_iter().map(|e| e.kind).collect();
+    let notes = kinds.iter().find_map(|k| match k {
+        EventKind::LineNotes { notes, .. } => Some(notes.clone()),
+        _ => None,
+    });
+    assert_eq!(notes.expect("notes")[0].text, "Rounds once at the end");
+
+    assert!(app.review_point(&f.id).expect("point").is_none());
+    let point = app.mark_reviewed(&f.id).expect("marks");
+    assert_eq!(point.commit, "point-FEAT-1");
+    assert_eq!(app.review_point(&f.id).expect("point"), Some(point.clone()));
+    assert_eq!(app.changes_since_review(&f.id, &point.commit).expect("files").len(), 2);
+    assert!(app.changes_since_review(&f.id, "someone-else").is_err(), "only the latest point");
+    let diff = app.diff_since_review(&f.id, "src/lib.rs", &point.commit, tl_core::ports::DiffOptions::default()).expect("diff");
+    assert!(diff.contains("+newer"));
+    assert_eq!(app.file_image(&f.id, "logo.png", true, Some(&point.commit)).expect("old").as_deref(), Some("data:image/png;base64,b2xk"));
+    assert!(app.file_image(&f.id, "src/lib.rs", false, None).is_err(), "not an image");
 }

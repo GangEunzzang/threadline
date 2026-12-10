@@ -1,0 +1,4 @@
+[
+  { "id": 2001, "node_id": "PRRC_1", "path": "src/cart.rs", "line": 23, "original_line": 23, "side": "RIGHT", "body": "Should rounding happen per code?", "user": { "login": "mina" }, "created_at": "2026-12-10T09:05:00Z" },
+  { "id": 2002, "node_id": "PRRC_2", "path": "src/cart.rs", "line": 23, "original_line": 23, "side": "RIGHT", "in_reply_to_id": 2001, "body": "Once at the end, like the receipt.", "user": { "login": "you" }, "created_at": "2026-12-10T09:10:00Z" }
+]

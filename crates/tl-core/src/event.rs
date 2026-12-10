@@ -259,6 +259,50 @@ pub enum EventKind {
     PrChecks { url: String, commit: String, failing: Vec<String> },
     PrMerged { url: String },
     PrClosed { url: String },
+    /// The feature is one run of a scheduled automation.
+    /// The agent and model the automation asked for.
+    AutomationStarted {
+        automation: String,
+        name: String,
+        run: String,
+        agent: String,
+        #[serde(default)]
+        model: Option<String>,
+    },
+    /// This feature does part of `parent`'s work as one of its workers.
+    WorkerOf { parent: FeatureId },
+    /// A worker feature took on part of this feature's work.
+    WorkerStarted { worker: FeatureId, agent: String, task: String },
+    /// The answer to what the agent asked while it waited for one.
+    AskAnswered { answer: String },
+    /// A line the lead agent wrote to its workers' log.
+    LeadNote { text: String },
+    /// The worker starts once every feature in `after` is done and an agent slot is free.
+    WorkerWaiting { after: Vec<FeatureId>, agent: String },
+    /// The worker stopped waiting without starting.
+    WorkerWaitEnded { reason: crate::orchestration::DropReason },
+    /// The feature builds on `parent`'s branch: it starts there, keeps up with it and opens its pull request into it.
+    StackedOn { parent: FeatureId, branch: String },
+    /// The feature it built on landed; it follows the default branch `onto` now, and its pull request was moved there.
+    Restacked { onto: String },
+    /// An agent started drafting a reply to review thread `thread`, reading the code without changing it.
+    ReplyDraftStarted { thread: String, agent: String },
+    /// The draft is waiting to be edited and sent by you; `ok` false keeps the reason in `text`.
+    ReplyDrafted {
+        thread: String,
+        ok: bool,
+        text: String,
+        #[serde(default)]
+        cost_usd: Option<f64>,
+    },
+    /// Work committed by hand from the feature's Commit view.
+    Committed { commit: String, subject: String, amend: bool },
+    /// The feature's branch got a new name; nothing else about the run changes.
+    BranchRenamed { from: String, to: String },
+    /// Notes the agent left on lines it changed in this run.
+    LineNotes { run_id: RunId, notes: Vec<crate::notes::LineNote> },
+    /// You marked every file viewed; `commit` holds the folder as it was then, for "since last review".
+    ReviewMarked { commit: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

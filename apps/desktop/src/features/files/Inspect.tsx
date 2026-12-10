@@ -4,32 +4,18 @@ import { useT, type Dict } from "../../shared/i18n";
 import { fit, zoomAt, type View } from "./panzoom";
 import styles from "./Files.module.css";
 
-const text: Dict<"before" | "after" | "side" | "swipe" | "only" | "divider" | "zoomIn" | "zoomOut" | "fit" | "canvas" | "compare"> = {
+const text: Dict<"zoomIn" | "zoomOut" | "fit" | "canvas"> = {
   en: {
-    before: "Before",
-    after: "After",
-    side: "Side by side",
-    swipe: "Swipe",
-    only: "After only",
-    divider: "Divider position",
     zoomIn: "Zoom in",
     zoomOut: "Zoom out",
     fit: "Fit",
     canvas: "Diagram. Drag to move, pinch or ⌘ scroll to zoom.",
-    compare: "Compare with before",
   },
   ko: {
-    before: "이전",
-    after: "이후",
-    side: "나란히",
-    swipe: "밀어 보기",
-    only: "이후만",
-    divider: "구분선 위치",
     zoomIn: "확대",
     zoomOut: "축소",
     fit: "맞춤",
     canvas: "다이어그램 · 끌어서 이동, 핀치나 ⌘ 스크롤로 확대",
-    compare: "이전과 비교",
   },
 };
 
@@ -123,63 +109,6 @@ export function PanZoom({ fitKey, children }: { fitKey: string; children: ReactN
           {t("fit")}
         </button>
       </div>
-    </div>
-  );
-}
-
-type Mode = "side" | "swipe" | "only";
-
-/** A changed image next to the version the feature started from. */
-export function ImageCompare({ before, after, name }: { before: string; after: string; name: string }) {
-  const t = useT(text);
-  const [mode, setMode] = useState<Mode>("side");
-  const [split, setSplit] = useState(50);
-  const stack = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    stack.current?.style.setProperty("--swipe", `${split}%`);
-  }, [split, mode]);
-  const modes: Mode[] = ["side", "swipe", "only"];
-  return (
-    <div className={styles.compare}>
-      <div className={styles.compareBar}>
-        <span className={styles.compareTitle}>{t("compare")}</span>
-        <span className={styles.segment} role="group">
-          {modes.map((m) => (
-            <button key={m} aria-pressed={mode === m} className={mode === m ? styles.segOn : styles.seg} onClick={() => setMode(m)}>
-              {t(m)}
-            </button>
-          ))}
-        </span>
-      </div>
-      {mode === "side" && (
-        <div className={styles.sideBySide}>
-          <figure className={styles.figure}>
-            <figcaption>{t("before")}</figcaption>
-            <img className={styles.image} src={before} alt={`${name} · ${t("before")}`} />
-          </figure>
-          <figure className={styles.figure}>
-            <figcaption>{t("after")}</figcaption>
-            <img className={styles.image} src={after} alt={`${name} · ${t("after")}`} />
-          </figure>
-        </div>
-      )}
-      {mode === "swipe" && (
-        <div className={styles.swipeWrap}>
-          <div ref={stack} className={styles.swipe}>
-            <img className={styles.swipeImg} src={before} alt={`${name} · ${t("before")}`} />
-            <img className={`${styles.swipeImg} ${styles.swipeAfter}`} src={after} alt={`${name} · ${t("after")}`} />
-            <span className={styles.swipeLine} aria-hidden="true" />
-            <span className={`${styles.swipeTag} ${styles.swipeTagBefore}`}>{t("before")}</span>
-            <span className={`${styles.swipeTag} ${styles.swipeTagAfter}`}>{t("after")}</span>
-          </div>
-          <input className={styles.swipeRange} type="range" min={0} max={100} value={split} aria-label={t("divider")} onChange={(e) => setSplit(Number(e.target.value))} />
-        </div>
-      )}
-      {mode === "only" && (
-        <div className={styles.imageWrap}>
-          <img className={styles.image} src={after} alt={name} />
-        </div>
-      )}
     </div>
   );
 }

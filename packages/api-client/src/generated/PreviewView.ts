@@ -5,4 +5,8 @@ export type PreviewView = { configured: boolean, command: string, url: string, r
 /**
  * The same app with the element picker added, when it could be set up.
  */
-picker: string | null, };
+picker: string | null, 
+/**
+ * The browser profile whose cookies the preview uses.
+ */
+profile: string, };

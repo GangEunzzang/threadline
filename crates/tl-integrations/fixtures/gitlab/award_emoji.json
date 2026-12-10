@@ -1,0 +1,4 @@
+[
+  { "id": 4001, "name": "thumbsup", "user": { "id": 5, "username": "ana" }, "awardable_type": "Note" },
+  { "id": 4002, "name": "heart", "user": { "id": 3, "username": "you" }, "awardable_type": "Note" }
+]

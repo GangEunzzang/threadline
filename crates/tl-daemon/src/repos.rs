@@ -20,16 +20,67 @@ impl Clock for SystemClock {
     fn now_ms(&self) -> i64 {
         SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
     }
+
+    fn local_offset_ms(&self, at_ms: i64) -> i64 {
+        use chrono::{Offset, TimeZone};
+        chrono::Local.timestamp_millis_opt(at_ms).single().map(|d| i64::from(d.offset().fix().local_minus_utc()) * 1000).unwrap_or(0)
+    }
 }
 
-fn term_sink(tx: broadcast::Sender<String>) -> tl_checks::TermSink {
+/// Bytes held back at the end of a pane's output because they might be the start of a secret.
+#[derive(Default)]
+struct Held {
+    at: u64,
+    bytes: Vec<u8>,
+}
+
+fn term_sink(tx: broadcast::Sender<String>, redactor: Arc<tl_core::Redactor>) -> tl_checks::TermSink {
     use base64::Engine;
-    Arc::new(move |out: tl_core::ports::TermOutput| {
-        let event = match out {
-            tl_core::ports::TermOutput::Data { pane, at, bytes } => DaemonEvent::TermData { pane, at, data: base64::engine::general_purpose::STANDARD.encode(bytes) },
-            tl_core::ports::TermOutput::Exit { pane, code } => DaemonEvent::TermExit { pane, code },
-        };
+    let held: Mutex<HashMap<String, Held>> = Mutex::new(HashMap::new());
+    let send = move |event: DaemonEvent| {
         if let Ok(line) = serde_json::to_string(&ServerMessage::Event { event }) {
+            let _ = tx.send(line);
+        }
+    };
+    let data = |pane: String, at: u64, bytes: &[u8]| DaemonEvent::TermData { pane, at, data: base64::engine::general_purpose::STANDARD.encode(bytes) };
+    Arc::new(move |out: tl_core::ports::TermOutput| match out {
+        tl_core::ports::TermOutput::Data { pane, at, bytes } => {
+            let Ok(mut held) = held.lock() else { return };
+            let h = held.entry(pane.clone()).or_default();
+            if h.bytes.is_empty() || h.at + h.bytes.len() as u64 != at {
+                h.bytes.clear();
+                h.at = at;
+            }
+            h.bytes.extend_from_slice(&bytes);
+            redactor.mask_bytes(&mut h.bytes);
+            let keep = redactor.hold(&h.bytes);
+            let ready: Vec<u8> = h.bytes.drain(..h.bytes.len() - keep).collect();
+            let start = h.at;
+            h.at += ready.len() as u64;
+            if !ready.is_empty() {
+                send(data(pane, start, &ready));
+            }
+        }
+        tl_core::ports::TermOutput::Exit { pane, code } => {
+            let rest = held.lock().ok().and_then(|mut h| h.remove(&pane));
+            if let Some(rest) = rest.filter(|r| !r.bytes.is_empty()) {
+                send(data(pane.clone(), rest.at, &rest.bytes));
+            }
+            send(DaemonEvent::TermExit { pane, code });
+        }
+    })
+}
+
+/// Tells every window, and macOS itself when no window is connected.
+fn automation_listener(tx: broadcast::Sender<String>, repo: String, clients: Arc<std::sync::atomic::AtomicUsize>) -> tl_app::automations::AutomationListener {
+    Arc::new(move |notice: Option<tl_core::AutomationNotice>| {
+        if let Some(n) = &notice
+            && clients.load(std::sync::atomic::Ordering::Relaxed) == 0
+        {
+            crate::notify::post(n);
+        }
+        let msg = ServerMessage::Event { event: DaemonEvent::Automations { repo: repo.clone(), notice } };
+        if let Ok(line) = serde_json::to_string(&msg) {
             let _ = tx.send(line);
         }
     })
@@ -44,9 +95,18 @@ pub struct Repos {
     pub usage: Arc<tl_app::usage::UsageBook>,
     pub machine: Arc<crate::machine::Machine>,
     pub claude: Arc<tl_agents::ClaudeSetup>,
+    pub agents: tl_core::ports::AgentList,
+    pub clis: Arc<crate::agents::Agents>,
+    pub plugins: Arc<crate::plugins::Plugins>,
     terminals: Arc<tl_checks::PtyTerminals>,
     pub projects: crate::projects::Projects,
     pub remotes: Arc<crate::remote::Remotes>,
+    browser: Arc<tl_project::LocalBrowser>,
+    vault: Arc<tl_project::LocalVault>,
+    redactor: Arc<tl_core::Redactor>,
+    /// Windows connected right now; with none, automation notices go to macOS directly.
+    pub clients: Arc<std::sync::atomic::AtomicUsize>,
+    cli: tl_app::orchestration::CliSetup,
 }
 
 impl Repos {
@@ -55,24 +115,57 @@ impl Repos {
         let machine = Arc::new(crate::machine::Machine::load(&data_dir));
         let claude = Arc::new(tl_agents::ClaudeSetup::new(data_dir.join("agent-tools")));
         claude.set(machine.prefs().user_tools);
-        let terminals = Arc::new(tl_checks::PtyTerminals::saving_to(term_sink(events.clone()), data_dir.join("terminals")));
+        let redactor = Arc::new(tl_core::Redactor::default());
+        let terminals = Arc::new(tl_checks::PtyTerminals::saving_to(term_sink(events.clone(), redactor.clone()), data_dir.join("terminals")));
         claude.set_allow_user_mcp(machine.prefs().allow_user_mcp);
+        let clis = Arc::new(crate::agents::Agents::load(&data_dir, claude.clone()));
+        let agents = clis.list.clone();
+        let plugins = crate::plugins::Plugins::load(&data_dir, crate::server::socket_path(&data_dir), events.clone());
+        let cli = crate::cli::setup(&data_dir, &crate::server::socket_path(&data_dir));
         let accounts = Arc::new(tl_agents::LocalAccounts::new(&data_dir));
         let remotes = crate::remote::Remotes::new(data_dir.clone(), events.clone(), tokio::runtime::Handle::current());
         let projects = crate::projects::Projects::new(&data_dir);
         Self {
             projects,
             remotes,
-            data_dir,
+            clis,
+            plugins,
             apps: Mutex::new(HashMap::new()),
             events,
             started_ms: SystemClock.now_ms(),
             processes: Arc::new(tl_checks::ShellProcesses::default()),
             usage: Arc::new(tl_app::usage::UsageBook::with_accounts(tl_agents::builtin(claude.clone()), Arc::new(SystemClock), accounts)),
+            agents,
             machine,
             claude,
             terminals,
+            browser: Arc::new(tl_project::LocalBrowser::new(&data_dir)),
+            vault: Arc::new(tl_project::LocalVault::new(&data_dir)),
+            redactor,
+            data_dir,
+            clients: Arc::default(),
+            cli,
         }
+    }
+
+    pub fn agents_at_once(&self) -> u32 {
+        self.machine.prefs().parallel_agents.max(1)
+    }
+
+    /// Repositories that have automations: the ones open here and the recent ones whose config lists some.
+    pub fn automated(&self) -> Vec<App> {
+        let mut out: Vec<App> = self.apps().into_iter().filter(|a| a.has_automations()).collect();
+        for info in self.recent() {
+            let path = Path::new(&info.path);
+            if out.iter().any(|a| a.repo() == path) {
+                continue;
+            }
+            let listed = tl_core::ports::ConfigFile::read(&RepoConfigFile, path).ok().flatten().is_some_and(|c| !c.automations.is_empty());
+            if listed && let Ok(app) = self.get(&info.path) {
+                out.push(app);
+            }
+        }
+        out
     }
 
     /// Writes every terminal's output to disk, so it shows again after the background service restarts.
@@ -157,9 +250,9 @@ impl Repos {
             specs: Arc::new(RepoSpecFiles),
             vcs: Arc::new(GitCli),
             clock: Arc::new(SystemClock),
-            agents: tl_agents::builtin(self.claude.clone()),
+            agents: self.agents.clone(),
             checks: Arc::new(tl_checks::ShellChecks),
-            prs: Arc::new(tl_git::GhCli),
+            prs: Arc::new(tl_integrations::Hosts::system()),
             project: Arc::new(tl_project::LocalProject),
             config: Arc::new(RepoConfigFile),
             designs: Arc::new(RepoDesignFiles),
@@ -174,6 +267,9 @@ impl Repos {
             deployer: Arc::new(tl_deploy::CommandDeployer::default()),
             releases: Arc::new(tl_deploy::LocalReleases),
             terminals: self.terminals.clone(),
+            browser: self.browser.clone(),
+            vault: self.vault.clone(),
+            redactor: self.redactor.clone(),
             usage: self.usage.clone(),
         };
         let tx = self.events.clone();
@@ -185,12 +281,17 @@ impl Repos {
             }
         });
         let app = App::new(root, ports, publish).map_err(|e| e.to_string())?;
+        app.on_automations(automation_listener(self.events.clone(), root.to_string_lossy().into_owned(), self.clients.clone()));
+        app.set_cli(self.cli.clone());
+        app.set_parallel_agents(self.machine.prefs().parallel_agents as usize);
         if let Err(e) = app.close_unowned_runs() {
             eprintln!("threadline-daemon: could not close runs left open in {}: {e}", root.display());
         }
+        app.start_ready_workers();
         if let Err(e) = app.arm_paused_runs() {
             eprintln!("threadline-daemon: could not set up paused runs in {}: {e}", root.display());
         }
+        app.learn_secrets(root);
         apps.insert(root.to_path_buf(), app.clone());
         Ok(app)
     }

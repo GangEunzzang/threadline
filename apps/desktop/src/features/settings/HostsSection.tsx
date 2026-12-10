@@ -104,7 +104,7 @@ function OpenRepo({ host, onClose }: { host: string; onClose: () => void }) {
   const t = useT(text);
   const setRepo = useRoute((s) => s.setRepo);
   const [path, setPath] = useState("");
-  const recent = useQuery({ queryKey: ["host-recent", host], queryFn: () => call("hosts.recent", { alias: host }) });
+  const recent = useQuery({ queryKey: ["host-recent", host], queryFn: () => call("remote.recent", { alias: host }) });
   const open = useMutation({ mutationFn: (key: string) => call("repo.open", { path: key }), onSuccess: (info) => setRepo(info) });
   return (
     <div className={styles.form}>
@@ -142,8 +142,8 @@ function HostRow({ host }: { host: HostView }) {
   const [opening, setOpening] = useState(false);
   const act = useMutation({
     mutationFn: (what: "connect" | "disconnect" | "remove") =>
-      what === "connect" ? call("hosts.connect", { alias: host.alias }) : what === "disconnect" ? call("hosts.disconnect", { alias: host.alias }) : call("hosts.remove", { alias: host.alias }),
-    onSettled: () => void client.invalidateQueries({ queryKey: keys.hosts }),
+      what === "connect" ? call("remote.connect", { alias: host.alias }) : what === "disconnect" ? call("remote.disconnect", { alias: host.alias }) : call("remote.remove", { alias: host.alias }),
+    onSettled: () => void client.invalidateQueries({ queryKey: keys.remoteHosts }),
   });
   const live = host.state !== "offline" && host.state !== "failed";
   const agents = host.agents.map((a) => (a.version ? `${a.label} ${a.version}` : a.label)).join(", ");
@@ -183,11 +183,11 @@ function AddHost({ suggestions, onDone }: { suggestions: string[]; onDone: () =>
   const client = useQueryClient();
   const [alias, setAlias] = useState(suggestions[0] ?? "");
   const [tested, setTested] = useState<{ alias: string; result: HostTest } | null>(null);
-  const test = useMutation({ mutationFn: (a: string) => call("hosts.test", { alias: a }), onSuccess: (result, a) => setTested({ alias: a, result }) });
+  const test = useMutation({ mutationFn: (a: string) => call("remote.test", { alias: a }), onSuccess: (result, a) => setTested({ alias: a, result }) });
   const add = useMutation({
-    mutationFn: (a: string) => call("hosts.add", { alias: a }),
+    mutationFn: (a: string) => call("remote.add", { alias: a }),
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: keys.hosts });
+      void client.invalidateQueries({ queryKey: keys.remoteHosts });
       onDone();
     },
   });

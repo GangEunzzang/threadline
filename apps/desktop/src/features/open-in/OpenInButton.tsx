@@ -16,7 +16,7 @@ export function OpenInButton({ repo, id }: { repo: string; id: FeatureId }) {
   const t = useT(text);
   const remote = !!remoteOf(repo);
   const local = useOpenApps();
-  const onHost = useQuery({ queryKey: ["host-apps"], queryFn: () => call("hosts.apps"), enabled: remote, staleTime: 300_000 });
+  const onHost = useQuery({ queryKey: ["host-apps"], queryFn: () => call("remote.apps"), enabled: remote, staleTime: 300_000 });
   const apps = remote ? onHost : local;
   const preferred = useOpenInPref((s) => s.app);
   const open = useOpenIn(repo, id);

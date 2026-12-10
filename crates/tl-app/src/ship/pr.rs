@@ -65,6 +65,9 @@ impl App {
 
     /// Records what changed on GitHub since the thread last heard: merged, closed, or checks finished on a new commit.
     pub(crate) fn observe_pr(&self, id: &FeatureId, feature: &FeatureView, status: &PrStatus) {
+        if let Ok(mut seen) = self.inner.pr_seen.lock() {
+            seen.insert(id.clone(), status.clone());
+        }
         let Some(ship) = feature.shipped.as_ref() else { return };
         let Some(url) = ship.open_pr().map(str::to_string) else { return };
         if status.url != url {

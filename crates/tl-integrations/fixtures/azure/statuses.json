@@ -1,0 +1,8 @@
+{
+  "value": [
+    { "id": 1, "iterationId": 1, "state": "pending", "description": "test running", "context": { "name": "test", "genre": "" }, "targetUrl": "https://ci.example.com/2" },
+    { "id": 2, "iterationId": 1, "state": "succeeded", "description": "build passed", "context": { "name": "build", "genre": "" }, "targetUrl": "https://ci.example.com/1" },
+    { "id": 3, "iterationId": 1, "state": "failed", "description": "test failed", "context": { "name": "test", "genre": "" }, "targetUrl": "https://ci.example.com/2" }
+  ],
+  "count": 3
+}

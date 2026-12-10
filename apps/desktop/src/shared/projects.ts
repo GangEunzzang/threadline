@@ -33,7 +33,7 @@ export function useProjects(enabled = true) {
 }
 
 export function useHosts(enabled = true) {
-  return useQuery({ queryKey: keys.hosts, queryFn: () => call("hosts.list"), enabled, staleTime: 30_000 });
+  return useQuery({ queryKey: keys.remoteHosts, queryFn: () => call("remote.list"), enabled, staleTime: 30_000 });
 }
 
 export function hostOf(hosts: HostView[] | undefined, repo: string) {
