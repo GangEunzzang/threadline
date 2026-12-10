@@ -195,7 +195,10 @@ impl UsageBook {
             }
             UsageStatus::ApiKey | UsageStatus::SignedOut | UsageStatus::Expired => {
                 e.fresh_until = now + FRESH_MS;
-                e.report = Some(report);
+                let from_run = e.reports && e.report.as_ref().is_some_and(|r| r.status == UsageStatus::Ok && !r.windows.is_empty());
+                if !from_run {
+                    e.report = Some(report);
+                }
             }
         }
     }
@@ -285,5 +288,17 @@ mod tests {
         book.reports(false);
         book.note_run("claude_code", &[LimitWindow::new(300, 100.0, Some(5_000_000))]);
         assert_eq!(book.blocked_until("claude_code"), Some(5_000_000));
+    }
+
+    #[test]
+    fn a_signed_out_account_keeps_what_the_run_reported() {
+        let (book, account, _) = book();
+        *account.status.lock().expect("status") = UsageStatus::SignedOut;
+        assert_eq!(book.reports(false)[0].status, UsageStatus::SignedOut);
+        book.note_run("claude_code", &[LimitWindow::new(300, 42.0, Some(5_000_000))]);
+        book.ran("claude_code");
+        let report = &book.reports(false)[0];
+        assert_eq!(account.calls.load(Ordering::SeqCst), 2, "the account was asked again");
+        assert_eq!((report.status, report.windows[0].used_percent), (UsageStatus::Ok, 42.0));
     }
 }

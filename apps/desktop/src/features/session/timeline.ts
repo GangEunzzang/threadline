@@ -265,6 +265,11 @@ export type Item =
 type Draft<T> = T extends unknown ? Omit<T, "seq"> : never;
 
 /** `FEAT-1-run-12` → 12, the message that started the run. */
+/** The agent's own words for a plan limit (e.g. "Claude AI usage limit reached|1797000000"); the limit row says it better. */
+export function saysLimitHit(text: string): boolean {
+  return /usage limit|rate limit|hit your limit|limit reached|limit has been reached/i.test(text);
+}
+
 export function runSeq(runId: string): number | null {
   const n = Number(runId.split("-run-")[1]);
   return Number.isFinite(n) ? n : null;
@@ -397,7 +402,7 @@ export function buildTimeline(events: Event[]): Item[] {
       }
       case "files_changed": {
         const run = runs.get(k.run_id);
-        if (run) run.files = k.files;
+        if (run && !run.finished) run.files = k.files;
         break;
       }
       case "run_finished": {

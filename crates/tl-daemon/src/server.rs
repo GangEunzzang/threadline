@@ -12,6 +12,11 @@ pub fn socket_path(data_dir: &std::path::Path) -> PathBuf {
     data_dir.join("daemon.sock")
 }
 
+/// The language the app last sent, so text written before it connects (CLI, bots, automations) follows it after a restart.
+pub fn locale_file(data_dir: &std::path::Path) -> PathBuf {
+    data_dir.join("locale")
+}
+
 pub async fn serve(data_dir: PathBuf) -> Result<(), String> {
     let sock = socket_path(&data_dir);
     if UnixStream::connect(&sock).await.is_ok() {
@@ -21,6 +26,7 @@ pub async fn serve(data_dir: PathBuf) -> Result<(), String> {
     let _ = std::fs::remove_file(&sock);
     let listener = UnixListener::bind(&sock).map_err(|e| format!("bind {}: {e}", sock.display()))?;
     eprintln!("threadline-daemon: listening on {}", sock.display());
+    tl_core::i18n::set_korean(std::fs::read_to_string(locale_file(&data_dir)).is_ok_and(|l| l.trim() == "ko"));
     let repos = Arc::new(Repos::new(data_dir));
     repos.companion.attach(&repos);
     if repos.machine.prefs().start_at_login

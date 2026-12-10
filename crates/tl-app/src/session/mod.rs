@@ -420,7 +420,7 @@ impl App {
             };
             let _ = app.record(&feature_id, kind);
         });
-        let read_only = matches!(purpose, RunPurpose::SpecReview | RunPurpose::SpecAsk);
+        let read_only = read_only(purpose);
         let mut extra_dirs: Vec<std::path::PathBuf> = options.attachments.iter().filter_map(|f| std::path::Path::new(f).parent().map(|p| p.to_path_buf())).collect();
         extra_dirs.extend(feature.linked.iter().map(|l| std::path::PathBuf::from(&l.folder)));
         extra_dirs.sort();
@@ -795,9 +795,22 @@ pub(crate) fn slug(title: &str) -> String {
     if joined.is_empty() { "feature".into() } else { joined }
 }
 
+/// Runs that only read: the spec review and questions, and the check of the done-when items against the build.
+fn read_only(purpose: RunPurpose) -> bool {
+    matches!(purpose, RunPurpose::SpecReview | RunPurpose::SpecAsk | RunPurpose::Verify)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::slug;
+    use super::{read_only, slug};
+    use tl_core::RunPurpose;
+
+    #[test]
+    fn checking_the_spec_changes_no_files() {
+        assert!(read_only(RunPurpose::Verify));
+        assert!(read_only(RunPurpose::SpecReview) && read_only(RunPurpose::SpecAsk));
+        assert!(!read_only(RunPurpose::Build));
+    }
 
     #[test]
     fn slugs_are_short_and_ascii() {

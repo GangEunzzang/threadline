@@ -13,7 +13,7 @@ import { Refused, type ToolLink } from "./Refused";
 import styles from "./Chat.module.css";
 import { Composer } from "./Composer";
 import { FindBar } from "./FindBar";
-import { agentLabel, buildTimeline, latestTasks, tokenCount, type AgentItem, type Item, type PlanItem } from "./timeline";
+import { agentLabel, buildTimeline, latestTasks, saysLimitHit, tokenCount, type AgentItem, type Item, type PlanItem } from "./timeline";
 import { CompactCard, FeatureLink, ReplyActions, RewoundRow, UserRow } from "./ChatRows";
 import { HelpersChip, HelpersStrip } from "./Helpers";
 import { ComputerAskCard, ComputerCard } from "./Computer";
@@ -212,7 +212,7 @@ function AgentMessage({ item, running, spec, tools, ctx }: { item: AgentItem; ru
       {item.finished?.ok && item.turn != null && !item.continued && !running && <ReplyActions repo={ctx.repo} feature={ctx.feature} turn={item.turn} reply={lastText?.type === "text" ? lastText.text : ""} />}
       {item.finished && !item.finished.ok && (
         <span className={styles.failed}>
-          {item.finished.summary && item.finished.summary !== lastText?.text ? item.finished.summary : t("stopped")}
+          {item.finished.summary && item.finished.summary !== lastText?.text && !saysLimitHit(item.finished.summary) ? item.finished.summary : t("stopped")}
         </span>
       )}
     </div>

@@ -1,7 +1,7 @@
 import type { Event, EventKind } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
 import { useLang } from "../../shared/i18n";
-import { buildTimeline, latestTasks, serverOf, tokenCount, toolLabel, type AgentItem } from "./timeline";
+import { buildTimeline, latestTasks, saysLimitHit, serverOf, tokenCount, toolLabel, type AgentItem } from "./timeline";
 
 useLang.getState().setPref("en");
 
@@ -30,6 +30,23 @@ describe("buildTimeline", () => {
     ]);
     expect(agent.files).toHaveLength(1);
     expect(agent.finished?.ok).toBe(true);
+  });
+
+  it("keeps a reply's files as the run left them, not the person's later edits", () => {
+    const run_id = "FEAT-1-run-4";
+    const items = buildTimeline([
+      ev({ type: "run_started", run_id, agent: "claude_code", branch: "b", worktree: "w", base: "c", purpose: "build" }),
+      ev({ type: "files_changed", run_id, files: [{ path: "a.rs", added: 2, removed: 0 }] }),
+      ev({ type: "run_finished", run_id, ok: true, summary: "Done", duration_ms: 4000, cost_usd: null }),
+      ev({ type: "files_changed", run_id, files: [{ path: "a.rs", added: 2, removed: 0 }, { path: "notes.md", added: 0, removed: 0 }] }),
+    ]);
+    expect((items[0] as AgentItem).files.map((f) => f.path)).toEqual(["a.rs"]);
+  });
+
+  it("tells a plan-limit message from other failures", () => {
+    expect(saysLimitHit("Claude AI usage limit reached|1797000000")).toBe(true);
+    expect(saysLimitHit("You've hit your limit · resets 3pm")).toBe(true);
+    expect(saysLimitHit("Tests failed: 3 of 10")).toBe(false);
   });
 
   it("adds up the tokens a run reports", () => {
