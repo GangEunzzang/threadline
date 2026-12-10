@@ -178,11 +178,12 @@ pub fn merge(saved: &FeatureMap, drafted: &FeatureMap, before: &[String], change
                     screen.id = (2..).map(|n| format!("{base}-{n}")).find(|id| !taken(id)).unwrap_or(base);
                 }
                 let causes = causes_for(&screen, changed);
-                changes.push(MapChange { kind: MapChangeKind::Added, screen: screen.id.clone(), name: screen.name.clone(), route: screen.route.clone(), area: area.name.clone(), causes });
+                let home = area_for(&map, &r).unwrap_or_else(|| area.name.clone());
+                changes.push(MapChange { kind: MapChangeKind::Added, screen: screen.id.clone(), name: screen.name.clone(), route: screen.route.clone(), area: home.clone(), causes });
                 added.push(screen.id.clone());
-                match map.areas.iter_mut().find(|a| a.name == area.name) {
+                match map.areas.iter_mut().find(|a| a.name == home) {
                     Some(a) => a.screens.push(screen),
-                    None => map.areas.push(MapArea { name: area.name.clone(), screens: vec![screen] }),
+                    None => map.areas.push(MapArea { name: home, screens: vec![screen] }),
                 }
             }
         }
@@ -207,6 +208,19 @@ pub fn merge(saved: &FeatureMap, drafted: &FeatureMap, before: &[String], change
         }
     }
     Merged { map, changes, routes }
+}
+
+/// `/products/:id/reviews` → `products`; none for `/` or a route that starts with a parameter.
+fn first_segment(route: &str) -> Option<&str> {
+    let first = route.split('/').find(|p| !p.is_empty() && !(p.starts_with('(') && p.ends_with(')')))?;
+    let first = first.strip_suffix(".html").unwrap_or(first);
+    (!first.starts_with([':', '['])).then_some(first)
+}
+
+/// The saved area whose screens already live under the route's first segment.
+fn area_for(map: &FeatureMap, route: &str) -> Option<String> {
+    let seg = first_segment(route)?;
+    map.areas.iter().find(|a| a.screens.iter().any(|s| first_segment(&normal_route(&s.route)) == Some(seg))).map(|a| a.name.clone())
 }
 
 fn causes_for(s: &MapScreen, changed: &[(ChangeCause, Vec<String>)]) -> Vec<ChangeCause> {
@@ -515,6 +529,24 @@ mod tests {
         assert_eq!(m.changes.len(), 1);
         assert_eq!(m.changes[0].screen, "about-2");
         assert_eq!(m.map.areas[1].name, "Admin");
+    }
+
+    #[test]
+    fn a_new_screen_joins_the_area_that_already_holds_its_route() {
+        let saved = FeatureMap { areas: vec![MapArea { name: "Shop".into(), screens: vec![screen("products", "/products", &["p.tsx"]), screen("product", "/products/:id", &["d.tsx"])] }, MapArea { name: "Account".into(), screens: vec![screen("signin", "/signin", &["s.tsx"])] }] };
+        let mut drafted = saved.clone();
+        drafted.areas.push(MapArea { name: "Products".into(), screens: vec![screen("reviews", "/products/:id/reviews", &["r.tsx"])] });
+        drafted.areas.push(MapArea { name: "Wishlist".into(), screens: vec![screen("wishlist", "/wishlist.html", &["wishlist.html"])] });
+        let before = vec!["/products".to_string(), "/products/:id".to_string(), "/signin".to_string()];
+        let m = merge(&saved, &drafted, &before, &[]);
+        let added: Vec<(&str, &str)> = m.changes.iter().map(|c| (c.screen.as_str(), c.area.as_str())).collect();
+        assert_eq!(added, vec![("reviews", "Shop"), ("wishlist", "Wishlist")]);
+        let names: Vec<&str> = m.map.areas.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, vec!["Shop", "Account", "Wishlist"]);
+        assert_eq!(m.map.areas[0].screens.len(), 3);
+        assert_eq!(first_segment("/(tabs)/history"), Some("history"));
+        assert_eq!(first_segment("/:id"), None);
+        assert_eq!(first_segment("/"), None);
     }
 
     #[test]

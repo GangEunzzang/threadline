@@ -33,8 +33,8 @@ export function ResourcePill({ connected }: { connected: boolean }) {
   if (!v) return null;
   const level = v.machine?.pressure ?? "normal";
   const memory = bytes(v.memory);
-  const usage = t("usage", { cpu: cpu(v.cpu), memory });
   const alert = level === "critical" ? t("critical", { memory }) : level === "warn" ? t("warn", { memory }) : null;
+  const usage = alert ? memory : t("usage", { cpu: cpu(v.cpu), memory });
   return (
     <button className={styles.pill} data-level={level} title={alert ? `${alert}. ${t("title")}` : t("title")} aria-label={alert ?? undefined} onClick={() => go({ name: "resources" })}>
       <Icon name="gauge" size={12} />

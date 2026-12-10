@@ -83,6 +83,10 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- A screen the map finds in a new commit joins the area that already holds its route, and a root HTML page such as `wishlist.html` becomes the area and screen **Wishlist**, not **Wishlist.html**.
+- Status colour stays in dots and icons: the Map headline's failing count is a pill next to **8 screens** instead of red text, the spec's "questions from the agent" heading is plain with an orange dot, and **Approved** in the spec history, **Saved** under a design round and **Approved** on the design canvas keep their words in the secondary text colour.
+- When the sidebar shows **Memory tight** or **Out of memory**, the usage next to it is just the memory, so it no longer cuts off mid-number at the 232px sidebar.
+- Map cards give the route its own line, so `/products` and `/checkout` are no longer cut off by the state and feature beside them. Design options on the board line up at the same height with **Pick this** at the bottom, and a feature's **Screens it changes** keeps **Show on map** and **Screen page** together when the column is narrow.
 - A request the background service doesn't know now gets an error for its own id, so the app no longer waits forever on it and later calls on the same connection keep working.
 - Badges keep their label in the secondary text colour and show the state colour only in their dot, as the design rules say (they were tinted orange, red or green).
 - An app built with `pnpm app:install` no longer asks for access to Desktop or Documents after every rebuild or update from source: the build signs the app and the programs inside it with one local identity (`scripts/local-signing.sh`), so macOS keeps the permission. The background service also no longer reads every recent repository when it starts; it opens only the ones known to have automations.

@@ -2,7 +2,7 @@
 .page > * { width: 100%; max-width: 960px; margin: 0 auto; box-sizing: border-box; }
 .headActions { display: inline-flex; gap: 6px; }
 .hero { margin: 0; font-size: var(--tl-size-title); font-weight: var(--tl-weight-strong); letter-spacing: -0.02em; }
-.failing { color: var(--tl-bad); }
+.heroRow { display: flex; align-items: center; gap: var(--tl-space-4); flex-wrap: wrap; }
 .help { margin: 0; font-size: var(--tl-size-meta); color: var(--tl-muted); line-height: 1.6; }
 .help code, .screenMeta code, .facts code, .output code { font-family: var(--tl-mono); font-size: var(--tl-size-micro); }
 .area { display: flex; flex-direction: column; gap: 8px; }
@@ -93,8 +93,8 @@
 @keyframes pulse { 50% { opacity: 0.35; } }
 .tileName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--tl-weight-medium); }
 .tileState { flex: none; font-size: var(--tl-size-meta); color: var(--tl-sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.tileMeta { display: flex; align-items: center; gap: var(--tl-space-3); padding: var(--tl-space-2) var(--tl-space-5) var(--tl-space-4) calc(var(--tl-space-5) + 12px); min-width: 0; font-size: var(--tl-size-micro); color: var(--tl-muted); white-space: nowrap; overflow: hidden; }
-.tileRoute { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--tl-mono); }
+.tileMeta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tl-space-1) var(--tl-space-3); padding: var(--tl-space-2) var(--tl-space-5) var(--tl-space-4) calc(var(--tl-space-5) + 12px); min-width: 0; font-size: var(--tl-size-micro); color: var(--tl-muted); white-space: nowrap; overflow: hidden; }
+.tileRoute { flex: 1 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--tl-mono); }
 .tileStep { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--tl-sub); font-weight: var(--tl-weight-medium); }
 .tileFeatures { margin-left: auto; font-family: var(--tl-mono); }
 .tileActions { position: absolute; top: var(--tl-space-4); right: var(--tl-space-4); display: inline-flex; border-radius: var(--tl-radius-control); background: var(--tl-raised); box-shadow: var(--tl-shadow-pop); opacity: 0; transition: opacity var(--tl-dur-fast) var(--tl-ease); }
