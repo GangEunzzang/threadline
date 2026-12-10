@@ -326,6 +326,21 @@ impl LivingMap {
     }
 }
 
+/// Where the repository's own checkout stands against the branch it should be on, before map runs test it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct CheckoutView {
+    /// None when detached.
+    pub branch: Option<String>,
+    /// What it is compared with, such as `origin/main`; none when there's nothing to compare with.
+    pub against: Option<String>,
+    pub behind: u32,
+    /// Uncommitted changes to tracked files: Threadline won't update the checkout.
+    pub dirty: bool,
+    /// The remote couldn't be reached; `behind` counts from the last fetch.
+    pub offline: bool,
+}
+
 fn push_once(list: &mut Vec<String>, id: &str) {
     if !list.iter().any(|s| s == id) {
         list.push(id.to_string());

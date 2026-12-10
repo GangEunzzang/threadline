@@ -86,8 +86,7 @@ impl App {
                 let cancelled = q.stop_current;
                 let outcome = match &result {
                     _ if cancelled => BatchOutcome::Stopped,
-                    Ok(Some((_, true))) => BatchOutcome::Passed,
-                    Ok(Some((_, false))) => BatchOutcome::Failed,
+                    Ok(Some((_, outcome))) => *outcome,
                     Ok(None) | Err(_) => BatchOutcome::Skipped,
                 };
                 let run = result.ok().flatten().map(|(id, _)| id);
@@ -118,8 +117,8 @@ impl App {
         self.queue_view()
     }
 
-    /// Runs the run's screen and waits for it; the run's id and whether it passed, or nothing when it was stopped before starting.
-    fn run_queued(&self, q: &QueuedRun) -> AppResult<Option<(String, bool)>> {
+    /// Runs the run's screen and waits for it; the run's id and how it went (skipped when its journey file is missing), or nothing when it was stopped before starting.
+    fn run_queued(&self, q: &QueuedRun) -> AppResult<Option<(String, BatchOutcome)>> {
         let map = self.inner.ports.maps.read(self.repo())?.unwrap_or_default();
         let screen = self.screen(&map, &q.screen)?;
         let feature = q.feature.as_ref().map(|f| self.load(f)).transpose()?;
@@ -146,8 +145,12 @@ impl App {
             }
             std::thread::sleep(POLL);
         }
-        let passed = self.settle_runs(&q.screen).iter().find(|r| r.id == id).is_some_and(|r| r.passed());
-        Ok(Some((id, passed)))
+        let outcome = match self.settle_runs(&q.screen).iter().find(|r| r.id == id) {
+            Some(r) if r.passed() => BatchOutcome::Passed,
+            Some(r) if r.no_journey() => BatchOutcome::Skipped,
+            _ => BatchOutcome::Failed,
+        };
+        Ok(Some((id, outcome)))
     }
 
     /// Queues every screen with a journey command, or only the failing or out-of-date ones, to run one after another.

@@ -61,6 +61,8 @@ pub enum Health {
     Running,
     Changing,
     Untested,
+    /// The journey file its command names isn't there.
+    NoJourney,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -167,6 +169,7 @@ pub fn health(last: Option<&ProcessView>, latest: Option<&crate::evidence::RunSu
     let passed = latest.map(|r| r.passed).or_else(|| last.map(|p| p.exit_code == Some(0)));
     match passed {
         _ if running => Health::Running,
+        Some(false) if latest.is_some_and(|r| r.no_journey) => Health::NoJourney,
         Some(false) => Health::Failing,
         _ if changing => Health::Changing,
         Some(true) => Health::Passing,
@@ -188,7 +191,9 @@ mod tests {
         assert_eq!(health(Some(&done(1)), None, false), Health::Failing);
         assert_eq!(health(Some(&done(0)), None, true), Health::Changing);
         assert_eq!(health(None, None, false), Health::Untested);
-        let run = |passed, running| crate::evidence::RunSummary { id: "r".into(), started_ms: 0, running, passed, steps: 0, steps_passed: 0, cover: None };
+        let run = |passed, running| crate::evidence::RunSummary { id: "r".into(), started_ms: 0, running, passed, steps: 0, steps_passed: 0, cover: None, no_journey: false };
+        let gone = crate::evidence::RunSummary { no_journey: true, ..run(false, false) };
+        assert_eq!(health(Some(&done(1)), Some(&gone), true), Health::NoJourney, "a missing journey file isn't a failure");
         assert_eq!(health(None, Some(&run(false, false)), false), Health::Failing, "a recorded run outlives the process");
         assert_eq!(health(Some(&done(0)), Some(&run(false, false)), false), Health::Failing, "steps can fail with exit 0");
         assert_eq!(health(None, Some(&run(true, false)), false), Health::Passing);

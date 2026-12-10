@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { macCalls, pretendMac, SIM_UDID } from "../lib/mac.mjs";
 import { batchDone, fleet, makeFrames } from "../lib/fleet.mjs";
@@ -80,10 +80,86 @@ async function followed(t) {
 }
 
 const UPDATE = "Update a broken journey";
+const STALE = "Run against stale code";
+const NO_JOURNEY = "A screen with no journey file";
+
+/** A shop whose origin is a bare folder two commits ahead of its detached checkout. */
+function behindShop(t) {
+  const repo = t.fixture();
+  const bare = join(t.work, "remotes", `${repo.split("/").pop()}.git`);
+  mkdirSync(bare, { recursive: true });
+  git(bare, "init", "-q", "--bare", "-b", "main");
+  git(repo, "remote", "add", "origin", bare);
+  land(repo, "Rename the cart", { "src/cart.js": "export const label = 'Bag';\n" });
+  land(repo, "Add a footer", { "index.html": readFileSync(join(repo, "index.html"), "utf8") + "<!-- footer -->\n" });
+  git(repo, "push", "-q", "-u", "origin", "main");
+  git(repo, "checkout", "-q", "--detach", "HEAD~2");
+  return { repo, bare };
+}
 const FOLLOWS = "The map follows new commits";
 const LINKED = "Click from one screen to the next";
 
 export default {
+  [STALE]: async (t) => {
+    const { repo } = behindShop(t);
+    await t.open(repo, { name: "map" });
+    const card = () => t.page.getByRole("alert").filter({ hasText: /commits? behind origin\/main/ });
+    await t.step("Run on a detached checkout two commits behind", async () => {
+      await runHome(t);
+      await t.see(card().getByText("The code here is 2 commits behind origin/main"), 20_000);
+      await t.see(card().getByText("This checkout isn’t on a branch. A run now tests old code."));
+      const runs = await t.rpc("map.runs", { repo: t.repo, screen: "home", feature: null });
+      if (runs.length) throw new Error("the run started before anyone answered");
+    });
+    await t.step("Update to latest, then it runs", async () => {
+      await t.tap(card().getByRole("button", { name: "Update to latest" }));
+      await t.see(t.page.getByText("Passing", { exact: true }).first(), 20_000);
+      if (git(repo, "rev-parse", "HEAD") !== git(repo, "rev-parse", "origin/main")) throw new Error("the checkout wasn't moved to origin/main");
+    });
+    await t.step("A dirty checkout isn't touched", async () => {
+      git(repo, "checkout", "-q", "--detach", "HEAD~1");
+      writeFileSync(join(repo, "src/cart.js"), "export const label = 'Mine';\n");
+      await runHome(t);
+      await t.see(card().getByText(/uncommitted changes here/), 20_000);
+      if ((await card().getByRole("button", { name: "Update to latest" }).count()) !== 0) throw new Error("Update offered on a dirty tree");
+    });
+    await t.step("Dark and Korean", async () => {
+      await t.theme("dark");
+      await t.lang("ko");
+      await t.tap(t.page.getByRole("button", { name: "실행", exact: true }));
+      await t.see(t.page.getByText("코드가 origin/main보다 커밋 1개 뒤처짐"), 20_000);
+    });
+    await t.step("Run anyway runs the old code", async () => {
+      await t.lang("en");
+      await t.theme("light");
+      await runHome(t);
+      await t.tap(t.page.getByRole("alert").getByRole("button", { name: "Run anyway" }));
+      await t.until(async () => (await t.rpc("map.runs", { repo: t.repo, screen: "home", feature: null })).length >= 2, { what: "the second run" });
+      if (readFileSync(join(repo, "src/cart.js"), "utf8") !== "export const label = 'Mine';\n") throw new Error("the dirty change was touched");
+    });
+  },
+
+  [NO_JOURNEY]: async (t) => {
+    const map = { areas: [{ name: "Shop", screens: [shopScreen("home", "Home", "/", ["index.html"], "node journeys/home.mjs"), shopScreen("extra", "Screens extra", "/extra", ["src/extra.js"], "node journeys/screens-extra.mjs", "Extra screens")] }] };
+    await t.open(t.fixture("shop", { files: { "threadline/map.json": map } }), { name: "map" });
+    await t.step("Run all", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Run all", exact: true }));
+      await t.until(async () => (await t.rpc("map.get", { repo: t.repo })).queue.batch?.finished_ms, { timeout: 40_000, what: "Run all to finish" });
+    });
+    await t.step("The screen without its journey file says No journey, not failing", async () => {
+      await t.see(t.page.getByText("No journey", { exact: true }), 10_000);
+      await t.see(t.page.getByText(/1 skipped/));
+      const view = await t.rpc("map.get", { repo: t.repo });
+      const extra = view.screens.find((s) => s.id === "extra");
+      if (extra.health !== "no_journey") throw new Error(`extra is ${extra.health}`);
+      if (view.queue.batch.items.find((i) => i.screen === "extra").outcome !== "skipped") throw new Error("Run all counted it");
+    });
+    await t.step("Korean", async () => {
+      await t.lang("ko");
+      await t.see(t.page.getByText("사용 흐름 파일 없음", { exact: true }));
+    });
+  },
+
   [FOLLOWS]: async (t) => {
     const map = { areas: [{ name: "Shop", screens: [shopScreen("home", "Home", "/", ["index.html", "src/cart.js"], "node journeys/home.mjs"), shopScreen("help", "Help", "/help.html", ["help.html"], "node journeys/home.mjs", "Read help")] }] };
     const repo = t.fixture("shop", { files: { "help.html": "<!doctype html><title>Help</title>\n", "threadline/map.json": map } });

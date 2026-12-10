@@ -243,6 +243,8 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::MapSeenUpdate { repo, id } => json(repos.get(&repo)?.seen_map_update(id).map_err(e)?),
         Request::MapResolveRemoved { repo, screen, remove } => json(repos.get(&repo)?.resolve_removed(&screen, remove).map_err(e)?),
         Request::MapUpdateJourney { repo, screen } => json(repos.get(&repo)?.update_journey(&screen).map_err(e)?),
+        Request::MapCheckout { repo } => json(repos.get(&repo)?.checkout_status().map_err(e)?),
+        Request::MapUpdateCheckout { repo } => json(repos.get(&repo)?.update_checkout().map_err(e)?),
         Request::SetupStarters { repo } => json(repos.get(&repo)?.starters().map_err(e)?),
         Request::SetupWriteStarter { repo, kind, use_on_map } => json(repos.get(&repo)?.write_starter(kind, use_on_map).map_err(e)?),
         Request::ShipDraft { repo, id } => json(repos.get(&repo)?.pr_draft(&id).map_err(e)?),

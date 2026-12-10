@@ -1,3 +1,4 @@
+mod checkout;
 mod living;
 mod prototype;
 mod queue;

@@ -26,7 +26,7 @@
 .failing, .health.failing { color: var(--tl-bad); }
 .running { color: var(--tl-accent); }
 .changing { color: var(--tl-you); }
-.untested { color: var(--tl-muted); }
+.untested, .no_journey { color: var(--tl-muted); }
 .detail { display: flex; flex-direction: column; gap: 10px; padding: 0 8px 14px 34px; }
 .journey { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--tl-sunken); }
 .journeyName { font-weight: 600; }

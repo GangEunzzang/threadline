@@ -885,6 +885,29 @@
               "pass_when": "The frame says it opens Cart, Leads to lists Cart, and the tap shows Cart's frame with Reached from",
               "watch_out": "Links come from the routes the journey command reports per step",
               "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Run against stale code",
+              "steps": [
+                "Open a shop whose detached checkout is 2 commits behind origin/main",
+                "Press Run and see the card",
+                "Update to latest and see the run pass",
+                "Make the tree dirty and see no Update",
+                "Run anyway"
+              ],
+              "pass_when": "Nothing runs before an answer, Update moves HEAD to origin/main, a dirty tree is never touched, Run anyway runs",
+              "watch_out": "The fetch is quiet and gives up offline; a failed check never blocks a run",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "A screen with no journey file",
+              "steps": [
+                "Map a screen whose command names a missing journey file",
+                "Run all"
+              ],
+              "pass_when": "The screen says No journey, Run all counts it skipped, not failed",
+              "watch_out": "Only a run with zero steps and a missing-file error counts",
+              "command": "node apps/desktop/e2e/run.mjs map"
             }
           ]
         }

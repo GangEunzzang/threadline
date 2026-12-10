@@ -23,6 +23,7 @@ import type { QueueView } from "./generated/QueueView";
 import type { FeatureScreens } from "./generated/FeatureScreens";
 import type { Prototype } from "./generated/Prototype";
 import type { LivingView } from "./generated/LivingView";
+import type { CheckoutView } from "./generated/CheckoutView";
 import type { Starter } from "./generated/Starter";
 import type { StarterWritten } from "./generated/StarterWritten";
 import type { Issue } from "./generated/Issue";
@@ -172,6 +173,8 @@ export type Results = {
   "map.seen_update": MapView;
   "map.resolve_removed": MapView;
   "map.update_journey": MapView;
+  "map.checkout": CheckoutView;
+  "map.update_checkout": CheckoutView;
   "setup.starters": Starter[];
   "setup.write_starter": StarterWritten;
   "issues.trackers": TrackerStatus[];

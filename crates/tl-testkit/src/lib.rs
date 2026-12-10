@@ -421,6 +421,8 @@ pub struct FakeVcs {
     pub head: Mutex<Option<String>>,
     /// What `commits_since` answers.
     pub log: Mutex<Vec<tl_core::ports::CommitFiles>>,
+    /// `<to> detached|fast-forward` for every checkout update.
+    pub updates: Mutex<Vec<String>>,
 }
 
 impl FakeVcs {
@@ -447,6 +449,11 @@ impl Vcs for FakeVcs {
     }
     fn head(&self, _repo: &Path) -> PortResult<String> {
         Ok(self.head.lock().expect("lock").clone().unwrap_or_else(|| "c0ffee".into()))
+    }
+    fn update_to(&self, _dir: &Path, to: &str, detach: bool) -> PortResult<()> {
+        self.updates.lock().expect("lock").push(format!("{to} {}", if detach { "detached" } else { "fast-forward" }));
+        self.behind.store(0, Ordering::SeqCst);
+        Ok(())
     }
     fn commits_since(&self, _dir: &Path, _since: &str) -> PortResult<Vec<tl_core::ports::CommitFiles>> {
         Ok(self.log.lock().expect("lock").clone())
@@ -789,6 +796,8 @@ pub struct FakeProcesses {
     pub terminals: Mutex<Vec<(PathBuf, Option<String>)>>,
     /// Other background services that are up.
     pub services: Mutex<Vec<u32>>,
+    /// What a process printed, by key.
+    pub outputs: Mutex<Vec<(String, String)>>,
     /// Runs as a start begins, before the process exists: a test can read the app from another thread there.
     #[allow(clippy::type_complexity)]
     pub before_start: Mutex<Option<Box<dyn Fn() + Send>>>,
@@ -807,7 +816,8 @@ impl tl_core::ports::Processes for FakeProcesses {
     fn view(&self, key: &str) -> Option<tl_core::ports::ProcessView> {
         let started = self.started.lock().expect("lock");
         let exit = self.finished.lock().expect("lock").iter().find(|f| f.0 == key).map(|f| f.1);
-        started.iter().rev().find(|s| s.0 == key).map(|s| tl_core::ports::ProcessView { command: s.2.clone(), running: exit.is_none(), exit_code: exit, output: String::new() })
+        let output = self.outputs.lock().expect("lock").iter().rev().find(|o| o.0 == key).map(|o| o.1.clone()).unwrap_or_default();
+        started.iter().rev().find(|s| s.0 == key).map(|s| tl_core::ports::ProcessView { command: s.2.clone(), running: exit.is_none(), exit_code: exit, output })
     }
     fn stop(&self, key: &str) {
         self.started.lock().expect("lock").retain(|s| s.0 != key);

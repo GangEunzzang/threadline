@@ -83,6 +83,18 @@ pub trait Vcs: Send + Sync {
     fn fetch(&self, _repo: &Path, _branch: Option<&str>) -> PortResult<()> {
         Ok(())
     }
+    /// Like `fetch`, giving up after a few seconds, for a check that runs before something else.
+    fn fetch_quick(&self, repo: &Path, branch: Option<&str>) -> PortResult<()> {
+        self.fetch(repo, branch)
+    }
+    /// The branch the checked-out branch tracks, such as `origin/feature`.
+    fn upstream(&self, _dir: &Path) -> Option<String> {
+        None
+    }
+    /// Moves the checkout up to `to`: a fast-forward of its branch, or a detached checkout of `to`.
+    fn update_to(&self, _dir: &Path, _to: &str, _detach: bool) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
     /// The remote's default branch name, such as `main`.
     fn default_branch(&self, _repo: &Path) -> Option<String> {
         None

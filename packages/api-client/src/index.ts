@@ -180,6 +180,7 @@ export type { ProtoJourney } from "./generated/ProtoJourney";
 export type { ProtoScreen } from "./generated/ProtoScreen";
 export type { Prototype } from "./generated/Prototype";
 export type { ChangeCause } from "./generated/ChangeCause";
+export type { CheckoutView } from "./generated/CheckoutView";
 export type { JourneyRepair } from "./generated/JourneyRepair";
 export type { LivingView } from "./generated/LivingView";
 export type { MapChange } from "./generated/MapChange";

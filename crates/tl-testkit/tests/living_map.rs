@@ -104,6 +104,39 @@ const FAILED: &str = r#"{"steps":[{"journey":"cart works","name":"Press Checkout
 const PASSED: &str = r#"{"steps":[{"journey":"cart works","name":"Press Pay","status":"pass"}]}"#;
 
 #[test]
+fn a_checkout_behind_its_remote_is_reported_and_updated_only_when_clean() {
+    let p = parts(RepoConfig::default());
+    let fine = p.app.checkout_status().expect("status");
+    assert_eq!((fine.branch.as_deref(), fine.against.as_deref(), fine.behind), (Some("main"), Some("origin/main"), 0));
+    p.vcs.behind.store(20, std::sync::atomic::Ordering::SeqCst);
+    p.vcs.dirty.store(true, std::sync::atomic::Ordering::SeqCst);
+    let stale = p.app.checkout_status().expect("status");
+    assert_eq!((stale.behind, stale.dirty), (20, true));
+    assert!(p.app.update_checkout().is_err(), "a dirty tree is never touched");
+    assert!(p.vcs.updates.lock().expect("lock").is_empty());
+    p.vcs.dirty.store(false, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(p.app.update_checkout().expect("updates").behind, 0);
+    assert_eq!(*p.vcs.updates.lock().expect("lock"), vec!["origin/main fast-forward".to_string()]);
+    assert_eq!(p.vcs.fetches.lock().expect("lock").len(), 1, "one quiet fetch a minute is enough");
+}
+
+#[test]
+fn a_screen_whose_journey_file_is_missing_shows_no_journey_and_run_all_skips_it() {
+    let p = parts(RepoConfig::default());
+    p.maps.0.lock().expect("lock").replace(shop(vec![screen("extra", "/extra", "src/extra.js")]));
+    p.app.run_all(RunScope::All).expect("starts");
+    wait_until("the run to start", || !p.processes.started.lock().expect("lock").is_empty());
+    let (key, _, _) = p.processes.started.lock().expect("lock").last().cloned().expect("started");
+    p.processes.outputs.lock().expect("lock").push((key.clone(), "Error: Cannot find module '/repo/e2e.mjs'\n".into()));
+    p.processes.finished.lock().expect("lock").push((key, 1));
+    wait_until("Run all to end", || p.app.queue_view().batch.is_some_and(|b| b.finished_ms.is_some()));
+    let batch = p.app.queue_view().batch.expect("batch");
+    assert_eq!(batch.items[0].outcome, Some(tl_core::BatchOutcome::Skipped));
+    assert_eq!(p.app.feature_map().expect("map").screens[0].health, tl_core::map::Health::NoJourney);
+    assert!(p.app.run_all(RunScope::Failing).is_err(), "a missing journey isn't a failing screen");
+}
+
+#[test]
 fn the_map_follows_commits_without_losing_hand_written_journeys_and_can_undo() {
     let p = parts(RepoConfig::default());
     let saved = shop(vec![screen("home", "/", "index.html"), screen("help", "/help", "help.html"), screen("cart", "/cart", "src/cart.js")]);

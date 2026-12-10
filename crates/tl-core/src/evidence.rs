@@ -216,6 +216,11 @@ impl MapRun {
         !self.running() && !self.interrupted && self.exit_code == Some(0) && !self.steps.iter().any(|s| s.status == StepStatus::Fail)
     }
 
+    /// The command never reached a journey: no steps, and it failed because the journey file it names isn't there.
+    pub fn no_journey(&self) -> bool {
+        !self.running() && !self.interrupted && self.steps.is_empty() && self.exit_code.is_some_and(|c| c != 0) && file_missing(&self.output)
+    }
+
     /// The screenshot that stands for this run: the first failing step's, else the last one taken.
     pub fn cover(&self) -> Option<&str> {
         let shot = |s: &&EvidenceStep| s.screenshot.is_some();
@@ -268,7 +273,7 @@ pub enum BatchOutcome {
     Passed,
     Failed,
     Stopped,
-    /// It couldn't start, e.g. its command was taken off the map meanwhile.
+    /// It couldn't start, e.g. its command was taken off the map meanwhile, or the journey file its command names isn't there.
     Skipped,
 }
 
@@ -433,6 +438,14 @@ pub struct RunSummary {
     pub steps: u32,
     pub steps_passed: u32,
     pub cover: Option<String>,
+    /// The journey file the command names isn't there, so nothing was checked.
+    #[serde(default)]
+    pub no_journey: bool,
+}
+
+/// Output of a command whose script or module isn't there, from node, python, ruby, sh and friends.
+pub fn file_missing(output: &str) -> bool {
+    ["Cannot find module", "ERR_MODULE_NOT_FOUND", "No such file or directory", "can't open file", "cannot load such file", "Could not open input file"].iter().any(|p| output.contains(p))
 }
 
 impl From<&MapRun> for RunSummary {
@@ -446,6 +459,7 @@ impl From<&MapRun> for RunSummary {
             steps: r.steps.len() as u32,
             steps_passed: count(StepStatus::Pass),
             cover: r.cover().map(String::from),
+            no_journey: r.no_journey(),
         }
     }
 }
@@ -453,6 +467,18 @@ impl From<&MapRun> for RunSummary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_command_whose_journey_file_is_missing_ran_no_journey() {
+        let run = |code, output: &str, steps: Vec<EvidenceStep>| MapRun { exit_code: Some(code), finished_ms: Some(1), output: output.into(), steps, ..MapRun::default() };
+        let node = "Error: Cannot find module '/repo/e2e/screens-extra.mjs'\n  code: 'MODULE_NOT_FOUND'";
+        assert!(run(1, node, vec![]).no_journey());
+        assert!(run(2, "python3: can't open file '/repo/j.py': [Errno 2] No such file or directory", vec![]).no_journey());
+        assert!(!run(1, node, vec![EvidenceStep::default()]).no_journey(), "a journey that wrote steps ran");
+        assert!(!run(0, node, vec![]).no_journey());
+        assert!(!run(1, "AssertionError: total is 0", vec![]).no_journey());
+        assert!(RunSummary::from(&run(1, node, vec![])).no_journey);
+    }
 
     #[test]
     fn a_live_stream_stays_on_this_mac() {

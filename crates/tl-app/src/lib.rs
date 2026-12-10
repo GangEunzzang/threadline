@@ -100,6 +100,8 @@ struct Inner {
     settling: Mutex<()>,
     /// Held while the map follows the code, so two updates don't overwrite each other.
     living: Mutex<()>,
+    /// When the checkout was last fetched before a map run, and whether the remote answered.
+    checkout_fetch: Mutex<Option<(i64, bool)>>,
     /// The map run this service started under each process key; a run another service started is never finished with this one's output.
     map_runs: Mutex<HashMap<String, String>>,
     jobs: release::Jobs,
@@ -167,6 +169,7 @@ impl App {
                 queue: Mutex::new(map::Queue::default()),
                 settling: Mutex::new(()),
                 living: Mutex::new(()),
+                checkout_fetch: Mutex::new(None),
                 map_runs: Mutex::new(HashMap::new()),
                 jobs: release::Jobs::default(),
                 turns: Mutex::new(()),

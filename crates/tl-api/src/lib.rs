@@ -253,6 +253,12 @@ pub enum Request {
     /// Starts an agent on updating a screen's journeys after a change broke them.
     #[serde(rename = "map.update_journey")]
     MapUpdateJourney { repo: String, screen: String },
+    /// The checkout against its upstream, fetched quietly first, so a run doesn't test old code.
+    #[serde(rename = "map.checkout")]
+    MapCheckout { repo: String },
+    /// Fast-forwards the checkout, or checks out the upstream detached; refused when it has uncommitted changes.
+    #[serde(rename = "map.update_checkout")]
+    MapUpdateCheckout { repo: String },
     #[serde(rename = "setup.starters")]
     SetupStarters { repo: String },
     #[serde(rename = "setup.write_starter")]

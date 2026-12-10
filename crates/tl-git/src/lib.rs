@@ -335,6 +335,24 @@ impl Vcs for GitCli {
         fetch_with_timeout(repo, &args, std::time::Duration::from_secs(30))
     }
 
+    fn fetch_quick(&self, repo: &Path, branch: Option<&str>) -> PortResult<()> {
+        let mut args = vec!["fetch", "--quiet", "--no-tags", "origin"];
+        args.extend(branch);
+        fetch_with_timeout(repo, &args, std::time::Duration::from_secs(8))
+    }
+
+    fn upstream(&self, dir: &Path) -> Option<String> {
+        git(dir, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]).ok().filter(|u| !u.is_empty())
+    }
+
+    fn update_to(&self, dir: &Path, to: &str, detach: bool) -> PortResult<()> {
+        if detach {
+            git(dir, &["checkout", "--quiet", "--detach", to]).map(|_| ())
+        } else {
+            git(dir, &["merge", "--ff-only", "--quiet", to]).map(|_| ())
+        }
+    }
+
     fn default_branch(&self, repo: &Path) -> Option<String> {
         if let Ok(head) = git(repo, &["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]) {
             return head.strip_prefix("origin/").map(str::to_string);
@@ -511,6 +529,31 @@ mod tests {
         git(&dir, &["checkout", "-q", "main"]).expect("back");
         assert!(GitCli.commits_since(&dir, &tip).is_err(), "a commit on another branch isn't a point to follow from");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_checkout_behind_its_remote_moves_up_fast_forward_or_detached() {
+        let root = scratch("behind");
+        let origin = root.join("origin");
+        std::fs::create_dir_all(&origin).expect("dir");
+        init_repo_with(&origin, "a.txt", "one\n");
+        let clone = root.join("clone");
+        git(&root, &["clone", "--quiet", origin.to_str().expect("path"), "clone"]).expect("clone");
+        assert_eq!(GitCli.upstream(&clone).as_deref(), Some("origin/main"));
+        commit(&origin, "b.txt", "two\n", "Two");
+        commit(&origin, "c.txt", "three\n", "Three");
+        GitCli.fetch_quick(&clone, Some("main")).expect("fetch");
+        assert_eq!(GitCli.behind(&clone, "origin/main").expect("behind"), 2);
+        GitCli.update_to(&clone, "origin/main", false).expect("fast-forward");
+        assert_eq!(GitCli.behind(&clone, "origin/main").expect("behind"), 0);
+        assert_eq!(current_branch(&clone).expect("branch"), "main");
+
+        git(&clone, &["checkout", "--quiet", "--detach", "HEAD~2"]).expect("detach");
+        assert_eq!(current_branch(&clone).expect("branch"), "HEAD");
+        GitCli.update_to(&clone, "origin/main", true).expect("detached checkout");
+        assert_eq!(GitCli.behind(&clone, "origin/main").expect("behind"), 0);
+        assert_eq!(current_branch(&clone).expect("branch"), "HEAD", "it stays detached");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
