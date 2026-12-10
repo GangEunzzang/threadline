@@ -1,18 +1,25 @@
 import { call, type FeatureView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
+import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useRef, useState } from "react";
 import { elementLabel, useComposerRefs, type ElementRef } from "../../shared/composerRefs";
 import { Notice } from "../../shared/Notice";
 import { useT, type Dict } from "../../shared/i18n";
-import { useStartPreview, usePreview, useStopProcess } from "./api";
+import { useStartPreview, usePreview, useSendToAgent, useStopProcess } from "./api";
+import { addEntry, customSize, errorsMessage, FIT, PRESETS, readConsole, readLocation, rotate, toApp, toProxy, type ConsoleEntry, type Viewport } from "./browser";
+import { ConsolePanel } from "./ConsolePanel";
+import { FeatureEnv } from "./FeatureEnv";
 import { crop, cropRect, readPicked, shotSize, type Picked } from "./pick";
+import { ProfileMenu } from "./ProfileMenu";
 import styles from "./Tools.module.css";
 
 const text: Dict<
   | "setupTitle" | "setupBefore" | "setupAfter" | "openSetup" | "preview" | "running" | "stopped" | "hideLog" | "log"
   | "reload" | "openBrowser" | "stop" | "start" | "waiting" | "frameTitle" | "runsFromBranch" | "runsFromRepo"
   | "pick" | "picking" | "pickHint" | "capturing" | "added" | "noShot" | "noPicker"
+  | "back" | "forward" | "address" | "otherSite" | "viewport" | "phone" | "tablet" | "desktop" | "fit" | "custom" | "width" | "height" | "rotate"
+  | "console" | "consoleErrors" | "devtools" | "noDevtools" | "errorsIntro" | "sent"
 > = {
   en: {
     setupTitle: "Set up a preview",
@@ -39,6 +46,25 @@ const text: Dict<
     added: "Added to the chat: {label}",
     noShot: "Added {label} to the chat without a screenshot: {error}",
     noPicker: "Picking needs a preview address that starts with http:// or https://.",
+    back: "Back",
+    forward: "Forward",
+    address: "Address",
+    otherSite: "The preview shows only {origin}. Open other sites in your browser.",
+    viewport: "Viewport",
+    phone: "Phone",
+    tablet: "Tablet",
+    desktop: "Desktop",
+    fit: "Fit",
+    custom: "Custom",
+    width: "Width",
+    height: "Height",
+    rotate: "Rotate",
+    console: "Console",
+    consoleErrors: "Console, {n} errors",
+    devtools: "Developer tools",
+    noDevtools: "Developer tools couldn’t open: {error}",
+    errorsIntro: "Fix these errors from the preview at",
+    sent: "Sent {n} errors to the agent.",
   },
   ko: {
     setupTitle: "미리보기 설정",
@@ -65,27 +91,89 @@ const text: Dict<
     added: "채팅에 넣었어요: {label}",
     noShot: "스크린샷 없이 {label}을 채팅에 넣었어요: {error}",
     noPicker: "요소 고르기는 http:// 또는 https:// 미리보기 주소에서 돼요.",
+    back: "뒤로",
+    forward: "앞으로",
+    address: "주소",
+    otherSite: "미리보기는 {origin}만 보여 줌. 다른 사이트는 브라우저에서 열기",
+    viewport: "화면 크기",
+    phone: "휴대폰",
+    tablet: "태블릿",
+    desktop: "데스크톱",
+    fit: "맞춤",
+    custom: "직접 입력",
+    width: "너비",
+    height: "높이",
+    rotate: "회전",
+    console: "콘솔",
+    consoleErrors: "콘솔, 오류 {n}개",
+    devtools: "개발자 도구",
+    noDevtools: "개발자 도구를 열지 못함: {error}",
+    errorsIntro: "미리보기에서 난 오류 수정 요청:",
+    sent: "에이전트에게 오류 {n}개 보냄",
   },
 };
+
+function originOf(url: string) {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return url;
+  }
+}
+
+function hostOf(url: string) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url;
+  }
+}
 
 export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature: FeatureView; onSetup: () => void }) {
   const t = useT(text);
   const preview = usePreview(repo, feature.id);
   const start = useStartPreview(repo, feature.id);
   const stop = useStopProcess(repo, feature.id, "preview");
+  const send = useSendToAgent(repo, feature.id);
   const [reload, setReload] = useState(0);
   const [showLog, setShowLog] = useState(false);
   const v = preview.data;
   const running = !!v?.process?.running;
   const frame = useRef<HTMLIFrameElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const [picking, setPicking] = useState(false);
   const [pickNote, setPickNote] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const addRef = useComposerRefs((s) => s.add);
-  const src = v?.picker ?? v?.url ?? "";
-  const pickerOrigin = v?.picker ? new URL(v.picker).origin : null;
+  const [page, setPage] = useState<string | null>(null);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [nav, setNav] = useState<string | null>(null);
+  const [viewport, setViewport] = useState<Viewport>(FIT);
+  const [custom, setCustom] = useState({ width: "1024", height: "768" });
+  const [entries, setEntries] = useState<ConsoleEntry[]>([]);
+  const [showConsole, setShowConsole] = useState(false);
+  const proxy = v?.picker ?? null;
+  const base = proxy ?? v?.url ?? "";
+  const src = (nav && v ? toProxy(nav, base, v.url) : null) ?? base;
+  const address = draft ?? page ?? v?.url ?? "";
+  const pickerOrigin = proxy ? new URL(proxy).origin : null;
+  const errors = entries.filter((e) => e.level === "error").length;
 
-  const tell = (on: boolean) => {
-    if (pickerOrigin) frame.current?.contentWindow?.postMessage({ threadline: "pick", on }, pickerOrigin);
+  const woke = useRef(false);
+  useEffect(() => {
+    if (!v?.asleep || running || woke.current) return;
+    woke.current = true;
+    start.mutate();
+  }, [v?.asleep, running, start]);
+
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    el.style.setProperty("--tl-preview-w", `${viewport.width}px`);
+    el.style.setProperty("--tl-preview-h", `${viewport.height}px`);
+  }, [viewport, running, v?.ready]);
+
+  const tell = (msg: Record<string, unknown>) => {
+    if (pickerOrigin) frame.current?.contentWindow?.postMessage(msg, pickerOrigin);
   };
 
   const onPicked = async (p: Picked) => {
@@ -114,8 +202,15 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
     const listen = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow) return;
       const data = e.data as { threadline?: string } | null;
+      const line = readConsole(e.data);
+      if (line) {
+        setEntries((list) => addEntry(list, line));
+        return;
+      }
+      const at = readLocation(e.data);
+      if (at && proxy && v) setPage(toApp(at, proxy, v.url));
       if (data?.threadline === "pick-cancel") setPicking(false);
-      else if (data?.threadline === "ready" && picking) tell(true);
+      else if (data?.threadline === "ready" && picking) tell({ threadline: "pick", on: true });
       else {
         const p = readPicked(e.data);
         if (p) void onPicked(p);
@@ -124,6 +219,27 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
     window.addEventListener("message", listen);
     return () => window.removeEventListener("message", listen);
   });
+
+  const go = () => {
+    if (!v) return;
+    const next = toProxy(address, base, v.url);
+    if (!next) {
+      setPickNote({ tone: "error", text: t("otherSite", { origin: originOf(v.url) }) });
+      return;
+    }
+    setDraft(null);
+    if (next === src) setReload((n) => n + 1);
+    else setNav(toApp(next, base, v.url));
+  };
+
+  const openDevtools = () => {
+    invoke("open_devtools").catch((e: unknown) => setPickNote({ tone: "error", text: t("noDevtools", { error: e instanceof Error ? e.message : String(e) }) }));
+  };
+
+  const sendErrors = () => {
+    const n = entries.filter((e) => e.level === "error").length;
+    send.mutate(errorsMessage(entries, page ?? v?.url ?? "", t("errorsIntro")), { onSuccess: () => setPickNote({ tone: "info", text: t("sent", { n }) }) });
+  };
 
   if (v && !v.configured) {
     return (
@@ -142,6 +258,8 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
       </div>
     );
   }
+  const presetLabel = (id: Viewport["id"]) => (id === "phone" ? t("phone") : id === "tablet" ? t("tablet") : t("desktop"));
+  const live = running && !!v?.ready;
   return (
     <div className={styles.panel}>
       <div className={styles.head}>
@@ -151,31 +269,13 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
             {running ? t("running") : t("stopped")} · <code>{v?.command}</code>
           </span>
         </div>
+        <FeatureEnv repo={repo} id={feature.id} onSetup={onSetup} />
         {running && (
           <>
             <Button kind="ghost" onClick={() => setShowLog(!showLog)}>
               {showLog ? t("hideLog") : t("log")}
             </Button>
-            {v?.ready && (
-              <Button
-                kind={picking ? "primary" : "secondary"}
-                aria-pressed={picking}
-                disabled={!v.picker}
-                title={v.picker ? undefined : t("noPicker")}
-                icon={<Icon name="search" size={12} />}
-                onClick={() => {
-                  tell(!picking);
-                  setPicking(!picking);
-                  setPickNote(null);
-                }}
-              >
-                {picking ? t("picking") : t("pick")}
-              </Button>
-            )}
-            <Button kind="ghost" onClick={() => setReload((n) => n + 1)}>
-              {t("reload")}
-            </Button>
-            <Button kind="ghost" onClick={() => v && void openUrl(v.url)}>
+            <Button kind="ghost" onClick={() => v && void openUrl(page ?? v.url)}>
               {t("openBrowser")}
             </Button>
             <Button icon={<Icon name="stop" size={12} />} onClick={() => stop.mutate()}>
@@ -189,6 +289,133 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
           </Button>
         )}
       </div>
+      {live && v && (
+        <div className={styles.toolbar}>
+          <span className={styles.navGroup}>
+            <button type="button" className={styles.tool} aria-label={t("back")} title={t("back")} onClick={() => tell({ threadline: "nav", go: -1 })}>
+              <Icon name="back" size={14} />
+            </button>
+            <button type="button" className={styles.tool} aria-label={t("forward")} title={t("forward")} onClick={() => tell({ threadline: "nav", go: 1 })}>
+              <Icon name="chev" size={14} />
+            </button>
+            <button type="button" className={styles.tool} aria-label={t("reload")} title={t("reload")} onClick={() => {
+                if (pickerOrigin) tell({ threadline: "nav", reload: true });
+                else setReload((n) => n + 1);
+              }}>
+              <Icon name="reload" size={14} />
+            </button>
+          </span>
+          <form
+            className={styles.urlForm}
+            onSubmit={(e) => {
+              e.preventDefault();
+              go();
+            }}
+          >
+            <input
+              className={styles.url}
+              value={address}
+              onFocus={() => setDraft(address)}
+              onBlur={() => setDraft(null)}
+              onChange={(e) => setDraft(e.target.value)}
+              spellCheck={false}
+              aria-label={t("address")}
+            />
+          </form>
+          <span className={styles.segment} role="radiogroup" aria-label={t("viewport")}>
+            {PRESETS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                role="radio"
+                aria-checked={viewport.id === p.id}
+                title={presetLabel(p.id)}
+                className={viewport.id === p.id ? styles.segOn : styles.seg}
+                onClick={() => setViewport(viewport.id === p.id ? viewport : p)}
+              >
+                {p.width}
+              </button>
+            ))}
+            <button type="button" role="radio" aria-checked={viewport.id === "fit"} className={viewport.id === "fit" ? styles.segOn : styles.seg} onClick={() => setViewport(FIT)}>
+              {t("fit")}
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={viewport.id === "custom"}
+              className={viewport.id === "custom" ? styles.segOn : styles.seg}
+              onClick={() => setViewport(customSize(custom.width, custom.height) ?? FIT)}
+            >
+              {t("custom")}
+            </button>
+          </span>
+          {viewport.id === "custom" && (
+            <span className={styles.size}>
+              <input
+                className={styles.num}
+                inputMode="numeric"
+                value={custom.width}
+                aria-label={t("width")}
+                onChange={(e) => setCustom({ ...custom, width: e.target.value })}
+                onBlur={() => setViewport(customSize(custom.width, custom.height) ?? viewport)}
+              />
+              ×
+              <input
+                className={styles.num}
+                inputMode="numeric"
+                value={custom.height}
+                aria-label={t("height")}
+                onChange={(e) => setCustom({ ...custom, height: e.target.value })}
+                onBlur={() => setViewport(customSize(custom.width, custom.height) ?? viewport)}
+              />
+            </span>
+          )}
+          <button
+            type="button"
+            className={styles.tool}
+            aria-label={t("rotate")}
+            title={t("rotate")}
+            disabled={viewport.id === "fit"}
+            onClick={() => {
+              const next = rotate(viewport);
+              setViewport(next);
+              if (next.id === "custom") setCustom({ width: String(next.width), height: String(next.height) });
+            }}
+          >
+            <Icon name="rotate" size={14} />
+          </button>
+          <span className={styles.break} />
+          <ProfileMenu repo={repo} id={feature.id} site={hostOf(v.url)} onSwitch={() => setNav(page)} />
+          <Button
+            kind={picking ? "primary" : "ghost"}
+            aria-pressed={picking}
+            disabled={!v.picker}
+            title={v.picker ? t("pick") : t("noPicker")}
+            icon={<Icon name="search" size={12} />}
+            onClick={() => {
+              tell({ threadline: "pick", on: !picking });
+              setPicking(!picking);
+              setPickNote(null);
+            }}
+          >
+            {picking ? t("picking") : t("pick")}
+          </Button>
+          <button
+            type="button"
+            className={`${styles.consoleToggle} ${showConsole ? styles.consoleOn : ""}`}
+            aria-pressed={showConsole}
+            aria-label={errors ? t("consoleErrors", { n: errors }) : t("console")}
+            onClick={() => setShowConsole(!showConsole)}
+          >
+            <Icon name="terminal" size={12} />
+            {t("console")}
+            {errors > 0 && <span className={styles.errorBadge}>{errors}</span>}
+          </button>
+          <button type="button" className={styles.tool} aria-label={t("devtools")} title={t("devtools")} onClick={openDevtools}>
+            <Icon name="docs" size={14} />
+          </button>
+        </div>
+      )}
       {start.error && <Notice onDismiss={() => start.reset()}>{start.error.message}</Notice>}
       {v?.process && !running && v.process.output && (
         <pre className={styles.pre} data-selectable>
@@ -215,8 +442,19 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
           {pickNote.text}
         </Notice>
       )}
-      {running && v?.ready && (
-        <iframe ref={frame} key={reload} className={`${styles.frame} ${picking ? styles.framePicking : ""}`} src={src} title={t("frameTitle", { title: feature.title })} />
+      {live && (
+        <div ref={stage} className={`${styles.stage} ${viewport.id === "fit" ? styles.stageFit : ""}`}>
+          <iframe
+            ref={frame}
+            key={reload}
+            className={`${viewport.id === "fit" ? styles.frame : styles.frameSized} ${picking ? styles.framePicking : ""}`}
+            src={src}
+            title={t("frameTitle", { title: feature.title })}
+          />
+        </div>
+      )}
+      {live && showConsole && (
+        <ConsolePanel entries={entries} onClear={() => setEntries([])} onSend={sendErrors} sending={send.isPending} error={send.error?.message ?? null} onDismissError={() => send.reset()} />
       )}
       {!running && !v?.process && <p className={styles.empty}>{t(feature.last_run ? "runsFromBranch" : "runsFromRepo", { url: v?.url ?? "" })}</p>}
     </div>

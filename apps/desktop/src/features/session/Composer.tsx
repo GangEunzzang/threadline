@@ -10,6 +10,8 @@ import { nextAccount, useAccounts } from "../../entities/account";
 import { LimitsChip, useUsage } from "../../entities/usage";
 import { AccountPicker } from "./AccountPicker";
 import { useDraft } from "../../shared/useDraft";
+import { isVoiceKey, spliceDictation } from "../../shared/voice";
+import { DictationBar, useDictation, VoiceButton } from "./Dictation";
 import {
   useAsk,
   useCancelQueued,
@@ -349,6 +351,15 @@ export function Composer({
     if (insert) insertText(insert);
   });
 
+  const sendDictated = useRef(false);
+  const dictation = useDictation((words, send) => {
+    const el = input.current;
+    const from = el?.selectionStart ?? draft.length;
+    const to = el?.selectionEnd ?? draft.length;
+    const next = spliceDictation(draft.slice(0, from), words, draft.slice(to));
+    sendDictated.current = send && !!words.trim();
+    put(next.text, next.caret);
+  });
   const choose = (s: Suggestion | undefined) => {
     if (!s || !trigger) return;
     const next = replaceTrigger(draft, trigger, s.insert);
@@ -383,8 +394,25 @@ export function Composer({
     );
   };
 
+  useEffect(() => {
+    if (!sendDictated.current) return;
+    sendDictated.current = false;
+    submit();
+  });
+
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (isVoiceKey(e)) {
+      e.preventDefault();
+      if (!e.repeat) dictation.press();
+      return;
+    }
+    if (e.key === "Escape" && dictation.active) {
+      e.preventDefault();
+      e.stopPropagation();
+      dictation.cancel();
+      return;
+    }
     if (trigger) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         if (suggestions.length === 0) return;
@@ -556,6 +584,7 @@ export function Composer({
               )}
             </ul>
           )}
+          <DictationBar d={dictation} />
           <label htmlFor="composer" className="tl-sr-only">
             {asking ? t("askLabel") : t("messageAgent")}
           </label>
@@ -594,6 +623,9 @@ export function Composer({
             onBlur={() => setDismissed(found?.start ?? null)}
             onFocus={() => setDismissed(null)}
             onKeyDown={onKeyDown}
+            onKeyUp={(e) => {
+              if (e.code === "Space" || e.key === " " || e.key === "Alt") dictation.release();
+            }}
             onPaste={onPaste}
           />
           <span className={chat.hint} title={hint}>
@@ -616,6 +648,7 @@ export function Composer({
                 />
               </>
             )}
+            <VoiceButton d={dictation} />
             {!asking && (
               <ModelPicker
                 agents={installed.length > 1 && !running ? { list: installed, current: agent, set: setAgent } : null}

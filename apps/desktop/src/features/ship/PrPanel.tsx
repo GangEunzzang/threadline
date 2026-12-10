@@ -2,6 +2,7 @@ import type { FeatureView, PrStatus } from "@threadline/api-client";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Button, Icon } from "@threadline/ui";
 import { Notice } from "../../shared/Notice";
+import { HOST_LABEL } from "../../shared/hosts";
 import { useT, type Dict } from "../../shared/i18n";
 import { usePrFeedback } from "./api";
 import { MergeControls } from "./MergeControls";
@@ -22,7 +23,7 @@ const text: Dict<
     CLOSED: "closed",
     checking: "Checking…",
     refresh: "Refresh",
-    openGithub: "Open on GitHub",
+    openGithub: "Open on {host}",
     logs: "Logs",
     noCi: "No CI checks reported for this pull request.",
     failingOne: "{n} failing check",
@@ -45,7 +46,7 @@ const text: Dict<
     CLOSED: "닫힘",
     checking: "확인 중…",
     refresh: "새로고침",
-    openGithub: "GitHub에서 열기",
+    openGithub: "{host}에서 열기",
     logs: "로그",
     noCi: "이 PR에 보고된 CI 점검이 없어요.",
     failingOne: "실패한 점검 {n}개",
@@ -88,7 +89,7 @@ export function PrPanel({ repo, feature, status, loading, error, onRefresh }: { 
         <Button kind="ghost" onClick={onRefresh} disabled={loading}>
           {loading ? t("checking") : t("refresh")}
         </Button>
-        <Button onClick={() => void openUrl(url)}>{t("openGithub")}</Button>
+        <Button onClick={() => void openUrl(url)}>{t("openGithub", { host: HOST_LABEL[status?.host ?? "github"] })}</Button>
       </div>
       {error && <Notice>{error.message}</Notice>}
       {status && status.checks.length > 0 && (
@@ -107,19 +108,6 @@ export function PrPanel({ repo, feature, status, loading, error, onRefresh }: { 
         </ul>
       )}
       {status && status.checks.length === 0 && <p className={styles.help}>{t("noCi")}</p>}
-      {status && status.comments.length > 0 && (
-        <ul className={styles.prComments}>
-          {status.comments.map((c, i) => (
-            <li key={i} className={styles.prComment}>
-              <span className={styles.prCommentWho}>
-                {c.author}
-                {c.path ? ` · ${c.path}${c.line ? `:${c.line}` : ""}` : ""}
-              </span>
-              <span className={styles.prCommentBody}>{c.body}</span>
-            </li>
-          ))}
-        </ul>
-      )}
       {status && <MergeControls repo={repo} feature={feature} status={status} />}
       {hasFeedback && status?.state.toUpperCase() === "OPEN" && (
         <div className={styles.prAction}>

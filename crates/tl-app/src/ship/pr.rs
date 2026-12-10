@@ -46,6 +46,7 @@ impl App {
         if feature.shipped.as_ref().is_some_and(|s| s.stale) {
             return Err(AppError::Rejected(t!("The feature changed after the last push. Push the changes first.", "마지막 푸시 뒤에 기능이 바뀌었어요. 먼저 변경을 푸시해 주세요.")));
         }
+        self.merge_linked_prs(&feature, style, auto)?;
         self.inner.ports.prs.merge(&self.inner.repo, &url, style, auto)?;
         self.pr_status(id)
     }
@@ -64,6 +65,9 @@ impl App {
 
     /// Records what changed on GitHub since the thread last heard: merged, closed, or checks finished on a new commit.
     pub(crate) fn observe_pr(&self, id: &FeatureId, feature: &FeatureView, status: &PrStatus) {
+        if let Ok(mut seen) = self.inner.pr_seen.lock() {
+            seen.insert(id.clone(), status.clone());
+        }
         let Some(ship) = feature.shipped.as_ref() else { return };
         let Some(url) = ship.open_pr().map(str::to_string) else { return };
         if status.url != url {
@@ -85,29 +89,51 @@ impl App {
     }
 
     /// Looks at every open pull request that is due. The daemon calls this on a timer, so merges land without the Ship screen open.
+    /// Looks at each linked repository's open pull request and records what changed. True while any of their checks still run.
+    fn poll_linked_prs(&self, id: &FeatureId, feature: &FeatureView) -> bool {
+        let mut pending = false;
+        for l in &feature.linked {
+            let Some(ship) = l.shipped.as_ref() else { continue };
+            let Some(url) = ship.open_pr() else { continue };
+            let Ok(status) = self.inner.ports.prs.status(std::path::Path::new(&l.repo), url) else { continue };
+            let failing = status.settled_failures().unwrap_or_else(|| ship.failing.clone());
+            let now = (status.merged(), status.closed(), status.checks_pending(), failing);
+            pending |= now.2;
+            if now != (ship.merged, ship.closed, ship.pending, ship.failing.clone()) {
+                let _ = self.record(id, EventKind::LinkedPrChecked { repo: l.repo.clone(), merged: now.0, closed: now.1, pending: now.2, failing: now.3 });
+            }
+        }
+        pending
+    }
+
     pub fn poll_prs(&self) -> usize {
         let now = self.inner.ports.clock.now_ms();
         let Ok(ids) = self.inner.ports.store.feature_ids() else { return 0 };
         let mut looked = 0;
         for id in ids {
             let Ok(feature) = self.load(&id) else { continue };
-            let Some(url) = feature.shipped.as_ref().and_then(|s| s.open_pr()).map(str::to_string) else {
+            let url = feature.shipped.as_ref().and_then(|s| s.open_pr()).map(str::to_string);
+            let linked_open = feature.linked.iter().any(|l| l.shipped.as_ref().is_some_and(|s| s.open_pr().is_some()));
+            if url.is_none() && !linked_open {
                 if let Ok(mut polls) = self.inner.pr_polls.lock() {
                     polls.remove(&id);
                 }
                 continue;
-            };
+            }
             let poll = self.inner.pr_polls.lock().ok().and_then(|p| p.get(&id).copied()).unwrap_or_default();
             if poll.next_ms > now {
                 continue;
             }
             looked += 1;
-            let next = match self.inner.ports.prs.status(&self.inner.repo, &url) {
-                Ok(status) => {
+            let linked_pending = self.poll_linked_prs(&id, &feature);
+            let next = match url.map(|u| self.inner.ports.prs.status(&self.inner.repo, &u)) {
+                Some(Ok(status)) => {
                     self.observe_pr(&id, &feature, &status);
-                    Poll { next_ms: now + next_wait(Some(&status), 0), failures: 0 }
+                    let wait = if linked_pending { WHILE_CHECKS_RUN_MS } else { next_wait(Some(&status), 0) };
+                    Poll { next_ms: now + wait, failures: 0 }
                 }
-                Err(_) => Poll { next_ms: now + next_wait(None, poll.failures + 1), failures: poll.failures + 1 },
+                Some(Err(_)) => Poll { next_ms: now + next_wait(None, poll.failures + 1), failures: poll.failures + 1 },
+                None => Poll { next_ms: now + if linked_pending { WHILE_CHECKS_RUN_MS } else { WHILE_OPEN_MS }, failures: 0 },
             };
             if let Ok(mut polls) = self.inner.pr_polls.lock() {
                 polls.insert(id, next);

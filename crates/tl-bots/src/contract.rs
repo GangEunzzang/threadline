@@ -122,3 +122,50 @@ fn linear_comment_mentions_and_threaded_replies() {
     assert!(bot.health(&config).connected);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Answers `gh api` the way GitHub's REST API does, and keeps every call.
+struct FakeGh(Mutex<Vec<Vec<String>>>);
+
+impl tl_integrations::github::Gh for FakeGh {
+    fn run(&self, _dir: &std::path::Path, args: &[&str]) -> tl_core::ports::PortResult<String> {
+        self.0.lock().expect("lock").push(args.iter().map(|a| a.to_string()).collect());
+        let path = args.iter().find(|a| a.starts_with("repos/") || **a == "user").copied().unwrap_or_default();
+        let reply = if path == "user" {
+            json!({ "login": "mina" })
+        } else if path.starts_with("repos/o/r/issues/comments") {
+            json!([
+                { "id": 1, "body": "@threadline build on this", "updated_at": "2999-01-01T00:00:01Z", "html_url": "https://github.com/o/r/pull/7#issuecomment-1", "issue_url": "https://api.github.com/repos/o/r/issues/7", "user": { "login": "mina" } },
+                { "id": 2, "body": "**Threadline**\n\nStarted\n\n<!-- threadline-bot -->", "updated_at": "2999-01-01T00:00:02Z", "issue_url": "https://api.github.com/repos/o/r/issues/7", "user": { "login": "mina" } },
+                { "id": 3, "body": "just a note", "updated_at": "2999-01-01T00:00:03Z", "issue_url": "https://api.github.com/repos/o/r/issues/7", "user": { "login": "joe" } }
+            ])
+        } else if path == "repos/o/r/issues/7" {
+            json!({ "number": 7, "title": "Coupon base", "body": "Base", "html_url": "https://github.com/o/r/pull/7", "pull_request": { "url": "u" } })
+        } else if path == "repos/o/r/pulls/7" {
+            json!({ "head": { "ref": "feat/coupon-base", "repo": { "full_name": "o/r" } } })
+        } else {
+            json!({ "id": 9 })
+        };
+        Ok(reply.to_string())
+    }
+
+    fn unavailable(&self) -> Option<String> {
+        None
+    }
+}
+
+#[test]
+fn github_comments_through_gh_build_on_the_pull_request() {
+    let gh = Arc::new(FakeGh(Mutex::default()));
+    let dir = std::env::temp_dir().join(format!("tl-bots-github-{}", std::process::id()));
+    let bot = crate::github::GithubBot::with(&dir, gh.clone(), Arc::new(|_: &std::path::Path| Some("git@github.com:o/r.git".to_string())));
+    let config = BotConfig { enabled: true, repos: vec!["/w/r".into()], ..BotConfig::new(BotKind::Github) };
+    assert_eq!(bot.health(&config).watching, vec!["o/r".to_string()]);
+    let got = bot.receive(&config).expect("receives");
+    assert_eq!(got.len(), 1, "only the mention, not its own reply or other comments");
+    assert_eq!((got[0].text.as_str(), got[0].place.key.as_str(), got[0].branch.as_deref()), ("build on this", "o/r#7", Some("feat/coupon-base")));
+    assert_eq!(got[0].repo.as_deref(), Some("/w/r"));
+    bot.post(&got[0].place, &BotMessage::plain("Started FEAT-1")).expect("posts");
+    let last = gh.0.lock().expect("lock").last().cloned().unwrap_or_default();
+    assert!(last.contains(&"repos/o/r/issues/7/comments".to_string()) && last.iter().any(|a| a.ends_with("<!-- threadline-bot -->")), "{last:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

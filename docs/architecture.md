@@ -19,7 +19,7 @@ Threadline is a Tauri 2 desktop app (Rust + React) that runs agent CLIs on git w
 │ OS notifications, updater, deep links  │        │ Ports → adapters (git, agents…)   │
 └────────────────────────────────────────┘        └───────────────────────────────────┘
                                                       ▲ same RPC
-                                               threadline CLI (later)
+                                               threadline CLI (tl-cli)
 ```
 
 - **The daemon owns every long-running thing:** agent processes, test runs, preview servers, watchers. The window is a client.
@@ -47,7 +47,7 @@ threadline/
 │  ├─ tl-git/                  Worktrees, diff, commit, branch (port: Vcs)
 │  ├─ tl-agents/               Port AgentDriver + drivers/{claude_code, codex, generic}
 │  ├─ tl-checks/               Port CheckRunner + runners/{command, screen}
-│  ├─ tl-integrations/         Ports IssueSource, PrHost + github/, linear/, jira/
+│  ├─ tl-integrations/         PrHost (the PullRequests port) router + github/, gitlab/, bitbucket/, azure/, gitea/
 │  ├─ tl-deploy/               Port Deployer + command/ (runs the user's deploy script)
 │  ├─ tl-bots/                 Port BotChannel + slack/ (Socket Mode), github/ (gh), linear/
 │  └─ tl-testkit/              Fakes for every port, contract test suites
@@ -196,10 +196,10 @@ pub trait RunHandle {
    - Codex runs `codex exec --json` (`exec resume <thread id>` for later turns). `thread.started` gives the session; `command_execution`, `file_change`, `todo_list`, `mcp_tool_call` and `web_search` items map to the same `Tool` events as Claude Code (`Bash`, `Edit`/`Write`/`Delete`, `TodoWrite`, …); `turn.completed` gives `Usage` (Codex reports the thread's total, so the driver subtracts what the thread had used before) and the end. Plan limits come from the thread's session log (its last `rate_limits` record) at the end of each run and go out as `Limits`, which update the usage book; a failed turn that says a limit ran out sets `hit`. Permissions map to sandbox modes: read-only for spec runs, workspace-write otherwise, with network access only when commands are allowed or `codex:network` was allowed from a refused command (the same `Refused` event and card as Claude Code).
    - A session is resumed only by the agent that started it. When another agent takes a thread over, its first prompt starts with a summary built from the thread's events (`tl_core::handoff`): what was asked, files changed, the last reply, open done-when items and failing checks.
    - Messages sent during a run (BD-6): Claude Code runs with `--input-format stream-json --replay-user-messages`, so `send` writes into the live session; the run ends at the first result after every message was echoed back, and stdin closes. Codex (`codex exec`) takes no input mid-run, so its `send` fails and the app records `MessageQueued`; queued messages go out together as the next turn when the run ends on its own; after **Stop** they stay queued until sent by hand (`Detection.live_input` tells the UI which).
-   - A `generic` driver is configured in YAML: command, args, prompt via stdin, and output format. Adding the 3rd to 30th agent is then a config entry.
+   - A `generic` driver is configured in YAML (`crates/tl-agents/presets.yaml` for the ones that ship, `agents.yaml` in the app data for the person's own): command, args with `{prompt}`, prompt by argument, stdin or typed, output as JSON lines or text, and the arguments added for auto-approve, read-only runs, resume and model. Its JSON reader goes by shape (session id, assistant text, tool calls, result or error), so one reader covers Gemini CLI, OpenCode, Amp, Qwen Code, Cursor Agent, Goose and Copilot CLI. Adding the 3rd to 30th agent is then a config entry.
    - Every driver must pass one contract test suite in `tl-testkit`.
 6. **The same pattern holds for checks, issue trackers and deploy targets:** one trait, one contract suite, one folder per implementation.
-7. **Plugins (later) run out of process and speak the same RPC.** No in-process dynamic libraries. A plugin crash never takes down a run.
+7. **Plugins run out of process and speak the same RPC.** No in-process dynamic libraries. A plugin crash never takes down a run. The daemon starts each plugin with a token; its `plugin.hello` scopes the connection to the methods the manifest's permissions open and stops the app's events from reaching it. Panels are declarative JSON drawn by the app's own components ([plugins.md](plugins.md)).
 
 ## 6. Frontend stack
 
@@ -227,8 +227,8 @@ pub trait RunHandle {
 |---|---|
 | New agent | Config entry for `generic`, or a new driver folder |
 | New stage | New `Stage` module + registry line + TS area |
-| Linear, Jira, GitLab | New folder under `tl-integrations` |
-| CLI (`threadline run qa FEAT-24`) | New `tl-cli` crate on the same RPC |
+| Another git host | New folder under `tl-integrations`, passing its contract suite (`contract.rs`) on recorded answers |
+| CLI (`threadline checks run FEAT-24`) | `tl-cli` crate on the same RPC (built: CLI-1 to CLI-4) |
 | Team sync (paid) | Sync the event log and the `threadline/` files; the private repo adds a sync adapter |
 | Mobile or web viewer | Another RPC client |
 

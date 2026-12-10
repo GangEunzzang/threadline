@@ -44,7 +44,7 @@ impl LinearBot {
 
     fn graphql(&self, key: &str, query: &str, variables: serde_json::Value) -> PortResult<serde_json::Value> {
         let body = serde_json::json!({ "query": query, "variables": variables });
-        let v = http::request(&self.api, &[("Authorization", key), ("Content-Type", "application/json")], Some(&body))?;
+        let v = http::request(&self.api, &[("Authorization", key)], Some(&body))?;
         if let Some(err) = v["errors"].as_array().and_then(|e| e.first()) {
             return Err(PortError(err["message"].as_str().unwrap_or("Linear refused the request").to_string()));
         }

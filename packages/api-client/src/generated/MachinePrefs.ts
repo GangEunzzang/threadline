@@ -6,4 +6,16 @@ export type MachinePrefs = { keep_awake: KeepAwake, user_tools: UserTools,
 /**
  * Every tool of the person's own MCP servers is allowed without asking.
  */
-allow_user_mcp: boolean, };
+allow_user_mcp: boolean, 
+/**
+ * How many agents work at once in one repository before further workers wait for a slot.
+ */
+parallel_agents: number, 
+/**
+ * A LaunchAgent starts the background service at login, so automations run before the app is opened.
+ */
+start_at_login: boolean, 
+/**
+ * Minutes before idle preview servers and agent terminals are put to sleep; 0 means never.
+ */
+sleep_after_min: number, };

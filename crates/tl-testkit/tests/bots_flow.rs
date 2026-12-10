@@ -61,10 +61,10 @@ impl Kit {
 }
 
 fn kit(settings: impl FnOnce(&mut BotSettings)) -> Kit {
-    kit_with(Arc::new(TwoStepAgent), settings)
+    kit_with(Arc::new(TwoStepAgent), 3, settings)
 }
 
-fn kit_with(agent: Arc<dyn AgentDriver>, settings: impl FnOnce(&mut BotSettings)) -> Kit {
+fn kit_with(agent: Arc<dyn AgentDriver>, at_once: u32, settings: impl FnOnce(&mut BotSettings)) -> Kit {
     let prs = Arc::new(ScriptedPrs::default());
     prs.set(|s| s.state = "OPEN".into());
     let ports = Ports {
@@ -72,7 +72,7 @@ fn kit_with(agent: Arc<dyn AgentDriver>, settings: impl FnOnce(&mut BotSettings)
         specs: Arc::new(MemorySpecs::default()),
         vcs: Arc::new(FakeVcs::default()),
         clock: Arc::new(FixedClock::default()),
-        agents: vec![agent],
+        agents: vec![agent].into(),
         checks: Arc::new(FakeChecks { ok: true }),
         prs: prs.clone(),
         project: Arc::new(FakeProject::default()),
@@ -82,6 +82,9 @@ fn kit_with(agent: Arc<dyn AgentDriver>, settings: impl FnOnce(&mut BotSettings)
         systems: Arc::new(FakeSystems::default()),
         processes: Arc::new(FakeProcesses::default()),
         issues: Arc::new(FakeTrackers),
+        browser: Arc::new(FakeBrowser::default()),
+        vault: Arc::new(FakeVault::default()),
+        redactor: Arc::new(tl_core::Redactor::default()),
         maps: Arc::new(MemoryMaps::default()),
         runs: Arc::new(MemoryRuns::default()),
         deployer: Arc::new(FakeDeployer::default()),
@@ -114,6 +117,7 @@ fn kit_with(agent: Arc<dyn AgentDriver>, settings: impl FnOnce(&mut BotSettings)
         Arc::new(move |path: &str| if path == "/repo" { Ok(opened.clone()) } else { Err(format!("no {path}")) }),
         Arc::new(FixedClock::default()),
         Arc::new(|| {}),
+        Arc::new(move || at_once),
     );
     Kit { desk, slack, github, book, app, events, prs }
 }
@@ -217,13 +221,13 @@ fn a_github_comment_starts_a_feature_from_its_issue() {
 
 #[test]
 fn no_more_than_the_limit_of_agents_work_for_bots_at_once() {
-    let k = kit_with(Arc::new(HeldAgent::default()), |s| s.limit = 1);
+    let k = kit_with(Arc::new(HeldAgent::default()), 1, |_| {});
     k.ask(&k.slack, slack("mina", "coupon reasons", None));
     let mut other = slack("mina", "low-stock alerts", None);
     other.place.key = "C1:200.1".into();
     k.ask(&k.slack, other);
     assert_eq!(k.app.list_features().expect("list").len(), 1);
-    assert!(k.slack.last().expect("busy").text.starts_with("Busy: 1 of 1 bot agents"), "{:?}", k.slack.texts());
+    assert!(k.slack.last().expect("busy").text.starts_with("Busy: 1 of 1 agents are working in this repository"), "{:?}", k.slack.texts());
 }
 
 #[test]

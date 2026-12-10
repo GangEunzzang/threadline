@@ -1,0 +1,2 @@
+{"type":"init","timestamp":"2026-12-10T01:00:00.000Z","session_id":"9d2e","model":"gemini-2.5-pro"}
+{"type":"result","timestamp":"2026-12-10T01:00:00.500Z","status":"error","error":{"type":"AuthError","message":"Please set an Auth method in your settings.json or set GEMINI_API_KEY"},"stats":{"total_tokens":0,"input_tokens":0,"output_tokens":0,"duration_ms":500,"tool_calls":0,"models":{}}}

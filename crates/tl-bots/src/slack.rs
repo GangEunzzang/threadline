@@ -132,7 +132,7 @@ impl Default for SlackBot {
 
 fn web(api: &str, token: &str, method: &str, body: Option<&Value>) -> PortResult<Value> {
     let auth = format!("Bearer {token}");
-    let v = http::request(&format!("{api}/{method}"), &[("Authorization", &auth), ("Content-Type", "application/json; charset=utf-8")], body)?;
+    let v = http::request(&format!("{api}/{method}"), &[("Authorization", &auth)], body)?;
     if v["ok"].as_bool() != Some(true) {
         return Err(PortError(v["error"].as_str().unwrap_or("Slack refused the request").to_string()));
     }

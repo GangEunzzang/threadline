@@ -104,14 +104,12 @@ pub struct BotSettings {
     pub ask_first: bool,
     /// The agent bot work runs with; none uses the repository's default.
     pub agent: Option<String>,
-    /// How many bot-started features may have an agent working at once.
-    pub limit: u32,
     pub bots: Vec<BotConfig>,
 }
 
 impl Default for BotSettings {
     fn default() -> Self {
-        Self { on: true, ask_first: true, agent: None, limit: 2, bots: BotKind::ALL.iter().map(|k| BotConfig::new(*k)).collect() }
+        Self { on: true, ask_first: true, agent: None, bots: BotKind::ALL.iter().map(|k| BotConfig::new(*k)).collect() }
     }
 }
 
@@ -132,7 +130,6 @@ impl BotSettings {
             bots.push(b);
         }
         self.bots = bots;
-        self.limit = self.limit.clamp(1, 10);
         self
     }
 }
@@ -576,10 +573,9 @@ mod tests {
 
     #[test]
     fn settings_keep_one_of_each_bot() {
-        let s = BotSettings { bots: vec![BotConfig { repos: vec!["".into(), "/r".into()], ..BotConfig::new(BotKind::Linear) }], limit: 0, ..BotSettings::default() }.normalized();
+        let s = BotSettings { bots: vec![BotConfig { repos: vec!["".into(), "/r".into()], ..BotConfig::new(BotKind::Linear) }], ..BotSettings::default() }.normalized();
         assert_eq!(s.bots.iter().map(|b| b.kind).collect::<Vec<_>>(), BotKind::ALL.to_vec());
         assert_eq!(s.bot(BotKind::Linear).repos, vec!["/r".to_string()]);
-        assert_eq!(s.limit, 1);
     }
 
     #[test]

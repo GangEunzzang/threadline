@@ -1,7 +1,9 @@
-import type { FeatureId, OpenApp } from "@threadline/api-client";
+import { useQuery } from "@tanstack/react-query";
+import { call, type FeatureId, type OpenApp } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
+import { remoteOf } from "../../shared/projects";
 import { APP_LABELS, appKind, pickApp, useOpenApps, useOpenIn, useOpenInPref, type AppKind } from "../../shared/openIn";
 import styles from "./OpenIn.module.css";
 
@@ -12,7 +14,10 @@ const text: Dict<"openIn" | "opening" | "more" | "title" | "dismiss" | "editor" 
 
 export function OpenInButton({ repo, id }: { repo: string; id: FeatureId }) {
   const t = useT(text);
-  const apps = useOpenApps();
+  const remote = !!remoteOf(repo);
+  const local = useOpenApps();
+  const onHost = useQuery({ queryKey: ["host-apps"], queryFn: () => call("remote.apps"), enabled: remote, staleTime: 300_000 });
+  const apps = remote ? onHost : local;
   const preferred = useOpenInPref((s) => s.app);
   const open = useOpenIn(repo, id);
   const [menu, setMenu] = useState(false);
@@ -46,6 +51,8 @@ export function OpenInButton({ repo, id }: { repo: string; id: FeatureId }) {
     setMenu(false);
     open.mutate(target);
   };
+
+  if (remote && !apps.isLoading && installed.length === 0) return null;
 
   return (
     <div className={styles.wrap} ref={wrap}>

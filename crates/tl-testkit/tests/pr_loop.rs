@@ -25,7 +25,7 @@ fn kit(script: Vec<AgentEvent>) -> Kit {
         specs: Arc::new(MemorySpecs::default()),
         vcs: vcs.clone(),
         clock: Arc::new(FixedClock::default()),
-        agents: vec![Arc::new(ScriptedAgent { script, prompts: prompts.clone() })],
+        agents: vec![Arc::new(ScriptedAgent { script, prompts: prompts.clone() }) as Arc<dyn tl_core::ports::AgentDriver>].into(),
         checks: Arc::new(FakeChecks { ok: true }),
         prs: prs.clone(),
         project: Arc::new(FakeProject::default()),
@@ -39,10 +39,13 @@ fn kit(script: Vec<AgentEvent>) -> Kit {
         runs: Arc::new(MemoryRuns::default()),
         deployer: Arc::new(FakeDeployer::default()),
         releases: Arc::new(MemoryReleases::default()),
+        browser: Arc::new(tl_testkit::FakeBrowser::default()),
+        vault: Arc::new(tl_testkit::FakeVault::default()),
+        redactor: Arc::new(tl_core::Redactor::default()),
         docs: Arc::new(MemoryDocs::default()),
         files: Arc::new(tl_testkit::MemoryFiles::default()),
         terminals: Arc::new(tl_testkit::FakeTerminals::default()),
-        usage: Arc::new(tl_app::usage::UsageBook::new(Vec::new(), Arc::new(FixedClock::default()))),
+        usage: Arc::new(tl_app::usage::UsageBook::new(Default::default(), Arc::new(FixedClock::default()))),
     };
     let app = App::new(Path::new("/repo"), ports, Arc::new(|_: &tl_core::Event| {})).expect("app");
     Kit { app, vcs, prs, prompts }
@@ -196,4 +199,173 @@ fn the_agent_asking_or_being_refused_waits_on_you_until_you_reply() {
     assert!(thread.iter().any(|e| matches!(&e.kind, EventKind::ToolRefused { tool, .. } if tool == "Bash")));
     let moved_on = k.app.verify_qa(&id).expect("verified by hand");
     assert!(moved_on.asked.is_none(), "moving on answers it");
+}
+
+#[test]
+fn linked_pull_requests_link_to_each_other_and_are_watched_too() {
+    let k = kit(done("Built both."));
+    let web = std::env::temp_dir().join(format!("tl-linked-pr-{}", std::process::id())).join("web");
+    std::fs::create_dir_all(&web).expect("test dir");
+    let web_key = web.to_string_lossy().into_owned();
+    let f = k.app.create_feature("Add a coupon field").expect("creates");
+    let link = k.app.link_repo(&f.id, &web_key).expect("links").linked[0].clone();
+    std::fs::create_dir_all(&link.folder).expect("folder");
+    k.app.approve_spec(&f.id).expect("approves");
+    k.app.skip_design(&f.id).expect("skips design");
+    k.app.send_message(&f.id, "build it", SendOptions::default()).expect("runs");
+    k.app.ship(&f.id, ShipMethod::PullRequest).expect("ships");
+    let calls = k.prs.calls.lock().expect("lock").clone();
+    assert_eq!(calls.iter().filter(|c| c.starts_with("open ")).count(), 2, "{calls:?}");
+    let edits: Vec<&String> = calls.iter().filter(|c| c.starts_with("edit body")).collect();
+    assert_eq!(edits.len(), 2);
+    assert!(edits.iter().all(|e| e.contains("Part of FEAT-1 across repositories")));
+
+    k.prs.set(|s| s.checks = vec![PrCheck { name: "web-tests".into(), state: CheckState::Fail, url: None }]);
+    k.app.poll_prs();
+    let view = k.app.feature(&f.id).expect("loads");
+    assert_eq!(view.linked[0].shipped.as_ref().map(|s| s.failing.clone()), Some(vec!["web-tests".to_string()]));
+    k.app.pr_feedback(&f.id).expect("sends");
+    assert!(k.prompts.lock().expect("lock").last().is_some_and(|p| p.0.contains("other repositories") && p.0.contains("web-tests")));
+
+    k.prs.set(|s| {
+        s.state = "MERGED".into();
+        s.checks.clear();
+    });
+    let merged = |k: &Kit| k.app.feature(&f.id).expect("loads").linked[0].shipped.as_ref().is_some_and(|s| s.merged);
+    for _ in 0..200 {
+        if merged(&k) {
+            break;
+        }
+        k.app.poll_prs();
+    }
+    assert!(merged(&k), "the next look sees the linked pull request merged");
+    let _ = std::fs::remove_dir_all(web.parent().expect("parent"));
+}
+
+fn stacked(k: &Kit, parent: &FeatureId) -> FeatureId {
+    k.app.can_stack_on(parent).expect("can stack");
+    let f = k.app.create_feature("Gift cards at checkout").expect("creates");
+    k.app.stack_on(&f.id, parent).expect("stacks");
+    k.app.approve_spec(&f.id).expect("approves");
+    k.app.skip_design(&f.id).expect("skips design");
+    k.app.send_message(&f.id, "build it", SendOptions::default()).expect("runs");
+    f.id
+}
+
+#[test]
+fn a_stacked_feature_opens_into_its_parent_and_moves_to_main_when_the_parent_merges() {
+    let k = kit(done("Built."));
+    let parent = built(&k, None);
+    let parent_branch = k.app.feature(&parent).expect("loads").last_run.expect("run").branch;
+    k.vcs.dirty.store(true, Ordering::SeqCst);
+    let child = stacked(&k, &parent);
+    k.vcs.dirty.store(false, Ordering::SeqCst);
+    assert!(k.vcs.commits.lock().expect("lock").iter().any(|c| c.starts_with(&format!("{parent}: "))), "the parent's work is committed before stacking on it");
+    let view = k.app.feature(&child).expect("loads");
+    assert_eq!(view.stacked_on.as_ref(), Some(&parent));
+    assert_eq!(k.vcs.bases.lock().expect("lock").last(), Some(&format!("tip-of-{parent_branch}")), "the folder starts on the parent's branch");
+
+    k.app.verify_qa(&parent).expect("verified");
+    k.app.ship(&parent, ShipMethod::PullRequest).expect("parent opens");
+    k.app.verify_qa(&child).expect("verified");
+    let options = k.app.ship_options(&child).expect("options");
+    assert_eq!(options.pr_base, parent_branch);
+    assert!(options.merge_blocked.is_some_and(|m| m.contains(&parent.to_string())), "no local merge before the parent lands");
+    k.app.ship(&child, ShipMethod::PullRequest).expect("child opens");
+    let child_branch = k.app.feature(&child).expect("loads").last_run.expect("run").branch;
+    assert!(k.prs.calls.lock().expect("lock").contains(&format!("open {child_branch} into {parent_branch}")));
+    assert!(k.vcs.pushes.lock().expect("lock").contains(&parent_branch), "the parent's branch is pushed so the pull request has a base");
+
+    let stack = k.app.stack(&child).expect("stack");
+    assert_eq!(stack.iter().map(|e| (e.id.clone(), e.current)).collect::<Vec<_>>(), vec![(child.clone(), true), (parent.clone(), false)]);
+    assert_eq!(stack[1].on, "main");
+    assert_eq!(k.app.stack(&parent).expect("stack")[0].on, parent.to_string());
+
+    k.prs.set(|s| s.state = "MERGED".into());
+    k.app.pr_status(&parent).expect("parent merged");
+    let view = k.app.feature(&child).expect("loads");
+    assert_eq!((view.stacked_on, view.branch_from), (None, None), "it follows main now");
+    let child_url = view.shipped.as_ref().and_then(|s| s.url.clone()).expect("url");
+    assert!(k.prs.calls.lock().expect("lock").contains(&format!("retarget {child_url} to main")));
+    let base = format!("tip-of-{parent_branch}");
+    assert_eq!(*k.vcs.rebases.lock().expect("lock"), vec![format!("{base}..HEAD onto origin/main")], "only the child's own commits move");
+    assert!(k.vcs.pushes.lock().expect("lock").contains(&format!("{child_branch} (force)")));
+    let ship = k.app.feature(&child).expect("loads").shipped.expect("shipped");
+    assert_eq!((ship.target.as_str(), ship.stale, ship.url.as_deref()), ("main", false, Some(child_url.as_str())), "the pull request is shown open against main, up to date");
+    assert_eq!(k.app.ship_options(&child).expect("options").pr_base, "main");
+    assert!(k.app.thread(&child).expect("thread").iter().any(|e| matches!(&e.kind, EventKind::Restacked { onto } if onto == "main")));
+}
+
+#[test]
+fn the_stack_shows_draft_auto_merge_and_checks_of_every_open_pull_request() {
+    let k = kit(done("Built."));
+    let parent = built(&k, None);
+    let child = stacked(&k, &parent);
+    k.app.verify_qa(&parent).expect("verified");
+    k.app.verify_qa(&child).expect("verified");
+    k.prs.set(|s| {
+        s.draft = true;
+        s.auto_merge = Some(MergeStyle::Squash);
+        s.checks = vec![PrCheck { name: "ci".into(), state: CheckState::Pending, url: None }];
+    });
+    k.app.ship(&parent, ShipMethod::PullRequest).expect("parent opens");
+    k.app.ship(&child, ShipMethod::PullRequest).expect("child opens");
+    let stack = k.app.stack(&child).expect("stack");
+    assert!(stack.iter().all(|e| e.draft && e.auto_merge && e.checks == Some(CheckState::Pending)), "{stack:?}");
+    k.prs.set(|s| s.checks[0].state = CheckState::Fail);
+    k.app.pr_status(&parent).expect("looked again");
+    let stack = k.app.stack(&child).expect("stack");
+    assert_eq!(stack.iter().find(|e| e.id == parent).and_then(|e| e.checks), Some(CheckState::Fail), "the last answer is what shows");
+}
+
+#[test]
+fn the_agent_drafts_a_reply_you_send_yourself() {
+    let k = kit(done("Rounding once at the end matches the receipt."));
+    let id = built(&k, None);
+    k.app.verify_qa(&id).expect("verified");
+    k.app.ship(&id, ShipMethod::PullRequest).expect("opens");
+    let view = k.app.draft_reply(&id, "T1").expect("drafts");
+    let draft = view.reply_drafts.iter().find(|d| d.thread == "T1").expect("draft");
+    assert!(draft.ok && !draft.running && draft.text == "Rounding once at the end matches the receipt.", "{draft:?}");
+    let prompt = k.prompts.lock().expect("lock").last().map(|p| p.0.clone()).unwrap_or_default();
+    assert!(prompt.contains("mina: Should rounding happen per code?") && prompt.contains("change nothing") && !prompt.contains("Change the code"), "{prompt}");
+    assert!(!k.prs.calls.lock().expect("lock").iter().any(|c| c.starts_with("reply")), "nothing is posted until you send it");
+    assert!(k.app.draft_reply(&id, "gone").is_err());
+}
+
+#[test]
+fn only_a_built_feature_that_hasnt_landed_can_be_stacked_on() {
+    let k = kit(done("Built."));
+    let bare = k.app.create_feature("Nothing yet").expect("creates");
+    assert!(k.app.can_stack_on(&bare.id).is_err(), "no branch yet");
+    let parent = built(&k, None);
+    assert!(k.app.stack_on(&parent, &parent).is_err());
+    k.app.verify_qa(&parent).expect("verified");
+    k.app.ship(&parent, ShipMethod::Merge).expect("merged here");
+    assert!(k.app.can_stack_on(&parent).is_err(), "it already landed");
+    assert!(k.app.stack(&parent).expect("stack").is_empty(), "a feature alone isn't a stack");
+}
+
+#[test]
+fn review_threads_can_be_answered_resolved_reacted_to_and_sent_to_the_agent() {
+    let k = kit(done("Built."));
+    let id = built(&k, None);
+    assert!(k.app.pr_threads(&id).is_err(), "no pull request yet");
+    k.app.verify_qa(&id).expect("verified");
+    k.app.ship(&id, ShipMethod::PullRequest).expect("opens");
+    let threads = k.app.pr_threads(&id).expect("threads");
+    assert_eq!(threads.threads[0].comments[0].author, "mina");
+    assert!(k.app.pr_reply(&id, Some("T1"), "  ").is_err(), "an empty reply");
+    k.app.pr_reply(&id, Some("T1"), "Rounded once at the end.").expect("reply");
+    k.app.pr_reply(&id, None, "Thanks").expect("comment");
+    k.app.pr_resolve(&id, "T1", true).expect("resolve");
+    k.app.pr_react(&id, "C1", tl_core::Reaction::Heart, true).expect("react");
+    let calls = k.prs.calls.lock().expect("lock").clone();
+    for want in ["reply T1 Rounded once at the end.", "reply - Thanks", "resolve T1 true", "react C1 Heart true"] {
+        assert!(calls.iter().any(|c| c == want), "{want} in {calls:?}");
+    }
+    k.app.pr_thread_to_agent(&id, "T1").expect("sends");
+    let prompt = k.prompts.lock().expect("lock").last().map(|p| p.0.clone()).unwrap_or_default();
+    assert!(prompt.contains("on src/cart.rs:23") && prompt.contains("mina: Should rounding happen per code?"), "{prompt}");
+    assert!(k.app.pr_thread_to_agent(&id, "gone").is_err());
 }

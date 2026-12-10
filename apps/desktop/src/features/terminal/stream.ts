@@ -1,6 +1,6 @@
 import { call, onDaemonEvent, type DaemonEvent } from "@threadline/api-client";
 
-export type PaneEvent = { kind: "data"; at: number; bytes: Uint8Array } | { kind: "exit"; code: number | null };
+export type PaneEvent = { kind: "data"; at: number; bytes: Uint8Array } | { kind: "exit"; code: number | null; asleep: boolean };
 
 const handlers = new Map<string, (e: PaneEvent) => void>();
 let listening: Promise<unknown> | null = null;
@@ -14,7 +14,7 @@ export function decode(b64: string): Uint8Array {
 
 function route(msg: DaemonEvent) {
   if (msg.kind === "term_data") handlers.get(msg.pane)?.({ kind: "data", at: msg.at, bytes: decode(msg.data) });
-  else if (msg.kind === "term_exit") handlers.get(msg.pane)?.({ kind: "exit", code: msg.code });
+  else if (msg.kind === "term_exit") handlers.get(msg.pane)?.({ kind: "exit", code: msg.code, asleep: msg.asleep });
 }
 
 export function subscribe(pane: string, handler: (e: PaneEvent) => void): () => void {

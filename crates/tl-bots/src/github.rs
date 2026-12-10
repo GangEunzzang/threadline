@@ -1,12 +1,11 @@
 use crate::time::{iso, now_secs};
 use std::collections::{BTreeMap, HashMap};
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tl_core::bot::{addressed, BotConfig, BotHealth, BotInbound, BotKind, BotMessage, BotPerson, BotPlace, BotTopic, HANDLE};
 use tl_core::ports::{BotChannel, PortError, PortResult};
 use tl_core::t;
+use tl_integrations::github::{Gh, GhCommand};
 
 /// Hidden in every reply, so the bot never answers itself: replies are posted as the person signed in to `gh`.
 const MARK: &str = "<!-- threadline-bot -->";
@@ -18,9 +17,12 @@ struct Cursor {
     seen: Vec<u64>,
 }
 
+type OriginOf = dyn Fn(&Path) -> Option<String> + Send + Sync;
+
 /// Comments that mention the bot on issues and pull requests in the repositories it may work in, read with the GitHub CLI.
 pub struct GithubBot {
-    gh: PathBuf,
+    gh: Arc<dyn Gh>,
+    origin: Arc<OriginOf>,
     file: PathBuf,
     last: Mutex<i64>,
     login: Mutex<Option<(i64, Option<String>)>>,
@@ -28,32 +30,19 @@ pub struct GithubBot {
 
 impl GithubBot {
     pub fn new(data_dir: &Path) -> Self {
-        Self::with_gh(data_dir, PathBuf::from("gh"))
+        Self::with(data_dir, Arc::new(GhCommand), Arc::new(tl_integrations::remote::origin))
     }
 
-    pub fn with_gh(data_dir: &Path, gh: PathBuf) -> Self {
-        Self { gh, file: data_dir.join("bots").join("github.json"), last: Mutex::new(0), login: Mutex::new(None) }
+    pub fn with(data_dir: &Path, gh: Arc<dyn Gh>, origin: Arc<OriginOf>) -> Self {
+        Self { gh, origin, file: data_dir.join("bots").join("github.json"), last: Mutex::new(0), login: Mutex::new(None) }
     }
 
-    fn gh(&self, args: &[&str], input: Option<&str>) -> PortResult<serde_json::Value> {
-        let mut child = Command::new(&self.gh)
-            .args(args)
-            .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| PortError(format!("gh: {e}")))?;
-        if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
-            let _ = stdin.write_all(text.as_bytes());
-        }
-        let out = child.wait_with_output().map_err(|e| PortError(e.to_string()))?;
-        if !out.status.success() {
-            return Err(PortError(String::from_utf8_lossy(&out.stderr).trim().to_string()));
-        }
-        if out.stdout.iter().all(u8::is_ascii_whitespace) {
+    fn gh(&self, args: &[&str]) -> PortResult<serde_json::Value> {
+        let out = self.gh.run(Path::new("."), args)?;
+        if out.trim().is_empty() {
             return Ok(serde_json::Value::Null);
         }
-        serde_json::from_slice(&out.stdout).map_err(|e| PortError(format!("gh: {e}")))
+        serde_json::from_str(&out).map_err(|e| PortError(format!("gh: {e}")))
     }
 
     fn me(&self) -> Option<String> {
@@ -63,7 +52,7 @@ impl GithubBot {
         {
             return login;
         }
-        let login = self.gh(&["api", "user"], None).ok().and_then(|v| v["login"].as_str().map(String::from));
+        let login = self.gh(&["api", "user"]).ok().and_then(|v| v["login"].as_str().map(String::from));
         if let Ok(mut l) = self.login.lock() {
             *l = Some((now, login.clone()));
         }
@@ -85,7 +74,7 @@ impl GithubBot {
 
     fn look(&self, slug: &str, repo: &str, cursor: &mut Cursor) -> PortResult<Vec<BotInbound>> {
         let path = format!("repos/{slug}/issues/comments?since={}&sort=updated&direction=asc&per_page=100", cursor.since);
-        let comments = self.gh(&["api", &path], None)?;
+        let comments = self.gh(&["api", &path])?;
         let mut out = Vec::new();
         for c in comments.as_array().into_iter().flatten() {
             let id = c["id"].as_u64().unwrap_or_default();
@@ -104,8 +93,8 @@ impl GithubBot {
             }
             let Some(text) = addressed(body, HANDLE) else { continue };
             let number = c["issue_url"].as_str().and_then(|u| u.rsplit('/').next()).unwrap_or_default().to_string();
-            let issue = self.gh(&["api", &format!("repos/{slug}/issues/{number}")], None).unwrap_or_default();
-            let branch = if issue["pull_request"].is_null() { None } else { self.gh(&["api", &format!("repos/{slug}/pulls/{number}")], None).ok().and_then(|pr| same_repo_head(&pr, slug)) };
+            let issue = self.gh(&["api", &format!("repos/{slug}/issues/{number}")]).unwrap_or_default();
+            let branch = if issue["pull_request"].is_null() { None } else { self.gh(&["api", &format!("repos/{slug}/pulls/{number}")]).ok().and_then(|pr| same_repo_head(&pr, slug)) };
             let login = c["user"]["login"].as_str().unwrap_or_default().to_string();
             out.push(BotInbound {
                 place: BotPlace {
@@ -144,24 +133,15 @@ pub(crate) fn same_repo_head(pr: &serde_json::Value, slug: &str) -> Option<Strin
 
 /// `owner/name` of a GitHub remote URL.
 pub(crate) fn slug_of(url: &str) -> Option<String> {
-    let url = url.trim().trim_end_matches('/').trim_end_matches(".git");
-    let rest = url.strip_prefix("https://github.com/").or_else(|| url.strip_prefix("git@github.com:")).or_else(|| url.strip_prefix("ssh://git@github.com/"))?;
-    let mut parts = rest.split('/');
-    let (owner, name) = (parts.next()?, parts.next()?);
-    (!owner.is_empty() && !name.is_empty() && parts.next().is_none()).then(|| format!("{owner}/{name}"))
+    let remote = tl_integrations::remote::parse(url)?;
+    (remote.host == "github.com" && remote.path.split('/').count() == 2).then_some(remote.path)
 }
 
-/// Each chosen repository with a GitHub remote, as `owner/name` and its local path.
-fn watched(config: &BotConfig) -> Vec<(String, String)> {
-    config
-        .repos
-        .iter()
-        .filter_map(|repo| {
-            let out = Command::new("git").args(["remote", "get-url", "origin"]).current_dir(repo).output().ok()?;
-            let slug = slug_of(&String::from_utf8_lossy(&out.stdout))?;
-            Some((slug, repo.clone()))
-        })
-        .collect()
+impl GithubBot {
+    /// Each chosen repository with a GitHub remote, as `owner/name` and its local path.
+    fn watched(&self, config: &BotConfig) -> Vec<(String, String)> {
+        config.repos.iter().filter_map(|repo| Some((slug_of(&(self.origin)(Path::new(repo))?)?, repo.clone()))).collect()
+    }
 }
 
 impl BotChannel for GithubBot {
@@ -171,7 +151,7 @@ impl BotChannel for GithubBot {
 
     fn health(&self, config: &BotConfig) -> BotHealth {
         let me = self.me();
-        let watching: Vec<String> = watched(config).into_iter().map(|(s, _)| s).collect();
+        let watching: Vec<String> = self.watched(config).into_iter().map(|(s, _)| s).collect();
         let detail = match (&me, watching.is_empty()) {
             (None, _) => t!("Sign in to the GitHub CLI: run gh auth login in a terminal.", "GitHub CLI 로그인 필요: 터미널에서 gh auth login 실행"),
             (Some(login), true) => t!("Signed in as {login}. Pick a repository with a GitHub remote.", "{login} 로그인됨. GitHub 원격 저장소가 있는 저장소 선택 필요"),
@@ -192,7 +172,7 @@ impl BotChannel for GithubBot {
         let mut cursors = self.cursors();
         let mut out = Vec::new();
         let mut error = None;
-        for (slug, repo) in watched(config) {
+        for (slug, repo) in self.watched(config) {
             let cursor = cursors.entry(slug.clone()).or_insert_with(|| Cursor { since: iso(now), seen: Vec::new() });
             match self.look(&slug, &repo, cursor) {
                 Ok(found) => out.extend(found),
@@ -208,8 +188,8 @@ impl BotChannel for GithubBot {
 
     fn post(&self, place: &BotPlace, message: &BotMessage) -> PortResult<()> {
         let (slug, number) = place.key.rsplit_once('#').ok_or_else(|| PortError::new("not a GitHub issue"))?;
-        let body = serde_json::json!({ "body": format!("**Threadline**\n\n{}\n\n{MARK}", message.as_text()) }).to_string();
-        self.gh(&["api", "--method", "POST", &format!("repos/{slug}/issues/{number}/comments"), "--input", "-"], Some(&body))?;
+        let body = format!("body=**Threadline**\n\n{}\n\n{MARK}", message.as_text());
+        self.gh(&["api", "--method", "POST", &format!("repos/{slug}/issues/{number}/comments"), "-f", &body])?;
         Ok(())
     }
 

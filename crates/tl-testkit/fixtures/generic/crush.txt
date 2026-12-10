@@ -1,0 +1,3 @@
+I fixed `add` in calc.py so it returns `a + b`.
+
+Running `python3 -c 'import calc; print(calc.add(2,3))'` prints 5.

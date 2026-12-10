@@ -4,13 +4,14 @@ import { call, type BotActivity, type BotPending, type BotSettings, type BotsVie
 import { Badge, Button } from "@threadline/ui";
 import { useT } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
+import { useMachine } from "../../shared/machine";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { relativeTime } from "../../shared/time";
 import { BotCard } from "./BotCard";
 import { text, type Key } from "./copy";
-import { KINDS, LIMITS, NAME, outcomeTone, repoName, withBot } from "./model";
+import { KINDS, NAME, outcomeTone, repoName, withBot } from "./model";
 import styles from "./Bots.module.css";
 
 export function BotsScreen({ repo }: { repo: RepoInfo }) {
@@ -19,6 +20,8 @@ export function BotsScreen({ repo }: { repo: RepoInfo }) {
   const bots = useQuery({ queryKey: keys.bots, queryFn: () => call("bots.get") });
   const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), staleTime: 300_000 });
   const known = useRoute((s) => s.repos);
+  const go = useRoute((s) => s.go);
+  const machine = useMachine();
   const save = useMutation({
     mutationFn: (settings: BotSettings) => call("bots.save", { settings }),
     onMutate: (settings) => {
@@ -125,12 +128,11 @@ export function BotsScreen({ repo }: { repo: RepoInfo }) {
                 <span className={styles.rowTitle}>{t("limit")}</span>
                 <span className={styles.rowMeta}>{t("limitHelp")}</span>
               </span>
-              <span className={styles.segment} role="radiogroup" aria-label={t("limit")}>
-                {LIMITS.map((n) => (
-                  <button key={n} role="radio" aria-checked={settings.limit === n} className={settings.limit === n ? styles.segOn : styles.seg} onClick={() => set({ ...settings, limit: n })}>
-                    {t("atOnce", { n })}
-                  </button>
-                ))}
+              <span className={styles.inline}>
+                {machine.data && t("atOnce", { n: machine.data.prefs.parallel_agents })}
+                <Button kind="ghost" onClick={() => go({ name: "settings" })}>
+                  {t("change")}
+                </Button>
               </span>
             </div>
           </div>

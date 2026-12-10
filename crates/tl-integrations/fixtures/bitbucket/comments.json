@@ -1,0 +1,38 @@
+{
+  "pagelen": 100,
+  "size": 4,
+  "page": 1,
+  "values": [
+    {
+      "id": 501,
+      "created_on": "2026-12-10T09:00:00.000000+00:00",
+      "content": { "type": "rendered", "raw": "Looks close" },
+      "user": { "display_name": "Ana", "nickname": "ana" },
+      "deleted": false
+    },
+    {
+      "id": 502,
+      "created_on": "2026-12-10T09:05:00.000000+00:00",
+      "content": { "type": "rendered", "raw": "Should rounding happen per code?" },
+      "user": { "display_name": "Mina", "nickname": "mina" },
+      "inline": { "from": null, "to": 23, "path": "src/cart.rs" },
+      "deleted": false
+    },
+    {
+      "id": 503,
+      "created_on": "2026-12-10T09:10:00.000000+00:00",
+      "content": { "type": "rendered", "raw": "Once at the end, like the receipt." },
+      "user": { "display_name": "You", "nickname": "you" },
+      "inline": { "from": null, "to": 23, "path": "src/cart.rs" },
+      "parent": { "id": 502 },
+      "deleted": false
+    },
+    {
+      "id": 504,
+      "created_on": "2026-12-10T09:11:00.000000+00:00",
+      "content": { "type": "rendered", "raw": "" },
+      "user": { "display_name": "Bo", "nickname": "bo" },
+      "deleted": true
+    }
+  ]
+}

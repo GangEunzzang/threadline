@@ -20,7 +20,9 @@ pub fn start(repos: &Arc<Repos>) {
         Arc::new(tl_bots::GithubBot::new(&repos.data_dir)),
         Arc::new(tl_bots::LinearBot::new(&repos.data_dir)),
     ];
-    let desk = Arc::new(BotDesk::new(channels, Arc::new(tl_bots::FileBook::new(&repos.data_dir)), open, Arc::new(SystemClock), changed));
+    let counted = Arc::downgrade(repos);
+    let at_once = Arc::new(move || counted.upgrade().map(|r| r.agents_at_once()).unwrap_or(1));
+    let desk = Arc::new(BotDesk::new(channels, Arc::new(tl_bots::FileBook::new(&repos.data_dir)), open, Arc::new(SystemClock), changed, at_once));
     if repos.desk.set(desk.clone()).is_err() {
         return;
     }

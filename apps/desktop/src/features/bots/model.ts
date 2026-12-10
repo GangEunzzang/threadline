@@ -3,7 +3,6 @@ import type { Tone } from "@threadline/ui";
 
 export const KINDS: BotKind[] = ["slack", "github", "linear"];
 export const NAME: Record<BotKind, string> = { slack: "Slack", github: "GitHub", linear: "Linear" };
-export const LIMITS = [1, 2, 5] as const;
 export const SLACK_APPS_URL = "https://api.slack.com/apps?new_app=1";
 
 /** People or places typed as a list: commas, spaces or new lines between them. */

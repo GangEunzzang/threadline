@@ -11,20 +11,7 @@ fn codex(path: &str, mut turn: Turn) -> Vec<AgentEvent> {
     fixture(path).lines().flat_map(|l| turn.read(l)).collect()
 }
 
-/// What every driver's stream must look like for the app to record a run.
-fn contract(events: &[AgentEvent]) {
-    assert!(matches!(events.first(), Some(AgentEvent::Session(id)) if !id.is_empty()), "the session comes first: {events:?}");
-    let finished: Vec<_> = events.iter().filter(|e| matches!(e, AgentEvent::Finished { .. })).collect();
-    assert_eq!(finished.len(), 1, "exactly one end");
-    assert!(matches!(events.last(), Some(AgentEvent::Finished { .. })), "nothing after the end");
-    for e in events {
-        match e {
-            AgentEvent::Text(t) => assert!(!t.trim().is_empty() && t.trim() == t),
-            AgentEvent::Tool { name, target } => assert!(!name.is_empty() && target.chars().count() <= 160 || name == "TodoWrite"),
-            _ => {}
-        }
-    }
-}
+use tl_testkit::agent_contract as contract;
 
 fn tools(events: &[AgentEvent]) -> Vec<(String, String)> {
     events.iter().filter_map(|e| if let AgentEvent::Tool { name, target } = e { Some((name.clone(), target.clone())) } else { None }).collect()

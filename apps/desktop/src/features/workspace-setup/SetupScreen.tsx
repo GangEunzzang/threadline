@@ -11,6 +11,7 @@ import { useTrySample } from "../../shared/useTrySample";
 import { Environments } from "./Environments";
 import { SharedFolders } from "./SharedFolders";
 import styles from "./Setup.module.css";
+import { SecretsEnv } from "./SecretsEnv";
 import { Starters, useStarters } from "./Starters";
 
 type State = "ok" | "fix" | "optional";
@@ -24,10 +25,10 @@ const text: Dict<
   | "folders" | "foldersBody" | "foldersSetup" | "foldersCopy" | "foldersHint" | "foldersShared" | "sharedHint"
   | "guides" | "guidesBody" | "guidesLabel" | "guidesFound"
   | "scope" | "scopeBody" | "scopeApp" | "scopeIgnore" | "scopeHint"
-  | "docs" | "docsBody" | "docsDraft" | "docsHint"
+  | "docs" | "docsBody" | "docsDraft" | "docsHint" | "commits" | "commitsBody" | "commitsHint" | "recipeLabel" | "branchTitle" | "branchTitleLabel"
   | "design" | "found" | "tokensAfter" | "andComponents" | "componentsAfter" | "foundEndTokens" | "foundEndComponents" | "noTokens"
   | "signedIn" | "runIt" | "trySample" | "startOwn" | "savedBefore" | "savedAfter"
-  | "environments" | "saveClose"
+  | "environments" | "secrets" | "saveClose"
   | "guide" | "close" | "settingUp" | "setupTitle" | "almost" | "lead" | "looking" | "journeys"
 > = {
   en: {
@@ -74,6 +75,12 @@ const text: Dict<
     docsBody: "After a feature ships, an agent can propose edits to the docs it affects. You review them on the Docs screen.",
     docsDraft: "Draft doc changes after each ship",
     docsHint: "Each draft is one agent run. You can always draft by hand from the Docs screen.",
+    commits: "Commits",
+    commitsBody: "Write it for me fills the commit message from this recipe. Use {id}, {title}, {summary}, {files} and {issue}.",
+    commitsHint: "Like thread/feat-3-coupons-in-cart; Korean titles are spelled out in Latin letters. Off gives thread/feat-3. A branch that isn’t pushed yet is renamed at its next commit.",
+    recipeLabel: "Commit message recipe",
+    branchTitle: "Branch names",
+    branchTitleLabel: "Name branches after the feature title",
     scope: "App folder",
     scopeBody: "If this repository holds more than one app, say which one Threadline maps and checks for design.",
     scopeApp: "Folder the app lives in",
@@ -94,6 +101,7 @@ const text: Dict<
     savedBefore: "Saved to ",
     savedAfter: ", so your team gets the same setup.",
     environments: "Environments",
+    secrets: "Secrets and environment",
     saveClose: "Save and close",
     guide: "Read the guide",
     close: "Close",
@@ -148,6 +156,12 @@ const text: Dict<
     docsBody: "기능을 출시하면 에이전트가 영향을 받는 문서의 수정안을 만들 수 있어요. 문서 화면에서 검토해요.",
     docsDraft: "출시할 때마다 문서 변경 만들기",
     docsHint: "만들 때마다 에이전트를 한 번 실행해요. 문서 화면에서 언제든 직접 만들 수 있어요.",
+    commits: "커밋",
+    commitsBody: "대신 써 주기가 이 형식으로 커밋 메시지를 채워요. {id}, {title}, {summary}, {files}, {issue}를 쓸 수 있어요.",
+    commitsHint: "thread/feat-3-kupon-jeokyong처럼 기능 제목을 로마자로 넣어요. 끄면 thread/feat-3 형식이에요. 아직 푸시하지 않은 브랜치는 다음 커밋 때 이름이 바뀌어요.",
+    recipeLabel: "커밋 메시지 형식",
+    branchTitle: "브랜치 이름",
+    branchTitleLabel: "브랜치 이름에 기능 제목 넣기",
     scope: "앱 폴더",
     scopeBody: "저장소에 앱이 여러 개 있으면 Threadline이 지도를 만들고 디자인을 살필 앱을 골라요.",
     scopeApp: "앱이 있는 폴더",
@@ -168,6 +182,7 @@ const text: Dict<
     savedBefore: "",
     savedAfter: "에 저장돼 팀도 같은 설정을 써요.",
     environments: "환경",
+    secrets: "비밀 값과 환경 변수",
     saveClose: "저장하고 닫기",
     guide: "가이드 보기",
     close: "닫기",
@@ -354,6 +369,9 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
           <SharedFolders value={config.shared ?? []} onChange={(shared) => set({ shared })} />
           <span className={styles.hint}>{t("sharedHint")}</span>
         </Row>
+        <Row state="optional" title={t("secrets")}>
+          <SecretsEnv repo={repo.path} />
+        </Row>
         <Row state={config.app?.trim() || (config.ignore?.length ?? 0) > 0 ? "ok" : "optional"} title={t("scope")}>
           <span>{t("scopeBody")}</span>
           <span className={styles.pair}>
@@ -391,6 +409,33 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
         >
           <span>{t("docsBody")}</span>
           <span className={styles.hint}>{t("docsHint")}</span>
+        </Row>
+        <Row state={config.commit_message?.trim() ? "ok" : "optional"} title={t("commits")}>
+          <span>{t("commitsBody")}</span>
+          <textarea
+            className={styles.recipe}
+            rows={3}
+            value={config.commit_message ?? ""}
+            onChange={(e) => set({ commit_message: e.target.value || null })}
+            placeholder={"{title}\n\n{summary}"}
+            spellCheck={false}
+            aria-label={t("recipeLabel")}
+          />
+        </Row>
+        <Row
+          state="ok"
+          title={t("branchTitle")}
+          action={
+            <button
+              role="switch"
+              aria-checked={!config.plain_branches}
+              aria-label={t("branchTitleLabel")}
+              className={config.plain_branches ? styles.switch : styles.switchOn}
+              onClick={() => set({ plain_branches: !config.plain_branches })}
+            />
+          }
+        >
+          <span>{t("commitsHint")}</span>
         </Row>
         <Row state={(config.deploy?.environments.length ?? 0) > 0 ? "ok" : "optional"} title={t("environments")}>
           <Environments value={config.deploy} onChange={(deploy) => set({ deploy })} />

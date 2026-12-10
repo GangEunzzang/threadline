@@ -1,0 +1,11 @@
+{
+  "id": "feature-pulse",
+  "name": "Feature pulse",
+  "version": "1.0.0",
+  "description": "Counts features by state and lists the ones waiting on you.",
+  "command": "node",
+  "args": ["index.mjs"],
+  "permissions": ["features.read", "panel", "commands"],
+  "commands": [{ "id": "refresh", "title": "Refresh feature pulse" }],
+  "panel": { "title": "Feature pulse" }
+}

@@ -17,6 +17,8 @@ pub struct BotDesk {
     open: Opener,
     clock: Arc<dyn Clock>,
     changed: Arc<dyn Fn() + Send + Sync>,
+    /// How many agents may work at once in one repository (Settings → This Mac).
+    at_once: Arc<dyn Fn() -> u32 + Send + Sync>,
     /// One request at a time, so links and pending requests aren't written over.
     busy: Mutex<()>,
 }
@@ -29,8 +31,8 @@ struct Ask<'a> {
 }
 
 impl BotDesk {
-    pub fn new(channels: Vec<Arc<dyn BotChannel>>, book: Arc<dyn BotBook>, open: Opener, clock: Arc<dyn Clock>, changed: Arc<dyn Fn() + Send + Sync>) -> Self {
-        Self { channels, book, open, clock, changed, busy: Mutex::new(()) }
+    pub fn new(channels: Vec<Arc<dyn BotChannel>>, book: Arc<dyn BotBook>, open: Opener, clock: Arc<dyn Clock>, changed: Arc<dyn Fn() + Send + Sync>, at_once: Arc<dyn Fn() -> u32 + Send + Sync>) -> Self {
+        Self { channels, book, open, clock, changed, at_once, busy: Mutex::new(()) }
     }
 
     pub fn view(&self) -> BotsView {
@@ -182,7 +184,7 @@ impl BotDesk {
             BotAction::Answer { question, answer } => self.answer(ask, link, &app, question, answer),
             BotAction::Approve => {
                 self.needs_build(ask)?;
-                self.under_limit(ask.settings)?;
+                self.under_limit(&link.repo)?;
                 app.approve_spec(&link.feature)?;
                 app.skip_design(&link.feature)?;
                 let feature = app.send_message(&link.feature, BUILD_TEXT, self.options(ask.settings))?;
@@ -210,21 +212,12 @@ impl BotDesk {
         SendOptions { agent: settings.agent.clone(), ..SendOptions::default() }
     }
 
-    /// How many features started from a bot have an agent working now.
-    fn working(&self) -> usize {
-        let mut seen = std::collections::HashSet::new();
-        self.book
-            .links()
-            .into_iter()
-            .filter(|l| seen.insert((l.repo.clone(), l.feature.clone())))
-            .filter(|l| (self.open)(&l.repo).ok().and_then(|app| app.feature(&l.feature).ok()).is_some_and(|f| f.last_run.as_ref().is_some_and(|r| r.running)))
-            .count()
-    }
-
-    fn under_limit(&self, settings: &BotSettings) -> Result<(), AppError> {
-        let n = self.working();
-        if n >= settings.limit as usize {
-            return Err(AppError::Rejected(t!("Busy: {n} of {} bot agents are working. Try again when one finishes.", "바빠요: 봇 에이전트 {}개 중 {n}개가 작업 중이에요. 하나가 끝나면 다시 요청해 주세요.", settings.limit)));
+    /// The repository already has as many agents working as Settings → This Mac allows.
+    fn under_limit(&self, repo: &str) -> Result<(), AppError> {
+        let limit = (self.at_once)().max(1) as usize;
+        let n = (self.open)(repo).map(|app| app.running_runs()).unwrap_or(0);
+        if n >= limit {
+            return Err(AppError::Rejected(t!("Busy: {n} of {limit} agents are working in this repository. Try again when one finishes.", "바빠요: 이 저장소에서 에이전트 {limit}개 중 {n}개가 작업 중이에요. 하나가 끝나면 다시 요청해 주세요.")));
         }
         Ok(())
     }
@@ -237,7 +230,7 @@ impl BotDesk {
             .filter(|r| ask.config.repos.contains(r))
             .or_else(|| bot::pick_repo(&ask.config.repos, text))
             .ok_or_else(|| AppError::Rejected(t!("No repository is set for this bot yet. Add one in Threadline → Settings → Bots.", "이 봇에 정한 저장소가 없어요. Threadline → 설정 → 봇에서 추가해 주세요.")))?;
-        self.under_limit(ask.settings)?;
+        self.under_limit(&repo)?;
         if ask.settings.ask_first {
             let at_ms = self.clock.now_ms();
             let mut pending = self.book.pending();

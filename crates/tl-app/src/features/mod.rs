@@ -19,6 +19,7 @@ impl App {
     }
 
     pub fn thread(&self, id: &FeatureId) -> AppResult<Vec<Event>> {
+        self.touch(id);
         Ok(self.inner.ports.store.events(id)?)
     }
 

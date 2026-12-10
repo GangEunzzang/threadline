@@ -53,6 +53,15 @@ impl SqliteEventStore {
              CREATE TABLE IF NOT EXISTS term_layouts (
                feature_id TEXT PRIMARY KEY,
                layout TEXT NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS asleep (
+               id TEXT PRIMARY KEY,
+               part TEXT NOT NULL
+
+             );
+             CREATE TABLE IF NOT EXISTS local_state (
+               key TEXT PRIMARY KEY,
+               value TEXT NOT NULL
              );",
         )
         .map_err(err)?;
@@ -146,6 +155,41 @@ impl EventStore for SqliteEventStore {
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
             Err(e) => Err(err(e)),
         }
+    }
+
+    fn asleep(&self) -> PortResult<Vec<tl_core::resources::AsleepPart>> {
+        let conn = self.lock()?;
+        let mut stmt = conn.prepare("SELECT part FROM asleep").map_err(err)?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0)).map_err(err)?;
+        Ok(rows.filter_map(Result::ok).filter_map(|t| serde_json::from_str(&t).ok()).collect())
+    }
+
+    fn set_asleep(&self, parts: &[tl_core::resources::AsleepPart]) -> PortResult<()> {
+        let mut conn = self.lock()?;
+        let tx = conn.transaction().map_err(err)?;
+        tx.execute("DELETE FROM asleep", []).map_err(err)?;
+        for p in parts {
+            let json = serde_json::to_string(p).map_err(err)?;
+            tx.execute("INSERT INTO asleep (id, part) VALUES (?1, ?2)", params![p.id, json]).map_err(err)?;
+        }
+        tx.commit().map_err(err)
+    }
+
+    fn automation_local(&self) -> PortResult<tl_core::automation::AutomationLocal> {
+        let conn = self.lock()?;
+        match conn.query_row("SELECT value FROM local_state WHERE key = 'automations'", [], |r| r.get::<_, String>(0)) {
+            Ok(text) => Ok(serde_json::from_str(&text).unwrap_or_default()),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(Default::default()),
+            Err(e) => Err(err(e)),
+        }
+    }
+
+    fn set_automation_local(&self, local: &tl_core::automation::AutomationLocal) -> PortResult<()> {
+        let json = serde_json::to_string(local).map_err(err)?;
+        self.lock()?
+            .execute("INSERT INTO local_state (key, value) VALUES ('automations', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![json])
+            .map(|_| ())
+            .map_err(err)
     }
 
     fn set_term_layout(&self, feature: &FeatureId, layout: &TermLayout) -> PortResult<()> {
@@ -323,6 +367,18 @@ impl DesignFiles for RepoDesignFiles {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_this_macs_automation_state() {
+        let store = SqliteEventStore::in_memory().expect("opens");
+        assert_eq!(store.automation_local().expect("reads"), Default::default());
+        let mut local = tl_core::automation::AutomationLocal::default();
+        local.set_on("nightly", true, 7);
+        store.set_automation_local(&local).expect("saves");
+        local.set_on("weekly", true, 9);
+        store.set_automation_local(&local).expect("replaces");
+        assert_eq!(store.automation_local().expect("reads"), local);
+    }
 
     #[test]
     fn keeps_one_terminal_layout_per_feature() {

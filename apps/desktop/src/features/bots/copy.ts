@@ -11,7 +11,7 @@ export type Key =
   | "repos" | "reposHelp" | "noRepos" | "who" | "anyone" | "onlyThese" | "peopleSlack" | "peopleGithub" | "peopleLinear" | "addMe"
   | "access" | "readOnly" | "build" | "readOnlyHelp" | "buildHelp"
   | "placesSlack" | "placesLinear" | "placesHelp" | "watching"
-  | "rules" | "askFirst" | "askFirstHelp" | "agent" | "repoDefault" | "limit" | "limitHelp" | "atOnce"
+  | "rules" | "askFirst" | "askFirstHelp" | "agent" | "repoDefault" | "limit" | "limitHelp" | "atOnce" | "change"
   | "activity" | "noActivity" | "following"
   | "o_started" | "o_waiting" | "o_declined" | "o_answered" | "o_approved" | "o_shipped" | "o_replied" | "o_refused" | "o_failed"
   | "openThread" | "openFeature" | "replyLanguage" | "replyLanguageHelp";
@@ -83,8 +83,9 @@ export const text: Dict<Key> = {
     agent: "Agent",
     repoDefault: "Repository default",
     limit: "At once",
-    limitHelp: "Bot features with an agent working at the same time.",
+    limitHelp: "The same limit as every other agent run, per repository, from Settings → This Mac.",
     atOnce: "{n} at once",
+    change: "Change",
     activity: "Activity",
     noActivity: "Nothing yet. What people ask the bots shows here.",
     following: "Following {n} features",
@@ -168,8 +169,9 @@ export const text: Dict<Key> = {
     agent: "에이전트",
     repoDefault: "저장소 기본값",
     limit: "동시 작업",
-    limitHelp: "봇 기능 중 에이전트가 동시에 작업하는 수",
+    limitHelp: "다른 에이전트 실행과 같은 저장소별 한도, 설정 → 이 Mac",
     atOnce: "동시 {n}개",
+    change: "바꾸기",
     activity: "활동",
     noActivity: "아직 없음. 봇에게 온 요청이 여기에 표시",
     following: "기능 {n}개 따라가는 중",

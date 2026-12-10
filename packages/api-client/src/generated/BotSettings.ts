@@ -13,8 +13,4 @@ ask_first: boolean,
 /**
  * The agent bot work runs with; none uses the repository's default.
  */
-agent: string | null, 
-/**
- * How many bot-started features may have an agent working at once.
- */
-limit: number, bots: Array<BotConfig>, };
+agent: string | null, bots: Array<BotConfig>, };

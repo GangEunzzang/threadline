@@ -1,0 +1,31 @@
+{
+  "value": [
+    {
+      "id": 10,
+      "publishedDate": "2026-12-10T08:56:00.000Z",
+      "status": "active",
+      "comments": [
+        { "id": 1, "parentCommentId": 0, "author": { "displayName": "Microsoft.VisualStudio.Services.TFS" }, "content": "you published the pull request", "commentType": "system", "publishedDate": "2026-12-10T08:56:00.000Z" }
+      ]
+    },
+    {
+      "id": 11,
+      "publishedDate": "2026-12-10T09:00:00.000Z",
+      "status": "active",
+      "comments": [
+        { "id": 1, "parentCommentId": 0, "author": { "displayName": "ana", "id": "a1" }, "content": "Looks close", "commentType": "text", "publishedDate": "2026-12-10T09:00:00.000Z", "usersLiked": [] }
+      ]
+    },
+    {
+      "id": 12,
+      "publishedDate": "2026-12-10T09:05:00.000Z",
+      "status": "active",
+      "threadContext": { "filePath": "/src/cart.rs", "rightFileStart": { "line": 23, "offset": 1 }, "rightFileEnd": { "line": 23, "offset": 30 } },
+      "comments": [
+        { "id": 1, "parentCommentId": 0, "author": { "displayName": "mina", "id": "m1" }, "content": "Should rounding happen per code?", "commentType": "text", "publishedDate": "2026-12-10T09:05:00.000Z", "usersLiked": [{ "id": "a1", "displayName": "ana" }] },
+        { "id": 2, "parentCommentId": 1, "author": { "displayName": "you", "id": "d6245f20-2af8-44f4-9451-8107cb2767db" }, "content": "Once at the end, like the receipt.", "commentType": "text", "publishedDate": "2026-12-10T09:10:00.000Z", "usersLiked": [] }
+      ]
+    }
+  ],
+  "count": 3
+}

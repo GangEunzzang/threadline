@@ -90,9 +90,9 @@ mod tests {
         let book = FileBook::new(&dir);
         assert!(book.settings().on, "bots start on, each one off");
         let mut s = book.settings();
-        s.limit = 5;
+        s.ask_first = false;
         book.save_settings(&s).expect("saves");
-        assert_eq!(book.settings().limit, 5);
+        assert!(!book.settings().ask_first);
         for n in 0..3 {
             let entry = BotActivity { at_ms: n, kind: BotKind::Slack, who: "mina".into(), place: "#dev".into(), url: None, text: format!("ask {n}"), outcome: BotOutcome::Started, note: None, repo: None, feature: None };
             book.log(&entry).expect("logs");
