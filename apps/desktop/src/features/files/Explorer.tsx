@@ -4,6 +4,7 @@ import { Button, Icon, Kbd } from "@threadline/ui";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ago } from "../../shared/time";
 import { useT, type Dict } from "../../shared/i18n";
+import { showKeys, useBinding } from "../../shared/keymap";
 import { Notice } from "../../shared/Notice";
 import { useFileDir, useFileOps, useTrashed } from "./api";
 import { moveSessions } from "./sessions";
@@ -328,6 +329,7 @@ type Props = { repo: string; id: FeatureId; fkey: string; title: string; onOpen:
 
 export function Explorer({ repo, id, fkey, title, onOpen, onSearch, onDeleted, onError, onRestore }: Props & { onRestore: (t: FileTrashed) => void }) {
   const t = useT(text);
+  const quickKeys = showKeys(useBinding("quickOpen"));
   const root = useFileDir(repo, id, "");
   const files = useFeatureFiles(fkey);
   const setChangedOnly = useFiles((s) => s.setChangedOnly);
@@ -438,7 +440,7 @@ export function Explorer({ repo, id, fkey, title, onOpen, onSearch, onDeleted, o
       <button className={styles.findBar} onClick={onSearch}>
         <Icon name="search" size={13} />
         <span className={styles.findText}>{t("search")}</span>
-        <Kbd>⌘P</Kbd>
+        {quickKeys && <Kbd>{quickKeys}</Kbd>}
       </button>
       <div className={styles.segment} role="group">
         <button aria-pressed={!files.changedOnly} className={!files.changedOnly ? styles.segOn : styles.seg} onClick={() => setChangedOnly(fkey, false)}>

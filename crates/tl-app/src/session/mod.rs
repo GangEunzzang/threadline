@@ -277,8 +277,12 @@ impl App {
                     None if lost => tl_core::handoff::recap(&before),
                     None => self.recap_before(id, seq)?,
                 };
-                match handoff {
+                let prompt = match handoff {
                     Some(summary) => format!("{summary}\n\n---\n\n{prompt}"),
+                    None => prompt,
+                };
+                match self.cli_note(id).filter(|_| matches!(purpose, RunPurpose::Build)) {
+                    Some(note) => format!("{note}\n\n{prompt}"),
                     None => prompt,
                 }
             }
@@ -364,6 +368,11 @@ impl App {
                             if let Some(items) = tl_core::spec::criteria_block(&said) {
                                 let _ = app.record(&feature_id, EventKind::CriteriaReport { purpose, items });
                             }
+                            if purpose == RunPurpose::Build
+                                && let Some(notes) = tl_core::notes::notes_block(&said).filter(|n| !n.is_empty())
+                            {
+                                let _ = app.record(&feature_id, EventKind::LineNotes { run_id: sink_run.clone(), notes });
+                            }
                         }
                         RunPurpose::SpecAsk => {
                             if let Some(items) = tl_core::spec::suggestions_block(&said).filter(|i| !i.is_empty()) {
@@ -398,6 +407,9 @@ impl App {
                     if refused_move {
                         let _ = app.go_on_fresh(&feature_id, &sink_run, &run_account);
                     }
+                    if purpose == RunPurpose::Build {
+                        app.automation_after_run(&feature_id);
+                    }
                     return;
                 }
             };
@@ -416,8 +428,11 @@ impl App {
             Some(p) => (Some(p.id), p.at.filter(|_| driver.can_rewind()), p.fork),
             None => (None, None, false),
         };
-        let allowed_tools = self.allowed_tools(id);
-        let request = RunRequest { cwd: worktree.into(), prompt, resume_session, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools, model, resume_at, fork_session, home };
+        let mut allowed_tools = self.allowed_tools(id);
+        allowed_tools.extend(self.cli_rules(read_only));
+        let mut env = self.repo_agent_env(std::path::Path::new(&worktree))?;
+        env.extend(self.agent_env(id));
+        let request = RunRequest { cwd: worktree.into(), prompt, resume_session, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools, model, resume_at, fork_session, home, env };
         if let Ok(mut stopped) = self.inner.stopped.lock() {
             stopped.remove(id);
         }
@@ -527,7 +542,7 @@ impl App {
             }
             return Ok((run.branch.clone(), run.worktree.clone(), run.base.clone(), run.session_id.clone()));
         }
-        let branch = format!("thread/{}-{}", id.as_str().to_lowercase(), slug(&feature.title));
+        let branch = tl_core::commit::branch_name(id.as_str(), &feature.title, !self.plain_branches());
         let path = self.inner.repo.join(".threadline").join("worktrees").join(id.as_str());
         let fork = self.fork_origin(id)?;
         let base = match &fork {
@@ -657,11 +672,13 @@ impl App {
             {
                 self.arm_resume(id, run_id, at);
             }
+            self.start_ready_workers();
             return;
         }
         if (!stopped || steered) && let Ok(feature) = &after {
             let _ = self.deliver_queued(id, feature);
         }
+        self.start_ready_workers();
     }
 
     /// Goes on with a run that stopped at a plan limit, a little after the limit resets.

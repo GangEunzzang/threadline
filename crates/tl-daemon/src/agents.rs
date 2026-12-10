@@ -155,6 +155,7 @@ impl Agents {
             resume_at: None,
             fork_session: false,
             home: None,
+            env: Vec::new(),
         };
         use tl_core::ports::AgentDriver;
         let handle = match driver.start(req, Arc::new(move |e| sink_events.lock().map(|mut v| v.push(e)).unwrap_or(()))) {

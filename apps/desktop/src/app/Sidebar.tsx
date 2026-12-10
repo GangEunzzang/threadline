@@ -9,11 +9,12 @@ import { UpdatePill } from "./UpdatePill";
 import styles from "./Shell.module.css";
 import { keys } from "../shared/queryKeys";
 import { useMachine } from "../shared/machine";
+import { showKeys, useBinding } from "../shared/keymap";
 import { panelsOf, usePlugins } from "../entities/plugin";
 import { rememberAgentNames } from "../shared/agentName";
 
 const text: Dict<
-  | "main" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting"
+  | "main" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "automations" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting"
   | "starting" | "ready" | "noAgent" | "awake" | "awakeTitle" | "sessions" | "plugins" | "pluginStopped"
 > = {
   en: {
@@ -26,6 +27,7 @@ const text: Dict<
     docs: "Docs",
     docsWaiting: "{n} doc changes to review",
     releases: "Releases",
+    automations: "Automations",
     sessions: "Sessions",
     newFeature: "New feature",
     guide: "Getting started",
@@ -51,6 +53,7 @@ const text: Dict<
     docs: "문서",
     docsWaiting: "검토할 문서 변경 {n}개",
     releases: "릴리스",
+    automations: "자동화",
     sessions: "세션",
     newFeature: "새 기능",
     guide: "시작 가이드",
@@ -72,6 +75,8 @@ type Props = { connection: "connecting" | "connected" | "lost"; waiting: number;
 
 export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts, onPalette }: Props) {
   const t = useT(text);
+  const paletteKeys = useBinding("palette");
+  const shortcutKeys = useBinding("shortcuts");
   const guideOpen = useGuide((s) => s.open);
   const setGuide = useGuide((s) => s.setOpen);
   const view = useRoute((s) => s.view);
@@ -90,7 +95,7 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
       <button className={styles.search} onClick={onPalette}>
         <Icon name="search" size={14} />
         <span className={styles.searchText}>{t("jump")}</span>
-        <span className={styles.kbdHint}>⌘K</span>
+        <span className={styles.kbdHint}>{showKeys(paletteKeys)}</span>
       </button>
       <nav className={styles.nav}>
         <button className={`${styles.navItem} ${onFeatures ? styles.navActive : ""}`} onClick={() => go({ name: "features" })}>
@@ -122,6 +127,10 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
         <button className={`${styles.navItem} ${view.name === "releases" ? styles.navActive : ""}`} onClick={() => go({ name: "releases" })}>
           <Icon name="release" />
           {t("releases")}
+        </button>
+        <button className={`${styles.navItem} ${view.name === "automations" ? styles.navActive : ""}`} onClick={() => go({ name: "automations" })}>
+          <Icon name="clock" />
+          {t("automations")}
         </button>
         <button className={`${styles.navItem} ${view.name === "sessions" ? styles.navActive : ""}`} onClick={() => go({ name: "sessions" })}>
           <Icon name="agents" />
@@ -165,7 +174,7 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
         <button className={styles.navItem} onClick={onShortcuts}>
           <Icon name="agents" />
           {t("shortcuts")}
-          <span className={styles.kbdHint}>⌘/</span>
+          <span className={styles.kbdHint}>{showKeys(shortcutKeys)}</span>
         </button>
       </div>
       <UpdatePill />

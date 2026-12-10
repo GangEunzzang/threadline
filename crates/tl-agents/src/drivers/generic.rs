@@ -41,7 +41,7 @@ impl AgentDriver for Generic {
         let session = req.resume_session.as_deref().filter(|s| !s.starts_with(LOCAL));
         let args = self.spec.run_args(&req.prompt, session, req.read_only, req.allow_commands, req.model.model.as_deref());
         let bin = which(&self.spec.command).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| self.spec.command.clone());
-        run(&bin, &args, &req.cwd, &self.spec, req.prompt, session, sink)
+        run(&bin, &args, &req.cwd, &req.env, &self.spec, req.prompt, session, sink)
     }
 
     fn models(&self) -> AgentModels {
@@ -207,10 +207,12 @@ impl RunHandle for LiveHandle {
     }
 }
 
-fn run(bin: &str, args: &[String], cwd: &Path, spec: &AgentSpec, prompt: String, session: Option<&str>, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
+#[allow(clippy::too_many_arguments)]
+fn run(bin: &str, args: &[String], cwd: &Path, env: &[(String, String)], spec: &AgentSpec, prompt: String, session: Option<&str>, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
     let mut child = Command::new(bin)
         .args(args)
         .current_dir(cwd)
+        .envs(env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

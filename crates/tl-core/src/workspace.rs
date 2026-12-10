@@ -19,5 +19,7 @@ pub struct PreviewView {
     pub process: Option<ProcessView>,
     /// The same app with the element picker added, when it could be set up.
     pub picker: Option<String>,
+    /// The browser profile whose cookies the preview uses.
+    pub profile: String,
 }
 

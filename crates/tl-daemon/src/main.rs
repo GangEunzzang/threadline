@@ -1,9 +1,13 @@
 mod agents;
+mod cli;
 mod crashes;
 mod env;
 mod handler;
+mod login;
+mod keys;
 mod machine;
 mod plugins;
+mod notify;
 mod repos;
 mod sample;
 mod server;

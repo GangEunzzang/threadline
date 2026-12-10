@@ -17,7 +17,7 @@ pub enum Request {
     #[serde(rename = "repo.setup")]
     RepoSetup { repo: String },
     #[serde(rename = "config.save")]
-    ConfigSave { repo: String, config: RepoConfig },
+    ConfigSave { repo: String, config: Box<RepoConfig> },
     #[serde(rename = "sample.create")]
     SampleCreate,
     #[serde(rename = "agents.detect")]
@@ -32,7 +32,7 @@ pub enum Request {
     #[serde(rename = "feature.thread")]
     FeatureThread { repo: String, id: FeatureId },
     #[serde(rename = "feature.create")]
-    FeatureCreate { repo: String, description: String, #[serde(default)] #[ts(optional)] from: Option<String> },
+    FeatureCreate { repo: String, description: String, #[serde(default)] #[ts(optional)] from: Option<String>, #[serde(default)] #[ts(optional)] on: Option<FeatureId> },
     #[serde(rename = "spec.edit")]
     SpecEdit { repo: String, id: FeatureId, body: String },
     #[serde(rename = "spec.review")]
@@ -85,8 +85,40 @@ pub enum Request {
     TermWrite { repo: String, pane: String, data: String },
     #[serde(rename = "term.resize")]
     TermResize { repo: String, pane: String, cols: u16, rows: u16 },
+    /// `ignore_whitespace` leaves whitespace-only changes out; `full` adds the whole file as context; `since` diffs from a review point.
     #[serde(rename = "feature.diff")]
-    FeatureDiff { repo: String, id: FeatureId, path: String },
+    FeatureDiff { repo: String, id: FeatureId, path: String, #[serde(default)] #[ts(optional)] ignore_whitespace: Option<bool>, #[serde(default)] #[ts(optional)] full: Option<bool>, #[serde(default)] #[ts(optional)] since: Option<String> },
+    /// An image changed by the feature, as it was (`old`) or is now, as a data URL; `since` compares with a review point.
+    #[serde(rename = "feature.image")]
+    FeatureImage { repo: String, id: FeatureId, path: String, old: bool, #[serde(default)] #[ts(optional)] since: Option<String> },
+    #[serde(rename = "review.point")]
+    ReviewPointGet { repo: String, id: FeatureId },
+    #[serde(rename = "review.mark")]
+    ReviewMark { repo: String, id: FeatureId },
+    #[serde(rename = "review.files")]
+    ReviewFiles { repo: String, id: FeatureId, since: String },
+    #[serde(rename = "feature.kinds")]
+    FeatureKinds { repo: String, id: FeatureId },
+    #[serde(rename = "commit.status")]
+    CommitStatus { repo: String, id: FeatureId },
+    #[serde(rename = "commit.diff")]
+    CommitDiff { repo: String, id: FeatureId, path: String, staged: bool },
+    #[serde(rename = "commit.stage")]
+    CommitStage { repo: String, id: FeatureId, paths: Vec<String> },
+    #[serde(rename = "commit.unstage")]
+    CommitUnstage { repo: String, id: FeatureId, paths: Vec<String> },
+    /// Stages the parts of a file given as a patch, or takes them back out with `unstage`.
+    #[serde(rename = "commit.part")]
+    CommitPart { repo: String, id: FeatureId, patch: String, unstage: bool },
+    #[serde(rename = "commit.draft")]
+    CommitDraft { repo: String, id: FeatureId },
+    #[serde(rename = "commit.create")]
+    CommitCreate { repo: String, id: FeatureId, message: String, amend: bool },
+    /// Shortcut changes from the defaults; a null binding turns the shortcut off.
+    #[serde(rename = "keys.get")]
+    KeysGet,
+    #[serde(rename = "keys.set")]
+    KeysSet { bindings: Keybindings },
     #[serde(rename = "checks.suggest")]
     ChecksSuggest { repo: String, id: FeatureId },
     #[serde(rename = "checks.run")]
@@ -114,7 +146,7 @@ pub enum Request {
     #[serde(rename = "issues.connect")]
     IssuesConnect { repo: String, source: tl_core::IssueSource, fields: std::collections::BTreeMap<String, String> },
     #[serde(rename = "feature.from_issue")]
-    FeatureFromIssue { repo: String, issue: tl_core::Issue, #[serde(default)] #[ts(optional)] from: Option<String> },
+    FeatureFromIssue { repo: String, issue: tl_core::Issue, #[serde(default)] #[ts(optional)] from: Option<String>, #[serde(default)] #[ts(optional)] on: Option<FeatureId> },
     #[serde(rename = "design.reopen")]
     DesignReopen { repo: String, id: FeatureId },
     #[serde(rename = "design.import")]
@@ -209,6 +241,26 @@ pub enum Request {
     PrAutoOff { repo: String, id: FeatureId },
     #[serde(rename = "pr.ready")]
     PrReady { repo: String, id: FeatureId },
+    #[serde(rename = "pr.threads")]
+    PrThreads { repo: String, id: FeatureId },
+    #[serde(rename = "pr.reply")]
+    PrReply { repo: String, id: FeatureId, thread: Option<String>, body: String },
+    #[serde(rename = "pr.resolve")]
+    PrResolve { repo: String, id: FeatureId, thread: String, resolved: bool },
+    #[serde(rename = "pr.react")]
+    PrReact { repo: String, id: FeatureId, comment: String, reaction: tl_core::Reaction, on: bool },
+    #[serde(rename = "pr.thread_to_agent")]
+    PrThreadToAgent { repo: String, id: FeatureId, thread: String },
+    #[serde(rename = "pr.draft_reply")]
+    PrDraftReply { repo: String, id: FeatureId, thread: String },
+    #[serde(rename = "pr.draft_reply_stop")]
+    PrDraftReplyStop { repo: String, id: FeatureId, thread: String },
+    #[serde(rename = "feature.stack")]
+    FeatureStack { repo: String, id: FeatureId },
+    #[serde(rename = "hosts.list")]
+    HostsList { repo: String },
+    #[serde(rename = "hosts.connect")]
+    HostsConnect { repo: String, host: tl_core::GitHost, fields: std::collections::BTreeMap<String, String> },
     #[serde(rename = "branches.list")]
     BranchesList { repo: String },
     #[serde(rename = "branch.status")]
@@ -259,6 +311,35 @@ pub enum Request {
     PreviewPickShot { repo: String, id: FeatureId, url: String, width: u32, height: u32 },
     #[serde(rename = "preview.save_pick")]
     PreviewSavePick { repo: String, id: FeatureId, png_base64: String },
+    #[serde(rename = "browser.get")]
+    BrowserGet { repo: String },
+    #[serde(rename = "browser.add")]
+    BrowserAdd { repo: String, name: String },
+    #[serde(rename = "browser.rename")]
+    BrowserRename { repo: String, profile: String, name: String },
+    #[serde(rename = "browser.remove")]
+    BrowserRemove { repo: String, profile: String },
+    #[serde(rename = "browser.clear")]
+    BrowserClear { repo: String, profile: String },
+    #[serde(rename = "browser.select")]
+    BrowserSelect { repo: String, profile: String },
+    /// Copies cookies for `domain` from another browser on this Mac; the person agreed first.
+    #[serde(rename = "browser.import")]
+    BrowserImport { repo: String, profile: String, source: String, #[serde(default)] #[ts(optional)] from_profile: Option<String>, domain: String },
+    #[serde(rename = "env.get")]
+    EnvGet { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId> },
+    /// For `keychain`, `value` is the secret and an empty value keeps the stored one.
+    #[serde(rename = "env.set")]
+    EnvSet { repo: String, name: String, source: tl_core::EnvSource, value: String },
+    #[serde(rename = "env.remove")]
+    EnvRemove { repo: String, name: String },
+    /// Without `id`, the repository's default files; with `id` and no `files`, the feature goes back to the default.
+    #[serde(rename = "env.files")]
+    EnvFiles { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId>, #[serde(default)] #[ts(optional)] files: Option<Vec<String>> },
+    #[serde(rename = "env.agents")]
+    EnvAgents { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId>, name: String, on: bool },
+    #[serde(rename = "env.mark")]
+    EnvMark { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId>, name: String, secret: bool },
     #[serde(rename = "releases.get")]
     ReleasesGet { repo: String },
     #[serde(rename = "release.draft")]
@@ -350,6 +431,60 @@ pub enum Request {
     CrashList,
     #[serde(rename = "crash.delete")]
     CrashDelete { id: String },
+    #[serde(rename = "automations.list")]
+    AutomationsList { repo: String },
+    /// Adds the automation, or replaces the one with its id. An empty id adds a new one.
+    #[serde(rename = "automation.save")]
+    AutomationSave { repo: String, automation: tl_core::Automation },
+    #[serde(rename = "automation.delete")]
+    AutomationDelete { repo: String, id: String },
+    /// Runs it on this Mac or pauses it here; the committed list stays as it is.
+    #[serde(rename = "automation.set_on")]
+    AutomationSetOn { repo: String, id: String, on: bool },
+    #[serde(rename = "automation.run")]
+    AutomationRun { repo: String, id: String },
+    /// Starts a worker feature for part of `parent`'s work; its agent starts right away.
+    #[serde(rename = "worker.start")]
+    WorkerStart {
+        repo: String,
+        parent: FeatureId,
+        task: String,
+        #[serde(default)]
+        #[ts(optional)]
+        title: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        agent: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        from: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        after: Option<Vec<FeatureId>>,
+    },
+    #[serde(rename = "workers.get")]
+    WorkersGet { repo: String, id: FeatureId },
+    /// Waits up to `timeout_s` for the answer; replies with `answer: null` when none came.
+    #[serde(rename = "worker.ask")]
+    WorkerAsk { repo: String, id: FeatureId, question: String, #[serde(default)] #[ts(optional)] timeout_s: Option<u32> },
+    #[serde(rename = "worker.reply")]
+    WorkerReply { repo: String, id: FeatureId, answer: String },
+    #[serde(rename = "lead.note")]
+    LeadNote { repo: String, id: FeatureId, text: String },
+    /// Stops the feature's agent and its workers' agents.
+    #[serde(rename = "workers.stop")]
+    WorkersStop { repo: String, id: FeatureId },
+    /// Opens a new terminal tab in the feature's folder; replies with its pane id.
+    #[serde(rename = "term.new")]
+    TermNew { repo: String, id: FeatureId, #[serde(default)] #[ts(optional)] agent: Option<String> },
+    #[serde(rename = "term.read")]
+    TermRead { repo: String, pane: String },
+    #[serde(rename = "cli.status")]
+    CliStatus,
+    #[serde(rename = "cli.install")]
+    CliInstall,
+    #[serde(rename = "cli.uninstall")]
+    CliUninstall,
     /// Every agent CLI: the native drivers, the presets and the person's own, with where each was found.
     #[serde(rename = "agents.clis")]
     AgentsClis,
@@ -416,6 +551,37 @@ pub struct PluginHello {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
+pub struct AskAnswer {
+    pub answer: Option<String>,
+}
+
+/// A terminal's output so far as plain text.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TermText {
+    pub text: String,
+    pub running: bool,
+    pub exit_code: Option<i32>,
+}
+
+/// The `threadline` command: where the app keeps it and whether a terminal can find it.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CliStatus {
+    /// The command that comes with the app; none when it's missing.
+    pub bundled: Option<String>,
+    /// The link that puts it on the PATH, once installed.
+    pub installed: Option<String>,
+    /// Where Install puts the link.
+    pub target: String,
+    /// `target`'s folder is on the PATH of a new terminal.
+    pub on_path: bool,
+}
+
+pub type Keybindings = std::collections::BTreeMap<String, Option<String>>;
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct DaemonInfo {
     pub version: String,
     pub exe: String,
@@ -472,6 +638,8 @@ pub enum DaemonEvent {
     Plugins,
     /// Sent only to the plugin's own connection: run this command.
     PluginCommand { command: String, repo: Option<String>, feature: Option<FeatureId> },
+    /// A repository's automations changed; `notice` when a run finished, failed or needs you.
+    Automations { repo: String, notice: Option<tl_core::AutomationNotice> },
 }
 
 impl Request {

@@ -22,7 +22,13 @@ pub async fn serve(data_dir: PathBuf) -> Result<(), String> {
     let listener = UnixListener::bind(&sock).map_err(|e| format!("bind {}: {e}", sock.display()))?;
     eprintln!("threadline-daemon: listening on {}", sock.display());
     let repos = Arc::new(Repos::new(data_dir));
+    if repos.machine.prefs().start_at_login
+        && let Err(e) = crate::login::sync(true, &repos.data_dir)
+    {
+        eprintln!("threadline-daemon: could not update the login item: {e}");
+    }
     watch_pull_requests(repos.clone());
+    run_automations(repos.clone());
     save_terminals_on_stop(repos.clone());
     let counted = Arc::downgrade(&repos);
     repos.machine.watch(move || counted.upgrade().map(|r| r.running()).unwrap_or(0));
@@ -58,7 +64,26 @@ fn watch_pull_requests(repos: Arc<Repos>) {
     });
 }
 
+/// Schedules are looked at from here, so automations run with the app closed.
+fn run_automations(repos: Arc<Repos>) {
+    std::thread::spawn(move || loop {
+        let cap = repos.agents_at_once();
+        for app in repos.automated() {
+            let mut running = app.running_runs();
+            app.tick_automations(&mut running, cap);
+        }
+        std::thread::sleep(std::time::Duration::from_secs(15));
+    });
+}
+
 async fn connection(stream: UnixStream, repos: Arc<Repos>) {
+    use std::sync::atomic::Ordering;
+    repos.clients.fetch_add(1, Ordering::Relaxed);
+    serve_client(stream, repos.clone()).await;
+    repos.clients.fetch_sub(1, Ordering::Relaxed);
+}
+
+async fn serve_client(stream: UnixStream, repos: Arc<Repos>) {
     let (read, mut write) = stream.into_split();
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
     let mut events = repos.events.subscribe();

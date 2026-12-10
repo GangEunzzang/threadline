@@ -33,6 +33,10 @@ impl Processes for ShellProcesses {
         self.pickers.picker(upstream)
     }
 
+    fn picker_with(&self, upstream: &str, jar: Option<std::sync::Arc<dyn tl_core::ports::CookieJar>>) -> PortResult<String> {
+        self.pickers.picker_with(upstream, jar)
+    }
+
     fn start_with(&self, key: &str, dir: &Path, command: &str, env: &[(String, String)]) -> PortResult<()> {
         self.stop(key);
         let mut child = Command::new("sh")

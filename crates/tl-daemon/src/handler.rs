@@ -46,11 +46,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::FeaturesList { repo } => json(repos.get(&repo)?.list_features().map_err(e)?),
         Request::FeatureGet { repo, id } => json(repos.get(&repo)?.feature(&id).map_err(e)?),
         Request::FeatureThread { repo, id } => json(repos.get(&repo)?.thread(&id).map_err(e)?),
-        Request::FeatureCreate { repo, description, from } => {
+        Request::FeatureCreate { repo, description, from, on } => {
             let app = repos.get(&repo)?;
-            let from = app.branch_from(from.as_deref()).map_err(e)?;
-            let feature = app.create_feature(&description).map_err(e)?;
-            json(app.start_from(&feature.id, from).map_err(e)?)
+            start(&app, from, on, || app.create_feature(&description)).map_err(e).and_then(json)
         }
         Request::SpecEdit { repo, id, body } => json(repos.get(&repo)?.edit_spec(&id, &body).map_err(e)?),
         Request::SpecReview { repo, id } => json(repos.get(&repo)?.review_spec(&id).map_err(e)?),
@@ -84,7 +82,29 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ModelsList { repo } => json(repos.get(&repo)?.models().map_err(e)?),
         Request::ModelsSetDefault { repo, agent, choice } => json(repos.get(&repo)?.set_default_model(&agent, &choice).map_err(e)?),
         Request::AttachPaste { repo, id, png_base64 } => json(repos.get(&repo)?.save_paste(&id, &png_base64).map_err(e)?),
-        Request::FeatureDiff { repo, id, path } => json(repos.get(&repo)?.file_diff(&id, &path).map_err(e)?),
+        Request::FeatureDiff { repo, id, path, ignore_whitespace, full, since } => {
+            let options = tl_core::ports::DiffOptions { ignore_whitespace: ignore_whitespace.unwrap_or(false), full: full.unwrap_or(false) };
+            let app = repos.get(&repo)?;
+            json(match since {
+                Some(point) => app.diff_since_review(&id, &path, &point, options),
+                None => app.file_diff_with(&id, &path, options),
+            }
+            .map_err(e)?)
+        }
+        Request::FeatureImage { repo, id, path, old, since } => json(repos.get(&repo)?.file_image(&id, &path, old, since.as_deref()).map_err(e)?),
+        Request::ReviewPointGet { repo, id } => json(repos.get(&repo)?.review_point(&id).map_err(e)?),
+        Request::ReviewMark { repo, id } => json(repos.get(&repo)?.mark_reviewed(&id).map_err(e)?),
+        Request::ReviewFiles { repo, id, since } => json(repos.get(&repo)?.changes_since_review(&id, &since).map_err(e)?),
+        Request::FeatureKinds { repo, id } => json(repos.get(&repo)?.change_kinds(&id).map_err(e)?),
+        Request::CommitStatus { repo, id } => json(repos.get(&repo)?.commit_status(&id).map_err(e)?),
+        Request::CommitDiff { repo, id, path, staged } => json(repos.get(&repo)?.commit_diff(&id, &path, staged).map_err(e)?),
+        Request::CommitStage { repo, id, paths } => json(repos.get(&repo)?.stage(&id, &paths).map_err(e)?),
+        Request::CommitUnstage { repo, id, paths } => json(repos.get(&repo)?.unstage(&id, &paths).map_err(e)?),
+        Request::CommitPart { repo, id, patch, unstage } => json(repos.get(&repo)?.stage_part(&id, &patch, unstage).map_err(e)?),
+        Request::CommitDraft { repo, id } => json(repos.get(&repo)?.commit_draft(&id).map_err(e)?),
+        Request::CommitCreate { repo, id, message, amend } => json(repos.get(&repo)?.commit(&id, &message, amend).map_err(e)?),
+        Request::KeysGet => json(crate::keys::load(&repos.data_dir)),
+        Request::KeysSet { bindings } => json(crate::keys::save(&repos.data_dir, &bindings)?),
         Request::ChecksSuggest { repo, id } => json(repos.get(&repo)?.suggest_checks(&id).map_err(e)?),
         Request::ChecksRun { repo, id, command } => json(repos.get(&repo)?.run_checks(&id, &command).map_err(e)?),
         Request::QaVerify { repo, id } => json(repos.get(&repo)?.verify_qa(&id).map_err(e)?),
@@ -101,11 +121,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::IssuesTrackers { repo } => json(repos.get(&repo)?.trackers()),
         Request::IssuesList { repo, source, query } => json(repos.get(&repo)?.issues(source, &query).map_err(e)?),
         Request::IssuesConnect { repo, source, fields } => json(repos.get(&repo)?.connect_tracker(source, &fields).map_err(e)?),
-        Request::FeatureFromIssue { repo, issue, from } => {
+        Request::FeatureFromIssue { repo, issue, from, on } => {
             let app = repos.get(&repo)?;
-            let from = app.branch_from(from.as_deref()).map_err(e)?;
-            let feature = app.feature_from_issue(issue).map_err(e)?;
-            json(app.start_from(&feature.id, from).map_err(e)?)
+            start(&app, from, on, || app.feature_from_issue(issue)).map_err(e).and_then(json)
         }
         Request::DesignReopen { repo, id } => json(repos.get(&repo)?.reopen_design(&id).map_err(e)?),
         Request::DesignImport { repo, id, image } => json(repos.get(&repo)?.import_design(&id, &image).map_err(e)?),
@@ -143,9 +161,18 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::FeatureAccount { repo, id, agent, account } => json(repos.get(&repo)?.pick_account(&id, &agent, &account).map_err(e)?),
         Request::MachineGet => json(repos.machine.view()),
         Request::MachineSet { prefs } => {
+            let login = repos.machine.prefs().start_at_login;
             repos.machine.save(prefs)?;
+            if login != prefs.start_at_login
+                && let Err(err) = crate::login::sync(prefs.start_at_login, &repos.data_dir)
+            {
+                return Err(tl_core::t!("Couldn’t change the login item: {err}", "로그인 항목을 바꾸지 못했어요: {err}"));
+            }
             repos.claude.set(prefs.user_tools);
             repos.claude.set_allow_user_mcp(prefs.allow_user_mcp);
+            for app in repos.apps() {
+                app.set_parallel_agents(prefs.parallel_agents as usize);
+            }
             repos.machine.keep_awake(repos.running());
             json(repos.machine.view())
         }
@@ -186,6 +213,16 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::PrMerge { repo, id, method, auto } => json(repos.get(&repo)?.merge_pr(&id, method, auto).map_err(e)?),
         Request::PrAutoOff { repo, id } => json(repos.get(&repo)?.cancel_auto_merge(&id).map_err(e)?),
         Request::PrReady { repo, id } => json(repos.get(&repo)?.mark_pr_ready(&id).map_err(e)?),
+        Request::PrThreads { repo, id } => json(repos.get(&repo)?.pr_threads(&id).map_err(e)?),
+        Request::PrReply { repo, id, thread, body } => json(repos.get(&repo)?.pr_reply(&id, thread.as_deref(), &body).map_err(e)?),
+        Request::PrResolve { repo, id, thread, resolved } => json(repos.get(&repo)?.pr_resolve(&id, &thread, resolved).map_err(e)?),
+        Request::PrReact { repo, id, comment, reaction, on } => json(repos.get(&repo)?.pr_react(&id, &comment, reaction, on).map_err(e)?),
+        Request::PrThreadToAgent { repo, id, thread } => json(repos.get(&repo)?.pr_thread_to_agent(&id, &thread).map_err(e)?),
+        Request::PrDraftReply { repo, id, thread } => json(repos.get(&repo)?.draft_reply(&id, &thread).map_err(e)?),
+        Request::PrDraftReplyStop { repo, id, thread } => json(repos.get(&repo)?.stop_reply_draft(&id, &thread).map_err(e)?),
+        Request::FeatureStack { repo, id } => json(repos.get(&repo)?.stack(&id).map_err(e)?),
+        Request::HostsList { repo } => json(repos.get(&repo)?.git_hosts()),
+        Request::HostsConnect { repo, host, fields } => json(repos.get(&repo)?.connect_host(host, &fields).map_err(e)?),
         Request::BranchesList { repo } => json(repos.get(&repo)?.branches().map_err(e)?),
         Request::BranchStatus { repo, id } => json(repos.get(&repo)?.branch_status(&id).map_err(e)?),
         Request::BranchUpdate { repo, id } => json(repos.get(&repo)?.update_branch(&id).map_err(e)?),
@@ -197,6 +234,19 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             json(repos.get(&repo)?.send_pins(&id, options).map_err(e)?)
         }
         Request::PreviewPickShot { repo, id, url, width, height } => json(repos.get(&repo)?.pick_shot(&id, &url, width, height).map_err(e)?),
+        Request::BrowserGet { repo } => json(repos.get(&repo)?.browser()),
+        Request::BrowserAdd { repo, name } => json(repos.get(&repo)?.add_profile(&name).map_err(e)?),
+        Request::BrowserRename { repo, profile, name } => json(repos.get(&repo)?.rename_profile(&profile, &name).map_err(e)?),
+        Request::BrowserRemove { repo, profile } => json(repos.get(&repo)?.remove_profile(&profile).map_err(e)?),
+        Request::BrowserClear { repo, profile } => json(repos.get(&repo)?.clear_profile(&profile).map_err(e)?),
+        Request::BrowserSelect { repo, profile } => json(repos.get(&repo)?.select_profile(&profile).map_err(e)?),
+        Request::BrowserImport { repo, profile, source, from_profile, domain } => json(repos.get(&repo)?.import_cookies(&profile, &source, from_profile.as_deref(), &domain).map_err(e)?),
+        Request::EnvAgents { repo, id, name, on } => json(repos.get(&repo)?.env_agents(id.as_ref(), &name, on).map_err(e)?),
+        Request::EnvGet { repo, id } => json(repos.get(&repo)?.env_view(id.as_ref()).map_err(e)?),
+        Request::EnvSet { repo, name, source, value } => json(repos.get(&repo)?.env_set(&name, source, &value).map_err(e)?),
+        Request::EnvRemove { repo, name } => json(repos.get(&repo)?.env_remove(&name).map_err(e)?),
+        Request::EnvFiles { repo, id, files } => json(repos.get(&repo)?.env_files(id.as_ref(), files).map_err(e)?),
+        Request::EnvMark { repo, id, name, secret } => json(repos.get(&repo)?.env_mark(id.as_ref(), &name, secret).map_err(e)?),
         Request::PreviewSavePick { repo, id, png_base64 } => json(repos.get(&repo)?.save_pick(&id, &png_base64).map_err(e)?),
         Request::DesignStart { repo, id, brief, allow_commands, references } => {
             let options = SendOptions { allow_commands: allow_commands.unwrap_or(true), attachments: references.unwrap_or_default(), ..SendOptions::default() };
@@ -275,6 +325,63 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::PluginsRemove { id } => json(repos.plugins.remove(&id)?),
         Request::PluginsRun { id, command, repo, feature } => json(repos.plugins.run(&id, &command, repo, feature)?),
         Request::PluginHello { .. } | Request::PluginPanel { .. } => Err(t!("Only a plugin's own connection can do that.", "플러그인 자신의 연결에서만 할 수 있어요.")),
+        Request::AutomationsList { repo } => json(repos.get(&repo)?.automations(repos.agents_at_once()).map_err(e)?),
+        Request::AutomationSave { repo, automation } => {
+            let app = repos.get(&repo)?;
+            app.save_automation(&automation).map_err(e)?;
+            json(app.automations(repos.agents_at_once()).map_err(e)?)
+        }
+        Request::AutomationDelete { repo, id } => {
+            let app = repos.get(&repo)?;
+            app.delete_automation(&id).map_err(e)?;
+            json(app.automations(repos.agents_at_once()).map_err(e)?)
+        }
+        Request::AutomationSetOn { repo, id, on } => {
+            let app = repos.get(&repo)?;
+            app.set_automation_on(&id, on).map_err(e)?;
+            json(app.automations(repos.agents_at_once()).map_err(e)?)
+        }
+        Request::AutomationRun { repo, id } => {
+            let app = repos.get(&repo)?;
+            app.run_automation_now(&id).map_err(e)?;
+            json(app.automations(repos.agents_at_once()).map_err(e)?)
+        }
+        Request::WorkerStart { repo, parent, task, title, agent, from, after } => {
+            let req = tl_app::orchestration::WorkerRequest { title, task, agent, from, after: after.unwrap_or_default() };
+            json(repos.get(&repo)?.start_worker(&parent, req).map_err(e)?)
+        }
+        Request::TermNew { repo, id, agent } => json(repos.get(&repo)?.new_pane(&id, agent).map_err(e)?),
+        Request::WorkersGet { repo, id } => json(repos.get(&repo)?.workers(&id).map_err(e)?),
+        Request::WorkerAsk { repo, id, question, timeout_s } => {
+            let wait = std::time::Duration::from_secs(u64::from(timeout_s.unwrap_or(600).clamp(1, 3600)));
+            json(tl_api::AskAnswer { answer: repos.get(&repo)?.ask(&id, &question, wait).map_err(e)? })
+        }
+        Request::WorkerReply { repo, id, answer } => json(repos.get(&repo)?.reply(&id, &answer).map_err(e)?),
+        Request::LeadNote { repo, id, text } => json(repos.get(&repo)?.lead_note(&id, &text).map_err(e)?),
+        Request::WorkersStop { repo, id } => json(repos.get(&repo)?.stop_all(&id).map_err(e)?),
+        Request::TermRead { repo, pane } => {
+            let (text, running, exit_code) = repos.get(&repo)?.read_pane(&pane).map_err(e)?;
+            json(tl_api::TermText { text, running, exit_code })
+        }
+        Request::CliStatus => json(crate::cli::status()),
+        Request::CliInstall => json(crate::cli::install()?),
+        Request::CliUninstall => json(crate::cli::uninstall()?),
+    }
+}
+
+/// Starts a new feature from a branch, a commit, or on top of another feature.
+fn start(app: &tl_app::App, from: Option<String>, on: Option<tl_core::FeatureId>, create: impl FnOnce() -> tl_app::AppResult<tl_core::FeatureView>) -> tl_app::AppResult<tl_core::FeatureView> {
+    match on {
+        Some(parent) => {
+            app.can_stack_on(&parent)?;
+            let feature = create()?;
+            app.stack_on(&feature.id, &parent)
+        }
+        None => {
+            let from = app.branch_from(from.as_deref())?;
+            let feature = create()?;
+            app.start_from(&feature.id, from)
+        }
     }
 }
 
