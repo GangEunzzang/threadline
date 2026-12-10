@@ -1,5 +1,6 @@
 import type { FeatureView } from "@threadline/api-client";
 import { usePins } from "../entities/feature";
+import { useRunAllRequest } from "../features/feature-map";
 import { panelsOf, usePlugins, useRunPluginCommand } from "../entities/plugin";
 import { useGuide } from "../shared/guide";
 import { APP_LABELS, useOpenApps, useOpenIn } from "../shared/openIn";
@@ -15,6 +16,7 @@ import type { Command } from "./palette";
 const text: Dict<
   | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "settings" | "settingsHint" | "docs" | "docsHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
+  | "runAll" | "runFailing" | "runStale" | "runHint"
   | "pin" | "unpin" | "pinned" | "insertPrompt" | "openIn" | "openInHint" | "editShortcuts" | "themeSolarizedLight" | "themeSolarizedDark" | "themeContrast" | "pluginHint"
 > = {
   en: {
@@ -24,6 +26,10 @@ const text: Dict<
     system: "Design system",
     map: "Map",
     mapHint: "Screens, journeys and health",
+    runAll: "Run all screens",
+    runFailing: "Run failing screens",
+    runStale: "Run out-of-date screens",
+    runHint: "Map · one after another",
     docs: "Docs",
     docsHint: "README and docs/, changes to review",
     releases: "Releases",
@@ -67,6 +73,10 @@ const text: Dict<
     system: "디자인 시스템",
     map: "지도",
     mapHint: "화면, 사용 흐름, 상태",
+    runAll: "전체 화면 실행",
+    runFailing: "실패한 화면만 실행",
+    runStale: "바뀐 화면만 실행",
+    runHint: "지도 · 하나씩 차례로",
     docs: "문서",
     docsHint: "README와 docs/, 검토할 변경",
     releases: "릴리스",
@@ -128,6 +138,11 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
   const apps = useOpenApps();
   const openIn = useOpenIn(current?.path ?? "", here ?? "");
   const plugins = usePlugins().data;
+  const requestRunAll = useRunAllRequest((s) => s.request);
+  const runAll = (scope: "all" | "failing" | "stale") => {
+    requestRunAll(scope);
+    go({ name: "map" });
+  };
   const runPlugin = useRunPluginCommand();
   const pluginCommands: Command[] = (plugins ?? [])
     .filter((p) => p.enabled && p.state === "running")
@@ -144,6 +159,11 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     { id: "go-designs", label: t("designs"), group: "Go to", run: () => go({ name: "designs" }) },
     { id: "go-system", label: t("system"), group: "Go to", run: () => go({ name: "system" }) },
     { id: "go-map", label: t("map"), hint: t("mapHint"), group: "Go to", run: () => go({ name: "map" }) },
+    ...(current ? ([
+      { id: "a-run-all", label: t("runAll"), hint: t("runHint"), group: "Actions", run: () => runAll("all") },
+      { id: "a-run-failing", label: t("runFailing"), hint: t("runHint"), group: "Actions", run: () => runAll("failing") },
+      { id: "a-run-stale", label: t("runStale"), hint: t("runHint"), group: "Actions", run: () => runAll("stale") },
+    ] as Command[]) : []),
     { id: "go-docs", label: t("docs"), hint: t("docsHint"), group: "Go to", run: () => go({ name: "docs" }) },
     { id: "go-releases", label: t("releases"), hint: t("releasesHint"), group: "Go to", run: () => go({ name: "releases" }) },
     { id: "go-automations", label: t("automations"), hint: t("automationsHint"), group: "Go to", run: () => go({ name: "automations" }) },

@@ -17,6 +17,11 @@ impl App {
 
     /// The cards for a failure: what its manifest said it needs, what its output points at, and the probes asked for, each once.
     pub fn find_blockers(&self, text: &str, needs: Vec<Blocker>, probes: Vec<Probe>) -> Vec<BlockerView> {
+        self.find_blockers_for(text, needs, probes, None)
+    }
+
+    /// The same, for a run whose journey `command` completes fixes its harness only sketched.
+    pub fn find_blockers_for(&self, text: &str, needs: Vec<Blocker>, probes: Vec<Probe>, command: Option<&str>) -> Vec<BlockerView> {
         let ports = &self.inner.ports;
         let facts = ports.probes.facts();
         let mut found: Vec<Blocker> = Vec::new();
@@ -33,7 +38,7 @@ impl App {
         }
         for hint in detect(text) {
             match (&hint, hint_probe(&hint)) {
-                (Hint::Prepare { label, why, fix }, _) => push(prepare_blocker(label, why, fix.as_deref())),
+                (Hint::Prepare { label, why, fix }, _) => push(prepare_blocker(label, why, fix.as_deref(), command)),
                 (Hint::Docker { needed_by }, Some(p)) => push(blocker_for(&p, &ports.probes.state(&p), &facts, needed_by.as_deref())),
                 (_, Some(p)) => push(blocker_for(&p, &ports.probes.state(&p), &facts, None)),
                 _ => {}

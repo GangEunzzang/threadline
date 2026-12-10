@@ -46,3 +46,9 @@
 .editorActions { display: flex; justify-content: flex-end; gap: 6px; }
 @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
 .layout { flex: 1; min-height: 0; min-width: 0; display: flex; }
+.now { flex: none; max-width: 240px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--tl-accent-deep); font-weight: 600; }
+.spin { flex: none; width: 11px; height: 11px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--tl-accent-soft); border-top-color: var(--tl-accent); animation: spin 800ms linear infinite; }
+.nowStep { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.nowCount { flex: none; color: var(--tl-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2400ms; } }

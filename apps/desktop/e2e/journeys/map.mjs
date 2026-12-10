@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { macCalls, pretendMac, SIM_UDID } from "../lib/mac.mjs";
+import { batchDone, fleet, makeFrames } from "../lib/fleet.mjs";
+import { measureFps } from "../lib/stream.mjs";
 
 const DOCKER_OFF = "Docker off: ask then start it";
 const DOCKER_MISSING = "Docker missing: install it first";
@@ -30,6 +32,8 @@ function blockedShop(t, { ready, failure, needs, extra = {} }) {
   const script = `#!/bin/sh\nif ${ready}; then\n${manifest("pass")}echo "home: 1 step passed"\nexit 0\nfi\n${failure}\n${manifest("fail", "Couldn’t get ready", needs)}exit 1\n`;
   return t.fixture("shop", { files: { "threadline/map.json": SHOP_MAP("sh journeys/needs.sh"), "journeys/needs.sh": script, ...extra } });
 }
+
+const runPanel = (t) => t.page.getByRole("complementary").filter({ has: t.page.getByRole("separator", { name: "Resize the run panel" }) });
 
 const card = (t, title) => t.page.getByRole("complementary").getByText(title, { exact: true });
 
@@ -252,6 +256,208 @@ export default {
     await t.step("Dark", async () => {
       await t.theme("dark");
       await t.see(t.page.getByText("Passing", { exact: true }).first());
+    });
+  },
+
+  "Run every screen": async (t) => {
+    const frames = await makeFrames(t);
+    const screens = [
+      { id: "home", name: "Home" },
+      { id: "cart", name: "Cart", result: "fail" },
+      { id: "budget", name: "Budget" },
+      { id: "checkout", name: "Checkout", result: "fail" },
+      { id: "account", name: "Account" },
+    ];
+    await t.open(fleet(t, screens, frames), { name: "map" });
+    const panel = runPanel(t);
+    await t.step("Run all on the Map header", async () => {
+      await t.see(t.page.getByText("Not run yet", { exact: true }).first());
+      await t.tap(t.page.getByRole("button", { name: "Run all", exact: true }));
+      await t.see(t.page.getByText(/Running 1 of 5 · Home/), 10_000);
+    });
+    await t.step("The run panel opens by itself on the running screen", async () => {
+      await t.see(t.page.getByRole("complementary", { name: "Home" }), 10_000);
+      await t.see(panel.getByRole("img", { name: "The app’s screen" }), 10_000);
+    });
+    await t.step("The running row shows its step", async () => {
+      await t.see(t.page.getByRole("status").filter({ hasText: /Step \d/ }).first(), 10_000);
+    });
+    await t.step("The panel follows the queue without a blank frame", async () => {
+      const seen = await t.page.evaluate(async () => {
+        const names = new Set();
+        let blank = 0;
+        let frames = 0;
+        const end = performance.now() + 4500;
+        while (performance.now() < end) {
+          const aside = document.querySelector('[role="separator"][aria-label="Resize the run panel"]')?.closest("aside");
+          if (aside) names.add(aside.getAttribute("aria-label"));
+          const ready = aside?.querySelector('img[alt="The app’s screen"][data-ready]');
+          if (ready) frames += 1;
+          else if (frames > 0) { blank += 1; window.__blank = (window.__blank ?? []).concat([(aside?.getAttribute("aria-label") ?? "none") + ":" + (aside?.innerText ?? "").slice(0, 160).replaceAll("\n", "|")]); }
+          await new Promise((r) => requestAnimationFrame(r));
+        }
+        return { names: [...names], blank, frames };
+      });
+      if (seen.names.length < 2) throw new Error(`the panel stayed on ${seen.names.join(", ")}`);
+      if (seen.blank > 0) throw new Error(`${seen.blank} blank frames while moving through ${seen.names.join(" → ")}: ${JSON.stringify(await t.page.evaluate(() => window.__blank))}`);
+    });
+    await t.step("Stay on this screen keeps it while the run moves on", async () => {
+      await t.tap(panel.getByRole("button", { name: "Stay on this screen" }));
+      const kept = await panel.getAttribute("aria-label");
+      const pill = await t.text(/Running \d of 5/).textContent();
+      await t.until(async () => (await t.text(/Running \d of 5|Ran 5 screens/).textContent()) !== pill, { timeout: 15_000, what: "the queue to move on" });
+      if ((await panel.getAttribute("aria-label")) !== kept) throw new Error("the panel moved although it was pinned");
+      await t.tap(panel.getByRole("button", { name: "Follow the run" }));
+    });
+    await t.step("A summary when it ends, failing screens first", async () => {
+      await batchDone(t);
+      await t.see("Ran 5 screens · 3 passed · 2 failed", 10_000);
+      const list = t.page.getByRole("list", { name: "Failing" });
+      await t.see(list.getByText("Cart"));
+      await t.see(list.getByText("Checkout"));
+    });
+    await t.step("Watch a failing run from the summary", async () => {
+      await t.tap(t.page.getByRole("list", { name: "Failing" }).getByRole("button", { name: /Checkout/ }));
+      await t.see(t.page.getByRole("complementary", { name: "Checkout" }));
+      await t.see(runPanel(t).getByText("Failed", { exact: true }).first());
+    });
+    await t.step("Run failing again", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Run failing again" }));
+      await t.see(t.page.getByText(/Running \d of 2/), 10_000);
+      const b = await batchDone(t);
+      if (b.items.map((i) => i.screen).join() !== "cart,checkout") throw new Error(`ran ${b.items.map((i) => i.screen)}`);
+      await t.see("Ran 2 screens · 0 passed · 2 failed", 10_000);
+    });
+    await t.step("Korean and dark", async () => {
+      await t.page.evaluate(() => localStorage.setItem("threadline.theme", "dark"));
+      await t.lang("ko");
+      await t.see(t.page.getByRole("button", { name: "전체 실행", exact: true }));
+      await t.see("화면 2개 실행 · 통과 0 · 실패 2");
+      await t.tap(t.page.getByRole("button", { name: "다른 실행 방법" }));
+      await t.see(t.page.getByRole("menuitem", { name: /실패한 화면만 실행/ }));
+    });
+  },
+
+  "Stop Run all and reopen the panel": async (t) => {
+    const frames = await makeFrames(t);
+    const screens = ["home", "cart", "budget", "account"].map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), ms: 700 }));
+    await t.open(fleet(t, screens, frames), { name: "map" });
+    await t.step("Run all from ⌘K", async () => {
+      await t.page.locator("body").click({ position: { x: 700, y: 10 } });
+      await t.page.keyboard.press("ControlOrMeta+k");
+      const dialog = t.page.getByRole("dialog", { name: "Command palette" });
+      await dialog.getByRole("combobox").fill("run all");
+      await t.see(dialog.getByRole("option", { name: /Run all screens/ }));
+      await t.page.keyboard.press("Enter");
+      await t.see(t.page.getByText(/Running 1 of 4/), 10_000);
+    });
+    await t.step("Closed during Run all, it stays closed", async () => {
+      await t.see(runPanel(t), 10_000);
+      await t.tap(runPanel(t).getByRole("button", { name: "Close" }));
+      await t.see(t.page.getByText(/Running 2 of 4/), 15_000);
+      await t.page.waitForTimeout(1500);
+      if (await runPanel(t).count()) throw new Error("the panel opened again during the same Run all");
+    });
+    await t.step("Watch in the header reopens it on the running screen", async () => {
+      await t.tap(t.page.getByRole("status").getByRole("button", { name: "Watch" }));
+      await t.see(runPanel(t));
+    });
+    await t.step("Stop ends Run all and says where it stopped", async () => {
+      await t.tap(t.page.getByRole("status").getByRole("button", { name: "Stop" }));
+      const b = await batchDone(t);
+      if (!b.stopped || !b.items.some((i) => i.outcome === "stopped")) throw new Error(JSON.stringify(b));
+      await t.see(/Stopped after \d of 4 screens/);
+    });
+  },
+
+  "A run started elsewhere shows live": async (t) => {
+    const frames = await makeFrames(t);
+    await t.open(fleet(t, [{ id: "home", name: "Home" }, { id: "budget", name: "Budget", steps: 5, ms: 900 }], frames), { name: "map" });
+    await t.step("A run starts from outside the app", async () => {
+      await t.see(t.page.getByText("Not run yet", { exact: true }).first());
+      await t.rpc("map.run", { repo: t.repo, screen: "budget" });
+    });
+    await t.step("The panel opens on it and the row shows its step", async () => {
+      await t.see(t.page.getByRole("complementary", { name: "Budget" }), 10_000);
+      await t.see(t.page.getByRole("status").filter({ hasText: /Step \d/ }).first());
+    });
+    await t.step("Running pill in the header after closing the panel", async () => {
+      await t.tap(runPanel(t).getByRole("button", { name: "Close" }));
+      const pill = t.page.getByRole("status").filter({ hasText: "Running · Budget" });
+      await t.see(pill);
+      await t.tap(pill.getByRole("button", { name: "Watch" }));
+      await t.see(t.page.getByRole("complementary", { name: "Budget" }));
+    });
+    await t.step("Run on a running screen just opens it, without an error", async () => {
+      await t.tap(runPanel(t).getByRole("button", { name: "Close" }));
+      await t.rpc("map.run", { repo: t.repo, screen: "budget" });
+      const row = t.page.getByRole("listitem").filter({ hasText: "/budget" });
+      await t.tap(row.getByRole("button", { name: "Watch", exact: true }));
+      await t.see(t.page.getByRole("complementary", { name: "Budget" }));
+      if (await t.page.getByText("already running").count()) throw new Error("an error banner showed");
+    });
+    await t.step("Dark, with the next run", async () => {
+      await t.theme("dark");
+      await t.until(async () => (await t.rpc("map.runs", { repo: t.repo, screen: "budget", feature: null })).every((r) => r.finished_ms), { timeout: 20_000, what: "the run to end" });
+      await t.rpc("map.run", { repo: t.repo, screen: "budget" });
+      await t.see(t.page.getByRole("complementary", { name: "Budget" }), 10_000);
+      await t.see(t.page.getByRole("status").filter({ hasText: /Step \d/ }).first());
+    });
+  },
+
+  "Watch a run as a live stream": async (t) => {
+    const frames = await makeFrames(t);
+    await t.open(fleet(t, [{ id: "budget", name: "Budget", steps: 6, ms: 1500, stream: true }], frames), { name: "map" });
+    let url = "";
+    await t.step("Run a screen whose command serves a stream", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Run", exact: true }));
+      url = await t.until(async () => (await t.rpc("map.runs", { repo: t.repo, screen: "budget", feature: null }))[0]?.stream?.url, { timeout: 15_000, what: "the run to name its stream" });
+      if (!/^http:\/\/127\.0\.0\.1:\d+\/stream$/.test(url)) throw new Error(`stream ${url}`);
+    });
+    await t.step("The panel plays the stream, marked Live", async () => {
+      const panel = t.page.getByRole("complementary", { name: "Budget" });
+      await t.see(panel.getByText("Live", { exact: true }), 10_000);
+      const img = panel.locator(`img[src="${url}"][data-ready]`);
+      await t.see(img, 10_000);
+      await t.until(() => img.evaluate((el) => el.naturalWidth > 0), { what: "the stream to paint" });
+    });
+    await t.step("At least 20 frames a second", async () => {
+      const fps = await measureFps(url, 2000);
+      t.evidence.add({ journey: t.name, name: `Measured ${fps.toFixed(1)} frames a second`, status: fps >= 20 ? "pass" : "fail", detail: "", ms: 2000 });
+      if (fps < 20) throw new Error(`${fps.toFixed(1)} fps`);
+    });
+    await t.step("Korean", async () => {
+      await t.lang("ko");
+      await t.see(t.page.getByText("실시간", { exact: true }), 10_000);
+    });
+  },
+
+  "A sketched fix is completed and runs": async (t) => {
+    const ctl = [
+      "#!/usr/bin/env node",
+      'import { existsSync, writeFileSync } from "node:fs";',
+      "const [, , dir, verb] = process.argv;",
+      'if (verb === "down") { writeFileSync(".metro-ready", dir); console.log("stopped"); process.exit(0); }',
+      'if (existsSync(".metro-ready")) { console.log("home: passed"); process.exit(0); }',
+      'console.log("FAIL 앱 개발 서버 Metro(8081)을(를) 준비하지 못함: 응답 없음 — `ctl.mjs … down` 뒤 다시 돌린다");',
+      "process.exit(1);",
+    ].join("\n");
+    const map = { areas: [{ name: "Shop", screens: [{ id: "home", name: "Home", route: "/", files: ["index.html"], journeys: [{ name: "Fake", steps: ["Open it"], pass_when: "It opens", watch_out: "", command: 'node harness/ctl.mjs "qa maps" run home' }] }] }] };
+    await t.open(t.fixture("shop", { files: { "threadline/map.json": map, "harness/ctl.mjs": ctl } }), { name: "map" });
+    const panel = runPanel(t);
+    await t.step("Run Home while its harness can't get Metro ready", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Run", exact: true }));
+      await t.see(panel.getByText("앱 개발 서버 Metro(8081) isn’t ready"), 20_000);
+    });
+    await t.step("The card shows the whole command, not ctl.mjs …", async () => {
+      await t.see(panel.getByText('node harness/ctl.mjs "qa maps" down', { exact: true }));
+      await t.see(panel.getByRole("button", { name: "Fix it and run again" }));
+      if (await panel.getByText(/ctl\.mjs …/).count()) throw new Error("the sketched command still shows");
+      if (await panel.getByRole("button", { name: "Copy the command" }).count()) throw new Error("only a copy button");
+    });
+    await t.step("Fix it and run again passes", async () => {
+      await t.tap(panel.getByRole("button", { name: "Fix it and run again" }));
+      await passesAgain(t);
     });
   },
 };

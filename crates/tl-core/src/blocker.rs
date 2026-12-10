@@ -439,16 +439,88 @@ pub fn blocker_for(probe: &Probe, state: &ProbeState, facts: &MachineFacts, need
     b
 }
 
-/// The card for a harness line that couldn't get something ready.
-pub fn prepare_blocker(label: &str, why: &str, fix: Option<&str>) -> Blocker {
+/// The card for a harness line that couldn't get something ready. `journey` is the run's command, which completes a fix the line only sketched, like `ctl.mjs … down`.
+pub fn prepare_blocker(label: &str, why: &str, fix: Option<&str>, journey: Option<&str>) -> Blocker {
     let id = format!("prepare:{}", label.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase());
-    let mut detail = why.to_string();
-    if let Some(f) = fix {
-        detail.push_str(" — ");
-        detail.push_str(f);
+    let title = t!("{label} isn’t ready", "{label} 준비 안 됨");
+    let command = fix.and_then(backticked);
+    let Some(sketch) = command.as_deref().filter(|c| is_sketch(c)) else {
+        let mut detail = why.to_string();
+        if let Some(f) = fix {
+            detail.push_str(" — ");
+            detail.push_str(f);
+        }
+        let fixes = command.map(|command| BlockerFix { label: t!("Copy the command", "명령 복사"), action: FixAction::Copy { command } }).into_iter().collect();
+        return Blocker { id, title, detail, fixes, probe: None };
+    };
+    match journey.and_then(|j| complete_sketch(sketch, j)) {
+        Some(command) => Blocker { id, title, detail: why.to_string(), fixes: vec![BlockerFix { label: t!("Fix it and run again", "고친 뒤 다시 실행"), action: FixAction::Command { command } }], probe: None },
+        None => Blocker { id, title, detail: format!("{why}\n{}", t!("Its harness gave only part of the fix. Fix it by hand, then run again.", "하네스가 해결 명령 일부만 알려 줌. 직접 고친 뒤 다시 실행")), fixes: Vec::new(), probe: None },
     }
-    let fixes = fix.and_then(backticked).map(|command| BlockerFix { label: t!("Copy the command", "명령 복사"), action: FixAction::Copy { command } }).into_iter().collect();
-    Blocker { id, title: t!("{label} isn’t ready", "{label} 준비 안 됨"), detail, fixes, probe: None }
+}
+
+fn is_sketch(command: &str) -> bool {
+    command.contains('…') || command.contains("...")
+}
+
+/// Shell words with where each ends in `text`; quotes stay part of their word.
+fn words(text: &str) -> Vec<(String, usize)> {
+    let mut out = Vec::new();
+    let mut word = String::new();
+    let mut quote: Option<char> = None;
+    for (i, c) in text.char_indices() {
+        match (quote, c) {
+            (Some(q), c) if c == q => {
+                quote = None;
+                word.push(c);
+            }
+            (Some(_), c) => word.push(c),
+            (None, '"' | '\'') => {
+                quote = Some(c);
+                word.push(c);
+            }
+            (None, c) if c.is_whitespace() => {
+                if !word.is_empty() {
+                    out.push((std::mem::take(&mut word), i));
+                }
+            }
+            (None, c) => word.push(c),
+        }
+    }
+    if !word.is_empty() {
+        out.push((word, text.len()));
+    }
+    out
+}
+
+/// `ctl.mjs … down` against `cd app && node qa/ctl.mjs "maps" run home`: the same script and arguments, with `down` for `run home`.
+pub fn complete_sketch(sketch: &str, journey: &str) -> Option<String> {
+    let (head, tail) = sketch.split_once('…').or_else(|| sketch.split_once("..."))?;
+    let anchor = head.split_whitespace().last()?;
+    let tail = tail.trim();
+    if tail.is_empty() || is_sketch(tail) {
+        return None;
+    }
+    let mut kept: Vec<&str> = Vec::new();
+    for segment in journey.split("&&").map(str::trim) {
+        let ws = words(segment);
+        let Some(at) = ws.iter().position(|(w, _)| w == anchor || w.ends_with(&format!("/{anchor}"))) else {
+            if segment.starts_with("cd ") || segment.starts_with("export ") {
+                kept.push(segment);
+            }
+            continue;
+        };
+        let plain = |w: &str| w.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && !w.contains('/') && !w.contains('=');
+        let after = &ws[at + 1..];
+        let verb = after.iter().position(|(w, _)| w == "run").or_else(|| after.iter().position(|(w, _)| plain(w))).unwrap_or(after.len());
+        let end = if verb == 0 { ws[at].1 } else { after[verb - 1].1 };
+        kept.push(segment[..end].trim_end());
+        let mut line = kept.join(" && ");
+        line.push(' ');
+        line.push_str(tail);
+        return Some(line);
+    }
+    None
 }
 
 /// The probe a hint is checked with.
@@ -531,9 +603,24 @@ mod tests {
         let found = detect(build);
         let Some(Hint::Prepare { label, why, fix }) = found.first() else { panic!("{found:?}") };
         assert_eq!((label.as_str(), why.as_str()), ("시뮬레이터의 MoneyMinder 개발 빌드", "개발 빌드가 깔려 있지 않음"));
-        let b = prepare_blocker(label, why, fix.as_deref());
+        let b = prepare_blocker(label, why, fix.as_deref(), None);
         assert_eq!(b.fixes.first().map(|f| f.action.clone()), Some(FixAction::Copy { command: "npx expo run:ios --device \"iPhone 17 Pro\"".into() }));
         assert_eq!(detect("FAIL 시뮬레이터(iPhone 17 Pro)을(를) 준비하지 못함: 시뮬레이터가 다시 꺼짐 — 창을 둔 채 다시 실행"), vec![Hint::Simulator { device: None }]);
+    }
+
+    #[test]
+    fn a_sketched_fix_is_completed_from_the_journey_command() {
+        crate::i18n::set_korean(false);
+        let line = "FAIL 앱 개발 서버 Metro(8081)을(를) 준비하지 못함: 응답 없음 — `ctl.mjs … down` 뒤 다시 돌린다";
+        let Some(Hint::Prepare { label, why, fix }) = detect(line).into_iter().next() else { panic!("no prepare hint") };
+        let journey = "cd mobile && FOO=1 node harness/_scripts/feature-qa/ctl.mjs \"/Users/me/qa maps\" run home";
+        let b = prepare_blocker(&label, &why, fix.as_deref(), Some(journey));
+        assert_eq!(b.fixes.first().map(|f| f.action.clone()), Some(FixAction::Command { command: "cd mobile && FOO=1 node harness/_scripts/feature-qa/ctl.mjs \"/Users/me/qa maps\" down".into() }));
+        assert!(!b.detail.contains('…'));
+        let lost = prepare_blocker(&label, &why, fix.as_deref(), Some("npm test"));
+        assert!(lost.fixes.is_empty() && !lost.detail.contains("ctl.mjs"), "{lost:?}");
+        assert_eq!(complete_sketch("ctl.mjs ... down", "node qa/ctl.mjs maps/ run a && echo done").as_deref(), Some("node qa/ctl.mjs maps/ down"));
+        assert_eq!(complete_sketch("ctl.mjs … ", "node ctl.mjs run a"), None);
     }
 
     #[test]

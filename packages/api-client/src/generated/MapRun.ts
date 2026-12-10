@@ -2,6 +2,7 @@
 import type { Blocker } from "./Blocker";
 import type { EvidenceStep } from "./EvidenceStep";
 import type { FeatureId } from "./FeatureId";
+import type { LiveStream } from "./LiveStream";
 
 /**
  * One run of a map screen's journeys.
@@ -23,6 +24,10 @@ current: EvidenceStep | null, pending: Array<EvidenceStep>, live: string | null,
  * A recording of the run to play back.
  */
 video: string | null, 
+/**
+ * While running: a continuous picture of the screen.
+ */
+stream: LiveStream | null, 
 /**
  * What the command said it needed and didn't find, from `needs` in its manifest.
  */

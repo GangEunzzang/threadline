@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { changedPairs, counts, liveRows, outcome, sharePercent, shotIndexes, stepBeside, stripOrder } from "./runModel";
 
 const step = (status: EvidenceStep["status"]): EvidenceStep => ({ journey: "j", id: "", name: status, status, detail: "", ms: null, screenshot: null, tree: null, route: null, hotspot: null });
-const run = (over: Partial<MapRun>): MapRun => ({ id: "r", screen: "home", command: "c", started_ms: 0, finished_ms: 1, exit_code: 0, interrupted: false, target: "", steps: [], output: "", current: null, pending: [], live: null, video: null, auto: false, needs: [], ...over });
+const run = (over: Partial<MapRun>): MapRun => ({ id: "r", screen: "home", command: "c", started_ms: 0, finished_ms: 1, exit_code: 0, interrupted: false, target: "", steps: [], output: "", current: null, pending: [], live: null, video: null, stream: null, auto: false, needs: [], ...over });
 
 describe("map runs", () => {
   it("puts failed steps first and keeps the rest in order", () => {

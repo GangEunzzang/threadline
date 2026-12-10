@@ -211,9 +211,16 @@ pub enum Request {
     MapRuns { repo: String, screen: String, feature: Option<tl_core::FeatureId> },
     #[serde(rename = "map.cancel")]
     MapCancel { repo: String, feature: Option<tl_core::FeatureId>, screen: String },
+    #[serde(rename = "map.run_all")]
+    MapRunAll { repo: String, #[serde(default)] scope: tl_core::RunScope },
+    #[serde(rename = "map.stop_all")]
+    MapStopAll { repo: String },
+    #[serde(rename = "map.clear_batch")]
+    MapClearBatch { repo: String },
     /// Cards for what a failure needs: `needs` from a run's manifest, what `text` (its output) points at, and `probes` to check.
+    /// `command` is the run's journey command, so a fix the harness only sketched can be completed from it.
     #[serde(rename = "blockers.find")]
-    BlockersFind { repo: String, #[serde(default)] text: String, #[serde(default)] needs: Vec<tl_core::blocker::Blocker>, #[serde(default)] probes: Vec<tl_core::blocker::Probe> },
+    BlockersFind { repo: String, #[serde(default)] text: String, #[serde(default)] needs: Vec<tl_core::blocker::Blocker>, #[serde(default)] probes: Vec<tl_core::blocker::Probe>, #[serde(default)] #[ts(optional)] command: Option<String> },
     /// Runs one of a card's fixes; only ever sent when the person pressed it or allowed it for the repository.
     #[serde(rename = "blockers.fix")]
     BlockersFix { repo: String, blocker: tl_core::blocker::Blocker, fix: u32 },

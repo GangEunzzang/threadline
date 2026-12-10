@@ -12,7 +12,7 @@ import styles from "./RunViewer.module.css";
 
 const text: Dict<
   | RunOutcome | "close" | "resize" | "starting" | "startingHelp" | "noRuns" | "steps" | "progressOne" | "progress" | "elapsed" | "took" | "replay" | "pause" | "play"
-  | "noVideo" | "pass" | "fail" | "skip" | "now" | "next" | "open" | "loading" | "screen"
+  | "noVideo" | "pass" | "fail" | "skip" | "now" | "next" | "open" | "loading" | "screen" | "stay" | "follow" | "stayHint" | "followHint" | "live" | "startingScreen"
 > = {
   en: {
     running: "Running",
@@ -23,6 +23,7 @@ const text: Dict<
     resize: "Resize the run panel",
     starting: "Getting the app ready…",
     startingHelp: "The command is starting what it needs, such as the simulator and the app. The screen shows up here as soon as it opens.",
+    startingScreen: "Starting {screen}…",
     noRuns: "No runs yet.",
     steps: "Steps",
     progressOne: "{done} of {total} step",
@@ -41,6 +42,11 @@ const text: Dict<
     open: "Open {name} full size",
     loading: "Loading…",
     screen: "The app’s screen",
+    stay: "Stay on this screen",
+    follow: "Follow the run",
+    stayHint: "Keep this screen when the run moves on (P)",
+    followHint: "Move to whatever runs next (P)",
+    live: "Live",
   },
   ko: {
     running: "실행 중",
@@ -51,6 +57,7 @@ const text: Dict<
     resize: "실행 화면 너비 바꾸기",
     starting: "앱을 띄우는 중…",
     startingHelp: "명령이 시뮬레이터와 앱처럼 필요한 것을 켜고 있어요. 화면이 열리면 바로 여기 보여요.",
+    startingScreen: "{screen} 시작하는 중…",
     noRuns: "아직 실행 기록이 없어요.",
     steps: "단계",
     progressOne: "{total}단계 중 {done}단계",
@@ -69,32 +76,123 @@ const text: Dict<
     open: "{name} 크게 보기",
     loading: "불러오는 중…",
     screen: "앱 화면",
+    stay: "이 화면에 머물기",
+    follow: "실행 따라가기",
+    stayHint: "실행이 넘어가도 이 화면 유지 (P)",
+    followHint: "다음 실행으로 이동 (P)",
+    live: "실시간",
   },
 };
 
-/** The app's screen right now, refreshed while the run goes. Keeps the last frame so it never flashes blank. */
-function LiveScreen({ repo, run }: { repo: string; run: MapRun }) {
+type Layer = { id: number; src: string; ready: boolean };
+
+/**
+ * The app's screen as frames: each new picture fades in over the last one once it has loaded, so nothing blanks
+ * between steps or screens. With no picture yet it keeps the last one under `overlay`.
+ */
+const lastFrame: { src: string | null; at: number; aspect: string } = { src: null, at: 0, aspect: "" };
+const FRAME_KEPT_MS = 10_000;
+
+/** Keeps a shown frame for the next Frames, so a remount between screens starts from it; returns its aspect ratio. */
+function remember(img: HTMLImageElement): string {
+  if (img.naturalWidth && img.naturalHeight) lastFrame.aspect = `${img.naturalWidth} / ${img.naturalHeight}`;
+  if (!img.src.startsWith("http")) lastFrame.src = img.src;
+  lastFrame.at = Date.now();
+  return lastFrame.aspect;
+}
+
+function keptFrame(): Layer[] {
+  return lastFrame.src && Date.now() - lastFrame.at < FRAME_KEPT_MS ? [{ id: 0, src: lastFrame.src, ready: true }] : [];
+}
+
+function touchFrame() {
+  lastFrame.at = Date.now();
+}
+
+function keptAspect(): string {
+  return lastFrame.aspect;
+}
+
+function Frames({ src, overlay, onBroken }: { src: string | null; overlay: string | null; onBroken?: () => void }) {
   const t = useT(text);
+  const [layers, setLayers] = useState<Layer[]>(keptFrame);
+  useEffect(() => touchFrame, []);
+  const next = useRef(0);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!src) return;
+    setLayers((ls) => (ls.at(-1)?.src === src ? ls : [...ls.filter((l) => l.ready).slice(-1), { id: ++next.current, src, ready: false }]));
+  }, [src]);
+  const shown = (id: number, img: HTMLImageElement) => {
+    const aspect = remember(img);
+    if (aspect) box.current?.style.setProperty("--frame-aspect", aspect);
+    setLayers((ls) => ls.map((l) => (l.id === id ? { ...l, ready: true } : l)));
+    window.setTimeout(() => setLayers((ls) => ls.filter((l) => l.id >= id)), 200);
+  };
+  const pending = layers.at(-1);
+  useEffect(() => {
+    if (!pending || pending.ready || !pending.src.startsWith("http")) return;
+    const id = window.setTimeout(() => setLayers((ls) => ls.map((l) => (l.id === pending.id ? { ...l, ready: true } : l))), 800);
+    return () => window.clearTimeout(id);
+  }, [pending]);
+  if (layers.length === 0) {
+    return (
+      <div className={styles.waiting}>
+        <span className={styles.pulseDot} aria-hidden />
+        <strong>{overlay ?? t("starting")}</strong>
+        <span>{t("startingHelp")}</span>
+      </div>
+    );
+  }
+  return (
+    <div
+      ref={(el) => {
+        box.current = el;
+        const aspect = keptAspect();
+        if (el && aspect) el.style.setProperty("--frame-aspect", aspect);
+      }}
+      className={styles.frames}
+      data-dim={overlay ? "" : undefined}
+    >
+      {layers.map((l) => (
+        <img
+          key={l.id}
+          className={styles.frame}
+          data-ready={l.ready ? "" : undefined}
+          src={l.src}
+          alt={t("screen")}
+          onLoad={(e) => shown(l.id, e.currentTarget)}
+          onError={() => {
+            setLayers((ls) => ls.filter((x) => x.id !== l.id));
+            onBroken?.();
+          }}
+        />
+      ))}
+      {overlay && (
+        <span className={styles.overlay} role="status">
+          <span className={styles.pulseDot} aria-hidden />
+          {overlay}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** The live picture of a run: its stream when the command serves one, else its screenshot refreshed as the run goes. */
+function useLiveSource(repo: string, run: MapRun | undefined, running: boolean): { src: string | null; streaming: boolean; broken: () => void } {
+  const [broken, setBroken] = useState<string | null>(null);
+  const stream = running && run?.stream && broken !== run.stream.url ? run.stream.url : null;
   const live = useQuery({
-    queryKey: ["runLive", repo, run.id, run.live],
-    queryFn: () => call("map.run_file", { repo, run: run.id, name: run.live ?? "" }),
-    enabled: Boolean(run.live),
-    refetchInterval: 700,
+    queryKey: ["runLive", repo, run?.id, run?.live],
+    queryFn: () => call("map.run_file", { repo, run: run?.id ?? "", name: run?.live ?? "" }),
+    enabled: running && !stream && Boolean(run?.live),
+    refetchInterval: 500,
     staleTime: 0,
     gcTime: 0,
     placeholderData: keepPreviousData,
     retry: false,
   });
-  if (!live.data) {
-    return (
-      <div className={styles.waiting}>
-        <span className={styles.pulseDot} aria-hidden />
-        <strong>{t("starting")}</strong>
-        <span>{t("startingHelp")}</span>
-      </div>
-    );
-  }
-  return <img className={styles.screen} src={live.data} alt={t("screen")} />;
+  return { src: stream ?? (running && live.data ? live.data : null), streaming: !!stream, broken: () => run?.stream && setBroken(run.stream.url) };
 }
 
 /** A finished run played back: its recording, or its step screenshots one after another. */
@@ -132,6 +230,12 @@ function Replay({ repo, run }: { repo: string; run: MapRun }) {
 function Row({ row, onOpen }: { row: LiveRow; onOpen: (i: number) => void }) {
   const t = useT(text);
   const name = row.step.name || row.step.id;
+  const ref = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (row.state !== "now") return;
+    const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    ref.current?.scrollIntoView?.({ block: "nearest", behavior: calm ? "auto" : "smooth" });
+  }, [row.state, name]);
   const body = (
     <>
       <span className={`${styles.mark} ${styles[row.state]}`} aria-hidden>
@@ -148,7 +252,7 @@ function Row({ row, onOpen }: { row: LiveRow; onOpen: (i: number) => void }) {
   if (row.index !== null && row.step.screenshot) {
     const i = row.index;
     return (
-      <li>
+      <li ref={ref}>
         <button className={`${styles.row} ${styles.rowButton}`} onClick={() => onOpen(i)} aria-label={t("open", { name })}>
           {body}
         </button>
@@ -156,7 +260,7 @@ function Row({ row, onOpen }: { row: LiveRow; onOpen: (i: number) => void }) {
     );
   }
   return (
-    <li className={styles.row} aria-current={row.state === "now" ? "step" : undefined}>
+    <li ref={ref} className={styles.row} aria-current={row.state === "now" ? "step" : undefined}>
       {body}
     </li>
   );
@@ -200,18 +304,42 @@ function Resizer() {
   );
 }
 
-/** The right-hand panel: the app moving through a run live, then the recording and every step. */
-export function RunViewer({ repo, screenName, onSent, onRunAgain }: { repo: string; screenName: string; onSent: (id: FeatureId) => void; onRunAgain?: () => void }) {
+const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+
+/**
+ * The right-hand panel: the app moving through a run live, then the recording and every step.
+ * `followable` when something is running it can follow; `expectRun` when it follows a screen whose run is about to start.
+ */
+export function RunViewer({
+  repo,
+  screenName,
+  followKey,
+  followable = false,
+  expectRun = false,
+  onSent,
+  onRunAgain,
+}: {
+  repo: string;
+  screenName: string;
+  followKey?: string | null;
+  followable?: boolean;
+  expectRun?: boolean;
+  onSent: (id: FeatureId) => void;
+  onRunAgain?: () => void;
+}) {
   const t = useT(text);
   const screen = useRunViewer((s) => s.screen);
   const chosen = useRunViewer((s) => s.run);
   const width = useRunViewer((s) => s.width);
+  const follow = useRunViewer((s) => s.follow);
+  const setFollow = useRunViewer((s) => s.setFollow);
   const close = useRunViewer((s) => s.close);
   const runs = useQuery({
     queryKey: ["mapRuns", repo, screen, null],
     queryFn: () => call("map.runs", { repo, screen: screen ?? "", feature: null }),
     enabled: Boolean(screen),
-    refetchInterval: (q) => (q.state.data?.some((r) => r.finished_ms === null) ? 700 : false),
+    placeholderData: keepPreviousData,
+    refetchInterval: (q) => (expectRun || q.state.data?.some((r) => r.finished_ms === null) ? 500 : false),
   });
   const [openedAt, setOpenedAt] = useState<{ run: string; step: number } | null>(null);
   const now = useNow(1000);
@@ -219,12 +347,30 @@ export function RunViewer({ repo, screenName, onSent, onRunAgain }: { repo: stri
   useEffect(() => {
     panel.current?.style.setProperty("--run-panel-width", `${width}px`);
   }, [width, screen]);
-  const run = runs.data?.find((r) => r.id === chosen) ?? runs.data?.[0];
+  const data = runs.data?.[0]?.screen === screen || !runs.isPlaceholderData ? runs.data : undefined;
+  const newest = data?.[0];
+  const run = data?.find((r) => r.id === chosen) ?? newest;
+  const waitingForRun = expectRun && chosen === null && (!newest || newest.finished_ms !== null);
+  const state = run && !waitingForRun ? outcome(run) : null;
+  const running = waitingForRun || state === "running";
+  const source = useLiveSource(repo, running ? run : undefined, state === "running");
   const opened = openedAt && openedAt.run === run?.id ? openedAt.step : null;
   const setOpened = (step: number | null) => setOpenedAt(step === null || !run ? null : { run: run.id, step });
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || opened !== null) return;
+      if ((e.key === "p" || e.key === "P") && followable) {
+        e.preventDefault();
+        setFollow(!follow);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [followable, follow, setFollow, opened]);
+
   if (!screen) return null;
-  const state = run ? outcome(run) : null;
-  const rows = run ? liveRows(run) : [];
+  const rows = run && !waitingForRun ? liveRows(run) : [];
   const done = run?.steps.length ?? 0;
   return (
     <aside
@@ -232,32 +378,55 @@ export function RunViewer({ repo, screenName, onSent, onRunAgain }: { repo: stri
       className={styles.panel}
       aria-label={screenName}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && opened === null) close();
+        if (e.key === "Escape" && opened === null) close(followKey ?? null);
       }}
     >
       <Resizer />
       <header className={styles.head}>
-        <span className={styles.title}>
-          <span className={styles.name}>{screenName}</span>
-          {run && state && (
+        <span key={screen} className={styles.title}>
+          <span className={styles.name}>
+            {screenName}
+            {source.streaming && <span className={styles.liveTag}>{t("live")}</span>}
+          </span>
+          {waitingForRun ? (
             <span className={styles.meta}>
-              <span className={`${styles.status} ${styles[state]}`}>{t(state)}</span>
-              {rows.length > 0 && ` · ${t.plural(rows.length, "progressOne", "progress", { done, total: rows.length })}`}
-              {state === "running" ? ` · ${t("elapsed", { time: duration(now - Number(run.started_ms)) })}` : run.finished_ms !== null && ` · ${t("took", { time: duration(Number(run.finished_ms) - Number(run.started_ms)) })} · ${ago(Number(run.started_ms))}`}
+              <span className={`${styles.status} ${styles.running}`}>{t("running")}</span>
             </span>
+          ) : (
+            run &&
+            state && (
+              <span className={styles.meta}>
+                <span className={`${styles.status} ${styles[state]}`}>{t(state)}</span>
+                {rows.length > 0 && ` · ${t.plural(rows.length, "progressOne", "progress", { done, total: rows.length })}`}
+                {state === "running" ? ` · ${t("elapsed", { time: duration(now - Number(run.started_ms)) })}` : run.finished_ms !== null && ` · ${t("took", { time: duration(Number(run.finished_ms) - Number(run.started_ms)) })} · ${ago(Number(run.started_ms))}`}
+              </span>
+            )
           )}
         </span>
-        <Button kind="ghost" aria-label={t("close")} onClick={close}>
-          <Icon name="x" />
-        </Button>
+        <span className={styles.headActions}>
+          {followable && (
+            <Button kind="ghost" aria-pressed={!follow} title={follow ? t("stayHint") : t("followHint")} icon={<Icon name="pin" size={13} />} onClick={() => setFollow(!follow)}>
+              {follow ? t("stay") : t("follow")}
+            </Button>
+          )}
+          <Button kind="ghost" aria-label={t("close")} onClick={() => close(followKey ?? null)}>
+            <Icon name="x" />
+          </Button>
+        </span>
       </header>
       {runs.error && <Notice>{runs.error.message}</Notice>}
-      {runs.data && !run && <p className={styles.meta}>{t("noRuns")}</p>}
-      {run && (
+      {data && !run && !expectRun && <p className={styles.meta}>{t("noRuns")}</p>}
+      {(run || expectRun) && (
         <>
-          {state === "failed" && run.id === runs.data?.[0]?.id && <BlockerCards repo={repo} text={runText(run)} needs={run.needs} onRetry={onRunAgain} />}
-          <div className={styles.stage}>{state === "running" ? <LiveScreen repo={repo} run={run} /> : <Replay key={run.id} repo={repo} run={run} />}</div>
-          <ol className={styles.rows} aria-label={t("steps")}>
+          {state === "failed" && run && run.id === newest?.id && <BlockerCards repo={repo} text={runText(run)} needs={run.needs} command={run.command} onRetry={onRunAgain} />}
+          <div className={styles.stage}>
+            {running ? (
+              <Frames src={source.src} overlay={waitingForRun ? t("startingScreen", { screen: screenName }) : null} onBroken={source.broken} />
+            ) : (
+              run && <Replay key={run.id} repo={repo} run={run} />
+            )}
+          </div>
+          <ol key={waitingForRun ? "wait" : run?.id} className={styles.rows} data-live={state === "running" ? "" : undefined} aria-label={t("steps")}>
             {rows.map((r, i) => (
               <Row key={`${r.step.journey}/${r.step.id}/${i}`} row={r} onOpen={setOpened} />
             ))}

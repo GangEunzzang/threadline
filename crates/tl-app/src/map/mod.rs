@@ -78,6 +78,7 @@ impl App {
                     run.current = None;
                     run.pending = Vec::new();
                     run.live = None;
+                    run.stream = None;
                 }
                 None if elsewhere || process.as_ref().is_some_and(|p| p.running) => {
                     // Shown, not saved: the command rewrites its manifest as it goes.
@@ -87,10 +88,14 @@ impl App {
                         run.current = m.current;
                         run.pending = m.pending;
                         run.live = m.live;
+                        run.stream = m.stream;
                     }
                     continue;
                 }
-                None => run.interrupted = true,
+                None => {
+                    run.interrupted = true;
+                    run.stream = None;
+                }
             }
             run.finished_ms = Some(ports.clock.now_ms());
             let _ = ports.runs.save(self.repo(), run);
@@ -134,9 +139,11 @@ impl App {
                     .map(|f| ScreenChange { feature: f.id.clone(), title: f.title.clone(), shipped: f.shipped.as_ref().is_some_and(|x| !x.stale) })
                     .collect();
                 let last_run = self.inner.ports.processes.view(&self.map_key(&s.id, None));
-                let latest = self.settle_runs(&s.id).iter().find(|r| r.feature.is_none()).map(RunSummary::from);
+                let runs = self.settle_runs(&s.id);
+                let latest = runs.iter().find(|r| r.feature.is_none()).map(RunSummary::from);
+                let running = runs.iter().find(|r| r.running()).map(tl_core::map::RunningNow::of);
                 let changing = changed_by.iter().any(|c| !c.shipped);
-                MapScreenView { id: s.id.clone(), health: health(last_run.as_ref(), latest.as_ref(), changing), changed_by, last_run, latest }
+                MapScreenView { id: s.id.clone(), health: health(last_run.as_ref(), latest.as_ref(), changing), changed_by, last_run, latest, running }
             })
             .collect();
         Ok(MapView { exists, map, screens, queue: self.queue_view() })
@@ -165,7 +172,10 @@ impl App {
     pub fn run_screen(&self, screen: &str) -> AppResult<MapView> {
         let map = self.inner.ports.maps.read(self.repo())?.unwrap_or_default();
         let s = self.screen(&map, screen)?;
-        self.start_run(&s, None, false)?;
+        let going = self.inner.ports.processes.view(&self.map_key(screen, None)).is_some_and(|p| p.running) || self.queue_view().current.is_some_and(|c| c.feature.is_none() && c.screen == screen);
+        if !going {
+            self.start_run(&s, None, false)?;
+        }
         self.feature_map()
     }
 
@@ -258,7 +268,7 @@ impl App {
                 "이 기능이 바꾸는 화면 중 실행할 사용 흐름 명령이 있는 화면이 없어요."
             )));
         }
-        self.enqueue(screens.into_iter().map(|s| tl_core::QueuedRun { feature: Some(id.clone()), screen: s.id, name: s.name, auto }).collect());
+        self.enqueue(screens.into_iter().map(|s| tl_core::QueuedRun { feature: Some(id.clone()), screen: s.id, name: s.name, auto, batch: false }).collect());
         Ok(())
     }
 

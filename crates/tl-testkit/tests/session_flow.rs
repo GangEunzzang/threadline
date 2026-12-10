@@ -572,7 +572,8 @@ fn a_map_run_keeps_its_evidence_and_sends_a_failed_step_back() {
     let dir = var("THREADLINE_RUN_DIR").expect("run dir");
     assert!(dir.starts_with("/repo/.threadline/runs/"));
     assert_eq!(var("THREADLINE_SCREEN").as_deref(), Some("home"));
-    assert!(app.run_screen("home").is_err(), "one run of a screen at a time");
+    app.run_screen("home").expect("asking again while it runs is no error");
+    assert_eq!(processes.started.lock().expect("lock").len(), 1, "one run of a screen at a time");
     assert_eq!(app.running_map_runs(), 1, "a journey run counts as work in progress");
     let id = dir.rsplit('/').next().expect("id").to_string();
     assert!(app.screen_runs("home", None).expect("runs")[0].running());
@@ -903,6 +904,60 @@ fn queued_and_running_screen_checks_can_be_cancelled() {
     assert!(run.interrupted, "kept as stopped");
     assert!(app.feature(&ids[0]).expect("loads").screen_checks.is_empty(), "a stopped run is no failure to warn about");
     assert!(app.screen_runs("home", Some(&ids[1])).expect("runs").is_empty(), "the cancelled one never ran");
+}
+
+#[test]
+fn run_all_goes_screen_by_screen_and_keeps_how_each_went() {
+    use tl_core::map::{FeatureMap, Journey, MapArea, MapScreen};
+    use tl_core::{BatchOutcome as O, RunScope};
+    let (app, _, _, processes, _) = app_parts(vec![AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);
+    let screen = |id: &str, command: Option<&str>| MapScreen {
+        id: id.into(),
+        name: id.to_uppercase(),
+        route: format!("/{id}"),
+        files: vec![format!("src/{id}.js")],
+        journeys: vec![Journey { name: "Opens".into(), command: command.map(String::from), ..Journey::default() }],
+    };
+    let map = FeatureMap { areas: vec![MapArea { name: "App".into(), screens: vec![screen("a", Some("run a")), screen("b", Some("run b")), screen("c", Some("run c")), screen("d", None)] }] };
+    app.save_map(&map).expect("saves");
+    assert!(app.run_all(RunScope::Failing).is_err(), "nothing is failing yet");
+
+    let queue = app.run_all(RunScope::All).expect("starts");
+    let batch = queue.batch.expect("batch");
+    assert_eq!(batch.items.iter().map(|i| i.screen.as_str()).collect::<Vec<_>>(), ["a", "b", "c"], "a screen without a command is left out");
+    assert!(app.run_all(RunScope::All).is_err(), "one Run all at a time");
+    let started = |n: usize| { let p = processes.clone(); move || p.started.lock().expect("lock").len() >= n };
+    let finish = |code: i32| {
+        let key = processes.started.lock().expect("lock").last().map(|s| s.0.clone()).expect("key");
+        processes.finished.lock().expect("lock").push((key, code));
+    };
+    wait_until("a to start", started(1));
+    assert_eq!(app.queue_view().current.map(|c| c.screen).as_deref(), Some("a"));
+    let view = app.feature_map().expect("map");
+    assert!(view.screens.iter().find(|s| s.id == "a").and_then(|s| s.running.as_ref()).is_some(), "the running screen says so");
+    app.run_screen("a").expect("asking for a running screen is no error");
+    assert_eq!(processes.started.lock().expect("lock").len(), 1, "and starts nothing more");
+    finish(0);
+    wait_until("b to start", started(2));
+    finish(1);
+    wait_until("c to start", started(3));
+    let queue = app.stop_run_all();
+    assert!(queue.batch.as_ref().is_some_and(|b| b.stopped));
+    wait_until("Run all to end", || app.queue_view().batch.is_some_and(|b| b.finished_ms.is_some()));
+    let b = app.queue_view().batch.expect("kept");
+    assert_eq!(b.items.iter().map(|i| i.outcome).collect::<Vec<_>>(), [Some(O::Passed), Some(O::Failed), Some(O::Stopped)]);
+    assert!(b.items[1].run.is_some(), "a failing screen links to its run");
+
+    let again = app.run_all(RunScope::Failing).expect("failing only");
+    assert_eq!(again.batch.expect("batch").items.iter().map(|i| i.screen.as_str()).collect::<Vec<_>>(), ["b"]);
+    wait_until("b to start again", || {
+        let last = processes.started.lock().expect("lock").last().map(|s| s.0.clone()).unwrap_or_default();
+        last.ends_with("#map#b") && !processes.finished.lock().expect("lock").iter().any(|f| f.0 == last)
+    });
+    finish(0);
+    wait_until("it to end", || app.queue_view().batch.is_some_and(|b| b.finished_ms.is_some()));
+    assert_eq!(app.queue_view().batch.expect("kept").count(O::Passed), 1);
+    assert!(app.clear_batch().batch.is_none());
 }
 
 #[test]

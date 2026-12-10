@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type FeatureId, type FeatureMap, type Health, type MapScreen as Screen, type MapView, type RepoInfo, type MapScreenView } from "@threadline/api-client";
+import { call, type FeatureId, type FeatureMap, type Health, type MapScreen as Screen, type MapView, type RepoInfo, type MapScreenView, type RunScope } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
@@ -10,7 +10,9 @@ import { ago } from "../../shared/time";
 import { QueueLine, RunsPanel, Shot } from "../../entities/run";
 import { PrototypeViewer } from "./PrototypeViewer";
 import { RunViewer } from "./RunViewer";
-import { useRunViewer } from "./runViewerStore";
+import { useRunAllRequest, useRunViewer } from "./runViewerStore";
+import { batchRunning, followTarget, nextScreen, withoutBatch } from "./follow";
+import { BatchSummary, RunAllButton, RunningPill } from "./RunAll";
 import styles from "./Map.module.css";
 
 const health: Dict<Health> = {
@@ -22,7 +24,7 @@ const text: Dict<
   | "journeyOne" | "journeyMany" | "changedBy" | "run" | "noJourneys" | "passWhen" | "watchOut" | "checkedBy" | "changedThis" | "shipped"
   | "inProgress" | "lastRun" | "running" | "exit" | "noOutput" | "editHelp" | "editHelpEnd" | "jsonLabel" | "cancel" | "invalidJson" | "saveMap"
   | "map" | "draftAgain" | "editMap" | "heroEmpty" | "emptyHelp" | "emptyHelpEnd" | "reading" | "draft" | "screenOne" | "screenMany"
-  | "failingCount" | "summary" | "empty" | "reload" | "journeysTab" | "runsTab" | "latest" | "prototype"
+  | "failingCount" | "summary" | "empty" | "reload" | "journeysTab" | "runsTab" | "latest" | "prototype" | "watch" | "starting" | "waiting" | "stepOf"
 > = {
   en: {
     journeyOne: "{n} journey",
@@ -64,6 +66,10 @@ const text: Dict<
     runsTab: "Runs",
     latest: " · {passed} of {total} passed · {when}",
     prototype: "Prototype",
+    watch: "Watch",
+    starting: "Starting…",
+    waiting: "Waiting",
+    stepOf: "{done} of {total}",
   },
   ko: {
     journeyOne: "사용 흐름 {n}개",
@@ -105,17 +111,20 @@ const text: Dict<
     runsTab: "실행 기록",
     latest: " · {total}단계 중 {passed}단계 통과 · {when}",
     prototype: "프로토타입",
+    watch: "보기",
+    starting: "시작하는 중…",
+    waiting: "대기 중",
+    stepOf: "{total}단계 중 {done}",
   },
 };
 
-function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?: MapScreenView }) {
+function ScreenRow({ repo, screen, view, waiting, onWatch }: { repo: string; screen: Screen; view?: MapScreenView; waiting: boolean; onWatch: (screen: string, run?: string | null) => void }) {
   const t = useT(text);
   const h = useT(health);
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"journeys" | "runs">("journeys");
   const client = useQueryClient();
   const go = useRoute((s) => s.go);
-  const openViewer = useRunViewer((s) => s.open);
   const viewing = useRunViewer((s) => s.screen);
   const run = useMutation({
     mutationFn: () => call("map.run", { repo, screen: screen.id }),
@@ -124,9 +133,10 @@ function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?
       void client.invalidateQueries({ queryKey: ["mapRuns", repo, screen.id] });
       setOpen(true);
       setTab("runs");
-      openViewer(screen.id);
+      onWatch(screen.id);
     },
   });
+  const going = view?.running ?? null;
   const latest = view?.latest;
   const state = view?.health ?? "untested";
   const runnable = screen.journeys.some((j) => j.command?.trim());
@@ -148,11 +158,27 @@ function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?
             </span>
           </span>
         </button>
-        <span className={`${styles.health} ${styles[state]}`}>{h(state)}</span>
-        {runnable && (
-          <Button kind="ghost" disabled={state === "running" || run.isPending} onClick={() => run.mutate()}>
-            {t("run")}
+        {going ? (
+          <span className={styles.now} role="status">
+            <span className={styles.spin} aria-hidden />
+            <span className={styles.nowStep}>{going.step ?? t("starting")}</span>
+            {going.total > 0 && <span className={styles.nowCount}>{t("stepOf", { done: going.done, total: going.total })}</span>}
+          </span>
+        ) : waiting ? (
+          <span className={`${styles.health} ${styles.untested}`}>{t("waiting")}</span>
+        ) : (
+          <span className={`${styles.health} ${styles[state]}`}>{h(state)}</span>
+        )}
+        {going || state === "running" ? (
+          <Button kind="ghost" onClick={() => onWatch(screen.id)}>
+            {t("watch")}
           </Button>
+        ) : (
+          runnable && (
+            <Button kind="ghost" disabled={run.isPending} onClick={() => run.mutate()}>
+              {t("run")}
+            </Button>
+          )
         )}
       </div>
       {run.error && <Notice onDismiss={() => run.reset()}>{run.error.message}</Notice>}
@@ -166,7 +192,7 @@ function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?
               {t("runsTab")}
             </button>
           </div>
-          {tab === "runs" && <RunsPanel repo={repo} screen={screen.id} onSent={(id: FeatureId) => go({ name: "feature", id })} onWatch={(runId) => openViewer(screen.id, runId)} onRunAgain={() => run.mutate()} blockers={viewing !== screen.id} />}
+          {tab === "runs" && <RunsPanel repo={repo} screen={screen.id} onSent={(id: FeatureId) => go({ name: "feature", id })} onWatch={(runId) => onWatch(screen.id, runId)} onRunAgain={() => run.mutate()} blockers={viewing !== screen.id} />}
           {tab === "journeys" && screen.journeys.length === 0 && <p className={styles.help}>{t("noJourneys")}</p>}
           {tab === "journeys" && screen.journeys.map((j, i) => (
             <div key={i} className={styles.journey}>
@@ -276,14 +302,17 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
   const map = useQuery({
     queryKey: ["map", repo.path],
     queryFn: () => call("map.get", { repo: repo.path }),
-    refetchInterval: (q) => (q.state.data?.screens.some((s) => s.health === "running") || q.state.data?.queue.current ? 1000 : 15_000),
+    refetchInterval: (q) => (q.state.data?.screens.some((s) => s.running || s.health === "running") || q.state.data?.queue.current ? 1000 : 3000),
   });
   const [editing, setEditing] = useState<FeatureMap | null>(null);
   const [prototype, setPrototype] = useState(false);
   const go = useRoute((s) => s.go);
   const viewing = useRunViewer((s) => s.screen);
+  const follow = useRunViewer((s) => s.follow);
+  const closedFor = useRunViewer((s) => s.closedFor);
+  const openViewer = useRunViewer((s) => s.open);
   const closeViewer = useRunViewer((s) => s.close);
-  useEffect(() => closeViewer, [repo.path, closeViewer]);
+  useEffect(() => () => closeViewer(), [repo.path, closeViewer]);
   const draft = useMutation({ mutationFn: () => call("map.draft", { repo: repo.path }), onSuccess: (m) => setEditing(m) });
   const runAgain = useMutation({
     mutationFn: (screen: string) => call("map.run", { repo: repo.path, screen }),
@@ -292,10 +321,47 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
       void client.invalidateQueries({ queryKey: ["mapRuns", repo.path, screen] });
     },
   });
+  const setQueue = (queue: MapView["queue"]) => client.setQueryData<MapView>(["map", repo.path], (old) => (old ? { ...old, queue } : old));
+  const runAll = useMutation({
+    mutationFn: (scope: RunScope) => call("map.run_all", { repo: repo.path, scope }),
+    onSuccess: (q) => {
+      setQueue(q);
+      useRunViewer.setState({ follow: true, closedFor: null });
+      void client.invalidateQueries({ queryKey: ["map", repo.path] });
+    },
+  });
+  const stopAll = useMutation({ mutationFn: () => call("map.stop_all", { repo: repo.path }), onSuccess: setQueue });
+  const clearBatch = useMutation({ mutationFn: () => call("map.clear_batch", { repo: repo.path }), onSuccess: setQueue });
   const v: MapView | undefined = map.data;
+
+  const asked = useRunAllRequest((s) => s.scope);
+  useEffect(() => {
+    if (!asked || !v?.exists) return;
+    const scope = useRunAllRequest.getState().take();
+    if (scope) runAll.mutate(scope);
+  }, [asked, v?.exists, runAll]);
+
+  const target = followTarget(v);
+  const seen = useRef(new Set<string>());
+  const targetScreen = target?.screen;
+  const targetKey = target?.key;
+  useEffect(() => {
+    if (!targetScreen || !targetKey) return;
+    const next = nextScreen({ screen: targetScreen, key: targetKey }, viewing, follow, closedFor, seen.current.has(targetKey));
+    seen.current.add(targetKey);
+    if (next) openViewer(next, null, true);
+  }, [targetScreen, targetKey, viewing, follow, closedFor, openViewer]);
+
   const all = v?.screens ?? [];
   const count = (h: Health) => all.filter((s) => s.health === h).length;
-  const screenName = v?.map.areas.flatMap((a) => a.screens).find((s) => s.id === viewing)?.name ?? viewing ?? "";
+  const nameOf = (id: string | null | undefined) => v?.map.areas.flatMap((a) => a.screens).find((s) => s.id === id)?.name ?? id ?? "";
+  const screenName = nameOf(viewing);
+  const batch = v?.queue.batch ?? null;
+  const going = batchRunning(batch);
+  const targetView = target ? all.find((s) => s.id === target.screen) : undefined;
+  const waitingIds = new Set((v?.queue.waiting ?? []).filter((r) => !r.feature).map((r) => r.screen));
+  const watch = (screen: string, run: string | null = null) => openViewer(screen, run, run === null && (!target || target.screen === screen));
+  const runnable = v?.map.areas.some((a) => a.screens.some((s) => s.journeys.some((j) => j.command?.trim()))) ?? false;
 
   return (
     <>
@@ -305,6 +371,17 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
           v?.exists &&
           !editing && (
             <span className={styles.headActions}>
+              {target && (
+                <RunningPill
+                  batch={going ? batch : null}
+                  screen={nameOf(target.screen)}
+                  step={targetView?.running?.step ?? null}
+                  watching={viewing === target.screen}
+                  onWatch={() => openViewer(target.screen, null, true)}
+                  onStop={() => stopAll.mutate()}
+                  stopping={stopAll.isPending || !!batch?.stopped}
+                />
+              )}
               <Button kind="ghost" onClick={() => setPrototype(true)}>
                 {t("prototype")}
               </Button>
@@ -312,6 +389,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
                 {t("draftAgain")}
               </Button>
               <Button onClick={() => setEditing(v.map)}>{t("editMap")}</Button>
+              {runnable && !going && <RunAllButton onRun={(s) => runAll.mutate(s)} busy={runAll.isPending} failing={count("failing")} />}
             </span>
           )
         }
@@ -320,6 +398,8 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
       <div className={styles.page}>
         {map.error && <Notice>{map.error.message}</Notice>}
         {draft.error && <Notice onDismiss={() => draft.reset()}>{draft.error.message}</Notice>}
+        {runAll.error && <Notice onDismiss={() => runAll.reset()}>{runAll.error.message}</Notice>}
+        {stopAll.error && <Notice onDismiss={() => stopAll.reset()}>{stopAll.error.message}</Notice>}
         {editing ? (
           <Editor key={JSON.stringify(editing).length} repo={repo.path} map={editing} onDone={() => setEditing(null)} />
         ) : v && !v.exists ? (
@@ -345,14 +425,17 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
                 <p className={styles.help}>
                   {t("summary", { passing: count("passing"), changing: count("changing"), untested: count("untested") })}
                 </p>
-                <QueueLine repo={repo.path} queue={v.queue} />
+                <QueueLine repo={repo.path} queue={withoutBatch(v.queue)} />
               </section>
+              {batch && batch.finished_ms !== null && (
+                <BatchSummary batch={batch} onWatch={(screen, run) => openViewer(screen, run, false)} onDismiss={() => clearBatch.mutate()} onAgain={() => runAll.mutate("failing")} />
+              )}
               {v.map.areas.map((a) => (
                 <section key={a.name} className={styles.area}>
                   <h2 className={styles.areaTitle}>{a.name}</h2>
                   <ul className={styles.card}>
                     {a.screens.map((s) => (
-                      <ScreenRow key={s.id} repo={repo.path} screen={s} view={v.screens.find((x) => x.id === s.id)} />
+                      <ScreenRow key={s.id} repo={repo.path} screen={s} view={v.screens.find((x) => x.id === s.id)} waiting={waitingIds.has(s.id)} onWatch={watch} />
                     ))}
                   </ul>
                 </section>
@@ -368,7 +451,17 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
         )}
       </div>
       {prototype && <PrototypeViewer repo={repo.path} onClose={() => setPrototype(false)} />}
-      {viewing && <RunViewer repo={repo.path} screenName={screenName} onSent={(id: FeatureId) => go({ name: "feature", id })} onRunAgain={() => runAgain.mutate(viewing)} />}
+      {viewing && (
+        <RunViewer
+          repo={repo.path}
+          screenName={screenName}
+          followKey={target?.key ?? null}
+          followable={!!target}
+          expectRun={!!target && follow}
+          onSent={(id: FeatureId) => go({ name: "feature", id })}
+          onRunAgain={() => runAgain.mutate(viewing)}
+        />
+      )}
       </div>
     </>
   );

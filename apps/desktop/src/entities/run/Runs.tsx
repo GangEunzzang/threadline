@@ -198,7 +198,7 @@ export function RunsPanel({
           </button>
         )}
       </p>
-      {blockers && state === "failed" && run.id === runs.data[0]?.id && <BlockerCards repo={repo} text={runText(run)} needs={run.needs} onRetry={onRunAgain} />}
+      {blockers && state === "failed" && run.id === runs.data[0]?.id && <BlockerCards repo={repo} text={runText(run)} needs={run.needs} command={run.command} onRetry={onRunAgain} />}
       {comparing && state !== "running" ? (
         <Compare repo={repo} screen={screen} run={run.id} />
       ) : step && opened !== null ? (
