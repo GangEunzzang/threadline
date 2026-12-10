@@ -9,11 +9,12 @@ import { relativeTime } from "../../shared/time";
 import styles from "./Agents.module.css";
 import { spend } from "./summary";
 import { AgentLimits, useRefreshUsage, useUsage } from "../../entities/usage";
+import { agentName } from "../../shared/agentName";
 
 const text: Dict<
   | "agents" | "workingOne" | "workingMany" | "noneWorking" | "started" | "stop" | "spendIn" | "version" | "installed" | "notInstalled"
   | "today" | "week" | "runs" | "spendHelp" | "recent" | "noRuns" | "running" | "done" | "failed" | "secs" | "mins"
-  | "build" | "design" | "specReview" | "specAsk" | "specCheck" | "docs" | "limits" | "refresh" | "limitsHelp" | "noAgents" | "compact"
+  | "resources" | "build" | "design" | "specReview" | "specAsk" | "specCheck" | "docs" | "limits" | "refresh" | "limitsHelp" | "noAgents" | "compact"
 > = {
   en: {
     agents: "Agents",
@@ -48,6 +49,7 @@ const text: Dict<
     specCheck: "Spec check",
     docs: "Doc changes",
     compact: "Compact chat",
+    resources: "Resources",
   },
   ko: {
     agents: "에이전트",
@@ -82,10 +84,10 @@ const text: Dict<
     specCheck: "스펙 점검",
     docs: "문서 변경",
     compact: "대화 줄이기",
+    resources: "리소스",
   },
 };
 
-const NAME: Record<string, string> = { claude_code: "Claude Code", codex: "Codex" };
 const PURPOSE = { build: "build", design: "design", spec_review: "specReview", spec_ask: "specAsk", verify: "specCheck", docs: "docs", compact: "compact" } as const;
 const money = (n: number) => `$${n.toFixed(2)}`;
 
@@ -107,7 +109,14 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
 
   return (
     <>
-      <ScreenHeader crumbs={[{ label: t("agents") }]} />
+      <ScreenHeader
+        crumbs={[{ label: t("agents") }]}
+        right={
+          <Button kind="ghost" icon={<Icon name="gauge" size={13} />} onClick={() => go({ name: "resources" })}>
+            {t("resources")}
+          </Button>
+        }
+      />
       <div className={styles.page}>
         <section className={styles.section}>
           <h1 className={styles.hero}>{running.length > 0 ? t.plural(running.length, "workingOne", "workingMany") : t("noneWorking")}</h1>
@@ -121,7 +130,7 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
                       {r.feature} · {r.title}
                     </span>
                     <span className={styles.rowMeta}>
-                      {NAME[r.agent] ?? r.agent} · {t(PURPOSE[r.purpose])} · {t("started", { when: relativeTime(r.started_ms) })}
+                      {agentName(r.agent)} · {t(PURPOSE[r.purpose])} · {t("started", { when: relativeTime(r.started_ms) })}
                     </span>
                   </button>
                   <Button icon={<Icon name="stop" size={12} />} onClick={() => stop.mutate(r.feature)} disabled={stop.isPending}>
@@ -195,7 +204,7 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
                     {r.feature} · {r.title}
                   </span>
                   <span className={styles.rowMeta}>
-                    {NAME[r.agent] ?? r.agent} · {t(PURPOSE[r.purpose])} · {relativeTime(r.started_ms)}
+                    {agentName(r.agent)} · {t(PURPOSE[r.purpose])} · {relativeTime(r.started_ms)}
                   </span>
                 </button>
                 <span className={styles.num}>{secs(r.duration_ms)}</span>

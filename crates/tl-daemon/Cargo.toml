@@ -8,10 +8,12 @@ repository.workspace = true
 [dependencies]
 base64 = "0.23.1"
 dirs = "7.0.0"
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 thiserror = "2.0.21"
 tl-agents = { version = "0.1.0", path = "../tl-agents" }
+tl-bots = { version = "0.1.0", path = "../tl-bots" }
 tl-checks = { version = "0.1.0", path = "../tl-checks" }
 tl-project = { version = "0.1.0", path = "../tl-project" }
 tl-api = { version = "0.1.0", path = "../tl-api" }
@@ -19,6 +21,7 @@ tl-app = { version = "0.1.0", path = "../tl-app" }
 tl-core = { version = "0.1.0", path = "../tl-core" }
 tl-deploy = { version = "0.1.0", path = "../tl-deploy" }
 tl-git = { version = "0.1.0", path = "../tl-git" }
+tl-integrations = { version = "0.1.0", path = "../tl-integrations" }
 tl-store = { version = "0.1.0", path = "../tl-store" }
 tokio = { version = "1.54.1", features = ["full"] }
 rcgen = "0.14"

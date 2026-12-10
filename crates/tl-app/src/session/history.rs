@@ -20,7 +20,8 @@ impl App {
             .inner
             .ports
             .agents
-            .iter()
+            .all()
+            .into_iter()
             .flat_map(|driver| {
                 let resumable = driver.can_resume();
                 driver.sessions(&self.inner.repo, query).into_iter().map(move |summary| (summary, resumable))

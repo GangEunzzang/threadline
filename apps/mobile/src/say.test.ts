@@ -65,6 +65,8 @@ describe("every code the daemon sends has phone copy", () => {
   it("for notifications", () => {
     const fns = [worker("ko-KR"), worker("en-US")];
     const all = [...codes(companionSource), "test"];
+    expect(worker("en-US")(say("auto_files", { n: "1" }))).toBe("Done · 1 file");
+    expect(worker("en-US")(say("designs_ready", { n: "2" }))).toBe("2 designs are ready to pick.");
     expect(all.length).toBeGreaterThan(5);
     expect(all.filter((c) => fns.some((f) => !f(say(c))))).toEqual([]);
   });

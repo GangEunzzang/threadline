@@ -37,6 +37,20 @@ pub trait EventStore: Send + Sync {
     fn set_term_layout(&self, _feature: &FeatureId, _layout: &crate::terminal::TermLayout) -> PortResult<()> {
         Ok(())
     }
+    /// What this Mac keeps about the repository's automations.
+    fn automation_local(&self) -> PortResult<crate::automation::AutomationLocal> {
+        Ok(Default::default())
+    }
+    fn set_automation_local(&self, _local: &crate::automation::AutomationLocal) -> PortResult<()> {
+        Ok(())
+    }
+    /// Parts put to sleep while idle. Private to this machine.
+    fn asleep(&self) -> PortResult<Vec<crate::resources::AsleepPart>> {
+        Ok(Vec::new())
+    }
+    fn set_asleep(&self, _parts: &[crate::resources::AsleepPart]) -> PortResult<()> {
+        Ok(())
+    }
 }
 
 pub trait SpecFiles: Send + Sync {
@@ -88,6 +102,73 @@ pub trait Vcs: Send + Sync {
     fn is_ancestor(&self, _dir: &Path, _ancestor: &str, _of: &str) -> bool {
         false
     }
+    /// Replays the commits after `old_base` onto `onto`; on conflicts the rebase is undone and the files are listed.
+    fn rebase_onto(&self, _dir: &Path, _onto: &str, _old_base: &str) -> PortResult<crate::branch::MergeIn> {
+        Err(PortError::new("not supported"))
+    }
+    /// Pushes a branch whose history was rewritten, unless the remote moved since the last fetch.
+    fn force_push(&self, worktree: &Path, branch: &str) -> PortResult<()> {
+        self.push(worktree, branch)
+    }
+    /// What happened to each file changed since `base`, untracked files included.
+    fn change_kinds(&self, _worktree: &Path, _base: &str) -> PortResult<Vec<(String, crate::ChangeKind)>> {
+        Ok(Vec::new())
+    }
+    fn file_diff_with(&self, worktree: &Path, base: &str, path: &str, _options: DiffOptions) -> PortResult<String> {
+        self.file_diff(worktree, base, path)
+    }
+    /// Uncommitted files, each with what is staged and what isn't.
+    fn work_status(&self, _dir: &Path) -> PortResult<Vec<crate::WorkFile>> {
+        Err(PortError::new("not supported"))
+    }
+    /// The staged (index against HEAD) or unstaged (working tree against index) patch of one file.
+    fn work_diff(&self, _dir: &Path, _path: &str, _staged: bool) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    fn stage(&self, _dir: &Path, _paths: &[String]) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    fn unstage(&self, _dir: &Path, _paths: &[String]) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Applies a patch to the index only; `reverse` takes it back out.
+    fn apply_to_index(&self, _dir: &Path, _patch: &str, _reverse: bool) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Commits what is staged and returns the new commit.
+    fn commit_staged(&self, _dir: &Path, _message: &str, _amend: bool) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    /// The subject line of a commit.
+    fn subject(&self, _dir: &Path, _commit: &str) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    /// Some remote branch already has this commit.
+    fn on_remote(&self, _dir: &Path, _commit: &str) -> bool {
+        false
+    }
+    fn rename_branch(&self, _dir: &Path, _from: &str, _to: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// `origin/<branch>` exists.
+    fn branch_pushed(&self, _dir: &Path, _branch: &str) -> bool {
+        false
+    }
+    /// A commit holding the folder exactly as it is now, untracked files included, kept under `reference`; the index is left alone.
+    fn review_snapshot(&self, _dir: &Path, _reference: &str) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    /// Files that differ between the commit `point` and the folder now, untracked files included.
+    fn changes_since(&self, _dir: &Path, _point: &str) -> PortResult<Vec<FileChange>> {
+        Err(PortError::new("not supported"))
+    }
+    fn diff_since(&self, _dir: &Path, _point: &str, _path: &str, _options: DiffOptions) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    /// A file's bytes at `rev`, or in the folder when `rev` is None; None when it isn't there.
+    fn file_bytes(&self, _dir: &Path, _rev: Option<&str>, _path: &str) -> PortResult<Option<Vec<u8>>> {
+        Err(PortError::new("not supported"))
+    }
     /// Saves the folder's files as they are, tracked or not, as a commit nothing points at; returns its id.
     fn snapshot(&self, _worktree: &Path) -> PortResult<String> {
         Err(PortError::new("saving files is not supported"))
@@ -121,6 +202,13 @@ pub struct SnapshotChange {
     pub kind: SnapshotChangeKind,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DiffOptions {
+    pub ignore_whitespace: bool,
+    /// The whole file as context, so unchanged parts can be folded and opened in the app.
+    pub full: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct CheckOutcome {
     pub ok: bool,
@@ -131,6 +219,10 @@ pub struct CheckOutcome {
 pub trait Checks: Send + Sync {
     fn suggest(&self, dir: &Path) -> Option<String>;
     fn run(&self, dir: &Path, command: &str) -> CheckOutcome;
+    /// Like `run`, with extra environment variables for the command.
+    fn run_with(&self, dir: &Path, command: &str, _env: &[(String, String)]) -> CheckOutcome {
+        self.run(dir, command)
+    }
 }
 
 pub struct PullRequest<'a> {
@@ -154,7 +246,48 @@ pub trait PullRequests: Send + Sync {
         Err(PortError::new("not supported"))
     }
     /// Takes a draft pull request out of draft.
+    fn edit_body(&self, _dir: &Path, _url: &str, _body: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
     fn mark_ready(&self, _dir: &Path, _url: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// The repository's open pull requests, newest first.
+    fn open_list(&self, _dir: &Path) -> PortResult<Vec<crate::automation::OpenPr>> {
+        Ok(Vec::new())
+    }
+    /// Why pull requests can't be opened for the repository at `dir`; None when they can.
+    fn unavailable_at(&self, _dir: &Path) -> Option<String> {
+        self.unavailable_reason()
+    }
+    /// The host the repository at `dir` pushes to.
+    fn host(&self, _dir: &Path) -> crate::pr::GitHost {
+        crate::pr::GitHost::Github
+    }
+    /// Points the pull request at another base branch.
+    fn retarget(&self, _dir: &Path, _url: &str, _base: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    fn threads(&self, _dir: &Path, _url: &str) -> PortResult<crate::pr::PrThreads> {
+        Err(PortError::new("not supported"))
+    }
+    /// Replies in a review thread, or comments on the pull request when `thread` is None.
+    fn reply(&self, _dir: &Path, _url: &str, _thread: Option<&str>, _body: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    fn resolve(&self, _dir: &Path, _url: &str, _thread: &str, _resolved: bool) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Adds (`on`) or takes back your reaction on a comment.
+    fn react(&self, _dir: &Path, _url: &str, _comment: &str, _reaction: crate::pr::Reaction, _on: bool) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Every host, whether it's connected, and what connecting it asks for.
+    fn hosts(&self, _dir: &Path) -> Vec<crate::pr::HostStatus> {
+        Vec::new()
+    }
+    /// Checks and saves a host's credentials in the system keychain; an empty map disconnects.
+    fn connect(&self, _host: crate::pr::GitHost, _fields: &std::collections::BTreeMap<String, String>) -> PortResult<()> {
         Err(PortError::new("not supported"))
     }
 }
@@ -214,6 +347,10 @@ pub trait ConfigFile: Send + Sync {
 
 pub trait Clock: Send + Sync {
     fn now_ms(&self) -> i64;
+    /// Local time minus UTC at that moment, for schedules written in local time.
+    fn local_offset_ms(&self, _at_ms: i64) -> i64 {
+        0
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -243,6 +380,8 @@ pub struct RunRequest {
     pub model: crate::model::ModelChoice,
     /// Tool rules allowed on top of the agent's defaults, e.g. `mcp__pencil` or `WebFetch(domain:docs.rs)`.
     pub allowed_tools: Vec<String>,
+    /// Added to the agent's environment, e.g. so it can reach Threadline from the command line.
+    pub env: Vec<(String, String)>,
     /// The config folder of the account to sign in with; None uses the agent's own.
     pub home: Option<PathBuf>,
 }
@@ -337,6 +476,10 @@ pub trait Processes: Send + Sync {
     fn start_with(&self, key: &str, dir: &Path, command: &str, env: &[(String, String)]) -> PortResult<()>;
     fn view(&self, key: &str) -> Option<ProcessView>;
     fn stop(&self, key: &str);
+    /// Keys and process ids of the commands still running.
+    fn running(&self) -> Vec<(String, u32)> {
+        Vec::new()
+    }
     fn open_terminal(&self, dir: &Path, command: Option<&str>) -> PortResult<()>;
     /// The apps from `OpenApp::ALL` installed on this Mac.
     fn installed_apps(&self) -> Vec<crate::machine::OpenApp> {
@@ -349,13 +492,54 @@ pub trait Processes: Send + Sync {
     fn picker(&self, upstream: &str) -> PortResult<String> {
         Ok(upstream.to_string())
     }
+    /// Like `picker`, sending the jar's cookies instead of the window's and keeping the ones the app sets.
+    fn picker_with(&self, upstream: &str, _jar: Option<Arc<dyn CookieJar>>) -> PortResult<String> {
+        self.picker(upstream)
+    }
+}
+
+/// One browser profile's cookies, shared by the preview's proxy and screen captures.
+pub trait CookieJar: Send + Sync {
+    fn id(&self) -> String;
+    fn header(&self, host: &str, path: &str, secure: bool) -> Option<String>;
+    fn keep(&self, host: &str, path: &str, set_cookies: &[String]);
+}
+
+/// Browser profiles per repository, kept on this Mac.
+pub trait Browser: Send + Sync {
+    fn view(&self, repo: &Path) -> crate::browser::BrowserView;
+    fn add(&self, repo: &Path, name: &str) -> PortResult<crate::browser::BrowserProfile>;
+    fn rename(&self, repo: &Path, id: &str, name: &str) -> PortResult<()>;
+    fn remove(&self, repo: &Path, id: &str) -> PortResult<()>;
+    fn clear(&self, repo: &Path, id: &str) -> PortResult<()>;
+    fn select(&self, repo: &Path, id: &str) -> PortResult<()>;
+    fn jar(&self, repo: &Path, id: &str) -> Option<Arc<dyn CookieJar>>;
+    /// Copies the cookies of `domain` and its subdomains from another browser (one of its profiles) into a profile. Returns how many.
+    fn import(&self, repo: &Path, id: &str, source: &str, from_profile: Option<&str>, domain: &str) -> PortResult<u32>;
+}
+
+/// Environment settings, keychain secrets and the 1Password CLI.
+pub trait Vault: Send + Sync {
+    fn settings(&self, repo: &Path) -> crate::secrets::EnvSettings;
+    fn save(&self, repo: &Path, settings: &crate::secrets::EnvSettings) -> PortResult<()>;
+    fn secret(&self, repo: &Path, name: &str) -> Option<String>;
+    fn set_secret(&self, repo: &Path, name: &str, value: &str) -> PortResult<()>;
+    fn remove_secret(&self, repo: &Path, name: &str);
+    fn one_password(&self) -> crate::secrets::ProviderStatus;
+    fn op_read(&self, reference: &str) -> PortResult<String>;
+    fn doppler(&self) -> crate::secrets::ProviderStatus;
+    fn doppler_read(&self, reference: &str) -> PortResult<String>;
+    /// `.env` files at the top of `dir`.
+    fn env_files(&self, dir: &Path) -> Vec<String>;
+    fn read_env_file(&self, dir: &Path, name: &str) -> Option<String>;
 }
 
 /// Output from a terminal pane, as it happens. `at` counts the pane's bytes before this chunk.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TermOutput {
     Data { pane: String, at: u64, bytes: Vec<u8> },
-    Exit { pane: String, code: Option<i32> },
+    /// `asleep` when it was stopped to save memory and opens again where it left off.
+    Exit { pane: String, code: Option<i32>, asleep: bool },
 }
 
 pub struct PaneSnapshot {
@@ -379,6 +563,21 @@ pub trait Terminals: Send + Sync {
     /// Saves every pane's output now, before the background service stops.
     fn flush(&self) {}
     fn close(&self, pane: &str);
+    /// Running panes: process id and how long since anything was typed or shown.
+    fn activity(&self) -> Vec<PaneActivity> {
+        Vec::new()
+    }
+    /// Stops a pane's program but keeps its output, so opening it again shows what it had.
+    fn sleep(&self, pane: &str) {
+        self.close(pane);
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PaneActivity {
+    pub pane: String,
+    pub pid: Option<u32>,
+    pub idle_ms: u64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -415,6 +614,9 @@ pub type AgentSink = Arc<dyn Fn(AgentEvent) + Send + Sync>;
 
 pub trait RunHandle: Send + Sync {
     fn cancel(&self);
+    fn pid(&self) -> Option<u32> {
+        None
+    }
     /// Hands a message to the running session. Fails when the agent can't take input mid-run or the run is ending.
     fn send(&self, _text: &str) -> PortResult<()> {
         Err(PortError::new("this agent can't take messages while it works"))
@@ -426,13 +628,17 @@ pub trait RunHandle: Send + Sync {
 }
 
 pub trait AgentDriver: Send + Sync {
-    fn id(&self) -> &'static str;
-    fn label(&self) -> &'static str;
+    fn id(&self) -> &str;
+    fn label(&self) -> &str;
     fn detect(&self) -> Detection;
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>>;
     /// Runs can continue a saved session by id.
     fn can_resume(&self) -> bool {
         false
+    }
+    /// Whether the next run can go on with this session; if not, it starts a new one with a recap of the thread.
+    fn resumes(&self, _session: &str) -> bool {
+        true
     }
     /// Runs can continue a session from one of its messages, in a copy (rewind, fork, `/compact`).
     fn can_rewind(&self) -> bool {
@@ -467,6 +673,36 @@ pub trait AgentDriver: Send + Sync {
     }
     /// Signs the account at `home` out, so its saved sign-in doesn't outlive it.
     fn sign_out(&self, _home: &Path) {}
+    /// The shell command that picks the session up in a terminal. None for the native drivers, whose commands the terminal knows.
+    fn terminal_command(&self, _session: Option<&str>) -> Option<String> {
+        None
+    }
+}
+
+/// The agents this Mac can run. Shared by every repository, and replaced when the person adds or removes one.
+#[derive(Clone, Default)]
+pub struct AgentList(Arc<std::sync::RwLock<Vec<Arc<dyn AgentDriver>>>>);
+
+impl AgentList {
+    pub fn all(&self) -> Vec<Arc<dyn AgentDriver>> {
+        self.0.read().map(|l| l.clone()).unwrap_or_default()
+    }
+
+    pub fn find(&self, id: &str) -> Option<Arc<dyn AgentDriver>> {
+        self.all().into_iter().find(|a| a.id() == id)
+    }
+
+    pub fn replace(&self, agents: Vec<Arc<dyn AgentDriver>>) {
+        if let Ok(mut list) = self.0.write() {
+            *list = agents;
+        }
+    }
+}
+
+impl From<Vec<Arc<dyn AgentDriver>>> for AgentList {
+    fn from(agents: Vec<Arc<dyn AgentDriver>>) -> Self {
+        Self(Arc::new(std::sync::RwLock::new(agents)))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -526,4 +762,30 @@ pub trait ReleaseStore: Send + Sync {
     /// Newest first.
     fn list(&self, repo: &Path) -> Vec<crate::release::Release>;
     fn save(&self, repo: &Path, release: &crate::release::Release) -> PortResult<()>;
+}
+
+/// One chat service a bot listens on. Every call may block on the network.
+pub trait BotChannel: Send + Sync {
+    fn kind(&self) -> crate::bot::BotKind;
+    fn health(&self, config: &crate::bot::BotConfig) -> crate::bot::BotHealth;
+    /// Messages addressed to the bot since the last call. Push services hand over what arrived; others look now.
+    fn receive(&self, config: &crate::bot::BotConfig) -> PortResult<Vec<crate::bot::BotInbound>>;
+    fn post(&self, place: &crate::bot::BotPlace, message: &crate::bot::BotMessage) -> PortResult<()>;
+    /// Saves credentials in the system keychain and checks them; an empty map removes them.
+    fn connect(&self, fields: &std::collections::BTreeMap<String, String>) -> PortResult<()>;
+    /// The bot was turned off: drop any open connection.
+    fn stop(&self) {}
+}
+
+/// Bot settings, the conversations tied to features, requests waiting for an OK and what bots did. Private to this machine.
+pub trait BotBook: Send + Sync {
+    fn settings(&self) -> crate::bot::BotSettings;
+    fn save_settings(&self, settings: &crate::bot::BotSettings) -> PortResult<()>;
+    fn links(&self) -> Vec<crate::bot::BotLink>;
+    fn save_links(&self, links: &[crate::bot::BotLink]) -> PortResult<()>;
+    fn pending(&self) -> Vec<crate::bot::BotPending>;
+    fn save_pending(&self, pending: &[crate::bot::BotPending]) -> PortResult<()>;
+    /// Newest first.
+    fn activity(&self, limit: usize) -> Vec<crate::bot::BotActivity>;
+    fn log(&self, entry: &crate::bot::BotActivity) -> PortResult<()>;
 }

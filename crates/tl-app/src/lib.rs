@@ -1,3 +1,5 @@
+pub mod bots;
+pub mod automations;
 pub mod changes;
 pub mod design;
 pub mod design_system;
@@ -7,9 +9,12 @@ pub mod features;
 pub mod library;
 pub mod qa;
 pub mod release;
+pub mod resources;
 pub mod housekeeping;
 pub mod issues;
 pub mod map;
+pub mod projects;
+pub mod orchestration;
 pub mod review;
 pub mod workspace;
 pub mod session;
@@ -22,7 +27,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tl_core::ports::{
-    AgentDriver, Captures, Checks, Clock, ConfigFile, DesignFiles, DocFiles, DesignSystems, EventStore, PortError, Project, PullRequests, RunHandle, SpecFiles, Vcs, Processes, IssueTrackers, FeatureMaps, MapRuns,
+    Captures, Checks, Clock, ConfigFile, DesignFiles, DocFiles, DesignSystems, EventStore, PortError, Project, PullRequests, RunHandle, SpecFiles, Vcs, Processes, IssueTrackers, FeatureMaps, MapRuns,
 };
 use tl_core::{Event, EventKind, FeatureId, FeatureView};
 
@@ -49,7 +54,7 @@ pub struct Ports {
     pub specs: Arc<dyn SpecFiles>,
     pub vcs: Arc<dyn Vcs>,
     pub clock: Arc<dyn Clock>,
-    pub agents: Vec<Arc<dyn AgentDriver>>,
+    pub agents: tl_core::ports::AgentList,
     pub checks: Arc<dyn Checks>,
     pub prs: Arc<dyn PullRequests>,
     pub project: Arc<dyn Project>,
@@ -66,6 +71,10 @@ pub struct Ports {
     pub deployer: Arc<dyn tl_core::ports::Deployer>,
     pub releases: Arc<dyn tl_core::ports::ReleaseStore>,
     pub terminals: Arc<dyn tl_core::ports::Terminals>,
+    pub browser: Arc<dyn tl_core::ports::Browser>,
+    pub vault: Arc<dyn tl_core::ports::Vault>,
+    /// Secret values seen so far, shared by every repository.
+    pub redactor: Arc<tl_core::Redactor>,
     /// Plan limits per agent account, shared by every repository.
     pub usage: Arc<usage::UsageBook>,
 }
@@ -90,9 +99,32 @@ struct Inner {
     /// When each remote branch was last fetched, by name.
     fetched: Mutex<HashMap<String, i64>>,
     pr_polls: Mutex<HashMap<FeatureId, ship::Poll>>,
+    /// The host's last answer per open pull request, for features shown next to another one.
+    pr_seen: Mutex<HashMap<FeatureId, tl_core::PrStatus>>,
+    /// Reply drafts in progress by feature and thread; the handle arrives once the agent has started.
+    reply_drafts: Mutex<HashMap<(FeatureId, String), PendingRun>>,
     /// Tool rules allowed once, used by the feature's next run.
     allowed_once: Mutex<HashMap<FeatureId, Vec<String>>>,
+    /// Held while this Mac's automation state is read and saved.
+    automations: Mutex<()>,
+    automation_listener: Mutex<Option<automations::AutomationListener>>,
+    /// When pushes and pull requests were last looked for.
+    events_polled_ms: Mutex<i64>,
+    /// Runs started before this were cut off by a restart.
+    opened_ms: i64,
+    cli: Mutex<Option<orchestration::CliSetup>>,
+    /// Agents waiting on `threadline ask` for an answer.
+    asks: Mutex<HashMap<FeatureId, orchestration::PendingAsk>>,
+    ask_tokens: std::sync::atomic::AtomicU64,
+    /// Held while waiting workers are started; `reschedule` asks the holder to look again.
+    scheduling: Mutex<()>,
+    reschedule: std::sync::atomic::AtomicBool,
+    parallel: std::sync::atomic::AtomicUsize,
+    sleep: Mutex<resources::Sleep>,
 }
+
+/// A run whose handle arrives once the agent has started.
+type PendingRun = Option<Box<dyn RunHandle>>;
 
 #[derive(Clone)]
 pub struct App {
@@ -102,6 +134,8 @@ pub struct App {
 impl App {
     pub fn new(repo: &Path, ports: Ports, publish: Publish) -> AppResult<Self> {
         ports.vcs.ignore_locally(repo, ".threadline/")?;
+        let opened_ms = ports.clock.now_ms();
+        let ports_store = ports.store.clone();
         Ok(Self {
             inner: Arc::new(Inner {
                 repo: repo.to_path_buf(),
@@ -118,12 +152,25 @@ impl App {
                 doc_drafts: Mutex::new(HashMap::new()),
                 fetched: Mutex::new(HashMap::new()),
                 pr_polls: Mutex::new(HashMap::new()),
+                automations: Mutex::new(()),
+                automation_listener: Mutex::new(None),
+                events_polled_ms: Mutex::new(i64::MIN / 2),
+                opened_ms,
+                cli: Mutex::new(None),
+                asks: Mutex::new(HashMap::new()),
+                ask_tokens: std::sync::atomic::AtomicU64::new(1),
+                scheduling: Mutex::new(()),
+                reschedule: std::sync::atomic::AtomicBool::new(false),
+                parallel: std::sync::atomic::AtomicUsize::new(tl_core::machine::PARALLEL_AGENTS_DEFAULT as usize),
+                pr_seen: Mutex::new(HashMap::new()),
+                reply_drafts: Mutex::new(HashMap::new()),
+                sleep: Mutex::new(resources::Sleep::load(ports_store.as_ref())),
             }),
         })
     }
 
     pub fn running_runs(&self) -> usize {
-        self.inner.runs.lock().map(|r| r.len()).unwrap_or(0) + self.inner.jobs.running() + self.inner.doc_drafts.lock().map(|r| r.len()).unwrap_or(0)
+        self.inner.runs.lock().map(|r| r.len()).unwrap_or(0) + self.inner.jobs.running() + self.inner.doc_drafts.lock().map(|r| r.len()).unwrap_or(0) + self.inner.reply_drafts.lock().map(|r| r.len()).unwrap_or(0)
     }
 
     pub fn repo(&self) -> &Path {
@@ -131,6 +178,7 @@ impl App {
     }
 
     fn record(&self, feature: &FeatureId, kind: EventKind) -> AppResult<Event> {
+        let kind = self.inner.ports.redactor.mask_value(kind);
         let event = self.inner.ports.store.append(feature, kind, self.inner.ports.clock.now_ms())?;
         (self.inner.publish)(&event);
         self.react(&event);
@@ -141,6 +189,10 @@ impl App {
     fn react(&self, event: &Event) {
         if matches!(event.kind, EventKind::Shipped { .. }) {
             self.draft_docs_after_ship(&event.feature_id);
+        }
+        self.react_for_automation(event);
+        if matches!(event.kind, EventKind::PrMerged { .. } | EventKind::Shipped { method: tl_core::ShipMethod::Merge, .. }) {
+            self.restack_children(&event.feature_id);
         }
     }
 

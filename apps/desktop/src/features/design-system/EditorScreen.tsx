@@ -6,7 +6,7 @@ import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useSaveTokens, useSystem } from "./api";
-import { contrast, darkenUntil, parseHex } from "./contrast";
+import { contrast, darkenUntil, parseHex } from "../../shared/contrast";
 import styles from "./System.module.css";
 
 const text: Dict<

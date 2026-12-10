@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>dev.threadline.voice</string>
+  <key>CFBundleName</key>
+  <string>Threadline</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Threadline listens while you dictate a message to the agent.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Threadline turns what you say into text on this Mac. Nothing is uploaded.</string>
+</dict>
+</plist>

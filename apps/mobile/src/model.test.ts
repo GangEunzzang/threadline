@@ -40,7 +40,7 @@ function feature(over: Partial<FeatureView> = {}): FeatureView {
     created_ms: 0,
     updated_ms: 0,
     ...over,
-  };
+  } as unknown as FeatureView;
 }
 
 describe("needs", () => {
@@ -53,7 +53,7 @@ describe("needs", () => {
   it("reads failures and running agents", () => {
     expect(needOf(feature({ stages: [{ id: "build", status: "failed", note: "", say: { code: "build_failed", vars: {} } }] }))).toEqual({ kind: "failed", stage: "build" });
     expect(toneOf(feature({ stages: [{ id: "build", status: "failed", note: "", say: { code: "build_failed", vars: {} } }] }))).toBe("bad");
-    const running = feature({ last_run: { run_id: "r", agent: "codex", running: true, purpose: "build", session_id: null, branch: "", worktree: "", base: "", account: null, model: null } });
+    const running = feature({ last_run: { run_id: "r", agent: "codex", running: true, purpose: "build", session_id: null, branch: "", worktree: "", base: "", account: null, model: null } as unknown as FeatureView["last_run"] });
     expect(toneOf(running)).toBe("working");
     expect(toneOf(feature({ group: "shipped" }))).toBe("ok");
     expect(needOf(feature())).toBeNull();

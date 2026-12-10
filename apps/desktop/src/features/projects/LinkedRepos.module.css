@@ -1,0 +1,45 @@
+.section { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
+.head { display: flex; align-items: center; gap: 8px; }
+.title { font-size: 12px; font-weight: 650; color: var(--tl-sub); }
+.count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--tl-soft); color: var(--tl-sub); font-size: 11px; line-height: 18px; text-align: center; }
+.help { margin: 0; font-size: 12px; line-height: 1.5; color: var(--tl-muted); }
+.hint { font-size: 12px; color: var(--tl-muted); }
+.repos { list-style: none; margin: 0; padding: 0; border: 1px solid var(--tl-line); border-radius: 10px; overflow: hidden; background: var(--tl-panel); }
+.repo { display: flex; flex-direction: column; padding: 8px 12px; border-top: 1px solid var(--tl-line); }
+.repo:first-child { border-top: 0; }
+.repoHead { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.toggle:focus-visible { outline: 2px solid var(--tl-accent); outline-offset: 2px; border-radius: 6px; }
+.chev { display: inline-flex; flex: none; color: var(--tl-muted); transition: transform 120ms ease; }
+.toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
+.repoText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.repoName { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.repoMeta { font-family: var(--tl-mono); font-size: 11px; color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.body { display: flex; flex-direction: column; gap: 8px; padding: 8px 0 4px 20px; }
+.files { list-style: none; margin: 0; padding: 0; border: 1px solid var(--tl-soft); border-radius: 8px; overflow: hidden; }
+.files li + li { border-top: 1px solid var(--tl-soft); }
+.file { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border: 0; background: var(--tl-panel); color: inherit; font-family: var(--tl-mono); font-size: 12px; text-align: left; cursor: pointer; }
+.file:hover { background: var(--tl-raised); }
+.file:focus-visible { outline: 2px solid var(--tl-accent); outline-offset: -2px; }
+.path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.add { color: var(--tl-ok); }
+.del { color: var(--tl-bad); }
+.diff { margin: 0; padding: 8px 0; max-height: 320px; overflow: auto; background: var(--tl-sunken); font-family: var(--tl-mono); font-size: 11px; line-height: 1.6; }
+.diff > span { display: block; padding: 0 10px; white-space: pre; }
+.diff .add { background: var(--tl-ok-soft); color: var(--tl-ink); }
+.diff .del { background: var(--tl-bad-soft); color: var(--tl-ink); }
+.diff .hunk { color: var(--tl-accent); }
+.diff .meta { color: var(--tl-muted); }
+.diff .same { color: var(--tl-sub); }
+.output { margin: 0; padding: 10px; max-height: 200px; overflow: auto; border-radius: 8px; background: var(--tl-sunken); font-family: var(--tl-mono); font-size: 11px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.actions .hint { flex: 1; }
+.textLink { align-self: flex-start; padding: 0; text-align: left; border: 0; background: none; color: var(--tl-accent); font-size: 12px; cursor: pointer; }
+.textLink:hover { text-decoration: underline; }
+.textLink code { font-family: var(--tl-mono); font-size: 11px; }
+.prLink { align-self: flex-start; margin: 4px 0 0 20px; padding: 0; border: 0; background: none; color: var(--tl-accent); font-size: 12px; cursor: pointer; }
+.prLink:hover { text-decoration: underline; }
+.select { height: 32px; padding: 0 10px; border: 1px solid var(--tl-line); border-radius: 10px; background: var(--tl-panel); color: var(--tl-ink); font: inherit; font-size: 12px; }
+.select:focus { outline: none; border-color: var(--tl-accent); }
+.skeleton { height: 60px; border-radius: 8px; background: var(--tl-soft); }

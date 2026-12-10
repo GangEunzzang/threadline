@@ -12,7 +12,15 @@ It runs on your machine, with your own agent sign-in. Your code and specs stay l
 
 > Status: early (0.1). Spec, design, build, checks and ship work end to end, with issues from GitHub, Linear or Jira, a feature map, and a design system you can fork. See [docs/features.md](docs/features.md).
 
-## Run it
+## Install
+
+```sh
+brew install --cask gangeunzzang/tap/threadline
+```
+
+Use `gangeunzzang/tap/threadline@beta` for prereleases, or download the DMG for Apple silicon or Intel from [Releases](https://github.com/GangEunzzang/threadline/releases). macOS 12 or later. Builds are not notarized yet, so the first time you open it macOS blocks it; allow it in **System Settings → Privacy & Security**. After that, Threadline updates itself.
+
+## Run it from source
 
 Requirements: Rust (stable), Node 24, pnpm, git, and at least one agent CLI (`claude` or `codex`) signed in.
 

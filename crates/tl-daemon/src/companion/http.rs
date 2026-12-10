@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 use tl_api::{PhoneScope, Request};
-use tl_core::companion::{AddressKind, address_kind, device_name, push_say};
+use tl_core::companion::{AddressKind, address_kind, automation_say, device_name, push_say};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tokio::sync::broadcast;
@@ -312,10 +312,28 @@ async fn rpc(c: &Arc<Companion>, req: &Req) -> Res {
         _ => {}
     }
     let korean = phone_korean(req);
-    let answer = tokio::task::spawn_blocking(move || tl_core::i18n::speaking(korean, || crate::handler::handle(&repos, request))).await.unwrap_or_else(|e| Err(e.to_string()));
+    let wire = serde_json::to_value(&request).unwrap_or_default();
+    let answer = match crate::remote::target(&wire) {
+        Some(host) => remote_answer(&repos, host, wire).await,
+        None => tokio::task::spawn_blocking(move || tl_core::i18n::in_language(korean, || crate::handler::handle(&repos, request))).await.unwrap_or_else(|e| Err(e.to_string())),
+    };
     match answer {
         Ok(result) => Res::json(200, json!({ "ok": true, "result": result })),
         Err(e) => Res::json(200, json!({ "ok": false, "result": e })),
+    }
+}
+
+/// A repository on a remote host goes through the same link the Mac's window uses.
+async fn remote_answer(repos: &Arc<Repos>, host: String, wire: Value) -> Result<Value, String> {
+    let method = wire.get("method").and_then(Value::as_str).unwrap_or_default().to_string();
+    let rx = repos.remotes.forward(&host, wire).await?;
+    match rx.await {
+        Ok((true, mut result)) => {
+            repos.remotes.finish(&host, &method, &mut result).await;
+            Ok(result)
+        }
+        Ok((false, err)) => Err(err.as_str().map(str::to_string).unwrap_or_else(|| err.to_string())),
+        Err(_) => Err(tl_core::t!("Lost the connection to the host.", "호스트와 연결이 끊겼어요.")),
     }
 }
 
@@ -421,6 +439,10 @@ pub fn watch_for_push(c: Arc<Companion>, repos: Arc<Repos>) {
                 Err(broadcast::error::RecvError::Closed) => break,
             };
             let Some(value) = serde_json::from_str::<Value>(&line).ok().and_then(|v| v.get("event").cloned()) else { continue };
+            if value.get("kind").and_then(Value::as_str) == Some("automations") {
+                automation_push(&c, &value);
+                continue;
+            }
             if value.get("kind").and_then(Value::as_str) != Some("thread") {
                 continue;
             }
@@ -440,6 +462,24 @@ pub fn watch_for_push(c: Arc<Companion>, repos: Arc<Repos>) {
                     eprintln!("threadline-daemon: phone notification: {e}");
                 }
             });
+        }
+    });
+}
+
+fn automation_push(c: &Arc<Companion>, value: &Value) {
+    let Some(repo) = value.get("repo").and_then(Value::as_str).map(str::to_string) else { return };
+    let Some(notice) = value.get("notice").filter(|n| !n.is_null()).and_then(|n| serde_json::from_value::<tl_core::AutomationNotice>(n.clone()).ok()) else { return };
+    let Some(say) = automation_say(&notice.outcome) else { return };
+    let prefs = c.prefs();
+    if !prefs.enabled || !prefs.notify || notice.feature.as_ref().is_some_and(|f| prefs.is_muted(&repo, f.as_str())) {
+        return;
+    }
+    let url = notice.feature.as_ref().map(|f| format!("/#/f/{}/{}", urlencode(&repo), f)).unwrap_or_else(|| "/".into());
+    let payload = json!({ "title": notice.name, "say": say, "url": url, "tag": format!("{repo}#auto-{}", notice.automation) });
+    let c = c.clone();
+    tokio::task::spawn_blocking(move || {
+        if let Err(e) = c.notify(None, &payload) {
+            eprintln!("threadline-daemon: phone notification: {e}");
         }
     });
 }
@@ -481,6 +521,14 @@ mod tests {
         assert!(!phone_korean(&req(&[("x-threadline-lang", "en"), ("accept-language", "ko-KR")])));
         assert!(phone_korean(&req(&[("accept-language", "ko-KR,ko;q=0.9")])));
         assert!(!phone_korean(&req(&[])));
+    }
+
+    #[test]
+    fn remote_repositories_take_the_host_link() {
+        let (_, req) = tl_api::split_request(r#"{"id":1,"method":"features.list","params":{"repo":"ssh://box/home/k/api"}}"#).expect("request");
+        assert_eq!(crate::remote::target(&serde_json::to_value(&req).expect("wire")), Some("box".into()));
+        let (_, local) = tl_api::split_request(r#"{"id":1,"method":"features.list","params":{"repo":"/Users/me/api"}}"#).expect("request");
+        assert_eq!(crate::remote::target(&serde_json::to_value(&local).expect("wire")), None);
     }
 
     #[test]

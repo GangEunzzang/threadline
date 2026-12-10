@@ -1,5 +1,7 @@
 //! The phone companion: a paired phone reads and answers features over the local network.
 use crate::event::EventKind;
+use crate::automation::{RunOutcome, SkipReason};
+use crate::event::ShipMethod;
 use crate::say::Say;
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
@@ -172,11 +174,37 @@ pub fn push_say(kind: &EventKind) -> Option<Say> {
         EventKind::AgentAsked { question, .. } => Say::new("asked").with("question", question),
         EventKind::ToolRefused { tool, target, .. } => Say::new("blocked").with("what", if target.is_empty() { tool } else { target }),
         EventKind::SpecQuestions { questions } if !questions.is_empty() => Say::new("spec_questions").with("n", questions.len()),
+        EventKind::DesignRoundFinished { variants, .. } if variants.is_empty() => Say::new("no_designs"),
+        EventKind::DesignRoundFinished { variants, .. } => Say::new("designs_ready").with("n", variants.len()),
+        EventKind::ChecksFinished { ok: true, .. } => Say::new("checks_passed"),
         EventKind::ChecksFinished { ok: false, .. } => Say::new("checks_failed"),
+        EventKind::Shipped { method: ShipMethod::Merge, target, .. } => Say::new("merged").with("target", target),
+        EventKind::Shipped { .. } => Say::new("pr_opened"),
+        EventKind::DocsDrafted { ok: true, changes, .. } if !changes.is_empty() => Say::new("docs_ready"),
         EventKind::ScreenRunFinished { passed: false, name, .. } => Say::new("screen_failed").with("name", name),
         EventKind::PrChecks { failing, .. } if !failing.is_empty() => Say::new("ci_failed").with("names", failing.join(", ")),
         EventKind::PrMerged { .. } => Say::new("pr_merged"),
+        EventKind::PrClosed { .. } => Say::new("pr_closed"),
         _ => return None,
+    })
+}
+
+/// The notification for an automation run, the same ones the Mac shows.
+pub fn automation_say(outcome: &RunOutcome) -> Option<Say> {
+    Some(match outcome {
+        RunOutcome::NeedsYou { checks_failed: true } => Say::new("auto_checks_failed"),
+        RunOutcome::NeedsYou { checks_failed: false } => Say::new("auto_question"),
+        RunOutcome::Done { pr: Some(url), .. } => match url.rsplit('/').next().filter(|n| n.chars().all(|c| c.is_ascii_digit()) && !n.is_empty()) {
+            Some(n) => Say::new("auto_pr_number").with("n", n),
+            None => Say::new("auto_pr"),
+        },
+        RunOutcome::Done { files: 0, .. } => Say::new("auto_nothing"),
+        RunOutcome::Done { files, .. } => Say::new("auto_files").with("n", files),
+        RunOutcome::Failed { reason } => Say::new("auto_failed").with("reason", reason.lines().next().unwrap_or("").chars().take(120).collect::<String>()),
+        RunOutcome::Skipped { reason: SkipReason::Missed } => Say::new("auto_missed"),
+        RunOutcome::Skipped { reason: SkipReason::Limit } => Say::new("auto_near_limit"),
+        RunOutcome::Skipped { reason: SkipReason::StillRunning } => Say::new("auto_still_running"),
+        RunOutcome::Waiting { .. } | RunOutcome::Running | RunOutcome::Checking => return None,
     })
 }
 
@@ -221,6 +249,10 @@ mod tests {
         assert_eq!(push_say(&EventKind::ToolRefused { run_id: run.clone(), tool: "Bash".into(), target: "npm i".into(), rule: "Bash(npm i)".into() }), Some(Say::new("blocked").with("what", "npm i")));
         assert_eq!(push_say(&EventKind::ToolRefused { run_id: run.clone(), tool: "WebFetch".into(), target: String::new(), rule: "WebFetch".into() }), Some(Say::new("blocked").with("what", "WebFetch")));
         assert_eq!(push_say(&EventKind::AgentText { run_id: run, text: "hi".into() }), None);
+        assert_eq!(push_say(&EventKind::PrClosed { url: "u".into() }), Some(Say::new("pr_closed")));
+        assert_eq!(automation_say(&RunOutcome::Done { pr: Some("https://github.com/o/r/pull/42".into()), files: 3 }), Some(Say::new("auto_pr_number").with("n", "42")));
+        assert_eq!(automation_say(&RunOutcome::Done { pr: None, files: 0 }), Some(Say::new("auto_nothing")));
+        assert_eq!(automation_say(&RunOutcome::Running), None);
         assert_eq!(device_name("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"), "iPhone");
     }
 }

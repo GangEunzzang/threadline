@@ -28,12 +28,15 @@ fn crate_dependencies_point_inward() {
         ("tl-api", &["tl-core"]),
         ("tl-store", &["tl-core"]),
         ("tl-git", &["tl-core"]),
+        ("tl-integrations", &["tl-core"]),
         ("tl-agents", &["tl-core"]),
         ("tl-checks", &["tl-core"]),
         ("tl-project", &["tl-core"]),
         ("tl-deploy", &["tl-core"]),
+        ("tl-bots", &["tl-core", "tl-integrations"]),
         ("tl-app", &["tl-core"]),
         ("tl-testkit", &["tl-core"]),
+        ("tl-cli", &["tl-core", "tl-api"]),
     ];
     for (krate, ok) in allowed {
         for dep in deps_of(krate, &metadata) {

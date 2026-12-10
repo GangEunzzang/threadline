@@ -14,6 +14,7 @@ const status = (extra: Partial<PrStatus> = {}): PrStatus => ({
   auto_merge: null,
   methods: [],
   auto_merge_allowed: true,
+  host: "github",
   ...extra,
 });
 const feature = (stale = false) => ({ shipped: { stale } }) as unknown as FeatureView;
