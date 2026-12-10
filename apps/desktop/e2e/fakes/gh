@@ -1,0 +1,39 @@
+#!/usr/bin/env node
+// Stand-in for the GitHub CLI so no journey ever reaches a real account. `$TL_FAKE_DIR/gh.json` can script replies:
+// { "auth": true, "replies": [{ "args": "pr view", "stdout": "…", "code": 0 }] }
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { record } from "./scenario.mjs";
+
+const args = process.argv.slice(2);
+const line = args.join(" ");
+record("gh", { args });
+if (args[0] === "--version") {
+  console.log("gh version 2.80.0 (stand-in)");
+  process.exit(0);
+}
+const file = process.env.TL_FAKE_DIR && join(process.env.TL_FAKE_DIR, "gh.json");
+const script = file && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+const reply = (script.replies ?? []).find((r) => line.includes(r.args));
+if (reply) {
+  if (reply.stdout) process.stdout.write(reply.stdout);
+  if (reply.stderr) process.stderr.write(reply.stderr);
+  process.exit(reply.code ?? 0);
+}
+if (args[0] === "auth" && args[1] === "status") {
+  if (script.auth) {
+    console.log("github.com\n  ✓ Logged in to github.com account e2e (keyring)");
+    process.exit(0);
+  }
+  console.error("You are not logged into any GitHub hosts. To log in, run: gh auth login");
+  process.exit(1);
+}
+if (args[0] === "auth" && args[1] === "token") {
+  if (script.auth) {
+    console.log("gho_e2e_FAKE");
+    process.exit(0);
+  }
+  process.exit(1);
+}
+console.error(`gh stand-in: no scripted reply for "${line}"`);
+process.exit(1);

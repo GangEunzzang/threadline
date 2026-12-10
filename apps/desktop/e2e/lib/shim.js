@@ -1,0 +1,80 @@
+// Stands in for the Tauri shell inside headless Chromium: `rpc` goes to the harness bridge, daemon events stream back.
+(() => {
+  const callbacks = new Map();
+  const listeners = new Map();
+  let nextId = 1;
+  const state = (window.__tl = { opened: [], dialogs: [], notifications: [], invoked: [] });
+  const emit = (event, payload) => {
+    for (const [id, l] of listeners) if (l.event === event) callbacks.get(l.handler)?.({ event, id, payload });
+  };
+  window.__tlEmit = emit;
+  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: (_event, id) => listeners.delete(id) };
+  window.__TAURI_INTERNALS__ = {
+    metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
+    plugins: {},
+    transformCallback(cb, once) {
+      const id = nextId++;
+      callbacks.set(id, (p) => {
+        if (once) callbacks.delete(id);
+        return cb?.(p);
+      });
+      return id;
+    },
+    unregisterCallback(id) {
+      callbacks.delete(id);
+    },
+    convertFileSrc: (p) => p,
+    async invoke(cmd, args = {}) {
+      state.invoked.push(cmd);
+      switch (cmd) {
+        case "rpc": {
+          const r = await fetch("/__tl/rpc", { method: "POST", body: JSON.stringify({ method: args.method, params: args.params ?? null }) });
+          const msg = await r.json();
+          if (msg.ok) return msg.result;
+          throw typeof msg.result === "string" ? msg.result : JSON.stringify(msg.result);
+        }
+        case "daemon_connected":
+          return true;
+        case "record_crash":
+          await fetch("/__tl/crash", { method: "POST", body: JSON.stringify(args) });
+          return null;
+        case "update_state":
+          return { version: "0.0.0-e2e", prefs: { channel: "stable", auto: false }, source: null };
+        case "update_check":
+          return { available: false };
+        case "voice_status":
+          return { available: false, mic: null };
+        case "plugin:event|listen": {
+          const id = nextId++;
+          listeners.set(id, { event: args.event, handler: args.handler });
+          if (args.event === "daemon://status") setTimeout(() => emit("daemon://status", { connected: true }), 0);
+          return id;
+        }
+        case "plugin:event|unlisten":
+          listeners.delete(args.eventId);
+          return null;
+        case "plugin:dialog|open":
+        case "plugin:dialog|save":
+          return state.dialogs.length ? state.dialogs.shift() : null;
+        case "plugin:dialog|ask":
+        case "plugin:dialog|confirm":
+          return true;
+        case "plugin:notification|is_permission_granted":
+          return true;
+        case "plugin:notification|request_permission":
+          return "granted";
+        case "plugin:notification|notify":
+          state.notifications.push(args.options ?? args);
+          return null;
+        default:
+          if (cmd.startsWith("plugin:opener|")) {
+            state.opened.push(args);
+            return null;
+          }
+          return null;
+      }
+    },
+  };
+  const events = new EventSource("/__tl/events");
+  events.onmessage = (m) => emit("daemon://event", JSON.parse(m.data));
+})();

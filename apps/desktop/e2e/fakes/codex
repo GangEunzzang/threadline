@@ -1,0 +1,34 @@
+#!/usr/bin/env node
+// Stand-in for the Codex CLI: speaks `codex exec --json … -` with the same scripted answers as the Claude stand-in.
+import { applyEdits, envSeen, pick, readStdin, record, sleep } from "./scenario.mjs";
+
+const args = process.argv.slice(2);
+if (args[0] === "--version") {
+  console.log("codex-cli 0.180.0");
+  process.exit(0);
+}
+if (args[0] !== "exec") {
+  console.log("codex stand-in: only `exec` is scripted");
+  process.exit(0);
+}
+const prompt = await readStdin();
+const readOnly = args.some((a) => a.includes('sandbox_mode="read-only"'));
+const mode = readOnly ? "plan" : "edit";
+const rule = pick("codex", prompt, mode);
+record("codex", { args, mode, prompt, rule: rule?.match ?? null, env: envSeen(rule) });
+
+const out = (o) => process.stdout.write(JSON.stringify(o) + "\n");
+out({ type: "thread.started", thread_id: `fake-${process.pid}` });
+out({ type: "turn.started" });
+if (rule?.sleep_ms) await sleep(rule.sleep_ms);
+if (rule?.plan) out({ type: "item.updated", item: { id: "plan", type: "todo_list", items: rule.plan.map((text) => ({ text, completed: false })) } });
+if (mode === "edit" && !rule?.ask && !rule?.error && rule?.edits !== null) {
+  const files = applyEdits(rule);
+  out({ type: "item.completed", item: { id: "edit", type: "file_change", status: "completed", changes: files.map((path) => ({ path: `${process.cwd()}/${path}`, kind: "add" })) } });
+}
+for (const t of rule?.tools ?? []) out({ type: "item.started", item: { id: `c-${t.name}`, type: "command_execution", command: t.target, status: "in_progress" } });
+const text = rule?.text ?? rule?.ask ?? (mode === "plan" ? "Looks clear." : "Done.");
+out({ type: "item.completed", item: { id: "msg", type: "agent_message", text } });
+if (rule?.error) out({ type: "turn.failed", error: { message: rule.result ?? text } });
+else out({ type: "turn.completed", usage: { input_tokens: rule?.usage?.input ?? 1200, cached_input_tokens: 0, output_tokens: rule?.usage?.output ?? 300 } });
+process.exit(rule?.exit ?? 0);

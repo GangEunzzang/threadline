@@ -1,0 +1,175 @@
+#!/usr/bin/env node
+// Threadline's own journeys, run against a real daemon with the UI in headless Chromium.
+//   node apps/desktop/e2e/run.mjs <screen id>… | all  [--journey "<name>"] [--shard 1/3] [--list] [--check] [--keep]
+// Threadline's Map runs it with THREADLINE_RUN_DIR / THREADLINE_SCREEN / THREADLINE_JOURNEYS set (docs/guide.md → Map).
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { startDaemon, stopDaemon, daemonBinary } from "./lib/daemon.mjs";
+import { Evidence } from "./lib/evidence.mjs";
+import { Journey } from "./lib/journey.mjs";
+import { E2E, FAKES, JOURNEYS, MAP } from "./lib/paths.mjs";
+import { startUi } from "./lib/server.mjs";
+
+const argv = process.argv.slice(2);
+const flag = (name) => argv.includes(name);
+const option = (name) => {
+  const i = argv.indexOf(name);
+  return i >= 0 ? argv[i + 1] : undefined;
+};
+const positional = argv.filter((a, i) => !a.startsWith("--") && !(i > 0 && ["--journey", "--shard", "--port"].includes(argv[i - 1])));
+
+const map = JSON.parse(readFileSync(MAP, "utf8"));
+const screens = map.areas.flatMap((a) => a.screens.map((s) => ({ ...s, area: a.name })));
+
+async function journeysOf(id) {
+  const file = join(JOURNEYS, `${id}.mjs`);
+  try {
+    return (await import(pathToFileURL(file).href)).default;
+  } catch (e) {
+    if (e.code === "ERR_MODULE_NOT_FOUND") return null;
+    throw e;
+  }
+}
+
+/** Every map journey has code and every journey file belongs to a map screen. */
+async function check() {
+  const problems = [];
+  for (const s of screens) {
+    const code = await journeysOf(s.id);
+    if (!code) {
+      problems.push(`${s.id}: no journeys/${s.id}.mjs`);
+      continue;
+    }
+    for (const j of s.journeys) {
+      if (!code[j.name]) problems.push(`${s.id}: "${j.name}" is on the map but not in journeys/${s.id}.mjs`);
+      if (!j.command?.includes(`run.mjs ${s.id}`)) problems.push(`${s.id}: "${j.name}" has no harness command`);
+      if (!j.steps?.length || !j.pass_when) problems.push(`${s.id}: "${j.name}" needs steps and pass_when`);
+    }
+    for (const name of Object.keys(code)) if (!s.journeys.some((j) => j.name === name)) problems.push(`${s.id}: "${name}" is in code but not on the map`);
+  }
+  const ids = new Set(screens.map((s) => s.id));
+  for (const f of readdirSync(JOURNEYS)) if (f.endsWith(".mjs") && !ids.has(f.slice(0, -4))) problems.push(`journeys/${f} has no screen on the map`);
+  for (const p of problems) console.error(p);
+  console.log(problems.length ? `${problems.length} problems` : `map and journeys agree: ${screens.length} screens, ${screens.reduce((n, s) => n + s.journeys.length, 0)} journeys`);
+  return problems.length === 0;
+}
+
+if (flag("--check")) process.exit((await check()) ? 0 : 1);
+if (flag("--list")) {
+  for (const s of screens) console.log(`${s.id.padEnd(16)} ${s.area} · ${s.name} (${s.journeys.length})`);
+  process.exit(0);
+}
+
+let picked = process.env.THREADLINE_SCREEN ? [process.env.THREADLINE_SCREEN] : positional;
+if (!picked.length) {
+  console.error("Name a screen (see --list) or all.");
+  process.exit(2);
+}
+if (picked.includes("all")) picked = screens.map((s) => s.id);
+const shard = option("--shard");
+if (shard) {
+  const [i, n] = shard.split("/").map(Number);
+  picked = picked.filter((_, k) => k % n === i - 1);
+}
+const only = option("--journey") ? [option("--journey")] : process.env.THREADLINE_JOURNEYS ? process.env.THREADLINE_JOURNEYS.split(",").filter(Boolean) : null;
+const unknown = picked.filter((id) => !screens.some((s) => s.id === id));
+if (unknown.length) {
+  console.error(`Not on the map: ${unknown.join(", ")}`);
+  process.exit(2);
+}
+
+const runDir = process.env.THREADLINE_RUN_DIR ?? join(process.env.E2E_OUT ?? join(tmpdir(), "threadline-e2e"), String(Date.now()));
+const work = mkdtempSync(join(tmpdir(), "tl-e2e-"));
+const home = join(work, "home");
+mkdirSync(home, { recursive: true });
+writeFileSync(join(home, ".gitconfig"), "[user]\n\tname = Threadline E2E\n\temail = e2e@threadline.invalid\n[init]\n\tdefaultBranch = main\n");
+const baseEnv = {
+  ...process.env,
+  HOME: home,
+  PATH: `${FAKES}:${process.env.PATH}`,
+  THREADLINE_PATH_READY: "1",
+  THREADLINE_KEYCHAIN: "dev.threadline.e2e",
+  CLAUDE_CONFIG_DIR: join(home, ".claude"),
+  CODEX_HOME: join(home, ".codex"),
+  GH_TOKEN: "",
+  GITHUB_TOKEN: "",
+  GIT_TERMINAL_PROMPT: "0",
+};
+for (const k of ["THREADLINE_RUN_DIR", "THREADLINE_SCREEN", "THREADLINE_JOURNEYS", "THREADLINE_DATA_DIR", "THREADLINE_SOCKET", "THREADLINE_FEATURE", "THREADLINE_REPO"]) delete baseEnv[k];
+Object.assign(process.env, { GIT_AUTHOR_NAME: "Threadline E2E", GIT_AUTHOR_EMAIL: "e2e@threadline.invalid", GIT_COMMITTER_NAME: "Threadline E2E", GIT_COMMITTER_EMAIL: "e2e@threadline.invalid" });
+
+daemonBinary();
+const { chromium } = await import("playwright");
+const port = Number(option("--port") ?? process.env.E2E_PORT ?? 1460);
+const bridge = { client: null };
+const proxy = {
+  send: (m, p) => bridge.client.send(m, p),
+  onEvent: (fn) => bridge.client.onEvent(fn),
+};
+let ui;
+let browser;
+const results = [];
+const multi = picked.length > 1 && !process.env.THREADLINE_RUN_DIR;
+try {
+  ui = await startUi({ client: proxy, port, dataDir: work });
+  browser = await chromium.launch({ headless: true, args: ["--hide-scrollbars"] });
+  for (const id of picked) {
+    const screen = screens.find((s) => s.id === id);
+    const code = await journeysOf(id);
+    const names = screen.journeys.map((j) => j.name).filter((n) => !only || only.includes(n));
+    const evidence = new Evidence(multi ? join(runDir, id) : runDir, `Threadline · ${screen.name}`);
+    evidence.plan(names);
+    console.log(`${screen.area} · ${screen.name}`);
+    for (const name of names) {
+      const slug = `${id}-${names.indexOf(name)}`;
+      const dataDir = join(work, "data", slug);
+      const fakeDir = join(work, "fake", slug);
+      mkdirSync(fakeDir, { recursive: true });
+      const env = { ...baseEnv, THREADLINE_DATA_DIR: dataDir, TL_FAKE_DIR: fakeDir };
+      process.env.TL_FAKE_DIR = fakeDir;
+      const daemon = await startDaemon({ dataDir, env, log: join(work, `${slug}-daemon.log`) });
+      bridge.client = daemon.client;
+      const fn = code?.[name];
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", locale: "en-US" });
+      await context.addInitScript({ path: join(E2E, "lib", "shim.js") });
+      const page = await context.newPage();
+      page.setDefaultTimeout(10_000);
+      const t = new Journey({ name, page, context, client: daemon.client, work, fakeDir, evidence, ui });
+      const started = Date.now();
+      let ok = true;
+      let error = "";
+      try {
+        if (!fn) throw new Error(`no code for "${name}" in journeys/${id}.mjs`);
+        await page.goto(ui.url);
+        await fn(t);
+      } catch (e) {
+        ok = false;
+        error = e.step ? `failed at "${e.step}"` : String(e?.message ?? e).split("\n")[0];
+        if (!e.step) {
+          const shot = evidence.file(`${name}-error`);
+          await page.screenshot({ path: join(evidence.dir, shot) }).catch(() => undefined);
+          evidence.add({ journey: name, name: "Unexpected error", status: "fail", detail: String(e?.message ?? e).slice(0, 600), screenshot: shot });
+          console.log(`  FAIL ${error}`);
+        }
+      }
+      if (t.problems.length) console.log(`  page errors: ${t.problems.slice(0, 3).join(" | ")}`);
+      results.push({ screen: id, journey: name, ok, ms: Date.now() - started, error });
+      await context.close();
+      await stopDaemon(daemon);
+    }
+    evidence.finish();
+  }
+} finally {
+  await browser?.close().catch(() => undefined);
+  await ui?.server.close().catch(() => undefined);
+  if (!flag("--keep")) rmSync(work, { recursive: true, force: true });
+  else console.log(`kept ${work}`);
+}
+
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} journeys passed · evidence in ${runDir}`);
+for (const f of failed) console.log(`  ✗ ${f.screen} · ${f.journey}: ${f.error}`);
+writeFileSync(join(runDir, "results.json"), JSON.stringify(results, null, 2));
+process.exit(failed.length ? 1 : 0);

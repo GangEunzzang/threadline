@@ -1,0 +1,30 @@
+{
+  "areas": [
+    {
+      "name": "Shop",
+      "screens": [
+        {
+          "id": "home",
+          "name": "Home",
+          "route": "/",
+          "files": [
+            "index.html",
+            "src/cart.js"
+          ],
+          "journeys": [
+            {
+              "name": "Add to cart",
+              "steps": [
+                "Open the page",
+                "Press Add to cart"
+              ],
+              "pass_when": "The cart says 1 item",
+              "watch_out": "",
+              "command": "node journeys/home.mjs"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

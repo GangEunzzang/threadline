@@ -1,0 +1,44 @@
+{
+  "areas": [
+    {
+      "name": "Features",
+      "screens": [
+        {
+          "id": "features",
+          "name": "Feature list",
+          "route": "features",
+          "files": ["apps/desktop/src/features/feature-list", "apps/desktop/src/features/new-feature"],
+          "journeys": [
+            {
+              "name": "Start a feature from the list",
+              "steps": ["Open a repository", "New feature", "Describe it", "Start spec", "Back to Features"],
+              "pass_when": "The feature is listed as in progress",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs features"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Workspace",
+      "screens": [
+        {
+          "id": "workspace",
+          "name": "Feature workspace",
+          "route": "feature",
+          "files": ["apps/desktop/src/features/session"],
+          "journeys": [
+            {
+              "name": "Build a feature in the chat",
+              "steps": ["Approve a spec", "Ask the agent to build it in the chat"],
+              "pass_when": "The agent's reply and the changed file show",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
