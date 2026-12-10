@@ -30,7 +30,7 @@ pnpm install
 pnpm app:install   # builds Threadline.app into ~/Applications
 ```
 
-Open **Threadline** from Applications or Spotlight.
+Open **Threadline** from Applications or Spotlight. If your repositories are under Desktop or Documents, macOS asks once whether Threadline may open that folder; the build is signed with a certificate made on your Mac, so rebuilds and updates from source keep your answer.
 
 ## Your first five minutes
 

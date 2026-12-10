@@ -69,6 +69,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- An app built with `pnpm app:install` no longer asks for access to Desktop or Documents after every rebuild or update from source: the build signs the app and the programs inside it with one local identity (`scripts/local-signing.sh`), so macOS keeps the permission. The background service also no longer reads every recent repository when it starts; it opens only the ones known to have automations.
+
 - **Run** on a screen that's already running opens its panel instead of showing an error.
 - A feature-qa blocker card whose fix was given only in part (`ctl.mjs … down`) now offers **Fix it and run again** with the whole command from the journey, and never shows a broken command.
 - Shutting down or swapping the background service no longer kills helpers that a finished journey command left running, such as the simulator's `idb_companion`; only commands still running are stopped.
