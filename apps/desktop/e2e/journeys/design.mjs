@@ -1,0 +1,123 @@
+const TITLE = "Pick a cancel reason";
+const SPEC = `${TITLE}\nCustomers pick why they cancel.\n\n## Done when\n- A reason is required`;
+const DIR = "threadline/designs/pick-a-cancel-reason/v1";
+
+const page = (key, name, color) =>
+  `<!doctype html><html><head><meta charset="utf-8"><title>${key} · ${name}</title><meta name="threadline:reference" content="index.html"></head>` +
+  `<body style="font-family:sans-serif;margin:24px"><h1 style="color:${color}">Cancel order</h1><p>${name}</p><label><input type="radio" name="r"> Too slow</label><br><label><input type="radio" name="r"> Changed my mind</label><br><button>Cancel order</button></body></html>\n`;
+
+const DRAFT = {
+  mode: "edit",
+  match: "You are designing",
+  sleep_ms: 600,
+  edits: { [`${DIR}/A.html`]: page("A", "Radio list", "#5b4be1"), [`${DIR}/B.html`]: page("B", "Dropdown", "#0a7"), [`${DIR}/C.html`]: page("C", "Chips", "#c33") },
+  text: "A: radio list. B: dropdown. C: chips.",
+};
+
+/** No preview command, so the agent draws plain HTML options instead of live pages of the app. */
+const repo = (t) => t.fixture("shop", { files: { "threadline/config.json": { agent: "claude_code", checks: "npm test" } } });
+
+async function designStep(t) {
+  const f = await t.feature(SPEC, { build: false });
+  await t.goFeature(f.id);
+  await t.see("See it before it’s built");
+  return f;
+}
+
+export default {
+  "Draft three designs and approve one": async (t) => {
+    await t.open(repo(t));
+    let f;
+    await t.step("Open the Design step of an approved feature", async () => {
+      f = await designStep(t);
+    });
+    t.scenario([DRAFT]);
+    await t.step("Draft 3 designs", async () => {
+      await t.page.getByPlaceholder(/Keep it calm/).fill("Keep it calm");
+      await t.tap(t.page.getByRole("button", { name: "Draft 3 designs" }));
+      await t.see("A · Radio list", 20_000);
+      await t.see("C · Chips", 20_000);
+      await t.idle(f.id);
+    });
+    await t.step("Open option B", async () => {
+      const title = t.page.getByText("B · Dropdown", { exact: true }).first();
+      const box = await title.boundingBox();
+      await t.page.mouse.click(box.x + 60, box.y + 90);
+      t.hotspot = { x: (box.x + 20) / 1440, y: (box.y + 30) / 900, w: 0.2, h: 0.15 };
+      await t.tap(t.page.getByRole("button", { name: "Open", exact: true }).first());
+      await t.see(t.page.getByRole("button", { name: "Approve this design" }));
+    });
+    await t.step("Approve it", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Approve this design" }));
+      await t.until(async () => (await t.rpc("feature.get", { repo: t.repo, id: f.id })).design?.approved, { what: "the approved design" });
+      await t.see(t.page.getByText(/is approved\./).first());
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.see("Design B approved. Tell the agent to build it.");
+    });
+  },
+
+  "Skip design": async (t) => {
+    await t.open(repo(t));
+    let f;
+    await t.step("Open the Design step of an approved feature", async () => {
+      f = await designStep(t);
+    });
+    await t.step("Skip design", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Skip design" }));
+      await t.see("Design was skipped for this feature.");
+      const after = await t.rpc("feature.get", { repo: t.repo, id: f.id });
+      const design = after.stages.find((s) => s.id === "design");
+      if (design?.status !== "skipped") throw new Error(`design stage is ${design?.status}`);
+    });
+    await t.step("Design again opens it", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Design again" }));
+      await t.see("See it before it’s built");
+    });
+  },
+
+  "Designs library lists drafted screens": async (t) => {
+    await t.open(repo(t));
+    await t.step("Empty library", async () => {
+      await t.nav("Designs");
+      await t.see("No designs yet");
+    });
+    t.scenario([DRAFT]);
+    await t.step("A feature drafts designs", async () => {
+      const f = await t.feature(SPEC, { build: false });
+      await t.rpc("design.start", { repo: t.repo, id: f.id, brief: "", allow_commands: null, references: null });
+      await t.idle(f.id);
+    });
+    await t.step("The screen shows in Designs", async () => {
+      await t.nav("Designs");
+      await t.see("Pick a cancel reason", 10_000);
+      await t.see(t.page.getByText(/^1 version · FEAT-1/).first());
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.see(t.page.getByRole("button", { name: "Design system" }));
+    });
+  },
+
+  "Fork a design system": async (t) => {
+    await t.open(repo(t));
+    await t.step("Open Design system", async () => {
+      await t.nav("Designs");
+      await t.tap(t.page.getByRole("button", { name: "Design system" }));
+      await t.see(t.page.getByText(/No design tokens yet/));
+    });
+    await t.step("Choose a starting point", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Choose a starting point" }).first());
+      await t.see("Fork an open-source system and make it yours, or import a tokens file. Agents design and build with whatever you pick.");
+    });
+    await t.step("Fork the first system", async () => {
+      await t.tap(t.page.getByRole("button", { name: /^Fork .+ as / }));
+      await t.see("Live preview", 15_000);
+    });
+    await t.step("Tokens are in the repository", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Design system" }).or(t.page.getByText("Design system", { exact: true })).first());
+      await t.see(t.page.getByText(/Colors · \d+/), 10_000);
+    });
+  },
+};

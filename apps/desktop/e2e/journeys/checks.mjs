@@ -1,0 +1,91 @@
+const SPEC = "Show the cart count in the header\nCustomers see how many items are in the cart.\n\n## Done when\n- The header shows the count\n- An empty cart shows 0";
+
+const criteria = (items) => "Checked both.\n\n```criteria\n" + JSON.stringify(items) + "\n```";
+
+async function built(t, edits) {
+  t.scenario([{ mode: "edit", once: true, edits, text: "Built it." }]);
+  const f = await t.feature(SPEC);
+  await t.goFeature(f.id);
+  await t.see("Built it.");
+  return f;
+}
+
+async function checksTab(t) {
+  await t.tap(t.page.getByRole("tab", { name: /Checks/ }));
+  await t.see(t.page.getByRole("button", { name: /Run checks|Run again/ }).first());
+}
+
+export default {
+  "Run the repository checks": async (t) => {
+    await t.open(t.fixture());
+    let f;
+    await t.step("A feature the agent built", async () => {
+      f = await built(t, { "src/header.js": "export const header = (n) => `Cart (${n})`;\n" });
+    });
+    await t.step("Open the Checks step", async () => {
+      await checksTab(t);
+      const cmd = t.page.getByLabel("Command");
+      if ((await cmd.inputValue()) !== "npm test") throw new Error(`command is "${await cmd.inputValue()}", not the repository's npm test`);
+    });
+    await t.step("Run the checks", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Run checks" }).last());
+      await t.see(t.page.getByText("Passed", { exact: true }).first(), 20_000);
+      const after = await t.rpc("feature.get", { repo: t.repo, id: f.id });
+      if (!after.checks?.ok || !after.checks.output.includes("cart: 2 checks passed")) throw new Error(`checks: ${JSON.stringify(after.checks)?.slice(0, 300)}`);
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await checksTab(t);
+      await t.see(t.page.getByText("Passed", { exact: true }).first());
+    });
+  },
+
+  "Failing checks go back to the agent": async (t) => {
+    await t.open(t.fixture());
+    let f;
+    await t.step("A feature that breaks the cart total", async () => {
+      f = await built(t, { "src/cart.js": "export function total() {\n  return 0;\n}\n\nexport function count(items) {\n  return items.length;\n}\n" });
+    });
+    await t.step("The checks fail", async () => {
+      await checksTab(t);
+      await t.tap(t.page.getByRole("button", { name: "Run checks" }).last());
+      await t.see(t.page.getByText("Failed", { exact: true }).first(), 20_000);
+      const after = await t.rpc("feature.get", { repo: t.repo, id: f.id });
+      if (after.checks?.ok !== false) throw new Error(`checks ok = ${after.checks?.ok}`);
+      if (after.stages.find((s) => s.stage === "checks")?.state === "done") throw new Error("a failing check marked the step done");
+    });
+    t.scenario([{ mode: "edit", match: "npm test", edits: { "src/cart.js": "export function total(items) {\n  return items.reduce((s, i) => s + i.price * i.qty, 0);\n}\n\nexport function count(items) {\n  return items.reduce((n, i) => n + i.qty, 0);\n}\n" }, text: "Fixed the total." }]);
+    await t.step("Ask the agent to fix it", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Ask the agent to fix it" }));
+      await t.see("Fixed the total.", 20_000);
+      const last = t.calls("claude").at(-1);
+      if (!last.prompt.includes("npm test")) throw new Error("the fix prompt didn't carry the command");
+    });
+  },
+
+  "Agent checks each done-when item": async (t) => {
+    await t.open(t.fixture());
+    await t.step("A feature the agent built", async () => {
+      await built(t, { "src/header.js": "export const header = (n) => `Cart (${n})`;\n" });
+    });
+    const report = criteria([
+      { criterion: "The header shows the count", status: "done", note: "header.js renders it" },
+      { criterion: "An empty cart shows 0", status: "partial", note: "no test for 0 yet" },
+    ]);
+    t.scenario([{ match: "Done when", edits: {}, text: report, result: report }]);
+    await t.step("Check against the spec", async () => {
+      await checksTab(t);
+      await t.tap(t.page.getByRole("button", { name: "Check against the spec" }));
+      await t.see(t.page.getByText("no test for 0 yet").first(), 20_000);
+    });
+    await t.step("Korean", async () => {
+      await t.lang("ko");
+      await checksTab(t).catch(() => undefined);
+      await t.see(t.page.getByText("다시 점검").first());
+    });
+    await t.step("The check could not change files", async () => {
+      const call = t.calls("claude").at(-1);
+      if (call.mode !== "plan") throw new Error(`the spec check ran with --permission-mode ${call.args[call.args.indexOf("--permission-mode") + 1]}, so the agent may change files`);
+    });
+  },
+};

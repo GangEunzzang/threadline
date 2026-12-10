@@ -1,0 +1,73 @@
+// The scripted answers the stand-in agent CLIs give. A journey writes `$TL_FAKE_DIR/scenario.json`:
+// { "rules": [{ "match": "text in the prompt", "mode": "plan" | "edit", "once": true,
+//   "text": "…", "ask": "a question?", "plan": ["step", …], "edits": { "path": "content" },
+//   "refuse": [{ "tool": "Bash", "command": "npm i x" }], "limits": { "five_hour": 0.4, "seven_day": 0.9, "hit": false },
+//   "usage": { "input": 1200, "output": 300 }, "result": "summary", "error": true, "sleep_ms": 500, "env": ["NAME"] }] }
+// The first rule that matches answers; `once` rules are used up. Every call is appended to `calls.jsonl`.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { execFileSync } from "node:child_process";
+
+const dir = process.env.TL_FAKE_DIR;
+
+export async function readStdin() {
+  if (process.stdin.isTTY) return "";
+  return await new Promise((resolve) => {
+    let text = "";
+    process.stdin.setEncoding("utf8");
+    process.stdin.on("data", (d) => {
+      text += d;
+      if (process.env.TL_FAKE_FIRST_LINE && text.includes("\n")) {
+        process.stdin.pause();
+        resolve(text);
+      }
+    });
+    process.stdin.on("end", () => resolve(text));
+  });
+}
+
+function used() {
+  const f = dir && join(dir, "used.json");
+  return f && existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : [];
+}
+
+export function pick(agent, prompt, mode) {
+  const file = dir && join(dir, "scenario.json");
+  const rules = file && existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")).rules ?? []) : [];
+  const gone = used();
+  const i = rules.findIndex(
+    (r, idx) => !(r.once && gone.includes(idx)) && (!r.agent || r.agent === agent) && (!r.mode || r.mode === mode) && (!r.match || prompt.toLowerCase().includes(String(r.match).toLowerCase())),
+  );
+  if (i >= 0 && rules[i].once && dir) writeFileSync(join(dir, "used.json"), JSON.stringify([...gone, i]));
+  return i >= 0 ? rules[i] : null;
+}
+
+export function record(agent, entry) {
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  appendFileSync(join(dir, "calls.jsonl"), JSON.stringify({ agent, cwd: process.cwd(), at: Date.now(), ...entry }) + "\n");
+}
+
+export function branch() {
+  try {
+    return execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim().replaceAll("/", "-");
+  } catch {
+    return "work";
+  }
+}
+
+/** Writes the rule's files, or one file named after the branch when the rule names none. */
+export function applyEdits(rule) {
+  const edits = rule?.edits ?? { [`${branch()}.txt`]: `work for ${branch()}\nline two\n` };
+  for (const [path, content] of Object.entries(edits)) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+  }
+  return Object.keys(edits);
+}
+
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export function envSeen(rule) {
+  return Object.fromEntries((rule?.env ?? []).map((k) => [k, process.env[k] ?? null]));
+}

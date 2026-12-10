@@ -1,0 +1,72 @@
+#!/usr/bin/env node
+// Stand-in for the Claude Code CLI: speaks `-p --input-format stream-json --output-format stream-json` with scripted answers.
+import { applyEdits, envSeen, pick, record, sleep } from "./scenario.mjs";
+
+const args = process.argv.slice(2);
+if (args[0] === "--version") {
+  console.log("2.1.0 (Claude Code)");
+  process.exit(0);
+}
+if (!args.includes("-p")) {
+  console.log("claude stand-in: interactive mode isn't scripted");
+  process.exit(0);
+}
+
+const firstLine = await new Promise((resolve) => {
+  let text = "";
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (d) => {
+    text += d;
+    const i = text.indexOf("\n");
+    if (i >= 0) resolve(text.slice(0, i));
+  });
+  process.stdin.on("end", () => resolve(text));
+});
+let prompt = firstLine;
+try {
+  const content = JSON.parse(firstLine)?.message?.content;
+  prompt = typeof content === "string" ? content : (content ?? []).map((b) => b.text ?? "").join("\n");
+} catch {
+  /* plain text */
+}
+const mode = args[args.indexOf("--permission-mode") + 1] === "plan" ? "plan" : "edit";
+const rule = pick("claude", prompt, mode);
+record("claude", { args, mode, prompt, rule: rule?.match ?? null, env: envSeen(rule) });
+
+const out = (o) => process.stdout.write(JSON.stringify(o) + "\n");
+const session = `fake-${process.pid}`;
+out({ type: "system", subtype: "init", session_id: session, model: "claude-fake" });
+out({ type: "user", isReplay: true, message: { role: "user", content: prompt } });
+if (rule?.sleep_ms) await sleep(rule.sleep_ms);
+
+const say = (content) => out({ type: "assistant", message: { model: "claude-fake", content, usage: { input_tokens: rule?.usage?.input ?? 1200, output_tokens: rule?.usage?.output ?? 300 } } });
+if (rule?.limits) {
+  const windows = {};
+  for (const k of ["five_hour", "seven_day"]) if (rule.limits[k] != null) windows[k] = { utilization: rule.limits[k], resetsAt: Math.floor(Date.now() / 1000) + 3600 };
+  out({ type: "rate_limit_event", rate_limit_info: { status: rule.limits.hit ? "rejected" : "allowed", rateLimitType: "five_hour", resetsAt: Math.floor(Date.now() / 1000) + 3600, unifiedWindows: windows } });
+}
+if (rule?.plan) say([{ type: "tool_use", id: "plan", name: "TodoWrite", input: { todos: rule.plan.map((content, i) => ({ content, status: i === 0 ? "in_progress" : "pending" })) } }]);
+if (rule?.ask) {
+  say([{ type: "tool_use", id: "ask", name: "AskUserQuestion", input: { questions: [{ question: rule.ask }] } }]);
+}
+let summary = rule?.result;
+if (mode === "edit" && !rule?.ask && !rule?.error && rule?.edits !== null) {
+  const files = applyEdits(rule);
+  say(files.map((f, i) => ({ type: "tool_use", id: `w${i}`, name: "Write", input: { file_path: f } })));
+  summary ??= `Changed ${files.join(", ")}.`;
+}
+for (const t of rule?.tools ?? []) say([{ type: "tool_use", id: `t-${t.name}`, name: t.name, input: { command: t.target, file_path: t.target } }]);
+const text = rule?.text ?? (rule?.ask ? rule.ask : mode === "plan" ? "Looks clear." : "Done.");
+say([{ type: "text", text }]);
+const denials = (rule?.refuse ?? []).map((r) => ({ tool_name: r.tool ?? "Bash", tool_input: { command: r.command, file_path: r.path } }));
+out({
+  type: "result",
+  subtype: rule?.error ? "error_during_execution" : "success",
+  is_error: !!rule?.error,
+  result: summary ?? (rule?.ask ? rule.ask : mode === "plan" ? "The spec is clear. No questions." : text),
+  duration_ms: rule?.sleep_ms ?? 20,
+  total_cost_usd: rule?.cost ?? 0.01,
+  permission_denials: denials,
+  session_id: session,
+});
+process.exit(rule?.exit ?? 0);

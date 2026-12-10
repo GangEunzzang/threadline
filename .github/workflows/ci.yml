@@ -60,3 +60,55 @@ jobs:
       - run: pnpm -r typecheck
       - run: pnpm -r lint
       - run: pnpm -r test
+
+  # Threadline's own journeys (threadline/map.json): the real daemon, the UI in headless Chromium, stand-in agent CLIs.
+  e2e-daemon:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: e2e
+      - run: mkdir -p apps/desktop/dist
+      - run: cargo build -p tl-daemon -p tl-cli
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e2e-daemon
+          path: |
+            target/debug/threadline-daemon
+            target/debug/threadline
+          retention-days: 1
+
+  e2e:
+    needs: e2e-daemon
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: e2e-daemon
+          path: target/debug
+      - run: chmod +x target/debug/threadline-daemon target/debug/threadline
+      - run: pnpm --filter @threadline/desktop exec playwright install --only-shell chromium
+      - run: node apps/desktop/e2e/run.mjs --check
+      - name: Journeys (shard ${{ matrix.shard }}/3)
+        run: node apps/desktop/e2e/run.mjs all --shard ${{ matrix.shard }}/3
+        env:
+          E2E_OUT: ${{ github.workspace }}/e2e-out
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-evidence-${{ matrix.shard }}
+          path: e2e-out
+          retention-days: 7

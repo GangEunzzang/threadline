@@ -21,6 +21,20 @@ pnpm -r typecheck && pnpm -r lint && pnpm -r test
 
 If you change a type that crosses the RPC boundary, regenerate the TypeScript types with `pnpm gen:api` and commit them. CI fails when they're out of date.
 
+### Journeys: Threadline checking itself
+
+Threadline's own screens are on its map, [`threadline/map.json`](threadline/map.json), in the same format the app writes for your repositories. Each journey's command runs the harness in `apps/desktop/e2e/`:
+
+```sh
+pnpm --filter @threadline/desktop exec playwright install --only-shell chromium   # once
+node apps/desktop/e2e/run.mjs --list            # screens and how many journeys each has
+node apps/desktop/e2e/run.mjs workspace         # one screen; or `all`, or --journey "<name>"
+```
+
+Each journey gets its own background service (a fresh data folder and home folder under the temp folder), the UI from vite in headless Chromium, and a fresh git repository made from `apps/desktop/e2e/fixtures/`. The `claude`, `codex` and `gh` on its PATH are the stand-ins in `apps/desktop/e2e/fakes/`: a journey scripts their answers (questions, plans, file edits, refused commands, plan limits, usage) with `t.scenario([...])`, so no journey reaches a real account. Every step writes a screenshot and `manifest.json` to `THREADLINE_RUN_DIR`, so opening this repository in Threadline and pressing **Run** on the Map shows each step. Without it, evidence goes to the temp folder; the path is printed at the end.
+
+A new screen or flow gets a journey: add it to `threadline/map.json` (how to get there, steps, when it passes, what to watch out for) and its code to `apps/desktop/e2e/journeys/<screen id>.mjs`. `run.mjs --check` fails when the two disagree. CI runs every journey on pull requests and keeps the screenshots of failed runs.
+
 ## Where things go
 
 Read [docs/architecture.md](docs/architecture.md) first. In short:

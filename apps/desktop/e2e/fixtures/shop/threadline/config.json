@@ -1,0 +1,8 @@
+{
+  "agent": "claude_code",
+  "checks": "npm test",
+  "preview": {
+    "command": "npm start",
+    "url": "http://localhost:4173"
+  }
+}

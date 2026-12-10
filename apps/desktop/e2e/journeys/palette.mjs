@@ -1,0 +1,72 @@
+const palette = (t, name = "Command palette") => t.page.getByRole("dialog", { name });
+const search = (t) => palette(t).getByRole("combobox");
+
+async function openPalette(t) {
+  await t.page.locator("body").click({ position: { x: 700, y: 10 } });
+  await t.page.keyboard.press("ControlOrMeta+k");
+  await t.see(palette(t));
+}
+
+export default {
+  "Jump anywhere with ⌘K": async (t) => {
+    await t.open(t.fixture());
+    await t.rpc("feature.create", { repo: t.repo, description: "Show the cart count in the header" });
+    await t.page.reload();
+    await t.step("⌘K opens the palette", () => openPalette(t));
+    await t.step("Type settings and press Enter", async () => {
+      await search(t).fill("settings");
+      await t.see(palette(t).getByRole("option", { name: /Settings/ }).first());
+      await t.page.keyboard.press("Enter");
+      await t.see(t.page.getByRole("heading", { name: "Appearance" }));
+    });
+    await t.step("⌘K, type the feature's title, Enter", async () => {
+      await openPalette(t);
+      await search(t).fill("cart count");
+      await t.see(palette(t).getByRole("option", { name: /FEAT-1/ }).first());
+      await t.page.keyboard.press("Enter");
+      await t.see(t.page.getByText("FEAT-1 · Show the cart count in the header").first());
+    });
+    await t.step("Nothing matches shows plainly; Esc closes", async () => {
+      await openPalette(t);
+      await search(t).fill("zzzz");
+      await t.see(palette(t).getByText("Nothing matches “zzzz”."));
+      await t.page.keyboard.press("Escape");
+      await t.until(async () => !(await palette(t).isVisible()), { what: "the palette to close" });
+    });
+  },
+
+  "Keyboard shortcuts sheet": async (t) => {
+    await t.open(t.fixture());
+    await t.step("⌘/ opens the shortcuts sheet", async () => {
+      await t.page.locator("body").click({ position: { x: 700, y: 10 } });
+      await t.page.keyboard.press("ControlOrMeta+/");
+      await t.see(palette(t, "Keyboard shortcuts"));
+      await t.see(palette(t, "Keyboard shortcuts").getByText("Command palette").first());
+    });
+    await t.step("Shortcuts sheet in dark", async () => {
+      await t.theme("dark");
+      await t.page.locator("body").click({ position: { x: 700, y: 10 } });
+      await t.page.keyboard.press("ControlOrMeta+/");
+      await t.see(palette(t, "Keyboard shortcuts"));
+    });
+    await t.step("Change shortcuts opens the editor", async () => {
+      await t.tap(palette(t, "Keyboard shortcuts").getByRole("button", { name: "Change shortcuts" }));
+      await t.see(t.page.getByRole("heading", { name: /Keyboard shortcuts|Shortcuts/ }).first());
+      if (await palette(t, "Keyboard shortcuts").isVisible()) throw new Error("the sheet stayed open");
+    });
+  },
+
+  "Palette in Korean": async (t) => {
+    await t.open(t.fixture());
+    await t.step("⌘K in Korean", async () => {
+      await t.lang("ko");
+      await t.page.locator("body").click({ position: { x: 700, y: 10 } });
+      await t.page.keyboard.press("ControlOrMeta+k");
+      await t.see(palette(t, "명령 팔레트"));
+      await t.see(t.page.getByPlaceholder("기능, 화면, 동작으로 바로 가기…"));
+      const text = await palette(t, "명령 팔레트").innerText();
+      const english = ["Go to", "Actions", "Settings", "New feature"].filter((w) => text.includes(w));
+      if (english.length) throw new Error(`English in the Korean palette: ${english.join(", ")}`);
+    });
+  },
+};

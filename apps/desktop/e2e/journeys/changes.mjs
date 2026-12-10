@@ -1,0 +1,108 @@
+const CART = `export function total(items) {
+  return items.reduce((sum, item) => sum + item.price * item.qty, 0);
+}
+
+export function count(items) {
+  return items.reduce((n, item) => n + item.qty, 0);
+}
+
+export function remove(items, index) {
+  return items.filter((_, i) => i !== index);
+}
+`;
+const BUILD = { mode: "edit", match: "Build", edits: { "src/cart.js": CART, "src/RemoveButton.js": "export const label = 'Remove';\n" }, text: "Added remove() and a Remove button." };
+
+async function built(t) {
+  t.scenario([BUILD, { mode: "edit", match: "Comment", edits: { "src/RemoveButton.js": "export const label = 'Remove item';\n" }, text: "Renamed the label." }]);
+  const f = await t.feature("Let customers remove an item\nA remove button on each cart line.", { message: "Build it" });
+  await t.goFeature(f.id);
+  await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+  await t.see(t.page.getByRole("tablist", { name: "Changes or commit" }));
+  return f;
+}
+
+export default {
+  "Review the diff": async (t) => {
+    await t.open(t.fixture());
+    let f;
+    await t.step("Open the Build tab of a built feature", async () => {
+      f = await built(t);
+      await t.see("2 files");
+    });
+    await t.step("Both files are listed", async () => {
+      await t.see(t.page.getByText("cart.js", { exact: true }).first());
+      await t.see(t.page.getByText("RemoveButton.js", { exact: true }).first());
+      await t.see(t.page.getByText("export function remove(items, index) {").first());
+    });
+    await t.step("Switch to the split view", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Split", exact: true }).or(t.page.getByRole("radio", { name: "Split" })).first());
+      await t.see(t.page.getByText("export function remove(items, index) {").first());
+    });
+    await t.step("Mark a file viewed", async () => {
+      await t.tap(t.page.getByRole("checkbox", { name: /Viewed .*cart\.js/ }).first());
+      await t.see("1 of 2 viewed");
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      await t.see("1 of 2 viewed");
+    });
+    if (!f) throw new Error("no feature");
+  },
+
+  "Comment on a line and send it": async (t) => {
+    await t.open(t.fixture());
+    let f;
+    await t.step("Open the Build tab of a built feature", async () => {
+      f = await built(t);
+    });
+    await t.step("Comment on a line", async () => {
+      const line = t.page.getByText("export const label = 'Remove';").first();
+      await line.hover();
+      await t.tap(t.page.getByRole("button", { name: /^Comment on line 1/ }).first());
+      await t.page.getByPlaceholder("What should the agent change here?").fill("Say Remove item instead");
+      await t.tap(t.page.getByRole("button", { name: "Add comment" }));
+      await t.see("1 comment on the diff, not sent yet");
+    });
+    await t.step("Send it to the agent", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Send to the agent" }));
+      await t.see("Renamed the label.", 20_000);
+      const call = t.calls("claude").at(-1);
+      if (!call.prompt.includes("Say Remove item instead")) throw new Error(`the comment did not reach the agent: ${call.prompt.slice(0, 200)}`);
+    });
+  },
+
+  "Commit with a drafted message": async (t) => {
+    await t.open(t.fixture());
+    let f;
+    await t.step("Open the Commit view of a built feature", async () => {
+      f = await built(t);
+      await t.tap(t.page.getByRole("tab", { name: /^Commit/ }));
+      await t.see(t.page.getByRole("button", { name: "Stage all" }).first());
+    });
+    await t.step("Stage all", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Stage all" }).first());
+      await t.until(async () => (await t.page.getByRole("checkbox", { checked: true }).count()) >= 2, { what: "both files staged" });
+    });
+    await t.step("Write the message for me", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Write it for me" }));
+      const box = t.page.getByPlaceholder("What this commit does");
+      await t.until(async () => (await box.inputValue()).trim().length > 0, { what: "a drafted message" });
+    });
+    await t.step("Commit", async () => {
+      await t.tap(t.page.getByRole("button", { name: /^Commit 2 files$/ }));
+      await t.see(t.page.getByText(/^Committed [0-9a-f]{7}/).first(), 10_000);
+      const status = await t.rpc("commit.status", { repo: t.repo, id: f.id });
+      if (status.files.length) throw new Error(`${status.files.length} files left uncommitted`);
+    });
+    await t.step("Nothing left to commit, in Korean", async () => {
+      await t.lang("ko");
+      await t.tap(t.page.getByRole("tab", { name: /빌드/ }));
+      await t.tap(t.page.getByRole("tab", { name: /^커밋/ }));
+      await t.see("커밋할 변경 없음");
+      const stages = await t.page.getByRole("tablist").first().innerText();
+      const english = ["files changed", "Approved", "Skipped", "Waiting", "Run checks"].filter((w) => stages.includes(w));
+      if (english.length) throw new Error(`stage notes still in English after switching to Korean: ${english.join(", ")}`);
+    });
+  },
+};
