@@ -49,6 +49,8 @@ function walk(el, path, depth, out, limit) {
   }
 }
 
+const PRESSABLE = ["AXButton", "AXMenuItem", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXRadioButton", "AXLink", "AXTab", "AXMenuBarItem"];
+
 function find(win, target) {
   if (/^path:/.test(target)) {
     let el = win;
@@ -57,13 +59,22 @@ function find(win, target) {
   }
   const want = target.toLowerCase();
   const all = win.entireContents();
+  const exact = [];
   let loose = null;
   for (const el of all) {
     const n = label(el).toLowerCase();
     if (!n) continue;
-    if (n === want) return el;
-    if (!loose && n.indexOf(want) >= 0) loose = el;
+    if (n === want) exact.push(el);
+    else if (!loose && n.indexOf(want) >= 0) loose = el;
   }
+  // A label and the control it names often share a name; the control is what can be pressed.
+  const control = exact.find((el) => {
+    let role = "";
+    try { role = el.role(); } catch (e) {}
+    return PRESSABLE.indexOf(role) >= 0;
+  });
+  if (control) return control;
+  if (exact.length) return exact[0];
   if (loose) return loose;
   throw new Error("NO_ELEMENT");
 }
@@ -93,13 +104,12 @@ function run(argv) {
   if (locked()) return JSON.stringify({ ok: false, error: "LOCKED" });
   try {
     if (act.do === "open") {
-      Application(app).launch();
-      Application(app).activate();
-      for (let i = 0; i < 20; i++) {
-        try { if (proc(app).windows.length > 0) break; } catch (e) {}
-        delay(0.25);
-      }
-      return JSON.stringify({ ok: true, output: app + " is open" });
+      // The app was started with `open -a`, which also shows a window when it was running without one.
+      const shown = () => {
+        try { return proc(app).windows.length > 0; } catch (e) { return false; }
+      };
+      for (let i = 0; i < 60 && !shown(); i++) delay(0.25);
+      return JSON.stringify({ ok: true, output: shown() ? app + " is open" : app + " is open with no window" });
     }
     const p = proc(app);
     const pid = p.unixId();
@@ -149,9 +159,37 @@ function run(argv) {
       press(act.keys);
       return JSON.stringify({ ok: true, output: "Pressed " + act.keys });
     }
+    if (act.do === "shot") return JSON.stringify({ ok: true, output: win ? 'Captured "' + label(win) + '"' : "No windows" });
     if (act.do === "quit") {
-      Application(app).quit({ saving: "no" });
-      return JSON.stringify({ ok: true, output: app + " quit" });
+      // macOS saves documents by itself when an app quits, so each window is closed first: a new document then asks
+      // whether to keep it, answered with the button that is neither the default (Keep, Save) nor Cancel.
+      Application(app).activate();
+      delay(0.2);
+      let quitting = false;
+      for (let i = 0; i < 80; i++) {
+        let still;
+        try { still = proc(app); } catch (e) { return JSON.stringify({ ok: true, output: app + " quit without saving" }); }
+        let wins = [];
+        try { wins = still.windows(); } catch (e) {}
+        let sheet = null;
+        for (const w of wins) {
+          try { sheet = w.uiElements().find((el) => el.role() === "AXSheet") || sheet; } catch (e) {}
+        }
+        if (sheet) {
+          const named = (attr) => { try { return label(sheet.attributes.byName(attr).value()); } catch (e) { return ""; } };
+          const keep = [named("AXDefaultButton"), named("AXCancelButton")];
+          const buttons = sheet.entireContents().filter((el) => { try { return el.role() === "AXButton"; } catch (e) { return false; } });
+          const discard = buttons.find((b) => label(b) && keep.indexOf(label(b)) < 0);
+          if (discard) discard.actions.byName("AXPress").perform();
+        } else if (wins.length > 0 && !quitting) {
+          press("cmd+w");
+        } else if (!quitting) {
+          press("cmd+q");
+          quitting = true;
+        }
+        delay(0.4);
+      }
+      return JSON.stringify({ ok: false, error: "NOT_QUIT" });
     }
     return JSON.stringify({ ok: false, error: "UNKNOWN" });
   } catch (e) {

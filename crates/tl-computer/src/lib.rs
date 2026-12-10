@@ -41,6 +41,8 @@ pub fn explain(app: &str, error: &str) -> String {
         t!("{app} isn’t open. Open it first.", "{app}이(가) 열려 있지 않아요. 먼저 열어 주세요.")
     } else if error.contains("NO_ELEMENT") {
         t!("Nothing in {app}’s window has that name. Read the window to see what’s there.", "{app} 창에 그런 이름의 요소가 없어요. 창 내용을 먼저 읽어 보세요.")
+    } else if error.contains("NOT_QUIT") {
+        t!("{app} is still open. Something on screen may be waiting for an answer; read the window.", "{app}이(가) 아직 열려 있어요. 화면에서 답을 기다리는 게 있을 수 있어요. 창 내용을 읽어 보세요.")
     } else if error.contains("NO_WINDOW") {
         t!("{app} has no window open.", "{app}에 열린 창이 없어요.")
     } else if e.contains("assistive") || e.contains("보조 접근") || error.contains("-1719") || error.contains("-25211") {
@@ -74,6 +76,13 @@ fn script(app: &str, action: &serde_json::Value) -> Result<String, String> {
 /// Does one action to `app` and, when `shot` is given, screenshots its front window there afterwards.
 pub fn act(app: &str, action: &ComputerAction, shot: Option<&Path>) -> ComputerOutcome {
     let value = serde_json::to_value(action).unwrap_or_default();
+    // `open -a` returns at once and reopens an app that runs with no window, where an Apple event could wait on a dialog.
+    if matches!(action, ComputerAction::Open) && !locked() {
+        let opened = run_for(Command::new("open").args(["-a", app]), TIMEOUT);
+        if !opened.is_some_and(|(ok, _, _)| ok) {
+            return ComputerOutcome { ok: false, output: t!("There’s no app called {app} on this Mac.", "이 Mac에 {app} 앱이 없어요."), shot: None, no_shot: None };
+        }
+    }
     let (ok, output) = match script(app, &value) {
         Ok(out) => (true, out),
         Err(e) => (false, e),
@@ -89,6 +98,13 @@ pub fn act(app: &str, action: &ComputerAction, shot: Option<&Path>) -> ComputerO
         }
     }
     outcome
+}
+
+/// The Mac's screen is locked, so nothing can be opened, seen or driven.
+fn locked() -> bool {
+    let mut cmd = Command::new("ioreg");
+    cmd.args(["-n", "Root", "-d1"]);
+    run_for(&mut cmd, Duration::from_secs(5)).is_some_and(|(_, out, _)| out.lines().any(|l| l.contains("CGSSessionScreenIsLocked") && l.contains("Yes")))
 }
 
 /// Screenshots the app's front window into a PNG.
