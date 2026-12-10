@@ -14,7 +14,7 @@ impl App {
             .list_features()?
             .into_iter()
             .filter_map(|f| {
-                let run = f.last_run.as_ref()?;
+                let Some(run) = f.last_run.as_ref() else { return self.made_before_a_run(&f) };
                 Some(WorktreeInfo {
                     feature: f.id.clone(),
                     title: f.title.clone(),
@@ -28,6 +28,22 @@ impl App {
                 })
             })
             .collect())
+    }
+
+    /// A folder made before the agent's first run, such as for an imported design or Open in.
+    fn made_before_a_run(&self, f: &tl_core::FeatureView) -> Option<WorktreeInfo> {
+        let path = self.repo().join(".threadline").join("worktrees").join(f.id.as_str());
+        path.is_dir().then(|| WorktreeInfo {
+            feature: f.id.clone(),
+            title: f.title.clone(),
+            branch: format!("thread/{}-{}", f.id.as_str().to_lowercase(), crate::session::slug(&f.title)),
+            path: path.to_string_lossy().into_owned(),
+            exists: true,
+            shipped: false,
+            running: f.checks.as_ref().is_some_and(|c| c.running),
+            kept: f.worktree_kept,
+            updated_ms: f.updated_ms,
+        })
     }
 
     pub fn keep_worktree(&self, id: &FeatureId, keep: bool) -> AppResult<()> {

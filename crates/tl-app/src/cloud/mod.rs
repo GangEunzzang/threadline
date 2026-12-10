@@ -51,12 +51,12 @@ fn changes_script(dir: &str, commit: &str) -> String {
 }
 
 impl App {
-    fn providers(&self) -> &[Arc<dyn WorkspaceProvider>] {
-        &self.inner.ports.providers
+    fn providers(&self) -> Vec<Arc<dyn WorkspaceProvider>> {
+        (self.inner.ports.providers)()
     }
 
     fn provider(&self, id: &str) -> AppResult<Arc<dyn WorkspaceProvider>> {
-        self.providers().iter().find(|p| p.id() == id).cloned().ok_or_else(|| AppError::Rejected(t!("Unknown cloud provider: {id}", "알 수 없는 클라우드 제공자예요: {id}")))
+        self.providers().into_iter().find(|p| p.id() == id).ok_or_else(|| AppError::Rejected(t!("Unknown cloud provider: {id}", "알 수 없는 클라우드 제공자예요: {id}")))
     }
 
     /// Every provider and whether it can be used now, asked side by side since each runs its CLI.
@@ -65,8 +65,7 @@ impl App {
         let lang = tl_core::i18n::korean();
         let jobs: Vec<_> = self
             .providers()
-            .iter()
-            .cloned()
+            .into_iter()
             .map(|p| {
                 let repo = repo.clone();
                 std::thread::spawn(move || {

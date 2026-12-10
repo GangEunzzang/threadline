@@ -1,0 +1,12 @@
+{
+  "type": "pullrequest",
+  "id": 7,
+  "title": "Coupons",
+  "description": "Body",
+  "state": "OPEN",
+  "draft": true,
+  "source": { "branch": { "name": "feat/coupons" }, "commit": { "hash": "abc123" }, "repository": { "full_name": "team/shop" } },
+  "destination": { "branch": { "name": "main" }, "commit": { "hash": "def456" }, "repository": { "full_name": "team/shop" } },
+  "links": { "html": { "href": "https://bitbucket.org/team/shop/pull-requests/7" } },
+  "author": { "display_name": "You", "nickname": "you" }
+}

@@ -280,6 +280,10 @@ impl RunHandle for Session {
         self.child.cancel();
     }
 
+    fn pid(&self) -> Option<u32> {
+        self.child.pid()
+    }
+
     fn send(&self, text: &str) -> PortResult<()> {
         let mut turns = self.turns.lock().map_err(|_| PortError::new("session lock"))?;
         let stdin = turns.stdin.as_mut().ok_or_else(|| PortError::new("the run is ending"))?;
@@ -852,6 +856,7 @@ mod tests {
     #[test]
     fn resumes_at_a_message_in_a_copy() {
         let req = |at: Option<&str>, fork: bool| RunRequest {
+            env: Vec::new(),
             cwd: ".".into(),
             prompt: String::new(),
             resume_session: Some("s1".into()),
@@ -863,7 +868,6 @@ mod tests {
             allowed_tools: Vec::new(),
             model: Default::default(),
             home: None,
-            env: Vec::new(),
             remote: None,
         };
         assert_eq!(resume_args(&req(None, false)), vec!["--resume", "s1"]);

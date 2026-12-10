@@ -26,7 +26,7 @@ const HELP: &str = "threadline-computer drives a desktop app on this Mac through
 The person allows each app once; until then the command waits for their answer.
 Each action prints what happened and the screenshot's path, which you can read.";
 
-/// The tool's script and the variables agent runs get so they can call it.
+/// The tool's script, and the variables agent runs get so they can call it (`PATH` is the folder to put in front).
 pub fn agent_env(data_dir: &Path) -> Vec<(String, String)> {
     let bin = data_dir.join("bin");
     let script = bin.join(TOOL);
@@ -41,9 +41,8 @@ pub fn agent_env(data_dir: &Path) -> Vec<(String, String)> {
             let _ = std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755));
         }
     }
-    let path = std::env::var("PATH").unwrap_or_default();
     vec![
-        ("PATH".into(), format!("{}:{path}", bin.to_string_lossy())),
+        ("PATH".into(), bin.to_string_lossy().into_owned()),
         ("THREADLINE_SOCKET".into(), crate::server::socket_path(data_dir).to_string_lossy().into_owned()),
     ]
 }

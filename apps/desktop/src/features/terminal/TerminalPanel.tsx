@@ -3,6 +3,7 @@ import { call, type FeatureView, type SplitDir, type TermLayout, type TermPane, 
 import { Button, Icon } from "@threadline/ui";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Notice } from "../../shared/Notice";
+import { remoteOf } from "../../shared/projects";
 import { keys } from "../../shared/queryKeys";
 import { useT, type Dict } from "../../shared/i18n";
 import { useOpenTerminalApp, usePreviewLayout, useSaveLayout, useTermLayout } from "./api";
@@ -136,9 +137,11 @@ export function TerminalPanel({ repo, feature }: { repo: string; feature: Featur
             {t("continue")}
           </Button>
         )}
-        <Button kind="ghost" title={session ? t("continueAppTitle") : t("openAppTitle")} onClick={() => openApp.mutate(!!session)}>
-          {session ? t("continueApp") : t("openApp")}
-        </Button>
+        {!remoteOf(repo) && (
+          <Button kind="ghost" title={session ? t("continueAppTitle") : t("openAppTitle")} onClick={() => openApp.mutate(!!session)}>
+            {session ? t("continueApp") : t("openApp")}
+          </Button>
+        )}
       </div>
       {(openApp.error || save.error) && <Notice onDismiss={() => (openApp.reset(), save.reset())}>{(openApp.error ?? save.error)?.message ?? ""}</Notice>}
       {layoutQuery.error ? (

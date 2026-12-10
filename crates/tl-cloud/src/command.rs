@@ -101,8 +101,8 @@ impl CommandProvider {
 }
 
 impl WorkspaceProvider for CommandProvider {
-    fn id(&self) -> &'static str {
-        self.t.id
+    fn id(&self) -> String {
+        self.t.id.into()
     }
 
     fn info(&self, _repo: &Path) -> CloudProvider {

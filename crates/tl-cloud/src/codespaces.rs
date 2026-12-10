@@ -25,13 +25,13 @@ pub fn scope_problem(said: &str) -> bool {
 }
 
 impl WorkspaceProvider for Codespaces {
-    fn id(&self) -> &'static str {
-        "codespaces"
+    fn id(&self) -> String {
+        "codespaces".into()
     }
 
     fn info(&self, repo: &Path) -> CloudProvider {
         let mut p = CloudProvider {
-            id: self.id().into(),
+            id: self.id(),
             label: "GitHub Codespaces".into(),
             machine: t!("2 cores · 8 GB · Linux", "코어 2개 · 8 GB · Linux"),
             ready: false,

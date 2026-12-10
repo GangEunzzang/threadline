@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type FeatureId, type ComputerAnswer, type FeatureView, type ModelChoice, type SpecSuggestion, type VariantTarget } from "@threadline/api-client";
+import { useMemo } from "react";
+import { call, type CommitStatus, type ComputerAnswer, type FeatureId, type FeatureView, type LineNote, type ModelChoice, type SpecSuggestion, type VariantTarget } from "@threadline/api-client";
 import { keys } from "../../shared/queryKeys";
 
 const models = (repo: string) => ["models", repo] as const;
@@ -140,6 +141,89 @@ export function useStopTask(repo: string, id: FeatureId) {
 
 export function useSendConflicts(repo: string, id: FeatureId) {
   return useFeatureMutation(repo, id, (files: string[]) => call("branch.send_conflicts", { repo, id, files }));
+}
+
+export function useFileKinds(repo: string, feature: FeatureView) {
+  return useQuery({
+    queryKey: ["file-kinds", repo, feature.id, feature.updated_ms],
+    queryFn: () => call("feature.kinds", { repo, id: feature.id }),
+    enabled: !!feature.last_run,
+    staleTime: Infinity,
+  });
+}
+
+const commitKey = (repo: string, id: FeatureId) => ["commit-status", repo, id] as const;
+
+export function useCommitStatus(repo: string, feature: FeatureView) {
+  return useQuery({
+    queryKey: [...commitKey(repo, feature.id), feature.updated_ms],
+    queryFn: () => call("commit.status", { repo, id: feature.id }),
+    enabled: !!feature.last_run,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+}
+
+export function useCommitAction<T>(repo: string, feature: FeatureView, fn: (arg: T) => Promise<CommitStatus>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (status) => {
+      client.setQueryData([...commitKey(repo, feature.id), feature.updated_ms], status);
+      void client.invalidateQueries({ queryKey: ["commit-diff", repo, feature.id] });
+    },
+  });
+}
+
+export function useCommitDiff(repo: string, id: FeatureId, path: string, staged: boolean, enabled: boolean) {
+  return useQuery({
+    queryKey: ["commit-diff", repo, id, path, staged],
+    queryFn: () => call("commit.diff", { repo, id, path, staged }),
+    enabled,
+    retry: false,
+  });
+}
+
+const pointKey = (repo: string, id: FeatureId) => ["review-point", repo, id] as const;
+
+export function useReviewPoint(repo: string, feature: FeatureView) {
+  return useQuery({ queryKey: pointKey(repo, feature.id), queryFn: () => call("review.point", { repo, id: feature.id }), enabled: !!feature.last_run });
+}
+
+export function useMarkReviewed(repo: string, feature: FeatureView) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => call("review.mark", { repo, id: feature.id }),
+    onSuccess: (point) => client.setQueryData(pointKey(repo, feature.id), point),
+  });
+}
+
+export function useFilesSince(repo: string, feature: FeatureView, since: string | null) {
+  return useQuery({
+    queryKey: ["review-files", repo, feature.id, since, feature.updated_ms],
+    queryFn: () => call("review.files", { repo, id: feature.id, since: since ?? "" }),
+    enabled: !!since,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+}
+
+/** What the agent noted on lines in its latest run that left notes. */
+export function useAgentNotes(repo: string, id: FeatureId): LineNote[] {
+  const thread = useThread(repo, id);
+  return useMemo(() => {
+    for (const e of [...(thread.data ?? [])].reverse()) if (e.kind.type === "line_notes") return e.kind.notes;
+    return [];
+  }, [thread.data]);
+}
+
+export function useImage(repo: string, id: FeatureId, path: string, old: boolean, since: string | null, version: number) {
+  return useQuery({
+    queryKey: ["image", repo, id, path, old, since, version],
+    queryFn: () => call("feature.image", { repo, id, path, old, since: since ?? undefined }),
+    staleTime: Infinity,
+    retry: false,
+  });
 }
 
 export function useAllowTool(repo: string, id: FeatureId) {

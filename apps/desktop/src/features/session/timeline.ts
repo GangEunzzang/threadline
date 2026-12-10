@@ -1,6 +1,7 @@
 import type { Event, FileChange, SpecSuggestion, TaskKind } from "@threadline/api-client";
 import { tr, type Dict } from "../../shared/i18n";
 import { resetTime } from "../../shared/time";
+import { agentName } from "../../shared/agentName";
 
 const text: Dict<
   | "created" | "specApproved" | "checksPassed" | "checksFailed" | "verified" | "merged" | "prOpened" | "released" | "imageAdded"
@@ -9,7 +10,7 @@ const text: Dict<
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenPassedOne" | "screenFailedOne" | "screenRuns"
   | "docsDrafting" | "docsReadyOne" | "docsReady" | "docsNone" | "docsFailed" | "docAccepted" | "docApplied"
   | "cleared" | "forkedInto" | "forkedFrom" | "adopted" | "compactFailed"
-  | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "switched" | "switchedBack" | "branchFrom" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed"
+  | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "switched" | "switchedBack" | "branchFrom" | "automation" | "stackedOn" | "restacked" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed" | "committed" | "amended" | "renamed" | "notesOne" | "notes"
   | "cloudMoving" | "cloudReady" | "cloudPulledOne" | "cloudPulled" | "cloudStoppedIdle" | "cloudStopped" | "cloudFailed" | "cloudBackOne" | "cloudBack"
 > = {
   en: {
@@ -65,11 +66,14 @@ const text: Dict<
     switched: "Switched {agent} to {to} — {from} hit its limit.",
     switchedBack: "Switched {agent} to {to} — {from} hit its limit. Back to it after {time}.",
     branchFrom: "Starts from {from}.",
+    automation: "Started by the automation “{name}”.",
+    stackedOn: "Builds on {parent}, starting from its branch.",
+    restacked: "{parent} landed. Moved onto {onto}; the pull request goes there now.",
     branchUpdated: "Brought in the latest {from}.",
     asked: "Asked you · {question}",
     ciFailed: "CI checks failed · {names}",
     ciPassed: "CI checks passed.",
-    prMerged: "Pull request merged on GitHub.",
+    prMerged: "Pull request merged.",
     prClosed: "Pull request closed without merging.",
     cloudMoving: "Moving to {label}…",
     cloudReady: "Running on {label} · {name}",
@@ -80,6 +84,11 @@ const text: Dict<
     cloudFailed: "Cloud machine: {message}",
     cloudBackOne: "Back on this Mac · {n} file brought back.",
     cloudBack: "Back on this Mac · {n} files brought back.",
+    committed: "Committed · {subject}",
+    amended: "Amended the last commit · {subject}",
+    renamed: "Branch renamed to {to}.",
+    notesOne: "{n} note on changed lines. See it in Changes.",
+    notes: "{n} notes on changed lines. See them in Changes.",
   },
   ko: {
     created: "기능을 만들었어요. 오른쪽에서 스펙을 고친 뒤 승인해 주세요.",
@@ -134,11 +143,14 @@ const text: Dict<
     switched: "{agent} 계정 전환 · {from} 한도 도달 → {to}",
     switchedBack: "{agent} 계정 전환 · {from} 한도 도달 → {to} · {time} 이후 복귀",
     branchFrom: "{from}에서 시작해요.",
+    automation: "자동화 “{name}”에서 시작",
+    stackedOn: "{parent} 위에 쌓음 · 그 브랜치에서 시작",
+    restacked: "{parent} 병합됨 · {onto} 위로 이동, PR 대상도 {onto}",
     branchUpdated: "{from}의 최신 변경을 가져왔어요.",
     asked: "질문 · {question}",
     ciFailed: "CI 점검 실패 · {names}",
     ciPassed: "CI 점검을 통과했어요.",
-    prMerged: "GitHub에서 PR을 병합했어요.",
+    prMerged: "PR을 병합했어요.",
     prClosed: "PR이 병합되지 않고 닫혔어요.",
     cloudMoving: "{label}(으)로 옮기는 중…",
     cloudReady: "{label}에서 실행 중 · {name}",
@@ -149,6 +161,11 @@ const text: Dict<
     cloudFailed: "클라우드 머신 · {message}",
     cloudBackOne: "이 Mac으로 돌아왔어요 · 파일 {n}개 가져옴",
     cloudBack: "이 Mac으로 돌아왔어요 · 파일 {n}개 가져옴",
+    committed: "커밋했어요 · {subject}",
+    amended: "마지막 커밋을 고쳤어요 · {subject}",
+    renamed: "브랜치 이름을 바꿨어요 · {to}",
+    notesOne: "바뀐 줄에 메모 {n}개를 남겼어요. 변경 내용에서 볼 수 있어요.",
+    notes: "바뀐 줄에 메모 {n}개를 남겼어요. 변경 내용에서 볼 수 있어요.",
   },
 };
 
@@ -299,8 +316,11 @@ export function buildTimeline(events: Event[]): Item[] {
   const asks = new Map<string, ComputerAskItem>();
   let idleMin = 20;
   let cloudLabel = "";
+  let stackedOn: string | null = null;
+  let restacked = false;
   for (const e of events) {
     const k = e.kind;
+    if (!["restacked", "branch_updated", "files_changed", "shipped"].includes(k.type)) restacked = false;
     at = e.seq;
     switch (k.type) {
       case "feature_created":
@@ -472,6 +492,10 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       }
       case "shipped":
+        if (restacked && k.method === "pull_request") {
+          restacked = false;
+          break;
+        }
         push({
           kind: "system",
           key: `s${e.seq}`,
@@ -560,8 +584,19 @@ export function buildTimeline(events: Event[]): Item[] {
       case "docs_applied":
         push({ kind: "system", key: `s${e.seq}`, text: t("docApplied", { path: k.path, source: k.source }), tone: "neutral" });
         break;
+      case "stacked_on":
+        stackedOn = k.parent;
+        push({ kind: "system", key: `s${e.seq}`, text: t("stackedOn", { parent: k.parent }), tone: "neutral" });
+        break;
+      case "restacked":
+        restacked = true;
+        push({ kind: "system", key: `s${e.seq}`, text: t("restacked", { parent: stackedOn ?? "", onto: k.onto }), tone: "neutral" });
+        break;
       case "branch_from_chosen":
         push({ kind: "system", key: `s${e.seq}`, text: t("branchFrom", { from: k.from }), tone: "neutral" });
+        break;
+      case "automation_started":
+        push({ kind: "system", key: `s${e.seq}`, text: t("automation", { name: k.name }), tone: "neutral" });
         break;
       case "branch_updated":
         push({ kind: "system", key: `s${e.seq}`, text: t("branchUpdated", { from: k.from }), tone: "neutral" });
@@ -629,8 +664,19 @@ export function buildTimeline(events: Event[]): Item[] {
       case "cloud_removed":
         push({ kind: "system", key: `s${e.seq}`, text: t.plural(k.files, "cloudBackOne", "cloudBack"), tone: "ok" });
         break;
+      case "committed":
+        push({ kind: "system", key: `s${e.seq}`, text: t(k.amend ? "amended" : "committed", { subject: k.subject }), tone: "neutral" });
+        break;
+      case "line_notes":
+        push({ kind: "system", key: `s${e.seq}`, text: t.plural(k.notes.length, "notesOne", "notes"), tone: "neutral" });
+        break;
+      case "review_marked":
       case "cloud_step":
       case "cloud_stopping":
+        break;
+      case "branch_renamed":
+        push({ kind: "system", key: `s${e.seq}`, text: t("renamed", { to: k.to }), tone: "neutral" });
+        break;
       case "doc_change_dismissed":
       case "doc_change_restored":
       case "pin_resolved":
@@ -664,5 +710,5 @@ export function buildTimeline(events: Event[]): Item[] {
 }
 
 export function agentLabel(id: string): string {
-  return id === "codex" ? "Codex" : id === "threadline" ? "Threadline" : "Claude Code";
+  return agentName(id);
 }

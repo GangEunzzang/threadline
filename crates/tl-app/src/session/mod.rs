@@ -273,12 +273,18 @@ impl App {
                 let events = self.thread(id)?;
                 let before: Vec<_> = tl_core::session::kept(&events).into_iter().filter(|e| e.seq < seq).collect();
                 let label = |a: &str| self.agent_label(a);
+                let lost = tl_core::session::resume_for(&events, driver.id()).is_some_and(|p| !driver.resumes(&p.id));
                 let handoff = match tl_core::handoff::summary(&before, driver.id(), label) {
                     Some(s) => Some(s),
+                    None if lost => tl_core::handoff::recap(&before),
                     None => self.recap_before(id, seq)?,
                 };
-                match handoff {
+                let prompt = match handoff {
                     Some(summary) => format!("{summary}\n\n---\n\n{prompt}"),
+                    None => prompt,
+                };
+                match self.cli_note(id).filter(|_| matches!(purpose, RunPurpose::Build)) {
+                    Some(note) => format!("{note}\n\n{prompt}"),
                     None => prompt,
                 }
             }
@@ -310,13 +316,13 @@ impl App {
         let sink_run = run_id.clone();
         let sink_worktree = worktree.clone();
         let last_text = Arc::new(std::sync::Mutex::new(String::new()));
-        let agent_id = driver.id();
+        let agent_id = driver.id().to_string();
         let run_account = account.clone();
         let limit_hit: Arc<std::sync::Mutex<Option<Option<i64>>>> = Arc::default();
         let sink = Arc::new(move |ev: AgentEvent| {
             let kind = match ev {
                 AgentEvent::Limits { windows, hit, resets_ms } => {
-                    app.inner.ports.usage.note_run_on(agent_id, &run_account, &windows);
+                    app.inner.ports.usage.note_run_on(&agent_id, &run_account, &windows);
                     if hit && let Ok(mut h) = limit_hit.lock() {
                         *h = Some(resets_ms);
                     }
@@ -364,6 +370,11 @@ impl App {
                             if let Some(items) = tl_core::spec::criteria_block(&said) {
                                 let _ = app.record(&feature_id, EventKind::CriteriaReport { purpose, items });
                             }
+                            if purpose == RunPurpose::Build
+                                && let Some(notes) = tl_core::notes::notes_block(&said).filter(|n| !n.is_empty())
+                            {
+                                let _ = app.record(&feature_id, EventKind::LineNotes { run_id: sink_run.clone(), notes });
+                            }
                         }
                         RunPurpose::SpecAsk => {
                             if let Some(items) = tl_core::spec::suggestions_block(&said).filter(|i| !i.is_empty()) {
@@ -380,15 +391,15 @@ impl App {
                     let limited = if ok {
                         None
                     } else if let Some(resets) = hit {
-                        Some(resets.or_else(|| usage.blocked_until_on(agent_id, &run_account)))
+                        Some(resets.or_else(|| usage.blocked_until_on(&agent_id, &run_account)))
                     } else if summary.as_deref().is_some_and(tl_core::usage::says_limit_hit) {
-                        usage.ran_on(agent_id, &run_account);
-                        Some(usage.blocked_until_on(agent_id, &run_account))
+                        usage.ran_on(&agent_id, &run_account);
+                        Some(usage.blocked_until_on(&agent_id, &run_account))
                     } else {
                         None
                     };
-                    usage.ran_on(agent_id, &run_account);
-                    let limit = limited.map(|resets_ms| Limited { agent: agent_id, account: run_account.clone(), resets_ms });
+                    usage.ran_on(&agent_id, &run_account);
+                    let limit = limited.map(|resets_ms| Limited { agent: agent_id.clone(), account: run_account.clone(), resets_ms });
                     let silent = last_text.lock().map(|t| t.trim().is_empty()).unwrap_or(false);
                     let refused_move = moved && !ok && limit.is_none() && silent && purpose == RunPurpose::Build;
                     if in_cloud {
@@ -401,6 +412,9 @@ impl App {
                     if refused_move {
                         let _ = app.go_on_fresh(&feature_id, &sink_run, &run_account);
                     }
+                    if purpose == RunPurpose::Build {
+                        app.automation_after_run(&feature_id);
+                    }
                     return;
                 }
             };
@@ -408,8 +422,13 @@ impl App {
         });
         let read_only = matches!(purpose, RunPurpose::SpecReview | RunPurpose::SpecAsk);
         let mut extra_dirs: Vec<std::path::PathBuf> = options.attachments.iter().filter_map(|f| std::path::Path::new(f).parent().map(|p| p.to_path_buf())).collect();
+        extra_dirs.extend(feature.linked.iter().map(|l| std::path::PathBuf::from(&l.folder)));
         extra_dirs.sort();
         extra_dirs.dedup();
+        let prompt = match tl_core::project::agent_note(&self.home_name(), &feature.linked) {
+            Some(note) if purpose != RunPurpose::Compact => format!("{note}\n\n{prompt}"),
+            _ => prompt,
+        };
         let prompt = if tl_core::i18n::korean() && purpose != RunPurpose::Compact {
             format!("{prompt}\n\n(Write your replies to me in Korean. Keep code, identifiers, file names, commit messages and any JSON blocks in English.)")
         } else {
@@ -419,10 +438,11 @@ impl App {
             Some(p) => (Some(p.id), p.at.filter(|_| driver.can_rewind()), p.fork),
             None => (None, None, false),
         };
-        let allowed_tools = self.allowed_tools(id);
-        let mut env = self.inner.ports.agent_env.clone();
-        env.push(("THREADLINE_FEATURE".into(), id.to_string()));
-        env.push(("THREADLINE_REPO".into(), self.inner.repo.to_string_lossy().into_owned()));
+        let mut allowed_tools = self.allowed_tools(id);
+        allowed_tools.extend(self.cli_rules(read_only));
+        let mut env = self.repo_agent_env(std::path::Path::new(&worktree))?;
+        env.extend(self.agent_env(id));
+        crate::computer::add_tools(&mut env, &self.inner.ports.agent_env, id, &self.inner.repo);
         let request = RunRequest { cwd: worktree.into(), prompt, resume_session, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools, model, resume_at, fork_session, home, env, remote };
         if let Ok(mut stopped) = self.inner.stopped.lock() {
             stopped.remove(id);
@@ -440,7 +460,7 @@ impl App {
     }
 
     fn agent_label(&self, id: &str) -> String {
-        self.inner.ports.agents.iter().find(|a| a.id() == id).map(|a| a.label().to_string()).unwrap_or_else(|| id.to_string())
+        self.inner.ports.agents.find(id).map(|a| a.label().to_string()).unwrap_or_else(|| id.to_string())
     }
 
     /// The asked-for agent, else the repository's configured one, else the default.
@@ -450,9 +470,7 @@ impl App {
         self.inner
             .ports
             .agents
-            .iter()
-            .find(|a| a.id() == agent_id)
-            .cloned()
+            .find(agent_id)
             .ok_or_else(|| AppError::Rejected(t!("Unknown agent: {agent_id}", "알 수 없는 에이전트예요: {agent_id}")))
     }
 
@@ -492,7 +510,7 @@ impl App {
     /// account. The flag says it was moved.
     fn resumable(&self, id: &FeatureId, driver: &dyn AgentDriver, account: &str) -> AppResult<Option<(tl_core::session::SessionPoint, bool)>> {
         let thread = self.thread(id)?;
-        let Some(point) = tl_core::session::resume_for(&thread, driver.id()) else { return Ok(None) };
+        let Some(point) = tl_core::session::resume_for(&thread, driver.id()).filter(|p| driver.resumes(&p.id)) else { return Ok(None) };
         let from = tl_core::account::session_account(&thread, &point.id);
         let from = from.as_deref().unwrap_or(tl_core::SYSTEM_ACCOUNT);
         if from == account {
@@ -535,7 +553,7 @@ impl App {
             }
             return Ok((run.branch.clone(), run.worktree.clone(), run.base.clone(), run.session_id.clone()));
         }
-        let branch = format!("thread/{}-{}", id.as_str().to_lowercase(), slug(&feature.title));
+        let branch = tl_core::commit::branch_name(id.as_str(), &feature.title, !self.plain_branches());
         let path = self.inner.repo.join(".threadline").join("worktrees").join(id.as_str());
         let fork = self.fork_origin(id)?;
         let base = match &fork {
@@ -554,33 +572,8 @@ impl App {
         Ok((branch, path.to_string_lossy().into_owned(), base, None))
     }
 
-    /// Shares the heavy folders, copies the configured untracked files in and runs the setup command, as the team configured.
     fn prepare_worktree(&self, path: &std::path::Path) {
-        let Ok(Some(config)) = self.inner.ports.config.read(&self.inner.repo) else { return };
-        for shared in &config.shared {
-            let Some(folder) = tl_core::setup::clean_relative(&shared.path) else { continue };
-            let from = self.inner.repo.join(&folder);
-            let to = path.join(&folder);
-            if from.is_dir() && !to.exists() {
-                if let Some(dir) = to.parent() {
-                    let _ = std::fs::create_dir_all(dir);
-                }
-                let _ = self.inner.ports.project.share(&from, &to, shared.link);
-            }
-        }
-        for file in &config.copy {
-            let from = self.inner.repo.join(file);
-            let to = path.join(file);
-            if from.is_file() {
-                if let Some(dir) = to.parent() {
-                    let _ = std::fs::create_dir_all(dir);
-                }
-                let _ = std::fs::copy(&from, &to);
-            }
-        }
-        if let Some(setup) = config.setup.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            let _ = self.inner.ports.checks.run(path, setup);
-        }
+        self.prepare_folder(&self.inner.repo.clone(), path);
     }
 
     pub fn stop_run(&self, id: &FeatureId) -> AppResult<()> {
@@ -652,24 +645,26 @@ impl App {
         let steered = self.inner.steering.lock().is_ok_and(|mut s| s.remove(id));
         if !stopped && let Some(limit) = limited {
             let usage = &self.inner.ports.usage;
-            let next = usage.choose(limit.agent, Some(&limit.account), Some(&limit.account));
-            let back_ms = limit.resets_ms.or_else(|| usage.blocked_until_on(limit.agent, &limit.account));
-            if next != limit.account && self.note_switch(id, limit.agent, &limit.account, &next, back_ms).is_ok() {
+            let next = usage.choose(&limit.agent, Some(&limit.account), Some(&limit.account));
+            let back_ms = limit.resets_ms.or_else(|| usage.blocked_until_on(&limit.agent, &limit.account));
+            if next != limit.account && self.note_switch(id, &limit.agent, &limit.account, &next, back_ms).is_ok() {
                 let _ = self.go_on(id, run_id, &next);
                 return;
             }
-            let resets_ms = [limit.resets_ms, usage.next_ready_at(limit.agent, &limit.account)].into_iter().flatten().min();
+            let resets_ms = [limit.resets_ms, usage.next_ready_at(&limit.agent, &limit.account)].into_iter().flatten().min();
             let resumes = resets_ms.is_some() && usage.prefs().auto_continue;
             if self.record(id, EventKind::RunPaused { run_id: run_id.clone(), resets_ms, resumes }).is_ok()
                 && let (true, Some(at)) = (resumes, resets_ms)
             {
                 self.arm_resume(id, run_id, at);
             }
+            self.start_ready_workers();
             return;
         }
         if (!stopped || steered) && let Ok(feature) = &after {
             let _ = self.deliver_queued(id, feature);
         }
+        self.start_ready_workers();
     }
 
     /// Goes on with a run that stopped at a plan limit, a little after the limit resets.
@@ -777,7 +772,7 @@ impl App {
 
 /// A run that stopped at a plan limit: the account that ran out and when it starts over.
 pub(crate) struct Limited {
-    agent: &'static str,
+    agent: String,
     account: String,
     resets_ms: Option<i64>,
 }

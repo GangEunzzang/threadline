@@ -49,6 +49,7 @@ impl Run<'_> {
         self.with(|r| {
             if let Some(s) = r.steps.get_mut(step) {
                 push_log(&mut s.log, text);
+                s.log = self.app.inner.ports.redactor.mask(&s.log);
             }
         });
     }
@@ -123,7 +124,7 @@ impl Run<'_> {
             let dir = ports.runs.folder(repo, &id).map_err(|e| e.to_string())?;
             let mut vars = env.to_vec();
             vars.extend(journey_env(screen, &dir));
-            vars.extend(ports.agent_env.iter().filter(|(k, _)| k == "PATH").cloned());
+            crate::computer::add_path(&mut vars, &ports.agent_env);
             let output = Mutex::new(String::new());
             let end = ports.deployer.run(StepCommand { dir: repo, command: &command, env: &vars }, &|text| {
                 self.log(step, text);
@@ -234,11 +235,19 @@ impl Run<'_> {
                 }
             });
             self.save();
-            let env = self.env(i, &repo);
-            let result = match kind {
-                StepKind::Build | StepKind::Deploy => self.command(i, &dir, &command, &env),
-                StepKind::Health => self.health(i, &dir, &command, &env),
-                StepKind::Smoke => self.smoke(i, &env),
+            let result = match self.app.run_env(None, &repo) {
+                Err(e) => {
+                    self.log(i, &format!("{e}\n"));
+                    Err(e.to_string())
+                }
+                Ok(mut env) => {
+                    env.extend(self.env(i, &repo));
+                    match kind {
+                        StepKind::Build | StepKind::Deploy => self.command(i, &dir, &command, &env),
+                        StepKind::Health => self.health(i, &dir, &command, &env),
+                        StepKind::Smoke => self.smoke(i, &env),
+                    }
+                }
             };
             let now = self.now();
             self.with(|r| {

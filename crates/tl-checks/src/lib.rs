@@ -16,12 +16,17 @@ impl Checks for ShellChecks {
     }
 
     fn run(&self, dir: &Path, command: &str) -> CheckOutcome {
+        self.run_with(dir, command, &[])
+    }
+
+    fn run_with(&self, dir: &Path, command: &str, env: &[(String, String)]) -> CheckOutcome {
         let started = Instant::now();
         let spawned = Command::new("sh")
             .arg("-c")
             .arg(format!("{{ {command}\n}} 2>&1"))
             .current_dir(dir)
             .env("CI", "1")
+            .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -146,8 +151,11 @@ mod tests {
         assert!(fail.output.contains("code 3"));
     }
 }
+mod orphans;
 mod processes;
 pub use processes::ShellProcesses;
+mod remote_open;
+pub use remote_open::{open_remote, REMOTE_APPS};
 mod picker;
 mod terminals;
 pub use terminals::{PtyTerminals, TermSink};

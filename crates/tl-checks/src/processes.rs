@@ -22,6 +22,36 @@ struct Proc {
 pub struct ShellProcesses {
     procs: Mutex<HashMap<String, Proc>>,
     pickers: crate::picker::Pickers,
+    record: crate::orphans::Record,
+}
+
+impl ShellProcesses {
+    /// Keeps what runs in `file`, so a later background service can stop what this one leaves behind.
+    pub fn recording_to(file: PathBuf) -> Self {
+        Self { procs: Mutex::default(), pickers: crate::picker::Pickers::default(), record: crate::orphans::Record::at(file) }
+    }
+
+    /// Stops every command and what it started, before the background service exits.
+    pub fn stop_all(&self) {
+        let all: Vec<Proc> = self.procs.lock().map(|mut p| p.drain().map(|(_, v)| v).collect()).unwrap_or_default();
+        for mut p in all {
+            if p.exit.is_none() {
+                crate::orphans::stop_group(p.child.id());
+            }
+            let _ = p.child.try_wait();
+        }
+        self.record.clear();
+    }
+
+    /// A command started under `key` by an earlier background service that still runs, such as a preview holding its port.
+    fn stop_orphan(&self, key: &str) {
+        if let Some((pgid, command)) = self.record.get(key)
+            && crate::orphans::still_running(pgid, &command)
+        {
+            crate::orphans::stop_group(pgid);
+        }
+        self.record.remove(key);
+    }
 }
 
 fn kill_group(child: &Child) {
@@ -33,7 +63,14 @@ impl Processes for ShellProcesses {
         self.pickers.picker(upstream)
     }
 
+    fn picker_with(&self, upstream: &str, jar: Option<std::sync::Arc<dyn tl_core::ports::CookieJar>>) -> PortResult<String> {
+        self.pickers.picker_with(upstream, jar)
+    }
+
     fn start_with(&self, key: &str, dir: &Path, command: &str, env: &[(String, String)]) -> PortResult<()> {
+        if !self.procs.lock().is_ok_and(|p| p.contains_key(key)) {
+            self.stop_orphan(key);
+        }
         self.stop(key);
         let mut child = Command::new("sh")
             .arg("-c")
@@ -66,6 +103,7 @@ impl Processes for ShellProcesses {
                 }
             });
         }
+        self.record.add(key, child.id(), command);
         self.procs.lock().map_err(|_| PortError("lock".into()))?.insert(key.into(), Proc { command: command.into(), child, output, exit: None });
         Ok(())
     }
@@ -82,7 +120,16 @@ impl Processes for ShellProcesses {
         Some(ProcessView { command: p.command.clone(), running: p.exit.is_none(), exit_code: p.exit, output })
     }
 
+    fn running(&self) -> Vec<(String, u32)> {
+        let Ok(mut procs) = self.procs.lock() else { return Vec::new() };
+        procs
+            .iter_mut()
+            .filter_map(|(k, p)| (p.exit.is_none() && matches!(p.child.try_wait(), Ok(None))).then(|| (k.clone(), p.child.id())))
+            .collect()
+    }
+
     fn stop(&self, key: &str) {
+        self.record.remove(key);
         let removed = self.procs.lock().ok().and_then(|mut procs| procs.remove(key));
         if let Some(mut p) = removed
             && p.exit.is_none()
@@ -212,5 +259,33 @@ mod tests {
         assert!(p.view("b").expect("view").running);
         p.stop("b");
         assert!(p.view("b").is_none());
+    }
+
+    fn group_alive(pgid: u32) -> bool {
+        Command::new("pgrep").args(["-g", &pgid.to_string()]).output().is_ok_and(|o| !o.stdout.is_empty())
+    }
+
+    #[test]
+    fn a_new_service_stops_what_the_last_one_left_running_and_stop_all_ends_everything() {
+        let file = std::env::temp_dir().join(format!("tl-procs-{}.json", std::process::id()));
+        let dir = std::env::temp_dir();
+        let before = ShellProcesses::recording_to(file.clone());
+        before.start("preview", &dir, "sleep 61 && echo left").expect("starts");
+        let orphan = before.running()[0].1;
+        std::mem::forget(before);
+        assert!(group_alive(orphan), "left running, as when the service is killed");
+
+        let after = ShellProcesses::recording_to(file.clone());
+        after.start("preview", &dir, "sleep 62").expect("starts again");
+        assert!(!group_alive(orphan), "the old preview was stopped first");
+        let other = ShellProcesses::recording_to(file.clone());
+        other.start("unrelated", &dir, "sleep 63").expect("starts");
+        let fresh = after.running()[0].1;
+        let unrelated = other.running()[0].1;
+        after.stop_all();
+        assert!(!group_alive(fresh));
+        assert!(group_alive(unrelated), "only its own commands");
+        other.stop_all();
+        let _ = std::fs::remove_file(file);
     }
 }

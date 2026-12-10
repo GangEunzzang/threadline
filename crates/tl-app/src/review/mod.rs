@@ -7,12 +7,17 @@ use tl_core::{EventKind, FeatureId, FeatureView, RunPurpose};
 impl App {
     /// The agent reads the draft spec and the code, read-only, and asks about gaps.
     pub fn review_spec(&self, id: &FeatureId) -> AppResult<FeatureView> {
+        self.review_spec_with(id, None)
+    }
+
+    /// Like `review_spec`, with a chosen agent; none uses the repository's default.
+    pub fn review_spec_with(&self, id: &FeatureId, agent: Option<String>) -> AppResult<FeatureView> {
         let feature = self.idle(id)?;
         if feature.spec_approved {
             return Err(AppError::Rejected(t!("The spec is already approved.", "스펙을 이미 승인했어요.")));
         }
         let sent = self.record(id, EventKind::MessageSent { text: "Review the spec and ask about anything unclear.".into() })?;
-        let options = SendOptions { allow_commands: false, ..SendOptions::default() };
+        let options = SendOptions { allow_commands: false, agent, ..SendOptions::default() };
         self.launch(id, &feature, sent.seq, prompt::review(&feature), RunPurpose::SpecReview, None, &options)
     }
 

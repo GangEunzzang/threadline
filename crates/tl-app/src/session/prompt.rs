@@ -14,10 +14,12 @@ pub fn first_run(feature: &FeatureView, message: &str) -> String {
          {design}Work directly in this folder. It is a git worktree on its own branch. Do not commit; Threadline records your changes.\n\
          To check a desktop app (not a web page) on this Mac, drive it with the `threadline-computer` command (`threadline-computer help`); I'm asked before each app is used.\n\
          Keep replies short: say what you changed and anything you need from me.\n\n\
+         {notes}\n\n\
          My message:\n{message}{reminder}",
         id = feature.id,
         title = feature.title,
         spec = feature.spec.trim(),
+        notes = tl_core::notes::NOTES_CONTRACT,
         reminder = criteria_reminder(feature),
     )
 }

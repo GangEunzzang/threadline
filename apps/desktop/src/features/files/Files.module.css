@@ -122,22 +122,6 @@
 .pzLevel { min-width: 42px; text-align: center; font-size: 11px; color: var(--tl-muted); font-variant-numeric: tabular-nums; }
 .pzFit { height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--tl-sub); font-size: 12px; }
 .pzFit:hover { background: var(--tl-soft); color: var(--tl-ink); }
-.compare { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.compareBar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--tl-line); }
-.compareTitle { flex: 1; font-size: var(--tl-size-meta); color: var(--tl-muted); }
-.sideBySide { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 16px; min-height: 0; }
-.figure { margin: 0; display: flex; flex-direction: column; gap: 8px; align-items: center; min-width: 0; }
-.figure figcaption { align-self: flex-start; font-size: 11px; font-weight: 600; color: var(--tl-muted); text-transform: uppercase; letter-spacing: 0.04em; }
-.figure .image { max-height: 60vh; }
-.swipeWrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px; }
-.swipe { position: relative; display: grid; max-width: 100%; box-shadow: var(--tl-shadow); }
-.swipeImg { grid-area: 1 / 1; max-width: 100%; max-height: 60vh; display: block; }
-.swipeAfter { clip-path: inset(0 0 0 var(--swipe, 50%)); }
-.swipeLine { position: absolute; top: 0; bottom: 0; left: var(--swipe, 50%); width: 2px; margin-left: -1px; background: var(--tl-accent); pointer-events: none; }
-.swipeTag { position: absolute; top: 8px; padding: 2px 6px; border-radius: 5px; background: var(--tl-scrim); color: var(--tl-accent-ink); font-size: 11px; font-weight: 600; }
-.swipeTagBefore { left: 8px; }
-.swipeTagAfter { right: 8px; }
-.swipeRange { width: min(420px, 100%); accent-color: var(--tl-accent); }
 
 .rowDrop, .rowDrop:hover:not(:disabled) { background: var(--tl-accent-soft); box-shadow: inset 0 0 0 1px var(--tl-accent); color: var(--tl-ink); }
 .treeDrop { box-shadow: inset 0 0 0 2px var(--tl-accent); border-radius: 8px; }

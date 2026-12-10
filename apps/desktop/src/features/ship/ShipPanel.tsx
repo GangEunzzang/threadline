@@ -9,6 +9,9 @@ import { useDraft, usePrStatus, useShip, useShipOptions } from "./api";
 import { Checklist, checklist, failedScreens } from "./Checklist";
 import { PrPanel } from "./PrPanel";
 import { Timeline } from "./Timeline";
+import { StackCard } from "./StackCard";
+import { Threads } from "./Threads";
+import { HOST_LABEL } from "../../shared/hosts";
 import styles from "./Ship.module.css";
 
 const text: Dict<
@@ -24,7 +27,7 @@ const text: Dict<
     prAgainst: "Pull request opened against {target}",
     mergeCommit: "Merge commit",
     nothingPushed: " · {ago}. Nothing was pushed.",
-    pushed: "Pushed {ago}. Once it’s reviewed, merge it here or on GitHub.",
+    pushed: "Pushed {ago}. Once it’s reviewed, merge it here or on {host}.",
     openPr: "Open the pull request",
     reopensPr: "If the agent changes the code again, Ship opens up again and pushes to the same pull request.",
     reopens: "If the agent changes the code again, Ship opens up again.",
@@ -52,10 +55,10 @@ const text: Dict<
     stillWorking: "The agent is still working. You can ship when it finishes.",
     nothingYet: "Nothing to ship yet. Ship opens once the agent has changed something.",
     screensWarn: "The screen check failed on {names}. You can still ship.",
-    mergedOnGithub: "Merged into {target} on GitHub",
+    mergedOnGithub: "Merged into {target} on {host}",
     mergedAt: "Merged {ago}. The feature is shipped.",
     prClosed: "Pull request closed without merging",
-    closedBody: "Open a new pull request below, or reopen this one on GitHub.",
+    closedBody: "Open a new pull request below, or reopen this one on {host}.",
     asDraft: "Open as a draft",
     prOpenTitle: "Pull request open against {target}",
   },
@@ -65,7 +68,7 @@ const text: Dict<
     prAgainst: "{target} 대상으로 PR을 열었어요",
     mergeCommit: "병합 커밋",
     nothingPushed: " · {ago}. 푸시는 하지 않았어요.",
-    pushed: "{ago} 푸시했어요. 리뷰가 끝나면 여기나 GitHub에서 병합하세요.",
+    pushed: "{ago} 푸시했어요. 리뷰가 끝나면 여기나 {host}에서 병합하세요.",
     openPr: "PR 열기",
     reopensPr: "에이전트가 코드를 다시 바꾸면 출시가 다시 열리고, 같은 PR에 푸시해요.",
     reopens: "에이전트가 코드를 다시 바꾸면 출시가 다시 열려요.",
@@ -93,16 +96,16 @@ const text: Dict<
     stillWorking: "에이전트가 아직 작업 중이에요. 끝나면 출시할 수 있어요.",
     nothingYet: "아직 출시할 게 없어요. 에이전트가 무언가를 바꾸면 출시가 열려요.",
     screensWarn: "{names} 화면 점검에 실패했어요. 출시는 할 수 있어요.",
-    mergedOnGithub: "GitHub에서 {target}에 병합했어요",
+    mergedOnGithub: "{host}에서 {target}에 병합했어요",
     mergedAt: "{ago} 병합했어요. 출시를 마쳤어요.",
     prClosed: "PR이 병합되지 않고 닫혔어요",
-    closedBody: "아래에서 새 PR을 열거나, GitHub에서 이 PR을 다시 열어 주세요.",
+    closedBody: "아래에서 새 PR을 열거나, {host}에서 이 PR을 다시 열어 주세요.",
     asDraft: "초안으로 열기",
     prOpenTitle: "{target} 대상 PR 열림",
   },
 };
 
-function Shipped({ feature }: { feature: FeatureView }) {
+function Shipped({ feature, host }: { feature: FeatureView; host: string }) {
   const t = useT(text);
   const s = feature.shipped;
   if (!s || s.stale) return null;
@@ -112,7 +115,7 @@ function Shipped({ feature }: { feature: FeatureView }) {
     return (
       <section className={styles.prOpen} aria-label={t("shipped")}>
         <p className={styles.closedTitle}>{t("prClosed")}</p>
-        <p className={styles.help}>{t("closedBody")}</p>
+        <p className={styles.help}>{t("closedBody", { host })}</p>
       </section>
     );
   }
@@ -120,7 +123,7 @@ function Shipped({ feature }: { feature: FeatureView }) {
     <section className={pr && !merged ? styles.prOpen : styles.shipped} aria-label={t("shipped")}>
       <p className={pr && !merged ? styles.openTitle : styles.shippedTitle}>
         {(!pr || merged) && <Icon name="check" size={14} />}
-        {!pr ? t("mergedInto", { target: s.target }) : merged ? t("mergedOnGithub", { target: s.target }) : t("prOpenTitle", { target: s.target })}
+        {!pr ? t("mergedInto", { target: s.target }) : merged ? t("mergedOnGithub", { target: s.target, host }) : t("prOpenTitle", { target: s.target })}
       </p>
       <p className={styles.help}>
         {!pr ? (
@@ -131,7 +134,7 @@ function Shipped({ feature }: { feature: FeatureView }) {
         ) : merged ? (
           <>{t("mergedAt", { ago: ago(s.merged_ms!) })}</>
         ) : (
-          <>{t("pushed", { ago: ago(s.at_ms) })}</>
+          <>{t("pushed", { ago: ago(s.at_ms), host })}</>
         )}
       </p>
       {s.url && (
@@ -283,8 +286,10 @@ export function ShipPanel({ repo, feature }: { repo: string; feature: FeatureVie
   }
   return (
     <div className={styles.panel}>
-      <Shipped feature={feature} />
+      <Shipped feature={feature} host={HOST_LABEL[pr.data?.host ?? options.data?.host ?? "github"]} />
+      <StackCard repo={repo} feature={feature} />
       <PrPanel repo={repo} feature={feature} status={pr.data} loading={pr.isFetching} error={pr.error} onRefresh={() => void pr.refetch()} />
+      <Threads repo={repo} feature={feature} />
       <Checklist items={checklist(feature, pr.data)} />
       {options.error && <Notice>{options.error.message}</Notice>}
       {options.data && <Options repo={repo} feature={feature} options={options.data} />}

@@ -5,27 +5,36 @@ import { useLang, useT, type Dict, type LangPref } from "../../shared/i18n";
 import { muteKey, useNotifyPrefs } from "../../shared/notifyPrefs";
 import { Notice } from "../../shared/Notice";
 import { ScreenHeader } from "../../shared/ScreenHeader";
+import { useRoute } from "../../shared/route";
 import { useSetupDialog } from "../../shared/setupDialog";
 import { TERM_SIZES, useTermFont } from "../../shared/termFont";
-import { useTheme, type Theme } from "../../shared/theme";
 import { relativeTime } from "../../shared/time";
+import { AgentClisSection } from "./AgentClisSection";
 import { AccountsSection } from "./AccountsSection";
 import { AgentToolsSection } from "./AgentToolsSection";
+import { CliSection } from "./CliSection";
 import { CrashReports } from "./CrashReports";
+import { HostsSection } from "./HostsSection";
+import { ProjectsSection } from "./ProjectsSection";
+import { GitHosts } from "./GitHosts";
 import { Integrations } from "./Integrations";
 import { MachineSection } from "./MachineSection";
+import { PhoneSection } from "./PhoneSection";
+import { PluginsSection } from "./PluginsSection";
+import { ThemePicker } from "./ThemePicker";
 import { Toggle } from "./Toggle";
 import { UpdatesSection } from "./UpdatesSection";
+import { VoiceSection } from "./VoiceSection";
 import styles from "./Settings.module.css";
 
 const ALLOW_KEY = "threadline.allowCommands";
 
 const text: Dict<
   | "foldersTitle" | "removeShipped" | "foldersHelp" | "noFolders" | "inUse" | "shipped" | "inProgress" | "keep" | "keepLabel" | "remove"
-  | "settings" | "appearance" | "language" | "theme" | "matchSystem" | "light" | "dark" | "termSize"
+  | "settings" | "appearance" | "language" | "theme" | "termSize"
   | "notifications" | "notifyTitle" | "notifyMeta" | "sound" | "soundLabel" | "muted" | "unmute" | "muteHelp"
   | "agents" | "runTitle" | "runMeta" | "allowLabel" | "defaultsTitle" | "defaultsMeta" | "repoSetup"
-  | "privacy" | "noUsage" | "noUsageMeta"
+  | "privacy" | "noUsage" | "noUsageMeta" | "shortcuts" | "shortcutsMeta" | "change" | "bots" | "botsMeta" | "openBots"
 > = {
   en: {
     foldersTitle: "Feature folders · {name}",
@@ -42,9 +51,6 @@ const text: Dict<
     appearance: "Appearance",
     language: "Language",
     theme: "Theme",
-    matchSystem: "Match the system",
-    light: "Light",
-    dark: "Dark",
     termSize: "Terminal text size",
     notifications: "Notifications",
     notifyTitle: "Notify me when I’m in another app",
@@ -61,9 +67,15 @@ const text: Dict<
     defaultsTitle: "Default agent, checks, preview and folder setup",
     defaultsMeta: "Saved for your team in threadline/config.json.",
     repoSetup: "Repository setup",
+    shortcuts: "Keyboard shortcuts",
+    shortcutsMeta: "Every command and its keys. Change any of them.",
+    change: "Change",
     privacy: "Privacy",
     noUsage: "Threadline sends no usage data",
     noUsageMeta: "No analytics. Crash reports stay on this Mac unless you report one. Your code, specs and chats stay on this Mac and in your repository.",
+    bots: "Bots",
+    botsMeta: "Start and follow features from Slack, GitHub and Linear.",
+    openBots: "Open",
   },
   ko: {
     foldersTitle: "기능 폴더 · {name}",
@@ -81,9 +93,6 @@ const text: Dict<
     language: "언어",
     theme: "테마",
     termSize: "터미널 글자 크기",
-    matchSystem: "시스템 설정 따르기",
-    light: "라이트",
-    dark: "다크",
     notifications: "알림",
     notifyTitle: "다른 앱을 쓰는 중에도 알려 주기",
     notifyMeta: "에이전트 작업이 끝나거나, 디자인 시안이 나오거나, 점검이 끝나거나, 기능이 출시되면 알려요.",
@@ -99,9 +108,15 @@ const text: Dict<
     defaultsTitle: "기본 에이전트·점검·미리보기·폴더 준비",
     defaultsMeta: "threadline/config.json에 저장돼 팀이 같이 써요.",
     repoSetup: "저장소 설정",
+    shortcuts: "키보드 단축키",
+    shortcutsMeta: "모든 명령과 키 조합",
+    change: "바꾸기",
     privacy: "개인정보",
     noUsage: "Threadline은 사용 데이터를 보내지 않아요",
     noUsageMeta: "분석 데이터는 보내지 않아요. 크래시 보고는 직접 보고할 때만 나가요. 코드·스펙·대화는 이 Mac과 저장소에만 있어요.",
+    bots: "봇",
+    botsMeta: "Slack·GitHub·Linear에서 기능 시작과 진행 확인",
+    openBots: "열기",
   },
 };
 
@@ -159,14 +174,13 @@ function Folders({ repo }: { repo: RepoInfo }) {
 
 export function SettingsScreen({ repo }: { repo: RepoInfo }) {
   const t = useT(text);
-  const theme = useTheme((s) => s.theme);
   const langPref = useLang((s) => s.pref);
   const setLangPref = useLang((s) => s.setPref);
-  const setTheme = useTheme((s) => s.setTheme);
   const termSize = useTermFont((s) => s.size);
   const setTermSize = useTermFont((s) => s.setSize);
   const prefs = useNotifyPrefs();
   const openSetup = useSetupDialog((s) => s.setOpen);
+  const go = useRoute((s) => s.go);
   const features = useQuery({ queryKey: ["features", repo.path], queryFn: () => call("features.list", { repo: repo.path }) });
   const mutedHere = (features.data ?? []).filter((f) => prefs.muted.includes(muteKey(repo.path, f.id)));
   const allow = localStorage.getItem(ALLOW_KEY) !== "false";
@@ -188,15 +202,11 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
                 ))}
               </span>
             </div>
-            <div className={styles.row}>
-              <span className={styles.rowTitle}>{t("theme")}</span>
-              <span className={styles.segment} role="radiogroup" aria-label={t("theme")}>
-                {(["system", "light", "dark"] as Theme[]).map((m) => (
-                  <button key={m} role="radio" aria-checked={theme === m} className={theme === m ? styles.segOn : styles.seg} onClick={() => setTheme(m)}>
-                    {m === "system" ? t("matchSystem") : m === "light" ? t("light") : t("dark")}
-                  </button>
-                ))}
-              </span>
+            <div className={styles.block}>
+              <div className={styles.row}>
+                <span className={styles.rowTitle}>{t("theme")}</span>
+              </div>
+              <ThemePicker />
             </div>
             <div className={styles.row}>
               <span className={styles.rowTitle}>{t("termSize")}</span>
@@ -210,7 +220,20 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
             </div>
           </div>
         </section>
+        <section className={styles.section}>
+          <h2 className={styles.sectionTitle}>{t("shortcuts")}</h2>
+          <div className={styles.card}>
+            <div className={styles.row}>
+              <span className={styles.rowText}>
+                <span className={styles.rowTitle}>{t("shortcuts")}</span>
+                <span className={styles.rowMeta}>{t("shortcutsMeta")}</span>
+              </span>
+              <Button onClick={() => go({ name: "shortcuts" })}>{t("change")}</Button>
+            </div>
+          </div>
+        </section>
         <MachineSection />
+        <VoiceSection />
         <UpdatesSection />
         <section className={styles.section}>
           <h2 className={styles.sectionTitle}>{t("notifications")}</h2>
@@ -268,8 +291,14 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
             </div>
           </div>
         </section>
+        <ProjectsSection repo={repo} />
+        <HostsSection />
+        <PhoneSection />
         <AccountsSection />
+        <AgentClisSection />
         <AgentToolsSection repo={repo} />
+        <PluginsSection />
+        <CliSection />
         <section className={styles.section}>
           <h2 className={styles.sectionTitle}>{t("privacy")}</h2>
           <div className={styles.card}>
@@ -282,7 +311,20 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
           </div>
           <CrashReports />
         </section>
+        <GitHosts repo={repo} />
         <Integrations repo={repo} />
+        <section className={styles.section}>
+          <h2 className={styles.sectionTitle}>{t("bots")}</h2>
+          <div className={styles.card}>
+            <div className={styles.row}>
+              <span className={styles.rowText}>
+                <span className={styles.rowTitle}>{t("bots")}</span>
+                <span className={styles.rowMeta}>{t("botsMeta")}</span>
+              </span>
+              <Button onClick={() => go({ name: "bots" })}>{t("openBots")}</Button>
+            </div>
+          </div>
+        </section>
         <Folders repo={repo} />
       </div>
     </>

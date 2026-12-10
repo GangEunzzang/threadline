@@ -16,7 +16,7 @@ import styles from "./Terminal.module.css";
 
 const text: Dict<
   | "splitRight" | "splitDown" | "close" | "exited" | "exitedCode" | "restart" | "find" | "prev" | "next" | "closeFind" | "noMatches"
-  | "matches" | "starting" | "lost" | "restored"
+  | "matches" | "starting" | "lost" | "restored" | "asleep" | "asleepTitle" | "wake"
 > = {
   en: {
     splitRight: "Split right (⌘D)",
@@ -34,6 +34,9 @@ const text: Dict<
     starting: "Starting…",
     lost: "Lost this terminal: {error}",
     restored: "Restored from before restart",
+    asleep: "Hibernated",
+    asleepTitle: "Stopped while idle to save memory. Wake picks the session back up.",
+    wake: "Wake",
   },
   ko: {
     splitRight: "오른쪽으로 나누기 (⌘D)",
@@ -51,6 +54,9 @@ const text: Dict<
     starting: "시작하는 중…",
     lost: "터미널 연결 끊김: {error}",
     restored: "재시작 전 출력",
+    asleep: "절전",
+    asleepTitle: "쉬는 동안 메모리 절약으로 멈춤 · 깨우면 세션 이어서 진행",
+    wake: "깨우기",
   },
 };
 
@@ -73,7 +79,7 @@ function theme() {
   };
 }
 
-type State = { kind: "starting" } | { kind: "running" } | { kind: "exited"; code: number | null } | { kind: "lost"; error: string };
+type State = { kind: "starting" } | { kind: "running" } | { kind: "exited"; code: number | null; asleep?: boolean } | { kind: "lost"; error: string };
 
 type Props = {
   repo: string;
@@ -154,7 +160,7 @@ export function TermView({ repo, feature, pane, title, agent, focused, visible, 
 
     const apply = (e: PaneEvent) => {
       if (e.kind === "exit") {
-        setState({ kind: "exited", code: e.code });
+        setState({ kind: "exited", code: e.code, asleep: e.asleep });
         handlers.current.onRunning(false);
         return;
       }
@@ -358,9 +364,17 @@ export function TermView({ repo, feature, pane, title, agent, focused, visible, 
       </div>
       {(state.kind === "exited" || state.kind === "lost") && (
         <div className={styles.ended} role="status">
-          <span className={styles.endedText}>{state.kind === "lost" ? t("lost", { error: state.error }) : state.code === null || state.code === 0 ? t("exited") : t("exitedCode", { code: state.code })}</span>
+          <span className={styles.endedText} title={state.kind === "exited" && state.asleep ? t("asleepTitle") : undefined}>
+            {state.kind === "lost"
+              ? t("lost", { error: state.error })
+              : state.asleep
+                ? t("asleep")
+                : state.code === null || state.code === 0
+                  ? t("exited")
+                  : t("exitedCode", { code: state.code })}
+          </span>
           <Button kind="primary" onClick={() => restartRef.current()}>
-            {t("restart")}
+            {state.kind === "exited" && state.asleep ? t("wake") : t("restart")}
           </Button>
           <Button onClick={onClose}>{t("close")}</Button>
         </div>

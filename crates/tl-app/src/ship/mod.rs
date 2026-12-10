@@ -1,4 +1,6 @@
 mod pr;
+mod stack;
+mod threads;
 
 pub(crate) use pr::{pr_url, Poll};
 use tl_core::t;
@@ -24,29 +26,21 @@ impl App {
         let pull_request_blocked = if !ports.vcs.has_remote(&self.inner.repo) {
             Some(t!("This repository has no origin remote to push to.", "이 저장소에는 푸시할 origin 원격이 없어요."))
         } else {
-            ports.prs.unavailable_reason()
+            ports.prs.unavailable_at(&self.inner.repo)
+        };
+        let merge_blocked = match &feature.stacked_on {
+            Some(parent) => Some(t!("This builds on {parent}. Ship {parent} first, or open a pull request into its branch.", "{parent} 위에 쌓은 기능이에요. {parent}을 먼저 출시하거나 그 브랜치로 PR을 열어 주세요.")),
+            None => merge_blocked,
         };
         let pr_base = tl_core::branch::short_name(&self.upstream(&feature)).to_string();
-        Ok(ShipOptions { branch: run.branch, target, pr_base, merge_blocked, pull_request_blocked })
+        let host = ports.prs.host(&self.inner.repo);
+        Ok(ShipOptions { branch: run.branch, target, pr_base, merge_blocked, pull_request_blocked, host })
     }
 
     /// Pull request text from what happened: the agent's last summary, done-when progress, decisions and checks.
     pub fn pr_draft(&self, id: &FeatureId) -> AppResult<PrDraft> {
         let feature = self.load(id)?;
-        let events = self.inner.ports.store.events(id)?;
-        let mut build_runs = std::collections::HashSet::new();
-        let mut summary = String::new();
-        for e in &events {
-            match &e.kind {
-                EventKind::RunStarted { run_id, purpose: RunPurpose::Build, .. } => {
-                    build_runs.insert(run_id.clone());
-                }
-                EventKind::RunFinished { run_id, summary: Some(s), .. } if build_runs.contains(run_id) && !s.trim().is_empty() => {
-                    summary = tl_core::spec::without_blocks(s);
-                }
-                _ => {}
-            }
-        }
+        let summary = self.build_summary(id)?;
         let mut body = String::new();
         if !summary.is_empty() {
             body.push_str(&format!("## What changed
@@ -88,6 +82,24 @@ impl App {
         Ok(PrDraft { title: feature.title.clone(), body })
     }
 
+    /// What the agent said it did in its last build run.
+    pub(crate) fn build_summary(&self, id: &FeatureId) -> AppResult<String> {
+        let mut build_runs = std::collections::HashSet::new();
+        let mut summary = String::new();
+        for e in &self.inner.ports.store.events(id)? {
+            match &e.kind {
+                EventKind::RunStarted { run_id, purpose: RunPurpose::Build, .. } => {
+                    build_runs.insert(run_id.clone());
+                }
+                EventKind::RunFinished { run_id, summary: Some(s), .. } if build_runs.contains(run_id) && !s.trim().is_empty() => {
+                    summary = tl_core::spec::without_blocks(s);
+                }
+                _ => {}
+            }
+        }
+        Ok(summary)
+    }
+
     pub fn pr_status(&self, id: &FeatureId) -> AppResult<PrStatus> {
         let feature = self.load(id)?;
         let url = pr_url(&feature)?;
@@ -99,8 +111,20 @@ impl App {
     /// Sends failing checks and review comments to the agent as one message.
     pub fn pr_feedback(&self, id: &FeatureId) -> AppResult<FeatureView> {
         let status = self.pr_status(id)?;
-        let message = status.feedback().ok_or_else(|| AppError::Rejected(t!("Nothing to fix: no failing checks or comments.", "고칠 게 없어요. 실패한 점검이나 코멘트가 없어요.")))?;
-        self.send_message(id, &message, crate::session::SendOptions::default())
+        let feature = self.load(id)?;
+        let linked: Vec<String> = feature
+            .linked
+            .iter()
+            .filter_map(|l| l.shipped.as_ref().filter(|s| !s.failing.is_empty()).map(|s| format!("- {} ({}): failing {}", l.name, l.folder, s.failing.join(", "))))
+            .collect();
+        let mut message = status.feedback().unwrap_or_default();
+        if !linked.is_empty() {
+            message.push_str(&format!("\n\nChecks failing on the other repositories' pull requests:\n{}", linked.join("\n")));
+        }
+        if message.trim().is_empty() {
+            return Err(AppError::Rejected(t!("Nothing to fix: no failing checks or comments.", "고칠 게 없어요. 실패한 점검이나 코멘트가 없어요.")));
+        }
+        self.send_message(id, message.trim(), crate::session::SendOptions::default())
     }
 
     pub fn ship(&self, id: &FeatureId, method: ShipMethod) -> AppResult<FeatureView> {
@@ -113,8 +137,9 @@ impl App {
 
     /// Like `ship_with`; `draft` opens a new pull request as a draft.
     pub fn ship_as(&self, id: &FeatureId, method: ShipMethod, text: Option<PrDraft>, as_draft: bool) -> AppResult<FeatureView> {
+        self.name_branch(id)?;
         let feature = self.load(id)?;
-        if feature.files.is_empty() {
+        if feature.files.is_empty() && feature.linked.is_empty() {
             return Err(AppError::Rejected(t!("There’s nothing to ship yet.", "아직 출시할 게 없어요.")));
         }
         if feature.checks.as_ref().is_some_and(|c| c.running) {
@@ -122,7 +147,7 @@ impl App {
         }
         let options = self.ship_options(id)?;
         let blocked = match method {
-            ShipMethod::Merge => options.merge_blocked,
+            ShipMethod::Merge => options.merge_blocked.or_else(|| self.linked_merge_blocked(&feature)),
             ShipMethod::PullRequest => options.pull_request_blocked,
         };
         if let Some(reason) = blocked {
@@ -139,6 +164,8 @@ impl App {
         let open_pr = feature.shipped.as_ref().and_then(|s| s.open_pr()).map(str::to_string);
         ports.specs.write(worktree, id, &feature.title, &feature.spec)?;
         ports.vcs.commit_all(worktree, &format!("{title}\n\nSpec: threadline/specs/{id}.md"))?;
+        let body = format!("{}\n\n---\nShipped from Threadline · {id}", draft.body.trim());
+        let linked_prs = self.ship_linked(id, &feature, method, &title, &body, as_draft)?;
 
         let (commit, url) = match method {
             ShipMethod::Merge => {
@@ -156,8 +183,10 @@ impl App {
                 (ports.vcs.head(worktree)?, open_pr)
             }
             ShipMethod::PullRequest => {
+                if let Some(parent) = feature.stacked_on.as_ref().and_then(|p| self.load(p).ok()).and_then(|p| p.last_run) {
+                    ports.vcs.push(&self.inner.repo, &parent.branch)?;
+                }
                 ports.vcs.push(worktree, &run.branch)?;
-                let body = format!("{}\n\n---\nShipped from Threadline · {id}", draft.body.trim());
                 let url = ports.prs.open(PullRequest {
                     dir: worktree,
                     branch: &run.branch,
@@ -169,6 +198,13 @@ impl App {
                 (ports.vcs.head(worktree)?, Some(url))
             }
         };
+        if let Some(url) = &url
+            && linked_prs.iter().any(|p| feature.linked.iter().any(|l| l.name == p.name && l.shipped.is_none()))
+        {
+            let mut prs = vec![crate::projects::OpenedPr { name: self.home_name(), url: url.clone(), dir: worktree.to_path_buf() }];
+            prs.extend(linked_prs);
+            self.link_prs(id, &prs, &body);
+        }
         let target = if method == ShipMethod::PullRequest { options.pr_base } else { options.target };
         self.record(id, EventKind::Shipped { method, commit, target, url })?;
         self.load(id)

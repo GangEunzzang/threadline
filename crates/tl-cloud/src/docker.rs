@@ -38,14 +38,14 @@ pub fn devcontainer_image(text: &str) -> Option<String> {
 }
 
 impl WorkspaceProvider for Docker {
-    fn id(&self) -> &'static str {
-        "docker"
+    fn id(&self) -> String {
+        "docker".into()
     }
 
     fn info(&self, repo: &Path) -> CloudProvider {
         let image = image_for(repo);
         let mut p = CloudProvider {
-            id: self.id().into(),
+            id: self.id(),
             label: "Docker".into(),
             machine: t!("Container on this Mac · {image}", "이 Mac의 컨테이너 · {image}"),
             ready: false,

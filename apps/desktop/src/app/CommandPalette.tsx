@@ -3,10 +3,11 @@ import { useT, type Dict } from "../shared/i18n";
 import styles from "./CommandPalette.module.css";
 import { filterCommands, type Command } from "./palette";
 
-const text: Dict<"palette" | "placeholder" | "search" | "none" | "move" | "open" | "close" | "Features" | "Go to" | "Actions"> = {
+const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "none" | "move" | "open" | "close" | "Features" | "Go to" | "Actions"> = {
   en: {
     palette: "Command palette",
     placeholder: "Jump to a feature, page or action…",
+    jumpPlaceholder: "Jump to a feature…",
     search: "Search commands",
     none: "Nothing matches “{query}”.",
     move: "↑↓ to move",
@@ -19,6 +20,7 @@ const text: Dict<"palette" | "placeholder" | "search" | "none" | "move" | "open"
   ko: {
     palette: "명령 팔레트",
     placeholder: "기능, 화면, 동작으로 바로 가기…",
+    jumpPlaceholder: "기능으로 바로 가기…",
     search: "명령 검색",
     none: "“{query}”와 맞는 항목이 없어요.",
     move: "↑↓ 이동",
@@ -30,12 +32,12 @@ const text: Dict<"palette" | "placeholder" | "search" | "none" | "move" | "open"
   },
 };
 
-export function CommandPalette({ commands, onClose }: { commands: Command[]; onClose: () => void }) {
+export function CommandPalette({ commands, only, onClose }: { commands: Command[]; only?: Command["group"]; onClose: () => void }) {
   const t = useT(text);
   const ref = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
-  const results = useMemo(() => filterCommands(commands, query).slice(0, 30), [commands, query]);
+  const results = useMemo(() => filterCommands(only ? commands.filter((c) => c.group === only) : commands, query).slice(0, 30), [commands, only, query]);
   useEffect(() => {
     ref.current?.showModal();
   }, []);
@@ -52,7 +54,7 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
         autoComplete="off"
         autoCorrect="off"
         spellCheck={false}
-        placeholder={t("placeholder")}
+        placeholder={only ? t("jumpPlaceholder") : t("placeholder")}
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);

@@ -19,6 +19,30 @@ pub struct ComputerStep {
     pub ms: u64,
 }
 
+/// Puts the folder with Threadline's tools (the `PATH` entry of `tools`) in front of the command's PATH.
+pub(crate) fn add_path(env: &mut Vec<(String, String)>, tools: &[(String, String)]) {
+    let Some((_, dir)) = tools.iter().find(|(k, _)| k == "PATH") else { return };
+    match env.iter_mut().find(|(k, _)| k == "PATH") {
+        Some((_, path)) => *path = format!("{dir}:{path}"),
+        None => env.push(("PATH".into(), format!("{dir}:{}", std::env::var("PATH").unwrap_or_default()))),
+    }
+}
+
+/// What an agent run needs to call `threadline-computer`: the tool on its PATH, the socket, and its feature.
+pub(crate) fn add_tools(env: &mut Vec<(String, String)>, tools: &[(String, String)], id: &FeatureId, repo: &std::path::Path) {
+    add_path(env, tools);
+    let mut put = |k: &str, v: String| {
+        if !env.iter().any(|(n, _)| n == k) {
+            env.push((k.into(), v));
+        }
+    };
+    for (k, v) in tools.iter().filter(|(k, _)| k != "PATH") {
+        put(k, v.clone());
+    }
+    put("THREADLINE_FEATURE", id.to_string());
+    put("THREADLINE_REPO", repo.to_string_lossy().into_owned());
+}
+
 impl App {
     /// The evidence run for the feature's current agent run, made on first use.
     fn computer_run(&self, id: &FeatureId, feature: &FeatureView, app: &str) -> AppResult<(String, String)> {
@@ -113,5 +137,20 @@ impl App {
         always.retain(|a| !same_app(a, app));
         self.inner.ports.computer.set_always(&self.inner.repo, &always)?;
         Ok(always)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tools_folder_goes_in_front_of_a_path_already_set() {
+        let mut env = vec![("PATH".to_string(), "/cli:/usr/bin".to_string()), ("THREADLINE_FEATURE".to_string(), "FEAT-2".to_string())];
+        add_tools(&mut env, &[("PATH".into(), "/data/bin".into()), ("THREADLINE_SOCKET".into(), "/data/daemon.sock".into())], &FeatureId::from_number(2), std::path::Path::new("/r"));
+        assert_eq!(env[0].1, "/data/bin:/cli:/usr/bin");
+        assert!(env.contains(&("THREADLINE_SOCKET".into(), "/data/daemon.sock".into())));
+        assert_eq!(env.iter().filter(|(k, _)| k == "THREADLINE_FEATURE").count(), 1);
+        assert!(env.contains(&("THREADLINE_REPO".into(), "/r".into())));
     }
 }
