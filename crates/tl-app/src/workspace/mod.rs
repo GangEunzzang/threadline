@@ -10,7 +10,7 @@ use tl_core::ports::ProcessView;
 use tl_core::FeatureId;
 
 impl App {
-    fn process_key(&self, id: &FeatureId, kind: ProcessKind) -> String {
+    pub(crate) fn process_key(&self, id: &FeatureId, kind: ProcessKind) -> String {
         format!("{}#{}#{:?}", self.repo().display(), id, kind)
     }
 
@@ -58,8 +58,11 @@ impl App {
     }
 
     pub fn preview(&self, id: &FeatureId) -> AppResult<PreviewView> {
+        self.touch(id);
         let preview = self.inner.ports.config.read(self.repo())?.and_then(|c| c.preview).unwrap_or_default();
         let process = self.process(id, ProcessKind::Preview);
+        let running = process.as_ref().is_some_and(|p| p.running);
+        let asleep = !running && self.is_asleep(&self.preview_part(id));
         let ready = process.as_ref().is_some_and(|p| p.running) && answers(&preview.url);
         let profile = self.browser().active;
         let picker = if ready {
@@ -68,7 +71,7 @@ impl App {
         } else {
             None
         };
-        Ok(PreviewView { configured: !preview.command.trim().is_empty(), command: preview.command, url: preview.url, ready, process, picker, profile })
+        Ok(PreviewView { configured: !preview.command.trim().is_empty(), command: preview.command, url: preview.url, ready, process, picker, profile, asleep })
     }
 
     pub fn start_preview(&self, id: &FeatureId) -> AppResult<PreviewView> {
@@ -80,6 +83,7 @@ impl App {
         let env = self.run_env(Some(id), &dir)?;
         self.reset_guest();
         self.inner.ports.processes.start_with(&self.process_key(id, ProcessKind::Preview), &dir, &view.command, &env)?;
+        self.wake_mark(&self.preview_part(id));
         self.preview(id)
     }
 

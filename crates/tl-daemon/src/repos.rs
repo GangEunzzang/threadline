@@ -61,12 +61,12 @@ fn term_sink(tx: broadcast::Sender<String>, redactor: Arc<tl_core::Redactor>) ->
                 send(data(pane, start, &ready));
             }
         }
-        tl_core::ports::TermOutput::Exit { pane, code } => {
+        tl_core::ports::TermOutput::Exit { pane, code, asleep } => {
             let rest = held.lock().ok().and_then(|mut h| h.remove(&pane));
             if let Some(rest) = rest.filter(|r| !r.bytes.is_empty()) {
                 send(data(pane.clone(), rest.at, &rest.bytes));
             }
-            send(DaemonEvent::TermExit { pane, code });
+            send(DaemonEvent::TermExit { pane, code, asleep });
         }
     })
 }
@@ -98,6 +98,7 @@ pub struct Repos {
     pub agents: tl_core::ports::AgentList,
     pub clis: Arc<crate::agents::Agents>,
     pub plugins: Arc<crate::plugins::Plugins>,
+    pub monitor: Arc<crate::monitor::Monitor>,
     terminals: Arc<tl_checks::PtyTerminals>,
     pub projects: crate::projects::Projects,
     pub remotes: Arc<crate::remote::Remotes>,
@@ -115,6 +116,7 @@ impl Repos {
         let machine = Arc::new(crate::machine::Machine::load(&data_dir));
         let claude = Arc::new(tl_agents::ClaudeSetup::new(data_dir.join("agent-tools")));
         claude.set(machine.prefs().user_tools);
+        let processes = Arc::new(tl_checks::ShellProcesses::recording_to(data_dir.join("processes.json")));
         let redactor = Arc::new(tl_core::Redactor::default());
         let terminals = Arc::new(tl_checks::PtyTerminals::saving_to(term_sink(events.clone(), redactor.clone()), data_dir.join("terminals")));
         claude.set_allow_user_mcp(machine.prefs().allow_user_mcp);
@@ -133,11 +135,12 @@ impl Repos {
             apps: Mutex::new(HashMap::new()),
             events,
             started_ms: SystemClock.now_ms(),
-            processes: Arc::new(tl_checks::ShellProcesses::default()),
+            processes,
             usage: Arc::new(tl_app::usage::UsageBook::with_accounts(tl_agents::builtin(claude.clone()), Arc::new(SystemClock), accounts)),
             agents,
             machine,
             claude,
+            monitor: Arc::default(),
             terminals,
             browser: Arc::new(tl_project::LocalBrowser::new(&data_dir)),
             vault: Arc::new(tl_project::LocalVault::new(&data_dir)),
@@ -198,6 +201,11 @@ impl Repos {
 
     pub fn save_terminals(&self) {
         tl_core::ports::Terminals::flush(self.terminals.as_ref());
+    }
+
+    /// Stops preview servers and other commands, with everything they started, before the background service exits.
+    pub fn stop_processes(&self) {
+        self.processes.stop_all();
     }
 
     pub fn open(&self, path: &str) -> Result<(App, RepoInfo), String> {

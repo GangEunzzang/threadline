@@ -14,4 +14,8 @@ parallel_agents: number,
 /**
  * A LaunchAgent starts the background service at login, so automations run before the app is opened.
  */
-start_at_login: boolean, };
+start_at_login: boolean, 
+/**
+ * Minutes before idle preview servers and agent terminals are put to sleep; 0 means never.
+ */
+sleep_after_min: number, };

@@ -79,6 +79,8 @@ jobs:
           mkdir -p target/release
           cp target/${{ matrix.target }}/release/threadline-daemon target/release/threadline-daemon
           cp target/${{ matrix.target }}/release/threadline target/release/threadline
+          arch=$([ "${{ matrix.target }}" = x86_64-apple-darwin ] && echo x86_64 || echo arm64)
+          cd apps/desktop/src-tauri && xcrun swiftc -O -target "$arch-apple-macosx12.0" voice/main.swift -o ../../../target/release/threadline-voice -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker voice/Info.plist
       - uses: actions/download-artifact@v4
         with:
           pattern: threadline-linux-*

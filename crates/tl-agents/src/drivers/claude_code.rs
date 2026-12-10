@@ -278,6 +278,10 @@ impl RunHandle for Session {
         self.child.cancel();
     }
 
+    fn pid(&self) -> Option<u32> {
+        self.child.pid()
+    }
+
     fn send(&self, text: &str) -> PortResult<()> {
         let mut turns = self.turns.lock().map_err(|_| PortError::new("session lock"))?;
         let stdin = turns.stdin.as_mut().ok_or_else(|| PortError::new("the run is ending"))?;

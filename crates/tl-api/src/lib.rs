@@ -567,6 +567,16 @@ pub enum Request {
     /// A plugin sets what its sidebar panel shows.
     #[serde(rename = "plugin.panel")]
     PluginPanel { nodes: Vec<tl_core::plugin::UiNode> },
+    /// What Threadline runs now. `full` is the Resources screen: sampled every 2 s while it asks, with feature folder sizes.
+    #[serde(rename = "resources.get")]
+    ResourcesGet { #[serde(default)] #[ts(optional)] full: Option<bool> },
+    #[serde(rename = "resources.stop")]
+    ResourcesStop { repo: String, id: String },
+    #[serde(rename = "resources.wake")]
+    ResourcesWake { repo: String, id: String },
+    /// Puts every preview and agent terminal idle for a minute or more to sleep now.
+    #[serde(rename = "resources.sleep_idle")]
+    ResourcesSleepIdle,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -690,7 +700,7 @@ pub enum DaemonEvent {
     Thread { repo: String, event: Event },
     /// Live output of a terminal pane, base64; `at` is the pane's byte count before it.
     TermData { pane: String, #[ts(type = "number")] at: u64, data: String },
-    TermExit { pane: String, code: Option<i32> },
+    TermExit { pane: String, code: Option<i32>, #[serde(default)] asleep: bool },
     /// An SSH host's connection changed: state, latency, agents.
     Host { host: tl_core::remote::HostView },
     /// A plugin was added, switched, failed, or changed its panel.

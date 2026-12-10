@@ -2,10 +2,11 @@ use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize}
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::thread;
-use std::time::Duration;
-use tl_core::ports::{PaneSnapshot, PortError, PortResult, TermOutput, Terminals};
+use std::time::{Duration, Instant};
+use tl_core::ports::{PaneActivity, PaneSnapshot, PortError, PortResult, TermOutput, Terminals};
 use tl_core::t;
 
 /// Output kept per pane for a window that opens it later.
@@ -30,6 +31,18 @@ struct Pane {
     out: Arc<Mutex<Scrollback>>,
     /// Output this pane had before the background service last stopped.
     before: Vec<u8>,
+    pid: Option<u32>,
+    /// When something was last typed into it or shown by it.
+    last: Arc<Mutex<Instant>>,
+    asleep: Arc<AtomicBool>,
+}
+
+impl Pane {
+    fn touch(&self) {
+        if let Ok(mut l) = self.last.lock() {
+            *l = Instant::now();
+        }
+    }
 }
 
 type Panes = Arc<Mutex<HashMap<String, Arc<Pane>>>>;
@@ -68,6 +81,10 @@ fn save(dir: &Path, panes: &Mutex<HashMap<String, Arc<Pane>>>) {
         Ok(p) => p.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
         Err(_) => return,
     };
+    save_panes(dir, all);
+}
+
+fn save_panes(dir: &Path, all: Vec<(String, Arc<Pane>)>) {
     let _ = std::fs::create_dir_all(dir);
     for (id, pane) in all {
         let Some(path) = saved_file(dir, &id) else { continue };
@@ -152,7 +169,10 @@ impl Terminals for PtyTerminals {
         let writer = pair.master.take_writer().map_err(|e| fail(e.to_string()))?;
         let out = Arc::new(Mutex::new(Scrollback { data: Vec::new(), end: 0, saved_end: 0, exit: None }));
         let before = self.store.as_deref().and_then(|d| saved_file(d, id)).and_then(|f| std::fs::read(f).ok()).unwrap_or_default();
-        let pane = Arc::new(Pane { master: Mutex::new(pair.master), writer: Mutex::new(writer), child: Arc::new(Mutex::new(child)), out: out.clone(), before });
+        let pid = child.process_id();
+        let last = Arc::new(Mutex::new(Instant::now()));
+        let asleep = Arc::new(AtomicBool::new(false));
+        let pane = Arc::new(Pane { master: Mutex::new(pair.master), writer: Mutex::new(writer), child: Arc::new(Mutex::new(child)), out: out.clone(), before, pid, last: last.clone(), asleep: asleep.clone() });
         let child = pane.child.clone();
         panes.insert(id.to_string(), pane);
         drop(panes);
@@ -164,6 +184,9 @@ impl Terminals for PtyTerminals {
                 match reader.read(&mut buf) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
+                        if let Ok(mut l) = last.lock() {
+                            *l = Instant::now();
+                        }
                         let at = match out.lock() {
                             Ok(mut o) => {
                                 let at = o.end;
@@ -182,7 +205,7 @@ impl Terminals for PtyTerminals {
             if let Ok(mut o) = out.lock() {
                 o.exit = Some(code);
             }
-            sink(TermOutput::Exit { pane: key, code });
+            sink(TermOutput::Exit { pane: key, code, asleep: asleep.load(Ordering::SeqCst) });
         });
         Ok(true)
     }
@@ -195,6 +218,7 @@ impl Terminals for PtyTerminals {
 
     fn write(&self, id: &str, data: &[u8]) -> PortResult<()> {
         let pane = self.pane(id)?;
+        pane.touch();
         let mut w = pane.writer.lock().map_err(|_| PortError("lock".into()))?;
         w.write_all(data).and_then(|_| w.flush()).map_err(|e| PortError(e.to_string()))
     }
@@ -220,6 +244,32 @@ impl Terminals for PtyTerminals {
     fn flush(&self) {
         if let Some(dir) = &self.store {
             save(dir, &self.panes);
+        }
+    }
+
+    fn activity(&self) -> Vec<PaneActivity> {
+        let Ok(panes) = self.panes.lock() else { return Vec::new() };
+        panes
+            .iter()
+            .filter(|(_, p)| p.out.lock().map(|o| o.exit.is_none()).unwrap_or(false))
+            .map(|(id, p)| PaneActivity { pane: id.clone(), pid: p.pid, idle_ms: p.last.lock().map(|l| l.elapsed().as_millis() as u64).unwrap_or(0) })
+            .collect()
+    }
+
+    fn sleep(&self, id: &str) {
+        let Some(pane) = self.panes.lock().ok().and_then(|mut p| p.remove(id)) else { return };
+        if let Some(dir) = &self.store {
+            if let Ok(mut o) = pane.out.lock() {
+                o.saved_end = u64::MAX;
+            }
+            save_panes(dir, vec![(id.to_string(), pane.clone())]);
+        }
+        pane.asleep.store(true, Ordering::SeqCst);
+        if let Some(pid) = pane.pid {
+            let _ = std::process::Command::new("kill").args(["-HUP", &format!("-{pid}")]).status();
+        }
+        if let Ok(mut child) = pane.child.lock() {
+            let _ = child.kill();
         }
     }
 
@@ -283,7 +333,7 @@ mod tests {
         terms.close("p1");
         assert!(terms.snapshot("p1").is_none());
         assert!(terms.open("p3", &dir, Some("printf done; exit 3"), 80, 24).expect("opens"));
-        assert!(wait_for(|| seen.lock().expect("lock").iter().any(|o| matches!(o, TermOutput::Exit { pane, code: Some(3) } if pane == "p3"))));
+        assert!(wait_for(|| seen.lock().expect("lock").iter().any(|o| matches!(o, TermOutput::Exit { pane, code: Some(3), asleep: false } if pane == "p3"))));
         let snap = terms.snapshot("p3").expect("snapshot");
         assert!(!snap.running && snap.exit_code == Some(3));
         let streamed: u64 = seen.lock().expect("lock").iter().map(|o| if let TermOutput::Data { pane, bytes, .. } = o && pane == "p3" { bytes.len() as u64 } else { 0 }).sum();

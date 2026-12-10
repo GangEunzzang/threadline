@@ -21,5 +21,8 @@ pub struct PreviewView {
     pub picker: Option<String>,
     /// The browser profile whose cookies the preview uses.
     pub profile: String,
+    /// Stopped while idle to save memory; opening the preview starts it again.
+    #[serde(default)]
+    pub asleep: bool,
 }
 

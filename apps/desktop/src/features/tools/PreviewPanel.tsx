@@ -158,6 +158,13 @@ export function PreviewPanel({ repo, feature, onSetup }: { repo: string; feature
   const pickerOrigin = proxy ? new URL(proxy).origin : null;
   const errors = entries.filter((e) => e.level === "error").length;
 
+  const woke = useRef(false);
+  useEffect(() => {
+    if (!v?.asleep || running || woke.current) return;
+    woke.current = true;
+    start.mutate();
+  }, [v?.asleep, running, start]);
+
   useEffect(() => {
     const el = stage.current;
     if (!el) return;

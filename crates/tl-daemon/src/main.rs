@@ -10,6 +10,7 @@ mod projects;
 mod remote;
 mod plugins;
 mod notify;
+mod monitor;
 mod repos;
 mod sample;
 mod server;

@@ -14,7 +14,7 @@ import { agentName } from "../../shared/agentName";
 const text: Dict<
   | "agents" | "workingOne" | "workingMany" | "noneWorking" | "started" | "stop" | "spendIn" | "version" | "installed" | "notInstalled"
   | "today" | "week" | "runs" | "spendHelp" | "recent" | "noRuns" | "running" | "done" | "failed" | "secs" | "mins"
-  | "build" | "design" | "specReview" | "specAsk" | "specCheck" | "docs" | "limits" | "refresh" | "limitsHelp" | "noAgents" | "compact"
+  | "resources" | "build" | "design" | "specReview" | "specAsk" | "specCheck" | "docs" | "limits" | "refresh" | "limitsHelp" | "noAgents" | "compact"
 > = {
   en: {
     agents: "Agents",
@@ -49,6 +49,7 @@ const text: Dict<
     specCheck: "Spec check",
     docs: "Doc changes",
     compact: "Compact chat",
+    resources: "Resources",
   },
   ko: {
     agents: "에이전트",
@@ -83,6 +84,7 @@ const text: Dict<
     specCheck: "스펙 점검",
     docs: "문서 변경",
     compact: "대화 줄이기",
+    resources: "리소스",
   },
 };
 
@@ -107,7 +109,14 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
 
   return (
     <>
-      <ScreenHeader crumbs={[{ label: t("agents") }]} />
+      <ScreenHeader
+        crumbs={[{ label: t("agents") }]}
+        right={
+          <Button kind="ghost" icon={<Icon name="gauge" size={13} />} onClick={() => go({ name: "resources" })}>
+            {t("resources")}
+          </Button>
+        }
+      />
       <div className={styles.page}>
         <section className={styles.section}>
           <h1 className={styles.hero}>{running.length > 0 ? t.plural(running.length, "workingOne", "workingMany") : t("noneWorking")}</h1>

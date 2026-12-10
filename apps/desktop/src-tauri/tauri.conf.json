@@ -49,8 +49,10 @@
       "minimumSystemVersion": "12.0",
       "files": {
         "MacOS/threadline-daemon": "../../../target/release/threadline-daemon",
-        "MacOS/threadline": "../../../target/release/threadline"
-      }
+        "MacOS/threadline": "../../../target/release/threadline",
+        "MacOS/threadline-voice": "../../../target/release/threadline-voice"
+      },
+      "entitlements": "Entitlements.plist"
     }
   },
   "plugins": {

@@ -26,6 +26,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             repos.save_terminals();
             repos.remotes.shutdown();
             repos.plugins.stop_all();
+            repos.stop_processes();
             std::thread::spawn(|| {
                 std::thread::sleep(std::time::Duration::from_millis(150));
                 std::process::exit(0);
@@ -334,6 +335,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::RemoteConnect { alias } => json(repos.remotes.connect(&alias)?),
         Request::RemoteDisconnect { alias } => json(repos.remotes.disconnect(&alias)?),
         Request::RemoteRecent { alias } => json(repos.remotes.recent(&alias)?),
+        Request::ResourcesGet { full } => json(repos.monitor.view(repos, full.unwrap_or(false))),
+        Request::ResourcesStop { repo, id } => json(repos.get(&repo)?.stop_resource(&id).map_err(e)?),
+        Request::ResourcesWake { repo, id } => json(repos.get(&repo)?.wake(&id).map_err(e)?),
+        Request::ResourcesSleepIdle => json(repos.apps().iter().map(|a| a.sleep_idle(60_000)).sum::<usize>()),
         Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
         Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),
         Request::AgentsClis => json(repos.clis.views()),

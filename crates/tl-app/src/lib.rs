@@ -8,6 +8,7 @@ pub mod features;
 pub mod library;
 pub mod qa;
 pub mod release;
+pub mod resources;
 pub mod housekeeping;
 pub mod issues;
 pub mod map;
@@ -118,6 +119,7 @@ struct Inner {
     scheduling: Mutex<()>,
     reschedule: std::sync::atomic::AtomicBool,
     parallel: std::sync::atomic::AtomicUsize,
+    sleep: Mutex<resources::Sleep>,
 }
 
 /// A run whose handle arrives once the agent has started.
@@ -132,6 +134,7 @@ impl App {
     pub fn new(repo: &Path, ports: Ports, publish: Publish) -> AppResult<Self> {
         ports.vcs.ignore_locally(repo, ".threadline/")?;
         let opened_ms = ports.clock.now_ms();
+        let ports_store = ports.store.clone();
         Ok(Self {
             inner: Arc::new(Inner {
                 repo: repo.to_path_buf(),
@@ -160,6 +163,7 @@ impl App {
                 parallel: std::sync::atomic::AtomicUsize::new(tl_core::machine::PARALLEL_AGENTS_DEFAULT as usize),
                 pr_seen: Mutex::new(HashMap::new()),
                 reply_drafts: Mutex::new(HashMap::new()),
+                sleep: Mutex::new(resources::Sleep::load(ports_store.as_ref())),
             }),
         })
     }

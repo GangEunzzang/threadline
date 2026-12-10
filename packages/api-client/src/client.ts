@@ -84,6 +84,7 @@ import type { ChangeKind } from "./generated/ChangeKind";
 import type { CommitStatus } from "./generated/CommitStatus";
 import type { FileChange } from "./generated/FileChange";
 import type { ReviewPoint } from "./generated/ReviewPoint";
+import type { ResourcesView } from "./generated/ResourcesView";
 
 type Results = {
   "daemon.info": DaemonInfo;
@@ -319,6 +320,10 @@ type Results = {
   "cli.status": CliStatus;
   "cli.install": CliStatus;
   "cli.uninstall": CliStatus;
+  "resources.get": ResourcesView;
+  "resources.stop": null;
+  "resources.wake": null;
+  "resources.sleep_idle": number;
   "session.rewind_preview": RewindPreview;
   "session.rewind": FeatureView;
   "session.undo_rewind": FeatureView;

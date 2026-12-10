@@ -26,6 +26,7 @@ pub fn parse_version(text: &str) -> Option<String> {
 
 pub struct ChildHandle {
     child: Arc<Mutex<Option<Child>>>,
+    pid: u32,
 }
 
 impl RunHandle for ChildHandle {
@@ -35,6 +36,10 @@ impl RunHandle for ChildHandle {
         {
             let _ = child.kill();
         }
+    }
+
+    fn pid(&self) -> Option<u32> {
+        Some(self.pid)
     }
 }
 
@@ -73,6 +78,7 @@ pub fn spawn(
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| PortError::new(t!("could not start {bin}: {e}", "{bin}을 시작하지 못했어요: {e}")))?;
+    let pid = child.id();
     let input = child.stdin.take();
     let stdout = child.stdout.take().ok_or_else(|| PortError::new("no stdout"))?;
     let stderr = child.stderr.take();
@@ -108,7 +114,7 @@ pub fn spawn(
             });
         }
     });
-    Ok((ChildHandle { child: shared }, input))
+    Ok((ChildHandle { child: shared, pid }, input))
 }
 
 /// What the agent process gets on top of this one's environment: the run's own variables and the account's config folder.

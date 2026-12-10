@@ -54,6 +54,11 @@ impl SqliteEventStore {
                feature_id TEXT PRIMARY KEY,
                layout TEXT NOT NULL
              );
+             CREATE TABLE IF NOT EXISTS asleep (
+               id TEXT PRIMARY KEY,
+               part TEXT NOT NULL
+
+             );
              CREATE TABLE IF NOT EXISTS local_state (
                key TEXT PRIMARY KEY,
                value TEXT NOT NULL
@@ -150,6 +155,24 @@ impl EventStore for SqliteEventStore {
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
             Err(e) => Err(err(e)),
         }
+    }
+
+    fn asleep(&self) -> PortResult<Vec<tl_core::resources::AsleepPart>> {
+        let conn = self.lock()?;
+        let mut stmt = conn.prepare("SELECT part FROM asleep").map_err(err)?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0)).map_err(err)?;
+        Ok(rows.filter_map(Result::ok).filter_map(|t| serde_json::from_str(&t).ok()).collect())
+    }
+
+    fn set_asleep(&self, parts: &[tl_core::resources::AsleepPart]) -> PortResult<()> {
+        let mut conn = self.lock()?;
+        let tx = conn.transaction().map_err(err)?;
+        tx.execute("DELETE FROM asleep", []).map_err(err)?;
+        for p in parts {
+            let json = serde_json::to_string(p).map_err(err)?;
+            tx.execute("INSERT INTO asleep (id, part) VALUES (?1, ?2)", params![p.id, json]).map_err(err)?;
+        }
+        tx.commit().map_err(err)
     }
 
     fn automation_local(&self) -> PortResult<tl_core::automation::AutomationLocal> {

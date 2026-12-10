@@ -23,6 +23,7 @@ import { PluginsSection } from "./PluginsSection";
 import { ThemePicker } from "./ThemePicker";
 import { Toggle } from "./Toggle";
 import { UpdatesSection } from "./UpdatesSection";
+import { VoiceSection } from "./VoiceSection";
 import styles from "./Settings.module.css";
 
 const ALLOW_KEY = "threadline.allowCommands";
@@ -225,6 +226,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
           </div>
         </section>
         <MachineSection />
+        <VoiceSection />
         <UpdatesSection />
         <section className={styles.section}>
           <h2 className={styles.sectionTitle}>{t("notifications")}</h2>

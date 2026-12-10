@@ -93,8 +93,8 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("test files");
         let machine = Machine::load(&dir);
         assert_eq!(machine.prefs(), MachinePrefs::default());
-        machine.save(MachinePrefs { keep_awake: KeepAwake::Off, user_tools: UserTools::All, allow_user_mcp: true, parallel_agents: 5, start_at_login: true }).expect("test files");
-        assert_eq!(Machine::load(&dir).prefs(), MachinePrefs { keep_awake: KeepAwake::Off, user_tools: UserTools::All, allow_user_mcp: true, parallel_agents: 5, start_at_login: true });
+        machine.save(MachinePrefs { keep_awake: KeepAwake::Off, user_tools: UserTools::All, allow_user_mcp: true, parallel_agents: 5, start_at_login: true, sleep_after_min: 15 }).expect("test files");
+        assert_eq!(Machine::load(&dir).prefs(), MachinePrefs { keep_awake: KeepAwake::Off, user_tools: UserTools::All, allow_user_mcp: true, parallel_agents: 5, start_at_login: true, sleep_after_min: 15 });
         let _ = std::fs::remove_dir_all(&dir);
     }
 

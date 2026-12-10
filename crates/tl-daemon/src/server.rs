@@ -30,6 +30,7 @@ pub async fn serve(data_dir: PathBuf) -> Result<(), String> {
     watch_pull_requests(repos.clone());
     run_automations(repos.clone());
     save_terminals_on_stop(repos.clone());
+    crate::monitor::Monitor::watch(&repos);
     let counted = Arc::downgrade(&repos);
     repos.machine.watch(move || counted.upgrade().map(|r| r.running()).unwrap_or(0));
     loop {
@@ -51,6 +52,7 @@ fn save_terminals_on_stop(repos: Arc<Repos>) {
         repos.save_terminals();
         repos.remotes.shutdown();
         repos.plugins.stop_all();
+        repos.stop_processes();
         std::process::exit(0);
     });
 }

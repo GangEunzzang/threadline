@@ -777,6 +777,10 @@ impl tl_core::ports::Processes for FakeProcesses {
     fn stop(&self, key: &str) {
         self.started.lock().expect("lock").retain(|s| s.0 != key);
     }
+    fn running(&self) -> Vec<(String, u32)> {
+        let finished = self.finished.lock().expect("lock");
+        self.started.lock().expect("lock").iter().enumerate().filter(|(_, s)| !finished.iter().any(|f| f.0 == s.0)).map(|(i, s)| (s.0.clone(), 1000 + i as u32)).collect()
+    }
     fn open_terminal(&self, dir: &Path, command: Option<&str>) -> PortResult<()> {
         self.terminals.lock().expect("lock").push((dir.into(), command.map(String::from)));
         Ok(())
@@ -791,6 +795,10 @@ pub struct FakeTerminals {
     pub written: Mutex<Vec<(String, Vec<u8>)>>,
     /// Output every pane reports from before a restart.
     pub before: Mutex<Vec<u8>>,
+    /// How long every open pane has been idle.
+    pub idle_ms: Mutex<u64>,
+    /// Panes put to sleep, in order.
+    pub slept: Mutex<Vec<String>>,
 }
 
 impl tl_core::ports::Terminals for FakeTerminals {
@@ -820,6 +828,14 @@ impl tl_core::ports::Terminals for FakeTerminals {
     }
     fn close(&self, pane: &str) {
         self.live.lock().expect("lock").retain(|p| p != pane);
+    }
+    fn activity(&self) -> Vec<tl_core::ports::PaneActivity> {
+        let idle_ms = *self.idle_ms.lock().expect("lock");
+        self.live.lock().expect("lock").iter().enumerate().map(|(i, p)| tl_core::ports::PaneActivity { pane: p.clone(), pid: Some(2000 + i as u32), idle_ms }).collect()
+    }
+    fn sleep(&self, pane: &str) {
+        self.slept.lock().expect("lock").push(pane.into());
+        self.close(pane);
     }
 }
 

@@ -9,4 +9,8 @@ picker: string | null,
 /**
  * The browser profile whose cookies the preview uses.
  */
-profile: string, };
+profile: string, 
+/**
+ * Stopped while idle to save memory; opening the preview starts it again.
+ */
+asleep: boolean, };

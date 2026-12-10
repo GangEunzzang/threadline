@@ -31,6 +31,7 @@ pub mod project;
 pub mod remote;
 pub mod pr;
 pub mod release;
+pub mod resources;
 pub mod secrets;
 pub mod prototype;
 pub mod starter;
@@ -60,6 +61,7 @@ pub use machine::{AgentTool, AgentToolsView, KeepAwake, MachinePrefs, MachineVie
 pub use library::{Capture, ScreenStatus, ScreenVersion, ScreenView};
 pub use setup::{DesignSources, Preview, RepoConfig, ScanScope, SetupReport};
 pub use issues::{Issue, IssueSource, TrackerStatus};
+pub use resources::{FolderUsage, MachineStats, Pressure, ResourceItem, ResourceKind, ResourceState, ResourcesView};
 pub use release::{DeployConfig, EnvKind, Environment, Release, ReleaseKind, ReleaseState, ReleaseStep, ReleasesView, StepKind, StepState};
 pub use notes::LineNote;
 pub use commit::{ChangeKind, CommitStatus, HeadCommit, LineCount, ReviewPoint, WorkFile};

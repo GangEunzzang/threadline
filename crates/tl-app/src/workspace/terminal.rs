@@ -25,7 +25,9 @@ impl App {
         let mut layout = self.term_layout(id)?;
         let spec = layout.pane(pane).cloned().ok_or_else(|| AppError::Rejected(t!("This terminal has closed.", "이 터미널은 닫혔어요.")))?;
         let terminals = &self.inner.ports.terminals;
-        if restart {
+        self.touch(id);
+        let was_asleep = self.wake_mark(&format!("pane:{pane}"));
+        if restart && !was_asleep {
             terminals.close(pane);
         }
         let generic = match &spec.kind {

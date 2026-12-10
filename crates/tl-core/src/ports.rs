@@ -44,6 +44,13 @@ pub trait EventStore: Send + Sync {
     fn set_automation_local(&self, _local: &crate::automation::AutomationLocal) -> PortResult<()> {
         Ok(())
     }
+    /// Parts put to sleep while idle. Private to this machine.
+    fn asleep(&self) -> PortResult<Vec<crate::resources::AsleepPart>> {
+        Ok(Vec::new())
+    }
+    fn set_asleep(&self, _parts: &[crate::resources::AsleepPart]) -> PortResult<()> {
+        Ok(())
+    }
 }
 
 pub trait SpecFiles: Send + Sync {
@@ -469,6 +476,10 @@ pub trait Processes: Send + Sync {
     fn start_with(&self, key: &str, dir: &Path, command: &str, env: &[(String, String)]) -> PortResult<()>;
     fn view(&self, key: &str) -> Option<ProcessView>;
     fn stop(&self, key: &str);
+    /// Keys and process ids of the commands still running.
+    fn running(&self) -> Vec<(String, u32)> {
+        Vec::new()
+    }
     fn open_terminal(&self, dir: &Path, command: Option<&str>) -> PortResult<()>;
     /// The apps from `OpenApp::ALL` installed on this Mac.
     fn installed_apps(&self) -> Vec<crate::machine::OpenApp> {
@@ -527,7 +538,8 @@ pub trait Vault: Send + Sync {
 #[derive(Clone, Debug, PartialEq)]
 pub enum TermOutput {
     Data { pane: String, at: u64, bytes: Vec<u8> },
-    Exit { pane: String, code: Option<i32> },
+    /// `asleep` when it was stopped to save memory and opens again where it left off.
+    Exit { pane: String, code: Option<i32>, asleep: bool },
 }
 
 pub struct PaneSnapshot {
@@ -551,6 +563,21 @@ pub trait Terminals: Send + Sync {
     /// Saves every pane's output now, before the background service stops.
     fn flush(&self) {}
     fn close(&self, pane: &str);
+    /// Running panes: process id and how long since anything was typed or shown.
+    fn activity(&self) -> Vec<PaneActivity> {
+        Vec::new()
+    }
+    /// Stops a pane's program but keeps its output, so opening it again shows what it had.
+    fn sleep(&self, pane: &str) {
+        self.close(pane);
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PaneActivity {
+    pub pane: String,
+    pub pid: Option<u32>,
+    pub idle_ms: u64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -587,6 +614,9 @@ pub type AgentSink = Arc<dyn Fn(AgentEvent) + Send + Sync>;
 
 pub trait RunHandle: Send + Sync {
     fn cancel(&self);
+    fn pid(&self) -> Option<u32> {
+        None
+    }
     /// Hands a message to the running session. Fails when the agent can't take input mid-run or the run is ending.
     fn send(&self, _text: &str) -> PortResult<()> {
         Err(PortError::new("this agent can't take messages while it works"))
