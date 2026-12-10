@@ -11,7 +11,8 @@ permissions:
 
 jobs:
   retry:
-    if: github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt < 3
+    # A run with a cancelled job ends as `failure`, so look at the jobs: retry only when nothing actually failed.
+    if: contains(fromJSON('["cancelled","failure"]'), github.event.workflow_run.conclusion) && github.event.workflow_run.run_attempt < 3
     runs-on: ubuntu-latest
     steps:
       - name: Re-run cancelled jobs
@@ -26,4 +27,6 @@ jobs:
           [ "$head" = "$SHA" ] || { echo "The branch has moved on; this run was superseded."; exit 0; }
           newer=$(gh api "repos/$REPO/actions/runs?head_sha=$SHA&per_page=5" -q '[.workflow_runs[]|select(.name=="CI" and .status!="completed")]|length')
           [ "$newer" = "0" ] || { echo "Another CI run for this commit is going."; exit 0; }
+          failed=$(gh api "repos/$REPO/actions/runs/$RUN/jobs?per_page=50" -q '[.jobs[]|select(.conclusion=="failure")]|length')
+          [ "$failed" = "0" ] || { echo "$failed job(s) failed for real; not retrying."; exit 0; }
           gh run rerun "$RUN" --repo "$REPO" --failed
