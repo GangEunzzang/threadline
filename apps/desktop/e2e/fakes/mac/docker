@@ -1,0 +1,12 @@
+#!/usr/bin/env node
+// Stand-in for the docker CLI: answers like Docker Desktop off or on, from mac.json.
+import { docker, record } from "./state.mjs";
+
+const args = process.argv.slice(2);
+record("docker", args);
+if (docker() !== "running") {
+  console.error("Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?");
+  process.exit(1);
+}
+if (args[0] === "info") console.log(args.includes("{{.NCPU}} {{.MemTotal}}") ? "4 8589934592" : "27.0.0");
+process.exit(0);

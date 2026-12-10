@@ -16,6 +16,7 @@ thread_local! {
     static TERMINALS: Arc<tl_testkit::FakeTerminals> = Arc::new(tl_testkit::FakeTerminals::default());
     static PROVIDER: Arc<tl_testkit::FakeProvider> = Arc::new(tl_testkit::FakeProvider::default());
     static VAULT: Arc<tl_testkit::FakeVault> = Arc::new(tl_testkit::FakeVault::default());
+    static PROBES: Arc<tl_testkit::FakeProbes> = Arc::new(tl_testkit::FakeProbes::default());
 }
 
 type Parts = (App, Prompts, Arc<Mutex<usize>>, Arc<tl_testkit::FakeProcesses>, Arc<tl_testkit::MemoryRuns>);
@@ -84,6 +85,7 @@ fn app_at(repo: &Path, agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompt
             Arc::new(move || vec![provider.clone()])
         },
         computer: Arc::new(tl_testkit::MemoryComputerPrefs::default()),
+        probes: PROBES.with(|p| p.clone()),
         agent_env: vec![("THREADLINE_SOCKET".into(), "/data/daemon.sock".into())],
     };
     let publish = Arc::new(move |_: &tl_core::Event| {
@@ -2695,4 +2697,47 @@ fn agent_line_notes_and_review_points() {
     assert!(diff.contains("+newer"));
     assert_eq!(app.file_image(&f.id, "logo.png", true, Some(&point.commit)).expect("old").as_deref(), Some("data:image/png;base64,b2xk"));
     assert!(app.file_image(&f.id, "src/lib.rs", false, None).is_err(), "not an image");
+}
+
+#[test]
+fn a_run_blocked_by_docker_asks_then_starts_it_and_clears() {
+    use tl_core::blocker::{FixAction, Probe, ProbeState};
+    let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
+    let (app, _, _, processes, runs) = app_parts(script);
+    let probes = PROBES.with(|p| p.clone());
+    probes.set(Probe::Docker, ProbeState::Stopped);
+    probes.facts.lock().expect("lock").docker_app = true;
+    app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    app.run_screen("home").expect("runs");
+    let env = processes.envs.lock().expect("lock").last().cloned().expect("env");
+    let id = env.iter().find(|e| e.0 == "THREADLINE_RUN_DIR").map(|e| e.1.rsplit('/').next().unwrap_or_default().to_string()).expect("run dir");
+    runs.files.lock().expect("lock").push(((id.clone(), "manifest.json".into()), r#"{"steps":[{"name":"MySQL","status":"fail","detail":"Docker가 꺼져 있음"}],"needs":[{"id":"docker","title":"Docker Desktop이 꺼져 있음","detail":"MySQL(3306)에 필요","fix":{"label":"Docker 켜기","open_app":"Docker","confirm":true}}]}"#.into()));
+    let key = processes.started.lock().expect("lock").last().map(|s| s.0.clone()).expect("key");
+    processes.finished.lock().expect("lock").push((key, 1));
+    let run = app.screen_runs("home", None).expect("runs").remove(0);
+    assert_eq!(run.needs.len(), 1, "the manifest's needs are kept with the run");
+
+    let cards = app.find_blockers("Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?", run.needs.clone(), Vec::new());
+    assert_eq!(cards.len(), 1, "the manifest and the output name the same blocker once");
+    let card = &cards[0];
+    assert_eq!(card.blocker.title, "Docker Desktop이 꺼져 있음", "the manifest's words win");
+    assert!(!card.cleared && card.fixing.is_none(), "nothing starts on its own");
+    assert_eq!(processes.started.lock().expect("lock").len(), 1, "only the run itself has started");
+
+    let fixing = app.fix_blocker(card.blocker.clone(), 0).expect("fixes");
+    let (fix_key, _, command) = processes.started.lock().expect("lock").last().cloned().expect("fix started");
+    assert!(fix_key.ends_with("#fix#docker"));
+    assert_eq!(command, "open -a 'Docker'");
+    assert!(fixing.fixing.as_ref().is_some_and(|f| f.running && f.command == "open -a \"Docker\""));
+    processes.finished.lock().expect("lock").push((fix_key, 0));
+    assert!(!app.find_blockers("", run.needs.clone(), Vec::new())[0].cleared, "open returns at once; Docker is up only when the probe says so");
+    probes.set(Probe::Docker, ProbeState::Ready);
+    assert!(app.find_blockers("", run.needs.clone(), Vec::new())[0].cleared);
+
+    probes.set(Probe::Docker, ProbeState::Missing);
+    let missing = app.find_blockers("zsh: command not found: docker", Vec::new(), Vec::new());
+    assert_eq!(missing[0].blocker.title, "Docker isn’t installed");
+    assert!(missing[0].blocker.fixes.iter().all(|f| !matches!(f.action, FixAction::Command { .. })), "no Homebrew here, so no brew command");
+    assert_eq!(app.set_blocker_auto("docker", true).expect("saves"), vec!["docker".to_string()]);
+    assert!(app.find_blockers("", Vec::new(), vec![Probe::Docker])[0].auto);
 }

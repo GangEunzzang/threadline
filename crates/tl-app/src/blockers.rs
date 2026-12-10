@@ -1,0 +1,106 @@
+use crate::{App, AppError, AppResult};
+use tl_core::blocker::{blocker_for, clear, describe, detect, hint_probe, prepare_blocker, wait_for, Blocker, BlockerView, FixAction, FixProgress, Hint, Probe, ProbeState};
+use tl_core::t;
+
+/// A fix started from a card: what it said it would do and when.
+#[derive(Clone)]
+pub(crate) struct Started {
+    label: String,
+    command: String,
+    started_ms: i64,
+}
+
+impl App {
+    fn fix_key(&self, id: &str) -> String {
+        format!("{}#fix#{id}", self.repo().display())
+    }
+
+    /// The cards for a failure: what its manifest said it needs, what its output points at, and the probes asked for, each once.
+    pub fn find_blockers(&self, text: &str, needs: Vec<Blocker>, probes: Vec<Probe>) -> Vec<BlockerView> {
+        let ports = &self.inner.ports;
+        let facts = ports.probes.facts();
+        let mut found: Vec<Blocker> = Vec::new();
+        let mut push = |b: Blocker| {
+            if !found.iter().any(|f| f.id == b.id) {
+                found.push(b);
+            }
+        };
+        for need in needs {
+            match &need.probe {
+                Some(p @ (Probe::Docker | Probe::Cli { .. })) if ports.probes.state(p) == ProbeState::Missing => push(blocker_for(p, &ProbeState::Missing, &facts, None)),
+                _ => push(need),
+            }
+        }
+        for hint in detect(text) {
+            match (&hint, hint_probe(&hint)) {
+                (Hint::Prepare { label, why, fix }, _) => push(prepare_blocker(label, why, fix.as_deref())),
+                (Hint::Docker { needed_by }, Some(p)) => push(blocker_for(&p, &ports.probes.state(&p), &facts, needed_by.as_deref())),
+                (_, Some(p)) => push(blocker_for(&p, &ports.probes.state(&p), &facts, None)),
+                _ => {}
+            }
+        }
+        for p in probes {
+            push(Blocker { detail: String::new(), ..blocker_for(&p, &ports.probes.state(&p), &facts, None) });
+        }
+        let auto = ports.probes.auto_fixes(self.repo());
+        found.into_iter().map(|b| self.blocker_view(b, &auto)).collect()
+    }
+
+    fn blocker_view(&self, blocker: Blocker, auto: &[String]) -> BlockerView {
+        let ports = &self.inner.ports;
+        let state = blocker.probe.as_ref().map(|p| ports.probes.state(p)).unwrap_or_default();
+        let started = self.inner.fixes.lock().ok().and_then(|f| f.get(&blocker.id).cloned());
+        let key = self.fix_key(&blocker.id);
+        // Installed but not started yet: the card moved on to a new fix, so the finished install no longer stands for it.
+        let moved_on = |s: &Started| !blocker.fixes.iter().any(|f| describe(&f.action) == s.command) && ports.processes.view(&key).is_some_and(|p| !p.running && p.exit_code == Some(0));
+        let started = started.filter(|s| !moved_on(s));
+        let fixing = started.map(|s| {
+            let process = ports.processes.view(&self.fix_key(&blocker.id));
+            let running = process.as_ref().is_some_and(|p| p.running);
+            let ok = process.as_ref().filter(|p| !p.running).map(|p| p.exit_code == Some(0));
+            FixProgress { label: s.label, command: s.command, started_ms: s.started_ms, running, ok, output: process.map(|p| crate::map::tail(&p.output)).unwrap_or_default() }
+        });
+        let cleared = match &blocker.probe {
+            Some(p) => clear(p, &state),
+            None => fixing.as_ref().is_some_and(|f| f.ok == Some(true)),
+        };
+        if cleared
+            && fixing.as_ref().is_some_and(|f| !f.running)
+            && let Ok(mut f) = self.inner.fixes.lock()
+        {
+            f.remove(&blocker.id);
+        }
+        BlockerView { wait_s: wait_for(blocker.probe.as_ref()), auto: auto.contains(&blocker.id), blocker, state, cleared, fixing }
+    }
+
+    /// Runs one of a card's fixes, after the person pressed it or chose to always allow it in this repository.
+    pub fn fix_blocker(&self, blocker: Blocker, fix: usize) -> AppResult<BlockerView> {
+        let chosen = blocker.fixes.get(fix).cloned().ok_or_else(|| AppError::Rejected(t!("That fix isn’t on the card.", "카드에 없는 해결 방법이에요.")))?;
+        let command = match &chosen.action {
+            FixAction::Command { command } => command.clone(),
+            FixAction::OpenApp { app } => format!("open -a '{}'", app.replace('\'', "")),
+            FixAction::Url { .. } | FixAction::Copy { .. } => return Err(AppError::Rejected(t!("This one opens or copies in the app.", "이건 앱에서 열거나 복사해요."))),
+        };
+        let ports = &self.inner.ports;
+        let mut env = Vec::new();
+        crate::computer::add_path(&mut env, &ports.agent_env);
+        ports.processes.start_with(&self.fix_key(&blocker.id), self.repo(), &command, &env)?;
+        let started = Started { label: chosen.label, command: describe(&chosen.action), started_ms: ports.clock.now_ms() };
+        if let Ok(mut f) = self.inner.fixes.lock() {
+            f.insert(blocker.id.clone(), started);
+        }
+        let auto = ports.probes.auto_fixes(self.repo());
+        Ok(self.blocker_view(blocker, &auto))
+    }
+
+    /// Whether this repository fixes the blocker without asking from now on.
+    pub fn set_blocker_auto(&self, id: &str, on: bool) -> AppResult<Vec<String>> {
+        let probes = &self.inner.ports.probes;
+        let mut ids: Vec<String> = probes.auto_fixes(self.repo()).into_iter().filter(|i| i != id).collect();
+        if on {
+            ids.push(id.to_string());
+        }
+        probes.set_auto_fixes(self.repo(), &ids)?;
+        Ok(ids)
+    }
+}

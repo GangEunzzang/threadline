@@ -1374,3 +1374,35 @@ impl tl_core::ports::ComputerPrefs for MemoryComputerPrefs {
         Ok(())
     }
 }
+
+/// What the Mac looks like to blocker cards: every probe ready unless a test says otherwise.
+#[derive(Default)]
+pub struct FakeProbes {
+    pub states: Mutex<Vec<(tl_core::blocker::Probe, tl_core::blocker::ProbeState)>>,
+    pub facts: Mutex<tl_core::blocker::MachineFacts>,
+    pub auto: Mutex<Vec<String>>,
+}
+
+impl FakeProbes {
+    pub fn set(&self, probe: tl_core::blocker::Probe, state: tl_core::blocker::ProbeState) {
+        let mut states = self.states.lock().expect("lock");
+        states.retain(|(p, _)| *p != probe);
+        states.push((probe, state));
+    }
+}
+
+impl tl_core::ports::MachineProbes for FakeProbes {
+    fn state(&self, probe: &tl_core::blocker::Probe) -> tl_core::blocker::ProbeState {
+        self.states.lock().expect("lock").iter().find(|(p, _)| p == probe).map(|(_, s)| s.clone()).unwrap_or(tl_core::blocker::ProbeState::Ready)
+    }
+    fn facts(&self) -> tl_core::blocker::MachineFacts {
+        self.facts.lock().expect("lock").clone()
+    }
+    fn auto_fixes(&self, _repo: &Path) -> Vec<String> {
+        self.auto.lock().expect("lock").clone()
+    }
+    fn set_auto_fixes(&self, _repo: &Path, ids: &[String]) -> PortResult<()> {
+        *self.auto.lock().expect("lock") = ids.to_vec();
+        Ok(())
+    }
+}

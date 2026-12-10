@@ -116,6 +116,7 @@ function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?
   const client = useQueryClient();
   const go = useRoute((s) => s.go);
   const openViewer = useRunViewer((s) => s.open);
+  const viewing = useRunViewer((s) => s.screen);
   const run = useMutation({
     mutationFn: () => call("map.run", { repo, screen: screen.id }),
     onSuccess: (v) => {
@@ -165,7 +166,7 @@ function ScreenRow({ repo, screen, view }: { repo: string; screen: Screen; view?
               {t("runsTab")}
             </button>
           </div>
-          {tab === "runs" && <RunsPanel repo={repo} screen={screen.id} onSent={(id: FeatureId) => go({ name: "feature", id })} onWatch={(runId) => openViewer(screen.id, runId)} />}
+          {tab === "runs" && <RunsPanel repo={repo} screen={screen.id} onSent={(id: FeatureId) => go({ name: "feature", id })} onWatch={(runId) => openViewer(screen.id, runId)} onRunAgain={() => run.mutate()} blockers={viewing !== screen.id} />}
           {tab === "journeys" && screen.journeys.length === 0 && <p className={styles.help}>{t("noJourneys")}</p>}
           {tab === "journeys" && screen.journeys.map((j, i) => (
             <div key={i} className={styles.journey}>
@@ -284,6 +285,13 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
   const closeViewer = useRunViewer((s) => s.close);
   useEffect(() => closeViewer, [repo.path, closeViewer]);
   const draft = useMutation({ mutationFn: () => call("map.draft", { repo: repo.path }), onSuccess: (m) => setEditing(m) });
+  const runAgain = useMutation({
+    mutationFn: (screen: string) => call("map.run", { repo: repo.path, screen }),
+    onSuccess: (m, screen) => {
+      client.setQueryData(["map", repo.path], m);
+      void client.invalidateQueries({ queryKey: ["mapRuns", repo.path, screen] });
+    },
+  });
   const v: MapView | undefined = map.data;
   const all = v?.screens ?? [];
   const count = (h: Health) => all.filter((s) => s.health === h).length;
@@ -360,7 +368,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
         )}
       </div>
       {prototype && <PrototypeViewer repo={repo.path} onClose={() => setPrototype(false)} />}
-      {viewing && <RunViewer repo={repo.path} screenName={screenName} onSent={(id: FeatureId) => go({ name: "feature", id })} />}
+      {viewing && <RunViewer repo={repo.path} screenName={screenName} onSent={(id: FeatureId) => go({ name: "feature", id })} onRunAgain={() => runAgain.mutate(viewing)} />}
       </div>
     </>
   );

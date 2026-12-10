@@ -4,6 +4,7 @@ import { Button } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
+import { BlockerCards, runText } from "../blocker";
 import { ago, duration } from "../../shared/time";
 import styles from "./Runs.module.css";
 import { Compare } from "./Compare";
@@ -126,12 +127,17 @@ export function RunsPanel({
   feature = null,
   onSent,
   onWatch,
+  onRunAgain,
+  blockers = true,
 }: {
   repo: string;
   screen: string;
   feature?: FeatureId | null;
   onSent: (id: FeatureId) => void;
   onWatch?: (run: string) => void;
+  onRunAgain?: () => void;
+  /** Off while the run panel shows the same run's cards. */
+  blockers?: boolean;
 }) {
   const t = useT(text);
   const runs = useQuery({
@@ -192,6 +198,7 @@ export function RunsPanel({
           </button>
         )}
       </p>
+      {blockers && state === "failed" && run.id === runs.data[0]?.id && <BlockerCards repo={repo} text={runText(run)} needs={run.needs} onRetry={onRunAgain} />}
       {comparing && state !== "running" ? (
         <Compare repo={repo} screen={screen} run={run.id} />
       ) : step && opened !== null ? (

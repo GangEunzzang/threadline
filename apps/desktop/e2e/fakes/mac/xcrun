@@ -1,0 +1,18 @@
+#!/usr/bin/env node
+// Stand-in for `xcrun simctl`: one pretend iPhone, booted or shut down in mac.json.
+import { read, record, write } from "./state.mjs";
+
+export const UDID = "E2E00000-1111-2222-3333-444455556666";
+const args = process.argv.slice(2);
+record("xcrun", args);
+if (args[0] !== "simctl") process.exit(0);
+if (args[1] === "list") {
+  const state = read().simulator === "booted" ? "Booted" : "Shutdown";
+  console.log(`== Devices ==\n-- iOS 26.0 --\n    iPhone 17 Pro (${UDID}) (${state})`);
+  process.exit(0);
+}
+if (args[1] === "boot") {
+  write({ simulator: "booted" });
+  process.exit(0);
+}
+process.exit(0);

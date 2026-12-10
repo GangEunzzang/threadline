@@ -10,13 +10,16 @@ pub const PROBE: Duration = Duration::from_secs(6);
 /// For checks that go over the network.
 pub const PROBE_NETWORK: Duration = Duration::from_secs(15);
 
-/// Where CLIs are installed that an app opened from Finder may not have on its PATH.
+/// Where CLIs are installed that an app opened from Finder may not have on its PATH. `THREADLINE_TOOL_DIRS` replaces them.
 const EXTRA_DIRS: [&str; 3] = ["/opt/homebrew/bin", "/usr/local/bin", "/Applications/Docker.app/Contents/Resources/bin"];
 
 fn search_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
-    for extra in EXTRA_DIRS {
-        let extra = PathBuf::from(extra);
+    let extras: Vec<PathBuf> = match std::env::var("THREADLINE_TOOL_DIRS") {
+        Ok(set) => std::env::split_paths(&set).filter(|d| !d.as_os_str().is_empty()).collect(),
+        Err(_) => EXTRA_DIRS.iter().map(PathBuf::from).collect(),
+    };
+    for extra in extras {
         if !dirs.contains(&extra) {
             dirs.push(extra);
         }

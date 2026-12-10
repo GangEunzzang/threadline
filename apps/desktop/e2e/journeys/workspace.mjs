@@ -1,3 +1,6 @@
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+
 const SPEC = "Show the cart count in the header\nCustomers see how many items are in the cart.\n\n## Done when\n- The header shows the count";
 
 async function approved(t) {
@@ -13,6 +16,15 @@ async function pickCodex(t, open = true) {
   await t.tap(t.page.getByRole("dialog", { name: "Agent, model and permissions" }).getByRole("radio", { name: "Codex" }));
   await t.page.keyboard.press("Escape");
   await t.see(t.page.getByRole("button", { name: /^Agent, model and permissions: Codex/ }));
+}
+
+async function freePort() {
+  return await new Promise((resolve) => {
+    const s = createServer().listen(0, () => {
+      const { port } = s.address();
+      s.close(() => resolve(port));
+    });
+  });
 }
 
 export default {
@@ -176,5 +188,39 @@ export default {
       await t.tap(t.page.getByRole("button", { name: "Stop" }).first());
       await t.idle(f.id, 10_000);
     });
+  },
+
+  "A preview port that's taken": async (t) => {
+    const port = await freePort();
+    const holder = spawn(process.execPath, ["-e", `require("net").createServer().listen(${port}); setTimeout(() => {}, 120000)`], { stdio: "ignore" });
+    try {
+      const config = { agent: "claude_code", checks: "npm test", preview: { command: `PORT=${port} node server.mjs`, url: `http://localhost:${port}` } };
+      await t.open(t.fixture("shop", { files: { "threadline/config.json": config } }));
+      await t.until(async () => {
+        const c = await new Promise((r) => {
+          const s = createServer().once("error", () => r(true)).listen(port, () => s.close(() => r(false)));
+        });
+        return c;
+      }, { what: "the other program to hold the port" });
+      await t.step("Start the preview while another program holds its port", async () => {
+        await approved(t);
+        await t.tap(t.page.getByRole("button", { name: "Preview", exact: true }));
+        await t.tap(t.page.getByRole("button", { name: "Start preview" }));
+        await t.see(t.page.getByText(`Port ${port} is taken by node`), 20_000);
+        await t.see(t.page.getByText(`kill ${holder.pid}`, { exact: true }));
+      });
+      await t.step("Stop it and the preview starts again", async () => {
+        await t.tap(t.page.getByRole("button", { name: "Stop node" }));
+        await t.until(() => holder.exitCode !== null || holder.signalCode !== null, { what: "the other program to stop" });
+        await t.until(async () => (await t.rpc("preview.get", { repo: t.repo, id: (await t.rpc("features.list", { repo: t.repo }))[0].id })).ready, { timeout: 20_000, what: "the preview to answer" });
+        await t.see(t.page.getByText(/^Running/).first(), 10_000);
+      });
+      await t.step("Dark", async () => {
+        await t.theme("dark");
+        await t.tap(t.page.getByRole("button", { name: "Preview", exact: true })).catch(() => undefined);
+      });
+    } finally {
+      holder.kill();
+    }
   },
 };

@@ -1,3 +1,4 @@
+pub mod blockers;
 pub mod bots;
 pub mod automations;
 pub mod changes;
@@ -82,6 +83,7 @@ pub struct Ports {
     /// Places a feature can run other than this Mac.
     pub providers: tl_core::ports::Providers,
     pub computer: Arc<dyn tl_core::ports::ComputerPrefs>,
+    pub probes: Arc<dyn tl_core::ports::MachineProbes>,
     /// Variables every agent run gets, e.g. the folder with Threadline's tools on PATH.
     pub agent_env: Vec<(String, String)>,
 }
@@ -121,6 +123,8 @@ struct Inner {
     cloud_watching: std::sync::atomic::AtomicBool,
     /// Computer-use evidence runs by id, with their folders.
     computer_runs: Mutex<HashMap<String, (tl_core::evidence::MapRun, String)>>,
+    /// Fixes started from a blocker card, by blocker id.
+    fixes: Mutex<HashMap<String, blockers::Started>>,
     /// Held while this Mac's automation state is read and saved.
     automations: Mutex<()>,
     automation_listener: Mutex<Option<automations::AutomationListener>>,
@@ -173,6 +177,7 @@ impl App {
                 cloud_busy: Mutex::new(Default::default()),
                 cloud_watching: std::sync::atomic::AtomicBool::new(false),
                 computer_runs: Mutex::new(HashMap::new()),
+                fixes: Mutex::new(HashMap::new()),
                 automations: Mutex::new(()),
                 automation_listener: Mutex::new(None),
                 events_polled_ms: Mutex::new(i64::MIN / 2),

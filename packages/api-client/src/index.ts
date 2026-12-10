@@ -1,5 +1,12 @@
 export { call, daemonConnected, onDaemonEvent, onDaemonStatus, heartbeat, recordCrash, RpcError, type Method, type Results, type ParamsOf } from "./client";
 export type { DaemonEvent } from "./generated/DaemonEvent";
+export type { Blocker } from "./generated/Blocker";
+export type { BlockerFix } from "./generated/BlockerFix";
+export type { BlockerView } from "./generated/BlockerView";
+export type { FixAction } from "./generated/FixAction";
+export type { FixProgress } from "./generated/FixProgress";
+export type { Probe } from "./generated/Probe";
+export type { ProbeState } from "./generated/ProbeState";
 export type { FolderUsage } from "./generated/FolderUsage";
 export type { MachineStats } from "./generated/MachineStats";
 export type { Pressure } from "./generated/Pressure";

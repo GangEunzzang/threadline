@@ -837,6 +837,15 @@ pub trait ComputerPrefs: Send + Sync {
     fn set_always(&self, repo: &Path, apps: &[String]) -> PortResult<()>;
 }
 
+/// Looks at the Mac for what runs need (Docker, simulators, CLIs, ports) and keeps which fixes a repository runs without asking.
+pub trait MachineProbes: Send + Sync {
+    fn state(&self, probe: &crate::blocker::Probe) -> crate::blocker::ProbeState;
+    fn facts(&self) -> crate::blocker::MachineFacts;
+    /// Blocker ids this repository fixes without asking, kept in its git-ignored `.threadline/`.
+    fn auto_fixes(&self, repo: &Path) -> Vec<String>;
+    fn set_auto_fixes(&self, repo: &Path, ids: &[String]) -> PortResult<()>;
+}
+
 /// One chat service a bot listens on. Every call may block on the network.
 pub trait BotChannel: Send + Sync {
     fn kind(&self) -> crate::bot::BotKind;

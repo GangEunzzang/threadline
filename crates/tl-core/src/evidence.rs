@@ -91,6 +91,9 @@ pub struct Manifest {
     /// A recording of the whole run, written when it ends.
     #[serde(default)]
     pub video: Option<String>,
+    /// What the command found missing on the Mac, with how to fix it.
+    #[serde(default)]
+    pub needs: Vec<crate::blocker::Need>,
 }
 
 /// Reads what a journey command wrote. Anything unreadable counts as no manifest.
@@ -146,6 +149,9 @@ pub struct MapRun {
     /// A recording of the run to play back.
     #[serde(default)]
     pub video: Option<String>,
+    /// What the command said it needed and didn't find, from `needs` in its manifest.
+    #[serde(default)]
+    pub needs: Vec<crate::blocker::Blocker>,
     /// The feature whose folder the run used; none for the repository itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feature: Option<crate::ids::FeatureId>,
@@ -391,6 +397,8 @@ mod tests {
         assert_eq!(m.pending.len(), 1);
         assert_eq!(m.live.as_deref(), Some("live.jpg"));
         assert_eq!(m.video, None);
+        let blocked = parse_manifest(r#"{"steps":[],"needs":[{"id":"docker","title":"Docker is off","fix":{"label":"Start Docker","open_app":"Docker","confirm":true}}]}"#).expect("reads");
+        assert_eq!(blocked.needs.len(), 1);
     }
 
     #[test]

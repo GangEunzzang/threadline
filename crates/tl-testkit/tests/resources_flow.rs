@@ -33,6 +33,7 @@ fn parts_at(repo: &Path, store: Arc<SqliteEventStore>, terminals: Arc<FakeTermin
     let ports = Ports {
         providers: Arc::new(Vec::new),
         computer: Arc::new(tl_testkit::MemoryComputerPrefs::default()),
+        probes: Arc::new(tl_testkit::FakeProbes::default()),
         agent_env: Vec::new(),
         store,
         specs: Arc::new(MemorySpecs::default()),

@@ -152,6 +152,8 @@ mod tests {
     }
 }
 mod orphans;
+mod probes;
+pub use probes::LocalProbes;
 mod processes;
 pub use processes::ShellProcesses;
 mod remote_open;
