@@ -227,7 +227,7 @@ The feature's own folder, browsed and edited next to the chat (**Files** at the 
 | OPS-4 | Opt-in telemetry, "never sent" list, DO_NOT_TRACK | 28 · Settings app | built (no telemetry at all; Settings → Privacy says so) | v0.1 |
 | OPS-5 | Crash and hang capture with opt-in scrubbed upload | 28 · Settings app | built (daemon and app-shell panics, window errors, and freezes of 5 s or more caught by a shell-side heartbeat watchdog (also when they never recover) kept in logs/crashes; Settings → Privacy lists them with what each contains and what was removed; Report opens a prefilled GitHub issue; off under DO_NOT_TRACK) | v0.1 |
 | OPS-6 | Issue templates, SECURITY.md, CONTRIBUTING, Dependabot | [operations.md](operations.md) | built | v0.1 |
-| OPS-7 | Homebrew cask and beta cask, bumped by CI | [releasing.md](releasing.md) | prepared (cask template; needs a tap repository) | v0.1 |
+| OPS-7 | Homebrew cask and beta cask, bumped by CI | [releasing.md](releasing.md) | built (`threadline` and `threadline@beta` casks in GangEunzzang/homebrew-tap; its workflow moves them to the newest stable and newest release every 6 hours and audits them) | v0.1 |
 | OPS-8 | Docs site with a "first feature in 10 minutes" page | 29 · Docs website | built (apps/docs builds docs/*.md into a static site; .github/workflows/docs.yml publishes it to GitHub Pages once Pages is set to GitHub Actions) | v0.1 |
 | OPS-9 | Curated CHANGELOG.md | [operations.md](operations.md) | built | v0.1 |
 

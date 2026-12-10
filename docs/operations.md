@@ -36,8 +36,8 @@ How Threadline gets built, signed, released and supported as an open-source proj
 
 ## OPS-7 · Homebrew
 
-- A `threadline` cask, plus a `threadline@beta` cask, in a tap repo.
-- A CI job opens the version bump after each release.
+- A `threadline` cask, plus a `threadline@beta` cask, in [GangEunzzang/homebrew-tap](https://github.com/GangEunzzang/homebrew-tap).
+- The tap's own workflow commits the version bump after each published release (see [releasing.md](releasing.md#3-homebrew)).
 
 ## OPS-8 · Docs site (UI: board 29)
 
