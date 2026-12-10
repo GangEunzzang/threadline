@@ -170,6 +170,15 @@ pub fn looks_secret(name: &str) -> bool {
     WORDS.iter().any(|w| n.contains(w)) || (n.ends_with("_URL") && ["DATABASE", "DB_", "REDIS", "MONGO", "POSTGRES", "MYSQL", "AMQP"].iter().any(|w| n.contains(w)))
 }
 
+/// Moves every keychain item Threadline owns to another prefix, so a test copy of the app never touches the real ones.
+pub const KEYCHAIN_ENV: &str = "THREADLINE_KEYCHAIN";
+
+/// `prefix` is the value of [`KEYCHAIN_ENV`]; blank means the real `dev.threadline` items.
+pub fn keychain_service(prefix: Option<&str>, name: &str) -> String {
+    let prefix = prefix.map(str::trim).filter(|p| !p.is_empty()).unwrap_or("dev.threadline");
+    format!("{prefix}.{name}")
+}
+
 pub const HIDDEN: &str = "••••••••";
 /// Shorter values would hide ordinary words and numbers everywhere.
 const SHORTEST: usize = 4;
@@ -274,6 +283,14 @@ impl Redactor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keychain_items_move_with_the_prefix() {
+        assert_eq!(keychain_service(None, "env"), "dev.threadline.env");
+        assert_eq!(keychain_service(Some(""), "host.github"), "dev.threadline.host.github");
+        assert_eq!(keychain_service(Some("  "), "linear"), "dev.threadline.linear");
+        assert_eq!(keychain_service(Some("dev.threadline.e2e"), "env"), "dev.threadline.e2e.env");
+    }
 
     #[test]
     fn reads_dotenv_lines() {

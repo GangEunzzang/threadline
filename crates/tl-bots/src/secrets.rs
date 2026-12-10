@@ -1,11 +1,7 @@
 use std::process::Command;
 use tl_core::ports::{PortError, PortResult};
 
-/// `THREADLINE_KEYCHAIN` moves every item to another prefix, so a test copy of the app never touches the real ones.
-fn service(name: &str) -> String {
-    let prefix = std::env::var("THREADLINE_KEYCHAIN").ok().filter(|p| !p.trim().is_empty()).unwrap_or_else(|| "dev.threadline".into());
-    format!("{prefix}.{name}")
-}
+use tl_integrations::secrets::keychain_service as service;
 
 pub fn read(name: &str) -> Option<String> {
     let out = Command::new("security").args(["find-generic-password", "-a", "threadline", "-s", &service(name), "-w"]).output().ok()?;

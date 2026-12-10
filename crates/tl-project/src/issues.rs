@@ -9,7 +9,7 @@ use tl_core::{Issue, IssueSource, TrackerStatus};
 pub struct Trackers;
 
 fn service(source: IssueSource) -> String {
-    format!("dev.threadline.{}", source.label().to_lowercase())
+    crate::vault::keychain_service(&source.label().to_lowercase())
 }
 
 fn secret(source: IssueSource) -> Option<String> {
