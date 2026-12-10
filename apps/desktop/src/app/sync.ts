@@ -6,6 +6,7 @@ import { notifyAutomation, notifyIfAway } from "./notify";
 const WRITES = /edit|write|patch|bash|command|exec|shell/i;
 
 export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
+  if (msg.kind === "bots") void client.invalidateQueries({ queryKey: keys.bots });
   if (msg.kind === "host") {
     void client.invalidateQueries({ queryKey: keys.remoteHosts });
     return;

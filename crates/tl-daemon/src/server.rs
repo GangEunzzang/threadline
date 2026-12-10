@@ -28,6 +28,7 @@ pub async fn serve(data_dir: PathBuf) -> Result<(), String> {
         eprintln!("threadline-daemon: could not update the login item: {e}");
     }
     watch_pull_requests(repos.clone());
+    crate::bots::start(&repos);
     run_automations(repos.clone());
     save_terminals_on_stop(repos.clone());
     crate::monitor::Monitor::watch(&repos);

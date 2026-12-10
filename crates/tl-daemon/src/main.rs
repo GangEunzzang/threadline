@@ -1,3 +1,4 @@
+mod bots;
 mod agents;
 mod cli;
 mod crashes;

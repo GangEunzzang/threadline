@@ -1,3 +1,4 @@
+pub mod bots;
 pub mod automations;
 pub mod changes;
 pub mod design;

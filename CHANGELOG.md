@@ -6,6 +6,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Added
 
+- Bots in Slack, GitHub and Linear (INT-4 to INT-7): mention `@threadline` in Slack, or comment it on a GitHub issue or pull request or a Linear issue, to start a feature from there. The bot replies in the thread with the agent's questions (buttons in Slack), approves and builds, opens the pull request and posts checks and the merge. Everything runs in the background service on your Mac: Slack over Socket Mode with your own app made from a manifest, GitHub through `gh`, Linear with your API key. Settings → Bots sets each bot's repositories, who may ask and whether it may build, plus asking you first, the agents-at-once limit, an off switch and an activity log. Each bot replies in English or Korean, and a comment on a pull request builds on top of its branch.
 - Projects group repositories such as a web app and its API; a feature can span them with one folder per repository on the same branch, one chat, the agent working in every folder, changes and checks per repository, and pull requests that link to each other, merge together and have their checks watched (WS-14).
 - Remote hosts over SSH: add a host from `~/.ssh/config`, and Threadline installs its background service there, reaches it over a forwarded socket, opens repositories on the host and runs agents, terminals and checks there, reconnecting by itself after a drop; Settings and the sidebar show each host's state and latency. Remote features open in VS Code or Cursor through Remote-SSH or in Terminal over `ssh -t`, previews come through an `ssh -L` port forward, dropped files are copied to the host, and the app ships static Linux builds of the service for x86_64 and arm64 hosts (RMT-1).
 - Preview browser tools (WK-14): an address bar with back, forward and reload; phone, tablet, desktop and custom sizes with rotate; browser profiles per repository with their own cookies, shared with screen captures; import a site's cookies from Chrome, Arc, Brave, Edge or Safari; a console with an error count that sends errors to the agent; and the Web Inspector.
@@ -59,6 +60,10 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - Rewind the chat, the files or both to before a message, with a list of the files that change and 10 minutes to undo; fork a reply into a new feature with its own folder and branch; `/compact` and `/clear` for the agent's session (WK-20).
 - Session history: every Claude Code and Codex session of the repository, including ones started in a terminal or editor, with search, a reader, and continue in a feature, for both agents (WK-21). Rewinding or forking a Codex chat starts a new thread told the chat up to that point.
 - Helpers: the agent's subagents and background commands show above the chat with their task, steps and result, and can be stopped one by one (WK-22).
+
+### Fixed
+
+- An agent that ends without a word (killed by a signal, or quitting with an error code and nothing on stderr) no longer ends its run silently: the thread, and any bot conversation, says how it ended, such as "Claude Code was stopped (signal 15) before it finished."
 
 ## 0.1.0
 

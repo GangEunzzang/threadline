@@ -70,6 +70,7 @@ import type { FileDir } from "./generated/FileDir";
 import type { FileHit } from "./generated/FileHit";
 import type { FileWrite } from "./generated/FileWrite";
 import type { FileTrashed } from "./generated/FileTrashed";
+import type { BotsView } from "./generated/BotsView";
 import type { Project } from "./generated/Project";
 import type { LinkedStatus } from "./generated/LinkedStatus";
 import type { HostsView } from "./generated/HostsView";
@@ -284,6 +285,10 @@ type Results = {
   "files.import": string[];
   "crash.list": CrashList;
   "crash.delete": null;
+  "bots.get": BotsView;
+  "bots.save": BotsView;
+  "bots.connect": BotsView;
+  "bots.decide": BotsView;
   "projects.list": Project[];
   "projects.create": Project;
   "projects.rename": Project[];

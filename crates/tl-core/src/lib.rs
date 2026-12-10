@@ -1,5 +1,6 @@
 pub mod automation;
 pub mod account;
+pub mod bot;
 pub mod agent_cli;
 pub mod branch;
 pub mod browser;
@@ -61,6 +62,7 @@ pub use machine::{AgentTool, AgentToolsView, KeepAwake, MachinePrefs, MachineVie
 pub use library::{Capture, ScreenStatus, ScreenVersion, ScreenView};
 pub use setup::{DesignSources, Preview, RepoConfig, ScanScope, SetupReport};
 pub use issues::{Issue, IssueSource, TrackerStatus};
+pub use bot::{BotAccess, BotAction, BotActivity, BotButton, BotConfig, BotHealth, BotInbound, BotKind, BotLanguage, BotLink, BotMessage, BotOutcome, BotPending, BotPerson, BotPlace, BotSettings, BotTopic, BotsView};
 pub use resources::{FolderUsage, MachineStats, Pressure, ResourceItem, ResourceKind, ResourceState, ResourcesView};
 pub use release::{DeployConfig, EnvKind, Environment, Release, ReleaseKind, ReleaseState, ReleaseStep, ReleasesView, StepKind, StepState};
 pub use notes::LineNote;

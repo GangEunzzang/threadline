@@ -763,3 +763,29 @@ pub trait ReleaseStore: Send + Sync {
     fn list(&self, repo: &Path) -> Vec<crate::release::Release>;
     fn save(&self, repo: &Path, release: &crate::release::Release) -> PortResult<()>;
 }
+
+/// One chat service a bot listens on. Every call may block on the network.
+pub trait BotChannel: Send + Sync {
+    fn kind(&self) -> crate::bot::BotKind;
+    fn health(&self, config: &crate::bot::BotConfig) -> crate::bot::BotHealth;
+    /// Messages addressed to the bot since the last call. Push services hand over what arrived; others look now.
+    fn receive(&self, config: &crate::bot::BotConfig) -> PortResult<Vec<crate::bot::BotInbound>>;
+    fn post(&self, place: &crate::bot::BotPlace, message: &crate::bot::BotMessage) -> PortResult<()>;
+    /// Saves credentials in the system keychain and checks them; an empty map removes them.
+    fn connect(&self, fields: &std::collections::BTreeMap<String, String>) -> PortResult<()>;
+    /// The bot was turned off: drop any open connection.
+    fn stop(&self) {}
+}
+
+/// Bot settings, the conversations tied to features, requests waiting for an OK and what bots did. Private to this machine.
+pub trait BotBook: Send + Sync {
+    fn settings(&self) -> crate::bot::BotSettings;
+    fn save_settings(&self, settings: &crate::bot::BotSettings) -> PortResult<()>;
+    fn links(&self) -> Vec<crate::bot::BotLink>;
+    fn save_links(&self, links: &[crate::bot::BotLink]) -> PortResult<()>;
+    fn pending(&self) -> Vec<crate::bot::BotPending>;
+    fn save_pending(&self, pending: &[crate::bot::BotPending]) -> PortResult<()>;
+    /// Newest first.
+    fn activity(&self, limit: usize) -> Vec<crate::bot::BotActivity>;
+    fn log(&self, entry: &crate::bot::BotActivity) -> PortResult<()>;
+}

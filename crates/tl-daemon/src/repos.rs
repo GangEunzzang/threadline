@@ -100,6 +100,7 @@ pub struct Repos {
     pub plugins: Arc<crate::plugins::Plugins>,
     pub monitor: Arc<crate::monitor::Monitor>,
     terminals: Arc<tl_checks::PtyTerminals>,
+    pub desk: std::sync::OnceLock<Arc<tl_app::bots::BotDesk>>,
     pub projects: crate::projects::Projects,
     pub remotes: Arc<crate::remote::Remotes>,
     browser: Arc<tl_project::LocalBrowser>,
@@ -111,6 +112,10 @@ pub struct Repos {
 }
 
 impl Repos {
+    pub fn bots(&self) -> Result<&tl_app::bots::BotDesk, String> {
+        self.desk.get().map(|d| d.as_ref()).ok_or_else(|| "bots are starting".to_string())
+    }
+
     pub fn new(data_dir: PathBuf) -> Self {
         let (events, _) = broadcast::channel(4096);
         let machine = Arc::new(crate::machine::Machine::load(&data_dir));
@@ -142,6 +147,7 @@ impl Repos {
             claude,
             monitor: Arc::default(),
             terminals,
+            desk: std::sync::OnceLock::new(),
             browser: Arc::new(tl_project::LocalBrowser::new(&data_dir)),
             vault: Arc::new(tl_project::LocalVault::new(&data_dir)),
             redactor,

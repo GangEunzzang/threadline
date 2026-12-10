@@ -1151,3 +1151,98 @@ impl tl_core::ports::WorkFiles for MemoryFiles {
         Ok(None)
     }
 }
+
+/// A chat service whose incoming messages a test queues, keeping every post.
+pub struct FakeBotChannel {
+    pub kind: tl_core::BotKind,
+    pub inbox: Mutex<Vec<tl_core::BotInbound>>,
+    pub posts: Mutex<Vec<(tl_core::BotPlace, tl_core::BotMessage)>>,
+}
+
+impl FakeBotChannel {
+    pub fn new(kind: tl_core::BotKind) -> Self {
+        Self { kind, inbox: Mutex::default(), posts: Mutex::default() }
+    }
+
+    pub fn push(&self, inbound: tl_core::BotInbound) {
+        if let Ok(mut i) = self.inbox.lock() {
+            i.push(inbound);
+        }
+    }
+
+    pub fn texts(&self) -> Vec<String> {
+        self.posts.lock().map(|p| p.iter().map(|(_, m)| m.text.clone()).collect()).unwrap_or_default()
+    }
+
+    pub fn last(&self) -> Option<tl_core::BotMessage> {
+        self.posts.lock().ok().and_then(|p| p.last().map(|(_, m)| m.clone()))
+    }
+}
+
+impl tl_core::ports::BotChannel for FakeBotChannel {
+    fn kind(&self) -> tl_core::BotKind {
+        self.kind
+    }
+    fn health(&self, _config: &tl_core::BotConfig) -> tl_core::BotHealth {
+        tl_core::BotHealth { kind: self.kind, ready: true, connected: true, detail: "Connected".into(), handle: "threadline".into(), watching: Vec::new(), me: None }
+    }
+    fn receive(&self, _config: &tl_core::BotConfig) -> PortResult<Vec<tl_core::BotInbound>> {
+        Ok(self.inbox.lock().map(|mut i| i.drain(..).collect()).unwrap_or_default())
+    }
+    fn post(&self, place: &tl_core::BotPlace, message: &tl_core::BotMessage) -> PortResult<()> {
+        if let Ok(mut p) = self.posts.lock() {
+            p.push((place.clone(), message.clone()));
+        }
+        Ok(())
+    }
+    fn connect(&self, _fields: &std::collections::BTreeMap<String, String>) -> PortResult<()> {
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub struct MemoryBotBook {
+    pub settings: Mutex<tl_core::BotSettings>,
+    pub links: Mutex<Vec<tl_core::BotLink>>,
+    pub pending: Mutex<Vec<tl_core::BotPending>>,
+    pub activity: Mutex<Vec<tl_core::BotActivity>>,
+}
+
+impl tl_core::ports::BotBook for MemoryBotBook {
+    fn settings(&self) -> tl_core::BotSettings {
+        self.settings.lock().map(|s| s.clone()).unwrap_or_default()
+    }
+    fn save_settings(&self, settings: &tl_core::BotSettings) -> PortResult<()> {
+        if let Ok(mut s) = self.settings.lock() {
+            *s = settings.clone();
+        }
+        Ok(())
+    }
+    fn links(&self) -> Vec<tl_core::BotLink> {
+        self.links.lock().map(|l| l.clone()).unwrap_or_default()
+    }
+    fn save_links(&self, links: &[tl_core::BotLink]) -> PortResult<()> {
+        if let Ok(mut l) = self.links.lock() {
+            *l = links.to_vec();
+        }
+        Ok(())
+    }
+    fn pending(&self) -> Vec<tl_core::BotPending> {
+        self.pending.lock().map(|p| p.clone()).unwrap_or_default()
+    }
+    fn save_pending(&self, pending: &[tl_core::BotPending]) -> PortResult<()> {
+        if let Ok(mut p) = self.pending.lock() {
+            *p = pending.to_vec();
+        }
+        Ok(())
+    }
+    fn activity(&self, limit: usize) -> Vec<tl_core::BotActivity> {
+        self.activity.lock().map(|a| a.iter().rev().take(limit).cloned().collect()).unwrap_or_default()
+    }
+    fn log(&self, entry: &tl_core::BotActivity) -> PortResult<()> {
+        if let Ok(mut a) = self.activity.lock() {
+            a.push(entry.clone());
+        }
+        Ok(())
+    }
+}

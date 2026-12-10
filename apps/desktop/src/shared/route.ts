@@ -1,7 +1,7 @@
 import type { FeatureId, RepoInfo } from "@threadline/api-client";
 import { create } from "zustand";
 
-export type View = { name: "features" } | { name: "new" } | { name: "feature"; id: FeatureId } | { name: "workers"; id: FeatureId } | { name: "designs" } | { name: "screen"; screen: string } | { name: "system" } | { name: "system-start" } | { name: "system-edit" } | { name: "inbox" } | { name: "settings" } | { name: "shortcuts" } | { name: "agents" } | { name: "resources" } | { name: "map" } | { name: "releases" } | { name: "automations" } | { name: "sessions" } | { name: "docs"; path?: string } | { name: "plugin"; id: string };
+export type View = { name: "features" } | { name: "new" } | { name: "feature"; id: FeatureId } | { name: "workers"; id: FeatureId } | { name: "designs" } | { name: "screen"; screen: string } | { name: "system" } | { name: "system-start" } | { name: "system-edit" } | { name: "inbox" } | { name: "settings" } | { name: "bots" } | { name: "shortcuts" } | { name: "agents" } | { name: "resources" } | { name: "map" } | { name: "releases" } | { name: "automations" } | { name: "sessions" } | { name: "docs"; path?: string } | { name: "plugin"; id: string };
 
 type RouteState = {
   repo: RepoInfo | null;
