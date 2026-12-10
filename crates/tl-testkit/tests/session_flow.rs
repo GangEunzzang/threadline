@@ -597,6 +597,28 @@ fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
     assert_eq!(done.video.as_deref(), Some("run.mp4"));
 }
 
+#[test]
+fn a_map_run_another_service_started_is_left_to_it_not_finished_with_this_ones_result() {
+    let (app, _, _, processes, runs) = app_parts(vec![AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);
+    app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    app.run_screen("home").expect("runs");
+    let (key, _, command) = processes.started.lock().expect("lock").last().cloned().expect("started");
+    let own = app.screen_runs("home", None).expect("runs").remove(0);
+    assert_eq!(own.service, Some(std::process::id()), "the run names the service that started it");
+    processes.finished.lock().expect("lock").push((key, 1));
+    assert_eq!(app.screen_runs("home", None).expect("runs")[0].exit_code, Some(1));
+
+    let other = tl_core::evidence::MapRun { id: "9999999-home".into(), screen: "home".into(), command, started_ms: own.started_ms + 1, service: Some(4242), ..Default::default() };
+    tl_core::ports::MapRuns::save(runs.as_ref(), Path::new("/repo"), &other).expect("saves");
+    processes.services.lock().expect("lock").push(4242);
+    let seen = app.screen_runs("home", None).expect("runs").into_iter().find(|r| r.id == other.id).expect("listed");
+    assert!(seen.running() && !seen.interrupted, "left for the service that started it, not finished with this one's exit code");
+
+    processes.services.lock().expect("lock").clear();
+    let gone = app.screen_runs("home", None).expect("runs").into_iter().find(|r| r.id == other.id).expect("listed");
+    assert!(gone.interrupted && gone.exit_code.is_none(), "once that service is gone, the run ended unseen: {gone:?}");
+}
+
 const DOCS_REPLY: &str = "Updated the guide.\n```docs\n[{\"path\": \"docs/guide.md\", \"reason\": \"Mention the fast flag\", \"edits\": [{\"find\": \"Run it.\", \"replace\": \"Run it with --fast.\"}]}]\n```";
 
 fn shipped_with_docs(reply: &str) -> (App, Prompts, Arc<tl_testkit::MemoryDocs>, tl_core::FeatureId) {

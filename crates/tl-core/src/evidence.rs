@@ -152,6 +152,9 @@ pub struct MapRun {
     /// Started on its own after a build, not by a person.
     #[serde(default)]
     pub auto: bool,
+    /// The background service that started the run; while it is up, only it finishes the run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service: Option<u32>,
 }
 
 impl MapRun {
