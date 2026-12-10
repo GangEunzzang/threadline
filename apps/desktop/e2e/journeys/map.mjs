@@ -109,6 +109,8 @@ function behindShop(t) {
 const FOLLOWS = "The map follows new commits";
 const LINKED = "Click from one screen to the next";
 
+export const macOnly = [DOCKER_MISSING];
+
 export default {
   [STALE]: async (t) => {
     const { repo } = behindShop(t);
