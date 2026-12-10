@@ -7,14 +7,16 @@ import { DesignsScreen, ScreenDetail } from "../features/designs-library";
 import { needOf } from "../entities/feature";
 import { AgentsScreen } from "../features/agents";
 import { ResourcesScreen } from "../features/resources";
+import { AutomationsScreen } from "../features/automations";
 import { FeatureListScreen } from "../features/feature-list";
-import { SettingsScreen } from "../features/settings";
 import { MapScreen } from "../features/feature-map";
 import { DocsScreen } from "../features/docs";
 import { ReleasesScreen } from "../features/releases";
+import { PluginPanelScreen } from "../features/plugins";
 import { SessionsScreen } from "../features/session-history";
 import { GuidePanel } from "../features/guide";
 import { NewFeatureScreen } from "../features/new-feature";
+import { WorkersScreen } from "../features/orchestration";
 import { FirstRunScreen, SetupScreen } from "../features/workspace-setup";
 import { useGuide } from "../shared/guide";
 import { keys } from "../shared/queryKeys";
@@ -33,6 +35,8 @@ import { Sidebar } from "./Sidebar";
 import { useConnection } from "./useConnection";
 import { useRestoreRepo } from "./useRestoreRepo";
 import { useShortcuts } from "./useShortcuts";
+import { useCommandHandlers, useKeymap, useKeymapListener } from "../shared/keymap";
+import { SettingsScreen, ShortcutsScreen } from "../features/settings";
 
 const text: Dict<"lost"> = {
   en: { lost: "The background service isn’t responding. Threadline keeps retrying; your work is saved." },
@@ -48,7 +52,7 @@ function Screens() {
   const guideOpen = useGuide((s) => s.open);
   const showTab = useGuide((s) => s.show);
   const [shortcuts, setShortcuts] = useState(false);
-  const [palette, setPalette] = useState(false);
+  const [palette, setPalette] = useState<false | "all" | "features">(false);
   const setupOpen = useSetupDialog((s) => s.open);
   const skipped = useSetupDialog((s) => s.skipped);
   const skipSetup = useSetupDialog((s) => s.skip);
@@ -70,12 +74,17 @@ function Screens() {
   useEffect(() => {
     if (connected) void call("settings.locale", { lang }).catch(() => undefined);
   }, [lang, connected]);
-  useShortcuts();
   const features = useQuery({
     queryKey: keys.features(repo?.path ?? ""),
     queryFn: () => call("features.list", { repo: repo?.path ?? "" }),
     enabled: !!repo && connected,
   });
+  useKeymapListener();
+  useShortcuts(features.data ?? []);
+  const loadKeys = useKeymap((s) => s.load);
+  useEffect(() => {
+    if (connected) void loadKeys();
+  }, [connected, loadKeys]);
   const waiting = (features.data ?? []).filter((f) => needOf(f) !== null).length;
   const docs = useQuery({
     queryKey: keys.docs(repo?.path ?? ""),
@@ -89,19 +98,11 @@ function Screens() {
       .catch(() => undefined);
   }, [waiting]);
   const commands = useCommands({ onSetup: () => setSetupOpen(true), onShortcuts: () => setShortcuts(true), features: features.data ?? [] });
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "/") {
-        e.preventDefault();
-        setShortcuts((v) => !v);
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setPalette((v) => !v);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  useCommandHandlers({
+    shortcuts: () => setShortcuts((v) => !v),
+    palette: () => setPalette((v) => (v ? false : "all")),
+    jumpFeature: () => setPalette((v) => (v === "features" ? false : "features")),
+  });
 
   if (!repo && !restored) return null;
   if (!repo) return <FirstRunScreen connected={connected} />;
@@ -116,7 +117,7 @@ function Screens() {
 
   return (
     <div className={styles.shell}>
-      <Sidebar connection={connection} waiting={waiting} docChanges={docChanges} onSetup={() => setSetupOpen(true)} onShortcuts={() => setShortcuts(true)} onPalette={() => setPalette(true)} />
+      <Sidebar connection={connection} waiting={waiting} docChanges={docChanges} onSetup={() => setSetupOpen(true)} onShortcuts={() => setShortcuts(true)} onPalette={() => setPalette("all")} />
       <main className={styles.panel}>
         {connection === "lost" && (
           <div className={styles.banner} role="alert">
@@ -128,24 +129,28 @@ function Screens() {
             {(view.name === "features" || view.name === "inbox") && <FeatureListScreen repo={repo} />}
             {view.name === "new" && <NewFeatureScreen repo={repo} />}
             {view.name === "feature" && <FeatureScreen key={view.id} repo={repo} id={view.id} />}
+            {view.name === "workers" && <WorkersScreen key={view.id} repo={repo} id={view.id} />}
             {view.name === "designs" && <DesignsScreen repo={repo} />}
             {view.name === "screen" && <ScreenDetail key={view.screen} repo={repo} screen={view.screen} />}
             {view.name === "system" && <SystemScreen repo={repo} />}
             {view.name === "system-start" && <StartScreen repo={repo} />}
             {view.name === "system-edit" && <EditorScreen repo={repo} />}
             {view.name === "settings" && <SettingsScreen repo={repo} />}
+            {view.name === "shortcuts" && <ShortcutsScreen />}
             {view.name === "agents" && <AgentsScreen repo={repo} />}
             {view.name === "resources" && <ResourcesScreen />}
             {view.name === "map" && <MapScreen repo={repo} />}
             {view.name === "docs" && <DocsScreen repo={repo} path={view.path} />}
             {view.name === "releases" && <ReleasesScreen repo={repo} />}
+            {view.name === "plugin" && <PluginPanelScreen key={view.id} repo={repo} id={view.id} />}
+            {view.name === "automations" && <AutomationsScreen repo={repo} />}
             {view.name === "sessions" && <SessionsScreen repo={repo} />}
           </div>
           {guideOpen && <GuidePanel feature={view.name === "feature" ? (feature.data ?? null) : null} onShow={view.name === "feature" ? showTab : undefined} onShortcuts={() => setShortcuts(true)} />}
         </div>
       </main>
       {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
-      {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
+      {palette && <CommandPalette commands={commands} only={palette === "features" ? "Features" : undefined} onClose={() => setPalette(false)} />}
     </div>
   );
 }

@@ -1,0 +1,19 @@
+{
+  "id": 9907,
+  "iid": 7,
+  "project_id": 42,
+  "title": "Draft: Coupons",
+  "description": "Body",
+  "state": "opened",
+  "draft": true,
+  "work_in_progress": true,
+  "source_branch": "feat/coupons",
+  "target_branch": "main",
+  "sha": "abc123",
+  "squash": true,
+  "merge_when_pipeline_succeeds": false,
+  "detailed_merge_status": "ci_still_running",
+  "web_url": "https://gitlab.com/group/shop/-/merge_requests/7",
+  "head_pipeline": { "id": 55, "status": "failed", "web_url": "https://gitlab.com/group/shop/-/pipelines/55" },
+  "author": { "id": 3, "username": "you", "name": "You" }
+}

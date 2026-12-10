@@ -250,9 +250,110 @@
     }
   }
 
+  function fmt(a) {
+    try {
+      if (a instanceof Error) return a.stack || String(a);
+      if (a && typeof a === "object") return JSON.stringify(a);
+    } catch (err) {}
+    return String(a);
+  }
+
+  function short(url) {
+    return String(url).replace(location.origin, "");
+  }
+
+  function caller(depth) {
+    var frame = (new Error().stack || "").split("\n").filter(function (l) { return l && l !== "Error"; })[depth] || "";
+    var m = frame.match(/(https?:\/\/[^\s()]+?):(\d+)(?::\d+)?\)?$/);
+    if (!m) return "";
+    var file = m[1].split(/[?#]/)[0].split("/").pop();
+    return (file || "page") + ":" + m[2];
+  }
+
+  function report(level, text, source) {
+    send({ threadline: "console", level: level, text: String(text).slice(0, 2000), source: source || "" });
+  }
+
+  ["log", "info", "warn", "error", "debug"].forEach(function (level) {
+    var original = console[level];
+    if (typeof original !== "function") return;
+    console[level] = function () {
+      try {
+        report(level === "debug" ? "log" : level, Array.prototype.map.call(arguments, fmt).join(" "), caller(2));
+      } catch (err) {}
+      return original.apply(console, arguments);
+    };
+  });
+
+  window.addEventListener(
+    "error",
+    function (e) {
+      if (e.target && e.target !== window && e.target.tagName) {
+        report("error", "Failed to load " + short(e.target.src || e.target.href || e.target.tagName.toLowerCase()), "network");
+      } else if (e.message) {
+        report("error", e.message, (e.filename || "").split("/").pop() + (e.lineno ? ":" + e.lineno : ""));
+      }
+    },
+    true,
+  );
+  window.addEventListener("unhandledrejection", function (e) {
+    report("error", "Unhandled rejection: " + fmt(e.reason), "");
+  });
+
+  function failed(method, url, status, body) {
+    report("error", String(method || "GET").toUpperCase() + " " + short(url) + " " + status + (body ? " — " + String(body).slice(0, 300) : ""), "network");
+  }
+
+  if (window.fetch) {
+    var originalFetch = window.fetch;
+    window.fetch = function (input, init) {
+      var method = (init && init.method) || (input && input.method) || "GET";
+      var url = typeof input === "string" ? input : (input && input.url) || String(input);
+      return originalFetch.apply(this, arguments).then(
+        function (r) {
+          if (r.status >= 400) {
+            r.clone().text().then(function (t) { failed(method, url, r.status, t); }, function () { failed(method, url, r.status, ""); });
+          }
+          return r;
+        },
+        function (err) {
+          failed(method, url, "failed", err && err.message);
+          throw err;
+        },
+      );
+    };
+  }
+
+  var xhrOpen = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (method, url) {
+    var xhr = this;
+    xhr.addEventListener("loadend", function () {
+      if (xhr.status >= 400 || xhr.status === 0) failed(method, url, xhr.status || "failed", typeof xhr.response === "string" ? xhr.response : "");
+    });
+    return xhrOpen.apply(this, arguments);
+  };
+
+  function where() {
+    send({ threadline: "location", url: location.href, title: document.title });
+  }
+
+  ["pushState", "replaceState"].forEach(function (name) {
+    var original = history[name];
+    history[name] = function () {
+      var out = original.apply(this, arguments);
+      where();
+      return out;
+    };
+  });
+  window.addEventListener("popstate", where);
+  window.addEventListener("hashchange", where);
+  window.addEventListener("load", where);
+
   window.addEventListener("message", function (e) {
-    if (e.source !== window.parent || !e.data || e.data.threadline !== "pick") return;
-    set(!!e.data.on);
+    if (e.source !== window.parent || !e.data) return;
+    if (e.data.threadline === "pick") set(!!e.data.on);
+    else if (e.data.threadline === "nav" && e.data.reload) location.reload();
+    else if (e.data.threadline === "nav" && typeof e.data.go === "number") history.go(e.data.go);
   });
   send({ threadline: "ready", url: location.href });
 })();

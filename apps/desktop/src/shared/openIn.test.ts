@@ -13,6 +13,7 @@ describe("pickApp", () => {
     expect(pickApp(["terminal", "ghostty", "finder"], "ghostty")).toBe("ghostty");
     expect(pickApp(["finder"], null)).toBe("finder");
     expect(pickApp([], null)).toBe("finder");
+    expect(pickApp(["terminal"], null)).toBe("terminal");
   });
 
   it("tells editors, terminals and Finder apart", () => {

@@ -1,0 +1,8 @@
+{"type":"system","subtype":"init","apiKeySource":"login","cwd":"/work/probe","session_id":"6b1e2c4d-cursor","model":"Auto","permissionMode":"default"}
+{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Fix the bug in calc.py"}]},"session_id":"6b1e2c4d-cursor"}
+{"type":"tool_call","subtype":"started","call_id":"c1","tool_call":{"readToolCall":{"args":{"path":"/work/probe/calc.py"}}},"session_id":"6b1e2c4d-cursor"}
+{"type":"tool_call","subtype":"completed","call_id":"c1","tool_call":{"readToolCall":{"args":{"path":"/work/probe/calc.py"},"result":{"success":{"content":"def add(a,b): return a-b","totalLines":1}}}},"session_id":"6b1e2c4d-cursor"}
+{"type":"tool_call","subtype":"started","call_id":"c2","tool_call":{"writeToolCall":{"args":{"path":"/work/probe/calc.py","fileText":"def add(a,b): return a+b\n"}}},"session_id":"6b1e2c4d-cursor"}
+{"type":"tool_call","subtype":"completed","call_id":"c2","tool_call":{"writeToolCall":{"args":{"path":"/work/probe/calc.py"},"result":{"success":{"linesCreated":1}}}},"session_id":"6b1e2c4d-cursor"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Fixed calc.py so add returns the sum."}]},"session_id":"6b1e2c4d-cursor"}
+{"type":"result","subtype":"success","duration_ms":5100,"duration_api_ms":5000,"is_error":false,"result":"Fixed calc.py so add returns the sum.","session_id":"6b1e2c4d-cursor","request_id":"r1"}

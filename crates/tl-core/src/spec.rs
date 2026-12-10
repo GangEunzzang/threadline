@@ -130,7 +130,7 @@ pub fn with_item(spec: &str, heading: &str, line: &str) -> String {
 /// Text to show people: the JSON blocks are for Threadline, not for reading.
 pub fn without_blocks(text: &str) -> String {
     let mut out = text.to_string();
-    for lang in ["questions", "criteria", "suggestions", "pins"] {
+    for lang in ["questions", "criteria", "suggestions", "pins", "notes"] {
         let open = format!("```{lang}");
         while let Some(start) = out.find(&open) {
             let Some(rel) = out[start + open.len()..].find("```") else { break };

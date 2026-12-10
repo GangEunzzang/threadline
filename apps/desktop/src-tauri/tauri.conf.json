@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "identifier": "dev.threadline.app",
   "build": {
-    "beforeDevCommand": "cargo build -q -p tl-daemon && pnpm dev",
+    "beforeDevCommand": "cargo build -q -p tl-daemon -p tl-cli && pnpm dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "cargo build -q --release -p tl-daemon && pnpm build",
+    "beforeBuildCommand": "cargo build -q --release -p tl-daemon -p tl-cli && pnpm build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -49,6 +49,7 @@
       "minimumSystemVersion": "12.0",
       "files": {
         "MacOS/threadline-daemon": "../../../target/release/threadline-daemon",
+        "MacOS/threadline": "../../../target/release/threadline",
         "MacOS/threadline-voice": "../../../target/release/threadline-voice"
       },
       "entitlements": "Entitlements.plist"

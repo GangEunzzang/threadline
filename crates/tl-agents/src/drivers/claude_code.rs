@@ -55,8 +55,8 @@ impl AgentDriver for ClaudeCode {
         let mut tools: std::collections::HashMap<String, (String, Option<Value>)> = std::collections::HashMap::new();
         // Refusals are reported as they happen and again in the result; each rule is told once per run.
         let mut told = std::collections::HashSet::new();
-        let env = req.home.as_deref().map(|h| (HOME_ENV, h));
-        let (child, stdin) = spawn(BIN, &args, &req.cwd, env, sink, move |line, sink| {
+        let env = crate::process::run_env(&req, HOME_ENV);
+        let (child, stdin) = spawn(BIN, &args, &req.cwd, &env, sink, move |line, sink| {
             if let Some(summary) = compact_summary(line)
                 && let Some(AgentEvent::Compacted { before_tokens, after_tokens, .. }) = compacting.take()
             {
@@ -854,6 +854,7 @@ mod tests {
     #[test]
     fn resumes_at_a_message_in_a_copy() {
         let req = |at: Option<&str>, fork: bool| RunRequest {
+            env: Vec::new(),
             cwd: ".".into(),
             prompt: String::new(),
             resume_session: Some("s1".into()),

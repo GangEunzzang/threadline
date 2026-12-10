@@ -1,6 +1,7 @@
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import type { QueryClient } from "@tanstack/react-query";
-import type { Event, FeatureView } from "@threadline/api-client";
+import type { AutomationNotice, Event, FeatureView } from "@threadline/api-client";
+import { outcomeText } from "../features/automations";
 import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
 import { tr, type Dict } from "../shared/i18n";
 import { keys } from "../shared/queryKeys";
@@ -86,11 +87,23 @@ export function message(event: Event): string | null {
   }
 }
 
+/** An automation run's own notice says how it ended, so these steps of its feature stay quiet. */
+const AUTOMATION_STEPS = new Set(["run_finished", "checks_finished", "shipped"]);
+
 /** Only when Threadline isn't the window you're looking at. */
 export function notifyIfAway(client: QueryClient, repo: string, event: Event) {
   const body = message(event);
   const prefs = useNotifyPrefs.getState();
   if (!body || document.hasFocus() || !prefs.enabled || prefs.muted.includes(muteKey(repo, event.feature_id))) return;
-  const title = client.getQueryData<FeatureView[]>(keys.features(repo))?.find((f) => f.id === event.feature_id)?.title ?? event.feature_id;
+  const feature = client.getQueryData<FeatureView[]>(keys.features(repo))?.find((f) => f.id === event.feature_id);
+  if (feature?.automation && AUTOMATION_STEPS.has(event.kind.type)) return;
+  const title = feature?.title ?? event.feature_id;
   void canNotify().then((ok) => ok && sendNotification({ title: `${event.feature_id} · ${title}`, body, ...(prefs.sound ? { sound: "default" } : {}) }));
+}
+
+export function notifyAutomation(repo: string, notice: AutomationNotice) {
+  const prefs = useNotifyPrefs.getState();
+  if (document.hasFocus() || !prefs.enabled || (notice.feature && prefs.muted.includes(muteKey(repo, notice.feature)))) return;
+  const body = outcomeText(notice.outcome).text;
+  void canNotify().then((ok) => ok && sendNotification({ title: notice.name, body, ...(prefs.sound ? { sound: "default" } : {}) }));
 }

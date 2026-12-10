@@ -3,7 +3,7 @@ import { Lexer, type Token, type Tokens } from "marked";
 import { Fragment, useMemo, type ReactNode } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { useDocImage } from "./api";
-import { highlightCode, type CodePart } from "./highlight";
+import { highlightCode, type CodePart } from "../../shared/highlight";
 import { resolveLink, uniqueSlugger, type DiffBlock } from "./model";
 import styles from "./DocMarkdown.module.css";
 

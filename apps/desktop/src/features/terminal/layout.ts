@@ -1,4 +1,5 @@
 import type { PaneKind, PaneNode, SplitDir, TermLayout, TermPane, TermTab } from "@threadline/api-client";
+import { agentName } from "../../shared/agentName";
 
 export type Path = ("a" | "b")[];
 
@@ -13,7 +14,7 @@ export function newPane(kind: PaneKind): TermPane {
 }
 
 export function agentPane(agent: string): TermPane {
-  return newPane({ kind: "agent", agent, session: agent === "codex" ? undefined : crypto.randomUUID(), started: false });
+  return newPane({ kind: "agent", agent, session: agent === "claude_code" || agent === "claude" ? crypto.randomUUID() : undefined, started: false });
 }
 
 export function panesOf(node: PaneNode): TermPane[] {
@@ -104,7 +105,7 @@ export function hasSession(layout: TermLayout, session: string): boolean {
 }
 
 export function agentLabel(agent: string): string {
-  return agent === "codex" ? "Codex" : agent === "claude_code" || agent === "claude" ? "Claude Code" : agent;
+  return agentName(agent);
 }
 
 export type Box = { x: number; y: number; w: number; h: number };

@@ -16,7 +16,7 @@ import styles from "./FeatureList.module.css";
 const text: Dict<
   | "features" | "newFeature" | "newFeatureTitle" | "emptyTitle" | "emptyBody" | "orPress" | "trySample" | "settingUp"
   | "needOne" | "needMany" | "working" | "nothing" | "summary" | "others" | "inProgress" | "shipped" | "all"
-  | "noneWaiting" | "noneYet" | "workingBadge" | "waitingLabel" | "pin" | "unpin" | "pinFailed" | "markUnread" | "markUnreadTitle" | "unread"
+  | "noneWaiting" | "noneYet" | "workingBadge" | "waitingLabel" | "pin" | "unpin" | "pinFailed" | "markUnread" | "markUnreadTitle" | "unread" | "stackedOn"
 > = {
   en: {
     features: "Features",
@@ -46,6 +46,7 @@ const text: Dict<
     markUnread: "Mark unread",
     markUnreadTitle: "Mark {id} unread",
     unread: "Unread",
+    stackedOn: "on {id}",
   },
   ko: {
     features: "기능",
@@ -75,6 +76,7 @@ const text: Dict<
     markUnread: "읽지 않음으로 표시",
     markUnreadTitle: "{id} 읽지 않음으로 표시",
     unread: "읽지 않음",
+    stackedOn: "{id} 위",
   },
 };
 
@@ -89,6 +91,18 @@ function PinToggle({ f, pinned, onPin }: { f: FeatureView } & Pin) {
     <button className={pinned ? styles.pinOn : styles.pin} aria-pressed={pinned} aria-label={label} title={label} onClick={onPin}>
       <Icon name="pin" size={14} />
     </button>
+  );
+}
+
+function Stacked({ f }: { f: FeatureView }) {
+  const t = useT(text);
+  if (!f.stacked_on) return null;
+  return (
+    <span className={styles.stacked}>
+      {" · "}
+      <Icon name="stack" size={11} />
+      {t("stackedOn", { id: f.stacked_on })}
+    </span>
   );
 }
 
@@ -110,6 +124,7 @@ function NeedRow({ repo, f, need, pinned, onPin }: { repo: string; f: FeatureVie
         <span className={`${styles.name} ${unread ? styles.nameUnread : ""} ${styles[`tone_${tone}`]}`}>{need.text}</span>
         <span className={styles.meta}>
           {f.id} · {f.title}
+          <Stacked f={f} />
         </span>
       </button>
       <span className={styles.when}>{relativeTime(f.updated_ms)}</span>
@@ -137,6 +152,7 @@ function Row({ f, pinned, onPin }: { f: FeatureView } & Pin) {
         <span className={styles.name}>{f.title}</span>
         <span className={styles.meta}>
           {f.id} · <span className={styles[`tone_${line.tone}`]}>{line.text}</span>
+          <Stacked f={f} />
         </span>
       </button>
       {running && (

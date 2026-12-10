@@ -13,9 +13,15 @@ pub fn version(bin: &str, args: &[&str]) -> Option<String> {
         return None;
     }
     let text = String::from_utf8_lossy(&out.stdout);
-    let first = text.lines().next()?.trim();
-    let token = first.split_whitespace().find(|t| t.chars().next().is_some_and(|c| c.is_ascii_digit()));
-    Some(token.unwrap_or(first).trim_start_matches('v').to_string())
+    let text = if text.trim().is_empty() { String::from_utf8_lossy(&out.stderr) } else { text };
+    parse_version(&text)
+}
+
+/// The version in a CLI's `--version` output, e.g. `2.4.1` from `crush version v2.4.1`.
+pub fn parse_version(text: &str) -> Option<String> {
+    let first = text.lines().find(|l| !l.trim().is_empty())?.trim();
+    let token = first.split_whitespace().map(|t| t.trim_start_matches('v')).find(|t| t.chars().next().is_some_and(|c| c.is_ascii_digit()));
+    Some(token.unwrap_or(first).trim_start_matches('v').trim_end_matches([',', ')']).to_string())
 }
 
 pub struct ChildHandle {
@@ -41,7 +47,7 @@ pub fn spawn_lines(
     bin: &str,
     args: &[String],
     cwd: &Path,
-    env: Option<(&str, &Path)>,
+    env: &[(String, String)],
     stdin: &str,
     sink: AgentSink,
     on_line: impl FnMut(&str, &AgentSink) -> bool + Send + 'static,
@@ -58,17 +64,15 @@ pub fn spawn(
     bin: &str,
     args: &[String],
     cwd: &Path,
-    env: Option<(&str, &Path)>,
+    env: &[(String, String)],
     sink: AgentSink,
     mut on_line: impl FnMut(&str, &AgentSink) -> bool + Send + 'static,
 ) -> PortResult<(ChildHandle, Option<ChildStdin>)> {
     let mut command = Command::new(bin);
-    if let Some((key, dir)) = env {
-        command.env(key, dir);
-    }
     let mut child = command
         .args(args)
         .current_dir(cwd)
+        .envs(env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -111,4 +115,25 @@ pub fn spawn(
         }
     });
     Ok((ChildHandle { child: shared, pid }, input))
+}
+
+/// What the agent process gets on top of this one's environment: the run's own variables and the account's config folder.
+pub fn run_env(req: &tl_core::ports::RunRequest, home_var: &str) -> Vec<(String, String)> {
+    let mut env = req.env.clone();
+    if let Some(home) = &req.home {
+        env.push((home_var.to_string(), home.to_string_lossy().into_owned()));
+    }
+    env
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn versions_are_found_in_what_clis_print() {
+        assert_eq!(super::parse_version("2.0.14 (Claude Code)").as_deref(), Some("2.0.14"));
+        assert_eq!(super::parse_version("codex-cli 0.98.0").as_deref(), Some("0.98.0"));
+        assert_eq!(super::parse_version("crush version v0.105.0").as_deref(), Some("0.105.0"));
+        assert_eq!(super::parse_version("\naider 0.86.2\n").as_deref(), Some("0.86.2"));
+        assert_eq!(super::parse_version("2026.12.04-3564be9").as_deref(), Some("2026.12.04-3564be9"));
+    }
 }

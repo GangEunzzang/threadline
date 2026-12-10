@@ -14,6 +14,12 @@ async fn rpc(method: String, params: Option<Value>, bridge: State<'_, Arc<Bridge
     bridge.call(&method, params).await
 }
 
+/// The web inspector of the window, which also reaches the preview inside it.
+#[tauri::command]
+fn open_devtools(window: tauri::WebviewWindow) {
+    window.open_devtools();
+}
+
 #[tauri::command]
 async fn daemon_connected(bridge: State<'_, Arc<Bridge>>) -> Result<bool, String> {
     Ok(bridge.is_connected().await)
@@ -39,7 +45,7 @@ pub fn run() {
             update::come_forward_after_update(app.handle());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rpc, daemon_connected, update::update_state, update::update_prefs, update::update_check, update::update_download, update::update_restart, crash::record_crash, crash::heartbeat, voice::voice_status, voice::voice_start, voice::voice_stop, voice::voice_cancel])
+        .invoke_handler(tauri::generate_handler![rpc, daemon_connected, open_devtools, update::update_state, update::update_prefs, update::update_check, update::update_download, update::update_restart, crash::record_crash, crash::heartbeat, voice::voice_status, voice::voice_start, voice::voice_stop, voice::voice_cancel])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| eprintln!("threadline: {e}"));
 }

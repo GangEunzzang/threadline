@@ -1,3 +1,5 @@
+mod browser;
+mod env;
 mod terminal;
 
 use tl_core::t;
@@ -26,18 +28,29 @@ impl App {
         Ok(worktree)
     }
 
+    /// The feature's folder, made if the agent hasn't yet.
+    pub fn feature_folder(&self, id: &FeatureId) -> AppResult<String> {
+        let feature = self.load(id)?;
+        Ok(self.ensure_worktree_for(id, &feature)?.1)
+    }
+
     pub fn run_command(&self, id: &FeatureId, command: &str) -> AppResult<ProcessView> {
         let command = command.trim();
         if command.is_empty() {
             return Err(AppError::Rejected(t!("Type a command first.", "먼저 명령을 입력해 주세요.")));
         }
         let key = self.process_key(id, ProcessKind::Terminal);
-        self.inner.ports.processes.start(&key, &self.feature_dir(id)?, command)?;
-        self.inner.ports.processes.view(&key).ok_or_else(|| AppError::Rejected(t!("The command didn't start.", "명령이 시작되지 않았어요.")))
+        let dir = self.feature_dir(id)?;
+        let env = self.run_env(Some(id), &dir)?;
+        self.inner.ports.processes.start_with(&key, &dir, command, &env)?;
+        self.process(id, ProcessKind::Terminal).ok_or_else(|| AppError::Rejected(t!("The command didn't start.", "명령이 시작되지 않았어요.")))
     }
 
     pub fn process(&self, id: &FeatureId, kind: ProcessKind) -> Option<ProcessView> {
-        self.inner.ports.processes.view(&self.process_key(id, kind))
+        let mut view = self.inner.ports.processes.view(&self.process_key(id, kind))?;
+        view.output = self.inner.ports.redactor.mask(&view.output);
+        view.command = self.inner.ports.redactor.mask(&view.command);
+        Some(view)
     }
 
     pub fn stop_process(&self, id: &FeatureId, kind: ProcessKind) {
@@ -51,8 +64,14 @@ impl App {
         let running = process.as_ref().is_some_and(|p| p.running);
         let asleep = !running && self.is_asleep(&self.preview_part(id));
         let ready = process.as_ref().is_some_and(|p| p.running) && answers(&preview.url);
-        let picker = if ready { self.inner.ports.processes.picker(&preview.url).ok().filter(|p| *p != preview.url) } else { None };
-        Ok(PreviewView { configured: !preview.command.trim().is_empty(), command: preview.command, url: preview.url, ready, process, picker, asleep })
+        let profile = self.browser().active;
+        let picker = if ready {
+            let jar = self.inner.ports.browser.jar(self.repo(), &profile);
+            self.inner.ports.processes.picker_with(&preview.url, jar).ok().filter(|p| *p != preview.url)
+        } else {
+            None
+        };
+        Ok(PreviewView { configured: !preview.command.trim().is_empty(), command: preview.command, url: preview.url, ready, process, picker, profile, asleep })
     }
 
     pub fn start_preview(&self, id: &FeatureId) -> AppResult<PreviewView> {
@@ -60,7 +79,10 @@ impl App {
         if !view.configured {
             return Err(AppError::Rejected(t!("Add a preview command in Repository setup first.", "먼저 저장소 설정에서 미리보기 명령을 추가해 주세요.")));
         }
-        self.inner.ports.processes.start(&self.process_key(id, ProcessKind::Preview), &self.feature_dir(id)?, &view.command)?;
+        let dir = self.feature_dir(id)?;
+        let env = self.run_env(Some(id), &dir)?;
+        self.reset_guest();
+        self.inner.ports.processes.start_with(&self.process_key(id, ProcessKind::Preview), &dir, &view.command, &env)?;
         self.wake_mark(&self.preview_part(id));
         self.preview(id)
     }
@@ -78,6 +100,7 @@ impl App {
         if !page.starts_with(origin(&preview.url)) {
             return Err(AppError::Rejected(t!("Only pages of the preview can be captured here.", "여기서는 미리보기 화면만 캡처할 수 있어요.")));
         }
+        let page = self.through_profile(&page);
         let out = self.picks_dir(id).join("page.png");
         Ok(self.inner.ports.captures.capture_sized(&page, width, height, &out)?)
     }
@@ -101,7 +124,11 @@ impl App {
             let feature = self.load(id)?;
             feature.last_run.as_ref().ok_or_else(|| AppError::Rejected(t!("The agent hasn't started yet.", "에이전트가 아직 시작하지 않았어요.")))?;
             let session = feature.session.next.ok_or_else(|| AppError::Rejected(t!("This chat has no session to continue yet.", "이 대화에는 이어 갈 세션이 아직 없어요.")))?;
-            let resume = if session.agent == "codex" { format!("codex resume {}", session.id) } else { format!("claude --resume {}", session.id) };
+            let resume = match self.inner.ports.agents.find(&session.agent).and_then(|d| d.terminal_command(Some(&session.id))) {
+                Some(command) => command,
+                None if session.agent == "codex" => format!("codex resume {}", session.id),
+                None => format!("claude --resume {}", session.id),
+            };
             let account = tl_core::account::session_account(&self.thread(id)?, &session.id).unwrap_or_else(|| tl_core::SYSTEM_ACCOUNT.into());
             Some(self.with_account(&session.agent, &account, resume))
         } else {
@@ -112,7 +139,7 @@ impl App {
 
     /// Prefixes an agent command with the folder of the account it should sign in with.
     pub(crate) fn with_account(&self, agent: &str, account: &str, command: String) -> String {
-        let env = self.inner.ports.agents.iter().find(|a| a.id() == agent).and_then(|a| a.sign_in()).map(|s| s.env);
+        let env = self.inner.ports.agents.find(agent).and_then(|a| a.sign_in()).map(|s| s.env);
         match (env, self.inner.ports.usage.home(agent, account)) {
             (Some(env), Some(home)) => format!("{env}='{}' {command}", home.to_string_lossy().replace('\'', "'\\''")),
             _ => command,

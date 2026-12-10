@@ -7,6 +7,21 @@ use tl_core::ports::{
 };
 use tl_core::{Capture, DesignSystemView, OffSystem, PresetInfo, SystemSource, Token, TokenKind, TokenValue, DesignSources, DesignVariant, FeatureId, FileChange, Preview, RepoConfig};
 
+/// What every agent driver's stream must look like for the app to record a run.
+pub fn agent_contract(events: &[AgentEvent]) {
+    assert!(matches!(events.first(), Some(AgentEvent::Session(id)) if !id.is_empty()), "the session comes first: {events:?}");
+    let finished: Vec<_> = events.iter().filter(|e| matches!(e, AgentEvent::Finished { .. })).collect();
+    assert_eq!(finished.len(), 1, "exactly one end: {events:?}");
+    assert!(matches!(events.last(), Some(AgentEvent::Finished { .. })), "nothing after the end");
+    for e in events {
+        match e {
+            AgentEvent::Text(t) => assert!(!t.trim().is_empty() && t.trim() == t),
+            AgentEvent::Tool { name, target } => assert!(!name.is_empty() && target.chars().count() <= 160 || name == "TodoWrite"),
+            _ => {}
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct FixedClock(AtomicI64);
 
@@ -36,8 +51,98 @@ impl Checks for FakeChecks {
     fn suggest(&self, _dir: &Path) -> Option<String> {
         Some("cargo test".into())
     }
-    fn run(&self, _dir: &Path, command: &str) -> CheckOutcome {
-        CheckOutcome { ok: self.ok, output: format!("ran {command}"), duration_ms: 5 }
+    fn run(&self, dir: &Path, command: &str) -> CheckOutcome {
+        self.run_with(dir, command, &[])
+    }
+    fn run_with(&self, _dir: &Path, command: &str, env: &[(String, String)]) -> CheckOutcome {
+        let vars: String = env.iter().map(|(k, v)| format!(" {k}={v}")).collect();
+        CheckOutcome { ok: self.ok, output: format!("ran {command}{vars}"), duration_ms: 5 }
+    }
+}
+
+/// Environment settings, keychain secrets, `.env` files and 1Password answers held in memory.
+#[derive(Default)]
+pub struct FakeVault {
+    pub settings: Mutex<tl_core::secrets::EnvSettings>,
+    pub secrets: Mutex<std::collections::HashMap<String, String>>,
+    /// (file name, contents) at the top of every folder.
+    pub files: Mutex<Vec<(String, String)>>,
+    pub op: Mutex<std::collections::HashMap<String, String>>,
+}
+
+impl tl_core::ports::Vault for FakeVault {
+    fn settings(&self, _repo: &Path) -> tl_core::secrets::EnvSettings {
+        self.settings.lock().map(|s| s.clone()).unwrap_or_default()
+    }
+    fn save(&self, _repo: &Path, settings: &tl_core::secrets::EnvSettings) -> PortResult<()> {
+        *self.settings.lock().map_err(|_| tl_core::ports::PortError::new("lock"))? = settings.clone();
+        Ok(())
+    }
+    fn secret(&self, _repo: &Path, name: &str) -> Option<String> {
+        self.secrets.lock().ok()?.get(name).cloned()
+    }
+    fn set_secret(&self, _repo: &Path, name: &str, value: &str) -> PortResult<()> {
+        self.secrets.lock().map_err(|_| tl_core::ports::PortError::new("lock"))?.insert(name.into(), value.into());
+        Ok(())
+    }
+    fn remove_secret(&self, _repo: &Path, name: &str) {
+        if let Ok(mut s) = self.secrets.lock() {
+            s.remove(name);
+        }
+    }
+    fn one_password(&self) -> tl_core::ProviderStatus {
+        tl_core::ProviderStatus::Ready
+    }
+    fn doppler(&self) -> tl_core::ProviderStatus {
+        tl_core::ProviderStatus::Ready
+    }
+    fn doppler_read(&self, reference: &str) -> PortResult<String> {
+        self.op_read(reference)
+    }
+    fn op_read(&self, reference: &str) -> PortResult<String> {
+        self.op.lock().ok().and_then(|o| o.get(reference).cloned()).ok_or_else(|| tl_core::ports::PortError::new("no item"))
+    }
+    fn env_files(&self, _dir: &Path) -> Vec<String> {
+        self.files.lock().map(|f| f.iter().map(|(n, _)| n.clone()).collect()).unwrap_or_default()
+    }
+    fn read_env_file(&self, _dir: &Path, name: &str) -> Option<String> {
+        self.files.lock().ok()?.iter().find(|(n, _)| n == name).map(|(_, b)| b.clone())
+    }
+}
+
+/// Two built-in profiles and no cookies.
+#[derive(Default)]
+pub struct FakeBrowser {
+    pub active: Mutex<Option<String>>,
+}
+
+impl tl_core::ports::Browser for FakeBrowser {
+    fn view(&self, _repo: &Path) -> tl_core::BrowserView {
+        let profile = |id: &str, guest| tl_core::BrowserProfile { id: id.into(), name: id.into(), guest, cookies: 0 };
+        let active = self.active.lock().ok().and_then(|a| a.clone()).unwrap_or_else(|| "default".into());
+        tl_core::BrowserView { profiles: vec![profile("default", false), profile("guest", true)], active, sources: Vec::new() }
+    }
+    fn add(&self, _repo: &Path, name: &str) -> PortResult<tl_core::BrowserProfile> {
+        Ok(tl_core::BrowserProfile { id: name.into(), name: name.into(), guest: false, cookies: 0 })
+    }
+    fn rename(&self, _repo: &Path, _id: &str, _name: &str) -> PortResult<()> {
+        Ok(())
+    }
+    fn remove(&self, _repo: &Path, _id: &str) -> PortResult<()> {
+        Ok(())
+    }
+    fn clear(&self, _repo: &Path, _id: &str) -> PortResult<()> {
+        Ok(())
+    }
+    fn select(&self, _repo: &Path, id: &str) -> PortResult<()> {
+        *self.active.lock().map_err(|_| tl_core::ports::PortError::new("lock"))? = Some(id.into());
+        Ok(())
+    }
+    fn jar(&self, _repo: &Path, _id: &str) -> Option<std::sync::Arc<dyn tl_core::ports::CookieJar>> {
+        None
+    }
+    fn import(&self, _repo: &Path, _id: &str, _source: &str, _from_profile: Option<&str>, _domain: &str) -> PortResult<u32> {
+        Ok(0)
     }
 }
 
@@ -225,7 +330,8 @@ impl PullRequests for ScriptedPrs {
     }
     fn open(&self, pr: PullRequest<'_>) -> PortResult<String> {
         self.call(format!("open {} into {}{}", pr.branch, pr.base, if pr.draft { " as draft" } else { "" }))?;
-        Ok("https://github.com/o/r/pull/1".into())
+        let n = self.calls.lock().map(|c| c.iter().filter(|c| c.starts_with("open ")).count()).unwrap_or(1);
+        Ok(format!("https://github.com/o/r/pull/{n}"))
     }
     fn status(&self, _dir: &Path, url: &str) -> PortResult<tl_core::PrStatus> {
         if self.down.load(Ordering::SeqCst) {
@@ -245,6 +351,36 @@ impl PullRequests for ScriptedPrs {
     fn mark_ready(&self, _dir: &Path, _url: &str) -> PortResult<()> {
         self.call("ready".into())
     }
+    fn edit_body(&self, _dir: &Path, _url: &str, body: &str) -> PortResult<()> {
+        self.call(format!("edit body: {body}"))
+    }
+    fn retarget(&self, _dir: &Path, url: &str, base: &str) -> PortResult<()> {
+        self.call(format!("retarget {url} to {base}"))
+    }
+    fn threads(&self, _dir: &Path, _url: &str) -> PortResult<tl_core::PrThreads> {
+        let comment = |id: &str, author: &str, body: &str| tl_core::ThreadComment { id: id.into(), author: author.into(), body: body.into(), at_ms: Some(1), reactions: Vec::new() };
+        Ok(tl_core::PrThreads {
+            host: tl_core::GitHost::Github,
+            threads: vec![tl_core::ReviewThread {
+                id: "T1".into(),
+                path: Some("src/cart.rs".into()),
+                line: Some(23),
+                resolved: false,
+                resolvable: true,
+                comments: vec![comment("C1", "mina", "Should rounding happen per code?")],
+            }],
+            reactions: tl_core::Reaction::ALL.to_vec(),
+        })
+    }
+    fn reply(&self, _dir: &Path, _url: &str, thread: Option<&str>, body: &str) -> PortResult<()> {
+        self.call(format!("reply {} {body}", thread.unwrap_or("-")))
+    }
+    fn resolve(&self, _dir: &Path, _url: &str, thread: &str, resolved: bool) -> PortResult<()> {
+        self.call(format!("resolve {thread} {resolved}"))
+    }
+    fn react(&self, _dir: &Path, _url: &str, comment: &str, reaction: tl_core::Reaction, on: bool) -> PortResult<()> {
+        self.call(format!("react {comment} {reaction:?} {on}"))
+    }
 }
 
 #[derive(Default)]
@@ -261,9 +397,29 @@ pub struct FakeVcs {
     /// Commits each new feature folder started from.
     pub bases: Mutex<Vec<String>>,
     pub fetches: Mutex<Vec<String>>,
+    /// What `resolve` answers for a ref, instead of `tip-of-<ref>`.
+    pub tips: Mutex<std::collections::HashMap<String, String>>,
     pub behind: std::sync::atomic::AtomicU32,
     /// Files the next merge from upstream conflicts on.
     pub conflicts: Mutex<Vec<String>>,
+    pub pushes: Mutex<Vec<String>>,
+    pub rebases: Mutex<Vec<String>>,
+    /// Uncommitted files once something touched them; until then one unstaged change to `src/lib.rs`.
+    pub work: Mutex<Option<Vec<tl_core::WorkFile>>>,
+    pub renames: Mutex<Vec<String>>,
+}
+
+impl FakeVcs {
+    fn work_files(&self) -> Vec<tl_core::WorkFile> {
+        let default = || vec![tl_core::WorkFile { path: "src/lib.rs".into(), kind: tl_core::ChangeKind::Modified, staged: None, unstaged: Some(tl_core::LineCount { added: 4, removed: 1 }) }];
+        self.work.lock().ok().and_then(|w| w.clone()).unwrap_or_else(default)
+    }
+
+    fn set_work(&self, files: Vec<tl_core::WorkFile>) {
+        if let Ok(mut w) = self.work.lock() {
+            *w = Some(files);
+        }
+    }
 }
 
 impl Vcs for FakeVcs {
@@ -300,6 +456,9 @@ impl Vcs for FakeVcs {
         if git_ref.contains("missing") || git_ref.starts_with("0000000") {
             return Err(tl_core::ports::PortError::new(format!("There's no branch called {git_ref}.")));
         }
+        if let Some(tip) = self.tips.lock().ok().and_then(|t| t.get(git_ref).cloned()) {
+            return Ok(tip);
+        }
         if tl_core::branch::is_commit(git_ref) {
             return Ok(format!("{git_ref:0<40}"));
         }
@@ -321,6 +480,71 @@ impl Vcs for FakeVcs {
         }
         self.behind.store(0, Ordering::SeqCst);
         Ok(tl_core::MergeIn::Merged)
+    }
+    fn work_status(&self, _dir: &Path) -> PortResult<Vec<tl_core::WorkFile>> {
+        Ok(self.work_files())
+    }
+    fn work_diff(&self, _dir: &Path, path: &str, _staged: bool) -> PortResult<String> {
+        Ok(format!("--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-old\n+new"))
+    }
+    fn stage(&self, _dir: &Path, paths: &[String]) -> PortResult<()> {
+        let files = self.work_files().into_iter().map(|mut f| {
+            if paths.contains(&f.path) {
+                f.staged = f.unstaged.take().or(f.staged);
+            }
+            f
+        });
+        self.set_work(files.collect());
+        Ok(())
+    }
+    fn unstage(&self, _dir: &Path, paths: &[String]) -> PortResult<()> {
+        let files = self.work_files().into_iter().map(|mut f| {
+            if paths.contains(&f.path) {
+                f.unstaged = f.staged.take().or(f.unstaged);
+            }
+            f
+        });
+        self.set_work(files.collect());
+        Ok(())
+    }
+    fn apply_to_index(&self, dir: &Path, patch: &str, reverse: bool) -> PortResult<()> {
+        let paths: Vec<String> = patch.lines().filter_map(|l| l.strip_prefix("+++ b/")).map(str::to_string).collect();
+        if reverse { self.unstage(dir, &paths) } else { self.stage(dir, &paths) }
+    }
+    fn commit_staged(&self, _dir: &Path, message: &str, amend: bool) -> PortResult<String> {
+        let files = self.work_files();
+        if !amend && files.iter().all(|f| f.staged.is_none()) {
+            return Err(tl_core::ports::PortError::new("Nothing is staged to commit."));
+        }
+        self.set_work(files.into_iter().filter_map(|mut f| {
+            f.staged = None;
+            f.unstaged.is_some().then_some(f)
+        }).collect());
+        if let Ok(mut c) = self.commits.lock() {
+            c.push(message.into());
+        }
+        Ok("c0mm1t".into())
+    }
+    fn subject(&self, _dir: &Path, _commit: &str) -> PortResult<String> {
+        Ok(self.commits.lock().ok().and_then(|c| c.last().cloned()).unwrap_or_else(|| "Earlier work".into()).lines().next().unwrap_or_default().to_string())
+    }
+    fn review_snapshot(&self, _dir: &Path, reference: &str) -> PortResult<String> {
+        Ok(format!("point-{}", reference.rsplit('/').next().unwrap_or_default()))
+    }
+    fn changes_since(&self, _dir: &Path, _point: &str) -> PortResult<Vec<FileChange>> {
+        Ok(vec![FileChange { path: "logo.png".into(), added: 0, removed: 0 }, FileChange { path: "src/lib.rs".into(), added: 1, removed: 0 }])
+    }
+    fn diff_since(&self, _dir: &Path, _point: &str, path: &str, _options: tl_core::ports::DiffOptions) -> PortResult<String> {
+        Ok(format!("--- a/{path}\n+++ b/{path}\n@@ -1 +1,2 @@\n new\n+newer"))
+    }
+    fn file_bytes(&self, _dir: &Path, rev: Option<&str>, _path: &str) -> PortResult<Option<Vec<u8>>> {
+        Ok(Some(if rev.is_some() { b"old".to_vec() } else { b"new".to_vec() }))
+    }
+    fn rename_branch(&self, _dir: &Path, from: &str, to: &str) -> PortResult<()> {
+        if let Ok(mut r) = self.renames.lock() {
+            r.push(format!("{from} -> {to}"));
+        }
+        Ok(())
     }
     fn changed_files(&self, _worktree: &Path, _base: &str) -> PortResult<Vec<FileChange>> {
         Ok(vec![FileChange { path: "src/lib.rs".into(), added: 4, removed: 1 }])
@@ -352,8 +576,17 @@ impl Vcs for FakeVcs {
     fn has_remote(&self, _repo: &Path) -> bool {
         true
     }
-    fn push(&self, _worktree: &Path, _branch: &str) -> PortResult<()> {
+    fn push(&self, _worktree: &Path, branch: &str) -> PortResult<()> {
+        self.pushes.lock().expect("lock").push(branch.into());
         Ok(())
+    }
+    fn force_push(&self, _worktree: &Path, branch: &str) -> PortResult<()> {
+        self.pushes.lock().expect("lock").push(format!("{branch} (force)"));
+        Ok(())
+    }
+    fn rebase_onto(&self, _dir: &Path, onto: &str, old_base: &str) -> PortResult<tl_core::MergeIn> {
+        self.rebases.lock().expect("lock").push(format!("{old_base}..HEAD onto {onto}"));
+        Ok(tl_core::MergeIn::Merged)
     }
     fn snapshot(&self, _worktree: &Path) -> PortResult<String> {
         let mut snaps = self.snapshots.lock().expect("lock");
@@ -385,6 +618,11 @@ impl RunHandle for NoopHandle {
     fn cancel(&self) {}
 }
 
+thread_local! {
+    /// The environment the last scripted run on this thread was started with.
+    pub static AGENT_ENV: std::cell::RefCell<Vec<(String, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 impl AgentDriver for ScriptedAgent {
     fn id(&self) -> &'static str {
         "claude_code"
@@ -399,6 +637,7 @@ impl AgentDriver for ScriptedAgent {
         if let Ok(mut p) = self.prompts.lock() {
             p.push((req.prompt, req.resume_session));
         }
+        AGENT_ENV.with(|e| *e.borrow_mut() = req.env.clone());
         for e in &self.script {
             sink(e.clone());
         }
@@ -415,6 +654,8 @@ pub struct HeldAgent {
     pub received: Arc<Mutex<Vec<String>>>,
     /// The next start fails, as when the agent CLI can't be launched.
     pub refuse_next: AtomicBool,
+    /// The environment each run started with.
+    pub envs: Mutex<Vec<Vec<(String, String)>>>,
     /// How each run was asked to continue: session, message to continue after, copy or not.
     pub resumes: Resumes,
     /// Events each run reports right after it starts, before the session id.
@@ -486,6 +727,9 @@ impl AgentDriver for HeldAgent {
         }
         if let Ok(mut p) = self.prompts.lock() {
             p.push((req.prompt, req.resume_session));
+        }
+        if let Ok(mut e) = self.envs.lock() {
+            e.push(req.env);
         }
         if let Ok(mut m) = self.models.lock() {
             m.push(req.model.clone());

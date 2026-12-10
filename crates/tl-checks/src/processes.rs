@@ -63,6 +63,10 @@ impl Processes for ShellProcesses {
         self.pickers.picker(upstream)
     }
 
+    fn picker_with(&self, upstream: &str, jar: Option<std::sync::Arc<dyn tl_core::ports::CookieJar>>) -> PortResult<String> {
+        self.pickers.picker_with(upstream, jar)
+    }
+
     fn start_with(&self, key: &str, dir: &Path, command: &str, env: &[(String, String)]) -> PortResult<()> {
         if !self.procs.lock().is_ok_and(|p| p.contains_key(key)) {
             self.stop_orphan(key);
