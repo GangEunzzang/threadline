@@ -64,7 +64,8 @@ function Card({ repo, design, ia, unsorted }: { repo: string; design: ScreenView
   const go = useRoute((s) => s.go);
   const file = useFileUnder(repo);
   const ordered = [...design.versions].reverse();
-  const [at, setAt] = useState(ordered.length - 1);
+  const [picked, setAt] = useState<number | null>(null);
+  const at = Math.min(picked ?? ordered.length - 1, ordered.length - 1);
   const v = ordered[at] ?? design.latest;
   const html = useVersionHtml(repo, v.feature, v.path);
   return (

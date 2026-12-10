@@ -50,6 +50,8 @@ describe("buildIa", () => {
 
   it("knows doc kinds from their paths", () => {
     expect(docKind("CHANGELOG.md", {})).toBe("changelog");
+    expect(docKind("threadline/map-changelog.md", {})).toBe("changelog");
+    expect(docKind("docs/features/FEAT-3.md", {})).toBe("product");
     expect(docKind("docs/runbooks/deploy.md", {})).toBe("engineering");
     expect(docKind("README.md", {})).toBe("engineering");
     expect(docKind("docs/decisions/0007-payments.md", {})).toBe("product");

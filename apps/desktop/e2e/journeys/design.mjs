@@ -110,9 +110,9 @@ export default {
     });
     await t.step("The screen shows in Designs", async () => {
       await t.nav("Designs");
-      await t.see("Pick a cancel reason", 10_000);
+      await t.see(t.page.getByRole("article").getByText("Pick a cancel reason"), 10_000);
       await t.see(t.page.getByRole("heading", { name: "Unsorted" }));
-      await t.see(t.page.getByText(/^FEAT-1 · /).first());
+      await t.see(t.page.getByRole("article").getByText(/^FEAT-1 · /).first());
     });
     await t.step("Dark mode", async () => {
       await t.theme("dark");
@@ -167,6 +167,7 @@ export default {
     });
     await t.step("Dark mode", async () => {
       await t.theme("dark");
+      await t.tap(t.page.getByRole("tab", { name: /Design/ }));
       await t.see(t.page.getByText("Picked").first());
     });
   },
@@ -186,14 +187,14 @@ export default {
     });
     await t.step("One screen from the tree", async () => {
       await t.tap(t.page.getByRole("navigation", { name: "Areas and screens" }).getByRole("button", { name: /^Cart/ }));
-      await t.see(t.page.getByText("Apply coupon codes in the cart").first());
+      await t.see(t.page.getByRole("article").getByText("Apply coupon codes in the cart"));
       if (await t.page.getByRole("heading", { name: "Checkout", exact: true }).count()) throw new Error("Checkout still shows");
     });
     await t.step("Shipped only", async () => {
       await t.tap(t.page.getByRole("navigation", { name: "Areas and screens" }).getByRole("button", { name: /^Everything/ }));
       await t.tap(t.page.getByRole("tab", { name: "Shipped" }));
-      await t.see(t.page.getByText("Save cards for faster checkout").first());
-      if (await t.page.getByText("Pick a delivery slot at checkout").count()) throw new Error("an open design shows under Shipped");
+      await t.see(t.page.getByRole("article").getByText("Save cards for faster checkout"));
+      if (await t.page.getByRole("article").getByText("Pick a delivery slot at checkout").count()) throw new Error("an open design shows under Shipped");
     });
     await t.step("Dark mode", async () => {
       await t.theme("dark");

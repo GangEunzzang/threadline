@@ -61,7 +61,7 @@ export function featureScreens(f: FeatureView, screens: MapScreenRef[], view: Ma
 }
 
 const KIND_RULES: [DocKind, RegExp][] = [
-  ["changelog", /(^|\/)(changelog|changes|history|releases?)(\.|\/)/i],
+  ["changelog", /(^|\/|-)(changelog|changes|history|releases?)(\.|\/)/i],
   ["product", /(^|\/)(features|specs?|decisions?|adr|adrs|prd|product|roadmap|requirements)(\/|\.|-)/i],
   ["design", /(^|\/)(design|designs|ui|ux|brand|style|tokens)(\/|\.|-)/i],
   ["engineering", /(^|\/)(architecture|runbooks?|operations|ops|deploy|setup|contributing|api|development|readme|security|releasing)(\/|\.|-)/i],

@@ -106,12 +106,18 @@ pub struct ProposedEdit {
 
 const SKIP_DIRS: &[&str] = &["node_modules", "target", "dist", "build", "vendor", "coverage", "threadline"];
 
+/// The map's own changelog is the one Markdown file under `threadline/` that reads as a doc.
+const MAP_CHANGELOG: &str = "threadline/map-changelog.md";
+
 /// Which repository files count as docs: Markdown at the root, everything under `docs/`, and README files anywhere.
 /// With an app folder, nested docs come from that folder only; the root's own files always count.
 pub fn is_doc(rel: &str, scope: &ScanScope) -> bool {
     let rel = rel.trim_start_matches("./");
     if !is_markdown(rel) || scope.ignores(rel) || !safe_path(rel) {
         return false;
+    }
+    if rel == MAP_CHANGELOG {
+        return true;
     }
     let parts: Vec<&str> = rel.split('/').collect();
     if parts.iter().any(|p| p.starts_with('.') || SKIP_DIRS.contains(p)) {
@@ -376,6 +382,7 @@ mod tests {
         assert!(!is_doc("packages/ui/notes.md", &s));
         assert!(!is_doc("docs/old/a.md", &s));
         assert!(!is_doc("node_modules/x/README.md", &s));
+        assert!(is_doc("threadline/map-changelog.md", &s) && !is_doc("threadline/specs/FEAT-1.md", &s));
         assert!(!is_doc(".github/README.md", &s));
         assert!(!is_doc("src/main.rs", &s));
         let app = scope(Some("mobile"), &[]);

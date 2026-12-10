@@ -46,6 +46,7 @@ export default {
     await t.step("Dark mode", async () => {
       await t.theme("dark");
       await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      await t.tap(t.page.getByRole("tab", { name: /^Changes/ }));
       await t.see("1 of 2 viewed");
     });
     if (!f) throw new Error("no feature");
@@ -132,9 +133,9 @@ export default {
     await t.step("Steps, plan, done-when and files", async () => {
       await t.see(/Claude Code · built in/);
       await t.see(t.page.getByText("src/cart.js", { exact: true }).first());
-      await t.see(t.page.getByText("2 of 3"));
+      await t.see(t.page.getByText("2 of 3", { exact: true }));
       await t.see(t.page.getByText("1 of 2 met"));
-      await t.see(t.page.getByText("RemoveButton.js"));
+      await t.see(t.page.getByText("RemoveButton.js", { exact: true }));
       await t.see(t.page.getByText("Changed files"));
     });
     await t.step("Dark mode", async () => {

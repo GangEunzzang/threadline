@@ -23,6 +23,7 @@
 
 .fileUnder { position: relative; display: inline-flex; }
 .menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 220px; max-height: 320px; overflow: auto; padding: 4px; border-radius: var(--tl-radius-card); background: var(--tl-raised); box-shadow: var(--tl-shadow-pop); display: flex; flex-direction: column; }
+.menu > span { display: flex; flex-direction: column; }
 .menuGroup { font-size: var(--tl-size-micro); color: var(--tl-muted); padding: 8px 8px 2px; }
 .menuItem { display: flex; align-items: center; gap: 8px; height: var(--tl-control); padding: 0 8px; border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-ink); font: inherit; text-align: left; cursor: pointer; }
 .menuItem:hover, .menuItem:focus-visible { background: var(--tl-selected); outline: none; }

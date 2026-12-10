@@ -344,6 +344,30 @@
               "pass_when": "The suggestion shows under Suggested for the spec and Add to spec puts it under Done when",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs spec"
+            },
+            {
+              "name": "Draft the spec from one line",
+              "steps": [
+                "Open a feature that is only a request",
+                "Draft the spec",
+                "Read it as a document",
+                "Dark mode"
+              ],
+              "pass_when": "The agent's draft replaces the request, its question shows, and the document lists sections, screens and done-when",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs spec"
+            },
+            {
+              "name": "Read the approved spec and its history",
+              "steps": [
+                "Open an approved spec",
+                "Check the rail",
+                "Compare version 1 with the current spec",
+                "Korean and dark"
+              ],
+              "pass_when": "Done-when, decisions and versions show beside the spec, and the diff from v1 shows the added sections",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs spec"
             }
           ]
         }
@@ -421,6 +445,31 @@
               "pass_when": "The editor shows a live preview and the system page lists its colors",
               "watch_out": "Forking writes token files under threadline/design-system",
               "command": "node apps/desktop/e2e/run.mjs design"
+            },
+            {
+              "name": "Pick an option on the board",
+              "steps": [
+                "Draft three options",
+                "Switch to actual size",
+                "Pick C",
+                "Dark mode"
+              ],
+              "pass_when": "The options sit side by side with their coverage, actual size is 1280px wide, and C is approved and marked Picked",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs design"
+            },
+            {
+              "name": "Designs gallery files designs under screens",
+              "steps": [
+                "Open Designs on Northwind",
+                "Scrub a screen's versions",
+                "Pick one screen in the tree",
+                "Show shipped only",
+                "Dark mode"
+              ],
+              "pass_when": "Designs are grouped under their map screens, versions scrub v2 to v1, and the tree and filters narrow the gallery",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs design"
             }
           ]
         }
@@ -480,6 +529,17 @@
               ],
               "pass_when": "Committed <sha> shows and commit.status has nothing left",
               "watch_out": "Write it for me fills the repository's commit recipe; it doesn't run an agent",
+              "command": "node apps/desktop/e2e/run.mjs changes"
+            },
+            {
+              "name": "Follow the build's progress",
+              "steps": [
+                "Open the Build tab of a built feature",
+                "Check the plan, steps, done-when and files",
+                "Dark mode"
+              ],
+              "pass_when": "Progress shows the run with its timed steps, the plan, 1 of 2 done-when items met and the changed files",
+              "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs changes"
             }
           ]
@@ -958,6 +1018,48 @@
               "pass_when": "The proposed edit shows with its reason and accepting it adds it to a new docs feature",
               "watch_out": "Drafting is a read-only agent run; accepted text lands in a new feature, never straight on main.",
               "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Docs grouped by kind on the tree",
+              "steps": [
+                "Open Docs on Northwind",
+                "Check the kinds",
+                "Pick a screen",
+                "File the unsorted doc under Product",
+                "Dark, in Korean"
+              ],
+              "pass_when": "Docs group into Product, Design, Engineering and Changelog, a screen shows only its docs, and filing saves to threadline/config.json",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs docs"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Screens",
+      "screens": [
+        {
+          "id": "screen",
+          "name": "Screen page",
+          "route": "screen · from Designs, a spec or the Build tab",
+          "files": [
+            "apps/desktop/src/features/screens",
+            "apps/desktop/src/entities/ia"
+          ],
+          "journeys": [
+            {
+              "name": "A screen collects everything about it",
+              "steps": [
+                "Open a screen from Designs",
+                "Check its cards",
+                "Move to another screen from the tree",
+                "Open a screen from a spec",
+                "Dark mode"
+              ],
+              "pass_when": "The screen page shows its screenshot, design history, features, journeys, decisions and docs, and the tree and the spec rail lead to it",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs screen"
             }
           ]
         }

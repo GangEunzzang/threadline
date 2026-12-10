@@ -90,8 +90,8 @@ export function ScreenTree({ ia, map, at, onPick, count, unsorted, label }: { ia
           {a.screens.map((s) => {
             const health = healthOf(map, s.id);
             return (
-              <button key={s.id} className={`${styles.node} ${styles.nodeScreen}`} aria-current={at.kind === "screen" && at.id === s.id} title={`${s.name} · ${s.route}`} onClick={() => onPick({ kind: "screen", id: s.id })}>
-                <span className={`${styles.health} ${styles[`health_${health}`] ?? ""}`} aria-label={t(`health_${health}` as "health_passing")} />
+              <button key={s.id} className={`${styles.node} ${styles.nodeScreen}`} aria-current={at.kind === "screen" && at.id === s.id} title={`${s.name} · ${s.route} · ${t(`health_${health}` as "health_passing")}`} onClick={() => onPick({ kind: "screen", id: s.id })}>
+                <span className={`${styles.health} ${styles[`health_${health}`] ?? ""}`} aria-hidden />
                 <span className={styles.nodeLabel}>{s.name}</span>
                 <span className={styles.nodeCount}>{count(s.id) || ""}</span>
               </button>
@@ -159,14 +159,14 @@ export function FileUnder({ ia, onFile, kinds = false, disabled }: { ia: Ia; onF
       {open && (
         <span className={styles.menu} role="menu">
           {kinds && (
-            <>
+            <span role="group" aria-label={t("kinds")}>
               <span className={styles.menuGroup}>{t("kinds")}</span>
               {KINDS.map((k) => (
                 <button key={k} role="menuitem" className={styles.menuItem} onClick={() => pick(`kind:${k}`)}>
                   {t(k)}
                 </button>
               ))}
-            </>
+            </span>
           )}
           {ia.areas.map((a) => (
             <span key={a.name} role="group" aria-label={a.name}>

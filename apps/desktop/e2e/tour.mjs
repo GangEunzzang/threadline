@@ -26,6 +26,7 @@ const STOPS = (ids) => [
   { name: "spec", ...tab(ids.coupon, "spec") },
   { name: "spec-draft", ...tab(ids.stock, "spec") },
   { name: "design", ...tab(ids.slots, "design") },
+  { name: "design-picked", ...tab(ids.guest, "design") },
   { name: "build", ...tab(ids.coupon, "changes") },
   { name: "designs", view: { name: "designs" } },
   { name: "docs", view: { name: "docs" } },

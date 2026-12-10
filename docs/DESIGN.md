@@ -148,6 +148,8 @@ One set, in `packages/ui/src/Icon.tsx`: 16px grid, 1.5px stroke that stays 1.5px
 - **Header**: 44px, hairline under it, breadcrumbs on the left (current crumb in `--tl-ink`), tools on the right, at most one primary button, last. Tools are ghost buttons with a 14px icon and a label; a toggled tool (a panel that is open) shows `--tl-selected`. Groups are split by a 1px rule, and rarely used actions (Pin, Mute) live in one ⋯ overflow menu at the end.
 - **Feature screen**: the chat column (400px) on the left, the stage column on the right on `--tl-sunken`: the stage bar (five tabs on `--tl-panel` with a hairline under them; mark, label and a one-line muted note; the current tab is `--tl-selected`), the Next step card, then the stage's own panel.
 - **Chat timeline**: everything is left-aligned except your own messages (right, accent tint). System lines are muted text with a 12px marker: a check (ok), a cross (bad) or a small ring.
+- **Library screens** (Designs, Docs, a screen page) share one left tree, 232px on `--tl-sunken`: Everything, then each map area with its screens (a 6px health dot and a count), then Unsorted. Filters sit above the content: a feature select and segmented controls for status and date.
+- **Hero panels** in a feature (the spec document, the design board, build progress) are cards on `--tl-sunken` with `--tl-shadow`; **Wider** hides the chat for them.
 - **Lists** are centred at about 880px. **Settings** sections are groups of rows inside one card each.
 - Works at 1280, 1440 and 1920px wide. Long names truncate with the full text on hover; tables scroll sideways rather than squeezing.
 
