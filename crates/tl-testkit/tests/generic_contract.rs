@@ -299,6 +299,7 @@ done
     );
     let driver = Generic::new(AgentSpec { version_args: vec![], ..spec(bin, &["--stream-json-input"], PromptIn::Json, OutputFormat::JsonLines) });
     assert!(driver.detect().live_input);
+    assert_eq!(driver.detect().version, None, "without version arguments the program isn't started just to look");
     let (events, handle) = start(&driver, &dir, "one", None);
     handle.send("two").expect("taken while it works");
     let events = wait(&events);

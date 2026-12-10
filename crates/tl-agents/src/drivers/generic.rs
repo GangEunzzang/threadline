@@ -32,7 +32,7 @@ impl AgentDriver for Generic {
     fn detect(&self) -> Detection {
         let args: Vec<&str> = self.spec.version_args.iter().map(String::as_str).collect();
         let found = which(&self.spec.command);
-        let version = found.as_ref().and_then(|bin| version(&bin.to_string_lossy(), &args));
+        let version = found.as_ref().filter(|_| !args.is_empty()).and_then(|bin| version(&bin.to_string_lossy(), &args));
         let installed = found.is_some() && (version.is_some() || args.is_empty());
         Detection { agent: self.spec.id.clone(), label: self.spec.label.clone(), installed, version, live_input: self.spec.prompt.live() }
     }
