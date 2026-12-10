@@ -18,6 +18,7 @@ import { keys } from "../shared/queryKeys";
 import { ScreenHeader } from "../shared/ScreenHeader";
 import { useRoute } from "../shared/route";
 import { OpenInButton } from "../features/open-in";
+import { LinkedRepos } from "../features/projects";
 import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useSetupDialog } from "../shared/setupDialog";
@@ -381,9 +382,15 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             {shown === "files" && <FilesPanel repo={repo.path} repoName={repo.name} feature={f} renderMarkdown={renderMarkdown} />}
             {!shown && !side && active === "spec" && <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} />}
             {!shown && !side && active === "design" && <DesignPanel repo={repo.path} feature={f} />}
+            {reviewing && (
+              <div className={styles.linkedSlot}>
+                <LinkedRepos repo={repo.path} repoName={repo.name} feature={f} />
+              </div>
+            )}
             {reviewing && <ChangesPanel repo={repo.path} feature={f} wide={wide} onWide={setWide} />}
             {!shown && !side && active === "checks" && <ChecksPanel key={f.id} repo={repo.path} feature={f} />}
             {!shown && !side && active === "ship" && <ShipPanel repo={repo.path} feature={f} />}
+            {!shown && !side && active === "ship" && <LinkedRepos repo={repo.path} repoName={repo.name} feature={f} ship />}
           </div>
         </section>
       </div>

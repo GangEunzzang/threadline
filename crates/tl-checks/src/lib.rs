@@ -153,6 +153,8 @@ mod tests {
 }
 mod processes;
 pub use processes::ShellProcesses;
+mod remote_open;
+pub use remote_open::{open_remote, REMOTE_APPS};
 mod picker;
 mod terminals;
 pub use terminals::{PtyTerminals, TermSink};

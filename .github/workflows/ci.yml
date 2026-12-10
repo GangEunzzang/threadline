@@ -26,6 +26,27 @@ jobs:
           cargo test -q -p tl-api -p tl-core --features tl-core/ts
           git diff --exit-code packages/api-client/src/generated
 
+  # The service also runs on Linux SSH hosts; it must keep building as a static binary there.
+  linux-daemon:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target: [x86_64-unknown-linux-musl, aarch64-unknown-linux-musl]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - uses: mlugg/setup-zig@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+      - run: mkdir -p apps/desktop/dist
+      - run: cargo zigbuild -p tl-daemon -p tl-cli --target ${{ matrix.target }}
+
   web:
     runs-on: ubuntu-latest
     steps:

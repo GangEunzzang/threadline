@@ -338,6 +338,8 @@ pub struct FeatureView {
     pub waiting_agent: Option<String>,
     /// Accounts the person chose for this feature, per agent.
     pub accounts: Vec<crate::account::AccountPick>,
+    /// Other repositories of the project taking part in this feature.
+    pub linked: Vec<crate::project::LinkedRepo>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub created_ms: i64,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
@@ -767,7 +769,12 @@ impl FeatureView {
                 | EventKind::TaskStarted { .. }
                 | EventKind::TaskStep { .. }
                 | EventKind::TaskFinished { .. }
-                | EventKind::AccountSwitched { .. } => {}
+                | EventKind::AccountSwitched { .. }
+                | EventKind::RepoLinked { .. }
+                | EventKind::RepoUnlinked { .. }
+                | EventKind::LinkedChecksFinished { .. }
+                | EventKind::LinkedShipped { .. }
+                | EventKind::LinkedPrChecked { .. } => {}
             }
         }
 
@@ -826,6 +833,7 @@ impl FeatureView {
             waiting_for,
             waiting_agent,
             accounts,
+            linked: crate::project::linked_repos(events),
             created_ms,
             updated_ms,
         })

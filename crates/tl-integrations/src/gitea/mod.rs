@@ -198,6 +198,11 @@ impl PullRequests for Gitea {
         self.send("PATCH", &format!("{repo}/pulls/{n}"), json!({"base": base})).map(|_| ())
     }
 
+    fn edit_body(&self, _dir: &Path, url: &str, body: &str) -> PortResult<()> {
+        let (repo, n) = self.pr(url)?;
+        self.send("PATCH", &format!("{repo}/pulls/{n}"), json!({"body": body})).map(|_| ())
+    }
+
     fn threads(&self, _dir: &Path, url: &str) -> PortResult<PrThreads> {
         let (repo, n) = self.pr(url)?;
         let me = self.get("/user").map(|v| text(&v, "login")).unwrap_or_default();

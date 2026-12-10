@@ -6,6 +6,10 @@ import { notifyAutomation, notifyIfAway } from "./notify";
 const WRITES = /edit|write|patch|bash|command|exec|shell/i;
 
 export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
+  if (msg.kind === "host") {
+    void client.invalidateQueries({ queryKey: keys.remoteHosts });
+    return;
+  }
   if (msg.kind === "plugins") void client.invalidateQueries({ queryKey: keys.plugins });
   if (msg.kind === "automations") {
     void client.invalidateQueries({ queryKey: keys.automations(msg.repo) });
@@ -35,6 +39,9 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
   if (event.kind.type === "shipped" || event.kind.type === "released" || event.kind.type === "pr_merged") void client.invalidateQueries({ queryKey: keys.releases(repo) });
   if (event.kind.type === "run_finished" || event.kind.type === "checks_finished" || event.kind.type === "shipped") void client.invalidateQueries({ queryKey: keys.automations(repo) });
   if (event.kind.type.startsWith("pr_")) void client.invalidateQueries({ queryKey: ["pr-status", repo, event.feature_id] });
+  if (event.kind.type.startsWith("repo_") || event.kind.type.startsWith("linked_") || event.kind.type === "run_finished" || event.kind.type === "shipped") {
+    void client.invalidateQueries({ queryKey: keys.linked(repo, event.feature_id) });
+  }
   if (event.kind.type.startsWith("pr_") || ["shipped", "stacked_on", "restacked"].includes(event.kind.type)) void client.invalidateQueries({ queryKey: ["stack", repo] });
   if (event.kind.type === "branch_updated" || event.kind.type === "run_finished") void client.invalidateQueries({ queryKey: ["branch-status", repo, event.feature_id] });
   notifyIfAway(client, repo, event);

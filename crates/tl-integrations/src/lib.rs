@@ -176,6 +176,10 @@ impl PullRequests for Hosts {
         self.with(dir, |h| h.retarget(dir, url, base))
     }
 
+    fn edit_body(&self, dir: &Path, url: &str, body: &str) -> PortResult<()> {
+        self.with(dir, |h| h.edit_body(dir, url, body))
+    }
+
     fn threads(&self, dir: &Path, url: &str) -> PortResult<PrThreads> {
         self.with(dir, |h| h.threads(dir, url))
     }

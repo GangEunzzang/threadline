@@ -2330,6 +2330,49 @@ fn rewinding_a_codex_chat_starts_a_new_thread_told_what_came_before() {
     assert!(!forked.contains("30 s"), "a fork is told only what came before the reply it starts from");
 }
 
+#[test]
+fn a_feature_spans_another_repository_of_the_project() {
+    let script = vec![
+        AgentEvent::Session("s-1".into()),
+        AgentEvent::Finished { ok: true, summary: Some("Edited both.".into()), duration_ms: 10, cost_usd: None },
+    ];
+    let (app, prompts, _) = app(script);
+    let web = std::env::temp_dir().join(format!("tl-linked-{}", std::process::id())).join("web");
+    std::fs::create_dir_all(&web).expect("test dir");
+    let web_key = web.to_string_lossy().into_owned();
+    let f = app.create_feature("Checkout redesign").expect("creates");
+    assert!(app.link_repo(&f.id, "/repo").is_err(), "its own repository");
+    assert!(app.link_repo(&f.id, "ssh://box/c/web").is_err(), "another machine");
+
+    let view = app.link_repo(&f.id, &web_key).expect("links");
+    let link = view.linked[0].clone();
+    assert_eq!(link.name, "web");
+    assert!(link.folder.ends_with(".threadline/worktrees/repo-FEAT-1"), "{}", link.folder);
+    assert!(link.branch.starts_with("thread/feat-1-"));
+    assert_eq!(app.link_repo(&f.id, &web_key).expect("again").linked.len(), 1, "linking twice keeps one");
+    std::fs::create_dir_all(&link.folder).expect("feature folder");
+
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
+    let prompt = prompts.lock().expect("lock")[0].0.clone();
+    assert!(prompt.contains("spans 2 repositories") && prompt.contains(&link.folder), "{prompt}");
+
+    let status = app.linked_status(&f.id).expect("status");
+    assert_eq!(status[0].files.len(), 1);
+    assert!(status[0].error.is_none());
+    let checked = app.run_linked_checks(&f.id, &web_key, Some("make test")).expect("checks");
+    assert_eq!(checked.linked[0].checks.as_ref().map(|c| (c.command.as_str(), c.ok)), Some(("make test", true)));
+
+    let shipped = app.ship(&f.id, ShipMethod::PullRequest).expect("ships");
+    let pr = shipped.linked[0].shipped.as_ref().and_then(|s| s.url.clone()).expect("linked pull request");
+    assert!(pr.contains(&link.branch));
+    assert!(shipped.shipped.as_ref().and_then(|s| s.url.as_ref()).is_some());
+
+    let after = app.unlink_repo(&f.id, &web_key).expect("unlinks");
+    assert!(after.linked.is_empty());
+    let _ = std::fs::remove_dir_all(web.parent().expect("parent"));
+}
+
 /// An agent whose sessions can't be picked up again, like one the generic driver runs without resume arguments.
 struct NoResume(ScriptedAgent);
 

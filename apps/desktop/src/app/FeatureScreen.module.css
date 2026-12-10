@@ -32,6 +32,8 @@
 .sideBody:focus-visible, .sideBodyFill:focus-visible { outline: 2px solid var(--tl-accent); outline-offset: -2px; }
 .sideBodyFill { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 .sideBodyFill > * { flex: 1 1 0; min-height: 0; }
+.sideBodyFill > .linkedSlot { flex: none; max-height: 45%; overflow-y: auto; }
+.linkedSlot:empty { display: none; }
 .chatHidden { display: none; }
 .loading { padding: 48px; color: var(--tl-muted); }
 .error { padding: 24px; }

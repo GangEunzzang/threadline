@@ -150,6 +150,10 @@ impl PullRequests for Github {
         self.run(dir, &["pr", "edit", url, "--base", base])
     }
 
+    fn edit_body(&self, dir: &Path, url: &str, body: &str) -> PortResult<()> {
+        self.run(dir, &["pr", "edit", url, "--body", body])
+    }
+
     fn threads(&self, dir: &Path, url: &str) -> PortResult<PrThreads> {
         let (owner, repo, number) = pull_parts(url).ok_or_else(|| PortError::new("not a GitHub pull request link"))?;
         let v = self.graphql(dir, THREADS, &[("owner", owner), ("repo", repo), ("number", number)])?;

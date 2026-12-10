@@ -9,6 +9,7 @@ import type { FeatureGroup } from "./FeatureGroup";
 import type { FeatureId } from "./FeatureId";
 import type { FileChange } from "./FileChange";
 import type { Issue } from "./Issue";
+import type { LinkedRepo } from "./LinkedRepo";
 import type { PausedRun } from "./PausedRun";
 import type { QuestionView } from "./QuestionView";
 import type { QueuedMessage } from "./QueuedMessage";
@@ -71,4 +72,8 @@ waiting_agent: string | null,
 /**
  * Accounts the person chose for this feature, per agent.
  */
-accounts: Array<AccountPick>, created_ms: number, updated_ms: number, };
+accounts: Array<AccountPick>, 
+/**
+ * Other repositories of the project taking part in this feature.
+ */
+linked: Array<LinkedRepo>, created_ms: number, updated_ms: number, };

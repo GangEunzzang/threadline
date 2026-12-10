@@ -99,6 +99,8 @@ pub struct Repos {
     pub clis: Arc<crate::agents::Agents>,
     pub plugins: Arc<crate::plugins::Plugins>,
     terminals: Arc<tl_checks::PtyTerminals>,
+    pub projects: crate::projects::Projects,
+    pub remotes: Arc<crate::remote::Remotes>,
     browser: Arc<tl_project::LocalBrowser>,
     vault: Arc<tl_project::LocalVault>,
     redactor: Arc<tl_core::Redactor>,
@@ -121,7 +123,11 @@ impl Repos {
         let plugins = crate::plugins::Plugins::load(&data_dir, crate::server::socket_path(&data_dir), events.clone());
         let cli = crate::cli::setup(&data_dir, &crate::server::socket_path(&data_dir));
         let accounts = Arc::new(tl_agents::LocalAccounts::new(&data_dir));
+        let remotes = crate::remote::Remotes::new(data_dir.clone(), events.clone(), tokio::runtime::Handle::current());
+        let projects = crate::projects::Projects::new(&data_dir);
         Self {
+            projects,
+            remotes,
             clis,
             plugins,
             apps: Mutex::new(HashMap::new()),
@@ -311,11 +317,11 @@ impl Repos {
             .and_then(|s| serde_json::from_str::<Vec<RepoInfo>>(&s).ok())
             .unwrap_or_default()
             .into_iter()
-            .filter(|r| Path::new(&r.path).join(".git").exists())
+            .filter(|r| tl_core::remote::split_key(&r.path).is_some() || Path::new(&r.path).join(".git").exists())
             .collect()
     }
 
-    fn remember(&self, info: &RepoInfo) {
+    pub fn remember(&self, info: &RepoInfo) {
         let mut list = self.recent();
         list.retain(|r| r.path != info.path);
         list.insert(0, info.clone());

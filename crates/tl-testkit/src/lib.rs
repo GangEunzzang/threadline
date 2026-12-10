@@ -351,6 +351,9 @@ impl PullRequests for ScriptedPrs {
     fn mark_ready(&self, _dir: &Path, _url: &str) -> PortResult<()> {
         self.call("ready".into())
     }
+    fn edit_body(&self, _dir: &Path, _url: &str, body: &str) -> PortResult<()> {
+        self.call(format!("edit body: {body}"))
+    }
     fn retarget(&self, _dir: &Path, url: &str, base: &str) -> PortResult<()> {
         self.call(format!("retarget {url} to {base}"))
     }

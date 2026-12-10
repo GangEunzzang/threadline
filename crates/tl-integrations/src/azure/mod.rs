@@ -219,6 +219,11 @@ impl PullRequests for Azure {
         self.send("PATCH", format!("{path}?{VERSION}"), json!({"targetRefName": format!("refs/heads/{base}")})).map(|_| ())
     }
 
+    fn edit_body(&self, _dir: &Path, url: &str, body: &str) -> PortResult<()> {
+        let (path, _) = self.pr(url)?;
+        self.send("PATCH", format!("{path}?{VERSION}"), json!({"description": body})).map(|_| ())
+    }
+
     fn threads(&self, _dir: &Path, url: &str) -> PortResult<PrThreads> {
         let (path, org) = self.pr(url)?;
         let me = self.me(&org);

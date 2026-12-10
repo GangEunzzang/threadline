@@ -2,5 +2,6 @@
 import type { AutomationNotice } from "./AutomationNotice";
 import type { Event } from "./Event";
 import type { FeatureId } from "./FeatureId";
+import type { HostView } from "./HostView";
 
-export type DaemonEvent = { "kind": "thread", repo: string, event: Event, } | { "kind": "term_data", pane: string, at: number, data: string, } | { "kind": "term_exit", pane: string, code: number | null, } | { "kind": "plugins" } | { "kind": "plugin_command", command: string, repo: string | null, feature: FeatureId | null, } | { "kind": "automations", repo: string, notice: AutomationNotice | null, };
+export type DaemonEvent = { "kind": "thread", repo: string, event: Event, } | { "kind": "term_data", pane: string, at: number, data: string, } | { "kind": "term_exit", pane: string, code: number | null, } | { "kind": "host", host: HostView, } | { "kind": "plugins" } | { "kind": "plugin_command", command: string, repo: string | null, feature: FeatureId | null, } | { "kind": "automations", repo: string, notice: AutomationNotice | null, };

@@ -11,6 +11,7 @@ pub mod release;
 pub mod housekeeping;
 pub mod issues;
 pub mod map;
+pub mod projects;
 pub mod orchestration;
 pub mod review;
 pub mod workspace;

@@ -212,6 +212,12 @@ impl PullRequests for Bitbucket {
         self.send("PUT", &path, json!({"title": title, "destination": {"branch": {"name": base}}})).map(|_| ())
     }
 
+    fn edit_body(&self, _dir: &Path, url: &str, body: &str) -> PortResult<()> {
+        let path = self.pr(url)?;
+        let title = self.title(&path)?;
+        self.send("PUT", &path, json!({"title": title, "description": body})).map(|_| ())
+    }
+
     fn threads(&self, _dir: &Path, url: &str) -> PortResult<PrThreads> {
         Ok(PrThreads { host: GitHost::Bitbucket, threads: group(&self.comments(&self.pr(url)?)?), reactions: Vec::new() })
     }

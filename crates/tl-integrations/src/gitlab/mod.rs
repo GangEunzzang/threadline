@@ -193,6 +193,10 @@ impl PullRequests for Gitlab {
         self.send("PUT", &self.mr(url)?, json!({"target_branch": base})).map(|_| ())
     }
 
+    fn edit_body(&self, _dir: &Path, url: &str, body: &str) -> PortResult<()> {
+        self.send("PUT", &self.mr(url)?, json!({"description": body})).map(|_| ())
+    }
+
     fn threads(&self, _dir: &Path, url: &str) -> PortResult<PrThreads> {
         let mr = self.mr(url)?;
         let me = self.me();

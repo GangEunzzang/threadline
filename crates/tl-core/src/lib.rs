@@ -27,6 +27,8 @@ pub mod notes;
 pub mod pins;
 pub mod plugin;
 pub mod prompts;
+pub mod project;
+pub mod remote;
 pub mod pr;
 pub mod release;
 pub mod secrets;

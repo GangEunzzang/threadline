@@ -111,8 +111,20 @@ impl App {
     /// Sends failing checks and review comments to the agent as one message.
     pub fn pr_feedback(&self, id: &FeatureId) -> AppResult<FeatureView> {
         let status = self.pr_status(id)?;
-        let message = status.feedback().ok_or_else(|| AppError::Rejected(t!("Nothing to fix: no failing checks or comments.", "고칠 게 없어요. 실패한 점검이나 코멘트가 없어요.")))?;
-        self.send_message(id, &message, crate::session::SendOptions::default())
+        let feature = self.load(id)?;
+        let linked: Vec<String> = feature
+            .linked
+            .iter()
+            .filter_map(|l| l.shipped.as_ref().filter(|s| !s.failing.is_empty()).map(|s| format!("- {} ({}): failing {}", l.name, l.folder, s.failing.join(", "))))
+            .collect();
+        let mut message = status.feedback().unwrap_or_default();
+        if !linked.is_empty() {
+            message.push_str(&format!("\n\nChecks failing on the other repositories' pull requests:\n{}", linked.join("\n")));
+        }
+        if message.trim().is_empty() {
+            return Err(AppError::Rejected(t!("Nothing to fix: no failing checks or comments.", "고칠 게 없어요. 실패한 점검이나 코멘트가 없어요.")));
+        }
+        self.send_message(id, message.trim(), crate::session::SendOptions::default())
     }
 
     pub fn ship(&self, id: &FeatureId, method: ShipMethod) -> AppResult<FeatureView> {
@@ -127,7 +139,7 @@ impl App {
     pub fn ship_as(&self, id: &FeatureId, method: ShipMethod, text: Option<PrDraft>, as_draft: bool) -> AppResult<FeatureView> {
         self.name_branch(id)?;
         let feature = self.load(id)?;
-        if feature.files.is_empty() {
+        if feature.files.is_empty() && feature.linked.is_empty() {
             return Err(AppError::Rejected(t!("There’s nothing to ship yet.", "아직 출시할 게 없어요.")));
         }
         if feature.checks.as_ref().is_some_and(|c| c.running) {
@@ -135,7 +147,7 @@ impl App {
         }
         let options = self.ship_options(id)?;
         let blocked = match method {
-            ShipMethod::Merge => options.merge_blocked,
+            ShipMethod::Merge => options.merge_blocked.or_else(|| self.linked_merge_blocked(&feature)),
             ShipMethod::PullRequest => options.pull_request_blocked,
         };
         if let Some(reason) = blocked {
@@ -152,6 +164,8 @@ impl App {
         let open_pr = feature.shipped.as_ref().and_then(|s| s.open_pr()).map(str::to_string);
         ports.specs.write(worktree, id, &feature.title, &feature.spec)?;
         ports.vcs.commit_all(worktree, &format!("{title}\n\nSpec: threadline/specs/{id}.md"))?;
+        let body = format!("{}\n\n---\nShipped from Threadline · {id}", draft.body.trim());
+        let linked_prs = self.ship_linked(id, &feature, method, &title, &body, as_draft)?;
 
         let (commit, url) = match method {
             ShipMethod::Merge => {
@@ -173,7 +187,6 @@ impl App {
                     ports.vcs.push(&self.inner.repo, &parent.branch)?;
                 }
                 ports.vcs.push(worktree, &run.branch)?;
-                let body = format!("{}\n\n---\nShipped from Threadline · {id}", draft.body.trim());
                 let url = ports.prs.open(PullRequest {
                     dir: worktree,
                     branch: &run.branch,
@@ -185,6 +198,13 @@ impl App {
                 (ports.vcs.head(worktree)?, Some(url))
             }
         };
+        if let Some(url) = &url
+            && linked_prs.iter().any(|p| feature.linked.iter().any(|l| l.name == p.name && l.shipped.is_none()))
+        {
+            let mut prs = vec![crate::projects::OpenedPr { name: self.home_name(), url: url.clone(), dir: worktree.to_path_buf() }];
+            prs.extend(linked_prs);
+            self.link_prs(id, &prs, &body);
+        }
         let target = if method == ShipMethod::PullRequest { options.pr_base } else { options.target };
         self.record(id, EventKind::Shipped { method, commit, target, url })?;
         self.load(id)

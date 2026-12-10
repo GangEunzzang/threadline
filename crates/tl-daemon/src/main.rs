@@ -6,6 +6,8 @@ mod handler;
 mod login;
 mod keys;
 mod machine;
+mod projects;
+mod remote;
 mod plugins;
 mod notify;
 mod repos;
