@@ -490,6 +490,10 @@ pub trait Processes: Send + Sync {
     fn running(&self) -> Vec<(String, u32)> {
         Vec::new()
     }
+    /// True while process `pid` is a background service like this one, such as a second copy serving another data folder.
+    fn service_alive(&self, _pid: u32) -> bool {
+        false
+    }
     fn open_terminal(&self, dir: &Path, command: Option<&str>) -> PortResult<()>;
     /// The apps from `OpenApp::ALL` installed on this Mac.
     fn installed_apps(&self) -> Vec<crate::machine::OpenApp> {

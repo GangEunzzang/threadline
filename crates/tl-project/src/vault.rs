@@ -11,11 +11,15 @@ use tl_core::ports::{PortError, PortResult, Vault};
 use tl_core::secrets::{EnvSettings, ProviderStatus};
 use tl_core::t;
 
-const SERVICE: &str = "dev.threadline.env";
 /// Values are stored base64-encoded so multi-line secrets survive `security`'s text output.
 const PREFIX: &str = "b64:";
 /// 1Password may ask for Touch ID before it answers.
 const OP_LIMIT: Duration = Duration::from_secs(90);
+
+/// A keychain service name for an item Threadline owns, honoring [`tl_core::secrets::KEYCHAIN_ENV`].
+pub(crate) fn keychain_service(name: &str) -> String {
+    tl_core::secrets::keychain_service(std::env::var(tl_core::secrets::KEYCHAIN_ENV).ok().as_deref(), name)
+}
 
 /// Environment settings in the data folder, secrets in the login keychain.
 pub struct LocalVault {
@@ -109,7 +113,7 @@ impl Vault for LocalVault {
         if let Some(lent) = self.lent(&account(repo, name)) {
             return lent;
         }
-        let out = Command::new("security").args(["find-generic-password", "-s", SERVICE, "-a", &account(repo, name), "-w"]).output().ok()?;
+        let out = Command::new("security").args(["find-generic-password", "-s", &keychain_service("env"), "-a", &account(repo, name), "-w"]).output().ok()?;
         if !out.status.success() {
             return None;
         }
@@ -125,7 +129,7 @@ impl Vault for LocalVault {
             return Ok(());
         }
         let encoded = format!("{PREFIX}{}", base64::engine::general_purpose::STANDARD.encode(value));
-        let line = format!("add-generic-password -U -s {SERVICE} -a \"{}\" -l \"Threadline: {name}\" -w \"{encoded}\"\n", account(repo, name));
+        let line = format!("add-generic-password -U -s \"{}\" -a \"{}\" -l \"Threadline: {name}\" -w \"{encoded}\"\n", keychain_service("env"), account(repo, name));
         let mut child = Command::new("security").arg("-i").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| PortError::new(e.to_string()))?;
         child.stdin.take().map(|mut s| s.write_all(line.as_bytes()));
         let out = child.wait_with_output().map_err(|e| PortError::new(e.to_string()))?;
@@ -146,7 +150,7 @@ impl Vault for LocalVault {
             }
             return;
         }
-        let _ = Command::new("security").args(["delete-generic-password", "-s", SERVICE, "-a", &account(repo, name)]).output();
+        let _ = Command::new("security").args(["delete-generic-password", "-s", &keychain_service("env"), "-a", &account(repo, name)]).output();
     }
 
     fn one_password(&self) -> ProviderStatus {

@@ -631,6 +631,28 @@ fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
     assert_eq!(done.video.as_deref(), Some("run.mp4"));
 }
 
+#[test]
+fn a_map_run_another_service_started_is_left_to_it_not_finished_with_this_ones_result() {
+    let (app, _, _, processes, runs) = app_parts(vec![AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);
+    app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    app.run_screen("home").expect("runs");
+    let (key, _, command) = processes.started.lock().expect("lock").last().cloned().expect("started");
+    let own = app.screen_runs("home", None).expect("runs").remove(0);
+    assert_eq!(own.service, Some(std::process::id()), "the run names the service that started it");
+    processes.finished.lock().expect("lock").push((key, 1));
+    assert_eq!(app.screen_runs("home", None).expect("runs")[0].exit_code, Some(1));
+
+    let other = tl_core::evidence::MapRun { id: "9999999-home".into(), screen: "home".into(), command, started_ms: own.started_ms + 1, service: Some(4242), ..Default::default() };
+    tl_core::ports::MapRuns::save(runs.as_ref(), Path::new("/repo"), &other).expect("saves");
+    processes.services.lock().expect("lock").push(4242);
+    let seen = app.screen_runs("home", None).expect("runs").into_iter().find(|r| r.id == other.id).expect("listed");
+    assert!(seen.running() && !seen.interrupted, "left for the service that started it, not finished with this one's exit code");
+
+    processes.services.lock().expect("lock").clear();
+    let gone = app.screen_runs("home", None).expect("runs").into_iter().find(|r| r.id == other.id).expect("listed");
+    assert!(gone.interrupted && gone.exit_code.is_none(), "once that service is gone, the run ended unseen: {gone:?}");
+}
+
 const DOCS_REPLY: &str = "Updated the guide.\n```docs\n[{\"path\": \"docs/guide.md\", \"reason\": \"Mention the fast flag\", \"edits\": [{\"find\": \"Run it.\", \"replace\": \"Run it with --fast.\"}]}]\n```";
 
 fn shipped_with_docs(reply: &str) -> (App, Prompts, Arc<tl_testkit::MemoryDocs>, tl_core::FeatureId) {
@@ -980,17 +1002,28 @@ fn a_release_deploys_smoke_runs_waits_for_approval_and_rolls_back() {
 
     deploy_waits(&app, &mut config);
     app.start_release("slow").expect("starts");
-    for _ in 0..300 {
-        if app.releases().expect("view").releases[0].steps.iter().any(|s| s.state == StepState::Running && s.command.contains("wait")) {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    wait_until("the slow deploy to start", || app.releases().expect("view").releases[0].steps.iter().any(|s| s.state == StepState::Running && s.command.contains("wait")));
     app.cancel_release(6).expect("cancels");
     let cancelled = wait_release(&app, 6, ReleaseState::Cancelled);
     assert_eq!(cancelled.steps.iter().map(|s| s.state).collect::<Vec<_>>()[..3], [StepState::Passed, StepState::Cancelled, StepState::Skipped]);
     app.edit_release_note(5, "Edited").expect("edits");
     assert_eq!(app.releases().expect("view").releases[1].note, "Edited");
+}
+
+#[test]
+fn a_release_that_ends_while_the_list_is_read_is_not_taken_for_a_closed_daemon() {
+    use tl_core::release::{DeployConfig, EnvKind, Environment};
+    use tl_core::ReleaseState;
+    let (app, ..) = app_parts(vec![]);
+    let mut config = app.setup_report().expect("report").config;
+    let staging = Environment { name: "staging".into(), kind: EnvKind::Staging, deploy: "deploy staging".into(), url: "http://localhost:8401".into(), health: None };
+    config.deploy = Some(DeployConfig { build: Some("make build".into()), environments: vec![staging] });
+    app.save_config(&config).expect("saves");
+
+    app.start_release("slow listing").expect("starts");
+    let done = wait_release(&app, 1, ReleaseState::Done);
+    assert_eq!(done.error, None);
+    assert!(app.cancel_release(1).is_err(), "an ended release can't be cancelled");
 }
 
 fn held(live: bool) -> (App, Arc<HeldAgent>, tl_core::FeatureId) {

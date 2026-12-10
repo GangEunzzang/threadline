@@ -81,6 +81,13 @@ pub fn still_running(pgid: u32, command: &str) -> bool {
     members(pgid).into_iter().any(|pid| matches(command, &output("ps", &["-o", "command=", "-p", &pid.to_string()])))
 }
 
+/// True when process `pid` runs the same program as this one.
+pub fn same_program(pid: u32) -> bool {
+    let Some(name) = std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())) else { return false };
+    let line = output("ps", &["-o", "comm=", "-p", &pid.to_string()]);
+    std::path::Path::new(line.trim()).file_name().is_some_and(|n| n.to_string_lossy() == name)
+}
+
 /// Stops a whole process group: TERM, then KILL if it hasn't gone within two seconds.
 pub fn stop_group(pgid: u32) {
     let _ = Command::new("kill").args(["-TERM", &format!("-{pgid}")]).stderr(Stdio::null()).status();
@@ -106,6 +113,15 @@ mod tests {
         assert!(!matches("npm run dev", "node /x/node_modules/.bin/vite"));
         assert!(!matches("python3 -m http.server 4719", "/usr/sbin/cfprefsd agent"));
         assert!(!matches("", "anything"));
+    }
+
+    #[test]
+    fn only_a_process_of_the_same_program_counts_as_a_service() {
+        assert!(same_program(std::process::id()));
+        let mut other = Command::new("sleep").arg("5").spawn().expect("spawns");
+        assert!(!same_program(other.id()));
+        let _ = other.kill();
+        let _ = other.wait();
     }
 
     #[test]
