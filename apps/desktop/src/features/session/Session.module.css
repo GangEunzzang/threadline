@@ -31,12 +31,12 @@
 .compactHead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--tl-sub); }
 .compactTitle { font-weight: var(--tl-weight-strong); color: var(--tl-ink); font-size: var(--tl-size-meta); }
 .compactSummary { margin: 0; font-size: var(--tl-size-meta); line-height: 1.5; color: var(--tl-sub); white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.compacting { align-self: center; display: inline-flex; align-items: center; gap: 8px; font-size: var(--tl-size-meta); color: var(--tl-accent); }
-.compactFailed { align-self: center; font-size: var(--tl-size-meta); color: var(--tl-bad); }
+.compacting { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; font-size: var(--tl-size-meta); color: var(--tl-accent); }
+.compactFailed { align-self: flex-start; font-size: var(--tl-size-meta); color: var(--tl-bad); }
 
 /* Rewound */
 .rewound { align-self: stretch; display: flex; flex-direction: column; gap: 10px; }
-.rewoundLine { align-self: center; display: inline-flex; align-items: center; gap: 8px; max-width: 100%; font-size: var(--tl-size-meta); color: var(--tl-muted); }
+.rewoundLine { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; max-width: 100%; font-size: var(--tl-size-meta); color: var(--tl-muted); }
 .rewoundText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rewoundBody { display: flex; flex-direction: column; gap: 18px; padding: 12px; border-radius: var(--tl-radius-card); border: 1px dashed var(--tl-line-strong); opacity: 0.7; }
 

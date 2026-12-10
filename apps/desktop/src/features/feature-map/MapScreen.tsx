@@ -152,7 +152,7 @@ function ScreenRow({ repo, screen, view, waiting, onWatch }: { repo: string; scr
           <span className={styles.screenText}>
             <span className={styles.screenName}>{screen.name}</span>
             <span className={styles.screenMeta}>
-              <code>{screen.route}</code> · {t.plural(screen.journeys.length, "journeyOne", "journeyMany")}
+              <code className={styles.route}>{screen.route}</code>{t.plural(screen.journeys.length, "journeyOne", "journeyMany")}
               {active.length > 0 && t("changedBy", { features: active.map((c) => c.feature).join(", ") })}
               {latest && !latest.running && latest.steps > 0 && t("latest", { passed: latest.steps_passed, total: latest.steps, when: ago(Number(latest.started_ms)) })}
             </span>

@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { call, type FeatureView, type RepoInfo } from "@threadline/api-client";
-import { Button, Icon, Kbd } from "@threadline/ui";
-import { headline, isUnread, needOf, useInbox, usePins, type Need } from "../../entities/feature";
+import { Button, Icon, Kbd, StatusIcon } from "@threadline/ui";
+import { GROUP_LABEL, headline, isUnread, needOf, statusOf, useInbox, usePins, type Need } from "../../entities/feature";
 import { useGuide } from "../../shared/guide";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
@@ -116,27 +116,33 @@ function NeedRow({ repo, f, need, pinned, onPin }: { repo: string; f: FeatureVie
     go({ name: "feature", id: f.id });
     show(need.tab);
   };
-  const tone = need.kind === "failed" ? "bad" : need.kind === "ready" ? "ok" : "you";
+  const status = statusOf(f);
   return (
     <div className={styles.row}>
       <span className={unread ? styles.unreadDot : styles.readDot} role="img" aria-label={unread ? t("unread") : undefined} aria-hidden={!unread} />
+      <StatusIcon state={need.kind === "failed" ? "failed" : "needs_you"} progress={status.progress} />
+      <span className={styles.id}>{f.id}</span>
       <button className={styles.rowText} onClick={open}>
-        <span className={`${styles.name} ${unread ? styles.nameUnread : ""} ${styles[`tone_${tone}`]}`}>{need.text}</span>
-        <span className={styles.meta}>
-          {f.id} · {f.title}
+        <span className={`${styles.name} ${unread ? styles.nameUnread : ""}`}>
+          {f.title}
           <Stacked f={f} />
         </span>
+        <span className={styles.stage}>{need.text}</span>
       </button>
+      <span className={styles.hoverCell}>
+        {!unread && (
+          <button className={styles.markUnread} title={t("markUnreadTitle", { id: f.id })} onClick={() => markUnread(repo, f.id)}>
+            {t("markUnread")}
+          </button>
+        )}
+        <PinToggle f={f} pinned={pinned} onPin={onPin} />
+      </span>
       <span className={styles.when}>{relativeTime(f.updated_ms)}</span>
-      {!unread && (
-        <button className={styles.markUnread} title={t("markUnreadTitle", { id: f.id })} onClick={() => markUnread(repo, f.id)}>
-          {t("markUnread")}
-        </button>
-      )}
-      <PinToggle f={f} pinned={pinned} onPin={onPin} />
-      <Button kind={need.kind === "failed" ? "primary" : "secondary"} onClick={open}>
-        {need.action}
-      </Button>
+      <span className={styles.actionCell}>
+        <Button kind={need.kind === "failed" ? "primary" : "secondary"} onClick={open}>
+          {need.action}
+        </Button>
+      </span>
     </div>
   );
 }
@@ -145,24 +151,30 @@ function Row({ f, pinned, onPin }: { f: FeatureView } & Pin) {
   const go = useRoute((s) => s.go);
   const t = useT(text);
   const line = headline(f);
+  const status = statusOf(f);
   const running = f.last_run?.running || f.checks?.running;
   return (
     <div className={styles.row}>
+      <span className={styles.readDot} aria-hidden />
+      <StatusIcon state={status.state} progress={status.progress} />
+      <span className={styles.id}>{f.id}</span>
       <button className={styles.rowText} onClick={() => go({ name: "feature", id: f.id })}>
-        <span className={styles.name}>{f.title}</span>
-        <span className={styles.meta}>
-          {f.id} · <span className={styles[`tone_${line.tone}`]}>{line.text}</span>
+        <span className={styles.name}>
+          {f.title}
           <Stacked f={f} />
         </span>
+        <span className={styles.stage}>{line.text}</span>
       </button>
-      {running && (
-        <span className={styles.agent}>
-          <span className={styles.pulse} />
-          {t("workingBadge")}
-        </span>
-      )}
+      <span className={styles.hoverCell}>
+        {running && (
+          <span className={styles.agent}>
+            <span className={styles.pulse} />
+            {t("workingBadge")}
+          </span>
+        )}
+        <PinToggle f={f} pinned={pinned} onPin={onPin} />
+      </span>
       <span className={styles.when}>{relativeTime(f.updated_ms)}</span>
-      <PinToggle f={f} pinned={pinned} onPin={onPin} />
     </div>
   );
 }
@@ -253,6 +265,11 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
             </section>
             {needs.length > 0 && (
               <section className={styles.listSection} aria-label={t("nothing")}>
+                <div className={styles.listHead}>
+                  <h2 className={styles.sectionTitle}>
+                    {GROUP_LABEL.needs_you} <span className={styles.groupCount}>{needs.length}</span>
+                  </h2>
+                </div>
                 <div className={styles.card}>
                   {needs.map(({ f, need }) => (
                     <NeedRow key={f.id} repo={repo.path} f={f} need={need} {...pin(f)} />
@@ -262,7 +279,9 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
             )}
             <section className={styles.listSection} aria-label={t("all")}>
               <div className={styles.listHead}>
-                <h2 className={styles.sectionTitle}>{t("features")}</h2>
+                <h2 className={styles.sectionTitle}>
+                  {t("features")} <span className={styles.groupCount}>{list.length}</span>
+                </h2>
                 <div className={styles.pills} role="tablist" aria-label={t("waitingLabel")}>
                   {(
                     [

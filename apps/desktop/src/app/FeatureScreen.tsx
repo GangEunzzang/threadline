@@ -34,7 +34,7 @@ type Tool = "preview" | "terminal" | "files" | "cloud";
 const text: Dict<
   | Tab | "shipped" | "working" | "subChat" | "subBelow" | "subDone" | "subWorking" | "nextStep" | "done" | "inProgress" | "loading"
   | "features" | "mutedTitle" | "muteTitle" | "muted" | "mute" | "preview" | "terminal" | "chat" | "locked" | "openSpec" | "details"
-  | "stages" | "waiting" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "workers" | "workersTitle" | "lead" | "leadTitle" | "files" | "filesTitle" | "cloud" | "cloudTitle"
+  | "stages" | "waiting" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "workers" | "workersTitle" | "lead" | "leadTitle" | "files" | "filesTitle" | "cloud" | "cloudTitle" | "more"
 > = {
   en: {
     spec: "Spec",
@@ -66,6 +66,7 @@ const text: Dict<
     stages: "Stages",
     waiting: "Waiting",
     pin: "Pin",
+    more: "More",
     pinned: "Pinned",
     pinTitle: "Pin to the sidebar",
     pinnedTitle: "Pinned to the sidebar",
@@ -109,6 +110,7 @@ const text: Dict<
     stages: "단계",
     waiting: "대기 중",
     pin: "고정",
+    more: "더 보기",
     pinned: "고정됨",
     pinTitle: "사이드바에 고정",
     pinnedTitle: "사이드바에 고정됨",
@@ -283,6 +285,23 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
     if (need) markRead(repo.path, f, need);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- need is rebuilt each render; its text and ask time say when it changed
   }, [repo.path, f.id, needText, f.asked?.at_ms]);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const away = (e: MouseEvent) => {
+      if (!moreRef.current?.contains(e.target as Node)) setMoreOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMoreOpen(false);
+    };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [moreOpen]);
   const requested = useGuide((s) => s.tab);
   const [seen, setSeen] = useState(requested?.at ?? 0);
   if (requested && requested.at !== seen) {
@@ -312,35 +331,54 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
               </Button>
             )}
             <OpenInButton repo={repo.path} id={f.id} />
-            <Button kind="ghost" aria-pressed={pinned} title={pinned ? t("pinnedTitle") : t("pinTitle")} icon={<Icon name="pin" size={14} />} onClick={() => pins.toggle(f.id)}>
-              {pinned ? t("pinned") : t("pin")}
-            </Button>
-            <Button
-              kind="ghost"
-              aria-pressed={muted}
-              title={muted ? t("mutedTitle") : t("muteTitle")}
-              onClick={() => toggleMute(muteKey(repo.path, f.id))}
-            >
-              {muted ? t("muted") : t("mute")}
-            </Button>
-            <Button
-              kind={shown === "cloud" ? "primary" : "secondary"}
-              aria-pressed={shown === "cloud"}
-              title={t("cloudTitle")}
-              icon={<Icon name="cloud" size={14} />}
-              onClick={() => setTool(shown === "cloud" ? null : "cloud")}
-            >
+            <span className={styles.toolSep} aria-hidden />
+            <Button kind="ghost" aria-pressed={shown === "cloud"} title={t("cloudTitle")} icon={<Icon name="cloud" size={14} />} onClick={() => setTool(shown === "cloud" ? null : "cloud")}>
               {t("cloud")}
             </Button>
-            <Button kind={shown === "preview" ? "primary" : "secondary"} aria-pressed={shown === "preview"} onClick={() => setTool(shown === "preview" ? null : "preview")}>
+            <Button kind="ghost" aria-pressed={shown === "preview"} icon={<Icon name="globe" size={14} />} onClick={() => setTool(shown === "preview" ? null : "preview")}>
               {t("preview")}
             </Button>
-            <Button kind={shown === "files" ? "primary" : "secondary"} aria-pressed={shown === "files"} title={t("filesTitle")} onClick={() => setTool(shown === "files" ? null : "files")}>
+            <Button kind="ghost" aria-pressed={shown === "files"} title={t("filesTitle")} icon={<Icon name="files" size={14} />} onClick={() => setTool(shown === "files" ? null : "files")}>
               {t("files")}
             </Button>
-            <Button kind={shown === "terminal" ? "primary" : "secondary"} aria-pressed={shown === "terminal"} onClick={() => setTool(shown === "terminal" ? null : "terminal")}>
+            <Button kind="ghost" aria-pressed={shown === "terminal"} icon={<Icon name="terminal" size={14} />} onClick={() => setTool(shown === "terminal" ? null : "terminal")}>
               {t("terminal")}
             </Button>
+            <span className={styles.more} ref={moreRef}>
+              <Button kind="ghost" className={styles.moreButton} aria-label={t("more")} title={t("more")} aria-haspopup="menu" aria-expanded={moreOpen} icon={<Icon name="more" size={14} />} onClick={() => setMoreOpen(!moreOpen)} />
+              {moreOpen && (
+                <span className={styles.moreMenu} role="menu" aria-label={t("more")}>
+                  <button
+                    role="menuitemcheckbox"
+                    aria-checked={pinned}
+                    className={styles.moreItem}
+                    title={pinned ? t("pinnedTitle") : t("pinTitle")}
+                    onClick={() => {
+                      pins.toggle(f.id);
+                      setMoreOpen(false);
+                    }}
+                  >
+                    <Icon name="pin" size={14} />
+                    <span className={styles.moreLabel}>{pinned ? t("pinned") : t("pin")}</span>
+                    {pinned && <Icon name="check" size={12} />}
+                  </button>
+                  <button
+                    role="menuitemcheckbox"
+                    aria-checked={muted}
+                    className={styles.moreItem}
+                    title={muted ? t("mutedTitle") : t("muteTitle")}
+                    onClick={() => {
+                      toggleMute(muteKey(repo.path, f.id));
+                      setMoreOpen(false);
+                    }}
+                  >
+                    <Icon name={muted ? "bellOff" : "bell"} size={14} />
+                    <span className={styles.moreLabel}>{muted ? t("muted") : t("mute")}</span>
+                    {muted && <Icon name="check" size={12} />}
+                  </button>
+                </span>
+              )}
+            </span>
           </span>
         }
       />

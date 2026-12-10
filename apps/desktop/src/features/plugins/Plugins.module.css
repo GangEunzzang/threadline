@@ -1,4 +1,4 @@
-.page { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; background: var(--tl-sunken); padding: 24px 28px 40px; }
+.page { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; padding: 28px 32px 48px; }
 .panelCard { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }
 .nodes { display: flex; flex-direction: column; gap: 12px; }
 .heading { margin: 0; font-size: var(--tl-size-section); font-weight: var(--tl-weight-strong); overflow-wrap: anywhere; }

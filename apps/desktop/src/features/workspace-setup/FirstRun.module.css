@@ -27,7 +27,7 @@
 .recentText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .skeletonShort { width: 40%; }
 .checkOk { background: var(--tl-ok-soft); }
-.optionQuiet { background: var(--tl-sunken); }
+.optionQuiet { background: var(--tl-raised); }
 .clone { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }
 .cloneLabel { font-weight: var(--tl-weight-strong); }
 .cloneRow { display: flex; gap: 8px; }

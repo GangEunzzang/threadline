@@ -1,4 +1,4 @@
-.page { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; background: var(--tl-sunken); padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 24px; }
+.page { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 28px 32px 48px; display: flex; flex-direction: column; gap: 24px; }
 .page > * { width: 100%; max-width: 880px; margin: 0 auto; }
 .section { display: flex; flex-direction: column; gap: 8px; }
 .hero { margin: 0; font-size: var(--tl-size-title); font-weight: var(--tl-weight-strong); letter-spacing: -0.02em; }
@@ -54,6 +54,8 @@ button.rowText { cursor: pointer; }
 
 .pill { display: flex; align-items: center; gap: 6px; margin: 0 6px; padding: 4px 8px; border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-muted); font: inherit; font-size: var(--tl-size-meta); font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; }
 .pill:hover { background: var(--tl-hover); color: var(--tl-sub); }
-.pill[data-level="warn"] { color: var(--tl-you); }
-.pill[data-level="critical"] { color: var(--tl-bad); }
+.pillAlert { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 6px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--tl-line); font-size: var(--tl-size-micro); font-weight: var(--tl-weight-medium); color: var(--tl-sub); }
+.pillAlert::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--tl-you); }
+.pill[data-level="warn"] .pillText, .pill[data-level="critical"] .pillText { flex: 0 1 auto; }
+.pill[data-level="critical"] .pillAlert::before { background: var(--tl-bad); }
 .pillText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

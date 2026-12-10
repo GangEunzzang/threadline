@@ -35,18 +35,18 @@ All values are CSS custom properties on `:root`. Components and screens use toke
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `--tl-chrome` | `#f4f4f5` | `#0e0e10` | App background behind the main panel; the sidebar |
-| `--tl-panel` | `#ffffff` | `#141416` | The main panel, lists, cards |
-| `--tl-sunken` | `#fafafa` | `#111113` | Secondary columns, wells, code blocks |
-| `--tl-raised` | `#ffffff` | `#1b1b1e` | Buttons, inputs, menus, dialogs, toasts |
-| `--tl-soft` | `#f0f0f2` | `#212124` | Quiet fills: segmented-control tracks, skeletons, chips |
-| `--tl-line` | `#e7e7ea` | `#242428` | Hairlines and dividers |
-| `--tl-line-strong` | `#d4d4d9` | `#323238` | Control borders, empty knots |
+| `--tl-chrome` | `#ececf0` | `#08080a` | The sidebar and the window behind the main panel: one step darker than the panel |
+| `--tl-panel` | `#ffffff` | `#151518` | The main panel, lists, cards |
+| `--tl-sunken` | `#fafafa` | `#111114` | Secondary columns, wells, code blocks |
+| `--tl-raised` | `#ffffff` | `#1c1c20` | Buttons, inputs, menus, dialogs, toasts |
+| `--tl-soft` | `#f1f1f3` | `#232327` | Quiet fills: segmented-control tracks, skeletons, chips |
+| `--tl-line` | `#e7e7ea` | `#26262b` | Hairlines and dividers |
+| `--tl-line-strong` | `#d4d4d9` | `#34343a` | Control borders, empty knots |
 | `--tl-ink` | `#1b1b1f` | `#ededef` | Primary text |
 | `--tl-sub` | `#4e4e56` | `#b0b0b8` | Secondary text, idle nav items |
-| `--tl-muted` | `#6b6b74` | `#8c8c96` | Metadata, placeholders, hints |
+| `--tl-muted` | `#62626b` | `#8c8c96` | Metadata, placeholders, hints |
 | `--tl-accent` | `#5b56d6` | `#8b87ff` | Primary buttons, focus, agent activity, links |
-| `--tl-accent-ink` | `#ffffff` | `#0e0e10` | Text and icons on `--tl-accent` |
+| `--tl-accent-ink` | `#ffffff` | `#08080a` | Text and icons on `--tl-accent` |
 | `--tl-accent-soft` / `-deep` | `#eeedfc` / `#4540b5` | `#1f1e3b` / `#b9b6ff` | Accent tint and the text that sits on it |
 | `--tl-you` / `-soft` / `-line` | `#bd410c` … | `#f9934a` … | Waiting on you |
 | `--tl-ok` / `-soft` | `#17744a` … | `#4cc38a` … | Done, passed |
@@ -145,14 +145,15 @@ One set, in `packages/ui/src/Icon.tsx`: 16px grid, 1.5px stroke that stays 1.5px
 
 - **Sidebar** on `--tl-chrome`: repositories, the Jump to… field (⌘K), the main nav, plugin panels, then help, Agents, Settings, Repository setup and Shortcuts at the bottom, then status. Nav items are 28px, `--tl-sub` text; hover is `--tl-hover`; the current item is `--tl-selected` with `--tl-ink` text and icon. Counts sit at the right in `--tl-size-micro`.
 - **Main panel** is inset 8px from the window edge, `--tl-panel`, `--tl-radius-lg`, `--tl-shadow`.
-- **Header**: 44px, hairline under it, breadcrumbs on the left (current crumb in `--tl-ink`), tools on the right, at most one primary button, last.
-- **Feature screen**: the chat column (400px) on the left, the stage column on the right on `--tl-sunken`: the five stage tabs, the Next step card, then the stage's own panel.
+- **Header**: 44px, hairline under it, breadcrumbs on the left (current crumb in `--tl-ink`), tools on the right, at most one primary button, last. Tools are ghost buttons with a 14px icon and a label; a toggled tool (a panel that is open) shows `--tl-selected`. Groups are split by a 1px rule, and rarely used actions (Pin, Mute) live in one ⋯ overflow menu at the end.
+- **Feature screen**: the chat column (400px) on the left, the stage column on the right on `--tl-sunken`: the stage bar (five tabs on `--tl-panel` with a hairline under them; mark, label and a one-line muted note; the current tab is `--tl-selected`), the Next step card, then the stage's own panel.
+- **Chat timeline**: everything is left-aligned except your own messages (right, accent tint). System lines are muted text with a 12px marker: a check (ok), a cross (bad) or a small ring.
 - **Lists** are centred at about 880px. **Settings** sections are groups of rows inside one card each.
 - Works at 1280, 1440 and 1920px wide. Long names truncate with the full text on hover; tables scroll sideways rather than squeezing.
 
 ## Components
 
-`packages/ui` has `Button`, `Badge`, `Kbd`, `Icon`, `Knot` and `MiniThread`. Screens build the rest from tokens in their own CSS modules. Inline `style={{…}}` is not allowed anywhere (`grep -rn "style={{" apps/desktop/src packages/ui/src` must print nothing); dynamic values go through CSS variables set from a ref. A new shared component goes in `packages/ui` only when two or more screens need it.
+`packages/ui` has `Button`, `Badge`, `Kbd`, `Icon`, `StatusIcon`, `Knot` and `MiniThread`. Screens build the rest from tokens in their own CSS modules. Inline `style={{…}}` is not allowed anywhere (`grep -rn "style={{" apps/desktop/src packages/ui/src` must print nothing); dynamic values go through CSS variables set from a ref. A new shared component goes in `packages/ui` only when two or more screens need it.
 
 **Button** (`kind`):
 
@@ -167,11 +168,28 @@ One set, in `packages/ui/src/Icon.tsx`: 16px grid, 1.5px stroke that stays 1.5px
 
 **Inputs**: 28–34px, `--tl-raised`, 1px `--tl-line` border, `--tl-radius-control`. Focus is a 2px accent ring inside the edge. A field inside a bordered box (the composer, search boxes) turns the box's border accent with `:focus-within` and hides its own ring.
 
-**Rows** (lists, menus, palette): full-width, `--tl-radius-control`, hover `--tl-hover`, current `--tl-selected`. Row actions (pin, remove) appear on hover and on focus. Two-line rows: name in `--tl-ink`, meta in `--tl-muted` at `--tl-size-meta`.
+**Rows** (lists, menus, palette): full-width, hover `--tl-hover`, current `--tl-selected`. Row actions (pin, remove) appear on hover and on focus, inside a fixed-width cell so nothing shifts.
+
+**Issue rows** (the feature list, the Needs you list): one line, 40px, hairline between rows, in this order:
+
+| Cell | Width | Content |
+|---|---|---|
+| Unread | 6px | Accent dot when unread |
+| Status | 14px | `StatusIcon` |
+| ID | 56px | `FEAT-12` in `--tl-mono`, `--tl-muted` |
+| Title | flexible | `--tl-ink`, `--tl-weight-medium`, truncates |
+| Stage | up to 260px | What happens next, `--tl-muted`, right-aligned |
+| Hover actions | 150px | Mark unread, pin, the Working pill |
+| Age | 52px | `now`, `3m`, right-aligned, tabular |
+| Action | 116px | The row's next step as a secondary button (primary only when something failed) |
+
+Groups have a header with a muted count: **Needs you 3**, **Features 0**. Status color lives in the icon only; titles and stage text never turn orange or red.
+
+**StatusIcon** (`packages/ui`): a 14px ring that fills like a pie as the feature passes its stages (`statusOf` in `entities/feature`). Dashed ring: not started. Accent: an agent is on it. You (orange): waiting on you. Filled green check: done or shipped. Filled red cross: failed.
 
 **Segmented controls** (tabs inside a screen, filters): a `--tl-soft` track with 2px padding; items are 24px, `--tl-sub`; the current item is `--tl-raised` with a hairline and `--tl-ink` text. Use `role="tablist"` and `aria-selected`.
 
-**Badges and status pills**: `Badge` is a 20px pill with a hairline, `--tl-size-micro`, and a 6px dot in the tone's color (`accent`, `ok`, `bad`, `you`); `neutral` has no dot. Words always say the state; the color only repeats it.
+**Badges and status pills**: `Badge` is a 20px pill with a hairline, `--tl-size-micro`, and a 6px dot in the tone's color (`accent`, `ok`, `bad`, `you`); `neutral` has no dot. The label stays `--tl-sub`; the dot carries the color (the Map's health pills, the sidebar's memory alert and the Next step kicker work the same way). Words always say the state; the color only repeats it.
 
 **Kbd**: 18px, `--tl-radius-sm`, hairline, `--tl-sunken`, `--tl-size-micro`. Shortcut hints elsewhere use the same size and color without the box.
 
@@ -252,6 +270,9 @@ A limit on parallel agents (default 3) queues the rest and shows the queue. Old 
 | `--tl-hover` / `--tl-selected` for row and nav states | White or accent-filled pills for the current nav item |
 | Grey icons that take their text's color | Colored icons for decoration |
 | Words that say the state, color that repeats it | A colored stripe or badge as the only signal |
+| Status color in an icon, dot or small pill | Orange or red titles and sentences (they read as errors) |
+| Fixed-width meta columns in lists | Meta that shifts with the length of the row's other content |
+| Compact empty states near the top | A lone line in the middle of a vast blank canvas |
 | Segmented control for in-screen tabs | Ink-filled (black/white) active pills |
 | Sentence case labels | UPPERCASE kickers with letter spacing |
 | 120–200ms transitions with `--tl-ease` | Bounces, long fades, animating layout |

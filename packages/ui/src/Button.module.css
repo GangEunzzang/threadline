@@ -30,3 +30,4 @@
 .danger:hover:not(:disabled) { background: color-mix(in srgb, var(--tl-bad-soft), var(--tl-bad) 8%); }
 .large { height: var(--tl-control-lg); padding: 0 14px; font-size: var(--tl-size-doc); }
 .button > svg { color: inherit; }
+.ghost[aria-pressed="true"], .ghost[aria-expanded="true"] { background: var(--tl-selected); color: var(--tl-ink); }
