@@ -5,6 +5,7 @@ import { Notice } from "../../shared/Notice";
 import { ago, duration } from "../../shared/time";
 import { CriteriaList } from "../../entities/feature";
 import { BlockerCards } from "../../entities/blocker";
+import { FeatureScreensPanel } from "../../entities/map";
 import { useT, type Dict } from "../../shared/i18n";
 import { useAskForFix, useRunChecks, useSuggestedChecks, useVerify, useVerifySpec } from "./api";
 import styles from "./Checks.module.css";
@@ -232,6 +233,7 @@ export function ChecksPanel({ repo, feature }: { repo: string; feature: FeatureV
     <div className={styles.panel}>
       {suggestion.isSuccess && <CommandForm repo={repo} feature={feature} initial={suggestion.data ?? ""} />}
       <Result repo={repo} feature={feature} />
+      <FeatureScreensPanel repo={repo} feature={feature.id} embedded />
       <ScreenChecks repo={repo} feature={feature} />
       <Verify2 repo={repo} feature={feature} />
       <Verify repo={repo} feature={feature} />

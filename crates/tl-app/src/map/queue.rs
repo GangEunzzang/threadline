@@ -120,8 +120,12 @@ impl App {
     /// Runs the run's screen and waits for it; the run's id and how it went (skipped when its journey file is missing), or nothing when it was stopped before starting.
     fn run_queued(&self, q: &QueuedRun) -> AppResult<Option<(String, BatchOutcome)>> {
         let map = self.inner.ports.maps.read(self.repo())?.unwrap_or_default();
-        let screen = self.screen(&map, &q.screen)?;
         let feature = q.feature.as_ref().map(|f| self.load(f)).transpose()?;
+        let theirs = feature.as_ref().and_then(|f| self.feature_copy(&f.id, f)).and_then(|m| self.screen(&m, &q.screen).ok());
+        let screen = match theirs {
+            Some(s) => s,
+            None => self.screen(&map, &q.screen)?,
+        };
         if self.current_cancelled() {
             return Ok(None);
         }

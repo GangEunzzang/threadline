@@ -896,6 +896,10 @@ fn after_a_build_changed_screens_run_in_the_feature_folder_and_compare_with_the_
     assert_eq!((check.screen.as_str(), check.passed, check.auto, check.steps, check.steps_passed), ("home", false, true, 3, 2));
     let screens = app.feature_screens(&f.id).expect("screens");
     assert_eq!(screens.screens[0].runs.len(), 1, "only this feature's runs");
+    let (before, after) = (screens.screens[0].before.as_ref().expect("before"), screens.screens[0].after.as_ref().expect("after"));
+    assert_eq!((before.id.as_str(), after.id.as_str()), (base.as_str(), run.id.as_str()), "before is the repository's run, after the feature's");
+    assert_eq!((after.steps, after.steps_passed, after.cover.as_deref()), (3, 2, Some("2.png")), "the cover is the last screenshot");
+    assert!(screens.screens[0].journeys.is_empty() && !screens.screens[0].added);
     assert!(screens.auto_runs);
     let map = app.feature_map().expect("map");
     assert_eq!(map.screens[0].latest.as_ref().map(|l| l.id.as_str()), Some(base.as_str()), "the map shows the repository's own runs");

@@ -10,11 +10,12 @@ use tl_core::t;
 use crate::{App, AppError, AppResult};
 use crate::session::SendOptions;
 use tl_core::evidence::{baseline, pair_steps, pixel_change, step_change, to_prune, MapRun, RunComparison, RunSummary, StepPair, StepStatus};
-use tl_core::map::{health, FeatureMap, FeatureScreen, FeatureScreens, MapScreen, MapView, ScreenChange, MapScreenView};
+use tl_core::map::{health, journey_changes, FeatureMap, FeatureScreen, FeatureScreens, MapScreen, MapView, ScreenChange, MapScreenView};
 use tl_core::{EventKind, FeatureId, FeatureView};
 
 /// The end of the output kept with a run, enough to explain a failure that wrote no steps.
 const OUTPUT_TAIL: usize = 6_000;
+const MAP_FILE: &str = "threadline/map.json";
 
 pub(crate) fn run_id(now: i64, screen: &str) -> String {
     let safe: String = screen.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).take(40).collect();
@@ -137,6 +138,7 @@ impl App {
         let exists = saved.is_some();
         let map = saved.unwrap_or_default();
         let features = self.list_features()?;
+        let copies: Vec<Option<FeatureMap>> = features.iter().map(|f| self.feature_copy(&f.id, f)).collect();
         let settled: Vec<Vec<MapRun>> = map.areas.iter().flat_map(|a| &a.screens).map(|s| self.settle_runs(&s.id)).collect();
         self.settle_repairs();
         let life = self.living();
@@ -148,8 +150,9 @@ impl App {
             .map(|(s, runs)| {
                 let changed_by: Vec<ScreenChange> = features
                     .iter()
-                    .filter(|f| f.files.iter().any(|c| s.touches(&c.path)))
-                    .map(|f| ScreenChange { feature: f.id.clone(), title: f.title.clone(), shipped: f.shipped.as_ref().is_some_and(|x| !x.stale) })
+                    .zip(&copies)
+                    .filter(|(f, copy)| f.files.iter().any(|c| s.touches(&c.path)) || copy.as_ref().is_some_and(|m| screen_on(m, &s.id).is_some_and(|x| x.journeys != s.journeys)))
+                    .map(|(f, _)| ScreenChange { feature: f.id.clone(), title: f.title.clone(), shipped: f.shipped.as_ref().is_some_and(|x| !x.stale) })
                     .collect();
                 let last_run = self.inner.ports.processes.view(&self.map_key(&s.id, None));
                 let latest = runs.iter().find(|r| r.feature.is_none()).map(RunSummary::from);
@@ -258,11 +261,19 @@ impl App {
         let feature = self.load(id)?;
         let saved = self.inner.ports.maps.read(self.repo())?;
         let map_exists = saved.is_some();
-        let screens = changed_screens(&saved.unwrap_or_default(), &feature)
+        let main = saved.unwrap_or_default();
+        let mine = self.feature_copy(id, &feature);
+        let changed: Vec<String> = feature.files.iter().map(|f| f.path.clone()).collect();
+        let screens = feature_screen_list(&main, mine.as_ref(), &feature)
             .into_iter()
             .map(|s| {
-                let runs = self.settle_runs(&s.id).into_iter().filter(|r| r.feature.as_ref() == Some(id)).collect();
-                FeatureScreen { runnable: s.command().is_some(), id: s.id, name: s.name, route: s.route, runs }
+                let all = self.settle_runs(&s.id);
+                let before = all.iter().find(|r| r.feature.is_none() && !r.running()).map(RunSummary::from);
+                let runs: Vec<MapRun> = all.into_iter().filter(|r| r.feature.as_ref() == Some(id)).collect();
+                let base = screen_on(&main, &s.id);
+                let theirs = mine.as_ref().and_then(|m| screen_on(m, &s.id));
+                let journeys = journey_changes(base.as_ref(), theirs.as_ref(), &changed);
+                FeatureScreen { runnable: s.command().is_some(), after: runs.first().map(RunSummary::from), before, journeys, added: base.is_none(), id: s.id, name: s.name, route: s.route, runs }
             })
             .collect();
         let auto_runs = self.repo_config().ok().flatten().is_some_and(|c| c.auto_runs);
@@ -289,7 +300,7 @@ impl App {
         let feature = self.load(id)?;
         crate::qa::idle_run(&feature)?;
         let map = self.inner.ports.maps.read(self.repo())?.ok_or_else(|| AppError::Rejected(t!("Draft the map first, on the Map screen.", "먼저 지도 화면에서 지도를 그려 주세요.")))?;
-        let screens: Vec<MapScreen> = changed_screens(&map, &feature).into_iter().filter(|s| s.command().is_some()).collect();
+        let screens: Vec<MapScreen> = feature_screen_list(&map, self.feature_copy(id, &feature).as_ref(), &feature).into_iter().filter(|s| s.command().is_some()).collect();
         if screens.is_empty() {
             return Err(AppError::Rejected(t!(
                 "None of the screens this feature changes has a journey command to run.",
@@ -373,6 +384,31 @@ impl App {
 
 pub(super) fn changed_screens(map: &FeatureMap, feature: &FeatureView) -> Vec<MapScreen> {
     map.areas.iter().flat_map(|a| &a.screens).filter(|s| feature.files.iter().any(|c| s.touches(&c.path))).cloned().collect()
+}
+
+fn screen_on(map: &FeatureMap, id: &str) -> Option<MapScreen> {
+    map.areas.iter().flat_map(|a| &a.screens).find(|s| s.id == id).cloned()
+}
+
+/// The screens a feature touches, as its own copy of the map has them: by their files, by journeys it changed, or added.
+fn feature_screen_list(main: &FeatureMap, mine: Option<&FeatureMap>, feature: &FeatureView) -> Vec<MapScreen> {
+    let mut picked: Vec<MapScreen> = changed_screens(main, feature).into_iter().map(|s| mine.and_then(|m| screen_on(m, &s.id)).unwrap_or(s)).collect();
+    for s in mine.iter().flat_map(|m| m.areas.iter().flat_map(|a| &a.screens)) {
+        if !picked.iter().any(|p| p.id == s.id) && screen_on(main, &s.id).is_none_or(|b| b.journeys != s.journeys) {
+            picked.push(s.clone());
+        }
+    }
+    picked
+}
+
+impl App {
+    /// The feature's own `threadline/map.json`, when it changed it.
+    pub(crate) fn feature_copy(&self, id: &FeatureId, feature: &FeatureView) -> Option<FeatureMap> {
+        if !feature.files.iter().any(|f| f.path == MAP_FILE) {
+            return None;
+        }
+        self.inner.ports.maps.read(&self.worktree_path(id, feature)).ok().flatten()
+    }
 }
 
 #[cfg(test)]

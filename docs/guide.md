@@ -353,9 +353,9 @@ For every bot: **Ask me before an agent starts** holds new requests under **Wait
 
 ## Map
 
-- **Map** lists your app's screens by area. Each screen shows its health: passing, failing, being changed by a feature in progress, or not run yet.
+- **Map** shows your app's screens by area as cards, each with its latest screenshot, a health dot and a short state: how many steps of the newest run passed (`3/3`), **Out of date**, **New**, **No journey** or **Route gone**. The line under it says the route, the health in words (passing, failing, being changed by a feature in progress, not run yet) and the features that changed it. **Grid** and **List** switch to a compact list and back; the choice is kept.
 - **Draft the map from code** reads your routes and pages (Next.js, React Router, Vue Router, Expo Router, plain HTML) inside the app folder from **Repository setup** and turns your test names into journeys. Review it, then save it as `threadline/map.json` for the team.
-- Open a screen to see its journeys (steps, when it passes, what to watch out for, the command that checks it) and the features that changed it. **Run** runs its journey commands.
+- Click a card to open the screen under its area: its journeys (steps, when it passes, what to watch out for, the command that checks it), its runs, and **Features that changed it**, each with whether it shipped and its newest run of this screen. **Run** (on the card when you point at it) runs its journey commands; **Keep**, **Remove from map** and **Update journey** sit on the card when the screen needs them.
 - Each run is kept under **Runs** (the last 20, plus the last one that passed). To see every step with a screenshot, have the journey command write evidence to the folder Threadline gives it:
   - `THREADLINE_RUN_DIR` is an empty folder for this run, `THREADLINE_SCREEN` the screen's id, and `THREADLINE_JOURNEYS` the journey names, comma-separated.
   - Write `manifest.json` there: `{"target": "iPhone 16e", "steps": [{"journey": "…", "name": "…", "status": "pass", "detail": "…", "ms": 1200, "screenshot": "step-1.jpg", "tree": "step-1.txt"}]}`. `status` is `pass`, `fail` or `skip`; file names are relative to the folder.
@@ -414,7 +414,8 @@ Threadline runs your own build and deploy commands. It never hosts your app.
 
 ### Screen checks on a feature
 
-- The **Checks** step lists the map screens the feature changes (screens whose files it touched). **Run screen checks** runs their journeys in the feature's own folder, so you see the feature's version of each screen, step by step with screenshots. Open a failed step to send it back to the agent.
+- The **Checks** step shows **Screens it changes**: each map screen the feature touches (its files, a journey it adds or changes in its copy of `threadline/map.json`, or a screen it adds) with **Before**, the newest run on the repository, next to **After**, the feature's newest run, and the journeys it **Added** or **Updated** with their latest result. **Show on map** opens that screen on the Map.
+- **Run screen checks** runs their journeys, as the feature has them, in the feature's own folder, so you see the feature's version of each screen, step by step with screenshots. Open a failed step to send it back to the agent.
 - Runs wait in one queue per repository and go one screen at a time. What runs now and what waits shows on the Checks step and on the map: **Stop** ends the run on screen now (it's kept as stopped and doesn't count as a failure), **Remove** takes a waiting one off.
 - The chat keeps one line per screen with its latest result and how many times it ran, so running checks again doesn't fill the chat.
 - **Repository setup → Screen checks after each build** (off by default) queues these runs on its own every time the agent finishes building. If a screen fails, Ship shows a warning and the ready-to-merge list marks it, but you can still ship.

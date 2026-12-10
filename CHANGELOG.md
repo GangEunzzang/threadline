@@ -6,6 +6,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Added
 
+- The Map is a grid of screen cards (MAP-13): each screen by area with its latest screenshot, a health dot and a short state (`3/3`, **Out of date**, **New**, **No journey**, **Route gone**) and the features that changed it. A card opens the screen's journeys, runs and **Features that changed it**; **Grid** / **List** switches to the compact list and is remembered.
+- The map linked to the feature (MAP-14): a feature's Checks step shows **Screens it changes**, each with the repository's newest screenshot before and the feature's after, and the journeys it added or updated with their latest result; **Show on map** opens the screen. A feature's screen checks run the journeys as the feature changed them.
 - The map follows the code (MAP-9): when commits reach the main checkout or a feature's pull request merges, new routes become screens marked **New**, removed routes are marked **Route gone** (**Keep** or **Remove from map**), and screens whose files changed are marked **Out of date** with the commits or features that changed them, until a run passes. A "Map updated · N changes" note lists the changes with **Review** and **Undo**. Hand-written screens and journeys stay. On by default (**Keep the map up to date** in Repository setup).
 - Map runs check the code first (MAP-11): when the checkout is behind its upstream or detached behind `origin/<default>`, a card says how many commits behind it is, with **Update to latest** (never on a tree with uncommitted changes) and **Run anyway**. A screen whose journey file is missing shows **No journey** and Run all counts it skipped instead of failed (MAP-12).
 - **Update journey** (MAP-10): when an out-of-date screen's journey fails, an agent updates the journey in its own feature with the failure, the diff since the journey last passed and the journey itself; the journey runs again there and the row says whether the fix passes. **Fix broken journeys on their own** in Repository setup starts it by itself (off by default).
@@ -76,6 +78,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- Badges keep their label in the secondary text colour and show the state colour only in their dot, as the design rules say (they were tinted orange, red or green).
 - An app built with `pnpm app:install` no longer asks for access to Desktop or Documents after every rebuild or update from source: the build signs the app and the programs inside it with one local identity (`scripts/local-signing.sh`), so macOS keeps the permission. The background service also no longer reads every recent repository when it starts; it opens only the ones known to have automations.
 
 - **Run** on a screen that's already running opens its panel instead of showing an error.

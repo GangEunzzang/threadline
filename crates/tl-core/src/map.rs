@@ -133,6 +133,52 @@ pub struct FeatureScreen {
     pub runnable: bool,
     /// Newest first.
     pub runs: Vec<crate::evidence::MapRun>,
+    /// The repository's own newest finished run, from before the feature's change.
+    pub before: Option<crate::evidence::RunSummary>,
+    /// The feature's newest run.
+    pub after: Option<crate::evidence::RunSummary>,
+    /// Journeys the feature adds or changes on this screen.
+    pub journeys: Vec<JourneyChange>,
+    /// On the feature's map only: the feature adds the screen.
+    pub added: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum JourneyEdit {
+    Added,
+    Updated,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct JourneyChange {
+    pub name: String,
+    pub edit: JourneyEdit,
+}
+
+/// Journeys a feature adds or changes on a screen: by its copy of the map, or by changing a file a journey's command names.
+pub fn journey_changes(main: Option<&MapScreen>, mine: Option<&MapScreen>, changed: &[String]) -> Vec<JourneyChange> {
+    let Some(screen) = mine.or(main) else { return Vec::new() };
+    screen
+        .journeys
+        .iter()
+        .filter_map(|j| {
+            let before = main.and_then(|m| m.journeys.iter().find(|b| b.name == j.name));
+            let edit = match before {
+                None if mine.is_some() => JourneyEdit::Added,
+                Some(b) if b != j => JourneyEdit::Updated,
+                _ if j.command.as_deref().is_some_and(|c| names_changed_file(c, changed)) => JourneyEdit::Updated,
+                _ => return None,
+            };
+            Some(JourneyChange { name: j.name.clone(), edit })
+        })
+        .collect()
+}
+
+fn names_changed_file(command: &str, changed: &[String]) -> bool {
+    command.split_whitespace().map(|w| w.trim_matches(|c| c == '"' || c == '\'')).any(|w| changed.iter().any(|f| f == w || w.ends_with(&format!("/{f}"))))
 }
 
 /// The screens a feature changes and the repository's run queue, for the feature's Checks step.
@@ -198,5 +244,20 @@ mod tests {
         assert_eq!(health(Some(&done(0)), Some(&run(false, false)), false), Health::Failing, "steps can fail with exit 0");
         assert_eq!(health(None, Some(&run(true, false)), false), Health::Passing);
         assert_eq!(health(None, Some(&run(false, true)), false), Health::Running);
+    }
+
+    #[test]
+    fn a_feature_adds_or_updates_journeys_by_its_map_or_their_files() {
+        let j = |name: &str, step: &str, command: &str| Journey { name: name.into(), steps: vec![step.into()], command: Some(command.into()), ..Journey::default() };
+        let screen = |journeys| MapScreen { id: "cart".into(), name: "Cart".into(), route: "/cart".into(), files: vec![], journeys };
+        let main = screen(vec![j("Pay", "Press pay", "node e2e/pay.mjs"), j("Empty", "Open it", "node e2e/empty.mjs"), j("Coupon", "Type a code", "node e2e/coupon.mjs")]);
+        let mine = screen(vec![j("Pay", "Press pay now", "node e2e/pay.mjs"), j("Empty", "Open it", "node e2e/empty.mjs"), j("Coupon", "Type a code", "node e2e/coupon.mjs"), j("Free shipping", "Add 3", "node e2e/ship.mjs")]);
+        let changed = vec!["e2e/coupon.mjs".to_string()];
+        let got: Vec<(String, JourneyEdit)> = journey_changes(Some(&main), Some(&mine), &changed).into_iter().map(|c| (c.name, c.edit)).collect();
+        assert_eq!(got, vec![("Pay".into(), JourneyEdit::Updated), ("Coupon".into(), JourneyEdit::Updated), ("Free shipping".into(), JourneyEdit::Added)]);
+        let only_files: Vec<String> = journey_changes(Some(&main), None, &changed).into_iter().map(|c| c.name).collect();
+        assert_eq!(only_files, vec!["Coupon"], "without the feature's map, only journeys whose files changed");
+        assert_eq!(journey_changes(None, Some(&mine), &[]).len(), 4, "a screen the feature adds brings all its journeys");
+        assert!(journey_changes(None, None, &changed).is_empty());
     }
 }
