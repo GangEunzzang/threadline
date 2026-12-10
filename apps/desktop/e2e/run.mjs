@@ -20,13 +20,29 @@ const option = (name) => {
 };
 const positional = argv.filter((a, i) => !a.startsWith("--") && !(i > 0 && ["--journey", "--shard", "--port"].includes(argv[i - 1])));
 
-const map = JSON.parse(readFileSync(MAP, "utf8"));
+const map = JSON.parse(readFileSync(process.env.E2E_MAP ?? MAP, "utf8"));
 const screens = map.areas.flatMap((a) => a.screens.map((s) => ({ ...s, area: a.name })));
+
+async function freePort(from) {
+  const { createServer } = await import("node:net");
+  for (let p = from; p < from + 100; p++) {
+    const free = await new Promise((resolve) => {
+      const s = createServer().once("error", () => resolve(false)).listen(p, "127.0.0.1", () => s.close(() => resolve(true)));
+    });
+    if (free) return p;
+  }
+  throw new Error(`no free port from ${from}`);
+}
+
+/** A journey file may also `export const env = { … }` or `(ctx) => ({ … })` with `{ work, home, dataDir, fakeDir, journey }`: extra daemon environment. */
+const journeyEnv = new Map();
 
 async function journeysOf(id) {
   const file = join(JOURNEYS, `${id}.mjs`);
   try {
-    return (await import(pathToFileURL(file).href)).default;
+    const mod = await import(pathToFileURL(file).href);
+    journeyEnv.set(id, mod.env);
+    return mod.default;
   } catch (e) {
     if (e.code === "ERR_MODULE_NOT_FOUND") return null;
     throw e;
@@ -46,6 +62,7 @@ async function check() {
       if (!code[j.name]) problems.push(`${s.id}: "${j.name}" is on the map but not in journeys/${s.id}.mjs`);
       if (!j.command?.includes(`run.mjs ${s.id}`)) problems.push(`${s.id}: "${j.name}" has no harness command`);
       if (!j.steps?.length || !j.pass_when) problems.push(`${s.id}: "${j.name}" needs steps and pass_when`);
+      if (j.name.includes(",")) problems.push(`${s.id}: "${j.name}" has a comma; THREADLINE_JOURNEYS is comma-separated`);
     }
     for (const name of Object.keys(code)) if (!s.journeys.some((j) => j.name === name)) problems.push(`${s.id}: "${name}" is in code but not on the map`);
   }
@@ -102,7 +119,7 @@ Object.assign(process.env, { GIT_AUTHOR_NAME: "Threadline E2E", GIT_AUTHOR_EMAIL
 
 daemonBinary();
 const { chromium } = await import("playwright");
-const port = Number(option("--port") ?? process.env.E2E_PORT ?? 1460);
+const port = option("--port") ?? process.env.E2E_PORT ? Number(option("--port") ?? process.env.E2E_PORT) : await freePort(1460);
 const bridge = { client: null };
 const proxy = {
   send: (m, p) => bridge.client.send(m, p),
@@ -112,6 +129,7 @@ let ui;
 let browser;
 const results = [];
 const multi = picked.length > 1 && !process.env.THREADLINE_RUN_DIR;
+const watched = !!process.env.THREADLINE_RUN_DIR;
 try {
   ui = await startUi({ client: proxy, port, dataDir: work });
   browser = await chromium.launch({ headless: true, args: ["--hide-scrollbars"] });
@@ -127,22 +145,30 @@ try {
       const dataDir = join(work, "data", slug);
       const fakeDir = join(work, "fake", slug);
       mkdirSync(fakeDir, { recursive: true });
-      const env = { ...baseEnv, THREADLINE_DATA_DIR: dataDir, TL_FAKE_DIR: fakeDir };
+      const extra = journeyEnv.get(id);
+      const more = typeof extra === "function" ? extra({ work, home, dataDir, fakeDir, journey: name }) : (extra ?? {});
+      const env = { ...baseEnv, THREADLINE_DATA_DIR: dataDir, TL_FAKE_DIR: fakeDir, ...more };
       process.env.TL_FAKE_DIR = fakeDir;
       const daemon = await startDaemon({ dataDir, env, log: join(work, `${slug}-daemon.log`) });
       bridge.client = daemon.client;
       const fn = code?.[name];
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", locale: "en-US" });
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", locale: "en-US", permissions: ["clipboard-read", "clipboard-write"] });
       await context.addInitScript({ path: join(E2E, "lib", "shim.js") });
       const page = await context.newPage();
       page.setDefaultTimeout(10_000);
-      const t = new Journey({ name, page, context, client: daemon.client, work, fakeDir, evidence, ui });
+      const t = new Journey({ name, page, context, client: daemon.client, work, fakeDir, evidence, ui, home });
       const started = Date.now();
       let ok = true;
+      let live;
       let error = "";
       try {
         if (!fn) throw new Error(`no code for "${name}" in journeys/${id}.mjs`);
-        await page.goto(ui.url);
+        await page.goto(ui.url, { timeout: 60_000 });
+        if (watched) {
+          live = setInterval(() => {
+            void page.screenshot({ path: join(evidence.dir, "live.jpg"), type: "jpeg", quality: 60 }).then(() => evidence.live || evidence.setLive("live.jpg"), () => undefined);
+          }, 1000);
+        }
         await fn(t);
       } catch (e) {
         ok = false;
@@ -156,6 +182,7 @@ try {
       }
       if (t.problems.length) console.log(`  page errors: ${t.problems.slice(0, 3).join(" | ")}`);
       results.push({ screen: id, journey: name, ok, ms: Date.now() - started, error });
+      clearInterval(live);
       await context.close();
       await stopDaemon(daemon);
     }

@@ -6,8 +6,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** What a journey gets: the page, the daemon, a fixture repository maker, and `step`, which records evidence. */
 export class Journey {
-  constructor({ name, page, context, client, work, fakeDir, evidence, ui }) {
-    Object.assign(this, { name, page, context, client, work, fakeDir, evidence, ui });
+  constructor({ name, page, context, client, work, fakeDir, evidence, ui, home }) {
+    Object.assign(this, { name, page, context, client, work, fakeDir, evidence, ui, home });
     this.hotspot = null;
     this.repo = null;
     this.problems = [];
@@ -32,7 +32,7 @@ export class Journey {
       detail = String(e?.message ?? e).split("\n").slice(0, 6).join("\n");
     }
     const screenshot = this.evidence.file(`${this.name}-${name}`);
-    await this.page.screenshot({ path: join(this.evidence.dir, screenshot) }).catch(() => undefined);
+    await this.page.screenshot({ path: join(this.evidence.dir, screenshot), animations: "disabled" }).catch(() => undefined);
     this.evidence.add({ journey: this.name, name, status, detail, ms: Date.now() - started, screenshot, hotspot: this.hotspot ?? undefined });
     const mark = status === "pass" ? "ok  " : "FAIL";
     console.log(`  ${mark} ${name}${detail ? `\n       ${detail.replaceAll("\n", "\n       ")}` : ""}`);
@@ -110,7 +110,7 @@ export class Journey {
   }
 
   async see(t, timeout = 10_000) {
-    const loc = typeof t === "string" ? this.text(t) : t;
+    const loc = typeof t === "string" || t instanceof RegExp ? this.text(t) : t;
     await loc.waitFor({ state: "visible", timeout });
     return loc;
   }

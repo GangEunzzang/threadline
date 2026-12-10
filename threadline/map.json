@@ -1,19 +1,166 @@
 {
   "areas": [
     {
+      "name": "Start",
+      "screens": [
+        {
+          "id": "first-run",
+          "name": "Welcome",
+          "route": "first-run",
+          "files": [
+            "apps/desktop/src/features/workspace-setup/FirstRunScreen.tsx",
+            "apps/desktop/src/features/workspace-setup/FirstRun.module.css",
+            "apps/desktop/src/shared/useTrySample.ts",
+            "apps/desktop/src/app/useRestoreRepo.ts",
+            "apps/desktop/src/app/RepoList.tsx"
+          ],
+          "journeys": [
+            {
+              "name": "Open a local repository",
+              "steps": [
+                "Start with no repository open",
+                "See the welcome screen and the agents found",
+                "Open a local repository",
+                "Pick a git folder"
+              ],
+              "pass_when": "The repository opens on Features with the empty state",
+              "watch_out": "The folder picker is a native dialog; the harness answers it from window.__tl.dialogs",
+              "command": "node apps/desktop/e2e/run.mjs first-run"
+            },
+            {
+              "name": "Try it with a sample project",
+              "steps": [
+                "Start with no repository open",
+                "Try it with a sample project"
+              ],
+              "pass_when": "The sample repository opens and is kept under Recent",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs first-run"
+            },
+            {
+              "name": "Reopen a recent repository",
+              "steps": [
+                "Open two repositories",
+                "Reload: the last one opens by itself",
+                "Sidebar + (Add a repository) lists Recent and a way back",
+                "In dark and Korean too",
+                "Click the other one under Recent"
+              ],
+              "pass_when": "The other repository opens on Features",
+              "watch_out": "With any recent repository the app restores it at launch, so the welcome screen only shows on a first run; after that it's titled Add a repository",
+              "command": "node apps/desktop/e2e/run.mjs first-run"
+            }
+          ]
+        },
+        {
+          "id": "setup",
+          "name": "Repository setup",
+          "route": "setup",
+          "files": [
+            "apps/desktop/src/features/workspace-setup/SetupScreen.tsx",
+            "apps/desktop/src/features/workspace-setup/Setup.module.css",
+            "apps/desktop/src/features/workspace-setup/Starters.tsx",
+            "apps/desktop/src/features/workspace-setup/SharedFolders.tsx",
+            "apps/desktop/src/shared/setupDialog.ts"
+          ],
+          "journeys": [
+            {
+              "name": "Set up a new repository",
+              "steps": [
+                "Open a repository without threadline/config.json",
+                "Setup opens by itself",
+                "Check the agents, checks and preview it found",
+                "Start my own feature"
+              ],
+              "pass_when": "threadline/config.json is written with the checks command and New feature opens",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs setup"
+            },
+            {
+              "name": "Change the checks command later",
+              "steps": [
+                "Sidebar → Repository setup",
+                "Change the checks command",
+                "Save and close",
+                "Open it again in dark and in Korean"
+              ],
+              "pass_when": "The new command is saved in threadline/config.json",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs setup"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Features",
       "screens": [
         {
           "id": "features",
           "name": "Feature list",
           "route": "features",
-          "files": ["apps/desktop/src/features/feature-list", "apps/desktop/src/features/new-feature"],
+          "files": [
+            "apps/desktop/src/features/feature-list",
+            "apps/desktop/src/features/new-feature",
+            "apps/desktop/src/entities/feature",
+            "apps/desktop/src/app/Sidebar.tsx",
+            "apps/desktop/src/app/PinnedList.tsx"
+          ],
           "journeys": [
             {
               "name": "Start a feature from the list",
-              "steps": ["Open a repository", "New feature", "Describe it", "Start spec", "Back to Features"],
-              "pass_when": "The feature is listed as in progress",
+              "steps": [
+                "Open a repository (sidebar → Features)",
+                "New feature",
+                "Describe it",
+                "Start spec",
+                "Back to Features"
+              ],
+              "pass_when": "The feature is listed as waiting on you and features.list has it",
               "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs features"
+            },
+            {
+              "name": "Filter and pin features",
+              "steps": [
+                "Features with two features in progress",
+                "Shipped tab",
+                "All tab",
+                "Pin FEAT-1",
+                "Dark mode"
+              ],
+              "pass_when": "Shipped says Nothing here yet, All lists both, FEAT-1 shows under the repository in the sidebar",
+              "watch_out": "The tab is named Others in progress when something waits on you, In progress otherwise",
+              "command": "node apps/desktop/e2e/run.mjs features"
+            },
+            {
+              "name": "Empty list in Korean",
+              "steps": [
+                "Open an empty repository",
+                "Switch the language to Korean"
+              ],
+              "pass_when": "The empty state and sidebar read in Korean with no English left",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs features"
+            },
+            {
+              "name": "Agent status while it loads",
+              "steps": [
+                "Open a repository",
+                "Reload and watch the sidebar footer"
+              ],
+              "pass_when": "The footer goes from starting to 'Claude Code · Codex ready' without ever saying No agent found",
+              "watch_out": "Stand-in claude and codex are first on PATH, so both are always installed",
+              "command": "node apps/desktop/e2e/run.mjs features"
+            },
+            {
+              "name": "From an issue without a tracker",
+              "steps": [
+                "New feature",
+                "From an issue"
+              ],
+              "pass_when": "It says to connect GitHub, Linear or Jira",
+              "watch_out": "The gh stand-in is signed out, so GitHub issues are not offered",
               "command": "node apps/desktop/e2e/run.mjs features"
             }
           ]
@@ -25,16 +172,1225 @@
       "screens": [
         {
           "id": "workspace",
-          "name": "Feature workspace",
+          "name": "Feature chat and composer",
           "route": "feature",
-          "files": ["apps/desktop/src/features/session"],
+          "files": [
+            "apps/desktop/src/features/session",
+            "apps/desktop/src/app/FeatureScreen.tsx"
+          ],
           "journeys": [
             {
               "name": "Build a feature in the chat",
-              "steps": ["Approve a spec", "Ask the agent to build it in the chat"],
-              "pass_when": "The agent's reply and the changed file show",
+              "steps": [
+                "Open an approved feature",
+                "Type what to build and press Enter",
+                "Wait for the reply",
+                "Dark mode"
+              ],
+              "pass_when": "The plan, the reply and src/header.js show in the chat and the file is in the feature's changes",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "Answer the agent's question",
+              "steps": [
+                "Open an approved feature",
+                "Build it; the agent asks a question",
+                "Answer in the chat"
+              ],
+              "pass_when": "Next step says The agent asked: …, and after the answer the agent finishes with no open question",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "Allow a refused command",
+              "steps": [
+                "Open an approved feature",
+                "Build it; the agent is refused npm install",
+                "Allow once"
+              ],
+              "pass_when": "Not allowed yet lists the command, and Allow once runs the agent again with the command allowed",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "Queue a message and stop the run",
+              "steps": [
+                "Open an approved feature",
+                "Pick Codex in the agent picker",
+                "Start a slow run",
+                "Send a second message",
+                "Remove it from the queue",
+                "Stop"
+              ],
+              "pass_when": "The second message shows as 1 queued, Remove empties the queue, Stop ends the run as stopped",
+              "watch_out": "Claude Code takes messages mid-run (Goes to Claude Code now), so only Codex queues. The stand-in sleeps 15 s; Stop must end it well before that",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "Pick the agent and model",
+              "steps": [
+                "Open an approved feature",
+                "Open the agent picker under the composer",
+                "Pick Codex",
+                "Send a message"
+              ],
+              "pass_when": "The composer shows Codex and the next run goes to the codex stand-in",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "Use the repository's default agent",
+              "steps": [
+                "Repository setup default agent: Codex (threadline/config.json)",
+                "Open an approved feature",
+                "Send the first message"
+              ],
+              "pass_when": "The composer starts on Codex and the first run goes to Codex",
+              "watch_out": "The picker falls back to the first installed agent when nothing picks one",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "Type the next message right away",
+              "steps": [
+                "Open an approved feature",
+                "Pick Codex",
+                "Send a message and press Enter on a second one at once"
+              ],
+              "pass_when": "The second message is queued, sent, or still in the composer",
+              "watch_out": "While the first send is still on its way, Enter does nothing; its reply must not wipe what was typed since",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Spec",
+      "screens": [
+        {
+          "id": "spec",
+          "name": "Spec",
+          "route": "feature · Spec tab",
+          "files": [
+            "apps/desktop/src/features/spec"
+          ],
+          "journeys": [
+            {
+              "name": "Edit and approve the spec",
+              "steps": [
+                "Open a new feature (Spec tab)",
+                "Write done-when lines in the spec",
+                "Approve spec",
+                "Dark mode"
+              ],
+              "pass_when": "Saved shows, two done-when items are read, and the spec is approved",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs spec"
+            },
+            {
+              "name": "The agent reviews the spec and asks",
+              "steps": [
+                "Open a new feature (Spec tab)",
+                "Ask the agent to review",
+                "Pick the suggested answers",
+                "Approve spec"
+              ],
+              "pass_when": "Two questions show, Approve stays off until both are answered, the answers land under Decisions",
+              "watch_out": "The review is read-only (plan mode); questions come from a questions code block in the agent's last reply",
+              "command": "node apps/desktop/e2e/run.mjs spec"
+            },
+            {
+              "name": "Ask about the spec and add a suggestion",
+              "steps": [
+                "Open a new feature",
+                "Ask a question in the chat before approving",
+                "Add to spec",
+                "Korean"
+              ],
+              "pass_when": "The suggestion shows under Suggested for the spec and Add to spec puts it under Done when",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs spec"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Design",
+      "screens": [
+        {
+          "id": "design",
+          "name": "Design step, Designs and design system",
+          "route": "feature · Design tab, designs, system",
+          "files": [
+            "apps/desktop/src/features/design",
+            "apps/desktop/src/features/designs-library",
+            "apps/desktop/src/features/design-system"
+          ],
+          "journeys": [
+            {
+              "name": "Draft three designs and approve one",
+              "steps": [
+                "Open an approved feature (Design tab)",
+                "Write a direction",
+                "Draft 3 designs",
+                "Click option B, then Open",
+                "Approve this design",
+                "Dark mode"
+              ],
+              "pass_when": "Three options render on the canvas and B is approved",
+              "watch_out": "With a preview command set the agent builds live pages instead of HTML files; this journey uses a repository without one",
+              "command": "node apps/desktop/e2e/run.mjs design"
+            },
+            {
+              "name": "Skip design",
+              "steps": [
+                "Open an approved feature (Design tab)",
+                "Skip design",
+                "Design again"
+              ],
+              "pass_when": "The design stage is skipped, then Design again shows the start card again",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs design"
+            },
+            {
+              "name": "Designs library lists drafted screens",
+              "steps": [
+                "Sidebar → Designs (empty)",
+                "A feature drafts designs",
+                "Sidebar → Designs",
+                "Dark mode"
+              ],
+              "pass_when": "The empty state shows first, then the drafted screen with its versions",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs design"
+            },
+            {
+              "name": "Fork a design system",
+              "steps": [
+                "Sidebar → Designs → Design system",
+                "Choose a starting point",
+                "Fork the first system",
+                "Back to Design system"
+              ],
+              "pass_when": "The editor shows a live preview and the system page lists its colors",
+              "watch_out": "Forking writes token files under threadline/design-system",
+              "command": "node apps/desktop/e2e/run.mjs design"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Build",
+      "screens": [
+        {
+          "id": "changes",
+          "name": "Changes and commit",
+          "route": "feature · Build tab",
+          "files": [
+            "apps/desktop/src/features/session/ChangesPanel.tsx",
+            "apps/desktop/src/features/session/ReviewPanel.tsx",
+            "apps/desktop/src/features/session/CommitPanel.tsx",
+            "apps/desktop/src/features/session/commitModel.ts",
+            "apps/desktop/src/features/session/reviewModel.ts",
+            "apps/desktop/src/features/session/parseDiff.ts"
+          ],
+          "journeys": [
+            {
+              "name": "Review the diff",
+              "steps": [
+                "Open a built feature",
+                "Build tab → Changes",
+                "Split view",
+                "Mark cart.js viewed",
+                "Dark mode"
+              ],
+              "pass_when": "Both changed files and the added lines show, and 1 of 2 viewed",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs changes"
+            },
+            {
+              "name": "Comment on a line and send it",
+              "steps": [
+                "Open a built feature",
+                "Build tab → Changes",
+                "Hover a line, Comment on line 1",
+                "Add comment",
+                "Send to the agent"
+              ],
+              "pass_when": "The comment reaches the agent's next prompt and its reply shows",
+              "watch_out": "The comment button shows on hover",
+              "command": "node apps/desktop/e2e/run.mjs changes"
+            },
+            {
+              "name": "Commit with a drafted message",
+              "steps": [
+                "Open a built feature",
+                "Build tab → Commit",
+                "Stage all",
+                "Write it for me",
+                "Commit 2 files",
+                "Korean"
+              ],
+              "pass_when": "Committed <sha> shows and commit.status has nothing left",
+              "watch_out": "Write it for me fills the repository's commit recipe; it doesn't run an agent",
+              "command": "node apps/desktop/e2e/run.mjs changes"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Checks",
+      "screens": [
+        {
+          "id": "checks",
+          "name": "Checks step",
+          "route": "feature",
+          "files": [
+            "apps/desktop/src/features/qa",
+            "crates/tl-app/src/qa",
+            "crates/tl-checks"
+          ],
+          "journeys": [
+            {
+              "name": "Run the repository checks",
+              "steps": [
+                "Open a built feature",
+                "Checks tab",
+                "Run checks (npm test from threadline/config.json)",
+                "Read the output"
+              ],
+              "pass_when": "The checks pass and the output shows 'cart: 2 checks passed'",
+              "watch_out": "The checks run in the feature folder, so the agent's files are what is checked.",
+              "command": "node apps/desktop/e2e/run.mjs checks"
+            },
+            {
+              "name": "Failing checks go back to the agent",
+              "steps": [
+                "Build a feature whose change breaks src/cart.js",
+                "Checks tab",
+                "Run checks",
+                "Send the failure to the agent"
+              ],
+              "pass_when": "The checks fail with the assertion and the failure lands in the chat as a message to the agent",
+              "watch_out": "A failure must never mark the Checks step done.",
+              "command": "node apps/desktop/e2e/run.mjs checks"
+            },
+            {
+              "name": "Agent checks each done-when item",
+              "steps": [
+                "Build a feature with two Done when items",
+                "Checks tab",
+                "Have the agent check them"
+              ],
+              "pass_when": "Each done-when item shows as met",
+              "watch_out": "Verification is a read-only agent run; it must not change files.",
+              "command": "node apps/desktop/e2e/run.mjs checks"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Ship",
+      "screens": [
+        {
+          "id": "ship",
+          "name": "Ship step",
+          "route": "feature",
+          "files": [
+            "apps/desktop/src/features/ship",
+            "crates/tl-app/src/ship",
+            "crates/tl-git",
+            "crates/tl-integrations"
+          ],
+          "journeys": [
+            {
+              "name": "Merge a feature on this Mac",
+              "steps": [
+                "Build a feature",
+                "Ship tab",
+                "Merge into main"
+              ],
+              "pass_when": "The feature shows as shipped and main has the agent's file",
+              "watch_out": "Merging needs a clean checkout of main; the feature folder is removed after.",
+              "command": "node apps/desktop/e2e/run.mjs ship"
+            },
+            {
+              "name": "Open a pull request",
+              "steps": [
+                "Repository with an origin remote",
+                "Build a feature",
+                "Ship tab",
+                "Open a pull request (gh stand-in)"
+              ],
+              "pass_when": "The pull request number and link show on the Ship step",
+              "watch_out": "Pushing needs the origin remote; with gh signed out the step must say so instead of failing silently.",
+              "command": "node apps/desktop/e2e/run.mjs ship"
+            },
+            {
+              "name": "Stack a feature on another",
+              "steps": [
+                "Build a feature",
+                "Start a second feature on the first one's branch"
+              ],
+              "pass_when": "The second feature says it is stacked on the first",
+              "watch_out": "A stacked feature ships after the one it builds on.",
+              "command": "node apps/desktop/e2e/run.mjs ship"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Releases",
+      "screens": [
+        {
+          "id": "releases",
+          "name": "Releases",
+          "route": "releases",
+          "files": [
+            "apps/desktop/src/features/releases",
+            "crates/tl-app/src/release",
+            "crates/tl-deploy"
+          ],
+          "journeys": [
+            {
+              "name": "Set up environments",
+              "steps": [
+                "Open a repository without deploy settings",
+                "Sidebar → Releases",
+                "Add staging and production with local commands"
+              ],
+              "pass_when": "Both environments are listed",
+              "watch_out": "Deploy commands are your own shell commands; nothing is deployed until a release starts.",
+              "command": "node apps/desktop/e2e/run.mjs releases"
+            },
+            {
+              "name": "Release then promote and roll back",
+              "steps": [
+                "Environments set in Repository setup",
+                "Releases → New release",
+                "Start release",
+                "Promote to production",
+                "Commit again, release 2 and promote it",
+                "Release 1 → Roll back to this"
+              ],
+              "pass_when": "Release 1 reaches production after approval; a rollback release puts release 1's commit live again as release 3",
+              "watch_out": "Production always waits for approval. Roll back only shows for a release whose commit isn't the one live on production, so release 2 needs a new commit.",
+              "command": "node apps/desktop/e2e/run.mjs releases"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Map",
+      "screens": [
+        {
+          "id": "map",
+          "name": "Map",
+          "route": "map",
+          "files": [
+            "apps/desktop/src/features/feature-map",
+            "apps/desktop/src/entities/run",
+            "crates/tl-app/src/map",
+            "crates/tl-project/src/map.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Run a screen's journeys",
+              "steps": [
+                "Sidebar → Map",
+                "See the Home screen as Not run yet",
+                "Run",
+                "Open Home → Runs"
+              ],
+              "pass_when": "Home turns Passing and its run shows 1 of 1 passed with the step 'Open the page'",
+              "watch_out": "The journey command runs from the repository root with THREADLINE_RUN_DIR set; a command that writes no manifest only reports its exit code.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Draft the map from code",
+              "steps": [
+                "Open a repository without threadline/map.json",
+                "Sidebar → Map",
+                "Draft the map from code",
+                "Edit map"
+              ],
+              "pass_when": "A draft with screens appears and opens as JSON",
+              "watch_out": "Drafts read routes only inside the app folder from Repository setup.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Click through the prototype",
+              "steps": [
+                "Run a screen until it passes",
+                "Map → Prototype"
+              ],
+              "pass_when": "The prototype shows the passing run's step 'Open the page'",
+              "watch_out": "Only screens with a passing run that has screenshots are in it.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Docs",
+      "screens": [
+        {
+          "id": "docs",
+          "name": "Docs",
+          "route": "docs",
+          "files": [
+            "apps/desktop/src/features/docs",
+            "crates/tl-app/src/docs"
+          ],
+          "journeys": [
+            {
+              "name": "Read a doc",
+              "steps": [
+                "Sidebar → Docs",
+                "Open checkout.md"
+              ],
+              "pass_when": "The document renders with its heading 'Checkout'",
+              "watch_out": "Only Markdown under the repository shows; images load through the daemon.",
+              "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Search the docs",
+              "steps": [
+                "Sidebar → Docs",
+                "Search for 'quantity'",
+                "Search for something that isn't there"
+              ],
+              "pass_when": "checkout.md is found, and an empty search says nothing matches",
+              "watch_out": "Search reads the files on disk, not a cached index.",
+              "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Draft doc changes after a ship",
+              "steps": [
+                "Merge a feature that changes the cart total",
+                "Docs → Draft from a shipped feature",
+                "Draft doc changes",
+                "Open checkout.md under To review",
+                "Accept"
+              ],
+              "pass_when": "The proposed edit shows with its reason and accepting it adds it to a new docs feature",
+              "watch_out": "Drafting is a read-only agent run; accepted text lands in a new feature, never straight on main.",
+              "command": "node apps/desktop/e2e/run.mjs docs"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Workspace tools",
+      "screens": [
+        {
+          "id": "files",
+          "name": "Files",
+          "route": "feature",
+          "files": [
+            "apps/desktop/src/features/files"
+          ],
+          "journeys": [
+            {
+              "name": "Open and edit a file",
+              "steps": [
+                "Open a feature the agent built",
+                "Files",
+                "Open src → cart.js",
+                "Type a line",
+                "⌘S"
+              ],
+              "pass_when": "It says Saved and files.read returns the edit",
+              "watch_out": "The editor only saves in a feature folder; before the first build the tree is the repository, read-only",
+              "command": "node apps/desktop/e2e/run.mjs files"
+            },
+            {
+              "name": "Find a file by name",
+              "steps": [
+                "Files",
+                "Find a file",
+                "Type checkout",
+                "Enter"
+              ],
+              "pass_when": "docs/checkout.md opens as a preview",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs files"
+            },
+            {
+              "name": "Create and rename then delete and restore",
+              "steps": [
+                "Files",
+                "New file notes.md",
+                "Rename to todo.md",
+                "Delete, Undo",
+                "Delete, Recently deleted → Restore"
+              ],
+              "pass_when": "todo.md is back in the tree each time",
+              "watch_out": "Rows carry their change mark in the accessible name (\"notes.md Added\"); find rows by their title, the path",
+              "command": "node apps/desktop/e2e/run.mjs files"
+            }
+          ]
+        },
+        {
+          "id": "terminal",
+          "name": "Terminal",
+          "route": "feature",
+          "files": [
+            "apps/desktop/src/features/terminal"
+          ],
+          "journeys": [
+            {
+              "name": "Run a command in the feature folder",
+              "steps": [
+                "Open a feature the agent built",
+                "Terminal",
+                "New terminal",
+                "Wait for the prompt",
+                "Type echo hello-from-e2e; pwd"
+              ],
+              "pass_when": "term.read has the echo, pwd is the feature folder, and the output shows in the pane",
+              "watch_out": "Typing before the shell prompt shows the first letter twice (tty echo, not Threadline); read output with term.read",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            },
+            {
+              "name": "Split and add a tab",
+              "steps": [
+                "Terminal",
+                "New terminal",
+                "Split right",
+                "New terminal tab"
+              ],
+              "pass_when": "term.layout has three shell panes",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            }
+          ]
+        },
+        {
+          "id": "sessions",
+          "name": "Sessions and rewind",
+          "route": "sessions",
+          "files": [
+            "apps/desktop/src/features/session-history",
+            "apps/desktop/src/features/session/RewindPanel.tsx",
+            "apps/desktop/src/features/session/ChatRows.tsx"
+          ],
+          "journeys": [
+            {
+              "name": "Find a session started outside",
+              "steps": [
+                "A Claude Code session file for the repository in ~/.claude/projects",
+                "Sessions",
+                "Search quantity",
+                "Open it",
+                "Continue in a new feature"
+              ],
+              "pass_when": "The transcript reads back and a feature is made from it",
+              "watch_out": "Sessions are read from CLAUDE_CONFIG_DIR / CODEX_HOME; the harness points both at its own home",
+              "command": "node apps/desktop/e2e/run.mjs sessions"
+            },
+            {
+              "name": "Rewind chat and files then undo",
+              "steps": [
+                "A feature with two agent turns",
+                "Hover the second message → Rewind",
+                "Chat and files",
+                "Rewind",
+                "Undo"
+              ],
+              "pass_when": "The second turn's file is gone, the message is back in the box, and Undo brings both back",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs sessions"
+            },
+            {
+              "name": "Fork from a reply",
+              "steps": [
+                "A feature with two agent turns",
+                "Fork from here on the first reply"
+              ],
+              "pass_when": "A new feature opens with only the first turn's files",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs sessions"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Agents",
+      "screens": [
+        {
+          "id": "agents",
+          "name": "Agents, limits and accounts",
+          "route": "agents",
+          "files": [
+            "apps/desktop/src/features/agents",
+            "apps/desktop/src/entities/usage",
+            "apps/desktop/src/features/settings/AccountsSection.tsx"
+          ],
+          "journeys": [
+            {
+              "name": "See the installed agents",
+              "steps": [
+                "Agents in the sidebar"
+              ],
+              "pass_when": "Claude Code and Codex show as installed with their versions; no runs yet",
+              "watch_out": "The harness's stand-in CLIs report 2.1.0 and 0.180.0",
+              "command": "node apps/desktop/e2e/run.mjs agents"
+            },
+            {
+              "name": "Limits from the last run",
+              "steps": [
+                "Build a feature; the agent reports 42% of 5 hours and 90% of the week",
+                "Agents"
+              ],
+              "pass_when": "Plan limits shows 42% and 90% from the last run, and the run is in Recent runs",
+              "watch_out": "With no sign-in the account can't be read, so the run's own report is what shows",
+              "command": "node apps/desktop/e2e/run.mjs agents"
+            },
+            {
+              "name": "A plan limit pauses the run",
+              "steps": [
+                "Approve a spec",
+                "Send a message; the agent hits its limit",
+                "Agents"
+              ],
+              "pass_when": "The chat says it hit the rate limit, the feature is paused (not failed) and Agents shows 100%",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs agents"
+            },
+            {
+              "name": "Accounts per agent",
+              "steps": [
+                "Settings",
+                "Accounts"
+              ],
+              "pass_when": "Each installed agent has Add account and the limit switch options show",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs agents"
+            }
+          ]
+        },
+        {
+          "id": "automations",
+          "name": "Automations",
+          "route": "automations",
+          "files": [
+            "apps/desktop/src/features/automations",
+            "crates/tl-app/src/automation"
+          ],
+          "journeys": [
+            {
+              "name": "Create a scheduled automation",
+              "steps": [
+                "Automations in the sidebar",
+                "New automation",
+                "Name, Every day, prompt",
+                "Save"
+              ],
+              "pass_when": "It's listed with its next run and saved in threadline/config.json",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs automations"
+            },
+            {
+              "name": "Run an automation now",
+              "steps": [
+                "Automations",
+                "Make one",
+                "Run now",
+                "Wait for the agent"
+              ],
+              "pass_when": "Last runs lists the run with its FEAT link, the agent got the prompt, and the link opens the feature with the reply",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs automations"
+            },
+            {
+              "name": "Delete an automation",
+              "steps": [
+                "Automations",
+                "Make one",
+                "Delete",
+                "Delete for everyone"
+              ],
+              "pass_when": "The list is empty again",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs automations"
+            }
+          ]
+        },
+        {
+          "id": "bots",
+          "name": "Bots",
+          "route": "bots",
+          "files": [
+            "apps/desktop/src/features/bots",
+            "crates/tl-bots"
+          ],
+          "journeys": [
+            {
+              "name": "Bots need setup before they turn on",
+              "steps": [
+                "Settings",
+                "Bots → Open",
+                "GitHub → Set up"
+              ],
+              "pass_when": "Slack, GitHub and Linear say Needs setup with their switches off; GitHub asks for gh auth login",
+              "watch_out": "The harness's gh stand-in is signed out, so GitHub never reaches a real account",
+              "command": "node apps/desktop/e2e/run.mjs bots"
+            },
+            {
+              "name": "Copy the Slack app manifest",
+              "steps": [
+                "Settings → Bots",
+                "Slack → Set up",
+                "Copy manifest",
+                "Type only the bot token"
+              ],
+              "pass_when": "The clipboard has a Socket Mode manifest and Save stays off until both tokens are in",
+              "watch_out": "Saving real tokens checks them against slack.com; journeys never press Save",
+              "command": "node apps/desktop/e2e/run.mjs bots"
+            },
+            {
+              "name": "Bot settings in Korean",
+              "steps": [
+                "Settings → Bots",
+                "Bots on",
+                "Switch to Korean"
+              ],
+              "pass_when": "bots.get keeps the switch and the screen reads in Korean",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs bots"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Settings",
+      "screens": [
+        {
+          "id": "settings",
+          "name": "Settings",
+          "route": "settings",
+          "files": [
+            "apps/desktop/src/features/settings/SettingsScreen.tsx",
+            "apps/desktop/src/features/settings/Settings.module.css",
+            "apps/desktop/src/features/settings/ThemePicker.tsx",
+            "apps/desktop/src/features/settings/Toggle.tsx",
+            "apps/desktop/src/features/settings/GitHosts.tsx",
+            "apps/desktop/src/features/settings/Integrations.tsx",
+            "apps/desktop/src/features/settings/CrashReports.tsx",
+            "apps/desktop/src/features/settings/MachineSection.tsx",
+            "apps/desktop/src/features/settings/UpdatesSection.tsx",
+            "apps/desktop/src/features/settings/VoiceSection.tsx",
+            "apps/desktop/src/features/workspace-setup/SecretsEnv.tsx",
+            "apps/desktop/src/shared/theme.ts",
+            "apps/desktop/src/shared/i18n.ts",
+            "apps/desktop/src/shared/notifyPrefs.ts"
+          ],
+          "journeys": [
+            {
+              "name": "Walk every section",
+              "steps": [
+                "Sidebar → Settings",
+                "Scroll through Appearance, Keyboard shortcuts, Notifications, Agents, Plugins, Privacy, Git hosts and Bots",
+                "Look again in dark"
+              ],
+              "pass_when": "Every section shows and none shows a load error",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs settings"
+            },
+            {
+              "name": "Switch language and theme",
+              "steps": [
+                "Sidebar → Settings",
+                "Language → 한국어",
+                "Theme → Dark",
+                "Back to English and Light"
+              ],
+              "pass_when": "The whole screen turns Korean (no English section titles) and dark, and both choices are kept",
+              "watch_out": "Section titles that are product names (Git hosts, Slack, GitHub) stay in English on purpose",
+              "command": "node apps/desktop/e2e/run.mjs settings"
+            },
+            {
+              "name": "Korean reaches the text the service writes",
+              "steps": [
+                "Open a feature with an approved spec",
+                "Sidebar → Settings → 한국어",
+                "Back to the feature",
+                "Reload (the app starting again)"
+              ],
+              "pass_when": "The stage notes the background service writes (디자인을 기다리고 있어요, 승인됨) are Korean, also right after the app starts",
+              "watch_out": "The service writes some text itself and learns the language from the app with settings.locale",
+              "command": "node apps/desktop/e2e/run.mjs settings"
+            },
+            {
+              "name": "Notifications and command defaults",
+              "steps": [
+                "Sidebar → Settings",
+                "Turn notifications off",
+                "Turn off Allow commands by default",
+                "Keyboard shortcuts → Change"
+              ],
+              "pass_when": "Both switches flip and are kept; Change opens the shortcuts screen",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs settings"
+            },
+            {
+              "name": "Add a plain variable",
+              "steps": [
+                "Sidebar → Repository setup → Secrets and environment",
+                "Name SHOP_REGION, Plain, value eu-west, Add",
+                "Remove it"
+              ],
+              "pass_when": "The variable is listed and kept in the app's data folder, never in the repository; removing it drops it",
+              "watch_out": "Don't add a Keychain secret from a test copy: the env vault writes to the real login keychain (service dev.threadline.env) and ignores THREADLINE_KEYCHAIN",
+              "command": "node apps/desktop/e2e/run.mjs settings"
+            },
+            {
+              "name": "Git hosts for a repository without a remote",
+              "steps": [
+                "Sidebar → Settings → Git hosts"
+              ],
+              "pass_when": "GitHub, GitLab and the other hosts are listed as not set up, with no load error",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs settings"
+            }
+          ]
+        },
+        {
+          "id": "companion",
+          "name": "Phone companion",
+          "route": "settings",
+          "files": [
+            "apps/desktop/src/features/settings/PhoneSection.tsx",
+            "apps/desktop/src/features/settings/Phone.module.css",
+            "apps/desktop/src/shared/companionSync.ts",
+            "crates/tl-daemon/src/companion"
+          ],
+          "journeys": [
+            {
+              "name": "Turn on the phone companion and pair",
+              "steps": [
+                "Sidebar → Settings → Phone",
+                "Turn Phone companion on",
+                "Pair a phone"
+              ],
+              "pass_when": "Both QR codes (trust this Mac, pair) and a one-time code show, and the setup page answers on the next port",
+              "watch_out": "The companion listens on every interface; a test copy uses its own port (17463) so it never collides with the installed app's 7463",
+              "command": "node apps/desktop/e2e/run.mjs companion"
+            },
+            {
+              "name": "No phone paired yet",
+              "steps": [
+                "Sidebar → Settings → Phone",
+                "Look in Korean too"
+              ],
+              "pass_when": "The companion is off by default and no phone is listed",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs companion"
+            }
+          ]
+        },
+        {
+          "id": "plugins",
+          "name": "Plugins and themes",
+          "route": "plugin",
+          "files": [
+            "apps/desktop/src/features/settings/PluginsSection.tsx",
+            "apps/desktop/src/features/settings/ThemePicker.tsx",
+            "apps/desktop/src/features/settings/Themes.module.css",
+            "apps/desktop/src/features/plugins",
+            "apps/desktop/src/entities/plugin",
+            "apps/desktop/src/shared/themeImport.ts",
+            "examples/plugins"
+          ],
+          "journeys": [
+            {
+              "name": "Add and run the example plugin",
+              "steps": [
+                "Sidebar → Settings → Plugins",
+                "Add the example",
+                "Turn Feature pulse on",
+                "Open panel",
+                "⌘K lists its command",
+                "Look in dark"
+              ],
+              "pass_when": "Feature pulse runs, its panel draws the feature count and ⌘K has Refresh feature pulse",
+              "watch_out": "A plugin is a real child process (node); it needs node on PATH",
+              "command": "node apps/desktop/e2e/run.mjs plugins"
+            },
+            {
+              "name": "Import a VS Code theme",
+              "steps": [
+                "Sidebar → Settings → Appearance",
+                "Import theme… with a VS Code color theme JSON",
+                "Use this theme",
+                "Reload",
+                "Remove it"
+              ],
+              "pass_when": "The theme is previewed, picked, its colors apply and survive a reload, and it can be removed",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs plugins"
+            },
+            {
+              "name": "Plugins in Korean",
+              "steps": [
+                "Sidebar → Settings → Plugins",
+                "Language → 한국어"
+              ],
+              "pass_when": "The empty plugin list and its buttons read in Korean",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs plugins"
+            }
+          ]
+        },
+        {
+          "id": "remote",
+          "name": "Remote hosts",
+          "route": "settings",
+          "files": [
+            "apps/desktop/src/features/settings/HostsSection.tsx",
+            "apps/desktop/src/shared/hosts.ts",
+            "crates/tl-daemon/src/remote.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Hosts from ssh config are suggested",
+              "steps": [
+                "Sidebar → Settings → Remote hosts",
+                "Add host",
+                "Look in Korean"
+              ],
+              "pass_when": "The hosts from ~/.ssh/config (not Host *) are offered as SSH addresses",
+              "watch_out": "The harness points THREADLINE_SSH_CONFIG at a fixture config and puts a stand-in ssh first on PATH, so no journey reaches a real host",
+              "command": "node apps/desktop/e2e/run.mjs remote"
+            },
+            {
+              "name": "Test and add a host",
+              "steps": [
+                "Sidebar → Settings → Remote hosts → Add host",
+                "SSH address build-box, Test",
+                "Add",
+                "Remove",
+                "Look in dark"
+              ],
+              "pass_when": "The test shows the host's system and Claude Code version; the host is listed after Add and gone after Remove",
+              "watch_out": "The stand-in ssh refuses every call after the test, so the added host never connects; real installs over SSH aren't covered here",
+              "command": "node apps/desktop/e2e/run.mjs remote"
+            },
+            {
+              "name": "An unreachable host explains itself",
+              "steps": [
+                "Sidebar → Settings → Remote hosts → Add host",
+                "SSH address gpu, Test"
+              ],
+              "pass_when": "A plain sentence (the host refused the connection) shows instead of ssh's raw error, and Add stays off",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs remote"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "App",
+      "screens": [
+        {
+          "id": "resources",
+          "name": "Resources",
+          "route": "resources",
+          "files": [
+            "apps/desktop/src/features/resources",
+            "apps/desktop/src/app/Sidebar.tsx",
+            "crates/tl-daemon/src/monitor.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Open Resources from the sidebar pill",
+              "steps": [
+                "Look at the CPU · memory pill at the bottom of the sidebar",
+                "Click it",
+                "Look in dark"
+              ],
+              "pass_when": "Resources shows This Mac (CPU, memory, disk), the background service, and that nothing is running",
+              "watch_out": "The pill turns orange (Memory tight) when macOS reports memory pressure; that's the Mac's state, not Threadline's",
+              "command": "node apps/desktop/e2e/run.mjs resources"
+            },
+            {
+              "name": "A working agent is listed by feature",
+              "steps": [
+                "Start a slow agent run on a feature",
+                "Sidebar pill → Resources",
+                "Look in Korean",
+                "Stop"
+              ],
+              "pass_when": "The feature is listed as Working with 1 agent working; Stop ends the run and the list empties",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs resources"
+            },
+            {
+              "name": "The sidebar names the agents it found",
+              "steps": [
+                "Open a repository",
+                "Reload"
+              ],
+              "pass_when": "The sidebar footer says Claude Code · Codex ready, and never says No agent found while it is still looking",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs resources"
+            }
+          ]
+        },
+        {
+          "id": "cli",
+          "name": "Command line",
+          "route": "settings",
+          "files": [
+            "apps/desktop/src/features/settings/CliSection.tsx",
+            "crates/tl-cli",
+            "crates/tl-daemon/src/cli.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Install the command-line tool",
+              "steps": [
+                "Sidebar → Settings → Command line",
+                "Install command-line tool",
+                "Look in dark",
+                "Remove"
+              ],
+              "pass_when": "The link is made, the screen says where and that the folder isn't on PATH; Remove takes it away",
+              "watch_out": "A test copy sets THREADLINE_CLI_LINK_DIR so Install never writes to /usr/local/bin or ~/.local/bin",
+              "command": "node apps/desktop/e2e/run.mjs cli"
+            },
+            {
+              "name": "Drive a feature from the terminal",
+              "steps": [
+                "threadline feature new",
+                "threadline spec approve FEAT-1",
+                "threadline run FEAT-1 \"…\"",
+                "threadline wait FEAT-1",
+                "threadline diff FEAT-1",
+                "threadline features list --json",
+                "Open FEAT-1 in the app"
+              ],
+              "pass_when": "The feature, its run and its diff made from the terminal show the same in the app",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs cli"
+            },
+            {
+              "name": "The command starts the background service when none runs",
+              "steps": [
+                "threadline daemon status with no service on its data folder",
+                "threadline daemon stop"
+              ],
+              "pass_when": "The command starts a service on its own (no crash) and stops it",
+              "watch_out": "With THREADLINE_SOCKET set to a path whose folder holds no service, the command starts one in that folder; a typo'd socket path starts a daemon in an unexpected folder",
+              "command": "node apps/desktop/e2e/run.mjs cli"
+            }
+          ]
+        },
+        {
+          "id": "cloud",
+          "name": "Cloud workspaces",
+          "route": "feature",
+          "files": [
+            "apps/desktop/src/features/cloud",
+            "crates/tl-cloud",
+            "crates/tl-app/src/cloud"
+          ],
+          "journeys": [
+            {
+              "name": "Pick where a feature runs",
+              "steps": [
+                "Open a feature",
+                "Cloud at the top",
+                "Wait for the providers",
+                "Cancel"
+              ],
+              "pass_when": "This Mac and every provider are listed, each ready or with a plain reason; Start stays off until a ready provider is picked; no raw CLI errors",
+              "watch_out": "Provider readiness runs each provider's CLI (docker, gh, fly, …) on the Mac; gh is a stand-in here, so Codespaces always reads signed out",
+              "command": "node apps/desktop/e2e/run.mjs cloud"
+            },
+            {
+              "name": "Docker installed but not running",
+              "steps": [
+                "Docker Desktop installed and stopped",
+                "Open a feature → Cloud",
+                "Look in dark and Korean"
+              ],
+              "pass_when": "Docker reads 'isn't running. Start Docker Desktop.' and can't be picked; nothing launches Docker Desktop",
+              "watch_out": "Depends on the Mac: on a Mac with Docker running the Docker row is ready instead",
+              "command": "node apps/desktop/e2e/run.mjs cloud"
+            },
+            {
+              "name": "Without Docker on the PATH",
+              "steps": [
+                "A PATH with no docker",
+                "Open a feature → Cloud"
+              ],
+              "pass_when": "Docker reads 'isn't installed' with brew install --cask docker to copy, and can't be picked",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs cloud"
+            }
+          ]
+        },
+        {
+          "id": "palette",
+          "name": "Command palette and shortcuts",
+          "route": "shortcuts",
+          "files": [
+            "apps/desktop/src/app/CommandPalette.tsx",
+            "apps/desktop/src/app/CommandPalette.module.css",
+            "apps/desktop/src/app/palette.ts",
+            "apps/desktop/src/app/useCommands.ts",
+            "apps/desktop/src/app/ShortcutsDialog.tsx",
+            "apps/desktop/src/app/useShortcuts.ts",
+            "apps/desktop/src/features/settings/ShortcutsScreen.tsx",
+            "apps/desktop/src/shared/keymap.ts"
+          ],
+          "journeys": [
+            {
+              "name": "Jump anywhere with ⌘K",
+              "steps": [
+                "⌘K",
+                "Type settings, Enter",
+                "⌘K, type a feature's title, Enter",
+                "⌘K, type something that matches nothing, Esc"
+              ],
+              "pass_when": "Settings opens, then the feature opens; a query with no match says so and Esc closes the palette",
+              "watch_out": "Shortcuts use ⌘ on a Mac and Ctrl elsewhere; the harness presses ControlOrMeta",
+              "command": "node apps/desktop/e2e/run.mjs palette"
+            },
+            {
+              "name": "Keyboard shortcuts sheet",
+              "steps": [
+                "⌘/",
+                "Look in dark",
+                "Change shortcuts"
+              ],
+              "pass_when": "The sheet lists every command with its keys and Change shortcuts opens the shortcuts editor",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs palette"
+            },
+            {
+              "name": "Palette in Korean",
+              "steps": [
+                "Language → 한국어",
+                "⌘K"
+              ],
+              "pass_when": "The palette's title, placeholder, groups and commands read in Korean",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs palette"
             }
           ]
         }

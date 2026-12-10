@@ -1,0 +1,73 @@
+const pill = (t) => t.page.getByTitle("What Threadline is using. Open Resources.");
+
+export default {
+  "Open Resources from the sidebar pill": async (t) => {
+    await t.open(t.fixture());
+    await t.step("The sidebar shows CPU and memory", async () => {
+      await t.see(pill(t), 15_000);
+      const text = await pill(t).innerText();
+      if (!/CPU|Memory|memory/.test(text) || !/\d+(\.\d+)? (KB|MB|GB)/.test(text)) throw new Error(`pill says "${text}"`);
+    });
+    await t.step("Click it", async () => {
+      await t.tap(pill(t));
+      await t.see(t.page.getByRole("heading", { name: "Resources" }).first());
+    });
+    await t.step("This Mac and the background service are measured", async () => {
+      await t.see("This Mac");
+      await t.see("Background service");
+      await t.until(async () => !(await t.page.getByText("Measuring…").first().isVisible()), { what: "the first measurement" });
+      await t.see("Nothing running. Agent runs, terminals and previews show here while they run.");
+    });
+    await t.step("Resources in dark", async () => {
+      await t.theme("dark");
+      await t.see("Background service");
+    });
+  },
+
+  "A working agent is listed by feature": async (t) => {
+    await t.open(t.fixture());
+    let f;
+    await t.step("Start a slow agent run", async () => {
+      t.scenario([{ mode: "edit", sleep_ms: 20_000, text: "Slow work done." }]);
+      f = await t.feature("Show the cart count in the header", { build: false });
+      await t.rpc("message.send", { repo: t.repo, id: f.id, text: "Build it", agent: null, allow_commands: null, attachments: [] });
+      await t.until(async () => (await t.rpc("feature.get", { repo: t.repo, id: f.id })).last_run?.running, { what: "the run to start" });
+    });
+    await t.step("Resources lists it as Working", async () => {
+      await t.tap(pill(t));
+      await t.see(t.page.getByText(`${f.id}`).first(), 15_000);
+      await t.see(t.page.getByText("Working").first());
+      await t.see(t.page.getByText(/1 agent working/).first());
+    });
+    await t.step("Resources in Korean", async () => {
+      await t.lang("ko");
+      await t.see(t.page.getByText("작업 중").first(), 15_000);
+    });
+    await t.step("Stop ends the run", async () => {
+      await t.lang("en");
+      await t.tap(t.page.getByRole("button", { name: "Stop" }).first());
+      await t.idle(f.id, 15_000);
+      await t.see("Nothing running. Agent runs, terminals and previews show here while they run.", 15_000);
+    });
+  },
+
+  "The sidebar names the agents it found": async (t) => {
+    await t.open(t.fixture());
+    await t.step("Claude Code and Codex are ready", async () => {
+      await t.see("Claude Code · Codex ready", 15_000);
+    });
+    await t.step("Still ready after a reload, never “No agent found” on the way", async () => {
+      await t.page.reload();
+      const seen = [];
+      const end = Date.now() + 8000;
+      while (Date.now() < end) {
+        const footer = await t.page.getByText(/ready$|No agent found|Starting background service/).first().innerText().catch(() => "");
+        if (footer && !seen.includes(footer)) seen.push(footer);
+        if (footer.endsWith("ready")) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      if (seen.includes("No agent found")) throw new Error(`the footer said: ${seen.join(" → ")}`);
+      if (!seen.at(-1)?.endsWith("ready")) throw new Error(`never ready: ${seen.join(" → ")}`);
+    });
+  },
+};
