@@ -19,7 +19,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.event.workflow_run.id }}
           REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
-          newer=$(gh api "repos/$REPO/actions/runs?head_sha=${{ github.event.workflow_run.head_sha }}&per_page=5" -q '[.workflow_runs[]|select(.name=="CI" and .status!="completed")]|length')
+          head=$(gh api "repos/$REPO/commits/$BRANCH" -q .sha 2>/dev/null || true)
+          [ "$head" = "$SHA" ] || { echo "The branch has moved on; this run was superseded."; exit 0; }
+          newer=$(gh api "repos/$REPO/actions/runs?head_sha=$SHA&per_page=5" -q '[.workflow_runs[]|select(.name=="CI" and .status!="completed")]|length')
           [ "$newer" = "0" ] || { echo "Another CI run for this commit is going."; exit 0; }
           gh run rerun "$RUN" --repo "$REPO" --failed
