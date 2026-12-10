@@ -299,7 +299,7 @@ async fn rpc(c: &Arc<Companion>, req: &Req) -> Res {
     };
     match request.for_phone() {
         None => return Res::error(403, "not_from_phone"),
-        Some(PhoneScope::Repo(repo)) if !repos.recent().iter().any(|r| r.path == repo) => return Res::error(403, "unknown_repo"),
+        Some(PhoneScope::Repo(repo)) if !repos.saved_recent().iter().any(|r| r.path == repo) => return Res::error(403, "unknown_repo"),
         _ => {}
     }
     let prefs = c.prefs();

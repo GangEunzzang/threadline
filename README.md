@@ -39,7 +39,7 @@ pnpm app:install
 
 New to it? Choose **Try it with a sample project** on the welcome screen, follow [your first feature in 10 minutes](docs/first-feature.md), or read the [user guide](docs/guide.md).
 
-The first time you open a repository under Desktop or Documents, macOS asks whether Threadline may access that folder.
+The first time you open a repository under Desktop or Documents, macOS asks whether Threadline may access that folder. `pnpm app:install` signs the app with a certificate made on your Mac (see [Run from source](CONTRIBUTING.md#run-from-source)), so macOS remembers your answer across rebuilds and updates from source.
 
 ## How it is built
 

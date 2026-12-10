@@ -21,6 +21,16 @@ pnpm -r typecheck && pnpm -r lint && pnpm -r test
 
 If you change a type that crosses the RPC boundary, regenerate the TypeScript types with `pnpm gen:api` and commit them. CI fails when they're out of date.
 
+### Run from source
+
+`pnpm app:install` builds `Threadline.app` into `~/Applications`, and **Update** in an app built this way rebuilds it the same way. Both sign the app and every program inside it (`threadline-daemon`, `threadline`, `threadline-voice`) with `scripts/local-signing.sh`, using a self-signed identity called "Threadline Local Signing":
+
+- The first build creates it in its own keychain, `~/Library/Keychains/threadline-signing.keychain-db`, with a random password kept in `~/Library/Application Support/dev.threadline.local-signing/` (readable only by you). Nothing asks for a password or shows a dialog, and your login keychain and trust settings are left alone.
+- macOS keys privacy permissions (Desktop, Documents, microphone) to an app's signature. An unsigned build gets a new one each time, so macOS asks again after every rebuild; with one identity it stays the same. Allow access once after your first build with this script, and rebuilds keep it.
+- The release workflow signs with an Apple Developer ID instead and doesn't use this script.
+
+`scripts/local-signing.sh identity` prints the identity's SHA-1. To start over, `security delete-keychain ~/Library/Keychains/threadline-signing.keychain-db`; the next build makes a new identity, and macOS asks once more.
+
 ### Journeys: Threadline checking itself
 
 Threadline's own screens are on its map, [`threadline/map.json`](threadline/map.json), in the same format the app writes for your repositories. Each journey's command runs the harness in `apps/desktop/e2e/`:

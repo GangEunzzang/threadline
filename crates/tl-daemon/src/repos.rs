@@ -167,20 +167,50 @@ impl Repos {
         self.machine.prefs().parallel_agents.max(1)
     }
 
-    /// Repositories that have automations: the ones open here and the recent ones whose config lists some.
+    /// Repositories that have automations: the ones open here and the closed ones last seen with some.
+    /// Closed ones come from a list in the data folder rather than from reading every recent folder,
+    /// so a launch doesn't reach into Desktop or Documents (macOS asks for access to those).
     pub fn automated(&self) -> Vec<App> {
-        let mut out: Vec<App> = self.apps().into_iter().filter(|a| a.has_automations()).collect();
-        for info in self.recent() {
-            let path = Path::new(&info.path);
-            if out.iter().any(|a| a.repo() == path) {
+        let known = self.automated_paths();
+        let candidates = known.clone().unwrap_or_else(|| self.scan_recent_for_automations());
+        let open = self.apps();
+        let mut out: Vec<App> = open.iter().filter(|a| a.has_automations()).cloned().collect();
+        let mut keep: Vec<String> = out.iter().map(|a| a.repo().to_string_lossy().into_owned()).collect();
+        let saved = self.saved_recent();
+        for path in candidates {
+            if open.iter().any(|a| a.repo() == Path::new(&path)) || !saved.iter().any(|r| r.path == path) {
                 continue;
             }
-            let listed = tl_core::ports::ConfigFile::read(&RepoConfigFile, path).ok().flatten().is_some_and(|c| !c.automations.is_empty());
-            if listed && let Ok(app) = self.get(&info.path) {
-                out.push(app);
+            match self.get(&path) {
+                Ok(app) if app.has_automations() => out.push(app),
+                Ok(_) => continue,
+                Err(_) => {}
             }
+            keep.push(path);
+        }
+        if known.as_ref() != Some(&keep)
+            && let Ok(json) = serde_json::to_string_pretty(&keep)
+        {
+            let _ = std::fs::write(self.automated_file(), json);
         }
         out
+    }
+
+    fn automated_file(&self) -> PathBuf {
+        self.data_dir.join("automated.json")
+    }
+
+    fn automated_paths(&self) -> Option<Vec<String>> {
+        std::fs::read_to_string(self.automated_file()).ok().and_then(|s| serde_json::from_str(&s).ok())
+    }
+
+    /// Builds the list once, for a data folder from before it existed.
+    fn scan_recent_for_automations(&self) -> Vec<String> {
+        self.recent()
+            .into_iter()
+            .filter(|info| tl_core::ports::ConfigFile::read(&RepoConfigFile, Path::new(&info.path)).ok().flatten().is_some_and(|c| !c.automations.is_empty()))
+            .map(|info| info.path)
+            .collect()
     }
 
     /// Writes every terminal's output to disk, so it shows again after the background service restarts.
@@ -326,7 +356,7 @@ impl Repos {
 
     /// Names of every repository this Mac has opened, so crash reports can leave them out.
     pub fn repo_names(&self) -> Vec<String> {
-        let mut names: Vec<String> = self.recent().into_iter().map(|r| r.name).collect();
+        let mut names: Vec<String> = self.saved_recent().into_iter().map(|r| r.name).collect();
         if let Ok(apps) = self.apps.lock() {
             names.extend(apps.keys().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()));
         }
@@ -339,11 +369,13 @@ impl Repos {
         self.data_dir.join("recent.json")
     }
 
+    /// The recent list as saved, without looking into the folders.
+    pub fn saved_recent(&self) -> Vec<RepoInfo> {
+        std::fs::read_to_string(self.recent_file()).ok().and_then(|s| serde_json::from_str::<Vec<RepoInfo>>(&s).ok()).unwrap_or_default()
+    }
+
     pub fn recent(&self) -> Vec<RepoInfo> {
-        std::fs::read_to_string(self.recent_file())
-            .ok()
-            .and_then(|s| serde_json::from_str::<Vec<RepoInfo>>(&s).ok())
-            .unwrap_or_default()
+        self.saved_recent()
             .into_iter()
             .filter(|r| tl_core::remote::split_key(&r.path).is_some() || Path::new(&r.path).join(".git").exists())
             .collect()
