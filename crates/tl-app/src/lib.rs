@@ -96,6 +96,8 @@ struct Inner {
     queue: Mutex<map::Queue>,
     /// Held while map runs are finished and saved, so each finish is recorded once.
     settling: Mutex<()>,
+    /// The map run this service started under each process key; a run another service started is never finished with this one's output.
+    map_runs: Mutex<HashMap<String, String>>,
     jobs: release::Jobs,
     /// Held while deciding whether a message joins the current run or waits for the next one.
     turns: Mutex<()>,
@@ -158,6 +160,7 @@ impl App {
                 runs: Mutex::new(HashMap::new()),
                 queue: Mutex::new(map::Queue::default()),
                 settling: Mutex::new(()),
+                map_runs: Mutex::new(HashMap::new()),
                 jobs: release::Jobs::default(),
                 turns: Mutex::new(()),
                 stopped: Mutex::new(Default::default()),
