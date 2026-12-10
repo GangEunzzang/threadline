@@ -36,6 +36,7 @@ import { Sidebar } from "./Sidebar";
 import { useConnection } from "./useConnection";
 import { useRestoreRepo } from "./useRestoreRepo";
 import { useShortcuts } from "./useShortcuts";
+import { keepCompanionInSync } from "../shared/companionSync";
 import { useCommandHandlers, useKeymap, useKeymapListener } from "../shared/keymap";
 import { SettingsScreen, ShortcutsScreen } from "../features/settings";
 
@@ -75,6 +76,7 @@ function Screens() {
   useEffect(() => {
     if (connected) void call("settings.locale", { lang }).catch(() => undefined);
   }, [lang, connected]);
+  useEffect(() => (connected ? keepCompanionInSync() : undefined), [connected]);
   const features = useQuery({
     queryKey: keys.features(repo?.path ?? ""),
     queryFn: () => call("features.list", { repo: repo?.path ?? "" }),

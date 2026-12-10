@@ -1,0 +1,11 @@
+.page { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+.route { font-family: var(--tl-mono); font-weight: 400; color: var(--tl-muted); }
+.runRow { width: 100%; border-left: 0; border-right: 0; border-bottom: 0; background: none; text-align: left; }
+.back { display: inline-flex; align-items: center; gap: 4px; margin: 12px 16px 0; min-height: 40px; padding: 0 4px; border: 0; background: none; color: var(--tl-accent); font-size: 15px; font-weight: 600; }
+.steps { margin: 0; padding: 0 16px; list-style: none; display: flex; flex-direction: column; gap: 18px; }
+.step { display: flex; flex-direction: column; gap: 8px; }
+.stepHead { display: flex; align-items: center; gap: 10px; }
+.shot { width: 100%; border-radius: 12px; border: 1px solid var(--tl-line); }
+.shotWait { display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: 12px; background: var(--tl-soft); }
+.noShot { font-size: 12px; color: var(--tl-muted); }
+.output { margin: 0 16px; padding: 12px; border-radius: 12px; background: var(--tl-sunken); font-family: var(--tl-mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }

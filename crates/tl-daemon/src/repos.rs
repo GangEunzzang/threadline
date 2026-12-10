@@ -100,6 +100,7 @@ pub struct Repos {
     pub plugins: Arc<crate::plugins::Plugins>,
     pub monitor: Arc<crate::monitor::Monitor>,
     terminals: Arc<tl_checks::PtyTerminals>,
+    pub companion: Arc<crate::companion::Companion>,
     pub desk: std::sync::OnceLock<Arc<tl_app::bots::BotDesk>>,
     pub projects: crate::projects::Projects,
     pub remotes: Arc<crate::remote::Remotes>,
@@ -130,6 +131,7 @@ impl Repos {
         let plugins = crate::plugins::Plugins::load(&data_dir, crate::server::socket_path(&data_dir), events.clone());
         let cli = crate::cli::setup(&data_dir, &crate::server::socket_path(&data_dir));
         let accounts = Arc::new(tl_agents::LocalAccounts::new(&data_dir));
+        let companion = Arc::new(crate::companion::Companion::new(&data_dir, tokio::runtime::Handle::current()));
         let remotes = crate::remote::Remotes::new(data_dir.clone(), events.clone(), tokio::runtime::Handle::current());
         let projects = crate::projects::Projects::new(&data_dir);
         Self {
@@ -147,6 +149,7 @@ impl Repos {
             claude,
             monitor: Arc::default(),
             terminals,
+            companion,
             desk: std::sync::OnceLock::new(),
             browser: Arc::new(tl_project::LocalBrowser::new(&data_dir)),
             vault: Arc::new(tl_project::LocalVault::new(&data_dir)),

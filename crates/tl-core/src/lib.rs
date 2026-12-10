@@ -5,6 +5,7 @@ pub mod agent_cli;
 pub mod branch;
 pub mod browser;
 pub mod commit;
+pub mod companion;
 pub mod design;
 pub mod crash;
 pub mod design_system;
@@ -41,6 +42,8 @@ pub mod spec;
 pub mod terminal;
 pub mod workspace;
 pub mod stage;
+pub mod say;
+pub use say::Say;
 pub mod usage;
 pub mod orchestration;
 

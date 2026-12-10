@@ -70,6 +70,8 @@ import type { FileDir } from "./generated/FileDir";
 import type { FileHit } from "./generated/FileHit";
 import type { FileWrite } from "./generated/FileWrite";
 import type { FileTrashed } from "./generated/FileTrashed";
+import type { CompanionView } from "./generated/CompanionView";
+import type { PairCode } from "./generated/PairCode";
 import type { BotsView } from "./generated/BotsView";
 import type { Project } from "./generated/Project";
 import type { LinkedStatus } from "./generated/LinkedStatus";
@@ -87,7 +89,7 @@ import type { FileChange } from "./generated/FileChange";
 import type { ReviewPoint } from "./generated/ReviewPoint";
 import type { ResourcesView } from "./generated/ResourcesView";
 
-type Results = {
+export type Results = {
   "daemon.info": DaemonInfo;
   "daemon.shutdown": null;
   "repo.open": RepoInfo;
@@ -337,6 +339,11 @@ type Results = {
   "sessions.list": SessionRow[];
   "sessions.get": Transcript;
   "sessions.adopt": FeatureView;
+  "companion.get": CompanionView;
+  "companion.set": CompanionView;
+  "companion.pair": PairCode;
+  "companion.revoke": CompanionView;
+  "companion.test_push": null;
   "agents.clis": AgentCliView[];
   "agents.save": AgentCliView[];
   "agents.remove": AgentCliView[];
@@ -354,7 +361,7 @@ type Results = {
 };
 
 export type Method = Request["method"];
-type ParamsOf<M extends Method> = Extract<Request, { method: M }> extends { params: infer P } ? P : undefined;
+export type ParamsOf<M extends Method> = Extract<Request, { method: M }> extends { params: infer P } ? P : undefined;
 
 export class RpcError extends Error {}
 

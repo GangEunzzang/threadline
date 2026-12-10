@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "cargo build -q -p tl-daemon -p tl-cli && pnpm dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "cargo build -q --release -p tl-daemon -p tl-cli && pnpm build",
+    "beforeBuildCommand": "cargo build -q --release -p tl-daemon -p tl-cli && pnpm --filter @threadline/mobile build && pnpm build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -50,7 +50,8 @@
       "files": {
         "MacOS/threadline-daemon": "../../../target/release/threadline-daemon",
         "MacOS/threadline": "../../../target/release/threadline",
-        "MacOS/threadline-voice": "../../../target/release/threadline-voice"
+        "MacOS/threadline-voice": "../../../target/release/threadline-voice",
+        "Resources/mobile": "../../mobile/dist"
       },
       "entitlements": "Entitlements.plist"
     }

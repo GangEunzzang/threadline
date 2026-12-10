@@ -240,6 +240,17 @@ The feature's own folder, browsed and edited next to the chat (**Files** at the 
 | INT-6 | Linear bot: comment `@threadline …` on an issue; read through the Linear API every 20 s with the key from Settings → Issues, replies in the comment's thread | 62 · Bots | built (checked against a stand-in Linear server; replies are posted as the key's owner) | v0.4 |
 | INT-7 | Bot permissions and activity: repositories, who may ask, read only or build and ship, channels or teams per bot; ask before an agent starts, agent, an off switch and an activity log for all; replies in English or Korean per bot | 62 · Bots | built | v0.4 |
 
+## MOB · Phone companion
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| MOB-1 | Pair a phone from Settings with a QR code: one-time code (10 minutes, one phone, 5 tries) for a long-lived device token, list and unpair phones | 63 · Mobile | built (token kept as SHA-256 only; unpairing ends the phone's open connection at once) | v0.4 |
+| MOB-2 | HTTPS on the local network with this Mac's own certificate authority, installed on the phone at pairing; Tailscale as an opt-in way in, no hosted relay | 63 · Mobile | built (P-256 CA limited by name constraints to local and private-network names, fingerprint shown on both sides; plain http only hands out the certificate; Tailscale detected with its tailnet name and a `tailscale serve` command; public addresses refused) | v0.4 |
+| MOB-3 | Phone app (PWA served by the background service): features with their state, inbox, agents working now with stop, settings | 63 · Mobile | built (live through an event stream; light and dark; follows the phone's language: status lines and notifications come from the daemon as codes the phone writes itself, and errors are written in the phone's language) | v0.4 |
+| MOB-4 | A feature's chat on the phone: read, reply, answer questions, allow a refused command, approve the spec, stop; the spec | 63 · Mobile | built (same handler and command permission as the Mac; repositories on remote hosts go through the same SSH link as the Mac's window; files, terminals, accounts and settings stay off the phone) | v0.4 |
+| MOB-5 | Notifications on the phone through Web Push, with keys made on the Mac | 63 · Mobile | built (VAPID and aes128gcm in the background service; same moments, switch and mutes as the Mac, automation runs included; verified with Chrome, iPhone needs the Home Screen app — not tried on a real iPhone) | v0.4 |
+| MOB-6 | Screen checks and their runs on the phone, step by step with screenshots | 63 · Mobile | built | v0.4 |
+
 ## OPS · Running the open-source project
 
 | ID | Feature | Board | Status | Release |

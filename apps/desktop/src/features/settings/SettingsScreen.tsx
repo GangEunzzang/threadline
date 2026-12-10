@@ -19,6 +19,7 @@ import { ProjectsSection } from "./ProjectsSection";
 import { GitHosts } from "./GitHosts";
 import { Integrations } from "./Integrations";
 import { MachineSection } from "./MachineSection";
+import { PhoneSection } from "./PhoneSection";
 import { PluginsSection } from "./PluginsSection";
 import { ThemePicker } from "./ThemePicker";
 import { Toggle } from "./Toggle";
@@ -292,6 +293,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
         </section>
         <ProjectsSection repo={repo} />
         <HostsSection />
+        <PhoneSection />
         <AccountsSection />
         <AgentClisSection />
         <AgentToolsSection repo={repo} />

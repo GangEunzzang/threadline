@@ -190,6 +190,30 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         }
         Request::ToolsRemember { repo, rule } => json(repos.get(&repo)?.remember_tool(&rule).map_err(e)?),
         Request::ToolsForget { repo, rule } => json(repos.get(&repo)?.forget_tool(&rule).map_err(e)?),
+        Request::CompanionGet => json(repos.companion.view()),
+        Request::CompanionSet { enabled, allow_commands, notify, tunnel, muted } => json(repos.companion.update(|p| {
+            if let Some(v) = enabled {
+                p.enabled = v;
+            }
+            if let Some(v) = allow_commands {
+                p.allow_commands = v;
+            }
+            if let Some(v) = notify {
+                p.notify = v;
+            }
+            if let Some(v) = tunnel {
+                p.tunnel = v;
+            }
+            if let Some(v) = muted {
+                p.muted = v;
+            }
+        })?),
+        Request::CompanionPair { host } => json(repos.companion.pair(&host)?),
+        Request::CompanionRevoke { device } => {
+            repos.companion.revoke(&device)?;
+            json(repos.companion.view())
+        }
+        Request::CompanionTestPush { device } => json(repos.companion.test_push(&device)?),
         Request::SettingsLocale { lang } => {
             tl_core::i18n::set_korean(lang == "ko");
             json(())

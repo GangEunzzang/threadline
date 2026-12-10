@@ -1,6 +1,7 @@
 mod bots;
 mod agents;
 mod cli;
+mod companion;
 mod crashes;
 mod env;
 mod handler;
