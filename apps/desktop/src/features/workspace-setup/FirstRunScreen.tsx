@@ -121,8 +121,8 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
         <div className={styles.column}>
           <div className={styles.intro}>
             <span className={styles.logo}>
-              <svg width="26" height="26" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M1.5 11c2.5 0 2.5-6 5-6s2.5 6 5 6 2-4 3-4" stroke="var(--tl-panel)" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+              <svg width="24" height="24" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M1.5 11c2.5 0 2.5-6 5-6s2.5 6 5 6 2-4 3-4" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" />
               </svg>
             </span>
             {kept.length > 0 && (

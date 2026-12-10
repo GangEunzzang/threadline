@@ -1,0 +1,6 @@
+.icon {
+  flex: none;
+}
+.icon path {
+  vector-effect: non-scaling-stroke;
+}

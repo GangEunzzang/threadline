@@ -1,0 +1,27 @@
+.knot {
+  --c: var(--tl-line-strong);
+  box-sizing: border-box;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 1.5px solid var(--c);
+  background: var(--tl-panel);
+}
+.s16 { width: 16px; height: 16px; }
+.s20 { width: 20px; height: 20px; }
+.s24 { width: 24px; height: 24px; }
+.core { width: 40%; height: 40%; border-radius: 50%; background: var(--c); }
+.done { --c: var(--tl-ok); background: var(--c); }
+.failed { --c: var(--tl-bad); background: var(--c); }
+.active { --c: var(--tl-accent); }
+.needs_you { --c: var(--tl-you); }
+.waiting { --c: var(--tl-line-strong); }
+.skipped { --c: var(--tl-line-strong); border-style: dashed; }
+
+.mini { display: inline-flex; align-items: center; }
+.link { width: 12px; height: 1.5px; background: var(--tl-line-strong); }
+.linkDone { background: var(--tl-ok); }
+.bead { box-sizing: border-box; width: 7px; height: 7px; border-radius: 50%; background: var(--c); border: 0; }
+.bead.waiting,
+.bead.skipped { background: var(--tl-panel); border: 1.5px solid var(--tl-line-strong); }

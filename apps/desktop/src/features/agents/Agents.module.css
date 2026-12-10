@@ -1,28 +1,28 @@
-.page { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; background: var(--tl-sunken); padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 24px; }
+.page { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 28px 32px 48px; display: flex; flex-direction: column; gap: 24px; }
 .page > * { width: 100%; max-width: 880px; margin: 0 auto; }
 .section { display: flex; flex-direction: column; gap: 8px; }
-.hero { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
-.sectionTitle { margin: 0; font-size: 13px; font-weight: 650; }
-.help { margin: 0; font-size: 12px; color: var(--tl-muted); line-height: 1.5; }
+.hero { margin: 0; font-size: var(--tl-size-title); font-weight: var(--tl-weight-strong); letter-spacing: -0.02em; }
+.sectionTitle { margin: 0; font-size: var(--tl-size-body); font-weight: var(--tl-weight-strong); }
+.help { margin: 0; font-size: var(--tl-size-meta); color: var(--tl-muted); line-height: 1.5; }
 .card { background: var(--tl-panel); border-radius: var(--tl-radius-card); box-shadow: var(--tl-shadow); padding: 4px 16px; }
 .row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 0; }
-.row + .row { border-top: 1px solid var(--tl-soft); }
+.row + .row { border-top: 1px solid var(--tl-line); }
 .rowText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; border: 0; background: none; padding: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
-.rowTitle { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rowMeta { font-size: 12px; color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.num { width: 56px; text-align: right; font-size: 12px; color: var(--tl-sub); flex: none; }
-.stateRun, .stateOk, .stateBad { width: 56px; text-align: right; font-size: 12px; flex: none; }
+.rowTitle { font-weight: var(--tl-weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rowMeta { font-size: var(--tl-size-meta); color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.num { width: 56px; text-align: right; font-size: var(--tl-size-meta); color: var(--tl-sub); flex: none; }
+.stateRun, .stateOk, .stateBad { width: 56px; text-align: right; font-size: var(--tl-size-meta); flex: none; }
 .stateRun { color: var(--tl-accent); }
 .stateOk { color: var(--tl-ok); }
 .stateBad { color: var(--tl-bad); }
 .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--tl-accent); animation: pulse 1.2s ease-in-out infinite; flex: none; }
 @keyframes pulse { 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
-.none { margin: 0; padding: 14px 0; color: var(--tl-muted); font-size: 12px; }
+.none { margin: 0; padding: 14px 0; color: var(--tl-muted); font-size: var(--tl-size-meta); }
 .spend { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
 .spendCard { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }
-.figures { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 10px 0 0; font-size: 13px; }
+.figures { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 10px 0 0; font-size: var(--tl-size-body); }
 .figures dt { color: var(--tl-muted); }
 .figures dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .sectionHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
-.plan { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--tl-soft); color: var(--tl-sub); font-size: var(--tl-size-meta); font-weight: 500; }
+.plan { margin-left: 8px; padding: 1px 8px; border-radius: var(--tl-radius-lg); background: var(--tl-soft); color: var(--tl-sub); font-size: var(--tl-size-meta); font-weight: var(--tl-weight-medium); }

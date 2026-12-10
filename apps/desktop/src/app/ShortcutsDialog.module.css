@@ -1,16 +1,17 @@
-.dialog { width: 460px; max-width: calc(100% - 48px); max-height: calc(100vh - 96px); border: 1px solid var(--tl-line); border-radius: 14px; padding: 20px 22px; box-shadow: var(--tl-shadow-pop); color: var(--tl-ink); background: var(--tl-panel); }
+.dialog { width: 460px; max-width: calc(100% - 48px); max-height: calc(100vh - 96px); border: 0; border-radius: var(--tl-radius-lg); padding: 20px 22px; box-shadow: var(--tl-shadow-pop); color: var(--tl-ink); background: var(--tl-raised); }
 .dialog[open] { display: flex; flex-direction: column; }
 .dialog::backdrop { background: var(--tl-scrim); }
-.title { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+.title { margin: 0 0 12px; font-size: var(--tl-size-section); font-weight: var(--tl-weight-strong); }
 .body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
 .group { display: flex; flex-direction: column; gap: 2px; }
-.groupTitle { margin: 0 0 4px; font-size: 11px; font-weight: 600; color: var(--tl-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.groupTitle { margin: 0 0 4px; font-size: var(--tl-size-micro); font-weight: var(--tl-weight-strong); color: var(--tl-muted); }
 .list { margin: 0; display: flex; flex-direction: column; }
-.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 0; border-top: 1px solid var(--tl-soft); }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 0; border-top: 1px solid var(--tl-line); }
 .row dt { color: var(--tl-sub); }
 .row dd { margin: 0; display: inline-flex; gap: 4px; }
 .off { color: var(--tl-muted); }
 .foot { display: flex; justify-content: space-between; align-items: center; padding-top: 14px; }
-.link { border: 0; background: none; padding: 0; color: var(--tl-accent); font: inherit; font-weight: 500; cursor: pointer; }
+.link { border: 0; background: none; padding: 0; color: var(--tl-accent); font: inherit; font-weight: var(--tl-weight-medium); cursor: pointer; }
 .link:hover { text-decoration: underline; }
 .done { height: 30px; padding: 0 14px; border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); background: var(--tl-panel); font: inherit; }
+.body:focus-visible { outline-offset: 2px; border-radius: var(--tl-radius-sm); }

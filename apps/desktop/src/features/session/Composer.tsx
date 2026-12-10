@@ -682,7 +682,7 @@ export function Composer({
               </Button>
             )}
             <button className={chat.send} aria-label={t("send")} onClick={submit} disabled={!draft.trim() || readingSpec || send.isPending || ask.isPending}>
-              <Icon name="send" size={14} color="var(--tl-panel)" />
+              <Icon name="send" size={14} />
             </button>
           </div>
         </div>

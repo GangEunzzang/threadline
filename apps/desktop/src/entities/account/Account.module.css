@@ -1,9 +1,9 @@
 .meter { display: grid; grid-template-columns: minmax(56px, 150px) 34px minmax(0, 1fr); align-items: center; gap: 10px; min-width: 0; }
-.bar { appearance: none; width: 100%; height: 6px; border: 0; border-radius: 3px; background: var(--tl-soft); overflow: hidden; }
-.bar::-webkit-progress-bar { background: var(--tl-soft); border-radius: 3px; }
-.bar::-webkit-progress-value { background: var(--tl-accent); border-radius: 3px; }
+.bar { appearance: none; width: 100%; height: 6px; border: 0; border-radius: 999px; background: var(--tl-soft); overflow: hidden; }
+.bar::-webkit-progress-bar { background: var(--tl-soft); border-radius: var(--tl-radius-sm); }
+.bar::-webkit-progress-value { background: var(--tl-accent); border-radius: var(--tl-radius-sm); }
 .barHigh::-webkit-progress-value { background: var(--tl-you); }
 .barFull::-webkit-progress-value { background: var(--tl-you); }
-.pct { font-family: var(--tl-mono); font-size: 11px; color: var(--tl-sub); text-align: right; font-variant-numeric: tabular-nums; }
+.pct { font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-sub); text-align: right; font-variant-numeric: tabular-nums; }
 .when, .whenFull { font-size: var(--tl-size-meta); color: var(--tl-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .whenFull { color: var(--tl-you); }
