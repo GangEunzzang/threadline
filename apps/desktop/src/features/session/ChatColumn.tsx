@@ -16,6 +16,7 @@ import { FindBar } from "./FindBar";
 import { agentLabel, buildTimeline, latestTasks, tokenCount, type AgentItem, type Item, type PlanItem } from "./timeline";
 import { CompactCard, FeatureLink, ReplyActions, RewoundRow, UserRow } from "./ChatRows";
 import { HelpersChip, HelpersStrip } from "./Helpers";
+import { ComputerAskCard, ComputerCard } from "./Computer";
 
 const text: Dict<
   | "workedThrough" | "planLabel" | "planTitle" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn" | "tokens" | "stopped"
@@ -175,6 +176,8 @@ function AgentMessage({ item, running, spec, tools, ctx }: { item: AgentItem; ru
           <Markdown key={i} text={b.text} />
         ) : b.type === "plan" ? (
           <Plan key={i} items={b.items} />
+        ) : b.type === "computer" ? (
+          <ComputerCard key={i} repo={ctx.repo} run={b.run} app={b.app} steps={b.steps} />
         ) : (
           <Steps key={i} steps={b.steps} />
         ),
@@ -237,6 +240,8 @@ function Row({ item, running, spec, tools, ctx }: { item: Item; running: boolean
     );
   if (item.kind === "compact") return <CompactCard item={item} render={rows} />;
   if (item.kind === "rewound") return <RewoundRow repo={ctx.repo} feature={ctx.feature} item={item} render={rows} />;
+  if (item.kind === "computer_ask") return <ComputerAskCard repo={ctx.repo} feature={ctx.feature.id} item={item} />;
+  if (item.kind === "computer") return <ComputerCard repo={ctx.repo} run={item.run} app={item.app} steps={item.steps} />;
   return <AgentMessage item={item} running={running} spec={spec} tools={tools(item)} ctx={ctx} />;
 }
 

@@ -288,6 +288,12 @@ impl Repos {
             vault: self.vault.clone(),
             redactor: self.redactor.clone(),
             usage: self.usage.clone(),
+            providers: {
+                let data = self.data_dir.clone();
+                Arc::new(move || tl_cloud::builtin(&data))
+            },
+            computer: Arc::new(tl_computer::LocalComputerPrefs),
+            agent_env: crate::computer_cli::agent_env(&self.data_dir),
         };
         let tx = self.events.clone();
         let repo = root.to_string_lossy().into_owned();
@@ -308,6 +314,7 @@ impl Repos {
         if let Err(e) = app.arm_paused_runs() {
             eprintln!("threadline-daemon: could not set up paused runs in {}: {e}", root.display());
         }
+        app.arm_cloud();
         app.learn_secrets(root);
         apps.insert(root.to_path_buf(), app.clone());
         Ok(app)

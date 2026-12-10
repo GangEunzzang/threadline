@@ -274,6 +274,41 @@ impl Vcs for GitCli {
         Ok(changes)
     }
 
+    fn bundle(&self, worktree: &Path, commit: &str, name: &str, since: Option<&str>) -> PortResult<Vec<u8>> {
+        git(worktree, &["update-ref", name, commit])?;
+        let out = worktree.join(git(worktree, &["rev-parse", "--git-path", "threadline-cloud.bundle"])?);
+        let out_s = out.to_string_lossy().into_owned();
+        let not = since.filter(|s| *s != commit).map(|s| format!("^{s}"));
+        let mut args = vec!["bundle", "create", "--quiet", out_s.as_str(), name];
+        args.extend(not.as_deref());
+        git(worktree, &args)?;
+        let bytes = std::fs::read(&out).map_err(|e| PortError::new(e.to_string()));
+        let _ = std::fs::remove_file(&out);
+        bytes
+    }
+
+    fn apply_patch(&self, worktree: &Path, patch: &[u8]) -> PortResult<Vec<String>> {
+        if patch.iter().all(u8::is_ascii_whitespace) {
+            return Ok(Vec::new());
+        }
+        let file = worktree.join(git(worktree, &["rev-parse", "--git-path", "threadline-cloud.patch"])?);
+        std::fs::write(&file, patch).map_err(|e| PortError::new(e.to_string()))?;
+        let f = file.to_string_lossy().into_owned();
+        let touched = git(worktree, &["apply", "--numstat", f.as_str()])
+            .map(|out| out.lines().filter_map(|l| l.split('\t').nth(2)).map(str::to_string).collect::<Vec<_>>());
+        let applied = git(worktree, &["apply", "--whitespace=nowarn", f.as_str()]).or_else(|_| git(worktree, &["apply", "--3way", "--whitespace=nowarn", f.as_str()]));
+        if applied.is_ok() {
+            let _ = std::fs::remove_file(&file);
+        }
+        applied.map_err(|e| {
+            PortError::new(t!(
+                "The changes from the cloud machine didn’t apply: {e}. The patch is kept at {f}.",
+                "클라우드 머신의 변경을 적용하지 못했어요: {e}. 패치는 {f}에 남겨 뒀어요."
+            ))
+        })?;
+        touched
+    }
+
     fn fetch(&self, repo: &Path, branch: Option<&str>) -> PortResult<()> {
         let mut args = vec!["fetch", "--quiet", "--no-tags", "origin"];
         args.extend(branch);

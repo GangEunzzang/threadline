@@ -143,7 +143,7 @@ impl Agents {
         let driver = tl_agents::Generic::new(spec);
         let events: Arc<Mutex<Vec<AgentEvent>>> = Arc::default();
         let sink_events = events.clone();
-        let req = RunRequest {
+        let req = RunRequest { remote: None,
             cwd: dir.clone(),
             prompt: "Reply with the single word READY.".into(),
             resume_session: None,

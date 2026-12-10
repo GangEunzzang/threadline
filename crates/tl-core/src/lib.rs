@@ -3,6 +3,8 @@ pub mod account;
 pub mod bot;
 pub mod agent_cli;
 pub mod branch;
+pub mod cloud;
+pub mod computer;
 pub mod browser;
 pub mod commit;
 pub mod companion;

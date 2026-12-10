@@ -2,6 +2,8 @@
 import type { AccountPick } from "./AccountPick";
 import type { AgentAsk } from "./AgentAsk";
 import type { ChecksView } from "./ChecksView";
+import type { CloudView } from "./CloudView";
+import type { ComputerAccess } from "./ComputerAccess";
 import type { ContextView } from "./ContextView";
 import type { CriteriaView } from "./CriteriaView";
 import type { DesignView } from "./DesignView";
@@ -73,6 +75,10 @@ waiting_agent: string | null,
  * Accounts the person chose for this feature, per agent.
  */
 accounts: Array<AccountPick>, 
+/**
+ * The machine elsewhere the feature runs on; None on this Mac.
+ */
+cloud: CloudView | null, computer: ComputerAccess, 
 /**
  * Other repositories of the project taking part in this feature.
  */

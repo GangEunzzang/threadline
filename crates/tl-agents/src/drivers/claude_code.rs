@@ -39,9 +39,12 @@ impl AgentDriver for ClaudeCode {
 
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
         let mut args = run_args(req.allow_commands, req.read_only, &req.allowed_tools);
-        args.extend(self.setup.args(req.read_only));
+        // Tool settings and extra folders name paths on this Mac, which a machine elsewhere doesn't have.
+        if req.remote.is_none() {
+            args.extend(self.setup.args(req.read_only));
+        }
         args.extend(model_args(&req.model));
-        for dir in &req.extra_dirs {
+        for dir in req.extra_dirs.iter().filter(|_| req.remote.is_none()) {
             args.push("--add-dir".into());
             args.push(dir.to_string_lossy().into_owned());
         }
@@ -55,8 +58,7 @@ impl AgentDriver for ClaudeCode {
         let mut tools: std::collections::HashMap<String, (String, Option<Value>)> = std::collections::HashMap::new();
         // Refusals are reported as they happen and again in the result; each rule is told once per run.
         let mut told = std::collections::HashSet::new();
-        let env = crate::process::run_env(&req, HOME_ENV);
-        let (child, stdin) = spawn(BIN, &args, &req.cwd, &env, sink, move |line, sink| {
+        let (child, stdin) = spawn(BIN, &args, crate::process::Launch::of(&req, HOME_ENV), sink, move |line, sink| {
             if let Some(summary) = compact_summary(line)
                 && let Some(AgentEvent::Compacted { before_tokens, after_tokens, .. }) = compacting.take()
             {
@@ -866,6 +868,7 @@ mod tests {
             allowed_tools: Vec::new(),
             model: Default::default(),
             home: None,
+            remote: None,
         };
         assert_eq!(resume_args(&req(None, false)), vec!["--resume", "s1"]);
         assert_eq!(resume_args(&req(None, true)), vec!["--resume", "s1", "--fork-session"]);

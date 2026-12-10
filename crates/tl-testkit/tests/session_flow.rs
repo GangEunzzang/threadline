@@ -14,6 +14,7 @@ fn app(script: Vec<AgentEvent>) -> (App, Prompts, Arc<Mutex<usize>>) {
 
 thread_local! {
     static TERMINALS: Arc<tl_testkit::FakeTerminals> = Arc::new(tl_testkit::FakeTerminals::default());
+    static PROVIDER: Arc<tl_testkit::FakeProvider> = Arc::new(tl_testkit::FakeProvider::default());
     static VAULT: Arc<tl_testkit::FakeVault> = Arc::new(tl_testkit::FakeVault::default());
 }
 
@@ -78,6 +79,12 @@ fn app_at(repo: &Path, agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompt
         docs,
         files,
         terminals: TERMINALS.with(|t| t.clone()),
+        providers: {
+            let provider: Arc<dyn tl_core::ports::WorkspaceProvider> = PROVIDER.with(|p| p.clone());
+            Arc::new(move || vec![provider.clone()])
+        },
+        computer: Arc::new(tl_testkit::MemoryComputerPrefs::default()),
+        agent_env: vec![("THREADLINE_SOCKET".into(), "/data/daemon.sock".into())],
     };
     let publish = Arc::new(move |_: &tl_core::Event| {
         if let Ok(mut n) = counter.lock() {
@@ -239,7 +246,7 @@ fn agents_get_only_the_variables_given_to_them_and_their_output_is_masked() {
     let f = app.create_feature("Pay with a saved card").expect("creates");
     app.approve_spec(&f.id).expect("approves");
     app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
-    let env = tl_testkit::AGENT_ENV.with(|e| e.borrow().clone());
+    let env: Vec<(String, String)> = tl_testkit::AGENT_ENV.with(|e| e.borrow().clone()).into_iter().filter(|(k, _)| !k.starts_with("THREADLINE_") && k != "PATH").collect();
     let names: Vec<&str> = env.iter().map(|(k, _)| k.as_str()).collect();
     assert_eq!(names, vec!["API_BASE_URL", "PAY_KEY"]);
     assert_eq!(env[1].1, "dp_FAKE_DOPPLER_77");
@@ -2328,6 +2335,118 @@ fn rewinding_a_codex_chat_starts_a_new_thread_told_what_came_before() {
     assert_eq!(resume, &None);
     assert!(forked.contains("This is a new session") && forked.contains("- Explain the stock cache"), "{forked}");
     assert!(!forked.contains("30 s"), "a fork is told only what came before the reply it starts from");
+}
+
+fn wait_for(app: &App, id: &tl_core::FeatureId, done: impl Fn(&tl_core::FeatureView) -> bool) -> tl_core::FeatureView {
+    for _ in 0..300 {
+        let view = app.feature(id).expect("loads");
+        if done(&view) {
+            return view;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("timed out: {:?}", app.feature(id).expect("loads").cloud);
+}
+
+fn built_in_cloud(app: &App) -> tl_core::FeatureId {
+    let f = app.create_feature("Coupons in cart").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.start_cloud(&f.id, "fake", 10).expect("starts");
+    wait_for(app, &f.id, |v| v.cloud.as_ref().is_some_and(|c| c.state == tl_core::cloud::CloudState::Ready));
+    f.id
+}
+
+#[test]
+fn a_feature_runs_its_agent_on_a_cloud_machine_and_gets_the_changes_back() {
+    let script = vec![AgentEvent::Text("Edited the cart.".into()), AgentEvent::Finished { ok: true, summary: Some("done".into()), duration_ms: 5, cost_usd: None }];
+    let (app, _, _) = app(script);
+    let provider = PROVIDER.with(|p| p.clone());
+    *provider.changes.lock().expect("lock") = "diff a/src/cart.ts b/src/cart.ts\n--- a/src/cart.ts\n+++ b/src/cart.ts\n".into();
+    let id = built_in_cloud(&app);
+    let view = app.feature(&id).expect("loads");
+    let cloud = view.cloud.expect("in the cloud");
+    assert_eq!(cloud.idle_min, 10);
+    assert_eq!(cloud.cost_per_hour, Some(0.36));
+    assert_eq!(cloud.dir.as_deref(), Some("/home/me/threadline/FEAT-1"));
+    assert_eq!(cloud.shell.as_deref(), Some("fake-ssh tl-repo-feat-1"));
+
+    app.send_message(&id, "Add the coupon field", SendOptions::default()).expect("runs there");
+    let calls = provider.calls.lock().expect("lock").clone();
+    assert!(calls.contains(&"create tl-repo-feat-1 10".to_string()), "{calls:?}");
+    assert!(calls.contains(&"remote tl-repo-feat-1".to_string()), "{calls:?}");
+    let scripts = provider.scripts.lock().expect("lock").clone();
+    assert!(scripts.iter().any(|s| s == "command -v claude"));
+    assert!(scripts.iter().any(|s| s.contains("checkout -q -f --detach snap-")));
+    let events = app.thread(&id).expect("thread");
+    assert!(events.iter().any(|e| matches!(e.kind, EventKind::CloudPulled { files: 1 })));
+    assert!(events.iter().any(|e| matches!(e.kind, EventKind::SessionCleared)));
+}
+
+#[test]
+fn a_stopped_machine_starts_again_for_the_next_message_and_comes_back_on_request() {
+    let (app, _, _) = app(vec![AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);
+    let provider = PROVIDER.with(|p| p.clone());
+    let id = built_in_cloud(&app);
+    app.stop_cloud(&id).expect("stops");
+    let stopped = wait_for(&app, &id, |v| v.cloud.as_ref().is_some_and(|c| c.state == tl_core::cloud::CloudState::Stopped));
+    assert_eq!(stopped.cloud.and_then(|c| c.stopped_by), Some(tl_core::cloud::CloudStop::You));
+
+    app.send_message(&id, "Keep going", SendOptions::default()).expect("starts it again");
+    assert!(provider.calls.lock().expect("lock").contains(&"start tl-repo-feat-1".to_string()));
+
+    app.bring_back(&id).expect("brings it back");
+    let back = wait_for(&app, &id, |v| v.cloud.is_none());
+    assert!(back.cloud.is_none());
+    assert!(provider.calls.lock().expect("lock").contains(&"destroy tl-repo-feat-1".to_string()));
+}
+
+#[test]
+fn a_machine_without_the_agent_or_a_provider_not_signed_in_says_what_to_do() {
+    let (app, _, _) = app(vec![]);
+    let provider = PROVIDER.with(|p| p.clone());
+    provider.not_ready.store(true, std::sync::atomic::Ordering::SeqCst);
+    let f = app.create_feature("Coupons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let err = app.start_cloud(&f.id, "fake", 20).expect_err("not ready");
+    assert_eq!(err.to_string(), "Sign in first.");
+
+    provider.not_ready.store(false, std::sync::atomic::Ordering::SeqCst);
+    provider.no_agent.store(true, std::sync::atomic::Ordering::SeqCst);
+    app.start_cloud(&f.id, "fake", 20).expect("starts");
+    wait_for(&app, &f.id, |v| v.cloud.as_ref().is_some_and(|c| c.state == tl_core::cloud::CloudState::Ready));
+    let err = app.send_message(&f.id, "Build", SendOptions::default()).expect_err("no agent there");
+    assert!(err.to_string().contains("claude"), "{err}");
+}
+
+#[test]
+fn the_agent_waits_for_the_person_before_driving_an_app_and_each_action_is_kept() {
+    use tl_core::computer::{ComputerAnswer, ComputerGate};
+    let (app, _, _, _, runs) = app_parts(vec![]);
+    let f = app.create_feature("Admin app message").expect("creates");
+    assert_eq!(app.computer_gate(&f.id, "TextEdit").expect("asks"), ComputerGate::Waiting);
+    let asked = app.feature(&f.id).expect("loads");
+    assert_eq!(asked.computer.asking.as_deref(), Some("TextEdit"));
+    assert_eq!(asked.asked.map(|a| a.kind), Some(tl_core::AskKind::Computer));
+    assert_eq!(app.computer_gate(&f.id, "TextEdit").expect("still waits"), ComputerGate::Waiting);
+    assert_eq!(app.thread(&f.id).expect("thread").iter().filter(|e| matches!(e.kind, EventKind::ComputerAsked { .. })).count(), 1);
+
+    app.computer_answer(&f.id, "TextEdit", ComputerAnswer::Once).expect("allows");
+    let ComputerGate::Allowed { run, .. } = app.computer_gate(&f.id, "textedit").expect("allowed") else { panic!("not allowed") };
+    let step = tl_app::computer::ComputerStep { app: "TextEdit".into(), action: "type".into(), name: "Typed hello".into(), ok: true, detail: String::new(), shot: Some("cu-1.png".into()), ms: 40 };
+    app.computer_record(&f.id, &run, step).expect("keeps the step");
+    let kept = tl_core::ports::MapRuns::list(runs.as_ref(), Path::new("/repo"), tl_core::computer::EVIDENCE_SCREEN);
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].steps[0].screenshot.as_deref(), Some("cu-1.png"));
+    assert!(app.thread(&f.id).expect("thread").iter().any(|e| matches!(&e.kind, EventKind::ComputerUsed { name, .. } if name == "Typed hello")));
+
+    assert_eq!(app.computer_gate(&f.id, "Mail").expect("asks"), ComputerGate::Waiting);
+    app.computer_answer(&f.id, "Mail", ComputerAnswer::Deny).expect("refuses");
+    assert_eq!(app.computer_gate(&f.id, "Mail").expect("refused"), ComputerGate::Denied);
+
+    app.computer_answer(&f.id, "Notes", ComputerAnswer::Always).expect("always");
+    assert_eq!(app.computer_always(), vec!["Notes".to_string()]);
+    let other = app.create_feature("Another").expect("creates");
+    assert!(matches!(app.computer_gate(&other.id, "Notes").expect("allowed"), ComputerGate::Allowed { .. }));
 }
 
 #[test]

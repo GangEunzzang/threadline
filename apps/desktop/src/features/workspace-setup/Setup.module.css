@@ -43,3 +43,5 @@
 .env { margin: 0; padding: 10px; border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .envTop { display: grid; grid-template-columns: minmax(0, 1fr) 160px auto; gap: 8px; align-items: center; }
 .envTop .select { height: 32px; color: var(--tl-ink); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; border-radius: 999px; border: 1px solid var(--tl-line); background: var(--tl-raised); font-size: 12px; }

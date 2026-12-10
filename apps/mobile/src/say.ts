@@ -4,7 +4,7 @@ import { lang as phoneLang, tr, type Dict, type Lang } from "./i18n";
 type Code =
   | "spec_approved" | "spec_reviewing" | "spec_answering" | "spec_question" | "spec_questions" | "spec_draft" | "waiting" | "design_approved"
   | "design_revising" | "design_drafting" | "design_skipped" | "design_pick" | "design_none" | "design_draft_or_skip" | "build_waiting_design"
-  | "limit_resumes" | "limit_hit" | "build_asked" | "build_permission" | "build_working" | "build_ready" | "build_failed" | "file_changed"
+  | "limit_resumes" | "limit_hit" | "build_asked" | "build_permission" | "build_computer" | "build_working" | "build_ready" | "build_failed" | "file_changed"
   | "files_changed" | "build_no_changes" | "checks_running" | "qa_checking" | "qa_meets_all" | "qa_verified" | "checks_passed" | "checks_failed"
   | "qa_run_checks" | "ship_merged" | "ship_merged_github" | "ship_pr_closed" | "ship_ci_failed" | "ship_pr_open" | "ship_ready"
   | "not_from_phone" | "unknown_repo" | "error";
@@ -30,6 +30,7 @@ const text: Dict<Code> = {
     limit_hit: "Hit the rate limit",
     build_asked: "The agent asked you something",
     build_permission: "The agent needs permission",
+    build_computer: "The agent wants to use an app",
     build_working: "{agent} working",
     build_ready: "Ready · message the agent",
     build_failed: "Last run failed",
@@ -73,6 +74,7 @@ const text: Dict<Code> = {
     limit_hit: "사용 한도 도달",
     build_asked: "에이전트 질문 있음",
     build_permission: "에이전트 권한 필요",
+    build_computer: "에이전트 앱 사용 요청",
     build_working: "{agent} 작업 중",
     build_ready: "준비됨 · 에이전트에게 메시지",
     build_failed: "마지막 실행 실패",

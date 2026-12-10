@@ -11,6 +11,7 @@ const text: Dict<
   | "docsDrafting" | "docsReadyOne" | "docsReady" | "docsNone" | "docsFailed" | "docAccepted" | "docApplied"
   | "cleared" | "forkedInto" | "forkedFrom" | "adopted" | "compactFailed"
   | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "switched" | "switchedBack" | "branchFrom" | "automation" | "stackedOn" | "restacked" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed" | "committed" | "amended" | "renamed" | "notesOne" | "notes"
+  | "cloudMoving" | "cloudReady" | "cloudPulledOne" | "cloudPulled" | "cloudStoppedIdle" | "cloudStopped" | "cloudFailed" | "cloudBackOne" | "cloudBack"
 > = {
   en: {
     created: "Feature created. Edit the spec on the right, then approve it.",
@@ -74,6 +75,15 @@ const text: Dict<
     ciPassed: "CI checks passed.",
     prMerged: "Pull request merged.",
     prClosed: "Pull request closed without merging.",
+    cloudMoving: "Moving to {label}…",
+    cloudReady: "Running on {label} · {name}",
+    cloudPulledOne: "{n} file came back from the cloud machine.",
+    cloudPulled: "{n} files came back from the cloud machine.",
+    cloudStoppedIdle: "Cloud machine stopped after {min} min idle.",
+    cloudStopped: "Cloud machine stopped.",
+    cloudFailed: "Cloud machine: {message}",
+    cloudBackOne: "Back on this Mac · {n} file brought back.",
+    cloudBack: "Back on this Mac · {n} files brought back.",
     committed: "Committed · {subject}",
     amended: "Amended the last commit · {subject}",
     renamed: "Branch renamed to {to}.",
@@ -142,6 +152,15 @@ const text: Dict<
     ciPassed: "CI 점검을 통과했어요.",
     prMerged: "PR을 병합했어요.",
     prClosed: "PR이 병합되지 않고 닫혔어요.",
+    cloudMoving: "{label}(으)로 옮기는 중…",
+    cloudReady: "{label}에서 실행 중 · {name}",
+    cloudPulledOne: "클라우드 머신에서 파일 {n}개를 가져왔어요.",
+    cloudPulled: "클라우드 머신에서 파일 {n}개를 가져왔어요.",
+    cloudStoppedIdle: "{min}분 동안 쉬어서 클라우드 머신을 멈췄어요.",
+    cloudStopped: "클라우드 머신을 멈췄어요.",
+    cloudFailed: "클라우드 머신 · {message}",
+    cloudBackOne: "이 Mac으로 돌아왔어요 · 파일 {n}개 가져옴",
+    cloudBack: "이 Mac으로 돌아왔어요 · 파일 {n}개 가져옴",
     committed: "커밋했어요 · {subject}",
     amended: "마지막 커밋을 고쳤어요 · {subject}",
     renamed: "브랜치 이름을 바꿨어요 · {to}",
@@ -151,7 +170,9 @@ const text: Dict<
 };
 
 export type PlanItem = { state: "done" | "doing" | "todo"; text: string };
-export type Block = { type: "text"; text: string } | { type: "steps"; steps: { tool: string; target: string }[] } | { type: "plan"; items: PlanItem[] };
+export type ComputerStepView = { name: string; action: string; ok: boolean; detail: string; shot: string | null; ms: number };
+export type ComputerBlock = { type: "computer"; run: string; app: string; steps: ComputerStepView[] };
+export type Block = { type: "text"; text: string } | { type: "steps"; steps: { tool: string; target: string }[] } | { type: "plan"; items: PlanItem[] } | ComputerBlock;
 
 export function parsePlan(target: string): PlanItem[] {
   return target
@@ -229,12 +250,17 @@ export type CompactItem = {
 
 export type RewoundItem = { kind: "rewound"; key: string; seq: number; to: string; chat: boolean; files: boolean; hidden: Item[] };
 
+/** The agent asked to drive a desktop app; `answer` once the person replied. */
+export type ComputerAskItem = { kind: "computer_ask"; key: string; seq: number; app: string; answer: null | "once" | "always" | "deny" };
+
 export type Item =
   | { kind: "user"; key: string; seq: number; text: string; at: number }
   | { kind: "system"; key: string; seq: number; text: string; tone: "ok" | "bad" | "neutral"; feature?: string }
   | AgentItem
   | CompactItem
-  | RewoundItem;
+  | RewoundItem
+  | ComputerAskItem
+  | (ComputerBlock & { kind: "computer"; key: string; seq: number });
 
 type Draft<T> = T extends unknown ? Omit<T, "seq"> : never;
 
@@ -287,6 +313,9 @@ export function buildTimeline(events: Event[]): Item[] {
   const imported = new Set<number>();
   let agentPins: { item: Extract<Item, { kind: "system" }>; n: number } | null = null;
   const screenRuns = new Map<string, { item: Item; count: number }>();
+  const asks = new Map<string, ComputerAskItem>();
+  let idleMin = 20;
+  let cloudLabel = "";
   let stackedOn: string | null = null;
   let restacked = false;
   for (const e of events) {
@@ -590,6 +619,51 @@ export function buildTimeline(events: Event[]): Item[] {
       case "pr_closed":
         push({ kind: "system", key: `s${e.seq}`, text: t("prClosed"), tone: "bad" });
         break;
+      case "computer_asked": {
+        const ask: ComputerAskItem = { kind: "computer_ask", key: `ca${e.seq}`, seq: e.seq, app: k.app, answer: null };
+        asks.set(k.app.toLowerCase(), ask);
+        items.push(ask);
+        break;
+      }
+      case "computer_answered": {
+        const ask = asks.get(k.app.toLowerCase());
+        if (ask && !ask.answer) ask.answer = k.answer;
+        break;
+      }
+      case "computer_used": {
+        const step: ComputerStepView = { name: k.name, action: k.action, ok: k.ok, detail: k.detail, shot: k.shot, ms: k.ms };
+        const run = current ? runs.get(current) : undefined;
+        const host: Block[] | null = run && !run.finished ? run.blocks : null;
+        const last = host ? host[host.length - 1] : null;
+        if (last?.type === "computer" && last.run === k.run && last.app === k.app) last.steps.push(step);
+        else if (host) host.push({ type: "computer", run: k.run, app: k.app, steps: [step] });
+        else {
+          const prev = items[items.length - 1];
+          if (prev?.kind === "computer" && prev.run === k.run && prev.app === k.app) prev.steps.push(step);
+          else push({ kind: "computer", key: `cu${e.seq}`, type: "computer", run: k.run, app: k.app, steps: [step] });
+        }
+        break;
+      }
+      case "cloud_requested":
+        idleMin = k.idle_min;
+        cloudLabel = k.label;
+        push({ kind: "system", key: `s${e.seq}`, text: t("cloudMoving", { label: k.label }), tone: "neutral" });
+        break;
+      case "cloud_ready":
+        push({ kind: "system", key: `s${e.seq}`, text: t("cloudReady", { label: cloudLabel, name: k.name }), tone: "ok" });
+        break;
+      case "cloud_pulled":
+        if (k.files > 0) push({ kind: "system", key: `s${e.seq}`, text: t.plural(k.files, "cloudPulledOne", "cloudPulled"), tone: "neutral" });
+        break;
+      case "cloud_stopped":
+        push({ kind: "system", key: `s${e.seq}`, text: k.by === "idle" ? t("cloudStoppedIdle", { min: idleMin }) : t("cloudStopped"), tone: "neutral" });
+        break;
+      case "cloud_failed":
+        push({ kind: "system", key: `s${e.seq}`, text: t("cloudFailed", { message: k.message }), tone: "bad" });
+        break;
+      case "cloud_removed":
+        push({ kind: "system", key: `s${e.seq}`, text: t.plural(k.files, "cloudBackOne", "cloudBack"), tone: "ok" });
+        break;
       case "committed":
         push({ kind: "system", key: `s${e.seq}`, text: t(k.amend ? "amended" : "committed", { subject: k.subject }), tone: "neutral" });
         break;
@@ -597,6 +671,8 @@ export function buildTimeline(events: Event[]): Item[] {
         push({ kind: "system", key: `s${e.seq}`, text: t.plural(k.notes.length, "notesOne", "notes"), tone: "neutral" });
         break;
       case "review_marked":
+      case "cloud_step":
+      case "cloud_stopping":
         break;
       case "branch_renamed":
         push({ kind: "system", key: `s${e.seq}`, text: t("renamed", { to: k.to }), tone: "neutral" });

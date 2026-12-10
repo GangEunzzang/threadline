@@ -162,7 +162,7 @@ fn spec(command: String, args: &[&str], prompt: PromptIn, output: OutputFormat) 
 fn start(driver: &Generic, dir: &Path, prompt: &str, resume: Option<&str>) -> (Arc<Mutex<Vec<AgentEvent>>>, Box<dyn RunHandle>) {
     let events = Arc::new(Mutex::new(Vec::new()));
     let sink_events = events.clone();
-    let req = RunRequest {
+    let req = RunRequest { remote: None,
         cwd: dir.to_path_buf(),
         prompt: prompt.into(),
         resume_session: resume.map(str::to_string),
@@ -231,7 +231,7 @@ fn a_missing_program_is_not_installed() {
     let driver = Generic::new(spec("tl-no-such-agent".into(), &["{prompt}"], PromptIn::Argument, OutputFormat::Text));
     assert!(!driver.detect().installed);
     let dir = temp("missing");
-    let req = RunRequest { cwd: dir.clone(), prompt: "x".into(), resume_session: None, allow_commands: true, read_only: false, extra_dirs: vec![], model: Default::default(), allowed_tools: vec![], resume_at: None, fork_session: false, home: None, env: vec![] };
+    let req = RunRequest { remote: None, cwd: dir.clone(), prompt: "x".into(), resume_session: None, allow_commands: true, read_only: false, extra_dirs: vec![], model: Default::default(), allowed_tools: vec![], resume_at: None, fork_session: false, home: None, env: vec![] };
     assert!(driver.start(req, Arc::new(|_| {})).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }

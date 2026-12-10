@@ -1,6 +1,8 @@
 pub mod bots;
 pub mod automations;
 pub mod changes;
+pub mod cloud;
+pub mod computer;
 pub mod design;
 pub mod design_system;
 pub mod docs;
@@ -77,6 +79,11 @@ pub struct Ports {
     pub redactor: Arc<tl_core::Redactor>,
     /// Plan limits per agent account, shared by every repository.
     pub usage: Arc<usage::UsageBook>,
+    /// Places a feature can run other than this Mac.
+    pub providers: tl_core::ports::Providers,
+    pub computer: Arc<dyn tl_core::ports::ComputerPrefs>,
+    /// Variables every agent run gets, e.g. the folder with Threadline's tools on PATH.
+    pub agent_env: Vec<(String, String)>,
 }
 
 struct Inner {
@@ -105,6 +112,13 @@ struct Inner {
     reply_drafts: Mutex<HashMap<(FeatureId, String), PendingRun>>,
     /// Tool rules allowed once, used by the feature's next run.
     allowed_once: Mutex<HashMap<FeatureId, Vec<String>>>,
+    /// The snapshot each feature's cloud machine last got.
+    cloud_synced: Mutex<HashMap<FeatureId, String>>,
+    /// Features with a cloud job (create, stop, bring back) under way.
+    cloud_busy: Mutex<std::collections::HashSet<FeatureId>>,
+    cloud_watching: std::sync::atomic::AtomicBool,
+    /// Computer-use evidence runs by id, with their folders.
+    computer_runs: Mutex<HashMap<String, (tl_core::evidence::MapRun, String)>>,
     /// Held while this Mac's automation state is read and saved.
     automations: Mutex<()>,
     automation_listener: Mutex<Option<automations::AutomationListener>>,
@@ -152,6 +166,10 @@ impl App {
                 doc_drafts: Mutex::new(HashMap::new()),
                 fetched: Mutex::new(HashMap::new()),
                 pr_polls: Mutex::new(HashMap::new()),
+                cloud_synced: Mutex::new(HashMap::new()),
+                cloud_busy: Mutex::new(Default::default()),
+                cloud_watching: std::sync::atomic::AtomicBool::new(false),
+                computer_runs: Mutex::new(HashMap::new()),
                 automations: Mutex::new(()),
                 automation_listener: Mutex::new(None),
                 events_polled_ms: Mutex::new(i64::MIN / 2),

@@ -31,6 +31,9 @@ fn parts_at(repo: &Path, store: Arc<SqliteEventStore>, terminals: Arc<FakeTermin
     let clock: Arc<dyn tl_core::ports::Clock> = Arc::new(FixedClock::default());
     let config = RepoConfig { preview: Some(Preview { command: "npm run dev".into(), url: "http://127.0.0.1:9".into() }), ..RepoConfig::default() };
     let ports = Ports {
+        providers: Arc::new(Vec::new),
+        computer: Arc::new(tl_testkit::MemoryComputerPrefs::default()),
+        agent_env: Vec::new(),
         store,
         specs: Arc::new(MemorySpecs::default()),
         vcs: Arc::new(FakeVcs::default()),

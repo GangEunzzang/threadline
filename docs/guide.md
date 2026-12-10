@@ -96,6 +96,22 @@ If the agent changes the code after QA or Ship, those stages open up again, so y
 
 When the agent hands work to subagents or starts commands in the background, its reply says **Started N helpers** and a **Helpers** strip sits above the message box with each helper's state and time. Click one to see what it was asked, the steps it took and its result in the right panel. **Stop** ends one helper and lets the agent go on. **Message it** stays off: Claude Code takes messages for a subagent only from its own app, so tell the main agent instead. Background commands end when the agent's run ends.
 
+## Cloud machines
+
+**Cloud** at the top of a feature asks where it should run: this Mac, or a machine made with your own account. Docker runs a container on this Mac from the repository's dev container image (or `node:22-alpine`); a remote host you added gets a folder in its home over `ssh` (it is never stopped or billed); GitHub Codespaces, Fly.io, Daytona and E2B use their CLIs. A provider that can't be used yet says why and shows the command that fixes it, such as `gh auth refresh -h github.com -s codespace`. Providers marked **Not tried yet** follow their CLI's documentation but haven't been tried end to end.
+
+Pick how long the machine may sit idle (10 min, 20 min or 1 h), then **Start in the cloud**. From then on, each message copies the feature folder up first, the agent runs on the machine with its steps in the chat, and what it changed comes back to the feature folder when the run ends, so the Code tab, checks and shipping work as usual. The agent signs in there with `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` from your environment, or in the machine's shell (**Open in Terminal**). **Install claude there** installs the CLI with npm when the image doesn't have it.
+
+The bar above the stages shows how long the machine has run and what it has cost so far. **Stop** pauses it; the next message (or **Start**) starts it again. **Bring it to this Mac** brings the last changes back and deletes the machine.
+
+## Computer use
+
+Agents can check desktop apps (not only web pages) with `threadline-computer`: open an app, read its window, click, type, press keys, take a screenshot and quit without saving. The first time an agent wants an app, the chat asks you: **Allow for this feature**, **Always in this repository** or **Don't allow**; the run waits for your answer. Each action shows in the chat with its screenshot, and **Watch replay** pages through them (← →). Apps allowed always are listed in Repository setup, where you can take them back.
+
+For a macOS app, Repository setup offers a starter journey command (`threadline/journeys/macos.sh`) that drives the app this way; put a screen's steps in `threadline/journeys/macos/<screen id>.sh`. Journey commands can use the same tool: run in a journey, `threadline-computer type TextEdit "hello" --step "Write a line"` adds a step with its screenshot to the run.
+
+macOS asks once to let Threadline control your computer (Privacy & Security → Accessibility) and record the screen (Screen Recording). Apps can't be driven while the Mac is locked.
+
 ## Session history
 
 **Sessions** in the sidebar lists every Claude Code and Codex chat for this repository and its feature folders, including ones you started in a terminal or your editor. Threadline reads them from `~/.claude/projects` and `~/.codex/sessions`; nothing is copied.

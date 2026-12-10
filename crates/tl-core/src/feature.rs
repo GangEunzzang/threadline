@@ -166,6 +166,8 @@ impl ShipView {
 pub enum AskKind {
     Question,
     Permission,
+    /// The agent wants to drive a desktop app; the text is the app.
+    Computer,
 }
 
 /// Something the agent asked of you that hasn't been answered yet.
@@ -338,6 +340,9 @@ pub struct FeatureView {
     pub waiting_agent: Option<String>,
     /// Accounts the person chose for this feature, per agent.
     pub accounts: Vec<crate::account::AccountPick>,
+    /// The machine elsewhere the feature runs on; None on this Mac.
+    pub cloud: Option<crate::cloud::CloudView>,
+    pub computer: crate::computer::ComputerAccess,
     /// Other repositories of the project taking part in this feature.
     pub linked: Vec<crate::project::LinkedRepo>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
@@ -640,7 +645,8 @@ impl FeatureView {
                     let text = if target.is_empty() { tool.clone() } else { target.clone() };
                     asked = Some(AgentAsk { kind: AskKind::Permission, text, at_ms: e.at_ms });
                 }
-                EventKind::MessageSent { .. } | EventKind::ToolAllowed { .. } | EventKind::AskAnswered { .. } => asked = None,
+                EventKind::MessageSent { .. } | EventKind::ToolAllowed { .. } | EventKind::AskAnswered { .. } | EventKind::ComputerAnswered { .. } => asked = None,
+                EventKind::ComputerAsked { app } => asked = Some(AgentAsk { kind: AskKind::Computer, text: app.clone(), at_ms: e.at_ms }),
                 EventKind::WorkerOf { parent: p } => parent = Some(p.clone()),
                 EventKind::WorkerWaiting { after, agent } => {
                     waiting_for = Some(after.clone());
@@ -770,6 +776,15 @@ impl FeatureView {
                 | EventKind::TaskStep { .. }
                 | EventKind::TaskFinished { .. }
                 | EventKind::AccountSwitched { .. }
+                | EventKind::CloudRequested { .. }
+                | EventKind::CloudStep { .. }
+                | EventKind::CloudReady { .. }
+                | EventKind::CloudPulled { .. }
+                | EventKind::CloudStopping
+                | EventKind::CloudStopped { .. }
+                | EventKind::CloudFailed { .. }
+                | EventKind::CloudRemoved { .. }
+                | EventKind::ComputerUsed { .. } => {}
                 | EventKind::RepoLinked { .. }
                 | EventKind::RepoUnlinked { .. }
                 | EventKind::LinkedChecksFinished { .. }
@@ -833,6 +848,8 @@ impl FeatureView {
             waiting_for,
             waiting_agent,
             accounts,
+            cloud: crate::cloud::CloudView::project(events),
+            computer: crate::computer::ComputerAccess::project(events),
             linked: crate::project::linked_repos(events),
             created_ms,
             updated_ms,

@@ -25,6 +25,7 @@ export const keys = {
   releaseDraft: (repo: string) => ["release-draft", repo] as const,
   pins: (repo: string) => ["pins", repo] as const,
   crashes: ["crashes"] as const,
+  cloudProviders: (repo: string) => ["cloud-providers", repo] as const,
   projects: ["projects"] as const,
   remoteHosts: ["remote-hosts"] as const,
   linked: (repo: string, id: string) => ["linked", repo, id] as const,

@@ -56,6 +56,32 @@ fn android_package(app: &Path) -> Option<String> {
         .find_map(|g| g.lines().find_map(|l| after(l, "applicationId")).map(String::from))
 }
 
+struct MacApp {
+    found: String,
+    name: String,
+    /// The same project also builds for iOS.
+    ios: bool,
+}
+
+/// A macOS app: an Xcode project built for `macosx`, or a Swift package with a macOS executable.
+fn mac_app(app: &Path) -> Option<MacApp> {
+    if let Some(project) = find_suffix(app, ".xcodeproj", 2) {
+        let pbx = fs::read_to_string(project.join("project.pbxproj")).unwrap_or_default();
+        if pbx.contains("SDKROOT = macosx") {
+            let stem = project.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = pbx.lines().find_map(|l| after(l, "PRODUCT_NAME")).map(String::from).unwrap_or(stem);
+            let found = project.strip_prefix(app).map(|r| r.display().to_string()).unwrap_or_default();
+            return Some(MacApp { found, name, ios: pbx.contains("SDKROOT = iphoneos") });
+        }
+    }
+    let swift = fs::read_to_string(app.join("Package.swift")).ok()?;
+    if !(swift.contains(".macOS(") && swift.contains("executableTarget")) {
+        return None;
+    }
+    let name = swift.split("executableTarget(").nth(1).and_then(|rest| rest.split('"').nth(1)).map(String::from)?;
+    Some(MacApp { found: "Package.swift".into(), name, ios: swift.contains(".iOS(") })
+}
+
 pub fn stacks(repo: &Path, scope: &ScanScope) -> StackHints {
     let app = scope.app.as_deref().map(|a| repo.join(a)).filter(|p| p.is_dir()).unwrap_or_else(|| repo.to_path_buf());
     let pkg = json(&app.join("package.json")).or_else(|| json(&repo.join("package.json"))).unwrap_or(Value::Null);
@@ -71,8 +97,9 @@ pub fn stacks(repo: &Path, scope: &ScanScope) -> StackHints {
         .map(|d| format!("package.json · {d}"))
         .or_else(|| found(!is_rn && has_dep(&pkg, "react-dom"), "package.json · react-dom"))
         .or_else(|| found(app.join("index.html").is_file(), "index.html"));
+    let mac = mac_app(&app);
     let ios = found(app.join("ios").is_dir(), "ios/")
-        .or_else(|| find_suffix(&app, ".xcodeproj", 2).map(|p| p.strip_prefix(&app).map(|r| r.display().to_string()).unwrap_or_default()))
+        .or_else(|| find_suffix(&app, ".xcodeproj", 2).filter(|_| mac.as_ref().is_none_or(|m| m.ios)).map(|p| p.strip_prefix(&app).map(|r| r.display().to_string()).unwrap_or_default()))
         .or_else(|| found(is_expo, "Expo"));
     let android = found(app.join("android").is_dir(), "android/")
         .or_else(|| found(app.join("build.gradle").is_file() || app.join("build.gradle.kts").is_file(), "build.gradle"))
@@ -94,6 +121,8 @@ pub fn stacks(repo: &Path, scope: &ScanScope) -> StackHints {
         ios,
         android,
         maestro,
+        mac: mac.as_ref().map(|m| m.found.clone()),
+        mac_app: mac.map(|m| m.name),
         bundle_id: text(expo.as_ref().and_then(|e| e.pointer("/ios/bundleIdentifier"))).or_else(|| bundle_id(&app)),
         package: text(expo.as_ref().and_then(|e| e.pointer("/android/package"))).or_else(|| android_package(&app)),
         scheme: text(expo.as_ref().and_then(|e| e.get("scheme"))),
@@ -110,6 +139,22 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("dir");
         dir
+    }
+
+    #[test]
+    fn finds_mac_apps_from_xcode_projects_and_swift_packages() {
+        let dir = repo("mac");
+        fs::create_dir_all(dir.join("Shop.xcodeproj")).expect("dir");
+        fs::write(dir.join("Shop.xcodeproj/project.pbxproj"), "SDKROOT = macosx;\n\t\tPRODUCT_NAME = \"$(TARGET_NAME)\";\n").expect("w");
+        let h = stacks(&dir, &ScanScope::default());
+        assert_eq!((h.mac.as_deref(), h.mac_app.as_deref(), h.ios), (Some("Shop.xcodeproj"), Some("Shop"), None));
+        let _ = fs::remove_dir_all(&dir);
+
+        let dir = repo("swiftpm");
+        fs::write(dir.join("Package.swift"), "let package = Package(name: \"Notes\", platforms: [.macOS(.v14)], targets: [.executableTarget(name: \"NotesApp\")])").expect("w");
+        let h = stacks(&dir, &ScanScope::default());
+        assert_eq!((h.mac.as_deref(), h.mac_app.as_deref()), (Some("Package.swift"), Some("NotesApp")));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

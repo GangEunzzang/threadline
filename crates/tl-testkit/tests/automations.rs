@@ -75,6 +75,9 @@ fn setup(script: Vec<AgentEvent>, checks_ok: bool) -> Setup {
     let vcs = Arc::new(FakeVcs::default());
     let prs = Arc::new(ListedPrs::default());
     let ports = Ports {
+        providers: Arc::new(Vec::new),
+        computer: Arc::new(tl_testkit::MemoryComputerPrefs::default()),
+        agent_env: Vec::new(),
         store: Arc::new(SqliteEventStore::in_memory().expect("store")),
         specs: Arc::new(MemorySpecs::default()),
         vcs: vcs.clone(),

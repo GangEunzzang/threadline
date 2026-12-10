@@ -402,6 +402,10 @@ pub struct FakeVcs {
     pub behind: std::sync::atomic::AtomicU32,
     /// Files the next merge from upstream conflicts on.
     pub conflicts: Mutex<Vec<String>>,
+    /// `<commit> since <commit>` for every bundle made.
+    pub bundles: Mutex<Vec<String>>,
+    /// Every patch applied to a feature folder.
+    pub patches: Mutex<Vec<String>>,
     pub pushes: Mutex<Vec<String>>,
     pub rebases: Mutex<Vec<String>>,
     /// Uncommitted files once something touched them; until then one unstaged change to `src/lib.rs`.
@@ -579,6 +583,16 @@ impl Vcs for FakeVcs {
     fn push(&self, _worktree: &Path, branch: &str) -> PortResult<()> {
         self.pushes.lock().expect("lock").push(branch.into());
         Ok(())
+    }
+    fn bundle(&self, _worktree: &Path, commit: &str, _name: &str, since: Option<&str>) -> PortResult<Vec<u8>> {
+        self.bundles.lock().expect("lock").push(format!("{commit} since {}", since.unwrap_or("-")));
+        Ok(format!("bundle of {commit}").into_bytes())
+    }
+    fn apply_patch(&self, _worktree: &Path, patch: &[u8]) -> PortResult<Vec<String>> {
+        let text = String::from_utf8_lossy(patch).into_owned();
+        let files = text.lines().filter_map(|l| l.strip_prefix("+++ b/")).map(str::to_string).collect();
+        self.patches.lock().expect("lock").push(text);
+        Ok(files)
     }
     fn force_push(&self, _worktree: &Path, branch: &str) -> PortResult<()> {
         self.pushes.lock().expect("lock").push(format!("{branch} (force)"));
@@ -1242,6 +1256,100 @@ impl tl_core::ports::BotBook for MemoryBotBook {
     fn log(&self, entry: &tl_core::BotActivity) -> PortResult<()> {
         if let Ok(mut a) = self.activity.lock() {
             a.push(entry.clone());
+        }
+        Ok(())
+    }
+}
+
+/// A cloud provider that keeps what it was asked to do. Its machines have `claude` unless `no_agent` is set.
+#[derive(Default)]
+pub struct FakeProvider {
+    pub calls: Mutex<Vec<String>>,
+    pub scripts: Mutex<Vec<String>>,
+    pub no_agent: AtomicBool,
+    pub stopped: AtomicBool,
+    pub not_ready: AtomicBool,
+    /// What the machine reports as changed after a run.
+    pub changes: Mutex<String>,
+}
+
+impl FakeProvider {
+    fn call(&self, what: String) {
+        self.calls.lock().expect("lock").push(what);
+    }
+}
+
+impl tl_core::ports::WorkspaceProvider for FakeProvider {
+    fn id(&self) -> String {
+        "fake".into()
+    }
+    fn info(&self, _repo: &Path) -> tl_core::cloud::CloudProvider {
+        let ready = !self.not_ready.load(Ordering::SeqCst);
+        tl_core::cloud::CloudProvider {
+            id: "fake".into(),
+            label: "Fake cloud".into(),
+            machine: "2 cores".into(),
+            ready,
+            reason: (!ready).then(|| "Sign in first.".into()),
+            fix: None,
+            cost_per_hour: Some(0.36),
+            free: false,
+            tested: true,
+        }
+    }
+    fn create(&self, _repo: &Path, name: &str, feature: &str, idle_min: u32, log: &dyn Fn(&str)) -> PortResult<tl_core::ports::Machine> {
+        log("Creating");
+        self.call(format!("create {name} {idle_min}"));
+        Ok(tl_core::ports::Machine { name: name.into(), dir: format!("/home/me/threadline/{feature}") })
+    }
+    fn state(&self, _machine: &tl_core::ports::Machine) -> tl_core::ports::MachineState {
+        if self.stopped.load(Ordering::SeqCst) {
+            tl_core::ports::MachineState::Stopped
+        } else {
+            tl_core::ports::MachineState::Running
+        }
+    }
+    fn start(&self, machine: &tl_core::ports::Machine) -> PortResult<()> {
+        self.stopped.store(false, Ordering::SeqCst);
+        self.call(format!("start {}", machine.name));
+        Ok(())
+    }
+    fn stop(&self, machine: &tl_core::ports::Machine) -> PortResult<()> {
+        self.stopped.store(true, Ordering::SeqCst);
+        self.call(format!("stop {}", machine.name));
+        Ok(())
+    }
+    fn destroy(&self, machine: &tl_core::ports::Machine) -> PortResult<()> {
+        self.call(format!("destroy {}", machine.name));
+        Ok(())
+    }
+    fn exec(&self, _machine: &tl_core::ports::Machine, script: &str, _input: &[u8]) -> PortResult<tl_core::ports::Exec> {
+        self.scripts.lock().expect("lock").push(script.into());
+        if script.starts_with("command -v") {
+            return Ok(tl_core::ports::Exec { ok: !self.no_agent.load(Ordering::SeqCst), ..Default::default() });
+        }
+        let stdout = if script.contains("--binary") { self.changes.lock().expect("lock").clone().into_bytes() } else { Vec::new() };
+        Ok(tl_core::ports::Exec { ok: true, stdout, stderr: String::new() })
+    }
+    fn remote(&self, machine: &tl_core::ports::Machine) -> tl_core::cloud::RemoteExec {
+        self.call(format!("remote {}", machine.name));
+        tl_core::cloud::RemoteExec { prefix: vec!["fake-ssh".into(), machine.name.clone()], dir: machine.dir.clone(), line: true }
+    }
+    fn shell(&self, machine: &tl_core::ports::Machine) -> String {
+        format!("fake-ssh {}", machine.name)
+    }
+}
+
+#[derive(Default)]
+pub struct MemoryComputerPrefs(pub Mutex<Vec<String>>);
+
+impl tl_core::ports::ComputerPrefs for MemoryComputerPrefs {
+    fn always(&self, _repo: &Path) -> Vec<String> {
+        self.0.lock().map(|v| v.clone()).unwrap_or_default()
+    }
+    fn set_always(&self, _repo: &Path, apps: &[String]) -> PortResult<()> {
+        if let Ok(mut v) = self.0.lock() {
+            *v = apps.to_vec();
         }
         Ok(())
     }
