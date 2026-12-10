@@ -116,6 +116,8 @@ async function tapIf(locator) {
   if (await locator.count()) await locator.first().click();
 }
 
+export const macOnly = [DOCKER_MISSING];
+
 export default {
   [GLANCE]: async (t) => {
     await t.step("A shop with eight screens, their runs and two features", async () => {

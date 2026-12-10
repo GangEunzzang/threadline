@@ -41,6 +41,8 @@ async function providersLoaded(t) {
   await t.until(async () => !(await t.page.getByText("Looking for Docker, gh and other CLIs…").isVisible()), { timeout: 20_000, what: "the providers to load" });
 }
 
+export const macOnly = [NO_DOCKER];
+
 export default {
   "Pick where a feature runs": async (t) => {
     let ms = 0;
