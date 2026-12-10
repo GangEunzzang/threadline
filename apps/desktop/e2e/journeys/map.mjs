@@ -396,9 +396,12 @@ export default {
       await t.see(t.page.getByRole("complementary", { name: "Budget" }));
       if (await t.page.getByText("already running").count()) throw new Error("an error banner showed");
     });
-    await t.step("Dark", async () => {
+    await t.step("Dark, with the next run", async () => {
       await t.theme("dark");
+      await t.until(async () => (await t.rpc("map.runs", { repo: t.repo, screen: "budget", feature: null })).every((r) => r.finished_ms), { timeout: 20_000, what: "the run to end" });
+      await t.rpc("map.run", { repo: t.repo, screen: "budget" });
       await t.see(t.page.getByRole("complementary", { name: "Budget" }), 10_000);
+      await t.see(t.page.getByRole("status").filter({ hasText: /Step \d/ }).first());
     });
   },
 

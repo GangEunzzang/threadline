@@ -212,7 +212,15 @@ mod tests {
         let listener = std::os::unix::net::UnixListener::bind(&sock).expect("binds");
         assert!(socket_answers(&sock));
         drop(listener);
-        assert!(!socket_answers(&sock), "a socket file left behind is not a running companion");
+        // A command another test spawns at that moment can hold the listener open for a while (macOS sets close-on-exec after creating it).
+        let gone = (0..40).any(|_| {
+            let up = socket_answers(&sock);
+            if up {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            !up
+        });
+        assert!(gone, "a socket file left behind is not a running companion");
         let _ = std::fs::remove_dir_all(dir);
     }
 }
