@@ -12,7 +12,8 @@
 @keyframes pulse { 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
 .questions { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--tl-radius-control); border: 1px solid var(--tl-you-line); background: var(--tl-you-soft); }
-.questionsTitle { margin: 0; font-size: var(--tl-size-body); font-weight: var(--tl-weight-strong); color: var(--tl-you); }
+.questionsTitle { display: flex; align-items: center; gap: var(--tl-space-4); margin: 0; font-size: var(--tl-size-body); font-weight: var(--tl-weight-strong); color: var(--tl-ink); }
+.questionsTitle[data-open="true"]::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--tl-you); }
 .questionList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .question { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--tl-radius-control); background: var(--tl-panel); }
 .questionText { font-weight: var(--tl-weight-medium); line-height: 1.5; }

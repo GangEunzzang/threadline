@@ -408,10 +408,10 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
               <>
                 <section className={styles.summary}>
                   <div className={styles.summaryText}>
-                    <h1 className={styles.hero}>
-                      {t.plural(all.length, "screenOne", "screenMany")}
-                      {count("failing") > 0 && <span className={styles.failing}>{t("failingCount", { n: count("failing") })}</span>}
-                    </h1>
+                    <div className={styles.heroRow}>
+                      <h1 className={styles.hero}>{t.plural(all.length, "screenOne", "screenMany")}</h1>
+                      {count("failing") > 0 && <Badge tone="bad">{t("failingCount", { n: count("failing") })}</Badge>}
+                    </div>
                     <p className={styles.help}>{t("summary", { passing: count("passing"), changing: count("changing"), untested: count("untested") })}</p>
                     {!v.living.follows && <p className={styles.help}>{t("manual")}</p>}
                   </div>

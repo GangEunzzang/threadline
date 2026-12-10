@@ -25,7 +25,8 @@
 .head { position: absolute; left: 0; bottom: 100%; box-sizing: border-box; width: calc(1280px * var(--z)); padding: 0 2px 6px; display: flex; align-items: center; gap: 6px; transform: scale(calc(1 / var(--z))); transform-origin: 0 100%; font-size: var(--tl-size-meta); color: var(--tl-sub); }
 .title { font-weight: var(--tl-weight-strong); color: var(--tl-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .versions { height: 24px; padding: 0 4px; border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); background: var(--tl-panel); color: var(--tl-ink); font: inherit; font-size: var(--tl-size-meta); }
-.ok { display: inline-flex; align-items: center; gap: 4px; color: var(--tl-ok); white-space: nowrap; }
+.ok { display: inline-flex; align-items: center; gap: 4px; color: var(--tl-sub); white-space: nowrap; }
+.ok svg { color: var(--tl-ok); }
 .drafting { display: inline-flex; align-items: center; gap: 6px; color: var(--tl-accent); white-space: nowrap; }
 .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--tl-accent); animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.3; } }

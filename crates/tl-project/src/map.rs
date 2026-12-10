@@ -26,9 +26,14 @@ fn title_case(s: &str) -> String {
     if words.is_empty() { "Home".into() } else { words.join(" ") }
 }
 
+/// `/wishlist.html` → `/wishlist`: the page, without the file extension a static site serves it with.
+fn page_path(route: &str) -> &str {
+    route.strip_suffix(".html").unwrap_or(route)
+}
+
 /// `/settings/billing` → area "Settings", screen "Billing".
 fn names(route: &str) -> (String, String) {
-    let parts: Vec<&str> = route.split('/').filter(|p| !p.is_empty() && !p.starts_with('(')).collect();
+    let parts: Vec<&str> = page_path(route).split('/').filter(|p| !p.is_empty() && !p.starts_with('(')).collect();
     let clean = |p: &str| p.trim_start_matches('[').trim_end_matches(']').trim_start_matches(':').to_string();
     match parts.as_slice() {
         [] => ("Home".into(), "Home".into()),
@@ -157,7 +162,7 @@ pub(crate) fn draft(repo: &Path, test_command: Option<&str>, scope: &ScanScope) 
     let mut areas: BTreeMap<String, Vec<MapScreen>> = BTreeMap::new();
     for (route, file) in &found {
         let (area, name) = names(route);
-        let id = if route == "/" { "home".to_string() } else { route.trim_matches('/').replace(['/', '[', ']', ':', '.'], "-") };
+        let id = if route == "/" { "home".to_string() } else { page_path(route).trim_matches('/').replace(['/', '[', ']', ':', '.'], "-") };
         let journeys = tests
             .iter()
             .filter(|(path, _)| found.len() == 1 || path.to_lowercase().contains(&name.to_lowercase().replace(' ', "-")) || path.to_lowercase().contains(&id))
@@ -224,6 +229,20 @@ mod tests {
         assert_eq!(billing.journeys[0].command.as_deref(), Some("npx playwright test"));
         LocalMaps.write(&d, &map).expect("writes");
         assert_eq!(LocalMaps.read(&d).expect("reads"), Some(map));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_root_html_page_is_named_without_its_extension() {
+        let d = std::env::temp_dir().join(format!("tl-map-html-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).expect("dir");
+        for f in ["index.html", "wishlist.html", "gift-cards.html"] {
+            fs::write(d.join(f), "<!doctype html>").expect("w");
+        }
+        let map = draft(&d, None, &ScanScope::default());
+        let screens: Vec<(&str, &str, &str, &str)> = map.areas.iter().flat_map(|a| a.screens.iter().map(move |s| (a.name.as_str(), s.id.as_str(), s.name.as_str(), s.route.as_str()))).collect();
+        assert_eq!(screens, vec![("Gift Cards", "gift-cards", "Gift Cards", "/gift-cards.html"), ("Home", "home", "Home", "/"), ("Wishlist", "wishlist", "Wishlist", "/wishlist.html")]);
         let _ = fs::remove_dir_all(&d);
     }
 

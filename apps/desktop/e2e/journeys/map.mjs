@@ -150,6 +150,8 @@ export default {
       for (const n of names) await t.see(t.page.getByRole("button", { name: new RegExp(`^${n}`) }).first());
       const shots = await t.page.locator("ul img").count();
       if (shots < 6) throw new Error(`only ${shots} screenshots on the cards`);
+      const areas = await t.page.getByRole("heading", { level: 2 }).allInnerTexts();
+      if (!areas.some((a) => a.startsWith("Wishlist")) || areas.some((a) => a.includes(".html"))) throw new Error(`areas: ${areas.join(", ")}`);
     });
     await t.step("Each card says its state in a word or a count", async () => {
       for (const s of ["5/5", "2/3", "3/3", "2/2", "Out of date", "New", "No journey"]) await t.see(t.page.getByText(s, { exact: true }).first());
@@ -261,7 +263,7 @@ export default {
       await t.see(list.getByText("New", { exact: true }));
       await t.see(list.getByText("Route gone", { exact: true }));
       await t.see(list.getByText("Out of date", { exact: true }));
-      await t.see(list.getByText("About.html", { exact: true }));
+      await t.see(list.getByText("About", { exact: true }));
     });
     await t.step("The screens show it", async () => {
       await t.see(t.page.getByRole("button", { name: /About/ }).first());
