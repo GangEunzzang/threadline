@@ -1,5 +1,6 @@
 mod args;
 mod client;
+mod live;
 mod place;
 mod show;
 
@@ -30,6 +31,9 @@ Features
   checks run [FEAT-n]                 Run checks and wait for the result (--command, --no-wait)
   ship [FEAT-n]                       Open a pull request (--merge to merge, --draft)
   map run <screen>                    Run a feature-map screen's journeys
+  map run --all                       Run every screen's journeys, one after another (--failing or --out-of-date
+                                      for some of them, --wait to wait and print how each went)
+  live -- <command>                   Serve the JPEG frames a command writes as a live stream for the run panel
 
 Folders and terminals
   folder [FEAT-n]                     Feature folder, branch and base commit
@@ -160,7 +164,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, String> {
         ["ship", ..] => &["merge", "pr", "draft"],
         ["terminals", "send", ..] => &["no-enter"],
         ["wait", ..] => &["any", "checks"],
-        ["map", ..] => &["wait"],
+        ["map", ..] => &["wait", "all", "failing", "out-of-date"],
         _ => &[],
     };
     if let Some(flag) = ctx.args.unknown_flags(known) {
@@ -182,6 +186,11 @@ fn run(ctx: &mut Ctx) -> Result<Out, String> {
         ["stop", ..] => stop(ctx),
         ["checks", "run", ..] => checks(ctx),
         ["ship", ..] => ship(ctx),
+        ["map", "run"] if ctx.args.flag("all") => map_run_all(ctx),
+        ["live", rest @ ..] => {
+            let command: Vec<String> = rest.iter().map(|w| w.to_string()).collect();
+            live::run(&command).map(|_| Out::new(Value::Null, String::new()))
+        }
         ["map", "run", screen] => {
             let repo = ctx.repo()?;
             ctx.call(Request::MapRun { repo, screen: screen.to_string() })?;
@@ -493,6 +502,56 @@ fn wait_map(ctx: &mut Ctx, screen: &str, timeout: Option<u64>) -> Result<Out, St
         }
         ctx.client()?.next_event(Duration::from_secs(2))?;
     }
+}
+
+fn map_run_all(ctx: &mut Ctx) -> Result<Out, String> {
+    let scope = match (ctx.args.flag("failing"), ctx.args.flag("out-of-date")) {
+        (true, true) => return Err("Pick one of --failing and --out-of-date.".into()),
+        (true, false) => tl_core::RunScope::Failing,
+        (false, true) => tl_core::RunScope::Stale,
+        _ => tl_core::RunScope::All,
+    };
+    let repo = ctx.repo()?;
+    let queue: tl_core::QueueView = parse(ctx.call(Request::MapRunAll { repo, scope })?)?;
+    let batch = queue.batch.ok_or("Run all didn't start.")?;
+    if !ctx.args.flag("wait") {
+        let names: Vec<&str> = batch.items.iter().map(|i| i.screen.as_str()).collect();
+        return Ok(Out::new(serde_json::to_value(&batch).unwrap_or_default(), format!("Running {} screens one after another: {}. Watch them on the Map, or wait with --wait.", names.len(), names.join(", "))));
+    }
+    let timeout = timeout_secs(ctx)?;
+    let started = Instant::now();
+    loop {
+        let repo = ctx.repo()?;
+        let map: tl_core::map::MapView = parse(ctx.call(Request::MapGet { repo })?)?;
+        let Some(b) = map.queue.batch.filter(|b| b.id == batch.id) else { return Err("Run all was cleared before it finished.".into()) };
+        if b.finished_ms.is_some() {
+            return Ok(batch_summary(&b));
+        }
+        if timed_out(timeout, started) {
+            return Ok(still_waiting(json!({ "batch": b.id, "timed_out": true }), format!("{} of {} screens done; they keep running.", b.done(), b.items.len())));
+        }
+        ctx.client()?.next_event(Duration::from_secs(2))?;
+    }
+}
+
+/// One line per screen, then the totals; exit code 1 when one failed or Run all was stopped.
+fn batch_summary(b: &tl_core::RunBatch) -> Out {
+    use tl_core::BatchOutcome as O;
+    let mut text = String::new();
+    for i in &b.items {
+        let (mark, word) = match i.outcome {
+            Some(O::Passed) => ("✓", "passed"),
+            Some(O::Failed) => ("✗", "failed"),
+            Some(O::Stopped) => ("-", "stopped"),
+            Some(O::Skipped) | None => ("-", "skipped"),
+        };
+        text.push_str(&format!("{mark} {} {word}{}\n", i.screen, i.run.as_deref().map(|r| format!(" · {r}")).unwrap_or_default()));
+    }
+    let failed = b.count(O::Failed);
+    text.push_str(&format!("{} passed · {failed} failed{}", b.count(O::Passed), if b.stopped { " · stopped" } else { "" }));
+    let mut out = Out::new(serde_json::to_value(b).unwrap_or_default(), text);
+    out.code = if failed > 0 || b.stopped { 1 } else { 0 };
+    out
 }
 
 /// Until the feature's checks have finished; exit code 1 when they failed.

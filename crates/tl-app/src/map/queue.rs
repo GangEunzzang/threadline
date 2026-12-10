@@ -1,6 +1,7 @@
-use crate::{App, AppResult};
+use crate::{App, AppError, AppResult};
 use std::time::Duration;
-use tl_core::{FeatureId, QueueView, QueuedRun};
+use tl_core::map::Health;
+use tl_core::{t, BatchItem, BatchOutcome, FeatureId, QueueView, QueuedRun, RunBatch, RunScope};
 
 const POLL: Duration = Duration::from_millis(300);
 
@@ -13,6 +14,29 @@ pub(crate) struct Queue {
     stop_current: bool,
 }
 
+impl Queue {
+    fn settle_batch(&mut self, screen: &str, run: Option<String>, outcome: BatchOutcome, now: i64) {
+        let Some(b) = self.view.batch.as_mut().filter(|b| b.finished_ms.is_none()) else { return };
+        if let Some(item) = b.items.iter_mut().find(|i| i.screen == screen && i.outcome.is_none()) {
+            item.run = run.or(item.run.take());
+            item.outcome = Some(outcome);
+        }
+        self.finish_batch_if_done(now);
+    }
+
+    fn finish_batch_if_done(&mut self, now: i64) {
+        let busy = self.view.current.iter().chain(&self.view.waiting).any(|q| q.batch);
+        if let Some(b) = self.view.batch.as_mut().filter(|b| b.finished_ms.is_none())
+            && !busy
+        {
+            for item in b.items.iter_mut().filter(|i| i.outcome.is_none()) {
+                item.outcome = Some(BatchOutcome::Stopped);
+            }
+            b.finished_ms = Some(now);
+        }
+    }
+}
+
 impl App {
     pub fn queue_view(&self) -> QueueView {
         self.inner.queue.lock().map(|q| q.view.clone()).unwrap_or_default()
@@ -22,8 +46,10 @@ impl App {
     pub(crate) fn enqueue(&self, runs: Vec<QueuedRun>) {
         let Ok(mut q) = self.inner.queue.lock() else { return };
         for run in runs {
-            if !q.view.has(run.feature.as_ref(), &run.screen) {
-                q.view.waiting.push(run);
+            let view = &mut q.view;
+            match view.waiting.iter_mut().chain(view.current.iter_mut()).find(|r| r.feature == run.feature && r.screen == run.screen) {
+                Some(there) => there.batch |= run.batch,
+                None => view.waiting.push(run),
             }
         }
         if q.working || q.view.waiting.is_empty() {
@@ -41,6 +67,8 @@ impl App {
                 if q.view.waiting.is_empty() {
                     q.view.current = None;
                     q.working = false;
+                    let now = self.inner.ports.clock.now_ms();
+                    q.finish_batch_if_done(now);
                     return;
                 }
                 let next = q.view.waiting.remove(0);
@@ -48,8 +76,24 @@ impl App {
                 q.stop_current = false;
                 next
             };
-            if let Err(e) = self.run_queued(&next) {
+            let result = self.run_queued(&next);
+            if let Err(e) = &result {
                 eprintln!("queued run of {} skipped: {e}", next.screen);
+            }
+            let Ok(mut q) = self.inner.queue.lock() else { return };
+            let currently_batch = q.view.current.as_ref().is_some_and(|c| c.batch);
+            if next.feature.is_none() && (next.batch || currently_batch) {
+                let cancelled = q.stop_current;
+                let outcome = match &result {
+                    _ if cancelled => BatchOutcome::Stopped,
+                    Ok(Some((_, true))) => BatchOutcome::Passed,
+                    Ok(Some((_, false))) => BatchOutcome::Failed,
+                    Ok(None) | Err(_) => BatchOutcome::Skipped,
+                };
+                let run = result.ok().flatten().map(|(id, _)| id);
+                let now = self.inner.ports.clock.now_ms();
+                q.view.current = None;
+                q.settle_batch(&next.screen, run, outcome, now);
             }
         }
     }
@@ -61,31 +105,118 @@ impl App {
     /// Takes a screen off the queue, or stops it when it is the one running now. The stopped run is kept as stopped.
     pub fn cancel_screen_run(&self, feature: Option<&FeatureId>, screen: &str) -> QueueView {
         if let Ok(mut q) = self.inner.queue.lock() {
+            let removed: Vec<QueuedRun> = q.view.waiting.iter().filter(|r| r.feature.as_ref() == feature && r.screen == screen).cloned().collect();
             q.view.waiting.retain(|r| !(r.feature.as_ref() == feature && r.screen == screen));
             if q.view.current.as_ref().is_some_and(|r| r.feature.as_ref() == feature && r.screen == screen) {
                 q.stop_current = true;
+            }
+            let now = self.inner.ports.clock.now_ms();
+            for r in removed.iter().filter(|r| r.batch) {
+                q.settle_batch(&r.screen, None, BatchOutcome::Stopped, now);
             }
         }
         self.queue_view()
     }
 
-    fn run_queued(&self, q: &QueuedRun) -> AppResult<()> {
+    /// Runs the run's screen and waits for it; the run's id and whether it passed, or nothing when it was stopped before starting.
+    fn run_queued(&self, q: &QueuedRun) -> AppResult<Option<(String, bool)>> {
         let map = self.inner.ports.maps.read(self.repo())?.unwrap_or_default();
         let screen = self.screen(&map, &q.screen)?;
         let feature = q.feature.as_ref().map(|f| self.load(f)).transpose()?;
         if self.current_cancelled() {
-            return Ok(());
+            return Ok(None);
         }
-        self.start_run(&screen, feature.as_ref(), q.auto)?;
         let key = self.map_key(&q.screen, q.feature.as_ref());
-        while self.inner.ports.processes.view(&key).is_some_and(|p| p.running) {
+        let id = match self.start_run(&screen, feature.as_ref(), q.auto) {
+            Ok(id) => id,
+            Err(e) => {
+                // Already going, started by someone else: its result counts.
+                let going = self.settle_runs(&q.screen).into_iter().find(|r| r.running() && r.feature == q.feature).map(|r| r.id);
+                going.ok_or(e)?
+            }
+        };
+        loop {
+            let running = self.inner.ports.processes.view(&key).is_some_and(|p| p.running) || self.settle_runs(&q.screen).iter().any(|r| r.id == id && r.running());
+            if !running {
+                break;
+            }
             if self.current_cancelled() {
                 self.inner.ports.processes.stop(&key);
                 break;
             }
             std::thread::sleep(POLL);
         }
-        self.settle_runs(&q.screen);
-        Ok(())
+        let passed = self.settle_runs(&q.screen).iter().find(|r| r.id == id).is_some_and(|r| r.passed());
+        Ok(Some((id, passed)))
+    }
+
+    /// Queues every screen with a journey command, or only the failing or out-of-date ones, to run one after another.
+    pub fn run_all(&self, scope: RunScope) -> AppResult<QueueView> {
+        if self.queue_view().batch.is_some_and(|b| b.finished_ms.is_none()) {
+            return Err(AppError::Rejected(t!("Run all is already going. Stop it first.", "이미 전체 실행 중이에요. 먼저 멈춰 주세요.")));
+        }
+        let view = self.feature_map()?;
+        if !view.exists {
+            return Err(AppError::Rejected(t!("Draft the map first, on the Map screen.", "먼저 지도 화면에서 지도를 그려 주세요.")));
+        }
+        let features = self.list_features()?;
+        let screens: Vec<_> = view
+            .map
+            .areas
+            .iter()
+            .flat_map(|a| &a.screens)
+            .filter(|s| s.command().is_some())
+            .filter(|s| {
+                let v = view.screens.iter().find(|v| v.id == s.id);
+                match scope {
+                    RunScope::All => true,
+                    RunScope::Failing => v.is_some_and(|v| v.health == Health::Failing) && self.settle_runs(&s.id).iter().find(|r| r.feature.is_none()).is_none_or(|r| !r.interrupted),
+                    RunScope::Stale => match v.and_then(|v| v.latest.as_ref()) {
+                        None => true,
+                        Some(latest) => features.iter().any(|f| f.updated_ms > latest.started_ms && f.files.iter().any(|c| s.touches(&c.path))),
+                    },
+                }
+            })
+            .collect();
+        if screens.is_empty() {
+            return Err(AppError::Rejected(match scope {
+                RunScope::All => t!("No screen has a journey command to run yet.", "아직 실행할 사용 흐름 명령이 있는 화면이 없어요."),
+                RunScope::Failing => t!("No screen is failing.", "실패한 화면이 없어요."),
+                RunScope::Stale => t!("Every screen has run since it last changed.", "모든 화면이 마지막 변경 뒤에 실행됐어요."),
+            }));
+        }
+        let now = self.inner.ports.clock.now_ms();
+        let items = screens.iter().map(|s| BatchItem { screen: s.id.clone(), name: s.name.clone(), run: None, outcome: None }).collect();
+        if let Ok(mut q) = self.inner.queue.lock() {
+            q.view.batch = Some(RunBatch { id: format!("batch-{now}"), scope, started_ms: now, finished_ms: None, stopped: false, items });
+        }
+        self.enqueue(screens.into_iter().map(|s| QueuedRun { feature: None, screen: s.id.clone(), name: s.name.clone(), auto: false, batch: true }).collect());
+        Ok(self.queue_view())
+    }
+
+    /// Stops Run all: the screen running now is stopped and the rest are taken off the queue.
+    pub fn stop_run_all(&self) -> QueueView {
+        if let Ok(mut q) = self.inner.queue.lock() {
+            q.view.waiting.retain(|r| !r.batch);
+            if q.view.current.as_ref().is_some_and(|r| r.batch) {
+                q.stop_current = true;
+            }
+            if let Some(b) = q.view.batch.as_mut().filter(|b| b.finished_ms.is_none()) {
+                b.stopped = true;
+            }
+            let now = self.inner.ports.clock.now_ms();
+            q.finish_batch_if_done(now);
+        }
+        self.queue_view()
+    }
+
+    /// Forgets a finished Run all, so its summary goes away.
+    pub fn clear_batch(&self) -> QueueView {
+        if let Ok(mut q) = self.inner.queue.lock()
+            && q.view.batch.as_ref().is_some_and(|b| b.finished_ms.is_some())
+        {
+            q.view.batch = None;
+        }
+        self.queue_view()
     }
 }

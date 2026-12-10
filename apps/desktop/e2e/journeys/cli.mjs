@@ -3,6 +3,7 @@ import { existsSync, lstatSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { connect } from "node:net";
 import { fileURLToPath } from "node:url";
+import { batchDone, fleet } from "../lib/fleet.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const BIN = process.env.THREADLINE_CLI_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, "target"), "debug", "threadline");
@@ -14,7 +15,7 @@ function tl(t, ...args) {
   return new Promise((resolve, reject) => {
     const env = { ...process.env, THREADLINE_SOCKET: t.client.sock, THREADLINE_REPO: t.repo ?? "" };
     delete env.THREADLINE_FEATURE;
-    execFile(BIN, args, { cwd: t.repo, env, timeout: 60_000 }, (err, stdout, stderr) => {
+    execFile(BIN, args.filter((a) => a !== "--allow-fail"), { cwd: t.repo, env, timeout: 90_000 }, (err, stdout, stderr) => {
       if (err && !args.includes("--allow-fail")) reject(new Error(`threadline ${args.join(" ")}: ${stderr || stdout || err.message}`.slice(0, 600)));
       else resolve({ stdout, stderr, code: err?.code ?? 0 });
     });
@@ -88,6 +89,28 @@ export default {
       await t.goFeature("FEAT-1");
       await t.see("Build the header count", 15_000);
       await t.see("Added the header count.");
+    });
+  },
+
+  "Run every screen from the terminal": async (t) => {
+    const screens = [
+      { id: "home", name: "Home", ms: 200 },
+      { id: "cart", name: "Cart", result: "fail", ms: 200 },
+      { id: "budget", name: "Budget", ms: 200 },
+    ];
+    await t.open(fleet(t, screens), { name: "map" });
+    await t.step("threadline map run --all --wait", async () => {
+      const out = await tl(t, "map", "run", "--all", "--wait", "--timeout", "60", "--allow-fail");
+      if (out.code !== 1) throw new Error(`exit ${out.code}: ${out.stdout}`);
+      for (const line of ["✓ home passed", "✗ cart failed", "✓ budget passed", "2 passed · 1 failed"]) if (!out.stdout.includes(line)) throw new Error(`no "${line}" in: ${out.stdout}`);
+    });
+    await t.step("The Map shows the same summary", async () => {
+      await t.see("Ran 3 screens · 2 passed · 1 failed", 10_000);
+    });
+    await t.step("--failing runs only the failing screen", async () => {
+      const b = await json(t, "map", "run", "--all", "--failing");
+      if (b.items.map((i) => i.screen).join() !== "cart") throw new Error(JSON.stringify(b));
+      await batchDone(t);
     });
   },
 

@@ -11,6 +11,7 @@ import { Evidence } from "./lib/evidence.mjs";
 import { Journey } from "./lib/journey.mjs";
 import { E2E, FAKES, JOURNEYS, MAP } from "./lib/paths.mjs";
 import { startUi } from "./lib/server.mjs";
+import { screencast } from "./lib/stream.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(name);
@@ -160,11 +161,14 @@ try {
       const started = Date.now();
       let ok = true;
       let live;
+      let cast;
       let error = "";
       try {
         if (!fn) throw new Error(`no code for "${name}" in journeys/${id}.mjs`);
         await page.goto(ui.url, { timeout: 60_000 });
         if (watched) {
+          cast = await screencast(context, page).catch(() => undefined);
+          if (cast) evidence.setStream({ kind: "mjpeg", url: cast.url });
           live = setInterval(() => {
             void page.screenshot({ path: join(evidence.dir, "live.jpg"), type: "jpeg", quality: 60 }).then(() => evidence.live || evidence.setLive("live.jpg"), () => undefined);
           }, 1000);
@@ -183,6 +187,8 @@ try {
       if (t.problems.length) console.log(`  page errors: ${t.problems.slice(0, 3).join(" | ")}`);
       results.push({ screen: id, journey: name, ok, ms: Date.now() - started, error });
       clearInterval(live);
+      await cast?.close();
+      if (cast) evidence.setStream(undefined);
       await context.close();
       await stopDaemon(daemon);
     }

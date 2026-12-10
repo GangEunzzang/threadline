@@ -4,4 +4,8 @@ import type { FeatureId } from "./FeatureId";
 /**
  * A screen to run in the repository's queue, for a feature's folder or the repository itself.
  */
-export type QueuedRun = { feature: FeatureId | null, screen: string, name: string, auto: boolean, };
+export type QueuedRun = { feature: FeatureId | null, screen: string, name: string, auto: boolean, 
+/**
+ * Part of the map's Run all.
+ */
+batch: boolean, };

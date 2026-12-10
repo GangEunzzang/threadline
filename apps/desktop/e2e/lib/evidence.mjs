@@ -43,15 +43,21 @@ export class Evidence {
     this.write();
   }
 
+  setStream(stream) {
+    this.stream = stream;
+    this.write();
+  }
+
   finish() {
     this.current = null;
     this.pending = [];
     this.live = undefined;
+    this.stream = undefined;
     this.write();
   }
 
   write() {
-    const body = { target: this.target, steps: this.steps, current: this.current ?? undefined, pending: this.pending, live: this.live };
+    const body = { target: this.target, steps: this.steps, current: this.current ?? undefined, pending: this.pending, live: this.live, stream: this.stream };
     const tmp = join(this.dir, ".manifest.json.tmp");
     writeFileSync(tmp, JSON.stringify(body, null, 2));
     renameSync(tmp, join(this.dir, "manifest.json"));

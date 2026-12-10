@@ -72,6 +72,35 @@ pub struct MapScreenView {
     pub last_run: Option<ProcessView>,
     /// The newest recorded run, with its cover screenshot.
     pub latest: Option<crate::evidence::RunSummary>,
+    /// A run of this screen going now, whoever started it.
+    pub running: Option<RunningNow>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct RunningNow {
+    pub run: String,
+    pub feature: Option<FeatureId>,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub started_ms: i64,
+    /// The step on screen now.
+    pub step: Option<String>,
+    pub done: u32,
+    pub total: u32,
+}
+
+impl RunningNow {
+    pub fn of(r: &crate::evidence::MapRun) -> Self {
+        let done = r.steps.len() as u32;
+        RunningNow {
+            run: r.id.clone(),
+            feature: r.feature.clone(),
+            started_ms: r.started_ms,
+            step: r.current.as_ref().map(|s| if s.name.is_empty() { s.journey.clone() } else { s.name.clone() }),
+            done,
+            total: done + u32::from(r.current.is_some()) + r.pending.len() as u32,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

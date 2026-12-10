@@ -62,8 +62,16 @@ impl MapRuns for LocalRuns {
         runs
     }
 
+    /// `stream.json`, written by `threadline live`, stands in for a stream the manifest doesn't name.
     fn manifest(&self, repo: &Path, id: &str) -> Option<Manifest> {
-        parse_manifest(&fs::read_to_string(root(repo).join(safe_id(id).ok()?).join("manifest.json")).ok()?)
+        let dir = root(repo).join(safe_id(id).ok()?);
+        let written = fs::read_to_string(dir.join("manifest.json")).ok().and_then(|t| parse_manifest(&t));
+        let stream = fs::read_to_string(dir.join("stream.json")).ok().and_then(|t| parse_manifest(&format!("{{\"stream\":{t}}}"))).and_then(|m| m.stream);
+        match (written, stream) {
+            (Some(m), Some(s)) if m.stream.is_none() => Some(Manifest { stream: Some(s), ..m }),
+            (None, Some(s)) => Some(Manifest { stream: Some(s), ..Manifest::default() }),
+            (m, _) => m,
+        }
     }
 
     fn file(&self, repo: &Path, id: &str, name: &str) -> PortResult<String> {
@@ -127,6 +135,10 @@ mod tests {
         let listed: Vec<String> = runs.list(&repo, "home").into_iter().map(|r| r.id).collect();
         assert_eq!(listed, vec!["r2", "r1"], "newest first, one screen only");
         assert_eq!(runs.manifest(&repo, "r1").expect("manifest").steps[0].name, "Opens");
+        assert_eq!(runs.manifest(&repo, "r1").and_then(|m| m.stream), None);
+        fs::write(dir.join("stream.json"), r#"{"kind":"mjpeg","url":"http://127.0.0.1:5001/"}"#).expect("w");
+        let m = runs.manifest(&repo, "r1").expect("manifest");
+        assert_eq!((m.steps.len(), m.stream.map(|s| s.url)), (1, Some("http://127.0.0.1:5001/".to_string())));
         assert!(runs.file(&repo, "r1", "a.png").expect("png").starts_with("data:image/png;base64,"));
         assert_eq!(runs.file(&repo, "r1", "a.tree.txt").expect("tree"), "button Save");
         assert!(runs.file(&repo, "r1", "../r2/run.json").is_err());

@@ -2,10 +2,15 @@
 import type { Health } from "./Health";
 import type { ProcessView } from "./ProcessView";
 import type { RunSummary } from "./RunSummary";
+import type { RunningNow } from "./RunningNow";
 import type { ScreenChange } from "./ScreenChange";
 
 export type MapScreenView = { id: string, health: Health, changed_by: Array<ScreenChange>, last_run: ProcessView | null, 
 /**
  * The newest recorded run, with its cover screenshot.
  */
-latest: RunSummary | null, };
+latest: RunSummary | null, 
+/**
+ * A run of this screen going now, whoever started it.
+ */
+running: RunningNow | null, };

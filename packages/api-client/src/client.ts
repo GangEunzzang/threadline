@@ -159,6 +159,9 @@ export type Results = {
   "blockers.fix": BlockerView;
   "blockers.auto": string[];
   "map.cancel": QueueView;
+  "map.run_all": QueueView;
+  "map.stop_all": QueueView;
+  "map.clear_batch": QueueView;
   "qa.screens": FeatureScreens;
   "qa.run_screens": FeatureScreens;
   "map.prototype": Prototype;

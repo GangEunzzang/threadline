@@ -642,7 +642,8 @@
             "apps/desktop/src/features/feature-map",
             "apps/desktop/src/entities/run",
             "crates/tl-app/src/map",
-            "crates/tl-project/src/map.rs"
+            "crates/tl-project/src/map.rs",
+            "crates/tl-cli/src/live.rs"
           ],
           "journeys": [
             {
@@ -747,6 +748,70 @@
               ],
               "pass_when": "The card uses the manifest's title and fix, runs its command on the click, and the run passes after it succeeds",
               "watch_out": "Runs on a pretend Mac (e2e/fakes/mac): docker, brew, open, xcrun and idb_companion are stand-ins, so nothing real starts, installs or opens.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Run every screen",
+              "steps": [
+                "A map with five screens, two of them failing",
+                "Run all on the Map header",
+                "Watch the panel follow the queue",
+                "Stay on this screen, then Follow the run",
+                "Read the summary and watch a failing run",
+                "Run failing again",
+                "Korean and dark"
+              ],
+              "pass_when": "The header reads 'Running 1 of 5 · Home', the panel opens by itself and moves screen to screen with no blank frame, the summary says 'Ran 5 screens · 3 passed · 2 failed' and Run failing again runs only Cart and Checkout",
+              "watch_out": "The screens run one after another through the repository's run queue; the stand-in journey command is e2e/fakes/journey.mjs.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Stop Run all and reopen the panel",
+              "steps": [
+                "⌘K → Run all screens",
+                "Close the panel during the run",
+                "Header → Watch",
+                "Header → Stop"
+              ],
+              "pass_when": "The panel stays closed for the rest of that Run all until Watch, and Stop ends it with 'Stopped after N of 4 screens'",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "A run started elsewhere shows live",
+              "steps": [
+                "Start a screen's run outside the app (CLI, automation, RPC)",
+                "See the panel open and the row show its step",
+                "Close it; the header pill reopens it",
+                "Press the row's Watch while it runs"
+              ],
+              "pass_when": "The panel opens on Budget by itself, the row shows 'Step N', 'Running · Budget' reopens it and a second run request shows no error",
+              "watch_out": "The Map checks for runs every 3 s while idle, every second while one runs.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Watch a run as a live stream",
+              "steps": [
+                "A journey command that serves frames through threadline live",
+                "Run",
+                "See the stream marked Live",
+                "Measure the frame rate",
+                "Korean"
+              ],
+              "pass_when": "The run names an http://127.0.0.1 stream, the panel plays it marked Live, and it delivers at least 20 frames a second",
+              "watch_out": "The frames come from e2e/fakes/frames.mjs, a stand-in for idb video-stream --format mjpeg.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "A sketched fix is completed and runs",
+              "steps": [
+                "A harness that prints `ctl.mjs … down` as its fix",
+                "Run",
+                "See the card",
+                "Fix it and run again"
+              ],
+              "pass_when": "The card shows node harness/ctl.mjs \"qa maps\" down with a Fix it and run again button, and the run passes after it",
+              "watch_out": "Threadline completes the fix from the screen's own journey command; when it can't, the card shows no command.",
               "command": "node apps/desktop/e2e/run.mjs map"
             }
           ]
@@ -1432,6 +1497,16 @@
               ],
               "pass_when": "The command starts a service on its own (no crash) and stops it",
               "watch_out": "With THREADLINE_SOCKET set to a path whose folder holds no service, the command starts one in that folder; a typo'd socket path starts a daemon in an unexpected folder",
+              "command": "node apps/desktop/e2e/run.mjs cli"
+            },
+            {
+              "name": "Run every screen from the terminal",
+              "steps": [
+                "threadline map run --all --wait",
+                "threadline map run --all --failing --wait"
+              ],
+              "pass_when": "It prints one line per screen with ✓ or ✗ and exits 1 when one failed; --failing runs only the failing one",
+              "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs cli"
             }
           ]

@@ -91,6 +91,9 @@ pub struct Manifest {
     /// A recording of the whole run, written when it ends.
     #[serde(default)]
     pub video: Option<String>,
+    /// A continuous picture of the screen while the command runs, served on this Mac.
+    #[serde(default)]
+    pub stream: Option<LiveStream>,
     /// What the command found missing on the Mac, with how to fix it.
     #[serde(default)]
     pub needs: Vec<crate::blocker::Need>,
@@ -106,7 +109,24 @@ pub fn parse_manifest(json: &str) -> Option<Manifest> {
     }
     m.live = m.live.take().filter(|f| inside_run(f));
     m.video = m.video.take().filter(|f| inside_run(f));
+    m.stream = m.stream.take().filter(LiveStream::allowed);
     Some(m)
+}
+
+/// A live picture of the app a journey command serves while it runs: `mjpeg` is a multipart JPEG stream over http on this Mac.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct LiveStream {
+    pub kind: String,
+    pub url: String,
+}
+
+impl LiveStream {
+    /// Only an MJPEG stream on this Mac's loopback, so a run can't point the app at the network.
+    pub fn allowed(&self) -> bool {
+        let rest = ["http://127.0.0.1:", "http://localhost:", "http://[::1]:"].iter().find_map(|p| self.url.strip_prefix(p));
+        self.kind == "mjpeg" && rest.is_some_and(|r| r.split('/').next().is_some_and(|port| port.parse::<u16>().is_ok_and(|p| p > 0)) && !r.contains(char::is_whitespace))
+    }
 }
 
 /// A file a run may point at: a plain name or sub-path inside its own folder.
@@ -149,6 +169,9 @@ pub struct MapRun {
     /// A recording of the run to play back.
     #[serde(default)]
     pub video: Option<String>,
+    /// While running: a continuous picture of the screen.
+    #[serde(default)]
+    pub stream: Option<LiveStream>,
     /// What the command said it needed and didn't find, from `needs` in its manifest.
     #[serde(default)]
     pub needs: Vec<crate::blocker::Blocker>,
@@ -200,6 +223,65 @@ pub struct QueuedRun {
     pub screen: String,
     pub name: String,
     pub auto: bool,
+    /// Part of the map's Run all.
+    #[serde(default)]
+    pub batch: bool,
+}
+
+/// Which screens Run all takes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum RunScope {
+    #[default]
+    All,
+    Failing,
+    /// Not run yet, or changed by a feature since their newest run.
+    Stale,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum BatchOutcome {
+    Passed,
+    Failed,
+    Stopped,
+    /// It couldn't start, e.g. its command was taken off the map meanwhile.
+    Skipped,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct BatchItem {
+    pub screen: String,
+    pub name: String,
+    pub run: Option<String>,
+    pub outcome: Option<BatchOutcome>,
+}
+
+/// One Run all on the map: its screens in order with how each went.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct RunBatch {
+    pub id: String,
+    pub scope: RunScope,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub started_ms: i64,
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub finished_ms: Option<i64>,
+    pub stopped: bool,
+    pub items: Vec<BatchItem>,
+}
+
+impl RunBatch {
+    pub fn count(&self, o: BatchOutcome) -> usize {
+        self.items.iter().filter(|i| i.outcome == Some(o)).count()
+    }
+
+    pub fn done(&self) -> usize {
+        self.items.iter().filter(|i| i.outcome.is_some()).count()
+    }
 }
 
 /// The repository's run queue: one screen runs at a time, the rest wait in order.
@@ -208,6 +290,9 @@ pub struct QueuedRun {
 pub struct QueueView {
     pub current: Option<QueuedRun>,
     pub waiting: Vec<QueuedRun>,
+    /// The latest Run all, kept after it ends until it is cleared.
+    #[serde(default)]
+    pub batch: Option<RunBatch>,
 }
 
 impl QueueView {
@@ -347,6 +432,21 @@ impl From<&MapRun> for RunSummary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_live_stream_stays_on_this_mac() {
+        let s = |kind: &str, url: &str| LiveStream { kind: kind.into(), url: url.into() }.allowed();
+        assert!(s("mjpeg", "http://127.0.0.1:5123/stream"));
+        assert!(s("mjpeg", "http://localhost:9000"));
+        assert!(!s("mjpeg", "http://example.com:80/x"));
+        assert!(!s("mjpeg", "http://127.0.0.1.evil.com:80/"));
+        assert!(!s("mjpeg", "https://127.0.0.1:5123/"));
+        assert!(!s("h264", "http://127.0.0.1:5123/"));
+        let m = parse_manifest(r#"{"steps":[],"stream":{"kind":"mjpeg","url":"http://10.0.0.2:80/"}}"#).expect("parses");
+        assert_eq!(m.stream, None);
+        let m = parse_manifest(r#"{"steps":[],"stream":{"kind":"mjpeg","url":"http://127.0.0.1:81/s"}}"#).expect("parses");
+        assert!(m.stream.is_some());
+    }
 
     #[test]
     fn steps_pair_by_journey_and_name_and_change_by_a_simple_rule() {
