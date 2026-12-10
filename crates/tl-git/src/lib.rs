@@ -9,8 +9,10 @@ mod work;
 pub struct GitCli;
 
 fn git(cwd: &Path, args: &[&str]) -> PortResult<String> {
+    // Background reads like `git status` must not take the index lock a person's own commit needs.
     let out = Command::new("git")
         .args(args)
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .current_dir(cwd)
         .output()
         .map_err(|e| PortError::new(format!("git: {e}")))?;

@@ -67,9 +67,21 @@ const shopScreen = (id, name, route, files, command, journey = "Add to cart") =>
 /** Commits on the repository's main branch, the way a teammate's merge lands. */
 function land(repo, message, files, drop = []) {
   for (const [p, body] of Object.entries(files)) writeFileSync(join(repo, p), body);
-  for (const p of drop) git(repo, "rm", "-q", p);
-  git(repo, "add", "-A");
-  git(repo, "commit", "-q", "-m", message);
+  for (const p of drop) retried(() => git(repo, "rm", "-q", p));
+  retried(() => git(repo, "add", "-A"));
+  retried(() => git(repo, "commit", "-q", "-m", message));
+}
+
+/** A person's git command, retried while the background service briefly holds the index. */
+function retried(fn) {
+  for (let i = 0; ; i++) {
+    try {
+      return fn();
+    } catch (e) {
+      if (i >= 20 || !String(e.message).includes("index.lock")) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+  }
 }
 
 /** The map took note of where the code is, so the next commit is a change. */
