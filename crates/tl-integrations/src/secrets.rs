@@ -15,8 +15,13 @@ pub trait Secrets: Send + Sync {
 /// The macOS keychain, one item per host holding its fields as JSON.
 pub struct Keychain;
 
+/// A keychain service name for an item Threadline owns, honoring [`tl_core::secrets::KEYCHAIN_ENV`].
+pub fn keychain_service(name: &str) -> String {
+    tl_core::secrets::keychain_service(std::env::var(tl_core::secrets::KEYCHAIN_ENV).ok().as_deref(), name)
+}
+
 fn service(host: GitHost) -> String {
-    format!("dev.threadline.host.{}", host.key())
+    keychain_service(&format!("host.{}", host.key()))
 }
 
 impl Secrets for Keychain {

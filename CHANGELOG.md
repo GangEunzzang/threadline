@@ -66,6 +66,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- `THREADLINE_KEYCHAIN` now moves every keychain item Threadline owns (environment secrets, git host tokens, Linear and Jira keys, bots), so a test copy of the app no longer reads or overwrites the real ones.
 - An agent that ends without a word (killed by a signal, or quitting with an error code and nothing on stderr) no longer ends its run silently: the thread, and any bot conversation, says how it ended, such as "Claude Code was stopped (signal 15) before it finished."
 
 ## 0.1.0
