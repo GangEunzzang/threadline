@@ -333,6 +333,7 @@ pub use issues::Trackers;
 mod map;
 pub use map::LocalMaps;
 mod pixels;
+mod device_video;
 mod runs;
 pub use runs::LocalRuns;
 

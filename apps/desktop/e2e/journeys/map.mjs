@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { macCalls, pretendMac, SIM_UDID } from "../lib/mac.mjs";
 import { batchDone, fleet, makeFrames } from "../lib/fleet.mjs";
-import { measureFps } from "../lib/stream.mjs";
+import { measureFps, measureUnits } from "../lib/stream.mjs";
 
 const DOCKER_OFF = "Docker off: ask then start it";
 const DOCKER_MISSING = "Docker missing: install it first";
@@ -10,6 +10,7 @@ const ALWAYS = "Always start Docker for this repository";
 const SIMULATOR = "The simulator shut down";
 const HELPER = "The simulator's control helper stopped";
 const NEEDS = "A journey command names what it needs";
+const SIM_VIDEO = "Watch a simulator run as video";
 
 // Blocker journeys run on a pretend Mac (fakes/mac): nothing real starts, installs or opens.
 export const env = ({ fakeDir, journey }) => {
@@ -18,6 +19,7 @@ export const env = ({ fakeDir, journey }) => {
   if (journey === SIMULATOR) return pretendMac({ fakeDir, state: { simulator: "shutdown" } });
   if (journey === HELPER) return pretendMac({ fakeDir, tools: ["idb_companion"], state: { simulator: "booted" } });
   if (journey === NEEDS) return pretendMac({ fakeDir });
+  if (journey === SIM_VIDEO) return pretendMac({ fakeDir, tools: ["idb"], state: { simulator: "booted" } });
   return {};
 };
 
@@ -429,6 +431,39 @@ export default {
     await t.step("Korean", async () => {
       await t.lang("ko");
       await t.see(t.page.getByText("실시간", { exact: true }), 10_000);
+    });
+  },
+
+  [SIM_VIDEO]: async (t) => {
+    const frames = await makeFrames(t);
+    await t.open(fleet(t, [{ id: "budget", name: "Budget", steps: 8, ms: 2500, device: SIM_UDID }], frames), { name: "map" });
+    const panel = t.page.getByRole("complementary", { name: "Budget" });
+    const video = panel.locator("canvas[data-ready]");
+    let url = "";
+    await t.step("Run a screen whose journey names the booted simulator", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Run", exact: true }));
+      const stream = await t.until(async () => (await t.rpc("map.runs", { repo: t.repo, screen: "budget", feature: null }))[0]?.stream, { timeout: 15_000, what: "the run to get the simulator's video" });
+      url = stream.url;
+      if (stream.kind !== "h264" || !url.endsWith(`/device/${SIM_UDID}`)) throw new Error(JSON.stringify(stream));
+    });
+    await t.step("The panel plays it as video, marked Live", async () => {
+      await t.see(panel.getByText("Live", { exact: true }), 10_000);
+      await t.see(video, 15_000);
+      const a = await video.evaluate((c) => c.toDataURL("image/jpeg", 0.5));
+      await t.until(async () => (await video.evaluate((c) => c.toDataURL("image/jpeg", 0.5))) !== a, { timeout: 3000, what: "the picture to move" });
+      if (!macCalls(t.fakeDir, "idb").some((c) => c.args.includes("video-stream") && c.args.includes(SIM_UDID))) throw new Error("idb video-stream wasn't asked for the simulator");
+    });
+    await t.step("At least 20 pictures a second", async () => {
+      const { fps } = await measureUnits(url, 3000);
+      t.evidence.add({ journey: t.name, name: `Measured ${fps.toFixed(1)} pictures a second`, status: fps >= 20 ? "pass" : "fail", detail: "", ms: 3000 });
+      if (fps < 20) throw new Error(`${fps.toFixed(1)} fps`);
+    });
+    await t.step("Dark and Korean, joining the video midway", async () => {
+      await t.theme("dark");
+      await t.lang("ko");
+      await t.see(panel.getByText("실시간", { exact: true }), 10_000);
+      await t.see(video, 15_000);
+      if (macCalls(t.fakeDir, "idb").filter((c) => c.args.includes("video-stream")).length > 2) throw new Error("the capture restarted for every viewer instead of being shared");
     });
   },
 

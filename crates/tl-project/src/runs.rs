@@ -110,6 +110,10 @@ impl MapRuns for LocalRuns {
     fn export(&self, path: &Path, html: &str) -> PortResult<()> {
         fs::write(path, html).map_err(|e| PortError(e.to_string()))
     }
+
+    fn device_stream(&self, device: &str) -> Option<tl_core::evidence::LiveStream> {
+        crate::device_video::stream(device)
+    }
 }
 
 #[cfg(test)]

@@ -431,6 +431,10 @@ pub trait MapRuns: Send + Sync {
     fn remove(&self, repo: &Path, id: &str);
     /// Writes an exported page, such as a prototype, wherever the person chose.
     fn export(&self, path: &Path, html: &str) -> PortResult<()>;
+    /// Live video of a booted simulator or connected Android device, when this Mac can capture it.
+    fn device_stream(&self, _device: &str) -> Option<crate::evidence::LiveStream> {
+        None
+    }
 }
 
 /// Markdown docs in a checkout (the repository or a feature folder). Paths are relative to `root`.

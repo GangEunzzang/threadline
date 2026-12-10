@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A stand-in journey command for map journeys: writes manifest.json step by step like a real harness.
-//   node journey.mjs <pass|fail> <steps> <ms per step> [--frames <dir>] [--stream <threadline cli>]
-// --frames copies JPEGs from <dir> to live.jpg as it goes; --stream serves them through `threadline live`.
+//   node journey.mjs <pass|fail> <steps> <ms per step> [--frames <dir>] [--stream <threadline cli>] [--device <udid>]
+// --frames copies JPEGs from <dir> to live.jpg as it goes; --stream serves them through `threadline live`; --device names the simulator it drives.
 import { spawn } from "node:child_process";
 import { copyFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -45,7 +45,7 @@ if (cli && frames) {
 
 const steps = [];
 for (let i = 0; i < n; i++) {
-  write({ target: `Fake · ${screen}`, steps, current: { journey: "Fake", name: names[i], status: "pass" }, pending: names.slice(i + 1).map((name) => ({ journey: "Fake", name, status: "skip" })), live: frames ? "live.jpg" : undefined });
+  write({ target: `Fake · ${screen}`, steps, current: { journey: "Fake", name: names[i], status: "pass" }, pending: names.slice(i + 1).map((name) => ({ journey: "Fake", name, status: "skip" })), live: frames ? "live.jpg" : undefined, device: opt("--device") });
   await sleep(Number(each));
   const failed = result === "fail" && i === n - 1;
   steps.push({ journey: "Fake", name: names[i], status: failed ? "fail" : "pass", detail: failed ? "The total didn’t show" : "", ms: Number(each), screenshot: shots[i % Math.max(1, shots.length)] ? `${i}.jpg` : undefined });

@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { call, type FeatureId, type MapRun } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { ago, duration } from "../../shared/time";
@@ -9,6 +9,7 @@ import { liveRows, outcome, Shot, shotIndexes, StepViewer, type LiveRow, type Ru
 import { BlockerCards, runText } from "../../entities/blocker";
 import { clampWidth, useRunViewer } from "./runViewerStore";
 import styles from "./RunViewer.module.css";
+import { playDeviceVideo } from "./deviceVideo";
 
 const text: Dict<
   | RunOutcome | "close" | "resize" | "starting" | "startingHelp" | "noRuns" | "steps" | "progressOne" | "progress" | "elapsed" | "took" | "replay" | "pause" | "play"
@@ -101,6 +102,14 @@ function remember(img: HTMLImageElement): string {
   return lastFrame.aspect;
 }
 
+/** Keeps the video's last picture the same way, when the panel moves on from a live run. */
+function rememberCanvas(canvas: HTMLCanvasElement) {
+  if (!canvas.width || !canvas.height) return;
+  lastFrame.aspect = `${canvas.width} / ${canvas.height}`;
+  lastFrame.src = canvas.toDataURL("image/jpeg", 0.8);
+  lastFrame.at = Date.now();
+}
+
 function keptFrame(): Layer[] {
   return lastFrame.src && Date.now() - lastFrame.at < FRAME_KEPT_MS ? [{ id: 0, src: lastFrame.src, ready: true }] : [];
 }
@@ -113,12 +122,43 @@ function keptAspect(): string {
   return lastFrame.aspect;
 }
 
-function Frames({ src, overlay, onBroken }: { src: string | null; overlay: string | null; onBroken?: () => void }) {
+/** The device video on a canvas over the frames, once its first picture is drawn. */
+function useDeviceVideo(video: string | null, canvas: RefObject<HTMLCanvasElement | null>, box: RefObject<HTMLDivElement | null>, onBroken?: () => void): boolean {
+  const [playing, setPlaying] = useState(false);
+  const broken = useRef(onBroken);
+  useEffect(() => {
+    broken.current = onBroken;
+  }, [onBroken]);
+  useEffect(() => {
+    const el = canvas.current;
+    if (!video || !el) return;
+    let first = true;
+    const playback = playDeviceVideo(video, el, {
+      frame: (w, h) => {
+        if (!first) return;
+        first = false;
+        box.current?.style.setProperty("--frame-aspect", `${w} / ${h}`);
+        setPlaying(true);
+      },
+      broken: () => broken.current?.(),
+    });
+    return () => {
+      if (!first) rememberCanvas(el);
+      playback.stop();
+      setPlaying(false);
+    };
+  }, [video, canvas, box]);
+  return playing;
+}
+
+function Frames({ src, video, overlay, onBroken }: { src: string | null; video: string | null; overlay: string | null; onBroken?: () => void }) {
   const t = useT(text);
   const [layers, setLayers] = useState<Layer[]>(keptFrame);
   useEffect(() => touchFrame, []);
   const next = useRef(0);
   const box = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const playing = useDeviceVideo(video, canvas, box, onBroken);
   useEffect(() => {
     if (!src) return;
     setLayers((ls) => (ls.at(-1)?.src === src ? ls : [...ls.filter((l) => l.ready).slice(-1), { id: ++next.current, src, ready: false }]));
@@ -135,15 +175,14 @@ function Frames({ src, overlay, onBroken }: { src: string | null; overlay: strin
     const id = window.setTimeout(() => setLayers((ls) => ls.map((l) => (l.id === pending.id ? { ...l, ready: true } : l))), 800);
     return () => window.clearTimeout(id);
   }, [pending]);
-  if (layers.length === 0) {
-    return (
-      <div className={styles.waiting}>
-        <span className={styles.pulseDot} aria-hidden />
-        <strong>{overlay ?? t("starting")}</strong>
-        <span>{t("startingHelp")}</span>
-      </div>
-    );
-  }
+  const waiting = layers.length === 0 && !playing && (
+    <div className={`${styles.waiting} ${video ? styles.waitingOver : ""}`}>
+      <span className={styles.pulseDot} aria-hidden />
+      <strong>{overlay ?? t("starting")}</strong>
+      <span>{t("startingHelp")}</span>
+    </div>
+  );
+  if (waiting && !video) return waiting;
   return (
     <div
       ref={(el) => {
@@ -168,7 +207,9 @@ function Frames({ src, overlay, onBroken }: { src: string | null; overlay: strin
           }}
         />
       ))}
-      {overlay && (
+      {video && <canvas ref={canvas} className={styles.frame} data-ready={playing ? "" : undefined} role="img" aria-label={t("screen")} />}
+      {waiting}
+      {overlay && !waiting && (
         <span className={styles.overlay} role="status">
           <span className={styles.pulseDot} aria-hidden />
           {overlay}
@@ -179,9 +220,9 @@ function Frames({ src, overlay, onBroken }: { src: string | null; overlay: strin
 }
 
 /** The live picture of a run: its stream when the command serves one, else its screenshot refreshed as the run goes. */
-function useLiveSource(repo: string, run: MapRun | undefined, running: boolean): { src: string | null; streaming: boolean; broken: () => void } {
+function useLiveSource(repo: string, run: MapRun | undefined, running: boolean): { src: string | null; video: string | null; streaming: boolean; broken: () => void } {
   const [broken, setBroken] = useState<string | null>(null);
-  const stream = running && run?.stream && broken !== run.stream.url ? run.stream.url : null;
+  const stream = running && run?.stream && broken !== run.stream.url && ["mjpeg", "h264"].includes(run.stream.kind) ? run.stream : null;
   const live = useQuery({
     queryKey: ["runLive", repo, run?.id, run?.live],
     queryFn: () => call("map.run_file", { repo, run: run?.id ?? "", name: run?.live ?? "" }),
@@ -192,7 +233,8 @@ function useLiveSource(repo: string, run: MapRun | undefined, running: boolean):
     placeholderData: keepPreviousData,
     retry: false,
   });
-  return { src: stream ?? (running && live.data ? live.data : null), streaming: !!stream, broken: () => run?.stream && setBroken(run.stream.url) };
+  const still = running && live.data ? live.data : null;
+  return { src: stream?.kind === "mjpeg" ? stream.url : still, video: stream?.kind === "h264" ? stream.url : null, streaming: !!stream, broken: () => run?.stream && setBroken(run.stream.url) };
 }
 
 /** A finished run played back: its recording, or its step screenshots one after another. */
@@ -421,7 +463,7 @@ export function RunViewer({
           {state === "failed" && run && run.id === newest?.id && <BlockerCards repo={repo} text={runText(run)} needs={run.needs} command={run.command} onRetry={onRunAgain} />}
           <div className={styles.stage}>
             {running ? (
-              <Frames src={source.src} overlay={waitingForRun ? t("startingScreen", { screen: screenName }) : null} onBroken={source.broken} />
+              <Frames src={source.src} video={source.video} overlay={waitingForRun ? t("startingScreen", { screen: screenName }) : null} onBroken={source.broken} />
             ) : (
               run && <Replay key={run.id} repo={repo} run={run} />
             )}

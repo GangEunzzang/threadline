@@ -43,6 +43,7 @@
 .headActions { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 .liveTag { margin-left: 8px; padding: 1px 6px; border-radius: 6px; background: var(--tl-bad-soft); color: var(--tl-bad); font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; vertical-align: 2px; }
 .waiting { height: 100%; }
+.waitingOver { position: absolute; inset: 0; max-width: none; max-height: none; aspect-ratio: auto; border-radius: 0; }
 @keyframes tick { from { scale: 0.6; opacity: 0; } }
 @keyframes swap { from { opacity: 0; transform: translateX(8px); } }
 @keyframes fade { from { opacity: 0; } }

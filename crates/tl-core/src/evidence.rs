@@ -94,6 +94,9 @@ pub struct Manifest {
     /// A continuous picture of the screen while the command runs, served on this Mac.
     #[serde(default)]
     pub stream: Option<LiveStream>,
+    /// The simulator's UDID or the Android device's serial the command drives, so Threadline can show its screen as video.
+    #[serde(default)]
+    pub device: Option<String>,
     /// What the command found missing on the Mac, with how to fix it.
     #[serde(default)]
     pub needs: Vec<crate::blocker::Need>,
@@ -107,13 +110,31 @@ pub fn parse_manifest(json: &str) -> Option<Manifest> {
         s.tree = s.tree.take().filter(|f| inside_run(f));
         s.hotspot = s.hotspot.take().and_then(Hotspot::clipped);
     }
+    let udid = |f: Option<&str>| f.map(str::trim).filter(|f| is_udid(f)).map(String::from);
+    let udid_live = udid(m.live.as_deref());
+    if udid_live.is_some() {
+        m.live = None;
+    }
+    m.device = m.device.take().map(|d| d.trim().to_string()).filter(|d| device_id(d)).or(udid_live).or_else(|| udid(Some(&m.target)));
     m.live = m.live.take().filter(|f| inside_run(f));
     m.video = m.video.take().filter(|f| inside_run(f));
     m.stream = m.stream.take().filter(LiveStream::allowed);
     Some(m)
 }
 
-/// A live picture of the app a journey command serves while it runs: `mjpeg` is a multipart JPEG stream over http on this Mac.
+/// A simulator UDID: 8-4-4-4-12 hex digits.
+pub fn is_udid(s: &str) -> bool {
+    let parts: Vec<&str> = s.split('-').collect();
+    parts.iter().map(|p| p.len()).eq([8, 4, 4, 4, 12]) && parts.iter().all(|p| p.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+/// A device id safe to hand to `idb` or `adb` and to put in a URL path: a UDID, `emulator-5554`, `192.168.0.5:5555`.
+pub fn device_id(s: &str) -> bool {
+    (1..=64).contains(&s.len()) && !s.starts_with(['-', '.']) && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | ':' | '_'))
+}
+
+/// A live picture of the app while a run goes, over http on this Mac: `mjpeg` is a multipart JPEG stream a journey command serves;
+/// `h264` is Threadline's own device video, H.264 access units each sent as a 4-byte big-endian length, a key flag byte and Annex B bytes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct LiveStream {
@@ -125,7 +146,7 @@ impl LiveStream {
     /// Only an MJPEG stream on this Mac's loopback, so a run can't point the app at the network.
     pub fn allowed(&self) -> bool {
         let rest = ["http://127.0.0.1:", "http://localhost:", "http://[::1]:"].iter().find_map(|p| self.url.strip_prefix(p));
-        self.kind == "mjpeg" && rest.is_some_and(|r| r.split('/').next().is_some_and(|port| port.parse::<u16>().is_ok_and(|p| p > 0)) && !r.contains(char::is_whitespace))
+        matches!(self.kind.as_str(), "mjpeg" | "h264") && rest.is_some_and(|r| r.split('/').next().is_some_and(|port| port.parse::<u16>().is_ok_and(|p| p > 0)) && !r.contains(char::is_whitespace))
     }
 }
 
@@ -441,11 +462,29 @@ mod tests {
         assert!(!s("mjpeg", "http://example.com:80/x"));
         assert!(!s("mjpeg", "http://127.0.0.1.evil.com:80/"));
         assert!(!s("mjpeg", "https://127.0.0.1:5123/"));
-        assert!(!s("h264", "http://127.0.0.1:5123/"));
+        assert!(s("h264", "http://127.0.0.1:5123/device/X"));
+        assert!(!s("hevc", "http://127.0.0.1:5123/"));
         let m = parse_manifest(r#"{"steps":[],"stream":{"kind":"mjpeg","url":"http://10.0.0.2:80/"}}"#).expect("parses");
         assert_eq!(m.stream, None);
         let m = parse_manifest(r#"{"steps":[],"stream":{"kind":"mjpeg","url":"http://127.0.0.1:81/s"}}"#).expect("parses");
         assert!(m.stream.is_some());
+    }
+
+    #[test]
+    fn a_run_names_its_device_in_device_live_or_target() {
+        const U: &str = "2FAD9002-0EAB-4645-A2C9-7E8761629074";
+        let m = parse_manifest(&format!(r#"{{"steps":[],"device":"{U}","live":"live.jpg"}}"#)).expect("parses");
+        assert_eq!((m.device.as_deref(), m.live.as_deref()), (Some(U), Some("live.jpg")));
+        let m = parse_manifest(&format!(r#"{{"steps":[],"live":"{U}"}}"#)).expect("parses");
+        assert_eq!((m.device.as_deref(), m.live), (Some(U), None), "a UDID in live is the device, not a file");
+        let m = parse_manifest(&format!(r#"{{"steps":[],"target":"{U}"}}"#)).expect("parses");
+        assert_eq!(m.device.as_deref(), Some(U));
+        assert_eq!(parse_manifest(r#"{"steps":[],"target":"iPhone 17 Pro"}"#).expect("parses").device, None);
+        assert_eq!(parse_manifest(r#"{"steps":[],"device":"emulator-5554"}"#).expect("parses").device.as_deref(), Some("emulator-5554"));
+        for bad in ["--help", "a b", "x/../y", "a;rm", ""] {
+            assert!(!device_id(bad), "{bad}");
+        }
+        assert!(device_id("192.168.0.5:5555"));
     }
 
     #[test]

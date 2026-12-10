@@ -918,9 +918,14 @@ pub struct MemoryRuns {
     pub runs: Mutex<Vec<tl_core::MapRun>>,
     pub files: Mutex<Vec<((String, String), String)>>,
     pub exported: Mutex<Vec<(PathBuf, String)>>,
+    /// Devices this pretend Mac can show as video.
+    pub devices: Mutex<Vec<String>>,
 }
 
 impl tl_core::ports::MapRuns for MemoryRuns {
+    fn device_stream(&self, device: &str) -> Option<tl_core::evidence::LiveStream> {
+        self.devices.lock().expect("lock").iter().any(|d| d == device).then(|| tl_core::evidence::LiveStream { kind: "h264".into(), url: format!("http://127.0.0.1:9/device/{device}") })
+    }
     fn folder(&self, _repo: &Path, id: &str) -> PortResult<PathBuf> {
         Ok(PathBuf::from(format!("/repo/.threadline/runs/{id}")))
     }
