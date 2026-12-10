@@ -97,7 +97,7 @@ if (unknown.length) {
   process.exit(2);
 }
 
-const runDir = process.env.THREADLINE_RUN_DIR ?? join(process.env.E2E_OUT ?? join(tmpdir(), "threadline-e2e"), String(Date.now()));
+const runDir = process.env.THREADLINE_RUN_DIR ?? join(process.env.E2E_OUT ?? join(tmpdir(), "threadline-e2e"), shard ? `${Date.now()}-shard-${shard.replace("/", "-of-")}` : String(Date.now()));
 const work = mkdtempSync(join(tmpdir(), "tl-e2e-"));
 const home = join(work, "home");
 mkdirSync(home, { recursive: true });
