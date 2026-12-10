@@ -33,7 +33,7 @@ pub enum UserTools {
     Off,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct MachinePrefs {
     #[serde(default)]
@@ -43,12 +43,24 @@ pub struct MachinePrefs {
     /// Every tool of the person's own MCP servers is allowed without asking.
     #[serde(default)]
     pub allow_user_mcp: bool,
-    /// How many agents automations let work at once; none means the default.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub agents_at_once: Option<u32>,
+    /// How many agents work at once in one repository before further workers wait for a slot.
+    #[serde(default = "parallel_default")]
+    pub parallel_agents: u32,
     /// A LaunchAgent starts the background service at login, so automations run before the app is opened.
     #[serde(default)]
     pub start_at_login: bool,
+}
+
+pub const PARALLEL_AGENTS_DEFAULT: u32 = 3;
+
+fn parallel_default() -> u32 {
+    PARALLEL_AGENTS_DEFAULT
+}
+
+impl Default for MachinePrefs {
+    fn default() -> Self {
+        Self { keep_awake: KeepAwake::default(), user_tools: UserTools::default(), allow_user_mcp: false, parallel_agents: PARALLEL_AGENTS_DEFAULT, start_at_login: false }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -224,6 +236,6 @@ mod tests {
     #[test]
     fn missing_prefs_mean_the_defaults() {
         let prefs: MachinePrefs = serde_json::from_str("{}").expect("test files");
-        assert_eq!(prefs, MachinePrefs { keep_awake: KeepAwake::WhileAgents, user_tools: UserTools::Tools, allow_user_mcp: false, agents_at_once: None, start_at_login: false });
+        assert_eq!(prefs, MachinePrefs { keep_awake: KeepAwake::WhileAgents, user_tools: UserTools::Tools, allow_user_mcp: false, parallel_agents: 3, start_at_login: false });
     }
 }

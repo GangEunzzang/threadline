@@ -1,18 +1,22 @@
 import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureId, type FeatureView, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { needOf, useInbox, usePins } from "../entities/feature";
-import { BehindBar, ChangesPanel, ChatColumn, useFeature } from "../features/session";
+import { BehindBar, ChangesPanel, ChatColumn, SessionSide, useFeature, useSessionPanel, useSessionSide } from "../features/session";
+import { DocMarkdown } from "../features/docs";
+import { featureKey, FilesPanel, useFiles, type MarkdownRenderer } from "../features/files";
 import { DesignPanel } from "../features/design";
 import { ChecksPanel } from "../features/qa";
 import { ShipPanel } from "../features/ship";
 import { SpecPanel } from "../features/spec";
 import { useGuide } from "../shared/guide";
+import { useCommandHandlers } from "../shared/keymap";
 import { useT, type Dict } from "../shared/i18n";
 import { Notice } from "../shared/Notice";
 import { keys } from "../shared/queryKeys";
 import { ScreenHeader } from "../shared/ScreenHeader";
+import { useRoute } from "../shared/route";
 import { OpenInButton } from "../features/open-in";
 import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -26,7 +30,7 @@ type Tab = "spec" | "design" | "changes" | "checks" | "ship";
 const text: Dict<
   | Tab | "shipped" | "working" | "subChat" | "subBelow" | "subDone" | "subWorking" | "nextStep" | "done" | "inProgress" | "loading"
   | "features" | "mutedTitle" | "muteTitle" | "muted" | "mute" | "preview" | "terminal" | "chat" | "locked" | "openSpec" | "details"
-  | "stages" | "waiting" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed"
+  | "stages" | "waiting" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "workers" | "workersTitle" | "lead" | "leadTitle" | "files" | "filesTitle"
 > = {
   en: {
     spec: "Spec",
@@ -62,6 +66,12 @@ const text: Dict<
     pinTitle: "Pin to the sidebar",
     pinnedTitle: "Pinned to the sidebar",
     pinFailed: "Couldn’t save pins. Try again.",
+    workers: "Workers · {n}",
+    workersTitle: "Worker features started for this one",
+    lead: "Lead {id}",
+    leadTitle: "This feature is a worker of {id}",
+    files: "Files",
+    filesTitle: "Browse and edit the feature’s files (⌘P)",
   },
   ko: {
     spec: "스펙",
@@ -97,6 +107,12 @@ const text: Dict<
     pinTitle: "사이드바에 고정",
     pinnedTitle: "사이드바에 고정됨",
     pinFailed: "고정 목록을 저장하지 못했어요.",
+    workers: "워커 {n}",
+    workersTitle: "이 기능에서 시작한 워커 기능",
+    lead: "리드 {id}",
+    leadTitle: "{id}의 워커 기능",
+    files: "파일",
+    filesTitle: "기능 파일 보기·편집 (⌘P)",
   },
 };
 
@@ -148,6 +164,19 @@ function NextStep({ f, onOpen, active }: { f: FeatureView; onOpen: (t: Tab) => v
   );
 }
 
+const renderMarkdown: MarkdownRenderer = ({ source, path, open, image, scope }) => (
+  <DocMarkdown
+    source={source}
+    ctx={{
+      repo: scope,
+      path,
+      openDoc: (p) => open(p),
+      scrollTo: (id) => document.getElementById(id)?.scrollIntoView({ block: "start" }),
+      files: { image, open },
+    }}
+  />
+);
+
 function defaultTab(f: FeatureView): Tab {
   if (!f.spec_approved) return "spec";
   const status = (id: string) => f.stages.find((s) => s.id === id)?.status;
@@ -182,17 +211,63 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
     localStorage.setItem(tabKey, t);
     setActiveState(t);
   };
-  const [tool, setTool] = useState<"preview" | "terminal" | null>(null);
+  const [tool, setToolState] = useState<"preview" | "terminal" | "files" | null>(null);
+  const side = useSessionSide(f.id);
+  const closeSide = useSessionPanel((s) => s.close);
+  const setTool = (next: "preview" | "terminal" | "files" | null) => {
+    closeSide(f.id);
+    setToolState(next);
+  };
   const setTab = (t: Tab) => {
     setTool(null);
     setActive(t);
   };
+  const shown = side ? null : tool;
+  const [wide, setWide] = useState(false);
+  const chatRef = useRef<HTMLElement>(null);
+  const toolRef = useRef<HTMLDivElement>(null);
+  const focusTerminal = () =>
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const box = toolRef.current;
+        (box?.querySelector<HTMLElement>("textarea, input, [contenteditable='true']") ?? box)?.focus();
+      }),
+    );
+  const cycle = (step: number) => {
+    const at = TABS.findIndex((tab) => tab.id === active);
+    setTab(TABS[(at + step + TABS.length) % TABS.length]!.id);
+  };
+  useCommandHandlers({
+    quickOpen: () => {
+      setTool("files");
+      useFiles.getState().showQuickOpen(featureKey(repo.path, f.id));
+    },
+    nextTab: () => cycle(1),
+    prevTab: () => cycle(-1),
+    toggleTerminal: () => {
+      const open = tool !== "terminal";
+      setTool(open ? "terminal" : null);
+      if (open) focusTerminal();
+    },
+    chatTerminal: () => {
+      if (chatRef.current?.contains(document.activeElement)) {
+        setTool("terminal");
+        focusTerminal();
+      } else {
+        setWide(false);
+        requestAnimationFrame(() => document.getElementById("composer")?.focus());
+      }
+    },
+  });
+  const reviewing = !shown && !side && active === "changes";
   const openSetup = useSetupDialog((s) => s.setOpen);
   const muted = useNotifyPrefs((s) => s.muted.includes(muteKey(repo.path, f.id)));
   const toggleMute = useNotifyPrefs((s) => s.toggleMute);
   const pins = usePins(repo.path);
   const pinned = pins.isPinned(f.id);
   const markRead = useInbox((s) => s.markRead);
+  const go = useRoute((s) => s.go);
+  const lead = f.parent;
   const need = needOf(f);
   const needText = need?.text;
   useEffect(() => {
@@ -217,6 +292,16 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
                 {f.issue.key}
               </Button>
             )}
+            {f.workers.length > 0 && (
+              <Button kind="ghost" title={t("workersTitle")} icon={<Icon name="agents" size={14} />} onClick={() => go({ name: "workers", id: f.id })}>
+                {t("workers", { n: f.workers.length })}
+              </Button>
+            )}
+            {lead && (
+              <Button kind="ghost" title={t("leadTitle", { id: lead })} icon={<Icon name="branch" size={14} />} onClick={() => go({ name: "workers", id: lead })}>
+                {t("lead", { id: lead })}
+              </Button>
+            )}
             <OpenInButton repo={repo.path} id={f.id} />
             <Button kind="ghost" aria-pressed={pinned} title={pinned ? t("pinnedTitle") : t("pinTitle")} icon={<Icon name="pin" size={14} />} onClick={() => pins.toggle(f.id)}>
               {pinned ? t("pinned") : t("pin")}
@@ -229,10 +314,13 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             >
               {muted ? t("muted") : t("mute")}
             </Button>
-            <Button kind={tool === "preview" ? "primary" : "secondary"} aria-pressed={tool === "preview"} onClick={() => setTool(tool === "preview" ? null : "preview")}>
+            <Button kind={shown === "preview" ? "primary" : "secondary"} aria-pressed={shown === "preview"} onClick={() => setTool(shown === "preview" ? null : "preview")}>
               {t("preview")}
             </Button>
-            <Button kind={tool === "terminal" ? "primary" : "secondary"} aria-pressed={tool === "terminal"} onClick={() => setTool(tool === "terminal" ? null : "terminal")}>
+            <Button kind={shown === "files" ? "primary" : "secondary"} aria-pressed={shown === "files"} title={t("filesTitle")} onClick={() => setTool(shown === "files" ? null : "files")}>
+              {t("files")}
+            </Button>
+            <Button kind={shown === "terminal" ? "primary" : "secondary"} aria-pressed={shown === "terminal"} onClick={() => setTool(shown === "terminal" ? null : "terminal")}>
               {t("terminal")}
             </Button>
           </span>
@@ -244,7 +332,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
         </div>
       )}
       <div className={styles.body}>
-        <section className={styles.chat} aria-label={t("chat")}>
+        <section ref={chatRef} className={wide && reviewing ? styles.chatHidden : styles.chat} aria-label={t("chat")}>
           <ChatColumn
             repo={repo.path}
             feature={f}
@@ -266,8 +354,9 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             {TABS.map((tab, i) => {
               const stage = f.stages.find((s) => s.id === tab.stage);
               const status = stage?.status ?? "waiting";
+              const on = !shown && !side && active === tab.id;
               return (
-                <button key={tab.id} role="tab" aria-selected={!tool && active === tab.id} className={`${styles.step} ${!tool && active === tab.id ? styles.stepOn : ""}`} onClick={() => setTab(tab.id)}>
+                <button key={tab.id} role="tab" aria-selected={on} className={`${styles.step} ${on ? styles.stepOn : ""}`} onClick={() => setTab(tab.id)}>
                   <span className={`${styles.stepMark} ${styles[`mark_${status}`] ?? ""}`}>
                     {status === "done" ? <Icon name="check" size={12} /> : status === "failed" ? <Icon name="x" size={12} /> : status === "skipped" ? "–" : i + 1}
                   </span>
@@ -282,16 +371,18 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
               );
             })}
           </div>
-          {!tool && <NextStep f={f} active={active} onOpen={setTab} />}
-          {!tool && <BehindBar repo={repo.path} feature={f} />}
-          <div className={styles.sideBody} role="tabpanel">
-            {tool === "preview" && <PreviewPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
-            {tool === "terminal" && <TerminalPanel repo={repo.path} feature={f} />}
-            {!tool && active === "spec" && <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} />}
-            {!tool && active === "design" && <DesignPanel repo={repo.path} feature={f} />}
-            {!tool && active === "changes" && <ChangesPanel repo={repo.path} feature={f} />}
-            {!tool && active === "checks" && <ChecksPanel key={f.id} repo={repo.path} feature={f} />}
-            {!tool && active === "ship" && <ShipPanel repo={repo.path} feature={f} />}
+          {!shown && !side && <NextStep f={f} active={active} onOpen={setTab} />}
+          {!shown && !side && <BehindBar repo={repo.path} feature={f} />}
+          <div ref={toolRef} tabIndex={-1} className={reviewing ? styles.sideBodyFill : styles.sideBody} role="tabpanel">
+            {side && <SessionSide repo={repo.path} feature={f} />}
+            {shown === "preview" && <PreviewPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
+            {shown === "terminal" && <TerminalPanel repo={repo.path} feature={f} />}
+            {shown === "files" && <FilesPanel repo={repo.path} repoName={repo.name} feature={f} renderMarkdown={renderMarkdown} />}
+            {!shown && !side && active === "spec" && <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} />}
+            {!shown && !side && active === "design" && <DesignPanel repo={repo.path} feature={f} />}
+            {reviewing && <ChangesPanel repo={repo.path} feature={f} wide={wide} onWide={setWide} />}
+            {!shown && !side && active === "checks" && <ChecksPanel key={f.id} repo={repo.path} feature={f} />}
+            {!shown && !side && active === "ship" && <ShipPanel repo={repo.path} feature={f} />}
           </div>
         </section>
       </div>

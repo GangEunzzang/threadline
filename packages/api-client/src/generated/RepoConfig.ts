@@ -56,4 +56,12 @@ automations?: Array<Automation>,
 /**
  * The model each agent starts with in this repository, keyed by agent id.
  */
-models?: { [key in string]: ModelChoice }, };
+models?: { [key in string]: ModelChoice }, 
+/**
+ * How hand-made commit messages are drafted, e.g. `feat: {title}\n\n{summary}`. None uses the built-in recipe.
+ */
+commit_message?: string | null, 
+/**
+ * Branches are `thread/<id>` only, without the feature title.
+ */
+plain_branches?: boolean, };

@@ -94,13 +94,25 @@ impl App {
     pub fn open_terminal(&self, id: &FeatureId, resume: bool) -> AppResult<()> {
         let dir = self.feature_dir(id)?;
         let command = if resume {
-            let run = self.load(id)?.last_run.ok_or_else(|| AppError::Rejected(t!("The agent hasn't started yet.", "에이전트가 아직 시작하지 않았어요.")))?;
-            let session = run.session_id.ok_or_else(|| AppError::Rejected(t!("This chat has no session to continue yet.", "이 대화에는 이어 갈 세션이 아직 없어요.")))?;
-            Some(if run.agent == "codex" { format!("codex resume {session}") } else { format!("claude --resume {session}") })
+            let feature = self.load(id)?;
+            feature.last_run.as_ref().ok_or_else(|| AppError::Rejected(t!("The agent hasn't started yet.", "에이전트가 아직 시작하지 않았어요.")))?;
+            let session = feature.session.next.ok_or_else(|| AppError::Rejected(t!("This chat has no session to continue yet.", "이 대화에는 이어 갈 세션이 아직 없어요.")))?;
+            let resume = if session.agent == "codex" { format!("codex resume {}", session.id) } else { format!("claude --resume {}", session.id) };
+            let account = tl_core::account::session_account(&self.thread(id)?, &session.id).unwrap_or_else(|| tl_core::SYSTEM_ACCOUNT.into());
+            Some(self.with_account(&session.agent, &account, resume))
         } else {
             None
         };
         Ok(self.inner.ports.processes.open_terminal(&dir, command.as_deref())?)
+    }
+
+    /// Prefixes an agent command with the folder of the account it should sign in with.
+    pub(crate) fn with_account(&self, agent: &str, account: &str, command: String) -> String {
+        let env = self.inner.ports.agents.iter().find(|a| a.id() == agent).and_then(|a| a.sign_in()).map(|s| s.env);
+        match (env, self.inner.ports.usage.home(agent, account)) {
+            (Some(env), Some(home)) => format!("{env}='{}' {command}", home.to_string_lossy().replace('\'', "'\\''")),
+            _ => command,
+        }
     }
 }
 

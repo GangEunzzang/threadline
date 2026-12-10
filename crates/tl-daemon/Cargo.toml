@@ -20,6 +20,7 @@ tl-app = { version = "0.1.0", path = "../tl-app" }
 tl-core = { version = "0.1.0", path = "../tl-core" }
 tl-deploy = { version = "0.1.0", path = "../tl-deploy" }
 tl-git = { version = "0.1.0", path = "../tl-git" }
+tl-integrations = { version = "0.1.0", path = "../tl-integrations" }
 tl-store = { version = "0.1.0", path = "../tl-store" }
 tokio = { version = "1.54.1", features = ["full"] }
 

@@ -5,6 +5,14 @@ import type { RunPurpose } from "./RunPurpose";
 
 export type RunState = { run_id: RunId, agent: string, running: boolean, purpose: RunPurpose, session_id: string | null, branch: string, worktree: string, base: string, 
 /**
+ * How the run ended; none while it runs.
+ */
+ok: boolean | null, 
+/**
+ * The agent account it ran with; none for runs from before accounts.
+ */
+account: string | null, 
+/**
  * The model the person chose for this run; none means the agent's default.
  */
 model: ModelChoice | null, };

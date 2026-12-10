@@ -1,18 +1,20 @@
 import type { Detection, FeatureView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
-import { elementLabel, refShots, refTarget, useComposerRefs, withRefs } from "../../shared/composerRefs";
+import { elementLabel, fileLabel, refShots, refTarget, useComposerRefs, withRefs } from "../../shared/composerRefs";
 import { useT, type Dict } from "../../shared/i18n";
 import { isSendKey } from "../../shared/isSendKey";
 import { Notice } from "../../shared/Notice";
 import { usePromptInsert, useRepoPrompts, type SavedPrompt } from "../../shared/savedPrompts";
+import { nextAccount, useAccounts } from "../../entities/account";
 import { LimitsChip, useUsage } from "../../entities/usage";
+import { AccountPicker } from "./AccountPicker";
 import { useDraft } from "../../shared/useDraft";
 import {
   useAsk,
   useCancelQueued,
   useEditQueued,
-  useFeatureFiles,
+  useMentionFiles,
   useModels,
   useReorderQueued,
   useSavePaste,
@@ -22,7 +24,8 @@ import {
   useStop,
   useThread,
 } from "./api";
-import { earlierPrompts, recallStep, replaceTrigger, searchFiles, triggerAt, type Recall, type Trigger } from "./composerText";
+import { useSessionPanel } from "./panel";
+import { earlierPrompts, recallStep, replaceTrigger, triggerAt, type Recall, type Trigger } from "./composerText";
 import { currentChoice, optionsFor, useModelPick } from "./modelPick";
 import { ContextGauge, ModelPicker } from "./ModelPicker";
 import { QueuePanel } from "./QueuePanel";
@@ -262,11 +265,21 @@ export function Composer({
   const installed = agents.filter((a) => a.installed);
   const allowCommands = commands.on;
   const usage = useUsage();
+  const accounts = useAccounts();
   const input = useRef<HTMLTextAreaElement>(null);
   const refs = useComposerRefs((s) => s.byFeature[feature.id]) ?? [];
   const removeRef = useComposerRefs((s) => s.remove);
   const clearRefs = useComposerRefs((s) => s.clear);
+  const shownRefs = asking ? refs.filter((r) => r.kind === "file") : refs;
   const target = refTarget(refs);
+  const refill = useSessionPanel((s) => s.refill[feature.id]);
+  const setRefill = useSessionPanel((s) => s.setRefill);
+  useEffect(() => {
+    if (refill === undefined) return;
+    setDraft(refill);
+    setRefill(feature.id, undefined);
+    input.current?.focus();
+  }, [refill, feature.id, setDraft, setRefill]);
   const prompts = saved.list;
   const pending = usePromptInsert((s) => s.pending);
   const takePending = usePromptInsert((s) => s.take);
@@ -284,11 +297,11 @@ export function Composer({
 
   const found = triggerAt(draft, caret);
   const trigger: Trigger | null = !asking && found && found.start !== dismissed ? found : null;
-  const fileList = useFeatureFiles(repo, feature.id, trigger?.kind === "@");
+  const fileList = useMentionFiles(repo, feature.id, trigger?.kind === "@" ? trigger.query : "", trigger?.kind === "@");
   const suggestions: Suggestion[] = !trigger
     ? []
     : trigger.kind === "@"
-      ? searchFiles(fileList.data ?? [], trigger.query).map((f) => ({ key: f, label: f.split("/").pop() ?? f, detail: f.includes("/") ? f : undefined, insert: `@${f}` }))
+      ? (fileList.data ?? []).map(({ path: f }) => ({ key: f, label: f.split("/").pop() ?? f, detail: f.includes("/") ? f : undefined, insert: `@${f}` }))
       : prompts
           .filter((p) => !trigger.query || `${p.name}\n${p.text}`.toLowerCase().includes(trigger.query.toLowerCase()))
           .slice(0, 8)
@@ -348,9 +361,10 @@ export function Composer({
     if (!message || readingSpec || send.isPending || ask.isPending) return;
     recall.current = { index: null, stash: "" };
     if (asking) {
-      ask.mutate(message, {
+      ask.mutate(withRefs(message, shownRefs), {
         onSuccess: () => {
           clearDraft();
+          shownRefs.forEach((r) => removeRef(feature.id, r.id));
           onSent();
         },
       });
@@ -507,13 +521,14 @@ export function Composer({
               ))}
             </div>
           )}
-          {!asking && refs.length > 0 && (
+          {shownRefs.length > 0 && (
             <ul className={chat.attachments} aria-label={t("refs")}>
-              {refs.map((r) => {
-                const label = r.kind === "variant" ? t("optionRef", { key: r.key }) : elementLabel(r);
+              {shownRefs.map((r) => {
+                const label = r.kind === "variant" ? t("optionRef", { key: r.key }) : r.kind === "file" ? fileLabel(r) : elementLabel(r);
+                const title = r.kind === "variant" ? r.title : r.kind === "file" ? r.path : `${r.selector}\n${r.url}`;
                 return (
-                  <li key={r.id} className={`${chat.attachment} ${chat.ref}`} title={r.kind === "variant" ? r.title : `${r.selector}\n${r.url}`}>
-                    <Icon name={r.kind === "variant" ? "image" : "search"} size={12} />
+                  <li key={r.id} className={`${chat.attachment} ${chat.ref}`} title={title}>
+                    <Icon name={r.kind === "variant" ? "image" : r.kind === "file" ? "docs" : "search"} size={12} />
                     <span className={chat.fileName}>{label}</span>
                     <button className={chat.fileRemove} aria-label={t("remove", { name: label })} onClick={() => removeRef(feature.id, r.id)}>
                       <Icon name="x" size={10} />
@@ -614,7 +629,8 @@ export function Composer({
                 onMakeDefault={() => setDefault.mutate({ agent, choice })}
               />
             )}
-            {!asking && <LimitsChip agent={agent} label={agentLabel(agent)} report={usage.data?.find((r) => r.agent === agent)} />}
+            {!asking && <LimitsChip agent={agent} label={agentLabel(agent)} report={nextAccount(accounts.data, feature, agent)?.usage ?? usage.data?.find((r) => r.agent === agent)} />}
+            {!asking && <AccountPicker repo={repo} feature={feature} agent={agent} agentLabel={agentLabel(agent)} />}
             {!asking && <ContextGauge context={feature.context} window={optionsFor(agentModels, choice).window} />}
             {running && (
               <Button icon={<Icon name="stop" size={13} />} onClick={() => stop.mutate()} disabled={stop.isPending}>

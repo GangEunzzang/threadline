@@ -8,9 +8,9 @@ export type MachinePrefs = { keep_awake: KeepAwake, user_tools: UserTools,
  */
 allow_user_mcp: boolean, 
 /**
- * How many agents automations let work at once; none means the default.
+ * How many agents work at once in one repository before further workers wait for a slot.
  */
-agents_at_once?: number | null, 
+parallel_agents: number, 
 /**
  * A LaunchAgent starts the background service at login, so automations run before the app is opened.
  */

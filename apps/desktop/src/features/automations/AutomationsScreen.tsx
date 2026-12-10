@@ -33,7 +33,7 @@ const text: Dict<
     emptyTitle: "No automations yet",
     emptyText: "Run a prompt every night, on every push to main or for each new pull request. Each run starts a feature, and can run checks and open a draft PR.",
     atOnce: "Agents at once",
-    atOnceMeta: "Scheduled runs wait while this many agents work on this Mac",
+    atOnceMeta: "Scheduled runs wait while this many agents work in this repository. Also in Settings → This Mac.",
     loadFailed: "Couldn’t load automations: {error}",
   },
   ko: {
@@ -50,8 +50,8 @@ const text: Dict<
     defaultAgent: "기본값",
     emptyTitle: "아직 자동화 없음",
     emptyText: "매일 밤, main에 푸시될 때, 새 PR마다 프롬프트 실행 · 실행마다 새 기능, 점검과 초안 PR까지",
-    atOnce: "동시 실행 에이전트",
-    atOnceMeta: "이 Mac에서 이만큼 작업 중이면 예약 실행 대기",
+    atOnce: "동시 작업 에이전트 수",
+    atOnceMeta: "이 저장소에서 이만큼 작업 중이면 예약 실행 대기 · 설정 → 이 Mac과 같은 값",
     loadFailed: "자동화를 불러오지 못했어요: {error}",
   },
 };
@@ -100,7 +100,7 @@ export function AutomationsScreen({ repo }: { repo: RepoInfo }) {
   const label = (agent: string | null | undefined) => (agent ? (agents.data?.find((a) => a.agent === agent)?.label ?? agent) : t("defaultAgent"));
   const error = save.error ?? setOn.error ?? run.error ?? remove.error;
   const busy = save.isPending || setOn.isPending || run.isPending || remove.isPending;
-  const atOnce = list.data?.agents_at_once ?? 2;
+  const atOnce = list.data?.agents_at_once ?? 3;
   const prefs = machine.data?.prefs;
   const reset = () => [save, setOn, run, remove].forEach((m) => m.reset());
 
@@ -181,7 +181,7 @@ export function AutomationsScreen({ repo }: { repo: RepoInfo }) {
                 <span className={styles.footTitle}>{t("atOnce")}</span>
                 <span className={styles.meta}>{t("atOnceMeta")}</span>
               </span>
-              <select className={styles.control} aria-label={t("atOnce")} value={atOnce} disabled={!prefs || setMachine.isPending} onChange={(e) => prefs && setMachine.mutate({ ...prefs, agents_at_once: Number(e.target.value) }, { onSuccess: () => void list.refetch() })}>
+              <select className={styles.control} aria-label={t("atOnce")} value={atOnce} disabled={!prefs || setMachine.isPending} onChange={(e) => prefs && setMachine.mutate({ ...prefs, parallel_agents: Number(e.target.value) }, { onSuccess: () => void list.refetch() })}>
                 {[1, 2, 3, 4, 5, 6].map((n) => (
                   <option key={n} value={n}>
                     {n}

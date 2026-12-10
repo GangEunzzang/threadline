@@ -20,46 +20,9 @@ export function replaceTrigger(text: string, trigger: Trigger, insert: string): 
   return { text: text.slice(0, trigger.start) + spaced + after, caret: trigger.start + spaced.length };
 }
 
-function baseName(path: string): string {
-  return path.slice(path.lastIndexOf("/") + 1);
-}
-
-/** Lower is better, null is no match: a file-name hit beats a path hit beats letters in order. */
-export function fileScore(path: string, query: string): number | null {
-  const q = query.toLowerCase();
-  if (!q) return path.length / 1000;
-  const p = path.toLowerCase();
-  const name = baseName(p);
-  const tiebreak = p.length / 10000;
-  if (name === q || name.replace(/\.[^.]*$/, "") === q) return tiebreak / 10;
-  if (name.startsWith(q)) return 0.5 + tiebreak;
-  if (name.includes(q)) return 1 + tiebreak;
-  if (p.includes(q)) return 2 + tiebreak;
-  let i = 0;
-  let gaps = 0;
-  let last = -1;
-  for (let j = 0; j < p.length && i < q.length; j++) {
-    if (p[j] === q[i]) {
-      if (last >= 0) gaps += j - last - 1;
-      last = j;
-      i++;
-    }
-  }
-  return i === q.length ? 3 + gaps / 100 + tiebreak : null;
-}
-
-export function searchFiles(files: string[], query: string, limit = 8): string[] {
-  return files
-    .map((f) => ({ f, s: fileScore(f, query) }))
-    .filter((x): x is { f: string; s: number } => x.s !== null)
-    .sort((a, b) => a.s - b.s)
-    .slice(0, limit)
-    .map((x) => x.f);
-}
-
 /** The person's own words in a sent message, without the notes Threadline added for the agent. */
 export function ownWords(text: string): string {
-  const cut = ["\n\nAttached files (read them as part of this message):", "\n\nAbout this element in the running app"]
+  const cut = ["\n\nAttached files (read them as part of this message):", "\n\nAbout this element in the running app", "\n\nAbout this file in the feature folder", "\n\nAbout line"]
     .map((m) => text.indexOf(m))
     .filter((i) => i >= 0);
   return (cut.length ? text.slice(0, Math.min(...cut)) : text).trim();

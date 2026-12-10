@@ -9,7 +9,6 @@ use std::collections::HashMap;
 pub const MISSED_AFTER_MS: i64 = 3 * 60_000;
 /// A plan limit used this much counts as near, so a scheduled run waits or skips.
 pub const NEAR_LIMIT_PERCENT: f64 = 90.0;
-pub const DEFAULT_AGENTS_AT_ONCE: u32 = 2;
 const RUNS_KEPT: usize = 30;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -254,7 +253,7 @@ pub struct AutomationView {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct AutomationsView {
     pub automations: Vec<AutomationView>,
-    /// How many agents automations let work at once on this Mac.
+    /// How many agents work at once in this repository (Settings → This Mac); scheduled runs wait for a slot.
     pub agents_at_once: u32,
 }
 

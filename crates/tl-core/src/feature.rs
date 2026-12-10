@@ -89,6 +89,10 @@ pub struct RunState {
     pub branch: String,
     pub worktree: String,
     pub base: String,
+    /// How the run ended; none while it runs.
+    pub ok: Option<bool>,
+    /// The agent account it ran with; none for runs from before accounts.
+    pub account: Option<String>,
     /// The model the person chose for this run; none means the agent's default.
     pub model: Option<crate::model::ModelChoice>,
 }
@@ -266,6 +270,20 @@ pub struct ShipOptions {
     pub pr_base: String,
     pub merge_blocked: Option<String>,
     pub pull_request_blocked: Option<String>,
+    #[serde(default)]
+    pub host: crate::pr::GitHost,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ReplyDraftView {
+    pub thread: String,
+    pub agent: String,
+    pub running: bool,
+    pub ok: bool,
+    pub text: String,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -299,11 +317,27 @@ pub struct FeatureView {
     pub screen_checks: Vec<ScreenCheckView>,
     pub qa_verified: bool,
     pub shipped: Option<ShipView>,
+    /// The agent session, rewinds and forks.
+    pub session: crate::session::SessionView,
     /// The branch the feature starts from, when it isn't the repository's default.
     pub branch_from: Option<String>,
+    /// The feature whose branch this one builds on, until that one lands.
+    pub stacked_on: Option<FeatureId>,
+    /// The latest reply an agent drafted for each review thread.
+    pub reply_drafts: Vec<ReplyDraftView>,
     pub asked: Option<AgentAsk>,
     /// The automation this feature is a run of, by name.
     pub automation: Option<String>,
+    /// The feature this one works for, when it was started as a worker.
+    pub parent: Option<FeatureId>,
+    /// Worker features started for this one's work, oldest first.
+    pub workers: Vec<FeatureId>,
+    /// Set while a worker waits to start: the features it waits for (empty: only a free agent slot).
+    pub waiting_for: Option<Vec<FeatureId>>,
+    /// The agent a waiting worker starts with.
+    pub waiting_agent: Option<String>,
+    /// Accounts the person chose for this feature, per agent.
+    pub accounts: Vec<crate::account::AccountPick>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub created_ms: i64,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
@@ -329,8 +363,15 @@ impl FeatureView {
         let mut issue = None;
         let mut shipped: Option<ShipView> = None;
         let mut branch_from = None;
+        let mut stacked_on = None;
+        let mut reply_drafts: Vec<ReplyDraftView> = Vec::new();
         let mut asked: Option<AgentAsk> = None;
         let mut automation = None;
+        let mut parent = None;
+        let mut workers: Vec<FeatureId> = Vec::new();
+        let mut waiting_for: Option<Vec<FeatureId>> = None;
+        let mut waiting_agent: Option<String> = None;
+        let mut accounts: Vec<crate::account::AccountPick> = Vec::new();
         let created_ms = events.first()?.at_ms;
         let updated_ms = events.last()?.at_ms;
 
@@ -344,6 +385,7 @@ impl FeatureView {
                 EventKind::SpecApproved => facts.spec_approved = true,
                 EventKind::RunStarted { run_id, agent, branch, worktree, base, purpose } => {
                     paused = None;
+                    waiting_for = None;
                     facts.run_running = true;
                     asked = None;
                     facts.run_purpose = *purpose;
@@ -361,8 +403,19 @@ impl FeatureView {
                         branch: branch.clone(),
                         worktree: worktree.clone(),
                         base: base.clone(),
+                        ok: None,
+                        account: None,
                         model: None,
                     });
+                }
+                EventKind::RunAccount { run_id, account } => {
+                    if let Some(r) = last_run.as_mut().filter(|r| r.run_id == *run_id) {
+                        r.account = Some(account.clone());
+                    }
+                }
+                EventKind::AccountPicked { agent, account } => {
+                    accounts.retain(|p| p.agent != *agent);
+                    accounts.push(crate::account::AccountPick { agent: agent.clone(), account: account.clone() });
                 }
                 EventKind::AgentSession { session_id, .. } => {
                     if let Some(r) = last_run.as_mut() {
@@ -395,10 +448,11 @@ impl FeatureView {
                             facts.design_revising = None;
                         }
                         RunPurpose::Build => facts.last_run_ok = Some(*ok),
-                        RunPurpose::SpecReview | RunPurpose::SpecAsk | RunPurpose::Verify | RunPurpose::Docs => {}
+                        RunPurpose::SpecReview | RunPurpose::SpecAsk | RunPurpose::Verify | RunPurpose::Docs | RunPurpose::Compact => {}
                     }
                     if let Some(r) = last_run.as_mut() {
                         r.running = false;
+                        r.ok = Some(*ok);
                     }
                 }
                 EventKind::FilesChanged { files: f, .. } => {
@@ -549,9 +603,34 @@ impl FeatureView {
                 }
                 EventKind::BranchFromChosen { from } => branch_from = Some(from.clone()),
                 EventKind::AutomationStarted { name, .. } => automation = Some(name.clone()),
+                EventKind::StackedOn { parent, branch } => {
+                    branch_from = Some(branch.clone());
+                    stacked_on = Some(parent.clone());
+                }
+                EventKind::Restacked { .. } => {
+                    branch_from = None;
+                    stacked_on = None;
+                }
+                EventKind::ReplyDraftStarted { thread, agent } => {
+                    reply_drafts.retain(|d: &ReplyDraftView| d.thread != *thread);
+                    reply_drafts.push(ReplyDraftView { thread: thread.clone(), agent: agent.clone(), running: true, ok: false, text: String::new(), at_ms: e.at_ms });
+                }
+                EventKind::ReplyDrafted { thread, ok, text, .. } => {
+                    if let Some(d) = reply_drafts.iter_mut().find(|d| d.thread == *thread) {
+                        d.running = false;
+                        d.ok = *ok;
+                        d.text = text.clone();
+                        d.at_ms = e.at_ms;
+                    }
+                }
                 EventKind::BranchUpdated { commit, .. } => {
                     if let Some(r) = last_run.as_mut() {
                         r.base = commit.clone();
+                    }
+                }
+                EventKind::BranchRenamed { to, .. } => {
+                    if let Some(r) = last_run.as_mut() {
+                        r.branch = to.clone();
                     }
                 }
                 EventKind::AgentAsked { question, .. } => asked = Some(AgentAsk { kind: AskKind::Question, text: question.clone(), at_ms: e.at_ms }),
@@ -559,7 +638,18 @@ impl FeatureView {
                     let text = if target.is_empty() { tool.clone() } else { target.clone() };
                     asked = Some(AgentAsk { kind: AskKind::Permission, text, at_ms: e.at_ms });
                 }
-                EventKind::MessageSent { .. } | EventKind::ToolAllowed { .. } => asked = None,
+                EventKind::MessageSent { .. } | EventKind::ToolAllowed { .. } | EventKind::AskAnswered { .. } => asked = None,
+                EventKind::WorkerOf { parent: p } => parent = Some(p.clone()),
+                EventKind::WorkerWaiting { after, agent } => {
+                    waiting_for = Some(after.clone());
+                    waiting_agent = Some(agent.clone());
+                }
+                EventKind::WorkerWaitEnded { .. } => waiting_for = None,
+                EventKind::WorkerStarted { worker, .. } => {
+                    if !workers.contains(worker) {
+                        workers.push(worker.clone());
+                    }
+                }
                 EventKind::DesignRevisionRequested { round, key, .. } => {
                     facts.design_revising = Some(key.clone());
                     if let Some(r) = design.as_mut().and_then(|d| d.rounds.iter_mut().find(|r| r.round == *round)) {
@@ -660,7 +750,24 @@ impl FeatureView {
                 | EventKind::DocChangeAccepted { .. }
                 | EventKind::DocChangeDismissed { .. }
                 | EventKind::DocChangeRestored { .. }
-                | EventKind::DocsApplied { .. } => {}
+                | EventKind::DocsApplied { .. }
+                | EventKind::LeadNote { .. }
+                | EventKind::Committed { .. }
+                | EventKind::LineNotes { .. }
+                | EventKind::ReviewMarked { .. }
+                | EventKind::FilesSnapshot { .. }
+                | EventKind::AgentCheckpoint { .. }
+                | EventKind::Rewound { .. }
+                | EventKind::RewindUndone { .. }
+                | EventKind::Forked { .. }
+                | EventKind::ForkedFrom { .. }
+                | EventKind::SessionAdopted { .. }
+                | EventKind::SessionCleared
+                | EventKind::Compacted { .. }
+                | EventKind::TaskStarted { .. }
+                | EventKind::TaskStep { .. }
+                | EventKind::TaskFinished { .. }
+                | EventKind::AccountSwitched { .. } => {}
             }
         }
 
@@ -708,9 +815,17 @@ impl FeatureView {
             screen_checks,
             qa_verified: facts.qa_verified,
             shipped,
+            session: crate::session::project(id, events),
             branch_from,
+            stacked_on,
+            reply_drafts,
             asked,
             automation,
+            parent,
+            workers,
+            waiting_for,
+            waiting_agent,
+            accounts,
             created_ms,
             updated_ms,
         })

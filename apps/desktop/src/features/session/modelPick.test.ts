@@ -14,6 +14,7 @@ const claude: AgentModels = {
 
 const run = (agent: string, model: RunState["model"]): RunState => ({
   run_id: "r",
+  ok: true,
   agent,
   running: false,
   purpose: "build",
@@ -22,6 +23,7 @@ const run = (agent: string, model: RunState["model"]): RunState => ({
   worktree: "w",
   base: "c",
   model,
+  account: null,
 });
 
 describe("model pick", () => {

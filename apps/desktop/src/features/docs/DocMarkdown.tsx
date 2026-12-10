@@ -3,7 +3,7 @@ import { Lexer, type Token, type Tokens } from "marked";
 import { Fragment, useMemo, type ReactNode } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { useDocImage } from "./api";
-import { highlightCode, type CodePart } from "./highlight";
+import { highlightCode, type CodePart } from "../../shared/highlight";
 import { resolveLink, uniqueSlugger, type DiffBlock } from "./model";
 import styles from "./DocMarkdown.module.css";
 
@@ -17,6 +17,8 @@ export type DocContext = {
   path: string;
   openDoc: (path: string, anchor: string | null) => void;
   scrollTo: (id: string) => void;
+  /** Reads images and opens other files from somewhere other than the repository's docs, e.g. a feature folder. */
+  files?: { image: (path: string) => Promise<string>; open: (path: string) => void };
 };
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'" };
@@ -36,7 +38,7 @@ function Image({ ctx, href, alt }: { ctx: DocContext; href: string; alt: string 
   const t = useT(text);
   const target = resolveLink(ctx.path, href);
   const local = target.kind === "file" || target.kind === "doc" ? target.path : null;
-  const data = useDocImage(ctx.repo, local);
+  const data = useDocImage(ctx.repo, local, ctx.files?.image);
   if (target.kind === "external") return <img className={styles.img} src={target.url} alt={alt} />;
   if (!local) return null;
   if (data.isError) return <span className={styles.missing}>{t("noImage", { path: local })}</span>;
@@ -47,6 +49,14 @@ function Image({ ctx, href, alt }: { ctx: DocContext; href: string; alt: string 
 function Link({ ctx, href, title, children }: { ctx: DocContext; href: string; title?: string | null; children: ReactNode }) {
   const t = useT(text);
   const target = resolveLink(ctx.path, href);
+  if (target.kind === "file" && ctx.files) {
+    const open = ctx.files.open;
+    return (
+      <a className={styles.link} href={href} title={title ?? target.path} onClick={(e) => (e.preventDefault(), open(target.path))}>
+        {children}
+      </a>
+    );
+  }
   if (target.kind === "file" || target.kind === "outside") {
     return (
       <span className={styles.deadLink} title={target.kind === "file" ? t("notDoc") : t("outside")}>

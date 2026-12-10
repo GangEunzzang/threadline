@@ -65,9 +65,9 @@ fn watch_pull_requests(repos: Arc<Repos>) {
 /// Schedules are looked at from here, so automations run with the app closed.
 fn run_automations(repos: Arc<Repos>) {
     std::thread::spawn(move || loop {
-        let mut running = repos.running();
         let cap = repos.agents_at_once();
         for app in repos.automated() {
+            let mut running = app.running_runs();
             app.tick_automations(&mut running, cap);
         }
         std::thread::sleep(std::time::Duration::from_secs(15));

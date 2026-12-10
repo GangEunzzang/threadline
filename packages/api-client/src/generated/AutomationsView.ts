@@ -3,6 +3,6 @@ import type { AutomationView } from "./AutomationView";
 
 export type AutomationsView = { automations: Array<AutomationView>, 
 /**
- * How many agents automations let work at once on this Mac.
+ * How many agents work at once in this repository (Settings → This Mac); scheduled runs wait for a slot.
  */
 agents_at_once: number, };

@@ -62,6 +62,8 @@ pub enum EventKind {
         #[serde(default)]
         purpose: RunPurpose,
     },
+    /// The agent account a run signed in with, right after it started.
+    RunAccount { run_id: RunId, account: String },
     AgentSession { run_id: RunId, session_id: String },
     /// The model and effort a run was started with, when the person chose them.
     RunModel { run_id: RunId, model: crate::model::ModelChoice },
@@ -105,6 +107,18 @@ pub enum EventKind {
     },
     /// A paused run went on (`resumed`) or the person called it off.
     PauseEnded { run_id: RunId, resumed: bool },
+    /// The person chose which account of an agent this feature's runs use.
+    AccountPicked { agent: String, account: String },
+    /// A run went on with another account because `from` hit its limit. Labels are as shown at the time.
+    AccountSwitched {
+        agent: String,
+        from: String,
+        to: String,
+        from_label: String,
+        to_label: String,
+        #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+        back_ms: Option<i64>,
+    },
     FilesChanged { run_id: RunId, files: Vec<FileChange> },
     ChecksStarted { command: String },
     ChecksFinished {
@@ -152,6 +166,82 @@ pub enum EventKind {
     /// A map screen's journeys ran in the feature's folder.
     ScreenRunFinished { run: String, screen: String, name: String, passed: bool, steps: u32, steps_passed: u32, auto: bool },
     Released { release: u32, environment: String, commit: String },
+    /// The feature folder's files just before a run, saved as a git commit to go back to.
+    FilesSnapshot { run_id: RunId, commit: String },
+    /// The agent's last message in its session when a turn ended; rewinds and forks continue from it.
+    AgentCheckpoint { run_id: RunId, message: String },
+    /// The chat, the files or both went back to before the message at `seq`.
+    /// `before` is the session it replaced and `undo` the files it replaced, to take the rewind back.
+    Rewound {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        seq: i64,
+        chat: bool,
+        files: bool,
+        session: Option<Box<crate::session::SessionPoint>>,
+        before: Option<Box<crate::session::SessionPoint>>,
+        undo: Option<String>,
+    },
+    RewindUndone {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rewind: i64,
+    },
+    /// A new feature took this chat on from after the run started at `seq`.
+    Forked {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        seq: i64,
+        into: FeatureId,
+    },
+    /// This feature is a fork; its folder starts from `branch` with the saved `files`.
+    ForkedFrom {
+        source: FeatureId,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        seq: i64,
+        session: Option<Box<crate::session::SessionPoint>>,
+        branch: String,
+        base: String,
+        files: Option<String>,
+        /// The agent of the chat it came from, which goes on in the fork.
+        #[serde(default)]
+        agent: Option<String>,
+    },
+    /// A session started elsewhere goes on in this feature.
+    SessionAdopted {
+        session: Box<crate::session::SessionPoint>,
+        title: String,
+        /// How many turns the session had when it was taken over; later ones happened in this feature.
+        #[serde(default)]
+        turns: u32,
+    },
+    /// The agent starts over with a fresh session; the thread keeps the earlier chat.
+    SessionCleared,
+    Compacted {
+        run_id: RunId,
+        #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+        before_tokens: Option<u64>,
+        #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+        after_tokens: Option<u64>,
+        summary: Option<String>,
+    },
+    /// A helper the agent started: a subagent or a background command.
+    TaskStarted {
+        run_id: RunId,
+        task: String,
+        /// What the agent calls it, to stop it.
+        handle: String,
+        kind: crate::session::TaskKind,
+        name: String,
+        description: String,
+        prompt: String,
+    },
+    TaskStep { run_id: RunId, task: String, tool: String, target: String },
+    TaskFinished {
+        run_id: RunId,
+        task: String,
+        status: crate::session::TaskStatus,
+        summary: Option<String>,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        duration_ms: u64,
+    },
     /// The feature starts from this branch instead of the repository's default.
     BranchFromChosen { from: String },
     /// `from` was merged into the feature's branch; `commit` is its tip then, the new base for the feature's changes.
@@ -172,6 +262,40 @@ pub enum EventKind {
         #[serde(default)]
         model: Option<String>,
     },
+    /// This feature does part of `parent`'s work as one of its workers.
+    WorkerOf { parent: FeatureId },
+    /// A worker feature took on part of this feature's work.
+    WorkerStarted { worker: FeatureId, agent: String, task: String },
+    /// The answer to what the agent asked while it waited for one.
+    AskAnswered { answer: String },
+    /// A line the lead agent wrote to its workers' log.
+    LeadNote { text: String },
+    /// The worker starts once every feature in `after` is done and an agent slot is free.
+    WorkerWaiting { after: Vec<FeatureId>, agent: String },
+    /// The worker stopped waiting without starting.
+    WorkerWaitEnded { reason: crate::orchestration::DropReason },
+    /// The feature builds on `parent`'s branch: it starts there, keeps up with it and opens its pull request into it.
+    StackedOn { parent: FeatureId, branch: String },
+    /// The feature it built on landed; it follows the default branch `onto` now, and its pull request was moved there.
+    Restacked { onto: String },
+    /// An agent started drafting a reply to review thread `thread`, reading the code without changing it.
+    ReplyDraftStarted { thread: String, agent: String },
+    /// The draft is waiting to be edited and sent by you; `ok` false keeps the reason in `text`.
+    ReplyDrafted {
+        thread: String,
+        ok: bool,
+        text: String,
+        #[serde(default)]
+        cost_usd: Option<f64>,
+    },
+    /// Work committed by hand from the feature's Commit view.
+    Committed { commit: String, subject: String, amend: bool },
+    /// The feature's branch got a new name; nothing else about the run changes.
+    BranchRenamed { from: String, to: String },
+    /// Notes the agent left on lines it changed in this run.
+    LineNotes { run_id: RunId, notes: Vec<crate::notes::LineNote> },
+    /// You marked every file viewed; `commit` holds the folder as it was then, for "since last review".
+    ReviewMarked { commit: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -186,6 +310,8 @@ pub enum RunPurpose {
     SpecAsk,
     Verify,
     Docs,
+    /// The agent shrinks its own context (`/compact`).
+    Compact,
 }
 
 fn yes() -> bool {
