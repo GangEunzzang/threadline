@@ -41,7 +41,7 @@ pub use evidence::{EvidenceStep, Hotspot, MapRun, QueueView, QueuedRun, RunCompa
 pub use prototype::{ProtoFrame, ProtoJourney, ProtoScreen, Prototype};
 pub use starter::{StackHints, Starter, StarterKind, StarterWritten};
 pub use event::{DesignVariant, Event, EventKind, FileChange, LiveOption, RunPurpose, ShipMethod};
-pub use feature::{CriteriaView, QuestionView, ChecksView, ScreenCheckView, DesignRound, DesignView, PinView, VariantVersion, FeatureGroup, FeatureView, PausedRun, RunState, ShipOptions, ShipView, AgentAsk, AskKind};
+pub use feature::{CriteriaView, QuestionView, ChecksView, ScreenCheckView, DesignRound, DesignView, PinView, VariantVersion, FeatureGroup, FeatureView, PausedRun, RunState, ShipOptions, ShipView, AgentAsk, AskKind, ReplyDraftView};
 pub use ids::{FeatureId, RunId};
 pub use prompts::SavedPrompt;
 pub use model::{AgentModels, ContextView, ModelChoice, ModelOption, ModelsView};
@@ -53,7 +53,7 @@ pub use release::{DeployConfig, EnvKind, Environment, Release, ReleaseKind, Rele
 pub use notes::LineNote;
 pub use commit::{ChangeKind, CommitStatus, HeadCommit, LineCount, ReviewPoint, WorkFile};
 pub use branch::{BranchList, BranchStatus, BranchUpdate, MergeIn};
-pub use pr::{CheckState, MergeStyle, PrCheck, PrComment, PrDraft, PrStatus};
+pub use pr::{CheckState, GitHost, HostField, HostStatus, MergeStyle, PrCheck, PrComment, PrDraft, PrStatus, PrThreads, Reaction, ReactionCount, ReviewThread, StackEntry, StackState, ThreadComment};
 pub use session::{ForkView, RewindView, SessionPoint, SessionRow, SessionSummary, SessionTurn, SessionView, TaskKind, TaskStatus, Transcript, TurnPoint, TurnRole};
 pub use spec::{CriterionState, CriterionStatus, Question};
 pub use stage::{StageId, StageStatus, StageView};

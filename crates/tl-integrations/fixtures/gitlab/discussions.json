@@ -1,0 +1,44 @@
+[
+  {
+    "id": "6a9c1750b37d513a43987b574953fceb50b03ce7",
+    "individual_note": true,
+    "notes": [
+      { "id": 300, "type": null, "body": "Looks close", "author": { "username": "ana" }, "created_at": "2026-12-10T09:00:00.000Z", "system": false, "resolvable": false }
+    ]
+  },
+  {
+    "id": "87805b7c09016a7058e91bdbe7b29d1f284a39e6",
+    "individual_note": true,
+    "notes": [
+      { "id": 301, "type": null, "body": "added 1 commit", "author": { "username": "you" }, "created_at": "2026-12-10T09:01:00.000Z", "system": true }
+    ]
+  },
+  {
+    "id": "3107030ebe9a9d4e16ea1b0d9c9e95d1b8f53ef4",
+    "individual_note": false,
+    "notes": [
+      {
+        "id": 302,
+        "type": "DiffNote",
+        "body": "Should rounding happen per code?",
+        "author": { "username": "mina" },
+        "created_at": "2026-12-10T09:05:00.000Z",
+        "system": false,
+        "resolvable": true,
+        "resolved": false,
+        "position": { "base_sha": "a", "start_sha": "b", "head_sha": "abc123", "old_path": "src/cart.rs", "new_path": "src/cart.rs", "position_type": "text", "old_line": null, "new_line": 23 }
+      },
+      {
+        "id": 303,
+        "type": "DiffNote",
+        "body": "Once at the end, like the receipt.",
+        "author": { "username": "you" },
+        "created_at": "2026-12-10T09:10:00.000Z",
+        "system": false,
+        "resolvable": true,
+        "resolved": false,
+        "position": { "old_path": "src/cart.rs", "new_path": "src/cart.rs", "new_line": 23 }
+      }
+    ]
+  }
+]

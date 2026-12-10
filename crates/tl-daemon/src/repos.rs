@@ -153,7 +153,7 @@ impl Repos {
             clock: Arc::new(SystemClock),
             agents: tl_agents::builtin(self.claude.clone()),
             checks: Arc::new(tl_checks::ShellChecks),
-            prs: Arc::new(tl_git::GhCli),
+            prs: Arc::new(tl_integrations::Hosts::system()),
             project: Arc::new(tl_project::LocalProject),
             config: Arc::new(RepoConfigFile),
             designs: Arc::new(RepoDesignFiles),

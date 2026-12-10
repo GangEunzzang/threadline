@@ -28,6 +28,7 @@ fn crate_dependencies_point_inward() {
         ("tl-api", &["tl-core"]),
         ("tl-store", &["tl-core"]),
         ("tl-git", &["tl-core"]),
+        ("tl-integrations", &["tl-core"]),
         ("tl-agents", &["tl-core"]),
         ("tl-checks", &["tl-core"]),
         ("tl-project", &["tl-core"]),

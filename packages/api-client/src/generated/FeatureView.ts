@@ -12,6 +12,7 @@ import type { Issue } from "./Issue";
 import type { PausedRun } from "./PausedRun";
 import type { QuestionView } from "./QuestionView";
 import type { QueuedMessage } from "./QueuedMessage";
+import type { ReplyDraftView } from "./ReplyDraftView";
 import type { RunState } from "./RunState";
 import type { ScreenCheckView } from "./ScreenCheckView";
 import type { SessionView } from "./SessionView";
@@ -38,7 +39,15 @@ session: SessionView,
 /**
  * The branch the feature starts from, when it isn't the repository's default.
  */
-branch_from: string | null, asked: AgentAsk | null, 
+branch_from: string | null, 
+/**
+ * The feature whose branch this one builds on, until that one lands.
+ */
+stacked_on: FeatureId | null, 
+/**
+ * The latest reply an agent drafted for each review thread.
+ */
+reply_drafts: Array<ReplyDraftView>, asked: AgentAsk | null, 
 /**
  * Accounts the person chose for this feature, per agent.
  */

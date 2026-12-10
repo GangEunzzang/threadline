@@ -252,6 +252,20 @@ pub enum EventKind {
     PrChecks { url: String, commit: String, failing: Vec<String> },
     PrMerged { url: String },
     PrClosed { url: String },
+    /// The feature builds on `parent`'s branch: it starts there, keeps up with it and opens its pull request into it.
+    StackedOn { parent: FeatureId, branch: String },
+    /// The feature it built on landed; it follows the default branch `onto` now, and its pull request was moved there.
+    Restacked { onto: String },
+    /// An agent started drafting a reply to review thread `thread`, reading the code without changing it.
+    ReplyDraftStarted { thread: String, agent: String },
+    /// The draft is waiting to be edited and sent by you; `ok` false keeps the reason in `text`.
+    ReplyDrafted {
+        thread: String,
+        ok: bool,
+        text: String,
+        #[serde(default)]
+        cost_usd: Option<f64>,
+    },
     /// Work committed by hand from the feature's Commit view.
     Committed { commit: String, subject: String, amend: bool },
     /// The feature's branch got a new name; nothing else about the run changes.

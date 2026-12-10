@@ -1,0 +1,16 @@
+{
+  "autoMergeRequest": null,
+  "baseRefName": "main",
+  "comments": [
+    { "id": "IC_kwDOA1", "author": { "login": "ana" }, "authorAssociation": "OWNER", "body": "Looks close", "createdAt": "2026-12-10T09:00:00Z", "includesCreatedEdit": false, "isMinimized": false, "minimizedReason": "", "reactionGroups": [], "url": "https://github.com/o/shop/pull/7#issuecomment-1" }
+  ],
+  "headRefOid": "abc123",
+  "isDraft": true,
+  "mergeStateStatus": "DRAFT",
+  "reviews": [],
+  "state": "OPEN",
+  "statusCheckRollup": [
+    { "__typename": "CheckRun", "completedAt": "2026-12-10T09:03:00Z", "conclusion": "SUCCESS", "detailsUrl": "https://github.com/o/shop/actions/runs/1/job/1", "name": "build", "startedAt": "2026-12-10T09:01:00Z", "status": "COMPLETED", "workflowName": "ci" },
+    { "__typename": "CheckRun", "completedAt": "2026-12-10T09:04:00Z", "conclusion": "FAILURE", "detailsUrl": "https://github.com/o/shop/actions/runs/1/job/2", "name": "test", "startedAt": "2026-12-10T09:01:00Z", "status": "COMPLETED", "workflowName": "ci" }
+  ]
+}

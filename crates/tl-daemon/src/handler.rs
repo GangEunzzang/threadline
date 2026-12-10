@@ -45,11 +45,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::FeaturesList { repo } => json(repos.get(&repo)?.list_features().map_err(e)?),
         Request::FeatureGet { repo, id } => json(repos.get(&repo)?.feature(&id).map_err(e)?),
         Request::FeatureThread { repo, id } => json(repos.get(&repo)?.thread(&id).map_err(e)?),
-        Request::FeatureCreate { repo, description, from } => {
+        Request::FeatureCreate { repo, description, from, on } => {
             let app = repos.get(&repo)?;
-            let from = app.branch_from(from.as_deref()).map_err(e)?;
-            let feature = app.create_feature(&description).map_err(e)?;
-            json(app.start_from(&feature.id, from).map_err(e)?)
+            start(&app, from, on, || app.create_feature(&description)).map_err(e).and_then(json)
         }
         Request::SpecEdit { repo, id, body } => json(repos.get(&repo)?.edit_spec(&id, &body).map_err(e)?),
         Request::SpecReview { repo, id } => json(repos.get(&repo)?.review_spec(&id).map_err(e)?),
@@ -122,11 +120,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::IssuesTrackers { repo } => json(repos.get(&repo)?.trackers()),
         Request::IssuesList { repo, source, query } => json(repos.get(&repo)?.issues(source, &query).map_err(e)?),
         Request::IssuesConnect { repo, source, fields } => json(repos.get(&repo)?.connect_tracker(source, &fields).map_err(e)?),
-        Request::FeatureFromIssue { repo, issue, from } => {
+        Request::FeatureFromIssue { repo, issue, from, on } => {
             let app = repos.get(&repo)?;
-            let from = app.branch_from(from.as_deref()).map_err(e)?;
-            let feature = app.feature_from_issue(issue).map_err(e)?;
-            json(app.start_from(&feature.id, from).map_err(e)?)
+            start(&app, from, on, || app.feature_from_issue(issue)).map_err(e).and_then(json)
         }
         Request::DesignReopen { repo, id } => json(repos.get(&repo)?.reopen_design(&id).map_err(e)?),
         Request::DesignImport { repo, id, image } => json(repos.get(&repo)?.import_design(&id, &image).map_err(e)?),
@@ -207,6 +203,16 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::PrMerge { repo, id, method, auto } => json(repos.get(&repo)?.merge_pr(&id, method, auto).map_err(e)?),
         Request::PrAutoOff { repo, id } => json(repos.get(&repo)?.cancel_auto_merge(&id).map_err(e)?),
         Request::PrReady { repo, id } => json(repos.get(&repo)?.mark_pr_ready(&id).map_err(e)?),
+        Request::PrThreads { repo, id } => json(repos.get(&repo)?.pr_threads(&id).map_err(e)?),
+        Request::PrReply { repo, id, thread, body } => json(repos.get(&repo)?.pr_reply(&id, thread.as_deref(), &body).map_err(e)?),
+        Request::PrResolve { repo, id, thread, resolved } => json(repos.get(&repo)?.pr_resolve(&id, &thread, resolved).map_err(e)?),
+        Request::PrReact { repo, id, comment, reaction, on } => json(repos.get(&repo)?.pr_react(&id, &comment, reaction, on).map_err(e)?),
+        Request::PrThreadToAgent { repo, id, thread } => json(repos.get(&repo)?.pr_thread_to_agent(&id, &thread).map_err(e)?),
+        Request::PrDraftReply { repo, id, thread } => json(repos.get(&repo)?.draft_reply(&id, &thread).map_err(e)?),
+        Request::PrDraftReplyStop { repo, id, thread } => json(repos.get(&repo)?.stop_reply_draft(&id, &thread).map_err(e)?),
+        Request::FeatureStack { repo, id } => json(repos.get(&repo)?.stack(&id).map_err(e)?),
+        Request::HostsList { repo } => json(repos.get(&repo)?.git_hosts()),
+        Request::HostsConnect { repo, host, fields } => json(repos.get(&repo)?.connect_host(host, &fields).map_err(e)?),
         Request::BranchesList { repo } => json(repos.get(&repo)?.branches().map_err(e)?),
         Request::BranchStatus { repo, id } => json(repos.get(&repo)?.branch_status(&id).map_err(e)?),
         Request::BranchUpdate { repo, id } => json(repos.get(&repo)?.update_branch(&id).map_err(e)?),
@@ -283,6 +289,22 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::FilesSearch { repo, id, query, limit } => json(repos.get(&repo)?.search_files(id.as_ref(), &query, limit).map_err(e)?),
         Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
         Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),
+    }
+}
+
+/// Starts a new feature from a branch, a commit, or on top of another feature.
+fn start(app: &tl_app::App, from: Option<String>, on: Option<tl_core::FeatureId>, create: impl FnOnce() -> tl_app::AppResult<tl_core::FeatureView>) -> tl_app::AppResult<tl_core::FeatureView> {
+    match on {
+        Some(parent) => {
+            app.can_stack_on(&parent)?;
+            let feature = create()?;
+            app.stack_on(&feature.id, &parent)
+        }
+        None => {
+            let from = app.branch_from(from.as_deref())?;
+            let feature = create()?;
+            app.start_from(&feature.id, from)
+        }
     }
 }
 

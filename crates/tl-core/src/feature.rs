@@ -268,6 +268,20 @@ pub struct ShipOptions {
     pub pr_base: String,
     pub merge_blocked: Option<String>,
     pub pull_request_blocked: Option<String>,
+    #[serde(default)]
+    pub host: crate::pr::GitHost,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ReplyDraftView {
+    pub thread: String,
+    pub agent: String,
+    pub running: bool,
+    pub ok: bool,
+    pub text: String,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -305,6 +319,10 @@ pub struct FeatureView {
     pub session: crate::session::SessionView,
     /// The branch the feature starts from, when it isn't the repository's default.
     pub branch_from: Option<String>,
+    /// The feature whose branch this one builds on, until that one lands.
+    pub stacked_on: Option<FeatureId>,
+    /// The latest reply an agent drafted for each review thread.
+    pub reply_drafts: Vec<ReplyDraftView>,
     pub asked: Option<AgentAsk>,
     /// Accounts the person chose for this feature, per agent.
     pub accounts: Vec<crate::account::AccountPick>,
@@ -333,6 +351,8 @@ impl FeatureView {
         let mut issue = None;
         let mut shipped: Option<ShipView> = None;
         let mut branch_from = None;
+        let mut stacked_on = None;
+        let mut reply_drafts: Vec<ReplyDraftView> = Vec::new();
         let mut asked: Option<AgentAsk> = None;
         let mut accounts: Vec<crate::account::AccountPick> = Vec::new();
         let created_ms = events.first()?.at_ms;
@@ -562,6 +582,26 @@ impl FeatureView {
                     }
                 }
                 EventKind::BranchFromChosen { from } => branch_from = Some(from.clone()),
+                EventKind::StackedOn { parent, branch } => {
+                    branch_from = Some(branch.clone());
+                    stacked_on = Some(parent.clone());
+                }
+                EventKind::Restacked { .. } => {
+                    branch_from = None;
+                    stacked_on = None;
+                }
+                EventKind::ReplyDraftStarted { thread, agent } => {
+                    reply_drafts.retain(|d: &ReplyDraftView| d.thread != *thread);
+                    reply_drafts.push(ReplyDraftView { thread: thread.clone(), agent: agent.clone(), running: true, ok: false, text: String::new(), at_ms: e.at_ms });
+                }
+                EventKind::ReplyDrafted { thread, ok, text, .. } => {
+                    if let Some(d) = reply_drafts.iter_mut().find(|d| d.thread == *thread) {
+                        d.running = false;
+                        d.ok = *ok;
+                        d.text = text.clone();
+                        d.at_ms = e.at_ms;
+                    }
+                }
                 EventKind::BranchUpdated { commit, .. } => {
                     if let Some(r) = last_run.as_mut() {
                         r.base = commit.clone();
@@ -744,6 +784,8 @@ impl FeatureView {
             shipped,
             session: crate::session::project(id, events),
             branch_from,
+            stacked_on,
+            reply_drafts,
             asked,
             accounts,
             created_ms,

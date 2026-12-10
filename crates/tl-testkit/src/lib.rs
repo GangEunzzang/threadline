@@ -225,7 +225,8 @@ impl PullRequests for ScriptedPrs {
     }
     fn open(&self, pr: PullRequest<'_>) -> PortResult<String> {
         self.call(format!("open {} into {}{}", pr.branch, pr.base, if pr.draft { " as draft" } else { "" }))?;
-        Ok("https://github.com/o/r/pull/1".into())
+        let n = self.calls.lock().map(|c| c.iter().filter(|c| c.starts_with("open ")).count()).unwrap_or(1);
+        Ok(format!("https://github.com/o/r/pull/{n}"))
     }
     fn status(&self, _dir: &Path, url: &str) -> PortResult<tl_core::PrStatus> {
         if self.down.load(Ordering::SeqCst) {
@@ -244,6 +245,33 @@ impl PullRequests for ScriptedPrs {
     }
     fn mark_ready(&self, _dir: &Path, _url: &str) -> PortResult<()> {
         self.call("ready".into())
+    }
+    fn retarget(&self, _dir: &Path, url: &str, base: &str) -> PortResult<()> {
+        self.call(format!("retarget {url} to {base}"))
+    }
+    fn threads(&self, _dir: &Path, _url: &str) -> PortResult<tl_core::PrThreads> {
+        let comment = |id: &str, author: &str, body: &str| tl_core::ThreadComment { id: id.into(), author: author.into(), body: body.into(), at_ms: Some(1), reactions: Vec::new() };
+        Ok(tl_core::PrThreads {
+            host: tl_core::GitHost::Github,
+            threads: vec![tl_core::ReviewThread {
+                id: "T1".into(),
+                path: Some("src/cart.rs".into()),
+                line: Some(23),
+                resolved: false,
+                resolvable: true,
+                comments: vec![comment("C1", "mina", "Should rounding happen per code?")],
+            }],
+            reactions: tl_core::Reaction::ALL.to_vec(),
+        })
+    }
+    fn reply(&self, _dir: &Path, _url: &str, thread: Option<&str>, body: &str) -> PortResult<()> {
+        self.call(format!("reply {} {body}", thread.unwrap_or("-")))
+    }
+    fn resolve(&self, _dir: &Path, _url: &str, thread: &str, resolved: bool) -> PortResult<()> {
+        self.call(format!("resolve {thread} {resolved}"))
+    }
+    fn react(&self, _dir: &Path, _url: &str, comment: &str, reaction: tl_core::Reaction, on: bool) -> PortResult<()> {
+        self.call(format!("react {comment} {reaction:?} {on}"))
     }
 }
 
@@ -264,6 +292,8 @@ pub struct FakeVcs {
     pub behind: std::sync::atomic::AtomicU32,
     /// Files the next merge from upstream conflicts on.
     pub conflicts: Mutex<Vec<String>>,
+    pub pushes: Mutex<Vec<String>>,
+    pub rebases: Mutex<Vec<String>>,
     /// Uncommitted files once something touched them; until then one unstaged change to `src/lib.rs`.
     pub work: Mutex<Option<Vec<tl_core::WorkFile>>>,
     pub renames: Mutex<Vec<String>>,
@@ -433,8 +463,17 @@ impl Vcs for FakeVcs {
     fn has_remote(&self, _repo: &Path) -> bool {
         true
     }
-    fn push(&self, _worktree: &Path, _branch: &str) -> PortResult<()> {
+    fn push(&self, _worktree: &Path, branch: &str) -> PortResult<()> {
+        self.pushes.lock().expect("lock").push(branch.into());
         Ok(())
+    }
+    fn force_push(&self, _worktree: &Path, branch: &str) -> PortResult<()> {
+        self.pushes.lock().expect("lock").push(format!("{branch} (force)"));
+        Ok(())
+    }
+    fn rebase_onto(&self, _dir: &Path, onto: &str, old_base: &str) -> PortResult<tl_core::MergeIn> {
+        self.rebases.lock().expect("lock").push(format!("{old_base}..HEAD onto {onto}"));
+        Ok(tl_core::MergeIn::Merged)
     }
     fn snapshot(&self, _worktree: &Path) -> PortResult<String> {
         let mut snaps = self.snapshots.lock().expect("lock");
