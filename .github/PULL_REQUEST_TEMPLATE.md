@@ -7,3 +7,5 @@
 - [ ] Tried in the running app (say what you did)
 
 ## Not verified
+
+<!-- Write the title and description in English. See CONTRIBUTING.md → Language. -->
