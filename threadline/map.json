@@ -541,6 +541,20 @@
               "pass_when": "Progress shows the run with its timed steps, the plan, 1 of 2 done-when items met and the changed files",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs changes"
+            },
+            {
+              "name": "A feature shows its screens before and after",
+              "steps": [
+                "A feature that changes the cart and checkout, run before and after",
+                "Each screen it changes shows before and after",
+                "The journeys it adds or changes, with their latest result",
+                "Show on map opens that screen on the Map",
+                "A feature not run yet says so",
+                "Dark and Korean"
+              ],
+              "pass_when": "Build progress's Screens it changes lists Cart and Checkout with the repository's and the feature's screenshots, Free shipping Added 2/2 and Pay Updated 4/4; Show on map opens Checkout with FEAT-1 under Features that changed it",
+              "watch_out": "Journeys come from the feature's copy of threadline/map.json and from files a journey's command names",
+              "command": "node apps/desktop/e2e/run.mjs changes"
             }
           ]
         }
@@ -967,6 +981,21 @@
               ],
               "pass_when": "The screen says No journey, Run all counts it skipped, not failed",
               "watch_out": "Only a run with zero steps and a missing-file error counts",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Every screen at a glance",
+              "steps": [
+                "A shop with eight screens, their runs and two features",
+                "Each screen is a card with its screenshot",
+                "Each card says its state in a word or a count",
+                "A card opens the screen with the features that changed it",
+                "Run, Keep and Update journey stay on the cards",
+                "The list view is remembered",
+                "Dark and Korean"
+              ],
+              "pass_when": "The Map is a grid of screenshot cards grouped by area, each with a health dot and 3/3, Out of date, New or No journey; a card opens the screen with the features that changed it; List is kept after a reload",
+              "watch_out": "Run and Watch sit on the card; the opened panel doesn't repeat them",
               "command": "node apps/desktop/e2e/run.mjs map"
             }
           ]

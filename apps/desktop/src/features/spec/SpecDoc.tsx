@@ -3,6 +3,7 @@ import { call, type FeatureView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useMemo, useState } from "react";
 import { iaText, mapScreens, ScreenShot, specScreens, specSection, useFeatureScreens, useMapView } from "../../entities/ia";
+import { useFeatureScreenRuns } from "../../entities/map";
 import { useT, type Dict } from "../../shared/i18n";
 import { Markdown } from "../../shared/Markdown";
 import { keys } from "../../shared/queryKeys";
@@ -116,6 +117,8 @@ function Rail({ repo, feature, versions, onVersion }: { repo: string; feature: F
   const go = useRoute((s) => s.go);
   const map = useMapView(repo);
   const screens = useFeatureScreens(repo, feature.id);
+  const runs = useFeatureScreenRuns(repo, feature.id);
+  const afterOf = (id: string) => runs.data?.screens.find((x) => x.id === id)?.after;
   const fresh = specScreens(feature.spec, mapScreens(map.data?.map)).fresh;
   const report = feature.progress;
   const done = report?.items.filter((i) => i.status === "done").length ?? 0;
@@ -166,7 +169,7 @@ function Rail({ repo, feature, versions, onVersion }: { repo: string; feature: F
               <ScreenShot repo={repo} map={map.data} id={s.id} />
               <span className={styles.thumbName}>
                 <span className={styles.rowText}>{s.name}</span>
-                <span className={styles.rowMeta}>{it(`health_${s.view?.health ?? "untested"}` as "health_passing")}</span>
+                <span className={styles.rowMeta}>{afterOf(s.id)?.steps ? `${afterOf(s.id)?.steps_passed}/${afterOf(s.id)?.steps}` : it(`health_${s.view?.health ?? "untested"}` as "health_passing")}</span>
               </span>
             </button>
           ))}

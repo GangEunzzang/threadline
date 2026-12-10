@@ -4,6 +4,7 @@ import { macCalls, pretendMac, SIM_UDID } from "../lib/mac.mjs";
 import { batchDone, fleet, makeFrames } from "../lib/fleet.mjs";
 import { measureFps, measureUnits } from "../lib/stream.mjs";
 import { git } from "../lib/repo.mjs";
+import { showcase, snap } from "../lib/showcase.mjs";
 
 const DOCKER_OFF = "Docker off: ask then start it";
 const DOCKER_MISSING = "Docker missing: install it first";
@@ -108,10 +109,81 @@ function behindShop(t) {
 }
 const FOLLOWS = "The map follows new commits";
 const LINKED = "Click from one screen to the next";
+const GLANCE = "Every screen at a glance";
+
+/** Clicks the first match when there is one; the screenshots run against older screens too. */
+async function tapIf(locator) {
+  if (await locator.count()) await locator.first().click();
+}
 
 export const macOnly = [DOCKER_MISSING];
 
 export default {
+  [GLANCE]: async (t) => {
+    await t.step("A shop with eight screens, their runs and two features", async () => {
+      await showcase(t);
+      await t.page.reload();
+      await t.see("8 screens", 15_000);
+    });
+    if (process.env.MAP_SHOTS) {
+      await t.step("Screenshots", async () => {
+        const grid = async () => {
+          await t.see("8 screens", 15_000);
+          await tapIf(t.page.getByRole("radio", { name: "Grid" }));
+        };
+        await snap(t, "map-grid", grid);
+        await snap(t, "map-list", async () => {
+          await t.see("8 screens", 15_000);
+          await tapIf(t.page.getByRole("radio", { name: "List" }));
+        });
+        await snap(t, "map-screen-features", async () => {
+          await grid();
+          await t.page.getByRole("button", { name: /^Cart/ }).first().click();
+          await t.page.getByText(/Features that changed (it|this screen)/).first().scrollIntoViewIfNeeded();
+        });
+        await t.page.evaluate(() => localStorage.removeItem("threadline.mapLayout"));
+        await t.page.reload();
+      });
+    }
+    await t.step("Each screen is a card with its screenshot", async () => {
+      const names = ["Products", "Product detail", "Cart", "Checkout", "Order placed", "Sign in", "Settings", "Wishlist"];
+      for (const n of names) await t.see(t.page.getByRole("button", { name: new RegExp(`^${n}`) }).first());
+      const shots = await t.page.locator("ul img").count();
+      if (shots < 6) throw new Error(`only ${shots} screenshots on the cards`);
+    });
+    await t.step("Each card says its state in a word or a count", async () => {
+      for (const s of ["5/5", "2/3", "3/3", "2/2", "Out of date", "New", "No journey"]) await t.see(t.page.getByText(s, { exact: true }).first());
+    });
+    await t.step("A card opens the screen with the features that changed it", async () => {
+      await t.tap(t.page.getByRole("button", { name: /^Cart/ }).first());
+      const panel = t.page.getByRole("region", { name: "Cart" });
+      await t.see(panel.getByText("Features that changed it"));
+      await t.see(panel.getByRole("button", { name: /FEAT-1.*Free shipping over \$50/ }));
+      await t.see(panel.getByRole("tab", { name: "Runs" }));
+    });
+    await t.step("Run, Keep and Update journey stay on the cards", async () => {
+      await t.see(t.page.getByRole("button", { name: "Run", exact: true }).first());
+      await t.tap(t.page.getByRole("button", { name: /^Cart/ }).first());
+      if (await t.page.getByRole("region", { name: "Cart" }).count()) throw new Error("the card didn't close its panel");
+    });
+    await t.step("The list view is remembered", async () => {
+      await t.tap(t.page.getByRole("radio", { name: "List" }));
+      await t.see(t.page.getByRole("button", { name: /^Products/ }).first());
+      await t.see("1 journey");
+      await t.page.reload();
+      await t.see("8 screens", 15_000);
+      if ((await t.page.getByRole("radio", { name: "List" }).getAttribute("aria-checked")) !== "true") throw new Error("the list view wasn't kept");
+      await t.tap(t.page.getByRole("radio", { name: "Grid" }));
+    });
+    await t.step("Dark and Korean", async () => {
+      await t.theme("dark");
+      await t.lang("ko");
+      await t.see("화면 8개", 15_000);
+      await t.see(t.page.getByText("변경 후 미확인", { exact: true }).first());
+      await t.see(t.page.getByRole("radio", { name: "격자" }));
+    });
+  },
+
   [STALE]: async (t) => {
     const { repo } = behindShop(t);
     await t.open(repo, { name: "map" });
@@ -318,7 +390,7 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
       await t.see(t.page.getByText("Open the page").first());
     });
     await t.step("Open its runs", async () => {
-      const row = t.page.getByRole("button", { name: /journey/ }).first();
+      const row = t.page.getByRole("button", { name: /Home/ }).first();
       if ((await row.getAttribute("aria-expanded")) !== "true") await t.tap(row);
       await t.tap(t.page.getByRole("tab", { name: "Runs" }));
       await t.see("1 of 1 passed");

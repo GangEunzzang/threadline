@@ -13,9 +13,9 @@
   white-space: nowrap;
   color: var(--tl-sub);
 }
-.dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
 .neutral { background: var(--tl-soft); }
-.accent { color: var(--tl-accent); }
-.ok { color: var(--tl-ok); }
-.bad { color: var(--tl-bad); }
-.you { color: var(--tl-you); }
+.accent .dot { background: var(--tl-accent); }
+.ok .dot { background: var(--tl-ok); }
+.bad .dot { background: var(--tl-bad); }
+.you .dot { background: var(--tl-you); }

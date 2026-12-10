@@ -6,6 +6,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Added
 
+- The Map is a grid of screen cards (MAP-13): each screen by area with its latest screenshot, a health dot and a short state (`3/3`, **Out of date**, **New**, **No journey**, **Route gone**) and the features that changed it. A card opens the screen's journeys, runs and **Features that changed it**; **Grid** / **List** switches to the compact list and is remembered.
+- The map linked to the feature (MAP-14): Build progress shows **Screens it changes**, each with the repository's newest screenshot before and the feature's after, and the journeys it added or updated with their latest result; **Show on map** opens the screen. A feature's screen checks run the journeys as the feature changed them.
 - One tree for everything (IA-1): the map's areas and screens are the left tree in Designs, Docs and the new screen page, with the same filters (feature, status, date). Features file themselves under the screens their spec names or their changes touch, designs follow their feature, docs group by kind (Product, Design, Engineering, Changelog) and by screen, and anything unplaced is under **Unsorted** with **File under…**. A screen page shows the screen now, its design history, the features that changed it, its journeys, decisions and docs.
 - A spec from one line (SP-5): the agent drafts the problem, who it's for, done-when, out of scope, the screens from the map, journeys and risks, and asks what only you can decide. The Spec tab reads as a document (SP-6) with a rail of live done-when status, screens with screenshots, decisions and a version history with a diff.
 - Design options on a board (DS-11): side by side at fit or actual size, a coverage chip per done-when item, pins and **Pick this**, then the picked option next to the screen as it is now. The Designs library is a gallery by screen with version scrubbing (DS-12).
@@ -81,6 +83,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- A request the background service doesn't know now gets an error for its own id, so the app no longer waits forever on it and later calls on the same connection keep working.
+- Badges keep their label in the secondary text colour and show the state colour only in their dot, as the design rules say (they were tinted orange, red or green).
 - An app built with `pnpm app:install` no longer asks for access to Desktop or Documents after every rebuild or update from source: the build signs the app and the programs inside it with one local identity (`scripts/local-signing.sh`), so macOS keeps the permission. The background service also no longer reads every recent repository when it starts; it opens only the ones known to have automations.
 
 - **Run** on a screen that's already running opens its panel instead of showing an error.

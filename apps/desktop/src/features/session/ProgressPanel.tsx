@@ -2,19 +2,18 @@ import type { FeatureView } from "@threadline/api-client";
 import { Icon, type IconName } from "@threadline/ui";
 import { useEffect, useMemo, useState } from "react";
 import { CriteriaList, isDesignDraft } from "../../entities/feature";
-import { iaText, ScreenShot, useFeatureScreens, useMapView } from "../../entities/ia";
+import { FeatureScreensPanel } from "../../entities/map";
 import { agentName } from "../../shared/agentName";
 import { useT, type Dict } from "../../shared/i18n";
-import { useRoute } from "../../shared/route";
-import { duration, relativeTime } from "../../shared/time";
+import { duration } from "../../shared/time";
 import { useThread } from "./api";
 import { buildRuns, fileTree, type ProgressStep } from "./progress";
 import { toolLabel } from "./timeline";
 import styles from "./Progress.module.css";
 
 const text: Dict<
-  | "timeline" | "working" | "built" | "failed" | "asked" | "plan" | "planDone" | "steps" | "earlier" | "files" | "noFiles" | "live" | "noScreens"
-  | "read" | "edited" | "ran" | "searched" | "run" | "lastRun" | "runningNow" | "under" | "progress"
+  | "timeline" | "working" | "built" | "failed" | "asked" | "plan" | "planDone" | "steps" | "earlier" | "files" | "noFiles"
+  | "read" | "edited" | "ran" | "searched" | "run" | "under" | "progress"
 > = {
   en: {
     timeline: "Steps",
@@ -28,15 +27,11 @@ const text: Dict<
     earlier: "{n} earlier steps",
     files: "Changed files",
     noFiles: "No files changed yet",
-    live: "Screens it changes",
-    noScreens: "This feature doesn’t touch a mapped screen yet.",
     read: "Read",
     edited: "Edited",
     ran: "Ran",
     searched: "Searched",
     run: "Run {n}",
-    lastRun: "Last run {when}",
-    runningNow: "Running now",
     under: "under 1s",
     progress: "Build progress",
   },
@@ -52,15 +47,11 @@ const text: Dict<
     earlier: "앞선 {n}단계",
     files: "바뀐 파일",
     noFiles: "아직 바뀐 파일 없음",
-    live: "바뀌는 화면",
-    noScreens: "아직 지도에 있는 화면을 건드리지 않음",
     read: "읽음",
     edited: "수정",
     ran: "실행",
     searched: "검색",
     run: "{n}번째 실행",
-    lastRun: "마지막 실행 {when}",
-    runningNow: "지금 실행 중",
     under: "1초 미만",
     progress: "빌드 진행",
   },
@@ -92,42 +83,6 @@ function Step({ s }: { s: ProgressStep }) {
       </span>
       <span className={styles.stepMs}>{s.ms === null ? "…" : s.ms < 1000 ? t("under") : duration(s.ms)}</span>
     </li>
-  );
-}
-
-function Screens({ repo, feature }: { repo: string; feature: FeatureView }) {
-  const t = useT(text);
-  const it = useT(iaText);
-  const map = useMapView(repo);
-  const go = useRoute((s) => s.go);
-  const screens = useFeatureScreens(repo, feature.id);
-  return (
-    <section className={styles.card} aria-label={t("live")}>
-      <h3 className={styles.cardTitle}>{t("live")}</h3>
-      {screens.length === 0 ? (
-        <p className={styles.muted}>{t("noScreens")}</p>
-      ) : (
-        <div className={styles.screens}>
-          {screens.map((s) => {
-            const running = s.view?.running;
-            const check = feature.screen_checks.find((c) => c.screen === s.id);
-            return (
-              <button key={s.id} className={styles.screen} onClick={() => go({ name: "screen", screen: s.id })}>
-                <ScreenShot repo={repo} map={map.data} id={s.id} />
-                <span className={styles.screenName}>
-                  <span className={`${styles.dot} ${styles[`dot_${s.view?.health ?? "untested"}`] ?? ""}`} />
-                  <span className={styles.grow}>{s.name}</span>
-                  <span className={styles.muted}>
-                    {running ? t("runningNow") : check ? `${check.steps_passed}/${check.steps}` : it(`health_${s.view?.health ?? "untested"}` as "health_passing")}
-                  </span>
-                </span>
-                {s.view?.latest && !running && <span className={styles.small}>{t("lastRun", { when: relativeTime(s.view.latest.started_ms) })}</span>}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </section>
   );
 }
 
@@ -192,7 +147,7 @@ export function ProgressPanel({ repo, feature }: { repo: string; feature: Featur
       </section>
       <div className={styles.side}>
         <CriteriaList feature={feature} only="build" />
-        <Screens repo={repo} feature={feature} />
+        <FeatureScreensPanel repo={repo} feature={feature.id} />
         <section className={styles.card} aria-label={t("files")}>
           <h3 className={styles.cardTitle}>
             {t("files")}
