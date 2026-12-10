@@ -42,8 +42,8 @@ impl AgentDriver for Codex {
             .unwrap_or_default();
         let state = Arc::new(Mutex::new(Turn { offline: !req.read_only && !network(&req), ..Turn::resumed(req.cwd.clone(), before) }));
         let started = Instant::now();
-        let env = req.home.as_deref().map(|h| (HOME_ENV, h));
-        spawn_lines(BIN, &args, &req.cwd, env, &req.prompt, sink, move |line, sink| {
+        let env = crate::process::run_env(&req, HOME_ENV);
+        spawn_lines(BIN, &args, &req.cwd, &env, &req.prompt, sink, move |line, sink| {
             let Ok(mut turn) = state.lock() else { return false };
             let mut done = false;
             for event in turn.read(line) {
@@ -572,7 +572,7 @@ mod turn_tests {
     use super::*;
 
     fn req(resume: Option<&str>, read_only: bool, allow_commands: bool) -> RunRequest {
-        RunRequest { cwd: "/w".into(), prompt: "hi".into(), resume_session: resume.map(String::from), allow_commands, read_only, extra_dirs: vec!["/tmp/picks".into()], allowed_tools: Vec::new(), model: Default::default(), resume_at: None, fork_session: false, home: None }
+        RunRequest { env: Vec::new(), cwd: "/w".into(), prompt: "hi".into(), resume_session: resume.map(String::from), allow_commands, read_only, extra_dirs: vec!["/tmp/picks".into()], allowed_tools: Vec::new(), model: Default::default(), resume_at: None, fork_session: false, home: None }
     }
 
     #[test]

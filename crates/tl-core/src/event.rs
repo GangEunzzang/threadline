@@ -252,6 +252,18 @@ pub enum EventKind {
     PrChecks { url: String, commit: String, failing: Vec<String> },
     PrMerged { url: String },
     PrClosed { url: String },
+    /// This feature does part of `parent`'s work as one of its workers.
+    WorkerOf { parent: FeatureId },
+    /// A worker feature took on part of this feature's work.
+    WorkerStarted { worker: FeatureId, agent: String, task: String },
+    /// The answer to what the agent asked while it waited for one.
+    AskAnswered { answer: String },
+    /// A line the lead agent wrote to its workers' log.
+    LeadNote { text: String },
+    /// The worker starts once every feature in `after` is done and an agent slot is free.
+    WorkerWaiting { after: Vec<FeatureId>, agent: String },
+    /// The worker stopped waiting without starting.
+    WorkerWaitEnded { reason: crate::orchestration::DropReason },
     /// The feature builds on `parent`'s branch: it starts there, keeps up with it and opens its pull request into it.
     StackedOn { parent: FeatureId, branch: String },
     /// The feature it built on landed; it follows the default branch `onto` now, and its pull request was moved there.

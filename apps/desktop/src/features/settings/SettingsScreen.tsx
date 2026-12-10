@@ -12,6 +12,7 @@ import { useTheme, type Theme } from "../../shared/theme";
 import { relativeTime } from "../../shared/time";
 import { AccountsSection } from "./AccountsSection";
 import { AgentToolsSection } from "./AgentToolsSection";
+import { CliSection } from "./CliSection";
 import { CrashReports } from "./CrashReports";
 import { GitHosts } from "./GitHosts";
 import { Integrations } from "./Integrations";
@@ -291,6 +292,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
         </section>
         <AccountsSection />
         <AgentToolsSection repo={repo} />
+        <CliSection />
         <section className={styles.section}>
           <h2 className={styles.sectionTitle}>{t("privacy")}</h2>
           <div className={styles.card}>

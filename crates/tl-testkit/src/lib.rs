@@ -535,6 +535,8 @@ pub struct HeldAgent {
     pub received: Arc<Mutex<Vec<String>>>,
     /// The next start fails, as when the agent CLI can't be launched.
     pub refuse_next: AtomicBool,
+    /// The environment each run started with.
+    pub envs: Mutex<Vec<Vec<(String, String)>>>,
     /// How each run was asked to continue: session, message to continue after, copy or not.
     pub resumes: Resumes,
     /// Events each run reports right after it starts, before the session id.
@@ -606,6 +608,9 @@ impl AgentDriver for HeldAgent {
         }
         if let Ok(mut p) = self.prompts.lock() {
             p.push((req.prompt, req.resume_session));
+        }
+        if let Ok(mut e) = self.envs.lock() {
+            e.push(req.env);
         }
         if let Ok(mut m) = self.models.lock() {
             m.push(req.model.clone());

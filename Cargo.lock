@@ -4478,6 +4478,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tl-cli"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "serde",
+ "serde_json",
+ "tl-api",
+ "tl-core",
+]
+
+[[package]]
 name = "tl-core"
 version = "0.1.0"
 dependencies = [

@@ -10,6 +10,7 @@ pub mod release;
 pub mod housekeeping;
 pub mod issues;
 pub mod map;
+pub mod orchestration;
 pub mod review;
 pub mod workspace;
 pub mod session;
@@ -96,6 +97,14 @@ struct Inner {
     reply_drafts: Mutex<HashMap<(FeatureId, String), PendingRun>>,
     /// Tool rules allowed once, used by the feature's next run.
     allowed_once: Mutex<HashMap<FeatureId, Vec<String>>>,
+    cli: Mutex<Option<orchestration::CliSetup>>,
+    /// Agents waiting on `threadline ask` for an answer.
+    asks: Mutex<HashMap<FeatureId, orchestration::PendingAsk>>,
+    ask_tokens: std::sync::atomic::AtomicU64,
+    /// Held while waiting workers are started; `reschedule` asks the holder to look again.
+    scheduling: Mutex<()>,
+    reschedule: std::sync::atomic::AtomicBool,
+    parallel: std::sync::atomic::AtomicUsize,
 }
 
 /// A run whose handle arrives once the agent has started.
@@ -125,6 +134,12 @@ impl App {
                 doc_drafts: Mutex::new(HashMap::new()),
                 fetched: Mutex::new(HashMap::new()),
                 pr_polls: Mutex::new(HashMap::new()),
+                cli: Mutex::new(None),
+                asks: Mutex::new(HashMap::new()),
+                ask_tokens: std::sync::atomic::AtomicU64::new(1),
+                scheduling: Mutex::new(()),
+                reschedule: std::sync::atomic::AtomicBool::new(false),
+                parallel: std::sync::atomic::AtomicUsize::new(tl_core::machine::PARALLEL_AGENTS_DEFAULT as usize),
                 pr_seen: Mutex::new(HashMap::new()),
                 reply_drafts: Mutex::new(HashMap::new()),
             }),

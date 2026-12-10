@@ -1451,6 +1451,24 @@ fn terminal_panes_restore_their_agent_session_and_close_with_the_layout() {
     assert_eq!(app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("attaches").restored.as_deref(), Some("12 passed"));
 }
 
+#[test]
+fn the_command_line_opens_a_terminal_without_a_window() {
+    let (app, _, _) = app(vec![]);
+    let f = app.create_feature("Coupons in cart").expect("creates");
+    let pane = app.new_pane(&f.id, None).expect("opens");
+    let layout = app.term_layout(&f.id).expect("layout");
+    assert_eq!(layout.tabs.len(), 1);
+    assert_eq!(layout.active.as_deref(), Some(layout.tabs[0].id.as_str()));
+    assert_eq!(layout.tabs[0].focus, pane);
+    app.write_pane(&pane, "ls\r").expect("types");
+    let (text, running, _) = app.read_pane(&pane).expect("reads");
+    assert!(running && text.contains("ls"));
+    let agent = app.new_pane(&f.id, Some("codex".into())).expect("opens an agent");
+    assert_ne!(agent, pane);
+    assert_eq!(app.term_layout(&f.id).expect("layout").tabs.len(), 2);
+    assert!(app.read_pane("nope").is_err());
+}
+
 /// Replays `script` on every run and keeps the extra tool rules each run was given.
 struct RuleWatcher {
     script: Vec<AgentEvent>,
@@ -1781,6 +1799,107 @@ fn a_design_round_stopped_by_the_limit_is_drawn_again_with_the_same_brief() {
     let briefs: Vec<String> = kinds(&app, &f.id).into_iter().filter_map(|k| if let EventKind::DesignRequested { brief, .. } = k { Some(brief) } else { None }).collect();
     assert_eq!(briefs, ["Calm and roomy", "Calm and roomy"]);
     assert_eq!(app.feature(&f.id).expect("loads").last_run.expect("run").purpose, tl_core::RunPurpose::Design);
+}
+
+fn until(mut done: impl FnMut() -> bool) {
+    for _ in 0..200 {
+        if done() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("timed out");
+}
+
+#[test]
+fn a_lead_starts_a_worker_that_asks_and_gets_its_answer() {
+    use tl_app::orchestration::{CliSetup, WorkerRequest};
+    use tl_core::orchestration::{LogKind, WorkState};
+    let (app, agent, lead) = held(true);
+    app.set_cli(CliSetup { env: vec![("THREADLINE_SOCKET".into(), "/data/daemon.sock".into())], guide: Some("/data/cli/threadline-guide.md".into()) });
+    assert!(app.start_worker(&lead, WorkerRequest { task: "  ".into(), ..WorkerRequest::default() }).is_err());
+    let w = app.start_worker(&lead, WorkerRequest { title: Some("API".into()), task: "Add the redeem endpoint".into(), ..WorkerRequest::default() }).expect("starts");
+    assert_eq!((w.title.as_str(), w.parent.as_ref()), ("API", Some(&lead)));
+    assert!(w.spec_approved && w.last_run.as_ref().is_some_and(|r| r.running));
+    assert_eq!(w.branch_from, app.feature(&lead).expect("lead").last_run.map(|r| r.branch), "starts from the lead's branch");
+    assert_eq!(app.feature(&lead).expect("lead").workers, vec![w.id.clone()]);
+    {
+        let prompts = agent.prompts.lock().expect("lock");
+        let first = &prompts.last().expect("prompt").0;
+        assert!(first.contains("You are a worker for FEAT-1") && first.contains("Add the redeem endpoint"));
+        assert!(first.contains("/data/cli/threadline-guide.md"));
+        let env = agent.envs.lock().expect("lock").last().cloned().expect("env");
+        assert!(env.contains(&("THREADLINE_FEATURE".into(), w.id.to_string())));
+        assert!(env.contains(&("THREADLINE_SOCKET".into(), "/data/daemon.sock".into())));
+    }
+
+    let asker = {
+        let (app, id) = (app.clone(), w.id.clone());
+        std::thread::spawn(move || app.ask(&id, "Same field as coupons?", std::time::Duration::from_secs(5)))
+    };
+    until(|| app.feature(&w.id).is_ok_and(|f| f.asked.is_some()));
+    assert_eq!(WorkState::of(&app.feature(&w.id).expect("loads")), WorkState::NeedsYou);
+    app.reply(&w.id, "Yes, the same field").expect("answers");
+    assert_eq!(asker.join().expect("joins").expect("asks").as_deref(), Some("Yes, the same field"));
+    assert_eq!(WorkState::of(&app.feature(&w.id).expect("loads")), WorkState::Working);
+
+    app.reply(&w.id, "Also handle expired cards").expect("goes in as a message");
+    assert!(agent.received.lock().expect("lock").contains(&"Also handle expired cards".to_string()));
+    assert_eq!(app.ask(&w.id, "Anything else?", std::time::Duration::from_millis(20)).expect("asks"), None);
+
+    app.lead_note(&lead, "API first, then UI").expect("notes");
+    let view = app.workers(&lead).expect("view");
+    assert_eq!(view.workers.len(), 1);
+    let kinds: Vec<LogKind> = view.log.iter().map(|l| l.kind).collect();
+    assert_eq!(kinds, [LogKind::Started, LogKind::Asked, LogKind::Answered, LogKind::Asked, LogKind::Note]);
+    assert_eq!(app.stop_all(&lead).expect("stops"), 2);
+}
+
+#[test]
+fn workers_wait_for_their_dependencies_and_a_free_slot_and_nest_three_deep() {
+    use tl_app::orchestration::WorkerRequest;
+    use tl_core::orchestration::{DropReason, LogKind, WorkState};
+    use tl_core::FeatureId;
+    let (app, agent, lead) = held(true);
+    let task = |t: &str| WorkerRequest { task: t.into(), ..WorkerRequest::default() };
+    let state = |id: &FeatureId| WorkState::of(&app.feature(id).expect("loads"));
+    assert_eq!(app.parallel_agents(), 3);
+
+    let a = app.start_worker(&lead, task("API")).expect("starts").id;
+    let b = app.start_worker(&lead, WorkerRequest { after: vec![a.clone()], ..task("UI") }).expect("waits").id;
+    assert_eq!(state(&b), WorkState::Waiting);
+    assert!(app.start_worker(&lead, WorkerRequest { after: vec![lead.clone()], ..task("Loop") }).is_err());
+    agent.finish("API done");
+    assert_eq!(state(&a), WorkState::Done);
+    assert_eq!(state(&b), WorkState::Working, "starts once API is done");
+    assert!(agent.prompts.lock().expect("lock").last().expect("prompt").0.contains("You are a worker for FEAT-1"));
+
+    let c = app.start_worker(&lead, task("Docs")).expect("starts").id;
+    let d = app.start_worker(&lead, task("Tests")).expect("waits for a slot").id;
+    assert_eq!((state(&c), state(&d)), (WorkState::Working, WorkState::Waiting));
+    assert_eq!(app.feature(&d).expect("loads").waiting_for, Some(vec![]));
+    agent.finish("Docs done");
+    assert_eq!(state(&d), WorkState::Working, "takes the freed slot");
+
+    let e = app.start_worker(&b, task("UI copy")).expect("nests").id;
+    let f = app.start_worker(&e, task("Korean copy")).expect("nests again").id;
+    assert!(app.start_worker(&f, task("Too deep")).is_err());
+    let view = app.workers(&lead).expect("view");
+    let tree: Vec<(String, u32)> = view.workers.iter().map(|w| (w.id.to_string(), w.depth)).collect();
+    let expect = |id: &FeatureId, depth: u32| (id.to_string(), depth);
+    assert_eq!(tree, [expect(&a, 1), expect(&b, 1), expect(&e, 2), expect(&f, 3), expect(&c, 1), expect(&d, 1)]);
+    assert_eq!(view.workers[2].parent.as_ref(), Some(&b));
+
+    app.stop_all(&lead).expect("stops");
+    assert_eq!((state(&e), state(&f)), (WorkState::Queued, WorkState::Queued), "waiting workers are called off");
+    assert!(app.workers(&lead).expect("view").log.iter().any(|l| l.kind == LogKind::Dropped && l.worker.as_ref() == Some(&f) && l.reason == Some(DropReason::Stopped)));
+
+    app.set_parallel_agents(1);
+    let g = app.start_worker(&lead, task("Changelog")).expect("starts");
+    let g2 = app.start_worker(&lead, task("Release note")).expect("waits");
+    assert_eq!((WorkState::of(&g), WorkState::of(&g2)), (WorkState::Working, WorkState::Waiting), "one agent at once");
+    let h = app.start_worker(&lead, WorkerRequest { after: vec![FeatureId::from_number(99)], ..task("Ghost") }).is_err();
+    assert!(h, "dependencies must exist");
 }
 
 const FAR: i64 = 9_000_000_000_000;

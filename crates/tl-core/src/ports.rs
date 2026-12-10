@@ -351,6 +351,8 @@ pub struct RunRequest {
     pub model: crate::model::ModelChoice,
     /// Tool rules allowed on top of the agent's defaults, e.g. `mcp__pencil` or `WebFetch(domain:docs.rs)`.
     pub allowed_tools: Vec<String>,
+    /// Added to the agent's environment, e.g. so it can reach Threadline from the command line.
+    pub env: Vec<(String, String)>,
     /// The config folder of the account to sign in with; None uses the agent's own.
     pub home: Option<PathBuf>,
 }

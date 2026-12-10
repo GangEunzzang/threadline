@@ -49,6 +49,22 @@ stacked_on: FeatureId | null,
  */
 reply_drafts: Array<ReplyDraftView>, asked: AgentAsk | null, 
 /**
+ * The feature this one works for, when it was started as a worker.
+ */
+parent: FeatureId | null, 
+/**
+ * Worker features started for this one's work, oldest first.
+ */
+workers: Array<FeatureId>, 
+/**
+ * Set while a worker waits to start: the features it waits for (empty: only a free agent slot).
+ */
+waiting_for: Array<FeatureId> | null, 
+/**
+ * The agent a waiting worker starts with.
+ */
+waiting_agent: string | null, 
+/**
  * Accounts the person chose for this feature, per agent.
  */
 accounts: Array<AccountPick>, created_ms: number, updated_ms: number, };

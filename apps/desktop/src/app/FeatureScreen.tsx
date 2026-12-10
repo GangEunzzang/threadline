@@ -16,6 +16,7 @@ import { useT, type Dict } from "../shared/i18n";
 import { Notice } from "../shared/Notice";
 import { keys } from "../shared/queryKeys";
 import { ScreenHeader } from "../shared/ScreenHeader";
+import { useRoute } from "../shared/route";
 import { OpenInButton } from "../features/open-in";
 import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -29,7 +30,7 @@ type Tab = "spec" | "design" | "changes" | "checks" | "ship";
 const text: Dict<
   | Tab | "shipped" | "working" | "subChat" | "subBelow" | "subDone" | "subWorking" | "nextStep" | "done" | "inProgress" | "loading"
   | "features" | "mutedTitle" | "muteTitle" | "muted" | "mute" | "preview" | "terminal" | "chat" | "locked" | "openSpec" | "details"
-  | "stages" | "waiting" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "files" | "filesTitle"
+  | "stages" | "waiting" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "workers" | "workersTitle" | "lead" | "leadTitle" | "files" | "filesTitle"
 > = {
   en: {
     spec: "Spec",
@@ -65,6 +66,10 @@ const text: Dict<
     pinTitle: "Pin to the sidebar",
     pinnedTitle: "Pinned to the sidebar",
     pinFailed: "Couldn’t save pins. Try again.",
+    workers: "Workers · {n}",
+    workersTitle: "Worker features started for this one",
+    lead: "Lead {id}",
+    leadTitle: "This feature is a worker of {id}",
     files: "Files",
     filesTitle: "Browse and edit the feature’s files (⌘P)",
   },
@@ -102,6 +107,10 @@ const text: Dict<
     pinTitle: "사이드바에 고정",
     pinnedTitle: "사이드바에 고정됨",
     pinFailed: "고정 목록을 저장하지 못했어요.",
+    workers: "워커 {n}",
+    workersTitle: "이 기능에서 시작한 워커 기능",
+    lead: "리드 {id}",
+    leadTitle: "{id}의 워커 기능",
     files: "파일",
     filesTitle: "기능 파일 보기·편집 (⌘P)",
   },
@@ -257,6 +266,8 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
   const pins = usePins(repo.path);
   const pinned = pins.isPinned(f.id);
   const markRead = useInbox((s) => s.markRead);
+  const go = useRoute((s) => s.go);
+  const lead = f.parent;
   const need = needOf(f);
   const needText = need?.text;
   useEffect(() => {
@@ -279,6 +290,16 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             {f.issue && (
               <Button kind="ghost" title={f.issue.title} onClick={() => void openUrl(f.issue!.url)}>
                 {f.issue.key}
+              </Button>
+            )}
+            {f.workers.length > 0 && (
+              <Button kind="ghost" title={t("workersTitle")} icon={<Icon name="agents" size={14} />} onClick={() => go({ name: "workers", id: f.id })}>
+                {t("workers", { n: f.workers.length })}
+              </Button>
+            )}
+            {lead && (
+              <Button kind="ghost" title={t("leadTitle", { id: lead })} icon={<Icon name="branch" size={14} />} onClick={() => go({ name: "workers", id: lead })}>
+                {t("lead", { id: lead })}
               </Button>
             )}
             <OpenInButton repo={repo.path} id={f.id} />

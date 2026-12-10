@@ -163,6 +163,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             repos.machine.save(prefs)?;
             repos.claude.set(prefs.user_tools);
             repos.claude.set_allow_user_mcp(prefs.allow_user_mcp);
+            for app in repos.apps() {
+                app.set_parallel_agents(prefs.parallel_agents as usize);
+            }
             repos.machine.keep_awake(repos.running());
             json(repos.machine.view())
         }
@@ -289,6 +292,26 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::FilesSearch { repo, id, query, limit } => json(repos.get(&repo)?.search_files(id.as_ref(), &query, limit).map_err(e)?),
         Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
         Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),
+        Request::WorkerStart { repo, parent, task, title, agent, from, after } => {
+            let req = tl_app::orchestration::WorkerRequest { title, task, agent, from, after: after.unwrap_or_default() };
+            json(repos.get(&repo)?.start_worker(&parent, req).map_err(e)?)
+        }
+        Request::TermNew { repo, id, agent } => json(repos.get(&repo)?.new_pane(&id, agent).map_err(e)?),
+        Request::WorkersGet { repo, id } => json(repos.get(&repo)?.workers(&id).map_err(e)?),
+        Request::WorkerAsk { repo, id, question, timeout_s } => {
+            let wait = std::time::Duration::from_secs(u64::from(timeout_s.unwrap_or(600).clamp(1, 3600)));
+            json(tl_api::AskAnswer { answer: repos.get(&repo)?.ask(&id, &question, wait).map_err(e)? })
+        }
+        Request::WorkerReply { repo, id, answer } => json(repos.get(&repo)?.reply(&id, &answer).map_err(e)?),
+        Request::LeadNote { repo, id, text } => json(repos.get(&repo)?.lead_note(&id, &text).map_err(e)?),
+        Request::WorkersStop { repo, id } => json(repos.get(&repo)?.stop_all(&id).map_err(e)?),
+        Request::TermRead { repo, pane } => {
+            let (text, running, exit_code) = repos.get(&repo)?.read_pane(&pane).map_err(e)?;
+            json(tl_api::TermText { text, running, exit_code })
+        }
+        Request::CliStatus => json(crate::cli::status()),
+        Request::CliInstall => json(crate::cli::install()?),
+        Request::CliUninstall => json(crate::cli::uninstall()?),
     }
 }
 

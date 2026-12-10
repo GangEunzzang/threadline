@@ -89,6 +89,8 @@ pub struct RunState {
     pub branch: String,
     pub worktree: String,
     pub base: String,
+    /// How the run ended; none while it runs.
+    pub ok: Option<bool>,
     /// The agent account it ran with; none for runs from before accounts.
     pub account: Option<String>,
     /// The model the person chose for this run; none means the agent's default.
@@ -324,6 +326,14 @@ pub struct FeatureView {
     /// The latest reply an agent drafted for each review thread.
     pub reply_drafts: Vec<ReplyDraftView>,
     pub asked: Option<AgentAsk>,
+    /// The feature this one works for, when it was started as a worker.
+    pub parent: Option<FeatureId>,
+    /// Worker features started for this one's work, oldest first.
+    pub workers: Vec<FeatureId>,
+    /// Set while a worker waits to start: the features it waits for (empty: only a free agent slot).
+    pub waiting_for: Option<Vec<FeatureId>>,
+    /// The agent a waiting worker starts with.
+    pub waiting_agent: Option<String>,
     /// Accounts the person chose for this feature, per agent.
     pub accounts: Vec<crate::account::AccountPick>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
@@ -354,6 +364,10 @@ impl FeatureView {
         let mut stacked_on = None;
         let mut reply_drafts: Vec<ReplyDraftView> = Vec::new();
         let mut asked: Option<AgentAsk> = None;
+        let mut parent = None;
+        let mut workers: Vec<FeatureId> = Vec::new();
+        let mut waiting_for: Option<Vec<FeatureId>> = None;
+        let mut waiting_agent: Option<String> = None;
         let mut accounts: Vec<crate::account::AccountPick> = Vec::new();
         let created_ms = events.first()?.at_ms;
         let updated_ms = events.last()?.at_ms;
@@ -368,6 +382,7 @@ impl FeatureView {
                 EventKind::SpecApproved => facts.spec_approved = true,
                 EventKind::RunStarted { run_id, agent, branch, worktree, base, purpose } => {
                     paused = None;
+                    waiting_for = None;
                     facts.run_running = true;
                     asked = None;
                     facts.run_purpose = *purpose;
@@ -385,6 +400,7 @@ impl FeatureView {
                         branch: branch.clone(),
                         worktree: worktree.clone(),
                         base: base.clone(),
+                        ok: None,
                         account: None,
                         model: None,
                     });
@@ -433,6 +449,7 @@ impl FeatureView {
                     }
                     if let Some(r) = last_run.as_mut() {
                         r.running = false;
+                        r.ok = Some(*ok);
                     }
                 }
                 EventKind::FilesChanged { files: f, .. } => {
@@ -617,7 +634,18 @@ impl FeatureView {
                     let text = if target.is_empty() { tool.clone() } else { target.clone() };
                     asked = Some(AgentAsk { kind: AskKind::Permission, text, at_ms: e.at_ms });
                 }
-                EventKind::MessageSent { .. } | EventKind::ToolAllowed { .. } => asked = None,
+                EventKind::MessageSent { .. } | EventKind::ToolAllowed { .. } | EventKind::AskAnswered { .. } => asked = None,
+                EventKind::WorkerOf { parent: p } => parent = Some(p.clone()),
+                EventKind::WorkerWaiting { after, agent } => {
+                    waiting_for = Some(after.clone());
+                    waiting_agent = Some(agent.clone());
+                }
+                EventKind::WorkerWaitEnded { .. } => waiting_for = None,
+                EventKind::WorkerStarted { worker, .. } => {
+                    if !workers.contains(worker) {
+                        workers.push(worker.clone());
+                    }
+                }
                 EventKind::DesignRevisionRequested { round, key, .. } => {
                     facts.design_revising = Some(key.clone());
                     if let Some(r) = design.as_mut().and_then(|d| d.rounds.iter_mut().find(|r| r.round == *round)) {
@@ -719,6 +747,7 @@ impl FeatureView {
                 | EventKind::DocChangeDismissed { .. }
                 | EventKind::DocChangeRestored { .. }
                 | EventKind::DocsApplied { .. }
+                | EventKind::LeadNote { .. }
                 | EventKind::Committed { .. }
                 | EventKind::LineNotes { .. }
                 | EventKind::ReviewMarked { .. }
@@ -787,6 +816,10 @@ impl FeatureView {
             stacked_on,
             reply_drafts,
             asked,
+            parent,
+            workers,
+            waiting_for,
+            waiting_agent,
             accounts,
             created_ms,
             updated_ms,

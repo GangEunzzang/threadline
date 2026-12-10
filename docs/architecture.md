@@ -19,7 +19,7 @@ Threadline is a Tauri 2 desktop app (Rust + React) that runs agent CLIs on git w
 │ OS notifications, updater, deep links  │        │ Ports → adapters (git, agents…)   │
 └────────────────────────────────────────┘        └───────────────────────────────────┘
                                                       ▲ same RPC
-                                               threadline CLI (later)
+                                               threadline CLI (tl-cli)
 ```
 
 - **The daemon owns every long-running thing:** agent processes, test runs, preview servers, watchers. The window is a client.
@@ -227,7 +227,7 @@ pub trait RunHandle {
 | New agent | Config entry for `generic`, or a new driver folder |
 | New stage | New `Stage` module + registry line + TS area |
 | Another git host | New folder under `tl-integrations`, passing its contract suite (`contract.rs`) on recorded answers |
-| CLI (`threadline run qa FEAT-24`) | New `tl-cli` crate on the same RPC |
+| CLI (`threadline checks run FEAT-24`) | `tl-cli` crate on the same RPC (built: CLI-1 to CLI-4) |
 | Team sync (paid) | Sync the event log and the `threadline/` files; the private repo adds a sync adapter |
 | Mobile or web viewer | Another RPC client |
 

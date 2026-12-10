@@ -402,6 +402,77 @@ pub enum Request {
     CrashList,
     #[serde(rename = "crash.delete")]
     CrashDelete { id: String },
+    /// Starts a worker feature for part of `parent`'s work; its agent starts right away.
+    #[serde(rename = "worker.start")]
+    WorkerStart {
+        repo: String,
+        parent: FeatureId,
+        task: String,
+        #[serde(default)]
+        #[ts(optional)]
+        title: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        agent: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        from: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        after: Option<Vec<FeatureId>>,
+    },
+    #[serde(rename = "workers.get")]
+    WorkersGet { repo: String, id: FeatureId },
+    /// Waits up to `timeout_s` for the answer; replies with `answer: null` when none came.
+    #[serde(rename = "worker.ask")]
+    WorkerAsk { repo: String, id: FeatureId, question: String, #[serde(default)] #[ts(optional)] timeout_s: Option<u32> },
+    #[serde(rename = "worker.reply")]
+    WorkerReply { repo: String, id: FeatureId, answer: String },
+    #[serde(rename = "lead.note")]
+    LeadNote { repo: String, id: FeatureId, text: String },
+    /// Stops the feature's agent and its workers' agents.
+    #[serde(rename = "workers.stop")]
+    WorkersStop { repo: String, id: FeatureId },
+    /// Opens a new terminal tab in the feature's folder; replies with its pane id.
+    #[serde(rename = "term.new")]
+    TermNew { repo: String, id: FeatureId, #[serde(default)] #[ts(optional)] agent: Option<String> },
+    #[serde(rename = "term.read")]
+    TermRead { repo: String, pane: String },
+    #[serde(rename = "cli.status")]
+    CliStatus,
+    #[serde(rename = "cli.install")]
+    CliInstall,
+    #[serde(rename = "cli.uninstall")]
+    CliUninstall,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AskAnswer {
+    pub answer: Option<String>,
+}
+
+/// A terminal's output so far as plain text.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TermText {
+    pub text: String,
+    pub running: bool,
+    pub exit_code: Option<i32>,
+}
+
+/// The `threadline` command: where the app keeps it and whether a terminal can find it.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CliStatus {
+    /// The command that comes with the app; none when it's missing.
+    pub bundled: Option<String>,
+    /// The link that puts it on the PATH, once installed.
+    pub installed: Option<String>,
+    /// Where Install puts the link.
+    pub target: String,
+    /// `target`'s folder is on the PATH of a new terminal.
+    pub on_path: bool,
 }
 
 pub type Keybindings = std::collections::BTreeMap<String, Option<String>>;

@@ -1,3 +1,4 @@
+mod cli;
 mod crashes;
 mod env;
 mod handler;

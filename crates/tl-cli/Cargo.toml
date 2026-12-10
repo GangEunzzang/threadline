@@ -1,0 +1,20 @@
+[package]
+name = "tl-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+dirs = "7.0.0"
+serde = "1.0.229"
+serde_json = "1.0.157"
+tl-api = { version = "0.1.0", path = "../tl-api" }
+tl-core = { version = "0.1.0", path = "../tl-core" }
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "threadline"
+path = "src/main.rs"

@@ -297,6 +297,19 @@ Threadline runs your own build and deploy commands. It never hosts your app.
   - **Stop** ends a draft in progress; **Draft again** retries one that failed or stopped.
   - Each draft is listed under **Agents** with its time and cost, and counts toward spend.
 
+## Command line and workers
+
+Threadline has a `threadline` command that talks to the same background service as the app. Install it from **Settings → Command line** (it links into `/usr/local/bin`, or `~/.local/bin` when that isn't writable), then run `threadline --help`.
+
+- `threadline status` lists features, with each lead's workers under it: step, agent, state and how long.
+- `threadline feature new "<description>"` starts a feature; add `--prompt "<message>"` to approve the spec and start the agent at once.
+- `threadline run FEAT-3 "<message>"`, `stop`, `spec approve`, `checks run`, `ship --pr` (or `--merge`), `map run <screen>`, `folder`, `diff`, `terminals list|read|send` do what the app's buttons do.
+- `threadline wait FEAT-3 FEAT-4` waits until they finish or one of them asks something; `wait FEAT-3 --checks` waits for its checks and `wait --map <screen>` for a map screen's journeys. `threadline terminals open FEAT-3` starts a shell in the feature folder without the app. Add `--json` to any command for scripts.
+
+Agents in Threadline runs always have the command, with a short guide (`threadline guide`). A lead agent can hand parts of its feature to **workers**: `threadline feature new "API" --parent FEAT-3 --agent codex --prompt "<task>"` makes a worker feature with its own folder and branch, started from the lead's branch, and starts its agent. The lead waits with `threadline wait`, answers questions with `threadline reply`, and brings a worker's changes in with `threadline diff FEAT-4 | git apply`. `--after FEAT-4` makes a worker wait until FEAT-4 is done. At most three agents work at once in a repository (change it in **Settings → This Mac → Agents at once**); further workers wait for a free slot and start by themselves. Workers can start their own workers, up to three levels deep.
+
+Open **Workers · N** at the top of the lead (or **Lead FEAT-3** on a worker) to watch them: one card per worker, nested workers under their own lead, with its agent, state, last reply or question and changed files, and the lead's log below. When a worker asks something with `threadline ask`, its card turns orange; type the answer in the card (or press **Answer …** at the top) and the worker goes on. **Stop all** stops the lead and every worker, and calls off workers still waiting to start.
+
 ## Several repositories
 
 - The sidebar lists the repositories you've added, each with how many features are waiting on you.

@@ -6,7 +6,7 @@ import { APP_LABELS, pickApp, useOpenApps, useOpenInPref } from "../../shared/op
 import styles from "./Settings.module.css";
 
 const text: Dict<
-  "title" | "awake" | "awakeMeta" | "awakeNow" | "on" | "whileAgents" | "off" | "openIn" | "openInMeta" | "loading" | "noEditors"
+  "title" | "awake" | "awakeMeta" | "awakeNow" | "on" | "whileAgents" | "off" | "openIn" | "openInMeta" | "loading" | "noEditors" | "parallel" | "parallelMeta"
 > = {
   en: {
     title: "This Mac",
@@ -20,6 +20,8 @@ const text: Dict<
     openInMeta: "The app behind Open in at the top of each feature and in ⌘K.",
     loading: "Looking for editors…",
     noEditors: "No editor or terminal app found. Folders open in Finder.",
+    parallel: "Agents at once",
+    parallelMeta: "Per repository. Worker features past this wait and start when an agent finishes.",
   },
   ko: {
     title: "이 Mac",
@@ -33,6 +35,8 @@ const text: Dict<
     openInMeta: "각 기능 위쪽의 열기 버튼과 ⌘K에서 써요.",
     loading: "편집기 찾는 중…",
     noEditors: "편집기나 터미널 앱을 찾지 못했어요. 폴더는 Finder로 열어요.",
+    parallel: "동시 작업 에이전트 수",
+    parallelMeta: "저장소마다 적용돼요. 넘친 워커 기능은 기다렸다가 에이전트가 끝나면 시작해요.",
   },
 };
 
@@ -87,6 +91,25 @@ export function MachineSection() {
               ))}
             </select>
           )}
+        </div>
+        <div className={styles.row}>
+          <span className={styles.rowText}>
+            <span className={styles.rowTitle}>{t("parallel")}</span>
+            <span className={styles.rowMetaWrap}>{t("parallelMeta")}</span>
+          </span>
+          <select
+            className={styles.select}
+            value={prefs?.parallel_agents ?? 3}
+            aria-label={t("parallel")}
+            disabled={!prefs || save.isPending}
+            onChange={(e) => prefs && save.mutate({ ...prefs, parallel_agents: Number(e.target.value) })}
+          >
+            {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
     </section>

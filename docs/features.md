@@ -199,6 +199,16 @@ The feature's own folder, browsed and edited next to the chat (**Files** at the 
 | APP-13 | Several accounts per agent: add one with a guided sign-in, plan and limits per account, pick one per feature or by default, switch accounts automatically when a run hits its limit | 39 · Accounts | built (Claude Code through its own `CLAUDE_CONFIG_DIR` per account, Codex through `CODEX_HOME`; sign-in runs `claude auth login` / `codex login` in that folder in a terminal inside Settings, with Terminal.app as a fallback; the session moves with the switch (Claude Code transcript, Codex rollout file), and a moved session the service refuses starts over with a written handoff; paused runs go on with whichever account is ready first. Not yet: MCP servers from `~/.claude.json` when agent tools are set to Everything on an added Claude Code account) | v0.1 |
 | APP-6 | Paid team features: sync, shared workspaces, SSO (separate private code) | — | later | later |
 
+## CLI · Command line and orchestration
+
+| ID | Feature | Board | Status | Release |
+|---|---|---|---|---|
+| CLI-1 | `threadline` command on the same socket as the app: status, features list/new/show, spec approve, run (send a message), stop, checks run, ship, map run, folder and diff, terminals list/open/read/send, wait for an agent's state, a feature's checks or a map screen's journeys; `--json` on every command; starts the background service when it isn't running | 54 · CLI | built | v0.4 |
+| CLI-2 | Install command-line tool from Settings: a link in /usr/local/bin, or ~/.local/bin when that isn't writable; remove it again | 54 · CLI | built (says when the folder isn't on the PATH; the app bundle ships the command next to the background service) | v0.4 |
+| CLI-3 | Agents in Threadline runs get the command on their PATH, their feature and repository in the environment, and a short guide (`threadline guide`) pointed to from the first prompt of each session | 54 · CLI | built (Claude Code may run `threadline` without asking; Codex reaches the app only when its sandbox allows the network) | v0.4 |
+| CLI-4 | Worker features: an agent (or you) starts workers for parts of a feature with `feature new --parent FEAT-n --agent claude\|codex --prompt …`; each gets its own folder and branch from its lead's branch; workers can start workers, 3 levels deep; `--after FEAT-a,FEAT-b` starts one once those are done (and drops it if one fails); at most 3 agents (Settings → This Mac → Agents at once) work at once per repository and later workers wait for a slot; `wait` returns when they settle or one asks; `ask` waits for an answer from the lead or you, `reply` answers; `note` writes to the lead's log; `diff` gives a worker's changes as a patch for the lead to apply | 54 · CLI | built (the limit counts agent runs in one repository and holds back only workers, not runs you start) | v0.4 |
+| CLI-5 | Workers view: the lead and every worker under it as a tree of cards with agent, state, what a waiting worker waits for, last reply or question and changed files; answer a waiting worker in place; the lead's log; Stop all (also calls off waiting workers); reached from **Workers · N** at the top of a lead and **Lead FEAT-n** on a worker | 54 · CLI | built | v0.4 |
+
 ## INT · Integrations
 
 | ID | Feature | Board | Status | Release |

@@ -45,6 +45,7 @@ pub struct Repos {
     pub machine: Arc<crate::machine::Machine>,
     pub claude: Arc<tl_agents::ClaudeSetup>,
     terminals: Arc<tl_checks::PtyTerminals>,
+    cli: tl_app::orchestration::CliSetup,
 }
 
 impl Repos {
@@ -55,6 +56,7 @@ impl Repos {
         claude.set(machine.prefs().user_tools);
         let terminals = Arc::new(tl_checks::PtyTerminals::saving_to(term_sink(events.clone()), data_dir.join("terminals")));
         claude.set_allow_user_mcp(machine.prefs().allow_user_mcp);
+        let cli = crate::cli::setup(&data_dir, &crate::server::socket_path(&data_dir));
         let accounts = Arc::new(tl_agents::LocalAccounts::new(&data_dir));
         Self {
             data_dir,
@@ -66,6 +68,7 @@ impl Repos {
             machine,
             claude,
             terminals,
+            cli,
         }
     }
 
@@ -179,9 +182,12 @@ impl Repos {
             }
         });
         let app = App::new(root, ports, publish).map_err(|e| e.to_string())?;
+        app.set_cli(self.cli.clone());
+        app.set_parallel_agents(self.machine.prefs().parallel_agents as usize);
         if let Err(e) = app.close_unowned_runs() {
             eprintln!("threadline-daemon: could not close runs left open in {}: {e}", root.display());
         }
+        app.start_ready_workers();
         if let Err(e) = app.arm_paused_runs() {
             eprintln!("threadline-daemon: could not set up paused runs in {}: {e}", root.display());
         }
