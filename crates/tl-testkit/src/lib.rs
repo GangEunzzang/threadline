@@ -108,6 +108,12 @@ impl tl_core::ports::Vault for FakeVault {
     fn read_env_file(&self, _dir: &Path, name: &str) -> Option<String> {
         self.files.lock().ok()?.iter().find(|(n, _)| n == name).map(|(_, b)| b.clone())
     }
+    fn lend(&self, _repo: &Path, keychain: &std::collections::BTreeMap<String, String>, refs: &std::collections::BTreeMap<String, String>) -> PortResult<()> {
+        let lock = |_| tl_core::ports::PortError::new("lock");
+        self.secrets.lock().map_err(lock)?.extend(keychain.clone());
+        self.op.lock().map_err(lock)?.extend(refs.clone());
+        Ok(())
+    }
 }
 
 /// Two built-in profiles and no cookies.

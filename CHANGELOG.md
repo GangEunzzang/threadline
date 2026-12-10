@@ -66,6 +66,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- Repositories on a remote host now get their secrets: keychain values are kept in this Mac's keychain and 1Password and Doppler references are read on this Mac, then handed to the host's service in memory (never written on the host) when the repository is first used after connecting, so agents, checks, the preview, journeys and deploys there get them, masked as on this Mac (WS-13, RMT-1).
 - An agent that ends without a word (killed by a signal, or quitting with an error code and nothing on stderr) no longer ends its run silently: the thread, and any bot conversation, says how it ended, such as "Claude Code was stopped (signal 15) before it finished."
 
 ## 0.1.0

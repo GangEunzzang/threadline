@@ -1,9 +1,11 @@
 use crate::browser::{repo_key, write_private};
 use base64::Engine;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tl_core::ports::{PortError, PortResult, Vault};
 use tl_core::secrets::{EnvSettings, ProviderStatus};
@@ -20,6 +22,8 @@ pub struct LocalVault {
     dir: PathBuf,
     op: Option<PathBuf>,
     doppler: Option<PathBuf>,
+    /// On an SSH host (started with `THREADLINE_HOSTED`), secrets come from the Mac and live only in memory: keychain values by account, 1Password and Doppler values by reference.
+    lent: Option<Mutex<HashMap<String, String>>>,
 }
 
 fn find_bin(set: &Option<PathBuf>, name: &str) -> Option<PathBuf> {
@@ -32,12 +36,27 @@ fn find_bin(set: &Option<PathBuf>, name: &str) -> Option<PathBuf> {
 
 impl LocalVault {
     pub fn new(data_dir: &Path) -> Self {
-        Self { dir: data_dir.join("env"), op: std::env::var_os("THREADLINE_OP").map(PathBuf::from), doppler: std::env::var_os("THREADLINE_DOPPLER").map(PathBuf::from) }
+        let lent = std::env::var_os("THREADLINE_HOSTED").is_some().then(Mutex::default);
+        Self { dir: data_dir.join("env"), op: std::env::var_os("THREADLINE_OP").map(PathBuf::from), doppler: std::env::var_os("THREADLINE_DOPPLER").map(PathBuf::from), lent }
+    }
+
+    /// A vault for a service on an SSH host: it never reads or writes the host's keychain.
+    pub fn hosted(data_dir: &Path) -> Self {
+        Self { lent: Some(Mutex::default()), ..Self::new(data_dir) }
+    }
+
+    fn lent(&self, key: &str) -> Option<Option<String>> {
+        let lent = self.lent.as_ref()?;
+        Some(lent.lock().ok().and_then(|m| m.get(key).cloned()))
+    }
+
+    fn has_lent(&self, scheme: &str) -> bool {
+        self.lent.as_ref().and_then(|l| l.lock().ok()).is_some_and(|m| m.keys().any(|k| k.starts_with(scheme)))
     }
 
     /// Uses these `op` and `doppler` programs instead of the ones on the PATH.
     pub fn with_clis(data_dir: &Path, op: &Path, doppler: &Path) -> Self {
-        Self { dir: data_dir.join("env"), op: Some(op.to_path_buf()), doppler: Some(doppler.to_path_buf()) }
+        Self { dir: data_dir.join("env"), op: Some(op.to_path_buf()), doppler: Some(doppler.to_path_buf()), lent: None }
     }
 
     fn op_bin(&self) -> Option<PathBuf> {
@@ -87,6 +106,9 @@ impl Vault for LocalVault {
     }
 
     fn secret(&self, repo: &Path, name: &str) -> Option<String> {
+        if let Some(lent) = self.lent(&account(repo, name)) {
+            return lent;
+        }
         let out = Command::new("security").args(["find-generic-password", "-s", SERVICE, "-a", &account(repo, name), "-w"]).output().ok()?;
         if !out.status.success() {
             return None;
@@ -98,6 +120,10 @@ impl Vault for LocalVault {
 
     /// Goes through `security -i` on stdin so the value never appears in the process list.
     fn set_secret(&self, repo: &Path, name: &str, value: &str) -> PortResult<()> {
+        if let Some(lent) = &self.lent {
+            lent.lock().map_err(|_| PortError::new("lock"))?.insert(account(repo, name), value.to_string());
+            return Ok(());
+        }
         let encoded = format!("{PREFIX}{}", base64::engine::general_purpose::STANDARD.encode(value));
         let line = format!("add-generic-password -U -s {SERVICE} -a \"{}\" -l \"Threadline: {name}\" -w \"{encoded}\"\n", account(repo, name));
         let mut child = Command::new("security").arg("-i").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| PortError::new(e.to_string()))?;
@@ -114,10 +140,19 @@ impl Vault for LocalVault {
     }
 
     fn remove_secret(&self, repo: &Path, name: &str) {
+        if let Some(lent) = &self.lent {
+            if let Ok(mut m) = lent.lock() {
+                m.remove(&account(repo, name));
+            }
+            return;
+        }
         let _ = Command::new("security").args(["delete-generic-password", "-s", SERVICE, "-a", &account(repo, name)]).output();
     }
 
     fn one_password(&self) -> ProviderStatus {
+        if self.has_lent("op://") {
+            return ProviderStatus::Ready;
+        }
         let Some(op) = self.op_bin() else { return ProviderStatus::Missing };
         let mut who = Command::new(&op);
         who.arg("whoami");
@@ -133,6 +168,9 @@ impl Vault for LocalVault {
     }
 
     fn op_read(&self, reference: &str) -> PortResult<String> {
+        if let Some(Some(value)) = self.lent(reference) {
+            return Ok(value);
+        }
         if !reference.starts_with("op://") {
             return Err(PortError::new(t!("1Password references start with op://", "1Password 참조는 op://로 시작해요.")));
         }
@@ -147,6 +185,9 @@ impl Vault for LocalVault {
     }
 
     fn doppler(&self) -> ProviderStatus {
+        if self.has_lent("doppler://") {
+            return ProviderStatus::Ready;
+        }
         let Some(bin) = find_bin(&self.doppler, "doppler") else { return ProviderStatus::Missing };
         let mut me = Command::new(bin);
         me.args(["me", "--json"]);
@@ -154,6 +195,9 @@ impl Vault for LocalVault {
     }
 
     fn doppler_read(&self, reference: &str) -> PortResult<String> {
+        if let Some(Some(value)) = self.lent(reference) {
+            return Ok(value);
+        }
         let (project, config, name) = tl_core::secrets::doppler_ref(reference)
             .ok_or_else(|| PortError::new(t!("Doppler references look like doppler://project/config/NAME", "Doppler 참조는 doppler://project/config/NAME 형식이에요.")))?;
         let bin = find_bin(&self.doppler, "doppler").ok_or_else(|| PortError::new(t!("Install the Doppler CLI to read {reference}.", "{reference}를 읽으려면 Doppler CLI를 설치해 주세요.")))?;
@@ -184,6 +228,19 @@ impl Vault for LocalVault {
             return None;
         }
         fs::read_to_string(dir.join(name)).ok()
+    }
+
+    /// Replaces what the Mac lent for this repository.
+    fn lend(&self, repo: &Path, keychain: &BTreeMap<String, String>, refs: &BTreeMap<String, String>) -> PortResult<()> {
+        let Some(lent) = &self.lent else {
+            return Err(PortError::new(t!("This service reads its own secrets.", "이 서비스는 비밀 값을 직접 읽어요.")));
+        };
+        let mut m = lent.lock().map_err(|_| PortError::new("lock"))?;
+        let prefix = account(repo, "");
+        m.retain(|k, _| !k.starts_with(&prefix));
+        m.extend(keychain.iter().map(|(name, v)| (account(repo, name), v.clone())));
+        m.extend(refs.iter().map(|(r, v)| (r.clone(), v.clone())));
+        Ok(())
     }
 }
 
@@ -232,5 +289,28 @@ mod tests {
         assert_eq!(v.op_read("op://dev/none/key").expect_err("fails").0, "no item");
         assert!(v.op_read("plain").is_err());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_hosted_vault_keeps_lent_secrets_in_memory_only() {
+        let dir = std::env::temp_dir().join(format!("tl-hosted-{}", std::process::id()));
+        let repo = Path::new("/home/k/api");
+        let v = LocalVault::hosted(&dir.join("data"));
+        assert_eq!(v.secret(repo, "STRIPE_KEY"), None);
+        let keychain = BTreeMap::from([("STRIPE_KEY".to_string(), "sk_test_LENT".to_string())]);
+        let refs = BTreeMap::from([("op://dev/db/url".to_string(), "postgres://lent".to_string())]);
+        v.lend(repo, &keychain, &refs).expect("lends");
+        assert_eq!(v.secret(repo, "STRIPE_KEY").as_deref(), Some("sk_test_LENT"));
+        assert_eq!(v.secret(Path::new("/home/k/web"), "STRIPE_KEY"), None);
+        assert_eq!(v.op_read("op://dev/db/url").expect("lent"), "postgres://lent");
+        assert_eq!(v.one_password(), ProviderStatus::Ready);
+        v.set_secret(repo, "OTHER", "typed-on-mac").expect("sets");
+        assert_eq!(v.secret(repo, "OTHER").as_deref(), Some("typed-on-mac"));
+        v.lend(repo, &keychain, &BTreeMap::new()).expect("lends again");
+        assert_eq!(v.secret(repo, "OTHER"), None, "a new lend replaces the repository's values");
+        v.remove_secret(repo, "STRIPE_KEY");
+        assert_eq!(v.secret(repo, "STRIPE_KEY"), None);
+        assert!(!dir.exists(), "nothing is written on the host");
+        assert!(LocalVault::with_clis(&dir, &dir.join("op"), &dir.join("doppler")).lend(repo, &keychain, &refs).is_err());
     }
 }

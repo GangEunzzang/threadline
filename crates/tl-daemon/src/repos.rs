@@ -132,7 +132,8 @@ impl Repos {
         let cli = crate::cli::setup(&data_dir, &crate::server::socket_path(&data_dir));
         let accounts = Arc::new(tl_agents::LocalAccounts::new(&data_dir));
         let companion = Arc::new(crate::companion::Companion::new(&data_dir, tokio::runtime::Handle::current()));
-        let remotes = crate::remote::Remotes::new(data_dir.clone(), events.clone(), tokio::runtime::Handle::current());
+        let vault = Arc::new(tl_project::LocalVault::new(&data_dir));
+        let remotes = crate::remote::Remotes::new(data_dir.clone(), events.clone(), vault.clone(), tokio::runtime::Handle::current());
         let projects = crate::projects::Projects::new(&data_dir);
         Self {
             projects,
@@ -152,7 +153,7 @@ impl Repos {
             companion,
             desk: std::sync::OnceLock::new(),
             browser: Arc::new(tl_project::LocalBrowser::new(&data_dir)),
-            vault: Arc::new(tl_project::LocalVault::new(&data_dir)),
+            vault,
             redactor,
             data_dir,
             clients: Arc::default(),

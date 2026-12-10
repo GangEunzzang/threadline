@@ -61,7 +61,7 @@ pub use feature::{CriteriaView, QuestionView, ChecksView, ScreenCheckView, Desig
 pub use ids::{FeatureId, RunId};
 pub use prompts::SavedPrompt;
 pub use browser::{BrowserProfile, BrowserView, CookieSource};
-pub use secrets::{EnvFileView, EnvRow, EnvSource, ProviderStatus, Redactor, RunEnvView};
+pub use secrets::{EnvFileView, EnvNeeds, EnvRow, EnvSource, ProviderStatus, Redactor, RunEnvView};
 pub use model::{AgentModels, ContextView, ModelChoice, ModelOption, ModelsView};
 pub use machine::{AgentTool, AgentToolsView, KeepAwake, MachinePrefs, MachineView, OpenApp, ToolOrigin, UserTools};
 pub use library::{Capture, ScreenStatus, ScreenVersion, ScreenView};

@@ -340,6 +340,12 @@ pub enum Request {
     EnvAgents { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId>, name: String, on: bool },
     #[serde(rename = "env.mark")]
     EnvMark { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId>, name: String, secret: bool },
+    /// Asked of a service on an SSH host by this Mac's service: the keychain names and references to read here.
+    #[serde(rename = "env.needs")]
+    EnvNeeds { repo: String },
+    /// Sent by this Mac's service to one on an SSH host: values read here, kept in memory there.
+    #[serde(rename = "env.lend")]
+    EnvLend { repo: String, #[serde(default)] keychain: std::collections::BTreeMap<String, String>, #[serde(default)] refs: std::collections::BTreeMap<String, String> },
     #[serde(rename = "releases.get")]
     ReleasesGet { repo: String },
     #[serde(rename = "release.draft")]
