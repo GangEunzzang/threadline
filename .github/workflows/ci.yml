@@ -63,7 +63,7 @@ jobs:
 
   # Threadline's own journeys (threadline/map.json): the real daemon, the UI in headless Chromium, stand-in agent CLIs.
   e2e-daemon:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -82,7 +82,7 @@ jobs:
 
   e2e:
     needs: e2e-daemon
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
@@ -100,7 +100,7 @@ jobs:
           name: e2e-daemon
           path: target/debug
       - run: chmod +x target/debug/threadline-daemon target/debug/threadline
-      - run: pnpm --filter @threadline/desktop exec playwright install --only-shell chromium
+      - run: pnpm --filter @threadline/desktop exec playwright install --with-deps --only-shell chromium
       - run: node apps/desktop/e2e/run.mjs --check
       - name: Journeys (shard ${{ matrix.shard }}/3)
         run: node apps/desktop/e2e/run.mjs all --shard ${{ matrix.shard }}/3
