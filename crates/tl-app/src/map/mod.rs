@@ -88,7 +88,7 @@ impl App {
                         run.current = m.current;
                         run.pending = m.pending;
                         run.live = m.live;
-                        run.stream = m.stream;
+                        run.stream = m.stream.or_else(|| m.device.as_deref().and_then(|d| ports.runs.device_stream(d)));
                     }
                     continue;
                 }

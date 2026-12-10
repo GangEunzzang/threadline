@@ -659,6 +659,38 @@ fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
 }
 
 #[test]
+fn a_run_that_names_a_simulator_shows_it_as_video_until_it_ends() {
+    const UDID: &str = "2FAD9002-0EAB-4645-A2C9-7E8761629074";
+    let (app, _, _, processes, runs) = app_parts(vec![AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);
+    runs.devices.lock().expect("lock").push(UDID.into());
+    app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    app.run_screen("home").expect("runs");
+    let dir = processes.envs.lock().expect("lock").last().cloned().expect("env").into_iter().find(|e| e.0 == "THREADLINE_RUN_DIR").expect("dir").1;
+    let id = dir.rsplit('/').next().expect("id").to_string();
+    let write = |json: String| {
+        let mut files = runs.files.lock().expect("lock");
+        files.retain(|f| f.0 .1 != "manifest.json");
+        files.push(((id.clone(), "manifest.json".into()), json));
+    };
+
+    write(r#"{"steps":[],"target":"iPhone 17 Pro","live":"live.jpg","device":"0000AAAA-0000-0000-0000-000000000000"}"#.into());
+    let run = app.screen_runs("home", None).expect("runs").remove(0);
+    assert_eq!(run.stream, None, "a device this Mac can't see keeps the screenshots");
+
+    write(format!(r#"{{"steps":[],"live":"live.jpg","device":"{UDID}"}}"#));
+    let run = app.screen_runs("home", None).expect("runs").remove(0);
+    let stream = run.stream.expect("video");
+    assert_eq!((stream.kind.as_str(), run.live.as_deref()), ("h264", Some("live.jpg")), "the screenshot stays for when video can't play");
+
+    write(format!(r#"{{"steps":[],"stream":{{"kind":"mjpeg","url":"http://127.0.0.1:81/s"}},"device":"{UDID}"}}"#));
+    assert_eq!(app.screen_runs("home", None).expect("runs").remove(0).stream.map(|s| s.kind).as_deref(), Some("mjpeg"), "the command's own stream comes first");
+
+    let key = processes.started.lock().expect("lock").last().map(|s| s.0.clone()).expect("key");
+    processes.finished.lock().expect("lock").push((key, 0));
+    assert_eq!(app.screen_runs("home", None).expect("runs").remove(0).stream, None);
+}
+
+#[test]
 fn a_map_run_another_service_started_is_left_to_it_not_finished_with_this_ones_result() {
     let (app, _, _, processes, runs) = app_parts(vec![AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);
     app.save_map(&app.draft_map().expect("drafts")).expect("saves");

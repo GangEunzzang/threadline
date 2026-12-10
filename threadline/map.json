@@ -803,6 +803,19 @@
               "command": "node apps/desktop/e2e/run.mjs map"
             },
             {
+              "name": "Watch a simulator run as video",
+              "steps": [
+                "A journey command that names the booted simulator in its manifest",
+                "Run",
+                "See the video marked Live, moving",
+                "Measure the frame rate",
+                "Dark and Korean, joining midway"
+              ],
+              "pass_when": "The run gets an h264 stream at /device/<udid>, the panel's canvas plays it, at least 20 pictures a second come in, and a reload joins the same capture",
+              "watch_out": "The pretend Mac's idb (e2e/fakes/mac/idb) plays e2e/fixtures/video/phone.h264; nothing touches a real simulator.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
               "name": "A sketched fix is completed and runs",
               "steps": [
                 "A harness that prints `ctl.mjs … down` as its fix",

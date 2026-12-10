@@ -53,6 +53,29 @@ export async function screencast(context, page) {
   };
 }
 
+/** Pictures a second Threadline’s device video delivers (4-byte length, key flag, H.264), read for `ms` by a plain client; the first second, which replays from the last key frame, doesn’t count. */
+export async function measureUnits(url, ms = 2000) {
+  const res = await fetch(url);
+  const reader = res.body.getReader();
+  let buf = Buffer.alloc(0);
+  let units = 0;
+  let keys = 0;
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const { value, done } = await Promise.race([reader.read(), new Promise((r) => setTimeout(() => r({ value: null, done: false }), Math.max(1, end - Date.now())))]);
+    if (done) break;
+    if (!value) continue;
+    buf = Buffer.concat([buf, Buffer.from(value)]);
+    while (buf.length >= 5 && buf.length - 5 >= buf.readUInt32BE(0)) {
+      if (Date.now() > end - ms + 1000) units += 1;
+      keys += buf[4] === 1 ? 1 : 0;
+      buf = buf.subarray(5 + buf.readUInt32BE(0));
+    }
+  }
+  await reader.cancel().catch(() => undefined);
+  return { fps: units / ((ms - 1000) / 1000), keys };
+}
+
 /** Frames per second a stream delivers, read for `ms` by a plain client. */
 export async function measureFps(url, ms = 2000) {
   const res = await fetch(url);

@@ -33,10 +33,10 @@ export async function makeFrames(t, n = 8) {
 
 /**
  * A repository whose map has these screens, each run by the stand-in journey command (fakes/journey.mjs).
- * `screens`: [{ id, name, result: "pass" | "fail", steps, ms, stream }].
+ * `screens`: [{ id, name, result: "pass" | "fail", steps, ms, stream, device }].
  */
 export function fleet(t, screens, frames) {
-  const command = (s) => [`node ${JSON.stringify(join(FAKES, "journey.mjs"))} ${s.result ?? "pass"} ${s.steps ?? 3} ${s.ms ?? 500}`, frames && `--frames ${JSON.stringify(frames)}`, s.stream && `--stream ${JSON.stringify(CLI)}`].filter(Boolean).join(" ");
+  const command = (s) => [`node ${JSON.stringify(join(FAKES, "journey.mjs"))} ${s.result ?? "pass"} ${s.steps ?? 3} ${s.ms ?? 500}`, frames && `--frames ${JSON.stringify(frames)}`, s.stream && `--stream ${JSON.stringify(CLI)}`, s.device && `--device ${s.device}`].filter(Boolean).join(" ");
   const map = {
     areas: [
       {
