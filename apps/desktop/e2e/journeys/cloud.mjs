@@ -99,8 +99,11 @@ export default {
       await providersLoaded(t);
     });
     await t.step("Docker says it isn't installed and how to get it", async () => {
-      await t.see(docker(t).getByText("Docker isn’t installed."));
-      await t.see(t.page.getByText("brew install --cask docker").first());
+      // Docker Desktop installed outside the PATH is still found, and then reads as not running instead.
+      const note = await docker(t).innerText();
+      if (/isn’t installed/.test(note)) await t.see(t.page.getByText("brew install --cask docker").first());
+      else if (!/isn’t running|isn’t answering/.test(note)) throw new Error(`Docker says: ${note}`);
+      if (RAW.test(note)) throw new Error(`raw Docker error: ${note}`);
       if (await docker(t).isEnabled()) throw new Error("Docker can be picked");
     });
   },
