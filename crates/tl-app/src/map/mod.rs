@@ -6,7 +6,6 @@ pub(crate) use queue::Queue;
 use tl_core::t;
 use crate::{App, AppError, AppResult};
 use crate::session::SendOptions;
-use std::collections::HashSet;
 use tl_core::evidence::{baseline, pair_steps, pixel_change, step_change, to_prune, MapRun, RunComparison, RunSummary, StepPair, StepStatus};
 use tl_core::map::{health, FeatureMap, FeatureScreen, FeatureScreens, MapScreen, MapView, ScreenChange, MapScreenView};
 use tl_core::{EventKind, FeatureId, FeatureView};
@@ -53,15 +52,15 @@ impl App {
         let ports = &self.inner.ports;
         let guard = self.inner.settling.lock();
         let mut runs = ports.runs.list(self.repo(), screen);
-        let mut seen = HashSet::new();
+        let mine = self.inner.map_runs.lock().map(|m| m.clone()).unwrap_or_default();
         let mut ended_runs = Vec::new();
         for run in runs.iter_mut() {
-            let key = self.map_key(screen, run.feature.as_ref());
-            let newest = seen.insert(key.clone());
             if !run.running() {
                 continue;
             }
-            let process = if newest { ports.processes.view(&key) } else { None };
+            let key = self.map_key(screen, run.feature.as_ref());
+            let process = if mine.get(&key) == Some(&run.id) { ports.processes.view(&key) } else { None };
+            let elsewhere = process.is_none() && run.service.is_some_and(|s| s != std::process::id() && ports.processes.service_alive(s));
             let ended = match &process {
                 Some(p) if p.command == run.command => (!p.running).then(|| (p.exit_code, tail(&p.output))),
                 _ => None,
@@ -79,7 +78,7 @@ impl App {
                     run.pending = Vec::new();
                     run.live = None;
                 }
-                None if process.as_ref().is_some_and(|p| p.running) => {
+                None if elsewhere || process.as_ref().is_some_and(|p| p.running) => {
                     // Shown, not saved: the command rewrites its manifest as it goes.
                     if let Some(m) = ports.runs.manifest(self.repo(), &run.id) {
                         run.target = m.target;
@@ -187,13 +186,15 @@ impl App {
         let mut env = self.run_env(feature.map(|f| &f.id), &cwd)?;
         env.extend(journey_env(s, &dir));
         crate::computer::add_path(&mut env, &ports.agent_env);
-        let run = MapRun { id: id.clone(), screen: s.id.clone(), command: command.clone(), started_ms: now, feature: feature.map(|f| f.id.clone()), auto, ..MapRun::default() };
-        // A run saved before its process starts would look left over from a closed app to a map read in between.
+        let run = MapRun { id: id.clone(), screen: s.id.clone(), command: command.clone(), started_ms: now, feature: feature.map(|f| f.id.clone()), auto, service: Some(std::process::id()), ..MapRun::default() };
         let _settling = self.inner.settling.lock();
         ports.runs.save(self.repo(), &run)?;
         if let Err(e) = ports.processes.start_with(&key, &cwd, &command, &env) {
             ports.runs.remove(self.repo(), &id);
             return Err(e.into());
+        }
+        if let Ok(mut mine) = self.inner.map_runs.lock() {
+            mine.insert(key.clone(), id.clone());
         }
         Ok(id)
     }

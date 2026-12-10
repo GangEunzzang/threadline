@@ -128,6 +128,10 @@ impl Processes for ShellProcesses {
             .collect()
     }
 
+    fn service_alive(&self, pid: u32) -> bool {
+        crate::orphans::same_program(pid)
+    }
+
     fn stop(&self, key: &str) {
         self.record.remove(key);
         let removed = self.procs.lock().ok().and_then(|mut procs| procs.remove(key));
