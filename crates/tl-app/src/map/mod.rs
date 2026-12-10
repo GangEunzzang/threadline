@@ -188,6 +188,8 @@ impl App {
         env.extend(journey_env(s, &dir));
         crate::computer::add_path(&mut env, &ports.agent_env);
         let run = MapRun { id: id.clone(), screen: s.id.clone(), command: command.clone(), started_ms: now, feature: feature.map(|f| f.id.clone()), auto, ..MapRun::default() };
+        // A run saved before its process starts would look left over from a closed app to a map read in between.
+        let _settling = self.inner.settling.lock();
         ports.runs.save(self.repo(), &run)?;
         if let Err(e) = ports.processes.start_with(&key, &cwd, &command, &env) {
             ports.runs.remove(self.repo(), &id);

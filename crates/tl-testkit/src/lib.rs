@@ -774,10 +774,16 @@ pub struct FakeProcesses {
     /// Keys whose process has ended, with the exit code.
     pub finished: Mutex<Vec<(String, i32)>>,
     pub terminals: Mutex<Vec<(PathBuf, Option<String>)>>,
+    /// Runs as a start begins, before the process exists: a test can read the app from another thread there.
+    #[allow(clippy::type_complexity)]
+    pub before_start: Mutex<Option<Box<dyn Fn() + Send>>>,
 }
 
 impl tl_core::ports::Processes for FakeProcesses {
     fn start_with(&self, key: &str, dir: &Path, command: &str, env: &[(String, String)]) -> PortResult<()> {
+        if let Some(hook) = self.before_start.lock().expect("lock").as_ref() {
+            hook();
+        }
         self.started.lock().expect("lock").push((key.into(), dir.into(), command.into()));
         self.envs.lock().expect("lock").push(env.to_vec());
         self.finished.lock().expect("lock").retain(|f| f.0 != key);

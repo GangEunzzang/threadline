@@ -74,6 +74,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - Plan limits an agent reports during a run show on the Agents screen even when its account can't be read (signed out, API key).
 - A run that stopped at a plan limit no longer shows the agent's raw limit message under the reply; a reply's file chips no longer grow with files you edit afterwards.
 - `threadline` given only `THREADLINE_SOCKET` says nothing answers there instead of starting a service with that folder as its data.
+- A map run started while the Map was being read could be marked as stopped when Threadline closed, and never finish.
 - Stage notes under the feature steps wrap to two lines instead of cutting off after a few letters; "1 of 1 step passed" in release smoke runs.
 - An agent that ends without a word (killed by a signal, or quitting with an error code and nothing on stderr) no longer ends its run silently: the thread, and any bot conversation, says how it ended, such as "Claude Code was stopped (signal 15) before it finished."
 

@@ -565,6 +565,30 @@ fn a_map_run_keeps_its_evidence_and_sends_a_failed_step_back() {
 }
 
 #[test]
+fn a_map_read_while_a_run_starts_does_not_take_it_for_one_left_over() {
+    let (app, _, _, processes, _) = app_parts(vec![AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);
+    app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    let reader = app.clone();
+    let read = Arc::new(Mutex::new(None::<std::thread::JoinHandle<()>>));
+    let slot = read.clone();
+    *processes.before_start.lock().expect("lock") = Some(Box::new(move || {
+        let reader = reader.clone();
+        let handle = std::thread::spawn(move || {
+            let _ = reader.screen_runs("home", None);
+        });
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        *slot.lock().expect("lock") = Some(handle);
+    }));
+    app.run_screen("home").expect("runs");
+    *processes.before_start.lock().expect("lock") = None;
+    if let Some(h) = read.lock().expect("lock").take() {
+        h.join().expect("read");
+    }
+    let run = app.screen_runs("home", None).expect("runs").remove(0);
+    assert!(!run.interrupted && run.running(), "the run is still going: {run:?}");
+}
+
+#[test]
 fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
     let (app, _, _, processes, runs) = app_parts(vec![AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);
     app.save_map(&app.draft_map().expect("drafts")).expect("saves");
