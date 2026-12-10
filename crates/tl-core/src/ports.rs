@@ -51,6 +51,13 @@ pub trait EventStore: Send + Sync {
     fn set_asleep(&self, _parts: &[crate::resources::AsleepPart]) -> PortResult<()> {
         Ok(())
     }
+    /// What this Mac keeps about the map following the code.
+    fn map_living(&self) -> PortResult<crate::living::LivingMap> {
+        Ok(Default::default())
+    }
+    fn set_map_living(&self, _living: &crate::living::LivingMap) -> PortResult<()> {
+        Ok(())
+    }
 }
 
 pub trait SpecFiles: Send + Sync {
@@ -137,6 +144,10 @@ pub trait Vcs: Send + Sync {
     }
     /// Commits what is staged and returns the new commit.
     fn commit_staged(&self, _dir: &Path, _message: &str, _amend: bool) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    /// Commits reachable from HEAD but not from `since`, oldest first, with the files each touched; an error when `since` isn't behind HEAD.
+    fn commits_since(&self, _dir: &Path, _since: &str) -> PortResult<Vec<CommitFiles>> {
         Err(PortError::new("not supported"))
     }
     /// The subject line of a commit.
@@ -403,6 +414,13 @@ pub struct ProcessView {
     pub running: bool,
     pub exit_code: Option<i32>,
     pub output: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CommitFiles {
+    pub id: String,
+    pub subject: String,
+    pub files: Vec<String>,
 }
 
 pub trait FeatureMaps: Send + Sync {

@@ -171,6 +171,7 @@ impl App {
                 match scope {
                     RunScope::All => true,
                     RunScope::Failing => v.is_some_and(|v| v.health == Health::Failing) && self.settle_runs(&s.id).iter().find(|r| r.feature.is_none()).is_none_or(|r| !r.interrupted),
+                    RunScope::Stale if v.is_some_and(|v| !v.out_of_date.is_empty()) => true,
                     RunScope::Stale => match v.and_then(|v| v.latest.as_ref()) {
                         None => true,
                         Some(latest) => features.iter().any(|f| f.updated_ms > latest.started_ms && f.files.iter().any(|c| s.touches(&c.path))),

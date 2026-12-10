@@ -1,0 +1,204 @@
+use crate::{App, AppError, AppResult};
+use std::path::Path;
+use tl_core::living::{changelog_entry, feature_doc, feature_in_subject, journey_changes, merge, splice_doc, ChangeCause, LivingMap, LivingView, MapChangeKind, UndoError};
+use tl_core::map::MapView;
+use tl_core::{t, FeatureId, FeatureView};
+
+const CHANGELOG: &str = "threadline/map-changelog.md";
+const SUMMARY: usize = 800;
+
+impl App {
+    pub(crate) fn living(&self) -> LivingMap {
+        self.inner.ports.store.map_living().unwrap_or_default()
+    }
+
+    fn save_living(&self, life: &LivingMap) {
+        let _ = self.inner.ports.store.set_map_living(life);
+    }
+
+    /// Whether the map follows the code here: on unless the team turned it off.
+    fn follows(&self) -> bool {
+        !self.repo_config().ok().flatten().is_some_and(|c| c.manual_map)
+    }
+
+    pub(crate) fn living_view(&self, life: &LivingMap) -> LivingView {
+        let auto = self.repo_config().ok().flatten().is_some_and(|c| c.auto_repair);
+        life.view(self.follows(), auto)
+    }
+
+    /// Looks at where the repository is now; when it moved, the map takes in new and removed routes and marks changed screens.
+    pub fn follow_code(&self) -> AppResult<LivingView> {
+        let _guard = self.inner.living.lock();
+        let mut life = self.living();
+        if !self.follows() || self.inner.ports.maps.read(self.repo())?.is_none() {
+            return Ok(self.living_view(&life));
+        }
+        let ports = &self.inner.ports;
+        let head = ports.vcs.head(self.repo())?;
+        match life.head.clone() {
+            Some(old) if old == head => {}
+            Some(old) => {
+                let now = ports.clock.now_ms();
+                match ports.vcs.commits_since(self.repo(), &old) {
+                    Ok(commits) => {
+                        let changed = commits.into_iter().map(|c| (ChangeCause { feature: feature_in_subject(&c.subject), commit: Some(c.id), title: c.subject, at_ms: now }, c.files)).collect();
+                        self.take_in(&mut life, self.repo(), changed, true)?;
+                    }
+                    // Another branch was checked out: start over from it rather than flag its differences.
+                    Err(_) => life.routes = self.draft_routes(self.repo()),
+                }
+                life.head = Some(head);
+            }
+            None => {
+                life.routes = self.draft_routes(self.repo());
+                life.head = Some(head);
+            }
+        }
+        self.save_living(&life);
+        Ok(self.living_view(&life))
+    }
+
+    /// A feature's pull request merged on the host: its folder holds the code the branch now has.
+    pub(crate) fn follow_feature(&self, id: &FeatureId) {
+        if !self.follows() || !self.inner.ports.maps.read(self.repo()).is_ok_and(|m| m.is_some()) {
+            return;
+        }
+        let Ok(feature) = self.load(id) else { return };
+        let _guard = self.inner.living.lock();
+        let mut life = self.living();
+        if life.head.is_none() {
+            return;
+        }
+        let cause = ChangeCause { commit: None, feature: Some(id.clone()), title: feature.title.clone(), at_ms: self.inner.ports.clock.now_ms() };
+        let files = feature.files.iter().map(|f| f.path.clone()).collect();
+        let folder = feature.last_run.as_ref().map(|r| std::path::PathBuf::from(&r.worktree)).filter(|p| self.inner.ports.files.is_folder(p));
+        let dir = folder.unwrap_or_else(|| self.repo().to_path_buf());
+        if self.take_in(&mut life, &dir, vec![(cause, files)], false).is_ok() {
+            self.save_living(&life);
+        }
+    }
+
+    fn draft_routes(&self, dir: &Path) -> Vec<String> {
+        let drafted = self.draft_at(dir);
+        let mut routes: Vec<String> = drafted.areas.iter().flat_map(|a| &a.screens).map(|s| tl_core::living::normal_route(&s.route)).collect();
+        routes.sort();
+        routes.dedup();
+        routes
+    }
+
+    fn draft_at(&self, dir: &Path) -> tl_core::map::FeatureMap {
+        let checks = self.inner.ports.config.read(self.repo()).ok().flatten().and_then(|c| c.checks).or_else(|| self.inner.ports.checks.suggest(self.repo()));
+        self.inner.ports.maps.draft(dir, checks.as_deref(), &self.scan_scope())
+    }
+
+    /// `keep_routes`: the draft is of the main checkout, so its routes become the ones the next draft compares with.
+    fn take_in(&self, life: &mut LivingMap, dir: &Path, changed: Vec<(ChangeCause, Vec<String>)>, keep_routes: bool) -> AppResult<()> {
+        let ports = &self.inner.ports;
+        let saved = ports.maps.read(self.repo())?.unwrap_or_default();
+        let drafted = self.draft_at(dir);
+        let mut merged = merge(&saved, &drafted, &life.routes, &changed);
+        merged.changes.retain(|c| c.kind != MapChangeKind::Removed || !life.removed.contains(&c.screen));
+        if keep_routes || life.routes.is_empty() {
+            life.routes = merged.routes;
+        }
+        if merged.map != saved {
+            ports.maps.write(self.repo(), &merged.map)?;
+        }
+        let causes = changed.into_iter().map(|(c, _)| c).collect();
+        let now = ports.clock.now_ms();
+        if let Some(update) = life.record(now, causes, merged.changes).cloned() {
+            self.log_map_change(&update);
+        }
+        Ok(())
+    }
+
+    fn log_map_change(&self, update: &tl_core::living::MapUpdate) {
+        if self.repo_config().ok().flatten().is_some_and(|c| c.feature_docs().is_none()) {
+            return;
+        }
+        let docs = &self.inner.ports.docs;
+        let entry = changelog_entry(update, tl_core::i18n::korean());
+        let head = t!("# Map changelog\n\n", "# 지도 변경 기록\n\n");
+        let text = match docs.read(self.repo(), CHANGELOG).ok().flatten() {
+            Some(old) if old.starts_with("# ") => match old.find("\n\n") {
+                Some(i) => format!("{}\n\n{entry}{}", &old[..i], &old[i + 2..]),
+                None => format!("{old}\n\n{entry}"),
+            },
+            Some(old) => format!("{head}{entry}{old}"),
+            None => format!("{head}{entry}"),
+        };
+        let _ = docs.write(self.repo(), CHANGELOG, &format!("{}\n", text.trim_end()));
+    }
+
+    /// Takes a map update back.
+    pub fn undo_map_update(&self, id: u32) -> AppResult<MapView> {
+        {
+            let _guard = self.inner.living.lock();
+            let mut life = self.living();
+            let mut map = self.inner.ports.maps.read(self.repo())?.unwrap_or_default();
+            let before = map.clone();
+            let update = life.undo(id, &mut map).map_err(|e| match e {
+                UndoError::Gone => AppError::Rejected(t!("That map update is too old to undo.", "되돌리기엔 너무 오래된 갱신")),
+                UndoError::Already => AppError::Rejected(t!("That map update was already undone.", "이미 되돌린 갱신")),
+            })?;
+            if map != before {
+                self.inner.ports.maps.write(self.repo(), &map)?;
+            }
+            self.save_living(&life);
+            self.log_map_change(&tl_core::living::MapUpdate { at_ms: self.inner.ports.clock.now_ms(), undone: true, ..update });
+        }
+        self.feature_map()
+    }
+
+    /// Closes the note of a map update; its new screens stop being marked new.
+    pub fn seen_map_update(&self, id: u32) -> AppResult<MapView> {
+        {
+            let _guard = self.inner.living.lock();
+            let mut life = self.living();
+            if let Some(u) = life.updates.iter_mut().find(|u| u.id == id) {
+                u.seen = true;
+                let added: Vec<String> = u.changes.iter().filter(|c| c.kind == MapChangeKind::Added).map(|c| c.screen.clone()).collect();
+                life.added.retain(|s| !added.contains(s));
+            }
+            self.save_living(&life);
+        }
+        self.feature_map()
+    }
+
+    /// A screen whose route is gone: take it off the map, or keep it and drop the flag.
+    pub fn resolve_removed(&self, screen: &str, remove: bool) -> AppResult<MapView> {
+        {
+            let _guard = self.inner.living.lock();
+            let mut life = self.living();
+            if remove {
+                let mut map = self.inner.ports.maps.read(self.repo())?.unwrap_or_default();
+                self.screen(&map, screen)?;
+                for a in map.areas.iter_mut() {
+                    a.screens.retain(|s| s.id != screen);
+                }
+                map.areas.retain(|a| !a.screens.is_empty());
+                self.inner.ports.maps.write(self.repo(), &map)?;
+                life.forget(screen);
+            } else {
+                life.removed.retain(|s| s != screen);
+            }
+            self.save_living(&life);
+        }
+        self.feature_map()
+    }
+
+    /// The per-feature doc, written into the feature's folder right before its ship commit.
+    pub(crate) fn write_feature_doc(&self, id: &FeatureId, feature: &FeatureView, worktree: &Path) {
+        let Some(dir) = self.repo_config().ok().flatten().unwrap_or_default().feature_docs() else { return };
+        let ports = &self.inner.ports;
+        let repo_map = ports.maps.read(self.repo()).ok().flatten().unwrap_or_default();
+        let screens: Vec<(String, String)> = super::changed_screens(&repo_map, feature).into_iter().map(|s| (s.name, s.route)).collect();
+        let journeys = ports.maps.read(worktree).ok().flatten().map(|m| journey_changes(&repo_map, &m)).unwrap_or_default();
+        let summary = self.build_summary(id).unwrap_or_default();
+        let summary: String = if summary.chars().count() > SUMMARY { format!("{}…", summary.chars().take(SUMMARY).collect::<String>().trim_end()) } else { summary };
+        let path = format!("{dir}/{id}.md");
+        let generated = feature_doc(feature, ports.clock.now_ms(), &summary, &screens, &journeys, tl_core::i18n::korean());
+        let existing = ports.docs.read(worktree, &path).ok().flatten();
+        let _ = ports.docs.write(worktree, &path, &splice_doc(existing.as_deref(), &generated));
+    }
+}

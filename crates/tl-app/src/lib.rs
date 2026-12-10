@@ -98,6 +98,8 @@ struct Inner {
     queue: Mutex<map::Queue>,
     /// Held while map runs are finished and saved, so each finish is recorded once.
     settling: Mutex<()>,
+    /// Held while the map follows the code, so two updates don't overwrite each other.
+    living: Mutex<()>,
     /// The map run this service started under each process key; a run another service started is never finished with this one's output.
     map_runs: Mutex<HashMap<String, String>>,
     jobs: release::Jobs,
@@ -164,6 +166,7 @@ impl App {
                 runs: Mutex::new(HashMap::new()),
                 queue: Mutex::new(map::Queue::default()),
                 settling: Mutex::new(()),
+                living: Mutex::new(()),
                 map_runs: Mutex::new(HashMap::new()),
                 jobs: release::Jobs::default(),
                 turns: Mutex::new(()),
@@ -219,6 +222,11 @@ impl App {
         self.react_for_automation(event);
         if matches!(event.kind, EventKind::PrMerged { .. } | EventKind::Shipped { method: tl_core::ShipMethod::Merge, .. }) {
             self.restack_children(&event.feature_id);
+        }
+        match &event.kind {
+            EventKind::PrMerged { .. } => self.follow_feature(&event.feature_id),
+            EventKind::ScreenRunFinished { run, screen, passed, .. } => self.repair_checked(&event.feature_id, screen, run, *passed),
+            _ => {}
         }
     }
 

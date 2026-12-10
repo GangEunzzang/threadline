@@ -417,6 +417,10 @@ pub struct FakeVcs {
     /// Uncommitted files once something touched them; until then one unstaged change to `src/lib.rs`.
     pub work: Mutex<Option<Vec<tl_core::WorkFile>>>,
     pub renames: Mutex<Vec<String>>,
+    /// What `head` answers instead of `c0ffee`.
+    pub head: Mutex<Option<String>>,
+    /// What `commits_since` answers.
+    pub log: Mutex<Vec<tl_core::ports::CommitFiles>>,
 }
 
 impl FakeVcs {
@@ -442,7 +446,10 @@ impl Vcs for FakeVcs {
         Ok(())
     }
     fn head(&self, _repo: &Path) -> PortResult<String> {
-        Ok("c0ffee".into())
+        Ok(self.head.lock().expect("lock").clone().unwrap_or_else(|| "c0ffee".into()))
+    }
+    fn commits_since(&self, _dir: &Path, _since: &str) -> PortResult<Vec<tl_core::ports::CommitFiles>> {
+        Ok(self.log.lock().expect("lock").clone())
     }
     fn create_worktree(&self, _repo: &Path, _path: &Path, branch: &str, base: &str) -> PortResult<()> {
         if let Ok(mut w) = self.worktrees.lock() {
@@ -885,7 +892,8 @@ impl tl_core::ports::IssueTrackers for FakeTrackers {
 }
 
 #[derive(Default)]
-pub struct MemoryMaps(pub Mutex<Option<tl_core::map::FeatureMap>>);
+/// The saved map, and what a draft finds instead of the built-in one when set.
+pub struct MemoryMaps(pub Mutex<Option<tl_core::map::FeatureMap>>, pub Mutex<Option<tl_core::map::FeatureMap>>);
 
 impl tl_core::ports::FeatureMaps for MemoryMaps {
     fn read(&self, _repo: &Path) -> PortResult<Option<tl_core::map::FeatureMap>> {
@@ -897,6 +905,9 @@ impl tl_core::ports::FeatureMaps for MemoryMaps {
     }
     fn draft(&self, _repo: &Path, test_command: Option<&str>, _scope: &tl_core::ScanScope) -> tl_core::map::FeatureMap {
         use tl_core::map::*;
+        if let Some(m) = self.1.lock().expect("lock").clone() {
+            return m;
+        }
         FeatureMap {
             areas: vec![MapArea {
                 name: "Home".into(),

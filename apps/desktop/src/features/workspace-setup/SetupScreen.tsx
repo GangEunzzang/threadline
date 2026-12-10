@@ -22,6 +22,7 @@ const text: Dict<
   | "repository" | "detached" | "onBranch" | "branchAfter" | "clean" | "dirty" | "stays"
   | "agent" | "defaultAgent" | "and" | "installedOne" | "installedMany" | "noAgent"
   | "checks" | "checksBody" | "checksLabel" | "autoRuns" | "autoRunsBody" | "autoRunsLabel"
+  | "mapFollows" | "mapFollowsBody" | "autoRepair" | "autoRepairBody" | "featureDocs" | "featureDocsBody" | "featureDocsLabel" | "featureDocsDir"
   | "preview" | "previewBody" | "previewCommand" | "previewUrl"
   | "folders" | "foldersBody" | "foldersSetup" | "foldersCopy" | "foldersHint" | "foldersShared" | "sharedHint"
   | "guides" | "guidesBody" | "guidesLabel" | "guidesFound"
@@ -57,6 +58,14 @@ const text: Dict<
     autoRuns: "Screen checks after each build",
     autoRunsBody: "When the agent finishes building, run the journeys of the map screens the feature changed, one screen at a time. A failure shows as a warning before ship; it doesn’t block it.",
     autoRunsLabel: "Run screen checks after each build",
+    mapFollows: "Keep the map up to date",
+    mapFollowsBody: "When code lands, new routes become screens, removed routes are flagged and changed screens are marked out of date. Each update can be undone.",
+    autoRepair: "Fix broken journeys on their own",
+    autoRepairBody: "When an out-of-date screen’s journey fails, an agent updates it in its own feature and keeps the fix only if it passes. Each fix is one agent run.",
+    featureDocs: "Feature docs",
+    featureDocsBody: "When a feature ships, write a short doc of what changed, the screens, the decisions and the journeys, and log map updates in threadline/map-changelog.md.",
+    featureDocsLabel: "Write feature docs",
+    featureDocsDir: "Folder for feature docs",
     preview: "App preview",
     previewBody: "How to start your app, so Threadline can show and capture screens.",
     previewCommand: "Command that starts the app",
@@ -139,6 +148,14 @@ const text: Dict<
     autoRuns: "빌드 뒤 화면 점검",
     autoRunsBody: "에이전트가 빌드를 마치면, 기능이 바꾼 지도 화면의 사용 흐름을 한 화면씩 실행해요. 실패하면 출시 전에 알려 주고, 출시를 막지는 않아요.",
     autoRunsLabel: "빌드 뒤 화면 점검 실행",
+    mapFollows: "지도 자동 갱신",
+    mapFollowsBody: "코드가 들어오면 새 경로는 화면으로 추가, 사라진 경로는 표시, 바뀐 화면은 변경 후 미확인으로 표시. 갱신마다 되돌리기 가능",
+    autoRepair: "깨진 사용 흐름 자동 수정",
+    autoRepairBody: "변경 후 미확인 화면의 사용 흐름이 실패하면 에이전트가 별도 기능에서 고치고, 통과할 때만 유지. 수정마다 에이전트 실행 1회",
+    featureDocs: "기능 문서",
+    featureDocsBody: "기능을 출시하면 바뀐 점, 화면, 결정, 사용 흐름을 짧은 문서로 기록하고 지도 갱신은 threadline/map-changelog.md에 기록",
+    featureDocsLabel: "기능 문서 쓰기",
+    featureDocsDir: "기능 문서 폴더",
     preview: "앱 미리보기",
     previewBody: "앱을 띄우는 방법이에요. Threadline이 화면을 보여 주고 캡처할 때 써요.",
     previewCommand: "앱을 띄우는 명령",
@@ -306,6 +323,20 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
         >
           {t("autoRunsBody")}
         </Row>
+        <Row
+          state={config.manual_map ? "optional" : "ok"}
+          title={t("mapFollows")}
+          action={<button role="switch" aria-checked={!config.manual_map} aria-label={t("mapFollows")} className={config.manual_map ? styles.switch : styles.switchOn} onClick={() => set({ manual_map: !config.manual_map })} />}
+        >
+          {t("mapFollowsBody")}
+        </Row>
+        <Row
+          state={config.auto_repair ? "ok" : "optional"}
+          title={t("autoRepair")}
+          action={<button role="switch" aria-checked={Boolean(config.auto_repair)} aria-label={t("autoRepair")} className={config.auto_repair ? styles.switchOn : styles.switch} onClick={() => set({ auto_repair: !config.auto_repair })} />}
+        >
+          {t("autoRepairBody")}
+        </Row>
         <Row state={config.preview?.url ? "ok" : "optional"} title={t("preview")}>
           <span>{t("previewBody")}</span>
           <span className={styles.pair}>
@@ -412,6 +443,23 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
         >
           <span>{t("docsBody")}</span>
           <span className={styles.hint}>{t("docsHint")}</span>
+        </Row>
+        <Row
+          state={config.no_feature_docs ? "optional" : "ok"}
+          title={t("featureDocs")}
+          action={<button role="switch" aria-checked={!config.no_feature_docs} aria-label={t("featureDocsLabel")} className={config.no_feature_docs ? styles.switch : styles.switchOn} onClick={() => set({ no_feature_docs: !config.no_feature_docs })} />}
+        >
+          <span>{t("featureDocsBody")}</span>
+          {!config.no_feature_docs && (
+            <input
+              className={styles.input}
+              value={config.feature_docs_dir ?? ""}
+              onChange={(e) => set({ feature_docs_dir: e.target.value || null })}
+              placeholder="docs/features"
+              spellCheck={false}
+              aria-label={t("featureDocsDir")}
+            />
+          )}
         </Row>
         <Row state={config.commit_message?.trim() ? "ok" : "optional"} title={t("commits")}>
           <span>{t("commitsBody")}</span>

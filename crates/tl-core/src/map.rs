@@ -74,6 +74,12 @@ pub struct MapScreenView {
     pub latest: Option<crate::evidence::RunSummary>,
     /// A run of this screen going now, whoever started it.
     pub running: Option<RunningNow>,
+    /// New since the map last followed the code, or its route is gone.
+    pub mark: Option<crate::living::ScreenMark>,
+    /// Commits and shipped features that changed the screen's files since its last passing run.
+    pub out_of_date: Vec<crate::living::ChangeCause>,
+    /// The newest agent update of this screen's journeys.
+    pub repair: Option<crate::living::JourneyRepair>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -111,6 +117,7 @@ pub struct MapView {
     pub screens: Vec<MapScreenView>,
     /// Screens waiting to run one after another, such as auto-runs after a build.
     pub queue: crate::evidence::QueueView,
+    pub living: crate::living::LivingView,
 }
 
 /// A map screen a feature changes, with the runs made in that feature's folder.

@@ -71,6 +71,7 @@ fn watch_pull_requests(repos: Arc<Repos>) {
         std::thread::sleep(std::time::Duration::from_secs(15));
         for app in repos.apps() {
             app.poll_prs();
+            let _ = app.follow_code();
         }
     });
 }

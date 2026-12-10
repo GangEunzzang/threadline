@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type FeatureId, type FeatureMap, type Health, type MapScreen as Screen, type MapView, type RepoInfo, type MapScreenView, type RunScope } from "@threadline/api-client";
-import { Button, Icon } from "@threadline/ui";
+import { Badge, Button, Icon } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
@@ -13,6 +13,8 @@ import { RunViewer } from "./RunViewer";
 import { useRunAllRequest, useRunViewer } from "./runViewerStore";
 import { batchRunning, followTarget, nextScreen, withoutBatch } from "./follow";
 import { BatchSummary, RunAllButton, RunningPill } from "./RunAll";
+import { canUpdateJourney, causeLabel, shownRepair } from "./living";
+import { MapUpdates } from "./MapUpdates";
 import styles from "./Map.module.css";
 
 const health: Dict<Health> = {
@@ -25,6 +27,8 @@ const text: Dict<
   | "inProgress" | "lastRun" | "running" | "exit" | "noOutput" | "editHelp" | "editHelpEnd" | "jsonLabel" | "cancel" | "invalidJson" | "saveMap"
   | "map" | "draftAgain" | "editMap" | "heroEmpty" | "emptyHelp" | "emptyHelpEnd" | "reading" | "draft" | "screenOne" | "screenMany"
   | "failingCount" | "summary" | "empty" | "reload" | "journeysTab" | "runsTab" | "latest" | "prototype" | "watch" | "starting" | "waiting" | "stepOf"
+  | "new" | "gone" | "outOfDate" | "goneBody" | "removeScreen" | "keepScreen" | "changedSince" | "updateJourney" | "updating"
+  | "repair_building" | "repair_checking" | "repair_passed" | "repair_failed" | "manual"
 > = {
   en: {
     journeyOne: "{n} journey",
@@ -70,6 +74,20 @@ const text: Dict<
     starting: "Starting…",
     waiting: "Waiting",
     stepOf: "{done} of {total}",
+    new: "New",
+    gone: "Route gone",
+    outOfDate: "Out of date",
+    goneBody: "This route is gone from the code.",
+    removeScreen: "Remove from map",
+    keepScreen: "Keep",
+    changedSince: "Changed since its last pass",
+    updateJourney: "Update journey",
+    updating: "Starting…",
+    repair_building: "Updating the journey in {feature}…",
+    repair_checking: "Running the updated journey in {feature}…",
+    repair_passed: "Updated journey passes in {feature}. Ship it to keep it.",
+    repair_failed: "The updated journey still fails. Review {feature}.",
+    manual: "The map changes only by hand here.",
   },
   ko: {
     journeyOne: "사용 흐름 {n}개",
@@ -115,6 +133,20 @@ const text: Dict<
     starting: "시작하는 중…",
     waiting: "대기 중",
     stepOf: "{total}단계 중 {done}",
+    new: "새 화면",
+    gone: "사라진 경로",
+    outOfDate: "변경 후 미확인",
+    goneBody: "코드에서 사라진 경로",
+    removeScreen: "지도에서 빼기",
+    keepScreen: "유지",
+    changedSince: "마지막 통과 뒤 변경",
+    updateJourney: "사용 흐름 고치기",
+    updating: "시작하는 중…",
+    repair_building: "{feature}에서 사용 흐름 고치는 중…",
+    repair_checking: "{feature}에서 고친 사용 흐름 실행 중…",
+    repair_passed: "{feature}의 고친 사용 흐름 통과. 출시하면 반영",
+    repair_failed: "고친 사용 흐름도 실패. {feature} 검토 필요",
+    manual: "이 저장소의 지도는 직접 고칠 때만 바뀜",
   },
 };
 
@@ -136,6 +168,11 @@ function ScreenRow({ repo, screen, view, waiting, onWatch }: { repo: string; scr
       onWatch(screen.id);
     },
   });
+  const done = (v: MapView) => client.setQueryData(["map", repo], v);
+  const resolve = useMutation({ mutationFn: (remove: boolean) => call("map.resolve_removed", { repo, screen: screen.id, remove }), onSuccess: done });
+  const repairStart = useMutation({ mutationFn: () => call("map.update_journey", { repo, screen: screen.id }), onSuccess: done });
+  const repair = shownRepair(view);
+  const stale = view?.out_of_date ?? [];
   const going = view?.running ?? null;
   const latest = view?.latest;
   const state = view?.health ?? "untested";
@@ -150,7 +187,12 @@ function ScreenRow({ repo, screen, view, waiting, onWatch }: { repo: string; scr
           </span>
           {latest?.cover && <Shot repo={repo} run={latest.id} name={latest.cover} className={styles.cover} alt="" />}
           <span className={styles.screenText}>
-            <span className={styles.screenName}>{screen.name}</span>
+            <span className={styles.screenName}>
+              {screen.name}
+              {view?.mark === "new" && <Badge tone="accent">{t("new")}</Badge>}
+              {view?.mark === "removed" && <Badge tone="bad">{t("gone")}</Badge>}
+              {stale.length > 0 && view?.mark !== "removed" && <Badge tone="you">{t("outOfDate")}</Badge>}
+            </span>
             <span className={styles.screenMeta}>
               <code>{screen.route}</code> · {t.plural(screen.journeys.length, "journeyOne", "journeyMany")}
               {active.length > 0 && t("changedBy", { features: active.map((c) => c.feature).join(", ") })}
@@ -169,6 +211,11 @@ function ScreenRow({ repo, screen, view, waiting, onWatch }: { repo: string; scr
         ) : (
           <span className={`${styles.health} ${styles[state]}`}>{h(state)}</span>
         )}
+        {canUpdateJourney(view) && !going && (
+          <Button kind="ghost" disabled={repairStart.isPending} onClick={() => repairStart.mutate()}>
+            {repairStart.isPending ? t("updating") : t("updateJourney")}
+          </Button>
+        )}
         {going || state === "running" ? (
           <Button kind="ghost" onClick={() => onWatch(screen.id)}>
             {t("watch")}
@@ -182,6 +229,27 @@ function ScreenRow({ repo, screen, view, waiting, onWatch }: { repo: string; scr
         )}
       </div>
       {run.error && <Notice onDismiss={() => run.reset()}>{run.error.message}</Notice>}
+      {repairStart.error && <Notice onDismiss={() => repairStart.reset()}>{repairStart.error.message}</Notice>}
+      {resolve.error && <Notice onDismiss={() => resolve.reset()}>{resolve.error.message}</Notice>}
+      {repair && (
+        <p className={`${styles.repair} ${repair.state === "failed" ? styles.failing : ""}`} role="status">
+          {(repair.state === "building" || repair.state === "checking") && <span className={styles.spin} aria-hidden />}
+          <button className={styles.link} onClick={() => go({ name: "feature", id: repair.feature })}>
+            {t(`repair_${repair.state}`, { feature: repair.feature })}
+          </button>
+        </p>
+      )}
+      {view?.mark === "removed" && (
+        <div className={styles.gone}>
+          <span>{t("goneBody")}</span>
+          <Button kind="ghost" disabled={resolve.isPending} onClick={() => resolve.mutate(false)}>
+            {t("keepScreen")}
+          </Button>
+          <Button kind="danger" disabled={resolve.isPending} onClick={() => resolve.mutate(true)}>
+            {t("removeScreen")}
+          </Button>
+        </div>
+      )}
       {open && (
         <div className={styles.detail}>
           <div className={styles.tabs} role="tablist">
@@ -228,6 +296,22 @@ function ScreenRow({ repo, screen, view, waiting, onWatch }: { repo: string; scr
               </dl>
             </div>
           ))}
+          {tab === "journeys" && stale.length > 0 && (
+            <div className={styles.changes}>
+              <span className={styles.label}>{t("changedSince")}</span>
+              {stale.map((c) =>
+                c.feature ? (
+                  <button key={`${c.commit}-${c.feature}`} className={styles.link} onClick={() => c.feature && go({ name: "feature", id: c.feature })}>
+                    {causeLabel(c)}
+                  </button>
+                ) : (
+                  <code key={c.commit ?? c.title} className={styles.cause}>
+                    {causeLabel(c)}
+                  </code>
+                ),
+              )}
+            </div>
+          )}
           {tab === "journeys" && (view?.changed_by.length ?? 0) > 0 && (
             <div className={styles.changes}>
               <span className={styles.label}>{t("changedThis")}</span>
@@ -314,6 +398,12 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
   const closeViewer = useRunViewer((s) => s.close);
   useEffect(() => () => closeViewer(), [repo.path, closeViewer]);
   const draft = useMutation({ mutationFn: () => call("map.draft", { repo: repo.path }), onSuccess: (m) => setEditing(m) });
+  const followed = useMutation({
+    mutationFn: () => call("map.follow", { repo: repo.path }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["map", repo.path] }),
+  });
+  const follow_ = followed.mutate;
+  useEffect(() => follow_(), [repo.path, follow_]);
   const runAgain = useMutation({
     mutationFn: (screen: string) => call("map.run", { repo: repo.path, screen }),
     onSuccess: (m, screen) => {
@@ -398,6 +488,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
       <div className={styles.page}>
         {map.error && <Notice>{map.error.message}</Notice>}
         {draft.error && <Notice onDismiss={() => draft.reset()}>{draft.error.message}</Notice>}
+        {followed.error && <Notice onDismiss={() => followed.reset()}>{followed.error.message}</Notice>}
         {runAll.error && <Notice onDismiss={() => runAll.reset()}>{runAll.error.message}</Notice>}
         {stopAll.error && <Notice onDismiss={() => stopAll.reset()}>{stopAll.error.message}</Notice>}
         {editing ? (
@@ -425,8 +516,10 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
                 <p className={styles.help}>
                   {t("summary", { passing: count("passing"), changing: count("changing"), untested: count("untested") })}
                 </p>
+                {!v.living.follows && <p className={styles.help}>{t("manual")}</p>}
                 <QueueLine repo={repo.path} queue={withoutBatch(v.queue)} />
               </section>
+              <MapUpdates repo={repo.path} view={v} />
               {batch && batch.finished_ms !== null && (
                 <BatchSummary batch={batch} onWatch={(screen, run) => openViewer(screen, run, false)} onDismiss={() => clearBatch.mutate()} onAgain={() => runAll.mutate("failing")} />
               )}

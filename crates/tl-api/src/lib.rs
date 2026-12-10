@@ -240,6 +240,19 @@ pub enum Request {
     MapPrototype { repo: String },
     #[serde(rename = "map.prototype_export")]
     MapPrototypeExport { repo: String, path: String },
+    /// Looks at the repository now; when it moved, the map takes in new and removed routes and marks changed screens.
+    #[serde(rename = "map.follow")]
+    MapFollow { repo: String },
+    #[serde(rename = "map.undo_update")]
+    MapUndoUpdate { repo: String, id: u32 },
+    #[serde(rename = "map.seen_update")]
+    MapSeenUpdate { repo: String, id: u32 },
+    /// A screen whose route is gone: `remove` takes it off the map, otherwise it stays without the flag.
+    #[serde(rename = "map.resolve_removed")]
+    MapResolveRemoved { repo: String, screen: String, remove: bool },
+    /// Starts an agent on updating a screen's journeys after a change broke them.
+    #[serde(rename = "map.update_journey")]
+    MapUpdateJourney { repo: String, screen: String },
     #[serde(rename = "setup.starters")]
     SetupStarters { repo: String },
     #[serde(rename = "setup.write_starter")]

@@ -1,4 +1,4 @@
-import type { Hotspot, ProtoFrame, Prototype } from "@threadline/api-client";
+import type { Hotspot, ProtoFrame, ProtoLink, Prototype } from "@threadline/api-client";
 
 export type Spot = { screen: number; journey: number; frame: number; data: ProtoFrame; count: number };
 
@@ -40,4 +40,15 @@ export function goBack(nav: Nav): Nav {
 
 export function inside(h: Hotspot, x: number, y: number): boolean {
   return x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h;
+}
+
+/** The first frame of a screen's first journey, or -1 when the screen has none. */
+export function screenStart(spots: Spot[], p: Prototype | undefined, screen: string): number {
+  const si = p?.screens.findIndex((s) => s.id === screen) ?? -1;
+  return si < 0 ? -1 : spots.findIndex((s) => s.screen === si);
+}
+
+/** The screens a journey went to from this one, and the ones it came from. */
+export function linksOf(p: Prototype, screen: string): { out: ProtoLink[]; in: ProtoLink[] } {
+  return { out: p.links.filter((l) => l.from === screen), in: p.links.filter((l) => l.to === screen) };
 }

@@ -4,4 +4,8 @@ import type { Hotspot } from "./Hotspot";
 /**
  * One screenshot in a click-through prototype.
  */
-export type ProtoFrame = { run: string, screenshot: string, name: string, detail: string, hotspot: Hotspot | null, };
+export type ProtoFrame = { run: string, screenshot: string, name: string, detail: string, hotspot: Hotspot | null, 
+/**
+ * The map screen this step's tap leads to, when the run went to another screen next.
+ */
+go: string | null, };

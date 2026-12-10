@@ -1,10 +1,11 @@
 import type { ProtoFrame, Prototype } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { flatten, goBack, goNext, goPrev, goTo, inside, journeyStart, startNav } from "./prototypeModel";
+import { flatten, goBack, goNext, goPrev, goTo, inside, journeyStart, linksOf, screenStart, startNav } from "./prototypeModel";
 
-const frame = (name: string): ProtoFrame => ({ run: "r", screenshot: `${name}.png`, name, detail: "", hotspot: null });
+const frame = (name: string): ProtoFrame => ({ run: "r", screenshot: `${name}.png`, name, detail: "", hotspot: null, go: null });
 const proto: Prototype = {
   missing: [],
+  links: [{ from: "home", to: "cart", via: "Open the bag" }],
   screens: [
     { id: "cart", name: "Cart", area: "Shop", route: "/cart", started_ms: 0, journeys: [{ name: "Adds", frames: [frame("a1"), frame("a2")] }, { name: "Pays", frames: [frame("p1")] }] },
     { id: "home", name: "Home", area: "Shop", route: "/", started_ms: 0, journeys: [{ name: "Opens", frames: [frame("h1")] }] },
@@ -18,7 +19,13 @@ describe("prototype navigation", () => {
     expect(spots.map((s) => s.data.name)).toEqual(["a1", "a2", "p1", "h1"]);
     expect(spots[1]).toMatchObject({ screen: 0, journey: 0, frame: 1, count: 2 });
     expect(journeyStart(spots, 1, 0)).toBe(3);
-    expect(flatten({ screens: [], missing: [] })).toEqual([]);
+    expect(flatten({ screens: [], missing: [], links: [] })).toEqual([]);
+  });
+
+  it("finds where a screen starts and which screens link to it", () => {
+    expect(screenStart(spots, proto, "home")).toBe(3);
+    expect(screenStart(spots, proto, "nowhere")).toBe(-1);
+    expect(linksOf(proto, "cart")).toEqual({ out: [], in: [{ from: "home", to: "cart", via: "Open the bag" }] });
   });
 
   it("goes on, ends after the last frame, and goes back the way it came", () => {

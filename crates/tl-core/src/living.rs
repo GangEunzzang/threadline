@@ -1,0 +1,555 @@
+use crate::ids::FeatureId;
+use crate::map::{FeatureMap, MapArea, MapScreen};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// A commit on the repository, or a feature that shipped, that changed the app's files.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ChangeCause {
+    /// A short commit id, when the change came as a commit.
+    pub commit: Option<String>,
+    pub feature: Option<FeatureId>,
+    pub title: String,
+    /// When Threadline saw the change; a run started later checked it.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
+}
+
+impl ChangeCause {
+    fn same(&self, other: &ChangeCause) -> bool {
+        (self.commit.is_some() && self.commit == other.commit) || (self.feature.is_some() && self.feature == other.feature)
+    }
+}
+
+/// `FEAT-12: Cart coupons` or `Merge FEAT-12: …` → FEAT-12, the subjects Threadline's own ship writes.
+pub fn feature_in_subject(subject: &str) -> Option<FeatureId> {
+    let s = subject.trim();
+    let s = s.strip_prefix("Merge ").unwrap_or(s);
+    let (id, _) = s.split_once(':')?;
+    let n: u32 = id.strip_prefix("FEAT-")?.parse().ok()?;
+    Some(FeatureId::from_number(n))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum MapChangeKind {
+    Added,
+    Removed,
+    OutOfDate,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct MapChange {
+    pub kind: MapChangeKind,
+    pub screen: String,
+    pub name: String,
+    pub route: String,
+    pub area: String,
+    pub causes: Vec<ChangeCause>,
+}
+
+/// One time the map followed the code.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct MapUpdate {
+    pub id: u32,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
+    /// What moved: commits on the branch, or a feature that shipped.
+    pub causes: Vec<ChangeCause>,
+    pub changes: Vec<MapChange>,
+    pub undone: bool,
+    /// The person closed its note.
+    pub seen: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum RepairState {
+    /// The agent is updating the journey in its feature folder.
+    Building,
+    /// The journey runs again in the feature folder.
+    Checking,
+    /// The updated journey passes; the fix waits in its feature to ship.
+    Passed,
+    /// Still failing, or the agent stopped: left for a person to review.
+    Failed,
+}
+
+/// An agent asked to update a journey that broke after the app changed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct JourneyRepair {
+    pub screen: String,
+    pub feature: FeatureId,
+    /// The failing run that started it.
+    pub failed_run: String,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub started_ms: i64,
+    pub state: RepairState,
+    /// The run of the updated journey.
+    pub run: Option<String>,
+    pub auto: bool,
+}
+
+/// What this Mac remembers about the map following the code. Kept out of the repository.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LivingMap {
+    /// The commit the map last followed.
+    #[serde(default)]
+    pub head: Option<String>,
+    /// Routes the last draft found, so a route that disappears can be told from one never drafted.
+    #[serde(default)]
+    pub routes: Vec<String>,
+    /// Oldest first.
+    #[serde(default)]
+    pub updates: Vec<MapUpdate>,
+    #[serde(default)]
+    pub stale: BTreeMap<String, Vec<ChangeCause>>,
+    #[serde(default)]
+    pub added: Vec<String>,
+    #[serde(default)]
+    pub removed: Vec<String>,
+    #[serde(default)]
+    pub repairs: Vec<JourneyRepair>,
+}
+
+const KEEP_UPDATES: usize = 30;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum ScreenMark {
+    New,
+    Removed,
+}
+
+/// How the map follows the code here: its updates and the journey repairs.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct LivingView {
+    /// Whether the map follows the code in this repository.
+    pub follows: bool,
+    /// Updates not undone, newest first.
+    pub updates: Vec<MapUpdate>,
+    /// Journey repairs, newest first.
+    pub repairs: Vec<JourneyRepair>,
+    /// Repairs start by themselves when an out-of-date screen fails.
+    pub auto_repair: bool,
+}
+
+pub fn normal_route(route: &str) -> String {
+    let r = route.trim();
+    if r.len() > 1 { r.trim_end_matches('/').to_string() } else { r.to_string() }
+}
+
+/// The saved map with what the new draft found merged in, and what changed. Hand-written screens and journeys stay.
+pub struct Merged {
+    pub map: FeatureMap,
+    pub changes: Vec<MapChange>,
+    pub routes: Vec<String>,
+}
+
+/// `before` are the routes the last draft found; with none, this draft only becomes the starting point.
+/// `changed` pairs each cause with the files it touched.
+pub fn merge(saved: &FeatureMap, drafted: &FeatureMap, before: &[String], changed: &[(ChangeCause, Vec<String>)]) -> Merged {
+    let mut map = saved.clone();
+    let mut changes = Vec::new();
+    let mut routes: Vec<String> = drafted.areas.iter().flat_map(|a| &a.screens).map(|s| normal_route(&s.route)).collect();
+    routes.sort();
+    routes.dedup();
+    let saved_route = |m: &FeatureMap, r: &str| m.areas.iter().flat_map(|a| &a.screens).any(|s| normal_route(&s.route) == r);
+    let mut added: Vec<String> = Vec::new();
+    if !before.is_empty() {
+        for area in &drafted.areas {
+            for s in &area.screens {
+                let r = normal_route(&s.route);
+                if before.contains(&r) || saved_route(&map, &r) {
+                    continue;
+                }
+                let mut screen = s.clone();
+                let taken = |id: &str| map.areas.iter().flat_map(|a| &a.screens).any(|x| x.id == id);
+                if taken(&screen.id) {
+                    let base = screen.id.clone();
+                    screen.id = (2..).map(|n| format!("{base}-{n}")).find(|id| !taken(id)).unwrap_or(base);
+                }
+                let causes = causes_for(&screen, changed);
+                changes.push(MapChange { kind: MapChangeKind::Added, screen: screen.id.clone(), name: screen.name.clone(), route: screen.route.clone(), area: area.name.clone(), causes });
+                added.push(screen.id.clone());
+                match map.areas.iter_mut().find(|a| a.name == area.name) {
+                    Some(a) => a.screens.push(screen),
+                    None => map.areas.push(MapArea { name: area.name.clone(), screens: vec![screen] }),
+                }
+            }
+        }
+        for area in &map.areas {
+            for s in &area.screens {
+                let r = normal_route(&s.route);
+                if before.contains(&r) && !routes.contains(&r) {
+                    changes.push(MapChange { kind: MapChangeKind::Removed, screen: s.id.clone(), name: s.name.clone(), route: s.route.clone(), area: area.name.clone(), causes: causes_for(s, changed) });
+                }
+            }
+        }
+    }
+    for area in &map.areas {
+        for s in &area.screens {
+            if added.contains(&s.id) || changes.iter().any(|c| c.screen == s.id) {
+                continue;
+            }
+            let causes = causes_for(s, changed);
+            if !causes.is_empty() {
+                changes.push(MapChange { kind: MapChangeKind::OutOfDate, screen: s.id.clone(), name: s.name.clone(), route: s.route.clone(), area: area.name.clone(), causes });
+            }
+        }
+    }
+    Merged { map, changes, routes }
+}
+
+fn causes_for(s: &MapScreen, changed: &[(ChangeCause, Vec<String>)]) -> Vec<ChangeCause> {
+    let mut out: Vec<ChangeCause> = Vec::new();
+    for (cause, files) in changed {
+        if files.iter().any(|f| s.touches(f)) && !out.iter().any(|c| c.same(cause)) {
+            out.push(cause.clone());
+        }
+    }
+    out
+}
+
+impl LivingMap {
+    pub fn record(&mut self, at_ms: i64, causes: Vec<ChangeCause>, changes: Vec<MapChange>) -> Option<&MapUpdate> {
+        if changes.is_empty() {
+            return None;
+        }
+        for c in &changes {
+            match c.kind {
+                MapChangeKind::Added => push_once(&mut self.added, &c.screen),
+                MapChangeKind::Removed => push_once(&mut self.removed, &c.screen),
+                MapChangeKind::OutOfDate => {}
+            }
+            if c.kind == MapChangeKind::OutOfDate {
+                let list = self.stale.entry(c.screen.clone()).or_default();
+                for cause in &c.causes {
+                    if !list.iter().any(|x| x.same(cause)) {
+                        list.push(ChangeCause { at_ms, ..cause.clone() });
+                    }
+                }
+            }
+        }
+        let id = self.updates.last().map_or(1, |u| u.id + 1);
+        self.updates.push(MapUpdate { id, at_ms, causes, changes, undone: false, seen: false });
+        if self.updates.len() > KEEP_UPDATES {
+            let extra = self.updates.len() - KEEP_UPDATES;
+            self.updates.drain(..extra);
+        }
+        self.updates.last()
+    }
+
+    /// Takes an update back: its new screens leave the map, its flags and out-of-date marks go.
+    pub fn undo(&mut self, id: u32, map: &mut FeatureMap) -> Result<MapUpdate, UndoError> {
+        let i = self.updates.iter().position(|u| u.id == id).ok_or(UndoError::Gone)?;
+        if self.updates[i].undone {
+            return Err(UndoError::Already);
+        }
+        let update = self.updates[i].clone();
+        for c in &update.changes {
+            match c.kind {
+                MapChangeKind::Added => {
+                    for a in map.areas.iter_mut() {
+                        a.screens.retain(|s| s.id != c.screen);
+                    }
+                    map.areas.retain(|a| !a.screens.is_empty());
+                    self.added.retain(|s| s != &c.screen);
+                }
+                MapChangeKind::Removed => self.removed.retain(|s| s != &c.screen),
+                MapChangeKind::OutOfDate => {}
+            }
+            if let Some(list) = self.stale.get_mut(&c.screen) {
+                list.retain(|x| !c.causes.iter().any(|cause| cause.same(x)));
+                if list.is_empty() {
+                    self.stale.remove(&c.screen);
+                }
+            }
+        }
+        self.updates[i].undone = true;
+        self.updates[i].seen = true;
+        Ok(update)
+    }
+
+    pub fn mark(&self, screen: &str) -> Option<ScreenMark> {
+        if self.removed.iter().any(|s| s == screen) {
+            Some(ScreenMark::Removed)
+        } else if self.added.iter().any(|s| s == screen) {
+            Some(ScreenMark::New)
+        } else {
+            None
+        }
+    }
+
+    /// What changed a screen since its last passing run, which started at `passed_ms`.
+    pub fn out_of_date(&self, screen: &str, passed_ms: Option<i64>) -> Vec<ChangeCause> {
+        self.stale.get(screen).map(|list| list.iter().filter(|c| passed_ms.is_none_or(|p| c.at_ms > p)).cloned().collect()).unwrap_or_default()
+    }
+
+    /// A passing run that started after the changes clears them, and a new screen stops being new.
+    pub fn passed(&mut self, screen: &str, started_ms: i64) {
+        if let Some(list) = self.stale.get_mut(screen) {
+            list.retain(|c| c.at_ms > started_ms);
+            if list.is_empty() {
+                self.stale.remove(screen);
+            }
+        }
+        self.added.retain(|s| s != screen);
+    }
+
+    /// A screen leaves the map: its marks go with it.
+    pub fn forget(&mut self, screen: &str) {
+        self.removed.retain(|s| s != screen);
+        self.added.retain(|s| s != screen);
+        self.stale.remove(screen);
+    }
+
+    pub fn repair_for(&self, screen: &str) -> Option<&JourneyRepair> {
+        self.repairs.iter().rev().find(|r| r.screen == screen)
+    }
+
+    pub fn view(&self, follows: bool, auto_repair: bool) -> LivingView {
+        LivingView {
+            follows,
+            updates: self.updates.iter().rev().filter(|u| !u.undone).cloned().collect(),
+            repairs: self.repairs.iter().rev().cloned().collect(),
+            auto_repair,
+        }
+    }
+}
+
+fn push_once(list: &mut Vec<String>, id: &str) {
+    if !list.iter().any(|s| s == id) {
+        list.push(id.to_string());
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum UndoError {
+    Gone,
+    Already,
+}
+
+fn day(ms: i64) -> String {
+    let (y, m, d) = crate::automation::civil(ms.div_euclid(86_400_000));
+    format!("{y}-{m:02}-{d:02}")
+}
+
+fn cause_text(c: &ChangeCause) -> String {
+    match (&c.feature, &c.commit) {
+        (Some(f), _) if !c.title.contains(f.as_str()) => format!("{f} {}", c.title),
+        (_, Some(commit)) => format!("`{commit}` {}", c.title),
+        _ => c.title.clone(),
+    }
+}
+
+/// One entry of `threadline/map-changelog.md`.
+pub fn changelog_entry(u: &MapUpdate, korean: bool) -> String {
+    let mut out = format!("## {} · {}\n\n", day(u.at_ms), if u.undone { if korean { "되돌림" } else { "Undone" } } else if korean { "지도 갱신" } else { "Map updated" });
+    if !u.causes.is_empty() {
+        let list: Vec<String> = u.causes.iter().take(8).map(cause_text).collect();
+        let more = u.causes.len().saturating_sub(8);
+        out.push_str(&format!("{} {}{}\n\n", if korean { "원인:" } else { "From" }, list.join(", "), if more > 0 { format!(" +{more}") } else { String::new() }));
+    }
+    for c in &u.changes {
+        let label = match (c.kind, korean) {
+            (MapChangeKind::Added, false) => "New screen",
+            (MapChangeKind::Added, true) => "새 화면",
+            (MapChangeKind::Removed, false) => "Route gone",
+            (MapChangeKind::Removed, true) => "사라진 경로",
+            (MapChangeKind::OutOfDate, false) => "Out of date",
+            (MapChangeKind::OutOfDate, true) => "확인 필요",
+        };
+        out.push_str(&format!("- {label}: {} (`{}`)\n", c.name, c.route));
+    }
+    out.push('\n');
+    out
+}
+
+/// A journey a feature added or changed on the map.
+#[derive(Clone, Debug, PartialEq)]
+pub struct JourneyNote {
+    pub screen: String,
+    pub journey: String,
+    pub added: bool,
+}
+
+/// Journeys in `after` that are new or different from `before`.
+pub fn journey_changes(before: &FeatureMap, after: &FeatureMap) -> Vec<JourneyNote> {
+    let mut out = Vec::new();
+    for s in after.areas.iter().flat_map(|a| &a.screens) {
+        let old = before.areas.iter().flat_map(|a| &a.screens).find(|x| x.id == s.id);
+        for j in &s.journeys {
+            match old.and_then(|o| o.journeys.iter().find(|x| x.name == j.name)) {
+                None => out.push(JourneyNote { screen: s.name.clone(), journey: j.name.clone(), added: true }),
+                Some(o) if o != j => out.push(JourneyNote { screen: s.name.clone(), journey: j.name.clone(), added: false }),
+                Some(_) => {}
+            }
+        }
+    }
+    out
+}
+
+pub const DOC_START: &str = "<!-- threadline:feature -->";
+pub const DOC_END: &str = "<!-- /threadline:feature -->";
+
+/// The short per-feature doc written when a feature ships: what changed, screens, decisions and journeys.
+pub fn feature_doc(f: &crate::FeatureView, at_ms: i64, summary: &str, screens: &[(String, String)], journeys: &[JourneyNote], korean: bool) -> String {
+    let h = |en: &str, ko: &str| if korean { ko.to_string() } else { en.to_string() };
+    let mut out = format!("{DOC_START}\n# {} ({})\n\n{} {}\n\n", f.title, f.id, h("Shipped", "출시"), day(at_ms));
+    let about = crate::release::summary(&f.spec, &f.title);
+    let what = if summary.trim().is_empty() { about } else { summary.trim().to_string() };
+    if !what.is_empty() {
+        out.push_str(&format!("## {}\n\n{what}\n\n", h("What changed", "바뀐 점")));
+    }
+    if !f.files.is_empty() {
+        let shown: Vec<String> = f.files.iter().take(12).map(|c| format!("`{}`", c.path)).collect();
+        let more = f.files.len().saturating_sub(12);
+        out.push_str(&format!("{}: {}{}\n\n", h("Files", "파일"), shown.join(", "), if more > 0 { format!(" +{more}") } else { String::new() }));
+    }
+    if !screens.is_empty() {
+        out.push_str(&format!("## {}\n\n", h("Screens", "화면")));
+        for (name, route) in screens {
+            out.push_str(&format!("- {name} (`{route}`)\n"));
+        }
+        out.push('\n');
+    }
+    let decided = crate::release::decisions(&f.spec);
+    if !decided.is_empty() {
+        out.push_str(&format!("## {}\n\n", h("Decisions", "결정")));
+        for d in decided {
+            out.push_str(&format!("- {d}\n"));
+        }
+        out.push('\n');
+    }
+    if !journeys.is_empty() || !f.screen_checks.is_empty() {
+        out.push_str(&format!("## {}\n\n", h("Journeys", "사용 흐름")));
+        for j in journeys {
+            out.push_str(&format!("- {} · {} ({})\n", j.screen, j.journey, if j.added { h("added", "추가") } else { h("updated", "수정") }));
+        }
+        for c in f.screen_checks.iter().filter(|c| !c.stale) {
+            out.push_str(&format!("- {} {}: {}/{}\n", c.name, if c.passed { h("passed", "통과") } else { h("failed", "실패") }, c.steps_passed, c.steps));
+        }
+        out.push('\n');
+    }
+    out.push_str(DOC_END);
+    out.push('\n');
+    out
+}
+
+/// Puts the generated part into an existing doc, keeping what people wrote around it.
+pub fn splice_doc(existing: Option<&str>, generated: &str) -> String {
+    let Some(text) = existing.filter(|t| !t.trim().is_empty()) else { return generated.to_string() };
+    match (text.find(DOC_START), text.find(DOC_END)) {
+        (Some(a), Some(b)) if b > a => format!("{}{}{}", &text[..a], generated.trim_end(), &text[b + DOC_END.len()..]),
+        _ => format!("{}\n\n{generated}", text.trim_end()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::map::Journey;
+
+    fn screen(id: &str, route: &str, files: &[&str]) -> MapScreen {
+        MapScreen { id: id.into(), name: id.to_uppercase(), route: route.into(), files: files.iter().map(|f| f.to_string()).collect(), journeys: vec![Journey { name: format!("{id} works"), ..Journey::default() }] }
+    }
+
+    fn map(screens: Vec<MapScreen>) -> FeatureMap {
+        FeatureMap { areas: vec![MapArea { name: "Shop".into(), screens }] }
+    }
+
+    fn cause(commit: &str, at: i64) -> ChangeCause {
+        ChangeCause { commit: Some(commit.into()), feature: feature_in_subject(commit), title: format!("commit {commit}"), at_ms: at }
+    }
+
+    #[test]
+    fn merges_new_routes_flags_removed_ones_and_marks_changed_screens() {
+        let mut home = screen("home", "/", &["index.html"]);
+        home.journeys[0].steps = vec!["by hand".into()];
+        let saved = map(vec![home.clone(), screen("help", "/help.html", &["help.html"]), screen("cart", "/cart", &["src/cart.js"])]);
+        let drafted = map(vec![screen("home", "/", &["index.html"]), screen("about", "/about.html/", &["about.html"]), screen("cart", "/cart", &["src/cart.js"])]);
+        let first = merge(&saved, &drafted, &[], &[]);
+        assert!(first.changes.is_empty(), "the first draft is only the starting point");
+        assert_eq!(first.routes, vec!["/", "/about.html", "/cart"]);
+
+        let before = vec!["/".to_string(), "/help.html".to_string(), "/cart".to_string()];
+        let changed = vec![(cause("abc1234", 5), vec!["src/cart.js".to_string(), "about.html".to_string()])];
+        let m = merge(&saved, &drafted, &before, &changed);
+        let kinds: Vec<(MapChangeKind, &str)> = m.changes.iter().map(|c| (c.kind, c.screen.as_str())).collect();
+        assert_eq!(kinds, vec![(MapChangeKind::Added, "about"), (MapChangeKind::Removed, "help"), (MapChangeKind::OutOfDate, "cart")]);
+        assert_eq!(m.changes[0].causes.len(), 1, "the new screen knows the commit that brought it");
+        assert_eq!(m.map.areas[0].screens.len(), 4, "the removed screen stays, flagged");
+        assert_eq!(m.map.areas[0].screens[0], home, "hand-written journeys are kept");
+    }
+
+    #[test]
+    fn a_new_screen_gets_a_free_id_and_its_own_area() {
+        let saved = map(vec![screen("about", "/about", &["a.tsx"])]);
+        let mut drafted = map(vec![screen("about", "/about", &["a.tsx"])]);
+        drafted.areas.push(MapArea { name: "Admin".into(), screens: vec![screen("about", "/admin/about", &["b.tsx"])] });
+        let m = merge(&saved, &drafted, &["/about".into()], &[]);
+        assert_eq!(m.changes.len(), 1);
+        assert_eq!(m.changes[0].screen, "about-2");
+        assert_eq!(m.map.areas[1].name, "Admin");
+    }
+
+    #[test]
+    fn records_undoes_and_clears_out_of_date_marks() {
+        let saved = map(vec![screen("home", "/", &["index.html"]), screen("cart", "/cart", &["src/cart.js"])]);
+        let drafted = map(vec![screen("home", "/", &["index.html"]), screen("cart", "/cart", &["src/cart.js"]), screen("about", "/about", &["about.html"])]);
+        let ship = ChangeCause { commit: None, feature: Some(FeatureId::from_number(3)), title: "Coupons".into(), at_ms: 0 };
+        let changed = vec![(cause("FEAT-3: Coupons", 0), vec!["src/cart.js".to_string()]), (ship, vec!["src/cart.js".to_string()])];
+        let mut m = merge(&saved, &drafted, &["/".into(), "/cart".into()], &changed);
+        assert_eq!(m.changes[1].causes.len(), 1, "a commit and its feature are one change");
+        let mut life = LivingMap::default();
+        assert!(life.record(10, vec![], vec![]).is_none());
+        let id = life.record(10, vec![], m.changes.clone()).expect("recorded").id;
+        assert_eq!(life.mark("about"), Some(ScreenMark::New));
+        assert_eq!(life.out_of_date("cart", None).len(), 1);
+        assert_eq!(life.out_of_date("cart", Some(9)).len(), 1, "a run before the change doesn't count");
+        assert!(life.out_of_date("cart", Some(11)).is_empty());
+        life.passed("cart", 11);
+        assert!(!life.stale.contains_key("cart"));
+
+        let undone = life.undo(id, &mut m.map).expect("undoes");
+        assert_eq!(undone.changes.len(), 2);
+        assert!(m.map.areas[0].screens.iter().all(|s| s.id != "about"));
+        assert_eq!(life.mark("about"), None);
+        assert_eq!(life.undo(id, &mut m.map), Err(UndoError::Already));
+        assert_eq!(life.undo(99, &mut m.map), Err(UndoError::Gone));
+        assert!(life.view(true, false).updates.is_empty());
+        assert!(changelog_entry(&undone, false).contains("New screen: ABOUT (`/about`)"));
+    }
+
+    #[test]
+    fn feature_ids_come_from_ship_subjects() {
+        assert_eq!(feature_in_subject("FEAT-12: Coupons"), Some(FeatureId::from_number(12)));
+        assert_eq!(feature_in_subject("Merge FEAT-4: x"), Some(FeatureId::from_number(4)));
+        assert_eq!(feature_in_subject("fix: FEAT-4"), None);
+    }
+
+    #[test]
+    fn journeys_added_or_changed_and_docs_keep_hand_written_text() {
+        let before = map(vec![screen("home", "/", &[])]);
+        let mut after = before.clone();
+        after.areas[0].screens[0].journeys[0].steps = vec!["new".into()];
+        after.areas[0].screens[0].journeys.push(Journey { name: "pays".into(), ..Journey::default() });
+        let notes = journey_changes(&before, &after);
+        assert_eq!(notes, vec![JourneyNote { screen: "HOME".into(), journey: "home works".into(), added: false }, JourneyNote { screen: "HOME".into(), journey: "pays".into(), added: true }]);
+
+        let generated = format!("{DOC_START}\nnew\n{DOC_END}\n");
+        assert_eq!(splice_doc(None, &generated), generated);
+        let kept = splice_doc(Some(&format!("Intro\n{DOC_START}\nold\n{DOC_END}\nNotes\n")), &generated);
+        assert_eq!(kept, format!("Intro\n{DOC_START}\nnew\n{DOC_END}\nNotes\n"));
+        assert!(splice_doc(Some("Hand notes"), &generated).starts_with("Hand notes\n\n<!--"));
+    }
+}

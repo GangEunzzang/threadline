@@ -114,6 +114,17 @@ pub fn parse_numstat(out: &str) -> Vec<FileChange> {
         .collect()
 }
 
+fn parse_log(out: &str) -> Vec<tl_core::ports::CommitFiles> {
+    out.split('\u{1e}')
+        .filter_map(|block| {
+            let mut lines = block.lines();
+            let (id, subject) = lines.next()?.split_once('\u{1f}')?;
+            let files = lines.map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
+            Some(tl_core::ports::CommitFiles { id: id.trim().to_string(), subject: subject.trim().to_string(), files })
+        })
+        .collect()
+}
+
 impl Vcs for GitCli {
     fn head(&self, repo: &Path) -> PortResult<String> {
         git(repo, &["rev-parse", "HEAD"])
@@ -166,6 +177,15 @@ impl Vcs for GitCli {
 
     fn subject(&self, dir: &Path, commit: &str) -> PortResult<String> {
         git(dir, &["log", "-1", "--format=%s", commit])
+    }
+
+    fn commits_since(&self, dir: &Path, since: &str) -> PortResult<Vec<tl_core::ports::CommitFiles>> {
+        if !self.is_ancestor(dir, since, "HEAD") {
+            return Err(PortError::new(format!("{since} isn't behind HEAD")));
+        }
+        let range = format!("{since}..HEAD");
+        let out = git(dir, &["log", "--reverse", "-n", "300", "--name-only", "--format=%x1e%h%x1f%s", &range])?;
+        Ok(parse_log(&out))
     }
 
     fn on_remote(&self, dir: &Path, commit: &str) -> bool {
@@ -472,6 +492,25 @@ mod tests {
         std::fs::write(dir.join(file), body).expect("write");
         git(dir, &["add", "-A"]).expect("add");
         git(dir, &["-c", "user.name=T", "-c", "user.email=t@t", "commit", "--quiet", "-m", message]).expect("commit");
+    }
+
+    #[test]
+    fn lists_commits_since_a_point_with_their_files() {
+        let dir = scratch("log");
+        init_repo_with(&dir, "a.txt", "one\n");
+        let start = GitCli.head(&dir).expect("head");
+        assert!(GitCli.commits_since(&dir, &start).expect("log").is_empty());
+        commit(&dir, "b.txt", "two\n", "FEAT-2: Add b");
+        commit(&dir, "a.txt", "three\n", "Change a");
+        let log = GitCli.commits_since(&dir, &start).expect("log");
+        assert_eq!(log.iter().map(|c| (c.subject.as_str(), c.files.clone())).collect::<Vec<_>>(), vec![("FEAT-2: Add b", vec!["b.txt".to_string()]), ("Change a", vec!["a.txt".to_string()])]);
+        assert!(log.iter().all(|c| c.id.len() >= 7));
+        git(&dir, &["checkout", "-q", "-b", "other", &start]).expect("branch");
+        commit(&dir, "c.txt", "four\n", "Elsewhere");
+        let tip = GitCli.head(&dir).expect("head");
+        git(&dir, &["checkout", "-q", "main"]).expect("back");
+        assert!(GitCli.commits_since(&dir, &tip).is_err(), "a commit on another branch isn't a point to follow from");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

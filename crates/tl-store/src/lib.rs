@@ -192,6 +192,23 @@ impl EventStore for SqliteEventStore {
             .map_err(err)
     }
 
+    fn map_living(&self) -> PortResult<tl_core::living::LivingMap> {
+        let conn = self.lock()?;
+        match conn.query_row("SELECT value FROM local_state WHERE key = 'map_living'", [], |r| r.get::<_, String>(0)) {
+            Ok(text) => Ok(serde_json::from_str(&text).unwrap_or_default()),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(Default::default()),
+            Err(e) => Err(err(e)),
+        }
+    }
+
+    fn set_map_living(&self, living: &tl_core::living::LivingMap) -> PortResult<()> {
+        let json = serde_json::to_string(living).map_err(err)?;
+        self.lock()?
+            .execute("INSERT INTO local_state (key, value) VALUES ('map_living', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![json])
+            .map(|_| ())
+            .map_err(err)
+    }
+
     fn set_term_layout(&self, feature: &FeatureId, layout: &TermLayout) -> PortResult<()> {
         let json = serde_json::to_string(layout).map_err(err)?;
         self.lock()?
@@ -378,6 +395,9 @@ mod tests {
         local.set_on("weekly", true, 9);
         store.set_automation_local(&local).expect("replaces");
         assert_eq!(store.automation_local().expect("reads"), local);
+        let living = tl_core::living::LivingMap { head: Some("abc".into()), routes: vec!["/".into()], ..Default::default() };
+        store.set_map_living(&living).expect("saves");
+        assert_eq!(store.map_living().expect("reads"), living);
     }
 
     #[test]
