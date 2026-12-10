@@ -189,6 +189,7 @@ try {
       clearInterval(live);
       await cast?.close();
       if (cast) evidence.setStream(undefined);
+      await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => undefined);
       await context.close();
       await stopDaemon(daemon);
     }

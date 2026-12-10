@@ -60,8 +60,6 @@ async function passingRun(t) {
   }, { what: "the home run to pass" });
 }
 
-const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-
 const shopScreen = (id, name, route, files, command, journey = "Add to cart") => ({
   id, name, route, files, journeys: [{ name: journey, steps: ["Open the page"], pass_when: "It passes", watch_out: "", command }],
 });
@@ -231,7 +229,8 @@ process.exit(ok ? 0 : 1);
     await t.step("Update journey starts the agent", async () => {
       await t.tap(t.page.getByRole("button", { name: "Update journey" }));
       await t.see(t.page.getByText(/Updating the journey in FEAT-1|Running the updated journey in FEAT-1/), 10_000);
-      const call = t.calls("claude").find((c) => c.prompt.includes("journey now fails"));
+      await t.see(t.page.getByText(/Updating journey|Checking the fix|Fix passes/).first());
+      const call = await t.until(() => t.calls("claude").find((c) => c.prompt.includes("journey now fails")), { what: "the agent to start" });
       if (!call?.prompt.includes("No Checkout button") || !call.prompt.includes("Rename Checkout to Pay")) throw new Error("the agent didn't get the failure and the change");
     });
     await t.step("The updated journey passes in its feature", async () => {
@@ -240,21 +239,24 @@ process.exit(ok ? 0 : 1);
     });
     await t.step("Korean", async () => {
       await t.lang("ko");
+      await t.see(t.page.getByText("수정 통과", { exact: true }));
+      await t.tap(t.page.getByRole("button", { name: /Home/ }).first());
       await t.see(t.page.getByText("FEAT-1의 고친 사용 흐름 통과. 출시하면 반영"));
     });
   },
 
   [LINKED]: async (t) => {
-    const script = `import { mkdirSync, writeFileSync } from "node:fs";
+    const frames = await makeFrames(t, 2);
+    const script = `import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const dir = process.env.THREADLINE_RUN_DIR ?? "run";
 mkdirSync(dir, { recursive: true });
-const png = Buffer.from("${PNG}", "base64");
-for (const f of ["1.png", "2.png"]) writeFileSync(join(dir, f), png);
+copyFileSync(${JSON.stringify(join(frames, "00.jpg"))}, join(dir, "1.jpg"));
+copyFileSync(${JSON.stringify(join(frames, "01.jpg"))}, join(dir, "2.jpg"));
 const all = { x: 0, y: 0, w: 1, h: 1 };
 const steps = process.env.THREADLINE_SCREEN === "cart"
-  ? [{ journey: "Pay", name: "See the bag", status: "pass", route: "/cart", screenshot: "1.png" }]
-  : [{ journey: "Add to cart", name: "Open the bag", status: "pass", route: "http://localhost:4173/", screenshot: "1.png", hotspot: all }, { journey: "Add to cart", name: "The bag", status: "pass", route: "/cart?from=home", screenshot: "2.png" }];
+  ? [{ journey: "Pay", name: "See the bag", status: "pass", route: "/cart", screenshot: "1.jpg" }]
+  : [{ journey: "Add to cart", name: "Open the bag", status: "pass", route: "http://localhost:4173/", screenshot: "1.jpg", hotspot: all }, { journey: "Add to cart", name: "The bag", status: "pass", route: "/cart?from=home", screenshot: "2.jpg" }];
 writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
 `;
     const map = { areas: [{ name: "Shop", screens: [shopScreen("home", "Home", "/", ["index.html"], "node journeys/linked.mjs"), shopScreen("cart", "Cart", "/cart", ["src/cart.js"], "node journeys/linked.mjs", "Pay")] }] };

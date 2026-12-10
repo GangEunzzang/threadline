@@ -53,7 +53,7 @@ The first time you open a repository under Desktop or Documents, macOS asks whet
 
 New here? Read the [user guide](docs/guide.md).
 
-Read [docs/architecture.md](docs/architecture.md) and [docs/ux-principles.md](docs/ux-principles.md) before contributing.
+Read [docs/architecture.md](docs/architecture.md) and [docs/DESIGN.md](docs/DESIGN.md) before contributing.
 
 ## Contributing
 

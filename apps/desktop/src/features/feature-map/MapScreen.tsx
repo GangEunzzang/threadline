@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type FeatureId, type FeatureMap, type Health, type MapScreen as Screen, type MapView, type RepoInfo, type MapScreenView, type RunScope } from "@threadline/api-client";
-import { Badge, Button, Icon } from "@threadline/ui";
+import { call, type FeatureId, type FeatureMap, type Health, type MapScreen as Screen, type MapView, type RepoInfo, type MapScreenView, type RunScope, type RepairState } from "@threadline/api-client";
+import { Badge, Button, Icon, type Tone } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
@@ -24,6 +24,8 @@ const health: Dict<Health> = {
   ko: { passing: "통과", failing: "실패", running: "실행 중", changing: "바뀌는 중", untested: "아직 실행 안 함", no_journey: "사용 흐름 파일 없음" },
 };
 
+const repairTone: Record<RepairState, Tone> = { building: "accent", checking: "accent", passed: "ok", failed: "bad" };
+
 const text: Dict<
   | "journeyOne" | "journeyMany" | "changedBy" | "run" | "noJourneys" | "passWhen" | "watchOut" | "checkedBy" | "changedThis" | "shipped"
   | "inProgress" | "lastRun" | "running" | "exit" | "noOutput" | "editHelp" | "editHelpEnd" | "jsonLabel" | "cancel" | "invalidJson" | "saveMap"
@@ -31,6 +33,7 @@ const text: Dict<
   | "failingCount" | "summary" | "empty" | "reload" | "journeysTab" | "runsTab" | "latest" | "prototype" | "watch" | "starting" | "waiting" | "stepOf"
   | "new" | "gone" | "outOfDate" | "goneBody" | "removeScreen" | "keepScreen" | "changedSince" | "updateJourney" | "updating"
   | "repair_building" | "repair_checking" | "repair_passed" | "repair_failed" | "manual"
+  | "pill_building" | "pill_checking" | "pill_passed" | "pill_failed"
 > = {
   en: {
     journeyOne: "{n} journey",
@@ -90,6 +93,10 @@ const text: Dict<
     repair_passed: "Updated journey passes in {feature}. Ship it to keep it.",
     repair_failed: "The updated journey still fails. Review {feature}.",
     manual: "The map changes only by hand here.",
+    pill_building: "Updating journey",
+    pill_checking: "Checking the fix",
+    pill_passed: "Fix passes",
+    pill_failed: "Fix fails",
   },
   ko: {
     journeyOne: "사용 흐름 {n}개",
@@ -149,6 +156,10 @@ const text: Dict<
     repair_passed: "{feature}의 고친 사용 흐름 통과. 출시하면 반영",
     repair_failed: "고친 사용 흐름도 실패. {feature} 검토 필요",
     manual: "이 저장소의 지도는 직접 고칠 때만 바뀜",
+    pill_building: "사용 흐름 고치는 중",
+    pill_checking: "수정 확인 중",
+    pill_passed: "수정 통과",
+    pill_failed: "수정 실패",
   },
 };
 
@@ -196,7 +207,7 @@ function ScreenRow({ repo, screen, view, waiting, onWatch, gate }: { repo: strin
               {stale.length > 0 && view?.mark !== "removed" && <Badge tone="you">{t("outOfDate")}</Badge>}
             </span>
             <span className={styles.screenMeta}>
-              <code>{screen.route}</code> · {t.plural(screen.journeys.length, "journeyOne", "journeyMany")}
+              <code className={styles.route}>{screen.route}</code>{t.plural(screen.journeys.length, "journeyOne", "journeyMany")}
               {active.length > 0 && t("changedBy", { features: active.map((c) => c.feature).join(", ") })}
               {latest && !latest.running && latest.steps > 0 && t("latest", { passed: latest.steps_passed, total: latest.steps, when: ago(Number(latest.started_ms)) })}
             </span>
@@ -213,6 +224,17 @@ function ScreenRow({ repo, screen, view, waiting, onWatch, gate }: { repo: strin
         ) : (
           <span className={`${styles.health} ${styles[state]}`}>{h(state)}</span>
         )}
+        {repair && <Badge tone={repairTone[repair.state]}>{t(`pill_${repair.state}`)}</Badge>}
+        {view?.mark === "removed" && (
+          <>
+            <Button kind="ghost" disabled={resolve.isPending} onClick={() => resolve.mutate(false)}>
+              {t("keepScreen")}
+            </Button>
+            <Button kind="ghost" disabled={resolve.isPending} onClick={() => resolve.mutate(true)}>
+              {t("removeScreen")}
+            </Button>
+          </>
+        )}
         {canUpdateJourney(view) && !going && (
           <Button kind="ghost" disabled={repairStart.isPending} onClick={() => repairStart.mutate()}>
             {repairStart.isPending ? t("updating") : t("updateJourney")}
@@ -223,7 +245,7 @@ function ScreenRow({ repo, screen, view, waiting, onWatch, gate }: { repo: strin
             {t("watch")}
           </Button>
         ) : (
-          runnable && (
+          runnable && view?.mark !== "removed" && (
             <Button kind="ghost" disabled={run.isPending} onClick={() => gate(() => run.mutate())}>
               {t("run")}
             </Button>
@@ -233,27 +255,17 @@ function ScreenRow({ repo, screen, view, waiting, onWatch, gate }: { repo: strin
       {run.error && <Notice onDismiss={() => run.reset()}>{run.error.message}</Notice>}
       {repairStart.error && <Notice onDismiss={() => repairStart.reset()}>{repairStart.error.message}</Notice>}
       {resolve.error && <Notice onDismiss={() => resolve.reset()}>{resolve.error.message}</Notice>}
-      {repair && (
-        <p className={`${styles.repair} ${repair.state === "failed" ? styles.failing : ""}`} role="status">
-          {(repair.state === "building" || repair.state === "checking") && <span className={styles.spin} aria-hidden />}
-          <button className={styles.link} onClick={() => go({ name: "feature", id: repair.feature })}>
-            {t(`repair_${repair.state}`, { feature: repair.feature })}
-          </button>
-        </p>
-      )}
-      {view?.mark === "removed" && (
-        <div className={styles.gone}>
-          <span>{t("goneBody")}</span>
-          <Button kind="ghost" disabled={resolve.isPending} onClick={() => resolve.mutate(false)}>
-            {t("keepScreen")}
-          </Button>
-          <Button kind="danger" disabled={resolve.isPending} onClick={() => resolve.mutate(true)}>
-            {t("removeScreen")}
-          </Button>
-        </div>
-      )}
       {open && (
         <div className={styles.detail}>
+          {view?.mark === "removed" && <p className={styles.help}>{t("goneBody")}</p>}
+          {repair && (
+            <p className={styles.repair} role="status">
+              {(repair.state === "building" || repair.state === "checking") && <span className={styles.spin} aria-hidden />}
+              <button className={styles.link} onClick={() => go({ name: "feature", id: repair.feature })}>
+                {t(`repair_${repair.state}`, { feature: repair.feature })}
+              </button>
+            </p>
+          )}
           <div className={styles.tabs} role="tablist">
             <button role="tab" aria-selected={tab === "journeys"} className={styles.tab} onClick={() => setTab("journeys")}>
               {t("journeysTab")}

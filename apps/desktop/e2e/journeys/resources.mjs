@@ -81,11 +81,11 @@ export default {
     });
     await t.open(t.fixture());
     await t.step("The Mac runs short of memory", async () => {
-      await t.see(t.page.getByText(/^Mac memory tight · Threadline /), 15_000);
+      await t.see(t.page.getByRole("button", { name: /^Mac memory tight · Threadline / }), 15_000);
     });
     await t.step("In Korean", async () => {
       await t.lang("ko");
-      await t.see(t.page.getByText(/^Mac 메모리 부족 직전 · Threadline /), 15_000);
+      await t.see(t.page.getByRole("button", { name: /^Mac 메모리 부족 직전 · Threadline / }), 15_000);
     });
   },
 };

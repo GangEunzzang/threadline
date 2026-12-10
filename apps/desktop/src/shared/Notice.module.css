@@ -1,6 +1,6 @@
-.notice { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 10px; line-height: 1.5; }
+.notice { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: var(--tl-radius-control); line-height: 1.5; }
 .error { background: var(--tl-bad-soft); color: var(--tl-bad); }
 .info { background: var(--tl-soft); color: var(--tl-sub); }
 .text { flex: 1; }
-.dismiss { border: 0; background: none; padding: 2px; color: inherit; opacity: 0.7; display: grid; place-items: center; border-radius: 4px; }
+.dismiss { border: 0; background: none; padding: 2px; color: inherit; opacity: 0.7; display: grid; place-items: center; border-radius: var(--tl-radius-sm); }
 .dismiss:hover { opacity: 1; }

@@ -54,7 +54,7 @@ threadline/
 │  └─ tl-testkit/              Fakes for every port, contract test suites
 ├─ packages/                   TypeScript
 │  ├─ api-client/              Generated types + typed RPC client + event stream
-│  ├─ ui/                      Design system: tokens, components (Foundations board)
+│  ├─ ui/                      Design system: tokens, components (docs/DESIGN.md)  
 │  └─ config/                  tsconfig, eslint (with boundary rules), prettier
 ├─ threadline.yaml             Threadline builds Threadline (dogfood)
 └─ docs/

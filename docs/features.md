@@ -217,7 +217,7 @@ The feature's own folder, browsed and edited next to the chat (**Files** at the 
 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
-| APP-1 | Design foundations: colors, type, thread states, components | Foundations | built ([design-foundations.md](design-foundations.md)) | v0.1 |
+| APP-1 | Design foundations: colors, type, thread states, components | Foundations | built ([DESIGN.md](DESIGN.md)) | v0.1 |
 | APP-2 | Dark mode | 10 · Settings, 11 · Build dark | built (system, light or dark from ⌘K; more themes in APP-20) | v0.1 |
 | APP-3 | Inbox: questions, approvals and failures waiting on you | 16 · Inbox | built (top of the Features screen) | v0.1 |
 | APP-4 | Agents: running and past runs, pause reasons, stop | 17 · Agents | built (running now with stop, recent runs with duration, cost and result) | v0.1 |

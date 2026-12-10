@@ -1,0 +1,6 @@
+.icon { flex: none; display: block; }
+.done { color: var(--tl-ok); }
+.failed { color: var(--tl-bad); }
+.active { color: var(--tl-accent); }
+.needs_you { color: var(--tl-you); }
+.waiting, .skipped { color: var(--tl-muted); }

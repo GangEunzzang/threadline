@@ -1,6 +1,6 @@
 .bar { display: flex; align-items: center; gap: 2px; }
-.pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border-radius: 13px; font-size: 12px; color: var(--tl-sub); }
-.current { background: var(--tl-soft); color: var(--tl-ink); font-weight: 500; }
+.pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border-radius: 999px; font-size: var(--tl-size-meta); color: var(--tl-sub); }
+.current { background: var(--tl-soft); color: var(--tl-ink); font-weight: var(--tl-weight-medium); }
 .dot { width: 8px; height: 8px; border-radius: 50%; }
 .link { width: 10px; height: 1.5px; background: var(--tl-line-strong); }
 .linkDone { background: var(--tl-ok); }

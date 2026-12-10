@@ -60,7 +60,7 @@ Read [docs/architecture.md](docs/architecture.md) first. In short:
 - **One purpose per pull request.** Keep the domain, use case, API and UI for one feature together, rather than one layer at a time.
 - **Tests at the right level.** Domain rules in `tl-core`, flows in `tl-testkit/tests/session_flow.rs`, adapters with their own unit tests, and UI logic with vitest.
 - **Tried in the app.** If it changes something you can see, say what you checked in the running app. Screenshots help.
-- **Words people understand.** Interface text is short and says what happened or what to do next. See [docs/ux-principles.md](docs/ux-principles.md).
+- **Words people understand.** Interface text is short and says what happened or what to do next. See [docs/DESIGN.md](docs/DESIGN.md).
 - **Few comments.** Comment only what the code can't say: an invariant, or why a workaround exists.
 
 ## Language

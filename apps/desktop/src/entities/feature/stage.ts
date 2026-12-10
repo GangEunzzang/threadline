@@ -49,6 +49,18 @@ export function currentStage(feature: FeatureView) {
   return feature.stages.find((s) => s.status !== "done" && s.status !== "skipped") ?? feature.stages[feature.stages.length - 1];
 }
 
+/** The feature as one status glyph: how far through its stages it is, and whose turn it is. */
+export function statusOf(feature: FeatureView): { state: KnotState; progress: number } {
+  const stages = feature.stages;
+  const passed = stages.filter((s) => s.status === "done" || s.status === "skipped").length;
+  const progress = stages.length ? passed / stages.length : 0;
+  if (feature.group === "shipped" || (stages.length > 0 && passed === stages.length)) return { state: "done", progress: 1 };
+  if (stages.some((s) => s.status === "failed")) return { state: "failed", progress };
+  if (stages.some((s) => s.status === "needs_you")) return { state: "needs_you", progress: Math.max(progress, 0.125) };
+  if (feature.last_run?.running || feature.checks?.running || stages.some((s) => s.status === "active")) return { state: "active", progress: Math.max(progress, 0.125) };
+  return { state: passed > 0 ? "active" : "waiting", progress };
+}
+
 export function headline(feature: FeatureView): { text: string; tone: Tone } {
   const stage = currentStage(feature);
   if (!stage) return { text: tr(statusText)("shippedHeadline"), tone: "ok" };
