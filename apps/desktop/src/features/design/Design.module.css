@@ -44,7 +44,8 @@
 .approved { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--tl-radius-control); background: var(--tl-ok-soft); color: var(--tl-ok); font-size: var(--tl-size-body); }
 .brief2 { margin: 0; font-size: var(--tl-size-meta); color: var(--tl-muted); }
 .footer { margin-top: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--tl-line); font-size: var(--tl-size-meta); color: var(--tl-sub); }
-.saved { display: inline-flex; align-items: center; gap: 4px; color: var(--tl-ok); }
+.saved { display: inline-flex; align-items: center; gap: 4px; color: var(--tl-sub); }
+.saved svg { color: var(--tl-ok); }
 .footNote { color: var(--tl-muted); }
 .tip { margin: 0; font-size: var(--tl-size-meta); color: var(--tl-muted); }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 64px 32px; text-align: center; color: var(--tl-muted); line-height: 1.5; }

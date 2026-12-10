@@ -119,20 +119,20 @@ function ScreenBlock({ repo, feature, screen }: { repo: string; feature: Feature
           {screen.after && screen.after.steps > 0 && ` · ${t("steps", { passed: screen.after.steps_passed, total: screen.after.steps })}`}
         </span>
         {!screen.added && (
-          <Button
-            kind="ghost"
-            onClick={() => {
-              focus(screen.id);
-              go({ name: "map" });
-            }}
-          >
-            {t("onMap")}
-          </Button>
-        )}
-        {!screen.added && (
-          <Button kind="ghost" onClick={() => go({ name: "screen", screen: screen.id })}>
-            {t("page")}
-          </Button>
+          <span className={styles.links}>
+            <Button
+              kind="ghost"
+              onClick={() => {
+                focus(screen.id);
+                go({ name: "map" });
+              }}
+            >
+              {t("onMap")}
+            </Button>
+            <Button kind="ghost" onClick={() => go({ name: "screen", screen: screen.id })}>
+              {t("page")}
+            </Button>
+          </span>
         )}
       </div>
       <div className={styles.compare}>

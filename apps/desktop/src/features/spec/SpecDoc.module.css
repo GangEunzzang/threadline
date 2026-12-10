@@ -48,7 +48,8 @@
 .version:hover:not(:disabled) { background: var(--tl-hover); }
 .version:disabled { cursor: default; }
 .vTag { font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-muted); width: 20px; }
-.approvedTag { font-size: var(--tl-size-micro); color: var(--tl-ok); }
+.approvedTag { display: inline-flex; align-items: center; gap: 5px; font-size: var(--tl-size-micro); color: var(--tl-sub); }
+.approvedTag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--tl-ok); }
 
 .diffHead { display: flex; align-items: center; gap: 8px; margin: -8px 0 12px -8px; }
 .diff { margin: 0; font-family: var(--tl-mono); font-size: var(--tl-size-meta); line-height: 1.6; white-space: pre-wrap; word-break: break-word; }

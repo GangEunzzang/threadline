@@ -1,3 +1,5 @@
+import { snap } from "../lib/showcase.mjs";
+
 const pill = (t) => t.page.getByTitle("What Threadline is using. Open Resources.");
 
 export const macOnly = ["Open Resources from the sidebar pill", "A working agent is listed by feature"];
@@ -85,9 +87,21 @@ export default {
     await t.step("The Mac runs short of memory", async () => {
       await t.see(t.page.getByRole("button", { name: /^Mac memory tight · Threadline / }), 15_000);
     });
+    const fits = async (name) => {
+      const button = t.page.getByRole("button", { name });
+      await t.see(button, 15_000);
+      const text = await button.innerText();
+      if (/CPU/.test(text) || !/\d+(\.\d+)? (KB|MB|GB)/.test(text)) throw new Error(`the pill says "${text}"`);
+      const cut = await button.locator("span").first().evaluate((el) => el.scrollWidth > el.clientWidth);
+      if (cut) throw new Error(`the memory next to the alert is cut off: "${text}"`);
+    };
+    await t.step("Only the memory sits next to the alert, uncut", async () => {
+      await snap(t, "sidebar-memory", () => t.see(t.page.getByRole("button", { name: /^Mac memory tight · Threadline / }), 15_000));
+      await fits(/^Mac memory tight · Threadline /);
+    });
     await t.step("In Korean", async () => {
       await t.lang("ko");
-      await t.see(t.page.getByRole("button", { name: /^Mac 메모리 부족 직전 · Threadline / }), 15_000);
+      await fits(/^Mac 메모리 부족 직전 · Threadline /);
     });
   },
 };
