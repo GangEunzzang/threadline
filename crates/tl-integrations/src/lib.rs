@@ -168,6 +168,10 @@ impl PullRequests for Hosts {
         self.with(dir, |h| h.mark_ready(dir, url))
     }
 
+    fn open_list(&self, dir: &Path) -> PortResult<Vec<tl_core::automation::OpenPr>> {
+        self.with(dir, |h| h.open_list(dir))
+    }
+
     fn retarget(&self, dir: &Path, url: &str, base: &str) -> PortResult<()> {
         self.with(dir, |h| h.retarget(dir, url, base))
     }

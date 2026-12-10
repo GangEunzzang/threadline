@@ -81,3 +81,11 @@ fn reads_merge_settings_and_auto_merge() {
     assert!(s.draft && s.head == "abc" && s.auto_merge == Some(MergeStyle::Squash) && s.merge_state == "BLOCKED");
     assert_eq!(parse_status("u", &serde_json::json!({"state": "OPEN", "autoMergeRequest": null})).auto_merge, None);
 }
+
+#[test]
+fn reads_open_pull_requests() {
+    let list = serde_json::json!([{"number": 12, "url": "https://github.com/o/r/pull/12", "title": "Fix", "headRefName": "fix", "baseRefName": "main"}, {"title": "no number"}]);
+    let prs = super::parse_open(&list);
+    assert_eq!(prs.len(), 1);
+    assert_eq!((prs[0].number, prs[0].head.as_str(), prs[0].base.as_str()), (12, "fix", "main"));
+}

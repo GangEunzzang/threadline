@@ -12,7 +12,7 @@ import { commandText } from "../shared/keymapText";
 import type { Command } from "./palette";
 
 const text: Dict<
-  | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "settings" | "settingsHint" | "docs" | "docsHint"
+  | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "settings" | "settingsHint" | "docs" | "docsHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
   | "pin" | "unpin" | "pinned" | "insertPrompt" | "openIn" | "openInHint" | "editShortcuts"
 > = {
@@ -27,6 +27,8 @@ const text: Dict<
     docsHint: "README and docs/, changes to review",
     releases: "Releases",
     releasesHint: "Environments, pipeline, history",
+    automations: "Automations",
+    automationsHint: "Scheduled prompts",
     sessions: "Session history",
     sessionsHint: "Agent chats from Threadline, the terminal or your editor",
     agents: "Agents",
@@ -62,6 +64,8 @@ const text: Dict<
     docsHint: "README와 docs/, 검토할 변경",
     releases: "릴리스",
     releasesHint: "환경, 배포 단계, 기록",
+    automations: "자동화",
+    automationsHint: "예약 프롬프트",
     sessions: "세션 기록",
     sessionsHint: "Threadline, 터미널, 에디터의 에이전트 대화",
     agents: "에이전트",
@@ -123,6 +127,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     { id: "go-map", label: t("map"), hint: t("mapHint"), group: "Go to", run: () => go({ name: "map" }) },
     { id: "go-docs", label: t("docs"), hint: t("docsHint"), group: "Go to", run: () => go({ name: "docs" }) },
     { id: "go-releases", label: t("releases"), hint: t("releasesHint"), group: "Go to", run: () => go({ name: "releases" }) },
+    { id: "go-automations", label: t("automations"), hint: t("automationsHint"), group: "Go to", run: () => go({ name: "automations" }) },
     { id: "go-sessions", label: t("sessions"), hint: t("sessionsHint"), group: "Go to", run: () => go({ name: "sessions" }) },
     { id: "go-agents", label: t("agents"), hint: t("agentsHint"), group: "Go to", run: () => go({ name: "agents" }) },
     { id: "go-settings", label: t("settings"), hint: keys("settings") ?? t("settingsHint"), group: "Go to", run: () => go({ name: "settings" }) },

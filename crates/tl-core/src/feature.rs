@@ -326,6 +326,8 @@ pub struct FeatureView {
     /// The latest reply an agent drafted for each review thread.
     pub reply_drafts: Vec<ReplyDraftView>,
     pub asked: Option<AgentAsk>,
+    /// The automation this feature is a run of, by name.
+    pub automation: Option<String>,
     /// The feature this one works for, when it was started as a worker.
     pub parent: Option<FeatureId>,
     /// Worker features started for this one's work, oldest first.
@@ -364,6 +366,7 @@ impl FeatureView {
         let mut stacked_on = None;
         let mut reply_drafts: Vec<ReplyDraftView> = Vec::new();
         let mut asked: Option<AgentAsk> = None;
+        let mut automation = None;
         let mut parent = None;
         let mut workers: Vec<FeatureId> = Vec::new();
         let mut waiting_for: Option<Vec<FeatureId>> = None;
@@ -599,6 +602,7 @@ impl FeatureView {
                     }
                 }
                 EventKind::BranchFromChosen { from } => branch_from = Some(from.clone()),
+                EventKind::AutomationStarted { name, .. } => automation = Some(name.clone()),
                 EventKind::StackedOn { parent, branch } => {
                     branch_from = Some(branch.clone());
                     stacked_on = Some(parent.clone());
@@ -816,6 +820,7 @@ impl FeatureView {
             stacked_on,
             reply_drafts,
             asked,
+            automation,
             parent,
             workers,
             waiting_for,

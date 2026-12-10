@@ -48,6 +48,9 @@ pub struct RepoConfig {
     /// How releases are built and deployed: the person's own commands, per environment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deploy: Option<crate::release::DeployConfig>,
+    /// Prompts that run on a schedule. Whether each one runs is up to each Mac.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub automations: Vec<crate::automation::Automation>,
     /// The model each agent starts with in this repository, keyed by agent id.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub models: std::collections::BTreeMap<String, crate::model::ModelChoice>,

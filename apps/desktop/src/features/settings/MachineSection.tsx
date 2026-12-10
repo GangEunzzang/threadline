@@ -6,10 +6,12 @@ import { APP_LABELS, pickApp, useOpenApps, useOpenInPref } from "../../shared/op
 import styles from "./Settings.module.css";
 
 const text: Dict<
-  "title" | "awake" | "awakeMeta" | "awakeNow" | "on" | "whileAgents" | "off" | "openIn" | "openInMeta" | "loading" | "noEditors" | "parallel" | "parallelMeta"
+  "title" | "login" | "loginMeta" | "awake" | "awakeMeta" | "awakeNow" | "on" | "whileAgents" | "off" | "openIn" | "openInMeta" | "loading" | "noEditors" | "parallel" | "parallelMeta"
 > = {
   en: {
     title: "This Mac",
+    login: "Start the background service at login",
+    loginMeta: "So automations run before you open Threadline. Adds a LaunchAgent; turning this off removes it.",
     awake: "Keep the Mac awake",
     awakeMeta: "So agents keep working when you step away. The screen can still turn off.",
     awakeNow: "Keeping the Mac awake now.",
@@ -25,6 +27,8 @@ const text: Dict<
   },
   ko: {
     title: "이 Mac",
+    login: "로그인 시 백그라운드 서비스 시작",
+    loginMeta: "Threadline을 열기 전에도 자동화 실행 · LaunchAgent 추가, 끄면 삭제",
     awake: "잠자기 방지",
     awakeMeta: "자리를 비워도 에이전트가 계속 일해요. 화면은 꺼질 수 있어요.",
     awakeNow: "지금 잠자기를 막고 있어요.",
@@ -57,6 +61,20 @@ export function MachineSection() {
       <h2 className={styles.sectionTitle}>{t("title")}</h2>
       {(machine.error || save.error) && <Notice onDismiss={() => save.reset()}>{(save.error ?? machine.error)?.message ?? ""}</Notice>}
       <div className={styles.card}>
+        <div className={styles.row}>
+          <span className={styles.rowText}>
+            <span className={styles.rowTitle}>{t("login")}</span>
+            <span className={styles.rowMetaWrap}>{t("loginMeta")}</span>
+          </span>
+          <button
+            role="switch"
+            aria-checked={prefs?.start_at_login ?? false}
+            aria-label={t("login")}
+            className={prefs?.start_at_login ? styles.switchOn : styles.switch}
+            disabled={!prefs || save.isPending}
+            onClick={() => prefs && save.mutate({ ...prefs, start_at_login: !prefs.start_at_login })}
+          />
+        </div>
         <div className={styles.row}>
           <span className={styles.rowText}>
             <span className={styles.rowTitle}>{t("awake")}</span>

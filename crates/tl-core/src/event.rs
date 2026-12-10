@@ -252,6 +252,16 @@ pub enum EventKind {
     PrChecks { url: String, commit: String, failing: Vec<String> },
     PrMerged { url: String },
     PrClosed { url: String },
+    /// The feature is one run of a scheduled automation.
+    /// The agent and model the automation asked for.
+    AutomationStarted {
+        automation: String,
+        name: String,
+        run: String,
+        agent: String,
+        #[serde(default)]
+        model: Option<String>,
+    },
     /// This feature does part of `parent`'s work as one of its workers.
     WorkerOf { parent: FeatureId },
     /// A worker feature took on part of this feature's work.

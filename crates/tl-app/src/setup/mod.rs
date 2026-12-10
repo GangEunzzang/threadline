@@ -63,6 +63,8 @@ impl App {
         }
         config.app = scope.app;
         config.ignore = scope.ignore;
+        // Automations have their own screen; a setup form opened earlier mustn't undo their changes.
+        config.automations = self.repo_config()?.map(|c| c.automations).unwrap_or_default();
         self.inner.ports.config.write(&self.inner.repo, &config)?;
         self.setup_report()
     }

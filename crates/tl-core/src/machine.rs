@@ -46,6 +46,9 @@ pub struct MachinePrefs {
     /// How many agents work at once in one repository before further workers wait for a slot.
     #[serde(default = "parallel_default")]
     pub parallel_agents: u32,
+    /// A LaunchAgent starts the background service at login, so automations run before the app is opened.
+    #[serde(default)]
+    pub start_at_login: bool,
 }
 
 pub const PARALLEL_AGENTS_DEFAULT: u32 = 3;
@@ -56,7 +59,7 @@ fn parallel_default() -> u32 {
 
 impl Default for MachinePrefs {
     fn default() -> Self {
-        Self { keep_awake: KeepAwake::default(), user_tools: UserTools::default(), allow_user_mcp: false, parallel_agents: PARALLEL_AGENTS_DEFAULT }
+        Self { keep_awake: KeepAwake::default(), user_tools: UserTools::default(), allow_user_mcp: false, parallel_agents: PARALLEL_AGENTS_DEFAULT, start_at_login: false }
     }
 }
 
@@ -233,6 +236,6 @@ mod tests {
     #[test]
     fn missing_prefs_mean_the_defaults() {
         let prefs: MachinePrefs = serde_json::from_str("{}").expect("test files");
-        assert_eq!(prefs, MachinePrefs { keep_awake: KeepAwake::WhileAgents, user_tools: UserTools::Tools, allow_user_mcp: false, parallel_agents: 3 });
+        assert_eq!(prefs, MachinePrefs { keep_awake: KeepAwake::WhileAgents, user_tools: UserTools::Tools, allow_user_mcp: false, parallel_agents: 3, start_at_login: false });
     }
 }

@@ -37,6 +37,13 @@ pub trait EventStore: Send + Sync {
     fn set_term_layout(&self, _feature: &FeatureId, _layout: &crate::terminal::TermLayout) -> PortResult<()> {
         Ok(())
     }
+    /// What this Mac keeps about the repository's automations.
+    fn automation_local(&self) -> PortResult<crate::automation::AutomationLocal> {
+        Ok(Default::default())
+    }
+    fn set_automation_local(&self, _local: &crate::automation::AutomationLocal) -> PortResult<()> {
+        Ok(())
+    }
 }
 
 pub trait SpecFiles: Send + Sync {
@@ -231,6 +238,10 @@ pub trait PullRequests: Send + Sync {
     fn mark_ready(&self, _dir: &Path, _url: &str) -> PortResult<()> {
         Err(PortError::new("not supported"))
     }
+    /// The repository's open pull requests, newest first.
+    fn open_list(&self, _dir: &Path) -> PortResult<Vec<crate::automation::OpenPr>> {
+        Ok(Vec::new())
+    }
     /// Why pull requests can't be opened for the repository at `dir`; None when they can.
     fn unavailable_at(&self, _dir: &Path) -> Option<String> {
         self.unavailable_reason()
@@ -322,6 +333,10 @@ pub trait ConfigFile: Send + Sync {
 
 pub trait Clock: Send + Sync {
     fn now_ms(&self) -> i64;
+    /// Local time minus UTC at that moment, for schedules written in local time.
+    fn local_offset_ms(&self, _at_ms: i64) -> i64 {
+        0
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

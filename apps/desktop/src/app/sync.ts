@@ -1,11 +1,16 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { onDaemonEvent, type DaemonEvent, type Event } from "@threadline/api-client";
 import { keys } from "../shared/queryKeys";
-import { notifyIfAway } from "./notify";
+import { notifyAutomation, notifyIfAway } from "./notify";
 
 const WRITES = /edit|write|patch|bash|command|exec|shell/i;
 
 export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
+  if (msg.kind === "automations") {
+    void client.invalidateQueries({ queryKey: keys.automations(msg.repo) });
+    if (msg.notice) notifyAutomation(msg.repo, msg.notice);
+    return;
+  }
   if (msg.kind !== "thread") return;
   const { repo, event } = msg;
   client.setQueryData<Event[]>(keys.thread(repo, event.feature_id), (prev) =>
@@ -27,6 +32,7 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
   }
   if (event.kind.type === "run_finished" || event.kind.type === "run_paused") void client.invalidateQueries({ queryKey: keys.usage });
   if (event.kind.type === "shipped" || event.kind.type === "released" || event.kind.type === "pr_merged") void client.invalidateQueries({ queryKey: keys.releases(repo) });
+  if (event.kind.type === "run_finished" || event.kind.type === "checks_finished" || event.kind.type === "shipped") void client.invalidateQueries({ queryKey: keys.automations(repo) });
   if (event.kind.type.startsWith("pr_")) void client.invalidateQueries({ queryKey: ["pr-status", repo, event.feature_id] });
   if (event.kind.type.startsWith("pr_") || ["shipped", "stacked_on", "restacked"].includes(event.kind.type)) void client.invalidateQueries({ queryKey: ["stack", repo] });
   if (event.kind.type === "branch_updated" || event.kind.type === "run_finished") void client.invalidateQueries({ queryKey: ["branch-status", repo, event.feature_id] });

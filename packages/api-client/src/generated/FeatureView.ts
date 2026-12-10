@@ -49,6 +49,10 @@ stacked_on: FeatureId | null,
  */
 reply_drafts: Array<ReplyDraftView>, asked: AgentAsk | null, 
 /**
+ * The automation this feature is a run of, by name.
+ */
+automation: string | null, 
+/**
  * The feature this one works for, when it was started as a worker.
  */
 parent: FeatureId | null, 

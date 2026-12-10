@@ -160,7 +160,13 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::FeatureAccount { repo, id, agent, account } => json(repos.get(&repo)?.pick_account(&id, &agent, &account).map_err(e)?),
         Request::MachineGet => json(repos.machine.view()),
         Request::MachineSet { prefs } => {
+            let login = repos.machine.prefs().start_at_login;
             repos.machine.save(prefs)?;
+            if login != prefs.start_at_login
+                && let Err(err) = crate::login::sync(prefs.start_at_login, &repos.data_dir)
+            {
+                return Err(tl_core::t!("Couldn’t change the login item: {err}", "로그인 항목을 바꾸지 못했어요: {err}"));
+            }
             repos.claude.set(prefs.user_tools);
             repos.claude.set_allow_user_mcp(prefs.allow_user_mcp);
             for app in repos.apps() {
@@ -292,6 +298,27 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::FilesSearch { repo, id, query, limit } => json(repos.get(&repo)?.search_files(id.as_ref(), &query, limit).map_err(e)?),
         Request::CrashList => json(crate::crashes::list(&repos.data_dir, &repos.repo_names())),
         Request::CrashDelete { id } => json(crate::crashes::delete(&repos.data_dir, &id)?),
+        Request::AutomationsList { repo } => json(repos.get(&repo)?.automations(repos.agents_at_once()).map_err(e)?),
+        Request::AutomationSave { repo, automation } => {
+            let app = repos.get(&repo)?;
+            app.save_automation(&automation).map_err(e)?;
+            json(app.automations(repos.agents_at_once()).map_err(e)?)
+        }
+        Request::AutomationDelete { repo, id } => {
+            let app = repos.get(&repo)?;
+            app.delete_automation(&id).map_err(e)?;
+            json(app.automations(repos.agents_at_once()).map_err(e)?)
+        }
+        Request::AutomationSetOn { repo, id, on } => {
+            let app = repos.get(&repo)?;
+            app.set_automation_on(&id, on).map_err(e)?;
+            json(app.automations(repos.agents_at_once()).map_err(e)?)
+        }
+        Request::AutomationRun { repo, id } => {
+            let app = repos.get(&repo)?;
+            app.run_automation_now(&id).map_err(e)?;
+            json(app.automations(repos.agents_at_once()).map_err(e)?)
+        }
         Request::WorkerStart { repo, parent, task, title, agent, from, after } => {
             let req = tl_app::orchestration::WorkerRequest { title, task, agent, from, after: after.unwrap_or_default() };
             json(repos.get(&repo)?.start_worker(&parent, req).map_err(e)?)

@@ -20,6 +20,11 @@ impl Clock for SystemClock {
     fn now_ms(&self) -> i64 {
         SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
     }
+
+    fn local_offset_ms(&self, at_ms: i64) -> i64 {
+        use chrono::{Offset, TimeZone};
+        chrono::Local.timestamp_millis_opt(at_ms).single().map(|d| i64::from(d.offset().fix().local_minus_utc()) * 1000).unwrap_or(0)
+    }
 }
 
 fn term_sink(tx: broadcast::Sender<String>) -> tl_checks::TermSink {
@@ -35,6 +40,21 @@ fn term_sink(tx: broadcast::Sender<String>) -> tl_checks::TermSink {
     })
 }
 
+/// Tells every window, and macOS itself when no window is connected.
+fn automation_listener(tx: broadcast::Sender<String>, repo: String, clients: Arc<std::sync::atomic::AtomicUsize>) -> tl_app::automations::AutomationListener {
+    Arc::new(move |notice: Option<tl_core::AutomationNotice>| {
+        if let Some(n) = &notice
+            && clients.load(std::sync::atomic::Ordering::Relaxed) == 0
+        {
+            crate::notify::post(n);
+        }
+        let msg = ServerMessage::Event { event: DaemonEvent::Automations { repo: repo.clone(), notice } };
+        if let Ok(line) = serde_json::to_string(&msg) {
+            let _ = tx.send(line);
+        }
+    })
+}
+
 pub struct Repos {
     pub data_dir: PathBuf,
     apps: Mutex<HashMap<PathBuf, App>>,
@@ -45,6 +65,8 @@ pub struct Repos {
     pub machine: Arc<crate::machine::Machine>,
     pub claude: Arc<tl_agents::ClaudeSetup>,
     terminals: Arc<tl_checks::PtyTerminals>,
+    /// Windows connected right now; with none, automation notices go to macOS directly.
+    pub clients: Arc<std::sync::atomic::AtomicUsize>,
     cli: tl_app::orchestration::CliSetup,
 }
 
@@ -68,8 +90,29 @@ impl Repos {
             machine,
             claude,
             terminals,
+            clients: Arc::default(),
             cli,
         }
+    }
+
+    pub fn agents_at_once(&self) -> u32 {
+        self.machine.prefs().parallel_agents.max(1)
+    }
+
+    /// Repositories that have automations: the ones open here and the recent ones whose config lists some.
+    pub fn automated(&self) -> Vec<App> {
+        let mut out: Vec<App> = self.apps().into_iter().filter(|a| a.has_automations()).collect();
+        for info in self.recent() {
+            let path = Path::new(&info.path);
+            if out.iter().any(|a| a.repo() == path) {
+                continue;
+            }
+            let listed = tl_core::ports::ConfigFile::read(&RepoConfigFile, path).ok().flatten().is_some_and(|c| !c.automations.is_empty());
+            if listed && let Ok(app) = self.get(&info.path) {
+                out.push(app);
+            }
+        }
+        out
     }
 
     /// Writes every terminal's output to disk, so it shows again after the background service restarts.
@@ -182,6 +225,7 @@ impl Repos {
             }
         });
         let app = App::new(root, ports, publish).map_err(|e| e.to_string())?;
+        app.on_automations(automation_listener(self.events.clone(), root.to_string_lossy().into_owned(), self.clients.clone()));
         app.set_cli(self.cli.clone());
         app.set_parallel_agents(self.machine.prefs().parallel_agents as usize);
         if let Err(e) = app.close_unowned_runs() {

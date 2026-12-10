@@ -1,3 +1,4 @@
+pub mod automations;
 pub mod changes;
 pub mod design;
 pub mod design_system;
@@ -97,6 +98,13 @@ struct Inner {
     reply_drafts: Mutex<HashMap<(FeatureId, String), PendingRun>>,
     /// Tool rules allowed once, used by the feature's next run.
     allowed_once: Mutex<HashMap<FeatureId, Vec<String>>>,
+    /// Held while this Mac's automation state is read and saved.
+    automations: Mutex<()>,
+    automation_listener: Mutex<Option<automations::AutomationListener>>,
+    /// When pushes and pull requests were last looked for.
+    events_polled_ms: Mutex<i64>,
+    /// Runs started before this were cut off by a restart.
+    opened_ms: i64,
     cli: Mutex<Option<orchestration::CliSetup>>,
     /// Agents waiting on `threadline ask` for an answer.
     asks: Mutex<HashMap<FeatureId, orchestration::PendingAsk>>,
@@ -118,6 +126,7 @@ pub struct App {
 impl App {
     pub fn new(repo: &Path, ports: Ports, publish: Publish) -> AppResult<Self> {
         ports.vcs.ignore_locally(repo, ".threadline/")?;
+        let opened_ms = ports.clock.now_ms();
         Ok(Self {
             inner: Arc::new(Inner {
                 repo: repo.to_path_buf(),
@@ -134,6 +143,10 @@ impl App {
                 doc_drafts: Mutex::new(HashMap::new()),
                 fetched: Mutex::new(HashMap::new()),
                 pr_polls: Mutex::new(HashMap::new()),
+                automations: Mutex::new(()),
+                automation_listener: Mutex::new(None),
+                events_polled_ms: Mutex::new(i64::MIN / 2),
+                opened_ms,
                 cli: Mutex::new(None),
                 asks: Mutex::new(HashMap::new()),
                 ask_tokens: std::sync::atomic::AtomicU64::new(1),
@@ -166,6 +179,7 @@ impl App {
         if matches!(event.kind, EventKind::Shipped { .. }) {
             self.draft_docs_after_ship(&event.feature_id);
         }
+        self.react_for_automation(event);
         if matches!(event.kind, EventKind::PrMerged { .. } | EventKind::Shipped { method: tl_core::ShipMethod::Merge, .. }) {
             self.restack_children(&event.feature_id);
         }

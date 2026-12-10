@@ -17,7 +17,7 @@ pub enum Request {
     #[serde(rename = "repo.setup")]
     RepoSetup { repo: String },
     #[serde(rename = "config.save")]
-    ConfigSave { repo: String, config: RepoConfig },
+    ConfigSave { repo: String, config: Box<RepoConfig> },
     #[serde(rename = "sample.create")]
     SampleCreate,
     #[serde(rename = "agents.detect")]
@@ -402,6 +402,18 @@ pub enum Request {
     CrashList,
     #[serde(rename = "crash.delete")]
     CrashDelete { id: String },
+    #[serde(rename = "automations.list")]
+    AutomationsList { repo: String },
+    /// Adds the automation, or replaces the one with its id. An empty id adds a new one.
+    #[serde(rename = "automation.save")]
+    AutomationSave { repo: String, automation: tl_core::Automation },
+    #[serde(rename = "automation.delete")]
+    AutomationDelete { repo: String, id: String },
+    /// Runs it on this Mac or pauses it here; the committed list stays as it is.
+    #[serde(rename = "automation.set_on")]
+    AutomationSetOn { repo: String, id: String, on: bool },
+    #[serde(rename = "automation.run")]
+    AutomationRun { repo: String, id: String },
     /// Starts a worker feature for part of `parent`'s work; its agent starts right away.
     #[serde(rename = "worker.start")]
     WorkerStart {
@@ -531,6 +543,8 @@ pub enum DaemonEvent {
     /// Live output of a terminal pane, base64; `at` is the pane's byte count before it.
     TermData { pane: String, #[ts(type = "number")] at: u64, data: String },
     TermExit { pane: String, code: Option<i32> },
+    /// A repository's automations changed; `notice` when a run finished, failed or needs you.
+    Automations { repo: String, notice: Option<tl_core::AutomationNotice> },
 }
 
 impl Request {

@@ -405,6 +405,9 @@ impl App {
                     if refused_move {
                         let _ = app.go_on_fresh(&feature_id, &sink_run, &run_account);
                     }
+                    if purpose == RunPurpose::Build {
+                        app.automation_after_run(&feature_id);
+                    }
                     return;
                 }
             };

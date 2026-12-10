@@ -24,6 +24,7 @@ export const keys = {
   releaseDraft: (repo: string) => ["release-draft", repo] as const,
   pins: (repo: string) => ["pins", repo] as const,
   crashes: ["crashes"] as const,
+  automations: (repo: string) => ["automations", repo] as const,
   workers: (repo: string, id: string) => ["workers", repo, id] as const,
   cli: ["cli"] as const,
   diff: (repo: string, id: string, path: string, version: number) => ["diff", repo, id, path, version] as const,

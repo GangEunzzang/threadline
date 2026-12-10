@@ -9,7 +9,7 @@ const text: Dict<
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenPassedOne" | "screenFailedOne" | "screenRuns"
   | "docsDrafting" | "docsReadyOne" | "docsReady" | "docsNone" | "docsFailed" | "docAccepted" | "docApplied"
   | "cleared" | "forkedInto" | "forkedFrom" | "adopted" | "compactFailed"
-  | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "switched" | "switchedBack" | "branchFrom" | "stackedOn" | "restacked" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed" | "committed" | "amended" | "renamed" | "notesOne" | "notes"
+  | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "switched" | "switchedBack" | "branchFrom" | "automation" | "stackedOn" | "restacked" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed" | "committed" | "amended" | "renamed" | "notesOne" | "notes"
 > = {
   en: {
     created: "Feature created. Edit the spec on the right, then approve it.",
@@ -64,6 +64,7 @@ const text: Dict<
     switched: "Switched {agent} to {to} — {from} hit its limit.",
     switchedBack: "Switched {agent} to {to} — {from} hit its limit. Back to it after {time}.",
     branchFrom: "Starts from {from}.",
+    automation: "Started by the automation “{name}”.",
     stackedOn: "Builds on {parent}, starting from its branch.",
     restacked: "{parent} landed. Moved onto {onto}; the pull request goes there now.",
     branchUpdated: "Brought in the latest {from}.",
@@ -131,6 +132,7 @@ const text: Dict<
     switched: "{agent} 계정 전환 · {from} 한도 도달 → {to}",
     switchedBack: "{agent} 계정 전환 · {from} 한도 도달 → {to} · {time} 이후 복귀",
     branchFrom: "{from}에서 시작해요.",
+    automation: "자동화 “{name}”에서 시작",
     stackedOn: "{parent} 위에 쌓음 · 그 브랜치에서 시작",
     restacked: "{parent} 병합됨 · {onto} 위로 이동, PR 대상도 {onto}",
     branchUpdated: "{from}의 최신 변경을 가져왔어요.",
@@ -562,6 +564,9 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       case "branch_from_chosen":
         push({ kind: "system", key: `s${e.seq}`, text: t("branchFrom", { from: k.from }), tone: "neutral" });
+        break;
+      case "automation_started":
+        push({ kind: "system", key: `s${e.seq}`, text: t("automation", { name: k.name }), tone: "neutral" });
         break;
       case "branch_updated":
         push({ kind: "system", key: `s${e.seq}`, text: t("branchUpdated", { from: k.from }), tone: "neutral" });

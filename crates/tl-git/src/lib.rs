@@ -388,6 +388,7 @@ pub fn current_branch(repo: &Path) -> PortResult<String> {
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
 
     #[test]

@@ -142,6 +142,10 @@ impl PullRequests for Github {
         self.run(dir, &["pr", "ready", url])
     }
 
+    fn open_list(&self, dir: &Path) -> PortResult<Vec<tl_core::automation::OpenPr>> {
+        Ok(parse_open(&self.json(dir, &["pr", "list", "--state", "open", "--limit", "50", "--json", "number,url,title,headRefName,baseRefName"])?))
+    }
+
     fn retarget(&self, dir: &Path, url: &str, base: &str) -> PortResult<()> {
         self.run(dir, &["pr", "edit", url, "--base", base])
     }
@@ -181,6 +185,16 @@ impl PullRequests for Github {
 }
 
 type MergeSettings = (Vec<MergeStyle>, bool);
+
+pub(crate) fn parse_open(list: &Value) -> Vec<tl_core::automation::OpenPr> {
+    list.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            Some(tl_core::automation::OpenPr { number: p.get("number")?.as_u64()?, url: text(p, "url"), title: text(p, "title"), head: text(p, "headRefName"), base: text(p, "baseRefName") })
+        })
+        .collect()
+}
 
 pub(crate) fn parse_merge_settings(v: &Value) -> MergeSettings {
     let on = |k: &str| v.get(k).and_then(|x| x.as_bool()).unwrap_or(true);
