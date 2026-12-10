@@ -4,3 +4,6 @@ export { needOf, type Need, type NeedTab } from "./needs";
 export { isUnread, useInbox } from "./inbox";
 export { CriteriaList } from "./CriteriaList";
 export { movePin, togglePin, usePins } from "./pins";
+
+/** Design options the agent drew (threadline/designs/…): committed with the feature, not counted as built changes. */
+export const isDesignDraft = (path: string) => path.startsWith("threadline/designs/");

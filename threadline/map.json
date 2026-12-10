@@ -77,6 +77,17 @@
               "command": "node apps/desktop/e2e/run.mjs setup"
             },
             {
+              "name": "Preview address from the server file",
+              "steps": [
+                "Open a repository without threadline/config.json",
+                "Setup opens by itself",
+                "Look at the preview address"
+              ],
+              "pass_when": "It suggests http://localhost:4173, the port server.mjs listens on",
+              "watch_out": "Ports come from the start script or the file it runs with node; frameworks fall back to their usual port",
+              "command": "node apps/desktop/e2e/run.mjs setup"
+            },
+            {
               "name": "Change the checks command later",
               "steps": [
                 "Sidebar → Repository setup",
@@ -341,6 +352,17 @@
               ],
               "pass_when": "Three options render on the canvas and B is approved",
               "watch_out": "With a preview command set the agent builds live pages instead of HTML files; this journey uses a repository without one",
+              "command": "node apps/desktop/e2e/run.mjs design"
+            },
+            {
+              "name": "Drafts are not built changes",
+              "steps": [
+                "Open the Design step of an approved feature",
+                "Draft 3 designs",
+                "Look at the Build step"
+              ],
+              "pass_when": "Build has no file count and doesn't say files changed while only design drafts exist",
+              "watch_out": "The drafts are still committed with the feature; they only stay out of the Build count",
               "command": "node apps/desktop/e2e/run.mjs design"
             },
             {
@@ -1090,6 +1112,18 @@
               "command": "node apps/desktop/e2e/run.mjs companion"
             },
             {
+              "name": "Listens on private addresses only",
+              "steps": [
+                "Settings → Phone",
+                "Check nothing listens while off",
+                "Turn the companion on",
+                "Check where it listens (lsof)"
+              ],
+              "pass_when": "It listens on loopback and private addresses, never on every interface",
+              "watch_out": "Switching Wi-Fi changes the address; the companion picks up the new one within 20 s",
+              "command": "node apps/desktop/e2e/run.mjs companion"
+            },
+            {
               "name": "No phone paired yet",
               "steps": [
                 "Sidebar → Settings → Phone",
@@ -1246,6 +1280,17 @@
               ],
               "pass_when": "The sidebar footer says Claude Code · Codex ready, and never says No agent found while it is still looking",
               "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs resources"
+            },
+            {
+              "name": "Memory warning names the Mac",
+              "steps": [
+                "Open a repository while the Mac runs short of memory",
+                "Look at the sidebar pill",
+                "Switch to Korean"
+              ],
+              "pass_when": "The pill says the Mac's memory is tight and the number is Threadline's",
+              "watch_out": "The journey makes the service report memory pressure by changing its answer in the browser",
               "command": "node apps/desktop/e2e/run.mjs resources"
             }
           ]

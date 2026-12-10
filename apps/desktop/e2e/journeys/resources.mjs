@@ -70,4 +70,22 @@ export default {
       if (!seen.at(-1)?.endsWith("ready")) throw new Error(`never ready: ${seen.join(" → ")}`);
     });
   },
+  "Memory warning names the Mac": async (t) => {
+    await t.page.route("**/__tl/rpc", async (route) => {
+      const body = route.request().postDataJSON();
+      const res = await route.fetch();
+      if (body?.method !== "resources.get") return route.fulfill({ response: res });
+      const json = await res.json();
+      if (json.ok && json.result) json.result.machine = { ...(json.result.machine ?? {}), pressure: "warn" };
+      return route.fulfill({ response: res, json });
+    });
+    await t.open(t.fixture());
+    await t.step("The Mac runs short of memory", async () => {
+      await t.see(t.page.getByText(/^Mac memory tight · Threadline /), 15_000);
+    });
+    await t.step("In Korean", async () => {
+      await t.lang("ko");
+      await t.see(t.page.getByText(/^Mac 메모리 부족 직전 · Threadline /), 15_000);
+    });
+  },
 };

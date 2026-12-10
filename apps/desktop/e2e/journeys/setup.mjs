@@ -25,6 +25,20 @@ export default {
       if (!saved.checks?.includes("npm test")) throw new Error(`saved: ${JSON.stringify(saved)}`);
     });
   },
+  "Preview address from the server file": async (t) => {
+    const repo = t.fixture("shop", { drop: ["threadline/config.json"] });
+    await t.step("Open a repository with no setup", async () => {
+      await t.open(repo);
+      await t.see("Almost ready. Here’s what Threadline found.", 20_000);
+    });
+    await t.step("The preview address is the port server.mjs listens on", async () => {
+      const report = await t.rpc("repo.setup", { repo: t.repo });
+      const url = report.detected?.preview?.url ?? report.config?.preview?.url ?? "";
+      if (url !== "http://localhost:4173") throw new Error(`setup suggests ${JSON.stringify(report.detected?.preview ?? report.config?.preview)}`);
+      const values = await t.page.locator("input").evaluateAll((els) => els.map((e) => e.value));
+      if (!values.includes("http://localhost:4173")) throw new Error(`the setup screen shows ${values.join(", ")}`);
+    });
+  },
   "Change the checks command later": async (t) => {
     const repo = t.fixture();
     await t.open(repo);
