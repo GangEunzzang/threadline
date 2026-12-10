@@ -66,6 +66,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- Cloud: a stopped Docker Desktop now shows "Docker isn't running." with `open -a Docker` to copy, instead of looking uninstalled when Threadline was opened from Finder. Docker and the other providers' checks give up after a few seconds ("Docker isn't answering"), so a hung CLI no longer holds the Cloud panel, and only the last line of what a CLI said is shown.
 - An agent that ends without a word (killed by a signal, or quitting with an error code and nothing on stderr) no longer ends its run silently: the thread, and any bot conversation, says how it ended, such as "Claude Code was stopped (signal 15) before it finished."
 
 ## 0.1.0

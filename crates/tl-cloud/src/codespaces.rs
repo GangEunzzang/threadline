@@ -1,4 +1,4 @@
-use crate::run::{installed, must, run, words, ENSURE_GIT};
+use crate::run::{installed, last_line, must, probe, run, words, Probe, ENSURE_GIT, PROBE_NETWORK};
 use std::path::Path;
 use tl_core::cloud::{shell_quote, CloudProvider, RemoteExec};
 use tl_core::ports::{Exec, Machine, MachineState, PortError, PortResult, WorkspaceProvider};
@@ -46,19 +46,28 @@ impl WorkspaceProvider for Codespaces {
             p.fix = Some("brew install gh".into());
             return p;
         }
-        if must(&gh(&["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]), Some(repo)).is_err() {
-            p.reason = Some(t!("This repository isn’t on GitHub, or gh isn’t signed in.", "이 저장소가 GitHub에 없거나 gh에 로그인돼 있지 않아요."));
-            p.fix = Some("gh auth login".into());
-            return p;
+        let not_answering = || t!("GitHub isn’t answering. Try again in a moment.", "GitHub가 응답하지 않아요. 잠시 뒤 다시 시도해 주세요.");
+        match probe(&gh(&["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]), Some(repo), PROBE_NETWORK) {
+            Probe::Done(out) if out.ok => {}
+            Probe::Slow => {
+                p.reason = Some(not_answering());
+                return p;
+            }
+            _ => {
+                p.reason = Some(t!("This repository isn’t on GitHub, or gh isn’t signed in.", "이 저장소가 GitHub에 없거나 gh에 로그인돼 있지 않아요."));
+                p.fix = Some("gh auth login".into());
+                return p;
+            }
         }
-        match run(&gh(&["api", "user/codespaces?per_page=1", "--silent"]), Some(repo), &[]) {
-            Ok(out) if out.ok => p.ready = true,
-            Ok(out) if scope_problem(&out.stderr) => {
+        match probe(&gh(&["api", "user/codespaces?per_page=1", "--silent"]), Some(repo), PROBE_NETWORK) {
+            Probe::Done(out) if out.ok => p.ready = true,
+            Probe::Done(out) if scope_problem(&out.stderr) => {
                 p.reason = Some(t!("Your GitHub sign-in doesn’t allow Codespaces yet.", "GitHub 로그인에 Codespaces 권한이 아직 없어요."));
                 p.fix = Some(SCOPE_FIX.into());
             }
-            Ok(out) => p.reason = Some(out.stderr.trim().to_string()),
-            Err(e) => p.reason = Some(e.to_string()),
+            Probe::Done(out) => p.reason = Some(t!("GitHub said: {}", "GitHub 응답: {}", last_line(&out.stderr))),
+            Probe::Slow => p.reason = Some(not_answering()),
+            Probe::Missing => p.reason = Some(t!("The GitHub CLI isn’t installed.", "GitHub CLI가 설치돼 있지 않아요.")),
         }
         p
     }
