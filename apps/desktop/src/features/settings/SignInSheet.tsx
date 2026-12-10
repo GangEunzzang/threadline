@@ -152,7 +152,7 @@ export function SignInSheet({ account, agentLabel, onClose, onTerminalApp }: { a
     let stop: (() => void) | null = null;
     let cancelled = false;
     // Cells are measured when the terminal opens, so the web mono font has to be there first or the last column runs off.
-    const fonts = document.fonts ? document.fonts.load('12px "JetBrains Mono"').catch(() => undefined) : Promise.resolve();
+    const fonts = document.fonts ? document.fonts.load('12px "JetBrains Mono Variable"').catch(() => undefined) : Promise.resolve();
     void fonts.then(() => {
       if (!cancelled) stop = begin();
     });

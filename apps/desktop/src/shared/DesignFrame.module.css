@@ -1,5 +1,5 @@
 .thumb, .large { position: relative; width: 100%; aspect-ratio: 16 / 10; overflow: hidden; background: var(--tl-soft); --design-scale: 0.25; }
-.large { border: 1px solid var(--tl-line); border-radius: 10px; }
+.large { border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); }
 .frame { position: absolute; top: 0; left: 0; width: 1280px; height: 800px; border: 0; background: #fff; transform: scale(var(--design-scale)); transform-origin: 0 0; }
 .thumb .frame { pointer-events: none; }
-.note { margin: 0; padding: 12px; font-size: 12px; color: var(--tl-muted); }
+.note { margin: 0; padding: 12px; font-size: var(--tl-size-meta); color: var(--tl-muted); }

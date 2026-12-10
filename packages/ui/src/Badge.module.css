@@ -1,0 +1,21 @@
+.badge {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--tl-line);
+  font-size: var(--tl-size-micro);
+  font-weight: var(--tl-weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--tl-sub);
+}
+.dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.neutral { background: var(--tl-soft); }
+.accent { color: var(--tl-accent); }
+.ok { color: var(--tl-ok); }
+.bad { color: var(--tl-bad); }
+.you { color: var(--tl-you); }

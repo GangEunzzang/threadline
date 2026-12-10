@@ -1,8 +1,8 @@
-.header { height: 50px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 18px 0 24px; border-bottom: 1px solid var(--tl-soft); }
-.crumbs { display: flex; align-items: center; gap: 8px; color: var(--tl-muted); font-weight: 600; min-width: 0; }
-.crumb { border: 0; background: none; padding: 4px 6px; margin: 0 -6px; border-radius: 8px; color: var(--tl-muted); font-weight: 600; }
-.crumb:hover { color: var(--tl-ink); background: var(--tl-soft); }
-.crumbCurrent { color: var(--tl-ink); font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.header { height: 44px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 20px; border-bottom: 1px solid var(--tl-line); }
+.crumbs { display: flex; align-items: center; gap: 6px; color: var(--tl-muted); font-weight: var(--tl-weight-medium); min-width: 0; }
+.crumb { border: 0; background: none; height: 24px; padding: 0 6px; margin: 0 -6px; border-radius: var(--tl-radius-sm); color: var(--tl-muted); font-weight: var(--tl-weight-medium); transition: background-color var(--tl-dur-fast) var(--tl-ease), color var(--tl-dur-fast) var(--tl-ease); }
+.crumb:hover { color: var(--tl-ink); background: var(--tl-hover); }
+.crumbCurrent { color: var(--tl-ink); font-weight: var(--tl-weight-medium); font-size: var(--tl-size-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sep { color: var(--tl-line-strong); }
 .grow { flex: 1; }
 .body { flex: 1; min-height: 0; overflow: auto; }

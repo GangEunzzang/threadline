@@ -1,0 +1,270 @@
+# Design
+
+How Threadline looks and behaves. This page is the source of truth for the interface: tokens live in `packages/ui/src/tokens.css`, shared components in `packages/ui`, and every screen follows what is written here. When a screen and this page disagree, change the screen or change this page in the same pull request.
+
+Contents: [Direction](#direction) · [Principles](#principles) · [Tokens](#tokens) · [Layout and app shell](#layout-and-app-shell) · [Components](#components) · [States](#states) · [Keyboard](#keyboard) · [Copy](#copy) · [Light and dark](#light-and-dark) · [Accessibility](#accessibility) · [Speed and the machine](#speed-and-the-machine) · [Do and don't](#do-and-dont) · [Checklist for UI pull requests](#checklist-for-ui-pull-requests)
+
+## Direction
+
+Threadline is a tool people keep open all day next to their editor, so it should feel like Linear: dense, calm and quick, with nothing on screen that doesn't help.
+
+- **Neutral greys, one accent.** Surfaces are near-neutral greys. The accent (indigo-violet) is used for the primary action, focus, selection in pickers and agent activity. Everything else is grey.
+- **Hairlines, not shadows.** Surfaces are separated by 1px lines and a small step in lightness. Real shadows are only for things that float: menus, popovers, dialogs, toasts.
+- **Inter-style type at 13px.** Pretendard (Inter's Latin with Korean glyphs), a tight scale, medium weights (510 and 590 rather than 500 and 700) and tabular numbers.
+- **Compact rows.** 28–32px controls and rows, a quiet hover fill and a slightly stronger selected fill. No cards inside cards.
+- **Keyboard first.** ⌘K reaches everything, and shortcuts are printed next to the actions they trigger.
+- **Crisp focus.** A 2px accent ring on whatever has keyboard focus, always.
+- **Quick motion.** 120–200ms with a standard ease. Nothing bounces. Reduced motion turns movement off.
+- **Dark first, light equal.** Dark mode is designed, not inverted. Light mode gets the same care.
+
+## Principles
+
+1. **Never lose work.** Text saves as you type: specs, chat drafts, comments, answers. There is no Save button for text. Agent runs live in the background service, so closing the window or a UI crash never stops them. Deleting a feature, discarding comments and cleaning up folders can be undone for 10 seconds. Confirmation dialogs are only for actions that can't be undone: merge, deploy to production, permanent delete. A half-written answer to an agent stays as a draft, with a dot on the composer.
+2. **You always know what the agents are doing.** A running agent shows its state in four places: the sidebar, the feature row, the thread and the Dock badge. "Needs you" reaches you within a second: an OS notification, the inbox, and orange everywhere it shows. A paused run says why in words ("Waiting for your answer", "Hit the rate limit, resumes 14:20"). A spinner that lasts more than 2 seconds gets a line saying what it waits for.
+3. **One thing to do, at the top.** Every screen opens with what needs you: the count on Features, the Next step card on a feature. Each screen has at most one primary button: the next step.
+4. **Say it once.** The same item never appears twice on one screen.
+5. **State in words and color, not decoration.** Text color shows state. No colored stripes on the left edge of rows. Color means state only: accent means an agent is working, orange means you are needed, green means done, red means failed.
+6. **Plain words.** "feature folder", not "worktree"; "send back to the agent", not "re-dispatch". See [Copy](#copy).
+7. **Every state is designed.** Empty, loading, error, offline and long content, in light and dark. See [States](#states).
+
+## Tokens
+
+All values are CSS custom properties on `:root`. Components and screens use tokens only; a raw hex, px font size or px radius in a module is a bug. Themes (Settings → Appearance, imported themes) override the color tokens and nothing else.
+
+### Color
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--tl-chrome` | `#f4f4f5` | `#0e0e10` | App background behind the main panel; the sidebar |
+| `--tl-panel` | `#ffffff` | `#141416` | The main panel, lists, cards |
+| `--tl-sunken` | `#fafafa` | `#111113` | Secondary columns, wells, code blocks |
+| `--tl-raised` | `#ffffff` | `#1b1b1e` | Buttons, inputs, menus, dialogs, toasts |
+| `--tl-soft` | `#f0f0f2` | `#212124` | Quiet fills: segmented-control tracks, skeletons, chips |
+| `--tl-line` | `#e7e7ea` | `#242428` | Hairlines and dividers |
+| `--tl-line-strong` | `#d4d4d9` | `#323238` | Control borders, empty knots |
+| `--tl-ink` | `#1b1b1f` | `#ededef` | Primary text |
+| `--tl-sub` | `#4e4e56` | `#b0b0b8` | Secondary text, idle nav items |
+| `--tl-muted` | `#6b6b74` | `#8c8c96` | Metadata, placeholders, hints |
+| `--tl-accent` | `#5b56d6` | `#8b87ff` | Primary buttons, focus, agent activity, links |
+| `--tl-accent-ink` | `#ffffff` | `#0e0e10` | Text and icons on `--tl-accent` |
+| `--tl-accent-soft` / `-deep` | `#eeedfc` / `#4540b5` | `#1f1e3b` / `#b9b6ff` | Accent tint and the text that sits on it |
+| `--tl-you` / `-soft` / `-line` | `#bd410c` … | `#f9934a` … | Waiting on you |
+| `--tl-ok` / `-soft` | `#17744a` … | `#4cc38a` … | Done, passed |
+| `--tl-bad` / `-soft` | `#c4292f` … | `#ff6b70` … | Failed, destructive |
+| `--tl-hover` | ink at 5% | ink at 5% | Hover fill on rows and quiet buttons |
+| `--tl-selected` | ink at 8% | ink at 8% | Current nav item, selected row, highlighted menu item |
+| `--tl-focus` | accent | accent | Focus ring |
+| `--tl-scrim` | | | Behind dialogs |
+| `--tl-term-*` | | | Terminal and log output, the same in both themes |
+
+`--tl-hover` and `--tl-selected` are mixed from `--tl-ink`, so every theme, including imported ones, gets them for free.
+
+### Type
+
+`--tl-font` is Pretendard Variable, bundled with the app (no network). Its Latin glyphs are Inter. `--tl-mono` is JetBrains Mono Variable, also bundled, for code, paths, branches and commands. Numbers are tabular everywhere (set on `body`).
+
+| Token | Size | Use |
+|---|---|---|
+| `--tl-size-micro` | 11px | Badges, counts, shortcut hints, group labels |
+| `--tl-size-meta` | 12px | Metadata, secondary lines, hints |
+| `--tl-size-body` | 13px | Body text, rows, controls (the base) |
+| `--tl-size-doc` | 14px | Long reading text such as specs and docs |
+| `--tl-size-section` | 14px | Panel and section titles (with `--tl-weight-strong`) |
+| `--tl-size-title` | 18px | Screen headlines |
+| `--tl-size-display` | 24px | Welcome and big empty states only |
+
+| Token | Weight | Use |
+|---|---|---|
+| (none) | 400 | Body text |
+| `--tl-weight-medium` | 510 | Labels, rows, buttons, nav |
+| `--tl-weight-strong` | 590 | Titles, emphasis, the current item |
+
+Line height is 1.5 for text and 1 inside controls. Letter spacing is a hair negative (−0.006em) for the UI and −0.01em to −0.02em for titles. No uppercase labels.
+
+### Spacing
+
+A 4px grid: `--tl-space-1` 2 · `-2` 4 · `-3` 6 · `-4` 8 · `-5` 12 · `-6` 16 · `-7` 20 · `-8` 24 · `-9` 32 · `-10` 48. Inside a row, 8px between icon and text and 12px between groups. Screen content gets 28–32px of side padding and a max width of about 880px for lists, 720px for reading.
+
+### Size
+
+| Token | Value | Use |
+|---|---|---|
+| `--tl-control` | 28px | Buttons, inputs, nav items, segmented controls |
+| `--tl-control-lg` | 34px | The one large call to action on an empty or welcome screen |
+| `--tl-row` | 30px | Dense list rows; rows with two lines grow to 40–44px |
+| Header | 44px | Every screen header |
+| Sidebar | 232px | Fixed width |
+
+### Radius
+
+| Token | Value | Use |
+|---|---|---|
+| `--tl-radius-sm` | 4px | Kbd, small tags, segment items, icon buttons under 24px |
+| `--tl-radius-control` | 6px | Buttons, inputs, rows, nav items, menu items |
+| `--tl-radius-card` | 8px | Cards, popovers, menus, the composer |
+| `--tl-radius-lg` | 12px | The main panel, dialogs, the palette |
+| `999px` / `50%` | | Badges, switches, avatars, dots |
+
+### Elevation
+
+| Level | Token | Looks like | Use |
+|---|---|---|---|
+| 0 | none | Flat on its parent | Rows, sections |
+| 1 | `--tl-shadow` | A 1px hairline (plus a 2px shadow in light) | Cards, the main panel, the search field |
+| 2 | `--tl-shadow-pop` | Hairline and a soft, wide shadow | Menus, popovers, dialogs, toasts |
+
+Don't stack a `border` and `--tl-shadow` on the same element: the token already draws the line. Floating surfaces use `--tl-raised`.
+
+### Motion
+
+| Token | Value | Use |
+|---|---|---|
+| `--tl-dur-fast` | 120ms | Hover, press, color changes |
+| `--tl-dur` | 160ms | Dialogs and popovers appearing, toggles |
+| `--tl-dur-slow` | 200ms | Larger panels, content swaps |
+| `--tl-ease` | `cubic-bezier(0.2, 0, 0, 1)` | Default |
+| `--tl-ease-out` | `cubic-bezier(0, 0, 0.2, 1)` | Things entering |
+
+Animate `opacity`, `transform`, `background-color`, `color` and `box-shadow` only. Dialogs fade in and rise 4px. With reduced motion turned on, durations drop to near zero, so things appear without moving.
+
+### Icons
+
+One set, in `packages/ui/src/Icon.tsx`: 16px grid, 1.5px stroke that stays 1.5px at every size, round caps and joins, `currentColor`. Use 16px in nav and buttons, 14px inside compact controls, 12px inline with meta text, 20px in empty states. An icon shares its text's color; an idle nav icon is `--tl-muted` and turns `--tl-ink` on hover or when current. One meaning per icon: don't reuse `docs` for Settings.
+
+## Layout and app shell
+
+```
+┌──────────┬───────────────────────────────────────────────┐
+│ sidebar  │ ┌ header 44px: crumbs · · · · · tools · primary┐│
+│ 232px    │ │                                             ││
+│ chrome   │ │ screen body (panel)                         ││
+│          │ │                                             ││
+│          │ └─────────────────────────────────────────────┘│
+└──────────┴───────────────────────────────────────────────┘
+```
+
+- **Sidebar** on `--tl-chrome`: repositories, the Jump to… field (⌘K), the main nav, plugin panels, then help, Agents, Settings, Repository setup and Shortcuts at the bottom, then status. Nav items are 28px, `--tl-sub` text; hover is `--tl-hover`; the current item is `--tl-selected` with `--tl-ink` text and icon. Counts sit at the right in `--tl-size-micro`.
+- **Main panel** is inset 8px from the window edge, `--tl-panel`, `--tl-radius-lg`, `--tl-shadow`.
+- **Header**: 44px, hairline under it, breadcrumbs on the left (current crumb in `--tl-ink`), tools on the right, at most one primary button, last.
+- **Feature screen**: the chat column (400px) on the left, the stage column on the right on `--tl-sunken`: the five stage tabs, the Next step card, then the stage's own panel.
+- **Lists** are centred at about 880px. **Settings** sections are groups of rows inside one card each.
+- Works at 1280, 1440 and 1920px wide. Long names truncate with the full text on hover; tables scroll sideways rather than squeezing.
+
+## Components
+
+`packages/ui` has `Button`, `Badge`, `Kbd`, `Icon`, `Knot` and `MiniThread`. Screens build the rest from tokens in their own CSS modules. Inline `style={{…}}` is not allowed anywhere (`grep -rn "style={{" apps/desktop/src packages/ui/src` must print nothing); dynamic values go through CSS variables set from a ref. A new shared component goes in `packages/ui` only when two or more screens need it.
+
+**Button** (`kind`):
+
+| Kind | Looks like | Use |
+|---|---|---|
+| `primary` | Accent fill | The one next step on the screen |
+| `secondary` (default) | Raised, 1px `--tl-line-strong` inset border | Other actions |
+| `ghost` | Text only, hover fill | Toolbar and row actions |
+| `danger` | Red tint | Destructive actions, behind a confirm or undo |
+
+28px tall, 10px side padding, 6px radius, `--tl-weight-medium`. `size="large"` (34px) only for the main call to action on an empty or welcome screen. Icon first, 14–16px, same color as the label.
+
+**Inputs**: 28–34px, `--tl-raised`, 1px `--tl-line` border, `--tl-radius-control`. Focus is a 2px accent ring inside the edge. A field inside a bordered box (the composer, search boxes) turns the box's border accent with `:focus-within` and hides its own ring.
+
+**Rows** (lists, menus, palette): full-width, `--tl-radius-control`, hover `--tl-hover`, current `--tl-selected`. Row actions (pin, remove) appear on hover and on focus. Two-line rows: name in `--tl-ink`, meta in `--tl-muted` at `--tl-size-meta`.
+
+**Segmented controls** (tabs inside a screen, filters): a `--tl-soft` track with 2px padding; items are 24px, `--tl-sub`; the current item is `--tl-raised` with a hairline and `--tl-ink` text. Use `role="tablist"` and `aria-selected`.
+
+**Badges and status pills**: `Badge` is a 20px pill with a hairline, `--tl-size-micro`, and a 6px dot in the tone's color (`accent`, `ok`, `bad`, `you`); `neutral` has no dot. Words always say the state; the color only repeats it.
+
+**Kbd**: 18px, `--tl-radius-sm`, hairline, `--tl-sunken`, `--tl-size-micro`. Shortcut hints elsewhere use the same size and color without the box.
+
+**Menus and popovers**: `--tl-raised`, `--tl-radius-card`, `--tl-shadow-pop`, 4–8px padding, 28px items. Esc closes; focus returns to the trigger.
+
+**Dialogs**: native `<dialog>`, `--tl-raised`, `--tl-radius-lg`, `--tl-shadow-pop`, scrim behind. Title at `--tl-size-section`, actions bottom-right, primary last.
+
+**Command palette** (⌘K): 640px, 14vh from the top, 52px input, grouped results with 36px items, shortcut hints on the right, a footer with ↑↓ / Enter / Esc.
+
+**Toasts** (undo bars): `--tl-raised`, `--tl-radius-card`, `--tl-shadow-pop`, bottom centre, an accent text button for the action.
+
+**Stage marks** (`Knot`, the stage tabs): one state each.
+
+| State | Mark | Color |
+|---|---|---|
+| Waiting | Number | Muted |
+| Active | Number | Accent |
+| Needs you | Number | You |
+| Done | Check | OK |
+| Failed | Cross | Bad |
+| Skipped | Dash | Muted |
+
+## States
+
+No screen ships until each of these exists, in light and dark:
+
+- **Empty**: first time, centred, a 44px icon tile (`--tl-raised` with a hairline, `--tl-sub` icon), a title at `--tl-size-title`, one line of help in `--tl-muted`, and one action to get started. No illustrations, no accent-filled tiles.
+- **Loading**: a skeleton in the final layout (`--tl-soft` bars, 10px tall, `--tl-radius-sm`), never a blank page. After 2 seconds, add a line saying what it waits for.
+- **Error**: what happened, what was kept, and the next action, using the shared `Notice`. Never a raw stack trace.
+- **Offline or no agent**: the guided fix as a card that offers to do it ("Install Codex", "Sign in again"), not only an error line.
+- **Long content**: truncation with the full text on hover; sideways scrolling for tables.
+
+## Keyboard
+
+- Every action is in ⌘K, with its shortcut shown. Menus and tooltips show shortcuts too. Shortcuts can be changed in Settings → Keyboard shortcuts; ⌘/ lists them.
+- Focus is always visible (2px `--tl-focus` ring, 2px offset; inside the edge for text fields) and never lost when a dialog closes. Esc closes the topmost layer.
+- Lists, menus and the palette move with ↑↓ and open with Enter.
+- **Korean, Japanese and Chinese input**: Enter while the IME is composing never sends. Tested in CI.
+- Drag and drop works wherever a file makes sense: chat, design options and issue text.
+
+## Copy
+
+Interface text is short, plain and says what happened or what to do next. English and Korean ship together; the rules, the shared word list and how to add strings are in [i18n.md](i18n.md). Korean copy ends in nouns where it can, has no explanatory sentences on controls and no made-up translated jargon. Sentence case everywhere, including buttons and headings.
+
+## Light and dark
+
+- Both themes use the same token names. `data-theme="light"` or `"dark"` on the root overrides the system; Settings → Appearance also offers Solarized light and dark, High contrast and imported themes.
+- Dark is not an inverted light theme: surfaces step up in lightness as they come forward (chrome → panel → raised → soft), lines are a little lighter than the surface they sit on, and the accent is lighter with dark text on it.
+- Shadows nearly vanish in dark; the hairline does the work.
+- Check every screen in both. The e2e harness can switch with `t.theme("dark")`.
+
+## Accessibility
+
+- Text contrast is at least 4.5:1 in every built-in theme, including `--tl-muted` on `--tl-panel`, `--tl-chrome`, `--tl-raised` and `--tl-sunken`, and state colors on their soft tints. Imported themes are checked for text, secondary, muted, on-accent and sidebar contrast before they apply (`shared/themeImport.ts`).
+- Focus rings are visible on every interactive element.
+- Every icon-only button has a label. Live regions announce agent state changes.
+- With reduced motion on, nothing moves.
+
+## Speed and the machine
+
+| Moment | Budget |
+|---|---|
+| App start to usable list | < 800 ms warm, < 1.5 s cold |
+| ⌘K opens | < 50 ms |
+| Switch between features | < 100 ms, from cache |
+| Keystroke to screen | < 16 ms, with 100k lines of logs open |
+| Idle CPU with no runs | ~0 % |
+
+A limit on parallel agents (default 3) queues the rest and shows the queue. Old feature folders are cleaned up on a schedule and disk use is visible. No telemetry unless the user turns it on.
+
+## Do and don't
+
+| Do | Don't |
+|---|---|
+| Use `--tl-*` tokens for every color, size, radius, duration | Hard-code hex, px font sizes or px radii in a module |
+| Separate surfaces with a hairline or a step in lightness | Put shadows on cards that don't float |
+| One primary button per screen, last in the header | Two accent buttons side by side |
+| `--tl-hover` / `--tl-selected` for row and nav states | White or accent-filled pills for the current nav item |
+| Grey icons that take their text's color | Colored icons for decoration |
+| Words that say the state, color that repeats it | A colored stripe or badge as the only signal |
+| Segmented control for in-screen tabs | Ink-filled (black/white) active pills |
+| Sentence case labels | UPPERCASE kickers with letter spacing |
+| 120–200ms transitions with `--tl-ease` | Bounces, long fades, animating layout |
+| Empty states with one action | Big accent tiles or illustrations |
+
+## Checklist for UI pull requests
+
+- [ ] Hover, focus, active, disabled and loading states
+- [ ] Empty, error and long-text cases
+- [ ] Light and dark
+- [ ] 1280, 1440 and 1920px wide
+- [ ] Keyboard only: reachable, visible focus, Esc
+- [ ] IME composition in every text field
+- [ ] Copy against [Copy](#copy): plain words, one primary action
+- [ ] No `style={{` and no raw values in CSS modules
+- [ ] Screenshots of each state in the pull request

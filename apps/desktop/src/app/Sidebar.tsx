@@ -136,7 +136,7 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
           {t("automations")}
         </button>
         <button className={`${styles.navItem} ${view.name === "sessions" ? styles.navActive : ""}`} onClick={() => go({ name: "sessions" })}>
-          <Icon name="agents" />
+          <Icon name="stack" />
           {t("sessions")}
         </button>
         <button className={`${styles.navItem} ${view.name === "new" ? styles.navActive : ""}`} onClick={() => go({ name: "new" })}>
@@ -159,7 +159,7 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
       <div className={styles.spacer} />
       <div className={styles.help}>
         <button className={`${styles.navItem} ${guideOpen ? styles.navActive : ""}`} onClick={() => setGuide(!guideOpen)} aria-pressed={guideOpen}>
-          <Icon name="docs" />
+          <Icon name="help" />
           {t("guide")}
         </button>
         <button className={`${styles.navItem} ${view.name === "agents" || view.name === "resources" ? styles.navActive : ""}`} onClick={() => go({ name: "agents" })}>
@@ -167,7 +167,7 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
           {t("agents")}
         </button>
         <button className={`${styles.navItem} ${view.name === "settings" || view.name === "bots" ? styles.navActive : ""}`} onClick={() => go({ name: "settings" })}>
-          <Icon name="docs" />
+          <Icon name="settings" />
           {t("settings")}
         </button>
         <button className={styles.navItem} onClick={onSetup}>
@@ -175,7 +175,7 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
           {t("setup")}
         </button>
         <button className={styles.navItem} onClick={onShortcuts}>
-          <Icon name="agents" />
+          <Icon name="keyboard" />
           {t("shortcuts")}
           <span className={styles.kbdHint}>{showKeys(shortcutKeys)}</span>
         </button>

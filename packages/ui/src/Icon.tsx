@@ -1,3 +1,5 @@
+import styles from "./Icon.module.css";
+
 const paths = {
   features: "M3 4h10M3 8h10M3 12h6",
   plus: "M8 3v10M3 8h10",
@@ -45,6 +47,8 @@ const paths = {
   mic: "M6 3.5a2 2 0 0 1 4 0v4a2 2 0 0 1-4 0zM4 7.5a4 4 0 0 0 8 0M8 11.5v2.5",
   gauge: "M2.5 11a5.5 5.5 0 1 1 11 0M8 11l2.5-3",
   inbox: "M2.5 9.5h3l1 2h3l1-2h3M2.5 9.5 4 3.5h8l1.5 6v3h-11z",
+  keyboard: "M2 4.5h12v7H2zM4.5 7h.01M7 7h.01M9.5 7h.01M12 7h.01M5 9.5h6",
+  help: "M8 14a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM6.3 6.2a1.8 1.8 0 0 1 3.5.6c0 1.2-1.8 1.5-1.8 2.6M8 11.3h.01",
   settings: "M8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM8 2v1.6M8 12.4V14M2 8h1.6M12.4 8H14M3.8 3.8l1.1 1.1M11.1 11.1l1.1 1.1M3.8 12.2l1.1-1.1M11.1 4.9l1.1-1.1",
 } as const;
 
@@ -52,7 +56,7 @@ export type IconName = keyof typeof paths;
 
 export function Icon({ name, size = 16, color = "currentColor" }: { name: IconName; size?: number; color?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke={color} strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: "none" }}>
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke={color} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={styles.icon}>
       <path d={paths[name]} />
     </svg>
   );
