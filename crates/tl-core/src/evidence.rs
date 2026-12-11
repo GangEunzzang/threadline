@@ -156,6 +156,50 @@ pub fn inside_run(name: &str) -> bool {
     !name.is_empty() && !name.starts_with('/') && !name.contains('\\') && !name.split('/').any(|p| p == ".." || p.is_empty())
 }
 
+/// The code a run tested: the checkout's commit when it started.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct TestedCode {
+    pub commit: String,
+    /// The commit's title, with its pull request number first when it has one: `#215 Category keywords`.
+    pub title: String,
+    /// The checkout had uncommitted changes too.
+    #[serde(default)]
+    pub dirty: bool,
+}
+
+impl TestedCode {
+    pub fn short(&self) -> &str {
+        &self.commit[..self.commit.len().min(7)]
+    }
+}
+
+/// A commit's title as people know it: a merged pull request's own title, or a squash's subject, led by `#N`.
+pub fn commit_title(message: &str) -> String {
+    let mut lines = message.lines().map(str::trim);
+    let subject = lines.next().unwrap_or_default();
+    if let Some(rest) = subject.strip_prefix("Merge pull request #") {
+        let number: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        if !number.is_empty() {
+            let body = lines.find(|l| !l.is_empty()).map(str::to_string);
+            let branch = rest.split_once(" from ").map(|(_, b)| b.rsplit('/').next().unwrap_or(b).to_string());
+            return match body.or(branch) {
+                Some(t) => format!("#{number} {t}"),
+                None => format!("#{number}"),
+            };
+        }
+    }
+    if let Some(open) = subject.rfind("(#")
+        && subject.ends_with(')')
+    {
+        let number = &subject[open + 2..subject.len() - 1];
+        if !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()) {
+            return format!("#{number} {}", subject[..open].trim_end());
+        }
+    }
+    subject.to_string()
+}
+
 /// One run of a map screen's journeys.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -211,6 +255,8 @@ pub struct MapRun {
     /// Its recording was deleted to save space; the step screenshots remain.
     #[serde(default)]
     pub video_cleared: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tested: Option<TestedCode>,
 }
 
 impl MapRun {
@@ -314,6 +360,9 @@ pub struct RunBatch {
     pub finished_ms: Option<i64>,
     pub stopped: bool,
     pub items: Vec<BatchItem>,
+    /// The code the batch tested, from its first run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tested: Option<TestedCode>,
 }
 
 impl RunBatch {
@@ -463,6 +512,8 @@ pub struct RunSummary {
     /// The journey file the command names isn't there, so nothing was checked.
     #[serde(default)]
     pub no_journey: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tested: Option<TestedCode>,
 }
 
 /// Output of a command whose script or module isn't there, from node, python, ruby, sh and friends.
@@ -482,6 +533,7 @@ impl From<&MapRun> for RunSummary {
             steps_passed: count(StepStatus::Pass),
             cover: r.cover().map(String::from),
             no_journey: r.no_journey(),
+            tested: r.tested.clone(),
         }
     }
 }
@@ -489,6 +541,15 @@ impl From<&MapRun> for RunSummary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_the_tested_commit_like_its_pull_request() {
+        assert_eq!(commit_title("Merge pull request #215 from me/feat/214-category-keywords\n\nCategory keywords from the server\n"), "#215 Category keywords from the server");
+        assert_eq!(commit_title("Merge pull request #9 from me/fix-login"), "#9 fix-login");
+        assert_eq!(commit_title("feat: budget alerts (#214)"), "#214 feat: budget alerts");
+        assert_eq!(commit_title("fix: keep (some) parens"), "fix: keep (some) parens");
+        assert_eq!(TestedCode { commit: "4e6671ca23f2".into(), title: String::new(), dirty: false }.short(), "4e6671c");
+    }
 
     #[test]
     fn a_command_whose_journey_file_is_missing_ran_no_journey() {

@@ -384,7 +384,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
           {map.error && <Notice>{map.error.message}</Notice>}
           {draft.error && <Notice onDismiss={() => draft.reset()}>{draft.error.message}</Notice>}
           {followed.error && <Notice onDismiss={() => followed.reset()}>{followed.error.message}</Notice>}
-          {checkout.asking && <CheckoutCard repo={repo.path} view={checkout.asking} onUpdated={checkout.updated} onRunAnyway={checkout.runAnyway} onDismiss={checkout.dismiss} />}
+          {checkout.asking && <CheckoutCard repo={repo.path} view={checkout.asking} error={checkout.error} onUpdated={checkout.updated} onRunAnyway={checkout.runAnyway} onDismiss={checkout.dismiss} />}
           {v && showsHere(v.queue.ready, null) && <GetReadyPanel repo={repo.path} view={v.queue.ready} onQueue={setQueue} />}
           {v && !v.queue.ready && <FixedOnMac repo={repo.path} notes={v.queue.fixed} />}
           {ready.error && <Notice onDismiss={ready.clearError}>{ready.error}</Notice>}

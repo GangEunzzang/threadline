@@ -121,6 +121,43 @@ fn a_checkout_behind_its_remote_is_reported_and_updated_only_when_clean() {
 }
 
 #[test]
+fn before_runs_a_clean_checkout_catches_up_by_itself_only_with_the_setting_on() {
+    tl_core::i18n::set_korean(false);
+    let p = parts(RepoConfig::default());
+    p.vcs.behind.store(3, std::sync::atomic::Ordering::SeqCst);
+    p.app.set_ready_settings(tl_core::ready::ReadySettings { fix_without_asking: false, install_without_asking: false }).expect("saves");
+    assert_eq!(p.app.catch_up_checkout().expect("checks").behind, 3, "asks with the setting off");
+    assert!(p.vcs.updates.lock().expect("lock").is_empty());
+
+    p.app.set_ready_settings(tl_core::ready::ReadySettings::default()).expect("saves");
+    p.vcs.dirty.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(p.app.catch_up_checkout().expect("checks").behind, 3, "uncommitted changes are never touched");
+    assert!(p.vcs.updates.lock().expect("lock").is_empty());
+
+    p.vcs.dirty.store(false, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(p.app.catch_up_checkout().expect("updates").behind, 0);
+    assert_eq!(*p.vcs.updates.lock().expect("lock"), vec!["origin/main fast-forward".to_string()]);
+    let fixed = p.app.queue_view().fixed;
+    assert_eq!((fixed[0].fix.as_str(), fixed[0].item.as_str(), fixed[0].auto), ("Updated to latest", "The code was 3 commits behind origin/main", true));
+}
+
+#[test]
+fn a_run_and_run_all_keep_the_commit_they_tested() {
+    let p = parts(RepoConfig::default());
+    *p.vcs.head.lock().expect("lock") = Some("4e6671ca23f2b14d00696b386a42f48b59cce456".into());
+    p.vcs.commits.lock().expect("lock").push("Merge pull request #215 from me/feat/214-category-keywords".into());
+    p.maps.0.lock().expect("lock").replace(shop(vec![screen("cart", "/cart", "src/cart.js")]));
+    p.app.run_screen("cart").expect("runs");
+    let run = p.app.screen_runs("cart", None).expect("runs").into_iter().next().expect("run");
+    let tested = run.tested.expect("tested");
+    assert_eq!((tested.short(), tested.title.as_str(), tested.dirty), ("4e6671c", "#215 214-category-keywords", false));
+    finish(&p, PASSED, 0);
+    wait_until("the run to end", || p.app.queue_view().current.is_none());
+    let batch = p.app.run_all(RunScope::All).expect("runs all").batch.expect("batch");
+    assert_eq!(batch.tested.map(|t| t.commit), Some("4e6671ca23f2b14d00696b386a42f48b59cce456".to_string()));
+}
+
+#[test]
 fn a_screen_whose_journey_file_is_missing_shows_no_journey_and_run_all_skips_it() {
     let p = parts(RepoConfig::default());
     p.maps.0.lock().expect("lock").replace(shop(vec![screen("extra", "/extra", "src/extra.js")]));

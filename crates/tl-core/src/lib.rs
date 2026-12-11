@@ -57,7 +57,7 @@ pub use automation::{Automation, AutomationNotice, AutomationRun, AutomationView
 pub use design::{Pin, PinAuthor, VariantTarget};
 pub use design_system::{ComponentInfo, DesignSystemView, OffSystem, PresetInfo, SystemSource, Token, TokenKind, TokenValue};
 pub use docs::{DocChange, DocDraft, DocEntry, DocHit, DocSource, DocsView, DraftState, PendingDocChange};
-pub use evidence::{BatchItem, BatchOutcome, EvidenceStep, Hotspot, LiveStream, MapRun, QueueView, QueuedRun, RunBatch, RunScope, RunComparison, RunSummary, StepChange, StepPair, StepStatus};
+pub use evidence::{BatchItem, BatchOutcome, EvidenceStep, Hotspot, LiveStream, MapRun, QueueView, QueuedRun, RunBatch, RunScope, RunComparison, RunSummary, StepChange, StepPair, StepStatus, TestedCode};
 pub use prototype::{ProtoFrame, ProtoJourney, ProtoScreen, Prototype};
 pub use starter::{StackHints, Starter, StarterKind, StarterWritten};
 pub use event::{DesignVariant, Event, EventKind, FileChange, LiveOption, RunPurpose, ShipMethod};
