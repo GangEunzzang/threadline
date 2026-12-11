@@ -178,6 +178,10 @@ pub trait Vcs: Send + Sync {
     fn subject(&self, _dir: &Path, _commit: &str) -> PortResult<String> {
         Err(PortError::new("not supported"))
     }
+    /// The whole message of a commit.
+    fn message(&self, dir: &Path, commit: &str) -> PortResult<String> {
+        self.subject(dir, commit)
+    }
     /// Some remote branch already has this commit.
     fn on_remote(&self, _dir: &Path, _commit: &str) -> bool {
         false

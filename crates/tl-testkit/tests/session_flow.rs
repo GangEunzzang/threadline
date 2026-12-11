@@ -497,6 +497,17 @@ fn pull_request_text_status_feedback_and_repush() {
 }
 
 #[test]
+fn finished_work_lists_the_build_and_the_merge_newest_first() {
+    let (app, _, _, id) = shipped_with("Done.", false);
+    let done = app.finished().expect("lists");
+    let kinds: Vec<_> = done.iter().map(|f| (f.kind, f.ok, f.feature.clone())).collect();
+    assert_eq!(kinds, vec![(tl_core::housekeeping::FinishedKind::Merged, true, Some(id.clone())), (tl_core::housekeeping::FinishedKind::Build, true, Some(id))]);
+    assert_eq!(done[0].title, "Fast mode");
+    assert_eq!(done[0].detail, "main");
+    assert_ne!(done[0].key, done[1].key);
+}
+
+#[test]
 fn worktrees_can_be_kept_removed_and_come_back() {
     let (app, id) = built_app();
     let list = app.worktrees().expect("lists");

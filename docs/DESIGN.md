@@ -143,7 +143,7 @@ One set, in `packages/ui/src/Icon.tsx`: 16px grid, 1.5px stroke that stays 1.5px
 └──────────┴───────────────────────────────────────────────┘
 ```
 
-- **Sidebar** on `--tl-chrome`: repositories, the Jump to… field (⌘K), the main nav, plugin panels, then help, Agents, Settings, Repository setup and Shortcuts at the bottom, then status. Nav items are 28px, `--tl-sub` text; hover is `--tl-hover`; the current item is `--tl-selected` with `--tl-ink` text and icon. Counts sit at the right in `--tl-size-micro`.
+- **Sidebar** on `--tl-chrome`: **All work** and **Done** (across every repository), then repositories, the Jump to… field (⌘K), the main nav, plugin panels, then help, Agents, Settings, Repository setup and Shortcuts at the bottom, then status. Nav items are 28px, `--tl-sub` text; hover is `--tl-hover`; the current item is `--tl-selected` with `--tl-ink` text and icon. Counts sit at the right in `--tl-size-micro`.
 - **Main panel** is inset 8px from the window edge, `--tl-panel`, `--tl-radius-lg`, `--tl-shadow`.
 - **Header**: 44px, hairline under it, breadcrumbs on the left (current crumb in `--tl-ink`), tools on the right, at most one primary button, last. Tools are ghost buttons with a 14px icon and a label; a toggled tool (a panel that is open) shows `--tl-selected`. Groups are split by a 1px rule, and rarely used actions (Pin, Mute) live in one ⋯ overflow menu at the end.
 - **Feature screen**: the chat column (400px) on the left, the stage column on the right on `--tl-sunken`: the stage bar (five tabs on `--tl-panel` with a hairline under them; mark, label and a one-line muted note; the current tab is `--tl-selected`), the Next step card, then the stage's own panel.

@@ -13,10 +13,12 @@ import { useMachine } from "../shared/machine";
 import { showKeys, useBinding } from "../shared/keymap";
 import { panelsOf, usePlugins } from "../entities/plugin";
 import { rememberAgentNames } from "../shared/agentName";
+import { useUnreadDoneCount } from "../features/work";
 
 const text: Dict<
   | "main" | "more" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "automations" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting"
   | "starting" | "looking" | "ready" | "noAgent" | "awake" | "awakeTitle" | "sessions" | "plugins" | "pluginStopped"
+  | "everywhere" | "allWork" | "needsYou" | "done" | "doneNew"
 > = {
   en: {
     main: "Main",
@@ -45,6 +47,11 @@ const text: Dict<
     awakeTitle: "Change in Settings → This Mac",
     plugins: "Plugins",
     pluginStopped: "Stopped",
+    everywhere: "Every repository",
+    allWork: "All work",
+    needsYou: "{n} waiting on you, every repository",
+    done: "Done",
+    doneNew: "{n} finished, not reviewed",
   },
   ko: {
     main: "메인",
@@ -72,13 +79,18 @@ const text: Dict<
     awake: "잠자기 방지 중",
     plugins: "플러그인",
     pluginStopped: "멈춤",
+    everywhere: "모든 저장소",
+    allWork: "전체 작업",
+    needsYou: "모든 저장소에서 {n}개가 나를 기다려요",
+    done: "완료",
+    doneNew: "확인 안 한 완료 {n}개",
     awakeTitle: "설정 → 이 Mac에서 바꿀 수 있어요",
   },
 };
 
-type Props = { connection: "connecting" | "connected" | "lost"; waiting: number; docChanges: number; onSetup: () => void; onShortcuts: () => void; onPalette: () => void };
+type Props = { connection: "connecting" | "connected" | "lost"; waiting: number; needsYou: number; docChanges: number; onSetup: () => void; onShortcuts: () => void; onPalette: () => void };
 
-export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts, onPalette }: Props) {
+export function Sidebar({ connection, waiting, needsYou, docChanges, onSetup, onShortcuts, onPalette }: Props) {
   const t = useT(text);
   const paletteKeys = useBinding("palette");
   const shortcutKeys = useBinding("shortcuts");
@@ -93,10 +105,31 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
   const panels = panelsOf(usePlugins(connection === "connected").data);
   const navItem = (on: boolean) => ({ className: on ? `${styles.navItem} ${styles.navActive}` : styles.navItem, "aria-current": on ? ("page" as const) : undefined });
   const onFeatures = view.name === "features" || view.name === "inbox" || view.name === "feature";
+  const doneNew = useUnreadDoneCount(connection === "connected");
 
   return (
     <aside className={styles.sidebar} aria-label={t("main")}>
       <div className={styles.dragTop} data-tauri-drag-region />
+      <nav className={styles.nav} aria-label={t("everywhere")}>
+        <button {...navItem(view.name === "work")} onClick={() => go({ name: "work" })}>
+          <Icon name="gauge" />
+          {t("allWork")}
+          {needsYou > 0 && (
+            <span className={styles.count} aria-label={t("needsYou", { n: needsYou })}>
+              {needsYou}
+            </span>
+          )}
+        </button>
+        <button {...navItem(view.name === "done")} onClick={() => go({ name: "done" })}>
+          <Icon name="inbox" />
+          {t("done")}
+          {doneNew > 0 && (
+            <span className={styles.count} aria-label={t("doneNew", { n: doneNew })}>
+              {doneNew}
+            </span>
+          )}
+        </button>
+      </nav>
       <RepoList connected={connection === "connected"} />
       <button className={styles.search} onClick={onPalette}>
         <Icon name="search" size={14} />

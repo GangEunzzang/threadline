@@ -32,6 +32,7 @@ import type { StarterWritten } from "./generated/StarterWritten";
 import type { Issue } from "./generated/Issue";
 import type { TrackerStatus } from "./generated/TrackerStatus";
 import type { RunRecord } from "./generated/RunRecord";
+import type { Finished } from "./generated/Finished";
 import type { WorktreeInfo } from "./generated/WorktreeInfo";
 import type { PrDraft } from "./generated/PrDraft";
 import type { PrStatus } from "./generated/PrStatus";
@@ -198,6 +199,7 @@ export type Results = {
   "worktrees.keep": null;
   "worktrees.remove": null;
   "runs.list": RunRecord[];
+  "work.finished": Finished[];
   "repo.clone": RepoInfo;
   "repo.init": RepoInfo;
   "pr.status": PrStatus;

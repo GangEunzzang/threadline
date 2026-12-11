@@ -403,6 +403,10 @@ For every bot: **Ask me before an agent starts** holds new requests under **Wait
 - **Compare with the last pass** (under **Runs**) puts a finished run next to the last run of the same screen that passed. A step is tagged **Changed** when its result differs, it is new or gone, or more than 1% of its screenshot changed (a pixel counts when a color channel moved by more than 24 of 255, so compression noise doesn't). PNG and JPEG screenshots are compared pixel by pixel; other formats only by their bytes.
 - **Edit map** edits the JSON directly.
 - **Runs check the code first.** Before **Run** or **Run all**, Threadline fetches quietly (giving up after a few seconds offline) and compares the repository's checkout with its upstream, or with `origin/<default branch>` when it's on that branch or detached. If it's behind, a card says "The code here is 20 commits behind origin/master" instead of running old code. **Update to latest** fast-forwards the branch, or for a detached checkout checks out `origin/<default>` detached, then runs. **Run anyway** runs as it is and isn't asked again until the count changes. With uncommitted changes Threadline never updates the checkout and says so.
+  - **With Fix the Mac without asking on** (Settings → **Before map runs**), a clean checkout that is behind moves to the latest code by itself, with no card, and **Fixed on the Mac** lists “Updated to latest · The code was 3 commits behind origin/master”. The card still shows when the setting is off, the tree has uncommitted changes, or the branch can't fast-forward.
+  - **Services on old code restart.** The feature-qa harness writes down the commit each service it starts (Metro, the local server) came from. When the checkout moves past it and that service's code changed, `ready --json` reports it as stale and Get ready shows “Started from 4417007; the code is now 4e6671c, 17 files changed.” with **Restart on the latest code**; Metro restarts with a cleared cache (`expo start --clear`). A service the harness didn't start is judged by when it started.
+  - **A dev build on old native code is rebuilt.** When native files changed since the installed dev build (`app.json`, `app.config.js`, `ios/`, `android/`, `modules/`, `Podfile.lock`, or a package with native code in `package.json`), Get ready shows **Rebuild and install** and runs `ctl.mjs … build` with its progress in the panel; the harness writes down the commit the build came from. With the setting on, both happen without asking.
+  - **What was tested.** The run panel shows “Tested 4e6671c · #215 Category keywords” under the result (with “+ uncommitted changes” when the tree had them), and the Run all summary shows the same line.
 - A screen whose journey command names a journey file that isn't there (a run with no steps and a "Cannot find module" or "No such file" error) shows **No journey** instead of failing, and Run all counts it as skipped.
 - **The map follows the code.** When new commits reach the main checkout's branch, or a feature's pull request merges, Threadline drafts the screens again and merges the result into `threadline/map.json`. Screens and journeys you wrote stay as they are.
   - A route that wasn't there before becomes a new screen, marked **New**. It joins the area that already holds screens under the same first part of its route (`/products/:id/reviews` goes where `/products` is); otherwise it gets an area named after its route, without a file extension such as `.html`.
@@ -474,6 +478,8 @@ Open **Workers · N** at the top of the lead (or **Lead FEAT-3** on a worker) to
 - Click one to switch; each reopens where you left it.
 - **+** adds another (open, clone or sample). Hover a repository and press **×** to take it off the list. Nothing is deleted.
 - ⌘K also has **Switch to …** for each repository.
+- **All work** at the top of the sidebar (⌘0) lists every feature in every repository, grouped by repository: what's next, who is on it (an agent running, waiting on you, queued or idle), the branch or pull request and the last activity. Filter by **Needs me**, **Running**, **In review** or **Done**; ↑↓ move and Enter opens the feature in its repository. Its count is everything waiting on you, in every repository.
+- **Done** under it collects what finished in the last two weeks, in every repository: builds, design rounds, checks, pull requests opened or merged, CI results and map runs. New ones have a dot until you open them or mark them reviewed. Tick rows (or press X on one) to **Open PRs**, **Ship** the ones ready to ship as pull requests, **Mark reviewed** or **Archive** them; **Mark all reviewed** clears the dots. These marks stay on this Mac.
 
 ### Projects: one feature across repositories
 
@@ -513,7 +519,7 @@ Threadline speaks English and Korean. It follows your Mac's language until you p
 - **⌘K** jumps to any feature, page or action, including switching between light, dark and system themes.
 - Below that, the rest of the features, filtered by Others in progress, Shipped or All.
 - On a feature, one stepper (Spec, Design, Build, Checks, Ship) shows every stage, and the Next step line above the panel says what to do now.
-- When Threadline isn't the window you're using, it sends a notification when an agent finishes, an automation run ends, asks you something or needs permission to run a command, designs are ready, checks finish, CI fails on a pull request, a pull request is merged or closed, or a feature ships. The Dock icon shows how many features are waiting on you.
+- When Threadline isn't the window you're using, it sends a notification when an agent finishes, an automation run ends, asks you something or needs permission to run a command, designs are ready, checks finish, CI fails on a pull request, a pull request is merged or closed, or a feature ships. The Dock icon shows how many features are waiting on you in every repository.
 - Threadline reopens the screen you were on for each repository.
 
 ## Your phone
@@ -665,6 +671,7 @@ Press **⌘/** in the app to see every shortcut. **Settings → Keyboard shortcu
 | Command palette | ⌘K |
 | Jump to a feature | ⌘J |
 | New feature | ⌘N |
+| All work, every repository | ⌘0 |
 | All features | ⌘1 |
 | Next feature that needs you | ⌥↓ |
 | Go back | ⌘[ |

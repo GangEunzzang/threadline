@@ -10,11 +10,13 @@ import { BlockerCards, runText } from "../../entities/blocker";
 import { clampStage, clampWidth, QUICK_SIZES, quickSizeOf, STAGE_MAX, STAGE_MIN, useRunViewer } from "./runViewerStore";
 import styles from "./RunViewer.module.css";
 import { playDeviceVideo } from "./deviceVideo";
+import { testedCode } from "./tested";
 
 const text: Dict<
   | RunOutcome | "close" | "resize" | "starting" | "startingHelp" | "pausedState" | "pausedHelp" | "noRuns" | "steps" | "progressOne" | "progress" | "elapsed" | "took" | "replay" | "pause" | "play"
   | "noVideo" | "videoCleared" | "pass" | "fail" | "skip" | "now" | "next" | "open" | "loading" | "screen" | "stay" | "follow" | "stayHint" | "followHint" | "live" | "startingScreen"
   | "size" | "s" | "m" | "l" | "fit" | "sHint" | "mHint" | "lHint" | "fitHint" | "resizeDevice" | "focus" | "unfocus" | "popOut" | "popTitle" | "closePop" | "stepOf" | "poppedNote"
+  | "tested" | "testedDirty"
 > = {
   en: {
     running: "Running",
@@ -69,6 +71,8 @@ const text: Dict<
     closePop: "Close (Esc)",
     stepOf: "Step {n} of {total}",
     poppedNote: "Shown in the pop-out",
+    tested: "Tested {code}",
+    testedDirty: "Tested {code} + uncommitted changes",
   },
   ko: {
     running: "실행 중",
@@ -123,6 +127,8 @@ const text: Dict<
     closePop: "닫기 (Esc)",
     stepOf: "{total}단계 중 {n}단계",
     poppedNote: "크게 보는 중",
+    tested: "점검한 코드 {code}",
+    testedDirty: "점검한 코드 {code} + 커밋 안 한 변경",
   },
 };
 
@@ -619,6 +625,11 @@ export function RunViewer({
                 {state === "running" ? ` · ${t("elapsed", { time: duration(now - Number(run.started_ms)) })}` : run.finished_ms !== null && ` · ${t("took", { time: duration(Number(run.finished_ms) - Number(run.started_ms)) })} · ${ago(Number(run.started_ms))}`}
               </span>
             )
+          )}
+          {run?.tested && !waitingForRun && (
+            <span className={`${styles.meta} ${styles.tested}`} title={run.tested.commit}>
+              {t(run.tested.dirty ? "testedDirty" : "tested", { code: testedCode(run.tested) })}
+            </span>
           )}
         </span>
         <span className={styles.headActions}>

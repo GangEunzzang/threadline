@@ -139,6 +139,9 @@ pub enum Request {
     WorktreesRemove { repo: String, id: FeatureId },
     #[serde(rename = "runs.list")]
     RunsList { repo: String },
+    /// Builds, checks, pull requests and map runs that ended in the last two weeks, newest first.
+    #[serde(rename = "work.finished")]
+    WorkFinished { repo: String },
     #[serde(rename = "repo.clone")]
     RepoClone { url: String, parent: String },
     /// Makes a folder that isn't a repository yet, or has no commits, into one with a first commit, then opens it.
@@ -284,8 +287,9 @@ pub enum Request {
     #[serde(rename = "map.checkout")]
     MapCheckout { repo: String },
     /// Fast-forwards the checkout, or checks out the upstream detached; refused when it has uncommitted changes.
+    /// With `auto`, only when the repository's **Fix the Mac without asking** is on, and the move is listed with what was fixed.
     #[serde(rename = "map.update_checkout")]
-    MapUpdateCheckout { repo: String },
+    MapUpdateCheckout { repo: String, #[serde(default)] #[ts(optional)] auto: Option<bool> },
     #[serde(rename = "setup.starters")]
     SetupStarters { repo: String },
     #[serde(rename = "setup.write_starter")]
@@ -877,6 +881,7 @@ impl Request {
             | RunStop { repo, .. }
             | ToolsAllow { repo, .. }
             | RunsList { repo }
+            | WorkFinished { repo }
             | QaScreens { repo, .. }
             | MapRuns { repo, .. }
             | MapRunFile { repo, .. } => Some(PhoneScope::Repo(repo)),

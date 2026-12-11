@@ -14,12 +14,16 @@ import { commandText } from "../shared/keymapText";
 import type { Command } from "./palette";
 
 const text: Dict<
-  | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "settings" | "settingsHint" | "docs" | "docsHint"
+  | "work" | "workHint" | "done" | "doneHint" | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "settings" | "settingsHint" | "docs" | "docsHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
   | "runAll" | "runFailing" | "runStale" | "runHint"
   | "pin" | "unpin" | "pinned" | "nextStep" | "shippedHint" | "insertPrompt" | "openIn" | "openInHint" | "editShortcuts" | "themeSolarizedLight" | "themeSolarizedDark" | "themeContrast" | "pluginHint"
 > = {
   en: {
+    work: "All work",
+    workHint: "Every repository · needs you, running, in review",
+    done: "Done",
+    doneHint: "Finished work to review, every repository",
     features: "Features",
     newFeature: "New feature",
     designs: "Designs",
@@ -69,6 +73,10 @@ const text: Dict<
     editShortcuts: "Change keyboard shortcuts",
   },
   ko: {
+    work: "전체 작업",
+    workHint: "모든 저장소 · 내 차례, 실행 중, 리뷰 중",
+    done: "완료",
+    doneHint: "확인할 완료 작업, 모든 저장소",
     features: "기능",
     newFeature: "새 기능",
     designs: "디자인",
@@ -163,6 +171,8 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     ...(here ? prompts.map((p) => ({ id: `prompt-${p.id}`, label: t("insertPrompt", { name: p.name }), hint: p.text.length > p.name.length ? p.text.slice(0, 80) : undefined, group: "Actions" as const, run: () => insertPrompt(here, p.text) })) : []),
     ...(here ? [{ id: "a-pin", label: t(pins.isPinned(here) ? "unpin" : "pin", { id: here }), group: "Actions" as const, run: () => pins.toggle(here) }] : []),
     ...(here && current ? (apps.data ?? []).map((app) => ({ id: `a-open-${app}`, label: t("openIn", { id: here, app: APP_LABELS[app] }), hint: t("openInHint"), group: "Actions" as const, run: () => openIn.mutate(app) })) : []),
+    { id: "go-work", label: t("work"), hint: keys("allWork") ?? t("workHint"), group: "Go to", run: () => go({ name: "work" }) },
+    { id: "go-done", label: t("done"), hint: t("doneHint"), group: "Go to", run: () => go({ name: "done" }) },
     { id: "go-features", label: t("features"), hint: keys("allFeatures"), group: "Go to", run: () => go({ name: "features" }) },
     { id: "go-new", label: t("newFeature"), hint: keys("newFeature"), group: "Go to", run: () => go({ name: "new" }) },
     { id: "go-designs", label: t("designs"), group: "Go to", run: () => go({ name: "designs" }) },

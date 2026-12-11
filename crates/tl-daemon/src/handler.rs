@@ -117,6 +117,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::WorktreesKeep { repo, id, keep } => json(repos.get(&repo)?.keep_worktree(&id, keep).map_err(e)?),
         Request::WorktreesRemove { repo, id } => json(repos.get(&repo)?.remove_worktree(&id).map_err(e)?),
         Request::RunsList { repo } => json(repos.get(&repo)?.runs().map_err(e)?),
+        Request::WorkFinished { repo } => json(repos.get(&repo)?.finished().map_err(e)?),
         Request::RepoClone { url, parent } => {
             let path = tl_git::clone_repo(&url, std::path::Path::new(&parent)).map_err(|err| err.to_string())?;
             json(repos.open(&path.to_string_lossy())?.1)
@@ -262,7 +263,8 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::MapResolveRemoved { repo, screen, remove } => json(repos.get(&repo)?.resolve_removed(&screen, remove).map_err(e)?),
         Request::MapUpdateJourney { repo, screen } => json(repos.get(&repo)?.update_journey(&screen).map_err(e)?),
         Request::MapCheckout { repo } => json(repos.get(&repo)?.checkout_status().map_err(e)?),
-        Request::MapUpdateCheckout { repo } => json(repos.get(&repo)?.update_checkout().map_err(e)?),
+        Request::MapUpdateCheckout { repo, auto: Some(true) } => json(repos.get(&repo)?.catch_up_checkout().map_err(e)?),
+        Request::MapUpdateCheckout { repo, .. } => json(repos.get(&repo)?.update_checkout().map_err(e)?),
         Request::SetupStarters { repo } => json(repos.get(&repo)?.starters().map_err(e)?),
         Request::SetupWriteStarter { repo, kind, use_on_map } => json(repos.get(&repo)?.write_starter(kind, use_on_map).map_err(e)?),
         Request::ShipDraft { repo, id } => json(repos.get(&repo)?.pr_draft(&id).map_err(e)?),

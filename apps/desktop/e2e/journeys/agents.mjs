@@ -33,7 +33,7 @@ export default {
       await t.see(section.getByText(/From the last run/).first());
     });
     await t.step("The run is in Recent runs", async () => {
-      await t.see(t.page.getByText("Done", { exact: true }).first());
+      await t.see(t.page.locator("main").getByText("Done", { exact: true }).first());
       await t.see(t.page.getByText(/Build/).first());
     });
   },
