@@ -51,6 +51,12 @@ pub trait EventStore: Send + Sync {
     fn set_asleep(&self, _parts: &[crate::resources::AsleepPart]) -> PortResult<()> {
         Ok(())
     }
+    fn ready_settings(&self) -> PortResult<crate::ready::ReadySettings> {
+        Ok(Default::default())
+    }
+    fn set_ready_settings(&self, _settings: &crate::ready::ReadySettings) -> PortResult<()> {
+        Ok(())
+    }
     /// What this Mac keeps about the map following the code.
     fn map_living(&self) -> PortResult<crate::living::LivingMap> {
         Ok(Default::default())

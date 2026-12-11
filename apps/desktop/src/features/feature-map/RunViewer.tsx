@@ -25,7 +25,7 @@ const text: Dict<
     starting: "Getting the app ready…",
     startingHelp: "The command is starting what it needs, such as the simulator and the app. The screen shows up here as soon as it opens.",
     pausedState: "Paused · getting the Mac ready",
-    pausedHelp: "Run all stopped here because of something on the Mac. This screen runs again once it’s ready.",
+    pausedHelp: "Stopped here because of something on the Mac. This screen runs again once it’s ready.",
     startingScreen: "Starting {screen}…",
     noRuns: "No runs yet.",
     steps: "Steps",
@@ -61,7 +61,7 @@ const text: Dict<
     starting: "앱을 띄우는 중…",
     startingHelp: "명령이 시뮬레이터와 앱처럼 필요한 것을 켜고 있어요. 화면이 열리면 바로 여기 보여요.",
     pausedState: "일시정지 · Mac 준비 중",
-    pausedHelp: "Mac 환경 문제로 전체 실행이 여기서 멈춤. 준비되면 이 화면부터 다시 실행",
+    pausedHelp: "Mac 환경 문제로 여기서 멈춤. 준비되면 이 화면 다시 실행",
     startingScreen: "{screen} 시작하는 중…",
     noRuns: "아직 실행 기록이 없어요.",
     steps: "단계",
@@ -373,7 +373,7 @@ export function RunViewer({
   expectRun?: boolean;
   onSent: (id: FeatureId) => void;
   onRunAgain?: () => void;
-  /** Run all is paused on this screen while the Mac is made ready. */
+  /** The run is paused on this screen while the Mac is made ready. */
   paused?: boolean;
 }) {
   const t = useT(text);

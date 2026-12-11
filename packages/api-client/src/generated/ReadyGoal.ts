@@ -5,4 +5,4 @@ import type { RunScope } from "./RunScope";
 /**
  * What the runs wait for before they start.
  */
-export type ReadyGoal = { "kind": "screen", screen: string, } | { "kind": "all", scope: RunScope, } | { "kind": "feature", feature: FeatureId, } | { "kind": "resume", screen: string, name: string, };
+export type ReadyGoal = { "kind": "screen", screen: string, } | { "kind": "all", scope: RunScope, } | { "kind": "feature", feature: FeatureId, } | { "kind": "resume", screen: string, name: string, } | { "kind": "again", screen: string, name: string, feature: FeatureId | null, };

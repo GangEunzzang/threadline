@@ -1,9 +1,9 @@
 import type { ReadyItem, ReadyView } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { asking, byHand, progressOf, ringOf, showsHere, sorted } from "./readyModel";
+import { asking, byHand, dontAskAgain, progressOf, ringOf, showsHere, sorted, unseen } from "./readyModel";
 
-const item = (over: Partial<ReadyItem>): ReadyItem => ({ id: "docker", title: "Docker Desktop is off", detail: "", status: "needs_you", consent: true, fix: "Start Docker", command: "open -a 'Docker'", link: null, started_ms: null, wait_s: 120, output: "", ...over });
-const view = (items: ReadyItem[], over: Partial<ReadyView> = {}): ReadyView => ({ goal: { kind: "all", scope: "all" }, phase: "asking", items, started_ms: 0, consented: false, error: null, ...over });
+const item = (over: Partial<ReadyItem>): ReadyItem => ({ id: "docker", title: "Docker Desktop is off", detail: "", status: "needs_you", consent: true, ask: "fix", auto: false, fix: "Start Docker", command: "open -a 'Docker'", link: null, started_ms: null, wait_s: 120, output: "", ...over });
+const view = (items: ReadyItem[], over: Partial<ReadyView> = {}): ReadyView => ({ goal: { kind: "all", scope: "all" }, phase: "asking", items, started_ms: 0, consented: false, error: null, log: [], ...over });
 
 describe("get ready", () => {
   it("shows each status as a ring and fills it while starting", () => {
@@ -33,5 +33,20 @@ describe("get ready", () => {
     expect(showsHere(view([]), null)).toBe(true);
     expect(showsHere(view([]), "FEAT-1")).toBe(false);
     expect(showsHere(null, null)).toBe(false);
+    expect(showsHere(view([], { goal: { kind: "again", screen: "home", name: "Home", feature: null } }), null)).toBe(true);
+    expect(showsHere(view([], { goal: { kind: "again", screen: "home", name: "Home", feature: "FEAT-1" } }), "FEAT-1")).toBe(true);
+    expect(showsHere(view([], { goal: { kind: "again", screen: "home", name: "Home", feature: "FEAT-1" } }), null)).toBe(false);
+  });
+
+  it("turns on only the settings that cover what is being asked", () => {
+    const off = { fix_without_asking: false, install_without_asking: false };
+    expect(dontAskAgain([item({})], off)).toEqual({ fix_without_asking: true, install_without_asking: false });
+    expect(dontAskAgain([item({ ask: "install" })], off)).toEqual({ fix_without_asking: false, install_without_asking: true });
+    expect(dontAskAgain([item({ ask: "always" })], off)).toBeNull();
+  });
+
+  it("keeps only what was done after the last look", () => {
+    const note = (at_ms: number) => ({ at_ms, fix: "Start Docker", item: "Docker", auto: true, took_s: 3, ok: true });
+    expect(unseen([note(1), note(5)], 1).map((n) => n.at_ms)).toEqual([5]);
   });
 });

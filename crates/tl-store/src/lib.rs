@@ -192,6 +192,23 @@ impl EventStore for SqliteEventStore {
             .map_err(err)
     }
 
+    fn ready_settings(&self) -> PortResult<tl_core::ready::ReadySettings> {
+        let conn = self.lock()?;
+        match conn.query_row("SELECT value FROM local_state WHERE key = 'ready_settings'", [], |r| r.get::<_, String>(0)) {
+            Ok(text) => Ok(serde_json::from_str(&text).unwrap_or_default()),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(Default::default()),
+            Err(e) => Err(err(e)),
+        }
+    }
+
+    fn set_ready_settings(&self, settings: &tl_core::ready::ReadySettings) -> PortResult<()> {
+        let json = serde_json::to_string(settings).map_err(err)?;
+        self.lock()?
+            .execute("INSERT INTO local_state (key, value) VALUES ('ready_settings', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![json])
+            .map(|_| ())
+            .map_err(err)
+    }
+
     fn map_living(&self) -> PortResult<tl_core::living::LivingMap> {
         let conn = self.lock()?;
         match conn.query_row("SELECT value FROM local_state WHERE key = 'map_living'", [], |r| r.get::<_, String>(0)) {
@@ -384,6 +401,16 @@ impl DesignFiles for RepoDesignFiles {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_what_getting_ready_may_do_without_asking() {
+        let store = SqliteEventStore::in_memory().expect("opens");
+        let first = store.ready_settings().expect("reads");
+        assert!(first.fix_without_asking && !first.install_without_asking);
+        let off = tl_core::ready::ReadySettings { fix_without_asking: false, install_without_asking: true };
+        store.set_ready_settings(&off).expect("saves");
+        assert_eq!(store.ready_settings().expect("reads"), off);
+    }
 
     #[test]
     fn keeps_this_macs_automation_state() {

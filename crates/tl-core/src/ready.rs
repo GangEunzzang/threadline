@@ -14,6 +14,75 @@ pub enum ReadyGoal {
     Feature { feature: FeatureId },
     /// Run all stopped on a screen that hit something on the Mac; it runs that screen again and goes on.
     Resume { screen: String, name: String },
+    /// One run stopped on something on the Mac; it runs again once that is fixed.
+    Again { screen: String, name: String, feature: Option<FeatureId> },
+}
+
+/// What a fix that asks first changes, which decides whether a setting can say yes for the person.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum ReadyAsk {
+    /// Starts or restarts something already here, or stops this project's own server elsewhere.
+    #[default]
+    Fix,
+    /// Puts new software on the Mac.
+    Install,
+    /// Only the person decides, such as stopping a program that isn't this project's.
+    Always,
+}
+
+/// What getting ready may do without asking, per repository.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ReadySettings {
+    #[serde(default = "yes")]
+    pub fix_without_asking: bool,
+    #[serde(default)]
+    pub install_without_asking: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for ReadySettings {
+    fn default() -> Self {
+        Self { fix_without_asking: true, install_without_asking: false }
+    }
+}
+
+impl ReadySettings {
+    pub fn allows(&self, kind: ReadyAsk) -> bool {
+        match kind {
+            ReadyAsk::Fix => self.fix_without_asking,
+            ReadyAsk::Install => self.install_without_asking,
+            ReadyAsk::Always => false,
+        }
+    }
+}
+
+/// A fix getting ready started, kept so the person sees what was done on their Mac.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ReadyNote {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
+    pub fix: String,
+    /// The item as it was named when the fix started.
+    pub item: String,
+    /// Done by the setting, not by a yes.
+    pub auto: bool,
+    pub took_s: Option<u32>,
+    /// Set once it came up or gave up.
+    pub ok: Option<bool>,
+}
+
+/// Commands that put new software on the Mac, as opposed to starting what is already here.
+pub fn installs(command: &str) -> bool {
+    let c = command.to_lowercase();
+    const WORDS: [&str; 13] = ["brew install", "brew reinstall", "brew upgrade", "--cask", "| sh", "| bash", "|sh", "|bash", "npm install -g", "npm i -g", "pipx install", "gem install", "cargo install"];
+    WORDS.iter().any(|w| c.contains(w)) || c.contains("pip install") || c.contains("go install") || c.contains("softwareupdate")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,6 +107,11 @@ pub struct ReadyItem {
     pub status: ReadyStatus,
     /// Fixing it changes something that is the person's: starting Docker Desktop, installing a tool, stopping a program.
     pub consent: bool,
+    #[serde(default)]
+    pub ask: ReadyAsk,
+    /// It asks first, but the repository's setting said yes.
+    #[serde(default)]
+    pub auto: bool,
     /// What the fix is called and what it runs.
     pub fix: Option<String>,
     pub command: Option<String>,
@@ -71,6 +145,9 @@ pub struct ReadyView {
     /// The person said yes to the fixes that ask first.
     pub consented: bool,
     pub error: Option<String>,
+    /// What was started, oldest first.
+    #[serde(default)]
+    pub log: Vec<ReadyNote>,
 }
 
 /// Whether the runs can go now, with the queue showing what is being got ready otherwise.
@@ -199,6 +276,16 @@ pub fn programs(command: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// What a fix that asks first changes: installing when the tool is missing or the command installs, never a stray port's program.
+pub fn ask_kind(probe: Option<&Probe>, state: &ProbeState, command: Option<&str>) -> ReadyAsk {
+    match probe {
+        Some(Probe::Port { .. }) => ReadyAsk::Always,
+        Some(Probe::Cli { .. } | Probe::Simulator { .. } | Probe::IdbCompanion { .. }) if *state == ProbeState::Missing => ReadyAsk::Install,
+        _ if command.is_some_and(installs) => ReadyAsk::Install,
+        _ => ReadyAsk::Fix,
+    }
 }
 
 /// Whether fixing it asks first. Starting Docker Desktop, installing and stopping a program do; helpers a run owns don't.
@@ -342,6 +429,21 @@ mod tests {
     }
 
     #[test]
+    fn a_setting_says_yes_to_starting_but_not_to_installing_or_stray_programs() {
+        let on = ReadySettings::default();
+        assert!(on.fix_without_asking && !on.install_without_asking, "fixing is on, installing off by default");
+        assert_eq!(serde_json::from_str::<ReadySettings>("{}").expect("reads"), on);
+        assert_eq!(ask_kind(Some(&Probe::Docker), &ProbeState::Stopped, Some("open -a 'Docker'")), ReadyAsk::Fix);
+        assert_eq!(ask_kind(Some(&Probe::Docker), &ProbeState::Missing, Some("brew install --cask docker")), ReadyAsk::Install);
+        assert_eq!(ask_kind(Some(&Probe::Cli { name: "maestro".into() }), &ProbeState::Missing, Some("curl -Ls https://get.maestro.mobile.dev | bash")), ReadyAsk::Install);
+        assert_eq!(ask_kind(Some(&Probe::Port { port: 8081 }), &ProbeState::Stopped, Some("kill 7")), ReadyAsk::Always);
+        assert_eq!(ask_kind(None, &ProbeState::Unknown, Some("pnpm install")), ReadyAsk::Fix, "the project's own packages");
+        assert!(on.allows(ReadyAsk::Fix) && !on.allows(ReadyAsk::Install) && !on.allows(ReadyAsk::Always));
+        let all = ReadySettings { fix_without_asking: true, install_without_asking: true };
+        assert!(all.allows(ReadyAsk::Install) && !all.allows(ReadyAsk::Always));
+    }
+
+    #[test]
     fn tells_the_mac_from_the_app() {
         assert!(environment_failure("Error: connect ECONNREFUSED 127.0.0.1:18080", false));
         assert!(environment_failure("앱을 띄우지 못함: Command failed: idb ui describe-all --udid 2FAD0000-1111-2222-3333-444455556666 --json", false));
@@ -383,7 +485,7 @@ mod tests {
 
     #[test]
     fn the_list_is_ready_only_when_every_item_is() {
-        let item = |status| ReadyItem { id: "x".into(), title: String::new(), detail: String::new(), status, consent: false, fix: None, command: None, link: None, started_ms: None, wait_s: 0, output: String::new() };
+        let item = |status| ReadyItem { id: "x".into(), title: String::new(), detail: String::new(), status, consent: false, ask: ReadyAsk::Fix, auto: false, fix: None, command: None, link: None, started_ms: None, wait_s: 0, output: String::new() };
         use ReadyStatus as S;
         assert_eq!(phase_of(&[item(S::Ready), item(S::Ready)]), ReadyPhase::Ready);
         assert_eq!(phase_of(&[item(S::Ready), item(S::Starting), item(S::NeedsYou)]), ReadyPhase::Starting, "keeps going while something starts");

@@ -18,6 +18,8 @@ const READY_DOCKER = "Get ready: Docker off is asked once before Run all";
 const READY_HEAL = "Run all pauses when a helper dies and goes on";
 const READY_INSTALL = "Get ready: a missing tool is offered for install";
 const READY_PORT = "Get ready: another checkout's server holds the port";
+const READY_AUTO = "Get ready: Docker starts without asking by default";
+const READY_AGAIN = "A single run whose helper dies runs again by itself";
 
 // Blocker journeys run on a pretend Mac (fakes/mac): nothing real starts, installs or opens.
 export const env = ({ fakeDir, journey }) => {
@@ -27,8 +29,8 @@ export const env = ({ fakeDir, journey }) => {
   if (journey === HELPER) return pretendMac({ fakeDir, tools: ["idb_companion"], state: { simulator: "booted" } });
   if (journey === NEEDS) return pretendMac({ fakeDir });
   if (journey === SIM_VIDEO) return pretendMac({ fakeDir, tools: ["idb"], state: { simulator: "booted" } });
-  if (journey === READY_DOCKER) return pretendMac({ fakeDir, tools: ["docker"], apps: ["Docker"], state: { docker: "stopped", docker_start_ms: process.env.READY_SHOTS ? 12_000 : 3000 } });
-  if (journey === READY_HEAL) return pretendMac({ fakeDir, tools: ["idb_companion"], state: { simulator: "booted", companion_start_ms: process.env.READY_SHOTS ? 15_000 : 3000 } });
+  if (journey === READY_DOCKER || journey === READY_AUTO) return pretendMac({ fakeDir, tools: ["docker"], apps: ["Docker"], state: { docker: "stopped", docker_start_ms: process.env.READY_SHOTS ? 12_000 : 3000 } });
+  if (journey === READY_HEAL || journey === READY_AGAIN) return pretendMac({ fakeDir, tools: ["idb_companion"], state: { simulator: "booted", companion_start_ms: process.env.READY_SHOTS ? 15_000 : 3000 } });
   if (journey === READY_INSTALL) return pretendMac({ fakeDir, tools: ["brew"] });
   return {};
 };
@@ -44,6 +46,9 @@ function blockedShop(t, { ready, failure, needs, extra = {} }) {
   const script = `#!/bin/sh\nif ${ready}; then\n${manifest("pass")}echo "home: 1 step passed"\nexit 0\nfi\n${failure}\n${manifest("fail", "Couldn’t get ready", needs)}exit 1\n`;
   return t.fixture("shop", { files: { "threadline/map.json": SHOP_MAP("sh journeys/needs.sh"), "journeys/needs.sh": script, ...extra } });
 }
+
+/** These journeys show the cards a person answers, so the repository asks before fixing the Mac. */
+const askFirst = (t) => t.rpc("map.set_ready_settings", { repo: t.repo, settings: { fix_without_asking: false, install_without_asking: false } });
 
 const runPanel = (t) => t.page.getByRole("complementary").filter({ has: t.page.getByRole("separator", { name: "Resize the run panel" }) });
 
@@ -498,6 +503,7 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
 
   [DOCKER_OFF]: async (t) => {
     await t.open(blockedShop(t, { ready: "docker info >/dev/null 2>&1", failure: "docker info" }), { name: "map" });
+    await askFirst(t);
     await t.step("Run Home while Docker Desktop is off", async () => {
       await runHome(t);
       await t.see(card(t, "Docker Desktop is off"), 20_000);
@@ -531,6 +537,7 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
 
   [DOCKER_MISSING]: async (t) => {
     await t.open(blockedShop(t, { ready: "docker info >/dev/null 2>&1", failure: "docker info" }), { name: "map" });
+    await askFirst(t);
     await t.step("Run Home on a Mac without Docker", async () => {
       await runHome(t);
       await t.see(card(t, "Docker isn’t installed"), 20_000);
@@ -560,6 +567,7 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
 
   [ALWAYS]: async (t) => {
     await t.open(blockedShop(t, { ready: "docker info >/dev/null 2>&1", failure: "docker info" }), { name: "map" });
+    await askFirst(t);
     await t.step("Run Home while Docker Desktop is off", async () => {
       await runHome(t);
       await t.see(card(t, "Docker Desktop is off"), 20_000);
@@ -583,6 +591,7 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
   [SIMULATOR]: async (t) => {
     const failure = 'echo "An error was encountered processing the command (domain=com.apple.CoreSimulator.SimError, code=405):"; echo "Unable to lookup in current state: Shutdown"';
     await t.open(blockedShop(t, { ready: "xcrun simctl list devices | grep -q Booted", failure }), { name: "map" });
+    await askFirst(t);
     await t.step("Run Home with the simulator shut down", async () => {
       await runHome(t);
       await t.see(card(t, "The simulator is off"), 20_000);
@@ -601,6 +610,7 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
     const ready = `node -e 'require("net").connect(process.argv[1]).on("connect",()=>process.exit(0)).on("error",()=>process.exit(1))' ${sock}`;
     const failure = `echo "FAIL Add to cart — 앱을 띄우지 못함: Command failed: idb ui describe-all --udid ${SIM_UDID} --json"`;
     await t.open(blockedShop(t, { ready, failure }), { name: "map" });
+    await askFirst(t);
     const idb = JSON.parse(readFileSync(join(t.fakeDir, "mac.json"), "utf8")).idb;
     writeFileSync(join(idb, `${SIM_UDID}_companion.sock`), "");
     await t.step("Run Home with a stale idb socket", async () => {
@@ -619,6 +629,7 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
     const needs = [{ id: "dev-build", title: "The dev build isn’t installed", detail: "The simulator needs the app before the journey can open it.", fix: { label: "Install the dev build", command: "sh scripts/install-build.sh", confirm: true } }];
     const extra = { "scripts/install-build.sh": "#!/bin/sh\necho building…\nsleep 1\ntouch .dev-build\necho installed\n" };
     await t.open(blockedShop(t, { ready: "test -f .dev-build", failure: "echo 'FAIL 개발 빌드을(를) 준비하지 못함: 개발 빌드가 깔려 있지 않음'", needs, extra }), { name: "map" });
+    await askFirst(t);
     await t.step("Run Home without the dev build", async () => {
       await runHome(t);
       await t.see(card(t, "The dev build isn’t installed"), 20_000);
@@ -844,6 +855,7 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
     const map = { areas: [{ name: "Shop", screens: [readyScreen("home", "Home", "node qa/ctl.mjs qa run home"), readyScreen("cart", "Cart", "node qa/ctl.mjs qa run cart")] }] };
     const repo = t.fixture("shop", { files: { "threadline/map.json": map, "qa/ctl.mjs": READY_CTL } });
     await t.open(repo, { name: "map" });
+    await askFirst(t);
     const back = async () => {
       await t.see(t.page.getByRole("heading", { name: /Get ready to run|실행 준비/ }), 20_000);
     };
@@ -861,7 +873,8 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
       if (q.queue.batch) throw new Error("Run all started before the Mac was ready");
     });
     await readyShot(t, "asking", back);
-    await t.step("Start and run starts Docker, then the local server", async () => {
+    await t.step("Start and run with Don't ask again starts Docker, then the local server", async () => {
+      await t.tap(readyPanel(t).getByLabel("Don’t ask again"));
       await t.tap(readyPanel(t).getByRole("button", { name: "Start and run" }));
       await t.see(readyPanel(t).getByText(/Starting… \d+ s/), 10_000);
       await readyShot(t, "starting", async () => t.see(t.page.getByRole("heading", { name: /Getting ready|실행 준비 중/ }), 10_000));
@@ -871,8 +884,11 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
       await t.see(t.page.getByText("Ran 2 screens · 2 passed · 0 failed"), 40_000);
       const opened = macCalls(t.fakeDir, "open");
       if (opened.length !== 1 || opened[0].args.join(" ") !== "-a Docker") throw new Error(`open got ${JSON.stringify(opened)}`);
+      const kept = await t.rpc("map.ready_settings", { repo: t.repo });
+      if (!kept.fix_without_asking || kept.install_without_asking) throw new Error(`Don't ask again kept ${JSON.stringify(kept)}`);
     });
     await t.step("Korean and dark", async () => {
+      await askFirst(t);
       writeFileSync(join(t.fakeDir, "mac.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(t.fakeDir, "mac.json"), "utf8")), docker: "stopped" }));
       rmSync(join(repo, ".server-up"), { force: true });
       await t.page.evaluate(() => localStorage.setItem("threadline.theme", "dark"));
@@ -905,7 +921,7 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
     await t.step("Run all reaches a screen whose helper is gone", async () => {
       await t.tap(t.page.getByRole("button", { name: "Run all", exact: true }));
       await t.see(t.page.getByRole("heading", { name: "Run all paused at Beta" }), 30_000);
-      await t.see(readyPanel(t).getByText("The simulator’s control helper isn’t running"));
+      await t.see(readyPanel(t).getByText("The simulator’s control helper isn’t running", { exact: true }));
       await t.see(t.page.getByRole("complementary", { name: "Beta" }).getByText("Paused · getting the Mac ready").first(), 10_000);
       const q = (await t.rpc("map.get", { repo: t.repo })).queue;
       const outcomes = q.batch.items.map((i) => i.outcome);
@@ -970,18 +986,18 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
         }
       }, { what: "the other checkout's Metro to listen" });
       await t.open(repo, { name: "map" });
-      await t.step("Run Home while another checkout's Metro holds its port", async () => {
+      await t.step("Run Home while another checkout's Metro holds its port: it stops it without asking", async () => {
         await runHome(t);
-        await t.see(t.page.getByRole("heading", { name: "Get ready to run" }), 20_000);
-        await t.see(readyPanel(t).getByText(new RegExp(`^Metro from .*nautilus holds ${port}$`)));
-        await t.see(readyPanel(t).getByText(`kill ${metro.pid}`));
-        await t.see(readyPanel(t).getByRole("button", { name: "Start and run" }));
-        if (metro.exitCode !== null) throw new Error("stopped before anyone said yes");
-      });
-      await t.step("Start and run stops it, then the run passes here", async () => {
-        await t.tap(readyPanel(t).getByRole("button", { name: "Start and run" }));
         await t.until(() => metro.exitCode !== null || metro.signalCode !== null, { what: "the other Metro to stop" });
         await t.until(async () => (await t.rpc("map.runs", { repo: t.repo, screen: "home", feature: null })).some((r) => r.finished_ms && r.exit_code === 0), { timeout: 30_000, what: "the run to pass" });
+      });
+      await t.step("The map says what it stopped", async () => {
+        const fixed = (await t.rpc("map.get", { repo: t.repo })).queue.fixed;
+        if (!fixed.some((n) => n.auto && n.fix === "Stop it and use this checkout" && new RegExp(`Metro from .*nautilus holds ${port}`).test(n.item))) throw new Error(`fixed: ${JSON.stringify(fixed)}`);
+        const log = t.page.getByRole("status", { name: /^Fixed on the Mac · \d+$/ });
+        await t.see(log, 10_000);
+        await t.tap(log.getByText(/^Fixed on the Mac/));
+        await t.see(log.getByText(new RegExp(`^Stop it and use this checkout · Metro from .*nautilus holds ${port}$`)));
       });
     } finally {
       metro.kill();
@@ -1000,6 +1016,7 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
     ].join("\n");
     const map = { areas: [{ name: "Shop", screens: [{ id: "home", name: "Home", route: "/", files: ["index.html"], journeys: [{ name: "Fake", steps: ["Open it"], pass_when: "It opens", watch_out: "", command: 'node harness/ctl.mjs "qa maps" run home' }] }] }] };
     await t.open(t.fixture("shop", { files: { "threadline/map.json": map, "harness/ctl.mjs": ctl } }), { name: "map" });
+    await askFirst(t);
     const panel = runPanel(t);
     await t.step("Run Home while its harness can't get Metro ready", async () => {
       await t.tap(t.page.getByRole("button", { name: "Run", exact: true }));
@@ -1014,6 +1031,77 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
     await t.step("Fix it and run again passes", async () => {
       await t.tap(panel.getByRole("button", { name: "Fix it and run again" }));
       await passesAgain(t);
+    });
+  },
+
+  [READY_AUTO]: async (t) => {
+    const map = { areas: [{ name: "Shop", screens: [readyScreen("home", "Home", "node qa/ctl.mjs qa run home"), readyScreen("cart", "Cart", "node qa/ctl.mjs qa run cart")] }] };
+    const repo = t.fixture("shop", { files: { "threadline/map.json": map, "qa/ctl.mjs": READY_CTL } });
+    await t.open(repo, { name: "map" });
+    await t.step("Run all with Docker Desktop off starts it without asking", async () => {
+      const kept = await t.rpc("map.ready_settings", { repo: t.repo });
+      if (!kept.fix_without_asking || kept.install_without_asking) throw new Error(`defaults ${JSON.stringify(kept)}`);
+      await t.tap(t.page.getByRole("button", { name: "Run all", exact: true }));
+      await t.see(t.page.getByRole("heading", { name: "Getting ready…" }), 20_000);
+      await t.see(readyPanel(t).getByText("Fixing the Mac without asking. The runs start once everything is ready."), 10_000);
+      await t.see(readyPanel(t).getByText("Without asking").first());
+      await t.see(readyPanel(t).getByRole("list", { name: "Done so far" }));
+      if (await readyPanel(t).getByRole("button", { name: "Start and run" }).count()) throw new Error("asked although the setting is on");
+      await t.until(() => macCalls(t.fakeDir, "open").length > 0, { what: "Docker to start by itself" });
+    });
+    await readyShot(t, "auto", async () => t.see(t.page.getByRole("heading", { name: /Getting ready|실행 준비 중/ }), 10_000));
+    await t.step("Run all passes and the map keeps what was done", async () => {
+      await t.see(t.page.getByText("Ran 2 screens · 2 passed · 0 failed"), 40_000);
+      const fixed = t.page.getByRole("status", { name: /^Fixed on the Mac · \d+$/ });
+      await t.see(fixed);
+      await t.tap(fixed.getByText(/^Fixed on the Mac/));
+      await t.see(fixed.getByText(/^Start Docker · /));
+      await t.see(fixed.getByText(/^Ready in \d+ s$/).first());
+      await readyShot(t, "fixed", async () => t.see(t.page.getByRole("status", { name: /^(Fixed on the Mac|Mac에서 처리한 작업)/ }), 10_000));
+      await t.tap(fixed.getByRole("button", { name: "Dismiss" }));
+      await t.until(async () => (await fixed.count()) === 0, { what: "the log to go" });
+    });
+    await t.step("Settings has the switch, on for this repository", async () => {
+      await t.nav("Settings");
+      const sw = t.page.getByRole("switch", { name: "Fix the Mac without asking" });
+      await sw.scrollIntoViewIfNeeded();
+      await t.see(sw);
+      if ((await sw.getAttribute("aria-checked")) !== "true") throw new Error("not on by default");
+      if ((await t.page.getByRole("switch", { name: "Install missing tools without asking" }).getAttribute("aria-checked")) !== "false") throw new Error("installing is on by default");
+      await t.tap(sw);
+      await t.until(async () => !(await t.rpc("map.ready_settings", { repo: t.repo })).fix_without_asking, { what: "the switch to be kept" });
+      await t.lang("ko");
+      await t.see(t.page.getByRole("switch", { name: "묻지 않고 Mac 준비" }));
+    });
+  },
+
+  [READY_AGAIN]: async (t) => {
+    const sock = `"$THREADLINE_IDB_DIR/${SIM_UDID}_companion.sock"`;
+    const answers = `node -e 'require("net").connect(process.argv[1]).on("connect",()=>process.exit(0)).on("error",()=>process.exit(1))' ${sock}`;
+    const script = [
+      "#!/bin/sh",
+      'dir="$THREADLINE_RUN_DIR"',
+      "if ! " + answers + "; then",
+      `  echo "FAIL home — 앱을 띄우지 못함: Command failed: idb ui describe-all --udid ${SIM_UDID} --json"`,
+      `  printf '{"steps":[{"journey":"Open it","name":"Open it","status":"fail","detail":"Command failed: idb ui describe-all --udid ${SIM_UDID} --json"}]}' > "$dir/manifest.json"`,
+      "  exit 1",
+      "fi",
+      `printf '{"steps":[{"journey":"Open it","name":"Open it","status":"pass","detail":""}]}' > "$dir/manifest.json"`,
+      'echo "home: passed"',
+    ].join("\n");
+    const map = { areas: [{ name: "Shop", screens: [readyScreen("home", "Home", "sh journeys/heal.sh")] }] };
+    await t.open(t.fixture("shop", { files: { "threadline/map.json": map, "journeys/heal.sh": script } }), { name: "map" });
+    await t.step("Run Home while the simulator's control helper is gone", async () => {
+      await runHome(t);
+      await t.see(t.page.getByRole("heading", { name: "Home stopped on the Mac" }), 30_000);
+      await t.see(readyPanel(t).getByText("Something on the Mac stopped it, not the app. Once it’s fixed, Home runs again."));
+    });
+    await readyShot(t, "again", async () => t.see(t.page.getByRole("heading", { name: /Home stopped on the Mac|Home 중단/ }), 10_000));
+    await t.step("It starts the helper without asking and Home passes", async () => {
+      await t.until(async () => (await t.rpc("map.runs", { repo: t.repo, screen: "home", feature: null })).some((r) => r.finished_ms && r.exit_code === 0), { timeout: 40_000, what: "Home to run again and pass" });
+      if (macCalls(t.fakeDir, "idb_companion").length !== 1) throw new Error("the helper didn't start once");
+      const runs = await t.rpc("map.runs", { repo: t.repo, screen: "home", feature: null });
+      if (runs.length !== 2) throw new Error(`ran ${runs.length} times`);
     });
   },
 };

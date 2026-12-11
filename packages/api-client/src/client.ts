@@ -25,6 +25,7 @@ import type { Prototype } from "./generated/Prototype";
 import type { LivingView } from "./generated/LivingView";
 import type { CheckoutView } from "./generated/CheckoutView";
 import type { ReadyAnswer } from "./generated/ReadyAnswer";
+import type { ReadySettings } from "./generated/ReadySettings";
 import type { Starter } from "./generated/Starter";
 import type { StarterWritten } from "./generated/StarterWritten";
 import type { Issue } from "./generated/Issue";
@@ -168,6 +169,8 @@ export type Results = {
   "map.get_ready": ReadyAnswer;
   "map.ready_cancel": QueueView;
   "map.ready_anyway": QueueView;
+  "map.ready_settings": ReadySettings;
+  "map.set_ready_settings": ReadySettings;
   "map.clear_batch": QueueView;
   "qa.screens": FeatureScreens;
   "qa.run_screens": FeatureScreens;
