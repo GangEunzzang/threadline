@@ -3,8 +3,8 @@ use crate::feature::FeatureView;
 use crate::ids::FeatureId;
 use serde::{Deserialize, Serialize};
 
-/// What agents in Threadline runs read to use the `threadline` command.
-pub const AGENT_GUIDE: &str = include_str!("agent_guide.md");
+/// The operating manual for agents: `threadline guide`, the MCP guide resource and the installed skill.
+pub const AGENT_GUIDE: &str = include_str!("../../../docs/agents.md");
 
 /// Why a waiting worker stopped waiting without starting; the app words it in the person's language.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

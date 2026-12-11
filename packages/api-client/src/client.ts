@@ -71,6 +71,7 @@ import type { EnvNeeds } from "./generated/EnvNeeds";
 import type { AutomationsView } from "./generated/AutomationsView";
 import type { AskAnswer } from "./generated/AskAnswer";
 import type { CliStatus } from "./generated/CliStatus";
+import type { AgentLinks } from "./generated/AgentLinks";
 import type { TermText } from "./generated/TermText";
 import type { WorkersView } from "./generated/WorkersView";
 import type { AccountsView } from "./generated/AccountsView";
@@ -374,6 +375,9 @@ export type Results = {
   "cli.status": CliStatus;
   "cli.install": CliStatus;
   "cli.uninstall": CliStatus;
+  "mcp.clients": AgentLinks;
+  "mcp.connect": AgentLinks;
+  "mcp.disconnect": AgentLinks;
   "resources.get": ResourcesView;
   "resources.stop": null;
   "resources.wake": null;

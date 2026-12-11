@@ -6,6 +6,8 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use tl_api::Request;
 
+use crate::fail::Fail;
+
 pub struct Client {
     reader: BufReader<UnixStream>,
     writer: UnixStream,
@@ -56,7 +58,11 @@ fn may_start(socket_set: bool, data_dir_set: bool) -> bool {
 
 impl Client {
     /// Connects to the running background service, starting it when nothing answers.
-    pub fn connect() -> Result<Self, String> {
+    pub fn connect() -> Result<Self, Fail> {
+        Self::connect_raw().map_err(Fail::unreachable)
+    }
+
+    fn connect_raw() -> Result<Self, String> {
         let sock = socket_path();
         if let Ok(stream) = UnixStream::connect(&sock) {
             return Self::over(stream);
@@ -80,19 +86,19 @@ impl Client {
         Ok(Self { reader: BufReader::new(stream), writer, next: 1 })
     }
 
-    pub fn call(&mut self, req: &Request) -> Result<Value, String> {
+    pub fn call(&mut self, req: &Request) -> Result<Value, Fail> {
         let id = self.next;
         self.next += 1;
-        let mut msg = serde_json::to_value(req).map_err(|e| e.to_string())?;
+        let mut msg = serde_json::to_value(req).map_err(|e| Fail::from(e.to_string()))?;
         if let Some(obj) = msg.as_object_mut() {
             obj.insert("id".into(), Value::from(id));
         }
         let mut line = msg.to_string();
         line.push('\n');
-        self.writer.write_all(line.as_bytes()).map_err(|e| format!("Lost the background service: {e}"))?;
-        self.reader.get_ref().set_read_timeout(None).map_err(|e| e.to_string())?;
+        self.writer.write_all(line.as_bytes()).map_err(|e| Fail::unreachable(format!("Lost the background service: {e}")))?;
+        self.reader.get_ref().set_read_timeout(None).map_err(|e| Fail::unreachable(e.to_string()))?;
         loop {
-            let Some(msg) = self.read_line()? else { return Err("The background service closed the connection.".into()) };
+            let Some(msg) = self.read_line().map_err(Fail::unreachable)? else { return Err(Fail::unreachable("The background service closed the connection.".into())) };
             if msg.get("id").and_then(Value::as_u64) != Some(id) {
                 continue;
             }
@@ -100,13 +106,17 @@ impl Client {
             return if msg.get("ok").and_then(Value::as_bool) == Some(true) {
                 Ok(result)
             } else {
-                Err(result.as_str().map(str::to_string).unwrap_or_else(|| result.to_string()))
+                Err(Fail::rejected(result.as_str().map(str::to_string).unwrap_or_else(|| result.to_string())))
             };
         }
     }
 
     /// The next thread event's feature id, or `None` when `timeout` passes first.
-    pub fn next_event(&mut self, timeout: Duration) -> Result<Option<String>, String> {
+    pub fn next_event(&mut self, timeout: Duration) -> Result<Option<String>, Fail> {
+        self.next_event_raw(timeout).map_err(Fail::unreachable)
+    }
+
+    fn next_event_raw(&mut self, timeout: Duration) -> Result<Option<String>, String> {
         let until = Instant::now() + timeout;
         loop {
             let left = until.saturating_duration_since(Instant::now());

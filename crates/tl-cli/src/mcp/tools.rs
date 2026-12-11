@@ -1,0 +1,1032 @@
+use super::session::{feature_id, Session};
+use crate::fail::Fail;
+use crate::{parse, place, show};
+use serde_json::{json, Map, Value};
+use std::time::{Duration, Instant};
+use tl_api::Request;
+use tl_core::orchestration::{WorkState, WorkersView};
+use tl_core::{FeatureId, FeatureView};
+
+pub struct Reply {
+    pub text: String,
+    pub data: Value,
+    pub image: Option<(String, String)>,
+}
+
+impl Reply {
+    fn new(text: impl Into<String>, data: Value) -> Self {
+        Self { text: text.into(), data, image: None }
+    }
+}
+
+type Run = fn(&mut Session, &Value) -> Result<Reply, Fail>;
+
+pub struct Tool {
+    pub name: &'static str,
+    title: &'static str,
+    description: &'static str,
+    schema: fn() -> Value,
+    read_only: bool,
+    destructive: bool,
+    run: Run,
+}
+
+const REPO_ABOUT: &str = "Repository path, or its name from list_repos. Defaults to the repository this client runs in.";
+const ID_ABOUT: &str = "The feature, like \"FEAT-3\".";
+
+fn schema(props: Value, required: &[&str]) -> Value {
+    let mut p = match props {
+        Value::Object(m) => m,
+        _ => Map::new(),
+    };
+    p.insert("repo".into(), json!({ "type": "string", "description": REPO_ABOUT }));
+    json!({ "type": "object", "properties": p, "required": required, "additionalProperties": false })
+}
+
+fn with_id(more: Value, required: &[&str]) -> Value {
+    let mut m = match more {
+        Value::Object(m) => m,
+        _ => Map::new(),
+    };
+    m.insert("id".into(), json!({ "type": "string", "description": ID_ABOUT }));
+    let mut req = vec!["id"];
+    req.extend_from_slice(required);
+    schema(Value::Object(m), &req)
+}
+
+const CONFIRM: &str = "Must be true. Only set it after the person agreed to this.";
+
+pub const TOOLS: &[Tool] = &[
+    Tool {
+        name: "list_repos",
+        title: "List repositories",
+        description: "Lists the repositories open in Threadline (name, path, branch). Use it to find the `repo` to pass to other tools when the client doesn't run inside one.",
+        schema: || json!({ "type": "object", "properties": {}, "additionalProperties": false }),
+        read_only: true,
+        destructive: false,
+        run: list_repos,
+    },
+    Tool {
+        name: "all_work",
+        title: "All work",
+        description: "Every feature across Threadline's repositories (or one `repo`), grouped by state: needs_you, working, failed, waiting, done. Each row has id, title, step (Spec, Design, Build, Checks, Ship) and `next`, the action that moves it on. Start here to see what's going on.",
+        schema: || json!({ "type": "object", "properties": { "repo": { "type": "string", "description": "Only this repository (path or name). Leave out for every repository." } }, "additionalProperties": false }),
+        read_only: true,
+        destructive: false,
+        run: all_work,
+    },
+    Tool {
+        name: "done_inbox",
+        title: "Done inbox",
+        description: "Builds, checks, pull requests and map runs that finished in the last two weeks, newest first, with whether each passed and its pull request link. Use it to report what finished while you were away.",
+        schema: || json!({ "type": "object", "properties": { "repo": { "type": "string", "description": "Only this repository (path or name). Leave out for every repository." }, "limit": { "type": "integer", "minimum": 1, "maximum": 200, "description": "At most this many (default 30)." } }, "additionalProperties": false }),
+        read_only: true,
+        destructive: false,
+        run: done_inbox,
+    },
+    Tool {
+        name: "create_feature",
+        title: "Create a feature",
+        description: "Starts a feature from one line or a short description. Threadline drafts a spec with acceptance criteria and open questions; read it with get_feature. Pass `message` to approve the spec and start the build right away (only when the person asked for that). Returns the new FEAT-n id.",
+        schema: || {
+            schema(
+                json!({
+                    "description": { "type": "string", "description": "What to build. The first line becomes the title." },
+                    "from": { "type": "string", "description": "Branch to start from (default: the repository's default branch)." },
+                    "message": { "type": "string", "description": "Approve the spec and send this to the agent to start building." },
+                    "agent": { "type": "string", "enum": ["claude", "codex"], "description": "Agent for the build (default: the repository's)." }
+                }),
+                &["description"],
+            )
+        },
+        read_only: false,
+        destructive: false,
+        run: create_feature,
+    },
+    Tool {
+        name: "get_feature",
+        title: "Get a feature",
+        description: "One feature in full: state, step, `next`, the spec (markdown) and whether it's approved, open spec questions with their ids and options, designs, checks, files changed, the agent's last reply, what it asked, its folder and branch, and the pull request.",
+        schema: || with_id(json!({}), &[]),
+        read_only: true,
+        destructive: false,
+        run: get_feature,
+    },
+    Tool {
+        name: "edit_spec",
+        title: "Edit the spec",
+        description: "Replaces a feature's spec with new markdown. Read it first with get_feature and keep the parts you don't change. Only before the spec is approved.",
+        schema: || with_id(json!({ "spec": { "type": "string", "description": "The whole spec as markdown." } }), &["spec"]),
+        read_only: false,
+        destructive: false,
+        run: edit_spec,
+    },
+    Tool {
+        name: "answer_spec_question",
+        title: "Answer a spec question",
+        description: "Answers one of the spec's open questions (ids from get_feature); the spec is updated with the answer. Pick one of its options or write your own. Ask the person when it's their call.",
+        schema: || with_id(json!({ "question": { "type": "string", "description": "The question's id from get_feature." }, "answer": { "type": "string" } }), &["question", "answer"]),
+        read_only: false,
+        destructive: false,
+        run: answer_question,
+    },
+    Tool {
+        name: "approve_spec",
+        title: "Approve the spec",
+        description: "Approves the spec so designs and building can start. Do this once the questions are answered and the person is happy with it.",
+        schema: || with_id(json!({}), &[]),
+        read_only: false,
+        destructive: false,
+        run: approve_spec,
+    },
+    Tool {
+        name: "draft_designs",
+        title: "Draft designs",
+        description: "Asks an agent for a few design options for the feature's screen. Takes minutes; wait_for the feature, then list them with get_feature (designs) and choose with pick_design.",
+        schema: || with_id(json!({ "brief": { "type": "string", "description": "What the options should explore." }, "references": { "type": "array", "items": { "type": "string" }, "description": "Paths of reference images." } }), &["brief"]),
+        read_only: false,
+        destructive: false,
+        run: draft_designs,
+    },
+    Tool {
+        name: "pick_design",
+        title: "Pick a design",
+        description: "Approves one design option (round and key from get_feature's designs) so the build follows it, or skips designing with skip: true.",
+        schema: || with_id(json!({ "round": { "type": "integer", "minimum": 1 }, "key": { "type": "string", "description": "The option's key, like \"a\"." }, "skip": { "type": "boolean", "description": "Skip designs and build without one." } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: pick_design,
+    },
+    Tool {
+        name: "send_message",
+        title: "Start or continue the build",
+        description: "Sends a message to the feature's agent: the first one starts the build in the feature's own folder and branch, later ones continue it (queued while it's busy). The spec must be approved. Returns at once; follow it with wait_for and read_thread.",
+        schema: || with_id(json!({ "message": { "type": "string" }, "agent": { "type": "string", "enum": ["claude", "codex"], "description": "Which agent (default: the repository's, or the one already working)." } }), &["message"]),
+        read_only: false,
+        destructive: false,
+        run: send_message,
+    },
+    Tool {
+        name: "reply_to_agent",
+        title: "Answer the agent",
+        description: "Answers what a feature's agent asked (state needs_you, question in get_feature) so it carries on. Ask the person when the answer is theirs to give.",
+        schema: || with_id(json!({ "answer": { "type": "string" } }), &["answer"]),
+        read_only: false,
+        destructive: false,
+        run: reply_to_agent,
+    },
+    Tool {
+        name: "stop",
+        title: "Stop the agent",
+        description: "Stops the feature's agent. The folder and changes stay. With workers: true also stops the workers it started.",
+        schema: || with_id(json!({ "workers": { "type": "boolean" } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: stop,
+    },
+    Tool {
+        name: "wait_for",
+        title: "Wait for features",
+        description: "Waits until the features settle (done, failed or stopped) or one asks a question, at most timeout_seconds (default 120, max 600). Returns each one's state and question. When it times out, call it again; the work goes on.",
+        schema: || {
+            schema(
+                json!({
+                    "ids": { "type": "array", "items": { "type": "string" }, "description": "Features to wait for, like [\"FEAT-3\"]." },
+                    "until": { "type": "string", "enum": ["settled", "done", "working", "needs-you", "failed"], "description": "What to wait for (default settled)." },
+                    "any": { "type": "boolean", "description": "Return when any one matches instead of all." },
+                    "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 600 }
+                }),
+                &["ids"],
+            )
+        },
+        read_only: true,
+        destructive: false,
+        run: wait_for,
+    },
+    Tool {
+        name: "read_thread",
+        title: "Read the thread",
+        description: "The feature's history, oldest first: messages, the agent's replies and tool use, spec changes, checks and shipping. Use it to see what the agent did and said.",
+        schema: || with_id(json!({ "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "The last this many entries (default 40)." } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: read_thread,
+    },
+    Tool {
+        name: "get_changes",
+        title: "Get changes",
+        description: "The files the feature changed with lines added and removed, plus its folder, branch and base commit.",
+        schema: || with_id(json!({}), &[]),
+        read_only: true,
+        destructive: false,
+        run: get_changes,
+    },
+    Tool {
+        name: "get_diff",
+        title: "Get the diff",
+        description: "The feature's changes as a unified diff, new files included; one file with `path`. Long diffs are cut at max_chars (default 60000); ask per path then.",
+        schema: || with_id(json!({ "path": { "type": "string", "description": "One file, relative to the repository." }, "max_chars": { "type": "integer", "minimum": 1000 } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: get_diff,
+    },
+    Tool {
+        name: "run_checks",
+        title: "Run checks",
+        description: "Runs the repository's checks (tests, lint) in the feature's folder and waits up to wait_seconds (default 300, 0 to return at once). Returns passed or failed with the end of the output.",
+        schema: || with_id(json!({ "command": { "type": "string", "description": "Run this instead of the repository's checks command." }, "wait_seconds": { "type": "integer", "minimum": 0, "maximum": 600 } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: run_checks,
+    },
+    Tool {
+        name: "run_map",
+        title: "Run the map",
+        description: "Runs the feature map's journeys: one `screen`, or every screen with all: true (only: failing or out_of_date for some). Threadline first gets this Mac ready (starts the app's services); when something needs the person, it says so. Returns at once; read map_results or get_ready_status after.",
+        schema: || {
+            schema(
+                json!({
+                    "screen": { "type": "string", "description": "A screen id from map_results." },
+                    "all": { "type": "boolean" },
+                    "only": { "type": "string", "enum": ["failing", "out_of_date"] }
+                }),
+                &[],
+            )
+        },
+        read_only: false,
+        destructive: false,
+        run: run_map,
+    },
+    Tool {
+        name: "map_results",
+        title: "Map results",
+        description: "Without `screen`: every map screen with its health and latest run (passed, steps). With `screen`: its recent runs step by step, with failure details and screenshot names to open with get_screenshot.",
+        schema: || schema(json!({ "screen": { "type": "string" }, "runs": { "type": "integer", "minimum": 1, "maximum": 20, "description": "With screen: this many recent runs (default 3)." } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: map_results,
+    },
+    Tool {
+        name: "get_screenshot",
+        title: "Get a screenshot",
+        description: "A screenshot (or other file) from a map run, by run id and file name from map_results. Images come back as images.",
+        schema: || schema(json!({ "run": { "type": "string" }, "name": { "type": "string" } }), &["run", "name"]),
+        read_only: true,
+        destructive: false,
+        run: get_screenshot,
+    },
+    Tool {
+        name: "get_ready_status",
+        title: "Get-ready status",
+        description: "What the map runs are waiting for on this Mac: each item (services, installs, sign-ins) and whether it's ready, plus the run queue and Run all progress. Use it after run_map says it's getting ready.",
+        schema: || schema(json!({}), &[]),
+        read_only: true,
+        destructive: false,
+        run: get_ready_status,
+    },
+    Tool {
+        name: "ship",
+        title: "Ship",
+        description: "Opens a pull request for the feature (method pull_request, the default; draft: true for a draft) or merges it into its base branch (method merge). Pushes the branch. Needs confirm: true; only after the person agreed.",
+        schema: || with_id(json!({ "method": { "type": "string", "enum": ["pull_request", "merge"] }, "draft": { "type": "boolean" }, "confirm": { "type": "boolean", "description": CONFIRM } }), &["confirm"]),
+        read_only: false,
+        destructive: true,
+        run: ship,
+    },
+    Tool {
+        name: "merge_pr",
+        title: "Merge the pull request",
+        description: "Merges the feature's open pull request on GitHub (style squash, merge or rebase; auto: true merges once its checks pass). Needs confirm: true; only after the person agreed.",
+        schema: || with_id(json!({ "style": { "type": "string", "enum": ["squash", "merge", "rebase"] }, "auto": { "type": "boolean" }, "confirm": { "type": "boolean", "description": CONFIRM } }), &["confirm"]),
+        read_only: false,
+        destructive: true,
+        run: merge_pr,
+    },
+    Tool {
+        name: "guide",
+        title: "Threadline guide",
+        description: "The full operating manual: the workflow, every tool and command, examples and what errors mean. Read it once before driving Threadline.",
+        schema: || json!({ "type": "object", "properties": {}, "additionalProperties": false }),
+        read_only: true,
+        destructive: false,
+        run: |_, _| Ok(Reply::new(tl_core::orchestration::AGENT_GUIDE, Value::Null)),
+    },
+];
+
+pub fn find(name: &str) -> Option<&'static Tool> {
+    TOOLS.iter().find(|t| t.name == name)
+}
+
+pub fn list() -> Vec<Value> {
+    TOOLS
+        .iter()
+        .map(|t| {
+            json!({
+                "name": t.name,
+                "title": t.title,
+                "description": t.description,
+                "inputSchema": (t.schema)(),
+                "annotations": { "title": t.title, "readOnlyHint": t.read_only, "destructiveHint": t.destructive, "idempotentHint": t.read_only, "openWorldHint": t.destructive },
+            })
+        })
+        .collect()
+}
+
+pub fn call(session: &mut Session, tool: &Tool, args: &Value) -> Value {
+    if tool.destructive && args.get("confirm").and_then(Value::as_bool) != Some(true) {
+        let f = Fail::new("needs_confirm", format!("{} changes what others see and can't be undone from here.", tool.title))
+            .with_fix("Ask the person, then call it again with confirm: true.");
+        return failure(&f);
+    }
+    match (tool.run)(session, args) {
+        Ok(reply) => {
+            let mut content = vec![json!({ "type": "text", "text": reply.text })];
+            if !reply.data.is_null() {
+                content.push(json!({ "type": "text", "text": reply.data.to_string() }));
+            }
+            if let Some((mime, data)) = reply.image {
+                content.push(json!({ "type": "image", "mimeType": mime, "data": data }));
+            }
+            let structured = match reply.data {
+                Value::Object(_) => reply.data,
+                Value::Null => json!({ "text": content[0]["text"] }),
+                other => json!({ "result": other }),
+            };
+            json!({ "content": content, "structuredContent": structured, "isError": false })
+        }
+        Err(f) => failure(&f),
+    }
+}
+
+fn failure(f: &Fail) -> Value {
+    json!({ "content": [{ "type": "text", "text": f.text() }], "structuredContent": { "error": f.json() }, "isError": true })
+}
+
+fn text<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
+    args.get(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
+}
+
+fn need<'a>(args: &'a Value, key: &str) -> Result<&'a str, Fail> {
+    text(args, key).ok_or_else(|| Fail::usage(format!("Pass {key}.")).with_fix("See the tool's input schema."))
+}
+
+fn flag(args: &Value, key: &str) -> bool {
+    args.get(key).and_then(Value::as_bool).unwrap_or(false)
+}
+
+fn number(args: &Value, key: &str) -> Option<u64> {
+    args.get(key).and_then(Value::as_u64)
+}
+
+fn agent(args: &Value) -> Result<Option<String>, Fail> {
+    text(args, "agent").map(place::agent).transpose().map_err(Fail::usage)
+}
+
+fn clip(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    let mut out: String = s.chars().take(max).collect();
+    out.push('…');
+    out
+}
+
+fn tail(s: &str, lines: usize) -> String {
+    let all: Vec<&str> = s.lines().collect();
+    all[all.len().saturating_sub(lines)..].join("\n")
+}
+
+/// The action that moves the feature on, named by the tool to use.
+pub fn next(f: &FeatureView) -> &'static str {
+    if f.asked.is_some() {
+        return "answer the agent (reply_to_agent)";
+    }
+    if f.shipped.as_ref().is_some_and(|s| s.landed()) {
+        return "nothing: it landed";
+    }
+    if !f.spec_approved {
+        return if f.questions.iter().any(|q| q.answer.is_none()) { "answer the spec questions (answer_spec_question), then approve_spec" } else { "review and approve the spec (approve_spec)" };
+    }
+    if f.design.as_ref().is_some_and(|d| d.rounds.iter().any(|r| r.running)) {
+        return "wait for the designs (wait_for)";
+    }
+    if f.design.as_ref().is_some_and(|d| d.approved.is_none() && !d.skipped && d.rounds.iter().any(|r| !r.variants.is_empty())) && !f.build_started {
+        return "pick a design (pick_design)";
+    }
+    match &f.last_run {
+        None => "start the build (send_message)",
+        Some(r) if r.running => "wait for the agent (wait_for)",
+        Some(r) if r.ok == Some(false) => "read what went wrong (read_thread) and send a fix (send_message)",
+        Some(_) if f.shipped.is_some() => "the pull request is open; merge it when the person says so (merge_pr)",
+        Some(_) => match &f.checks {
+            Some(c) if c.running => "wait for the checks (run_checks)",
+            Some(c) if c.ok == Some(false) && !c.stale => "fix the failing checks (send_message)",
+            Some(c) if c.ok == Some(true) && !c.stale => "ship it when the person agrees (ship)",
+            _ => "review the changes (get_diff) and run the checks (run_checks)",
+        },
+    }
+}
+
+fn brief(f: &FeatureView) -> Value {
+    json!({
+        "id": f.id,
+        "title": f.title,
+        "state": WorkState::of(f).as_str(),
+        "step": show::step(f),
+        "next": next(f),
+        "agent": f.last_run.as_ref().map(|r| r.agent.clone()),
+        "parent": f.parent,
+        "updated_ms": f.updated_ms,
+    })
+}
+
+fn list_repos(s: &mut Session, _: &Value) -> Result<Reply, Fail> {
+    let repos = s.recent()?;
+    let text = if repos.is_empty() { "No repositories yet. Pass repo: \"/path\" to any tool to add one.".to_string() } else { repos.iter().map(|r| format!("{} · {} · {}", r.name, r.branch, r.path)).collect::<Vec<_>>().join("\n") };
+    Ok(Reply::new(text, json!({ "repos": repos })))
+}
+
+fn repos_for(s: &mut Session, args: &Value) -> Result<Vec<(String, String)>, Fail> {
+    if text(args, "repo").is_some() {
+        let path = s.repo(args)?;
+        let name = path.rsplit('/').next().unwrap_or(&path).to_string();
+        return Ok(vec![(name, path)]);
+    }
+    Ok(s.recent()?.into_iter().map(|r| (r.name, r.path)).collect())
+}
+
+const ORDER: [&str; 7] = ["needs_you", "working", "failed", "paused", "waiting", "queued", "done"];
+
+fn all_work(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let mut rows: Vec<Value> = Vec::new();
+    let mut problems = Vec::new();
+    for (name, path) in repos_for(s, args)? {
+        match s.call(Request::FeaturesList { repo: path.clone() }).and_then(parse::<Vec<FeatureView>>) {
+            Ok(list) => {
+                for f in list.iter().filter(|f| !f.shipped.as_ref().is_some_and(|x| x.landed())) {
+                    let mut row = brief(f);
+                    row["repo"] = json!(name);
+                    row["repo_path"] = json!(path);
+                    rows.push(row);
+                }
+            }
+            Err(e) => problems.push(json!({ "repo": name, "error": e.message })),
+        }
+    }
+    let rank = |r: &Value| ORDER.iter().position(|o| r["state"] == *o).unwrap_or(ORDER.len());
+    rows.sort_by(|a, b| rank(a).cmp(&rank(b)).then(b["updated_ms"].as_i64().cmp(&a["updated_ms"].as_i64())));
+    let mut text = String::new();
+    for state in ORDER {
+        let group: Vec<&Value> = rows.iter().filter(|r| r["state"] == state).collect();
+        if group.is_empty() {
+            continue;
+        }
+        text.push_str(&format!("{} ({})\n", state.replace('_', " "), group.len()));
+        for r in group {
+            text.push_str(&format!("  {} {} · {} · {} · next: {}\n", r["repo"].as_str().unwrap_or(""), r["id"].as_str().unwrap_or(""), r["title"].as_str().unwrap_or(""), r["step"].as_str().unwrap_or(""), r["next"].as_str().unwrap_or("")));
+        }
+    }
+    if rows.is_empty() {
+        text = "No features in progress. Start one with create_feature.".into();
+    }
+    for p in &problems {
+        text.push_str(&format!("\nCouldn't read {}: {}", p["repo"].as_str().unwrap_or(""), p["error"].as_str().unwrap_or("")));
+    }
+    Ok(Reply::new(text.trim_end().to_string(), json!({ "features": rows, "problems": problems })))
+}
+
+fn done_inbox(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let mut items: Vec<Value> = Vec::new();
+    for (name, path) in repos_for(s, args)? {
+        if let Ok(Value::Array(list)) = s.call(Request::WorkFinished { repo: path.clone() }) {
+            for mut item in list {
+                item["repo"] = json!(name);
+                items.push(item);
+            }
+        }
+    }
+    items.sort_by(|a, b| b["at_ms"].as_i64().cmp(&a["at_ms"].as_i64()));
+    items.truncate(number(args, "limit").unwrap_or(30) as usize);
+    let text = if items.is_empty() {
+        "Nothing finished in the last two weeks.".to_string()
+    } else {
+        items
+            .iter()
+            .map(|i| {
+                let what = i["feature"].as_str().map(|f| format!("{f} ")).unwrap_or_default();
+                let url = i["url"].as_str().map(|u| format!(" · {u}")).unwrap_or_default();
+                format!("{} {} {what}{} · {} {}{url}", if i["ok"] == true { "✓" } else { "✗" }, i["repo"].as_str().unwrap_or(""), i["title"].as_str().unwrap_or(""), i["kind"].as_str().unwrap_or(""), i["detail"].as_str().unwrap_or(""))
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    Ok(Reply::new(text, json!({ "items": items })))
+}
+
+fn create_feature(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let description = need(args, "description")?.to_string();
+    let agent = agent(args)?;
+    let repo = s.repo(args)?;
+    let from = text(args, "from").map(str::to_string);
+    let mut f: FeatureView = parse(s.call(Request::FeatureCreate { repo: repo.clone(), description, from, on: None })?)?;
+    if let Some(message) = text(args, "message") {
+        f = parse(s.call(Request::SpecApprove { repo: repo.clone(), id: f.id.clone() })?)?;
+        f = parse(s.call(Request::MessageSend { repo, id: f.id.clone(), text: message.to_string(), agent, allow_commands: None, attachments: Vec::new(), target: None, model: None })?)?;
+    }
+    let open = f.questions.iter().filter(|q| q.answer.is_none()).count();
+    let text = format!("Created {} · {}\nNext: {}{}", f.id, f.title, next(&f), if open > 0 { format!(" ({open} open questions)") } else { String::new() });
+    Ok(Reply::new(text, detail(&f, None)))
+}
+
+fn detail(f: &FeatureView, w: Option<&WorkersView>) -> Value {
+    let mut v = brief(f);
+    let design = f.design.as_ref().map(|d| {
+        json!({
+            "screen": d.screen,
+            "approved": d.approved.as_ref().map(|a| a.key.clone()),
+            "skipped": d.skipped,
+            "rounds": d.rounds.iter().map(|r| json!({ "round": r.round, "brief": r.brief, "running": r.running, "options": r.variants.iter().map(|o| json!({ "key": o.key, "title": o.title, "path": o.path })).collect::<Vec<_>>() })).collect::<Vec<_>>(),
+        })
+    });
+    let extra = json!({
+        "status": f.status_line,
+        "spec_approved": f.spec_approved,
+        "spec": f.spec,
+        "criteria": f.criteria,
+        "questions": f.questions.iter().map(|q| json!({ "id": q.id, "question": q.question, "options": q.options, "answer": q.answer })).collect::<Vec<_>>(),
+        "design": design,
+        "checks": f.checks.as_ref().map(|c| json!({ "command": c.command, "running": c.running, "ok": c.ok, "stale": c.stale, "output_tail": tail(&c.output, 20) })),
+        "files": f.files,
+        "asked": f.asked.as_ref().map(|a| a.text.clone()),
+        "said": w.and_then(|w| w.lead.said.clone()),
+        "folder": f.last_run.as_ref().map(|r| r.worktree.clone()),
+        "branch": f.last_run.as_ref().map(|r| r.branch.clone()),
+        "running": f.last_run.as_ref().is_some_and(|r| r.running),
+        "queued_messages": f.queued.len(),
+        "workers": f.workers,
+        "shipped": f.shipped.as_ref().map(|x| json!({ "method": x.method, "target": x.target, "url": x.url, "merged": x.merged_ms.is_some(), "closed": x.closed, "failing": x.failing })),
+    });
+    if let (Value::Object(a), Value::Object(b)) = (&mut v, extra) {
+        a.extend(b);
+    }
+    v
+}
+
+fn get_feature(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let repo = s.repo(args)?;
+    let f = s.feature(&repo, &id)?;
+    let w: Option<WorkersView> = s.call(Request::WorkersGet { repo, id }).ok().and_then(|v| serde_json::from_value(v).ok());
+    let v = detail(&f, w.as_ref());
+    let mut text = format!("{} · {}\n{} · {} · next: {}\n", f.id, f.title, v["state"].as_str().unwrap_or(""), show::step(&f), next(&f));
+    for q in f.questions.iter().filter(|q| q.answer.is_none()) {
+        text.push_str(&format!("Question {}: {}{}\n", q.id, q.question, if q.options.is_empty() { String::new() } else { format!(" (options: {})", q.options.join(" / ")) }));
+    }
+    if let Some(a) = &f.asked {
+        text.push_str(&format!("The agent asks: {}\n", a.text));
+    }
+    if let Some(said) = v["said"].as_str() {
+        text.push_str(&format!("Last reply: {}\n", clip(said, 600)));
+    }
+    if !f.files.is_empty() {
+        text.push_str(&format!("{} files changed\n", f.files.len()));
+    }
+    Ok(Reply::new(text.trim_end().to_string(), v))
+}
+
+fn feature_reply(f: &FeatureView, head: String) -> Reply {
+    Reply::new(format!("{head}\nNext: {}", next(f)), brief(f))
+}
+
+fn edit_spec(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let body = need(args, "spec")?.to_string();
+    let repo = s.repo(args)?;
+    let f: FeatureView = parse(s.call(Request::SpecEdit { repo, id: id.clone(), body })?)?;
+    Ok(feature_reply(&f, format!("{id} spec saved.")))
+}
+
+fn answer_question(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let question = need(args, "question")?.to_string();
+    let answer = need(args, "answer")?.to_string();
+    let repo = s.repo(args)?;
+    let f: FeatureView = parse(s.call(Request::SpecAnswer { repo, id: id.clone(), question, answer })?)?;
+    let open = f.questions.iter().filter(|q| q.answer.is_none()).count();
+    Ok(feature_reply(&f, format!("Answered. {open} questions left on {id}.")))
+}
+
+fn approve_spec(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let repo = s.repo(args)?;
+    let f: FeatureView = parse(s.call(Request::SpecApprove { repo, id: id.clone() })?)?;
+    Ok(feature_reply(&f, format!("{id} spec approved.")))
+}
+
+fn draft_designs(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let brief = need(args, "brief")?.to_string();
+    let references = args.get("references").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect());
+    let repo = s.repo(args)?;
+    let f: FeatureView = parse(s.call(Request::DesignStart { repo, id: id.clone(), brief, allow_commands: None, references })?)?;
+    Ok(feature_reply(&f, format!("Drafting designs for {id}. wait_for it, then get_feature shows the options.")))
+}
+
+fn pick_design(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let repo = s.repo(args)?;
+    if flag(args, "skip") {
+        let f: FeatureView = parse(s.call(Request::DesignSkip { repo, id: id.clone() })?)?;
+        return Ok(feature_reply(&f, format!("{id} goes on without a design.")));
+    }
+    let key = need(args, "key")?.to_string();
+    let f = s.feature(&repo, &id)?;
+    let round = match number(args, "round") {
+        Some(r) => r as u32,
+        None => f.design.as_ref().and_then(|d| d.rounds.iter().rev().find(|r| r.variants.iter().any(|v| v.key == key))).map(|r| r.round).ok_or_else(|| Fail::new("rejected", format!("{id} has no design option {key}.")).with_fix("get_feature lists the options under design."))?,
+    };
+    let f: FeatureView = parse(s.call(Request::DesignApprove { repo, id: id.clone(), round, key: key.clone() })?)?;
+    Ok(feature_reply(&f, format!("Picked option {key} of round {round} for {id}.")))
+}
+
+fn send_message(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let message = need(args, "message")?.to_string();
+    let agent = agent(args)?;
+    let repo = s.repo(args)?;
+    let f: FeatureView = parse(s.call(Request::MessageSend { repo, id: id.clone(), text: message, agent, allow_commands: None, attachments: Vec::new(), target: None, model: None })?)?;
+    let head = if f.queued.is_empty() { format!("Sent to {id} · {}", show::agent_line(&f)) } else { format!("Queued for {id}; it goes to the agent when its current turn ends.") };
+    Ok(feature_reply(&f, head))
+}
+
+fn reply_to_agent(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let answer = need(args, "answer")?.to_string();
+    let repo = s.repo(args)?;
+    let f: FeatureView = parse(s.call(Request::WorkerReply { repo, id: id.clone(), answer })?)?;
+    Ok(feature_reply(&f, format!("Answered; {id} carries on.")))
+}
+
+fn stop(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let repo = s.repo(args)?;
+    if flag(args, "workers") {
+        let n = s.call(Request::WorkersStop { repo, id: id.clone() })?;
+        return Ok(Reply::new(format!("Stopped {} agents in {id} and its workers.", n.as_u64().unwrap_or(0)), json!({ "stopped": n })));
+    }
+    s.call(Request::RunStop { repo, id: id.clone() })?;
+    Ok(Reply::new(format!("Stopped {id}."), json!({ "stopped": 1 })))
+}
+
+fn wait_for(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let ids: Vec<FeatureId> = match args.get("ids") {
+        Some(Value::Array(list)) => list.iter().map(|v| feature_id(&json!({ "id": v }))).collect::<Result<_, _>>()?,
+        Some(one @ Value::String(_)) => vec![feature_id(&json!({ "id": one }))?],
+        _ => return Err(Fail::usage("Pass ids, like [\"FEAT-3\"].")),
+    };
+    if ids.is_empty() {
+        return Err(Fail::usage("Pass ids, like [\"FEAT-3\"]."));
+    }
+    let until = text(args, "until").unwrap_or("settled").to_string();
+    crate::want(&until, WorkState::Done)?;
+    let any = flag(args, "any");
+    let timeout = Duration::from_secs(number(args, "timeout_seconds").unwrap_or(120).clamp(1, 600));
+    let repo = s.repo(args)?;
+    let started = Instant::now();
+    loop {
+        let mut rows = Vec::new();
+        for id in &ids {
+            let f = s.feature(&repo, id)?;
+            rows.push((WorkState::of(&f), brief(&f), f.asked.as_ref().map(|a| a.text.clone())));
+        }
+        let matched: Vec<bool> = rows.iter().map(|(st, _, _)| crate::want(&until, *st)).collect::<Result<_, _>>()?;
+        let met = if any { matched.iter().any(|m| *m) } else { matched.iter().all(|m| *m) };
+        let asking = until != "working" && rows.iter().any(|(st, _, _)| *st == WorkState::NeedsYou);
+        let timed_out = started.elapsed() >= timeout;
+        if met || asking || timed_out {
+            let mut text = String::new();
+            for (st, b, q) in &rows {
+                text.push_str(&format!("{} {}{}\n", b["id"].as_str().unwrap_or(""), show::state_word(*st), q.as_deref().map(|q| format!(" · asks: {q}")).unwrap_or_default()));
+            }
+            if !met && !asking {
+                text.push_str("Still going; call wait_for again to keep waiting.\n");
+            }
+            let features: Vec<Value> = rows.into_iter().map(|(_, mut b, q)| {
+                b["question"] = json!(q);
+                b
+            }).collect();
+            return Ok(Reply::new(text.trim_end().to_string(), json!({ "met": met, "timed_out": !met && !asking, "features": features })));
+        }
+        s.idle(timeout.saturating_sub(started.elapsed()).min(Duration::from_secs(5)))?;
+    }
+}
+
+const QUIET: [&str; 8] = ["agent_usage", "agent_context", "run_model", "run_account", "agent_session", "message_queue_edited", "message_queue_reordered", "feature_seen"];
+const KEEP: [&str; 20] = ["text", "body", "title", "description", "tool", "target", "ok", "summary", "command", "error", "reason", "question", "answer", "agent", "purpose", "url", "method", "brief", "key", "output"];
+
+fn entry(e: &Value) -> Option<Value> {
+    let kind = e.get("kind")?;
+    let ty = kind.get("type")?.as_str()?;
+    if QUIET.contains(&ty) {
+        return None;
+    }
+    let mut out = Map::new();
+    out.insert("seq".into(), e["seq"].clone());
+    out.insert("at_ms".into(), e["at_ms"].clone());
+    out.insert("type".into(), json!(ty));
+    if let Value::Object(fields) = kind {
+        for k in KEEP {
+            match fields.get(k) {
+                Some(Value::String(s)) => {
+                    out.insert(k.into(), json!(clip(s, 1500)));
+                }
+                Some(v @ (Value::Bool(_) | Value::Number(_))) => {
+                    out.insert(k.into(), v.clone());
+                }
+                _ => {}
+            }
+        }
+    }
+    Some(Value::Object(out))
+}
+
+fn line(e: &Value) -> String {
+    let ty = e["type"].as_str().unwrap_or("");
+    let said = e["text"].as_str().or(e["body"].as_str()).or(e["summary"].as_str()).or(e["question"].as_str()).unwrap_or("");
+    match ty {
+        "message_sent" => format!("You: {}", clip(said, 300)),
+        "agent_text" => format!("Agent: {}", clip(said, 300)),
+        "agent_tool" => format!("  · {} {}", e["tool"].as_str().unwrap_or(""), clip(e["target"].as_str().unwrap_or(""), 120)),
+        _ if !said.is_empty() => format!("[{ty}] {}", clip(said, 200)),
+        _ => format!("[{ty}]{}", e["ok"].as_bool().map(|ok| if ok { " ok" } else { " failed" }).unwrap_or("")),
+    }
+}
+
+fn read_thread(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let repo = s.repo(args)?;
+    let events = s.call(Request::FeatureThread { repo, id: id.clone() })?;
+    let all: Vec<Value> = events.as_array().map(|a| a.iter().filter_map(entry).collect()).unwrap_or_default();
+    let limit = number(args, "limit").unwrap_or(40) as usize;
+    let shown = all[all.len().saturating_sub(limit)..].to_vec();
+    let text = if shown.is_empty() { format!("{id} has no history yet.") } else { format!("{id} · last {} of {} entries\n{}", shown.len(), all.len(), shown.iter().map(line).collect::<Vec<_>>().join("\n")) };
+    Ok(Reply::new(text, json!({ "id": id, "total": all.len(), "entries": shown })))
+}
+
+fn get_changes(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let repo = s.repo(args)?;
+    let f = s.feature(&repo, &id)?;
+    let (added, removed) = f.files.iter().fold((0, 0), |(a, r), c| (a + c.added, r + c.removed));
+    let mut text = if f.files.is_empty() { format!("{id} has no changes yet.") } else { format!("{id} · {} files · +{added} −{removed}", f.files.len()) };
+    for c in &f.files {
+        text.push_str(&format!("\n  {} +{} −{}", c.path, c.added, c.removed));
+    }
+    let run = f.last_run.as_ref();
+    Ok(Reply::new(text, json!({ "id": id, "files": f.files, "added": added, "removed": removed, "folder": run.map(|r| r.worktree.clone()), "branch": run.map(|r| r.branch.clone()), "base": run.map(|r| r.base.clone()) })))
+}
+
+fn get_diff(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let repo = s.repo(args)?;
+    let max = number(args, "max_chars").unwrap_or(60_000) as usize;
+    let patch = match text(args, "path") {
+        Some(path) => match s.call(Request::FeatureDiff { repo, id: id.clone(), path: path.to_string(), ignore_whitespace: None, full: None, since: None })? {
+            Value::String(p) => p,
+            other => other.get("patch").or(other.get("diff")).and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| other.to_string()),
+        },
+        None => {
+            let f = s.feature(&repo, &id)?;
+            let run = f.last_run.ok_or_else(|| Fail::new("blocked", format!("{id} has no changes yet.")).with_fix("Start the build with send_message."))?;
+            place::diff(&run.worktree, &run.base)?
+        }
+    };
+    let cut = patch.chars().count() > max;
+    let shown = if cut { clip(&patch, max) } else { patch.clone() };
+    let note = if cut { format!("\n[cut at {max} characters; ask for one file with path]") } else { String::new() };
+    let text = if patch.trim().is_empty() { format!("{id} has no changes.") } else { format!("{shown}{note}") };
+    Ok(Reply::new(text, json!({ "id": id, "cut": cut, "chars": patch.chars().count() })))
+}
+
+fn run_checks(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let repo = s.repo(args)?;
+    let command = match text(args, "command") {
+        Some(c) => c.to_string(),
+        None => s.call(Request::ChecksSuggest { repo: repo.clone(), id: id.clone() })?.as_str().map(str::to_string).ok_or_else(|| {
+            Fail::new("blocked", "No checks command set for this repository.").with_fix("Pass command, like \"npm test\", or set one in the repository's settings.")
+        })?,
+    };
+    let mut f: FeatureView = parse(s.call(Request::ChecksRun { repo: repo.clone(), id: id.clone(), command: command.clone() })?)?;
+    let wait = Duration::from_secs(number(args, "wait_seconds").unwrap_or(300).min(600));
+    let started = Instant::now();
+    while f.checks.as_ref().is_some_and(|c| c.running) && started.elapsed() < wait {
+        s.idle(Duration::from_secs(2))?;
+        f = s.feature(&repo, &id)?;
+    }
+    let c = f.checks.ok_or("The checks didn't record a result.")?;
+    let data = json!({ "id": id, "command": c.command, "running": c.running, "ok": c.ok, "duration_ms": c.duration_ms, "output_tail": tail(&c.output, 40) });
+    let text = if c.running {
+        format!("Running {command} in {id}. Call run_checks with wait_seconds or get_feature later for the result.")
+    } else {
+        format!("{} {} ({} s)\n{}", if c.ok == Some(true) { "Passed:" } else { "Failed:" }, c.command, c.duration_ms / 1000, tail(&c.output, 30))
+    };
+    Ok(Reply::new(text, data))
+}
+
+fn ready_text(ready: &Value) -> String {
+    let items = ready["items"].as_array().cloned().unwrap_or_default();
+    let mut text = format!("Getting this Mac ready ({})", ready["phase"].as_str().unwrap_or(""));
+    for i in &items {
+        text.push_str(&format!("\n  {} · {}{}", i["title"].as_str().unwrap_or(""), i["status"].as_str().unwrap_or(""), if i["consent"] == true { " · needs the person's OK in the app" } else { "" }));
+    }
+    if let Some(e) = ready["error"].as_str() {
+        text.push_str(&format!("\n{e}"));
+    }
+    text
+}
+
+fn run_map(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let scope = match text(args, "only") {
+        Some("failing") => "failing",
+        Some("out_of_date") => "stale",
+        Some(other) => return Err(Fail::usage(format!("only takes failing or out_of_date, not {other}."))),
+        None => "all",
+    };
+    let goal = match (text(args, "screen"), flag(args, "all")) {
+        (Some(screen), false) => json!({ "kind": "screen", "screen": screen }),
+        (None, true) => json!({ "kind": "all", "scope": scope }),
+        _ => return Err(Fail::usage("Pass screen, or all: true.").with_fix("map_results lists the screens.")),
+    };
+    let goal = serde_json::from_value(goal).map_err(|e| Fail::from(e.to_string()))?;
+    let answer = s.call(Request::MapGetReady { repo: repo.clone(), goal, consent: false })?;
+    if answer["go"] != true {
+        let ready = answer.pointer("/queue/ready").cloned().unwrap_or(Value::Null);
+        return Ok(Reply::new(format!("{}\nThe runs start by themselves once it's ready. Check with get_ready_status.", ready_text(&ready)), json!({ "started": false, "ready": ready })));
+    }
+    if let Some(screen) = text(args, "screen") {
+        s.call(Request::MapRun { repo, screen: screen.to_string() })?;
+        return Ok(Reply::new(format!("Running the journeys of {screen}. Read them with map_results screen: \"{screen}\"."), json!({ "started": true, "screen": screen })));
+    }
+    let scope = serde_json::from_value(json!(scope)).map_err(|e| Fail::from(e.to_string()))?;
+    let queue = s.call(Request::MapRunAll { repo, scope })?;
+    let screens: Vec<String> = queue.pointer("/batch/items").and_then(Value::as_array).map(|a| a.iter().filter_map(|i| i["screen"].as_str().map(str::to_string)).collect()).unwrap_or_default();
+    Ok(Reply::new(format!("Running {} screens one after another: {}.", screens.len(), screens.join(", ")), json!({ "started": true, "screens": screens })))
+}
+
+fn map_results(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    if let Some(screen) = text(args, "screen") {
+        let runs = s.call(Request::MapRuns { repo, screen: screen.to_string(), feature: None })?;
+        let mut list: Vec<Value> = runs.as_array().cloned().unwrap_or_default();
+        list.sort_by(|a, b| b["started_ms"].as_i64().cmp(&a["started_ms"].as_i64()));
+        list.truncate(number(args, "runs").unwrap_or(3) as usize);
+        let compact: Vec<Value> = list
+            .iter()
+            .map(|r| {
+                let steps: Vec<Value> = r["steps"].as_array().map(|a| a.iter().map(|st| json!({ "journey": st["journey"], "name": st["name"], "status": st["status"], "detail": clip(st["detail"].as_str().unwrap_or(""), 600), "screenshot": st["screenshot"] })).collect()).unwrap_or_default();
+                let finished = !r["finished_ms"].is_null();
+                json!({ "run": r["id"], "started_ms": r["started_ms"], "finished": finished, "exit_code": r["exit_code"], "target": r["target"], "steps": steps, "output_tail": if steps.is_empty() { json!(tail(r["output"].as_str().unwrap_or(""), 20)) } else { Value::Null } })
+            })
+            .collect();
+        let mut text = if compact.is_empty() { format!("{screen} has no runs yet. Start one with run_map.") } else { String::new() };
+        for r in &compact {
+            let passed = r["exit_code"] == 0;
+            text.push_str(&format!("Run {} · {}\n", r["run"].as_str().unwrap_or(""), if r["finished"] != true { "running" } else if passed { "passed" } else { "failed" }));
+            for st in r["steps"].as_array().into_iter().flatten() {
+                let shot = st["screenshot"].as_str().map(|n| format!(" [{n}]")).unwrap_or_default();
+                let detail = st["detail"].as_str().filter(|d| !d.is_empty() && st["status"] == "fail").map(|d| format!(" — {d}")).unwrap_or_default();
+                text.push_str(&format!("  {} {} · {}{detail}{shot}\n", st["status"].as_str().unwrap_or(""), st["journey"].as_str().unwrap_or(""), st["name"].as_str().unwrap_or("")));
+            }
+        }
+        return Ok(Reply::new(text.trim_end().to_string(), json!({ "screen": screen, "runs": compact })));
+    }
+    let map = s.call(Request::MapGet { repo })?;
+    if map["exists"] == false {
+        return Ok(Reply::new("This repository has no feature map yet. Draft one in the app (Map).", json!({ "screens": [] })));
+    }
+    let names: Map<String, Value> = map.pointer("/map/areas").and_then(Value::as_array).into_iter().flatten().flat_map(|a| a["screens"].as_array().cloned().unwrap_or_default()).filter_map(|sc| Some((sc["id"].as_str()?.to_string(), sc["name"].clone()))).collect();
+    let screens: Vec<Value> = map["screens"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|sc| {
+            let id = sc["id"].as_str().unwrap_or("");
+            json!({ "screen": id, "name": names.get(id), "health": sc["health"], "running": !sc["running"].is_null(), "out_of_date": sc["out_of_date"].as_array().is_some_and(|a| !a.is_empty()), "latest": sc["latest"].as_object().map(|l| json!({ "run": l["id"], "passed": l["passed"], "steps": l["steps"], "steps_passed": l["steps_passed"], "started_ms": l["started_ms"] })) })
+        })
+        .collect();
+    let text = screens
+        .iter()
+        .map(|sc| {
+            let latest = match &sc["latest"] {
+                Value::Null => "never run".to_string(),
+                l => format!("{} {}/{} steps", if l["passed"] == true { "passed" } else { "failed" }, l["steps_passed"], l["steps"]),
+            };
+            format!("{} · {}{}{}", sc["screen"].as_str().unwrap_or(""), latest, if sc["running"] == true { " · running" } else { "" }, if sc["out_of_date"] == true { " · out of date" } else { "" })
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    Ok(Reply::new(if text.is_empty() { "The map has no screens.".into() } else { text }, json!({ "screens": screens })))
+}
+
+fn get_screenshot(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let run = need(args, "run")?.to_string();
+    let name = need(args, "name")?.to_string();
+    let repo = s.repo(args)?;
+    let file = s.call(Request::MapRunFile { repo, run: run.clone(), name: name.clone() })?;
+    let body = file.as_str().unwrap_or_default();
+    if let Some((head, data)) = body.strip_prefix("data:").and_then(|b| b.split_once(";base64,"))
+        && head.starts_with("image/")
+    {
+        let mut r = Reply::new(format!("{name} from run {run}"), json!({ "run": run, "name": name, "mime": head }));
+        r.image = Some((head.to_string(), data.to_string()));
+        return Ok(r);
+    }
+    Ok(Reply::new(clip(body, 60_000), json!({ "run": run, "name": name })))
+}
+
+fn get_ready_status(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let map = s.call(Request::MapGet { repo })?;
+    let queue = map.get("queue").cloned().unwrap_or(Value::Null);
+    let ready = queue.get("ready").cloned().unwrap_or(Value::Null);
+    let mut text = if ready.is_null() { "Nothing is being prepared.".to_string() } else { ready_text(&ready) };
+    if let Some(cur) = queue.get("current").filter(|c| !c.is_null()) {
+        text.push_str(&format!("\nRunning now: {}", cur["screen"].as_str().unwrap_or("")));
+    }
+    let waiting = queue["waiting"].as_array().map(Vec::len).unwrap_or(0);
+    if waiting > 0 {
+        text.push_str(&format!("\n{waiting} runs waiting"));
+    }
+    if let Some(b) = queue.get("batch").filter(|b| !b.is_null()) {
+        let items = b["items"].as_array().cloned().unwrap_or_default();
+        let done = items.iter().filter(|i| !i["outcome"].is_null()).count();
+        text.push_str(&format!("\nRun all: {done} of {} screens done{}", items.len(), if b["finished_ms"].is_null() { "" } else { " (finished)" }));
+    }
+    Ok(Reply::new(text, json!({ "ready": ready, "current": queue["current"], "waiting": waiting, "batch": queue["batch"] })))
+}
+
+fn ship(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let repo = s.repo(args)?;
+    let method = match text(args, "method").unwrap_or("pull_request") {
+        "pull_request" | "pr" => tl_core::ShipMethod::PullRequest,
+        "merge" => tl_core::ShipMethod::Merge,
+        other => return Err(Fail::usage(format!("method takes pull_request or merge, not {other}."))),
+    };
+    let options: tl_core::ShipOptions = parse(s.call(Request::ShipOptions { repo: repo.clone(), id: id.clone() })?)?;
+    let blocked = match method {
+        tl_core::ShipMethod::Merge => options.merge_blocked,
+        tl_core::ShipMethod::PullRequest => options.pull_request_blocked,
+    };
+    if let Some(why) = blocked {
+        return Err(Fail::new("blocked", why));
+    }
+    let f: FeatureView = parse(s.call(Request::ShipRun { repo, id: id.clone(), method, text: None, draft: Some(flag(args, "draft")) })?)?;
+    let text = match f.shipped.as_ref() {
+        Some(x) => format!("{id} shipped to {}{}", x.target, x.url.as_deref().map(|u| format!(" · {u}")).unwrap_or_default()),
+        None => format!("{id} shipped."),
+    };
+    Ok(Reply::new(text, json!({ "id": id, "shipped": f.shipped })))
+}
+
+fn merge_pr(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let repo = s.repo(args)?;
+    let method = serde_json::from_value(json!(text(args, "style").unwrap_or("squash"))).map_err(|_| Fail::usage("style takes squash, merge or rebase."))?;
+    let auto = flag(args, "auto");
+    let v = s.call(Request::PrMerge { repo, id: id.clone(), method, auto })?;
+    Ok(Reply::new(if auto { format!("{id} merges once its checks pass.") } else { format!("Merged {id}'s pull request.") }, json!({ "id": id, "result": v })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_tool_is_named_once_and_described() {
+        let mut names: Vec<&str> = TOOLS.iter().map(|t| t.name).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), TOOLS.len());
+        for t in TOOLS {
+            let schema = (t.schema)();
+            for r in schema["required"].as_array().into_iter().flatten() {
+                assert!(schema["properties"].get(r.as_str().unwrap_or("")).is_some(), "{} requires an unknown {r}", t.name);
+            }
+        }
+        assert!(TOOLS.iter().filter(|t| t.destructive).all(|t| (t.schema)()["required"].as_array().is_some_and(|r| r.contains(&json!("confirm")))));
+    }
+
+    #[test]
+    fn thread_entries_are_compact() {
+        let e = json!({ "seq": 3, "at_ms": 1, "feature_id": "FEAT-1", "v": 1, "kind": { "type": "agent_text", "run_id": "r", "text": "Done." } });
+        let c = entry(&e).expect("kept");
+        assert_eq!(c["type"], "agent_text");
+        assert_eq!(c["text"], "Done.");
+        assert!(c.get("run_id").is_none());
+        assert_eq!(line(&c), "Agent: Done.");
+        assert!(entry(&json!({ "seq": 4, "kind": { "type": "agent_usage" } })).is_none());
+    }
+}

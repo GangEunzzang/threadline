@@ -37,6 +37,7 @@ export const keys = {
   automations: (repo: string) => ["automations", repo] as const,
   workers: (repo: string, id: string) => ["workers", repo, id] as const,
   cli: ["cli"] as const,
+  agentLinks: ["agent-links"] as const,
   diff: (repo: string, id: string, path: string, version: number) => ["diff", repo, id, path, version] as const,
   files: (repo: string, id: string) => ["files", repo, id] as const,
   fileDir: (repo: string, id: string, dir: string) => ["files", repo, id, "dir", dir] as const,
