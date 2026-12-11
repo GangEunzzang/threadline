@@ -929,12 +929,13 @@
               "name": "Get ready: Docker off is asked once before Run all",
               "steps": [
                 "A feature-qa style harness whose ready --json says Docker Desktop is off and the local server is down",
+                "Turn Fix the Mac without asking off",
                 "Run all",
                 "See the Get ready panel",
-                "Start and run",
+                "Tick Don't ask again, then Start and run",
                 "Korean and dark"
               ],
-              "pass_when": "Before anything runs the panel lists Docker Desktop is off (Asks first) and the local server (Waits for the rest) and nothing is opened; Start and run opens Docker once, the harness's prepare starts the server, and only then Run all goes and both screens pass",
+              "pass_when": "With the setting off, before anything runs the panel lists Docker Desktop is off (Asks first) and the local server (Waits for the rest) and nothing is opened; Start and run with Don't ask again opens Docker once, turns the setting on, the harness's prepare starts the server, and only then Run all goes and both screens pass",
               "watch_out": "Runs on a pretend Mac (e2e/fakes/mac): docker, brew, open, xcrun and idb_companion are stand-ins, so nothing real starts, installs or opens.",
               "command": "node apps/desktop/e2e/run.mjs map"
             },
@@ -967,11 +968,37 @@
               "steps": [
                 "A harness whose Metro port is held by a server started from another clone of the same repository",
                 "Run",
-                "See who holds the port",
-                "Start and run"
+                "It stops that server without asking",
+                "See what was done on the map"
               ],
-              "pass_when": "The panel names the holder ('Metro from …nautilus holds <port>') and offers kill <pid> as Asks first; nothing is stopped until Start and run, then the other server stops and the run passes",
+              "pass_when": "With Fix the Mac without asking on (the default) the other checkout's server stops without a prompt, the run passes, and Fixed on the Mac lists 'Stop it and use this checkout · Metro from …nautilus holds <port>'",
               "watch_out": "Reads the real listener with lsof and ps, so it runs only on macOS.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Get ready: Docker starts without asking by default",
+              "steps": [
+                "A feature-qa style harness whose ready --json says Docker Desktop is off and the local server is down",
+                "Run all",
+                "See Getting ready with Without asking",
+                "Run all passes",
+                "Open Fixed on the Mac",
+                "Settings: the switch is on for this repository"
+              ],
+              "pass_when": "Fix the Mac without asking is on and Install missing tools without asking is off by default; Run all starts Docker and the local server with no Start and run, both screens pass, Fixed on the Mac lists Start Docker with Ready in N s, and Settings shows the switch on and keeps it off once flipped",
+              "watch_out": "Runs on a pretend Mac (e2e/fakes/mac): docker, brew, open, xcrun and idb_companion are stand-ins, so nothing real starts, installs or opens.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "A single run whose helper dies runs again by itself",
+              "steps": [
+                "One screen that needs the simulator's control helper, which isn't running",
+                "Run",
+                "See Home stopped on the Mac",
+                "The helper starts by itself and Home runs again"
+              ],
+              "pass_when": "The single run fails on the helper, the panel says Home stopped on the Mac, idb_companion starts once without asking, and Home runs a second time and passes",
+              "watch_out": "Runs on a pretend Mac (e2e/fakes/mac): docker, brew, open, xcrun and idb_companion are stand-ins, so nothing real starts, installs or opens.",
               "command": "node apps/desktop/e2e/run.mjs map"
             },
             {

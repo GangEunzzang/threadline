@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
-const SECTIONS = ["Appearance", "Keyboard shortcuts", "Notifications", "Agents", "Plugins", "Privacy", "Git hosts", "Bots"];
+const SECTIONS = ["Appearance", "Keyboard shortcuts", "Notifications", "Agents", "Before map runs", "Plugins", "Privacy", "Git hosts", "Bots"];
 
 async function openSettings(t) {
   await t.open(t.fixture());

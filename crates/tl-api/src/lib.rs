@@ -226,6 +226,11 @@ pub enum Request {
     MapReadyCancel { repo: String },
     #[serde(rename = "map.ready_anyway")]
     MapReadyAnyway { repo: String },
+    /// What getting ready may do without asking in this repository.
+    #[serde(rename = "map.ready_settings")]
+    MapReadySettings { repo: String },
+    #[serde(rename = "map.set_ready_settings")]
+    MapSetReadySettings { repo: String, settings: tl_core::ready::ReadySettings },
     /// Cards for what a failure needs: `needs` from a run's manifest, what `text` (its output) points at, and `probes` to check.
     /// `command` is the run's journey command, so a fix the harness only sketched can be completed from it.
     #[serde(rename = "blockers.find")]

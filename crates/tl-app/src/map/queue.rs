@@ -4,6 +4,7 @@ use tl_core::map::Health;
 use tl_core::{t, BatchItem, BatchOutcome, FeatureId, QueueView, QueuedRun, RunBatch, RunScope};
 
 const POLL: Duration = Duration::from_millis(300);
+const KEEP_FIXED: usize = 20;
 
 /// One queue per repository: screens run one at a time, in the order they were asked for.
 #[derive(Default)]
@@ -20,6 +21,15 @@ pub(crate) struct Queue {
 }
 
 impl Queue {
+    /// Ends getting ready, keeping what it started on the Mac.
+    pub(super) fn retire_prep(&mut self) {
+        if let Some(p) = self.prep.take() {
+            self.view.fixed.extend(p.view.log);
+            let over = self.view.fixed.len().saturating_sub(KEEP_FIXED);
+            self.view.fixed.drain(..over);
+        }
+    }
+
     fn settle_batch(&mut self, screen: &str, run: Option<String>, outcome: BatchOutcome, now: i64) {
         let Some(b) = self.view.batch.as_mut().filter(|b| b.finished_ms.is_none()) else { return };
         if let Some(item) = b.items.iter_mut().find(|i| i.screen == screen && i.outcome.is_none()) {
@@ -87,8 +97,9 @@ impl App {
             }
             let in_batch = next.feature.is_none() && (next.batch || self.inner.queue.lock().is_ok_and(|q| q.view.current.as_ref().is_some_and(|c| c.batch)));
             let cancelled = self.current_cancelled();
+            let may_heal = in_batch || (!next.auto && self.ready_settings().fix_without_asking);
             let env = match &result {
-                Ok(Some((id, BatchOutcome::Failed))) if in_batch && !cancelled => self.env_failure(&next.screen, id),
+                Ok(Some((id, BatchOutcome::Failed))) if may_heal && !cancelled => self.env_failure(&next.screen, id),
                 _ => None,
             };
             if let Some(why) = &env
@@ -97,6 +108,9 @@ impl App {
                 continue;
             }
             let Ok(mut q) = self.inner.queue.lock() else { return };
+            if !in_batch {
+                q.heals.remove(&heal_key(&next));
+            }
             if in_batch {
                 let outcome = match &result {
                     _ if cancelled => BatchOutcome::Stopped,
@@ -115,11 +129,20 @@ impl App {
         }
     }
 
-    /// Run all hit something on the Mac: it waits here, gets the Mac ready (asking when it must), then runs the screen again. False when the screen has been run again enough and counts as blocked.
+    /// A run hit something on the Mac: the queue waits here, gets the Mac ready (asking only what the setting doesn't cover), then runs the screen again. False when the screen has been run again enough and counts as blocked.
     fn heal(&self, run: &QueuedRun, why: &str) -> bool {
+        if !run.batch {
+            let map = self.inner.ports.maps.read(self.repo()).ok().flatten().unwrap_or_default();
+            if !self.screen(&map, &run.screen).is_ok_and(|s| self.something_to_fix(&s)) {
+                return false;
+            }
+        }
         let screens = {
             let Ok(mut q) = self.inner.queue.lock() else { return false };
-            let tries = q.heals.entry(run.screen.clone()).or_insert(0);
+            if !run.batch && q.prep.is_some() {
+                return false;
+            }
+            let tries = q.heals.entry(heal_key(run)).or_insert(0);
             *tries += 1;
             if *tries > super::ready::HEALS {
                 return false;
@@ -131,9 +154,14 @@ impl App {
             q.view.current = None;
             q.view.waiting.insert(0, run.clone());
             let map = self.inner.ports.maps.read(self.repo()).ok().flatten().unwrap_or_default();
-            let consented = q.consented;
+            let consented = run.batch && q.consented;
             drop(q);
-            let id = self.begin_prep(tl_core::ready::ReadyGoal::Resume { screen: run.screen.clone(), name: run.name.clone() }, consented);
+            let goal = if run.batch {
+                tl_core::ready::ReadyGoal::Resume { screen: run.screen.clone(), name: run.name.clone() }
+            } else {
+                tl_core::ready::ReadyGoal::Again { screen: run.screen.clone(), name: run.name.clone(), feature: run.feature.clone() }
+            };
+            let id = self.begin_prep(goal, consented);
             // Something that only refused a connection gets a moment before the screen goes again.
             std::thread::sleep(Duration::from_secs(u64::from(tl_core::ready::backoff_s(tries))).min(Duration::from_secs(2)));
             (id, self.screen(&map, &run.screen).map(|s| vec![s]).unwrap_or_default())
@@ -141,8 +169,14 @@ impl App {
         let (id, screens) = screens;
         let ready = self.drive(id, &screens);
         self.end_prep(id);
-        if !ready {
-            self.stop_run_all();
+        match (ready, run.batch) {
+            (true, _) => {}
+            (false, true) => {
+                self.stop_run_all();
+            }
+            (false, false) => {
+                self.cancel_screen_run(run.feature.as_ref(), &run.screen);
+            }
         }
         true
     }
@@ -289,4 +323,8 @@ impl App {
         }
         self.queue_view()
     }
+}
+
+fn heal_key(run: &QueuedRun) -> String {
+    format!("{}#{}", run.feature.as_ref().map(FeatureId::as_str).unwrap_or_default(), run.screen)
 }

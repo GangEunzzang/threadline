@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use tl_core::blocker::{blocker_for, clear, detect, hint_probe, probe_for_id, probe_name, Blocker, FixAction, MachineFacts, Probe, ProbeState};
 use tl_core::evidence::{MapRun, StepStatus};
 use tl_core::map::MapScreen;
-use tl_core::ready::{asks_first, checkout_of, holder_title, backoff_s, environment_failure, harness_command, parse_report, phase_of, programs, status_of, wait_for, FixState, HarnessItem, ItemFacts, ReadyAnswer, ReadyGoal, ReadyItem, ReadyPhase, ReadyStatus, ReadyView};
+use tl_core::ready::{ask_kind, asks_first, checkout_of, holder_title, backoff_s, environment_failure, harness_command, parse_report, phase_of, programs, status_of, wait_for, ReadyAsk, FixState, HarnessItem, ItemFacts, ReadyAnswer, ReadyGoal, ReadyItem, ReadyNote, ReadyPhase, ReadySettings, ReadyStatus, ReadyView};
 use tl_core::t;
 
 const TICK: Duration = Duration::from_millis(400);
@@ -39,6 +39,7 @@ struct Need {
     runnable: bool,
     link: Option<String>,
     asks: bool,
+    ask: ReadyAsk,
     wait_s: u32,
 }
 
@@ -90,7 +91,7 @@ impl App {
         let state = self.inner.ports.probes.state(probe);
         let b = blocker_for(probe, &state, facts, needed_by);
         let (fix, command, runnable, link) = fix_of(&b);
-        let need = Need { wait_s: wait_for(&b.id, Some(probe), None), asks: asks_first(Some(probe), &state, false), ready: clear(probe, &state), service: false, rank: u8::from(matches!(probe, Probe::IdbCompanion { .. })), id: b.id, title: b.title, detail: b.detail, fix, command, runnable, link };
+        let need = Need { wait_s: wait_for(&b.id, Some(probe), None), asks: asks_first(Some(probe), &state, false), ask: ask_kind(Some(probe), &state, command.as_deref()), ready: clear(probe, &state), service: false, rank: u8::from(matches!(probe, Probe::IdbCompanion { .. })), id: b.id, title: b.title, detail: b.detail, fix, command, runnable, link };
         Self::named(need, Some(probe))
     }
 
@@ -108,7 +109,7 @@ impl App {
                 n.ready = item.ready;
                 n
             }
-            None => Need { id: item.id.clone(), title: item.title.clone(), detail: item.detail.clone(), ready: item.ready, service: true, rank: 2, fix: None, command: None, runnable: false, link: None, asks: item.consent, wait_s: wait_for(&item.id, None, item.wait) },
+            None => Need { id: item.id.clone(), title: item.title.clone(), detail: item.detail.clone(), ready: item.ready, service: true, rank: 2, fix: None, command: None, runnable: false, link: None, asks: item.consent, ask: ReadyAsk::Fix, wait_s: wait_for(&item.id, None, item.wait) },
         };
         if !item.detail.is_empty() {
             need.detail = item.detail.clone();
@@ -125,6 +126,9 @@ impl App {
             need.link = f.url.filter(|u| u.starts_with("https://")).or(need.link);
             need.runnable = command.is_some();
             need.fix = Some(label);
+            if need.ask != ReadyAsk::Always && command.as_deref().is_some_and(tl_core::ready::installs) {
+                need.ask = ReadyAsk::Install;
+            }
             need.command = command;
         }
         if !item.ready
@@ -142,12 +146,14 @@ impl App {
                 need.command = Some(format!("kill {}", holder.pid));
                 need.runnable = true;
                 need.asks = true;
+                need.ask = ReadyAsk::Fix;
             } else {
                 need.detail = t!("Stop it there, or run from that folder.", "그쪽에서 멈추거나 그 폴더에서 실행");
                 need.fix = None;
                 need.command = None;
                 need.runnable = false;
                 need.asks = true;
+                need.ask = ReadyAsk::Always;
             }
             return Self::named(need, probe.as_ref());
         }
@@ -236,6 +242,7 @@ impl App {
                         runnable: false,
                         link: None,
                         asks: true,
+                        ask: ReadyAsk::Always,
                         wait_s: 30,
                     },
                     &mut out,
@@ -271,6 +278,7 @@ impl App {
                         runnable: true,
                         link: None,
                         asks: true,
+                        ask: ReadyAsk::Fix,
                         wait_s: 600,
                     },
                     &mut out,
@@ -290,7 +298,7 @@ impl App {
     /// The screens a goal runs, or why it can't run.
     fn goal_screens(&self, goal: &ReadyGoal) -> AppResult<Vec<MapScreen>> {
         match goal {
-            ReadyGoal::Screen { screen } | ReadyGoal::Resume { screen, .. } => {
+            ReadyGoal::Screen { screen } | ReadyGoal::Resume { screen, .. } | ReadyGoal::Again { screen, .. } => {
                 let map = self.inner.ports.maps.read(self.repo())?.unwrap_or_default();
                 let s = self.screen(&map, screen)?;
                 if s.command().is_none() {
@@ -305,7 +313,7 @@ impl App {
 
     fn launch_goal(&self, goal: &ReadyGoal, consented: bool) -> AppResult<()> {
         match goal {
-            ReadyGoal::Screen { screen } => self.run_screen(screen).map(|_| ()),
+            ReadyGoal::Screen { screen } => self.run_screen_recovering(screen).map(|_| ()),
             ReadyGoal::All { scope } => {
                 self.run_all(*scope)?;
                 if let Ok(mut q) = self.inner.queue.lock() {
@@ -314,7 +322,7 @@ impl App {
                 Ok(())
             }
             ReadyGoal::Feature { feature } => self.enqueue_feature(feature, false),
-            ReadyGoal::Resume { .. } => Ok(()),
+            ReadyGoal::Resume { .. } | ReadyGoal::Again { .. } => Ok(()),
         }
     }
 
@@ -350,7 +358,7 @@ impl App {
                         p.view.phase = ReadyPhase::Stuck;
                         p.cancelled = true;
                     }
-                    _ => q.prep = None,
+                    _ => q.retire_prep(),
                 }
             }
         });
@@ -361,7 +369,7 @@ impl App {
         let now = self.inner.ports.clock.now_ms();
         let Ok(mut q) = self.inner.queue.lock() else { return 0 };
         let id = q.prep.as_ref().map_or(0, |p| p.id) + 1;
-        q.prep = Some(Prep { id, view: ReadyView { goal, phase: ReadyPhase::Starting, items: Vec::new(), started_ms: now, consented, error: None }, revision: 0, cancelled: false, anyway: false });
+        q.prep = Some(Prep { id, view: ReadyView { goal, phase: ReadyPhase::Starting, items: Vec::new(), started_ms: now, consented, error: None, log: Vec::new() }, revision: 0, cancelled: false, anyway: false });
         id
     }
 
@@ -372,7 +380,7 @@ impl App {
         if mine {
             let consented = q.prep.as_ref().is_some_and(|p| p.view.consented);
             q.consented |= consented;
-            q.prep = None;
+            q.retire_prep();
         }
         mine
     }
@@ -384,7 +392,7 @@ impl App {
                 let resume = q.prep.as_ref().is_some_and(|p| matches!(p.view.goal, ReadyGoal::Resume { .. }));
                 match q.prep.as_mut() {
                     Some(p) if !p.cancelled => p.cancelled = true,
-                    _ => q.prep = None,
+                    _ => q.retire_prep(),
                 }
                 resume
             }
@@ -394,6 +402,20 @@ impl App {
             return self.stop_run_all();
         }
         self.queue_view()
+    }
+
+    pub fn ready_settings(&self) -> ReadySettings {
+        self.inner.ports.store.ready_settings().unwrap_or_default()
+    }
+
+    pub fn set_ready_settings(&self, settings: ReadySettings) -> AppResult<ReadySettings> {
+        self.inner.ports.store.set_ready_settings(&settings)?;
+        if let Ok(mut q) = self.inner.queue.lock()
+            && let Some(p) = q.prep.as_mut()
+        {
+            p.revision += 1;
+        }
+        Ok(settings)
     }
 
     /// Runs without waiting for the rest to be ready.
@@ -421,6 +443,7 @@ impl App {
         let mut fixes: Vec<Started> = Vec::new();
         let mut seen = None;
         let mut serial = 0u32;
+        let mut log: Vec<(String, ReadyNote)> = Vec::new();
         loop {
             let Some((revision, consented, cancelled, anyway)) = self.prep_flags(id) else { return false };
             if cancelled {
@@ -436,6 +459,7 @@ impl App {
                 checked = Instant::now();
             }
             seen = Some(revision);
+            let settings = self.ready_settings();
             let mut ended = false;
             for f in fixes.iter_mut().filter(|f| !f.noticed) {
                 if !running(f) {
@@ -458,7 +482,8 @@ impl App {
                 let elapsed = at.map(|i| fixes[i].at.elapsed().as_millis() as i64).unwrap_or(0);
                 let behind = needs.iter().any(|m| m.rank < n.rank && !m.ready);
                 let facts = ItemFacts { ready: n.ready, can_fix: n.runnable, asks: n.asks, behind, wait_s: n.wait_s };
-                let status = status_of(facts, consented, fix, elapsed);
+                let auto = n.asks && !consented && settings.allows(n.ask);
+                let status = status_of(facts, consented || auto, fix, elapsed);
                 if status == ReadyStatus::Starting
                     && let Some(command) = &n.command
                 {
@@ -467,7 +492,9 @@ impl App {
                             serial += 1;
                             let key = format!("{}#ready#{serial}", self.repo().display());
                             if ports.processes.start_with(&key, self.repo(), command, &self.ready_env()).is_ok() {
-                                fixes.push(Started { command: command.clone(), key, at: Instant::now(), started_ms: ports.clock.now_ms(), tries: 1, retry_at: None, noticed: false });
+                                let started_ms = ports.clock.now_ms();
+                                log.push((n.id.clone(), ReadyNote { at_ms: started_ms, fix: n.fix.clone().unwrap_or_else(|| t!("Start it", "켜기")), item: n.title.clone(), auto, took_s: None, ok: None }));
+                                fixes.push(Started { command: command.clone(), key, at: Instant::now(), started_ms, tries: 1, retry_at: None, noticed: false });
                             }
                         }
                         Some(i) if fix.is_some_and(|f| f.ok == Some(false)) => {
@@ -484,12 +511,24 @@ impl App {
                     }
                 }
                 let f = n.command.as_ref().and_then(|c| fixes.iter().find(|f| &f.command == c));
+                if let Some((_, note)) = log.iter_mut().rev().find(|(id, note)| *id == n.id && note.ok.is_none()) {
+                    match status {
+                        ReadyStatus::Ready => {
+                            note.ok = Some(true);
+                            note.took_s = Some(u32::try_from((ports.clock.now_ms() - note.at_ms).max(0) / 1000).unwrap_or(u32::MAX));
+                        }
+                        ReadyStatus::Failed => note.ok = Some(false),
+                        _ => {}
+                    }
+                }
                 items.push(ReadyItem {
                     id: n.id.clone(),
                     title: n.title.clone(),
                     detail: n.detail.clone(),
                     status,
                     consent: n.asks,
+                    ask: n.ask,
+                    auto: auto && n.runnable,
                     fix: n.fix.clone(),
                     command: n.command.clone(),
                     link: n.link.clone(),
@@ -504,6 +543,7 @@ impl App {
             {
                 p.view.items = items;
                 p.view.phase = phase;
+                p.view.log = log.iter().map(|(_, note)| note.clone()).collect();
             }
             if phase == ReadyPhase::Ready {
                 return true;
@@ -513,6 +553,41 @@ impl App {
             }
             std::thread::sleep(TICK);
         }
+    }
+
+    /// Waits for a single run; when the Mac stopped it and the setting allows, gets the Mac ready and runs it again, a few times at most.
+    pub(super) fn recover(&self, screen: MapScreen, mut run: String) {
+        for _ in 0..HEALS {
+            while self.settle_runs(&screen.id).iter().any(|r| r.id == run && r.running()) {
+                std::thread::sleep(RECHECK / 2);
+            }
+            if !self.ready_settings().fix_without_asking || self.env_failure(&screen.id, &run).is_none() {
+                return;
+            }
+            if self.inner.queue.lock().map_or(true, |q| q.prep.is_some()) {
+                return;
+            }
+            let screens = std::slice::from_ref(&screen);
+            if !self.something_to_fix(&screen) {
+                return;
+            }
+            let id = self.begin_prep(ReadyGoal::Again { screen: screen.id.clone(), name: screen.name.clone(), feature: None }, false);
+            let ready = self.drive(id, screens);
+            self.end_prep(id);
+            if !ready {
+                return;
+            }
+            match self.start_run(&screen, None, false) {
+                Ok(next) => run = next,
+                Err(_) => return,
+            }
+        }
+    }
+
+    /// Whether getting ready finds anything not ready for the screen's runs now.
+    pub(super) fn something_to_fix(&self, screen: &MapScreen) -> bool {
+        let screens = std::slice::from_ref(screen);
+        self.ready_needs(screens, &self.history_probes(screens)).iter().any(|n| !n.ready)
     }
 
     /// What on the Mac stopped a finished run, when it was the Mac and not the app.

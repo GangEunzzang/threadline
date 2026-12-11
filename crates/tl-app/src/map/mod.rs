@@ -208,6 +208,19 @@ impl App {
         self.feature_map()
     }
 
+    /// Runs the screen like `run_screen`; when the Mac stops it and the repository fixes the Mac without asking, it gets the Mac ready and runs it again.
+    pub fn run_screen_recovering(&self, screen: &str) -> AppResult<MapView> {
+        let map = self.inner.ports.maps.read(self.repo())?.unwrap_or_default();
+        let s = self.screen(&map, screen)?;
+        let going = self.inner.ports.processes.view(&self.map_key(screen, None)).is_some_and(|p| p.running) || self.queue_view().current.is_some_and(|c| c.feature.is_none() && c.screen == screen);
+        if !going {
+            let id = self.start_run(&s, None, false)?;
+            let app = self.clone();
+            std::thread::spawn(move || app.recover(s, id));
+        }
+        self.feature_map()
+    }
+
     /// Starts one run of a screen's journeys, in the feature's folder when one is given. Returns the run's id.
     fn start_run(&self, s: &MapScreen, feature: Option<&FeatureView>, auto: bool) -> AppResult<String> {
         let command = s.command().ok_or_else(|| AppError::Rejected(t!("Give a journey a command first, such as an end-to-end test.", "먼저 사용 흐름에 명령을 정해 주세요. 예: end-to-end 테스트")))?;

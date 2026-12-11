@@ -327,6 +327,9 @@ pub struct QueueView {
     /// Getting the Mac ready before runs start, or while Run all waits on it.
     #[serde(default)]
     pub ready: Option<crate::ready::ReadyView>,
+    /// What getting ready started on the Mac, newest last, after its panel went.
+    #[serde(default)]
+    pub fixed: Vec<crate::ready::ReadyNote>,
 }
 
 impl QueueView {

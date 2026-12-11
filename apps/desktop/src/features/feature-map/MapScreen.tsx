@@ -16,7 +16,7 @@ import { batchRunning, followTarget, nextScreen, withoutBatch } from "./follow";
 import { BatchSummary, RunAllButton, RunningPill } from "./RunAll";
 import { MapUpdates } from "./MapUpdates";
 import { useCheckoutGate } from "./checkoutGate";
-import { CheckoutCard, GetReadyPanel, showsHere, useReadyGate } from "../../entities/blocker";
+import { CheckoutCard, FixedOnMac, GetReadyPanel, showsHere, useReadyGate } from "../../entities/blocker";
 import { cardState } from "./cardState";
 import { healthText, mapText } from "./mapText";
 import { useMapLayout, type MapLayout } from "./mapLayout";
@@ -386,6 +386,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
           {followed.error && <Notice onDismiss={() => followed.reset()}>{followed.error.message}</Notice>}
           {checkout.asking && <CheckoutCard repo={repo.path} view={checkout.asking} onUpdated={checkout.updated} onRunAnyway={checkout.runAnyway} onDismiss={checkout.dismiss} />}
           {v && showsHere(v.queue.ready, null) && <GetReadyPanel repo={repo.path} view={v.queue.ready} onQueue={setQueue} />}
+          {v && !v.queue.ready && <FixedOnMac repo={repo.path} notes={v.queue.fixed} />}
           {ready.error && <Notice onDismiss={ready.clearError}>{ready.error}</Notice>}
           {runAll.error && <Notice onDismiss={() => runAll.reset()}>{runAll.error.message}</Notice>}
           {stopAll.error && <Notice onDismiss={() => stopAll.reset()}>{stopAll.error.message}</Notice>}
@@ -463,7 +464,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
             expectRun={!!target && follow}
             onSent={(id: FeatureId) => go({ name: "feature", id })}
             onRunAgain={() => gate({ kind: "screen", screen: viewing }, () => runAgain.mutate(viewing))}
-            paused={v?.queue.ready?.goal.kind === "resume" && v.queue.ready.goal.screen === viewing}
+            paused={(v?.queue.ready?.goal.kind === "resume" || v?.queue.ready?.goal.kind === "again") && v.queue.ready.goal.screen === viewing}
           />
         )}
       </div>

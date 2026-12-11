@@ -5,7 +5,7 @@ use tl_app::{App, Ports};
 use tl_core::blocker::{Probe, ProbeState};
 use tl_core::map::{FeatureMap, Journey, MapArea, MapScreen};
 use tl_core::ports::{AgentEvent, CheckOutcome, Checks};
-use tl_core::ready::{ReadyGoal, ReadyPhase, ReadyStatus};
+use tl_core::ready::{ReadyGoal, ReadyPhase, ReadySettings, ReadyStatus};
 use tl_core::{BatchOutcome, RepoConfig, RunScope};
 use tl_store::SqliteEventStore;
 use tl_testkit::{FakeCaptures, FakeDesigns, FakeProbes, FakeProcesses, FakeProject, FakeSystems, FakeTerminals, FakeVcs, FixedClock, MemoryConfig, MemoryDocs, MemoryMaps, MemoryRuns, MemorySpecs, Prompts, ScriptedAgent, ScriptedPrs};
@@ -117,9 +117,14 @@ fn status(p: &Parts, id: &str) -> Option<ReadyStatus> {
 
 const JOURNEY: &str = "cd qa && node ctl.mjs app run home";
 
+fn ask_first(p: &Parts) {
+    p.app.set_ready_settings(ReadySettings { fix_without_asking: false, install_without_asking: false }).expect("saves");
+}
+
 #[test]
 fn docker_off_is_asked_once_then_everything_starts_and_run_all_goes() {
     let p = parts();
+    ask_first(&p);
     p.probes.facts.lock().expect("lock").docker_app = true;
     map(&p, vec![screen("home", JOURNEY), screen("cart", "cd qa && node ctl.mjs app run cart")]);
     let report = |docker: bool, server: bool| format!(r#"{{"items":[{{"id":"docker","title":"Docker","ready":{docker}}},{{"id":"backend","title":"Local server","ready":{server},"wait":60}}]}}"#);
@@ -229,6 +234,7 @@ fn a_mac_that_stays_broken_marks_that_screen_blocked_not_the_rest_failed() {
 #[test]
 fn stopping_while_it_waits_on_the_person_stops_run_all() {
     let p = parts();
+    ask_first(&p);
     map(&p, vec![screen("a", "run a"), screen("b", "run b")]);
     p.app.run_all(RunScope::All).expect("starts");
     wait_until("a to start", || started(&p).iter().any(|s| s.0.ends_with("#map#a")));
@@ -246,6 +252,7 @@ fn stopping_while_it_waits_on_the_person_stops_run_all() {
 #[test]
 fn a_port_held_by_another_checkout_is_named_and_stopped_only_when_asked() {
     let p = parts();
+    ask_first(&p);
     map(&p, vec![screen("home", JOURNEY)]);
     let report = |ready: bool| format!(r#"{{"items":[{{"id":"metro","title":"Metro(8081)","ready":{ready},"consent":true,"fixable":false,"port":8081}}]}}"#);
     *p.harness.report.lock().expect("lock") = report(false);
@@ -277,4 +284,110 @@ fn a_port_held_by_another_checkout_is_named_and_stopped_only_when_asked() {
     let item = q.app.queue_view().ready.expect("ready").items.remove(0);
     assert_eq!(item.title, "Metro from /work/someone-else holds 8081");
     assert_eq!(item.command, None, "another project's server is never stopped from here");
+}
+
+#[test]
+fn with_the_setting_on_docker_starts_without_asking_and_run_all_goes() {
+    let p = parts();
+    assert!(p.app.ready_settings().fix_without_asking, "on by default");
+    p.probes.facts.lock().expect("lock").docker_app = true;
+    map(&p, vec![screen("home", JOURNEY)]);
+    let report = |docker: bool, server: bool| format!(r#"{{"items":[{{"id":"docker","title":"Docker","ready":{docker}}},{{"id":"backend","title":"Local server","ready":{server},"wait":60}}]}}"#);
+    *p.harness.report.lock().expect("lock") = report(false, false);
+    p.probes.set(Probe::Docker, ProbeState::Stopped);
+
+    assert!(!p.app.get_ready(ReadyGoal::All { scope: RunScope::All }, false).expect("checks").go);
+    wait_until("Docker to start without a yes", || started(&p).iter().any(|s| s.1 == "open -a 'Docker'"));
+    let view = p.app.queue_view().ready.expect("panel");
+    assert_ne!(view.phase, ReadyPhase::Asking, "nothing to answer");
+    let docker = view.items.iter().find(|i| i.id == "docker").expect("docker");
+    assert!(docker.consent && docker.auto && docker.status == ReadyStatus::Starting, "{docker:?}");
+    assert!(view.log.first().is_some_and(|n| n.auto && n.ok.is_none()), "{:?}", view.log);
+
+    *p.harness.report.lock().expect("lock") = report(true, false);
+    p.probes.set(Probe::Docker, ProbeState::Ready);
+    wait_until("the services to start", || started(&p).iter().any(|s| s.1 == "cd qa && node ctl.mjs app prepare"));
+    *p.harness.report.lock().expect("lock") = report(true, true);
+    finish_last(&p, "#ready#", 0, "ready");
+    wait_until("Run all to start", || p.app.queue_view().batch.is_some());
+    let fixed = p.app.queue_view().fixed;
+    assert_eq!(fixed.len(), 2, "{fixed:?}");
+    assert!(fixed[0].auto && fixed[0].ok == Some(true) && fixed[0].fix.contains("Docker"), "{fixed:?}");
+    assert!(!fixed[1].auto, "the harness's services never asked");
+}
+
+#[test]
+fn installing_still_asks_unless_its_own_setting_is_on() {
+    let p = parts();
+    map(&p, vec![screen("home", "maestro test flows/home.yaml")]);
+    p.probes.set(Probe::Cli { name: "maestro".into() }, ProbeState::Missing);
+    p.app.get_ready(ReadyGoal::Screen { screen: "home".into() }, false).expect("checks");
+    wait_until("it to ask", || p.app.queue_view().ready.is_some_and(|r| r.phase == ReadyPhase::Asking));
+    let item = p.app.queue_view().ready.expect("ready").items.remove(0);
+    assert_eq!((item.ask, item.auto), (tl_core::ready::ReadyAsk::Install, false));
+    assert!(started(&p).is_empty());
+
+    p.app.set_ready_settings(ReadySettings { fix_without_asking: true, install_without_asking: true }).expect("saves");
+    wait_until("the install to start without a yes", || started(&p).iter().any(|s| s.1.contains("get.maestro.mobile.dev")));
+    p.probes.set(Probe::Cli { name: "maestro".into() }, ProbeState::Ready);
+    finish_last(&p, "#ready#", 0, "Installed");
+    wait_until("the run to start", || started(&p).iter().any(|s| s.0.ends_with("#map#home")));
+}
+
+#[test]
+fn with_the_setting_on_this_projects_server_elsewhere_is_stopped_but_another_projects_never() {
+    let p = parts();
+    p.app.set_ready_settings(ReadySettings { fix_without_asking: true, install_without_asking: true }).expect("saves");
+    map(&p, vec![screen("home", JOURNEY)]);
+    let report = |ready: bool| format!(r#"{{"items":[{{"id":"metro","title":"Metro(8081)","ready":{ready},"consent":true,"fixable":false,"port":8081}}]}}"#);
+    *p.harness.report.lock().expect("lock") = report(false);
+    let holder = tl_core::ready::PortHolder { pid: 77, process: "node".into(), command: "node node_modules/.bin/expo start --port 8081".into(), dir: Some("/work/app-other".into()) };
+    p.probes.holders.lock().expect("lock").push((8081, holder.clone()));
+    p.probes.same.lock().expect("lock").push("/work/app-other".into());
+    p.app.get_ready(ReadyGoal::Screen { screen: "home".into() }, false).expect("checks");
+    wait_until("it to stop the other Metro by itself", || started(&p).iter().any(|s| s.1 == "kill 77"));
+    p.probes.holders.lock().expect("lock").clear();
+    *p.harness.report.lock().expect("lock") = report(true);
+    finish_last(&p, "#ready#", 0, "");
+    wait_until("the run to start", || started(&p).iter().any(|s| s.0.ends_with("#map#home")));
+
+    let q = parts();
+    q.app.set_ready_settings(ReadySettings { fix_without_asking: true, install_without_asking: true }).expect("saves");
+    map(&q, vec![screen("home", JOURNEY)]);
+    *q.harness.report.lock().expect("lock") = report(false);
+    q.probes.holders.lock().expect("lock").push((8081, tl_core::ready::PortHolder { dir: Some("/work/someone-else".into()), ..holder }));
+    q.app.get_ready(ReadyGoal::Screen { screen: "home".into() }, false).expect("checks");
+    wait_until("it to ask", || q.app.queue_view().ready.is_some_and(|r| r.phase == ReadyPhase::Asking));
+    let item = q.app.queue_view().ready.expect("ready").items.remove(0);
+    assert_eq!((item.ask, item.auto, item.command), (tl_core::ready::ReadyAsk::Always, false, None));
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(started(&q).is_empty(), "another project's server is never stopped");
+}
+
+#[test]
+fn a_helper_that_dies_in_a_single_run_is_restarted_and_the_run_goes_again() {
+    let p = parts();
+    map(&p, vec![screen("home", "run home")]);
+    p.app.run_screen_recovering("home").expect("runs");
+    wait_until("home to start", || running(&p, "#map#home"));
+    p.probes.set(Probe::IdbCompanion { udid: Some("2FAD0000-1111-2222-3333-444455556666".into()) }, ProbeState::Stopped);
+    finish_last(&p, "#map#home", 1, "앱을 띄우지 못함: Command failed: idb ui describe-all --udid 2FAD0000-1111-2222-3333-444455556666 --json");
+    wait_until("the helper to start again", || started(&p).iter().any(|s| s.1.contains("idb_companion --udid 2FAD0000-1111-2222-3333-444455556666")));
+    assert!(matches!(p.app.queue_view().ready.map(|r| r.goal), Some(ReadyGoal::Again { screen, .. }) if screen == "home"));
+    p.probes.set(Probe::IdbCompanion { udid: Some("2FAD0000-1111-2222-3333-444455556666".into()) }, ProbeState::Ready);
+    wait_until("home to run again", || started(&p).iter().filter(|s| s.0.ends_with("#map#home")).count() == 2 && running(&p, "#map#home"));
+    finish_last(&p, "#map#home", 0, "passed");
+    wait_until("the panel to go", || p.app.queue_view().ready.is_none());
+    assert!(p.app.queue_view().fixed.iter().any(|n| n.ok == Some(true)), "{:?}", p.app.queue_view().fixed);
+
+    let q = parts();
+    ask_first(&q);
+    map(&q, vec![screen("home", "run home")]);
+    q.app.run_screen_recovering("home").expect("runs");
+    wait_until("home to start", || running(&q, "#map#home"));
+    q.probes.set(Probe::IdbCompanion { udid: Some("2FAD0000-1111-2222-3333-444455556666".into()) }, ProbeState::Stopped);
+    finish_last(&q, "#map#home", 1, "앱을 띄우지 못함: Command failed: idb ui describe-all --udid 2FAD0000-1111-2222-3333-444455556666 --json");
+    std::thread::sleep(Duration::from_millis(800));
+    assert_eq!(started(&q).len(), 1, "with the setting off a single run isn't run again");
+    assert!(q.app.queue_view().ready.is_none());
 }

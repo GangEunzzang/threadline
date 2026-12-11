@@ -1,17 +1,19 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { call, type QueueView, type ReadyGoal, type ReadyItem, type ReadyView } from "@threadline/api-client";
+import { call, type QueueView, type ReadyGoal, type ReadyItem, type ReadyNote, type ReadyView } from "@threadline/api-client";
 import { Button, StatusIcon } from "@threadline/ui";
 import { useCallback, useEffect, useState } from "react";
 import { useT, type Dict, type T } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
-import { asking, byHand, progressOf, ringOf, sorted } from "./readyModel";
+import { asking, byHand, dontAskAgain, progressOf, ringOf, sorted, unseen } from "./readyModel";
+import { useReadySettings, useSetReadySettings } from "./readySettings";
 import styles from "./GetReady.module.css";
 
 type Key =
   | "askTitle" | "askHelp" | "askHelpNone" | "goingTitle" | "goingHelp" | "stuckTitle" | "stuckHelp" | "pausedTitle" | "pausedHelp"
   | "startRun" | "tryAgain" | "runAnyway" | "cancel" | "stopAll" | "list" | "ready" | "waiting" | "starting" | "startingFor" | "installingFor"
-  | "asks" | "byHand" | "failed" | "runs" | "getIt" | "output";
+  | "asks" | "byHand" | "failed" | "runs" | "getIt" | "output" | "againTitle" | "againHelp" | "autoHelp" | "auto" | "log" | "noteReady"
+  | "noteFailed" | "noteGoing" | "dontAsk" | "fixedTitle" | "dismiss";
 
 const text: Dict<Key> = {
   en: {
@@ -41,6 +43,17 @@ const text: Dict<Key> = {
     runs: "Runs",
     getIt: "Get it",
     output: "Output",
+    againTitle: "{name} stopped on the Mac",
+    againHelp: "Something on the Mac stopped it, not the app. Once it’s fixed, {name} runs again.",
+    autoHelp: "Fixing the Mac without asking. The runs start once everything is ready.",
+    auto: "Without asking",
+    log: "Done so far",
+    noteReady: "Ready in {s} s",
+    noteFailed: "Didn’t come up",
+    noteGoing: "Going…",
+    dontAsk: "Don’t ask again",
+    fixedTitle: "Fixed on the Mac · {n}",
+    dismiss: "Dismiss",
   },
   ko: {
     askTitle: "실행 준비",
@@ -69,6 +82,17 @@ const text: Dict<Key> = {
     runs: "실행",
     getIt: "받기",
     output: "출력",
+    againTitle: "{name} 중단 · Mac 환경 문제",
+    againHelp: "앱이 아닌 Mac 환경 문제로 멈춤. 해결되면 {name} 다시 실행",
+    autoHelp: "묻지 않고 Mac 준비 중 · 모두 준비되면 실행",
+    auto: "자동",
+    log: "진행한 작업",
+    noteReady: "{s}초 만에 준비됨",
+    noteFailed: "켜지지 않음",
+    noteGoing: "진행 중…",
+    dontAsk: "다시 묻지 않기",
+    fixedTitle: "Mac에서 처리한 작업 {n}",
+    dismiss: "닫기",
   },
 };
 
@@ -112,6 +136,7 @@ function Item({ item, now, showCommand }: { item: ReadyItem; now: number; showCo
           <span className={styles.name} title={item.title.replaceAll("`", "")}>
             <Words text={item.title} />
           </span>
+          {item.auto && item.status !== "ready" && <span className={styles.auto}>{t("auto")}</span>}
           <span className={`${styles.state} ${styles[item.status]}`}>{status}</span>
         </span>
         {item.detail && item.status !== "ready" && <span className={styles.detail}>{item.detail}</span>}
@@ -139,6 +164,55 @@ function Item({ item, now, showCommand }: { item: ReadyItem; now: number; showCo
   );
 }
 
+function noteState(t: T<Key>, note: ReadyNote): string {
+  if (note.ok === true) return t("noteReady", { s: note.took_s ?? 0 });
+  if (note.ok === false) return t("noteFailed");
+  return t("noteGoing");
+}
+
+function Notes({ notes }: { notes: ReadyNote[] }) {
+  const t = useT(text);
+  return (
+    <ul className={styles.notes} aria-label={t("log")}>
+      {notes.map((n) => (
+        <li key={`${n.at_ms}-${n.fix}-${n.item}`} className={styles.note}>
+          <span className={styles.noteText}>
+            {n.fix} · <Words text={n.item} />
+          </span>
+          {n.auto && <span className={styles.auto}>{t("auto")}</span>}
+          <span className={`${styles.noteState} ${n.ok === false ? styles.failed : ""}`}>{noteState(t, n)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const seenAt = new Map<string, number>();
+
+/** What getting ready started on the Mac after its panel went, until put away. */
+export function FixedOnMac({ repo, notes }: { repo: string; notes: ReadyNote[] }) {
+  const t = useT(text);
+  const [seen, setSeen] = useState(() => seenAt.get(repo) ?? 0);
+  const fresh = unseen(notes, seen);
+  if (fresh.length === 0) return null;
+  const dismiss = () => {
+    const last = Math.max(...fresh.map((n) => n.at_ms));
+    seenAt.set(repo, last);
+    setSeen(last);
+  };
+  return (
+    <section className={styles.fixed} role="status" aria-label={t("fixedTitle", { n: fresh.length })}>
+      <details className={styles.fixedBody}>
+        <summary className={styles.fixedSummary}>{t("fixedTitle", { n: fresh.length })}</summary>
+        <Notes notes={fresh} />
+      </details>
+      <Button kind="ghost" onClick={dismiss}>
+        {t("dismiss")}
+      </Button>
+    </section>
+  );
+}
+
 function useNow(on: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -153,25 +227,42 @@ function useNow(on: boolean): number {
 export function GetReadyPanel({ repo, view, onQueue }: { repo: string; view: ReadyView; onQueue: (q: QueueView) => void }) {
   const t = useT(text);
   const now = useNow(view.phase === "starting" || view.items.some((i) => i.status === "starting"));
-  const yes = useMutation({ mutationFn: () => call("map.get_ready", { repo, goal: view.goal, consent: true }), onSuccess: (a) => onQueue(a.queue) });
-  const again = useMutation({ mutationFn: () => call("map.get_ready", { repo, goal: view.goal, consent: false }), onSuccess: (a) => onQueue(a.queue) });
+  const settings = useReadySettings(repo);
+  const save = useSetReadySettings(repo);
+  const [dontAsk, setDontAsk] = useState(false);
+  const ask = asking(view);
+  const remember = settings.data ? dontAskAgain(ask, settings.data) : null;
+  const yes = useMutation({
+    mutationFn: async () => {
+      if (dontAsk && remember) await save.mutateAsync(remember);
+      return call("map.get_ready", { repo, goal: view.goal, consent: true });
+    },
+    onSuccess: (a) => onQueue(a.queue),
+  });
+  const retry = useMutation({ mutationFn: () => call("map.get_ready", { repo, goal: view.goal, consent: false }), onSuccess: (a) => onQueue(a.queue) });
   const anyway = useMutation({ mutationFn: () => call("map.ready_anyway", { repo }), onSuccess: onQueue });
   const cancel = useMutation({ mutationFn: () => call("map.ready_cancel", { repo }), onSuccess: onQueue });
-  const busy = yes.isPending || again.isPending || anyway.isPending || cancel.isPending;
+  const busy = yes.isPending || retry.isPending || anyway.isPending || cancel.isPending;
   const paused = view.goal.kind === "resume" ? view.goal.name : null;
-  const ask = asking(view);
-  const title = paused !== null ? t("pausedTitle", { name: paused }) : view.phase === "asking" ? t("askTitle") : view.phase === "stuck" ? t("stuckTitle") : t("goingTitle");
+  const again = view.goal.kind === "again" ? view.goal.name : null;
+  const fixing = view.items.some((i) => i.auto && i.status === "starting");
+  const title =
+    paused !== null ? t("pausedTitle", { name: paused }) : again !== null ? t("againTitle", { name: again }) : view.phase === "asking" ? t("askTitle") : view.phase === "stuck" ? t("stuckTitle") : t("goingTitle");
   const help =
     paused !== null
       ? t("pausedHelp", { name: paused })
-      : view.phase === "asking"
-        ? ask.length > 0
-          ? t("askHelp", { n: ask.length })
-          : t("askHelpNone")
-        : view.phase === "stuck"
-          ? t("stuckHelp")
-          : t("goingHelp");
-  const error = yes.error ?? again.error ?? anyway.error ?? cancel.error;
+      : again !== null
+        ? t("againHelp", { name: again })
+        : view.phase === "asking"
+          ? ask.length > 0
+            ? t("askHelp", { n: ask.length })
+            : t("askHelpNone")
+          : view.phase === "stuck"
+            ? t("stuckHelp")
+            : fixing
+              ? t("autoHelp")
+              : t("goingHelp");
+  const error = yes.error ?? retry.error ?? anyway.error ?? cancel.error;
   const waitingOnYou = view.phase === "asking" || view.phase === "stuck";
   return (
     <section className={`${styles.panel} ${waitingOnYou ? styles.you : ""}`} aria-label={title} role={waitingOnYou ? "alert" : "status"}>
@@ -188,16 +279,28 @@ export function GetReadyPanel({ repo, view, onQueue }: { repo: string; view: Rea
           ))}
         </ul>
       )}
+      {view.log.length > 0 && (
+        <div className={styles.logBlock}>
+          <span className={styles.logTitle}>{t("log")}</span>
+          <Notes notes={view.log} />
+        </div>
+      )}
       {view.error && <Notice>{view.error}</Notice>}
-      {error && <Notice onDismiss={() => [yes, again, anyway, cancel].forEach((m) => m.reset())}>{error.message}</Notice>}
+      {error && <Notice onDismiss={() => [yes, retry, anyway, cancel].forEach((m) => m.reset())}>{error.message}</Notice>}
       <div className={styles.actions}>
         {view.phase === "asking" && ask.length > 0 && (
           <Button kind="primary" disabled={busy} onClick={() => yes.mutate()}>
             {t("startRun")}
           </Button>
         )}
+        {view.phase === "asking" && ask.length > 0 && remember && (
+          <label className={styles.check}>
+            <input type="checkbox" checked={dontAsk} disabled={busy} onChange={(e) => setDontAsk(e.target.checked)} />
+            {t("dontAsk")}
+          </label>
+        )}
         {(view.phase === "stuck" || (view.phase === "asking" && ask.length === 0 && byHand(view).length > 0)) && !view.error && (
-          <Button kind="primary" disabled={busy} onClick={() => again.mutate()}>
+          <Button kind="primary" disabled={busy} onClick={() => retry.mutate()}>
             {t("tryAgain")}
           </Button>
         )}

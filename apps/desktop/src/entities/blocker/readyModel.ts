@@ -1,5 +1,5 @@
 import type { KnotState } from "@threadline/ui";
-import type { ReadyItem, ReadyView } from "@threadline/api-client";
+import type { ReadyItem, ReadyNote, ReadySettings, ReadyView } from "@threadline/api-client";
 
 /** The ring an item shows. */
 export function ringOf(item: ReadyItem): KnotState {
@@ -39,8 +39,23 @@ export function byHand(view: ReadyView): ReadyItem[] {
   return view.items.filter((i) => i.status === "needs_you" && (i.command === null || (!i.consent && !view.consented)));
 }
 
-/** The panel belongs here: a feature's checks show only their own goal, the map shows every other one. */
+/** The panel belongs here: a feature's checks show only their own goals, the map shows every other one. */
 export function showsHere(view: ReadyView | null | undefined, feature: string | null): view is ReadyView {
   if (!view) return false;
-  return feature === null ? view.goal.kind !== "feature" : view.goal.kind === "feature" && view.goal.feature === feature;
+  const g = view.goal;
+  const owner = g.kind === "feature" ? g.feature : g.kind === "again" ? g.feature : null;
+  return owner === feature;
+}
+
+/** What "Don't ask again" turns on for the items being asked about; null when none of them can be left to a setting. */
+export function dontAskAgain(items: ReadyItem[], now: ReadySettings): ReadySettings | null {
+  const fix = items.some((i) => i.ask === "fix");
+  const install = items.some((i) => i.ask === "install");
+  if (!fix && !install) return null;
+  return { fix_without_asking: now.fix_without_asking || fix, install_without_asking: now.install_without_asking || install };
+}
+
+/** Notes the person hasn't put away yet: everything after the last one they saw. */
+export function unseen(notes: ReadyNote[], seenAt: number): ReadyNote[] {
+  return notes.filter((n) => n.at_ms > seenAt);
 }
