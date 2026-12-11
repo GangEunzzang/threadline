@@ -60,7 +60,7 @@ Every feature has five stages. They show as dots at the top of the feature and i
 
 If the agent changes the code after QA or Ship, those stages open up again, so you never ship something you didn't check.
 
-The **Next step** card at the top of a feature always holds the one thing to do now: answer the agent's questions, draft the spec, start building, run the checks (it runs the suggested command at once), ship, or start the next feature once this one shipped. **⌘⇧Enter** does it from anywhere in the feature, and ⌘K lists it first as **Next step: …**.
+The **Next step** card at the top of a feature always holds the one thing to do now: answer the agent's questions, draft the spec, approve it, start building, run the checks (it runs the suggested command at once), ship, or start the next feature once this one shipped. **⌘⇧Enter** does it from anywhere in the feature, also while Preview, Files or Terminal is open, and ⌘K lists it first as **Next step: …**.
 
 The checks command is, in order: `checks` in `threadline/config.json`, the command last run on a feature in this repository, then a guess from the project (`npm test`, `cargo test`, …), also inside the app folder set in Repository setup (`cd mobile && npm test`).
 
@@ -169,7 +169,7 @@ The Build step's **Commit** view shows what isn't committed yet in the feature's
 - Drop files or images on the chat, or press **+** next to the message box, to attach them. The agent can read them.
 - The bar above the preview has **back**, **forward**, **reload** and the address. Type a path such as `/cart` or an address of your app and press Return; other sites open in your browser instead.
 - **390 · 768 · 1280** show the page at phone, tablet and desktop widths, **Fit** fills the panel, and **Custom** takes a width and height. The rotate button swaps them.
-- **Browser profile** (the menu next to the picker) keeps separate cookies, so you can be signed in as an admin in one profile and as a shopper in another. **Default** and **Guest** are always there; Guest starts empty every time the preview starts. **New profile…** adds one. Sign in inside the preview once and the profile stays signed in, for the preview and for screen captures (**Sign in first** on the Design step uses the same profile). Cookies are kept by Threadline's preview proxy, so https cookies marked Secure work too. Cookies a page writes from its own script stay with the profile too.
+- **Browser profile** (the menu next to the picker) keeps separate cookies, so you can be signed in as an admin in one profile and as a shopper in another. **Default** and **Guest** are always there; Guest starts empty every time the preview starts. **New profile…** adds one. Sign in inside the preview once and the profile stays signed in, for the preview and for screen captures (**Sign in to the page…** on the Design step uses the same profile). Cookies are kept by Threadline's preview proxy, so https cookies marked Secure work too. Cookies a page writes from its own script stay with the profile too.
 - **Import cookies…** copies one site's cookies (and its subdomains') from Chrome, Arc, Brave, Edge or Safari into the current profile. Threadline asks first, and macOS asks before Threadline can open the browser's cookie key. When the browser has more than one profile of its own, pick which one. Safari keeps its cookies private: give Threadline Full Disk Access in System Settings → Privacy & Security to import from it.
 - **Console** lists what the page logs, its errors and requests that failed (status 400 and up), with a red count when there are errors. **Send errors to agent** sends the errors with the page address as a message. The inspector button opens the window's Web Inspector, where the preview is one of the frames.
 - **Env** shows the variables the preview gets and which `.env` files load for this feature. Tick other files to give this feature its own pick, or **Use the repository's files** to go back. Restart the preview to use a change.
@@ -192,6 +192,8 @@ The Build step's **Commit** view shows what isn't committed yet in the feature's
 
 ## Shipping
 
+- **Merge into main** asks before it merges, since a local merge can't be undone from here.
+- No `origin` yet? The pull request option offers **Publish to GitHub**, which makes a private repository named after the folder with the GitHub CLI and pushes your branch, or **Add remote** with the address of one you already have.
 - **Ready to merge** lists what's done: the spec, the design, each Done-when item and the checks. After a pull request, it also shows the CI checks and review comments.
 - **Pull request text** is drafted from the agent's summary, the Done-when progress, the decisions and the checks. Edit the title and description before you open it.
 - **Open as a draft** opens the pull request as a draft. **Ready for review** on the Ship step takes it out of draft.
@@ -269,6 +271,7 @@ When a run stops because a limit is used up, the thread says so: "Hit the rate l
 **Settings → Accounts** lists every Claude Code and Codex account Threadline can run with: who is signed in, the plan, how much of the limit that runs out first is used, and when it resets.
 
 - The first account of each agent is the agent's own sign-in (`~/.claude`, `~/.codex`, or whatever `CLAUDE_CONFIG_DIR` / `CODEX_HOME` says).
+- An agent that isn't signed in shows **Sign in** on the Agents page and under a run that failed for that reason; it runs the same sign-in as below for the account the agent uses.
 - **Sign in to an account** (or **Add account** on an agent) makes a new folder for the account under Threadline's data folder and runs the agent's own sign-in there in a terminal inside Settings: `CLAUDE_CONFIG_DIR=… claude auth login` or `CODEX_HOME=… codex login`. Finish signing in in the browser the CLI opens; the sheet says **Signed in as …** when it's done. **Use Terminal instead** runs the same command in Terminal.app; until it's done the row shows **Not signed in yet** with **Sign in**. **Cancel** before signing in removes the new account. Threadline never sees your password or copies the sign-in; the CLI keeps it (Claude Code in the macOS keychain, Codex in the folder's `auth.json`). If Terminal doesn't open, the row shows the command to run yourself.
 - A new account's folder links your own settings, `CLAUDE.md`/`AGENTS.md`, skills, subagents, commands and Codex `config.toml`, so runs behave the same on every account.
 - **In use** is the account new runs use; **Use by default** in the **···** menu changes it. **Remove** signs the account out and deletes its folder. The agent's own sign-in can't be removed here.
@@ -400,6 +403,7 @@ For every bot: **Ask me before an agent starts** holds new requests under **Wait
   - Docker Desktop is off → **Start Docker**. Docker isn't installed → **Install with Homebrew** (`brew install --cask docker`) or **Get Docker Desktop**, then start it.
   - The simulator shut down (closing its window does that) → **Start it again**. idb's helper for the simulator (`idb_companion`) stopped → **Start it**.
   - An Android emulator isn't running → start your first AVD.
+  - Checks fail in a folder with a `package.json` and no `node_modules` (a new feature folder has none) → **Install dependencies** runs the install its lockfile asks for, then the checks again.
   - A CLI the run calls isn't installed (`maestro`, `gh`, `glab`, `op`, `doppler`, `adb`, the agent CLIs and others Threadline knows) → **Install** with the command shown, or **How to install**. For one it doesn't know, the card says so and checks again once it's on the PATH.
   - A port another program holds → **Stop** that program (the card names it and its pid).
   - The card shows the command or app before anything runs, and nothing starts, installs or stops without your click. While the fix works it shows progress (“Starting Docker… 12 s”); once the Mac is ready it runs the step again by itself. If you fixed it some other way, **Run again** appears. **Not now** hides the card.
@@ -421,7 +425,7 @@ For every bot: **Ask me before an agent starts** holds new requests under **Wait
   - A screen whose files changed is marked **Out of date** until a run passes again. Open it to see which commits (with their ids) or shipped features changed it. **Run out-of-date** in the Run all menu runs these screens too.
   - A note above the screens says "Map updated · 3 changes" with where they came from. **Review** lists each change, **Undo** takes the whole update back (new screens leave, the marks go), and × closes the note.
   - Each update is also written to `threadline/map-changelog.md`, newest first, unless feature docs are off in **Repository setup**.
-  - The first time the map follows a repository it only takes note of where the code is; changes count from then on. Turn it off with **Keep the map up to date** in **Repository setup**.
+  - The first time the map follows a repository it only takes note of where the code is; changes count from then on. Each update to a committed `threadline/map.json` is committed on its own as “Update the map”, so it never shows as uncommitted work. Turn it off with **Keep the map up to date** in **Repository setup**.
 - **Update journey.** When an out-of-date screen's journey fails, the screen offers **Update journey**. It starts the repository's agent in a new feature ("Update the Cart journey") with the failing steps and output, the commits since the journey last passed with their diff, and the journey in `threadline/map.json`, and asks it to change the journey, not the app. When the agent finishes, the journey runs again in that feature's folder. If it passes, the row says so and the fix waits in that feature for you to ship; if it still fails, the row asks you to review the feature. **Fix broken journeys on their own** in **Repository setup** (off by default, each fix is one agent run) starts this by itself when an out-of-date screen fails.
 - **Prototype** turns each screen's last passing run into a click-through prototype: its screenshots, grouped by journey. Every run recaptures it, so it shows the app as it is now. Click the screen (or its dashed hotspot) to go to the next step; ← and → step, **Back** goes where you were, and the list on the left jumps to any screen and journey. Screens without a passing run with screenshots are listed as left out. A step's `hotspot` in `manifest.json` (`{"x": 0.1, "y": 0.4, "w": 0.3, "h": 0.06}`, fractions of the screenshot) marks where it was tapped.
 - **Screens link to each other.** When a journey step reports its `route` and the next step's route is another map screen, the step's tap leads there: the frame says "Opens Cart", clicking its hotspot opens that screen, and **Leads to** and **Reached from** under the frame list the screens it connects to. Full addresses such as `http://localhost:5173/cart?x=1` match the route `/cart`, and `:id` or `[id]` in a route match any one part.
@@ -563,13 +567,13 @@ Threadline runs on your phone as a web app served by the Mac, with no account an
 
 ## Matching your existing screens
 
-When the repository has a preview command (Repository setup), design options are real pages: the agent builds each option as a temporary page of your app under `/threadline-preview/`, using your actual layout and components with sample data. Threadline starts the app and screenshots every option, so what you compare is how it really renders. The approved option's code becomes the starting point for the build, which then removes the temporary pages. If a page needs a login, use **Sign in first** once.
+When the repository has a preview command (Repository setup), design options are real pages: the agent builds each option as a temporary page of your app under `/threadline-preview/`, using your actual layout and components with sample data. Threadline starts the app and screenshots every option, so what you compare is how it really renders. The approved option's code becomes the starting point for the build, which then removes the temporary pages. If a page needs a login, use **Sign in to the page…** once.
 
 
 Options are drawn to fit the app you already have. Threadline finds your UI kit in package.json (and any token files), and the agent reads the closest existing screens before drawing.
 
 - **Design rules**: in Repository setup, list your design system's rule documents (for example `DESIGN-LANGUAGE.md`), even if they live in another repository. Threadline also finds `DESIGN*.md` and `UX-*.md` at the root, in `docs/` and in your UI kit's package. The agent reads them before drawing and follows them over its own taste.
-- **Existing screens to match** on the Design step: add screenshots, or capture a page from the running app. If the page needs a login, press **Sign in first** and sign in once in the window that opens; later captures stay signed in.
+- **Existing screens to match** on the Design step: add screenshots, or capture a page from the running app. If the page needs a login, press **Sign in to the page…** and sign in once in the window that opens; later captures stay signed in.
 - After building, the Design step shows **Does the built screen match the design?** Capture the running page next to the approved design, and press **Ask the agent to match the design** to send both with what to fix.
 
 ## The design canvas

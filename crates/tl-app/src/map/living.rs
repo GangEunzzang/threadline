@@ -47,7 +47,7 @@ impl App {
                     // Another branch was checked out: start over from it rather than flag its differences.
                     Err(_) => life.routes = self.draft_routes(self.repo()),
                 }
-                life.head = Some(head);
+                life.head = Some(ports.vcs.head(self.repo()).unwrap_or(head));
             }
             None => {
                 life.routes = self.draft_routes(self.repo());
@@ -109,7 +109,20 @@ impl App {
         if let Some(update) = life.record(now, causes, merged.changes).cloned() {
             self.log_map_change(&update);
         }
+        if merged.map != saved {
+            self.commit_map(life, "Update the map");
+        }
         Ok(())
+    }
+
+    /// Map updates go in a commit of their own, so they never read as the person's uncommitted work or block a merge.
+    fn commit_map(&self, life: &mut LivingMap, message: &str) {
+        let vcs = &self.inner.ports.vcs;
+        let before = vcs.head(self.repo()).ok();
+        let paths = [super::MAP_FILE, CHANGELOG];
+        if vcs.commit_paths(self.repo(), &paths, message).unwrap_or(false) && life.head.is_some() && life.head == before {
+            life.head = vcs.head(self.repo()).ok();
+        }
     }
 
     fn log_map_change(&self, update: &tl_core::living::MapUpdate) {
@@ -146,6 +159,10 @@ impl App {
             }
             self.save_living(&life);
             self.log_map_change(&tl_core::living::MapUpdate { at_ms: self.inner.ports.clock.now_ms(), undone: true, ..update });
+            if map != before {
+                self.commit_map(&mut life, "Undo a map update");
+                self.save_living(&life);
+            }
         }
         self.feature_map()
     }

@@ -112,4 +112,33 @@ export default {
       await t.see(t.page.getByText("FEAT-2 · Let customers remove an item").first());
     });
   },
+
+  "An empty list starts from an issue": async (t) => {
+    await t.open(t.fixture());
+    await t.step("A repository with no features", async () => {
+      await t.see("Start your first feature");
+      if (await t.page.getByText(/sample project/).count()) throw new Error("it offers a sample project inside a real repository");
+    });
+    await t.step("Start from an issue", async () => {
+      await t.tap(t.page.getByRole("button", { name: "start from an issue" }));
+      await t.see(t.page.getByRole("tab", { name: "From an issue", selected: true }));
+    });
+    await t.step("You decide reads quiet, not orange", async () => {
+      const color = (sel) => t.page.getByText(sel, { exact: true }).first().evaluate((el) => getComputedStyle(el).color);
+      const muted = await t.page.evaluate(() => {
+        const probe = document.createElement("span");
+        probe.style.color = "var(--tl-muted)";
+        document.body.append(probe);
+        const c = getComputedStyle(probe).color;
+        probe.remove();
+        return c;
+      });
+      if ((await color("You decide")) !== muted) throw new Error("You decide isn't muted");
+    });
+    await t.step("In Korean", async () => {
+      await t.lang("ko");
+      await t.nav("기능");
+      await t.see(t.page.getByRole("button", { name: "이슈에서 시작" }));
+    });
+  },
 };

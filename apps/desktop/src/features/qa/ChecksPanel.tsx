@@ -141,7 +141,7 @@ function Result({ repo, feature }: { repo: string; feature: FeatureView }) {
         </span>
       </div>
       {checks.stale && <p className={styles.stale}>{t("stale")}</p>}
-      {!ok && !checks.stale && <BlockerCards repo={repo} text={checks.output} onRetry={() => again.mutate(checks.command)} onFound={setBlocked} />}
+      {!ok && !checks.stale && <BlockerCards repo={repo} text={checks.output} feature={feature.id} onRetry={() => again.mutate(checks.command)} onFound={setBlocked} />}
       {checks.output ? (
         <pre className={styles.output} data-selectable tabIndex={0} aria-label={t("output")}>
           {checks.output}

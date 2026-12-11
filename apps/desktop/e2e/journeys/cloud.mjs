@@ -26,11 +26,16 @@ export const env = ({ work, fakeDir, journey }) => {
 
 const RAW = /failed to connect to the docker API|dial unix|Cannot connect to the Docker daemon|No such file or directory|os error/i;
 
+async function cloudTool(t, name = "Cloud") {
+  await t.tap(t.page.getByRole("button", { name: /^(More|더 보기)$/ }));
+  await t.tap(t.page.getByRole("menuitemcheckbox", { name }));
+}
+
 async function openCloud(t) {
   await t.open(t.fixture());
   const f = await t.feature("Show the cart count in the header", { build: false });
   await t.goFeature(f.id);
-  await t.tap(t.page.getByRole("button", { name: "Cloud", exact: true }));
+  await cloudTool(t);
   await t.see(t.page.getByRole("heading", { name: "Where should this feature run?" }));
   return f;
 }
@@ -87,13 +92,13 @@ export default {
     });
     await t.step("Cloud panel in dark", async () => {
       await t.theme("dark");
-      await t.tap(t.page.getByRole("button", { name: "Cloud", exact: true }));
+      await cloudTool(t);
       await providersLoaded(t);
       await t.see(docker(t));
     });
     await t.step("Cloud panel in Korean", async () => {
       await t.lang("ko");
-      await t.tap(t.page.getByRole("button", { name: "클라우드", exact: true }).or(t.page.getByRole("button", { name: "Cloud", exact: true })).first());
+      await cloudTool(t, /^(클라우드|Cloud)$/);
       await t.see(t.page.getByRole("heading", { name: "이 기능을 어디에서 실행할까요?" }));
       await providersLoaded(t);
     });

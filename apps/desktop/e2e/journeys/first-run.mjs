@@ -82,4 +82,21 @@ export default {
       if (files !== "notes.md") throw new Error(`first commit holds: ${files}`);
     });
   },
+
+  "Welcome options are compact rows": async (t) => {
+    await t.step("See the welcome screen", async () => {
+      await welcome(t);
+    });
+    await t.step("Each way in is one short row", async () => {
+      for (const name of [/Open a local repository/, /Clone/, /Try it with a sample project/]) {
+        const box = await t.page.getByRole("button", { name }).first().boundingBox();
+        if (!box || box.height > 64) throw new Error(`${name} is ${box?.height}px tall`);
+      }
+    });
+    await t.step("In Korean, dark", async () => {
+      await t.lang("ko");
+      await t.theme("dark");
+      await t.see(t.page.getByRole("button", { name: /샘플/ }).first(), 20_000);
+    });
+  },
 };

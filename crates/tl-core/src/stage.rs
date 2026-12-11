@@ -140,8 +140,15 @@ impl Stage for BuildStage {
             (_, true, _) => view(self.id(), StageStatus::Active, Say::new("build_working").with("agent", f.agent_label()), t!("{} working", "{}가 작업하고 있어요", f.agent_label())),
             (true, false, None) => view(self.id(), StageStatus::NeedsYou, Say::new("build_ready"), t!("Ready · message the agent", "준비됐어요 · 에이전트에게 메시지를 보내 주세요")),
             (_, false, Some(false)) => view(self.id(), StageStatus::Failed, Say::new("build_failed"), t!("Last run failed", "마지막 실행이 실패했어요")),
-            (_, false, Some(true)) if files == 1 => view(self.id(), StageStatus::Done, Say::new("files_changed").with("n", 1), t!("1 file changed", "파일 1개를 바꿨어요")),
-            (_, false, Some(true)) if files > 0 => view(self.id(), StageStatus::Done, Say::new("files_changed").with("n", files), t!("{files} files changed", "파일 {files}개를 바꿨어요")),
+            (_, false, Some(true)) if files > 0 => {
+                let changed = if files == 1 { t!("1 file changed", "파일 1개를 바꿨어요") } else { t!("{files} files changed", "파일 {files}개를 바꿨어요") };
+                let drafts = match f.drafts_changed {
+                    0 => String::new(),
+                    1 => t!(" + 1 design draft", " + 디자인 시안 1개"),
+                    n => t!(" + {n} design drafts", " + 디자인 시안 {n}개"),
+                };
+                view(self.id(), StageStatus::Done, Say::new("files_changed").with("n", files).with("drafts", f.drafts_changed), format!("{changed}{drafts}"))
+            }
             (_, false, Some(true)) => view(self.id(), StageStatus::NeedsYou, Say::new("build_no_changes"), t!("No changes yet", "아직 바뀐 게 없어요")),
         }
     }

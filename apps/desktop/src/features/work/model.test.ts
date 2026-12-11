@@ -9,7 +9,7 @@ function stages(over: Partial<Record<StageView["id"], StageView["status"]>>): St
 }
 
 function feature(id: string, over: Partial<FeatureView> = {}): FeatureView {
-  return { id, title: id, stages: stages({ spec: "done", build: "active" }), group: "in_progress", last_run: null, checks: null, shipped: null, waiting_for: null, asked: null, paused: null, design: null, build_started: true, updated_ms: 0, ...over } as unknown as FeatureView;
+  return { id, title: id, stages: stages({ spec: "done", build: "active" }), group: "in_progress", last_run: null, checks: null, shipped: null, waiting_for: null, asked: null, paused: null, design: null, build_started: true, updated_ms: 0, questions: [], spec: "## What\n- A thing", reviewing: false, ...over } as unknown as FeatureView;
 }
 
 const run = (running: boolean) => ({ running, branch: "thread/feat-1-cart", agent: "claude" }) as FeatureView["last_run"];

@@ -1,2 +1,2 @@
-export { SpecPanel } from "./SpecPanel";
+export { flushSpec, SpecPanel } from "./SpecPanel";
 export { useApproveSpec } from "./useApproveSpec";

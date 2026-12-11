@@ -111,6 +111,12 @@ impl PullRequests for Github {
             .ok_or_else(|| PortError::new("gh did not return a pull request link"))
     }
 
+    fn publish(&self, dir: &Path, name: &str) -> PortResult<String> {
+        let source = dir.to_string_lossy();
+        let text = self.gh.run(dir, &["repo", "create", name, "--private", "--source", &source, "--remote", "origin", "--push"])?;
+        Ok(text.lines().rev().find(|l| l.trim_start().starts_with("http")).map(|l| l.trim().to_string()).unwrap_or_default())
+    }
+
     fn status(&self, dir: &Path, url: &str) -> PortResult<PrStatus> {
         let view = self.json(dir, &["pr", "view", url, "--json", "state,statusCheckRollup,reviews,comments,isDraft,headRefOid,baseRefName,mergeStateStatus,autoMergeRequest"])?;
         let mut status = parse_status(url, &view);

@@ -32,7 +32,7 @@ const text: Dict<
     cloneText: "Copy a repository to this machine with git, then open it.",
     settingUp: "Setting up the sample…",
     trySample: "Try it with a sample project",
-    sampleText: "A tiny todo app on this machine. Walk through spec, build, checks and ship without touching your own code.",
+    sampleText: "A tiny todo app to try spec to ship, away from your own code.",
     recent: "Recent",
     machine: "This machine",
     version: "Version {v}",
@@ -61,7 +61,7 @@ const text: Dict<
     cloneText: "git으로 저장소를 이 컴퓨터에 복사한 뒤 열어요.",
     settingUp: "샘플을 준비하는 중…",
     trySample: "샘플 프로젝트로 해 보기",
-    sampleText: "이 컴퓨터에 작은 할 일 앱을 만들어요. 내 코드는 건드리지 않고 스펙·빌드·점검·출시를 해 볼 수 있어요.",
+    sampleText: "작은 할 일 앱으로 스펙부터 출시까지 체험 · 내 코드는 그대로",
     recent: "최근",
     machine: "이 컴퓨터",
     version: "버전 {v}",
@@ -155,8 +155,10 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
             <span className={styles.optionIcon}>
               <Icon name="folder" />
             </span>
-            <span className={styles.optionTitle}>{openRepo.isPending ? t("opening") : t("openLocal")}</span>
-            <span className={styles.optionText}>{t("openLocalText")}</span>
+            <span className={styles.optionBody}>
+              <span className={styles.optionTitle}>{openRepo.isPending ? t("opening") : t("openLocal")}</span>
+              <span className={styles.optionText}>{t("openLocalText")}</span>
+            </span>
             <Kbd>⌘O</Kbd>
           </button>
 
@@ -184,8 +186,10 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
               <span className={styles.optionIcon}>
                 <Icon name="branch" />
               </span>
-              <span className={styles.optionTitle}>{t("clone")}</span>
-              <span className={styles.optionText}>{t("cloneText")}</span>
+              <span className={styles.optionBody}>
+                <span className={styles.optionTitle}>{t("clone")}</span>
+                <span className={styles.optionText}>{t("cloneText")}</span>
+              </span>
             </button>
           )}
 
@@ -193,8 +197,10 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
             <span className={styles.optionIcon}>
               <Icon name="agents" />
             </span>
-            <span className={styles.optionTitle}>{sample.isPending ? t("settingUp") : t("trySample")}</span>
-            <span className={styles.optionText}>{t("sampleText")}</span>
+            <span className={styles.optionBody}>
+              <span className={styles.optionTitle}>{sample.isPending ? t("settingUp") : t("trySample")}</span>
+              <span className={styles.optionText}>{t("sampleText")}</span>
+            </span>
           </button>
 
           {openRepo.error && <Notice onDismiss={() => openRepo.reset()}>{openRepo.error.message}</Notice>}

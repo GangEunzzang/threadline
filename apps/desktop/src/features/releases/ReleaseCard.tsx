@@ -6,7 +6,7 @@ import { Markdown } from "../../shared/Markdown";
 import { Notice } from "../../shared/Notice";
 import { ago } from "../../shared/time";
 import { useReleaseAction } from "./api";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { canRollBack, production, reached } from "./model";
 import { Steps } from "./Steps";
 import styles from "./Releases.module.css";

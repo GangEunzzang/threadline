@@ -20,6 +20,8 @@ pub struct ThreadFacts {
     pub open_questions: usize,
     pub verified_ok: Option<bool>,
     pub files_changed: usize,
+    /// Design drafts in the changes, counted apart from `files_changed`.
+    pub drafts_changed: usize,
     pub agent: Option<String>,
     pub checks_running: bool,
     pub checks_ok: Option<bool>,
@@ -274,6 +276,9 @@ pub struct ShipOptions {
     pub pull_request_blocked: Option<String>,
     #[serde(default)]
     pub host: crate::pr::GitHost,
+    /// The repository has no `origin`, so it can be published or given one.
+    #[serde(default)]
+    pub no_origin: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -479,6 +484,7 @@ impl FeatureView {
                         }
                     }
                     facts.files_changed = f.iter().filter(|c| !crate::design::is_draft(&c.path)).count();
+                    facts.drafts_changed = f.len() - facts.files_changed;
                     files = f.clone();
                 }
                 EventKind::ChecksStarted { command } => {

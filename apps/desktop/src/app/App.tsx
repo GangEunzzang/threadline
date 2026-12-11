@@ -137,7 +137,7 @@ function Screens() {
             {view.name === "work" && <WorkScreen />}
             {view.name === "done" && <DoneScreen />}
             {(view.name === "features" || view.name === "inbox") && <FeatureListScreen repo={repo} />}
-            {view.name === "new" && <NewFeatureScreen repo={repo} />}
+            {view.name === "new" && <NewFeatureScreen key={view.from ?? "write"} repo={repo} from={view.from} />}
             {view.name === "feature" && <FeatureScreen key={view.id} repo={repo} id={view.id} />}
             {view.name === "workers" && <WorkersScreen key={view.id} repo={repo} id={view.id} />}
             {view.name === "designs" && <DesignsScreen repo={repo} />}

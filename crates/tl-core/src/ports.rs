@@ -91,6 +91,14 @@ pub trait Vcs: Send + Sync {
     fn remove_worktree(&self, repo: &Path, path: &Path) -> PortResult<()>;
     /// Checks an existing branch out again at `path`, after its folder was removed.
     fn restore_worktree(&self, repo: &Path, path: &Path, branch: &str) -> PortResult<()>;
+    /// Sets `url` as `origin` and pushes the checked-out branch to it.
+    fn add_origin(&self, _repo: &Path, _url: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Commits only `paths` that git already tracks, leaving anything else staged or changed as it is. False when there was nothing to commit.
+    fn commit_paths(&self, _repo: &Path, _paths: &[&str], _message: &str) -> PortResult<bool> {
+        Ok(false)
+    }
     /// Updates `origin/<branch>` (every branch when None) from the remote.
     fn fetch(&self, _repo: &Path, _branch: Option<&str>) -> PortResult<()> {
         Ok(())
@@ -306,6 +314,10 @@ pub trait PullRequests: Send + Sync {
     /// Why pull requests can't be opened for the repository at `dir`; None when they can.
     fn unavailable_at(&self, _dir: &Path) -> Option<String> {
         self.unavailable_reason()
+    }
+    /// Makes a new private repository named `name` on the host, sets it as `origin` of `dir` and pushes the checked-out branch. Returns its address.
+    fn publish(&self, _dir: &Path, _name: &str) -> PortResult<String> {
+        Err(PortError::new("not supported"))
     }
     /// The host the repository at `dir` pushes to.
     fn host(&self, _dir: &Path) -> crate::pr::GitHost {
