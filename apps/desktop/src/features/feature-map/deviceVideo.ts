@@ -14,7 +14,10 @@ export class UnitReader {
     while (joined.length - at >= 5) {
       const size = new DataView(joined.buffer, joined.byteOffset + at, 4).getUint32(0);
       if (joined.length - at - 5 < size) break;
-      out.push({ key: joined[at + 4] === 1, data: joined.slice(at + 5, at + 5 + size) });
+      out.push({
+        key: joined[at + 4] === 1,
+        data: joined.slice(at + 5, at + 5 + size),
+      });
       at += 5 + size;
     }
     this.buf = joined.slice(at);
@@ -36,12 +39,16 @@ export function codecOf(data: Uint8Array): string | null {
 
 /** How long the first picture may take before the run’s screenshots take over. */
 const FIRST_FRAME_MS = 6000;
+/** Decoder failures within this long that hand over to the screenshots; fewer wait for the next key frame. */
+const ERRORS_WINDOW_MS = 20_000;
+const MAX_ERRORS = 3;
 
 export type Playback = { stop: () => void };
 
 /**
  * Plays the daemon's device video into `canvas` with WebCodecs, drawing each picture as it is decoded.
- * Calls `onBroken` when this webview can't decode H.264, the stream ends, or no picture comes in time.
+ * A decoder error keeps the last good picture up and starts again at the next key frame.
+ * Calls `onBroken` when this webview can't decode H.264, the stream ends, decoding keeps failing, or no picture comes in time.
  */
 export function playDeviceVideo(url: string, canvas: HTMLCanvasElement, on: { frame: (width: number, height: number) => void; broken: () => void }): Playback {
   const abort = new AbortController();
@@ -61,34 +68,50 @@ export function playDeviceVideo(url: string, canvas: HTMLCanvasElement, on: { fr
   const late = window.setTimeout(() => !painted && fail(), FIRST_FRAME_MS);
   let codec: string | null = null;
   let n = 0;
-  const decoder = new VideoDecoder({
-    output: (frame) => {
-      // A viewer joining mid-stream gets every picture since the last key frame at once; only the newest is worth drawing.
-      if (painted && decoder.decodeQueueSize > 1) {
-        frame.close();
-        return;
-      }
-      if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
-        canvas.width = frame.displayWidth;
-        canvas.height = frame.displayHeight;
-      }
-      g?.drawImage(frame, 0, 0);
+  let errors: number[] = [];
+  const output = (frame: VideoFrame) => {
+    // A viewer joining mid-stream gets every picture since the last key frame at once; only the newest is worth drawing.
+    if (painted && decoder.decodeQueueSize > 1) {
       frame.close();
-      painted = true;
-      on.frame(canvas.width, canvas.height);
-    },
-    error: () => fail(),
-  });
+      return;
+    }
+    if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
+      canvas.width = frame.displayWidth;
+      canvas.height = frame.displayHeight;
+    }
+    g?.drawImage(frame, 0, 0);
+    frame.close();
+    painted = true;
+    on.frame(canvas.width, canvas.height);
+  };
+  const make = (): VideoDecoder =>
+    new VideoDecoder({
+      output,
+      error: () => {
+        const now = performance.now();
+        errors = [...errors.filter((t) => now - t < ERRORS_WINDOW_MS), now];
+        if (errors.length >= MAX_ERRORS) return fail();
+        codec = null;
+        decoder = make();
+      },
+    });
+  let decoder = make();
   const feed = (u: Unit) => {
     if (u.key) {
       const c = codecOf(u.data);
-      if (c && c !== codec) {
+      if (c && (c !== codec || decoder.state !== "configured")) {
         codec = c;
         decoder.configure({ codec: c, optimizeForLatency: true });
       }
     }
     if (!codec || decoder.state !== "configured") return;
-    decoder.decode(new EncodedVideoChunk({ type: u.key ? "key" : "delta", timestamp: (n++ * 1e6) / 30, data: u.data }));
+    decoder.decode(
+      new EncodedVideoChunk({
+        type: u.key ? "key" : "delta",
+        timestamp: (n++ * 1e6) / 30,
+        data: u.data,
+      }),
+    );
   };
   void (async () => {
     try {
