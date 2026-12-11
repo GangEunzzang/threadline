@@ -75,7 +75,6 @@ function CommandForm({ repo, feature, initial }: { repo: string; feature: Featur
   const [command, setCommand] = useState(initial);
   const run = useRunChecks(repo, feature.id);
   const checks = feature.checks;
-  const failed = checks && !checks.running && checks.ok === false && !checks.stale;
   const submit = () => {
     if (command.trim() && !run.isPending) run.mutate(command);
   };
@@ -98,11 +97,12 @@ function CommandForm({ repo, feature, initial }: { repo: string; feature: Featur
             value={command}
             onChange={(e) => setCommand(e.target.value)}
             placeholder="npm test"
+            autoFocus={!initial}
             spellCheck={false}
             autoComplete="off"
             disabled={checks?.running}
           />
-          <Button type="submit" kind={failed ? "secondary" : "primary"} disabled={!command.trim() || checks?.running || run.isPending}>
+          <Button type="submit" kind={checks && !checks.stale ? "secondary" : "primary"} disabled={!command.trim() || checks?.running || run.isPending}>
             {checks && !checks.stale ? t("runAgain") : t("runChecks")}
           </Button>
         </div>

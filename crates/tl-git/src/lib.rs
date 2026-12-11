@@ -444,6 +444,25 @@ pub fn init_repo(dir: &Path, message: &str) -> PortResult<()> {
     git(dir, &["-c", "user.name=Threadline", "-c", "user.email=sample@threadline.dev", "commit", "--quiet", "-m", message]).map(|_| ())
 }
 
+/// Makes a plain folder, or a repository without commits, into one that can be opened: `git init` when needed, then a first commit of what is there.
+pub fn start_repo(dir: &Path) -> PortResult<()> {
+    match repo_root(dir) {
+        Err(_) => {
+            git(dir, &["init", "--quiet", "-b", "main"])?;
+        }
+        Ok(root) if Path::new(&root).canonicalize().ok() != dir.canonicalize().ok() => {
+            return Err(PortError::new(t!("That folder is inside another repository: {}", "그 폴더는 다른 저장소 안에 있어요: {}", root)));
+        }
+        Ok(_) if git(dir, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_ok() => return Ok(()),
+        Ok(_) => {}
+    }
+    git(dir, &["add", "-A"])?;
+    let named = git(dir, &["config", "user.email"]).is_ok_and(|e| !e.is_empty());
+    let who: &[&str] = if named { &[] } else { &["-c", "user.name=Threadline", "-c", "user.email=threadline@localhost"] };
+    let args: Vec<&str> = who.iter().copied().chain(["commit", "--quiet", "--allow-empty", "-m", "First commit"]).collect();
+    git(dir, &args).map(|_| ())
+}
+
 /// Clones into `parent/<name>` and returns the new folder.
 pub fn clone_repo(url: &str, parent: &Path) -> PortResult<std::path::PathBuf> {
     let url = url.trim();
@@ -469,6 +488,21 @@ pub fn current_branch(repo: &Path) -> PortResult<String> {
 mod tests {
 
     use super::*;
+
+    #[test]
+    fn a_plain_folder_becomes_a_repository_with_one_commit() {
+        let dir = std::env::temp_dir().join(format!("tl-git-start-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("notes")).expect("dir");
+        std::fs::write(dir.join("notes/a.md"), "hi\n").expect("write");
+        start_repo(&dir).expect("starts");
+        assert_eq!(git(&dir, &["rev-list", "--count", "HEAD"]).expect("count"), "1");
+        assert_eq!(git(&dir, &["ls-files"]).expect("files"), "notes/a.md");
+        start_repo(&dir).expect("a repository with commits is left alone");
+        assert_eq!(git(&dir, &["rev-list", "--count", "HEAD"]).expect("count"), "1");
+        assert!(start_repo(&dir.join("notes")).is_err(), "a folder inside a repository isn't made into another one");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_snapshot_puts_changed_new_and_deleted_files_back() {

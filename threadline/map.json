@@ -49,6 +49,16 @@
               "pass_when": "The other repository opens on Features",
               "watch_out": "With any recent repository the app restores it at launch, so the welcome screen only shows on a first run; after that it's titled Add a repository",
               "command": "node apps/desktop/e2e/run.mjs first-run"
+            },
+            {
+              "name": "Make a plain folder a repository",
+              "steps": [
+                "Open a folder that isn't a git repository",
+                "Press Make it a git repository"
+              ],
+              "pass_when": "The error offers the fix; the folder gets a first commit of its files and opens",
+              "watch_out": "The first commit uses the person's git name, or Threadline's when none is set",
+              "command": "node apps/desktop/e2e/run.mjs first-run"
             }
           ]
         },
@@ -238,6 +248,17 @@
               "pass_when": "It says to connect GitHub, Linear or Jira",
               "watch_out": "The gh stand-in is signed out, so GitHub issues are not offered",
               "command": "node apps/desktop/e2e/run.mjs features"
+            },
+            {
+              "name": "Move through the list with the keyboard",
+              "steps": [
+                "Three features",
+                "Press ↓ then J",
+                "Press Enter"
+              ],
+              "pass_when": "Focus moves to the second row and Enter opens FEAT-2",
+              "watch_out": "Keys are ignored while typing in a field or with a dialog open",
+              "command": "node apps/desktop/e2e/run.mjs features"
             }
           ]
         }
@@ -347,6 +368,17 @@
               "pass_when": "The card names the program and its pid with kill <pid>; after it stops the preview starts again by itself",
               "watch_out": "The port holder is a node process the journey starts itself; lsof is the real one",
               "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "Start building from the next step",
+              "steps": [
+                "Approve a spec and skip design",
+                "Press Start building on the Next step card",
+                "When it finishes press ⌘⇧Enter"
+              ],
+              "pass_when": "The agent gets Build it as the spec says. with the composer's agent and model, then ⌘⇧Enter runs the suggested checks",
+              "watch_out": "Start building only replaces an empty composer; a draft is never overwritten",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
             }
           ]
         }
@@ -421,6 +453,16 @@
               ],
               "pass_when": "Done-when, decisions and versions show beside the spec, and the diff from v1 shows the added sections",
               "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs spec"
+            },
+            {
+              "name": "A failed draft says it failed",
+              "steps": [
+                "Open a feature that is only a request",
+                "Draft the spec; the agent's run fails"
+              ],
+              "pass_when": "The chat shows the failure, no line says the agent found no gaps, and Draft the spec is still offered",
+              "watch_out": "A failed review or draft records no questions",
               "command": "node apps/desktop/e2e/run.mjs spec"
             }
           ]
@@ -622,6 +664,16 @@
               "pass_when": "Build progress's Screens it changes lists Cart and Checkout with the repository's and the feature's screenshots, Free shipping Added 2/2 and Pay Updated 4/4; Show on map opens Checkout with FEAT-1 under Features that changed it",
               "watch_out": "Journeys come from the feature's copy of threadline/map.json and from files a journey's command names",
               "command": "node apps/desktop/e2e/run.mjs changes"
+            },
+            {
+              "name": "Commit everything in one click",
+              "steps": [
+                "Open the Commit view with nothing staged",
+                "Press Commit all 2 files with the message empty"
+              ],
+              "pass_when": "Both files are committed with a drafted message",
+              "watch_out": "The drafted message uses the repository's commit recipe, not an agent run",
+              "command": "node apps/desktop/e2e/run.mjs changes"
             }
           ]
         }
@@ -684,6 +736,17 @@
               ],
               "pass_when": "The card says `glab` isn't installed with brew install glab; after the install the checks run again by themselves and pass",
               "watch_out": "Runs on a pretend Mac (e2e/fakes/mac): docker, brew, open, xcrun and idb_companion are stand-ins, so nothing real starts, installs or opens.",
+              "command": "node apps/desktop/e2e/run.mjs checks"
+            },
+            {
+              "name": "A new feature reuses the last checks command",
+              "steps": [
+                "Open the pocket app, whose code is in mobile/",
+                "Run echo ok as the checks of one feature",
+                "Build a second feature and press Run checks"
+              ],
+              "pass_when": "Setup suggests cd mobile && npm test, and the second feature runs echo ok without typing",
+              "watch_out": "The command typed last in this repository beats a guess; threadline/config.json checks beats both",
               "command": "node apps/desktop/e2e/run.mjs checks"
             }
           ]
@@ -2024,6 +2087,17 @@
               ],
               "pass_when": "The palette's title, placeholder, groups and commands read in Korean",
               "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs palette"
+            },
+            {
+              "name": "Do the next step from ⌘K",
+              "steps": [
+                "Open a feature whose next step is Start building",
+                "⌘K",
+                "Enter"
+              ],
+              "pass_when": "The first option is Next step: Start building and Enter starts the build",
+              "watch_out": "It runs the same action as ⌘⇧Enter and the Next step card",
               "command": "node apps/desktop/e2e/run.mjs palette"
             }
           ]

@@ -34,7 +34,7 @@
 .send { width: 28px; height: 28px; border-radius: var(--tl-radius-control); border: 0; background: var(--tl-accent); color: var(--tl-accent-ink); display: grid; place-items: center; transition: opacity var(--tl-dur-fast) var(--tl-ease), background-color var(--tl-dur-fast) var(--tl-ease); }
 .send:hover:not(:disabled) { background: color-mix(in srgb, var(--tl-accent), var(--tl-panel) 10%); }
 .send:disabled { opacity: 1; background: var(--tl-soft); color: var(--tl-muted); }
-.locked { margin: 0 14px 14px; padding: 14px; border-radius: var(--tl-radius-card); background: var(--tl-you-soft); display: flex; flex-direction: column; gap: 10px; }
+.locked { margin: 0 16px 8px; display: flex; flex-direction: column; gap: 8px; font-size: var(--tl-size-meta); line-height: 1.5; color: var(--tl-muted); }
 .lockedText { line-height: 1.5; }
 .jump { position: sticky; bottom: 0; align-self: center; border: 0; background: var(--tl-raised); border-radius: 999px; height: 28px; padding: 0 12px; font-size: var(--tl-size-meta); box-shadow: var(--tl-shadow-pop); }
 .systemBad > svg { color: var(--tl-bad); }

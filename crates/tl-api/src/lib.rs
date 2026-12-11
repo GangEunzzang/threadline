@@ -144,6 +144,9 @@ pub enum Request {
     WorkFinished { repo: String },
     #[serde(rename = "repo.clone")]
     RepoClone { url: String, parent: String },
+    /// Makes a folder that isn't a repository yet, or has no commits, into one with a first commit, then opens it.
+    #[serde(rename = "repo.init")]
+    RepoInit { path: String },
     #[serde(rename = "issues.trackers")]
     IssuesTrackers { repo: String },
     #[serde(rename = "issues.list")]

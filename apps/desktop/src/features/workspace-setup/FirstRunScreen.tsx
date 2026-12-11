@@ -13,7 +13,7 @@ import styles from "./FirstRun.module.css";
 const text: Dict<
   | "chooseParent" | "openDialog" | "back" | "addRepo" | "welcome" | "lead" | "opening" | "openLocal" | "openLocalText"
   | "clone" | "clonePlaceholder" | "cloning" | "cloneGo" | "cloneText" | "settingUp" | "trySample" | "sampleText"
-  | "recent" | "machine" | "version" | "installed" | "notFound" | "note"
+  | "recent" | "machine" | "version" | "installed" | "notFound" | "missing" | "note" | "init" | "initing" | "initText"
 > = {
   en: {
     chooseParent: "Choose where to put the repository",
@@ -38,6 +38,10 @@ const text: Dict<
     version: "Version {v}",
     installed: "Installed",
     notFound: "Not found on your PATH",
+    missing: "Not found on your PATH: {names}",
+    init: "Make it a git repository",
+    initing: "Setting it up…",
+    initText: "Runs git init if needed and commits what’s in the folder as the first commit.",
     note: "Threadline runs the agents you already have, with your own sign-in. Your code and specs stay on this machine.",
   },
   ko: {
@@ -63,6 +67,10 @@ const text: Dict<
     version: "버전 {v}",
     installed: "설치됨",
     notFound: "PATH에서 찾지 못했어요",
+    missing: "PATH에 없음: {names}",
+    init: "git 저장소로 만들기",
+    initing: "준비 중…",
+    initText: "필요하면 git init 후 폴더 내용을 첫 커밋으로",
     note: "Threadline은 이미 설치한 에이전트를 내 로그인으로 실행해요. 코드와 스펙은 이 컴퓨터에만 있어요.",
   },
 };
@@ -76,13 +84,20 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
   const recent = useQuery({ queryKey: keys.recent, queryFn: () => call("repo.recent"), enabled: connected, staleTime: 0, refetchOnMount: "always" });
   const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), enabled: connected, staleTime: 300_000 });
 
+  const opened = (info: RepoInfo) => {
+    void client.invalidateQueries({ queryKey: keys.recent });
+    setRepo(info);
+  };
+  const [tried, setTried] = useState<string | null>(null);
   const openRepo = useMutation({
-    mutationFn: (path: string) => call("repo.open", { path }),
-    onSuccess: (info: RepoInfo) => {
-      void client.invalidateQueries({ queryKey: keys.recent });
-      setRepo(info);
+    mutationFn: (path: string) => {
+      setTried(path);
+      return call("repo.open", { path });
     },
+    onSuccess: opened,
   });
+  const initRepo = useMutation({ mutationFn: (path: string) => call("repo.init", { path }), onSuccess: opened });
+  const fixable = !!tried && !!openRepo.error && /git|커밋|commit/i.test(openRepo.error.message);
 
   const [cloneUrl, setCloneUrl] = useState("");
   const [cloning, setCloning] = useState(false);
@@ -183,6 +198,15 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
           </button>
 
           {openRepo.error && <Notice onDismiss={() => openRepo.reset()}>{openRepo.error.message}</Notice>}
+          {fixable && (
+            <div className={styles.fix}>
+              <span className={styles.fixText}>{t("initText")}</span>
+              <Button kind="primary" disabled={initRepo.isPending} onClick={() => tried && initRepo.mutate(tried)}>
+                {initRepo.isPending ? t("initing") : t("init")}
+              </Button>
+            </div>
+          )}
+          {initRepo.error && <Notice onDismiss={() => initRepo.reset()}>{initRepo.error.message}</Notice>}
           {sample.error && <Notice onDismiss={() => sample.reset()}>{sample.error.message}</Notice>}
 
           {(recent.data?.length ?? 0) > 0 && (
@@ -211,7 +235,7 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
                   <span className={`${styles.skeleton} ${styles.skeletonShort}`} />
                 </div>
               ))}
-            {agents.data?.map((a) => (
+            {agents.data?.filter((a) => a.installed || !agents.data.some((b) => b.installed)).map((a) => (
               <div key={a.agent} className={styles.agentRow}>
                 <span className={`${styles.check} ${a.installed ? styles.checkOk : ""}`}>
                   <Icon name={a.installed ? "check" : "x"} size={10} color={a.installed ? "var(--tl-ok)" : "var(--tl-muted)"} />
@@ -220,6 +244,9 @@ export function FirstRunScreen({ connected }: { connected: boolean }) {
                 <span className={styles.agentState}>{a.installed ? (a.version ? t("version", { v: a.version }) : t("installed")) : t("notFound")}</span>
               </div>
             ))}
+            {agents.data?.some((a) => a.installed) && agents.data.some((a) => !a.installed) && (
+              <p className={styles.missing}>{t("missing", { names: agents.data.filter((a) => !a.installed).map((a) => a.label).join(", ") })}</p>
+            )}
             <p className={styles.note}>
               {t("note")}
             </p>

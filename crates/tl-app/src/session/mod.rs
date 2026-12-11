@@ -362,7 +362,7 @@ impl App {
                         let _ = app.record(&feature_id, EventKind::AgentAsked { run_id: sink_run.clone(), question });
                     }
                     match purpose {
-                        RunPurpose::SpecReview => {
+                        RunPurpose::SpecReview if ok => {
                             if let Some(body) = tl_core::spec::spec_block(&said)
                                 && app.load(&feature_id).is_ok_and(|f| !f.spec_approved && tl_core::spec::is_thin(&f.spec))
                             {
@@ -386,7 +386,7 @@ impl App {
                                 let _ = app.record(&feature_id, EventKind::SpecSuggestions { run_id: sink_run.clone(), items });
                             }
                         }
-                        RunPurpose::Design | RunPurpose::Docs | RunPurpose::Compact => {}
+                        RunPurpose::SpecReview | RunPurpose::Design | RunPurpose::Docs | RunPurpose::Compact => {}
                     }
                     if let Some(job) = &design_job {
                         app.finish_design(&feature_id, std::path::Path::new(&sink_worktree), job, &said, ok);

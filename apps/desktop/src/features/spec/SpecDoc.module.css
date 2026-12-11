@@ -1,5 +1,5 @@
 .grid { display: grid; grid-template-columns: minmax(0, 1fr) 248px; gap: 16px; align-items: start; }
-@media (max-width: 1180px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+@container stage (max-width: 760px) { .grid { grid-template-columns: minmax(0, 1fr); } }
 
 .doc { min-width: 0; padding: 24px 28px 28px; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }
 .title { margin: 0; font-size: var(--tl-size-title); font-weight: var(--tl-weight-strong); letter-spacing: -0.015em; line-height: 1.3; }

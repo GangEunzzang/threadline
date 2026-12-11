@@ -356,11 +356,6 @@ export function Composer({
     put(draft.slice(0, from) + insert + draft.slice(to), from + insert.length);
   };
 
-  useEffect(() => {
-    if (pending?.feature !== feature.id) return;
-    const insert = takePending(feature.id);
-    if (insert) insertText(insert);
-  });
 
   const sendDictated = useRef(false);
   const dictation = useDictation((words, send) => {
@@ -378,8 +373,8 @@ export function Composer({
     setActive(0);
   };
 
-  const submit = () => {
-    const message = draft.trim();
+  const submit = (text = draft) => {
+    const message = text.trim();
     if (!message || readingSpec || send.isPending || ask.isPending) return;
     recall.current = { index: null, stash: "" };
     if (asking) {
@@ -405,6 +400,13 @@ export function Composer({
     );
   };
 
+  useEffect(() => {
+    if (pending?.feature !== feature.id) return;
+    const next = takePending(feature.id);
+    if (!next) return;
+    if (next.send && !draft.trim()) submit(next.text);
+    else insertText(next.text);
+  });
   useEffect(() => {
     if (!sendDictated.current) return;
     sendDictated.current = false;
@@ -681,7 +683,7 @@ export function Composer({
                 {t("stop")}
               </Button>
             )}
-            <button className={chat.send} aria-label={t("send")} onClick={submit} disabled={!draft.trim() || readingSpec || send.isPending || ask.isPending}>
+            <button className={chat.send} aria-label={t("send")} onClick={() => submit()} disabled={!draft.trim() || readingSpec || send.isPending || ask.isPending}>
               <Icon name="send" size={14} />
             </button>
           </div>

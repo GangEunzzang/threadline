@@ -1,3 +1,7 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
 const welcome = (t) => t.see("Welcome to Threadline", 20_000);
 
 export default {
@@ -57,6 +61,25 @@ export default {
       await t.tap(t.page.getByRole("button", { name: new RegExp(other.split("/").pop()) }).first());
       await t.see(t.page.getByRole("button", { name: "기능", exact: true }).first(), 20_000);
       await t.see(other.split("/").pop());
+    });
+  },
+
+  "Make a plain folder a repository": async (t) => {
+    const dir = join(t.work, "plain-notes");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "notes.md"), "# Notes\n");
+    await t.step("Pick a folder that isn't a git repository", async () => {
+      await welcome(t);
+      await t.page.evaluate((p) => window.__tl.dialogs.push(p), dir);
+      await t.tap(t.page.getByRole("button", { name: /Open a local repository/ }));
+      await t.see("That folder isn’t inside a git repository.");
+      await t.see(t.page.getByRole("button", { name: "Make it a git repository" }));
+    });
+    await t.step("Make it one and it opens", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Make it a git repository" }));
+      await t.see(t.page.getByRole("button", { name: "Features", exact: true }).first(), 20_000);
+      const files = execFileSync("git", ["ls-files"], { cwd: dir, encoding: "utf8" }).trim();
+      if (files !== "notes.md") throw new Error(`first commit holds: ${files}`);
     });
   },
 };

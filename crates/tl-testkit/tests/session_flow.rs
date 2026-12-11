@@ -166,6 +166,15 @@ fn wait_for_checks(app: &App, id: &tl_core::FeatureId) -> tl_core::FeatureView {
 }
 
 #[test]
+fn a_new_feature_suggests_the_checks_command_last_run_here() {
+    let (app, id) = built_app();
+    app.run_checks(&id, "make check").expect("starts");
+    wait_for_checks(&app, &id);
+    let next = app.create_feature("Another").expect("creates");
+    assert_eq!(app.suggest_checks(&next.id).expect("suggests").as_deref(), Some("make check"), "the command typed last time beats a guess");
+}
+
+#[test]
 fn checks_then_merge_ships_the_feature() {
     let (app, id) = built_app();
     assert_eq!(app.suggest_checks(&id).expect("suggests").as_deref(), Some("cargo test"));
@@ -419,6 +428,16 @@ fn a_one_line_request_becomes_a_drafted_spec_with_questions() {
     assert_eq!(view.criteria, vec!["Says how many are left"]);
     assert_eq!(view.questions.len(), 1);
     assert!(app.draft_spec(&f.id).is_err(), "a written spec is reviewed, not drafted again");
+}
+
+#[test]
+fn a_failed_spec_draft_asks_nothing_and_says_it_failed() {
+    let (app, _, _) = app(vec![AgentEvent::Finished { ok: false, summary: Some("Not signed in".into()), duration_ms: 1, cost_usd: None }]);
+    let f = app.create_feature("Low-stock alerts").expect("creates");
+    let view = app.draft_spec(&f.id).expect("starts");
+    assert!(!kinds(&app, &f.id).iter().any(|k| matches!(k, EventKind::SpecQuestions { .. })), "a failed run found nothing, so it can't say it found no gaps");
+    assert_eq!(view.last_run.expect("run").ok, Some(false));
+    assert!(view.spec.starts_with("Low-stock alerts"));
 }
 
 #[test]

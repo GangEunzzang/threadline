@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { call, type FeatureView, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon, Kbd, StatusIcon } from "@threadline/ui";
 import { GROUP_LABEL, headline, isUnread, needOf, statusOf, useInbox, usePins, type Need } from "../../entities/feature";
@@ -122,7 +122,7 @@ function NeedRow({ repo, f, need, pinned, onPin }: { repo: string; f: FeatureVie
       <span className={unread ? styles.unreadDot : styles.readDot} role="img" aria-label={unread ? t("unread") : undefined} aria-hidden={!unread} />
       <StatusIcon state={need.kind === "failed" ? "failed" : "needs_you"} progress={status.progress} />
       <span className={styles.id}>{f.id}</span>
-      <button className={styles.rowText} onClick={open}>
+      <button className={styles.rowText} data-row onClick={open}>
         <span className={`${styles.name} ${unread ? styles.nameUnread : ""}`}>
           {f.title}
           <Stacked f={f} />
@@ -158,7 +158,7 @@ function Row({ f, pinned, onPin }: { f: FeatureView } & Pin) {
       <span className={styles.readDot} aria-hidden />
       <StatusIcon state={status.state} progress={status.progress} />
       <span className={styles.id}>{f.id}</span>
-      <button className={styles.rowText} onClick={() => go({ name: "feature", id: f.id })}>
+      <button className={styles.rowText} data-row onClick={() => go({ name: "feature", id: f.id })}>
         <span className={styles.name}>
           {f.title}
           <Stacked f={f} />
@@ -181,6 +181,29 @@ function Row({ f, pinned, onPin }: { f: FeatureView } & Pin) {
 
 type Tab = "active" | "shipped" | "all";
 
+const typing = (el: Element | null) => !!el && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el as HTMLElement).isContentEditable);
+
+/** ↑↓ (or J and K) move between rows and Enter opens one, as in every list. */
+function useRowKeys() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || typing(document.activeElement) || document.querySelector("dialog[open]")) return;
+      const step = e.key === "ArrowDown" || e.code === "KeyJ" ? 1 : e.key === "ArrowUp" || e.code === "KeyK" ? -1 : 0;
+      const rows = [...(ref.current?.querySelectorAll<HTMLButtonElement>("[data-row]") ?? [])];
+      if (!step || !rows.length) return;
+      e.preventDefault();
+      const at = rows.indexOf(document.activeElement as HTMLButtonElement);
+      const next = at < 0 ? (step > 0 ? 0 : rows.length - 1) : Math.min(rows.length - 1, Math.max(0, at + step));
+      rows[next]?.focus();
+      rows[next]?.scrollIntoView({ block: "nearest" });
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+  return ref;
+}
+
 export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
   const t = useT(text);
   const sample = useTrySample();
@@ -190,6 +213,7 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
   const pin = (f: FeatureView): Pin => ({ pinned: pins.isPinned(f.id), onPin: () => pins.toggle(f.id) });
   const all = features.data ?? [];
   const [tab, setTab] = useState<Tab>("active");
+  const rowsRef = useRowKeys();
   const needs = all.flatMap((f) => {
     const need = needOf(f);
     return need ? [{ f, need }] : [];
@@ -213,7 +237,7 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
           )
         }
       />
-      <div className={`${screenStyles.body} ${styles.page}`}>
+      <div ref={rowsRef} className={`${screenStyles.body} ${styles.page}`}>
         {features.error && <Notice>{features.error.message}</Notice>}
         {pins.error && <Notice onDismiss={() => pins.reset()}>{t("pinFailed")}</Notice>}
         {features.isPending && (

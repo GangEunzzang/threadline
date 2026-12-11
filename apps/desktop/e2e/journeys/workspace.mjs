@@ -225,4 +225,34 @@ export default {
       holder.kill();
     }
   },
+
+  "Start building from the next step": async (t) => {
+    await t.open(t.fixture());
+    let f;
+    await t.step("An approved spec with design skipped", async () => {
+      f = await t.feature(SPEC, { build: false });
+      await t.rpc("design.skip", { repo: t.repo, id: f.id });
+      await t.goFeature(f.id);
+      await t.see("Tell the agent what to build");
+    });
+    t.scenario([{ mode: "edit", edits: { "src/header.js": "export const header = (n) => `Cart (${n})`;\n" }, text: "Built the count." }]);
+    await t.step("Start building in one click", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Start building" }));
+      await t.see("Built the count.", 20_000);
+      const call = t.calls("claude").filter((c) => c.mode === "edit").at(-1);
+      if (!call?.prompt.includes("Build it as the spec says.")) throw new Error(`the agent got: ${call?.prompt.slice(0, 200)}`);
+    });
+    await t.step("⌘⇧Enter runs the checks next", async () => {
+      await t.idle(f.id);
+      await t.see("Run checks on the changes");
+      await t.page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+      await t.page.keyboard.press("ControlOrMeta+Shift+Enter");
+      await t.until(async () => (await t.rpc("feature.get", { repo: t.repo, id: f.id })).checks?.command === "npm test", { what: "the checks to run with the suggested command" });
+    });
+    await t.step("In Korean, dark", async () => {
+      await t.lang("ko");
+      await t.theme("dark");
+      await t.see(t.page.getByRole("tab", { name: /점검/ }));
+    });
+  },
 };
