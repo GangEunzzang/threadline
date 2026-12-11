@@ -37,6 +37,5 @@
 .empty p { margin: 0; max-width: 400px; line-height: 1.6; }
 .tile { width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--tl-radius-card); background: var(--tl-raised); box-shadow: var(--tl-shadow); color: var(--tl-sub); }
 .emptyTitle { color: var(--tl-ink); font-size: var(--tl-size-title); font-weight: var(--tl-weight-strong); }
-.noMatch { margin: 0; color: var(--tl-muted); }
 .skeleton { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
 .skelCard { display: block; aspect-ratio: 16 / 12; border-radius: var(--tl-radius-card); background: var(--tl-soft); }

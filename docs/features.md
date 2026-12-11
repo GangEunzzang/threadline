@@ -163,7 +163,7 @@ A feature can run on a machine elsewhere, made with the person's own account and
 
 | ID | Feature | Board | Status | Release |
 |---|---|---|---|---|
-| IA-1 | One tree across the app, Area → Screen → Feature, taken from the map: features filed by the screens their spec names, then the screens their changes touch; designs under their feature's screen; docs by kind (Product, Design, Engineering, Changelog) and by screen; the same left tree and filters (feature, status, date) in Designs, Docs and screen pages; a screen page with its screenshot, design history, features, journeys, decisions and docs; Unsorted with **File under…**, saved in `threadline/config.json` | 31 · Designs, 18 · Docs | built (runs and screenshots come from the map; the living map's new screens get no filing suggestion yet) | v0.4 |
+| IA-1 | One tree across the app, Area → Screen → Feature, taken from the map: features filed by the screens their spec names, then the screens their changes touch; designs under their feature's screen; docs by kind (Product, Design, Engineering, Changelog) and by screen; the same left tree and filters (feature, status, date) in Designs, Docs and screen pages; a screen page with its screenshot, design history, features, journeys, decisions and docs; Unsorted with **File under…**, saved in `threadline/config.json` | 31 · Designs, 18 · Docs | built (each screen shows its count, empty ones dimmed, with **Hide empty screens**; a screen or filter that leaves nothing says so with **Show all**, **File … here** or **Clear filters**; runs and screenshots come from the map; the living map's new screens get no filing suggestion yet) | v0.4 |
 
 ## MAP · Feature map
 

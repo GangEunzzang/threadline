@@ -15,11 +15,12 @@ import { panelsOf, usePlugins } from "../entities/plugin";
 import { rememberAgentNames } from "../shared/agentName";
 
 const text: Dict<
-  | "main" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "automations" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting"
+  | "main" | "more" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "automations" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting"
   | "starting" | "looking" | "ready" | "noAgent" | "awake" | "awakeTitle" | "sessions" | "plugins" | "pluginStopped"
 > = {
   en: {
     main: "Main",
+    more: "Help and settings",
     jump: "Jump to…",
     features: "Features",
     waiting: "{n} waiting on you",
@@ -47,6 +48,7 @@ const text: Dict<
   },
   ko: {
     main: "메인",
+    more: "도움말과 설정",
     jump: "바로 가기…",
     features: "기능",
     waiting: "{n}개가 나를 기다려요",
@@ -89,6 +91,7 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
   if (agents.data) rememberAgentNames(agents.data);
   const awake = useMachine(connection === "connected").data?.awake ?? false;
   const panels = panelsOf(usePlugins(connection === "connected").data);
+  const navItem = (on: boolean) => ({ className: on ? `${styles.navItem} ${styles.navActive}` : styles.navItem, "aria-current": on ? ("page" as const) : undefined });
   const onFeatures = view.name === "features" || view.name === "inbox" || view.name === "feature";
 
   return (
@@ -101,7 +104,7 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
         <span className={styles.kbdHint}>{showKeys(paletteKeys)}</span>
       </button>
       <nav className={styles.nav}>
-        <button className={`${styles.navItem} ${onFeatures ? styles.navActive : ""}`} onClick={() => go({ name: "features" })}>
+        <button {...navItem(onFeatures)} onClick={() => go({ name: "features" })}>
           <Icon name="features" />
           {t("features")}
           {waiting > 0 && (
@@ -110,15 +113,15 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
             </span>
           )}
         </button>
-        <button className={`${styles.navItem} ${["designs", "design", "system", "system-start", "system-edit"].includes(view.name) ? styles.navActive : ""}`} onClick={() => go({ name: "designs" })}>
+        <button {...navItem(["designs", "design", "system", "system-start", "system-edit"].includes(view.name))} onClick={() => go({ name: "designs" })}>
           <Icon name="image" />
           {t("designs")}
         </button>
-        <button className={`${styles.navItem} ${view.name === "map" || view.name === "screen" ? styles.navActive : ""}`} onClick={() => go({ name: "map" })}>
+        <button {...navItem(view.name === "map" || view.name === "screen")} onClick={() => go({ name: "map" })}>
           <Icon name="branch" />
           {t("map")}
         </button>
-        <button className={`${styles.navItem} ${view.name === "docs" ? styles.navActive : ""}`} onClick={() => go({ name: "docs" })}>
+        <button {...navItem(view.name === "docs")} onClick={() => go({ name: "docs" })}>
           <Icon name="docs" />
           {t("docs")}
           {docChanges > 0 && (
@@ -127,19 +130,19 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
             </span>
           )}
         </button>
-        <button className={`${styles.navItem} ${view.name === "releases" ? styles.navActive : ""}`} onClick={() => go({ name: "releases" })}>
+        <button {...navItem(view.name === "releases")} onClick={() => go({ name: "releases" })}>
           <Icon name="release" />
           {t("releases")}
         </button>
-        <button className={`${styles.navItem} ${view.name === "automations" ? styles.navActive : ""}`} onClick={() => go({ name: "automations" })}>
+        <button {...navItem(view.name === "automations")} onClick={() => go({ name: "automations" })}>
           <Icon name="clock" />
           {t("automations")}
         </button>
-        <button className={`${styles.navItem} ${view.name === "sessions" ? styles.navActive : ""}`} onClick={() => go({ name: "sessions" })}>
+        <button {...navItem(view.name === "sessions")} onClick={() => go({ name: "sessions" })}>
           <Icon name="stack" />
           {t("sessions")}
         </button>
-        <button className={`${styles.navItem} ${view.name === "new" ? styles.navActive : ""}`} onClick={() => go({ name: "new" })}>
+        <button {...navItem(view.name === "new")} onClick={() => go({ name: "new" })}>
           <Icon name="plus" />
           {t("newFeature")}
         </button>
@@ -148,7 +151,7 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
         <nav className={styles.nav} aria-label={t("plugins")}>
           <span className={styles.navHeading}>{t("plugins")}</span>
           {panels.map((p) => (
-            <button key={p.manifest.id} className={`${styles.navItem} ${view.name === "plugin" && view.id === p.manifest.id ? styles.navActive : ""}`} onClick={() => go({ name: "plugin", id: p.manifest.id })}>
+            <button key={p.manifest.id} {...navItem(view.name === "plugin" && view.id === p.manifest.id)} onClick={() => go({ name: "plugin", id: p.manifest.id })}>
               <Icon name="bookmark" />
               <span className={styles.navLabel}>{p.panel?.title ?? p.manifest.name}</span>
               {p.state === "failed" && <span className={styles.navDot} aria-label={t("pluginStopped")} />}
@@ -157,16 +160,16 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
         </nav>
       )}
       <div className={styles.spacer} />
-      <div className={styles.help}>
+      <nav className={styles.help} aria-label={t("more")}>
         <button className={`${styles.navItem} ${guideOpen ? styles.navActive : ""}`} onClick={() => setGuide(!guideOpen)} aria-pressed={guideOpen}>
           <Icon name="help" />
           {t("guide")}
         </button>
-        <button className={`${styles.navItem} ${view.name === "agents" || view.name === "resources" ? styles.navActive : ""}`} onClick={() => go({ name: "agents" })}>
+        <button {...navItem(view.name === "agents" || view.name === "resources")} onClick={() => go({ name: "agents" })}>
           <Icon name="agents" />
           {t("agents")}
         </button>
-        <button className={`${styles.navItem} ${view.name === "settings" || view.name === "bots" ? styles.navActive : ""}`} onClick={() => go({ name: "settings" })}>
+        <button {...navItem(view.name === "settings" || view.name === "bots")} onClick={() => go({ name: "settings" })}>
           <Icon name="settings" />
           {t("settings")}
         </button>
@@ -179,7 +182,7 @@ export function Sidebar({ connection, waiting, docChanges, onSetup, onShortcuts,
           {t("shortcuts")}
           <span className={styles.kbdHint}>{showKeys(shortcutKeys)}</span>
         </button>
-      </div>
+      </nav>
       <UpdatePill />
       <ResourcePill connected={connection === "connected"} />
       {awake && (

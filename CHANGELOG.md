@@ -6,6 +6,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Added
 
+- **Click everything** e2e journeys: a crawler opens every sidebar page and presses every tree item, tab, segment and filter option on three sample repositories, including a sparse Expo app shaped like a real one, and fails on a blank pane, a page error, a stuck spinner or a highlight that doesn't follow the click. It runs in the required e2e shards and keeps a screenshot of each failing state.
 - The Map is a grid of screen cards (MAP-13): each screen by area with its latest screenshot, a health dot and a short state (`3/3`, **Out of date**, **New**, **No journey**, **Route gone**) and the features that changed it. A card opens the screen's journeys, runs and **Features that changed it**; **Grid** / **List** switches to the compact list and is remembered.
 - The map linked to the feature (MAP-14): Build progress shows **Screens it changes**, each with the repository's newest screenshot before and the feature's after, and the journeys it added or updated with their latest result; **Show on map** opens the screen. A feature's screen checks run the journeys as the feature changed them.
 - One tree for everything (IA-1): the map's areas and screens are the left tree in Designs, Docs and the new screen page, with the same filters (feature, status, date). Features file themselves under the screens their spec names or their changes touch, designs follow their feature, docs group by kind (Product, Design, Engineering, Changelog) and by screen, and anything unplaced is under **Unsorted** with **File under…**. A screen page shows the screen now, its design history, the features that changed it, its journeys, decisions and docs.
@@ -83,6 +84,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- Docs, Designs and screen pages: picking a screen with nothing filed under it left the list blank; it now says "No docs for this screen yet" (or designs) with **Show all** and **File … here**, and a filter that leaves nothing says why with **Clear filters**. Each screen in the tree shows its count, screens with none are dimmed, **Hide empty screens** hides them, and long screen names are cut short with the full name on hover instead of scrolling the tree sideways.
+- The sidebar marks the current page for screen readers, and map cards for screens that never ran show an image icon instead of bars that looked like loading.
 - Updating a build made from source no longer fails with "uncommitted changes" when the checkout only has untracked files, such as agent worktrees; only changes to tracked files stop it.
 - A screen the map finds in a new commit joins the area that already holds its route, and a root HTML page such as `wishlist.html` becomes the area and screen **Wishlist**, not **Wishlist.html**.
 - Status colour stays in dots and icons: the Map headline's failing count is a pill next to **8 screens** instead of red text, the spec's "questions from the agent" heading is plain with an orange dot, and **Approved** in the spec history, **Saved** under a design round and **Approved** on the design canvas keep their words in the secondary text colour.

@@ -1,5 +1,7 @@
 // Stands in for the Tauri shell inside headless Chromium: `rpc` goes to the harness bridge, daemon events stream back.
 (() => {
+  // Design previews are sandboxed frames with no origin; they get no Tauri, and an event stream from them is refused.
+  if (window !== window.top) return;
   const callbacks = new Map();
   const listeners = new Map();
   let nextId = 1;

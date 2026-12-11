@@ -470,6 +470,19 @@
               "pass_when": "Designs are grouped under their map screens, versions scrub v2 to v1, and the tree and filters narrow the gallery",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs design"
+            },
+            {
+              "name": "A screen with no designs",
+              "steps": [
+                "Open Designs on Northwind",
+                "Pick Search in the tree",
+                "Show all designs",
+                "Shipped, then Cart",
+                "Clear filters"
+              ],
+              "pass_when": "Search says \"No designs for this screen yet\" with Show all designs and no empty group; Shipped on Cart says \"Nothing matches these filters\" and Clear filters brings the coupon design back",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs design"
             }
           ]
         }
@@ -1059,6 +1072,20 @@
               ],
               "pass_when": "Docs group into Product, Design, Engineering and Changelog, a screen shows only its docs, and filing saves to threadline/config.json",
               "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "A screen with no docs",
+              "steps": [
+                "Open Docs on an Expo app whose 5 docs sit under no screen",
+                "Pick Budget in the tree",
+                "File a doc here → Pocket Mobile — architecture",
+                "Everything, then 7 days, then Clear filters",
+                "Hide empty screens, twice",
+                "Dark, in Korean"
+              ],
+              "pass_when": "Budget says \"No docs for this screen yet\" with Show all docs and File a doc here; the filed doc lists under Budget and its count turns 1; Everything is the only highlighted item; 7 days says \"Nothing changed in 7 days\"; Hide empty screens leaves only Budget; the tree never scrolls sideways",
+              "watch_out": "Counts follow the filters; a screen with 0 is dimmed, not hidden, unless Hide empty screens is on.",
               "command": "node apps/desktop/e2e/run.mjs docs"
             }
           ]
@@ -1840,6 +1867,58 @@
               "pass_when": "The palette's title, placeholder, groups and commands read in Korean",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs palette"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Whole app",
+      "screens": [
+        {
+          "id": "crawl",
+          "name": "Click everything",
+          "route": "/",
+          "files": [
+            "apps/desktop/e2e/lib/crawl.mjs",
+            "apps/desktop/src"
+          ],
+          "journeys": [
+            {
+              "name": "Crawl the sample shop",
+              "steps": [
+                "Open every sidebar page",
+                "Press every tree item, tab and segment, and pick every filter option",
+                "Go back to the first item of each list"
+              ],
+              "pass_when": "Every state has content or an empty-state message in each pane, no page errors, no spinner older than 10 s, and the highlight is on what was clicked last",
+              "watch_out": "Bounded: 70 presses a page, 24 items a list, 6 options a filter. CRAWL_SHOTS=all keeps a screenshot of every state; otherwise only failing states keep one (crawl-<fixture>/).",
+              "command": "node apps/desktop/e2e/run.mjs crawl"
+            },
+            {
+              "name": "Crawl Northwind",
+              "steps": [
+                "Open every sidebar page",
+                "Press every tree item, tab and segment, and pick every filter option",
+                "Go back to the first item of each list",
+                "Open a feature at each stage and the Checkout screen page"
+              ],
+              "pass_when": "Every state has content or an empty-state message in each pane, no page errors, no spinner older than 10 s, and the highlight is on what was clicked last",
+              "watch_out": "Bounded: 70 presses a page, 24 items a list, 6 options a filter. CRAWL_SHOTS=all keeps a screenshot of every state; otherwise only failing states keep one (crawl-<fixture>/).",
+              "command": "node apps/desktop/e2e/run.mjs crawl"
+            },
+            {
+              "name": "Crawl a sparse Expo app",
+              "steps": [
+                "Open every sidebar page",
+                "Press every tree item, tab and segment, and pick every filter option",
+                "Go back to the first item of each list",
+                "Open a feature and the Budget screen page",
+                "Docs, Designs and Map again in Korean, dark"
+              ],
+              "pass_when": "Every state has content or an empty-state message in each pane, no page errors, no spinner older than 10 s, and the highlight is on what was clicked last",
+              "watch_out": "Shaped like a real repository: 15 screens with long names, 5 README-style docs under no screen, no designs. Bounded: 70 presses a page, 24 items a list, 6 options a filter. CRAWL_SHOTS=all keeps a screenshot of every state; otherwise only failing states keep one (crawl-<fixture>/).",
+              "command": "node apps/desktop/e2e/run.mjs crawl"
             }
           ]
         }

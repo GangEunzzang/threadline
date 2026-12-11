@@ -1,14 +1,17 @@
 import type { FeatureView, MapView } from "@threadline/api-client";
+import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { usePopover } from "../../shared/usePopover";
 import { Button, Icon } from "@threadline/ui";
 import { Shot } from "../run";
+import type { ReactNode } from "react";
 import { KINDS, type DocKind, type Filters, type Ia, type Scope, type Since } from "./model";
 import styles from "./Ia.module.css";
 
 export const iaText: Dict<
   | "all" | "unsorted" | "tree" | "anyFeature" | "scopeAll" | "open" | "shipped" | "any" | "week" | "month" | "filters" | "fileUnder" | "kinds" | "screens"
   | DocKind | "noShot" | "status" | "since" | "feature" | "health_passing" | "health_failing" | "health_running" | "health_changing" | "health_untested"
+  | "hideEmpty" | "clearFilters" | "nothingWeek" | "nothingMonth" | "nothingFeature" | "nothingFilters"
 > = {
   en: {
     all: "Everything",
@@ -38,6 +41,12 @@ export const iaText: Dict<
     health_running: "Running",
     health_changing: "Being changed",
     health_untested: "Not run yet",
+    hideEmpty: "Hide empty screens",
+    clearFilters: "Clear filters",
+    nothingWeek: "Nothing changed in 7 days",
+    nothingMonth: "Nothing changed in 30 days",
+    nothingFeature: "Nothing from {id}",
+    nothingFilters: "Nothing matches these filters",
   },
   ko: {
     all: "전체",
@@ -67,6 +76,12 @@ export const iaText: Dict<
     health_running: "실행 중",
     health_changing: "바뀌는 중",
     health_untested: "아직 실행 안 함",
+    hideEmpty: "빈 화면 숨기기",
+    clearFilters: "필터 지우기",
+    nothingWeek: "7일 동안 바뀐 것 없음",
+    nothingMonth: "30일 동안 바뀐 것 없음",
+    nothingFeature: "{id}에서 나온 것 없음",
+    nothingFilters: "필터에 맞는 것 없음",
   },
 };
 
@@ -74,41 +89,109 @@ export type Place = { kind: "all" } | { kind: "screen"; id: string } | { kind: "
 
 const healthOf = (map: MapView | undefined, id: string) => map?.screens.find((s) => s.id === id)?.health ?? "untested";
 
-/** The left tree shared by Designs, Docs and screen pages: areas, their screens, then Unsorted. */
+const HIDE_EMPTY = "threadline.tree.hideEmpty";
+
+/** The left tree shared by Designs, Docs and screen pages: areas, their screens with their counts, then Unsorted. */
 export function ScreenTree({ ia, map, at, onPick, count, unsorted, label }: { ia: Ia; map?: MapView; at: Place; onPick: (p: Place) => void; count: (id: string | null) => number; unsorted: number; label?: string }) {
   const t = useT(iaText);
+  const [hide, setHide] = useState(() => localStorage.getItem(HIDE_EMPTY) === "1");
+  const toggle = () => {
+    localStorage.setItem(HIDE_EMPTY, hide ? "0" : "1");
+    setHide(!hide);
+  };
+  const counted = ia.areas.map((a) => ({ a, screens: a.screens.map((s) => ({ s, n: count(s.id) })) }));
+  const empties = counted.some(({ screens }) => screens.some(({ n }) => n === 0));
+  const shown = (id: string, n: number) => !hide || n > 0 || (at.kind === "screen" && at.id === id);
   return (
     <nav className={styles.tree} aria-label={label ?? t("tree")}>
-      <button className={styles.node} aria-current={at.kind === "all"} onClick={() => onPick({ kind: "all" })}>
+      <button className={styles.node} aria-current={at.kind === "all"} title={t("all")} onClick={() => onPick({ kind: "all" })}>
         <Icon name="stack" size={14} />
         <span className={styles.nodeLabel}>{t("all")}</span>
         <span className={styles.nodeCount}>{count(null)}</span>
       </button>
-      {ia.areas.map((a) => (
-        <div key={a.name} role="group" aria-label={a.name}>
-          <div className={styles.area}>{a.name}</div>
-          {a.screens.map((s) => {
-            const health = healthOf(map, s.id);
-            return (
-              <button key={s.id} className={`${styles.node} ${styles.nodeScreen}`} aria-current={at.kind === "screen" && at.id === s.id} title={`${s.name} · ${s.route} · ${t(`health_${health}` as "health_passing")}`} onClick={() => onPick({ kind: "screen", id: s.id })}>
-                <span className={`${styles.health} ${styles[`health_${health}`] ?? ""}`} aria-hidden />
-                <span className={styles.nodeLabel}>{s.name}</span>
-                <span className={styles.nodeCount}>{count(s.id) || ""}</span>
-              </button>
-            );
-          })}
-        </div>
-      ))}
+      {counted.map(({ a, screens }) => {
+        const visible = screens.filter(({ s, n }) => shown(s.id, n));
+        if (visible.length === 0) return null;
+        return (
+          <div key={a.name} role="group" aria-label={a.name}>
+            <div className={styles.area} title={a.name}>
+              {a.name}
+            </div>
+            {visible.map(({ s, n }) => {
+              const health = healthOf(map, s.id);
+              return (
+                <button key={s.id} className={`${styles.node} ${styles.nodeScreen} ${n === 0 ? styles.nodeEmpty : ""}`} aria-current={at.kind === "screen" && at.id === s.id} title={`${s.name} · ${s.route} · ${t(`health_${health}` as "health_passing")}`} onClick={() => onPick({ kind: "screen", id: s.id })}>
+                  <span className={`${styles.health} ${styles[`health_${health}`] ?? ""}`} aria-hidden />
+                  <span className={styles.nodeLabel}>{s.name}</span>
+                  <span className={styles.nodeCount}>{n}</span>
+                </button>
+              );
+            })}
+          </div>
+        );
+      })}
       {unsorted > 0 && (
         <div className={styles.unsorted}>
-          <button className={styles.node} aria-current={at.kind === "unsorted"} onClick={() => onPick({ kind: "unsorted" })}>
+          <button className={styles.node} aria-current={at.kind === "unsorted"} title={t("unsorted")} onClick={() => onPick({ kind: "unsorted" })}>
             <Icon name="inbox" size={14} />
             <span className={styles.nodeLabel}>{t("unsorted")}</span>
             <span className={styles.nodeCount}>{unsorted}</span>
           </button>
         </div>
       )}
+      {(empties || hide) && (
+        <button className={styles.hideEmpty} aria-pressed={hide} onClick={toggle}>
+          <Icon name="eyes" size={12} />
+          {t("hideEmpty")}
+        </button>
+      )}
     </nav>
+  );
+}
+
+/** What a library list shows when its screen or its filters leave nothing: a title, and the ways out. */
+export function EmptyPlace({ title, actions }: { title: string; actions: ReactNode }) {
+  return (
+    <div className={styles.emptyPlace} role="status">
+      <p className={styles.emptyPlaceTitle}>{title}</p>
+      <span className={styles.emptyPlaceActions}>{actions}</span>
+    </div>
+  );
+}
+
+/** Why the filters left nothing, in their own words. */
+export function useNothingText() {
+  const t = useT(iaText);
+  return (f: Filters) => (f.feature ? t("nothingFeature", { id: f.feature }) : f.since === "week" ? t("nothingWeek") : f.since === "month" ? t("nothingMonth") : t("nothingFilters"));
+}
+
+/** One click to put one of the unsorted items under the current screen. */
+export function FileHere({ label, items, onPick, disabled }: { label: string; items: { key: string; label: string }[]; onPick: (key: string) => void; disabled?: boolean }) {
+  const { open, setOpen, root, button } = usePopover<HTMLSpanElement>();
+  return (
+    <span className={styles.fileUnder} ref={root}>
+      <Button ref={button} kind="ghost" disabled={disabled} aria-haspopup="menu" aria-expanded={open} icon={<Icon name="folder" size={14} />} onClick={() => setOpen(!open)}>
+        {label}
+      </Button>
+      {open && (
+        <span className={`${styles.menu} ${styles.menuLeft}`} role="menu" aria-label={label}>
+          {items.map((i) => (
+            <button
+              key={i.key}
+              role="menuitem"
+              className={styles.menuItem}
+              title={i.label}
+              onClick={() => {
+                setOpen(false);
+                onPick(i.key);
+              }}
+            >
+              <span className={styles.menuLabel}>{i.label}</span>
+            </button>
+          ))}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -128,7 +211,7 @@ function Seg<V extends string>({ value, options, onChange, label }: { value: V; 
 export function FilterBar({ value, onChange, features, scope = true }: { value: Filters; onChange: (f: Filters) => void; features: FeatureView[]; scope?: boolean }) {
   const t = useT(iaText);
   return (
-    <div className={styles.filters} role="group" aria-label={t("filters")}>
+    <div className={styles.filters} role="toolbar" aria-label={t("filters")}>
       <select className={styles.select} aria-label={t("feature")} value={value.feature ?? ""} onChange={(e) => onChange({ ...value, feature: e.target.value || null })}>
         <option value="">{t("anyFeature")}</option>
         {features.map((f) => (
