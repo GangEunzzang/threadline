@@ -7,14 +7,13 @@ import { useGuide } from "../../shared/guide";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
-import { useTrySample } from "../../shared/useTrySample";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { relativeTime } from "../../shared/time";
 import { useT, type Dict } from "../../shared/i18n";
 import styles from "./FeatureList.module.css";
 
 const text: Dict<
-  | "features" | "newFeature" | "newFeatureTitle" | "emptyTitle" | "emptyBody" | "orPress" | "trySample" | "settingUp"
+  | "features" | "newFeature" | "newFeatureTitle" | "emptyTitle" | "emptyBody" | "orPress" | "fromIssue"
   | "needOne" | "needMany" | "working" | "nothing" | "summary" | "others" | "inProgress" | "shipped" | "all"
   | "noneWaiting" | "noneYet" | "workingBadge" | "waitingLabel" | "pin" | "unpin" | "pinFailed" | "markUnread" | "markUnreadTitle" | "unread" | "stackedOn"
 > = {
@@ -25,8 +24,7 @@ const text: Dict<
     emptyTitle: "Start your first feature",
     emptyBody: "Describe it, approve the spec, and an agent builds it on its own branch.",
     orPress: "or press",
-    trySample: "try a sample project",
-    settingUp: "Setting up the sample…",
+    fromIssue: "start from an issue",
     needOne: " feature needs you",
     needMany: " features need you",
     working: "Agents are working on {n}",
@@ -55,8 +53,7 @@ const text: Dict<
     emptyTitle: "첫 기능을 시작해 보세요",
     emptyBody: "만들 걸 적고 스펙을 승인하면, 에이전트가 자기 브랜치에서 만들어요.",
     orPress: "또는",
-    trySample: "샘플 프로젝트로 해 보기",
-    settingUp: "샘플을 준비하는 중…",
+    fromIssue: "이슈에서 시작",
     needOne: "개 기능이 나를 기다려요",
     needMany: "개 기능이 나를 기다려요",
     working: "에이전트가 {n}개를 작업하고 있어요",
@@ -206,7 +203,6 @@ function useRowKeys() {
 
 export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
   const t = useT(text);
-  const sample = useTrySample();
   const go = useRoute((s) => s.go);
   const features = useQuery({ queryKey: keys.features(repo.path), queryFn: () => call("features.list", { repo: repo.path }) });
   const pins = usePins(repo.path);
@@ -261,11 +257,10 @@ export function FeatureListScreen({ repo }: { repo: RepoInfo }) {
             </Button>
             <span className={styles.hint}>
               {t("orPress")} <Kbd>⌘N</Kbd> ·{" "}
-              <button className={styles.inlineLink} onClick={() => sample.mutate()} disabled={sample.isPending}>
-                {sample.isPending ? t("settingUp") : t("trySample")}
+              <button className={styles.inlineLink} onClick={() => go({ name: "new", from: "issue" })}>
+                {t("fromIssue")}
               </button>
             </span>
-            {sample.error && <Notice onDismiss={() => sample.reset()}>{sample.error.message}</Notice>}
           </div>
         )}
         {all.length > 0 && (

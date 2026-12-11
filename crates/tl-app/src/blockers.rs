@@ -1,6 +1,25 @@
 use crate::{App, AppError, AppResult};
-use tl_core::blocker::{blocker_for, clear, describe, detect, hint_probe, prepare_blocker, wait_for, Blocker, BlockerView, FixAction, FixProgress, Hint, Probe, ProbeState};
+use tl_core::blocker::{blocker_for, clear, describe, detect, hint_probe, install_for, prepare_blocker, wait_for, Blocker, BlockerView, FixAction, FixProgress, Hint, Probe, ProbeState};
 use tl_core::t;
+
+const PACKAGES: &str = "packages";
+const LOCKS: [(&str, &str); 6] = [
+    ("pnpm-lock.yaml", "pnpm install"),
+    ("yarn.lock", "yarn install"),
+    ("bun.lock", "bun install"),
+    ("bun.lockb", "bun install"),
+    ("package-lock.json", "npm ci"),
+    ("npm-shrinkwrap.json", "npm ci"),
+];
+
+/// The folder a checks command runs in: the feature's folder, or the one its leading `cd <dir> &&` names.
+fn command_dir(command: &str) -> &str {
+    command.trim_start().strip_prefix("cd ").and_then(|rest| rest.split_once("&&")).map(|(dir, _)| dir.trim().trim_matches(|c| c == '\'' || c == '"')).unwrap_or("")
+}
+
+fn quoted(path: &std::path::Path) -> String {
+    format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"))
+}
 
 /// A fix started from a card: what it said it would do and when.
 #[derive(Clone)]
@@ -11,6 +30,44 @@ pub(crate) struct Started {
 }
 
 impl App {
+    /// The feature's checks ran in a folder with a package.json and no node_modules: its packages were never installed there. The card stays while its install is on show.
+    pub fn missing_packages(&self, id: &tl_core::FeatureId, text: &str) -> Option<Blocker> {
+        let feature = self.load(id).ok()?;
+        let root = std::path::PathBuf::from(&feature.last_run.as_ref()?.worktree);
+        let command = feature.checks.as_ref().map(|c| c.command.clone()).unwrap_or_default();
+        let sub = command_dir(&command);
+        if sub.split('/').any(|p| p == "..") {
+            return None;
+        }
+        let dir = root.join(sub);
+        let project = &self.inner.ports.project;
+        let installing = self.inner.fixes.lock().is_ok_and(|f| f.contains_key(PACKAGES));
+        if text.trim().is_empty() || !project.has_file(&dir, "package.json") || (project.has_file(&dir, "node_modules") && !installing) {
+            return None;
+        }
+        let mut at = dir.clone();
+        let install = loop {
+            if let Some((_, cmd)) = LOCKS.iter().find(|(lock, _)| project.has_file(&at, lock)) {
+                break (at.clone(), *cmd);
+            }
+            if at == root || !at.pop() || !at.starts_with(&root) {
+                break (dir.clone(), "npm install");
+            }
+        };
+        let (folder, cmd) = install;
+        let shown = folder.strip_prefix(&root).ok().map(|p| p.to_string_lossy().into_owned()).filter(|p| !p.is_empty());
+        Some(Blocker {
+            id: PACKAGES.into(),
+            title: t!("The packages aren’t installed in this feature’s folder", "기능 폴더에 패키지 설치 안 됨"),
+            detail: match shown {
+                Some(p) => t!("{p} has a package.json and no node_modules yet.", "{p}에 package.json은 있고 node_modules는 없음"),
+                None => t!("It has a package.json and no node_modules yet.", "package.json은 있고 node_modules는 없음"),
+            },
+            fixes: vec![tl_core::blocker::BlockerFix { label: t!("Install dependencies", "패키지 설치"), action: FixAction::Command { command: format!("cd {} && {cmd}", quoted(&folder)) } }],
+            probe: None,
+        })
+    }
+
     fn fix_key(&self, id: &str) -> String {
         format!("{}#fix#{id}", self.repo().display())
     }
@@ -25,6 +82,7 @@ impl App {
         let ports = &self.inner.ports;
         let facts = ports.probes.facts();
         let mut found: Vec<Blocker> = Vec::new();
+        let packages = needs.iter().any(|b| b.id == PACKAGES);
         let mut push = |b: Blocker| {
             if !found.iter().any(|f| f.id == b.id) {
                 found.push(b);
@@ -37,6 +95,9 @@ impl App {
             }
         }
         for hint in detect(text) {
+            if packages && matches!(&hint, Hint::Cli(name) if install_for(name).is_none()) {
+                continue;
+            }
             match (&hint, hint_probe(&hint)) {
                 (Hint::Prepare { label, why, fix }, _) => push(prepare_blocker(label, why, fix.as_deref(), command)),
                 (Hint::Docker { needed_by }, Some(p)) => push(blocker_for(&p, &ports.probes.state(&p), &facts, needed_by.as_deref())),

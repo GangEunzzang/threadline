@@ -32,6 +32,12 @@ async function shipTab(t) {
   await t.tap(t.page.getByRole("tab", { name: /Ship/ }));
 }
 
+/** Merge into main, then confirm in the dialog. */
+async function mergeIt(t) {
+  await t.tap(t.page.getByRole("button", { name: "Merge into main" }));
+  await t.tap(t.page.getByRole("dialog").getByRole("button", { name: "Merge into main" }));
+}
+
 export default {
   "Merge a feature on this Mac": async (t) => {
     const repo = t.fixture();
@@ -45,7 +51,7 @@ export default {
       await t.see("Merge on this machine");
     });
     await t.step("Merge into main", async () => {
-      await t.tap(t.page.getByRole("button", { name: "Merge into main" }));
+      await mergeIt(t);
       await t.see(t.page.getByText("Merged into main").first(), 20_000);
       const files = git(repo, "ls-tree", "-r", "--name-only", "main");
       if (!files.split("\n").includes("src/header.js")) throw new Error("main doesn't have src/header.js");
@@ -107,7 +113,7 @@ export default {
     });
     await t.step("Merge it on this Mac", async () => {
       await shipTab(t);
-      await t.tap(t.page.getByRole("button", { name: "Merge into main" }));
+      await mergeIt(t);
       await t.see(t.page.getByText("Merged into main").first(), 20_000);
     });
     await t.step("The feature doc is on main", async () => {
@@ -140,6 +146,82 @@ export default {
     await t.step("The second feature says where it builds", async () => {
       await t.goFeature(second.id);
       await t.see(t.page.getByText(first.id).first());
+    });
+  },
+
+  "Merging asks first": async (t) => {
+    const repo = t.fixture();
+    await t.open(repo);
+    let f;
+    await t.step("A feature the agent built, on Ship", async () => {
+      f = await built(t);
+      await shipTab(t);
+    });
+    await t.step("Merge into main asks before it merges", async () => {
+      const before = git(repo, "rev-parse", "main");
+      await t.tap(t.page.getByRole("button", { name: "Merge into main" }));
+      await t.see(t.page.getByRole("dialog").getByRole("heading", { name: /^Merge .+ into main\?$/ }));
+      await t.tap(t.page.getByRole("dialog").getByRole("button", { name: "Cancel" }));
+      if (git(repo, "rev-parse", "main") !== before) throw new Error("main moved without the confirm");
+      if ((await t.rpc("feature.get", { repo: t.repo, id: f.id })).shipped) throw new Error("shipped after Cancel");
+    });
+    await t.step("In Korean, dark", async () => {
+      await t.lang("ko");
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("tab", { name: /출시/ }));
+      await t.tap(t.page.getByRole("button", { name: "main에 병합" }));
+      await t.see(t.page.getByRole("dialog").getByText(/되돌릴 수 없음/));
+      await t.tap(t.page.getByRole("dialog").getByRole("button", { name: "main에 병합" }));
+      await t.until(async () => !!(await t.rpc("feature.get", { repo: t.repo, id: f.id })).shipped, { what: "the merge" });
+    });
+  },
+
+  "Publish a repository that has no remote": async (t) => {
+    const repo = t.fixture();
+    t.gh({ auth: true, replies: [{ args: "pr list", stdout: "[]" }] });
+    await t.open(repo);
+    await t.step("A feature the agent built, on Ship", async () => {
+      await built(t);
+      await shipTab(t);
+    });
+    await t.step("The pull request option offers the fix instead of an error", async () => {
+      await t.see("This repository has no origin to push to yet.");
+      await t.see(t.page.getByRole("button", { name: "Publish to GitHub" }));
+      if (await t.page.getByRole("button", { name: "Open pull request" }).isEnabled()) throw new Error("Open pull request is on without a remote");
+    });
+    await t.step("Publish to GitHub", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Publish to GitHub" }));
+      await t.until(async () => !(await t.rpc("ship.options", { repo: t.repo, id: (await t.rpc("features.list", { repo: t.repo }))[0].id })).no_origin, { what: "origin to be set" });
+      const create = t.calls("gh").find((c) => c.args[0] === "repo" && c.args[1] === "create");
+      if (!create?.args.includes("--private")) throw new Error(`gh got: ${create?.args.join(" ")}`);
+      const remote = git(repo, "remote", "get-url", "origin");
+      if (git(remote, "rev-parse", "main") !== git(repo, "rev-parse", "main")) throw new Error("main wasn't pushed");
+      await t.see(t.page.getByRole("button", { name: "Open pull request" }), 10_000);
+      await t.until(async () => !(await t.page.getByText("This repository has no origin to push to yet.").isVisible()), { what: "the fix to go away" });
+    });
+  },
+
+  "Add a remote by its address": async (t) => {
+    const repo = t.fixture();
+    const bare = join(t.work, "remotes", `added-${Date.now()}.git`);
+    mkdirSync(bare, { recursive: true });
+    git(bare, "init", "-q", "--bare", "-b", "main");
+    await t.open(repo);
+    await t.step("A feature the agent built, on Ship", async () => {
+      await built(t);
+      await shipTab(t);
+      await t.see("This repository has no origin to push to yet.");
+    });
+    await t.step("Paste the address and add it", async () => {
+      await t.page.getByLabel("Repository address").fill(bare);
+      await t.tap(t.page.getByRole("button", { name: "Add remote" }));
+      await t.until(() => git(bare, "rev-parse", "--verify", "-q", "main").length > 0, { what: "main to be pushed" });
+      if (git(repo, "remote", "get-url", "origin") !== bare) throw new Error("origin isn't the address typed");
+    });
+    await t.step("In Korean", async () => {
+      await t.lang("ko");
+      await t.tap(t.page.getByRole("tab", { name: /출시/ }));
+      await t.see(t.page.getByRole("button", { name: "PR 열기" }).last());
     });
   },
 };

@@ -10,6 +10,7 @@ import styles from "./Agents.module.css";
 import { spend } from "./summary";
 import { AgentLimits, useRefreshUsage, useUsage } from "../../entities/usage";
 import { agentName } from "../../shared/agentName";
+import { SignInButton } from "../../entities/account";
 
 const text: Dict<
   | "agents" | "workingOne" | "workingMany" | "noneWorking" | "started" | "stop" | "spendIn" | "version" | "installed" | "notInstalled" | "missing"
@@ -167,6 +168,11 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
                     {report?.plan && <span className={styles.plan}>{report.plan}</span>}
                   </span>
                   <AgentLimits agent={a.agent} report={report} loading={usage.isPending || refresh.isPending} />
+                  {(report?.status === "signed_out" || report?.status === "expired") && (
+                    <span className={styles.signIn}>
+                      <SignInButton agent={a.agent} />
+                    </span>
+                  )}
                 </div>
               );
             })}

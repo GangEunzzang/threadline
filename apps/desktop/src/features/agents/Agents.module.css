@@ -26,3 +26,4 @@
 .figures dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .sectionHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
 .plan { margin-left: 8px; padding: 1px 8px; border-radius: var(--tl-radius-lg); background: var(--tl-soft); color: var(--tl-sub); font-size: var(--tl-size-meta); font-weight: var(--tl-weight-medium); }
+.signIn { display: flex; padding-top: 6px; }

@@ -16,9 +16,9 @@
 .stepText { font-size: var(--tl-size-meta); color: var(--tl-sub); line-height: 1.5; }
 .who { font-size: var(--tl-size-micro); }
 .numAgent { background: var(--tl-accent-soft); color: var(--tl-accent); }
-.numYou { background: var(--tl-you-soft); color: var(--tl-you); }
+.numYou { background: var(--tl-soft); color: var(--tl-sub); }
 .whoAgent { color: var(--tl-accent); }
-.whoYou { color: var(--tl-you); }
+.whoYou { color: var(--tl-muted); }
 .modes { display: inline-flex; padding: 3px; border-radius: var(--tl-radius-control); background: var(--tl-soft); gap: 2px; align-self: flex-start; }
 .mode, .modeOn { height: 30px; padding: 0 14px; border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-sub); font-weight: var(--tl-weight-medium); }
 .modeOn { background: var(--tl-panel); color: var(--tl-ink); box-shadow: var(--tl-shadow); }

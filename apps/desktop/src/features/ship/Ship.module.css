@@ -112,3 +112,7 @@
 .draftNote { font-size: var(--tl-size-meta); color: var(--tl-accent); }
 .blockedNote { font-size: var(--tl-size-meta); color: var(--tl-you); }
 .drafting { font-size: var(--tl-size-meta); color: var(--tl-sub); }
+.origin { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.originRow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.originRow .input { flex: 1; min-width: 200px; width: auto; height: var(--tl-control); padding: 0 10px; font-family: var(--tl-mono); font-size: var(--tl-size-meta); }
+.originRow .help { flex: 1; min-width: 200px; }

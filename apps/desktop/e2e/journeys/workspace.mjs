@@ -255,4 +255,27 @@ export default {
       await t.see(t.page.getByRole("tab", { name: /점검/ }));
     });
   },
+
+  "A finished run's plan stops counting": async (t) => {
+    await t.open(t.fixture());
+    let f;
+    await t.step("An approved spec", async () => {
+      f = await approved(t);
+    });
+    t.scenario([{ mode: "edit", plan: ["Read the header", "Add the count"], edits: { "src/header.js": "export const header = (n) => `Cart (${n})`;\n" }, text: "Built the count." }]);
+    await t.step("The agent plans two steps and never ticks them off", async () => {
+      await t.say("Build it");
+      await t.see("Built the count.", 20_000);
+      await t.idle(f.id);
+    });
+    await t.step("The plan reads Plan, not 0 of 2 done", async () => {
+      const plan = t.page.getByLabel("The agent's plan");
+      await t.see(plan.getByText("Plan", { exact: true }));
+      if (await t.page.getByText(/0 of 2 done/).count()) throw new Error("the finished run still counts 0 of 2");
+    });
+    await t.step("In Korean", async () => {
+      await t.lang("ko");
+      await t.see(t.page.getByLabel("에이전트의 계획").getByText("계획", { exact: true }));
+    });
+  },
 };

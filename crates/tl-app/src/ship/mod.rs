@@ -23,7 +23,8 @@ impl App {
         } else {
             None
         };
-        let pull_request_blocked = if !ports.vcs.has_remote(&self.inner.repo) {
+        let no_origin = !ports.vcs.has_remote(&self.inner.repo);
+        let pull_request_blocked = if no_origin {
             Some(t!("This repository has no origin remote to push to.", "이 저장소에는 푸시할 origin 원격이 없어요."))
         } else {
             ports.prs.unavailable_at(&self.inner.repo)
@@ -34,7 +35,27 @@ impl App {
         };
         let pr_base = tl_core::branch::short_name(&self.upstream(&feature)).to_string();
         let host = ports.prs.host(&self.inner.repo);
-        Ok(ShipOptions { branch: run.branch, target, pr_base, merge_blocked, pull_request_blocked, host })
+        Ok(ShipOptions { branch: run.branch, target, pr_base, merge_blocked, pull_request_blocked, host, no_origin })
+    }
+
+    /// Gives a repository without `origin` one: `url`, or a new private repository on GitHub named after the folder.
+    pub fn add_origin(&self, url: Option<&str>) -> AppResult<()> {
+        let ports = &self.inner.ports;
+        let repo = &self.inner.repo;
+        if ports.vcs.has_remote(repo) {
+            return Err(AppError::Rejected(t!("This repository already has an origin remote.", "이 저장소에는 이미 origin 원격이 있어요.")));
+        }
+        match url.map(str::trim).filter(|u| !u.is_empty()) {
+            Some(url) => ports.vcs.add_origin(repo, url)?,
+            None => {
+                let name = repo.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                ports.prs.publish(repo, &name)?;
+            }
+        }
+        if !ports.vcs.has_remote(repo) {
+            return Err(AppError::Rejected(t!("The repository was made, but origin isn't set here. Add its address below.", "저장소는 만들었지만 여기에 origin이 설정되지 않았어요. 아래에 주소를 넣어 주세요.")));
+        }
+        Ok(())
     }
 
     /// Pull request text from what happened: the agent's last summary, done-when progress, decisions and checks.

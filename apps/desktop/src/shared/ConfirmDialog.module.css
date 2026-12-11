@@ -1,0 +1,5 @@
+.dialog { width: 460px; max-width: calc(100% - 48px); border: 0; border-radius: var(--tl-radius-lg); padding: 20px 22px; box-shadow: var(--tl-shadow-pop); color: var(--tl-ink); background: var(--tl-raised); }
+.dialog::backdrop { background: var(--tl-scrim); }
+.dialogTitle { margin: 0 0 8px; font-size: var(--tl-size-section); font-weight: var(--tl-weight-strong); }
+.dialogBody { color: var(--tl-sub); line-height: 1.6; }
+.dialogActions { display: flex; justify-content: flex-end; gap: 6px; padding-top: 16px; }

@@ -126,6 +126,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             tl_git::start_repo(std::path::Path::new(&path)).map_err(|err| err.to_string())?;
             json(repos.open(&path)?.1)
         }
+        Request::RepoAddOrigin { repo, url } => {
+            repos.get(&repo)?.add_origin(url.as_deref()).map_err(e)?;
+            Ok(Value::Null)
+        }
         Request::IssuesTrackers { repo } => json(repos.get(&repo)?.trackers()),
         Request::IssuesList { repo, source, query } => json(repos.get(&repo)?.issues(source, &query).map_err(e)?),
         Request::IssuesConnect { repo, source, fields } => json(repos.get(&repo)?.connect_tracker(source, &fields).map_err(e)?),
@@ -228,7 +232,14 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::MapGet { repo } => json(repos.get(&repo)?.feature_map().map_err(e)?),
         Request::MapDraft { repo } => json(repos.get(&repo)?.draft_map().map_err(e)?),
         Request::MapSave { repo, map } => json(repos.get(&repo)?.save_map(&map).map_err(e)?),
-        Request::BlockersFind { repo, text, needs, probes, command } => json(repos.get(&repo)?.find_blockers_for(&text, needs, probes, command.as_deref())),
+        Request::BlockersFind { repo, text, needs, probes, command, feature } => {
+            let app = repos.get(&repo)?;
+            let mut needs = needs;
+            if let Some(b) = feature.and_then(|id| app.missing_packages(&id, &text)) {
+                needs.insert(0, b);
+            }
+            json(app.find_blockers_for(&text, needs, probes, command.as_deref()))
+        }
         Request::MapRunAll { repo, scope } => json(repos.get(&repo)?.run_all(scope).map_err(e)?),
         Request::MapStopAll { repo } => json(repos.get(&repo)?.stop_run_all()),
         Request::MapGetReady { repo, goal, consent } => json(repos.get(&repo)?.get_ready(goal, consent).map_err(e)?),

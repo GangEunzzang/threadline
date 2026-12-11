@@ -82,6 +82,16 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Changed
 
+- A second usability pass, fixing what the first one left:
+  - Ship in a repository with no `origin` offers **Publish to GitHub** (a private repository through `gh repo create`, then the branch is pushed) or **Add remote** with an address, instead of a red error. New `repo.add_origin` request.
+  - **Merge into main** asks first, as DESIGN.md says for a merge.
+  - Checks that fail because the feature folder's packages were never installed show **Install dependencies** (`pnpm install`, `yarn install`, `bun install`, `npm ci` or `npm install`, from the lockfile, in the right subfolder) and run again after it; the `jest` card no longer shows next to it.
+  - **Sign in** on the Agents page for a signed-out agent, and under a run that failed because the agent isn't signed in, runs the agent's own sign-in inside the app instead of saying to use a terminal.
+  - The Build step counts design drafts beside the code (“1 file changed + 3 design drafts”), so it adds up to the Changes count.
+  - A finished run's plan reads **Plan** instead of “0 of 2 done” when the agent never ticked its items.
+  - **⌘⇧Enter** and ⌘K approve a written spec (**Approve spec**), saving what you typed first, and work while Preview, Files or Terminal is open.
+  - Living map updates are committed on their own (“Update the map”, only `threadline/map.json` and the map changelog when tracked), so they don't read as uncommitted work or block a merge.
+  - The empty Features list offers **start from an issue** instead of a sample project; **You decide** on New feature is muted instead of orange; the Design step's **Sign in to the page…** says what it signs in to; Cloud moved into the feature's ⋯ menu; welcome options are compact rows.
 - A usability pass over the daily flow, from adding a repository to shipping:
   - The **Next step** card does the step: **Start building** sends the first build message with the chat's agent and model, **Run checks** runs the suggested command at once, a shipped feature offers **New feature**, and the spec step says what it waits on (**Answer the agent’s 2 questions**, **Only the request is written**) instead of always "waiting for your approval". **⌘⇧Enter** does the next step from anywhere in a feature and ⌘K lists it first.
   - Opening a folder that isn't a git repository, or has no commits, offers **Make it a git repository** instead of only an error.
@@ -105,6 +115,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 - A test copy of the app (the e2e harness, the tour, `THREADLINE_KEYCHAIN` set to a test prefix, or `THREADLINE_SECRETS=file`) no longer calls `/usr/bin/security`, which under a throwaway HOME made macOS show a **Keychain Not Found** dialog. Its secrets go to `secrets.json` (mode 600) in the data folder, and reading Claude Code's or a browser's keychain items is unavailable there. In real use, `security` always gets the login user's home, so an overridden HOME can't trigger the dialog either. Every keychain call now goes through the new `tl-keychain` crate.
 - A spec draft or review whose agent run failed no longer says "The agent found no gaps in the spec."
+- The crate dependency rule test allows `tl-keychain` where the adapters use it, and the All work model tests build complete features again.
 - "1 steps" on Build progress and screen journeys reads "1 step".
 
 - Clean simulator video: with ffmpeg on the Mac, the run panel's simulator video is built from idb's raw frames and encoded with VideoToolbox (a key frame every second, half size, 10 steady pictures a second) instead of `idb video-stream --format h264`, whose picture smears after the screen moves until its next key frame 6–10 seconds later. Without ffmpeg it uses idb's H.264 as before; **Get ready** installs ffmpeg for simulator runs when installing without asking is on.

@@ -5,4 +5,8 @@ export type ShipOptions = { branch: string, target: string,
 /**
  * The branch a pull request goes into: the one the feature started from.
  */
-pr_base: string, merge_blocked: string | null, pull_request_blocked: string | null, host: GitHost, };
+pr_base: string, merge_blocked: string | null, pull_request_blocked: string | null, host: GitHost, 
+/**
+ * The repository has no `origin`, so it can be published or given one.
+ */
+no_origin: boolean, };

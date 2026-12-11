@@ -148,6 +148,13 @@ impl PullRequests for Hosts {
         self.kind(self.remote(dir).as_ref())
     }
 
+    fn publish(&self, dir: &Path, name: &str) -> PortResult<String> {
+        if let Some(why) = self.github.unavailable_reason() {
+            return Err(PortError::new(why));
+        }
+        self.github.publish(dir, name)
+    }
+
     fn open(&self, pr: PullRequest<'_>) -> PortResult<String> {
         let dir = pr.dir;
         self.with(dir, |h| h.open(pr))

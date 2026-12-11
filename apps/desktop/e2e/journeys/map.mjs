@@ -122,6 +122,7 @@ function behindShop(t) {
   return { repo, bare };
 }
 const FOLLOWS = "The map follows new commits";
+const OWN_COMMIT = "Map updates commit on their own";
 const LINKED = "Click from one screen to the next";
 const GLANCE = "Every screen at a glance";
 
@@ -365,6 +366,31 @@ export default {
       await t.see(t.page.getByText("Help", { exact: true }).first());
       const saved = JSON.parse(readFileSync(join(repo, "threadline/map.json"), "utf8"));
       if (saved.areas.some((a) => a.screens.some((s) => s.route === "/about.html"))) throw new Error("the new screen stayed after undo");
+    });
+  },
+
+  [OWN_COMMIT]: async (t) => {
+    const map = { areas: [{ name: "Shop", screens: [shopScreen("home", "Home", "/", ["index.html", "src/cart.js"], "node journeys/home.mjs")] }] };
+    const repo = t.fixture("shop", { files: { "threadline/map.json": map } });
+    await t.open(repo, { name: "map" });
+    await followed(t);
+    await t.step("A commit adds a page and the map takes it in", async () => {
+      land(repo, "Add an about page", { "about.html": "<!doctype html><title>About</title>\n" });
+      await t.page.reload();
+      await t.see(t.page.getByText(/Map updated/), 15_000);
+    });
+    await t.step("The update is its own commit, so main has nothing uncommitted", async () => {
+      await t.until(() => git(repo, "log", "-1", "--format=%s") === "Update the map", { what: "the map commit" });
+      const files = git(repo, "show", "--name-only", "--format=", "HEAD");
+      if (files !== "threadline/map.json") throw new Error(`the map commit has ${files}`);
+      if (git(repo, "status", "--porcelain", "--untracked-files=no")) throw new Error("uncommitted changes left");
+      const report = await t.rpc("repo.setup", { repo: t.repo });
+      if (!report.clean) throw new Error("Repository setup still says uncommitted changes");
+    });
+    await t.step("Repository setup reads clean", async () => {
+      await t.nav("Repository setup");
+      await t.see(t.page.getByText("main", { exact: true }).first(), 10_000);
+      await t.until(async () => (await t.page.getByText(/with uncommitted changes/).count()) === 0, { what: "setup to read clean" });
     });
   },
 

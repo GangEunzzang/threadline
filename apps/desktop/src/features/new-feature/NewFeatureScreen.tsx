@@ -85,12 +85,12 @@ const STEPS: { name: Step; agent: boolean }[] = [
   { name: "ship", agent: false },
 ];
 
-export function NewFeatureScreen({ repo }: { repo: RepoInfo }) {
+export function NewFeatureScreen({ repo, from: start }: { repo: RepoInfo; from?: "issue" }) {
   const t = useT(copy);
   const go = useRoute((s) => s.go);
   const client = useQueryClient();
   const [text, setText, clear] = useDraft(`new:${repo.path}`);
-  const [mode, setMode] = useState<"write" | "issue">("write");
+  const [mode, setMode] = useState<"write" | "issue">(start ?? "write");
   const [from, setFrom] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
 

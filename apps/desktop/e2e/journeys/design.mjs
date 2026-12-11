@@ -226,4 +226,20 @@ export default {
       await t.see(t.page.getByRole("article").getByText("Apply coupon codes in the cart"));
     });
   },
+
+  "Sign in to a page before capturing it": async (t) => {
+    await t.open(repo(t));
+    await t.step("Open the Design step", async () => {
+      await designStep(t);
+    });
+    await t.step("The sign-in button says what it signs in to, with a tooltip", async () => {
+      const button = t.page.getByRole("button", { name: "Sign in to the page…" }).first();
+      await t.see(button);
+      if (!/sign in once in the window that opens/.test((await button.getAttribute("title")) ?? "")) throw new Error("no tooltip");
+    });
+    await t.step("In Korean", async () => {
+      await t.lang("ko");
+      await t.see(t.page.getByRole("button", { name: "페이지 로그인…" }).first());
+    });
+  },
 };

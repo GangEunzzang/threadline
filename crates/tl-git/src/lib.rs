@@ -250,6 +250,38 @@ impl Vcs for GitCli {
         git(repo, &["remote"]).is_ok_and(|r| r.lines().any(|l| l == "origin"))
     }
 
+    fn add_origin(&self, repo: &Path, url: &str) -> PortResult<()> {
+        let url = url.trim();
+        if url.is_empty() || url.starts_with('-') {
+            return Err(PortError::new(t!("That doesn't look like a repository address.", "저장소 주소가 아닌 것 같아요.")));
+        }
+        git(repo, &["remote", "add", "origin", url])?;
+        if git(repo, &["symbolic-ref", "-q", "HEAD"]).is_err() {
+            return Ok(());
+        }
+        git(repo, &["push", "--quiet", "-u", "origin", "HEAD"])
+            .map(|_| ())
+            .map_err(|e| PortError::new(t!("Added origin, but couldn't push to it: {e}", "origin을 추가했지만 푸시하지 못했어요: {e}")))
+    }
+
+    fn commit_paths(&self, repo: &Path, paths: &[&str], message: &str) -> PortResult<bool> {
+        if git(repo, &["symbolic-ref", "-q", "HEAD"]).is_err() || git(repo, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).is_ok() {
+            return Ok(false);
+        }
+        let tracked: Vec<&str> = paths.iter().copied().filter(|p| git(repo, &["ls-files", "--error-unmatch", "--", p]).is_ok()).collect();
+        if tracked.is_empty() {
+            return Ok(false);
+        }
+        let status: Vec<&str> = ["status", "--porcelain", "--"].into_iter().chain(tracked.iter().copied()).collect();
+        if git(repo, &status)?.is_empty() {
+            return Ok(false);
+        }
+        let named = git(repo, &["config", "user.email"]).is_ok_and(|e| !e.is_empty());
+        let who: &[&str] = if named { &[] } else { &["-c", "user.name=Threadline", "-c", "user.email=threadline@localhost"] };
+        let args: Vec<&str> = who.iter().copied().chain(["commit", "--quiet", "--only", "-m", message, "--"]).chain(tracked.iter().copied()).collect();
+        git(repo, &args).map(|_| true)
+    }
+
     fn push(&self, worktree: &Path, branch: &str) -> PortResult<()> {
         git(worktree, &["push", "--quiet", "-u", "origin", branch]).map(|_| ())
     }
@@ -488,6 +520,45 @@ pub fn current_branch(repo: &Path) -> PortResult<String> {
 mod tests {
 
     use super::*;
+
+    #[test]
+    fn commits_only_the_named_tracked_paths() {
+        let dir = std::env::temp_dir().join(format!("tl-git-paths-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("threadline")).expect("dir");
+        std::fs::write(dir.join("threadline/map.json"), "{}\n").expect("write");
+        std::fs::write(dir.join("app.js"), "1\n").expect("write");
+        start_repo(&dir).expect("starts");
+        let vcs = GitCli;
+        assert!(!vcs.commit_paths(&dir, &["threadline/map.json"], "Update the map").expect("runs"), "nothing changed");
+        std::fs::write(dir.join("threadline/map.json"), "{\"areas\":[]}\n").expect("write");
+        std::fs::write(dir.join("app.js"), "2\n").expect("write");
+        git(&dir, &["add", "app.js"]).expect("stage");
+        assert!(vcs.commit_paths(&dir, &["threadline/map.json", "threadline/map-changelog.md"], "Update the map").expect("runs"));
+        assert_eq!(git(&dir, &["log", "-1", "--format=%s"]).expect("log"), "Update the map");
+        assert_eq!(git(&dir, &["show", "--name-only", "--format=", "HEAD"]).expect("show"), "threadline/map.json");
+        assert_eq!(git(&dir, &["diff", "--cached", "--name-only"]).expect("staged"), "app.js", "the person's staged work stays staged");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn origin_is_added_and_the_branch_pushed() {
+        let dir = std::env::temp_dir().join(format!("tl-git-origin-{}", std::process::id()));
+        let bare = std::env::temp_dir().join(format!("tl-git-origin-bare-{}.git", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&bare);
+        std::fs::create_dir_all(&dir).expect("dir");
+        std::fs::write(dir.join("a.txt"), "a\n").expect("write");
+        start_repo(&dir).expect("starts");
+        git(&std::env::temp_dir(), &["init", "--quiet", "--bare", &bare.to_string_lossy()]).expect("bare");
+        let vcs = GitCli;
+        assert!(vcs.add_origin(&dir, "--upload-pack=x").is_err());
+        vcs.add_origin(&dir, &bare.to_string_lossy()).expect("adds");
+        assert!(vcs.has_remote(&dir));
+        assert_eq!(git(&bare, &["rev-parse", "main"]).expect("pushed"), git(&dir, &["rev-parse", "HEAD"]).expect("head"));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&bare);
+    }
 
     #[test]
     fn a_plain_folder_becomes_a_repository_with_one_commit() {
