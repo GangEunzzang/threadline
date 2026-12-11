@@ -27,7 +27,7 @@ export function useScreenChecks(repo: string, id: FeatureId) {
   return useQuery({
     queryKey: keys.screenChecks(repo, id),
     queryFn: () => call("qa.screens", { repo, id }),
-    refetchInterval: (q) => (q.state.data?.queue.current || q.state.data?.screens.some((s) => s.runs[0]?.finished_ms === null) ? 1000 : 5000),
+    refetchInterval: (q) => (q.state.data?.queue.current || q.state.data?.queue.ready || q.state.data?.screens.some((s) => s.runs[0]?.finished_ms === null) ? 1000 : 5000),
   });
 }
 

@@ -1,0 +1,22 @@
+.panel { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: var(--tl-radius-card); border: 1px solid var(--tl-line); background: var(--tl-panel); color: var(--tl-ink); }
+.you { border-color: var(--tl-you-line); }
+.head { display: flex; align-items: flex-start; gap: 10px; }
+.text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.title { margin: 0; font-size: var(--tl-size-body); font-weight: var(--tl-weight-strong); overflow-wrap: anywhere; }
+.help { margin: 0; font-size: var(--tl-size-meta); line-height: 1.5; color: var(--tl-sub); }
+.list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; border-top: 1px solid var(--tl-line); }
+.item { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--tl-line); }
+.ring { flex: none; display: inline-flex; margin-top: 2px; }
+.body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.line { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.name { flex: 1; min-width: 0; font-size: var(--tl-size-body); font-weight: var(--tl-weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.state { flex: none; min-width: 120px; text-align: right; font-size: var(--tl-size-meta); color: var(--tl-muted); font-variant-numeric: tabular-nums; }
+.starting { color: var(--tl-sub); }
+.detail { font-size: var(--tl-size-meta); line-height: 1.5; color: var(--tl-sub); overflow-wrap: anywhere; }
+.runs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--tl-size-meta); color: var(--tl-muted); }
+.code { font-family: var(--tl-mono); font-size: var(--tl-size-micro); padding: 2px 6px; border-radius: var(--tl-radius-control); background: var(--tl-sunken); border: 1px solid var(--tl-line); color: var(--tl-ink); overflow-wrap: anywhere; max-width: 100%; }
+.output { font-size: var(--tl-size-meta); color: var(--tl-sub); }
+.output summary { cursor: pointer; }
+.output pre { margin: 6px 0 0; max-height: 140px; overflow: auto; padding: 8px; border-radius: var(--tl-radius-control); background: var(--tl-sunken); font-family: var(--tl-mono); font-size: var(--tl-size-micro); white-space: pre-wrap; overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.inline { font-family: var(--tl-mono); font-size: 0.92em; }

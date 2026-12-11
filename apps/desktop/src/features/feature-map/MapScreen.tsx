@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type FeatureId, type FeatureMap, type Health, type MapArea, type MapScreen as Screen, type MapView, type RepoInfo, type MapScreenView, type RunScope } from "@threadline/api-client";
+import { call, type FeatureId, type FeatureMap, type Health, type MapArea, type MapScreen as Screen, type MapView, type RepoInfo, type MapScreenView, type ReadyGoal, type RunScope } from "@threadline/api-client";
 import { Badge, Button, Icon } from "@threadline/ui";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
@@ -16,14 +16,15 @@ import { batchRunning, followTarget, nextScreen, withoutBatch } from "./follow";
 import { BatchSummary, RunAllButton, RunningPill } from "./RunAll";
 import { MapUpdates } from "./MapUpdates";
 import { useCheckoutGate } from "./checkoutGate";
-import { CheckoutCard } from "../../entities/blocker";
+import { CheckoutCard, GetReadyPanel, showsHere, useReadyGate } from "../../entities/blocker";
 import { cardState } from "./cardState";
 import { healthText, mapText } from "./mapText";
 import { useMapLayout, type MapLayout } from "./mapLayout";
 import { ActionErrors, RunAction, ScreenDetail, StateActions, useScreenActions, type DetailTab } from "./ScreenParts";
 import styles from "./Map.module.css";
 
-type RowProps = { repo: string; screen: Screen; view?: MapScreenView; waiting: boolean; onWatch: (screen: string, run?: string | null) => void; gate: (go: () => void) => void };
+type RowProps = { repo: string; screen: Screen; view?: MapScreenView; waiting: boolean; onWatch: (screen: string, run?: string | null) => void; gate: Gate };
+export type Gate = (goal: ReadyGoal, go: () => void) => void;
 
 function ScreenRow({ repo, screen, view, waiting, onWatch, gate, focused = false }: RowProps & { focused?: boolean }) {
   const t = useT(mapText);
@@ -78,7 +79,7 @@ function ScreenRow({ repo, screen, view, waiting, onWatch, gate, focused = false
         <RunAction screen={screen} view={view} actions={actions} onWatch={() => onWatch(screen.id)} gate={gate} />
       </div>
       <ActionErrors actions={actions} />
-      {open && <ScreenDetail repo={repo} screen={screen} view={view} tab={tab} onTab={setTab} onWatch={(run) => onWatch(screen.id, run)} onRunAgain={() => gate(() => actions.run.mutate())} />}
+      {open && <ScreenDetail repo={repo} screen={screen} view={view} tab={tab} onTab={setTab} onWatch={(run) => onWatch(screen.id, run)} onRunAgain={() => gate({ kind: "screen", screen: screen.id }, () => actions.run.mutate())} />}
     </li>
   );
 }
@@ -140,7 +141,7 @@ function ScreenCard({ repo, screen, view, waiting, onWatch, gate, selected, onSe
   );
 }
 
-function SelectedPanel({ repo, screen, view, tab, onTab, onClose, onWatch, gate }: { repo: string; screen: Screen; view?: MapScreenView; tab: DetailTab; onTab: (t: DetailTab) => void; onClose: () => void; onWatch: (screen: string, run?: string | null) => void; gate: (go: () => void) => void }) {
+function SelectedPanel({ repo, screen, view, tab, onTab, onClose, onWatch, gate }: { repo: string; screen: Screen; view?: MapScreenView; tab: DetailTab; onTab: (t: DetailTab) => void; onClose: () => void; onWatch: (screen: string, run?: string | null) => void; gate: Gate }) {
   const t = useT(mapText);
   const go = useRoute((s) => s.go);
   const ref = useRef<HTMLElement>(null);
@@ -161,7 +162,7 @@ function SelectedPanel({ repo, screen, view, tab, onTab, onClose, onWatch, gate 
         <Button kind="ghost" aria-label={t("close")} title={t("close")} icon={<Icon name="x" size={14} />} onClick={onClose} />
       </div>
       <ActionErrors actions={runAgain} />
-      <ScreenDetail repo={repo} screen={screen} view={view} tab={tab} onTab={onTab} onWatch={(run) => onWatch(screen.id, run)} onRunAgain={() => gate(() => runAgain.run.mutate())} />
+      <ScreenDetail repo={repo} screen={screen} view={view} tab={tab} onTab={onTab} onWatch={(run) => onWatch(screen.id, run)} onRunAgain={() => gate({ kind: "screen", screen: screen.id }, () => runAgain.run.mutate())} />
     </section>
   );
 }
@@ -266,7 +267,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
   const map = useQuery({
     queryKey: ["map", repo.path],
     queryFn: () => call("map.get", { repo: repo.path }),
-    refetchInterval: (q) => (q.state.data?.screens.some((s) => s.running || s.health === "running") || q.state.data?.queue.current ? 1000 : 3000),
+    refetchInterval: (q) => (q.state.data?.screens.some((s) => s.running || s.health === "running") || q.state.data?.queue.current || q.state.data?.queue.ready ? 1000 : 3000),
   });
   const [editing, setEditing] = useState<FeatureMap | null>(null);
   const [prototype, setPrototype] = useState(false);
@@ -287,7 +288,11 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
   useEffect(() => () => closeViewer(), [repo.path, closeViewer]);
   const draft = useMutation({ mutationFn: () => call("map.draft", { repo: repo.path }), onSuccess: (m) => setEditing(m) });
   const checkout = useCheckoutGate(repo.path);
-  const gate = (go: () => void) => void checkout.gate(go);
+  const setQueue = useCallback((queue: MapView["queue"]) => client.setQueryData<MapView>(["map", repo.path], (old) => (old ? { ...old, queue } : old)), [client, repo.path]);
+  const ready = useReadyGate(repo.path, setQueue);
+  const readyGate = ready.gate;
+  const checkFirst = checkout.gate;
+  const gate: Gate = useCallback((goal, go) => void checkFirst(() => void readyGate(goal, go)), [checkFirst, readyGate]);
   const followed = useMutation({
     mutationFn: () => call("map.follow", { repo: repo.path }),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["map", repo.path] }),
@@ -301,7 +306,6 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
       void client.invalidateQueries({ queryKey: ["mapRuns", repo.path, screen] });
     },
   });
-  const setQueue = (queue: MapView["queue"]) => client.setQueryData<MapView>(["map", repo.path], (old) => (old ? { ...old, queue } : old));
   const runAll = useMutation({
     mutationFn: (scope: RunScope) => call("map.run_all", { repo: repo.path, scope }),
     onSuccess: (q) => {
@@ -315,12 +319,11 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
   const v: MapView | undefined = map.data;
 
   const asked = useRunAllRequest((s) => s.scope);
-  const checkFirst = checkout.gate;
   useEffect(() => {
     if (!asked || !v?.exists) return;
     const scope = useRunAllRequest.getState().take();
-    if (scope) void checkFirst(() => runAll.mutate(scope));
-  }, [asked, v?.exists, runAll, checkFirst]);
+    if (scope) gate({ kind: "all", scope }, () => runAll.mutate(scope));
+  }, [asked, v?.exists, runAll, gate]);
 
   const target = followTarget(v);
   const seen = useRef(new Set<string>());
@@ -361,6 +364,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
                   onWatch={() => openViewer(target.screen, null, true)}
                   onStop={() => stopAll.mutate()}
                   stopping={stopAll.isPending || !!batch?.stopped}
+                  paused={v.queue.ready?.goal.kind === "resume"}
                 />
               )}
               <Button kind="ghost" onClick={() => setPrototype(true)}>
@@ -370,7 +374,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
                 {t("draftAgain")}
               </Button>
               <Button onClick={() => setEditing(v.map)}>{t("editMap")}</Button>
-              {runnable && !going && <RunAllButton onRun={(s) => gate(() => runAll.mutate(s))} busy={runAll.isPending || checkout.checking} failing={count("failing")} />}
+              {runnable && !going && <RunAllButton onRun={(s) => gate({ kind: "all", scope: s }, () => runAll.mutate(s))} busy={runAll.isPending || checkout.checking || ready.checking || !!v.queue.ready} failing={count("failing")} />}
             </span>
           )
         }
@@ -381,6 +385,8 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
           {draft.error && <Notice onDismiss={() => draft.reset()}>{draft.error.message}</Notice>}
           {followed.error && <Notice onDismiss={() => followed.reset()}>{followed.error.message}</Notice>}
           {checkout.asking && <CheckoutCard repo={repo.path} view={checkout.asking} onUpdated={checkout.updated} onRunAnyway={checkout.runAnyway} onDismiss={checkout.dismiss} />}
+          {v && showsHere(v.queue.ready, null) && <GetReadyPanel repo={repo.path} view={v.queue.ready} onQueue={setQueue} />}
+          {ready.error && <Notice onDismiss={ready.clearError}>{ready.error}</Notice>}
           {runAll.error && <Notice onDismiss={() => runAll.reset()}>{runAll.error.message}</Notice>}
           {stopAll.error && <Notice onDismiss={() => stopAll.reset()}>{stopAll.error.message}</Notice>}
           {!v && !map.error && <Skeleton />}
@@ -418,7 +424,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
                 <QueueLine repo={repo.path} queue={withoutBatch(v.queue)} />
                 <MapUpdates repo={repo.path} view={v} />
                 {batch && batch.finished_ms !== null && (
-                  <BatchSummary batch={batch} onWatch={(screen, run) => openViewer(screen, run, false)} onDismiss={() => clearBatch.mutate()} onAgain={() => gate(() => runAll.mutate("failing"))} />
+                  <BatchSummary batch={batch} onWatch={(screen, run) => openViewer(screen, run, false)} onDismiss={() => clearBatch.mutate()} onAgain={() => gate({ kind: "all", scope: "failing" }, () => runAll.mutate("failing"))} />
                 )}
                 {v.map.areas.map((a) => (
                   <section key={a.name} className={styles.area}>
@@ -456,7 +462,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
             followable={!!target}
             expectRun={!!target && follow}
             onSent={(id: FeatureId) => go({ name: "feature", id })}
-            onRunAgain={() => gate(() => runAgain.mutate(viewing))}
+            onRunAgain={() => gate({ kind: "screen", screen: viewing }, () => runAgain.mutate(viewing))}
           />
         )}
       </div>

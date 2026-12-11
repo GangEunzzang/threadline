@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { call, type FeatureId, type MapScreen as Screen, type MapScreenView, type MapView, type RepairState } from "@threadline/api-client";
+import { call, type FeatureId, type MapScreen as Screen, type MapScreenView, type MapView, type ReadyGoal, type RepairState } from "@threadline/api-client";
 import { Badge, Button, type Tone } from "@threadline/ui";
 import { ScreenFeatures } from "../../entities/map";
 import { RunsPanel } from "../../entities/run";
@@ -60,7 +60,7 @@ export function StateActions({ view, actions }: { view?: MapScreenView; actions:
 }
 
 /** Run, or Watch while a run goes. */
-export function RunAction({ screen, view, actions, onWatch, gate }: { screen: Screen; view?: MapScreenView; actions: Actions; onWatch: () => void; gate: (go: () => void) => void }) {
+export function RunAction({ screen, view, actions, onWatch, gate }: { screen: Screen; view?: MapScreenView; actions: Actions; onWatch: () => void; gate: (goal: ReadyGoal, go: () => void) => void }) {
   const t = useT(mapText);
   const runnable = screen.journeys.some((j) => j.command?.trim());
   if (view?.running || view?.health === "running")
@@ -71,7 +71,7 @@ export function RunAction({ screen, view, actions, onWatch, gate }: { screen: Sc
     );
   if (!runnable || view?.mark === "removed") return null;
   return (
-    <Button kind="ghost" disabled={actions.run.isPending} onClick={() => gate(() => actions.run.mutate())}>
+    <Button kind="ghost" disabled={actions.run.isPending} onClick={() => gate({ kind: "screen", screen: screen.id }, () => actions.run.mutate())}>
       {t("run")}
     </Button>
   );

@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-// Stand-in for idb_companion: listens on the --grpc-domain-sock socket for a minute, then goes away by itself.
+// Stand-in for idb_companion: after `companion_start_ms`, listens on the --grpc-domain-sock socket for a minute, then goes away by itself.
 import { createServer } from "node:net";
 import { rmSync } from "node:fs";
-import { record } from "./state.mjs";
+import { read, record, sleep } from "./state.mjs";
 
 const args = process.argv.slice(2);
 record("idb_companion", args);
 const sock = args[args.indexOf("--grpc-domain-sock") + 1];
 if (!sock) process.exit(2);
 rmSync(sock, { force: true });
+await sleep(read().companion_start_ms ?? 0);
 const server = createServer((c) => c.end()).listen(sock);
 setTimeout(() => {
   server.close();

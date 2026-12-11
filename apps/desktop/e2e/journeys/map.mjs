@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { macCalls, pretendMac, SIM_UDID } from "../lib/mac.mjs";
 import { batchDone, fleet, makeFrames } from "../lib/fleet.mjs";
@@ -13,6 +13,9 @@ const SIMULATOR = "The simulator shut down";
 const HELPER = "The simulator's control helper stopped";
 const NEEDS = "A journey command names what it needs";
 const SIM_VIDEO = "Watch a simulator run as video";
+const READY_DOCKER = "Get ready: Docker off is asked once before Run all";
+const READY_HEAL = "Run all pauses when a helper dies and goes on";
+const READY_INSTALL = "Get ready: a missing tool is offered for install";
 
 // Blocker journeys run on a pretend Mac (fakes/mac): nothing real starts, installs or opens.
 export const env = ({ fakeDir, journey }) => {
@@ -22,6 +25,9 @@ export const env = ({ fakeDir, journey }) => {
   if (journey === HELPER) return pretendMac({ fakeDir, tools: ["idb_companion"], state: { simulator: "booted" } });
   if (journey === NEEDS) return pretendMac({ fakeDir });
   if (journey === SIM_VIDEO) return pretendMac({ fakeDir, tools: ["idb"], state: { simulator: "booted" } });
+  if (journey === READY_DOCKER) return pretendMac({ fakeDir, tools: ["docker"], apps: ["Docker"], state: { docker: "stopped", docker_start_ms: process.env.READY_SHOTS ? 12_000 : 3000 } });
+  if (journey === READY_HEAL) return pretendMac({ fakeDir, tools: ["idb_companion"], state: { simulator: "booted", companion_start_ms: process.env.READY_SHOTS ? 15_000 : 3000 } });
+  if (journey === READY_INSTALL) return pretendMac({ fakeDir, tools: ["brew"] });
   return {};
 };
 
@@ -115,6 +121,53 @@ const GLANCE = "Every screen at a glance";
 async function tapIf(locator) {
   if (await locator.count()) await locator.first().click();
 }
+
+
+/** A feature-qa style harness: `ready --json` says what is up, `prepare` starts the local server once Docker answers, `run` passes only when both are up. */
+const READY_CTL = [
+  "#!/usr/bin/env node",
+  'import { execFileSync } from "node:child_process";',
+  'import { existsSync, mkdirSync, writeFileSync } from "node:fs";',
+  'import { join } from "node:path";',
+  "const [, , , verb, screen] = process.argv;",
+  'const docker = () => { try { execFileSync("docker", ["info"], { stdio: "ignore" }); return true; } catch { return false; } };',
+  'const server = () => existsSync(".server-up");',
+  'if (verb === "ready") {',
+  '  console.log(JSON.stringify({ version: 1, items: [{ id: "docker", title: "Docker Desktop", detail: "The database needs it.", ready: docker(), consent: true, wait: 30 }, { id: "backend", title: "Local server (18080)", ready: server(), wait: 20 }] }));',
+  "  process.exit(0);",
+  "}",
+  'if (verb === "prepare") {',
+  '  if (!docker()) { console.log("FAIL 로컬 서버을(를) 준비하지 못함: Docker가 꺼져 있음"); process.exit(1); }',
+  '  console.log("로컬 서버 켜는 중…");',
+  "  await new Promise((r) => setTimeout(r, 2500));",
+  '  writeFileSync(".server-up", "");',
+  '  console.log("준비됨  로컬 서버 (3초)");',
+  "  process.exit(0);",
+  "}",
+  "const ok = docker() && server();",
+  "const dir = process.env.THREADLINE_RUN_DIR;",
+  'if (dir) { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps: [{ journey: screen, name: "Open it", status: ok ? "pass" : "fail", detail: ok ? "" : "connect ECONNREFUSED 127.0.0.1:18080" }] })); }',
+  "process.exit(ok ? 0 : 1);",
+].join("\n");
+
+const readyScreen = (id, name, command) => ({ id, name, route: `/${id}`, files: [`src/${id}.js`], journeys: [{ name: "Open it", steps: ["Open it"], pass_when: "It opens", watch_out: "", command }] });
+
+/** With READY_SHOTS set, a screenshot of the page in this state, in light and dark. */
+async function readyShot(t, name, back) {
+  const dir = process.env.READY_SHOTS;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  for (const theme of ["light", "dark"]) {
+    await t.theme(theme);
+    await back();
+    await t.page.waitForTimeout(500);
+    await t.page.screenshot({ path: join(dir, `${name}-${theme}.png`) });
+  }
+  await t.theme("light");
+  await back();
+}
+
+const readyPanel = (t) => t.page.getByRole("alert").or(t.page.getByRole("status")).filter({ has: t.page.getByRole("list", { name: /What the runs need|실행에 필요한 것/ }) });
 
 export const macOnly = [DOCKER_MISSING];
 
@@ -781,6 +834,104 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
       await t.see(panel.getByText("실시간", { exact: true }), 10_000);
       await t.see(video, 15_000);
       if (macCalls(t.fakeDir, "idb").filter((c) => c.args.includes("video-stream")).length > 2) throw new Error("the capture restarted for every viewer instead of being shared");
+    });
+  },
+
+  [READY_DOCKER]: async (t) => {
+    const map = { areas: [{ name: "Shop", screens: [readyScreen("home", "Home", "node qa/ctl.mjs qa run home"), readyScreen("cart", "Cart", "node qa/ctl.mjs qa run cart")] }] };
+    const repo = t.fixture("shop", { files: { "threadline/map.json": map, "qa/ctl.mjs": READY_CTL } });
+    await t.open(repo, { name: "map" });
+    const back = async () => {
+      await t.see(t.page.getByRole("heading", { name: /Get ready to run|실행 준비/ }), 20_000);
+    };
+    await t.step("Run all with Docker Desktop off asks before anything runs", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Run all", exact: true }));
+      await back();
+      const panel = readyPanel(t);
+      await t.see(panel.getByText("Docker Desktop is off"));
+      await t.see(panel.getByText("Asks first"));
+      await t.see(panel.getByText("Local server (18080)"));
+      await t.see(panel.getByText("Waits for the rest"));
+      await t.see(panel.getByRole("button", { name: "Start and run" }));
+      if (macCalls(t.fakeDir, "open").length) throw new Error("Docker was opened before anyone said yes");
+      const q = await t.rpc("map.get", { repo: t.repo });
+      if (q.queue.batch) throw new Error("Run all started before the Mac was ready");
+    });
+    await readyShot(t, "asking", back);
+    await t.step("Start and run starts Docker, then the local server", async () => {
+      await t.tap(readyPanel(t).getByRole("button", { name: "Start and run" }));
+      await t.see(readyPanel(t).getByText(/Starting… \d+ s/), 10_000);
+      await readyShot(t, "starting", async () => t.see(t.page.getByRole("heading", { name: /Getting ready|실행 준비 중/ }), 10_000));
+      await t.until(() => existsSync(join(repo, ".server-up")), { timeout: 30_000, what: "the harness to start the local server" });
+    });
+    await t.step("Once everything is ready Run all goes and passes", async () => {
+      await t.see(t.page.getByText("Ran 2 screens · 2 passed · 0 failed"), 40_000);
+      const opened = macCalls(t.fakeDir, "open");
+      if (opened.length !== 1 || opened[0].args.join(" ") !== "-a Docker") throw new Error(`open got ${JSON.stringify(opened)}`);
+    });
+    await t.step("Korean and dark", async () => {
+      writeFileSync(join(t.fakeDir, "mac.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(t.fakeDir, "mac.json"), "utf8")), docker: "stopped" }));
+      rmSync(join(repo, ".server-up"), { force: true });
+      await t.page.evaluate(() => localStorage.setItem("threadline.theme", "dark"));
+      await t.lang("ko");
+      await t.tap(t.page.getByRole("button", { name: "전체 실행", exact: true }));
+      await t.see(t.page.getByRole("heading", { name: "실행 준비" }), 20_000);
+      await t.see(readyPanel(t).getByText("Docker Desktop이 꺼져 있어요"));
+      await t.see(readyPanel(t).getByRole("button", { name: "켜고 실행" }));
+      await t.tap(readyPanel(t).getByRole("button", { name: "취소" }));
+      await t.until(async () => !(await t.rpc("map.get", { repo: t.repo })).queue.ready, { what: "the panel to go" });
+    });
+  },
+
+  [READY_HEAL]: async (t) => {
+    const sock = `"$THREADLINE_IDB_DIR/${SIM_UDID}_companion.sock"`;
+    const answers = `node -e 'require("net").connect(process.argv[1]).on("connect",()=>process.exit(0)).on("error",()=>process.exit(1))' ${sock}`;
+    const script = [
+      "#!/bin/sh",
+      'dir="$THREADLINE_RUN_DIR"',
+      'if [ "$1" = "b" ] && ! ' + answers + "; then",
+      `  echo "FAIL b — 앱을 띄우지 못함: Command failed: idb ui describe-all --udid ${SIM_UDID} --json"`,
+      `  printf '{"steps":[{"journey":"Open it","name":"Open it","status":"fail","detail":"Command failed: idb ui describe-all --udid ${SIM_UDID} --json"}]}' > "$dir/manifest.json"`,
+      "  exit 1",
+      "fi",
+      `printf '{"steps":[{"journey":"Open it","name":"Open it","status":"pass","detail":""}]}' > "$dir/manifest.json"`,
+      'echo "$1: passed"',
+    ].join("\n");
+    const map = { areas: [{ name: "Shop", screens: [readyScreen("a", "Alpha", "sh journeys/heal.sh a"), readyScreen("b", "Beta", "sh journeys/heal.sh b"), readyScreen("c", "Gamma", "sh journeys/heal.sh c")] }] };
+    await t.open(t.fixture("shop", { files: { "threadline/map.json": map, "journeys/heal.sh": script } }), { name: "map" });
+    await t.step("Run all reaches a screen whose helper is gone", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Run all", exact: true }));
+      await t.see(t.page.getByRole("heading", { name: "Run all paused at Beta" }), 30_000);
+      await t.see(readyPanel(t).getByText("The simulator’s control helper isn’t running"));
+      const q = (await t.rpc("map.get", { repo: t.repo })).queue;
+      const outcomes = q.batch.items.map((i) => i.outcome);
+      if (outcomes[1] !== null || outcomes[2] !== null) throw new Error(`screens were marked before the Mac was fixed: ${JSON.stringify(outcomes)}`);
+    });
+    await readyShot(t, "paused", async () => t.see(t.page.getByRole("heading", { name: "Run all paused at Beta" }), 10_000));
+    await t.step("It starts the helper without asking and goes on", async () => {
+      await t.see(t.page.getByText("Ran 3 screens · 3 passed · 0 failed"), 40_000);
+      await t.see(t.page.getByText("1 ran again after the Mac was fixed"));
+      await readyShot(t, "run-all-done", async () => t.see(t.page.getByText("1 ran again after the Mac was fixed"), 10_000));
+      if (macCalls(t.fakeDir, "idb_companion").length !== 1) throw new Error("the helper didn't start once");
+    });
+  },
+
+  [READY_INSTALL]: async (t) => {
+    const map = { areas: [{ name: "Shop", screens: [readyScreen("home", "Home", "glab --version && sh journeys/pass.sh")] }] };
+    const pass = `#!/bin/sh\nprintf '{"steps":[{"journey":"Open it","name":"Open it","status":"pass","detail":""}]}' > "$THREADLINE_RUN_DIR/manifest.json"\n`;
+    await t.open(t.fixture("shop", { files: { "threadline/map.json": map, "journeys/pass.sh": pass } }), { name: "map" });
+    await t.step("Run Home on a Mac without the tool its journey calls", async () => {
+      await runHome(t);
+      await t.see(t.page.getByRole("heading", { name: "Get ready to run" }), 20_000);
+      await t.see(readyPanel(t).getByText("brew install glab"));
+      await t.see(readyPanel(t).getByText("Asks first"));
+      if (macCalls(t.fakeDir, "brew").length) throw new Error("brew ran without a click");
+    });
+    await t.step("Start and run installs it, then the run passes", async () => {
+      await t.tap(readyPanel(t).getByRole("button", { name: "Start and run" }));
+      await t.until(async () => (await t.rpc("map.runs", { repo: t.repo, screen: "home", feature: null })).some((r) => r.finished_ms && r.exit_code === 0), { timeout: 30_000, what: "the run to pass after the install" });
+      const brew = macCalls(t.fakeDir, "brew");
+      if (brew.length !== 1 || brew[0].args.join(" ") !== "install glab") throw new Error(`brew got ${JSON.stringify(brew)}`);
     });
   },
 

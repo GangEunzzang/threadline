@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type FeatureId, type FeatureScreen, type RunSummary } from "@threadline/api-client";
+import { useCallback } from "react";
+import { call, type FeatureId, type FeatureScreen, type FeatureScreens, type QueueView, type RunSummary } from "@threadline/api-client";
 import { Badge, Button } from "@threadline/ui";
+import { GetReadyPanel, showsHere, useReadyGate } from "../blocker";
 import { Shot } from "../run";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
@@ -80,8 +82,26 @@ export function useFeatureScreenRuns(repo: string, id: FeatureId) {
   return useQuery({
     queryKey: keys.screenChecks(repo, id),
     queryFn: () => call("qa.screens", { repo, id }),
-    refetchInterval: (q) => (q.state.data?.queue.current || q.state.data?.screens.some((s) => s.runs[0]?.finished_ms === null) ? 1000 : 5000),
+    refetchInterval: (q) => (q.state.data?.queue.current || q.state.data?.queue.ready || q.state.data?.screens.some((s) => s.runs[0]?.finished_ms === null) ? 1000 : 5000),
   });
+}
+
+/** A feature's screen checks, run only once the Mac is ready for them. */
+export function useFeatureReadyGate(repo: string, id: FeatureId) {
+  const client = useQueryClient();
+  const onQueue = useCallback((queue: QueueView) => client.setQueryData<FeatureScreens>(keys.screenChecks(repo, id), (old) => (old ? { ...old, queue } : old)), [client, repo, id]);
+  const ready = useReadyGate(repo, onQueue);
+  return { ...ready, onQueue, run: (go: () => void) => void ready.gate({ kind: "feature", feature: id }, go) };
+}
+
+/** The Get ready panel for a feature's screen checks, while they wait on the Mac. */
+export function FeatureReady({ repo, feature, queue, gate }: { repo: string; feature: FeatureId; queue: QueueView | undefined; gate: ReturnType<typeof useFeatureReadyGate> }) {
+  return (
+    <>
+      {queue && showsHere(queue.ready, feature) && <GetReadyPanel repo={repo} view={queue.ready} onQueue={gate.onQueue} />}
+      {gate.error && <Notice onDismiss={gate.clearError}>{gate.error}</Notice>}
+    </>
+  );
 }
 
 function Frame({ repo, label, run, empty, by }: { repo: string; label: string; run: RunSummary | null; empty: string; by: string }) {
@@ -178,7 +198,8 @@ export function FeatureScreensPanel({ repo, feature, embedded = false }: { repo:
     },
   });
   const data = screens.data;
-  const mine = data?.queue.current?.feature === feature || data?.queue.waiting.some((q) => q.feature === feature);
+  const ready = useFeatureReadyGate(repo, feature);
+  const mine = data?.queue.current?.feature === feature || data?.queue.waiting.some((q) => q.feature === feature) || showsHere(data?.queue.ready, feature);
   const runButton = !embedded;
   if (embedded && !data?.screens.length) return null;
   return (
@@ -189,11 +210,12 @@ export function FeatureScreensPanel({ repo, feature, embedded = false }: { repo:
           <p className={styles.muted}>{t("help")}</p>
         </div>
         {runButton && data?.screens.some((s) => s.runnable) && (
-          <Button disabled={run.isPending || mine} onClick={() => run.mutate()}>
+          <Button disabled={run.isPending || mine || ready.checking} onClick={() => ready.run(() => run.mutate())}>
             {mine ? t("queued") : t("run")}
           </Button>
         )}
       </div>
+      {!embedded && <FeatureReady repo={repo} feature={feature} queue={data?.queue} gate={ready} />}
       {screens.error && <Notice>{screens.error.message}</Notice>}
       {run.error && <Notice onDismiss={() => run.reset()}>{run.error.message}</Notice>}
       {!data && !screens.error && (
