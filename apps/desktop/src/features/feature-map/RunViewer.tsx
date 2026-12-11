@@ -163,6 +163,16 @@ function Frames({ src, video, overlay, help, onBroken }: { src: string | null; v
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const playing = useDeviceVideo(video, canvas, box, onBroken);
+  const videoShown = useRef(false);
+  useEffect(() => {
+    if (playing) videoShown.current = true;
+  }, [playing]);
+  useEffect(() => {
+    if (video || !videoShown.current) return;
+    videoShown.current = false;
+    const kept = keptFrame();
+    setLayers((ls) => (ls.length ? ls : kept.map((l) => ({ ...l, id: ++next.current }))));
+  }, [video]);
   useEffect(() => {
     if (!src) return;
     setLayers((ls) => (ls.at(-1)?.src === src ? ls : [...ls.filter((l) => l.ready).slice(-1), { id: ++next.current, src, ready: false }]));

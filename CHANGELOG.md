@@ -87,6 +87,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- Simulator video in the run panel: a decoding error no longer drops the panel back to screenshots for good; it keeps the last good picture and starts again at the next key frame, and only repeated errors hand over to screenshots, which now fade in from the last video picture instead of flashing "Starting". The smeared blocks seen after the screen moves come from `idb video-stream`'s own H.264 (they decode the same in ffmpeg and VideoToolbox) and clear at its next key frame, every 6–10 seconds.
 - Docs, Designs and screen pages: picking a screen with nothing filed under it left the list blank; it now says "No docs for this screen yet" (or designs) with **Show all** and **File … here**, and a filter that leaves nothing says why with **Clear filters**. Each screen in the tree shows its count, screens with none are dimmed, **Hide empty screens** hides them, and long screen names are cut short with the full name on hover instead of scrolling the tree sideways.
 - The sidebar marks the current page for screen readers, and map cards for screens that never ran show an image icon instead of bars that looked like loading.
 - Updating a build made from source no longer fails with "uncommitted changes" when the checkout only has untracked files, such as agent worktrees; only changes to tracked files stop it.

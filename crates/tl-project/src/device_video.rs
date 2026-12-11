@@ -158,6 +158,19 @@ struct FeedState {
     failed: bool,
 }
 
+impl FeedState {
+    /// The units a viewer at `next` gets now. One that fell behind a key frame starts at that key frame, never at a
+    /// delta frame whose references it skipped.
+    fn after(&self, next: &mut u64) -> Vec<Arc<Unit>> {
+        if *next < self.first_seq {
+            *next = self.first_seq;
+        }
+        let units = self.gop.get((*next - self.first_seq) as usize..).map(<[Arc<Unit>]>::to_vec).unwrap_or_default();
+        *next += units.len() as u64;
+        units
+    }
+}
+
 #[derive(Default)]
 struct Feed {
     state: Mutex<FeedState>,
@@ -316,13 +329,7 @@ fn watch(feed: &Feed, conn: &mut TcpStream) {
             if s.failed {
                 return;
             }
-            if next < s.first_seq {
-                next = s.first_seq;
-            }
-            let from = (next - s.first_seq) as usize;
-            let units = s.gop.get(from..).map(<[Arc<Unit>]>::to_vec).unwrap_or_default();
-            next += units.len() as u64;
-            units
+            s.after(&mut next)
         };
         for unit in units {
             if conn.write_all(&frame(&unit)).is_err() {
@@ -476,6 +483,26 @@ mod tests {
         let s = feed.state.lock().expect("lock");
         assert_eq!(s.gop.iter().map(|u| u.data[0]).collect::<Vec<_>>(), vec![3, 4]);
         assert_eq!(s.first_seq, 2);
+    }
+
+    #[test]
+    fn a_viewer_that_falls_behind_gets_no_delta_frames_after_the_gap() {
+        let feed = Feed::default();
+        let unit = |key, b| Unit { key, data: vec![b] };
+        for (k, b) in [(true, 1), (false, 2)] {
+            feed.add(unit(k, b));
+        }
+        let mut next = 0;
+        let got = feed.state.lock().expect("lock").after(&mut next);
+        assert_eq!(got.iter().map(|u| u.data[0]).collect::<Vec<_>>(), vec![1, 2]);
+        for (k, b) in [(false, 3), (false, 4), (true, 5), (false, 6)] {
+            feed.add(unit(k, b));
+        }
+        let got = feed.state.lock().expect("lock").after(&mut next);
+        assert_eq!(got.iter().map(|u| (u.key, u.data[0])).collect::<Vec<_>>(), vec![(true, 5), (false, 6)], "3 and 4 were missed, so it resumes at the key frame");
+        assert!(feed.state.lock().expect("lock").after(&mut next).is_empty());
+        feed.add(unit(false, 7));
+        assert_eq!(feed.state.lock().expect("lock").after(&mut next).iter().map(|u| u.data[0]).collect::<Vec<_>>(), vec![7]);
     }
 
     #[test]
