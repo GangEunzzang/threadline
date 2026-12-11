@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Stand-in for the GitHub CLI so no journey ever reaches a real account. `$TL_FAKE_DIR/gh.json` can script replies:
 // { "auth": true, "replies": [{ "args": "pr view", "stdout": "…", "code": 0 }] }
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { record } from "./scenario.mjs";
 
@@ -19,6 +19,19 @@ if (reply) {
   if (reply.stdout) process.stdout.write(reply.stdout);
   if (reply.stderr) process.stderr.write(reply.stderr);
   process.exit(reply.code ?? 0);
+}
+if (args[0] === "auth" && args[1] === "login") {
+  // Like the real one without a terminal: prints the code and the page, then finishes once the person approves.
+  console.error("! First copy your one-time code: E2E0-CODE");
+  console.error("Open this URL to continue in your web browser: https://github.com/login/device");
+  await new Promise((r) => setTimeout(r, 1500));
+  if (file) writeFileSync(file, JSON.stringify({ ...script, auth: true }));
+  console.error("✓ Logged in as e2e");
+  process.exit(0);
+}
+if (args[0] === "api" && args[1] === "user" && script.auth) {
+  console.log(JSON.stringify({ login: "e2e", name: "E2E Person", avatar_url: null }));
+  process.exit(0);
 }
 if (args[0] === "auth" && args[1] === "status") {
   if (script.auth) {

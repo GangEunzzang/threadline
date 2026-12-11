@@ -281,6 +281,16 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::PrDraftReply { repo, id, thread } => json(repos.get(&repo)?.draft_reply(&id, &thread).map_err(e)?),
         Request::PrDraftReplyStop { repo, id, thread } => json(repos.get(&repo)?.stop_reply_draft(&id, &thread).map_err(e)?),
         Request::FeatureStack { repo, id } => json(repos.get(&repo)?.stack(&id).map_err(e)?),
+        Request::ConnectList => json(repos.connections.list()),
+        Request::ConnectStart { service, server } => json(repos.connections.start(service, server.as_deref()).map_err(|err| err.0)?),
+        Request::ConnectStatus { id } => json(repos.connections.status(&id)),
+        Request::ConnectCancel { id } => {
+            repos.connections.cancel(&id);
+            json(())
+        }
+        Request::ConnectUse { service, id } => json(repos.connections.use_found(service, &id).map_err(|err| err.0)?),
+        Request::ConnectRegister { service, client_id, client_secret, server } => json(repos.connections.register(service, &client_id, client_secret.as_deref(), server.as_deref()).map_err(|err| err.0)?),
+        Request::ConnectDisconnect { service } => json(repos.connections.disconnect(service).map_err(|err| err.0)?),
         Request::HostsList { repo } => json(repos.get(&repo)?.git_hosts()),
         Request::HostsConnect { repo, host, fields } => json(repos.get(&repo)?.connect_host(host, &fields).map_err(e)?),
         Request::BranchesList { repo } => json(repos.get(&repo)?.branches().map_err(e)?),

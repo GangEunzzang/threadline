@@ -1,10 +1,15 @@
 use std::collections::BTreeMap;
-use std::process::Command;
+use crate::connect::tools::{KeychainVault, Vault};
 use std::sync::Mutex;
 use tl_core::ports::{PortError, PortResult};
 use tl_core::GitHost;
 
 pub type Fields = BTreeMap<String, String>;
+
+/// The `Authorization` value for a token from a browser sign-in, which every host takes as a bearer token.
+pub fn bearer(fields: &Fields) -> Option<String> {
+    (fields.get("auth").map(String::as_str) == Some("bearer")).then(|| fields.get("token").map(|t| format!("Bearer {t}"))).flatten()
+}
 
 pub trait Secrets: Send + Sync {
     fn get(&self, host: GitHost) -> Option<Fields>;
@@ -20,31 +25,14 @@ pub fn keychain_service(name: &str) -> String {
     tl_core::secrets::keychain_service(std::env::var(tl_core::secrets::KEYCHAIN_ENV).ok().as_deref(), name)
 }
 
-fn service(host: GitHost) -> String {
-    keychain_service(&format!("host.{}", host.key()))
-}
-
 impl Secrets for Keychain {
     fn get(&self, host: GitHost) -> Option<Fields> {
-        let out = Command::new("security").args(["find-generic-password", "-a", "threadline", "-s", &service(host), "-w"]).output().ok()?;
-        if !out.status.success() {
-            return None;
-        }
-        serde_json::from_slice(String::from_utf8_lossy(&out.stdout).trim().as_bytes()).ok()
+        serde_json::from_str(&KeychainVault.get(&format!("host.{}", host.key()))?).ok()
     }
 
     fn set(&self, host: GitHost, fields: Option<&Fields>) -> PortResult<()> {
-        let _ = Command::new("security").args(["delete-generic-password", "-a", "threadline", "-s", &service(host)]).output();
-        let Some(fields) = fields else { return Ok(()) };
-        let value = serde_json::Value::Object(fields.iter().map(|(k, v)| (k.clone(), v.clone().into())).collect()).to_string();
-        let out = Command::new("security")
-            .args(["add-generic-password", "-a", "threadline", "-s", &service(host), "-U", "-w", &value])
-            .output()
-            .map_err(|e| PortError::new(format!("security: {e}")))?;
-        if !out.status.success() {
-            return Err(PortError::new(String::from_utf8_lossy(&out.stderr).trim().to_string()));
-        }
-        Ok(())
+        let value = fields.map(|f| serde_json::Value::Object(f.iter().map(|(k, v)| (k.clone(), v.clone().into())).collect()).to_string());
+        KeychainVault.set(&format!("host.{}", host.key()), value.as_deref())
     }
 }
 

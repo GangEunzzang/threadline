@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useT } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
+import { ServiceConnect } from "../../shared/connect/Connect";
 import { text, type Key } from "./copy";
 import { listText, NAME, parseList, repoName, SLACK_APPS_URL, toggled, turnedOn } from "./model";
 import styles from "./Bots.module.css";
@@ -57,7 +58,12 @@ export function BotCard({ bot, health, manifest, repos, current, busy, onChange 
         <div className={styles.detail}>
           {bot.kind === "slack" && <SlackSetup ready={ready} manifest={manifest} />}
           {bot.kind === "linear" && <LinearSetup ready={ready} />}
-          {bot.kind === "github" && !ready && <p className={styles.help}>{t("ghSignIn")}</p>}
+          {bot.kind === "github" && !ready && (
+            <>
+              <p className={styles.help}>{t("ghSignIn")}</p>
+              <ServiceConnect service="github" refresh={[keys.bots]} />
+            </>
+          )}
           {ready && <Permissions bot={bot} health={health} repos={repos} onChange={onChange} />}
         </div>
       )}
@@ -260,25 +266,31 @@ function LinearSetup({ ready }: { ready: boolean }) {
     );
   }
   return (
-    <form
-      className={styles.form}
-      onSubmit={(e) => {
-        e.preventDefault();
-        connect.mutate({ key });
-      }}
-    >
-      <label className={styles.field}>
-        <span>{t("linearKey")}</span>
-        <input className={styles.input} type="password" autoComplete="off" spellCheck={false} placeholder="lin_api_…" value={key} onChange={(e) => setKey(e.target.value)} />
-        <span className={styles.help}>{t("linearShared")}</span>
-      </label>
-      {connect.error && <Notice onDismiss={() => connect.reset()}>{connect.error.message}</Notice>}
-      <span className={styles.formFoot}>
-        <span className={styles.help}>{t("keychain")}</span>
-        <Button type="submit" kind="primary" disabled={connect.isPending || !key.trim()}>
-          {connect.isPending ? t("checking") : t("save")}
-        </Button>
-      </span>
-    </form>
+    <ServiceConnect
+      service="linear"
+      refresh={[keys.bots]}
+      paste={(close) => (
+        <form
+          className={styles.form}
+          onSubmit={(e) => {
+            e.preventDefault();
+            connect.mutate({ key }, { onSuccess: close });
+          }}
+        >
+          <label className={styles.field}>
+            <span>{t("linearKey")}</span>
+            <input className={styles.input} type="password" autoComplete="off" spellCheck={false} placeholder="lin_api_…" value={key} onChange={(e) => setKey(e.target.value)} />
+            <span className={styles.help}>{t("linearShared")}</span>
+          </label>
+          {connect.error && <Notice onDismiss={() => connect.reset()}>{connect.error.message}</Notice>}
+          <span className={styles.formFoot}>
+            <span className={styles.help}>{t("keychain")}</span>
+            <Button type="submit" kind="primary" disabled={connect.isPending || !key.trim()}>
+              {connect.isPending ? t("checking") : t("save")}
+            </Button>
+          </span>
+        </form>
+      )}
+    />
   );
 }

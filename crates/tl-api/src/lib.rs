@@ -322,6 +322,24 @@ pub enum Request {
     PrDraftReplyStop { repo: String, id: FeatureId, thread: String },
     #[serde(rename = "feature.stack")]
     FeatureStack { repo: String, id: FeatureId },
+    /// Every git host and issue tracker with who is signed in and how to sign in with one click.
+    #[serde(rename = "connect.list")]
+    ConnectList,
+    /// Starts a browser sign-in; open the returned page and ask `connect.status` until it's done.
+    #[serde(rename = "connect.start")]
+    ConnectStart { service: tl_core::Service, #[serde(default)] #[ts(optional)] server: Option<String> },
+    #[serde(rename = "connect.status")]
+    ConnectStatus { id: String },
+    #[serde(rename = "connect.cancel")]
+    ConnectCancel { id: String },
+    /// Connects with a sign-in already on this Mac, such as glab or an environment variable.
+    #[serde(rename = "connect.use")]
+    ConnectUse { service: tl_core::Service, id: String },
+    /// Saves the app registered with the service once, so browser sign-ins can start.
+    #[serde(rename = "connect.register")]
+    ConnectRegister { service: tl_core::Service, client_id: String, #[serde(default)] #[ts(optional)] client_secret: Option<String>, #[serde(default)] #[ts(optional)] server: Option<String> },
+    #[serde(rename = "connect.disconnect")]
+    ConnectDisconnect { service: tl_core::Service },
     #[serde(rename = "hosts.list")]
     HostsList { repo: String },
     #[serde(rename = "hosts.connect")]

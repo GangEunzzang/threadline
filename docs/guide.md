@@ -205,7 +205,7 @@ The Build step's **Commit** view shows what isn't committed yet in the feature's
 
 ### Git hosts
 
-Threadline reads the repository's `origin` to know where pull requests live. Connect hosts in **Settings → Git hosts**; tokens are saved in the macOS keychain and checked when you save.
+Threadline reads the repository's `origin` to know where pull requests live. Connect hosts in **Settings → Git hosts** (see [Connecting accounts](#connecting-accounts)); tokens are saved in the macOS keychain.
 
 | Host | Connect with | Opens | Notes |
 |---|---|---|---|
@@ -323,12 +323,19 @@ The theme shows right away as a preview, with the contrast of text on panels, se
 
 - **New feature → From an issue** lists open GitHub issues for the repository, or Linear and Jira issues assigned to you. Pick one to start a feature with the issue as its spec.
 - The pull request links back to the issue: `Closes #12` for GitHub, `Fixes ENG-12` for Linear, the key for Jira. The issue's key also shows at the top of the feature.
-- Connect them in **Settings → Issues**:
-  - GitHub uses the GitHub CLI.
-  - Linear needs a personal API key.
-  - Jira needs your site, email and an API token.
+- Connect them in **Settings → Issues** (see [Connecting accounts](#connecting-accounts)). Jira needs a registered app or your site, email and an API token.
 
-  Keys are saved in the macOS keychain and checked when you save.
+### Connecting accounts
+
+Every git host and issue tracker in Settings connects with a click:
+
+- **Use …** appears when a sign-in is already on this Mac: the GitHub CLI, `glab`, the Azure CLI (`az`), jira-cli, or `LINEAR_API_KEY`, `GITLAB_TOKEN`, `AZURE_DEVOPS_EXT_PAT` in your shell.
+- **Sign in** opens the service in your browser. Approve there and the row shows your name and picture. Threadline renews the sign-in by itself; if it can't, the row says **Signed out** with **Reconnect**.
+- **Sign in with GitHub** runs the GitHub CLI's browser sign-in. The one-time code shows in the row and is copied; paste it on the page that opens.
+- **Set up sign-in** shows once per service when Threadline has no app registered with it yet: open the service's app page, add the callback URL `http://127.0.0.1:53117/callback`, and enter the client ID (and the secret for Bitbucket and Jira). After that it's **Sign in**.
+- **Paste a key instead** keeps the old token form for anything else.
+
+Tokens stay in the macOS keychain. **Disconnect** removes them from this Mac, and revokes a Linear browser sign-in. The Slack bot still asks for its two tokens: Socket Mode's app-level token only comes from the Slack app's settings page.
 
 ## Bots
 

@@ -10,11 +10,13 @@ pub struct Request {
     pub url: String,
     pub headers: Vec<(String, String)>,
     pub body: Option<Value>,
+    /// A form-encoded body, as OAuth token endpoints want.
+    pub form: Option<String>,
 }
 
 impl Request {
     pub fn new(method: &'static str, url: impl Into<String>) -> Self {
-        Self { method, url: url.into(), headers: Vec::new(), body: None }
+        Self { method, url: url.into(), headers: Vec::new(), body: None, form: None }
     }
 
     pub fn header(mut self, name: &str, value: impl Into<String>) -> Self {
@@ -24,6 +26,11 @@ impl Request {
 
     pub fn json(mut self, body: Value) -> Self {
         self.body = Some(body);
+        self
+    }
+
+    pub fn form(mut self, pairs: &[(&str, &str)]) -> Self {
+        self.form = Some(pairs.iter().map(|(k, v)| format!("{}={}", encode(k), encode(v))).collect::<Vec<_>>().join("&"));
         self
     }
 }
@@ -78,11 +85,16 @@ impl Http for Curl {
         for (k, v) in &req.headers {
             config.push_str(&format!("header = {}\n", quoted(&format!("{k}: {v}"))));
         }
-        let file = match &req.body {
-            Some(body) => {
+        let payload = match (&req.body, &req.form) {
+            (Some(body), _) => Some((body.to_string(), "application/json")),
+            (None, Some(form)) => Some((form.clone(), "application/x-www-form-urlencoded")),
+            (None, None) => None,
+        };
+        let file = match payload {
+            Some((body, kind)) => {
                 let path = std::env::temp_dir().join(format!("threadline-host-{}-{}.json", std::process::id(), SEQ.fetch_add(1, Ordering::SeqCst)));
-                std::fs::write(&path, body.to_string()).map_err(|e| PortError::new(e.to_string()))?;
-                config.push_str("header = \"Content-Type: application/json\"\n");
+                std::fs::write(&path, body).map_err(|e| PortError::new(e.to_string()))?;
+                config.push_str(&format!("header = \"Content-Type: {kind}\"\n"));
                 config.push_str(&format!("data-binary = {}\n", quoted(&format!("@{}", path.display()))));
                 Some(path)
             }

@@ -4,19 +4,17 @@ import { Button } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
+import { ConnectBlock, useConnections } from "../../shared/connect/Connect";
 import styles from "./Settings.module.css";
 
 type Key =
-  | "issues" | "connected" | "disconnect" | "cancel" | "connect" | "keychain" | "checking" | "save" | "footer"
+  | "issues" | "connected" | "keychain" | "checking" | "save" | "footer"
   | "apiKey" | "site" | "email" | "token" | "tokenPlaceholder";
 
 const text: Dict<Key> = {
   en: {
     issues: "Issues",
     connected: "Connected · ",
-    disconnect: "Disconnect",
-    cancel: "Cancel",
-    connect: "Connect",
     keychain: "Saved in your macOS keychain, never in the repository. Threadline checks it right away.",
     checking: "Checking…",
     save: "Save",
@@ -30,9 +28,6 @@ const text: Dict<Key> = {
   ko: {
     issues: "이슈",
     connected: "연결됨 · ",
-    disconnect: "연결 끊기",
-    cancel: "취소",
-    connect: "연결",
     keychain: "저장소가 아니라 macOS 키체인에 저장해요. Threadline이 바로 확인해요.",
     checking: "확인하는 중…",
     save: "저장",
@@ -61,73 +56,62 @@ export function Integrations({ repo }: { repo: RepoInfo }) {
   const client = useQueryClient();
   const key = ["trackers", repo.path];
   const trackers = useQuery({ queryKey: key, queryFn: () => call("issues.trackers", { repo: repo.path }) });
-  const [editing, setEditing] = useState<IssueSource | null>(null);
+  const connections = useConnections();
   const [values, setValues] = useState<Record<string, string>>({});
   const connect = useMutation({
     mutationFn: ({ source, fields }: { source: IssueSource; fields: Record<string, string> }) => call("issues.connect", { repo: repo.path, source, fields }),
     onSuccess: (list) => {
       client.setQueryData(key, list);
-      setEditing(null);
       setValues({});
     },
   });
+  const pasteForm = (source: IssueSource) => (close: () => void) => (
+    <form
+      className={styles.form}
+      onSubmit={(e) => {
+        e.preventDefault();
+        connect.mutate({ source, fields: values }, { onSuccess: close });
+      }}
+    >
+      {FIELDS[source].map((f) => (
+        <label key={f.key} className={styles.field}>
+          <span>{t(f.label)}</span>
+          <input
+            className={styles.input}
+            type={f.secret ? "password" : "text"}
+            autoComplete="off"
+            spellCheck={false}
+            value={values[f.key] ?? ""}
+            placeholder={typeof f.placeholder === "string" ? f.placeholder : t(f.placeholder.t)}
+            onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
+          />
+        </label>
+      ))}
+      <span className={styles.formFoot}>
+        <span className={styles.help}>{t("keychain")}</span>
+        <Button type="submit" kind="primary" disabled={connect.isPending || FIELDS[source].some((f) => !values[f.key]?.trim())}>
+          {connect.isPending ? t("checking") : t("save")}
+        </Button>
+      </span>
+      {connect.error && <Notice onDismiss={() => connect.reset()}>{connect.error.message}</Notice>}
+    </form>
+  );
   return (
     <section className={styles.section}>
       <h2 className={styles.sectionTitle}>{t("issues")}</h2>
       <div className={styles.card}>
         {(trackers.data ?? []).map((tk) => (
-          <div key={tk.source} className={styles.block}>
-            <div className={styles.row}>
-              <span className={styles.rowText}>
-                <span className={styles.rowTitle}>{NAME[tk.source]}</span>
-                <span className={styles.rowMeta}>
-                  {tk.connected ? t("connected") : ""}
-                  {tk.detail}
-                </span>
-              </span>
-              {tk.source !== "github" &&
-                (tk.connected ? (
-                  <Button kind="ghost" onClick={() => connect.mutate({ source: tk.source, fields: {} })}>
-                    {t("disconnect")}
-                  </Button>
-                ) : (
-                  <Button onClick={() => setEditing(editing === tk.source ? null : tk.source)}>{editing === tk.source ? t("cancel") : t("connect")}</Button>
-                ))}
-            </div>
-            {editing === tk.source && (
-              <form
-                className={styles.form}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  connect.mutate({ source: tk.source, fields: values });
-                }}
-              >
-                {FIELDS[tk.source].map((f) => (
-                  <label key={f.key} className={styles.field}>
-                    <span>{t(f.label)}</span>
-                    <input
-                      className={styles.input}
-                      type={f.secret ? "password" : "text"}
-                      autoComplete="off"
-                      spellCheck={false}
-                      value={values[f.key] ?? ""}
-                      placeholder={typeof f.placeholder === "string" ? f.placeholder : t(f.placeholder.t)}
-                      onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
-                    />
-                  </label>
-                ))}
-                <span className={styles.formFoot}>
-                  <span className={styles.help}>{t("keychain")}</span>
-                  <Button type="submit" kind="primary" disabled={connect.isPending || FIELDS[tk.source].some((f) => !values[f.key]?.trim())}>
-                    {connect.isPending ? t("checking") : t("save")}
-                  </Button>
-                </span>
-              </form>
-            )}
-          </div>
+          <ConnectBlock
+            key={tk.source}
+            connection={connections.data?.find((c) => c.service === tk.source)}
+            mark={NAME[tk.source].slice(0, 2)}
+            title={NAME[tk.source]}
+            meta={`${tk.connected ? t("connected") : ""}${tk.detail}`}
+            paste={tk.source === "github" ? undefined : pasteForm(tk.source)}
+            refresh={[key]}
+          />
         ))}
       </div>
-      {connect.error && <Notice onDismiss={() => connect.reset()}>{connect.error.message}</Notice>}
       <p className={styles.help}>{t("footer")}</p>
     </section>
   );

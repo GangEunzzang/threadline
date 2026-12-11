@@ -21,7 +21,7 @@ export default {
     });
     await t.step("GitHub asks for gh sign-in", async () => {
       await t.tap(row(t, "GitHub").getByRole("button", { name: "Set up" }));
-      await t.see("Run gh auth login in a terminal, then come back.");
+      await t.see(t.page.getByRole("button", { name: "Sign in with GitHub" }));
     });
     await t.step("Dark mode", async () => {
       await t.theme("dark");

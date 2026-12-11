@@ -1,0 +1,35 @@
+#!/usr/bin/env node
+// Stand-in for macOS `security` generic passwords, kept in `$TL_FAKE_DIR/keychain.json`, for journeys whose
+// fake home has no login keychain. Only the journeys that put this folder on PATH use it.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const args = process.argv.slice(2);
+const file = join(process.env.TL_FAKE_DIR ?? ".", "keychain.json");
+const items = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+const opt = (flag) => {
+  const i = args.indexOf(flag);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const key = `${opt("-a")}/${opt("-s")}`;
+switch (args[0]) {
+  case "find-generic-password":
+    if (!(key in items)) {
+      console.error("security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.");
+      process.exit(44);
+    }
+    console.log(items[key]);
+    break;
+  case "add-generic-password":
+    items[key] = opt("-w") ?? "";
+    writeFileSync(file, JSON.stringify(items, null, 2));
+    break;
+  case "delete-generic-password":
+    if (!(key in items)) process.exit(44);
+    delete items[key];
+    writeFileSync(file, JSON.stringify(items, null, 2));
+    break;
+  default:
+    console.error(`security stand-in: ${args[0]} isn't covered`);
+    process.exit(1);
+}
