@@ -188,6 +188,8 @@ export type { ReadyAnswer } from "./generated/ReadyAnswer";
 export type { ReadyAsk } from "./generated/ReadyAsk";
 export type { ReadyNote } from "./generated/ReadyNote";
 export type { ReadySettings } from "./generated/ReadySettings";
+export type { StorageSettings } from "./generated/StorageSettings";
+export type { StorageView } from "./generated/StorageView";
 export type { ReadyGoal } from "./generated/ReadyGoal";
 export type { ReadyItem } from "./generated/ReadyItem";
 export type { ReadyPhase } from "./generated/ReadyPhase";

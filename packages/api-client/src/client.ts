@@ -26,6 +26,7 @@ import type { LivingView } from "./generated/LivingView";
 import type { CheckoutView } from "./generated/CheckoutView";
 import type { ReadyAnswer } from "./generated/ReadyAnswer";
 import type { ReadySettings } from "./generated/ReadySettings";
+import type { StorageView } from "./generated/StorageView";
 import type { Starter } from "./generated/Starter";
 import type { StarterWritten } from "./generated/StarterWritten";
 import type { Issue } from "./generated/Issue";
@@ -171,6 +172,10 @@ export type Results = {
   "map.ready_anyway": QueueView;
   "map.ready_settings": ReadySettings;
   "map.set_ready_settings": ReadySettings;
+  "map.storage": StorageView;
+  "map.set_storage_settings": StorageView;
+  "map.clean_storage": StorageView;
+  "map.pin_run": MapRun;
   "map.clear_batch": QueueView;
   "qa.screens": FeatureScreens;
   "qa.run_screens": FeatureScreens;

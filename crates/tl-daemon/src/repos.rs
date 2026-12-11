@@ -345,6 +345,7 @@ impl Repos {
             eprintln!("threadline-daemon: could not close runs left open in {}: {e}", root.display());
         }
         app.start_ready_workers();
+        app.clean_storage_soon();
         if let Err(e) = app.arm_paused_runs() {
             eprintln!("threadline-daemon: could not set up paused runs in {}: {e}", root.display());
         }

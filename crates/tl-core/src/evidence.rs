@@ -205,6 +205,12 @@ pub struct MapRun {
     /// The background service that started the run; while it is up, only it finishes the run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub service: Option<u32>,
+    /// A person chose to keep it: cleanup leaves the run and its recording alone.
+    #[serde(default)]
+    pub pinned: bool,
+    /// Its recording was deleted to save space; the step screenshots remain.
+    #[serde(default)]
+    pub video_cleared: bool,
 }
 
 impl MapRun {
@@ -214,6 +220,11 @@ impl MapRun {
 
     pub fn passed(&self) -> bool {
         !self.running() && !self.interrupted && self.exit_code == Some(0) && !self.steps.iter().any(|s| s.status == StepStatus::Fail)
+    }
+
+    /// Ended and didn't pass, not counting runs cut off before they could finish.
+    pub fn failed(&self) -> bool {
+        !self.running() && !self.interrupted && !self.passed()
     }
 
     /// The command never reached a journey: no steps, and it failed because the journey file it names isn't there.
@@ -228,10 +239,10 @@ impl MapRun {
     }
 }
 
-/// Which runs to delete: older than the newest `KEEP_RUNS`, except the newest passing run. Runs are newest first.
+/// Which runs of one screen to delete: older than the newest `KEEP_RUNS`, except the newest pass, the newest failure and pinned runs. Runs are newest first.
 pub fn to_prune(runs: &[MapRun]) -> Vec<String> {
-    let last_pass = runs.iter().find(|r| r.passed()).map(|r| r.id.as_str());
-    runs.iter().skip(KEEP_RUNS).filter(|r| Some(r.id.as_str()) != last_pass && !r.running()).map(|r| r.id.clone()).collect()
+    let kept = crate::storage::Kept::of(runs);
+    runs.iter().skip(KEEP_RUNS).filter(|r| !kept.always(r)).map(|r| r.id.clone()).collect()
 }
 
 /// Steps in the order a person should look at them: failures first, then the rest as they ran.

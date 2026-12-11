@@ -13,7 +13,7 @@ import { playDeviceVideo } from "./deviceVideo";
 
 const text: Dict<
   | RunOutcome | "close" | "resize" | "starting" | "startingHelp" | "pausedState" | "pausedHelp" | "noRuns" | "steps" | "progressOne" | "progress" | "elapsed" | "took" | "replay" | "pause" | "play"
-  | "noVideo" | "pass" | "fail" | "skip" | "now" | "next" | "open" | "loading" | "screen" | "stay" | "follow" | "stayHint" | "followHint" | "live" | "startingScreen"
+  | "noVideo" | "videoCleared" | "pass" | "fail" | "skip" | "now" | "next" | "open" | "loading" | "screen" | "stay" | "follow" | "stayHint" | "followHint" | "live" | "startingScreen"
   | "size" | "s" | "m" | "l" | "fit" | "sHint" | "mHint" | "lHint" | "fitHint" | "resizeDevice" | "focus" | "unfocus" | "popOut" | "popTitle" | "closePop" | "stepOf" | "poppedNote"
 > = {
   en: {
@@ -38,6 +38,7 @@ const text: Dict<
     pause: "Pause",
     play: "Play",
     noVideo: "No recording, so the step screenshots play in order.",
+    videoCleared: "Video deleted to save space, so the step screenshots play in order.",
     pass: "Passed",
     fail: "Failed",
     skip: "Skipped",
@@ -91,6 +92,7 @@ const text: Dict<
     pause: "멈추기",
     play: "재생",
     noVideo: "녹화가 없어서 단계 스크린샷을 차례로 보여 줘요.",
+    videoCleared: "공간 확보로 영상 삭제됨 · 단계 스크린샷 차례로 재생",
     pass: "통과",
     fail: "실패",
     skip: "건너뜀",
@@ -295,12 +297,13 @@ function Replay({ repo, run }: { repo: string; run: MapRun }) {
   const shots = shotIndexes(run);
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(true);
+  const recorded = Boolean(run.video) && !video.isError;
   useEffect(() => {
-    if (run.video || !playing || shots.length < 2) return;
+    if (recorded || !playing || shots.length < 2) return;
     const id = window.setInterval(() => setFrame((f) => (f + 1) % shots.length), 1400);
     return () => window.clearInterval(id);
-  }, [run.video, playing, shots.length]);
-  if (run.video) {
+  }, [recorded, playing, shots.length]);
+  if (recorded) {
     if (!video.data) return <div className={styles.waiting}>{t("loading")}</div>;
     return <video className={styles.screen} src={video.data} controls autoPlay muted playsInline aria-label={t("replay")} />;
   }
@@ -316,7 +319,7 @@ function Replay({ repo, run }: { repo: string; run: MapRun }) {
         <Button kind="ghost" onClick={() => setPlaying(!playing)}>
           {playing ? t("pause") : t("play")}
         </Button>
-        <span className={styles.meta}>{t("noVideo")}</span>
+        <span className={styles.meta}>{run.video_cleared || video.isError ? t("videoCleared") : t("noVideo")}</span>
       </span>
     </div>
   );

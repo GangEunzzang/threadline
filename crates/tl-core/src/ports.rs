@@ -57,6 +57,12 @@ pub trait EventStore: Send + Sync {
     fn set_ready_settings(&self, _settings: &crate::ready::ReadySettings) -> PortResult<()> {
         Ok(())
     }
+    fn storage_settings(&self) -> PortResult<crate::storage::StorageSettings> {
+        Ok(Default::default())
+    }
+    fn set_storage_settings(&self, _settings: &crate::storage::StorageSettings) -> PortResult<()> {
+        Ok(())
+    }
     /// What this Mac keeps about the map following the code.
     fn map_living(&self) -> PortResult<crate::living::LivingMap> {
         Ok(Default::default())
@@ -455,6 +461,11 @@ pub trait MapRuns: Send + Sync {
     fn save(&self, repo: &Path, run: &crate::evidence::MapRun) -> PortResult<()>;
     /// Runs of one screen, newest first.
     fn list(&self, repo: &Path, screen: &str) -> Vec<crate::evidence::MapRun>;
+    /// Runs of every screen, newest first.
+    fn all(&self, repo: &Path) -> Vec<crate::evidence::MapRun>;
+    /// What each run folder holds on disk, folders without a run record included.
+    fn disk(&self, repo: &Path) -> Vec<crate::storage::RunDisk>;
+    fn remove_file(&self, repo: &Path, id: &str, name: &str);
     fn manifest(&self, repo: &Path, id: &str) -> Option<crate::evidence::Manifest>;
     /// A file inside a run's folder, as a data URL for images or text otherwise.
     fn file(&self, repo: &Path, id: &str, name: &str) -> PortResult<String>;

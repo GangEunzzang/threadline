@@ -209,6 +209,23 @@ impl EventStore for SqliteEventStore {
             .map_err(err)
     }
 
+    fn storage_settings(&self) -> PortResult<tl_core::storage::StorageSettings> {
+        let conn = self.lock()?;
+        match conn.query_row("SELECT value FROM local_state WHERE key = 'storage_settings'", [], |r| r.get::<_, String>(0)) {
+            Ok(text) => Ok(serde_json::from_str(&text).unwrap_or_default()),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(Default::default()),
+            Err(e) => Err(err(e)),
+        }
+    }
+
+    fn set_storage_settings(&self, settings: &tl_core::storage::StorageSettings) -> PortResult<()> {
+        let json = serde_json::to_string(settings).map_err(err)?;
+        self.lock()?
+            .execute("INSERT INTO local_state (key, value) VALUES ('storage_settings', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![json])
+            .map(|_| ())
+            .map_err(err)
+    }
+
     fn map_living(&self) -> PortResult<tl_core::living::LivingMap> {
         let conn = self.lock()?;
         match conn.query_row("SELECT value FROM local_state WHERE key = 'map_living'", [], |r| r.get::<_, String>(0)) {
@@ -401,6 +418,15 @@ impl DesignFiles for RepoDesignFiles {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_how_much_run_evidence_to_keep() {
+        let store = SqliteEventStore::in_memory().expect("opens");
+        assert_eq!(store.storage_settings().expect("reads"), tl_core::storage::StorageSettings { keep_videos: 2, cap_mb: 1024 });
+        let small = tl_core::storage::StorageSettings { keep_videos: 5, cap_mb: 500 };
+        store.set_storage_settings(&small).expect("saves");
+        assert_eq!(store.storage_settings().expect("reads"), small);
+    }
 
     #[test]
     fn keeps_what_getting_ready_may_do_without_asking() {

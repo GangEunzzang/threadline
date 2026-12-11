@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { call, type EvidenceStep, type FeatureId, type MapRun } from "@threadline/api-client";
-import { Button } from "@threadline/ui";
+import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
@@ -9,10 +9,12 @@ import { ago, duration } from "../../shared/time";
 import styles from "./Runs.module.css";
 import { Compare } from "./Compare";
 import { counts, outcome, stripOrder, type RunOutcome } from "./runModel";
+import { size, usePinRun, useStorage } from "./storage";
 
 const text: Dict<
   | "empty" | "loading" | "noSteps" | "output" | "steps" | "passedOf" | "tree" | "noShot" | "sendBack" | "sending" | "close" | "runs" | "stepStatus"
   | RunOutcome | "pass" | "fail" | "skip" | "target" | "watch" | "watchLive" | "compare" | "backToSteps" | "auto"
+  | "keep" | "kept" | "keepHint" | "keptHint" | "keptChip" | "storage"
 > = {
   en: {
     empty: "No runs yet. Press Run and each step’s result and screenshot stays here.",
@@ -41,6 +43,12 @@ const text: Dict<
     compare: "Compare with the last pass",
     backToSteps: "Back to the steps",
     auto: "auto",
+    keep: "Keep this run",
+    kept: "Kept",
+    keepHint: "Cleanup won’t delete this run or its video",
+    keptHint: "Let cleanup delete this run again",
+    keptChip: "kept",
+    storage: "All runs {total} of {cap} · videos {videos}",
   },
   ko: {
     empty: "아직 실행 기록이 없어요. 실행을 누르면 단계마다 결과와 스크린샷이 여기 남아요.",
@@ -69,6 +77,12 @@ const text: Dict<
     compare: "마지막 통과와 비교",
     backToSteps: "단계 목록으로",
     auto: "자동",
+    keep: "이 실행 보관",
+    kept: "보관됨",
+    keepHint: "정리할 때 이 실행과 영상 유지",
+    keptHint: "보관 해제",
+    keptChip: "보관",
+    storage: "전체 실행 기록 {total} / {cap} · 영상 {videos}",
   },
 };
 
@@ -120,6 +134,15 @@ function Step({ repo, run, step, index, onClose, onSent }: { repo: string; run: 
   );
 }
 
+/** The repository's run storage in one line, under the runs of a screen. */
+function StorageLine({ repo }: { repo: string }) {
+  const t = useT(text);
+  const storage = useStorage(repo, true);
+  const v = storage.data;
+  if (!v || v.runs === 0) return null;
+  return <p className={styles.help}>{t("storage", { total: size(v.total_bytes), cap: size(v.settings.cap_mb * 1024 ** 2), videos: size(v.video_bytes) })}</p>;
+}
+
 /** A screen's runs: pick a run, see its steps with screenshots, open one, or compare it with the last pass. `feature` keeps one feature's runs. */
 export function RunsPanel({
   repo,
@@ -148,6 +171,7 @@ export function RunsPanel({
   const [chosen, setChosen] = useState<string | null>(null);
   const [opened, setOpened] = useState<number | null>(null);
   const [comparing, setComparing] = useState(false);
+  const pin = usePinRun(repo);
   if (runs.error) return <Notice>{runs.error.message}</Notice>;
   if (!runs.data) return <p className={styles.help}>{t("loading")}</p>;
   if (runs.data.length === 0) return <p className={styles.help}>{t("empty")}</p>;
@@ -178,6 +202,12 @@ export function RunsPanel({
               {c.total > 0 && ` · ${c.passed}/${c.total}`}
               {!feature && r.feature && ` · ${r.feature}`}
               {r.auto && ` · ${t("auto")}`}
+              {r.pinned && (
+                <span className={styles.keptChip}>
+                  <Icon name="pin" size={11} />
+                  {t("keptChip")}
+                </span>
+              )}
             </button>
           );
         })}
@@ -197,7 +227,14 @@ export function RunsPanel({
             {comparing ? t("backToSteps") : t("compare")}
           </button>
         )}
+        {state !== "running" && (
+          <button className={styles.textButton} aria-pressed={run.pinned} title={run.pinned ? t("keptHint") : t("keepHint")} disabled={pin.isPending} onClick={() => pin.mutate({ run, pinned: !run.pinned })}>
+            {run.pinned ? t("kept") : t("keep")}
+          </button>
+        )}
       </p>
+      {pin.error && <Notice onDismiss={() => pin.reset()}>{pin.error.message}</Notice>}
+      {!feature && <StorageLine repo={repo} />}
       {blockers && state === "failed" && run.id === runs.data[0]?.id && <BlockerCards repo={repo} text={runText(run)} needs={run.needs} command={run.command} onRetry={onRunAgain} />}
       {comparing && state !== "running" ? (
         <Compare repo={repo} screen={screen} run={run.id} />

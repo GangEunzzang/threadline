@@ -1533,6 +1533,19 @@
               "command": "node apps/desktop/e2e/run.mjs settings"
             },
             {
+              "name": "Run storage: clean up old videos and keep a run",
+              "steps": [
+                "Seed runs with recordings; open the repository",
+                "Settings → Run storage → Clean up now",
+                "Map → Home → Runs → Keep this run",
+                "Settings → Keep videos → Newest run",
+                "Korean and dark"
+              ],
+              "pass_when": "A leftover raw.mp4 goes on open; cleanup keeps video for the newest two runs and the newest failure; a kept run keeps its video; screenshots stay",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs settings"
+            },
+            {
               "name": "Switch language and theme",
               "steps": [
                 "Sidebar → Settings",

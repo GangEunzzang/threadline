@@ -231,6 +231,14 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::MapReadyAnyway { repo } => json(repos.get(&repo)?.ready_anyway()),
         Request::MapReadySettings { repo } => json(repos.get(&repo)?.ready_settings()),
         Request::MapSetReadySettings { repo, settings } => json(repos.get(&repo)?.set_ready_settings(settings).map_err(e)?),
+        Request::MapStorage { repo } => json(repos.get(&repo)?.storage()),
+        Request::MapSetStorageSettings { repo, settings } => json(repos.get(&repo)?.set_storage_settings(settings).map_err(e)?),
+        Request::MapCleanStorage { repo } => {
+            let app = repos.get(&repo)?;
+            app.clean_storage();
+            json(app.storage())
+        }
+        Request::MapPinRun { repo, run, pinned } => json(repos.get(&repo)?.pin_run(&run, pinned).map_err(e)?),
         Request::MapClearBatch { repo } => json(repos.get(&repo)?.clear_batch()),
         Request::BlockersFix { repo, blocker, fix } => json(repos.get(&repo)?.fix_blocker(blocker, fix as usize).map_err(e)?),
         Request::BlockersAuto { repo, id, on } => json(repos.get(&repo)?.set_blocker_auto(&id, on).map_err(e)?),

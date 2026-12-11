@@ -231,6 +231,16 @@ pub enum Request {
     MapReadySettings { repo: String },
     #[serde(rename = "map.set_ready_settings")]
     MapSetReadySettings { repo: String, settings: tl_core::ready::ReadySettings },
+    /// How much disk the repository's runs use, and how much is kept.
+    #[serde(rename = "map.storage")]
+    MapStorage { repo: String },
+    #[serde(rename = "map.set_storage_settings")]
+    MapSetStorageSettings { repo: String, settings: tl_core::storage::StorageSettings },
+    #[serde(rename = "map.clean_storage")]
+    MapCleanStorage { repo: String },
+    /// Keeps a run, with its recording, out of cleanup.
+    #[serde(rename = "map.pin_run")]
+    MapPinRun { repo: String, run: String, pinned: bool },
     /// Cards for what a failure needs: `needs` from a run's manifest, what `text` (its output) points at, and `probes` to check.
     /// `command` is the run's journey command, so a fix the harness only sketched can be completed from it.
     #[serde(rename = "blockers.find")]

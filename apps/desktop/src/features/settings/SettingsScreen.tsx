@@ -15,6 +15,7 @@ import { AgentToolsSection } from "./AgentToolsSection";
 import { CliSection } from "./CliSection";
 import { CrashReports } from "./CrashReports";
 import { GetReadySection } from "./GetReadySection";
+import { StorageSection } from "./StorageSection";
 import { HostsSection } from "./HostsSection";
 import { ProjectsSection } from "./ProjectsSection";
 import { GitHosts } from "./GitHosts";
@@ -293,6 +294,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
           </div>
         </section>
         <GetReadySection repo={repo} />
+        <StorageSection repo={repo} />
         <ProjectsSection repo={repo} />
         <HostsSection />
         <PhoneSection />

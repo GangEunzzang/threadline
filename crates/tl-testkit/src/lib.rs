@@ -981,6 +981,33 @@ impl tl_core::ports::MapRuns for MemoryRuns {
     }
     fn remove(&self, _repo: &Path, id: &str) {
         self.runs.lock().expect("lock").retain(|r| r.id != id);
+        self.files.lock().expect("lock").retain(|f| f.0 .0 != id);
+    }
+    fn all(&self, _repo: &Path) -> Vec<tl_core::MapRun> {
+        let mut runs = self.runs.lock().expect("lock").clone();
+        runs.sort_by(|a, b| b.started_ms.cmp(&a.started_ms).then_with(|| b.id.cmp(&a.id)));
+        runs
+    }
+    /// Each file counts as many bytes as its text is long.
+    fn disk(&self, _repo: &Path) -> Vec<tl_core::storage::RunDisk> {
+        let files = self.files.lock().expect("lock");
+        let mut ids: Vec<String> = self.runs.lock().expect("lock").iter().map(|r| r.id.clone()).collect();
+        ids.extend(files.iter().map(|f| f.0 .0.clone()));
+        ids.sort();
+        ids.dedup();
+        ids.into_iter()
+            .map(|id| {
+                let mine: Vec<_> = files.iter().filter(|f| f.0 .0 == id).collect();
+                tl_core::storage::RunDisk {
+                    bytes: mine.iter().map(|f| f.1.len() as u64).sum(),
+                    videos: mine.iter().filter(|f| tl_core::storage::is_video(&f.0 .1)).map(|f| (f.0 .1.clone(), f.1.len() as u64)).collect(),
+                    id,
+                }
+            })
+            .collect()
+    }
+    fn remove_file(&self, _repo: &Path, id: &str, name: &str) {
+        self.files.lock().expect("lock").retain(|f| !(f.0 .0 == id && f.0 .1 == name));
     }
     fn export(&self, path: &Path, html: &str) -> PortResult<()> {
         self.exported.lock().expect("lock").push((path.to_path_buf(), html.into()));

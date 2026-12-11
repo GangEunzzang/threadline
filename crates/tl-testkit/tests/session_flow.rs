@@ -673,6 +673,58 @@ fn a_running_map_run_shows_its_progress_then_keeps_the_recording() {
 }
 
 #[test]
+fn finished_runs_keep_recordings_only_where_useful_and_pinned_runs_stay() {
+    let (app, _, _, processes, runs) = app_parts(vec![AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);
+    app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    let mb = |n: usize| "x".repeat(n * 1024 * 1024);
+    let mut ids = Vec::new();
+    for i in 0..5 {
+        app.run_screen("home").expect("runs");
+        let dir = processes.envs.lock().expect("lock").last().cloned().expect("env").into_iter().find(|e| e.0 == "THREADLINE_RUN_DIR").expect("dir").1;
+        let id = dir.rsplit('/').next().expect("id").to_string();
+        let status = if i == 1 { "fail" } else { "pass" };
+        {
+            let mut files = runs.files.lock().expect("lock");
+            files.push(((id.clone(), "manifest.json".into()), format!(r#"{{"steps":[{{"name":"Opens","status":"{status}","screenshot":"1.jpg"}}],"video":"run.mp4"}}"#)));
+            files.push(((id.clone(), "1.jpg".into()), "jpg".into()));
+            files.push(((id.clone(), "run.mp4".into()), mb(30)));
+            files.push(((id.clone(), "raw.mp4".into()), mb(60)));
+        }
+        let key = processes.started.lock().expect("lock").last().map(|s| s.0.clone()).expect("key");
+        processes.finished.lock().expect("lock").push((key, if i == 1 { 1 } else { 0 }));
+        let listed = app.screen_runs("home", None).expect("runs");
+        assert!(listed.iter().all(|r| !r.running()));
+        ids.push(id);
+        if i == 0 {
+            app.pin_run(&ids[0], true).expect("pins");
+        }
+    }
+    let has = |id: &str, name: &str| runs.files.lock().expect("lock").iter().any(|f| f.0 .0 == id && f.0 .1 == name);
+    assert!(ids.iter().all(|id| !has(id, "raw.mp4")), "leftover recordings go when the run ends");
+    let with_video: Vec<bool> = ids.iter().map(|id| has(id, "run.mp4")).collect();
+    assert_eq!(with_video, vec![true, true, false, true, true], "pinned, newest failure and newest two");
+    let listed = app.screen_runs("home", None).expect("runs");
+    let third = listed.iter().find(|r| r.id == ids[2]).expect("kept");
+    assert_eq!((third.video.as_deref(), third.video_cleared, has(&ids[2], "1.jpg")), (None, true, true), "screenshots stay");
+
+    let view = app.storage();
+    assert_eq!((view.runs, view.pinned, view.settings.keep_videos, view.settings.cap_mb), (5, 1, 2, 1024));
+    assert_eq!(view.video_bytes, 4 * 30 * 1024 * 1024);
+
+    let view = app.set_storage_settings(tl_core::storage::StorageSettings { keep_videos: 1, cap_mb: 100 }).expect("saves");
+    assert!(view.total_bytes <= 100 * 1024 * 1024, "under the cap: {view:?}");
+    assert!(has(&ids[0], "run.mp4"), "a pinned run keeps its recording");
+    assert_eq!(ids.iter().map(|id| has(id, "run.mp4")).collect::<Vec<_>>(), vec![true, true, false, false, true], "keep one: the newest, plus the newest failure");
+    let left: Vec<String> = app.screen_runs("home", None).expect("runs").into_iter().map(|r| r.id).collect();
+    assert!(left.contains(&ids[0]) && left.contains(&ids[1]) && left.contains(&ids[4]), "pinned, newest failure and newest pass stay: {left:?}");
+
+    app.pin_run(&ids[0], false).expect("unpins");
+    let view = app.set_storage_settings(tl_core::storage::StorageSettings { keep_videos: 0, cap_mb: 0 }).expect("saves");
+    assert_eq!(view.settings.cap_mb, 100, "kept in range");
+    assert!(app.pin_run("nope", true).is_err());
+}
+
+#[test]
 fn a_run_that_names_a_simulator_shows_it_as_video_until_it_ends() {
     const UDID: &str = "2FAD9002-0EAB-4645-A2C9-7E8761629074";
     let (app, _, _, processes, runs) = app_parts(vec![AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);

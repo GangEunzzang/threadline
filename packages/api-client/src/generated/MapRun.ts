@@ -43,4 +43,12 @@ auto: boolean,
 /**
  * The background service that started the run; while it is up, only it finishes the run.
  */
-service?: number | null, };
+service?: number | null, 
+/**
+ * A person chose to keep it: cleanup leaves the run and its recording alone.
+ */
+pinned: boolean, 
+/**
+ * Its recording was deleted to save space; the step screenshots remain.
+ */
+video_cleared: boolean, };
