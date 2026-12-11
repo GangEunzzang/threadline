@@ -2145,7 +2145,10 @@
           "files": [
             "apps/desktop/src/features/settings/CliSection.tsx",
             "crates/tl-cli",
-            "crates/tl-daemon/src/cli.rs"
+            "crates/tl-daemon/src/cli.rs",
+            "apps/desktop/src/features/settings/AgentLinksSection.tsx",
+            "crates/tl-daemon/src/agent_links.rs",
+            "docs/agents.md"
           ],
           "journeys": [
             {
@@ -2192,6 +2195,47 @@
                 "threadline map run --all --failing --wait"
               ],
               "pass_when": "It prints one line per screen with ✓ or ✗ and exits 1 when one failed; --failing runs only the failing one",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs cli"
+            },
+            {
+              "name": "Connect AI agents in Settings",
+              "steps": [
+                "Sidebar → Settings → AI agents",
+                "Connect Claude Code",
+                "Connect Codex and Cursor",
+                "Start the MCP server from Claude Code's entry and list tools",
+                "Look in dark",
+                "Disconnect Claude Code",
+                "Look in Korean"
+              ],
+              "pass_when": "Each agent's settings file gains a threadline entry and keeps every other entry; Claude Code and Codex get the guide as a skill; the entry starts a working MCP server; Disconnect takes the entry and the skill away",
+              "watch_out": "Runs in the harness's temporary HOME with fake settings files (CLAUDE_CONFIG_DIR and CODEX_HOME point inside it); never point it at a real home",
+              "command": "node apps/desktop/e2e/run.mjs cli"
+            },
+            {
+              "name": "Drive a feature over MCP",
+              "steps": [
+                "threadline mcp: initialize, tools/list",
+                "create_feature, get_feature, approve_spec",
+                "send_message, wait_for, get_changes, get_diff, read_thread",
+                "ship without confirm",
+                "all_work, then open FEAT-1 in the app"
+              ],
+              "pass_when": "Every tool answers with a summary and structured JSON, ship refuses without confirm: true, and the app shows the feature and run made over MCP",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs cli"
+            },
+            {
+              "name": "Read the command reference as JSON",
+              "steps": [
+                "threadline help --json",
+                "threadline ship --help --json",
+                "threadline fly --json",
+                "threadline feature show FEAT-99 --json",
+                "threadline guide"
+              ],
+              "pass_when": "The reference lists every command with options and error codes; errors come back as {code, message, fix} with exit code 2 for usage; guide prints docs/agents.md",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs cli"
             }

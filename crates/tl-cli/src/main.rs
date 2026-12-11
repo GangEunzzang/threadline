@@ -1,11 +1,15 @@
 mod args;
 mod client;
+mod fail;
 mod live;
+mod mcp;
 mod place;
+mod reference;
 mod show;
 
 use args::Args;
 use client::Client;
+use fail::Fail;
 use serde_json::{json, Value};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -13,51 +17,6 @@ use tl_api::Request;
 use tl_core::orchestration::{WorkState, WorkersView};
 use tl_core::{FeatureId, FeatureView, ShipMethod};
 
-const HELP: &str = "threadline — drive Threadline from a terminal
-
-Usage: threadline <command> [options]
-
-Features
-  status                              Every feature with its workers and state
-  features list                       The same, as a flat list
-  feature new \"<description>\"         Start a feature (--from <branch>, --prompt <text> starts its agent)
-  feature new \"<title>\" --parent FEAT-n --agent claude|codex --prompt \"<task>\"
-                                      Start a worker for part of FEAT-n's work (--after FEAT-a,FEAT-b to start
-                                      once they're done; workers can start workers, 3 levels deep)
-  feature show [FEAT-n]               State, spec, last reply, folder and files
-  spec approve [FEAT-n]
-  run [FEAT-n] \"<message>\"            Send a message; starts or continues the agent (--agent)
-  stop [FEAT-n]                       Stop the agent (--all also stops its workers)
-  checks run [FEAT-n]                 Run checks and wait for the result (--command, --no-wait)
-  ship [FEAT-n]                       Open a pull request (--merge to merge, --draft)
-  map run <screen>                    Run a feature-map screen's journeys
-  map run --all                       Run every screen's journeys, one after another (--failing or --out-of-date
-                                      for some of them, --wait to wait and print how each went)
-  live -- <command>                   Serve the JPEG frames a command writes as a live stream for the run panel
-
-Folders and terminals
-  folder [FEAT-n]                     Feature folder, branch and base commit
-  diff [FEAT-n]                       The feature's changes as a patch
-  terminals list [FEAT-n]
-  terminals open [FEAT-n]             A new shell in the feature folder (--agent claude|codex for an agent)
-  terminals read <pane>
-  terminals send <pane> \"<text>\"      Types the text and Enter (--no-enter)
-
-Orchestration
-  workers [FEAT-n]                    The workers of a lead, with the lead's log
-  wait FEAT-n…                        Until all settle or one asks (--until done|working|needs-you|failed|settled, --any, --timeout <s>)
-  wait FEAT-n --checks                Until the feature's checks finish
-  wait --map <screen>                 Until a map screen's journeys finish (map run <screen> --wait does both)
-  ask \"<question>\"                    Ask your lead or the person; waits for the answer (--timeout <s>)
-  reply FEAT-n \"<answer>\"             Answer what a feature's agent asked
-  note \"<text>\"                       Add a line to the lead's log
-  guide                               How agents use this command
-
-Other
-  daemon status | daemon stop
-  --json                              Machine-readable output: {\"ok\": true, \"result\": …}
-  --repo <path>                       Repository (default: the one you're in)
-";
 
 struct Ctx {
     args: Args,
@@ -65,19 +24,19 @@ struct Ctx {
 }
 
 impl Ctx {
-    fn client(&mut self) -> Result<&mut Client, String> {
+    fn client(&mut self) -> Result<&mut Client, Fail> {
         if self.client.is_none() {
             self.client = Some(Client::connect()?);
         }
-        self.client.as_mut().ok_or_else(|| "no connection".to_string())
+        self.client.as_mut().ok_or_else(|| Fail::unreachable("no connection".into()))
     }
 
-    fn call(&mut self, req: Request) -> Result<Value, String> {
+    fn call(&mut self, req: Request) -> Result<Value, Fail> {
         self.client()?.call(&req)
     }
 
-    fn repo(&self) -> Result<String, String> {
-        place::repo(self.args.value("repo"))
+    fn repo(&self) -> Result<String, Fail> {
+        place::repo(self.args.value("repo")).map_err(not_a_repo)
     }
 
     fn word(&self, i: usize) -> Option<&str> {
@@ -85,26 +44,36 @@ impl Ctx {
     }
 
     /// The feature named at word `i`, else the current one; also says whether the word was used.
-    fn feature_at(&self, i: usize) -> Result<(FeatureId, bool), String> {
+    fn feature_at(&self, i: usize) -> Result<(FeatureId, bool), Fail> {
         match self.word(i).and_then(place::feature_id) {
             Some(id) => Ok((id, true)),
-            None => place::feature(None).map(|id| (id, false)),
+            None => place::feature(None).map(|id| (id, false)).map_err(no_feature),
         }
     }
 
-    fn feature(&mut self, id: &FeatureId) -> Result<FeatureView, String> {
+    fn feature(&mut self, id: &FeatureId) -> Result<FeatureView, Fail> {
         let repo = self.repo()?;
         parse(self.call(Request::FeatureGet { repo, id: id.clone() })?)
     }
 
-    fn workers(&mut self, id: &FeatureId) -> Result<WorkersView, String> {
+    fn workers(&mut self, id: &FeatureId) -> Result<WorkersView, Fail> {
         let repo = self.repo()?;
         parse(self.call(Request::WorkersGet { repo, id: id.clone() })?)
     }
 }
 
-fn parse<T: serde::de::DeserializeOwned>(v: Value) -> Result<T, String> {
-    serde_json::from_value(v).map_err(|e| format!("Unexpected reply from the background service: {e}. Update Threadline so the app and this command match."))
+pub(crate) fn parse<T: serde::de::DeserializeOwned>(v: Value) -> Result<T, Fail> {
+    serde_json::from_value(v).map_err(|e| {
+        Fail::new("failed", format!("Unexpected reply from the background service: {e}.")).with_fix("Update Threadline so the app and this command match.")
+    })
+}
+
+pub(crate) fn not_a_repo(message: String) -> Fail {
+    Fail::new("not_a_repo", message).with_fix("Run it inside a repository, or pass --repo <path>.")
+}
+
+pub(crate) fn no_feature(message: String) -> Fail {
+    Fail::new("no_feature", message).with_fix("Name one like FEAT-3; threadline status lists them.")
 }
 
 /// What a command printed: JSON for `--json`, otherwise text. `code` is the exit code.
@@ -121,17 +90,23 @@ impl Out {
 }
 
 fn main() -> ExitCode {
-    let args = match Args::parse(std::env::args().skip(1)) {
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    let json = raw.iter().any(|a| a == "--json");
+    let args = match Args::parse(raw) {
         Ok(a) => a,
-        Err(e) => {
-            eprintln!("threadline: {e}");
-            return ExitCode::from(2);
-        }
+        Err(e) => return fail(json, &Fail::usage(e)),
     };
-    let json = args.flag("json");
-    if args.words.is_empty() || (args.flag("help") && args.words.len() <= 1) {
-        print!("{HELP}");
-        return ExitCode::SUCCESS;
+    if let Some(out) = help(&args) {
+        return out;
+    }
+    if args.words.first().map(String::as_str) == Some("mcp") {
+        return match mcp::serve() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("threadline mcp: {e}");
+                ExitCode::from(1)
+            }
+        };
     }
     let mut ctx = Ctx { args, client: None };
     match run(&mut ctx) {
@@ -143,18 +118,48 @@ fn main() -> ExitCode {
             }
             ExitCode::from(out.code)
         }
-        Err(e) => {
-            if json {
-                println!("{}", json!({ "ok": false, "error": e }));
-            } else {
-                eprintln!("threadline: {e}");
-            }
-            ExitCode::from(1)
-        }
+        Err(e) => fail(json, &e),
     }
 }
 
-fn run(ctx: &mut Ctx) -> Result<Out, String> {
+fn fail(json: bool, e: &Fail) -> ExitCode {
+    if json {
+        println!("{}", json!({ "ok": false, "error": e.json() }));
+    } else {
+        eprintln!("threadline: {}", e.text());
+    }
+    ExitCode::from(e.exit_code())
+}
+
+/// `--help`, `help` and no command at all print help and never run anything.
+fn help(args: &Args) -> Option<ExitCode> {
+    let words: &[String] = match args.words.first().map(String::as_str) {
+        None => &[],
+        Some("help") => &args.words[1..],
+        Some(_) if args.flag("help") => &args.words,
+        Some(_) => return None,
+    };
+    let json = args.flag("json");
+    if words.is_empty() {
+        if json {
+            println!("{}", json!({ "ok": true, "result": reference::all_json() }));
+        } else {
+            print!("{}", reference::help_text());
+        }
+        return Some(ExitCode::SUCCESS);
+    }
+    let Some(cmd) = reference::find(words) else {
+        return Some(fail(json, &Fail::usage(format!("Unknown command: {}.", words.join(" ")))));
+    };
+    if json {
+        println!("{}", json!({ "ok": true, "result": reference::command_json(cmd) }));
+    } else {
+        print!("{}", reference::command_text(cmd));
+    }
+    Some(ExitCode::SUCCESS)
+}
+
+fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
     let owned = ctx.args.words.clone();
     let words: Vec<&str> = owned.iter().map(String::as_str).collect();
     let known: &[&str] = match words.as_slice() {
@@ -168,7 +173,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, String> {
         _ => &[],
     };
     if let Some(flag) = ctx.args.unknown_flags(known) {
-        return Err(format!("Unknown option {flag}. See threadline --help."));
+        return Err(Fail::usage(format!("Unknown option {flag}.")));
     }
     match words.as_slice() {
         ["status"] | ["features"] => status(ctx, true),
@@ -189,7 +194,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, String> {
         ["map", "run"] if ctx.args.flag("all") => map_run_all(ctx),
         ["live", rest @ ..] => {
             let command: Vec<String> = rest.iter().map(|w| w.to_string()).collect();
-            live::run(&command).map(|_| Out::new(Value::Null, String::new()))
+            live::run(&command).map(|_| Out::new(Value::Null, String::new())).map_err(Fail::from)
         }
         ["map", "run", screen] => {
             let repo = ctx.repo()?;
@@ -231,12 +236,13 @@ fn run(ctx: &mut Ctx) -> Result<Out, String> {
         ["ask", question @ ..] if !question.is_empty() => ask(ctx, &question.join(" ")),
         ["reply" | "answer", ..] => reply(ctx),
         ["note", text @ ..] if !text.is_empty() => {
-            let id = place::feature(None)?;
+            let id = place::feature(None).map_err(no_feature)?;
             let repo = ctx.repo()?;
             ctx.call(Request::LeadNote { repo, id, text: text.join(" ") })?;
             Ok(Out::new(Value::Null, "Noted."))
         }
         ["guide"] => Ok(Out::new(Value::String(tl_core::orchestration::AGENT_GUIDE.into()), tl_core::orchestration::AGENT_GUIDE)),
+        ["help", ..] | ["mcp"] => Err(Fail::usage("help and mcp don't take these options.")),
         ["daemon", "status"] => {
             let v = ctx.call(Request::DaemonInfo)?;
             let text = format!(
@@ -251,11 +257,11 @@ fn run(ctx: &mut Ctx) -> Result<Out, String> {
             ctx.call(Request::DaemonShutdown)?;
             Ok(Out::new(Value::Null, "Stopped the background service."))
         }
-        _ => Err(format!("Unknown command: {}. See threadline --help.", words.join(" "))),
+        _ => Err(Fail::usage(format!("Unknown command: {}.", words.join(" ")))),
     }
 }
 
-fn status(ctx: &mut Ctx, tree: bool) -> Result<Out, String> {
+fn status(ctx: &mut Ctx, tree: bool) -> Result<Out, Fail> {
     let repo = ctx.repo()?;
     let list: Vec<FeatureView> = parse(ctx.call(Request::FeaturesList { repo })?)?;
     let rows: Vec<Value> = list
@@ -266,20 +272,20 @@ fn status(ctx: &mut Ctx, tree: bool) -> Result<Out, String> {
     Ok(Out::new(Value::Array(rows), text))
 }
 
-fn feature_new(ctx: &mut Ctx) -> Result<Out, String> {
+fn feature_new(ctx: &mut Ctx) -> Result<Out, Fail> {
     let description = ctx.args.words[2..].join(" ");
     let prompt = ctx.args.value("prompt").map(str::to_string);
     let agent = ctx.args.value("agent").map(place::agent).transpose()?;
     let repo = ctx.repo()?;
     if let Some(parent) = ctx.args.value("parent") {
-        let parent = place::feature_id(parent).ok_or_else(|| format!("{parent} isn't a feature. Use an id like FEAT-3."))?;
+        let parent = place::feature_id(parent).ok_or_else(|| Fail::usage(format!("{parent} isn't a feature. Use an id like FEAT-3.")))?;
         let (title, task) = match prompt {
             Some(p) => (Some(description).filter(|d| !d.trim().is_empty()), p),
             None => (None, description),
         };
         let from = ctx.args.value("from").map(str::to_string);
         let after = match ctx.args.value("after") {
-            Some(list) => Some(list.split(',').map(|w| place::feature_id(w).ok_or_else(|| format!("{w} isn't a feature. Use ids like FEAT-3,FEAT-4."))).collect::<Result<Vec<_>, _>>()?),
+            Some(list) => Some(list.split(',').map(|w| place::feature_id(w).ok_or_else(|| Fail::usage(format!("{w} isn't a feature. Use ids like FEAT-3,FEAT-4.")))).collect::<Result<Vec<_>, _>>()?),
             None => None,
         };
         let f: FeatureView = parse(ctx.call(Request::WorkerStart { repo, parent: parent.clone(), task, title, agent, from, after })?)?;
@@ -292,7 +298,7 @@ fn feature_new(ctx: &mut Ctx) -> Result<Out, String> {
         return Ok(Out::new(serde_json::to_value(&f).unwrap_or_default(), text));
     }
     if description.trim().is_empty() {
-        return Err("Describe the feature: threadline feature new \"<description>\"".into());
+        return Err(Fail::usage("Describe the feature: threadline feature new \"<description>\""));
     }
     let from = ctx.args.value("from").map(str::to_string);
     let mut f: FeatureView = parse(ctx.call(Request::FeatureCreate { repo: repo.clone(), description, from, on: None })?)?;
@@ -311,7 +317,7 @@ fn feature_new(ctx: &mut Ctx) -> Result<Out, String> {
     Ok(Out::new(serde_json::to_value(&f).unwrap_or_default(), text))
 }
 
-fn feature_show(ctx: &mut Ctx) -> Result<Out, String> {
+fn feature_show(ctx: &mut Ctx) -> Result<Out, Fail> {
     let (id, _) = ctx.feature_at(2)?;
     let f = ctx.feature(&id)?;
     let w = ctx.workers(&id)?;
@@ -323,11 +329,11 @@ fn feature_show(ctx: &mut Ctx) -> Result<Out, String> {
     Ok(Out::new(v, show::feature(&f, &w)))
 }
 
-fn send(ctx: &mut Ctx) -> Result<Out, String> {
+fn send(ctx: &mut Ctx) -> Result<Out, Fail> {
     let (id, named) = ctx.feature_at(1)?;
     let text = ctx.args.words[if named { 2 } else { 1 }..].join(" ");
     if text.trim().is_empty() {
-        return Err("Write the message: threadline run FEAT-3 \"<message>\"".into());
+        return Err(Fail::usage("Write the message: threadline run FEAT-3 \"<message>\""));
     }
     let agent = ctx.args.value("agent").map(place::agent).transpose()?;
     let repo = ctx.repo()?;
@@ -336,7 +342,7 @@ fn send(ctx: &mut Ctx) -> Result<Out, String> {
     Ok(Out::new(serde_json::to_value(&f).unwrap_or_default(), format!("✓ sent to {id} · {note}")))
 }
 
-fn stop(ctx: &mut Ctx) -> Result<Out, String> {
+fn stop(ctx: &mut Ctx) -> Result<Out, Fail> {
     let (id, _) = ctx.feature_at(1)?;
     let repo = ctx.repo()?;
     if ctx.args.flag("all") {
@@ -347,7 +353,7 @@ fn stop(ctx: &mut Ctx) -> Result<Out, String> {
     Ok(Out::new(Value::Null, format!("Stopped {id}.")))
 }
 
-fn checks(ctx: &mut Ctx) -> Result<Out, String> {
+fn checks(ctx: &mut Ctx) -> Result<Out, Fail> {
     let (id, _) = ctx.feature_at(2)?;
     let repo = ctx.repo()?;
     let command = match ctx.args.value("command") {
@@ -356,7 +362,7 @@ fn checks(ctx: &mut Ctx) -> Result<Out, String> {
             .call(Request::ChecksSuggest { repo: repo.clone(), id: id.clone() })?
             .as_str()
             .map(str::to_string)
-            .ok_or("No checks command set for this repository. Pass --command \"npm test\".")?,
+            .ok_or_else(|| Fail::new("blocked", "No checks command set for this repository.").with_fix("Pass --command \"npm test\", or set one in the repository's settings."))?,
     };
     let mut f: FeatureView = parse(ctx.call(Request::ChecksRun { repo, id: id.clone(), command: command.clone() })?)?;
     if ctx.args.flag("no-wait") {
@@ -375,7 +381,7 @@ fn checks(ctx: &mut Ctx) -> Result<Out, String> {
     Ok(out)
 }
 
-fn ship(ctx: &mut Ctx) -> Result<Out, String> {
+fn ship(ctx: &mut Ctx) -> Result<Out, Fail> {
     let (id, _) = ctx.feature_at(1)?;
     let repo = ctx.repo()?;
     let options: tl_core::ShipOptions = parse(ctx.call(Request::ShipOptions { repo: repo.clone(), id: id.clone() })?)?;
@@ -385,7 +391,7 @@ fn ship(ctx: &mut Ctx) -> Result<Out, String> {
         ShipMethod::PullRequest => options.pull_request_blocked,
     };
     if let Some(why) = blocked {
-        return Err(why);
+        return Err(Fail::new("blocked", why));
     }
     let f: FeatureView = parse(ctx.call(Request::ShipRun { repo, id: id.clone(), method, text: None, draft: Some(ctx.args.flag("draft")) })?)?;
     let text = match f.shipped.as_ref() {
@@ -395,7 +401,7 @@ fn ship(ctx: &mut Ctx) -> Result<Out, String> {
     Ok(Out::new(serde_json::to_value(&f.shipped).unwrap_or_default(), text))
 }
 
-fn folder(ctx: &mut Ctx) -> Result<Out, String> {
+fn folder(ctx: &mut Ctx) -> Result<Out, Fail> {
     let (id, _) = ctx.feature_at(1)?;
     let f = ctx.feature(&id)?;
     let repo = ctx.repo()?;
@@ -410,15 +416,15 @@ fn folder(ctx: &mut Ctx) -> Result<Out, String> {
     Ok(Out::new(v, text))
 }
 
-fn diff(ctx: &mut Ctx) -> Result<Out, String> {
+fn diff(ctx: &mut Ctx) -> Result<Out, Fail> {
     let (id, _) = ctx.feature_at(1)?;
     let f = ctx.feature(&id)?;
-    let run = f.last_run.ok_or_else(|| format!("{id} has no changes yet."))?;
+    let run = f.last_run.ok_or_else(|| Fail::new("blocked", format!("{id} has no changes yet.")))?;
     let patch = place::diff(&run.worktree, &run.base)?;
     Ok(Out::new(json!({ "patch": patch }), patch))
 }
 
-fn terminals_list(ctx: &mut Ctx) -> Result<Out, String> {
+fn terminals_list(ctx: &mut Ctx) -> Result<Out, Fail> {
     let (id, _) = ctx.feature_at(2)?;
     let repo = ctx.repo()?;
     let layout: tl_core::terminal::TermLayout = parse(ctx.call(Request::TermLayout { repo: repo.clone(), id: id.clone() })?)?;
@@ -446,25 +452,25 @@ fn terminals_list(ctx: &mut Ctx) -> Result<Out, String> {
     Ok(Out::new(Value::Array(rows), text))
 }
 
-fn workers(ctx: &mut Ctx) -> Result<Out, String> {
+fn workers(ctx: &mut Ctx) -> Result<Out, Fail> {
     let (id, _) = ctx.feature_at(1)?;
     let w = ctx.workers(&id)?;
     Ok(Out::new(serde_json::to_value(&w).unwrap_or_default(), show::workers(&w)))
 }
 
-fn want(until: &str, s: WorkState) -> Result<bool, String> {
+pub(crate) fn want(until: &str, s: WorkState) -> Result<bool, Fail> {
     Ok(match until {
         "settled" => s.settled(),
         "done" => s == WorkState::Done,
         "working" => s == WorkState::Working,
         "needs-you" | "needs_you" => s == WorkState::NeedsYou,
         "failed" => s == WorkState::Failed,
-        other => return Err(format!("--until takes settled, done, working, needs-you or failed, not {other}.")),
+        other => return Err(Fail::usage(format!("--until takes settled, done, working, needs-you or failed, not {other}."))),
     })
 }
 
-fn timeout_secs(ctx: &Ctx) -> Result<Option<u64>, String> {
-    ctx.args.value("timeout").map(|t| t.parse::<u64>().map_err(|_| "--timeout takes seconds, like 540.".to_string())).transpose()
+fn timeout_secs(ctx: &Ctx) -> Result<Option<u64>, Fail> {
+    ctx.args.value("timeout").map(|t| t.parse::<u64>().map_err(|_| Fail::usage("--timeout takes seconds, like 540."))).transpose()
 }
 
 fn timed_out(timeout: Option<u64>, started: Instant) -> bool {
@@ -478,12 +484,12 @@ fn still_waiting(result: Value, text: String) -> Out {
 }
 
 /// Until the screen's journeys have run and none of them is queued; exit code 1 when the last run failed.
-fn wait_map(ctx: &mut Ctx, screen: &str, timeout: Option<u64>) -> Result<Out, String> {
+fn wait_map(ctx: &mut Ctx, screen: &str, timeout: Option<u64>) -> Result<Out, Fail> {
     let started = Instant::now();
     loop {
         let repo = ctx.repo()?;
         let map: tl_core::map::MapView = parse(ctx.call(Request::MapGet { repo })?)?;
-        let s = map.screens.iter().find(|s| s.id == screen).ok_or_else(|| format!("There's no screen {screen} on the map."))?;
+        let s = map.screens.iter().find(|s| s.id == screen).ok_or_else(|| Fail::new("rejected", format!("There's no screen {screen} on the map.")))?;
         let busy = s.last_run.as_ref().is_some_and(|r| r.running) || s.latest.as_ref().is_some_and(|r| r.running) || map.queue.has(None, screen);
         if !busy {
             let latest = s.latest.clone();
@@ -504,9 +510,9 @@ fn wait_map(ctx: &mut Ctx, screen: &str, timeout: Option<u64>) -> Result<Out, St
     }
 }
 
-fn map_run_all(ctx: &mut Ctx) -> Result<Out, String> {
+fn map_run_all(ctx: &mut Ctx) -> Result<Out, Fail> {
     let scope = match (ctx.args.flag("failing"), ctx.args.flag("out-of-date")) {
-        (true, true) => return Err("Pick one of --failing and --out-of-date.".into()),
+        (true, true) => return Err(Fail::usage("Pick one of --failing and --out-of-date.")),
         (true, false) => tl_core::RunScope::Failing,
         (false, true) => tl_core::RunScope::Stale,
         _ => tl_core::RunScope::All,
@@ -559,11 +565,11 @@ fn batch_summary(b: &tl_core::RunBatch) -> Out {
 }
 
 /// Until the feature's checks have finished; exit code 1 when they failed.
-fn wait_checks(ctx: &mut Ctx, id: &FeatureId, timeout: Option<u64>) -> Result<Out, String> {
+fn wait_checks(ctx: &mut Ctx, id: &FeatureId, timeout: Option<u64>) -> Result<Out, Fail> {
     let started = Instant::now();
     loop {
         let f = ctx.feature(id)?;
-        let c = f.checks.ok_or_else(|| format!("{id} has no checks yet. Run them with: threadline checks run {id}"))?;
+        let c = f.checks.ok_or_else(|| Fail::new("blocked", format!("{id} has no checks yet.")).with_fix(format!("Run them with: threadline checks run {id}")))?;
         if !c.running {
             let ok = c.ok == Some(true);
             let mut out = Out::new(serde_json::to_value(&c).unwrap_or_default(), format!("{id} checks {}: {}", if ok { "passed" } else { "failed" }, c.command));
@@ -577,7 +583,7 @@ fn wait_checks(ctx: &mut Ctx, id: &FeatureId, timeout: Option<u64>) -> Result<Ou
     }
 }
 
-fn wait(ctx: &mut Ctx) -> Result<Out, String> {
+fn wait(ctx: &mut Ctx) -> Result<Out, Fail> {
     if let Some(screen) = ctx.args.value("map").map(str::to_string) {
         let timeout = timeout_secs(ctx)?;
         return wait_map(ctx, &screen, timeout);
@@ -589,10 +595,10 @@ fn wait(ctx: &mut Ctx) -> Result<Out, String> {
     }
     let mut ids: Vec<FeatureId> = Vec::new();
     for w in &ctx.args.words[1..] {
-        ids.push(place::feature_id(w).ok_or_else(|| format!("{w} isn't a feature. Use an id like FEAT-3."))?);
+        ids.push(place::feature_id(w).ok_or_else(|| Fail::usage(format!("{w} isn't a feature. Use an id like FEAT-3.")))?);
     }
     if ids.is_empty() {
-        ids.push(place::feature(None)?);
+        ids.push(place::feature(None).map_err(no_feature)?);
     }
     let until = ctx.args.value("until").unwrap_or("settled").to_string();
     want(&until, WorkState::Done)?;
@@ -627,9 +633,9 @@ fn wait(ctx: &mut Ctx) -> Result<Out, String> {
     }
 }
 
-fn ask(ctx: &mut Ctx, question: &str) -> Result<Out, String> {
-    let id = place::feature(None)?;
-    let timeout_s = ctx.args.value("timeout").map(|t| t.parse::<u32>().map_err(|_| "--timeout takes seconds, like 600.".to_string())).transpose()?;
+fn ask(ctx: &mut Ctx, question: &str) -> Result<Out, Fail> {
+    let id = place::feature(None).map_err(no_feature)?;
+    let timeout_s = ctx.args.value("timeout").map(|t| t.parse::<u32>().map_err(|_| Fail::usage("--timeout takes seconds, like 600."))).transpose()?;
     let repo = ctx.repo()?;
     let v = ctx.call(Request::WorkerAsk { repo, id, question: question.to_string(), timeout_s })?;
     match v.get("answer").and_then(Value::as_str) {
@@ -642,11 +648,11 @@ fn ask(ctx: &mut Ctx, question: &str) -> Result<Out, String> {
     }
 }
 
-fn reply(ctx: &mut Ctx) -> Result<Out, String> {
-    let id = ctx.word(1).and_then(place::feature_id).ok_or("Name the feature to answer: threadline reply FEAT-4 \"<answer>\"")?;
+fn reply(ctx: &mut Ctx) -> Result<Out, Fail> {
+    let id = ctx.word(1).and_then(place::feature_id).ok_or_else(|| Fail::usage("Name the feature to answer: threadline reply FEAT-4 \"<answer>\""))?;
     let answer = ctx.args.words[2..].join(" ");
     if answer.trim().is_empty() {
-        return Err("Write the answer: threadline reply FEAT-4 \"<answer>\"".into());
+        return Err(Fail::usage("Write the answer: threadline reply FEAT-4 \"<answer>\""));
     }
     let repo = ctx.repo()?;
     let f: FeatureView = parse(ctx.call(Request::WorkerReply { repo, id: id.clone(), answer })?)?;

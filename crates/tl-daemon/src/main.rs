@@ -1,6 +1,7 @@
 mod computer_cli;
 mod bots;
 mod agents;
+mod agent_links;
 mod cli;
 mod companion;
 mod crashes;

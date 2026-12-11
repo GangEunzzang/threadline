@@ -4878,6 +4878,7 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "dirs",
+ "indexmap 2.14.2",
  "qrcode",
  "rcgen",
  "ring",
@@ -4902,6 +4903,7 @@ dependencies = [
  "tl-store",
  "tokio",
  "tokio-rustls",
+ "toml_edit",
 ]
 
 [[package]]
@@ -5089,6 +5091,7 @@ dependencies = [
  "indexmap 2.14.2",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 

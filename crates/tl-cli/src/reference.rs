@@ -1,0 +1,196 @@
+use serde_json::{json, Value};
+
+pub struct Opt {
+    pub name: &'static str,
+    /// What the value looks like; `None` for a plain flag.
+    pub value: Option<&'static str>,
+    pub about: &'static str,
+}
+
+pub struct Cmd {
+    pub name: &'static str,
+    pub group: &'static str,
+    pub usage: &'static str,
+    pub about: &'static str,
+    pub options: &'static [Opt],
+    /// What `result` holds with `--json`.
+    pub result: &'static str,
+    pub example: &'static str,
+}
+
+const fn opt(name: &'static str, value: Option<&'static str>, about: &'static str) -> Opt {
+    Opt { name, value, about }
+}
+
+const REPO: Opt = opt("repo", Some("<path>"), "Repository (default: the one you're in)");
+
+pub const VERSION: u32 = 1;
+
+pub const COMMANDS: &[Cmd] = &[
+    Cmd { name: "status", group: "Features", usage: "threadline status", about: "Every feature with its workers and state", options: &[REPO], result: "[{id, title, state, step, agent, parent, workers, updated_ms}]", example: "threadline status --json" },
+    Cmd { name: "features list", group: "Features", usage: "threadline features list", about: "The same, as a flat list", options: &[REPO], result: "[{id, title, state, step, agent, parent, workers, updated_ms}]", example: "threadline features list --json" },
+    Cmd {
+        name: "feature new",
+        group: "Features",
+        usage: "threadline feature new \"<description>\"",
+        about: "Start a feature; with --parent, a worker for part of FEAT-n's work",
+        options: &[
+            opt("from", Some("<branch>"), "Branch to start from"),
+            opt("prompt", Some("<text>"), "Approve the spec and send this to the agent"),
+            opt("approve", None, "Approve the drafted spec right away"),
+            opt("parent", Some("FEAT-n"), "Start a worker of FEAT-n (3 levels deep at most)"),
+            opt("agent", Some("claude|codex"), "Agent for the first message"),
+            opt("after", Some("FEAT-a,FEAT-b"), "Start the worker once these are done"),
+            REPO,
+        ],
+        result: "The feature: {id, title, spec, spec_approved, questions, last_run, …}",
+        example: "threadline feature new \"Show the cart count in the header\" --json",
+    },
+    Cmd { name: "feature show", group: "Features", usage: "threadline feature show [FEAT-n]", about: "State, spec, last reply, folder and files", options: &[REPO], result: "The feature with {state, said}", example: "threadline feature show FEAT-3 --json" },
+    Cmd { name: "spec approve", group: "Features", usage: "threadline spec approve [FEAT-n]", about: "Approve the spec so building can start", options: &[REPO], result: "The feature", example: "threadline spec approve FEAT-3" },
+    Cmd { name: "run", group: "Features", usage: "threadline run [FEAT-n] \"<message>\"", about: "Send a message; starts or continues the agent", options: &[opt("agent", Some("claude|codex"), "Which agent"), REPO], result: "The feature; `queued` is non-empty when it waits for the current turn", example: "threadline run FEAT-3 \"Build it\"" },
+    Cmd { name: "stop", group: "Features", usage: "threadline stop [FEAT-n]", about: "Stop the agent", options: &[opt("all", None, "Also stop its workers"), REPO], result: "null, or the number of agents stopped with --all", example: "threadline stop FEAT-3" },
+    Cmd { name: "checks run", group: "Features", usage: "threadline checks run [FEAT-n]", about: "Run checks and wait for the result (exit 1 when they fail)", options: &[opt("command", Some("<cmd>"), "Command to run instead of the repository's"), opt("no-wait", None, "Start them and return"), REPO], result: "{command, running, ok, output, duration_ms}", example: "threadline checks run FEAT-3 --json" },
+    Cmd { name: "ship", group: "Features", usage: "threadline ship [FEAT-n]", about: "Open a pull request (or merge with --merge)", options: &[opt("merge", None, "Merge into the base branch instead"), opt("draft", None, "Open the pull request as a draft"), opt("pr", None, "Open a pull request (the default)"), REPO], result: "{method, target, url, commit}", example: "threadline ship FEAT-3 --pr" },
+    Cmd { name: "map run", group: "Features", usage: "threadline map run <screen> | --all", about: "Run a feature-map screen's journeys, or every screen one after another", options: &[opt("all", None, "Every screen"), opt("failing", None, "With --all: only failing screens"), opt("out-of-date", None, "With --all: only out-of-date screens"), opt("wait", None, "Wait and print how each went (exit 1 on a failure)"), opt("timeout", Some("<s>"), "Stop waiting after this many seconds (exit 124)"), REPO], result: "{screen} or the batch {items: [{screen, outcome}]}", example: "threadline map run --all --wait --json" },
+    Cmd { name: "live", group: "Features", usage: "threadline live -- <command>", about: "Serve the JPEG frames a command writes as a live stream for the run panel", options: &[], result: "null", example: "threadline live -- node e2e/run.mjs cart" },
+    Cmd { name: "folder", group: "Folders and terminals", usage: "threadline folder [FEAT-n]", about: "Feature folder, branch and base commit", options: &[REPO], result: "{id, folder, branch, base, exists, kept}", example: "threadline folder FEAT-3 --json" },
+    Cmd { name: "diff", group: "Folders and terminals", usage: "threadline diff [FEAT-n]", about: "The feature's changes as a patch, new files included", options: &[REPO], result: "{patch}", example: "threadline diff FEAT-4 | git apply" },
+    Cmd { name: "terminals list", group: "Folders and terminals", usage: "threadline terminals list [FEAT-n]", about: "Terminals open in the feature's folder", options: &[REPO], result: "[{pane, tab, kind, state}]", example: "threadline terminals list FEAT-3 --json" },
+    Cmd { name: "terminals open", group: "Folders and terminals", usage: "threadline terminals open [FEAT-n]", about: "A new shell in the feature folder", options: &[opt("agent", Some("claude|codex"), "Open an agent instead of a shell"), REPO], result: "{pane}", example: "threadline terminals open FEAT-3" },
+    Cmd { name: "terminals read", group: "Folders and terminals", usage: "threadline terminals read <pane>", about: "What a terminal shows", options: &[REPO], result: "{text, running, exit_code}", example: "threadline terminals read <pane>" },
+    Cmd { name: "terminals send", group: "Folders and terminals", usage: "threadline terminals send <pane> \"<text>\"", about: "Types the text and Enter", options: &[opt("no-enter", None, "Don't press Enter"), REPO], result: "null", example: "threadline terminals send <pane> \"npm test\"" },
+    Cmd { name: "workers", group: "Orchestration", usage: "threadline workers [FEAT-n]", about: "The workers of a lead, with the lead's log", options: &[REPO], result: "{lead, workers, log}", example: "threadline workers FEAT-3 --json" },
+    Cmd {
+        name: "wait",
+        group: "Orchestration",
+        usage: "threadline wait FEAT-n…",
+        about: "Until all settle or one asks; --checks or --map <screen> to wait for those",
+        options: &[
+            opt("until", Some("done|working|needs-you|failed|settled"), "What to wait for (default settled)"),
+            opt("any", None, "Return when any one matches"),
+            opt("checks", None, "Wait for the feature's checks"),
+            opt("map", Some("<screen>"), "Wait for a map screen's journeys"),
+            opt("timeout", Some("<s>"), "Stop waiting after this many seconds (exit 124)"),
+            REPO,
+        ],
+        result: "{met, timed_out, features: [{id, state, question}]}",
+        example: "threadline wait FEAT-4 FEAT-5 --timeout 540",
+    },
+    Cmd { name: "ask", group: "Orchestration", usage: "threadline ask \"<question>\"", about: "Ask your lead or the person; waits for the answer (exit 3 when none came)", options: &[opt("timeout", Some("<s>"), "How long to wait (default 600)")], result: "{answer}", example: "threadline ask \"Reuse the coupon field?\"" },
+    Cmd { name: "reply", group: "Orchestration", usage: "threadline reply FEAT-n \"<answer>\"", about: "Answer what a feature's agent asked", options: &[REPO], result: "The feature", example: "threadline reply FEAT-4 \"Use the coupon field\"" },
+    Cmd { name: "note", group: "Orchestration", usage: "threadline note \"<text>\"", about: "Add a line to the lead's log", options: &[REPO], result: "null", example: "threadline note \"API done\"" },
+    Cmd { name: "guide", group: "Agents", usage: "threadline guide", about: "The operating manual for agents (docs/agents.md)", options: &[], result: "The manual as a string", example: "threadline guide" },
+    Cmd { name: "mcp", group: "Agents", usage: "threadline mcp", about: "An MCP server on stdin/stdout for Claude Code, Codex, Cursor and other agents", options: &[], result: "Speaks MCP; prints nothing else", example: "claude mcp add threadline -- threadline mcp" },
+    Cmd { name: "help", group: "Agents", usage: "threadline help [<command>]", about: "This list, or one command's options (--json for the machine-readable reference)", options: &[], result: "{version, commands: [{name, usage, about, options, result, example}], errors}", example: "threadline help ship --json" },
+    Cmd { name: "daemon status", group: "Other", usage: "threadline daemon status", about: "Whether the background service runs, and its socket", options: &[], result: "{version, running}", example: "threadline daemon status" },
+    Cmd { name: "daemon stop", group: "Other", usage: "threadline daemon stop", about: "Stop the background service", options: &[], result: "null", example: "threadline daemon stop" },
+];
+
+/// The command a line of words names: the longest name its first words match.
+pub fn find(words: &[String]) -> Option<&'static Cmd> {
+    let single = words.len() == 1;
+    let words: Vec<&str> = words
+        .iter()
+        .enumerate()
+        .map(|(i, w)| match (i, w.as_str()) {
+            (0, "send") => "run",
+            (0, "terminal") => "terminals",
+            (0, "worktree") => "folder",
+            (0, "answer") => "reply",
+            (0, "features") if single => "status",
+            (_, other) => other,
+        })
+        .collect();
+    COMMANDS.iter().filter(|c| c.name.split(' ').enumerate().all(|(i, w)| words.get(i) == Some(&w))).max_by_key(|c| c.name.len())
+}
+
+fn options_json(c: &Cmd) -> Value {
+    Value::Array(c.options.iter().map(|o| json!({ "name": format!("--{}", o.name), "value": o.value, "about": o.about })).collect())
+}
+
+pub fn command_json(c: &Cmd) -> Value {
+    json!({ "name": c.name, "group": c.group, "usage": c.usage, "about": c.about, "options": options_json(c), "result": c.result, "example": c.example })
+}
+
+pub fn all_json() -> Value {
+    json!({
+        "version": VERSION,
+        "output": "With --json every command prints one line: {\"ok\": true, \"result\": …} or {\"ok\": false, \"error\": {\"code\", \"message\", \"fix\"}}.",
+        "exit_codes": { "0": "ok", "1": "failed (or checks/journeys failed)", "2": "usage", "3": "ask: no answer yet", "124": "wait timed out; the work goes on" },
+        "global_options": [
+            { "name": "--json", "value": null, "about": "Machine-readable output" },
+            { "name": "--repo", "value": "<path>", "about": "Repository (default: the one you're in)" },
+            { "name": "--help", "value": null, "about": "Help for the command; never runs it" },
+        ],
+        "commands": COMMANDS.iter().map(command_json).collect::<Vec<_>>(),
+        "errors": crate::fail::CODES.iter().map(|(code, about)| json!({ "code": code, "about": about })).collect::<Vec<_>>(),
+    })
+}
+
+pub fn help_text() -> String {
+    let mut out = String::from("threadline — drive Threadline from a terminal, a script or another agent\n\nUsage: threadline <command> [options]\n");
+    let mut group = "";
+    for c in COMMANDS {
+        if c.group != group {
+            group = c.group;
+            out.push_str(&format!("\n{group}\n"));
+        }
+        let usage = c.usage.trim_start_matches("threadline ");
+        if usage.chars().count() > 34 {
+            out.push_str(&format!("  {usage}\n  {:<36}{}\n", "", c.about));
+        } else {
+            out.push_str(&format!("  {usage:<36}{}\n", c.about));
+        }
+    }
+    out.push_str("\nEvery command\n  --json                              {\"ok\": true, \"result\": …} or {\"ok\": false, \"error\": {code, message, fix}}\n  --repo <path>                       Repository (default: the one you're in)\n  --help                              Help for one command (add --json for its reference)\n");
+    out
+}
+
+pub fn command_text(c: &Cmd) -> String {
+    let mut out = format!("{}\n\n{}\n", c.usage, c.about);
+    if !c.options.is_empty() {
+        out.push_str("\nOptions\n");
+        for o in c.options {
+            let flag = match o.value {
+                Some(v) => format!("--{} {v}", o.name),
+                None => format!("--{}", o.name),
+            };
+            out.push_str(&format!("  {flag:<34}{}\n", o.about));
+        }
+    }
+    out.push_str(&format!("\nWith --json, result: {}\nExample: {}\n", c.result, c.example));
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(line: &str) -> Vec<String> {
+        line.split_whitespace().map(String::from).collect()
+    }
+
+    #[test]
+    fn finds_the_longest_matching_command() {
+        assert_eq!(find(&words("feature new x")).map(|c| c.name), Some("feature new"));
+        assert_eq!(find(&words("terminal send p hi")).map(|c| c.name), Some("terminals send"));
+        assert_eq!(find(&words("features")).map(|c| c.name), Some("status"));
+        assert_eq!(find(&words("features list")).map(|c| c.name), Some("features list"));
+        assert_eq!(find(&words("map run --all")).map(|c| c.name), Some("map run"));
+        assert!(find(&words("fly")).is_none());
+    }
+
+    #[test]
+    fn the_reference_is_stable_json() {
+        let all = all_json();
+        assert_eq!(all["version"], VERSION);
+        let names: Vec<&str> = all["commands"].as_array().expect("commands").iter().filter_map(|c| c["name"].as_str()).collect();
+        for n in ["status", "feature new", "ship", "mcp", "guide", "wait"] {
+            assert!(names.contains(&n), "{n} missing");
+        }
+        assert!(all["errors"].as_array().expect("errors").iter().any(|e| e["code"] == "usage"));
+        assert!(help_text().contains("feature new"));
+        assert!(command_text(find(&words("ship")).expect("ship")).contains("--merge"));
+    }
+}

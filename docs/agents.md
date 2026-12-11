@@ -1,0 +1,173 @@
+# Driving Threadline from an agent
+
+Threadline runs coding agents on **features**. Each feature (`FEAT-n`) gets a spec, optional designs, its own git
+worktree and branch, an agent that builds it, checks, map runs and finally a pull request. You can drive all of it
+from another agent: Claude Code in a terminal, Codex, Cursor, or any MCP client, and from scripts.
+
+This manual is the same text `threadline guide` prints, the MCP server serves as `threadline://guide`, and
+Settings → AI agents installs as a skill.
+
+## Connect
+
+**MCP (best for agents).** `threadline mcp` is an MCP server on stdin/stdout. In the app, open
+Settings → AI agents and press **Connect** next to each agent; it adds the server to that agent's settings and
+installs this guide where it reads skills. Or add it by hand:
+
+    claude mcp add threadline -- threadline mcp            # Claude Code
+    codex mcp add threadline -- threadline mcp             # Codex
+    # Cursor, Windsurf, Gemini CLI, Claude Desktop: in their MCP settings
+    { "mcpServers": { "threadline": { "command": "threadline", "args": ["mcp"] } } }
+
+Use the full path to the command if `threadline` isn't on your PATH (Settings → Command line installs it).
+
+**Command line.** Every MCP tool has a `threadline` command. Add `--json` to any command for one line of
+machine-readable output, and `threadline help --json` for the whole command reference.
+
+Both talk to the Threadline background service on this Mac and start it when it isn't running.
+
+## The workflow
+
+1. **Look around.** `all_work` (or `threadline status`) lists every feature by state with `next`, the action that
+   moves it on. `done_inbox` lists what finished recently.
+2. **Start a feature** from one line: `create_feature` with a description (`threadline feature new "…"`).
+   Threadline drafts a spec with acceptance criteria and open questions.
+3. **Settle the spec.** `get_feature` shows it. Answer each open question with `answer_spec_question` (ask the
+   person when it's their call), fix the rest with `edit_spec`, then `approve_spec`.
+4. **Designs (optional).** `draft_designs` asks for a few options; `wait_for` the feature, then `pick_design` with a
+   round and key, or `skip: true`.
+5. **Build.** `send_message` starts the agent in the feature's folder; later messages continue it. `wait_for`
+   returns when it settles or asks something; answer with `reply_to_agent`. `read_thread` shows what it did.
+6. **Verify.** `get_changes` and `get_diff` to review, `run_checks` for tests and lint, `run_map` and
+   `map_results` for the feature map's journeys, `get_screenshot` for a step's screen. When the Mac isn't ready
+   for map runs, `get_ready_status` says what's missing.
+7. **Ship.** `ship` with `confirm: true` opens a pull request (`method: "merge"` merges into the base branch).
+   `merge_pr` with `confirm: true` merges an open pull request. Only after the person agreed.
+
+`repo` is a path or a name from `list_repos`; it defaults to the repository you run in. `id` is like `FEAT-3`.
+
+## MCP tools
+
+| Tool | What it does | CLI |
+|---|---|---|
+| `list_repos` | Repositories open in Threadline | — |
+| `all_work` | Every feature by state, with `next` | `threadline status` |
+| `done_inbox` | What finished in the last two weeks | — |
+| `create_feature` | Start a feature from a description; `message` also starts the build | `threadline feature new "…"` |
+| `get_feature` | Spec, questions, designs, checks, files, last reply, pull request | `threadline feature show FEAT-3` |
+| `edit_spec` | Replace the spec | — |
+| `answer_spec_question` | Answer an open spec question by id | — |
+| `approve_spec` | Approve the spec | `threadline spec approve FEAT-3` |
+| `draft_designs` | Ask for design options | — |
+| `pick_design` | Approve an option, or skip designs | — |
+| `send_message` | Start or continue the build | `threadline run FEAT-3 "…"` |
+| `reply_to_agent` | Answer what the agent asked | `threadline reply FEAT-3 "…"` |
+| `stop` | Stop the agent (`workers: true` also its workers) | `threadline stop FEAT-3` |
+| `wait_for` | Wait until features settle or one asks | `threadline wait FEAT-3` |
+| `read_thread` | The feature's history | — |
+| `get_changes` | Files changed, folder, branch | `threadline folder FEAT-3` |
+| `get_diff` | The changes as a diff, or one file | `threadline diff FEAT-3` |
+| `run_checks` | Run checks and wait for the result | `threadline checks run FEAT-3` |
+| `run_map` | Run one map screen's journeys, or all | `threadline map run <screen>` / `--all` |
+| `map_results` | Map health, or a screen's runs step by step | `threadline wait --map <screen>` |
+| `get_screenshot` | A screenshot from a map run | — |
+| `get_ready_status` | What map runs wait for on this Mac | — |
+| `ship` | Open a pull request or merge (needs `confirm: true`) | `threadline ship FEAT-3` |
+| `merge_pr` | Merge the open pull request (needs `confirm: true`) | — |
+| `guide` | This manual | `threadline guide` |
+
+Every tool answers with a short summary for you to read and the same facts as compact JSON (`structuredContent`).
+Long waits are capped: `wait_for` and `run_checks` return after their timeout with the work still going; call
+them again.
+
+Prompts: `build_feature` (a description) and `check_and_ship` (a feature) walk through the workflow above.
+
+## Examples
+
+Start and build a feature, from the command line:
+
+    threadline feature new "Show the cart count in the header" --json
+    threadline spec approve FEAT-7
+    threadline run FEAT-7 "Build it. Keep the header component's tests passing."
+    threadline wait FEAT-7 --timeout 540
+    threadline diff FEAT-7
+    threadline checks run FEAT-7
+    threadline ship FEAT-7 --pr
+
+The same over MCP: `create_feature {description}` → `get_feature {id}` → `answer_spec_question` / `approve_spec` →
+`send_message {id, message}` → `wait_for {ids: ["FEAT-7"], timeout_seconds: 300}` → `get_diff` → `run_checks` →
+ask the person → `ship {id, confirm: true}`.
+
+## Errors
+
+With `--json`, a failed command prints `{"ok": false, "error": {"code", "message", "fix"}}`; MCP tools answer with
+`isError: true` and the same object under `structuredContent.error`. `fix` says what to do next.
+
+| Code | Means | Do |
+|---|---|---|
+| `usage` | Wrong command, option or argument (exit code 2) | Read `fix`, or `threadline help <command> --json` |
+| `not_a_repo` | No repository given and not run inside one | Pass `repo` / `--repo <path>`; `list_repos` |
+| `no_feature` | No feature named, or it doesn't exist | `all_work` / `threadline status` for ids |
+| `service_unreachable` | The background service doesn't answer | Open Threadline, or `threadline daemon status` |
+| `rejected` | The app refused; the message says why (e.g. the spec is already approved) | Follow the message |
+| `blocked` | Not possible yet (nothing to ship, no checks command) | Do what `fix` says first |
+| `needs_confirm` | `ship` or `merge_pr` without `confirm: true` | Ask the person, then call again with `confirm: true` |
+| `failed` | Anything else | Read the message; retry once |
+
+Exit codes: 0 ok, 1 failed (also failing checks or journeys), 2 usage, 3 `ask` got no answer yet, 124 `wait` timed
+out while the work goes on.
+
+## Inside a Threadline run
+
+When Threadline itself starts you, `threadline` is on your PATH, `$THREADLINE_FEATURE` is the feature you work on
+and `$THREADLINE_REPO` its repository. Commands that take a feature use yours when you leave it out.
+
+### Split work across workers (you are the lead)
+
+Start a worker for a part of your feature that can be done on its own. Each worker is a feature with its own folder
+and branch, started from your branch, and its agent starts right away:
+
+    threadline feature new "API" --parent $THREADLINE_FEATURE --agent codex --prompt "Add POST /gift-cards/redeem with tests. Only touch src/api."
+
+- `--agent` is `claude` or `codex`. Give each worker a self-contained prompt: the goal, the files it may touch, and how to check it.
+- A worker that needs another one's result first: add `--after FEAT-4` (or `--after FEAT-4,FEAT-5`). It starts by itself once
+  those are done, and gives up if one fails. Only a few agents work at once in a repository (3 unless the person changed it); later workers wait for a free slot.
+- Workers can start their own workers the same way, up to 3 levels below the first lead.
+- Wait for workers. `wait` returns when every one has settled (done, failed or stopped) or as soon as one asks a question:
+
+      threadline wait FEAT-4 FEAT-5 --timeout 540
+
+  Run it with your shell tool's longest timeout. If it times out, run it again; the workers keep going.
+- Answer a worker that asked something: `threadline reply FEAT-4 "Use the coupon field"`.
+  If the answer is not yours to give, ask the person instead and wait.
+- Read a worker's result: `threadline feature show FEAT-4` (its last reply is under "Said").
+- Bring its changes into your folder, then check them: `threadline diff FEAT-4 | git apply`
+- Write progress to the log the person sees: `threadline note "API done, starting UI"`.
+- Send a worker more work: `threadline run FEAT-4 "Also handle expired cards"`. Stop one: `threadline stop FEAT-4`.
+
+### Ask (you are a worker, or you need the person)
+
+    threadline ask "Should the card number field reuse the coupon field?"
+
+It waits for the answer (from your lead, or from the person in the app) and prints it. Default wait is 10 minutes
+(`--timeout SECS`). If no answer comes in time, finish your turn and say what you are waiting for; the answer
+arrives as your next message. When you are done, end with a short summary of what you changed and how you checked it.
+
+## All commands
+
+    threadline status                  every feature, its workers and what each is doing
+    threadline feature show FEAT-4     one feature: state, spec, last reply, folder, files changed
+    threadline folder FEAT-4           its folder (a git worktree), branch and base commit
+    threadline diff FEAT-4             its changes as a patch, new files included
+    threadline run FEAT-4 "message"    send a message; starts or continues the feature's agent
+    threadline spec approve FEAT-4     approve a feature's spec
+    threadline checks run FEAT-4       run the repository's checks in its folder and wait for the result
+    threadline wait FEAT-4 --checks    wait for checks someone else started
+    threadline ship FEAT-4 --pr        open a pull request (--merge merges into the base branch)
+    threadline map run <screen> --wait run a feature-map screen's journeys and wait (or: threadline wait --map <screen>)
+    threadline map run --all --wait    run every screen, one after another (--failing, --out-of-date)
+    threadline terminals open FEAT-4   a new shell in the feature's folder (--agent claude|codex for an agent); prints its pane
+    threadline terminals list FEAT-4   terminals open in the feature's folder
+    threadline terminals read <pane>   what a terminal shows
+    threadline terminals send <pane> "npm test"
+    threadline mcp                     the MCP server
+    threadline help <command> --json   one command's options and result, machine-readable

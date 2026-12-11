@@ -496,6 +496,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::CliStatus => json(crate::cli::status()),
         Request::CliInstall => json(crate::cli::install()?),
         Request::CliUninstall => json(crate::cli::uninstall()?),
+        Request::McpClients => json(crate::agent_links::list(&repos.data_dir)),
+        Request::McpConnect { client } => json(crate::agent_links::connect(&repos.data_dir, &client)?),
+        Request::McpDisconnect { client } => json(crate::agent_links::disconnect(&repos.data_dir, &client)?),
     }
 }
 

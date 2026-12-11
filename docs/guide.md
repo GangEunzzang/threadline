@@ -483,6 +483,12 @@ Agents in Threadline runs always have the command, with a short guide (`threadli
 
 Open **Workers · N** at the top of the lead (or **Lead FEAT-3** on a worker) to watch them: one card per worker, nested workers under their own lead, with its agent, state, last reply or question and changed files, and the lead's log below. When a worker asks something with `threadline ask`, its card turns orange; type the answer in the card (or press **Answer …** at the top) and the worker goes on. **Stop all** stops the lead and every worker, and calls off workers still waiting to start.
 
+### Other agents drive Threadline
+
+Claude Code in a terminal, Codex, Cursor and other MCP clients can use Threadline the way you do: list all work and the Done inbox, start a feature from one line, read and edit its spec, answer its questions and approve it, draft and pick designs, start or continue the build, read the thread and the diff, run checks and the map, see screenshots and open a pull request. Open **Settings → AI agents** and press **Connect** next to each agent Threadline found on this Mac. It adds a `threadline` server to that agent's settings (`~/.claude.json`, `~/.codex/config.toml`, `~/.cursor/mcp.json`, Claude Desktop, VS Code, Windsurf, Gemini CLI) without touching anything else in the file, and installs the guide as a skill for Claude Code and Codex. **Disconnect** takes both away. Any other MCP client runs the command shown under the list, or add it yourself: `claude mcp add threadline -- threadline mcp`.
+
+Agents get the full manual from `threadline guide`, the `guide` tool or [For agents](agents.md). `ship` and `merge_pr` do nothing unless the agent passes `confirm: true`, which it's told to do only after you agreed. `threadline help --json` lists every command with its options, and with `--json` errors come back as `{code, message, fix}`.
+
 ## Several repositories
 
 - The sidebar lists the repositories you've added, each with how many features are waiting on you.

@@ -694,6 +694,14 @@ pub enum Request {
     CliInstall,
     #[serde(rename = "cli.uninstall")]
     CliUninstall,
+    /// Agents on this Mac that can use Threadline over MCP, and whether each is connected.
+    #[serde(rename = "mcp.clients")]
+    McpClients,
+    /// Adds Threadline's MCP server to the agent's settings and installs the guide where it reads skills.
+    #[serde(rename = "mcp.connect")]
+    McpConnect { client: String },
+    #[serde(rename = "mcp.disconnect")]
+    McpDisconnect { client: String },
     /// Every agent CLI: the native drivers, the presets and the person's own, with where each was found.
     #[serde(rename = "agents.clis")]
     AgentsClis,
@@ -795,6 +803,35 @@ pub struct CliStatus {
     pub target: String,
     /// `target`'s folder is on the PATH of a new terminal.
     pub on_path: bool,
+}
+
+/// One agent that can drive Threadline through `threadline mcp`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AgentLink {
+    pub id: String,
+    pub name: String,
+    /// Installed on this Mac.
+    pub found: bool,
+    /// Its settings have a `threadline` server.
+    pub connected: bool,
+    /// That server runs this copy of Threadline.
+    pub current: bool,
+    /// The settings file Connect changes.
+    pub config: String,
+    /// Where the guide goes as a skill, for agents that read skills.
+    pub guide: Option<String>,
+    pub guide_installed: bool,
+    /// The settings file couldn't be read; Threadline leaves it alone.
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AgentLinks {
+    /// The command agents run; none when this copy has no command-line tool.
+    pub command: Option<String>,
+    pub clients: Vec<AgentLink>,
 }
 
 pub type Keybindings = std::collections::BTreeMap<String, Option<String>>;

@@ -12,6 +12,7 @@ export const PAGES = [
   { src: "docs/first-feature.md", out: "first-feature.html", nav: "First feature in 10 minutes" },
   { src: "docs/guide.md", out: "guide.html", nav: "User guide" },
   { src: "docs/features.md", out: "features.html", nav: "Features" },
+  { src: "docs/agents.md", out: "agents.html", nav: "For agents" },
   { src: "docs/plugins.md", out: "plugins.html", nav: "Plugins" },
   { src: "docs/architecture.md", out: "architecture.html", nav: "Architecture" },
   { src: "CONTRIBUTING.md", out: "contributing.html", nav: "Contributing" },

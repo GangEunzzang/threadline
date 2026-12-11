@@ -321,6 +321,8 @@ export type { NearLimit } from "./generated/NearLimit";
 export type { RunOutcome } from "./generated/RunOutcome";
 export type { When } from "./generated/When";
 export type { CliStatus } from "./generated/CliStatus";
+export type { AgentLink } from "./generated/AgentLink";
+export type { AgentLinks } from "./generated/AgentLinks";
 export type { DropReason } from "./generated/DropReason";
 export type { LogKind } from "./generated/LogKind";
 export type { LogLine } from "./generated/LogLine";

@@ -1,5 +1,5 @@
-import { execFile } from "node:child_process";
-import { existsSync, lstatSync } from "node:fs";
+import { execFile, spawn } from "node:child_process";
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { connect } from "node:net";
 import { fileURLToPath } from "node:url";
@@ -27,6 +27,53 @@ async function json(t, ...args) {
   const v = JSON.parse(out.stdout);
   if (!v.ok) throw new Error(`threadline ${args.join(" ")}: ${JSON.stringify(v)}`);
   return v.result;
+}
+
+/** `threadline mcp` as an MCP client sees it: newline-delimited JSON-RPC over stdio. */
+function mcp(command, args, env, cwd) {
+  const full = { ...process.env, ...env };
+  for (const k of ["THREADLINE_SOCKET", "THREADLINE_FEATURE", "THREADLINE_REPO"]) if (!env[k]) delete full[k];
+  const child = spawn(command, args, { env: full, cwd, stdio: ["pipe", "pipe", "pipe"] });
+  const waiting = new Map();
+  let buf = "";
+  let err = "";
+  let next = 1;
+  child.stderr.on("data", (d) => (err += d));
+  child.stdout.on("data", (d) => {
+    buf += d;
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const msg = JSON.parse(buf.slice(0, i));
+      buf = buf.slice(i + 1);
+      waiting.get(msg.id)?.(msg);
+      waiting.delete(msg.id);
+    }
+  });
+  const request = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = next++;
+      const timer = setTimeout(() => reject(new Error(`no answer to ${method}: ${err.slice(0, 300)}`)), 60_000);
+      waiting.set(id, (m) => (clearTimeout(timer), m.error ? reject(new Error(`${method}: ${m.error.message}`)) : resolve(m.result)));
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    });
+  return {
+    request,
+    notify: (method) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method }) + "\n"),
+    async tool(name, args, { allowError = false } = {}) {
+      const r = await request("tools/call", { name, arguments: args });
+      if (r.isError && !allowError) throw new Error(`${name}: ${r.content?.[0]?.text}`);
+      return r;
+    },
+    close: () => child.stdin.end(),
+  };
+}
+
+async function handshake(c) {
+  const init = await c.request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1" } });
+  if (init.serverInfo?.name !== "threadline" || !init.instructions) throw new Error(`initialize: ${JSON.stringify(init).slice(0, 300)}`);
+  c.notify("notifications/initialized");
+  const { tools } = await c.request("tools/list");
+  return tools;
 }
 
 export default {
@@ -132,6 +179,150 @@ export default {
         c.on("error", () => resolve(false));
       });
       await t.until(async () => !(await answers()), { timeout: 10_000, what: "the daemon to stop" });
+    });
+  },
+
+  "Connect AI agents in Settings": async (t) => {
+    const claudeDir = join(t.home, ".claude");
+    const claudeJson = join(claudeDir, ".claude.json");
+    const codexToml = join(t.home, ".codex", "config.toml");
+    const cursorJson = join(t.home, ".cursor", "mcp.json");
+    for (const d of [claudeDir, join(t.home, ".codex"), join(t.home, ".cursor")]) mkdirSync(d, { recursive: true });
+    writeFileSync(claudeJson, JSON.stringify({ numStartups: 3, projects: { "/a": { allowedTools: [] } }, mcpServers: { github: { command: "gh-mcp" } } }, null, 2) + "\n");
+    writeFileSync(codexToml, '# my settings\nmodel = "o3"\n\n[mcp_servers.docs]\ncommand = "docs-mcp" # keep\n');
+    rmSync(cursorJson, { force: true });
+    const section = () => t.page.locator("section").filter({ has: t.page.getByRole("heading", { name: "AI agents", exact: true }) });
+    const row = (name) => section().locator("div").filter({ has: t.page.getByText(name, { exact: true }) }).last();
+    await t.step("Settings → AI agents", async () => {
+      await t.open(t.fixture());
+      await t.nav("Settings");
+      const h = t.page.getByRole("heading", { name: "AI agents", exact: true });
+      await h.scrollIntoViewIfNeeded();
+      await t.see(h);
+      for (const name of ["Claude Code", "Codex", "Cursor"]) await t.see(row(name).getByRole("button", { name: "Connect" }));
+      await t.see(row("Windsurf").getByText("Not on this Mac"));
+      await t.see(section().getByText(/threadline mcp$/));
+    });
+    await t.step("Connect Claude Code", async () => {
+      await t.tap(row("Claude Code").getByRole("button", { name: "Connect" }));
+      await t.see(row("Claude Code").getByText("Connected"));
+      await t.see(row("Claude Code").getByText("Guide installed as a skill"));
+      const cfg = JSON.parse(readFileSync(claudeJson, "utf8"));
+      if (cfg.numStartups !== 3 || cfg.mcpServers.github?.command !== "gh-mcp" || !cfg.projects["/a"]) throw new Error(`other entries changed: ${JSON.stringify(cfg)}`);
+      if (cfg.mcpServers.threadline?.args?.[0] !== "mcp") throw new Error(`no threadline entry: ${JSON.stringify(cfg.mcpServers)}`);
+      const skill = readFileSync(join(claudeDir, "skills", "threadline", "SKILL.md"), "utf8");
+      if (!skill.startsWith("---\nname: threadline") || !skill.includes("## The workflow")) throw new Error(`skill: ${skill.slice(0, 200)}`);
+    });
+    await t.step("Connect Codex and Cursor", async () => {
+      await t.tap(row("Codex").getByRole("button", { name: "Connect" }));
+      await t.see(row("Codex").getByText("Connected"));
+      await t.tap(row("Cursor").getByRole("button", { name: "Connect" }));
+      await t.see(row("Cursor").getByText("Connected"));
+      const toml = readFileSync(codexToml, "utf8");
+      if (!toml.startsWith('# my settings\nmodel = "o3"') || !toml.includes('command = "docs-mcp" # keep') || !toml.includes("[mcp_servers.threadline]")) throw new Error(`config.toml: ${toml}`);
+      if (!existsSync(join(t.home, ".codex", "skills", "threadline", "SKILL.md"))) throw new Error("no Codex skill");
+      if (JSON.parse(readFileSync(cursorJson, "utf8")).mcpServers.threadline?.args?.[0] !== "mcp") throw new Error("no Cursor entry");
+    });
+    await t.step("The connected agent reaches Threadline", async () => {
+      const entry = JSON.parse(readFileSync(claudeJson, "utf8")).mcpServers.threadline;
+      const c = mcp(entry.command, entry.args, { ...(entry.env ?? {}) }, t.repo);
+      try {
+        const tools = await handshake(c);
+        if (tools.length < 20) throw new Error(`${tools.length} tools`);
+        const repos = await c.tool("list_repos", {});
+        if (!repos.structuredContent.repos?.length) throw new Error(`list_repos: ${JSON.stringify(repos.structuredContent).slice(0, 300)}`);
+      } finally {
+        c.close();
+      }
+    });
+    await t.step("AI agents in dark", async () => {
+      await t.theme("dark");
+      await section().scrollIntoViewIfNeeded();
+      await t.see(row("Claude Code").getByText("Connected"));
+    });
+    await t.step("Disconnect Claude Code", async () => {
+      await t.tap(row("Claude Code").getByRole("button", { name: "Disconnect" }));
+      await t.see(row("Claude Code").getByRole("button", { name: "Connect" }));
+      const cfg = JSON.parse(readFileSync(claudeJson, "utf8"));
+      if (cfg.mcpServers.threadline || cfg.mcpServers.github?.command !== "gh-mcp") throw new Error(`after disconnect: ${JSON.stringify(cfg.mcpServers)}`);
+      if (existsSync(join(claudeDir, "skills", "threadline"))) throw new Error("the skill is still there");
+    });
+    await t.step("AI agents in Korean", async () => {
+      await t.lang("ko");
+      const h = t.page.getByRole("heading", { name: "AI 에이전트", exact: true });
+      await h.scrollIntoViewIfNeeded();
+      await t.see(t.page.getByText("연결됨").first());
+      await t.see(t.page.getByText("이 Mac에 없음").first());
+    });
+  },
+
+  "Drive a feature over MCP": async (t) => {
+    await t.open(t.fixture());
+    t.scenario([{ mode: "edit", edits: { "src/header.js": "export const header = (n) => `Cart (${n})`;\n" }, text: "Added the header count." }]);
+    const c = mcp(BIN, ["mcp"], { THREADLINE_SOCKET: t.client.sock }, t.repo);
+    try {
+      await t.step("initialize and list tools", async () => {
+        const tools = await handshake(c);
+        for (const name of ["all_work", "create_feature", "approve_spec", "send_message", "wait_for", "get_diff", "run_checks", "run_map", "ship"]) {
+          const tool = tools.find((x) => x.name === name);
+          if (!tool?.description || tool.inputSchema?.type !== "object") throw new Error(`${name}: ${JSON.stringify(tool)}`);
+        }
+        if (!tools.find((x) => x.name === "ship").annotations?.destructiveHint) throw new Error("ship isn't marked destructive");
+      });
+      await t.step("create_feature, then approve_spec", async () => {
+        const r = await c.tool("create_feature", { description: "Show the cart count in the header" });
+        if (r.structuredContent.id !== "FEAT-1") throw new Error(JSON.stringify(r.structuredContent).slice(0, 300));
+        const f = await c.tool("get_feature", { id: "FEAT-1" });
+        if (f.structuredContent.spec_approved !== false || !f.structuredContent.next) throw new Error(JSON.stringify(f.structuredContent).slice(0, 300));
+        await c.tool("approve_spec", { id: "FEAT-1" });
+      });
+      await t.step("send_message and wait_for", async () => {
+        await c.tool("send_message", { id: "FEAT-1", message: "Build the header count" });
+        const w = await c.tool("wait_for", { ids: ["FEAT-1"], timeout_seconds: 60 });
+        if (!w.structuredContent.met) throw new Error(JSON.stringify(w.structuredContent));
+        const changes = await c.tool("get_changes", { id: "FEAT-1" });
+        if (!changes.structuredContent.files.some((f) => f.path === "src/header.js")) throw new Error(JSON.stringify(changes.structuredContent));
+        const diff = await c.tool("get_diff", { id: "FEAT-1" });
+        if (!diff.content[0].text.includes("+export const header")) throw new Error(diff.content[0].text.slice(0, 300));
+        const thread = await c.tool("read_thread", { id: "FEAT-1" });
+        if (!thread.content[0].text.includes("Agent: Added the header count.")) throw new Error(thread.content[0].text.slice(0, 500));
+      });
+      await t.step("ship needs confirm", async () => {
+        const r = await c.tool("ship", { id: "FEAT-1" }, { allowError: true });
+        if (!r.isError || r.structuredContent.error.code !== "needs_confirm") throw new Error(JSON.stringify(r));
+      });
+      await t.step("all_work lists it and the app shows it", async () => {
+        const all = await c.tool("all_work", {});
+        if (!all.structuredContent.features.some((f) => f.id === "FEAT-1" && f.state === "done")) throw new Error(JSON.stringify(all.structuredContent).slice(0, 400));
+        await t.goFeature("FEAT-1");
+        await t.see("Build the header count", 15_000);
+        await t.see("Added the header count.");
+      });
+    } finally {
+      c.close();
+    }
+  },
+
+  "Read the command reference as JSON": async (t) => {
+    await t.open(t.fixture());
+    await t.step("threadline help --json", async () => {
+      const all = await json(t, "help");
+      for (const name of ["feature new", "ship", "mcp", "guide", "wait"]) if (!all.commands.some((c) => c.name === name)) throw new Error(`no ${name}`);
+      if (!all.errors.some((e) => e.code === "usage")) throw new Error("no error codes");
+      const ship = await json(t, "ship", "--help");
+      if (!ship.options.some((o) => o.name === "--merge")) throw new Error(JSON.stringify(ship));
+    });
+    await t.step("Errors carry a code and a fix", async () => {
+      const bad = await tl(t, "fly", "--json", "--allow-fail");
+      const v = JSON.parse(bad.stdout);
+      if (bad.code !== 2 || v.ok || v.error.code !== "usage" || !v.error.fix) throw new Error(`fly: ${bad.code} ${bad.stdout}`);
+      const missing = await tl(t, "feature", "show", "FEAT-99", "--json", "--allow-fail");
+      const m = JSON.parse(missing.stdout);
+      if (missing.code !== 1 || m.error.code !== "no_feature") throw new Error(`FEAT-99: ${missing.stdout}`);
+    });
+    await t.step("threadline guide is the manual", async () => {
+      const { stdout } = await tl(t, "guide");
+      if (!stdout.includes("# Driving Threadline from an agent") || !stdout.includes("needs_confirm")) throw new Error(stdout.slice(0, 200));
     });
   },
 };
