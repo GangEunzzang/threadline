@@ -281,8 +281,9 @@ pub enum Request {
     #[serde(rename = "map.checkout")]
     MapCheckout { repo: String },
     /// Fast-forwards the checkout, or checks out the upstream detached; refused when it has uncommitted changes.
+    /// With `auto`, only when the repository's **Fix the Mac without asking** is on, and the move is listed with what was fixed.
     #[serde(rename = "map.update_checkout")]
-    MapUpdateCheckout { repo: String },
+    MapUpdateCheckout { repo: String, #[serde(default)] #[ts(optional)] auto: Option<bool> },
     #[serde(rename = "setup.starters")]
     SetupStarters { repo: String },
     #[serde(rename = "setup.write_starter")]

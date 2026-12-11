@@ -132,6 +132,7 @@ export type { MapView } from "./generated/MapView";
 export type { MapScreenView } from "./generated/MapScreenView";
 export type { ScreenChange } from "./generated/ScreenChange";
 export type { MapRun } from "./generated/MapRun";
+export type { TestedCode } from "./generated/TestedCode";
 export type { EvidenceStep } from "./generated/EvidenceStep";
 export type { RunSummary } from "./generated/RunSummary";
 export type { StepStatus } from "./generated/StepStatus";

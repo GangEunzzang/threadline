@@ -3,6 +3,7 @@ import type { Blocker } from "./Blocker";
 import type { EvidenceStep } from "./EvidenceStep";
 import type { FeatureId } from "./FeatureId";
 import type { LiveStream } from "./LiveStream";
+import type { TestedCode } from "./TestedCode";
 
 /**
  * One run of a map screen's journeys.
@@ -51,4 +52,4 @@ pinned: boolean,
 /**
  * Its recording was deleted to save space; the step screenshots remain.
  */
-video_cleared: boolean, };
+video_cleared: boolean, tested?: TestedCode | null, };

@@ -43,3 +43,4 @@
 @media (prefers-reduced-motion: reduce) { .dot { animation: none; } .meterFill { transition: none; } }
 .failWhy { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--tl-size-meta); color: var(--tl-muted); }
 .healed { margin: 0; padding: 0 8px; font-size: var(--tl-size-meta); color: var(--tl-sub); }
+.tested { margin: 0; padding-left: 32px; font-size: var(--tl-size-meta); color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }

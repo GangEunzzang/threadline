@@ -3,11 +3,12 @@ import { Button, Icon } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import styles from "./RunAll.module.css";
+import { testedCode } from "./tested";
 
 const text: Dict<
   | "runAll" | "runFailing" | "runStale" | "more" | "progress" | "failedSoFar" | "stop" | "stopping" | "watch" | "runningOne" | "starting"
   | "done" | "stoppedAfter" | "skipped" | "failing" | "dismiss" | "again" | "runAllHint" | "runFailingHint" | "runStaleHint" | "summary"
-  | "blocked" | "blockedMark" | "healed" | "paused"
+  | "blocked" | "blockedMark" | "healed" | "paused" | "tested" | "testedDirty"
 > = {
   en: {
     runAll: "Run all",
@@ -31,6 +32,8 @@ const text: Dict<
     dismiss: "Dismiss",
     again: "Run failing again",
     summary: "Run all result",
+    tested: "Tested {code}",
+    testedDirty: "Tested {code} + uncommitted changes",
     blocked: " · {n} blocked by the Mac",
     blockedMark: "Blocked by the Mac",
     healed: "{n} ran again after the Mac was fixed",
@@ -58,6 +61,8 @@ const text: Dict<
     dismiss: "닫기",
     again: "실패한 화면 다시 실행",
     summary: "전체 실행 결과",
+    tested: "점검한 코드 {code}",
+    testedDirty: "점검한 코드 {code} + 커밋 안 한 변경",
     blocked: " · Mac 환경 문제 {n}",
     blockedMark: "Mac 환경 문제",
     healed: "Mac 문제 해결 후 다시 실행 {n}",
@@ -178,6 +183,11 @@ export function BatchSummary({ batch, onWatch, onDismiss, onAgain }: { batch: Ru
           <Icon name="x" size={13} />
         </Button>
       </div>
+      {batch.tested && (
+        <p className={styles.tested} title={batch.tested.commit}>
+          {t(batch.tested.dirty ? "testedDirty" : "tested", { code: testedCode(batch.tested) })}
+        </p>
+      )}
       {failing.length > 0 && (
         <ul className={styles.failList} aria-label={t("failing")}>
           {failing.map((i) => (

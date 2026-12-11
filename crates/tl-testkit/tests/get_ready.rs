@@ -411,3 +411,44 @@ fn ffmpeg_for_clean_simulator_video_is_installed_only_when_installs_are_allowed(
     finish_last(&q, "#ready#", 0, "Installed");
     wait_until("the run to start", || started(&q).iter().any(|s| s.0.ends_with("#map#home")));
 }
+
+#[test]
+fn services_on_old_code_restart_and_a_stale_dev_build_rebuilds_without_asking() {
+    let p = parts();
+    tl_core::i18n::set_korean(false);
+    map(&p, vec![screen("home", JOURNEY)]);
+    let report = |stale: bool| {
+        let backend = if stale { r#""ready":false,"consent":true,"stale":{"kind":"service","from":"4417007","to":"4e6671c","files":["backend/A.java"],"changed":17},"fix":{"label":"최신 코드로 다시 켜기","command":"ctl.mjs … prepare"}"# } else { r#""ready":true"# };
+        let build = if stale { r#""ready":false,"consent":true,"wait":1500,"stale":{"kind":"build","from":"8f2a49f","to":"4e6671c","files":["mobile/app.json"],"changed":1},"fix":{"label":"개발 빌드 만들어 설치","command":"ctl.mjs … build"}"# } else { r#""ready":true"# };
+        format!(r#"{{"items":[{{"id":"backend","title":"Local server",{backend}}},{{"id":"dev-client","title":"Dev build",{build}}}]}}"#)
+    };
+    *p.harness.report.lock().expect("lock") = report(true);
+
+    assert!(!p.app.get_ready(ReadyGoal::Screen { screen: "home".into() }, false).expect("checks").go);
+    wait_until("the restart and the rebuild to start", || started(&p).iter().any(|s| s.1.ends_with("ctl.mjs app prepare")) && started(&p).iter().any(|s| s.1.ends_with("ctl.mjs app build")));
+    let items = p.app.queue_view().ready.expect("ready").items;
+    let backend = items.iter().find(|i| i.id == "backend").expect("backend");
+    assert_eq!(backend.detail, "Started from 4417007; the code is now 4e6671c, 17 files changed.");
+    assert_eq!((backend.fix.as_deref(), backend.auto, backend.status), (Some("Restart on the latest code"), true, ReadyStatus::Starting));
+    let build = items.iter().find(|i| i.id == "dev-client").expect("dev build");
+    assert_eq!((build.fix.as_deref(), build.auto, build.command.as_deref()), (Some("Rebuild and install"), true, Some("cd qa && node ctl.mjs app build")));
+    assert!(build.detail.contains("8f2a49f") && build.detail.contains("app.json"), "{}", build.detail);
+
+    *p.harness.report.lock().expect("lock") = report(false);
+    finish_last(&p, "ready#1", 0, "준비됨");
+    finish_last(&p, "ready#2", 0, "개발 빌드 설치 끝");
+    wait_until("the run to start", || started(&p).iter().any(|s| s.0.ends_with("#map#home")));
+    assert_eq!(p.app.queue_view().fixed.len(), 2, "both show under what was fixed");
+}
+
+#[test]
+fn with_the_setting_off_a_service_on_old_code_asks_before_restarting() {
+    let p = parts();
+    ask_first(&p);
+    map(&p, vec![screen("home", JOURNEY)]);
+    *p.harness.report.lock().expect("lock") = r#"{"items":[{"id":"metro","title":"Metro","ready":false,"consent":true,"stale":{"kind":"service","from":"a","to":"b"},"fix":{"label":"x","command":"ctl.mjs … prepare"}}]}"#.into();
+    assert!(!p.app.get_ready(ReadyGoal::Screen { screen: "home".into() }, false).expect("checks").go);
+    wait_until("it to ask", || p.app.queue_view().ready.is_some_and(|r| r.phase == ReadyPhase::Asking));
+    assert_eq!(status(&p, "metro"), Some(ReadyStatus::NeedsYou));
+    assert!(started(&p).is_empty());
+}

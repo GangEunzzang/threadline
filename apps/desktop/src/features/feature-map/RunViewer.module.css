@@ -85,3 +85,4 @@
   .pulseDot, .mark.now { animation: none; }
   .title { animation: fade var(--tl-dur) var(--tl-ease-out) both; }
 }
+.tested { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }

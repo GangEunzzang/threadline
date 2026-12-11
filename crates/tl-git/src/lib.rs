@@ -181,6 +181,10 @@ impl Vcs for GitCli {
         git(dir, &["log", "-1", "--format=%s", commit])
     }
 
+    fn message(&self, dir: &Path, commit: &str) -> PortResult<String> {
+        git(dir, &["log", "-1", "--format=%B", commit])
+    }
+
     fn commits_since(&self, dir: &Path, since: &str) -> PortResult<Vec<tl_core::ports::CommitFiles>> {
         if !self.is_ancestor(dir, since, "HEAD") {
             return Err(PortError::new(format!("{since} isn't behind HEAD")));

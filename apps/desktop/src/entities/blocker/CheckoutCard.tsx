@@ -32,8 +32,8 @@ const text: Dict<"behindOne" | "behindMany" | "detached" | "onBranch" | "dirty" 
   },
 };
 
-/** Before a map run: the checkout is behind its upstream, so the run would test old code. Nothing changes without a click. */
-export function CheckoutCard({ repo, view, onUpdated, onRunAnyway, onDismiss }: { repo: string; view: CheckoutView; onUpdated: () => void; onRunAnyway: () => void; onDismiss: () => void }) {
+/** Before a map run: the checkout is behind its upstream, so the run would test old code. Shown when it can't catch up by itself. */
+export function CheckoutCard({ repo, view, error, onUpdated, onRunAnyway, onDismiss }: { repo: string; view: CheckoutView; error?: string | null; onUpdated: () => void; onRunAnyway: () => void; onDismiss: () => void }) {
   const t = useT(text);
   const update = useMutation({ mutationFn: () => call("map.update_checkout", { repo }), onSuccess: (v) => v.behind === 0 && onUpdated() });
   const against = view.against ?? "";
@@ -64,7 +64,7 @@ export function CheckoutCard({ repo, view, onUpdated, onRunAnyway, onDismiss }: 
           {t("notNow")}
         </Button>
       </div>
-      {update.error && <Notice onDismiss={() => update.reset()}>{update.error.message}</Notice>}
+      {update.error ? <Notice onDismiss={() => update.reset()}>{update.error.message}</Notice> : error && <Notice>{error}</Notice>}
     </section>
   );
 }

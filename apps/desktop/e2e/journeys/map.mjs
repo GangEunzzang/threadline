@@ -251,6 +251,8 @@ export default {
   [STALE]: async (t) => {
     const { repo } = behindShop(t);
     await t.open(repo, { name: "map" });
+    await askFirst(t);
+    await t.open(repo, { name: "map" });
     const card = () => t.page.getByRole("alert").filter({ hasText: /commits? behind origin\/main/ });
     await t.step("Run on a detached checkout two commits behind", async () => {
       await runHome(t);
@@ -284,6 +286,19 @@ export default {
       await t.tap(t.page.getByRole("alert").getByRole("button", { name: "Run anyway" }));
       await t.until(async () => (await t.rpc("map.runs", { repo: t.repo, screen: "home", feature: null })).length >= 2, { what: "the second run" });
       if (readFileSync(join(repo, "src/cart.js"), "utf8") !== "export const label = 'Mine';\n") throw new Error("the dirty change was touched");
+    });
+    await t.step("With Fix the Mac without asking it catches up by itself and says what it tested", async () => {
+      git(repo, "checkout", "-q", "--", "src/cart.js");
+      git(repo, "checkout", "-q", "--detach", "origin/main~1");
+      await t.rpc("map.set_ready_settings", { repo: t.repo, settings: { fix_without_asking: true, install_without_asking: false } });
+      await t.open(repo, { name: "map" });
+      await runHome(t);
+      await t.until(async () => git(repo, "rev-parse", "HEAD") === git(repo, "rev-parse", "origin/main"), { what: "the checkout to catch up" });
+      const head = git(repo, "rev-parse", "--short=7", "HEAD");
+      await t.see(runPanel(t).getByText(`Tested ${head} · Add a footer`), 20_000);
+      if (await card().count()) throw new Error("asked although the setting is on");
+      await t.tap(t.page.getByText(/^Fixed on the Mac/));
+      await t.see(t.page.getByText(/Updated to latest/).first());
     });
   },
 
