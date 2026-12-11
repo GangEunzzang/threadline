@@ -926,6 +926,21 @@
               "command": "node apps/desktop/e2e/run.mjs map"
             },
             {
+              "name": "See the device bigger: resize then focus then pop out",
+              "steps": [
+                "Run a screen that plays the simulator as video and one that shows screenshots",
+                "Pick L, drag the handle under the device, press ↓, pick Fit and reload",
+                "Press F, then Esc",
+                "Pop out with the button, Esc; O, click outside",
+                "Pop out the screenshot screen",
+                "Shortcuts dialog lists F and O",
+                "Dark and Korean"
+              ],
+              "pass_when": "The device keeps its shape at every size; L and Fit make it bigger and Fit is remembered for the repository; F fills the panel's height with the steps in a rail and Esc comes back without closing the panel; the pop-out fills at least 70% of the window height with the live step under it and closes on Esc or a click outside",
+              "watch_out": "The pretend Mac's idb plays e2e/fixtures/video/phone.h264; the Cart screen has no video so it shows live.jpg screenshots.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
               "name": "Get ready: Docker off is asked once before Run all",
               "steps": [
                 "A feature-qa style harness whose ready --json says Docker Desktop is off and the local server is down",

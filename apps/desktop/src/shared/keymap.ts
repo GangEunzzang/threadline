@@ -2,14 +2,15 @@ import { call } from "@threadline/api-client";
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
 
-export type Scope = "global" | "feature" | "review" | "composer" | "commit" | "terminal" | "files";
+export type Scope = "global" | "feature" | "review" | "composer" | "commit" | "terminal" | "files" | "map";
 
 export type CommandId =
   | "palette" | "shortcuts" | "jumpFeature" | "newFeature" | "allFeatures" | "back" | "settings" | "nextNeedsYou"
   | "nextTab" | "prevTab" | "toggleTerminal" | "chatTerminal" | "quickOpen"
   | "nextFile" | "prevFile" | "nextChange" | "prevChange" | "markViewed"
   | "send" | "newLine" | "recall" | "mention" | "insertPrompt" | "findChat" | "startSpec" | "commit" | "saveFile"
-  | "splitRight" | "splitDown" | "termFind" | "termClear";
+  | "splitRight" | "splitDown" | "termFind" | "termClear"
+  | "followRun" | "focusDevice" | "popOutDevice";
 
 export type CommandDef = { id: CommandId; scope: Scope; keys: string | null; fixed?: boolean };
 
@@ -46,6 +47,9 @@ export const COMMANDS: CommandDef[] = [
   { id: "splitDown", scope: "terminal", keys: "Mod+Shift+D", fixed: true },
   { id: "termFind", scope: "terminal", keys: "Mod+F", fixed: true },
   { id: "termClear", scope: "terminal", keys: "Mod+K", fixed: true },
+  { id: "followRun", scope: "map", keys: "P", fixed: true },
+  { id: "focusDevice", scope: "map", keys: "F", fixed: true },
+  { id: "popOutDevice", scope: "map", keys: "O", fixed: true },
 ];
 
 const BY_ID = new Map(COMMANDS.map((c) => [c.id, c]));
