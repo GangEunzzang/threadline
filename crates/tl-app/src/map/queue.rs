@@ -24,10 +24,14 @@ impl Queue {
     /// Ends getting ready, keeping what it started on the Mac.
     pub(super) fn retire_prep(&mut self) {
         if let Some(p) = self.prep.take() {
-            self.view.fixed.extend(p.view.log);
-            let over = self.view.fixed.len().saturating_sub(KEEP_FIXED);
-            self.view.fixed.drain(..over);
+            self.note_fixed(p.view.log);
         }
+    }
+
+    pub(super) fn note_fixed(&mut self, notes: Vec<tl_core::ready::ReadyNote>) {
+        self.view.fixed.extend(notes);
+        let over = self.view.fixed.len().saturating_sub(KEEP_FIXED);
+        self.view.fixed.drain(..over);
     }
 
     fn settle_batch(&mut self, screen: &str, run: Option<String>, outcome: BatchOutcome, now: i64) {
@@ -286,8 +290,9 @@ impl App {
         let screens = self.run_all_screens(scope)?;
         let now = self.inner.ports.clock.now_ms();
         let items = screens.iter().map(|s| BatchItem { screen: s.id.clone(), name: s.name.clone(), run: None, outcome: None, env: None }).collect();
+        let tested = self.tested_code(self.repo());
         if let Ok(mut q) = self.inner.queue.lock() {
-            q.view.batch = Some(RunBatch { id: format!("batch-{now}"), scope, started_ms: now, finished_ms: None, stopped: false, items });
+            q.view.batch = Some(RunBatch { id: format!("batch-{now}"), scope, started_ms: now, finished_ms: None, stopped: false, items, tested });
             q.consented = false;
             q.heals.clear();
         }

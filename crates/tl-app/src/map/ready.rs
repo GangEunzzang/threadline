@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use tl_core::blocker::{blocker_for, clear, detect, hint_probe, probe_for_id, probe_name, Blocker, FixAction, MachineFacts, Probe, ProbeState};
 use tl_core::evidence::{MapRun, StepStatus};
 use tl_core::map::MapScreen;
-use tl_core::ready::{ask_kind, asks_first, checkout_of, holder_title, backoff_s, environment_failure, harness_command, parse_report, phase_of, programs, status_of, wait_for, ReadyAsk, FixState, HarnessItem, ItemFacts, ReadyAnswer, ReadyGoal, ReadyItem, ReadyNote, ReadyPhase, ReadySettings, ReadyStatus, ReadyView};
+use tl_core::ready::{ask_kind, asks_first, checkout_of, holder_title, backoff_s, environment_failure, harness_command, parse_report, phase_of, programs, stale_words, status_of, wait_for, ReadyAsk, FixState, HarnessItem, ItemFacts, ReadyAnswer, ReadyGoal, ReadyItem, ReadyNote, ReadyPhase, ReadySettings, ReadyStatus, ReadyView};
 use tl_core::t;
 
 const TICK: Duration = Duration::from_millis(400);
@@ -130,6 +130,14 @@ impl App {
                 need.ask = ReadyAsk::Install;
             }
             need.command = command;
+        }
+        if let Some(stale) = item.stale.as_ref().filter(|_| !item.ready && need.command.is_some()) {
+            let (detail, fix) = stale_words(stale);
+            need.detail = detail;
+            need.fix = Some(fix);
+            need.asks = true;
+            need.ask = ReadyAsk::Fix;
+            return need;
         }
         if !item.ready
             && let Some(port) = item.port

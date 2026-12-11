@@ -247,6 +247,45 @@ pub struct HarnessItem {
     /// The port it serves on, so whoever holds it can be named.
     #[serde(default)]
     pub port: Option<u16>,
+    /// It runs, but from older code than the checkout's.
+    #[serde(default)]
+    pub stale: Option<HarnessStale>,
+}
+
+/// A service started from an older commit, or a dev build installed before native files changed.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct HarnessStale {
+    /// `service` restarts it; `build` rebuilds and reinstalls the app.
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub from: String,
+    #[serde(default)]
+    pub to: String,
+    #[serde(default)]
+    pub files: Vec<String>,
+    #[serde(default)]
+    pub changed: u32,
+}
+
+/// What a stale item says and what its fix is called.
+pub fn stale_words(s: &HarnessStale) -> (String, String) {
+    let (from, to, n) = (s.from.as_str(), s.to.as_str(), s.changed);
+    if s.kind == "build" {
+        let files = s.files.iter().map(|f| f.rsplit('/').next().unwrap_or(f)).collect::<Vec<_>>().join(", ");
+        let detail = if files.is_empty() {
+            t!("The installed build is from {from}; native files changed since.", "설치된 빌드는 {from} 기준. 이후 네이티브 파일 변경")
+        } else {
+            t!("The installed build is from {from}; native files changed since: {files}.", "설치된 빌드는 {from} 기준. 이후 네이티브 파일 변경: {files}")
+        };
+        return (detail, t!("Rebuild and install", "다시 빌드해 설치"));
+    }
+    let detail = match n {
+        0 => t!("Started from {from}; the code is now {to}.", "{from}에서 켜짐. 지금 코드는 {to}"),
+        1 => t!("Started from {from}; the code is now {to}, 1 file changed.", "{from}에서 켜짐. 지금 코드는 {to}, 파일 1개 바뀜"),
+        _ => t!("Started from {from}; the code is now {to}, {n} files changed.", "{from}에서 켜짐. 지금 코드는 {to}, 파일 {n}개 바뀜"),
+    };
+    (detail, t!("Restart on the latest code", "최신 코드로 다시 켜기"))
 }
 
 /// The last JSON object line of the output, so log lines before it don't matter.
@@ -409,6 +448,18 @@ mod tests {
         assert!(r.items[0].consent && !r.items[0].ready);
         assert_eq!(r.items[1].wait, Some(180));
         assert_eq!(parse_report("모르는 명령: ready"), None);
+    }
+
+    #[test]
+    fn reads_what_runs_from_old_code() {
+        crate::i18n::set_korean(false);
+        let out = r#"{"items":[{"id":"backend","title":"Server","ready":false,"consent":true,"stale":{"kind":"service","from":"4417007","to":"4e6671c","files":["backend/A.java"],"changed":17},"fix":{"label":"x","command":"ctl.mjs … prepare"}},{"id":"dev-client","title":"Dev build","ready":false,"stale":{"kind":"build","from":"8f2a49f","to":"4e6671c","files":["mobile/app.json","mobile/package.json (expo-camera)"],"changed":2}}]}"#;
+        let r = parse_report(out).expect("reads");
+        let service = r.items[0].stale.as_ref().expect("stale");
+        assert_eq!(stale_words(service), ("Started from 4417007; the code is now 4e6671c, 17 files changed.".to_string(), "Restart on the latest code".to_string()));
+        let build = r.items[1].stale.as_ref().expect("stale");
+        assert_eq!(stale_words(build).0, "The installed build is from 8f2a49f; native files changed since: app.json, package.json (expo-camera).");
+        assert_eq!(stale_words(build).1, "Rebuild and install");
     }
 
     #[test]

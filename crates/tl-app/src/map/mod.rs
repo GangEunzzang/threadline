@@ -243,7 +243,8 @@ impl App {
         let mut env = self.run_env(feature.map(|f| &f.id), &cwd)?;
         env.extend(journey_env(s, &dir));
         crate::computer::add_path(&mut env, &ports.agent_env);
-        let run = MapRun { id: id.clone(), screen: s.id.clone(), command: command.clone(), started_ms: now, feature: feature.map(|f| f.id.clone()), auto, service: Some(std::process::id()), ..MapRun::default() };
+        let tested = self.tested_code(&cwd);
+        let run = MapRun { id: id.clone(), screen: s.id.clone(), command: command.clone(), started_ms: now, feature: feature.map(|f| f.id.clone()), auto, service: Some(std::process::id()), tested, ..MapRun::default() };
         let _settling = self.inner.settling.lock();
         ports.runs.save(self.repo(), &run)?;
         if let Err(e) = ports.processes.start_with(&key, &cwd, &command, &env) {
