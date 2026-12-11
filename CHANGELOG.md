@@ -102,6 +102,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- A test copy of the app (the e2e harness, the tour, `THREADLINE_KEYCHAIN` set to a test prefix, or `THREADLINE_SECRETS=file`) no longer calls `/usr/bin/security`, which under a throwaway HOME made macOS show a **Keychain Not Found** dialog. Its secrets go to `secrets.json` (mode 600) in the data folder, and reading Claude Code's or a browser's keychain items is unavailable there. In real use, `security` always gets the login user's home, so an overridden HOME can't trigger the dialog either. Every keychain call now goes through the new `tl-keychain` crate.
 - A spec draft or review whose agent run failed no longer says "The agent found no gaps in the spec."
 - "1 steps" on Build progress and screen journeys reads "1 step".
 

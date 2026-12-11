@@ -21,6 +21,7 @@ tl-project = { version = "0.1.0", path = "../tl-project" }
 tl-api = { version = "0.1.0", path = "../tl-api" }
 tl-app = { version = "0.1.0", path = "../tl-app" }
 tl-core = { version = "0.1.0", path = "../tl-core" }
+tl-keychain = { version = "0.1.0", path = "../tl-keychain" }
 tl-deploy = { version = "0.1.0", path = "../tl-deploy" }
 tl-git = { version = "0.1.0", path = "../tl-git" }
 tl-integrations = { version = "0.1.0", path = "../tl-integrations" }
