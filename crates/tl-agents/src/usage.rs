@@ -63,10 +63,8 @@ pub enum Secret {
 /// Reads a generic password from the login keychain. macOS may ask the person first; no answer
 /// within a minute counts as a no.
 pub fn keychain(service: &str, account: &str) -> Secret {
-    if !cfg!(target_os = "macos") {
-        return Secret::Missing;
-    }
-    let Ok(mut child) = Command::new("security")
+    let Some(mut cmd) = tl_keychain::command() else { return Secret::Missing };
+    let Ok(mut child) = cmd
         .args(["find-generic-password", "-s", service, "-a", account, "-w"])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

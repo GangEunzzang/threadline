@@ -1643,7 +1643,18 @@
                 "Remove it"
               ],
               "pass_when": "The variable is listed and kept in the app's data folder, never in the repository; removing it drops it",
-              "watch_out": "Don't add a Keychain secret from a test copy: the env vault writes to the real login keychain (service dev.threadline.env) and ignores THREADLINE_KEYCHAIN",
+              "watch_out": "Keychain secrets in a test copy go to secrets.json in the data folder (THREADLINE_KEYCHAIN), never the login keychain",
+              "command": "node apps/desktop/e2e/run.mjs settings"
+            },
+            {
+              "name": "Keep a secret without the keychain",
+              "steps": [
+                "Sidebar → Repository setup → Secrets and environment",
+                "Name SHOP_TOKEN, Keychain, value tok-e2e-123, Add",
+                "Remove it"
+              ],
+              "pass_when": "The secret reads back (not missing) from secrets.json in the data folder with mode 600; macOS's keychain is never asked",
+              "watch_out": "Needs THREADLINE_KEYCHAIN set to a test prefix; with the real prefix this would write to the login keychain",
               "command": "node apps/desktop/e2e/run.mjs settings"
             },
             {

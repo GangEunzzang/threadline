@@ -4,7 +4,6 @@ use std::collections::HashMap;
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tl_core::browser::{BrowserProfile, BrowserView, Cookie, CookieSource, Jar, SourceProfile, DEFAULT_PROFILE, GUEST_PROFILE};
@@ -333,7 +332,8 @@ fn sources() -> Vec<CookieSource> {
 
 fn chromium(b: &Chromium, profile: &str, domain: &str) -> PortResult<Vec<Cookie>> {
     let db = chromium_db(b, profile).ok_or_else(|| PortError::new(t!("{} has no cookies on this Mac.", "이 Mac의 {}에 쿠키가 없어요.", b.label)))?;
-    let out = Command::new("security")
+    let mut security = tl_keychain::command().ok_or_else(|| PortError::new(t!("{}'s cookie key isn't available here.", "여기서는 {}의 쿠키 키를 쓸 수 없어요.", b.label)))?;
+    let out = security
         .args(["find-generic-password", "-w", "-s", b.service, "-a", b.account])
         .output()
         .map_err(|e| PortError::new(e.to_string()))?;
