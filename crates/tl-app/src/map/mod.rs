@@ -4,6 +4,7 @@ mod prototype;
 mod queue;
 mod ready;
 mod repair;
+mod storage;
 
 pub(crate) use queue::Queue;
 
@@ -117,6 +118,9 @@ impl App {
         }
         runs.retain(|r| !gone.contains(&r.id));
         drop(guard);
+        if !ended_runs.is_empty() || !ended_here.is_empty() {
+            storage::apply(&mut runs, &self.clean_storage());
+        }
         for run in ended_runs {
             self.record_screen_run(&run);
         }

@@ -1,7 +1,7 @@
-import { readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const SECTIONS = ["Appearance", "Keyboard shortcuts", "Notifications", "Agents", "Before map runs", "Plugins", "Privacy", "Git hosts", "Bots"];
+const SECTIONS = ["Appearance", "Keyboard shortcuts", "Notifications", "Agents", "Before map runs", "Run storage", "Plugins", "Privacy", "Git hosts", "Bots"];
 
 async function openSettings(t) {
   await t.open(t.fixture());
@@ -11,7 +11,76 @@ async function openSettings(t) {
 
 const section = (t, name) => t.page.getByRole("heading", { name, exact: true }).first();
 
+/** A finished run of the shop's Home screen in `.threadline/runs`, with a screenshot and recordings of `videos` kilobytes each. */
+function seedRun(repo, { id, at, passed, videos }) {
+  const dir = join(repo, ".threadline", "runs", id);
+  mkdirSync(dir, { recursive: true });
+  const run = { id, screen: "home", command: "node journeys/home.mjs", started_ms: at, finished_ms: at + 5000, exit_code: passed ? 0 : 1, steps: [{ journey: "Add to cart", name: "Open the page", status: passed ? "pass" : "fail", screenshot: "1.jpg" }], video: "run.mp4" };
+  writeFileSync(join(dir, "run.json"), JSON.stringify(run));
+  writeFileSync(join(dir, "1.jpg"), Buffer.alloc(2048));
+  for (const [name, kb] of Object.entries(videos)) writeFileSync(join(dir, name), Buffer.alloc(kb * 1024));
+  return dir;
+}
+
 export default {
+  "Run storage: clean up old videos and keep a run": async (t) => {
+    const repo = t.fixture();
+    const now = Date.now();
+    const leftover = seedRun(repo, { id: `${now - 50_000}-home`, at: now - 50_000, passed: true, videos: { "run.mp4": 100, "raw.mp4": 400 } });
+    await t.step("Opening the repository drops a leftover raw recording", async () => {
+      await t.open(repo);
+      await t.until(() => !existsSync(join(leftover, "raw.mp4")), { what: "raw.mp4 to go" });
+      if (!existsSync(join(leftover, "run.mp4"))) throw new Error("the run's own recording went too");
+    });
+    const dirs = [40_000, 30_000, 20_000, 10_000].map((ago, i) => seedRun(repo, { id: `${now - ago}-home`, at: now - ago, passed: i !== 1, videos: { "run.mp4": 300 } }));
+    await t.step("Settings shows the runs and their size", async () => {
+      await t.nav("Settings");
+      const h = section(t, "Run storage");
+      await h.scrollIntoViewIfNeeded();
+      await t.see(h);
+      await t.see(t.page.getByText(/5 runs · videos 1\.3 MB|5 runs · videos 1 MB/));
+      await t.see(t.page.getByRole("progressbar", { name: "Storage used" }));
+    });
+    await t.step("Clean up now keeps video for the newest two runs and the newest failure", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Clean up now" }));
+      await t.see(t.page.getByText(/Freed \d+ KB/));
+      const kept = [leftover, ...dirs].map((d) => existsSync(join(d, "run.mp4")));
+      if (JSON.stringify(kept) !== JSON.stringify([false, false, true, true, true])) throw new Error(`videos kept: ${kept}`);
+      if (![leftover, ...dirs].every((d) => existsSync(join(d, "1.jpg")))) throw new Error("a screenshot went");
+      const cleared = JSON.parse(readFileSync(join(leftover, "run.json"), "utf8"));
+      if (cleared.video !== null || !cleared.video_cleared) throw new Error(`run.json: ${JSON.stringify(cleared)}`);
+    });
+    await t.step("Keep a run from the map", async () => {
+      await t.nav("Map");
+      const row = t.page.getByRole("button", { name: /^Home/ }).first();
+      if ((await row.getAttribute("aria-expanded")) !== "true") await t.tap(row);
+      await t.tap(t.page.getByRole("tab", { name: "Runs" }));
+      await t.see(t.page.getByText(/^All runs .* of 1\.0 GB · videos/));
+      const chips = t.page.getByRole("listbox", { name: "Runs" }).getByRole("option");
+      await t.tap(chips.nth(2));
+      await t.tap(t.page.getByRole("button", { name: "Keep this run" }));
+      await t.see(t.page.getByRole("button", { name: "Kept", pressed: true }));
+      await t.until(() => JSON.parse(readFileSync(join(dirs[1], "run.json"), "utf8")).pinned, { what: "the pin to be saved" });
+    });
+    await t.step("Fewer videos: the kept run keeps its video", async () => {
+      await t.nav("Settings");
+      await section(t, "Run storage").scrollIntoViewIfNeeded();
+      await t.page.getByRole("combobox", { name: "Keep videos" }).selectOption({ label: "Newest run" });
+      await t.until(() => !existsSync(join(dirs[2], "run.mp4")), { what: "the second newest video to go" });
+      if (!existsSync(join(dirs[3], "run.mp4")) || !existsSync(join(dirs[1], "run.mp4"))) throw new Error("the newest or the kept run lost its video");
+      await t.see(t.page.getByText(/· 1 kept/));
+    });
+    await t.step("Korean and dark", async () => {
+      await t.lang("ko");
+      await t.theme("dark");
+      const h = section(t, "실행 기록 저장 공간");
+      await h.scrollIntoViewIfNeeded();
+      await t.see(h);
+      await t.see(t.page.getByRole("button", { name: "지금 정리" }));
+      await t.see(t.page.getByText(/실행 기록 5개 · 영상/));
+    });
+  },
+
   "Walk every section": async (t) => {
     await t.step("Open Settings from the sidebar", () => openSettings(t));
     for (const name of SECTIONS) {

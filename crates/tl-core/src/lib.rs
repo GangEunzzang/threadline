@@ -47,6 +47,7 @@ pub mod spec;
 pub mod terminal;
 pub mod workspace;
 pub mod stage;
+pub mod storage;
 pub mod say;
 pub use say::Say;
 pub mod usage;

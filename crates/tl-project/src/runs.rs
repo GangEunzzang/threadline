@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tl_core::evidence::{inside_run, parse_manifest, Manifest, MapRun, Pixels};
 use tl_core::ports::{MapRuns, PortError, PortResult};
+use tl_core::storage::{is_video, RunDisk};
 use tl_core::t;
 
 /// Map runs as folders in the repository's `.threadline/runs/`, which Threadline keeps out of git.
@@ -35,6 +36,22 @@ fn mime(name: &str) -> Option<&'static str> {
     }
 }
 
+fn walk(dir: &Path, prefix: &str, d: &mut RunDisk) {
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let Ok(meta) = e.metadata() else { continue };
+        let name = format!("{prefix}{}", e.file_name().to_string_lossy());
+        if meta.is_dir() {
+            walk(&e.path(), &format!("{name}/"), d);
+        } else {
+            d.bytes += meta.len();
+            if is_video(&name) {
+                d.videos.push((name, meta.len()));
+            }
+        }
+    }
+}
+
 impl MapRuns for LocalRuns {
     fn folder(&self, repo: &Path, id: &str) -> PortResult<PathBuf> {
         let dir = root(repo).join(safe_id(id)?);
@@ -51,15 +68,39 @@ impl MapRuns for LocalRuns {
     }
 
     fn list(&self, repo: &Path, screen: &str) -> Vec<MapRun> {
+        let mut runs = self.all(repo);
+        runs.retain(|r| r.screen == screen);
+        runs
+    }
+
+    fn all(&self, repo: &Path) -> Vec<MapRun> {
         let Ok(entries) = fs::read_dir(root(repo)) else { return Vec::new() };
         let mut runs: Vec<MapRun> = entries
             .flatten()
             .filter_map(|e| fs::read_to_string(e.path().join(RECORD)).ok())
             .filter_map(|text| serde_json::from_str::<MapRun>(&text).ok())
-            .filter(|r| r.screen == screen)
             .collect();
         runs.sort_by(|a, b| b.started_ms.cmp(&a.started_ms).then_with(|| b.id.cmp(&a.id)));
         runs
+    }
+
+    fn disk(&self, repo: &Path) -> Vec<RunDisk> {
+        let Ok(entries) = fs::read_dir(root(repo)) else { return Vec::new() };
+        entries
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .map(|e| {
+                let mut d = RunDisk { id: e.file_name().to_string_lossy().into_owned(), ..RunDisk::default() };
+                walk(&e.path(), "", &mut d);
+                d
+            })
+            .collect()
+    }
+
+    fn remove_file(&self, repo: &Path, id: &str, name: &str) {
+        if let (Ok(id), true) = (safe_id(id), inside_run(name)) {
+            let _ = fs::remove_file(root(repo).join(id).join(name));
+        }
     }
 
     /// `stream.json`, written by `threadline live`, stands in for a stream the manifest doesn't name.
@@ -149,6 +190,18 @@ mod tests {
         assert!(runs.file(&repo, "../x", "a.png").is_err());
         assert_eq!(runs.path(&repo, "r1", "a.png"), Some(dir.join("a.png")));
         assert_eq!(runs.path(&repo, "r1", "missing.png"), None);
+        fs::write(dir.join("raw.mp4"), [0u8; 40]).expect("w");
+        fs::create_dir_all(dir.join("clips")).expect("dir");
+        fs::write(dir.join("clips/run.mp4"), [0u8; 10]).expect("w");
+        let d = runs.disk(&repo).into_iter().find(|d| d.id == "r1").expect("disk");
+        let mut videos = d.videos.clone();
+        videos.sort();
+        assert_eq!(videos, vec![("clips/run.mp4".to_string(), 10), ("raw.mp4".to_string(), 40)]);
+        assert!(d.bytes > 50);
+        runs.remove_file(&repo, "r1", "raw.mp4");
+        runs.remove_file(&repo, "r1", "../r2/run.json");
+        assert!(!dir.join("raw.mp4").exists() && root(&repo).join("r2/run.json").exists());
+        assert_eq!(runs.all(&repo).len(), 3);
         runs.remove(&repo, "r1");
         assert_eq!(runs.list(&repo, "home").len(), 1);
         let _ = fs::remove_dir_all(&repo);
