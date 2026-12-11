@@ -7,6 +7,7 @@ import styles from "./RunAll.module.css";
 const text: Dict<
   | "runAll" | "runFailing" | "runStale" | "more" | "progress" | "failedSoFar" | "stop" | "stopping" | "watch" | "runningOne" | "starting"
   | "done" | "stoppedAfter" | "skipped" | "failing" | "dismiss" | "again" | "runAllHint" | "runFailingHint" | "runStaleHint" | "summary"
+  | "blocked" | "blockedMark" | "healed" | "paused"
 > = {
   en: {
     runAll: "Run all",
@@ -30,6 +31,10 @@ const text: Dict<
     dismiss: "Dismiss",
     again: "Run failing again",
     summary: "Run all result",
+    blocked: " · {n} blocked by the Mac",
+    blockedMark: "Blocked by the Mac",
+    healed: "{n} ran again after the Mac was fixed",
+    paused: "Paused at {screen} · getting the Mac ready",
   },
   ko: {
     runAll: "전체 실행",
@@ -53,6 +58,10 @@ const text: Dict<
     dismiss: "닫기",
     again: "실패한 화면 다시 실행",
     summary: "전체 실행 결과",
+    blocked: " · Mac 환경 문제 {n}",
+    blockedMark: "Mac 환경 문제",
+    healed: "Mac 문제 해결 후 다시 실행 {n}",
+    paused: "{screen}에서 일시정지 · Mac 준비 중",
   },
 };
 
@@ -112,13 +121,13 @@ export function RunAllButton({ onRun, busy, failing }: { onRun: (s: RunScope) =>
 }
 
 /** What is running now, in the header: Run all's progress with Stop, or one run; Watch opens the run panel on it. */
-export function RunningPill({ batch, screen, step, watching, onWatch, onStop, stopping }: { batch: RunBatch | null; screen: string; step: string | null; watching: boolean; onWatch: () => void; onStop: () => void; stopping: boolean }) {
+export function RunningPill({ batch, screen, step, watching, onWatch, onStop, stopping, paused = false }: { batch: RunBatch | null; screen: string; step: string | null; watching: boolean; onWatch: () => void; onStop: () => void; stopping: boolean; paused?: boolean }) {
   const t = useT(text);
   const failed = batch ? count(batch, "failed") : 0;
-  const label = batch ? t("progress", { n: Math.min(batch.items.length, batch.items.filter((i) => i.outcome).length + 1), total: batch.items.length, screen }) + (failed > 0 ? t("failedSoFar", { n: failed }) : "") : t("runningOne", { screen });
+  const label = paused ? t("paused", { screen }) : batch ? t("progress", { n: Math.min(batch.items.length, batch.items.filter((i) => i.outcome).length + 1), total: batch.items.length, screen }) + (failed > 0 ? t("failedSoFar", { n: failed }) : "") : t("runningOne", { screen });
   return (
     <span className={styles.pill} role="status" aria-live="polite">
-      <span className={styles.dot} aria-hidden />
+      <span className={`${styles.dot} ${paused ? styles.dotPaused : ""}`} aria-hidden />
       <span className={styles.pillText} title={step ?? undefined}>
         {label}
       </span>
@@ -147,17 +156,20 @@ export function BatchSummary({ batch, onWatch, onDismiss, onAgain }: { batch: Ru
   const passed = count(batch, "passed");
   const failed = count(batch, "failed");
   const skipped = count(batch, "skipped");
+  const blocked = count(batch, "blocked");
+  const healed = batch.items.filter((i) => i.env && (i.outcome === "passed" || i.outcome === "failed")).length;
   const done = batch.items.filter((i) => i.outcome === "passed" || i.outcome === "failed").length;
-  const line = (batch.stopped ? t("stoppedAfter", { done, total: batch.items.length, passed, failed }) : t("done", { total: batch.items.length, passed, failed })) + (skipped ? t("skipped", { n: skipped }) : "");
-  const failing = batch.items.filter((i) => i.outcome === "failed");
+  const line = (batch.stopped ? t("stoppedAfter", { done, total: batch.items.length, passed, failed }) : t("done", { total: batch.items.length, passed, failed })) + (blocked ? t("blocked", { n: blocked }) : "") + (skipped ? t("skipped", { n: skipped }) : "");
+  const failing = batch.items.filter((i) => i.outcome === "failed" || i.outcome === "blocked");
+  const bad = failed + blocked > 0;
   return (
-    <section className={`${styles.summary} ${failed ? styles.bad : styles.good}`} aria-label={t("summary")}>
+    <section className={`${styles.summary} ${bad ? styles.bad : styles.good}`} aria-label={t("summary")}>
       <div className={styles.summaryHead}>
         <span className={styles.summaryIcon} aria-hidden>
-          <Icon name={failed ? "x" : "check"} size={13} />
+          <Icon name={bad ? "x" : "check"} size={13} />
         </span>
         <span className={styles.summaryLine}>{line}</span>
-        {failed > 0 && (
+        {bad && (
           <Button kind="secondary" icon={<Icon name="reload" size={13} />} onClick={onAgain}>
             {t("again")}
           </Button>
@@ -175,12 +187,19 @@ export function BatchSummary({ batch, onWatch, onDismiss, onAgain }: { batch: Ru
                   <Icon name="x" size={10} />
                 </span>
                 <span className={styles.failName}>{i.name}</span>
+                {i.outcome === "blocked" && (
+                  <span className={styles.failWhy} title={i.env ?? undefined}>
+                    {t("blockedMark")}
+                    {i.env ? ` · ${i.env}` : ""}
+                  </span>
+                )}
                 <span className={styles.failWatch}>{t("watch")}</span>
               </button>
             </li>
           ))}
         </ul>
       )}
+      {healed > 0 && <p className={styles.healed}>{t("healed", { n: healed })}</p>}
     </section>
   );
 }

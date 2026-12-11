@@ -275,6 +275,8 @@ pub enum BatchOutcome {
     Stopped,
     /// It couldn't start, e.g. its command was taken off the map meanwhile, or the journey file its command names isn't there.
     Skipped,
+    /// Something on the Mac stopped it and couldn't be fixed, so it never got to test the app.
+    Blocked,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -284,6 +286,9 @@ pub struct BatchItem {
     pub name: String,
     pub run: Option<String>,
     pub outcome: Option<BatchOutcome>,
+    /// What on the Mac got in its way, fixed or not.
+    #[serde(default)]
+    pub env: Option<String>,
 }
 
 /// One Run all on the map: its screens in order with how each went.
@@ -319,6 +324,9 @@ pub struct QueueView {
     /// The latest Run all, kept after it ends until it is cleared.
     #[serde(default)]
     pub batch: Option<RunBatch>,
+    /// Getting the Mac ready before runs start, or while Run all waits on it.
+    #[serde(default)]
+    pub ready: Option<crate::ready::ReadyView>,
 }
 
 impl QueueView {

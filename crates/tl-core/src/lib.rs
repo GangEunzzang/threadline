@@ -40,6 +40,7 @@ pub mod release;
 pub mod resources;
 pub mod secrets;
 pub mod prototype;
+pub mod ready;
 pub mod starter;
 pub mod session;
 pub mod spec;

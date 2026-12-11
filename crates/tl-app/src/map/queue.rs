@@ -12,6 +12,11 @@ pub(crate) struct Queue {
     working: bool,
     /// Set when the run in `view.current` was cancelled, possibly before its command started.
     stop_current: bool,
+    pub(super) prep: Option<super::ready::Prep>,
+    /// The person said yes to fixes that ask first when Run all started, so a pause on the way doesn't ask again.
+    pub(super) consented: bool,
+    /// How often each screen of Run all was run again after the Mac was fixed.
+    heals: std::collections::HashMap<String, u32>,
 }
 
 impl Queue {
@@ -39,7 +44,7 @@ impl Queue {
 
 impl App {
     pub fn queue_view(&self) -> QueueView {
-        self.inner.queue.lock().map(|q| q.view.clone()).unwrap_or_default()
+        self.inner.queue.lock().map(|q| QueueView { ready: q.prep.as_ref().map(|p| p.view.clone()), ..q.view.clone() }).unwrap_or_default()
     }
 
     /// Adds runs that aren't already waiting or running, and starts the worker if it is idle.
@@ -80,21 +85,66 @@ impl App {
             if let Err(e) = &result {
                 eprintln!("queued run of {} skipped: {e}", next.screen);
             }
+            let in_batch = next.feature.is_none() && (next.batch || self.inner.queue.lock().is_ok_and(|q| q.view.current.as_ref().is_some_and(|c| c.batch)));
+            let cancelled = self.current_cancelled();
+            let env = match &result {
+                Ok(Some((id, BatchOutcome::Failed))) if in_batch && !cancelled => self.env_failure(&next.screen, id),
+                _ => None,
+            };
+            if let Some(why) = &env
+                && self.heal(&next, why)
+            {
+                continue;
+            }
             let Ok(mut q) = self.inner.queue.lock() else { return };
-            let currently_batch = q.view.current.as_ref().is_some_and(|c| c.batch);
-            if next.feature.is_none() && (next.batch || currently_batch) {
-                let cancelled = q.stop_current;
+            if in_batch {
                 let outcome = match &result {
                     _ if cancelled => BatchOutcome::Stopped,
+                    Ok(Some(_)) if env.is_some() => BatchOutcome::Blocked,
                     Ok(Some((_, outcome))) => *outcome,
                     Ok(None) | Err(_) => BatchOutcome::Skipped,
                 };
                 let run = result.ok().flatten().map(|(id, _)| id);
                 let now = self.inner.ports.clock.now_ms();
                 q.view.current = None;
+                if let Some(item) = q.view.batch.as_mut().and_then(|b| b.items.iter_mut().find(|i| i.screen == next.screen && i.outcome.is_none())) {
+                    item.env = env.or(item.env.take());
+                }
                 q.settle_batch(&next.screen, run, outcome, now);
             }
         }
+    }
+
+    /// Run all hit something on the Mac: it waits here, gets the Mac ready (asking when it must), then runs the screen again. False when the screen has been run again enough and counts as blocked.
+    fn heal(&self, run: &QueuedRun, why: &str) -> bool {
+        let screens = {
+            let Ok(mut q) = self.inner.queue.lock() else { return false };
+            let tries = q.heals.entry(run.screen.clone()).or_insert(0);
+            *tries += 1;
+            if *tries > super::ready::HEALS {
+                return false;
+            }
+            let tries = *tries;
+            if let Some(item) = q.view.batch.as_mut().and_then(|b| b.items.iter_mut().find(|i| i.screen == run.screen && i.outcome.is_none())) {
+                item.env = Some(why.to_string());
+            }
+            q.view.current = None;
+            q.view.waiting.insert(0, run.clone());
+            let map = self.inner.ports.maps.read(self.repo()).ok().flatten().unwrap_or_default();
+            let consented = q.consented;
+            drop(q);
+            let id = self.begin_prep(tl_core::ready::ReadyGoal::Resume { screen: run.screen.clone(), name: run.name.clone() }, consented);
+            // Something that only refused a connection gets a moment before the screen goes again.
+            std::thread::sleep(Duration::from_secs(u64::from(tl_core::ready::backoff_s(tries))).min(Duration::from_secs(2)));
+            (id, self.screen(&map, &run.screen).map(|s| vec![s]).unwrap_or_default())
+        };
+        let (id, screens) = screens;
+        let ready = self.drive(id, &screens);
+        self.end_prep(id);
+        if !ready {
+            self.stop_run_all();
+        }
+        true
     }
 
     fn current_cancelled(&self) -> bool {
@@ -157,8 +207,8 @@ impl App {
         Ok(Some((id, outcome)))
     }
 
-    /// Queues every screen with a journey command, or only the failing or out-of-date ones, to run one after another.
-    pub fn run_all(&self, scope: RunScope) -> AppResult<QueueView> {
+    /// The screens Run all takes for a scope, or why it can't start.
+    pub(super) fn run_all_screens(&self, scope: RunScope) -> AppResult<Vec<tl_core::map::MapScreen>> {
         if self.queue_view().batch.is_some_and(|b| b.finished_ms.is_none()) {
             return Err(AppError::Rejected(t!("Run all is already going. Stop it first.", "이미 전체 실행 중이에요. 먼저 멈춰 주세요.")));
         }
@@ -185,6 +235,7 @@ impl App {
                     },
                 }
             })
+            .cloned()
             .collect();
         if screens.is_empty() {
             return Err(AppError::Rejected(match scope {
@@ -193,10 +244,18 @@ impl App {
                 RunScope::Stale => t!("Every screen has run since it last changed.", "모든 화면이 마지막 변경 뒤에 실행됐어요."),
             }));
         }
+        Ok(screens)
+    }
+
+    /// Queues every screen with a journey command, or only the failing or out-of-date ones, to run one after another.
+    pub fn run_all(&self, scope: RunScope) -> AppResult<QueueView> {
+        let screens = self.run_all_screens(scope)?;
         let now = self.inner.ports.clock.now_ms();
-        let items = screens.iter().map(|s| BatchItem { screen: s.id.clone(), name: s.name.clone(), run: None, outcome: None }).collect();
+        let items = screens.iter().map(|s| BatchItem { screen: s.id.clone(), name: s.name.clone(), run: None, outcome: None, env: None }).collect();
         if let Ok(mut q) = self.inner.queue.lock() {
             q.view.batch = Some(RunBatch { id: format!("batch-{now}"), scope, started_ms: now, finished_ms: None, stopped: false, items });
+            q.consented = false;
+            q.heals.clear();
         }
         self.enqueue(screens.into_iter().map(|s| QueuedRun { feature: None, screen: s.id.clone(), name: s.name.clone(), auto: false, batch: true }).collect());
         Ok(self.queue_view())
@@ -205,6 +264,9 @@ impl App {
     /// Stops Run all: the screen running now is stopped and the rest are taken off the queue.
     pub fn stop_run_all(&self) -> QueueView {
         if let Ok(mut q) = self.inner.queue.lock() {
+            if let Some(p) = q.prep.as_mut().filter(|p| matches!(p.view.goal, tl_core::ready::ReadyGoal::Resume { .. })) {
+                p.cancelled = true;
+            }
             q.view.waiting.retain(|r| !r.batch);
             if q.view.current.as_ref().is_some_and(|r| r.batch) {
                 q.stop_current = true;

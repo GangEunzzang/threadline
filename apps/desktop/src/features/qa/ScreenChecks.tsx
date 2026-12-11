@@ -1,5 +1,7 @@
 import type { FeatureScreen, FeatureView } from "@threadline/api-client";
 import { Button } from "@threadline/ui";
+import { showsHere } from "../../entities/blocker";
+import { FeatureReady, useFeatureReadyGate } from "../../entities/map";
 import { QueueLine, RunsPanel } from "../../entities/run";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
@@ -85,8 +87,9 @@ export function ScreenChecks({ repo, feature }: { repo: string; feature: Feature
   const go = useRoute((s) => s.go);
   const checks = useScreenChecks(repo, feature.id);
   const run = useRunScreens(repo, feature.id);
+  const ready = useFeatureReadyGate(repo, feature.id);
   const data = checks.data;
-  const mine = data?.queue.current?.feature === feature.id || data?.queue.waiting.some((q) => q.feature === feature.id);
+  const mine = data?.queue.current?.feature === feature.id || data?.queue.waiting.some((q) => q.feature === feature.id) || showsHere(data?.queue.ready, feature.id);
   const runnable = data?.screens.some((s) => s.runnable) ?? false;
   return (
     <section className={styles.spec} aria-label={t("title")}>
@@ -99,12 +102,13 @@ export function ScreenChecks({ repo, feature }: { repo: string; feature: Feature
           </p>
         </div>
         {runnable && (
-          <Button disabled={run.isPending || mine || feature.last_run?.running} onClick={() => run.mutate(undefined)}>
+          <Button disabled={run.isPending || mine || ready.checking || feature.last_run?.running} onClick={() => ready.run(() => run.mutate(undefined))}>
             {mine ? t("queued") : t("run")}
           </Button>
         )}
       </div>
       {data && <QueueLine repo={repo} queue={data.queue} />}
+      <FeatureReady repo={repo} feature={feature.id} queue={data?.queue} gate={ready} />
       {run.error && <Notice onDismiss={() => run.reset()}>{run.error.message}</Notice>}
       {checks.error && <Notice>{checks.error.message}</Notice>}
       {!data && !checks.error && <p className={styles.help}>{t("loading")}</p>}
@@ -117,7 +121,7 @@ export function ScreenChecks({ repo, feature }: { repo: string; feature: Feature
         </div>
       )}
       {data && data.map_exists && data.screens.length === 0 && <p className={styles.help}>{t("noScreens")}</p>}
-      {data?.screens.map((s) => <Screen key={s.id} repo={repo} feature={feature} screen={s} onRunAgain={() => run.mutate(undefined)} />)}
+      {data?.screens.map((s) => <Screen key={s.id} repo={repo} feature={feature} screen={s} onRunAgain={() => ready.run(() => run.mutate(undefined))} />)}
     </section>
   );
 }

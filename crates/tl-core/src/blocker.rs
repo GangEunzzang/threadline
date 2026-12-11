@@ -547,9 +547,9 @@ pub fn clear(probe: &Probe, state: &ProbeState) -> bool {
 /// How long a started fix may take before the card calls it stuck.
 pub fn wait_for(probe: Option<&Probe>) -> u32 {
     match probe {
-        Some(Probe::Docker) => 180,
-        Some(Probe::Simulator { .. } | Probe::Emulator) => 120,
-        Some(Probe::IdbCompanion { .. }) => 20,
+        Some(Probe::Docker | Probe::Simulator { .. } | Probe::Emulator) => 120,
+        Some(Probe::IdbCompanion { .. }) => 30,
+        Some(Probe::Cli { .. }) => 600,
         _ => 30,
     }
 }

@@ -543,14 +543,18 @@ fn batch_summary(b: &tl_core::RunBatch) -> Out {
             Some(O::Passed) => ("✓", "passed"),
             Some(O::Failed) => ("✗", "failed"),
             Some(O::Stopped) => ("-", "stopped"),
+            Some(O::Blocked) => ("!", "blocked by the Mac"),
             Some(O::Skipped) | None => ("-", "skipped"),
         };
-        text.push_str(&format!("{mark} {} {word}{}\n", i.screen, i.run.as_deref().map(|r| format!(" · {r}")).unwrap_or_default()));
+        let why = i.env.as_deref().filter(|_| i.outcome == Some(O::Blocked)).map(|e| format!(" ({e})")).unwrap_or_default();
+        text.push_str(&format!("{mark} {} {word}{why}{}\n", i.screen, i.run.as_deref().map(|r| format!(" · {r}")).unwrap_or_default()));
     }
     let failed = b.count(O::Failed);
-    text.push_str(&format!("{} passed · {failed} failed{}", b.count(O::Passed), if b.stopped { " · stopped" } else { "" }));
+    let blocked = b.count(O::Blocked);
+    let blocked_text = if blocked > 0 { format!(" · {blocked} blocked by the Mac") } else { String::new() };
+    text.push_str(&format!("{} passed · {failed} failed{blocked_text}{}", b.count(O::Passed), if b.stopped { " · stopped" } else { "" }));
     let mut out = Out::new(serde_json::to_value(b).unwrap_or_default(), text);
-    out.code = if failed > 0 || b.stopped { 1 } else { 0 };
+    out.code = if failed > 0 || blocked > 0 || b.stopped { 1 } else { 0 };
     out
 }
 

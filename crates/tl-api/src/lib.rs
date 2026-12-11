@@ -219,6 +219,13 @@ pub enum Request {
     MapStopAll { repo: String },
     #[serde(rename = "map.clear_batch")]
     MapClearBatch { repo: String },
+    /// Checks what the goal's runs need. Everything ready: `go`. Otherwise starts what starts by itself, asks for the rest (`consent` says yes), waits and starts the runs.
+    #[serde(rename = "map.get_ready")]
+    MapGetReady { repo: String, goal: tl_core::ready::ReadyGoal, #[serde(default)] consent: bool },
+    #[serde(rename = "map.ready_cancel")]
+    MapReadyCancel { repo: String },
+    #[serde(rename = "map.ready_anyway")]
+    MapReadyAnyway { repo: String },
     /// Cards for what a failure needs: `needs` from a run's manifest, what `text` (its output) points at, and `probes` to check.
     /// `command` is the run's journey command, so a fix the harness only sketched can be completed from it.
     #[serde(rename = "blockers.find")]

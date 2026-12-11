@@ -1,0 +1,244 @@
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tl_app::{App, Ports};
+use tl_core::blocker::{Probe, ProbeState};
+use tl_core::map::{FeatureMap, Journey, MapArea, MapScreen};
+use tl_core::ports::{AgentEvent, CheckOutcome, Checks};
+use tl_core::ready::{ReadyGoal, ReadyPhase, ReadyStatus};
+use tl_core::{BatchOutcome, RepoConfig, RunScope};
+use tl_store::SqliteEventStore;
+use tl_testkit::{FakeCaptures, FakeDesigns, FakeProbes, FakeProcesses, FakeProject, FakeSystems, FakeTerminals, FakeVcs, FixedClock, MemoryConfig, MemoryDocs, MemoryMaps, MemoryRuns, MemorySpecs, Prompts, ScriptedAgent, ScriptedPrs};
+
+/// A harness whose `ready --json` answers with whatever the test put in `report`.
+#[derive(Default)]
+struct Harness {
+    report: Mutex<String>,
+    asked: Mutex<Vec<String>>,
+}
+
+impl Checks for Harness {
+    fn suggest(&self, _dir: &Path) -> Option<String> {
+        None
+    }
+    fn run(&self, dir: &Path, command: &str) -> CheckOutcome {
+        self.run_with(dir, command, &[])
+    }
+    fn run_with(&self, _dir: &Path, command: &str, _env: &[(String, String)]) -> CheckOutcome {
+        self.asked.lock().expect("lock").push(command.into());
+        CheckOutcome { ok: true, output: self.report.lock().expect("lock").clone(), duration_ms: 1 }
+    }
+}
+
+struct Parts {
+    app: App,
+    maps: Arc<MemoryMaps>,
+    processes: Arc<FakeProcesses>,
+    probes: Arc<FakeProbes>,
+    harness: Arc<Harness>,
+}
+
+fn parts() -> Parts {
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(ScriptedAgent { script: vec![AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }], prompts })];
+    let clock: Arc<dyn tl_core::ports::Clock> = Arc::new(FixedClock::default());
+    let (maps, processes, probes, harness) = (Arc::new(MemoryMaps::default()), Arc::new(FakeProcesses::default()), Arc::new(FakeProbes::default()), Arc::new(Harness::default()));
+    let ports = Ports {
+        providers: Arc::new(Vec::new),
+        computer: Arc::new(tl_testkit::MemoryComputerPrefs::default()),
+        probes: probes.clone(),
+        agent_env: Vec::new(),
+        store: Arc::new(SqliteEventStore::in_memory().expect("store")),
+        specs: Arc::new(MemorySpecs::default()),
+        vcs: Arc::new(FakeVcs::default()),
+        clock: clock.clone(),
+        usage: Arc::new(tl_app::usage::UsageBook::new(agents.clone(), clock)),
+        agents: agents.into(),
+        checks: harness.clone(),
+        prs: Arc::new(ScriptedPrs::default()),
+        project: Arc::new(FakeProject::default()),
+        config: Arc::new(MemoryConfig(Mutex::new(Some(RepoConfig::default())))),
+        designs: Arc::new(FakeDesigns),
+        captures: Arc::new(FakeCaptures),
+        systems: Arc::new(FakeSystems::default()),
+        processes: processes.clone(),
+        issues: Arc::new(tl_testkit::FakeTrackers),
+        maps: maps.clone(),
+        runs: Arc::new(MemoryRuns::default()),
+        deployer: Arc::new(tl_testkit::FakeDeployer::default()),
+        releases: Arc::new(tl_testkit::MemoryReleases::default()),
+        browser: Arc::new(tl_testkit::FakeBrowser::default()),
+        vault: Arc::new(tl_testkit::FakeVault::default()),
+        redactor: Arc::new(tl_core::Redactor::default()),
+        docs: Arc::new(MemoryDocs::default()),
+        files: Arc::new(tl_testkit::MemoryFiles::default()),
+        terminals: Arc::new(FakeTerminals::default()),
+    };
+    let app = App::new(Path::new("/repo"), ports, Arc::new(|_: &tl_core::Event| {})).expect("app");
+    Parts { app, maps, processes, probes, harness }
+}
+
+fn screen(id: &str, command: &str) -> MapScreen {
+    MapScreen { id: id.into(), name: id.to_uppercase(), route: format!("/{id}"), files: vec![format!("src/{id}.js")], journeys: vec![Journey { name: format!("{id} works"), steps: vec!["open it".into()], command: Some(command.into()), ..Journey::default() }] }
+}
+
+fn map(p: &Parts, screens: Vec<MapScreen>) {
+    p.maps.0.lock().expect("lock").replace(FeatureMap { areas: vec![MapArea { name: "App".into(), screens }] });
+}
+
+fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
+    for _ in 0..600 {
+        if done() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    panic!("timed out waiting for {what}");
+}
+
+fn started(p: &Parts) -> Vec<(String, String)> {
+    p.processes.started.lock().expect("lock").iter().map(|s| (s.0.clone(), s.2.clone())).collect()
+}
+
+fn running(p: &Parts, part: &str) -> bool {
+    let finished = p.processes.finished.lock().expect("lock");
+    started(p).iter().any(|s| s.0.contains(part) && !finished.iter().any(|f| f.0 == s.0))
+}
+
+fn finish_last(p: &Parts, part: &str, code: i32, output: &str) {
+    let key = started(p).into_iter().rev().find(|s| s.0.contains(part)).map(|s| s.0).expect("started");
+    p.processes.outputs.lock().expect("lock").push((key.clone(), output.into()));
+    p.processes.finished.lock().expect("lock").push((key, code));
+}
+
+fn status(p: &Parts, id: &str) -> Option<ReadyStatus> {
+    p.app.queue_view().ready.and_then(|r| r.items.into_iter().find(|i| i.id == id)).map(|i| i.status)
+}
+
+const JOURNEY: &str = "cd qa && node ctl.mjs app run home";
+
+#[test]
+fn docker_off_is_asked_once_then_everything_starts_and_run_all_goes() {
+    let p = parts();
+    p.probes.facts.lock().expect("lock").docker_app = true;
+    map(&p, vec![screen("home", JOURNEY), screen("cart", "cd qa && node ctl.mjs app run cart")]);
+    let report = |docker: bool, server: bool| format!(r#"{{"items":[{{"id":"docker","title":"Docker","ready":{docker}}},{{"id":"backend","title":"Local server","ready":{server},"wait":60}}]}}"#);
+    *p.harness.report.lock().expect("lock") = report(false, false);
+    p.probes.set(Probe::Docker, ProbeState::Stopped);
+
+    let answer = p.app.get_ready(ReadyGoal::All { scope: RunScope::All }, false).expect("checks");
+    assert!(!answer.go);
+    assert!(p.harness.asked.lock().expect("lock")[0].ends_with("cd qa && node ctl.mjs app ready --json"), "{:?}", p.harness.asked.lock());
+    wait_until("it to ask", || p.app.queue_view().ready.is_some_and(|r| r.phase == ReadyPhase::Asking));
+    assert_eq!(status(&p, "docker"), Some(ReadyStatus::NeedsYou));
+    assert_eq!(status(&p, "backend"), Some(ReadyStatus::Waiting), "the server waits for Docker");
+    assert!(started(&p).is_empty(), "nothing starts before the person says yes");
+    assert!(p.app.queue_view().batch.is_none());
+
+    p.app.get_ready(ReadyGoal::All { scope: RunScope::All }, true).expect("says yes");
+    wait_until("Docker to start", || started(&p).iter().any(|s| s.1 == "open -a 'Docker'"));
+    assert_eq!(status(&p, "docker"), Some(ReadyStatus::Starting));
+    assert!(!started(&p).iter().any(|s| s.1.ends_with("prepare")), "services wait until Docker is up");
+
+    *p.harness.report.lock().expect("lock") = report(true, false);
+    p.probes.set(Probe::Docker, ProbeState::Ready);
+    wait_until("the harness to start its services", || started(&p).iter().any(|s| s.1 == "cd qa && node ctl.mjs app prepare"));
+    assert_eq!(status(&p, "backend"), Some(ReadyStatus::Starting));
+    assert!(p.app.queue_view().batch.is_none(), "runs wait until everything is ready");
+
+    *p.harness.report.lock().expect("lock") = report(true, true);
+    finish_last(&p, "#ready#", 0, "준비됨  로컬 서버(18080) (12초)");
+    wait_until("Run all to start", || p.app.queue_view().batch.is_some());
+    assert!(p.app.queue_view().ready.is_none(), "the panel goes once the runs start");
+    assert_eq!(started(&p).iter().filter(|s| s.1 == "open -a 'Docker'").count(), 1, "asked once, started once");
+}
+
+#[test]
+fn everything_ready_says_go_without_starting_anything() {
+    let p = parts();
+    map(&p, vec![screen("home", JOURNEY)]);
+    *p.harness.report.lock().expect("lock") = r#"{"items":[{"id":"backend","title":"Local server","ready":true}]}"#.into();
+    let answer = p.app.get_ready(ReadyGoal::Screen { screen: "home".into() }, false).expect("checks");
+    assert!(answer.go && answer.queue.ready.is_none());
+    assert!(started(&p).is_empty());
+    assert!(p.app.get_ready(ReadyGoal::All { scope: RunScope::Failing }, false).is_err(), "nothing is failing: said before getting ready");
+}
+
+#[test]
+fn a_missing_tool_is_offered_for_install_and_the_run_starts_after() {
+    let p = parts();
+    map(&p, vec![screen("home", "maestro test flows/home.yaml")]);
+    p.probes.set(Probe::Cli { name: "maestro".into() }, ProbeState::Missing);
+    assert!(!p.app.get_ready(ReadyGoal::Screen { screen: "home".into() }, false).expect("checks").go);
+    wait_until("it to ask", || p.app.queue_view().ready.is_some_and(|r| r.phase == ReadyPhase::Asking));
+    let item = p.app.queue_view().ready.expect("ready").items.into_iter().find(|i| i.id == "cli:maestro").expect("maestro");
+    assert!(item.consent && item.command.as_deref().is_some_and(|c| c.contains("get.maestro.mobile.dev")), "{item:?}");
+    p.app.get_ready(ReadyGoal::Screen { screen: "home".into() }, true).expect("install");
+    wait_until("the install to start", || started(&p).iter().any(|s| s.1.contains("get.maestro.mobile.dev")));
+    p.probes.set(Probe::Cli { name: "maestro".into() }, ProbeState::Ready);
+    finish_last(&p, "#ready#", 0, "Installed");
+    wait_until("the run to start", || started(&p).iter().any(|s| s.0.ends_with("#map#home")));
+}
+
+#[test]
+fn a_helper_that_dies_mid_batch_pauses_it_heals_and_goes_on() {
+    let p = parts();
+    map(&p, vec![screen("a", "run a"), screen("b", "run b"), screen("c", "run c")]);
+    p.app.run_all(RunScope::All).expect("starts");
+    wait_until("a to start", || started(&p).iter().any(|s| s.0.ends_with("#map#a")));
+    finish_last(&p, "#map#a", 0, "a passed");
+    wait_until("b to start", || started(&p).iter().any(|s| s.0.ends_with("#map#b")));
+    p.probes.set(Probe::IdbCompanion { udid: Some("2FAD0000-1111-2222-3333-444455556666".into()) }, ProbeState::Stopped);
+    finish_last(&p, "#map#b", 1, "앱을 띄우지 못함: Command failed: idb ui describe-all --udid 2FAD0000-1111-2222-3333-444455556666 --json");
+
+    wait_until("Run all to pause and start the helper", || started(&p).iter().any(|s| s.1.contains("idb_companion --udid 2FAD0000-1111-2222-3333-444455556666")));
+    let q = p.app.queue_view();
+    assert!(matches!(q.ready.as_ref().map(|r| &r.goal), Some(ReadyGoal::Resume { screen, .. }) if screen == "b"), "{:?}", q.ready);
+    assert_eq!(q.waiting.iter().map(|w| w.screen.as_str()).collect::<Vec<_>>(), ["b", "c"], "c waits; nothing is marked failed");
+    assert!(q.batch.as_ref().is_some_and(|b| b.items[2].outcome.is_none()));
+
+    p.probes.set(Probe::IdbCompanion { udid: Some("2FAD0000-1111-2222-3333-444455556666".into()) }, ProbeState::Ready);
+    wait_until("b to run again", || running(&p, "#map#b") && p.app.queue_view().current.is_some_and(|c| c.screen == "b"));
+    finish_last(&p, "#map#b", 0, "b passed");
+    wait_until("c to start", || started(&p).iter().any(|s| s.0.ends_with("#map#c")));
+    finish_last(&p, "#map#c", 0, "c passed");
+    wait_until("Run all to end", || p.app.queue_view().batch.is_some_and(|b| b.finished_ms.is_some()));
+    let b = p.app.queue_view().batch.expect("batch");
+    assert_eq!(b.items.iter().map(|i| i.outcome).collect::<Vec<_>>(), [Some(BatchOutcome::Passed); 3]);
+    assert!(b.items[1].env.as_deref().is_some_and(|e| e.contains("control helper")), "{:?}", b.items[1].env);
+}
+
+#[test]
+fn a_mac_that_stays_broken_marks_that_screen_blocked_not_the_rest_failed() {
+    let p = parts();
+    map(&p, vec![screen("a", "run a"), screen("b", "run b")]);
+    p.app.run_all(RunScope::All).expect("starts");
+    for _ in 0..3 {
+        wait_until("a to start", || p.app.queue_view().current.is_some_and(|c| c.screen == "a") && started(&p).iter().any(|s| s.0.ends_with("#map#a")));
+        finish_last(&p, "#map#a", 1, "Error: connect ECONNREFUSED 127.0.0.1:18080");
+        wait_until("a to settle", || !p.app.queue_view().current.is_some_and(|c| c.screen == "a") || p.app.queue_view().ready.is_some());
+        p.processes.started.lock().expect("lock").retain(|s| !s.0.ends_with("#map#a"));
+    }
+    wait_until("b to start", || started(&p).iter().any(|s| s.0.ends_with("#map#b")));
+    finish_last(&p, "#map#b", 1, "expected 3, got 0");
+    wait_until("Run all to end", || p.app.queue_view().batch.is_some_and(|b| b.finished_ms.is_some()));
+    let b = p.app.queue_view().batch.expect("batch");
+    assert_eq!(b.items.iter().map(|i| i.outcome).collect::<Vec<_>>(), [Some(BatchOutcome::Blocked), Some(BatchOutcome::Failed)], "the app's own failure stays a failure");
+}
+
+#[test]
+fn stopping_while_it_waits_on_the_person_stops_run_all() {
+    let p = parts();
+    map(&p, vec![screen("a", "run a"), screen("b", "run b")]);
+    p.app.run_all(RunScope::All).expect("starts");
+    wait_until("a to start", || started(&p).iter().any(|s| s.0.ends_with("#map#a")));
+    p.probes.set(Probe::Docker, ProbeState::Stopped);
+    finish_last(&p, "#map#a", 1, "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?");
+    wait_until("it to ask about Docker", || p.app.queue_view().ready.is_some_and(|r| r.phase == ReadyPhase::Asking));
+    p.app.cancel_ready();
+    wait_until("Run all to end", || p.app.queue_view().batch.is_some_and(|b| b.finished_ms.is_some()));
+    let b = p.app.queue_view().batch.expect("batch");
+    assert!(b.stopped);
+    assert_eq!(b.items.iter().map(|i| i.outcome).collect::<Vec<_>>(), [Some(BatchOutcome::Stopped), Some(BatchOutcome::Stopped)]);
+    wait_until("the panel to go", || p.app.queue_view().ready.is_none());
+}

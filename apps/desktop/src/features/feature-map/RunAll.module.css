@@ -12,6 +12,7 @@
 
 .pill { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 460px; height: 28px; padding: 0 4px 0 10px; border-radius: 999px; background: var(--tl-accent-soft); color: var(--tl-accent-deep); font-size: var(--tl-size-meta); font-weight: var(--tl-weight-medium); }
 .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--tl-accent); animation: pulse 1.2s ease-in-out infinite; }
+.dotPaused { background: var(--tl-you); animation: none; }
 .pillText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .meter { flex: none; width: 48px; height: 4px; border-radius: var(--tl-radius-sm); background: var(--tl-panel); overflow: hidden; }
 .meterFill { display: block; height: 100%; width: 100%; background: var(--tl-accent); transform-origin: left; transform: scaleX(var(--done, 0)); transition: transform var(--tl-dur-slow) var(--tl-ease-out); }
@@ -40,3 +41,5 @@
 }
 @keyframes pillIn { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .dot { animation: none; } .meterFill { transition: none; } }
+.failWhy { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--tl-size-meta); color: var(--tl-muted); }
+.healed { margin: 0; padding: 0 8px; font-size: var(--tl-size-meta); color: var(--tl-sub); }

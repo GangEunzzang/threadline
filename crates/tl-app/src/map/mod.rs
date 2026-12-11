@@ -2,6 +2,7 @@ mod checkout;
 mod living;
 mod prototype;
 mod queue;
+mod ready;
 mod repair;
 
 pub(crate) use queue::Queue;
@@ -296,7 +297,8 @@ impl App {
         }
     }
 
-    fn enqueue_feature(&self, id: &FeatureId, auto: bool) -> AppResult<()> {
+    /// The screens a feature's checks run, with commands, or why there are none.
+    fn feature_run_screens(&self, id: &FeatureId) -> AppResult<Vec<MapScreen>> {
         let feature = self.load(id)?;
         crate::qa::idle_run(&feature)?;
         let map = self.inner.ports.maps.read(self.repo())?.ok_or_else(|| AppError::Rejected(t!("Draft the map first, on the Map screen.", "먼저 지도 화면에서 지도를 그려 주세요.")))?;
@@ -307,6 +309,11 @@ impl App {
                 "이 기능이 바꾸는 화면 중 실행할 사용 흐름 명령이 있는 화면이 없어요."
             )));
         }
+        Ok(screens)
+    }
+
+    fn enqueue_feature(&self, id: &FeatureId, auto: bool) -> AppResult<()> {
+        let screens = self.feature_run_screens(id)?;
         self.enqueue(screens.into_iter().map(|s| tl_core::QueuedRun { feature: Some(id.clone()), screen: s.id, name: s.name, auto, batch: false }).collect());
         Ok(())
     }

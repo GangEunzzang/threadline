@@ -926,6 +926,43 @@
               "command": "node apps/desktop/e2e/run.mjs map"
             },
             {
+              "name": "Get ready: Docker off is asked once before Run all",
+              "steps": [
+                "A feature-qa style harness whose ready --json says Docker Desktop is off and the local server is down",
+                "Run all",
+                "See the Get ready panel",
+                "Start and run",
+                "Korean and dark"
+              ],
+              "pass_when": "Before anything runs the panel lists Docker Desktop is off (Asks first) and the local server (Waits for the rest) and nothing is opened; Start and run opens Docker once, the harness's prepare starts the server, and only then Run all goes and both screens pass",
+              "watch_out": "Runs on a pretend Mac (e2e/fakes/mac): docker, brew, open, xcrun and idb_companion are stand-ins, so nothing real starts, installs or opens.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Run all pauses when a helper dies and goes on",
+              "steps": [
+                "Three screens; the second needs the simulator's control helper, which isn't running",
+                "Run all",
+                "See Run all paused",
+                "The helper starts by itself"
+              ],
+              "pass_when": "Run all pauses at the second screen with the helper listed and the rest unmarked, starts idb_companion without asking, runs the screen again and ends with 3 passed and one ran again after the Mac was fixed",
+              "watch_out": "Runs on a pretend Mac (e2e/fakes/mac): docker, brew, open, xcrun and idb_companion are stand-ins, so nothing real starts, installs or opens.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Get ready: a missing tool is offered for install",
+              "steps": [
+                "A journey command that calls glab on a Mac without it",
+                "Run",
+                "See the install in the Get ready panel",
+                "Start and run"
+              ],
+              "pass_when": "The panel shows brew install glab as Asks first and nothing runs until Start and run; then brew installs it once and the run passes",
+              "watch_out": "Runs on a pretend Mac (e2e/fakes/mac): docker, brew, open, xcrun and idb_companion are stand-ins, so nothing real starts, installs or opens.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
               "name": "A sketched fix is completed and runs",
               "steps": [
                 "A harness that prints `ctl.mjs … down` as its fix",
