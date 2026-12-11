@@ -270,6 +270,11 @@ export function saysLimitHit(text: string): boolean {
   return /usage limit|rate limit|hit your limit|limit reached|limit has been reached/i.test(text);
 }
 
+/** A run that failed because the agent isn't signed in, or its sign-in ran out. */
+export function saysSignedOut(text: string): boolean {
+  return /not logged in|please run \/login|invalid api key|oauth token (has )?expired|authentication[_ ]error|run `?codex login/i.test(text);
+}
+
 export function runSeq(runId: string): number | null {
   const n = Number(runId.split("-run-")[1]);
   return Number.isFinite(n) ? n : null;

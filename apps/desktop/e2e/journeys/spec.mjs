@@ -196,4 +196,36 @@ export default {
       await t.see(t.page.getByRole("button", { name: "Draft the spec" }));
     });
   },
+
+  "Approve with ⌘⇧Enter while a panel is open": async (t) => {
+    await t.open(t.fixture());
+    let f;
+    await t.step("A written spec waiting for approval", async () => {
+      f = await t.feature("Show the cart count in the header\nCustomers see how many items are in the cart.\n\n## Done when\n- The header shows the count", { approve: false, build: false });
+      await t.goFeature(f.id);
+      await t.see(t.page.getByRole("button", { name: "Approve spec" }).first());
+    });
+    await t.step("Open the Files panel, which hides the Next step card", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Files", exact: true }));
+      await t.page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+    });
+    await t.step("⌘⇧Enter approves the spec", async () => {
+      await t.page.keyboard.press("ControlOrMeta+Shift+Enter");
+      await t.until(async () => (await t.rpc("feature.get", { repo: t.repo, id: f.id })).spec_approved, { what: "the spec to be approved" });
+      await t.see(t.page.getByRole("tab", { name: /Design/, selected: true }), 10_000);
+      if (await t.page.getByRole("button", { name: "Files", exact: true, pressed: true }).count()) throw new Error("the Files panel stayed over the next step");
+    });
+    await t.step("⌘K names it too, in Korean and dark", async () => {
+      const second = await t.feature("Free shipping banner\nA banner over 50 dollars.\n\n## Done when\n- The banner shows", { approve: false, build: false });
+      await t.lang("ko");
+      await t.theme("dark");
+      await t.goFeature(second.id);
+      await t.see(t.page.getByRole("button", { name: "스펙 승인" }).first());
+      await t.page.locator("body").click({ position: { x: 700, y: 10 } });
+      await t.page.keyboard.press("ControlOrMeta+k");
+      await t.see(t.page.getByText("다음 할 일: 스펙 승인").first());
+      await t.page.keyboard.press("Enter");
+      await t.until(async () => (await t.rpc("feature.get", { repo: t.repo, id: second.id })).spec_approved, { what: "the second spec to be approved" });
+    });
+  },
 };

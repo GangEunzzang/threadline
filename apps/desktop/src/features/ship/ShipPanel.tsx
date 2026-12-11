@@ -1,7 +1,9 @@
-import type { FeatureView, ShipOptions } from "@threadline/api-client";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { call, type FeatureView, type ShipOptions } from "@threadline/api-client";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Button, Icon } from "@threadline/ui";
 import { Notice } from "../../shared/Notice";
+import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { ago } from "../../shared/time";
 import { useT, type Dict } from "../../shared/i18n";
 import { useState, type ReactNode } from "react";
@@ -20,6 +22,7 @@ const text: Dict<
   | "filesOne" | "files" | "stale" | "mergeTitle" | "mergeAction" | "mergeBody" | "updatePr" | "openPrTitle" | "pushChanges"
   | "openPrAction" | "updateBody" | "openBody" | "stillWorking" | "nothingYet" | "screensWarn"
   | "mergedOnGithub" | "mergedAt" | "prClosed" | "closedBody" | "asDraft" | "prOpenTitle"
+  | "confirmTitle" | "confirmBody" | "noOrigin" | "publish" | "publishing" | "publishHelp" | "orAdd" | "remoteUrl" | "addRemote" | "adding"
 > = {
   en: {
     shipped: "Shipped",
@@ -61,6 +64,16 @@ const text: Dict<
     closedBody: "Open a new pull request below, or reopen this one on {host}.",
     asDraft: "Open as a draft",
     prOpenTitle: "Pull request open against {target}",
+    confirmTitle: "Merge {branch} into {target}?",
+    confirmBody: "Commits the changes and merges them into {target} on this machine. A merge can’t be undone from here.",
+    noOrigin: "This repository has no origin to push to yet.",
+    publish: "Publish to GitHub",
+    publishing: "Publishing…",
+    publishHelp: "Makes a private repository named {name} with the GitHub CLI and pushes {target}.",
+    orAdd: "Or add one you already have",
+    remoteUrl: "Repository address",
+    addRemote: "Add remote",
+    adding: "Adding…",
   },
   ko: {
     shipped: "출시함",
@@ -102,6 +115,16 @@ const text: Dict<
     closedBody: "아래에서 새 PR을 열거나, {host}에서 이 PR을 다시 열어 주세요.",
     asDraft: "초안으로 열기",
     prOpenTitle: "{target} 대상 PR 열림",
+    confirmTitle: "{branch}를 {target}에 병합할까요?",
+    confirmBody: "변경을 커밋하고 이 컴퓨터에서 {target}에 병합 · 여기서 되돌릴 수 없음",
+    noOrigin: "푸시할 origin 원격 없음",
+    publish: "GitHub에 올리기",
+    publishing: "올리는 중…",
+    publishHelp: "GitHub CLI로 비공개 저장소 {name}을(를) 만들고 {target} 푸시",
+    orAdd: "이미 있는 저장소 연결",
+    remoteUrl: "저장소 주소",
+    addRemote: "원격 추가",
+    adding: "추가하는 중…",
   },
 };
 
@@ -156,10 +179,12 @@ function Option({
   blocked,
   primary,
   busy,
+  disabled,
   onClick,
   children,
 }: {
   children?: ReactNode;
+  disabled?: boolean;
   title: string;
   action: string;
   body: string;
@@ -177,7 +202,7 @@ function Option({
         {blocked && <p className={styles.blocked}>{blocked}</p>}
         {children}
       </div>
-      <Button kind={primary ? "primary" : "secondary"} disabled={!!blocked || busy} onClick={onClick}>
+      <Button kind={primary ? "primary" : "secondary"} disabled={!!blocked || busy || disabled} onClick={onClick}>
         {busy ? t("shipping") : action}
       </Button>
     </div>
@@ -204,6 +229,43 @@ function PrText({ feature, title, body, setTitle, setBody }: { feature: FeatureV
   );
 }
 
+function NoOrigin({ repo, target }: { repo: string; target: string }) {
+  const t = useT(text);
+  const client = useQueryClient();
+  const [url, setUrl] = useState("");
+  const add = useMutation({
+    mutationFn: (address?: string) => call("repo.add_origin", { repo, url: address }),
+    onSettled: () => void client.invalidateQueries({ queryKey: ["ship-options", repo] }),
+  });
+  const name = repo.split("/").filter(Boolean).pop() ?? "";
+  const busy = add.isPending;
+  return (
+    <div className={styles.origin}>
+      <p className={styles.blocked}>{t("noOrigin")}</p>
+      <div className={styles.originRow}>
+        <Button icon={<Icon name="up" size={13} />} disabled={busy} onClick={() => add.mutate(undefined)}>
+          {busy && add.variables === undefined ? t("publishing") : t("publish")}
+        </Button>
+        <span className={styles.help}>{t("publishHelp", { name, target })}</span>
+      </div>
+      <span className={styles.help}>{t("orAdd")}</span>
+      <form
+        className={styles.originRow}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (url.trim() && !busy) add.mutate(url.trim());
+        }}
+      >
+        <input className={styles.input} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="git@github.com:you/repo.git" aria-label={t("remoteUrl")} spellCheck={false} autoComplete="off" />
+        <Button type="submit" disabled={!url.trim() || busy}>
+          {busy && add.variables !== undefined ? t("adding") : t("addRemote")}
+        </Button>
+      </form>
+      {add.error && <Notice onDismiss={() => add.reset()}>{add.error.message}</Notice>}
+    </div>
+  );
+}
+
 function Options({ repo, feature, options }: { repo: string; feature: FeatureView; options: ShipOptions }) {
   const t = useT(text);
   const ship = useShip(repo, feature.id);
@@ -219,6 +281,7 @@ function Options({ repo, feature, options }: { repo: string; feature: FeatureVie
   const added = feature.files.reduce((n, f) => n + f.added, 0);
   const removed = feature.files.reduce((n, f) => n + f.removed, 0);
   const busy = ship.isPending;
+  const [confirming, setConfirming] = useState(false);
   return (
     <>
       <dl className={styles.summary}>
@@ -242,17 +305,19 @@ function Options({ repo, feature, options }: { repo: string; feature: FeatureVie
           blocked={options.merge_blocked}
           primary
           busy={busy && ship.variables?.method === "merge"}
-          onClick={() => ship.mutate({ method: "merge" })}
+          onClick={() => setConfirming(true)}
         />
         <Option
           title={reopen ? t("updatePr") : t("openPrTitle")}
           action={reopen ? t("pushChanges") : t("openPrAction")}
           body={reopen ? t("updateBody", { branch: options.branch }) : t("openBody", { branch: options.branch, target: options.pr_base })}
-          blocked={options.pull_request_blocked}
+          blocked={options.no_origin ? null : options.pull_request_blocked}
+          disabled={options.no_origin}
           primary={!!reopen}
           busy={busy && ship.variables?.method === "pull_request"}
           onClick={() => ship.mutate({ method: "pull_request", text: reopen ? undefined : { title, body }, draft: reopen ? undefined : draftPr })}
         >
+          {options.no_origin && <NoOrigin repo={repo} target={options.target} />}
           {!reopen && !options.pull_request_blocked && (
             <label className={styles.check}>
               <input type="checkbox" checked={draftPr} onChange={(e) => setDraftPr(e.target.checked)} />
@@ -263,6 +328,17 @@ function Options({ repo, feature, options }: { repo: string; feature: FeatureVie
       </div>
       {!reopen && !options.pull_request_blocked && <PrText feature={feature} title={title} body={body} setTitle={setTitle} setBody={setBody} />}
       {ship.error && <Notice onDismiss={() => ship.reset()}>{ship.error.message}</Notice>}
+      {confirming && (
+        <ConfirmDialog
+          title={t("confirmTitle", { branch: options.branch, target: options.target })}
+          action={t("mergeAction", { target: options.target })}
+          busy={busy}
+          onConfirm={() => ship.mutate({ method: "merge" }, { onSettled: () => setConfirming(false) })}
+          onClose={() => setConfirming(false)}
+        >
+          {t("confirmBody", { target: options.target })}
+        </ConfirmDialog>
+      )}
     </>
   );
 }

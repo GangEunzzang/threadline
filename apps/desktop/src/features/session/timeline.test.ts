@@ -1,7 +1,7 @@
 import type { Event, EventKind } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
 import { useLang } from "../../shared/i18n";
-import { buildTimeline, latestTasks, saysLimitHit, serverOf, tokenCount, toolLabel, type AgentItem } from "./timeline";
+import { buildTimeline, latestTasks, saysLimitHit, saysSignedOut, serverOf, tokenCount, toolLabel, type AgentItem } from "./timeline";
 
 useLang.getState().setPref("en");
 
@@ -46,6 +46,9 @@ describe("buildTimeline", () => {
   it("tells a plan-limit message from other failures", () => {
     expect(saysLimitHit("Claude AI usage limit reached|1797000000")).toBe(true);
     expect(saysLimitHit("You've hit your limit · resets 3pm")).toBe(true);
+    expect(saysSignedOut("Not logged in · Please run /login")).toBe(true);
+    expect(saysSignedOut("Invalid API key · Please run /login")).toBe(true);
+    expect(saysSignedOut("Built the cart count.")).toBe(false);
     expect(saysLimitHit("Tests failed: 3 of 10")).toBe(false);
   });
 

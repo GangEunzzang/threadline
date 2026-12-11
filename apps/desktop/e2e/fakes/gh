@@ -2,6 +2,7 @@
 // Stand-in for the GitHub CLI so no journey ever reaches a real account. `$TL_FAKE_DIR/gh.json` can script replies:
 // { "auth": true, "replies": [{ "args": "pr view", "stdout": "…", "code": 0 }] }
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { record } from "./scenario.mjs";
 
@@ -31,6 +32,19 @@ if (args[0] === "auth" && args[1] === "login") {
 }
 if (args[0] === "api" && args[1] === "user" && script.auth) {
   console.log(JSON.stringify({ login: "e2e", name: "E2E Person", avatar_url: null }));
+  process.exit(0);
+}
+if (args[0] === "repo" && args[1] === "create" && script.auth) {
+  // A bare repository under $TL_FAKE_DIR stands in for the new GitHub one, set as the remote and pushed like --source --remote --push.
+  const name = args[2];
+  const opt = (k) => args[args.indexOf(k) + 1];
+  const bare = join(process.env.TL_FAKE_DIR, "remotes", `${name}.git`);
+  execFileSync("git", ["init", "--quiet", "--bare", bare]);
+  if (args.includes("--source")) {
+    execFileSync("git", ["-C", opt("--source"), "remote", "add", opt("--remote") ?? "origin", bare]);
+    if (args.includes("--push")) execFileSync("git", ["-C", opt("--source"), "push", "--quiet", "-u", opt("--remote") ?? "origin", "HEAD"]);
+  }
+  console.log(`https://github.com/e2e/${name}`);
   process.exit(0);
 }
 if (args[0] === "auth" && args[1] === "status") {

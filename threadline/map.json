@@ -59,6 +59,15 @@
               "pass_when": "The error offers the fix; the folder gets a first commit of its files and opens",
               "watch_out": "The first commit uses the person's git name, or Threadline's when none is set",
               "command": "node apps/desktop/e2e/run.mjs first-run"
+            },
+            {
+              "name": "Welcome options are compact rows",
+              "steps": [
+                "See the welcome screen"
+              ],
+              "pass_when": "Open, Clone and Try the sample are each one row under 64px tall",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs first-run"
             }
           ]
         },
@@ -259,6 +268,16 @@
               "pass_when": "Focus moves to the second row and Enter opens FEAT-2",
               "watch_out": "Keys are ignored while typing in a field or with a dialog open",
               "command": "node apps/desktop/e2e/run.mjs features"
+            },
+            {
+              "name": "An empty list starts from an issue",
+              "steps": [
+                "Open a repository with no features",
+                "Press start from an issue"
+              ],
+              "pass_when": "The empty list offers start from an issue, not a sample project, and New feature opens on From an issue; You decide on the steps is muted",
+              "watch_out": "The sample project stays on the welcome screen",
+              "command": "node apps/desktop/e2e/run.mjs features"
             }
           ]
         }
@@ -379,6 +398,17 @@
               "pass_when": "The agent gets Build it as the spec says. with the composer's agent and model, then ⌘⇧Enter runs the suggested checks",
               "watch_out": "Start building only replaces an empty composer; a draft is never overwritten",
               "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "A finished run's plan stops counting",
+              "steps": [
+                "Approve a spec",
+                "The agent plans two steps and never ticks them",
+                "The run finishes"
+              ],
+              "pass_when": "The plan's title reads Plan, not Plan · 0 of 2 done",
+              "watch_out": "A failed or running run still shows the count",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
             }
           ]
         }
@@ -463,6 +493,18 @@
               ],
               "pass_when": "The chat shows the failure, no line says the agent found no gaps, and Draft the spec is still offered",
               "watch_out": "A failed review or draft records no questions",
+              "command": "node apps/desktop/e2e/run.mjs spec"
+            },
+            {
+              "name": "Approve with ⌘⇧Enter while a panel is open",
+              "steps": [
+                "A written spec waiting for approval",
+                "Open the Files panel",
+                "Press ⌘⇧Enter",
+                "⌘K Enter on a second spec in Korean"
+              ],
+              "pass_when": "The shortcut approves the spec even with the Next step card hidden; ⌘K lists Next step: Approve spec",
+              "watch_out": "Typing in the spec editor is saved before it approves",
               "command": "node apps/desktop/e2e/run.mjs spec"
             }
           ]
@@ -579,6 +621,15 @@
               "pass_when": "Search says \"No designs for this screen yet\" with Show all designs and no empty group; Shipped on Cart says \"Nothing matches these filters\" and Clear filters brings the coupon design back",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs design"
+            },
+            {
+              "name": "Sign in to a page before capturing it",
+              "steps": [
+                "Open the Design step"
+              ],
+              "pass_when": "The button reads Sign in to the page… with a tooltip saying what it does",
+              "watch_out": "It signs in with the preview's browser profile",
+              "command": "node apps/desktop/e2e/run.mjs design"
             }
           ]
         }
@@ -674,6 +725,15 @@
               "pass_when": "Both files are committed with a drafted message",
               "watch_out": "The drafted message uses the repository's commit recipe, not an agent run",
               "command": "node apps/desktop/e2e/run.mjs changes"
+            },
+            {
+              "name": "Design drafts count beside the code",
+              "steps": [
+                "Build a feature that changed one file and left two design drafts"
+              ],
+              "pass_when": "The Build step reads 1 file changed + 2 design drafts and the Changes tab counts 3",
+              "watch_out": "Drafts are files under threadline/designs/",
+              "command": "node apps/desktop/e2e/run.mjs changes"
             }
           ]
         }
@@ -748,6 +808,16 @@
               "pass_when": "Setup suggests cd mobile && npm test, and the second feature runs echo ok without typing",
               "watch_out": "The command typed last in this repository beats a guess; threadline/config.json checks beats both",
               "command": "node apps/desktop/e2e/run.mjs checks"
+            },
+            {
+              "name": "Install the packages the checks need",
+              "steps": [
+                "Checks fail with jest: command not found in a folder with package.json and no node_modules",
+                "Press Install dependencies"
+              ],
+              "pass_when": "One card says the packages aren't installed (no second card about jest); npm install runs in the feature folder and the checks run again and pass",
+              "watch_out": "npm is a stand-in that only makes node_modules; the lockfile picks pnpm, yarn, bun or npm ci",
+              "command": "node apps/desktop/e2e/run.mjs checks"
             }
           ]
         }
@@ -809,6 +879,38 @@
               ],
               "pass_when": "docs/features/FEAT-1.md is on main with the feature's title and decisions, and the Docs screen shows it",
               "watch_out": "Turned off in Repository setup, nothing is written",
+              "command": "node apps/desktop/e2e/run.mjs ship"
+            },
+            {
+              "name": "Merging asks first",
+              "steps": [
+                "Open Ship on a built feature",
+                "Press Merge into main",
+                "Cancel, then merge in Korean"
+              ],
+              "pass_when": "A dialog asks before the merge; Cancel leaves main and the feature as they were; confirming merges",
+              "watch_out": "DESIGN.md lists merge among the actions that can't be undone, so it confirms instead of an undo toast",
+              "command": "node apps/desktop/e2e/run.mjs ship"
+            },
+            {
+              "name": "Publish a repository that has no remote",
+              "steps": [
+                "Open Ship in a repository without origin",
+                "Press Publish to GitHub"
+              ],
+              "pass_when": "Instead of a red error, the pull request option offers Publish to GitHub; gh repo create --private runs, origin is set and main is pushed, and Open pull request turns on",
+              "watch_out": "The gh stand-in makes a bare folder for the new repository",
+              "command": "node apps/desktop/e2e/run.mjs ship"
+            },
+            {
+              "name": "Add a remote by its address",
+              "steps": [
+                "Open Ship in a repository without origin",
+                "Paste a repository address",
+                "Press Add remote"
+              ],
+              "pass_when": "origin is the address and main is pushed to it",
+              "watch_out": "A bare folder stands in for the remote",
               "command": "node apps/desktop/e2e/run.mjs ship"
             }
           ]
@@ -1218,6 +1320,17 @@
               "pass_when": "The Map is a grid of screenshot cards grouped by area, each with a health dot and 3/3, Out of date, New or No journey; a card opens the screen with the features that changed it; List is kept after a reload",
               "watch_out": "Run and Watch sit on the card; the opened panel doesn't repeat them",
               "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Map updates commit on their own",
+              "steps": [
+                "The map follows the code",
+                "A commit adds a page",
+                "Open Repository setup"
+              ],
+              "pass_when": "The map update is its own Update the map commit of threadline/map.json, so setup doesn't say uncommitted changes",
+              "watch_out": "Only tracked map files are committed, never the person's staged work; a detached checkout or a merge in progress is left alone",
+              "command": "node apps/desktop/e2e/run.mjs map"
             }
           ]
         }
@@ -1516,6 +1629,27 @@
               ],
               "pass_when": "Each installed agent has Add account and the limit switch options show",
               "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs agents"
+            },
+            {
+              "name": "Sign in from the Agents page",
+              "steps": [
+                "Open Agents",
+                "Press Sign in under Plan limits"
+              ],
+              "pass_when": "A signed-out agent reads Not signed in. with a Sign in button that opens the agent's own sign-in inside the app",
+              "watch_out": "The stand-in claude has no interactive sign-in, so the sheet only opens",
+              "command": "node apps/desktop/e2e/run.mjs agents"
+            },
+            {
+              "name": "A signed-out run offers to sign in",
+              "steps": [
+                "Approve a spec",
+                "Build; the agent answers Not logged in · Please run /login",
+                "Press Sign in under the failure"
+              ],
+              "pass_when": "The failed run shows a Sign in button that opens the sign-in sheet for Claude Code",
+              "watch_out": "Matches Not logged in, Invalid API key, expired OAuth tokens and codex login",
               "command": "node apps/desktop/e2e/run.mjs agents"
             }
           ]

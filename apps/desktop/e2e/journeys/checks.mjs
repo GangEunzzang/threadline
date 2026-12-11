@@ -1,8 +1,22 @@
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { macCalls, pretendMac } from "../lib/mac.mjs";
+import { FAKES } from "../lib/paths.mjs";
 
 const MISSING_TOOL = "A missing tool in the checks";
+const NO_PACKAGES = "Install the packages the checks need";
 
-export const env = ({ fakeDir, journey }) => (journey === MISSING_TOOL ? pretendMac({ fakeDir, tools: ["brew"] }) : {});
+/** npm that only makes node_modules, so the install needs no network. */
+function fakeNpm(fakeDir) {
+  const bin = join(fakeDir, "npm-bin");
+  mkdirSync(bin, { recursive: true });
+  const npm = join(bin, "npm");
+  writeFileSync(npm, `#!/bin/sh\necho "$@" >> "${join(fakeDir, "npm-calls.txt")}"\nmkdir -p node_modules/.bin\necho "added 0 packages"\n`);
+  chmodSync(npm, 0o755);
+  return { PATH: `${bin}:${FAKES}:${process.env.PATH}`, THREADLINE_TOOL_DIRS: "" };
+}
+
+export const env = ({ fakeDir, journey }) => (journey === MISSING_TOOL ? pretendMac({ fakeDir, tools: ["brew"] }) : journey === NO_PACKAGES ? fakeNpm(fakeDir) : {});
 
 const SPEC = "Show the cart count in the header\nCustomers see how many items are in the cart.\n\n## Done when\n- The header shows the count\n- An empty cart shows 0";
 
@@ -145,6 +159,38 @@ export default {
       await t.until(async () => (await t.rpc("feature.get", { repo: t.repo, id: second.id })).checks?.ok === true, { what: "the second feature's checks" });
       await t.see(t.page.getByText("Passed", { exact: true }).first(), 10_000);
       if ((await t.page.getByLabel("Command").inputValue()) !== "echo ok") throw new Error("the remembered command isn't shown");
+    });
+  },
+
+  [NO_PACKAGES]: async (t) => {
+    await t.open(t.fixture());
+    let f;
+    const command = `test -d node_modules || { echo "sh: jest: command not found" >&2; exit 127; }`;
+    await t.step("Checks fail because jest isn't there", async () => {
+      f = await built(t, { "src/header.js": "export const header = (n) => `Cart (${n})`;\n" });
+      await t.rpc("checks.run", { repo: t.repo, id: f.id, command });
+      await t.until(async () => (await t.rpc("feature.get", { repo: t.repo, id: f.id })).checks?.ok === false, { what: "the checks to fail" });
+      await checksTab(t);
+    });
+    await t.step("The card names the missing packages and offers to install them", async () => {
+      await t.see(t.page.getByRole("heading", { name: "The packages aren’t installed in this feature’s folder" }), 15_000);
+      await t.see(t.page.getByText(/npm install/).first());
+      if (await t.page.getByRole("heading", { name: /`jest` isn’t installed/ }).isVisible()) throw new Error("a second card blames jest");
+    });
+    await t.step("Install dependencies runs npm in the feature folder, then the checks again", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Install dependencies" }));
+      await t.until(async () => (await t.rpc("feature.get", { repo: t.repo, id: f.id })).checks?.ok === true, { timeout: 30_000, what: "the checks to pass after the install" });
+      const folder = (await t.rpc("feature.get", { repo: t.repo, id: f.id })).last_run.worktree;
+      if (!existsSync(join(folder, "node_modules"))) throw new Error("node_modules isn't in the feature folder");
+      if (!readFileSync(join(t.fakeDir, "npm-calls.txt"), "utf8").includes("install")) throw new Error("npm install never ran");
+      await t.see(t.page.getByText("Passed", { exact: true }).first(), 10_000);
+    });
+    await t.step("In Korean, dark", async () => {
+      await t.rpc("checks.run", { repo: t.repo, id: f.id, command: "exit 3" });
+      await t.lang("ko");
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("tab", { name: /점검/ }));
+      await t.see(t.page.getByText("실패", { exact: true }).first(), 15_000);
     });
   },
 };

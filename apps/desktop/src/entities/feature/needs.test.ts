@@ -34,7 +34,8 @@ describe("needOf", () => {
     useLang.getState().setPref("en");
     const q = (answer: string | null) => ({ id: "q", question: "Per size?", options: [], answer });
     expect(needOf(feature({ spec: "needs_you" }, { questions: [q(null), q(null)] } as Partial<FeatureView>))).toMatchObject({ text: "Answer the agent’s 2 questions", action: "Answer" });
-    expect(needOf(feature({ spec: "needs_you" }, { questions: [q("Yes")] } as Partial<FeatureView>))?.text).toBe("Spec waiting for your approval");
+    expect(needOf(feature({ spec: "needs_you" }, { questions: [q("Yes")] } as Partial<FeatureView>))).toMatchObject({ text: "Spec waiting for your approval", action: "Approve spec", approve: true });
+    expect(needOf(feature({ spec: "needs_you" }, { reviewing: true } as Partial<FeatureView>))?.approve).toBeUndefined();
     expect(needOf(feature({ spec: "needs_you" }, { spec: "Dark mode" }))).toMatchObject({ text: "Only the request is written", action: "Write the spec" });
   });
 

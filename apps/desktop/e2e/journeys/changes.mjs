@@ -218,4 +218,25 @@ export default {
       if (!status.head?.subject) throw new Error("the commit has no message");
     });
   },
+
+  "Design drafts count beside the code": async (t) => {
+    await t.open(t.fixture());
+    let f;
+    await t.step("A build that changed one file, with two design drafts in the folder", async () => {
+      t.scenario([{ mode: "edit", edits: { "src/header.js": "export const header = (n) => `Cart (${n})`;\n", "threadline/designs/cart-count/v1/A.html": "<p>A</p>\n", "threadline/designs/cart-count/v1/B.html": "<p>B</p>\n" }, text: "Built it." }]);
+      f = await t.feature("Show the cart count in the header\n\n## Done when\n- The header shows the count");
+      await t.goFeature(f.id);
+      await t.see("Built it.");
+    });
+    await t.step("The Build step names both, adding up to the Changes count", async () => {
+      await t.see(t.page.getByText("1 file changed + 2 design drafts").first());
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      await t.see(t.page.getByRole("tab", { name: /^Changes\s*3$/ }));
+    });
+    await t.step("In Korean, dark", async () => {
+      await t.lang("ko");
+      await t.theme("dark");
+      await t.see(t.page.getByText("파일 1개를 바꿨어요 + 디자인 시안 2개").first());
+    });
+  },
 };

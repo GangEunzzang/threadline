@@ -77,4 +77,45 @@ export default {
       await t.see(t.page.getByRole("heading", { name: "계정" }).first());
     });
   },
+
+  "Sign in from the Agents page": async (t) => {
+    await t.open(t.fixture());
+    await t.step("Claude Code reads as signed out under Plan limits", async () => {
+      await t.nav("Agents");
+      const section = limitsSection(t);
+      await t.see(section.getByText("Not signed in.").first(), 15_000);
+      if (await section.getByText(/in a terminal/).count()) throw new Error("it still says to use a terminal");
+    });
+    await t.step("Sign in opens the agent's own sign-in in the app", async () => {
+      await t.tap(limitsSection(t).getByRole("button", { name: "Sign in" }).first());
+      await t.see(t.page.getByRole("dialog").getByRole("heading", { name: /^Sign in to (Claude Code|Codex)$/ }));
+      await t.tap(t.page.getByRole("dialog").getByRole("button", { name: "Cancel" }));
+    });
+    await t.step("In Korean, dark", async () => {
+      await t.lang("ko");
+      await t.theme("dark");
+      await t.nav("에이전트");
+      await t.see(t.page.getByRole("button", { name: "로그인" }).first(), 15_000);
+    });
+  },
+
+  "A signed-out run offers to sign in": async (t) => {
+    await t.open(t.fixture());
+    let f;
+    await t.step("Approve a spec", async () => {
+      f = await t.feature(SPEC, { build: false });
+      await t.goFeature(f.id);
+    });
+    t.scenario([{ mode: "edit", error: true, edits: null, result: "Not logged in · Please run /login", text: "Not logged in · Please run /login" }]);
+    await t.step("The build fails because the agent isn't signed in", async () => {
+      await t.say("Build the header count");
+      await t.idle(f.id);
+      await t.see(t.page.getByText("Not logged in · Please run /login").first());
+    });
+    await t.step("Sign in sits right under the failure", async () => {
+      await t.tap(t.page.locator("main").getByRole("button", { name: "Sign in", exact: true }).first());
+      await t.see(t.page.getByRole("dialog").getByRole("heading", { name: "Sign in to Claude Code" }));
+      await t.tap(t.page.getByRole("dialog").getByRole("button", { name: "Cancel" }));
+    });
+  },
 };

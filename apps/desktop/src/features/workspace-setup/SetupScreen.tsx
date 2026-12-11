@@ -549,7 +549,7 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
 
 export function SetupScreen({ repo, onClose }: { repo: RepoInfo; onClose?: () => void }) {
   const t = useT(text);
-  const report = useQuery({ queryKey: keys.setup(repo.path), queryFn: () => call("repo.setup", { repo: repo.path }) });
+  const report = useQuery({ queryKey: keys.setup(repo.path), queryFn: () => call("repo.setup", { repo: repo.path }), refetchOnMount: "always" });
   const go = useRoute((s) => s.go);
   const sample = useTrySample();
   const done = (next: Next) => {

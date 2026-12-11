@@ -13,13 +13,14 @@ import { Refused, type ToolLink } from "./Refused";
 import styles from "./Chat.module.css";
 import { Composer } from "./Composer";
 import { FindBar } from "./FindBar";
-import { agentLabel, buildTimeline, latestTasks, saysLimitHit, tokenCount, type AgentItem, type Item, type PlanItem } from "./timeline";
+import { agentLabel, buildTimeline, latestTasks, saysLimitHit, saysSignedOut, tokenCount, type AgentItem, type Item, type PlanItem } from "./timeline";
 import { CompactCard, FeatureLink, ReplyActions, RewoundRow, UserRow } from "./ChatRows";
 import { HelpersChip, HelpersStrip } from "./Helpers";
 import { ComputerAskCard, ComputerCard } from "./Computer";
+import { SignInButton } from "../../entities/account";
 
 const text: Dict<
-  | "workedThrough" | "planLabel" | "planTitle" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn" | "tokens" | "stopped"
+  | "workedThrough" | "planLabel" | "planTitle" | "planEnded" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn" | "tokens" | "stopped"
   | "attachTitle" | "suggested" | "criterion" | "decision" | "addToSpec" | "added" | "dropHint" | "loading" | "jump"
   | "pausedUntil" | "dontResume" | "dontResumeTitle"
 > = {
@@ -27,6 +28,7 @@ const text: Dict<
     workedThrough: "Worked through {n} steps",
     planLabel: "The agent's plan",
     planTitle: "Plan · {done} of {total} done",
+    planEnded: "Plan",
     done: "Done",
     doing: "In progress",
     todo: "To do",
@@ -52,6 +54,7 @@ const text: Dict<
     workedThrough: "{n}단계를 진행했어요",
     planLabel: "에이전트의 계획",
     planTitle: "계획 · {total}개 중 {done}개 완료",
+    planEnded: "계획",
     done: "완료",
     doing: "진행 중",
     todo: "할 일",
@@ -100,13 +103,14 @@ function Steps({ steps }: { steps: { tool: string; target: string }[] }) {
   );
 }
 
-function Plan({ items }: { items: PlanItem[] }) {
+/** `ended`: the run finished well, so items the agent never ticked off aren't counted as left to do. */
+function Plan({ items, ended }: { items: PlanItem[]; ended: boolean }) {
   const t = useT(text);
   const done = items.filter((i) => i.state === "done").length;
   return (
     <div className={styles.plan} aria-label={t("planLabel")}>
       <span className={styles.planTitle}>
-        {t("planTitle", { done, total: items.length })}
+        {ended && done < items.length ? t("planEnded") : t("planTitle", { done, total: items.length })}
       </span>
       <ul className={styles.planList}>
         {items.map((it, i) => (
@@ -175,7 +179,7 @@ function AgentMessage({ item, running, spec, tools, ctx }: { item: AgentItem; ru
         b.type === "text" ? (
           <Markdown key={i} text={b.text} />
         ) : b.type === "plan" ? (
-          <Plan key={i} items={b.items} />
+          <Plan key={i} items={b.items} ended={!!item.finished?.ok} />
         ) : b.type === "computer" ? (
           <ComputerCard key={i} repo={ctx.repo} run={b.run} app={b.app} steps={b.steps} />
         ) : (
@@ -213,6 +217,11 @@ function AgentMessage({ item, running, spec, tools, ctx }: { item: AgentItem; ru
       {item.finished && !item.finished.ok && (
         <span className={styles.failed}>
           {item.finished.summary && item.finished.summary !== lastText?.text && !saysLimitHit(item.finished.summary) ? item.finished.summary : t("stopped")}
+        </span>
+      )}
+      {item.finished && !item.finished.ok && saysSignedOut(`${item.finished.summary ?? ""}\n${lastText?.type === "text" ? lastText.text : ""}`) && (
+        <span className={styles.signIn}>
+          <SignInButton agent={item.agent} primary />
         </span>
       )}
     </div>

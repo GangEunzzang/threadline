@@ -7,7 +7,7 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useId, useRef, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
-import styles from "./Accounts.module.css";
+import styles from "./SignIn.module.css";
 
 const text: Dict<"title" | "help" | "starting" | "signedIn" | "ended" | "restart" | "terminalApp" | "cancel" | "done" | "lost"> = {
   en: {

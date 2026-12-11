@@ -206,6 +206,7 @@ export type Results = {
   "work.finished": Finished[];
   "repo.clone": RepoInfo;
   "repo.init": RepoInfo;
+  "repo.add_origin": null;
   "pr.status": PrStatus;
   "pr.feedback": FeatureView;
   "pr.merge": PrStatus;

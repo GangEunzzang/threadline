@@ -270,6 +270,7 @@ export function BlockerCards({
   needs = [],
   probes = [],
   command,
+  feature,
   onRetry,
   retryLabel,
   onFound,
@@ -280,6 +281,8 @@ export function BlockerCards({
   probes?: Probe[];
   /** The journey command of the run that failed, which completes a fix its harness only sketched. */
   command?: string;
+  /** The feature whose checks failed, so its folder is looked at too. */
+  feature?: string;
   onRetry?: () => void;
   retryLabel?: string;
   /** Told whether a card is showing, so the screen can step its own main button back. */
@@ -287,10 +290,10 @@ export function BlockerCards({
 }) {
   const client = useQueryClient();
   const [hidden, setHidden] = useState<string[]>([]);
-  const key = ["blockers", repo, failure, JSON.stringify(needs), JSON.stringify(probes), command ?? ""];
+  const key = ["blockers", repo, failure, JSON.stringify(needs), JSON.stringify(probes), command ?? "", feature ?? ""];
   const found = useQuery({
     queryKey: key,
-    queryFn: () => call("blockers.find", { repo, text: failure, needs, probes, command }),
+    queryFn: () => call("blockers.find", { repo, text: failure, needs, probes, command, feature }),
     enabled: Boolean(failure.trim() || needs.length || probes.length),
     refetchInterval: (q) => {
       const views = q.state.data ?? [];

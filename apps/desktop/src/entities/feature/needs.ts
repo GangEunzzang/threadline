@@ -3,17 +3,17 @@ import { tr, type Dict } from "../../shared/i18n";
 import { resetTime } from "../../shared/time";
 
 export type NeedTab = "spec" | "design" | "changes" | "checks" | "ship";
-/** `start`: the agent hasn't been asked to build yet, so the next step can send the first message for you. */
-export type Need = { kind: "approve" | "decide" | "failed" | "ready"; text: string; action: string; tab: NeedTab; chat?: boolean; start?: boolean };
+/** `start`: the agent hasn't been asked to build yet, so the next step can send the first message for you. `approve`: the action approves the spec. */
+export type Need = { kind: "approve" | "decide" | "failed" | "ready"; text: string; action: string; tab: NeedTab; chat?: boolean; start?: boolean; approve?: boolean };
 
 const text: Dict<
-  | "specWaiting" | "reviewSpec" | "specEmpty" | "writeSpec" | "answerOne" | "answerMany" | "answer" | "noDesigns" | "openDesign" | "designsReady" | "pickDesign" | "designOrSkip" | "decide"
+  | "specWaiting" | "approveSpec" | "specEmpty" | "writeSpec" | "answerOne" | "answerMany" | "answer" | "noDesigns" | "openDesign" | "designsReady" | "pickDesign" | "designOrSkip" | "decide"
   | "runFailed" | "replyInChat" | "tellAgent" | "writeInChat" | "startBuilding" | "checksFailed" | "seeChecks" | "runChecksOn" | "runChecks"
   | "readyToShip" | "shipIt" | "limitHit" | "limitResets" | "asked" | "permission" | "computer" | "ciFailed" | "seePr" | "prClosed"
 > = {
   en: {
     specWaiting: "Spec waiting for your approval",
-    reviewSpec: "Review spec",
+    approveSpec: "Approve spec",
     specEmpty: "Only the request is written",
     writeSpec: "Write the spec",
     answerOne: "Answer the agent’s question",
@@ -47,7 +47,7 @@ const text: Dict<
   },
   ko: {
     specWaiting: "스펙 승인을 기다려요",
-    reviewSpec: "스펙 보기",
+    approveSpec: "스펙 승인",
     specEmpty: "요청만 적힌 스펙",
     writeSpec: "스펙 쓰기",
     answerOne: "에이전트 질문 1개",
@@ -102,7 +102,8 @@ export function needOf(f: FeatureView): Need | null {
     const open = f.questions.filter((q) => !q.answer).length;
     if (open > 0) return { kind: "approve", text: open === 1 ? t("answerOne") : t("answerMany", { n: open }), action: t("answer"), tab: "spec" };
     if (isThin(f.spec)) return { kind: "approve", text: t("specEmpty"), action: t("writeSpec"), tab: "spec" };
-    return { kind: "approve", text: t("specWaiting"), action: t("reviewSpec"), tab: "spec" };
+    if (f.reviewing) return { kind: "approve", text: t("specWaiting"), action: t("approveSpec"), tab: "spec" };
+    return { kind: "approve", text: t("specWaiting"), action: t("approveSpec"), tab: "spec", approve: true };
   }
   if (f.asked) {
     const text =

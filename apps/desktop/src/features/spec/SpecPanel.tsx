@@ -87,6 +87,13 @@ function Skeleton() {
   );
 }
 
+const pending = new Map<string, () => Promise<void>>();
+
+/** Saves what is typed in the open spec editor right away, so approving never misses the last keystrokes. */
+export function flushSpec(id: string): Promise<void> {
+  return pending.get(id)?.() ?? Promise.resolve();
+}
+
 export function SpecPanel({ repo, feature, wide, onWide }: { repo: string; feature: FeatureView; wide?: boolean; onWide?: (wide: boolean) => void }) {
   const t = useT(text);
   const client = useQueryClient();
@@ -127,9 +134,25 @@ export function SpecPanel({ repo, feature, wide, onWide }: { repo: string; featu
     timer.current = window.setTimeout(() => save.mutate(text), 600);
   };
 
-  const flushAndApprove = async () => {
+  const flush = async () => {
     window.clearTimeout(timer.current);
     if (body !== feature.spec) await save.mutateAsync(body);
+  };
+  const flushRef = useRef(flush);
+  useEffect(() => {
+    flushRef.current = flush;
+  });
+  useEffect(() => {
+    const id = feature.id;
+    const run = () => flushRef.current();
+    pending.set(id, run);
+    return () => {
+      if (pending.get(id) === run) pending.delete(id);
+    };
+  }, [feature.id]);
+
+  const flushAndApprove = async () => {
+    await flush();
     approve.mutate();
   };
 

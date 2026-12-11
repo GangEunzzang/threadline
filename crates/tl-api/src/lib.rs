@@ -147,6 +147,9 @@ pub enum Request {
     /// Makes a folder that isn't a repository yet, or has no commits, into one with a first commit, then opens it.
     #[serde(rename = "repo.init")]
     RepoInit { path: String },
+    /// Gives a repository without `origin` one: `url`, or with no url a new private GitHub repository through gh. Pushes the checked-out branch.
+    #[serde(rename = "repo.add_origin")]
+    RepoAddOrigin { repo: String, #[serde(default)] #[ts(optional)] url: Option<String> },
     #[serde(rename = "issues.trackers")]
     IssuesTrackers { repo: String },
     #[serde(rename = "issues.list")]
@@ -250,7 +253,8 @@ pub enum Request {
     /// Cards for what a failure needs: `needs` from a run's manifest, what `text` (its output) points at, and `probes` to check.
     /// `command` is the run's journey command, so a fix the harness only sketched can be completed from it.
     #[serde(rename = "blockers.find")]
-    BlockersFind { repo: String, #[serde(default)] text: String, #[serde(default)] needs: Vec<tl_core::blocker::Blocker>, #[serde(default)] probes: Vec<tl_core::blocker::Probe>, #[serde(default)] #[ts(optional)] command: Option<String> },
+    /// `feature`: the failure is that feature's checks, so a folder whose packages were never installed is named too.
+    BlockersFind { repo: String, #[serde(default)] text: String, #[serde(default)] needs: Vec<tl_core::blocker::Blocker>, #[serde(default)] probes: Vec<tl_core::blocker::Probe>, #[serde(default)] #[ts(optional)] command: Option<String>, #[serde(default)] #[ts(optional)] feature: Option<FeatureId> },
     /// Runs one of a card's fixes; only ever sent when the person pressed it or allowed it for the repository.
     #[serde(rename = "blockers.fix")]
     BlockersFix { repo: String, blocker: tl_core::blocker::Blocker, fix: u32 },

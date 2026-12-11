@@ -9,7 +9,7 @@ import { featureKey, FilesPanel, useFiles, type MarkdownRenderer } from "../feat
 import { DesignPanel } from "../features/design";
 import { ChecksPanel, useRunChecks, useSuggestedChecks } from "../features/qa";
 import { ShipPanel } from "../features/ship";
-import { SpecPanel } from "../features/spec";
+import { flushSpec, SpecPanel, useApproveSpec } from "../features/spec";
 import { useGuide } from "../shared/guide";
 import { usePromptInsert } from "../shared/savedPrompts";
 import { useCommandHandlers } from "../shared/keymap";
@@ -141,22 +141,33 @@ const TABS: { id: Tab; stage: string }[] = [
   { id: "ship", stage: "ship" },
 ];
 
-function NextStep({ repo, f, onOpen, active }: { repo: string; f: FeatureView; onOpen: (t: Tab) => void; active: Tab }) {
+/** Does the feature's next step: on the card, from ⌘⇧Enter and from ⌘K, also while a tool panel is open. */
+function useNextStep(repo: string, f: FeatureView, onOpen: (t: Tab) => void) {
   const t = useT(text);
   const need = needOf(f);
-  const go = useRoute((s) => s.go);
   const sendFromChat = usePromptInsert((s) => s.send);
   const runsChecks = need?.tab === "checks" && need.kind === "decide";
   const suggested = useSuggestedChecks(repo, f.id);
   const runChecks = useRunChecks(repo, f.id);
+  const approve = useApproveSpec(repo, f.id);
   const act = () => {
     if (!need) return;
     onOpen(need.tab);
-    if (need.start) sendFromChat(f.id, t("buildMessage"));
+    if (need.approve) {
+      if (!approve.isPending) void flushSpec(f.id).then(() => approve.mutate(), () => undefined);
+    } else if (need.start) sendFromChat(f.id, t("buildMessage"));
     else if (need.chat) document.getElementById("composer")?.focus();
     else if (runsChecks && suggested.data && !runChecks.isPending) runChecks.mutate(suggested.data);
   };
   useCommandHandlers({ nextStep: act });
+  return { act, busy: runChecks.isPending || approve.isPending, error: approve.error };
+}
+
+function NextStep({ f, active, next }: { f: FeatureView; active: Tab; next: ReturnType<typeof useNextStep> }) {
+  const t = useT(text);
+  const need = needOf(f);
+  const go = useRoute((s) => s.go);
+  const act = next.act;
   const working = f.last_run?.running || f.checks?.running || f.reviewing;
   const shipped = f.stages.find((s) => s.id === "ship")?.status === "done";
   if (!need && !working && !shipped) return null;
@@ -185,7 +196,7 @@ function NextStep({ repo, f, onOpen, active }: { repo: string; f: FeatureView; o
         </Button>
       )}
       {need && (need.chat || !here) && (
-        <Button kind="primary" disabled={runChecks.isPending} onClick={act}>
+        <Button kind="primary" disabled={next.busy} onClick={act}>
           {need.action}
         </Button>
       )}
@@ -272,6 +283,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
     const at = TABS.findIndex((tab) => tab.id === active);
     setTab(TABS[(at + step + TABS.length) % TABS.length]!.id);
   };
+  const next = useNextStep(repo.path, f, setTab);
   useCommandHandlers({
     quickOpen: () => {
       setTool("files");
@@ -356,9 +368,6 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             )}
             <OpenInButton repo={repo.path} id={f.id} />
             <span className={styles.toolSep} aria-hidden />
-            <Button kind="ghost" aria-pressed={shown === "cloud"} title={t("cloudTitle")} icon={<Icon name="cloud" size={14} />} onClick={() => setTool(shown === "cloud" ? null : "cloud")}>
-              {t("cloud")}
-            </Button>
             <Button kind="ghost" aria-pressed={shown === "preview"} icon={<Icon name="globe" size={14} />} onClick={() => setTool(shown === "preview" ? null : "preview")}>
               {t("preview")}
             </Button>
@@ -372,6 +381,20 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
               <Button kind="ghost" className={styles.moreButton} aria-label={t("more")} title={t("more")} aria-haspopup="menu" aria-expanded={moreOpen} icon={<Icon name="more" size={14} />} onClick={() => setMoreOpen(!moreOpen)} />
               {moreOpen && (
                 <span className={styles.moreMenu} role="menu" aria-label={t("more")}>
+                  <button
+                    role="menuitemcheckbox"
+                    aria-checked={shown === "cloud"}
+                    className={styles.moreItem}
+                    title={t("cloudTitle")}
+                    onClick={() => {
+                      setTool(shown === "cloud" ? null : "cloud");
+                      setMoreOpen(false);
+                    }}
+                  >
+                    <Icon name="cloud" size={14} />
+                    <span className={styles.moreLabel}>{t("cloud")}</span>
+                    {shown === "cloud" && <Icon name="check" size={12} />}
+                  </button>
                   <button
                     role="menuitemcheckbox"
                     aria-checked={pinned}
@@ -452,7 +475,8 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             })}
           </div>
           {shown !== "cloud" && !side && <CloudBar repo={repo.path} feature={f} />}
-          {!shown && !side && <NextStep repo={repo.path} f={f} active={active} onOpen={setTab} />}
+          {!shown && !side && <NextStep f={f} active={active} next={next} />}
+          {next.error && <Notice>{next.error.message}</Notice>}
           {!shown && !side && <BehindBar repo={repo.path} feature={f} />}
           <div ref={toolRef} tabIndex={-1} className={reviewing ? styles.sideBodyFill : styles.sideBody} role="tabpanel">
             {side && <SessionSide repo={repo.path} feature={f} />}

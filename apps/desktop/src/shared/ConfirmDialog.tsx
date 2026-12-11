@@ -1,14 +1,14 @@
 import { Button } from "@threadline/ui";
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { useT, type Dict } from "../../shared/i18n";
-import styles from "./Releases.module.css";
+import { useT, type Dict } from "./i18n";
+import styles from "./ConfirmDialog.module.css";
 
 const text: Dict<"cancel"> = {
   en: { cancel: "Cancel" },
   ko: { cancel: "취소" },
 };
 
-/** For deploys to production only: they can't be undone from here. */
+/** For actions that can't be undone: a merge, a deploy to production, a permanent delete. */
 export function ConfirmDialog({ title, children, action, danger, busy, onConfirm, onClose }: { title: string; children: ReactNode; action: string; danger?: boolean; busy?: boolean; onConfirm: () => void; onClose: () => void }) {
   const t = useT(text);
   const ref = useRef<HTMLDialogElement>(null);
