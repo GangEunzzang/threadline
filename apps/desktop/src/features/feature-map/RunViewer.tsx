@@ -7,13 +7,14 @@ import { Notice } from "../../shared/Notice";
 import { ago, duration } from "../../shared/time";
 import { liveRows, outcome, Shot, shotIndexes, StepViewer, type LiveRow, type RunOutcome } from "../../entities/run";
 import { BlockerCards, runText } from "../../entities/blocker";
-import { clampWidth, useRunViewer } from "./runViewerStore";
+import { clampStage, clampWidth, QUICK_SIZES, quickSizeOf, STAGE_MAX, STAGE_MIN, useRunViewer } from "./runViewerStore";
 import styles from "./RunViewer.module.css";
 import { playDeviceVideo } from "./deviceVideo";
 
 const text: Dict<
   | RunOutcome | "close" | "resize" | "starting" | "startingHelp" | "pausedState" | "pausedHelp" | "noRuns" | "steps" | "progressOne" | "progress" | "elapsed" | "took" | "replay" | "pause" | "play"
   | "noVideo" | "pass" | "fail" | "skip" | "now" | "next" | "open" | "loading" | "screen" | "stay" | "follow" | "stayHint" | "followHint" | "live" | "startingScreen"
+  | "size" | "s" | "m" | "l" | "fit" | "sHint" | "mHint" | "lHint" | "fitHint" | "resizeDevice" | "focus" | "unfocus" | "popOut" | "popTitle" | "closePop" | "stepOf" | "poppedNote"
 > = {
   en: {
     running: "Running",
@@ -50,6 +51,23 @@ const text: Dict<
     stayHint: "Keep this screen when the run moves on (P)",
     followHint: "Move to whatever runs next (P)",
     live: "Live",
+    size: "Device size",
+    s: "S",
+    m: "M",
+    l: "L",
+    fit: "Fit",
+    sHint: "Small",
+    mHint: "Medium",
+    lHint: "Large",
+    fitHint: "As tall as the panel",
+    resizeDevice: "Resize the device",
+    focus: "Focus on the device (F)",
+    unfocus: "Show the steps (F or Esc)",
+    popOut: "Pop out (O)",
+    popTitle: "{screen}, large",
+    closePop: "Close (Esc)",
+    stepOf: "Step {n} of {total}",
+    poppedNote: "Shown in the pop-out",
   },
   ko: {
     running: "실행 중",
@@ -86,6 +104,23 @@ const text: Dict<
     stayHint: "실행이 넘어가도 이 화면 유지 (P)",
     followHint: "다음 실행으로 이동 (P)",
     live: "실시간",
+    size: "기기 화면 크기",
+    s: "S",
+    m: "M",
+    l: "L",
+    fit: "맞춤",
+    sHint: "작게",
+    mHint: "보통",
+    lHint: "크게",
+    fitHint: "패널 높이에 맞춤",
+    resizeDevice: "기기 화면 크기 바꾸기",
+    focus: "기기 화면만 크게 (F)",
+    unfocus: "단계 다시 보기 (F, Esc)",
+    popOut: "따로 띄우기 (O)",
+    popTitle: "{screen} 크게 보기",
+    closePop: "닫기 (Esc)",
+    stepOf: "{total}단계 중 {n}단계",
+    poppedNote: "크게 보는 중",
   },
 };
 
@@ -95,21 +130,27 @@ type Layer = { id: number; src: string; ready: boolean };
  * The app's screen as frames: each new picture fades in over the last one once it has loaded, so nothing blanks
  * between steps or screens. With no picture yet it keeps the last one under `overlay`.
  */
-const lastFrame: { src: string | null; at: number; aspect: string } = { src: null, at: 0, aspect: "" };
+const lastFrame: { src: string | null; at: number; w: number; h: number } = { src: null, at: 0, w: 0, h: 0 };
 const FRAME_KEPT_MS = 10_000;
 
-/** Keeps a shown frame for the next Frames, so a remount between screens starts from it; returns its aspect ratio. */
-function remember(img: HTMLImageElement): string {
-  if (img.naturalWidth && img.naturalHeight) lastFrame.aspect = `${img.naturalWidth} / ${img.naturalHeight}`;
+/** Sizes the device box to the picture's shape, so it fills the stage at any size without bars. */
+function setAspect(el: HTMLElement | null, w: number, h: number) {
+  if (!el || !w || !h) return;
+  el.style.setProperty("--frame-aspect", `${w} / ${h}`);
+  el.style.setProperty("--frame-ratio", String(w / h));
+}
+
+/** Keeps a shown frame for the next Frames, so a remount between screens starts from it. */
+function remember(img: HTMLImageElement) {
+  if (img.naturalWidth && img.naturalHeight) Object.assign(lastFrame, { w: img.naturalWidth, h: img.naturalHeight });
   if (!img.src.startsWith("http")) lastFrame.src = img.src;
   lastFrame.at = Date.now();
-  return lastFrame.aspect;
 }
 
 /** Keeps the video's last picture the same way, when the panel moves on from a live run. */
 function rememberCanvas(canvas: HTMLCanvasElement) {
   if (!canvas.width || !canvas.height) return;
-  lastFrame.aspect = `${canvas.width} / ${canvas.height}`;
+  Object.assign(lastFrame, { w: canvas.width, h: canvas.height });
   lastFrame.src = canvas.toDataURL("image/jpeg", 0.8);
   lastFrame.at = Date.now();
 }
@@ -122,9 +163,6 @@ function touchFrame() {
   lastFrame.at = Date.now();
 }
 
-function keptAspect(): string {
-  return lastFrame.aspect;
-}
 
 /** The device video on a canvas over the frames, once its first picture is drawn. */
 function useDeviceVideo(video: string | null, canvas: RefObject<HTMLCanvasElement | null>, box: RefObject<HTMLDivElement | null>, onBroken?: () => void): boolean {
@@ -141,7 +179,7 @@ function useDeviceVideo(video: string | null, canvas: RefObject<HTMLCanvasElemen
       frame: (w, h) => {
         if (!first) return;
         first = false;
-        box.current?.style.setProperty("--frame-aspect", `${w} / ${h}`);
+        setAspect(box.current, w, h);
         setPlaying(true);
       },
       broken: () => broken.current?.(),
@@ -178,8 +216,8 @@ function Frames({ src, video, overlay, help, onBroken }: { src: string | null; v
     setLayers((ls) => (ls.at(-1)?.src === src ? ls : [...ls.filter((l) => l.ready).slice(-1), { id: ++next.current, src, ready: false }]));
   }, [src]);
   const shown = (id: number, img: HTMLImageElement) => {
-    const aspect = remember(img);
-    if (aspect) box.current?.style.setProperty("--frame-aspect", aspect);
+    remember(img);
+    setAspect(box.current, lastFrame.w, lastFrame.h);
     setLayers((ls) => ls.map((l) => (l.id === id ? { ...l, ready: true } : l)));
     window.setTimeout(() => setLayers((ls) => ls.filter((l) => l.id >= id)), 200);
   };
@@ -201,8 +239,7 @@ function Frames({ src, video, overlay, help, onBroken }: { src: string | null; v
     <div
       ref={(el) => {
         box.current = el;
-        const aspect = keptAspect();
-        if (el && aspect) el.style.setProperty("--frame-aspect", aspect);
+        setAspect(el, lastFrame.w, lastFrame.h);
       }}
       className={styles.frames}
       data-dim={overlay ? "" : undefined}
@@ -272,7 +309,9 @@ function Replay({ repo, run }: { repo: string; run: MapRun }) {
   if (!step?.screenshot) return null;
   return (
     <div className={styles.flip}>
-      <Shot repo={repo} run={run.id} name={step.screenshot} className={styles.screen} alt={step.name} />
+      <span className={styles.flipShot} data-backdrop="">
+        <Shot repo={repo} run={run.id} name={step.screenshot} className={styles.screen} alt={step.name} />
+      </span>
       <span className={styles.flipBar}>
         <Button kind="ghost" onClick={() => setPlaying(!playing)}>
           {playing ? t("pause") : t("play")}
@@ -283,7 +322,7 @@ function Replay({ repo, run }: { repo: string; run: MapRun }) {
   );
 }
 
-function Row({ row, onOpen }: { row: LiveRow; onOpen: (i: number) => void }) {
+function Row({ row, rail, onOpen }: { row: LiveRow; rail: boolean; onOpen: (i: number) => void }) {
   const t = useT(text);
   const name = row.step.name || row.step.id;
   const ref = useRef<HTMLLIElement>(null);
@@ -309,14 +348,14 @@ function Row({ row, onOpen }: { row: LiveRow; onOpen: (i: number) => void }) {
     const i = row.index;
     return (
       <li ref={ref}>
-        <button className={`${styles.row} ${styles.rowButton}`} onClick={() => onOpen(i)} aria-label={t("open", { name })}>
+        <button className={`${styles.row} ${styles.rowButton}`} onClick={() => onOpen(i)} aria-label={t("open", { name })} title={rail ? name : undefined}>
           {body}
         </button>
       </li>
     );
   }
   return (
-    <li ref={ref} className={styles.row} aria-current={row.state === "now" ? "step" : undefined}>
+    <li ref={ref} className={styles.row} aria-current={row.state === "now" ? "step" : undefined} title={rail ? name : undefined}>
       {body}
     </li>
   );
@@ -360,6 +399,79 @@ function Resizer() {
   );
 }
 
+/** Drags the line under the device to make it taller or shorter; ↑ and ↓ step it. */
+function StageHandle({ repo, device }: { repo: string; device: RefObject<HTMLDivElement | null> }) {
+  const t = useT(text);
+  const size = useRunViewer((s) => s.sizes[repo] ?? "m");
+  const setSize = useRunViewer((s) => s.setSize);
+  const start = useRef<{ y: number; h: number; max: number } | null>(null);
+  const height = () => device.current?.getBoundingClientRect().height ?? QUICK_SIZES.m;
+  const most = () => {
+    const panel = device.current?.closest("aside");
+    return panel ? Math.max(STAGE_MIN, panel.clientHeight - 96) : STAGE_MAX;
+  };
+  const now = typeof size === "number" ? size : size === "fit" ? undefined : QUICK_SIZES[size];
+  return (
+    <div
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label={t("resizeDevice")}
+      aria-valuenow={now}
+      aria-valuemin={STAGE_MIN}
+      tabIndex={0}
+      className={styles.stageHandle}
+      onPointerDown={(e) => {
+        start.current = { y: e.clientY, h: height(), max: most() };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        const from = start.current;
+        if (from) setSize(repo, clampStage(Math.min(from.max, from.h + e.clientY - from.y)));
+      }}
+      onPointerUp={() => (start.current = null)}
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+        e.preventDefault();
+        setSize(repo, clampStage(Math.min(most(), height() + (e.key === "ArrowDown" ? 24 : -24))));
+      }}
+    />
+  );
+}
+
+const SIZE_KEYS = ["s", "m", "l", "fit"] as const;
+
+/** Quick sizes, focus and pop-out, under the device. */
+function DeviceBar({ repo, popButton }: { repo: string; popButton: RefObject<HTMLButtonElement | null> }) {
+  const t = useT(text);
+  const size = useRunViewer((s) => s.sizes[repo] ?? "m");
+  const setSize = useRunViewer((s) => s.setSize);
+  const focus = useRunViewer((s) => s.focus);
+  const setFocus = useRunViewer((s) => s.setFocus);
+  const setPopped = useRunViewer((s) => s.setPopped);
+  const picked = quickSizeOf(size);
+  return (
+    <div className={styles.bar}>
+      {!focus && (
+        <span role="radiogroup" aria-label={t("size")} className={styles.segment}>
+          {SIZE_KEYS.map((k) => (
+            <button key={k} type="button" role="radio" aria-checked={picked === k} title={t(`${k}Hint`)} className={picked === k ? styles.segOn : styles.seg} onClick={() => setSize(repo, k)}>
+              {t(k)}
+            </button>
+          ))}
+        </span>
+      )}
+      <span className={styles.barActions}>
+        <Button kind="ghost" aria-pressed={focus} aria-label={focus ? t("unfocus") : t("focus")} title={focus ? t("unfocus") : t("focus")} onClick={() => setFocus(!focus)}>
+          <Icon name={focus ? "collapse" : "expand"} size={14} />
+        </Button>
+        <Button ref={popButton} kind="ghost" aria-label={t("popOut")} title={t("popOut")} onClick={() => setPopped(true)}>
+          <Icon name="popOut" size={14} />
+        </Button>
+      </span>
+    </div>
+  );
+}
+
 const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
 
 /**
@@ -393,6 +505,14 @@ export function RunViewer({
   const follow = useRunViewer((s) => s.follow);
   const setFollow = useRunViewer((s) => s.setFollow);
   const close = useRunViewer((s) => s.close);
+  const size = useRunViewer((s) => s.sizes[repo] ?? "m");
+  const focus = useRunViewer((s) => s.focus);
+  const setFocus = useRunViewer((s) => s.setFocus);
+  const popped = useRunViewer((s) => s.popped);
+  const setPopped = useRunViewer((s) => s.setPopped);
+  const device = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const popButton = useRef<HTMLButtonElement>(null);
   const runs = useQuery({
     queryKey: ["mapRuns", repo, screen, null],
     queryFn: () => call("map.runs", { repo, screen: screen ?? "", feature: null }),
@@ -406,6 +526,16 @@ export function RunViewer({
   useEffect(() => {
     panel.current?.style.setProperty("--run-panel-width", `${width}px`);
   }, [width, screen]);
+  const stageHeight = typeof size === "number" ? size : size === "fit" ? null : QUICK_SIZES[size];
+  useEffect(() => {
+    if (stageHeight !== null) device.current?.style.setProperty("--stage-h", `${stageHeight}px`);
+  });
+  const wasPopped = useRef(false);
+  useEffect(() => {
+    if (popped) stage.current?.querySelector<HTMLElement>("[data-pop-close]")?.focus();
+    else if (wasPopped.current) popButton.current?.focus();
+    wasPopped.current = popped;
+  }, [popped]);
   const data = runs.data?.[0]?.screen === screen || !runs.isPlaceholderData ? runs.data : undefined;
   const newest = data?.[0];
   const run = data?.find((r) => r.id === chosen) ?? newest;
@@ -416,28 +546,50 @@ export function RunViewer({
   const opened = openedAt && openedAt.run === run?.id ? openedAt.step : null;
   const setOpened = (step: number | null) => setOpenedAt(step === null || !run ? null : { run: run.id, step });
 
+  const shown = Boolean(screen && (run || expectRun));
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || opened !== null) return;
-      if ((e.key === "p" || e.key === "P") && followable) {
+      if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || opened !== null || document.querySelector("dialog[open]")) return;
+      if (e.key === "Escape" && (popped || focus)) {
+        e.preventDefault();
+        if (popped) setPopped(false);
+        else setFocus(false);
+        return;
+      }
+      if (e.code === "KeyP" && followable) {
         e.preventDefault();
         setFollow(!follow);
+      }
+      if (e.code === "KeyF" && shown && !popped) {
+        e.preventDefault();
+        setFocus(!focus);
+      }
+      if (e.code === "KeyO" && shown) {
+        e.preventDefault();
+        setPopped(!popped);
       }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [followable, follow, setFollow, opened]);
+  }, [followable, follow, setFollow, opened, shown, focus, setFocus, popped, setPopped]);
 
   if (!screen) return null;
   const rows = run && !waitingForRun ? liveRows(run) : [];
   const done = run?.steps.length ?? 0;
+  const currentAt = rows.findIndex((r) => r.state === "now");
+  const shownAt = currentAt >= 0 ? currentAt : rows.length - 1;
+  const current = shownAt >= 0 && rows[shownAt] ? { n: shownAt + 1, name: rows[shownAt].step.name || rows[shownAt].step.id } : null;
   return (
     <aside
       ref={panel}
       className={styles.panel}
       aria-label={screenName}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && opened === null) close(followKey ?? null);
+        if (e.key !== "Escape" || opened !== null || e.defaultPrevented) return;
+        e.preventDefault();
+        if (popped) setPopped(false);
+        else if (focus) setFocus(false);
+        else close(followKey ?? null);
       }}
     >
       <Resizer />
@@ -482,20 +634,66 @@ export function RunViewer({
       {(run || expectRun) && (
         <>
           {!paused && state === "failed" && run && run.id === newest?.id && <BlockerCards repo={repo} text={runText(run)} needs={run.needs} command={run.command} onRetry={onRunAgain} />}
-          <div className={styles.stage}>
-            {paused && !(state === "running") ? (
-              <Frames src={null} video={null} overlay={t("pausedState")} help={t("pausedHelp")} />
-            ) : running ? (
-              <Frames src={source.src} video={source.video} overlay={waitingForRun ? t("startingScreen", { screen: screenName }) : null} onBroken={source.broken} />
-            ) : (
-              run && <Replay key={run.id} repo={repo} run={run} />
-            )}
+          <div className={styles.body} data-fit={stageHeight === null ? "" : undefined} data-focus={focus ? "" : undefined}>
+            <div ref={device} className={styles.device}>
+              {popped && <span className={styles.poppedNote}>{t("poppedNote")}</span>}
+              <div
+                ref={stage}
+                className={styles.stage}
+                data-pop={popped ? "" : undefined}
+                role={popped ? "dialog" : undefined}
+                aria-modal={popped || undefined}
+                aria-label={popped ? t("popTitle", { screen: screenName }) : undefined}
+                onClick={(e) => {
+                  if (popped && (e.target === e.currentTarget || (e.target as HTMLElement).dataset.backdrop !== undefined)) setPopped(false);
+                }}
+                onKeyDown={(e) => {
+                  if (!popped || e.key !== "Tab") return;
+                  const all = [...e.currentTarget.querySelectorAll<HTMLElement>("button, video, [tabindex]")];
+                  const at = all.indexOf(document.activeElement as HTMLElement);
+                  const to = all[(at + (e.shiftKey ? -1 : 1) + all.length) % all.length];
+                  if (!to) return;
+                  e.preventDefault();
+                  to.focus();
+                }}
+              >
+                <div className={styles.screenBox} data-backdrop="">
+                  {paused && !(state === "running") ? (
+                    <Frames src={null} video={null} overlay={t("pausedState")} help={t("pausedHelp")} />
+                  ) : running ? (
+                    <Frames src={source.src} video={source.video} overlay={waitingForRun ? t("startingScreen", { screen: screenName }) : null} onBroken={source.broken} />
+                  ) : (
+                    run && <Replay key={run.id} repo={repo} run={run} />
+                  )}
+                </div>
+                {popped && (
+                  <div className={styles.caption}>
+                    <span className={styles.captionText} role="status">
+                      <span className={styles.name}>{screenName}</span>
+                      <span className={styles.meta}>
+                        {paused ? (
+                          <span className={`${styles.status} ${styles.paused}`}>{t("pausedState")}</span>
+                        ) : (
+                          <span className={`${styles.status} ${styles[state ?? "running"]}`}>{t(state ?? "running")}</span>
+                        )}
+                        {current && ` · ${t("stepOf", { n: current.n, total: rows.length })} · ${current.name}`}
+                      </span>
+                    </span>
+                    <Button kind="ghost" data-pop-close="" aria-label={t("closePop")} title={t("closePop")} onClick={() => setPopped(false)}>
+                      <Icon name="x" />
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </div>
+            <DeviceBar repo={repo} popButton={popButton} />
+            {!focus && <StageHandle repo={repo} device={device} />}
+            <ol key={waitingForRun ? "wait" : run?.id} className={styles.rows} data-rail={focus ? "" : undefined} data-live={state === "running" ? "" : undefined} aria-label={t("steps")}>
+              {rows.map((r, i) => (
+                <Row key={`${r.step.journey}/${r.step.id}/${i}`} row={r} rail={focus} onOpen={setOpened} />
+              ))}
+            </ol>
           </div>
-          <ol key={waitingForRun ? "wait" : run?.id} className={styles.rows} data-live={state === "running" ? "" : undefined} aria-label={t("steps")}>
-            {rows.map((r, i) => (
-              <Row key={`${r.step.journey}/${r.step.id}/${i}`} row={r} onOpen={setOpened} />
-            ))}
-          </ol>
         </>
       )}
       {run && opened !== null && <StepViewer repo={repo} run={run} start={opened} onClose={() => setOpened(null)} onSent={onSent} />}
