@@ -439,6 +439,18 @@ pub fn blocker_for(probe: &Probe, state: &ProbeState, facts: &MachineFacts, need
     b
 }
 
+/// What a probe checks, named plainly, for a list where it may be ready.
+pub fn probe_name(probe: &Probe) -> String {
+    match probe {
+        Probe::Docker => "Docker Desktop".into(),
+        Probe::Simulator { .. } => t!("Simulator", "시뮬레이터"),
+        Probe::Emulator => t!("Android emulator", "Android 에뮬레이터"),
+        Probe::Cli { name } => format!("`{name}`"),
+        Probe::Port { port } => t!("Port {port}", "{port}번 포트"),
+        Probe::IdbCompanion { .. } => t!("Simulator control helper (idb_companion)", "시뮬레이터 제어 도우미(idb_companion)"),
+    }
+}
+
 /// The card for a harness line that couldn't get something ready. `journey` is the run's command, which completes a fix the line only sketched, like `ctl.mjs … down`.
 pub fn prepare_blocker(label: &str, why: &str, fix: Option<&str>, journey: Option<&str>) -> Blocker {
     let id = format!("prepare:{}", label.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase());

@@ -1,6 +1,6 @@
 use crate::{App, AppError, AppResult};
 use std::time::{Duration, Instant};
-use tl_core::blocker::{blocker_for, clear, detect, hint_probe, probe_for_id, Blocker, FixAction, MachineFacts, Probe, ProbeState};
+use tl_core::blocker::{blocker_for, clear, detect, hint_probe, probe_for_id, probe_name, Blocker, FixAction, MachineFacts, Probe, ProbeState};
 use tl_core::evidence::{MapRun, StepStatus};
 use tl_core::map::MapScreen;
 use tl_core::ready::{asks_first, backoff_s, environment_failure, harness_command, parse_report, phase_of, programs, status_of, wait_for, FixState, HarnessItem, ItemFacts, ReadyAnswer, ReadyGoal, ReadyItem, ReadyPhase, ReadyStatus, ReadyView};
@@ -90,14 +90,21 @@ impl App {
         let state = self.inner.ports.probes.state(probe);
         let b = blocker_for(probe, &state, facts, needed_by);
         let (fix, command, runnable, link) = fix_of(&b);
-        Need { wait_s: wait_for(&b.id, Some(probe), None), asks: asks_first(Some(probe), &state, false), ready: clear(probe, &state), service: false, rank: u8::from(matches!(probe, Probe::IdbCompanion { .. })), id: b.id, title: b.title, detail: b.detail, fix, command, runnable, link }
+        let need = Need { wait_s: wait_for(&b.id, Some(probe), None), asks: asks_first(Some(probe), &state, false), ready: clear(probe, &state), service: false, rank: u8::from(matches!(probe, Probe::IdbCompanion { .. })), id: b.id, title: b.title, detail: b.detail, fix, command, runnable, link };
+        Self::named(need, Some(probe))
     }
 
     fn harness_need(&self, item: HarnessItem, journey: &str, facts: &MachineFacts) -> Need {
         let probe = probe_for_id(&item.id);
         let mut need = match &probe {
             Some(p) => {
+                let state = if item.ready { ProbeState::Ready } else { ProbeState::Stopped };
                 let mut n = self.mac_need(p, facts, None);
+                if n.ready != item.ready {
+                    let b = blocker_for(p, &state, facts, None);
+                    n.title = b.title;
+                    n.detail = b.detail;
+                }
                 n.ready = item.ready;
                 n
             }
@@ -107,7 +114,8 @@ impl App {
             need.detail = item.detail.clone();
         }
         if let Some(f) = item.fix.filter(|f| f.command.is_some() || f.open_app.is_some() || f.url.is_some()) {
-            let label = Some(f.label.clone()).filter(|l| !l.trim().is_empty()).or(need.fix.take()).unwrap_or_else(|| t!("Start it", "켜기"));
+            let theirs = Some(f.label.clone()).filter(|l| !l.trim().is_empty());
+            let label = if probe.is_some() { need.fix.take().or(theirs) } else { theirs }.unwrap_or_else(|| t!("Start it", "켜기"));
             let command = match (f.command, f.open_app) {
                 (Some(c), _) if c.contains('…') || c.contains("...") => tl_core::blocker::complete_sketch(&c, journey),
                 (Some(c), _) => Some(c),
@@ -132,6 +140,14 @@ impl App {
         }
         if probe.is_some() && item.consent {
             need.asks = true;
+        }
+        Self::named(need, probe.as_ref())
+    }
+
+    fn named(mut need: Need, probe: Option<&Probe>) -> Need {
+        if need.ready && let Some(p) = probe {
+            need.title = probe_name(p);
+            need.detail = String::new();
         }
         need
     }
