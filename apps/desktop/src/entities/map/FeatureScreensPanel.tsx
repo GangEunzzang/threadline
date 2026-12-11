@@ -91,7 +91,7 @@ export function useFeatureReadyGate(repo: string, id: FeatureId) {
   const client = useQueryClient();
   const onQueue = useCallback((queue: QueueView) => client.setQueryData<FeatureScreens>(keys.screenChecks(repo, id), (old) => (old ? { ...old, queue } : old)), [client, repo, id]);
   const ready = useReadyGate(repo, onQueue);
-  return { ...ready, onQueue, run: (go: () => void) => void ready.gate({ kind: "feature", feature: id }, go) };
+  return { ...ready, onQueue, run: (go: () => void, screen?: string) => void ready.gate({ kind: "feature", feature: id, screen }, go) };
 }
 
 /** The Get ready panel for a feature's screen checks, while they wait on the Mac. */

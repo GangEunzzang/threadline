@@ -288,7 +288,7 @@ fn feature_new(ctx: &mut Ctx) -> Result<Out, Fail> {
             Some(list) => Some(list.split(',').map(|w| place::feature_id(w).ok_or_else(|| Fail::usage(format!("{w} isn't a feature. Use ids like FEAT-3,FEAT-4.")))).collect::<Result<Vec<_>, _>>()?),
             None => None,
         };
-        let f: FeatureView = parse(ctx.call(Request::WorkerStart { repo, parent: parent.clone(), task, title, agent, from, after })?)?;
+        let f: FeatureView = parse(ctx.call(Request::WorkerStart { repo, parent: parent.clone(), task, title, agent, from, after, read_only: None })?)?;
         let line = match &f.waiting_for {
             Some(after) if !after.is_empty() => format!("Starts after {}", after.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(", ")),
             Some(_) => "Waiting for a free agent slot (Settings → This Mac → Agents at once)".to_string(),

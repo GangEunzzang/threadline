@@ -270,6 +270,16 @@
               "command": "node apps/desktop/e2e/run.mjs features"
             },
             {
+              "name": "Start a quick task and restore selected files",
+              "steps": [
+                "Start a quick task in its own worktree",
+                "Restore the cart and keep the tax change"
+              ],
+              "pass_when": "The agent edits only the task worktree, and restoring the cart leaves the unselected tax file intact",
+              "watch_out": "A partial restore must leave unselected files alone",
+              "command": "node apps/desktop/e2e/run.mjs features"
+            },
+            {
               "name": "An empty list starts from an issue",
               "steps": [
                 "Open a repository with no features",

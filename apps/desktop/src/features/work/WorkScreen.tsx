@@ -16,7 +16,7 @@ import styles from "./Work.module.css";
 const text: Dict<
   | "title" | "needOne" | "needMany" | "working" | "nothing" | "summary" | "filters" | "all" | "needs" | "running" | "review" | "done"
   | "who_running" | "who_queued" | "who_you" | "who_idle" | "who_done" | "emptyTitle" | "emptyBody" | "newFeature" | "none_all" | "none_needs"
-  | "none_running" | "none_review" | "none_done" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "open" | "pr" | "noBranch"
+  | "none_running" | "none_review" | "none_done" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "open" | "pr" | "noBranch" | "allRepos" | "repository"
 > = {
   en: {
     title: "All work",
@@ -52,6 +52,8 @@ const text: Dict<
     open: "Open {id} in {repo}",
     pr: "Pull request {pr}",
     noBranch: "No branch yet",
+    allRepos: "All repositories",
+    repository: "Repository",
   },
   ko: {
     title: "전체 작업",
@@ -87,6 +89,8 @@ const text: Dict<
     open: "{repo}의 {id} 열기",
     pr: "PR {pr}",
     noBranch: "브랜치 없음",
+    allRepos: "모든 저장소",
+    repository: "저장소",
   },
 };
 
@@ -182,7 +186,10 @@ function Skeleton() {
 export function WorkScreen() {
   const t = useT(text);
   const go = useRoute((s) => s.go);
-  const loads = useAllFeatures();
+  const available = useAllFeatures();
+  const [repository, setRepository] = useState("");
+  const selected = available.some((load) => load.repo.path === repository) ? repository : "";
+  const loads = selected ? available.filter((load) => load.repo.path === selected) : available;
   const [filter, setFilter] = useState<Filter>("all");
   const rows = loads.flatMap((l) => (l.data ? rowsOf(l.repo, l.data) : []));
   const count = (f: Filter) => rows.filter((r) => matches(r, f)).length;
@@ -192,11 +199,14 @@ export function WorkScreen() {
   const running = count("running");
   const repos = loads.length;
   const anyLoaded = loads.some((l) => l.data);
-  const empty = !pending && anyLoaded && rows.length === 0 && !loads.some((l) => l.error);
+  const empty = !selected && !pending && anyLoaded && rows.length === 0 && !loads.some((l) => l.error);
 
   return (
     <>
-      <ScreenHeader crumbs={[{ label: t("title") }]} />
+      <ScreenHeader
+        crumbs={[{ label: t("title") }]}
+        right={!empty && <Button kind="primary" icon={<Icon name="plus" size={14} />} onClick={() => go({ name: "new" })}>{t("newFeature")}</Button>}
+      />
       <div className={`${screenStyles.body} ${styles.page}`}>
         {empty ? (
           <div className={styles.empty}>
@@ -226,7 +236,15 @@ export function WorkScreen() {
                   </button>
                 ))}
               </div>
-              <span className={styles.keys}>{t("keys")}</span>
+              <div className={styles.filters}>
+                <span className={styles.keys}>{t("keys")}</span>
+                {available.length > 1 && (
+                  <select className={styles.repoFilter} aria-label={t("repository")} value={selected} onChange={(e) => setRepository(e.target.value)}>
+                    <option value="">{t("allRepos")}</option>
+                    {available.map((load) => <option key={load.repo.path} value={load.repo.path}>{load.repo.name}</option>)}
+                  </select>
+                )}
+              </div>
             </div>
             {slow && <p className={styles.slow}>{t("slow")}</p>}
             <div className={styles.groups} onKeyDown={moveFocus}>

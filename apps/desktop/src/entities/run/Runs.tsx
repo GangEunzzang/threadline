@@ -14,7 +14,7 @@ import { size, usePinRun, useStorage } from "./storage";
 const text: Dict<
   | "empty" | "loading" | "noSteps" | "output" | "steps" | "passedOf" | "tree" | "noShot" | "sendBack" | "sending" | "close" | "runs" | "stepStatus"
   | RunOutcome | "pass" | "fail" | "skip" | "target" | "watch" | "watchLive" | "compare" | "backToSteps" | "auto"
-  | "keep" | "kept" | "keepHint" | "keptHint" | "keptChip" | "storage"
+  | "attachReview" | "noReview" | "loadReviews" | "keep" | "kept" | "keepHint" | "keptHint" | "keptChip" | "storage"
 > = {
   en: {
     empty: "No runs yet. Press Run and each step’s result and screenshot stays here.",
@@ -26,6 +26,9 @@ const text: Dict<
     tree: "Screen tree",
     noShot: "No screenshot",
     sendBack: "Send back to the agent",
+    attachReview: "Include PR review conversation",
+    noReview: "Screen evidence only",
+    loadReviews: "Load PR conversations",
     sending: "Sending…",
     close: "Back to the steps",
     runs: "Runs",
@@ -60,6 +63,9 @@ const text: Dict<
     tree: "화면 구조",
     noShot: "스크린샷 없음",
     sendBack: "에이전트에게 보내기",
+    attachReview: "PR 리뷰 대화 첨부",
+    noReview: "화면 점검 증거만 보내기",
+    loadReviews: "PR 리뷰 대화 불러오기",
     sending: "보내는 중…",
     close: "단계 목록으로",
     runs: "실행 기록",
@@ -103,9 +109,22 @@ function Tree({ repo, run, name }: { repo: string; run: string; name: string }) 
   );
 }
 
-function Step({ repo, run, step, index, onClose, onSent }: { repo: string; run: MapRun; step: EvidenceStep; index: number; onClose: () => void; onSent: (id: FeatureId) => void }) {
+function Step({ repo, run, step, index, prUrl, onClose, onSent }: { repo: string; run: MapRun; step: EvidenceStep; index: number; prUrl?: string | null; onClose: () => void; onSent: (id: FeatureId) => void }) {
   const t = useT(text);
-  const send = useMutation({ mutationFn: () => call("map.send_back", { repo, screen: run.screen, run: run.id, step: index }), onSuccess: (f) => onSent(f.id) });
+  const [include, setInclude] = useState(false);
+  const [review, setReview] = useState("");
+  const feature = run.feature;
+  const threads = useQuery({
+    queryKey: ["pr-threads", repo, feature, prUrl],
+    queryFn: () => call("pr.threads", { repo, id: feature! }),
+    enabled: include && !!feature && !!prUrl,
+    staleTime: 30_000,
+    retry: false,
+  });
+  const send = useMutation({
+    mutationFn: () => call("map.send_back", { repo, screen: run.screen, run: run.id, step: index, review_thread: review || undefined }),
+    onSuccess: (f) => onSent(f.id),
+  });
   return (
     <div className={styles.opened}>
       <div className={styles.openedHead}>
@@ -118,6 +137,22 @@ function Step({ repo, run, step, index, onClose, onSent }: { repo: string; run: 
           </Button>
         )}
       </div>
+      {step.status === "fail" && feature && prUrl && (
+        <div className={styles.reviewAttach}>
+          {include ? (
+            <label>{t("attachReview")}
+              <select value={review} onChange={(e) => setReview(e.target.value)} disabled={send.isPending}>
+                <option value="">{t("noReview")}</option>
+                {threads.data?.threads.filter((thread) => !thread.resolved && thread.comments.length > 0).map((thread) => {
+                  const comment = thread.comments.at(-1)!;
+                  return <option key={thread.id} value={thread.id}>{comment.author} · {thread.path ?? comment.body.replace(/\s+/g, " ").slice(0, 75)}</option>;
+                })}
+              </select>
+            </label>
+          ) : <Button kind="ghost" onClick={() => setInclude(true)}>{t("loadReviews")}</Button>}
+          {threads.error && <Notice>{threads.error.message}</Notice>}
+        </div>
+      )}
       {send.error && <Notice onDismiss={() => send.reset()}>{send.error.message}</Notice>}
       <div className={styles.openedBody}>
         {step.screenshot ? <Shot repo={repo} run={run.id} name={step.screenshot} className={styles.full} alt={step.name} /> : <span className={styles.noShot}>{t("noShot")}</span>}
@@ -152,6 +187,7 @@ export function RunsPanel({
   onWatch,
   onRunAgain,
   blockers = true,
+  prUrl,
 }: {
   repo: string;
   screen: string;
@@ -159,6 +195,7 @@ export function RunsPanel({
   onSent: (id: FeatureId) => void;
   onWatch?: (run: string) => void;
   onRunAgain?: () => void;
+  prUrl?: string | null;
   /** Off while the run panel shows the same run's cards. */
   blockers?: boolean;
 }) {
@@ -239,7 +276,7 @@ export function RunsPanel({
       {comparing && state !== "running" ? (
         <Compare repo={repo} screen={screen} run={run.id} />
       ) : step && opened !== null ? (
-        <Step repo={repo} run={run} step={step} index={opened} onClose={() => setOpened(null)} onSent={onSent} />
+        <Step key={`${run.id}:${opened}`} repo={repo} run={run} step={step} index={opened} prUrl={prUrl} onClose={() => setOpened(null)} onSent={onSent} />
       ) : total > 0 ? (
         <ol className={styles.strip} aria-label={t("steps")}>
           {stripOrder(run.steps).map((i) => {

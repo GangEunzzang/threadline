@@ -301,7 +301,11 @@ impl App {
 
     /// Queues every screen the feature changes to run in its folder, one at a time.
     pub fn run_feature_screens(&self, id: &FeatureId) -> AppResult<FeatureScreens> {
-        self.enqueue_feature(id, false)?;
+        self.run_feature_screen_checks(id, None)
+    }
+
+    pub fn run_feature_screen_checks(&self, id: &FeatureId, screen: Option<&str>) -> AppResult<FeatureScreens> {
+        self.enqueue_feature(id, false, screen)?;
         self.feature_screens(id)
     }
 
@@ -311,16 +315,16 @@ impl App {
             return;
         }
         if self.repo_config().ok().flatten().is_some_and(|c| c.auto_runs) {
-            let _ = self.enqueue_feature(id, true);
+            let _ = self.enqueue_feature(id, true, None);
         }
     }
 
     /// The screens a feature's checks run, with commands, or why there are none.
-    fn feature_run_screens(&self, id: &FeatureId) -> AppResult<Vec<MapScreen>> {
+    fn feature_run_screens(&self, id: &FeatureId, screen: Option<&str>) -> AppResult<Vec<MapScreen>> {
         let feature = self.load(id)?;
         crate::qa::idle_run(&feature)?;
         let map = self.inner.ports.maps.read(self.repo())?.ok_or_else(|| AppError::Rejected(t!("Draft the map first, on the Map screen.", "먼저 지도 화면에서 지도를 그려 주세요.")))?;
-        let screens: Vec<MapScreen> = feature_screen_list(&map, self.feature_copy(id, &feature).as_ref(), &feature).into_iter().filter(|s| s.command().is_some()).collect();
+        let screens: Vec<MapScreen> = feature_screen_list(&map, self.feature_copy(id, &feature).as_ref(), &feature).into_iter().filter(|s| screen.is_none_or(|id| s.id == id) && s.command().is_some()).collect();
         if screens.is_empty() {
             return Err(AppError::Rejected(t!(
                 "None of the screens this feature changes has a journey command to run.",
@@ -330,8 +334,8 @@ impl App {
         Ok(screens)
     }
 
-    fn enqueue_feature(&self, id: &FeatureId, auto: bool) -> AppResult<()> {
-        let screens = self.feature_run_screens(id)?;
+    fn enqueue_feature(&self, id: &FeatureId, auto: bool, screen: Option<&str>) -> AppResult<()> {
+        let screens = self.feature_run_screens(id, screen)?;
         self.enqueue(screens.into_iter().map(|s| tl_core::QueuedRun { feature: Some(id.clone()), screen: s.id, name: s.name, auto, batch: false }).collect());
         Ok(())
     }
@@ -375,9 +379,14 @@ impl App {
 
     /// Sends a failing step to an agent with its screenshot: to the feature the run checked or the one changing this screen, or as a new feature.
     pub fn send_back_step(&self, screen: &str, run: &str, step: usize) -> AppResult<FeatureView> {
+        self.send_back_with_review(screen, run, step, None)
+    }
+
+    pub fn send_back_with_review(&self, screen: &str, run: &str, step: usize, review_thread: Option<&str>) -> AppResult<FeatureView> {
         let view = self.feature_map()?;
-        let s = self.screen(&view.map, screen)?;
         let found = self.settle_runs(screen).into_iter().find(|r| r.id == run).ok_or_else(|| AppError::Rejected(t!("That run is gone.", "그 실행 기록은 지워졌어요.")))?;
+        let mine = found.feature.as_ref().and_then(|id| self.load(id).ok().and_then(|feature| self.feature_copy(id, &feature)));
+        let s = mine.as_ref().and_then(|map| screen_on(map, screen)).map(Ok).unwrap_or_else(|| self.screen(&view.map, screen))?;
         let st = found.steps.get(step).ok_or_else(|| AppError::Rejected(t!("That step isn't in the run.", "그 단계는 실행 기록에 없어요.")))?;
         if st.status != StepStatus::Fail {
             return Err(AppError::Rejected(t!("Only a failed step can be sent back.", "실패한 단계만 보낼 수 있어요.")));
@@ -398,7 +407,24 @@ impl App {
         }
         text.push_str(&t!("\nFix it so the step passes, then say what you changed.", "\n이 단계가 통과하도록 고친 뒤 무엇을 바꿨는지 알려 주세요."));
         let changing = view.screens.iter().find(|v| v.id == screen).and_then(|v| v.changed_by.iter().find(|c| !c.shipped)).map(|c| c.feature.clone());
-        let target = found.feature.clone().filter(|f| self.load(f).is_ok_and(|v| v.shipped.as_ref().is_none_or(|x| x.stale))).or(changing);
+        let target = found.feature.clone().filter(|f| self.load(f).is_ok_and(|v| {
+            v.shipped.as_ref().is_none_or(|x| x.stale || (review_thread.is_some() && x.open_pr().is_some()))
+        })).or(changing);
+        if let Some(thread) = review_thread {
+            let feature = found.feature.as_ref().filter(|id| Some(*id) == target.as_ref()).ok_or_else(|| {
+                AppError::Rejected(t!("Select a run from the pull request’s feature.", "PR에 연결된 기능의 실행을 선택해 주세요."))
+            })?;
+            let url = crate::ship::pr_url(&self.load(feature)?)?;
+            let threads = self.pr_threads(feature)?;
+            let review = threads.threads.iter().find(|review| review.id == thread).ok_or_else(|| {
+                AppError::Rejected(t!("That review conversation is no longer available.", "그 리뷰 대화를 찾을 수 없어요."))
+            })?;
+            text.push_str(&t!("\nCheck command: {}", "\n점검 명령: {}", found.command));
+            if !found.output.trim().is_empty() {
+                text.push_str(&t!("\nCheck output:\n{}", "\n점검 출력:\n{}", tail(&found.output)));
+            }
+            text.push_str(&format!("\n\n{}", review.prompt(&url)));
+        }
         if let Some(feature) = target {
             let options = SendOptions { attachments: shot.iter().map(|p| p.display().to_string()).collect(), ..SendOptions::default() };
             return self.send_message(&feature, &text, options);

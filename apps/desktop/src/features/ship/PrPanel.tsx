@@ -6,6 +6,7 @@ import { HOST_LABEL } from "../../shared/hosts";
 import { useT, type Dict } from "../../shared/i18n";
 import { usePrFeedback } from "./api";
 import { MergeControls } from "./MergeControls";
+import { ReviewRequest } from "./ReviewRequest";
 import styles from "./Ship.module.css";
 
 const text: Dict<
@@ -109,6 +110,9 @@ export function PrPanel({ repo, feature, status, loading, error, onRefresh }: { 
       )}
       {status && status.checks.length === 0 && <p className={styles.help}>{t("noCi")}</p>}
       {status && <MergeControls repo={repo} feature={feature} status={status} />}
+      {status?.host === "github" && stateLabel === "OPEN" && !status.draft && status.head && (
+        <ReviewRequest repo={repo} feature={feature.id} status={status} disabled={loading || running || !!feature.shipped?.stale || feature.screen_checks.some((check) => check.stale || !check.passed)} />
+      )}
       {hasFeedback && status?.state.toUpperCase() === "OPEN" && (
         <div className={styles.prAction}>
           <span className={styles.help}>

@@ -133,6 +133,10 @@ pub enum Request {
     ShipRun { repo: String, id: FeatureId, method: ShipMethod, #[serde(default)] text: Option<tl_core::PrDraft>, #[serde(default)] #[ts(optional)] draft: Option<bool> },
     #[serde(rename = "worktrees.list")]
     WorktreesList { repo: String },
+    #[serde(rename = "worktrees.checkouts")]
+    WorktreeCheckouts { repo: String },
+    #[serde(rename = "worktrees.copy")]
+    WorktreeCopy { repo: String, path: String, description: String },
     #[serde(rename = "worktrees.keep")]
     WorktreesKeep { repo: String, id: FeatureId, keep: bool },
     #[serde(rename = "worktrees.remove")]
@@ -265,11 +269,11 @@ pub enum Request {
     #[serde(rename = "qa.screens")]
     QaScreens { repo: String, id: tl_core::FeatureId },
     #[serde(rename = "qa.run_screens")]
-    QaRunScreens { repo: String, id: tl_core::FeatureId },
+    QaRunScreens { repo: String, id: tl_core::FeatureId, #[serde(default)] #[ts(optional)] screen: Option<String> },
     #[serde(rename = "map.run_file")]
     MapRunFile { repo: String, run: String, name: String },
     #[serde(rename = "map.send_back")]
-    MapSendBack { repo: String, screen: String, run: String, step: u32 },
+    MapSendBack { repo: String, screen: String, run: String, step: u32, #[serde(default)] #[ts(optional)] review_thread: Option<String> },
     #[serde(rename = "map.prototype")]
     MapPrototype { repo: String },
     #[serde(rename = "map.prototype_export")]
@@ -310,6 +314,8 @@ pub enum Request {
     PrAutoOff { repo: String, id: FeatureId },
     #[serde(rename = "pr.ready")]
     PrReady { repo: String, id: FeatureId },
+    #[serde(rename = "pr.request_review")]
+    PrRequestReview { repo: String, id: FeatureId, reviewer: String, head: String },
     #[serde(rename = "pr.threads")]
     PrThreads { repo: String, id: FeatureId },
     #[serde(rename = "pr.reply")]
@@ -484,7 +490,7 @@ pub enum Request {
     #[serde(rename = "session.rewind_preview")]
     SessionRewindPreview { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64 },
     #[serde(rename = "session.rewind")]
-    SessionRewind { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64, chat: bool, files: bool },
+    SessionRewind { repo: String, id: FeatureId, #[ts(type = "number")] seq: i64, chat: bool, files: bool, #[serde(default)] #[ts(optional)] paths: Option<Vec<String>> },
     #[serde(rename = "session.undo_rewind")]
     SessionUndoRewind { repo: String, id: FeatureId },
     #[serde(rename = "session.fork")]
@@ -670,9 +676,16 @@ pub enum Request {
         #[serde(default)]
         #[ts(optional)]
         after: Option<Vec<FeatureId>>,
+        #[serde(default)]
+        #[ts(optional)]
+        read_only: Option<bool>,
     },
     #[serde(rename = "workers.get")]
     WorkersGet { repo: String, id: FeatureId },
+    #[serde(rename = "worker.changes")]
+    WorkerChanges { repo: String, parent: FeatureId, worker: FeatureId },
+    #[serde(rename = "worker.apply")]
+    WorkerApply { repo: String, parent: FeatureId, worker: FeatureId, snapshot: String },
     /// Waits up to `timeout_s` for the answer; replies with `answer: null` when none came.
     #[serde(rename = "worker.ask")]
     WorkerAsk { repo: String, id: FeatureId, question: String, #[serde(default)] #[ts(optional)] timeout_s: Option<u32> },

@@ -78,6 +78,9 @@ pub trait SpecFiles: Send + Sync {
 
 pub trait Vcs: Send + Sync {
     fn head(&self, repo: &Path) -> PortResult<String>;
+    fn checkout_paths(&self, _repo: &Path) -> PortResult<Vec<String>> {
+        Ok(Vec::new())
+    }
     fn create_worktree(&self, repo: &Path, path: &Path, branch: &str, base: &str) -> PortResult<()>;
     fn changed_files(&self, worktree: &Path, base: &str) -> PortResult<Vec<FileChange>>;
     fn ignore_locally(&self, repo: &Path, pattern: &str) -> PortResult<()>;
@@ -229,6 +232,15 @@ pub trait Vcs: Send + Sync {
         Err(PortError::new("saving files is not supported"))
     }
     /// A bundle of `commit` under the ref `name`, leaving out what `since` already has.
+    fn snapshot_patch(&self, _worktree: &Path, _base: &str, _snapshot: &str) -> PortResult<Vec<u8>> {
+        Err(PortError::new("Snapshot patches are not supported"))
+    }
+    fn apply_reviewed_patch(&self, _worktree: &Path, _patch: &[u8]) -> PortResult<()> {
+        Err(PortError::new("Snapshot patches are not supported"))
+    }
+    fn restore_snapshot_paths(&self, _worktree: &Path, _snapshot: &str, _paths: &[String]) -> PortResult<Vec<SnapshotChange>> {
+        Err(PortError::new("Selective restore is not supported"))
+    }
     fn bundle(&self, _worktree: &Path, _commit: &str, _name: &str, _since: Option<&str>) -> PortResult<Vec<u8>> {
         Err(PortError::new("bundles are not supported"))
     }
@@ -303,6 +315,9 @@ pub trait PullRequests: Send + Sync {
     /// Takes a draft pull request out of draft.
     fn edit_body(&self, _dir: &Path, _url: &str, _body: &str) -> PortResult<()> {
         Err(PortError::new("not supported"))
+    }
+    fn request_review(&self, _dir: &Path, _url: &str, _reviewer: &str) -> PortResult<()> {
+        Err(PortError::new("Review requests are not supported by this host"))
     }
     fn mark_ready(&self, _dir: &Path, _url: &str) -> PortResult<()> {
         Err(PortError::new("not supported"))

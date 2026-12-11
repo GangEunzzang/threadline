@@ -71,3 +71,13 @@
 .skRow { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .skCard { height: 104px; }
 @media (prefers-reduced-motion: reduce) { .skLead, .skCard { animation: none; } }
+
+.workerAction { display: flex; justify-content: flex-end; padding: 0 var(--tl-space-6) var(--tl-space-4); }
+.form { display: grid; gap: var(--tl-space-5); }
+.form label { display: grid; gap: var(--tl-space-2); }
+.form select { height: var(--tl-control); border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); background: var(--tl-panel); }
+
+.embedded { padding: var(--tl-space-6); }
+.actions { display: flex; gap: var(--tl-space-4); flex-wrap: wrap; }
+.workerAction { gap: var(--tl-space-4); align-items: center; flex-wrap: wrap; }
+.patch { max-height: 300px; overflow: auto; padding: var(--tl-space-4); border-radius: var(--tl-radius-control); background: var(--tl-sunken); font-family: var(--tl-mono); font-size: var(--tl-size-meta); }

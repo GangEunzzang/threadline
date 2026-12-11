@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureView, type SnapshotChangeKind } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
@@ -126,10 +127,12 @@ export function RewindPanel({ repo, feature, seq, message, mode }: { repo: strin
   const files = mode !== "chat";
   const short = message.length > 80 ? `${message.slice(0, 80).trimEnd()}…` : message;
   const changes = preview.data?.files;
+  const [excluded, setExcluded] = useState<string[]>([]);
+  const paths = excluded.length > 0 ? changes?.filter((change) => !excluded.includes(change.path)).map((change) => change.path) : undefined;
   const blocked = files && preview.isSuccess && changes == null;
   const confirm = () =>
     rewind.mutate(
-      { seq, chat, files },
+      { seq, chat, files, paths },
       {
         onSuccess: () => {
           if (chat) setRefill(feature.id, message);
@@ -153,9 +156,14 @@ export function RewindPanel({ repo, feature, seq, message, mode }: { repo: strin
               <ul className={styles.changeList}>
                 {changes.map((c) => (
                   <li key={c.path} className={styles.change}>
-                    <span className={styles.changePath} title={c.path}>
-                      {c.path}
-                    </span>
+                    <label className={styles.fileChoice} title={c.path}>
+                      <input
+                        type="checkbox"
+                        checked={!excluded.includes(c.path)}
+                        onChange={(e) => setExcluded((current) => e.target.checked ? current.filter((path) => path !== c.path) : [...current, c.path])}
+                      />
+                      <span className={styles.changePath}>{c.path}</span>
+                    </label>
                     <span className={styles.changeKind}>{t(KIND[c.kind])}</span>
                   </li>
                 ))}
@@ -171,7 +179,7 @@ export function RewindPanel({ repo, feature, seq, message, mode }: { repo: strin
           <Button kind="ghost" onClick={() => close(feature.id)}>
             {t("cancel")}
           </Button>
-          <Button kind="primary" icon={<Icon name="back" size={13} />} onClick={confirm} disabled={rewind.isPending || blocked || (files && !preview.isSuccess) || !!feature.last_run?.running}>
+          <Button kind="primary" icon={<Icon name="back" size={13} />} onClick={confirm} disabled={rewind.isPending || blocked || paths?.length === 0 || (files && !preview.isSuccess) || !!feature.last_run?.running}>
             {t("rewind")}
           </Button>
         </div>

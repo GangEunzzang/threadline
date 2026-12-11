@@ -326,7 +326,7 @@ impl App {
                 Ok(vec![s])
             }
             ReadyGoal::All { scope } => self.run_all_screens(*scope),
-            ReadyGoal::Feature { feature } => self.feature_run_screens(feature),
+            ReadyGoal::Feature { feature, screen } => self.feature_run_screens(feature, screen.as_deref()),
         }
     }
 
@@ -340,7 +340,7 @@ impl App {
                 }
                 Ok(())
             }
-            ReadyGoal::Feature { feature } => self.enqueue_feature(feature, false),
+            ReadyGoal::Feature { feature, screen } => self.enqueue_feature(feature, false, screen.as_deref()),
             ReadyGoal::Resume { .. } | ReadyGoal::Again { .. } => Ok(()),
         }
     }

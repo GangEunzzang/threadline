@@ -80,3 +80,6 @@
 .skeletonShort { width: 18%; }
 .slow { margin: 0; color: var(--tl-muted); font-size: var(--tl-size-meta); }
 .retry { display: flex; align-items: center; gap: 8px; }
+
+.filters { display: flex; align-items: center; gap: var(--tl-space-5); }
+.repoFilter { max-width: 200px; height: var(--tl-control); padding: 0 var(--tl-space-4); border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); background: var(--tl-panel); font-size: var(--tl-size-meta); }

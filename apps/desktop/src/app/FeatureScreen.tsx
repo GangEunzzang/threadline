@@ -1,3 +1,5 @@
+import { WorkersScreen } from "../features/orchestration";
+import { RunHistory } from "../features/session";
 import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureId, type FeatureView, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
@@ -30,12 +32,12 @@ import styles from "./FeatureScreen.module.css";
 import { agentName } from "../shared/agentName";
 
 type Tab = "spec" | "design" | "changes" | "checks" | "ship";
-type Tool = "preview" | "terminal" | "files" | "cloud";
+type Tool = "preview" | "terminal" | "files" | "cloud" | "runs" | "workers";
 
 const text: Dict<
   | Tab | "shipped" | "working" | "subChat" | "subBelow" | "subDone" | "subWorking" | "nextStep" | "done" | "inProgress" | "loading"
   | "features" | "mutedTitle" | "muteTitle" | "muted" | "mute" | "preview" | "terminal" | "chat" | "locked" | "openSpec" | "details"
-  | "stages" | "waiting" | "buildMessage" | "writeInChat" | "newFeature" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "workers" | "workersTitle" | "lead" | "leadTitle" | "files" | "filesTitle" | "cloud" | "cloudTitle" | "more"
+  | "stages" | "waiting" | "buildMessage" | "writeInChat" | "newFeature" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "workers" | "workersTitle" | "lead" | "leadTitle" | "files" | "filesTitle" | "runs" | "cloud" | "cloudTitle" | "more"
 > = {
   en: {
     spec: "Spec",
@@ -75,7 +77,8 @@ const text: Dict<
     pinTitle: "Pin to the sidebar",
     pinnedTitle: "Pinned to the sidebar",
     pinFailed: "Couldn’t save pins. Try again.",
-    workers: "Workers · {n}",
+    workers: "Workers",
+    runs: "Runs",
     workersTitle: "Worker features started for this one",
     lead: "Lead {id}",
     leadTitle: "This feature is a worker of {id}",
@@ -122,7 +125,8 @@ const text: Dict<
     pinTitle: "사이드바에 고정",
     pinnedTitle: "사이드바에 고정됨",
     pinFailed: "고정 목록을 저장하지 못했어요.",
-    workers: "워커 {n}",
+    workers: "워커",
+    runs: "실행 기록",
     workersTitle: "이 기능에서 시작한 워커 기능",
     lead: "리드 {id}",
     leadTitle: "{id}의 워커 기능",
@@ -356,9 +360,9 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
                 {f.issue.key}
               </Button>
             )}
-            {f.workers.length > 0 && (
-              <Button kind="ghost" title={t("workersTitle")} icon={<Icon name="agents" size={14} />} onClick={() => go({ name: "workers", id: f.id })}>
-                {t("workers", { n: f.workers.length })}
+            {!f.parent && (
+              <Button kind="ghost" title={t("workersTitle")} aria-pressed={shown === "workers"} icon={<Icon name="agents" size={14} />} onClick={() => setTool(shown === "workers" ? null : "workers")}>
+                {t("workers")}{f.workers.length > 0 && ` · ${f.workers.length}`}
               </Button>
             )}
             {lead && (
@@ -376,6 +380,9 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             </Button>
             <Button kind="ghost" aria-pressed={shown === "terminal"} icon={<Icon name="terminal" size={14} />} onClick={() => setTool(shown === "terminal" ? null : "terminal")}>
               {t("terminal")}
+            </Button>
+            <Button kind="ghost" aria-pressed={shown === "runs"} icon={<Icon name="clock" size={14} />} onClick={() => setTool(shown === "runs" ? null : "runs")}>
+              {t("runs")}
             </Button>
             <span className={styles.more} ref={moreRef}>
               <Button kind="ghost" className={styles.moreButton} aria-label={t("more")} title={t("more")} aria-haspopup="menu" aria-expanded={moreOpen} icon={<Icon name="more" size={14} />} onClick={() => setMoreOpen(!moreOpen)} />
@@ -483,6 +490,8 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             {shown === "preview" && <PreviewPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
             {shown === "terminal" && <TerminalPanel repo={repo.path} feature={f} />}
             {shown === "cloud" && <CloudPanel repo={repo.path} feature={f} onClose={() => setTool(null)} />}
+            {shown === "workers" && <WorkersScreen repo={repo} id={f.id} embedded />}
+            {shown === "runs" && <RunHistory repo={repo.path} feature={f} onChecks={() => setTab("checks")} />}
             {shown === "files" && <FilesPanel repo={repo.path} repoName={repo.name} feature={f} renderMarkdown={renderMarkdown} />}
             {!shown && !side && active === "spec" && <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} wide={wide} onWide={setWide} />}
             {!shown && !side && active === "design" && <DesignPanel repo={repo.path} feature={f} wide={wide} onWide={setWide} />}

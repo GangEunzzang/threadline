@@ -200,6 +200,8 @@ export type Results = {
   "issues.connect": TrackerStatus[];
   "feature.from_issue": FeatureView;
   "worktrees.list": WorktreeInfo[];
+  "worktrees.checkouts": { path: string; branch: string; dirty: boolean }[];
+  "worktrees.copy": FeatureView;
   "worktrees.keep": null;
   "worktrees.remove": null;
   "runs.list": RunRecord[];
@@ -212,6 +214,7 @@ export type Results = {
   "pr.merge": PrStatus;
   "pr.auto_off": PrStatus;
   "pr.ready": PrStatus;
+  "pr.request_review": null;
   "pr.threads": PrThreads;
   "pr.reply": PrThreads;
   "pr.resolve": PrThreads;
@@ -371,6 +374,8 @@ export type Results = {
   "worker.reply": FeatureView;
   "lead.note": null;
   "workers.stop": number;
+  "worker.changes": { snapshot: string; diff: string };
+  "worker.apply": FeatureView;
   "term.new": string;
   "term.read": TermText;
   "cli.status": CliStatus;

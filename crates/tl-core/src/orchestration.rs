@@ -316,7 +316,7 @@ mod tests {
     #[test]
     fn a_worker_moves_from_queued_to_done_and_back_when_it_asks() {
         let mut events = vec![ev(1, "FEAT-2", EventKind::FeatureCreated { title: "API".into(), description: "API\n\nAdd the redeem endpoint".into() })];
-        events.push(ev(2, "FEAT-2", EventKind::WorkerOf { parent: FeatureId::from_number(1) }));
+        events.push(ev(2, "FEAT-2", EventKind::WorkerOf { parent: FeatureId::from_number(1), read_only: None }));
         assert_eq!(worker(&events).state, WorkState::Queued);
         events.push(started(3, "FEAT-2"));
         let w = worker(&events);
@@ -350,7 +350,7 @@ mod tests {
         let id = FeatureId::from_number(2);
         let child = vec![
             ev(4, "FEAT-2", EventKind::FeatureCreated { title: "API".into(), description: "API".into() }),
-            ev(5, "FEAT-2", EventKind::WorkerOf { parent: FeatureId::from_number(1) }),
+            ev(5, "FEAT-2", EventKind::WorkerOf { parent: FeatureId::from_number(1), read_only: None }),
             started(6, "FEAT-2"),
             ev(7, "FEAT-2", EventKind::AgentAsked { run_id: RunId::new(&id, 6), question: "Which field?".into() }),
             ev(8, "FEAT-2", EventKind::MessageSent { text: "The coupon one".into() }),

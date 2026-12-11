@@ -254,6 +254,9 @@ impl App {
         options: &SendOptions,
     ) -> AppResult<FeatureView> {
         let driver = self.agent_driver(options.agent.clone().or_else(|| self.thread_agent(id, feature)).as_deref())?;
+        if feature.worker_read_only && !matches!(driver.id(), "claude_code" | "codex") {
+            return Err(AppError::Rejected(t!("Choose Claude Code or Codex for a read-only review.", "읽기 전용 리뷰는 Claude Code 또는 Codex를 골라 주세요.")));
+        }
         let model = self.model_for(driver.id(), feature, options.model.as_ref());
         let account = match &options.account {
             Some(account) => account.clone(),
@@ -283,7 +286,7 @@ impl App {
                     Some(summary) => format!("{summary}\n\n---\n\n{prompt}"),
                     None => prompt,
                 };
-                match self.cli_note(id).filter(|_| matches!(purpose, RunPurpose::Build)) {
+                match self.cli_note(id).filter(|_| matches!(purpose, RunPurpose::Build) && !feature.worker_read_only) {
                     Some(note) => format!("{note}\n\n{prompt}"),
                     None => prompt,
                 }
@@ -425,7 +428,7 @@ impl App {
             };
             let _ = app.record(&feature_id, kind);
         });
-        let read_only = read_only(purpose);
+        let read_only = read_only(purpose) || feature.worker_read_only;
         let mut extra_dirs: Vec<std::path::PathBuf> = options.attachments.iter().filter_map(|f| std::path::Path::new(f).parent().map(|p| p.to_path_buf())).collect();
         extra_dirs.extend(feature.linked.iter().map(|l| std::path::PathBuf::from(&l.folder)));
         extra_dirs.sort();
@@ -443,12 +446,12 @@ impl App {
             Some(p) => (Some(p.id), p.at.filter(|_| driver.can_rewind()), p.fork),
             None => (None, None, false),
         };
-        let mut allowed_tools = self.allowed_tools(id);
+        let mut allowed_tools = if feature.worker_read_only { Vec::new() } else { self.allowed_tools(id) };
         allowed_tools.extend(self.cli_rules(read_only));
         let mut env = self.repo_agent_env(std::path::Path::new(&worktree))?;
         env.extend(self.agent_env(id));
         crate::computer::add_tools(&mut env, &self.inner.ports.agent_env, id, &self.inner.repo);
-        let request = RunRequest { cwd: worktree.into(), prompt, resume_session, allow_commands: options.allow_commands, read_only, extra_dirs, allowed_tools, model, resume_at, fork_session, home, env, remote };
+        let request = RunRequest { cwd: worktree.into(), prompt, resume_session, allow_commands: options.allow_commands && !feature.worker_read_only, read_only, extra_dirs, allowed_tools, model, resume_at, fork_session, home, env, remote };
         if let Ok(mut stopped) = self.inner.stopped.lock() {
             stopped.remove(id);
         }
@@ -561,17 +564,27 @@ impl App {
         let branch = tl_core::commit::branch_name(id.as_str(), &feature.title, !self.plain_branches());
         let path = self.inner.repo.join(".threadline").join("worktrees").join(id.as_str());
         let fork = self.fork_origin(id)?;
+        let checkout = self.thread(id)?.into_iter().find_map(|event| match event.kind {
+            EventKind::CheckoutCopied { commit, snapshot } => Some((commit, snapshot)),
+            _ => None,
+        });
         let base = match &fork {
             Some(f) => f.base.clone(),
-            None => self.fresh_base(feature)?,
+            None => match &checkout {
+                Some((commit, _)) => commit.clone(),
+                None => self.fresh_base(feature)?,
+            },
         };
         if path.exists() {
             return Ok((branch, path.to_string_lossy().into_owned(), base, None));
         }
         let start = fork.as_ref().map_or(base.as_str(), |f| f.branch.as_str());
         self.inner.ports.vcs.create_worktree(&self.inner.repo, &path, &branch, start)?;
-        if let Some(files) = fork.as_ref().and_then(|f| f.files.as_deref()) {
-            self.inner.ports.vcs.restore_snapshot(&path, files)?;
+        if let Some(files) = fork.as_ref().and_then(|f| f.files.as_deref()).or(checkout.as_ref().map(|(_, snapshot)| snapshot.as_str()))
+            && let Err(error) = self.inner.ports.vcs.restore_snapshot(&path, files)
+        {
+            self.inner.ports.vcs.remove_worktree(&self.inner.repo, &path)?;
+            return Err(error.into());
         }
         self.prepare_worktree(&path);
         Ok((branch, path.to_string_lossy().into_owned(), base, None))

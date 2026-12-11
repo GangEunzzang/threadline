@@ -114,6 +114,11 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ShipOptions { repo, id } => json(repos.get(&repo)?.ship_options(&id).map_err(e)?),
         Request::ShipRun { repo, id, method, text, draft } => json(repos.get(&repo)?.ship_as(&id, method, text, draft.unwrap_or(false)).map_err(e)?),
         Request::WorktreesList { repo } => json(repos.get(&repo)?.worktrees().map_err(e)?),
+        Request::WorktreeCheckouts { repo } => {
+            let choices = repos.get(&repo)?.checkout_choices().map_err(e)?.into_iter().map(|(path, branch, dirty)| serde_json::json!({ "path": path, "branch": branch, "dirty": dirty })).collect::<Vec<_>>();
+            json(choices)
+        }
+        Request::WorktreeCopy { repo, path, description } => json(repos.get(&repo)?.copy_checkout(&path, &description).map_err(e)?),
         Request::WorktreesKeep { repo, id, keep } => json(repos.get(&repo)?.keep_worktree(&id, keep).map_err(e)?),
         Request::WorktreesRemove { repo, id } => json(repos.get(&repo)?.remove_worktree(&id).map_err(e)?),
         Request::RunsList { repo } => json(repos.get(&repo)?.runs().map_err(e)?),
@@ -263,9 +268,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::MapCancel { repo, feature, screen } => json(repos.get(&repo)?.cancel_screen_run(feature.as_ref(), &screen)),
         Request::MapCompare { repo, screen, run } => json(repos.get(&repo)?.compare_run(&screen, &run).map_err(e)?),
         Request::QaScreens { repo, id } => json(repos.get(&repo)?.feature_screens(&id).map_err(e)?),
-        Request::QaRunScreens { repo, id } => json(repos.get(&repo)?.run_feature_screens(&id).map_err(e)?),
+        Request::QaRunScreens { repo, id, screen } => json(repos.get(&repo)?.run_feature_screen_checks(&id, screen.as_deref()).map_err(e)?),
         Request::MapRunFile { repo, run, name } => json(repos.get(&repo)?.run_file(&run, &name).map_err(e)?),
-        Request::MapSendBack { repo, screen, run, step } => json(repos.get(&repo)?.send_back_step(&screen, &run, step as usize).map_err(e)?),
+        Request::MapSendBack { repo, screen, run, step, review_thread } => json(repos.get(&repo)?.send_back_with_review(&screen, &run, step as usize, review_thread.as_deref()).map_err(e)?),
         Request::MapPrototype { repo } => json(repos.get(&repo)?.prototype().map_err(e)?),
         Request::MapPrototypeExport { repo, path } => json(repos.get(&repo)?.export_prototype(&path).map_err(e)?),
         Request::MapFollow { repo } => json(repos.get(&repo)?.follow_code().map_err(e)?),
@@ -284,6 +289,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::PrMerge { repo, id, method, auto } => json(repos.get(&repo)?.merge_pr(&id, method, auto).map_err(e)?),
         Request::PrAutoOff { repo, id } => json(repos.get(&repo)?.cancel_auto_merge(&id).map_err(e)?),
         Request::PrReady { repo, id } => json(repos.get(&repo)?.mark_pr_ready(&id).map_err(e)?),
+        Request::PrRequestReview { repo, id, reviewer, head } => json(repos.get(&repo)?.request_pr_review(&id, &reviewer, &head).map_err(e)?),
         Request::PrThreads { repo, id } => json(repos.get(&repo)?.pr_threads(&id).map_err(e)?),
         Request::PrReply { repo, id, thread, body } => json(repos.get(&repo)?.pr_reply(&id, thread.as_deref(), &body).map_err(e)?),
         Request::PrResolve { repo, id, thread, resolved } => json(repos.get(&repo)?.pr_resolve(&id, &thread, resolved).map_err(e)?),
@@ -375,7 +381,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::PromptsRemove { repo, id } => json(repos.get(&repo)?.remove_prompt(&id).map_err(e)?),
         Request::PinsSet { repo, ids } => json(repos.get(&repo)?.set_pins(&ids).map_err(e)?),
         Request::SessionRewindPreview { repo, id, seq } => json(repos.get(&repo)?.rewind_preview(&id, seq).map_err(e)?),
-        Request::SessionRewind { repo, id, seq, chat, files } => json(repos.get(&repo)?.rewind(&id, seq, chat, files).map_err(e)?),
+        Request::SessionRewind { repo, id, seq, chat, files, paths } => json(repos.get(&repo)?.rewind_files(&id, seq, chat, files, paths).map_err(e)?),
         Request::SessionUndoRewind { repo, id } => json(repos.get(&repo)?.undo_rewind(&id).map_err(e)?),
         Request::SessionFork { repo, id, seq } => json(repos.get(&repo)?.fork(&id, seq).map_err(e)?),
         Request::TaskStop { repo, id, task } => json(repos.get(&repo)?.stop_task(&id, &task).map_err(e)?),
@@ -476,12 +482,17 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             app.run_automation_now(&id).map_err(e)?;
             json(app.automations(repos.agents_at_once()).map_err(e)?)
         }
-        Request::WorkerStart { repo, parent, task, title, agent, from, after } => {
-            let req = tl_app::orchestration::WorkerRequest { title, task, agent, from, after: after.unwrap_or_default() };
+        Request::WorkerStart { repo, parent, task, title, agent, from, after, read_only } => {
+            let req = tl_app::orchestration::WorkerRequest { title, task, agent, from, after: after.unwrap_or_default(), read_only: read_only.unwrap_or(false) };
             json(repos.get(&repo)?.start_worker(&parent, req).map_err(e)?)
         }
         Request::TermNew { repo, id, agent } => json(repos.get(&repo)?.new_pane(&id, agent).map_err(e)?),
         Request::WorkersGet { repo, id } => json(repos.get(&repo)?.workers(&id).map_err(e)?),
+        Request::WorkerChanges { repo, parent, worker } => {
+            let (snapshot, diff) = repos.get(&repo)?.worker_changes(&parent, &worker).map_err(e)?;
+            json(serde_json::json!({ "snapshot": snapshot, "diff": diff }))
+        }
+        Request::WorkerApply { repo, parent, worker, snapshot } => json(repos.get(&repo)?.apply_worker_changes(&parent, &worker, &snapshot).map_err(e)?),
         Request::WorkerAsk { repo, id, question, timeout_s } => {
             let wait = std::time::Duration::from_secs(u64::from(timeout_s.unwrap_or(600).clamp(1, 3600)));
             json(tl_api::AskAnswer { answer: repos.get(&repo)?.ask(&id, &question, wait).map_err(e)? })

@@ -51,6 +51,13 @@ impl App {
     }
 
     pub fn rewind(&self, id: &FeatureId, seq: i64, chat: bool, files: bool) -> AppResult<FeatureView> {
+        self.rewind_files(id, seq, chat, files, None)
+    }
+
+    pub fn rewind_files(&self, id: &FeatureId, seq: i64, chat: bool, files: bool, paths: Option<Vec<String>>) -> AppResult<FeatureView> {
+        if paths.as_ref().is_some_and(|paths| !files || paths.is_empty()) {
+            return Err(AppError::Rejected(t!("Select files to restore.", "복원할 파일을 선택해 주세요.")));
+        }
         if !chat && !files {
             return Err(AppError::Rejected(t!("Pick the chat, the files or both.", "대화, 파일 중 하나 이상을 골라 주세요.")));
         }
@@ -63,13 +70,25 @@ impl App {
                 AppError::Rejected(t!("The files from before this message weren't saved, so only the chat can go back.", "이 메시지 전의 파일은 저장되지 않아서 대화만 되돌릴 수 있어요."))
             })?;
             let undo = self.inner.ports.vcs.snapshot(&worktree)?;
-            self.inner.ports.vcs.restore_snapshot(&worktree, snap)?;
+            let vcs = &self.inner.ports.vcs;
+            if let Some(paths) = paths.as_deref() {
+                let changes = vcs.snapshot_changes(&worktree, snap)?;
+                if paths.iter().any(|path| !changes.iter().any(|change| &change.path == path)) {
+                    return Err(AppError::Rejected(t!("The files changed. Open the restore preview again.", "파일이 변경됐어요. 복원 미리보기를 다시 열어 주세요.")));
+                }
+                if let Err(error) = vcs.restore_snapshot_paths(&worktree, snap, paths) {
+                    vcs.restore_snapshot_paths(&worktree, &undo, paths)?;
+                    return Err(error.into());
+                }
+            } else {
+                vcs.restore_snapshot(&worktree, snap)?;
+            }
             Some(undo)
         } else {
             None
         };
         let session = if chat { plan.session.filter(|p| self.rewinds(p)) } else { feature.session.next.clone() };
-        self.record(id, EventKind::Rewound { seq, chat, files, session: session.map(Box::new), before: feature.session.next.clone().map(Box::new), undo })?;
+        self.record(id, EventKind::Rewound { seq, chat, files, session: session.map(Box::new), before: feature.session.next.clone().map(Box::new), undo, paths })?;
         if files {
             self.refresh_files(id, &feature, &worktree);
         }
@@ -83,16 +102,20 @@ impl App {
             return Err(AppError::Rejected(t!("A rewind can be undone for 10 minutes.", "되감기는 10분 안에만 취소할 수 있어요.")));
         }
         let events = self.inner.ports.store.events(id)?;
-        let undo = events.iter().find(|e| e.seq == last.seq).and_then(|e| match &e.kind {
-            EventKind::Rewound { undo, .. } => undo.clone(),
+        let restore = events.iter().find(|e| e.seq == last.seq).and_then(|e| match &e.kind {
+            EventKind::Rewound { undo: Some(snapshot), paths, .. } => Some((snapshot, paths)),
             _ => None,
         });
         let worktree = self.worktree_path(id, &feature);
-        if let Some(snap) = &undo {
-            self.inner.ports.vcs.restore_snapshot(&worktree, snap)?;
+        if let Some((snap, paths)) = restore {
+            if let Some(paths) = paths {
+                self.inner.ports.vcs.restore_snapshot_paths(&worktree, snap, paths)?;
+            } else {
+                self.inner.ports.vcs.restore_snapshot(&worktree, snap)?;
+            }
         }
         self.record(id, EventKind::RewindUndone { rewind: last.seq })?;
-        if undo.is_some() {
+        if restore.is_some() {
             self.refresh_files(id, &feature, &worktree);
         }
         self.load(id)

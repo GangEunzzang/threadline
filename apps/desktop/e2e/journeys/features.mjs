@@ -1,4 +1,36 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
 export default {
+  "Start a quick task and restore selected files": async (t) => {
+    const repo = t.fixture();
+    const cart = "export const total = 42;\n";
+    const tax = "export const tax = 0;\n";
+    const originalCart = readFileSync(join(repo, "src/cart.js"), "utf8");
+    let feature;
+    await t.step("Start a quick task in its own worktree", async () => {
+      await t.open(repo, { name: "new" });
+      t.scenario([{ mode: "edit", edits: { "src/cart.js": cart, "src/tax.js": tax }, text: "Updated the cart and tax." }]);
+      await t.tap(t.page.getByRole("tab", { name: "Quick task", exact: true }));
+      await t.page.getByRole("textbox", { name: "Describe the feature", exact: true }).fill("Update the cart and tax");
+      await t.tap(t.page.getByRole("button", { name: "Start task", exact: true }));
+      feature = await t.idle("FEAT-1");
+      assert.equal(feature.spec_approved, true);
+      assert.equal(readFileSync(join(repo, "src/cart.js"), "utf8"), originalCart);
+      assert.equal(existsSync(join(repo, "src/tax.js")), false);
+      assert.equal(readFileSync(join(feature.last_run.worktree, "src/cart.js"), "utf8"), cart);
+    });
+    await t.step("Restore the cart and keep the tax change", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Runs", exact: true }));
+      await t.tap(t.page.getByRole("button", { name: "Restore files…", exact: true }));
+      await t.page.getByRole("checkbox", { name: "src/tax.js", exact: true }).uncheck();
+      await t.tap(t.page.getByRole("button", { name: "Rewind", exact: true }));
+      await t.until(() => readFileSync(join(feature.last_run.worktree, "src/cart.js"), "utf8") === originalCart, { what: "the cart file to be restored" });
+      assert.equal(readFileSync(join(feature.last_run.worktree, "src/tax.js"), "utf8"), tax);
+    });
+  },
+
   "Start a feature from the list": async (t) => {
     const repo = t.fixture();
     await t.step("Open the shop repository", async () => {

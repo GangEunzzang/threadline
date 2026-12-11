@@ -337,6 +337,8 @@ pub struct FeatureView {
     pub automation: Option<String>,
     /// The feature this one works for, when it was started as a worker.
     pub parent: Option<FeatureId>,
+    #[serde(default)]
+    pub worker_read_only: bool,
     /// Worker features started for this one's work, oldest first.
     pub workers: Vec<FeatureId>,
     /// Set while a worker waits to start: the features it waits for (empty: only a free agent slot).
@@ -380,6 +382,8 @@ impl FeatureView {
         let mut asked: Option<AgentAsk> = None;
         let mut automation = None;
         let mut parent = None;
+        let mut worker_read_only = false;
+        let mut file_rewinds = std::collections::HashSet::new();
         let mut workers: Vec<FeatureId> = Vec::new();
         let mut waiting_for: Option<Vec<FeatureId>> = None;
         let mut waiting_agent: Option<String> = None;
@@ -486,6 +490,26 @@ impl FeatureView {
                     facts.files_changed = f.iter().filter(|c| !crate::design::is_draft(&c.path)).count();
                     facts.drafts_changed = f.len() - facts.files_changed;
                     files = f.clone();
+                }
+                EventKind::Rewound { files: true, .. } | EventKind::RewindUndone { .. }
+                    if matches!(&e.kind, EventKind::Rewound { .. }) || matches!(&e.kind, EventKind::RewindUndone { rewind } if file_rewinds.remove(rewind)) =>
+                {
+                    if matches!(&e.kind, EventKind::Rewound { .. }) {
+                        file_rewinds.insert(e.seq);
+                    }
+                    facts.checks_ok = None;
+                    facts.verified_ok = None;
+                    facts.qa_verified = false;
+                    facts.shipped = None;
+                    if let Some(c) = checks.as_mut() {
+                        c.stale = true;
+                    }
+                    if let Some(s) = shipped.as_mut() {
+                        s.stale = true;
+                    }
+                    for check in &mut screen_checks {
+                        check.stale = true;
+                    }
                 }
                 EventKind::ChecksStarted { command } => {
                     asked = None;
@@ -653,7 +677,10 @@ impl FeatureView {
                 }
                 EventKind::MessageSent { .. } | EventKind::ToolAllowed { .. } | EventKind::AskAnswered { .. } | EventKind::ComputerAnswered { .. } => asked = None,
                 EventKind::ComputerAsked { app } => asked = Some(AgentAsk { kind: AskKind::Computer, text: app.clone(), at_ms: e.at_ms }),
-                EventKind::WorkerOf { parent: p } => parent = Some(p.clone()),
+                EventKind::WorkerOf { parent: p, read_only } => {
+                    parent = Some(p.clone());
+                    worker_read_only = read_only.unwrap_or(false);
+                }
                 EventKind::WorkerWaiting { after, agent } => {
                     waiting_for = Some(after.clone());
                     waiting_agent = Some(agent.clone());
@@ -765,6 +792,7 @@ impl FeatureView {
                 | EventKind::DocChangeDismissed { .. }
                 | EventKind::DocChangeRestored { .. }
                 | EventKind::DocsApplied { .. }
+                | EventKind::CheckoutCopied { .. }
                 | EventKind::LeadNote { .. }
                 | EventKind::Committed { .. }
                 | EventKind::LineNotes { .. }
@@ -850,6 +878,7 @@ impl FeatureView {
             asked,
             automation,
             parent,
+            worker_read_only,
             workers,
             waiting_for,
             waiting_agent,

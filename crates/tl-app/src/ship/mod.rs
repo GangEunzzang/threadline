@@ -129,6 +129,32 @@ impl App {
         Ok(status)
     }
 
+    pub fn request_pr_review(&self, id: &FeatureId, reviewer: &str, head: &str) -> AppResult<()> {
+        let reviewer = reviewer.trim();
+        if reviewer.is_empty() || reviewer.len() > 39 || reviewer.starts_with('-') || reviewer.ends_with('-')
+            || !reviewer.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+        {
+            return Err(AppError::Rejected(t!("Enter one GitHub username.", "GitHub 사용자 이름 한 개를 입력해 주세요.")));
+        }
+        let feature = self.load(id)?;
+        let run = idle_run(&feature)?;
+        let status = self.pr_status(id)?;
+        let dir = Path::new(&run.worktree);
+        let ports = &self.inner.ports;
+        if !status.open() || status.draft || status.host != tl_core::GitHost::Github {
+            return Err(AppError::Rejected(t!("Open the GitHub pull request for review first.", "먼저 GitHub PR을 리뷰할 수 있게 열어 주세요.")));
+        }
+        if head.is_empty() || status.head != head || ports.vcs.head(dir)? != head || !ports.vcs.work_status(dir)?.is_empty() {
+            return Err(AppError::Rejected(t!("The pull request or worktree changed. Push the changes and refresh before requesting review.", "PR 또는 작업 폴더가 변경됐어요. 변경을 푸시하고 새로고침한 뒤 리뷰를 요청해 주세요.")));
+        }
+        if feature.screen_checks.iter().any(|check| check.stale || !check.passed) {
+            return Err(AppError::Rejected(t!("Rerun the feature’s screen checks before requesting review.", "리뷰를 요청하기 전에 기능의 화면 점검을 다시 실행해 주세요.")));
+        }
+        let url = pr_url(&feature)?;
+        ports.prs.request_review(self.repo(), &url, reviewer)?;
+        Ok(())
+    }
+
     /// Sends failing checks and review comments to the agent as one message.
     pub fn pr_feedback(&self, id: &FeatureId) -> AppResult<FeatureView> {
         let status = self.pr_status(id)?;

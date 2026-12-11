@@ -67,7 +67,7 @@ export function useRewindPreview(repo: string, id: FeatureId, seq: number) {
 }
 
 export function useRewind(repo: string, id: FeatureId) {
-  return useFeatureMutation(repo, id, ({ seq, chat, files }: { seq: number; chat: boolean; files: boolean }) => call("session.rewind", { repo, id, seq, chat, files }));
+  return useFeatureMutation(repo, id, ({ seq, chat, files, paths }: { seq: number; chat: boolean; files: boolean; paths?: string[] }) => call("session.rewind", { repo, id, seq, chat, files, paths }));
 }
 
 export function useUndoRewind(repo: string, id: FeatureId) {

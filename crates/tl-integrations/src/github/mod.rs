@@ -144,6 +144,10 @@ impl PullRequests for Github {
         self.run(dir, &["pr", "merge", url, "--disable-auto"])
     }
 
+    fn request_review(&self, dir: &Path, url: &str, reviewer: &str) -> PortResult<()> {
+        self.run(dir, &["pr", "edit", url, &format!("--add-reviewer={reviewer}")])
+    }
+
     fn mark_ready(&self, dir: &Path, url: &str) -> PortResult<()> {
         self.run(dir, &["pr", "ready", url])
     }

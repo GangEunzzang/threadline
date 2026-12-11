@@ -41,3 +41,7 @@
 .watch:focus-visible { outline: 2px solid var(--tl-accent); outline-offset: 2px; }
 .keptChip { display: inline-flex; align-items: center; gap: 3px; color: var(--tl-accent-deep); }
 .textButton:disabled { opacity: 0.6; cursor: default; }
+
+.reviewAttach { padding: var(--tl-space-4) var(--tl-space-5); }
+.reviewAttach label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tl-space-4); font-size: var(--tl-size-meta); }
+.reviewAttach select { max-width: 100%; height: var(--tl-control); border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); background: var(--tl-panel); }
