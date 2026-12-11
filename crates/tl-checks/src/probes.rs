@@ -84,6 +84,37 @@ fn listening(port: u16) -> Option<(u32, String)> {
     Some((pid, process))
 }
 
+fn lsof() -> Option<PathBuf> {
+    ["/usr/sbin/lsof", "/usr/bin/lsof"].iter().map(PathBuf::from).find(|p| p.is_file())
+}
+
+/// A process's working folder, from `lsof -d cwd`.
+fn cwd_of(pid: u32) -> Option<String> {
+    let (_, out) = run(&lsof()?, &["-a", "-p", &pid.to_string(), "-d", "cwd", "-Fn"])?;
+    out.lines().find_map(|l| l.strip_prefix('n')).map(str::to_string)
+}
+
+fn git(dir: &Path, args: &[&str]) -> Option<String> {
+    let bin = locate("git")?;
+    let mut all = vec!["-C", dir.to_str()?];
+    all.extend_from_slice(args);
+    run(&bin, &all).filter(|(ok, _)| *ok).map(|(_, out)| out.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+fn canonical(p: &str, base: &Path) -> PathBuf {
+    let path = Path::new(p);
+    let full = if path.is_absolute() { path.to_path_buf() } else { base.join(path) };
+    full.canonicalize().unwrap_or(full)
+}
+
+/// `git@github.com:a/b.git`, `https://github.com/a/b` and `/path/to/b/.git` alike.
+fn remote_key(url: &str) -> String {
+    let u = url.trim().trim_end_matches('/').trim_end_matches(".git").trim_end_matches('/');
+    let u = u.split("://").last().unwrap_or(u);
+    let u = u.rsplit('@').next().unwrap_or(u).replacen(':', "/", 1);
+    u.to_lowercase()
+}
+
 fn socket_answers(path: &Path) -> bool {
     std::os::unix::net::UnixStream::connect(path).is_ok()
 }
@@ -152,6 +183,28 @@ impl MachineProbes for LocalProbes {
         facts
     }
 
+    fn port_holder(&self, port: u16) -> Option<tl_core::ready::PortHolder> {
+        let (pid, process) = listening(port)?;
+        let command = locate("ps").or_else(|| Some(PathBuf::from("/bin/ps"))).and_then(|ps| run(&ps, &["-o", "command=", "-p", &pid.to_string()])).map(|(_, o)| o.trim().to_string()).unwrap_or_default();
+        let dir = cwd_of(pid).map(|cwd| git(Path::new(&cwd), &["rev-parse", "--show-toplevel"]).unwrap_or(cwd));
+        Some(tl_core::ready::PortHolder { pid, process, command, dir })
+    }
+
+    fn same_project(&self, repo: &Path, dir: &Path) -> bool {
+        let common = |d: &Path| git(d, &["rev-parse", "--git-common-dir"]).map(|c| canonical(&c, d));
+        if let (Some(a), Some(b)) = (common(repo), common(dir))
+            && a == b
+        {
+            return true;
+        }
+        let origin = |d: &Path| git(d, &["config", "--get", "remote.origin.url"]);
+        let top = |d: &Path| git(d, &["rev-parse", "--show-toplevel"]).map(|t| canonical(&t, d));
+        match (origin(repo), origin(dir)) {
+            (Some(a), Some(b)) if remote_key(&a) == remote_key(&b) => true,
+            (a, b) => a.is_some_and(|u| Some(canonical(&u, repo)) == top(dir)) || b.is_some_and(|u| Some(canonical(&u, dir)) == top(repo)),
+        }
+    }
+
     fn auto_fixes(&self, repo: &Path) -> Vec<String> {
         std::fs::read_to_string(prefs_file(repo))
             .ok()
@@ -200,6 +253,32 @@ mod tests {
         p.set_auto_fixes(&repo, &["docker".into()]).expect("saves");
         assert_eq!(p.auto_fixes(&repo), vec!["docker".to_string()]);
         let _ = std::fs::remove_dir_all(repo);
+    }
+
+    #[test]
+    fn remotes_compare_by_host_and_path() {
+        assert_eq!(remote_key("git@github.com:Me/App.git"), remote_key("https://github.com/me/app"));
+        assert_ne!(remote_key("git@github.com:me/app.git"), remote_key("git@github.com:me/other.git"));
+    }
+
+    #[test]
+    fn a_worktree_and_a_local_clone_are_the_same_project() {
+        let root = std::env::temp_dir().join(format!("tl-same-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (main, tree, clone, other) = (root.join("main"), root.join("tree"), root.join("clone"), root.join("other"));
+        let sh = |dir: &Path, args: &[&str]| std::process::Command::new("git").args(args).current_dir(dir).output().expect("git");
+        std::fs::create_dir_all(&main).expect("dir");
+        std::fs::create_dir_all(&other).expect("dir");
+        sh(&main, &["init", "-q"]);
+        sh(&main, &["-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "--allow-empty", "-m", "a"]);
+        sh(&main, &["worktree", "add", "-q", "--detach", tree.to_str().expect("path")]);
+        sh(&root, &["clone", "-q", main.to_str().expect("path"), clone.to_str().expect("path")]);
+        sh(&other, &["init", "-q"]);
+        let p = LocalProbes::default();
+        assert!(p.same_project(&main, &tree), "a worktree");
+        assert!(p.same_project(&clone, &main), "a local clone");
+        assert!(!p.same_project(&main, &other), "another project");
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

@@ -463,6 +463,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
             expectRun={!!target && follow}
             onSent={(id: FeatureId) => go({ name: "feature", id })}
             onRunAgain={() => gate({ kind: "screen", screen: viewing }, () => runAgain.mutate(viewing))}
+            paused={v?.queue.ready?.goal.kind === "resume" && v.queue.ready.goal.screen === viewing}
           />
         )}
       </div>

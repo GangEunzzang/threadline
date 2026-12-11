@@ -963,6 +963,18 @@
               "command": "node apps/desktop/e2e/run.mjs map"
             },
             {
+              "name": "Get ready: another checkout's server holds the port",
+              "steps": [
+                "A harness whose Metro port is held by a server started from another clone of the same repository",
+                "Run",
+                "See who holds the port",
+                "Start and run"
+              ],
+              "pass_when": "The panel names the holder ('Metro from …nautilus holds <port>') and offers kill <pid> as Asks first; nothing is stopped until Start and run, then the other server stops and the run passes",
+              "watch_out": "Reads the real listener with lsof and ps, so it runs only on macOS.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
               "name": "A sketched fix is completed and runs",
               "steps": [
                 "A harness that prints `ctl.mjs … down` as its fix",

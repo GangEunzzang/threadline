@@ -1407,6 +1407,9 @@ pub struct FakeProbes {
     pub states: Mutex<Vec<(tl_core::blocker::Probe, tl_core::blocker::ProbeState)>>,
     pub facts: Mutex<tl_core::blocker::MachineFacts>,
     pub auto: Mutex<Vec<String>>,
+    pub holders: Mutex<Vec<(u16, tl_core::ready::PortHolder)>>,
+    /// Folders that are checkouts of the same project.
+    pub same: Mutex<Vec<String>>,
 }
 
 impl FakeProbes {
@@ -1430,5 +1433,11 @@ impl tl_core::ports::MachineProbes for FakeProbes {
     fn set_auto_fixes(&self, _repo: &Path, ids: &[String]) -> PortResult<()> {
         *self.auto.lock().expect("lock") = ids.to_vec();
         Ok(())
+    }
+    fn port_holder(&self, port: u16) -> Option<tl_core::ready::PortHolder> {
+        self.holders.lock().expect("lock").iter().find(|(p, _)| *p == port).map(|(_, h)| h.clone())
+    }
+    fn same_project(&self, _repo: &Path, dir: &Path) -> bool {
+        self.same.lock().expect("lock").iter().any(|d| Path::new(d) == dir)
     }
 }

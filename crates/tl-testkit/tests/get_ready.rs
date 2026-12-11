@@ -242,3 +242,39 @@ fn stopping_while_it_waits_on_the_person_stops_run_all() {
     assert_eq!(b.items.iter().map(|i| i.outcome).collect::<Vec<_>>(), [Some(BatchOutcome::Stopped), Some(BatchOutcome::Stopped)]);
     wait_until("the panel to go", || p.app.queue_view().ready.is_none());
 }
+
+#[test]
+fn a_port_held_by_another_checkout_is_named_and_stopped_only_when_asked() {
+    let p = parts();
+    map(&p, vec![screen("home", JOURNEY)]);
+    let report = |ready: bool| format!(r#"{{"items":[{{"id":"metro","title":"Metro(8081)","ready":{ready},"consent":true,"fixable":false,"port":8081}}]}}"#);
+    *p.harness.report.lock().expect("lock") = report(false);
+    let holder = tl_core::ready::PortHolder { pid: 77, process: "node".into(), command: "node node_modules/.bin/expo start --port 8081".into(), dir: Some("/work/app-other".into()) };
+    p.probes.holders.lock().expect("lock").push((8081, holder.clone()));
+    p.probes.same.lock().expect("lock").push("/work/app-other".into());
+
+    p.app.get_ready(ReadyGoal::Screen { screen: "home".into() }, false).expect("checks");
+    wait_until("it to ask", || p.app.queue_view().ready.is_some_and(|r| r.phase == ReadyPhase::Asking));
+    let item = p.app.queue_view().ready.expect("ready").items.remove(0);
+    assert_eq!(item.title, "Metro from /work/app-other holds 8081");
+    assert_eq!((item.fix.as_deref(), item.command.as_deref(), item.consent), (Some("Stop it and use this checkout"), Some("kill 77"), true));
+    assert!(started(&p).is_empty(), "nothing is stopped without a yes");
+
+    p.app.get_ready(ReadyGoal::Screen { screen: "home".into() }, true).expect("says yes");
+    wait_until("it to stop the other Metro", || started(&p).iter().any(|s| s.1 == "kill 77"));
+    p.probes.holders.lock().expect("lock").clear();
+    *p.harness.report.lock().expect("lock") = report(true);
+    finish_last(&p, "#ready#", 0, "");
+    wait_until("the run to start", || started(&p).iter().any(|s| s.0.ends_with("#map#home")));
+    p.app.cancel_ready();
+
+    let q = parts();
+    map(&q, vec![screen("home", JOURNEY)]);
+    *q.harness.report.lock().expect("lock") = report(false);
+    q.probes.holders.lock().expect("lock").push((8081, tl_core::ready::PortHolder { dir: Some("/work/someone-else".into()), ..holder }));
+    q.app.get_ready(ReadyGoal::Screen { screen: "home".into() }, false).expect("checks");
+    wait_until("it to ask", || q.app.queue_view().ready.is_some_and(|r| r.phase == ReadyPhase::Asking));
+    let item = q.app.queue_view().ready.expect("ready").items.remove(0);
+    assert_eq!(item.title, "Metro from /work/someone-else holds 8081");
+    assert_eq!(item.command, None, "another project's server is never stopped from here");
+}
