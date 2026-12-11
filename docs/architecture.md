@@ -51,6 +51,7 @@ threadline/
 │  ├─ tl-integrations/         PrHost (the PullRequests port) router + github/, gitlab/, bitbucket/, azure/, gitea/
 │  ├─ tl-deploy/               Port Deployer + command/ (runs the user's deploy script)
 │  ├─ tl-bots/                 Port BotChannel + slack/ (Socket Mode), github/ (gh), linear/
+│  ├─ tl-keychain/             The only caller of /usr/bin/security; a 0600 secrets.json instead in test copies
 │  └─ tl-testkit/              Fakes for every port, contract test suites
 ├─ packages/                   TypeScript
 │  ├─ api-client/              Generated types + typed RPC client + event stream

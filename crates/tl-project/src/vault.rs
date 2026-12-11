@@ -2,7 +2,7 @@ use crate::browser::{repo_key, write_private};
 use base64::Engine;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -113,11 +113,7 @@ impl Vault for LocalVault {
         if let Some(lent) = self.lent(&account(repo, name)) {
             return lent;
         }
-        let out = Command::new("security").args(["find-generic-password", "-s", &keychain_service("env"), "-a", &account(repo, name), "-w"]).output().ok()?;
-        if !out.status.success() {
-            return None;
-        }
-        let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let text = tl_keychain::get(&keychain_service("env"), &account(repo, name))?;
         let raw = text.strip_prefix(PREFIX)?;
         base64::engine::general_purpose::STANDARD.decode(raw).ok().map(|b| String::from_utf8_lossy(&b).into_owned())
     }
@@ -129,13 +125,8 @@ impl Vault for LocalVault {
             return Ok(());
         }
         let encoded = format!("{PREFIX}{}", base64::engine::general_purpose::STANDARD.encode(value));
-        let line = format!("add-generic-password -U -s \"{}\" -a \"{}\" -l \"Threadline: {name}\" -w \"{encoded}\"\n", keychain_service("env"), account(repo, name));
-        let mut child = Command::new("security").arg("-i").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| PortError::new(e.to_string()))?;
-        child.stdin.take().map(|mut s| s.write_all(line.as_bytes()));
-        let out = child.wait_with_output().map_err(|e| PortError::new(e.to_string()))?;
-        let err = String::from_utf8_lossy(&out.stderr);
-        if !out.status.success() || !err.trim().is_empty() {
-            return Err(PortError::new(t!("The keychain didn't take the value: {}", "키체인에 값을 넣지 못했어요: {}", err.trim())));
+        if let Err(err) = tl_keychain::set_hidden(&keychain_service("env"), &account(repo, name), &format!("Threadline: {}", name.replace('"', "")), &encoded) {
+            return Err(PortError::new(t!("The keychain didn't take the value: {}", "키체인에 값을 넣지 못했어요: {}", err)));
         }
         if self.secret(repo, name).as_deref() != Some(value) {
             return Err(PortError::new(t!("The keychain didn't keep the value.", "키체인에 값이 남지 않았어요.")));
@@ -150,7 +141,7 @@ impl Vault for LocalVault {
             }
             return;
         }
-        let _ = Command::new("security").args(["delete-generic-password", "-s", &keychain_service("env"), "-a", &account(repo, name)]).output();
+        tl_keychain::delete(&keychain_service("env"), &account(repo, name));
     }
 
     fn one_password(&self) -> ProviderStatus {

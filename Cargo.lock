@@ -4788,6 +4788,7 @@ dependencies = [
  "sha2 0.11.3",
  "thiserror 2.0.21",
  "tl-core",
+ "tl-keychain",
 ]
 
 [[package]]
@@ -4818,6 +4819,7 @@ dependencies = [
  "serde_json",
  "tl-core",
  "tl-integrations",
+ "tl-keychain",
  "tokio",
  "tokio-tungstenite",
 ]
@@ -4895,6 +4897,7 @@ dependencies = [
  "tl-deploy",
  "tl-git",
  "tl-integrations",
+ "tl-keychain",
  "tl-project",
  "tl-store",
  "tokio",
@@ -4927,6 +4930,14 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tl-core",
+ "tl-keychain",
+]
+
+[[package]]
+name = "tl-keychain"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
@@ -4944,6 +4955,7 @@ dependencies = [
  "sha1 0.10.7",
  "sha2 0.10.9",
  "tl-core",
+ "tl-keychain",
  "zune-jpeg",
 ]
 

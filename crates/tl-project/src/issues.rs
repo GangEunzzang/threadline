@@ -13,8 +13,7 @@ fn service(source: IssueSource) -> String {
 }
 
 fn secret(source: IssueSource) -> Option<String> {
-    let out = Command::new("security").args(["find-generic-password", "-a", "threadline", "-s", &service(source), "-w"]).output().ok()?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|s| !s.is_empty())
+    tl_keychain::get(&service(source), "threadline").filter(|s| !s.is_empty())
 }
 
 /// Runs curl with secrets passed through a config on stdin, so they never show up in the process list.
@@ -186,7 +185,7 @@ impl IssueTrackers for Trackers {
         if source == IssueSource::Github {
             return Err(PortError("GitHub uses the GitHub CLI: run gh auth login in a terminal.".into()));
         }
-        let _ = Command::new("security").args(["delete-generic-password", "-a", "threadline", "-s", &service(source)]).output();
+        tl_keychain::delete(&service(source), "threadline");
         if fields.values().all(|v| v.trim().is_empty()) {
             return Ok(());
         }
@@ -199,15 +198,9 @@ impl IssueTrackers for Trackers {
                 serde_json::to_string(&j).unwrap_or_default()
             }
         };
-        let out = Command::new("security")
-            .args(["add-generic-password", "-U", "-a", "threadline", "-s", &service(source), "-w", &value])
-            .output()
-            .map_err(|e| PortError(e.to_string()))?;
-        if !out.status.success() {
-            return Err(PortError(String::from_utf8_lossy(&out.stderr).trim().to_string()));
-        }
+        tl_keychain::set(&service(source), "threadline", &value).map_err(PortError)?;
         if let Err(e) = self.list(Path::new("."), source, "") {
-            let _ = Command::new("security").args(["delete-generic-password", "-a", "threadline", "-s", &service(source)]).output();
+            tl_keychain::delete(&service(source), "threadline");
             return Err(PortError(t!("Couldn't sign in with those details: {}", "입력한 정보로 로그인하지 못했어요: {}", e.0)));
         }
         Ok(())

@@ -14,24 +14,20 @@ pub trait Vault: Send + Sync {
     fn set(&self, name: &str, value: Option<&str>) -> PortResult<()>;
 }
 
-/// Every keychain item tl-integrations reads or writes goes through here.
 pub struct KeychainVault;
 
 impl Vault for KeychainVault {
     fn get(&self, name: &str) -> Option<String> {
-        let out = Command::new("security").args(["find-generic-password", "-a", "threadline", "-s", &keychain_service(name), "-w"]).output().ok()?;
-        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|s| !s.is_empty())
+        tl_keychain::get(&keychain_service(name), "threadline").filter(|s| !s.trim().is_empty())
     }
 
     fn set(&self, name: &str, value: Option<&str>) -> PortResult<()> {
         let service = keychain_service(name);
-        let _ = Command::new("security").args(["delete-generic-password", "-a", "threadline", "-s", &service]).output();
-        let Some(value) = value else { return Ok(()) };
-        let out = Command::new("security").args(["add-generic-password", "-U", "-a", "threadline", "-s", &service, "-w", value]).output().map_err(|e| PortError::new(format!("security: {e}")))?;
-        if !out.status.success() {
-            return Err(PortError::new(String::from_utf8_lossy(&out.stderr).trim().to_string()));
+        tl_keychain::delete(&service, "threadline");
+        match value {
+            Some(v) => tl_keychain::set(&service, "threadline", v).map_err(PortError::new),
+            None => Ok(()),
         }
-        Ok(())
     }
 }
 

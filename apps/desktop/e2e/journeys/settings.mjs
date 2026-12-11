@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const SECTIONS = ["Appearance", "Keyboard shortcuts", "Notifications", "Agents", "Before map runs", "Run storage", "Plugins", "Privacy", "Git hosts", "Bots"];
@@ -197,6 +197,36 @@ export default {
     await t.step("Remove it", async () => {
       await t.tap(t.page.getByRole("button", { name: "Remove SHOP_REGION" }));
       await t.until(async () => !(await t.rpc("env.get", { repo: t.repo })).rows?.some((r) => r.name === "SHOP_REGION"), { what: "the variable to go" });
+    });
+  },
+
+  "Keep a secret without the keychain": async (t) => {
+    await t.open(t.fixture());
+    await t.step("Open Repository setup → Secrets and environment", async () => {
+      await t.nav("Repository setup");
+      const h = t.page.getByText("Secrets and environment").first();
+      await h.scrollIntoViewIfNeeded();
+      await t.see(h);
+    });
+    await t.step("Add SHOP_TOKEN as a keychain secret", async () => {
+      await t.page.getByLabel("Name", { exact: true }).fill("shop_token");
+      await t.page.getByLabel("Where the value comes from").selectOption("keychain");
+      await t.page.getByLabel("Secret value", { exact: true }).fill("tok-e2e-123");
+      await t.tap(t.page.getByRole("listitem").filter({ hasText: "Secrets and" }).getByRole("button", { name: "Add", exact: true }));
+      await t.see(t.page.getByRole("button", { name: "Remove SHOP_TOKEN" }));
+    });
+    await t.step("It reads back from the test store, not the login keychain", async () => {
+      const row = (await t.rpc("env.get", { repo: t.repo })).rows?.find((r) => r.name === "SHOP_TOKEN");
+      if (!row || row.missing || row.shown) throw new Error(`env.get: ${JSON.stringify(row)}`);
+      const stores = readdirSync(join(t.work, "data")).map((d) => join(t.work, "data", d, "secrets.json")).filter(existsSync);
+      const encoded = `b64:${Buffer.from("tok-e2e-123").toString("base64")}`;
+      const store = stores.find((f) => readFileSync(f, "utf8").includes(encoded));
+      if (!store) throw new Error(`no secrets.json holds the value: ${stores.join(", ")}`);
+      if ((statSync(store).mode & 0o777) !== 0o600) throw new Error(`secrets.json mode ${(statSync(store).mode & 0o777).toString(8)}`);
+    });
+    await t.step("Remove it", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Remove SHOP_TOKEN" }));
+      await t.until(async () => !(await t.rpc("env.get", { repo: t.repo })).rows?.some((r) => r.name === "SHOP_TOKEN"), { what: "the secret to go" });
     });
   },
 

@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use crate::connect::tools::{KeychainVault, Vault};
 use std::sync::Mutex;
 use tl_core::ports::{PortError, PortResult};
 use tl_core::GitHost;
@@ -25,14 +24,20 @@ pub fn keychain_service(name: &str) -> String {
     tl_core::secrets::keychain_service(std::env::var(tl_core::secrets::KEYCHAIN_ENV).ok().as_deref(), name)
 }
 
+fn service(host: GitHost) -> String {
+    keychain_service(&format!("host.{}", host.key()))
+}
+
 impl Secrets for Keychain {
     fn get(&self, host: GitHost) -> Option<Fields> {
-        serde_json::from_str(&KeychainVault.get(&format!("host.{}", host.key()))?).ok()
+        serde_json::from_str(&tl_keychain::get(&service(host), "threadline")?).ok()
     }
 
     fn set(&self, host: GitHost, fields: Option<&Fields>) -> PortResult<()> {
-        let value = fields.map(|f| serde_json::Value::Object(f.iter().map(|(k, v)| (k.clone(), v.clone().into())).collect()).to_string());
-        KeychainVault.set(&format!("host.{}", host.key()), value.as_deref())
+        tl_keychain::delete(&service(host), "threadline");
+        let Some(fields) = fields else { return Ok(()) };
+        let value = serde_json::Value::Object(fields.iter().map(|(k, v)| (k.clone(), v.clone().into())).collect()).to_string();
+        tl_keychain::set(&service(host), "threadline", &value).map_err(PortError::new)
     }
 }
 

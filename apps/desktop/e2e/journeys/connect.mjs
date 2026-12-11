@@ -1,13 +1,9 @@
-import { join } from "node:path";
-import { FAKES } from "../lib/paths.mjs";
 import { approve, startOauth } from "../fakes/oauth.mjs";
 
 const oauth = await startOauth();
 
-/** Keychain items go to a stand-in `security` in the journey's fake folder; the fake home has no login keychain. */
 export const env = ({ journey }) => {
   const vars = {
-    PATH: `${join(FAKES, "keychain")}:${FAKES}:${process.env.PATH}`,
     THREADLINE_OAUTH_BASE: oauth.url,
     THREADLINE_OAUTH_PORT: "0",
     THREADLINE_CLIENT_ID_LINEAR: "e2e-linear",
