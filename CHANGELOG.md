@@ -78,6 +78,16 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Changed
 
+- A usability pass over the daily flow, from adding a repository to shipping:
+  - The **Next step** card does the step: **Start building** sends the first build message with the chat's agent and model, **Run checks** runs the suggested command at once, a shipped feature offers **New feature**, and the spec step says what it waits on (**Answer the agent’s 2 questions**, **Only the request is written**) instead of always "waiting for your approval". **⌘⇧Enter** does the next step from anywhere in a feature and ⌘K lists it first.
+  - Opening a folder that isn't a git repository, or has no commits, offers **Make it a git repository** instead of only an error.
+  - The checks command is remembered: a new feature suggests the command last run in the repository, and an app in a subfolder (`app` in Repository setup) gets `cd mobile && npm test`.
+  - **Commit all N files** commits everything when nothing is ticked, and an empty message is drafted from the repository's recipe.
+  - The feature list moves with ↑↓ or J / K and opens with Enter.
+  - The spec, Build progress and their side rails stack when the stage column is narrow (the Getting started panel open, a 1280px window) instead of squeezing the document and pushing **Approve spec** out of view.
+  - The welcome screen and Agents list only installed agents, with the rest on one line.
+  - After checks pass, **Run again** is a secondary button, so **Ship it** is the one primary action; the chat's note before approval is one quiet line instead of an orange box repeating the Next step card.
+
 - A new look across the whole app: neutral greys with one indigo accent, a darker sidebar, one-line feature rows with drawn status icons and fixed columns, a quieter feature toolbar with a ⋯ menu for Pin and Mute, hairline borders instead of shadows, a 13px Inter-style type scale with tabular numbers, compact 28px rows and controls, segmented tabs, quieter empty states, crisp focus rings and 120–200ms motion that turns off with reduced motion. Dark mode is designed on its own and every built-in theme passes 4.5:1 text contrast. Fonts (Pretendard and JetBrains Mono) now ship with the app instead of loading from the web. The design rules are in one place, [docs/DESIGN.md](docs/DESIGN.md).
 - Listing a feature's changes no longer stages everything in its folder, so what you stage by hand stays as you left it.
 - Opening a pull request no longer counts as shipped: the Ship stage waits until the pull request is merged.
@@ -88,6 +98,9 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 - Helpers: the agent's subagents and background commands show above the chat with their task, steps and result, and can be stopped one by one (WK-22).
 
 ### Fixed
+
+- A spec draft or review whose agent run failed no longer says "The agent found no gaps in the spec."
+- "1 steps" on Build progress and screen journeys reads "1 step".
 
 - Clean simulator video: with ffmpeg on the Mac, the run panel's simulator video is built from idb's raw frames and encoded with VideoToolbox (a key frame every second, half size, 10 steady pictures a second) instead of `idb video-stream --format h264`, whose picture smears after the screen moves until its next key frame 6–10 seconds later. Without ffmpeg it uses idb's H.264 as before; **Get ready** installs ffmpeg for simulator runs when installing without asking is on.
 - Simulator video in the run panel: a decoding error no longer drops the panel back to screenshots for good; it keeps the last good picture and starts again at the next key frame, and only repeated errors hand over to screenshots, which now fade in from the last video picture instead of flashing "Starting". The smeared blocks seen after the screen moves come from `idb video-stream`'s own H.264 (they decode the same in ffmpeg and VideoToolbox) and clear at its next key frame, every 6–10 seconds.

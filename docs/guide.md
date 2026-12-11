@@ -40,7 +40,7 @@ The fastest way to learn Threadline is the sample project.
    - Threadline makes a tiny todo app in its own folder, so nothing touches your code.
    - It opens a feature that is ready to go.
 2. The **Getting started** panel on the right tracks where you are. **Show me where** jumps to the right tab.
-3. Follow the five steps below once. Then open your own repository with **⌘O**.
+3. Follow the five steps below once. Then open your own repository with **⌘O**. A folder that isn't a git repository yet, or one with no commits, gets **Make it a git repository**: it runs `git init` when needed and commits what's there as the first commit.
 
 ## How a feature moves
 
@@ -54,11 +54,15 @@ Every feature has five stages. They show as dots at the top of the feature and i
 |---|---|---|
 | **1. Spec** | You describe the feature. Edit the text until it says what "done" means, then **Approve**. Nothing is built before that. | Spec tab |
 | **2. Design** | Optional. **Draft 3 designs** has the agent read your design system and write 3 different options as HTML files. Open one to see it full size and **Approve** it, or describe changes in the chat for another round. The approved design goes to the agent when it builds. **Skip design** (or just asking the agent to build) skips it. | Design tab |
-| **3. Build** | Tell the agent what to build in the chat on the left. It works in its own folder on its own branch (`thread/feat-n-…`) and you can keep talking to it. Each changed file and its diff shows up as it finishes. | Chat, Changes tab |
+| **3. Build** | **Start building** on the Next step card sends "Build it as the spec says." with the agent and model picked in the chat, or tell the agent what to build in the chat on the left. It works in its own folder on its own branch (`thread/feat-n-…`) and you can keep talking to it. Each changed file and its diff shows up as it finishes. | Chat, Changes tab |
 | **4. QA** | Run your checks (tests, lint, build) on the feature's branch. If they fail, **Ask the agent to fix it** sends the command and its output back to the agent. Checked by hand? **Mark as verified**. | Checks tab |
 | **5. Ship** | **Merge into main** commits the work and merges it on your machine (nothing is pushed). **Open pull request** pushes the branch and opens a PR with the spec as its description; the feature counts as shipped once GitHub merges it. | Ship tab |
 
 If the agent changes the code after QA or Ship, those stages open up again, so you never ship something you didn't check.
+
+The **Next step** card at the top of a feature always holds the one thing to do now: answer the agent's questions, draft the spec, start building, run the checks (it runs the suggested command at once), ship, or start the next feature once this one shipped. **⌘⇧Enter** does it from anywhere in the feature, and ⌘K lists it first as **Next step: …**.
+
+The checks command is, in order: `checks` in `threadline/config.json`, the command last run on a feature in this repository, then a guess from the project (`npm test`, `cargo test`, …), also inside the app folder set in Repository setup (`cd mobile && npm test`).
 
 ### Where a feature starts
 
@@ -156,7 +160,7 @@ The Build step's **Changes** view shows every file the agent changed, coloured b
 
 ## Committing by hand
 
-The Build step's **Commit** view shows what isn't committed yet in the feature's folder. Nothing is staged for you; the agent's changes start unticked.
+The Build step's **Commit** view shows what isn't committed yet in the feature's folder. Nothing is staged for you; the agent's changes start unticked. With nothing ticked the button reads **Commit all N files** and commits everything; with the message empty it is drafted for you first.
 
 - Tick a file to include it. Click a changed file's name to see its parts, and tick only the parts you want; the file then reads **Some parts**. New and deleted files go in whole.
 - **Write it for me** drafts the message from the agent's summary, the feature title and the staged files, following the repository's commit recipe (see [Repository setup](#repository-setup)). Edit it, then **Commit** (or ⌘Enter).
@@ -666,6 +670,8 @@ Press **⌘/** in the app to see every shortcut. **Settings → Keyboard shortcu
 | Go back | ⌘[ |
 | Settings | ⌘, |
 | Next / previous stage tab | ⌘⇧] / ⌘⇧[ |
+| Do the feature's next step | ⌘⇧Enter |
+| Move through the feature list / open one | ↑↓ or J / K, Enter |
 | Show or hide the terminal | ⌃` |
 | Switch between chat and terminal | ⌘⇧J |
 | Next / previous file in Changes | ] / [ |

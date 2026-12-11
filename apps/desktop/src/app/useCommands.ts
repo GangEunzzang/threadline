@@ -1,5 +1,5 @@
 import type { FeatureView } from "@threadline/api-client";
-import { usePins } from "../entities/feature";
+import { needOf, usePins } from "../entities/feature";
 import { useRunAllRequest } from "../features/feature-map";
 import { panelsOf, usePlugins, useRunPluginCommand } from "../entities/plugin";
 import { useGuide } from "../shared/guide";
@@ -17,7 +17,7 @@ const text: Dict<
   | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "settings" | "settingsHint" | "docs" | "docsHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
   | "runAll" | "runFailing" | "runStale" | "runHint"
-  | "pin" | "unpin" | "pinned" | "insertPrompt" | "openIn" | "openInHint" | "editShortcuts" | "themeSolarizedLight" | "themeSolarizedDark" | "themeContrast" | "pluginHint"
+  | "pin" | "unpin" | "pinned" | "nextStep" | "shippedHint" | "insertPrompt" | "openIn" | "openInHint" | "editShortcuts" | "themeSolarizedLight" | "themeSolarizedDark" | "themeContrast" | "pluginHint"
 > = {
   en: {
     features: "Features",
@@ -57,6 +57,8 @@ const text: Dict<
     pin: "Pin {id} to the sidebar",
     unpin: "Unpin {id} from the sidebar",
     pinned: "Pinned",
+    nextStep: "Next step: {action}",
+    shippedHint: "Shipped",
     insertPrompt: "Insert prompt: {name}",
     openIn: "Open {id} in {app}",
     openInHint: "Feature folder",
@@ -104,6 +106,8 @@ const text: Dict<
     pin: "{id} 사이드바에 고정",
     unpin: "{id} 사이드바 고정 해제",
     pinned: "고정됨",
+    nextStep: "다음 할 일: {action}",
+    shippedHint: "출시됨",
     insertPrompt: "프롬프트 넣기: {name}",
     openIn: "{id} {app}에서 열기",
     openInHint: "기능 폴더",
@@ -135,6 +139,9 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
   const here = view.name === "feature" ? view.id : null;
   const prompts = useRepoPrompts(current?.path).list;
   const insertPrompt = usePromptInsert((s) => s.insert);
+  const hereFeature = here ? features.find((f) => f.id === here) : undefined;
+  const need = hereFeature ? needOf(hereFeature) : null;
+  const nextStep: Command[] = here && need ? [{ id: "a-next-step", label: t("nextStep", { action: need.action }), hint: keys("nextStep") ?? need.text, group: "Actions", run: () => runCommand("nextStep") }] : [];
   const apps = useOpenApps();
   const openIn = useOpenIn(current?.path ?? "", here ?? "");
   const plugins = usePlugins().data;
@@ -149,8 +156,10 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     .flatMap((p) => p.manifest.commands.map((c) => ({ id: `plugin-${p.manifest.id}-${c.id}`, label: c.title, hint: t("pluginHint", { name: p.manifest.name }), group: "Actions" as const, run: () => runPlugin.mutate({ id: p.manifest.id, command: c.id, repo: current?.path, feature: here ?? undefined }) })));
   const pluginPanels: Command[] = panelsOf(plugins).map((p) => ({ id: `go-plugin-${p.manifest.id}`, label: p.panel?.title ?? p.manifest.name, hint: t("pluginHint", { name: p.manifest.name }), group: "Go to" as const, run: () => go({ name: "plugin", id: p.manifest.id }) }));
   const ordered = [...features].sort((a, b) => Number(pins.isPinned(b.id)) - Number(pins.isPinned(a.id)));
+  const status = (f: FeatureView) => f.status_line || (f.group === "shipped" ? t("shippedHint") : "");
   return [
-    ...ordered.map((f) => ({ id: `f-${f.id}`, label: `${f.id} · ${f.title}`, hint: pins.isPinned(f.id) ? `${t("pinned")} · ${f.status_line}` : f.status_line, group: "Features" as const, run: () => go({ name: "feature", id: f.id }) })),
+    ...nextStep,
+    ...ordered.map((f) => ({ id: `f-${f.id}`, label: `${f.id} · ${f.title}`, hint: pins.isPinned(f.id) ? `${t("pinned")} · ${status(f)}` : status(f) || undefined, group: "Features" as const, run: () => go({ name: "feature", id: f.id }) })),
     ...(here ? prompts.map((p) => ({ id: `prompt-${p.id}`, label: t("insertPrompt", { name: p.name }), hint: p.text.length > p.name.length ? p.text.slice(0, 80) : undefined, group: "Actions" as const, run: () => insertPrompt(here, p.text) })) : []),
     ...(here ? [{ id: "a-pin", label: t(pins.isPinned(here) ? "unpin" : "pin", { id: here }), group: "Actions" as const, run: () => pins.toggle(here) }] : []),
     ...(here && current ? (apps.data ?? []).map((app) => ({ id: `a-open-${app}`, label: t("openIn", { id: here, app: APP_LABELS[app] }), hint: t("openInHint"), group: "Actions" as const, run: () => openIn.mutate(app) })) : []),

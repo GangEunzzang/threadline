@@ -6,7 +6,7 @@ export type Scope = "global" | "feature" | "review" | "composer" | "commit" | "t
 
 export type CommandId =
   | "palette" | "shortcuts" | "jumpFeature" | "newFeature" | "allFeatures" | "back" | "settings" | "nextNeedsYou"
-  | "nextTab" | "prevTab" | "toggleTerminal" | "chatTerminal" | "quickOpen"
+  | "nextTab" | "prevTab" | "nextStep" | "toggleTerminal" | "chatTerminal" | "quickOpen"
   | "nextFile" | "prevFile" | "nextChange" | "prevChange" | "markViewed"
   | "send" | "newLine" | "recall" | "mention" | "insertPrompt" | "findChat" | "startSpec" | "commit" | "saveFile"
   | "splitRight" | "splitDown" | "termFind" | "termClear"
@@ -26,6 +26,7 @@ export const COMMANDS: CommandDef[] = [
   { id: "shortcuts", scope: "global", keys: "Mod+/" },
   { id: "nextTab", scope: "feature", keys: "Mod+Shift+]" },
   { id: "prevTab", scope: "feature", keys: "Mod+Shift+[" },
+  { id: "nextStep", scope: "feature", keys: "Mod+Shift+Enter" },
   { id: "toggleTerminal", scope: "feature", keys: "Ctrl+`" },
   { id: "chatTerminal", scope: "feature", keys: "Mod+Shift+J" },
   { id: "quickOpen", scope: "feature", keys: "Mod+P" },

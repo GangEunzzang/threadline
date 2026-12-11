@@ -1,7 +1,9 @@
 .screen { height: 100%; display: flex; flex-direction: column; background: var(--tl-chrome); }
 .drag { height: 40px; flex: none; }
 .panel { flex: 1; margin: 0 8px 8px; background: var(--tl-panel); box-shadow: var(--tl-shadow); border-radius: var(--tl-radius-lg); display: flex; justify-content: center; overflow: auto; padding: 64px 24px; }
-.column { width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 32px; }
+.column { width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 12px; }
+.column > .intro { margin-bottom: 20px; }
+.column > .section, .column > .machine { margin-top: 20px; }
 .intro { display: flex; flex-direction: column; gap: 12px; }
 .logo { width: 40px; height: 40px; border-radius: var(--tl-radius-card); background: var(--tl-accent); color: var(--tl-accent-ink); display: grid; place-items: center; }
 .title { margin: 0; font-size: var(--tl-size-display); font-weight: var(--tl-weight-strong); letter-spacing: -0.02em; }
@@ -35,3 +37,6 @@
 .cloneInput:focus { border-color: var(--tl-accent); }
 .back { align-self: flex-start; border: 0; background: none; padding: 0; font: inherit; font-size: var(--tl-size-body); color: var(--tl-accent); cursor: pointer; }
 .back:hover { text-decoration: underline; }
+.missing { margin: 4px 0 0; font-size: var(--tl-size-meta); color: var(--tl-muted); line-height: 1.5; }
+.fix { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--tl-radius-card); background: var(--tl-raised); box-shadow: var(--tl-shadow); }
+.fixText { flex: 1; min-width: 0; font-size: var(--tl-size-meta); color: var(--tl-sub); }

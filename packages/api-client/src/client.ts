@@ -199,6 +199,7 @@ export type Results = {
   "worktrees.remove": null;
   "runs.list": RunRecord[];
   "repo.clone": RepoInfo;
+  "repo.init": RepoInfo;
   "pr.status": PrStatus;
   "pr.feedback": FeatureView;
   "pr.merge": PrStatus;

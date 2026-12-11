@@ -124,4 +124,27 @@ export default {
       await t.see(t.page.getByText("통과", { exact: true }).first());
     });
   },
+
+  "A new feature reuses the last checks command": async (t) => {
+    await t.open(t.fixture("pocket"));
+    await t.step("The app sits in mobile/, so the command goes there", async () => {
+      const report = await t.rpc("repo.setup", { repo: t.repo });
+      if (report.config.checks !== "cd mobile && npm test") throw new Error(`suggested "${report.config.checks}"`);
+    });
+    let second;
+    await t.step("Change the command on one feature", async () => {
+      t.scenario([{ mode: "edit", edits: { "mobile/src/goal.ts": "export const goal = 1;\n" }, text: "Built it." }]);
+      const f = await t.feature("Savings goal\n\n## Done when\n- Home shows the goal");
+      await t.rpc("checks.run", { repo: t.repo, id: f.id, command: "echo ok" });
+      await t.until(async () => (await t.rpc("feature.get", { repo: t.repo, id: f.id })).checks?.ok === true, { what: "the checks to pass" });
+      second = await t.feature("Split a bill\n\n## Done when\n- Each friend gets a share");
+      await t.goFeature(second.id);
+    });
+    await t.step("The next feature's Run checks runs it at once", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Run checks" }).first());
+      await t.until(async () => (await t.rpc("feature.get", { repo: t.repo, id: second.id })).checks?.ok === true, { what: "the second feature's checks" });
+      await t.see(t.page.getByText("Passed", { exact: true }).first(), 10_000);
+      if ((await t.page.getByLabel("Command").inputValue()) !== "echo ok") throw new Error("the remembered command isn't shown");
+    });
+  },
 };

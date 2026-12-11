@@ -1,5 +1,5 @@
 .grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; align-items: start; }
-@media (max-width: 1120px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+@container stage (max-width: 700px) { .grid { grid-template-columns: minmax(0, 1fr); } }
 .side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .card { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); min-width: 0; }
 .cardTitle { display: flex; align-items: baseline; gap: 6px; margin: 4px 0 0; font-size: var(--tl-size-body); font-weight: var(--tl-weight-strong); }

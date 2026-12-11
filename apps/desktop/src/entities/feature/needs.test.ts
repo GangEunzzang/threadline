@@ -6,6 +6,9 @@ import { needOf } from "./needs";
 const feature = (statuses: Record<string, string>, extra: Partial<FeatureView> = {}) =>
   ({
     design: null,
+    questions: [],
+    spec: "Title\n\n## Done when\n- It works",
+    build_started: false,
     stages: ["spec", "design", "build", "qa", "ship"].map((id) => ({ id, status: statuses[id] ?? "waiting", note: "" })),
     ...extra,
   }) as unknown as FeatureView;
@@ -25,5 +28,19 @@ describe("needOf", () => {
     const asked = needOf(feature({ spec: "done", design: "skipped", build: "active" }, { asked: { kind: "permission", text: "curl example.com", at_ms: 1 } }));
     expect(asked).toMatchObject({ kind: "decide", text: "The agent needs permission: curl example.com", chat: true });
     expect(needOf(feature({ spec: "done", design: "skipped", build: "done", qa: "done", ship: "failed" }))).toMatchObject({ kind: "failed", tab: "ship" });
+  });
+
+  it("says what the spec is waiting on: answers, a draft, or approval", () => {
+    useLang.getState().setPref("en");
+    const q = (answer: string | null) => ({ id: "q", question: "Per size?", options: [], answer });
+    expect(needOf(feature({ spec: "needs_you" }, { questions: [q(null), q(null)] } as Partial<FeatureView>))).toMatchObject({ text: "Answer the agent’s 2 questions", action: "Answer" });
+    expect(needOf(feature({ spec: "needs_you" }, { questions: [q("Yes")] } as Partial<FeatureView>))?.text).toBe("Spec waiting for your approval");
+    expect(needOf(feature({ spec: "needs_you" }, { spec: "Dark mode" }))).toMatchObject({ text: "Only the request is written", action: "Write the spec" });
+  });
+
+  it("offers to start the build until the agent has been asked once", () => {
+    useLang.getState().setPref("en");
+    expect(needOf(feature({ spec: "done", design: "done", build: "needs_you" }))).toMatchObject({ action: "Start building", start: true });
+    expect(needOf(feature({ spec: "done", design: "done", build: "needs_you" }, { build_started: true }))?.start).toBeUndefined();
   });
 });

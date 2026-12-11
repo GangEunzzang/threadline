@@ -121,6 +121,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             let path = tl_git::clone_repo(&url, std::path::Path::new(&parent)).map_err(|err| err.to_string())?;
             json(repos.open(&path.to_string_lossy())?.1)
         }
+        Request::RepoInit { path } => {
+            tl_git::start_repo(std::path::Path::new(&path)).map_err(|err| err.to_string())?;
+            json(repos.open(&path)?.1)
+        }
         Request::IssuesTrackers { repo } => json(repos.get(&repo)?.trackers()),
         Request::IssuesList { repo, source, query } => json(repos.get(&repo)?.issues(source, &query).map_err(e)?),
         Request::IssuesConnect { repo, source, fields } => json(repos.get(&repo)?.connect_tracker(source, &fields).map_err(e)?),

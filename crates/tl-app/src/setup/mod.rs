@@ -21,7 +21,7 @@ impl App {
         let configured = saved.is_some();
         let mut config = saved.unwrap_or_default();
         if config.checks.is_none() {
-            config.checks = ports.checks.suggest(repo);
+            config.checks = self.detect_checks(repo, config.app.as_deref());
         }
         if config.preview.is_none() {
             config.preview = ports.project.preview(repo);

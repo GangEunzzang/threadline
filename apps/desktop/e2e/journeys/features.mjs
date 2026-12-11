@@ -92,4 +92,24 @@ export default {
       await t.see("Connect GitHub, Linear or Jira to start features from issues.");
     });
   },
+
+  "Move through the list with the keyboard": async (t) => {
+    await t.open(t.fixture());
+    await t.step("Three features", async () => {
+      for (const title of ["Show the cart count in the header", "Let customers remove an item", "Save the cart between visits"]) await t.feature(title, { approve: false });
+      await t.page.reload();
+      await t.see("Save the cart between visits");
+    });
+    await t.step("↓ and J move down the rows", async () => {
+      await t.page.locator("body").click({ position: { x: 900, y: 700 } });
+      await t.page.keyboard.press("ArrowDown");
+      await t.page.keyboard.press("j");
+      const focused = await t.page.evaluate(() => document.activeElement?.textContent ?? "");
+      if (!focused.includes("Let customers remove an item")) throw new Error(`focus is on "${focused}"`);
+    });
+    await t.step("Enter opens it", async () => {
+      await t.page.keyboard.press("Enter");
+      await t.see(t.page.getByText("FEAT-2 · Let customers remove an item").first());
+    });
+  },
 };

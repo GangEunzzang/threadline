@@ -16,7 +16,7 @@ import styles from "./ScreenPage.module.css";
 
 const text: Dict<
   | "map" | "now" | "noRun" | "run" | "running" | "history" | "noDesigns" | "features" | "noFeatures" | "journeys" | "noJourneys" | "decisions" | "noDecisions" | "docs"
-  | "noDocs" | "versionOne" | "versionMany" | "passed" | "lastRun" | "loading" | "notOnMap" | "approved" | "steps" | "page"
+  | "noDocs" | "versionOne" | "versionMany" | "passed" | "lastRun" | "loading" | "notOnMap" | "approved" | "steps" | "stepOne" | "page"
 > = {
   en: {
     map: "Map",
@@ -42,6 +42,7 @@ const text: Dict<
     notOnMap: "This screen isn’t on the map anymore.",
     approved: "Approved",
     steps: "{n} steps",
+    stepOne: "1 step",
     page: "Screen",
   },
   ko: {
@@ -68,6 +69,7 @@ const text: Dict<
     notOnMap: "이 화면은 이제 지도에 없음",
     approved: "승인됨",
     steps: "{n}단계",
+    stepOne: "{n}단계",
     page: "화면",
   },
 };
@@ -193,7 +195,7 @@ export function ScreenPage({ repo, screen: id, fallback }: { repo: RepoInfo; scr
                     <li key={j.name} className={styles.rowStatic}>
                       <span className={`${styles.dot} ${styles[`dot_${health}`] ?? ""}`} />
                       <span className={styles.ellipsis}>{j.name}</span>
-                      <span className={styles.rowMeta}>{t("steps", { n: j.steps.length })}</span>
+                      <span className={styles.rowMeta}>{t.plural(j.steps.length, "stepOne", "steps")}</span>
                     </li>
                   ))}
                 </ul>
