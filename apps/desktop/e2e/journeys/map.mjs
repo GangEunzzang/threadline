@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { macCalls, pretendMac, SIM_UDID } from "../lib/mac.mjs";
@@ -16,6 +17,7 @@ const SIM_VIDEO = "Watch a simulator run as video";
 const READY_DOCKER = "Get ready: Docker off is asked once before Run all";
 const READY_HEAL = "Run all pauses when a helper dies and goes on";
 const READY_INSTALL = "Get ready: a missing tool is offered for install";
+const READY_PORT = "Get ready: another checkout's server holds the port";
 
 // Blocker journeys run on a pretend Mac (fakes/mac): nothing real starts, installs or opens.
 export const env = ({ fakeDir, journey }) => {
@@ -169,7 +171,8 @@ async function readyShot(t, name, back) {
 
 const readyPanel = (t) => t.page.getByRole("alert").or(t.page.getByRole("status")).filter({ has: t.page.getByRole("list", { name: /What the runs need|실행에 필요한 것/ }) });
 
-export const macOnly = [DOCKER_MISSING];
+// READY_PORT reads the real listener with lsof and ps, as the Mac has them.
+export const macOnly = [DOCKER_MISSING, READY_PORT];
 
 export default {
   [GLANCE]: async (t) => {
@@ -903,6 +906,7 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
       await t.tap(t.page.getByRole("button", { name: "Run all", exact: true }));
       await t.see(t.page.getByRole("heading", { name: "Run all paused at Beta" }), 30_000);
       await t.see(readyPanel(t).getByText("The simulator’s control helper isn’t running"));
+      await t.see(t.page.getByRole("complementary", { name: "Beta" }).getByText("Paused · getting the Mac ready").first(), 10_000);
       const q = (await t.rpc("map.get", { repo: t.repo })).queue;
       const outcomes = q.batch.items.map((i) => i.outcome);
       if (outcomes[1] !== null || outcomes[2] !== null) throw new Error(`screens were marked before the Mac was fixed: ${JSON.stringify(outcomes)}`);
@@ -933,6 +937,55 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
       const brew = macCalls(t.fakeDir, "brew");
       if (brew.length !== 1 || brew[0].args.join(" ") !== "install glab") throw new Error(`brew got ${JSON.stringify(brew)}`);
     });
+  },
+
+  [READY_PORT]: async (t) => {
+    const port = 18_500 + Math.floor(Math.random() * 400);
+    const ctl = [
+      "#!/usr/bin/env node",
+      'import { execFileSync } from "node:child_process";',
+      'import { mkdirSync, writeFileSync } from "node:fs";',
+      'import { join } from "node:path";',
+      "const [, , , verb] = process.argv;",
+      `const held = () => { try { return execFileSync("lsof", ["-ti", "tcp:${port}", "-sTCP:LISTEN"], { encoding: "utf8" }).trim() !== ""; } catch { return false; } };`,
+      'if (verb === "ready") {',
+      `  console.log(JSON.stringify({ items: [{ id: "metro", title: "Metro(${port})", detail: "another program holds it", ready: !held(), consent: true, fixable: false, port: ${port} }] }));`,
+      "  process.exit(0);",
+      "}",
+      "const dir = process.env.THREADLINE_RUN_DIR;",
+      'if (dir) { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps: [{ journey: "Open it", name: "Open it", status: "pass", detail: "" }] })); }',
+    ].join("\n");
+    const map = { areas: [{ name: "Shop", screens: [readyScreen("home", "Home", "node qa/ctl.mjs qa run home")] }] };
+    const repo = t.fixture("shop", { files: { "threadline/map.json": map, "qa/ctl.mjs": ctl } });
+    const other = `${repo}-nautilus`;
+    git(join(repo, ".."), "clone", "-q", repo, other);
+    const metro = spawn(process.execPath, ["-e", `require("net").createServer().listen(${port}, "127.0.0.1")`, "expo", "start"], { cwd: other, stdio: "ignore" });
+    try {
+      await t.until(async () => {
+        try {
+          const { execFileSync } = await import("node:child_process");
+          return execFileSync("lsof", ["-ti", `tcp:${port}`, "-sTCP:LISTEN"], { encoding: "utf8" }).trim() !== "";
+        } catch {
+          return false;
+        }
+      }, { what: "the other checkout's Metro to listen" });
+      await t.open(repo, { name: "map" });
+      await t.step("Run Home while another checkout's Metro holds its port", async () => {
+        await runHome(t);
+        await t.see(t.page.getByRole("heading", { name: "Get ready to run" }), 20_000);
+        await t.see(readyPanel(t).getByText(new RegExp(`^Metro from .*nautilus holds ${port}$`)));
+        await t.see(readyPanel(t).getByText(`kill ${metro.pid}`));
+        await t.see(readyPanel(t).getByRole("button", { name: "Start and run" }));
+        if (metro.exitCode !== null) throw new Error("stopped before anyone said yes");
+      });
+      await t.step("Start and run stops it, then the run passes here", async () => {
+        await t.tap(readyPanel(t).getByRole("button", { name: "Start and run" }));
+        await t.until(() => metro.exitCode !== null || metro.signalCode !== null, { what: "the other Metro to stop" });
+        await t.until(async () => (await t.rpc("map.runs", { repo: t.repo, screen: "home", feature: null })).some((r) => r.finished_ms && r.exit_code === 0), { timeout: 30_000, what: "the run to pass" });
+      });
+    } finally {
+      metro.kill();
+    }
   },
 
   "A sketched fix is completed and runs": async (t) => {

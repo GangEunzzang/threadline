@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use tl_core::blocker::{blocker_for, clear, detect, hint_probe, probe_for_id, probe_name, Blocker, FixAction, MachineFacts, Probe, ProbeState};
 use tl_core::evidence::{MapRun, StepStatus};
 use tl_core::map::MapScreen;
-use tl_core::ready::{asks_first, backoff_s, environment_failure, harness_command, parse_report, phase_of, programs, status_of, wait_for, FixState, HarnessItem, ItemFacts, ReadyAnswer, ReadyGoal, ReadyItem, ReadyPhase, ReadyStatus, ReadyView};
+use tl_core::ready::{asks_first, checkout_of, holder_title, backoff_s, environment_failure, harness_command, parse_report, phase_of, programs, status_of, wait_for, FixState, HarnessItem, ItemFacts, ReadyAnswer, ReadyGoal, ReadyItem, ReadyPhase, ReadyStatus, ReadyView};
 use tl_core::t;
 
 const TICK: Duration = Duration::from_millis(400);
@@ -126,6 +126,30 @@ impl App {
             need.runnable = command.is_some();
             need.fix = Some(label);
             need.command = command;
+        }
+        if !item.ready
+            && let Some(port) = item.port
+            && let Some(holder) = self.inner.ports.probes.port_holder(port)
+            && holder.dir.as_deref().is_none_or(|d| !checkout_of(d, &self.repo().display().to_string()))
+        {
+            let home = std::env::var("HOME").unwrap_or_default();
+            need.title = holder_title(&holder, port, &home);
+            need.link = None;
+            let ours = holder.dir.as_deref().is_some_and(|d| self.inner.ports.probes.same_project(self.repo(), std::path::Path::new(d)));
+            if ours {
+                need.detail = t!("Another checkout of this project runs it. Stopping it lets this checkout start its own.", "같은 프로젝트의 다른 체크아웃에서 실행 중. 멈추면 이 체크아웃에서 새로 켬");
+                need.fix = Some(t!("Stop it and use this checkout", "멈추고 이 체크아웃 쓰기"));
+                need.command = Some(format!("kill {}", holder.pid));
+                need.runnable = true;
+                need.asks = true;
+            } else {
+                need.detail = t!("Stop it there, or run from that folder.", "그쪽에서 멈추거나 그 폴더에서 실행");
+                need.fix = None;
+                need.command = None;
+                need.runnable = false;
+                need.asks = true;
+            }
+            return Self::named(need, probe.as_ref());
         }
         if item.fixable == Some(false) {
             need.fix = None;

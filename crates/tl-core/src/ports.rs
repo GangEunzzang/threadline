@@ -878,6 +878,14 @@ pub trait MachineProbes: Send + Sync {
     /// Blocker ids this repository fixes without asking, kept in its git-ignored `.threadline/`.
     fn auto_fixes(&self, repo: &Path) -> Vec<String>;
     fn set_auto_fixes(&self, repo: &Path, ids: &[String]) -> PortResult<()>;
+    /// The program listening on `port`, with its command line and folder.
+    fn port_holder(&self, _port: u16) -> Option<crate::ready::PortHolder> {
+        None
+    }
+    /// Whether `dir` is in a checkout of the same project as `repo`: a worktree of it or a clone of the same remote.
+    fn same_project(&self, _repo: &Path, _dir: &Path) -> bool {
+        false
+    }
 }
 
 /// One chat service a bot listens on. Every call may block on the network.

@@ -12,7 +12,7 @@ import styles from "./RunViewer.module.css";
 import { playDeviceVideo } from "./deviceVideo";
 
 const text: Dict<
-  | RunOutcome | "close" | "resize" | "starting" | "startingHelp" | "noRuns" | "steps" | "progressOne" | "progress" | "elapsed" | "took" | "replay" | "pause" | "play"
+  | RunOutcome | "close" | "resize" | "starting" | "startingHelp" | "pausedState" | "pausedHelp" | "noRuns" | "steps" | "progressOne" | "progress" | "elapsed" | "took" | "replay" | "pause" | "play"
   | "noVideo" | "pass" | "fail" | "skip" | "now" | "next" | "open" | "loading" | "screen" | "stay" | "follow" | "stayHint" | "followHint" | "live" | "startingScreen"
 > = {
   en: {
@@ -24,6 +24,8 @@ const text: Dict<
     resize: "Resize the run panel",
     starting: "Getting the app ready…",
     startingHelp: "The command is starting what it needs, such as the simulator and the app. The screen shows up here as soon as it opens.",
+    pausedState: "Paused · getting the Mac ready",
+    pausedHelp: "Run all stopped here because of something on the Mac. This screen runs again once it’s ready.",
     startingScreen: "Starting {screen}…",
     noRuns: "No runs yet.",
     steps: "Steps",
@@ -58,6 +60,8 @@ const text: Dict<
     resize: "실행 화면 너비 바꾸기",
     starting: "앱을 띄우는 중…",
     startingHelp: "명령이 시뮬레이터와 앱처럼 필요한 것을 켜고 있어요. 화면이 열리면 바로 여기 보여요.",
+    pausedState: "일시정지 · Mac 준비 중",
+    pausedHelp: "Mac 환경 문제로 전체 실행이 여기서 멈춤. 준비되면 이 화면부터 다시 실행",
     startingScreen: "{screen} 시작하는 중…",
     noRuns: "아직 실행 기록이 없어요.",
     steps: "단계",
@@ -151,7 +155,7 @@ function useDeviceVideo(video: string | null, canvas: RefObject<HTMLCanvasElemen
   return playing;
 }
 
-function Frames({ src, video, overlay, onBroken }: { src: string | null; video: string | null; overlay: string | null; onBroken?: () => void }) {
+function Frames({ src, video, overlay, help, onBroken }: { src: string | null; video: string | null; overlay: string | null; help?: string; onBroken?: () => void }) {
   const t = useT(text);
   const [layers, setLayers] = useState<Layer[]>(keptFrame);
   useEffect(() => touchFrame, []);
@@ -177,9 +181,9 @@ function Frames({ src, video, overlay, onBroken }: { src: string | null; video: 
   }, [pending]);
   const waiting = layers.length === 0 && !playing && (
     <div className={`${styles.waiting} ${video ? styles.waitingOver : ""}`}>
-      <span className={styles.pulseDot} aria-hidden />
+      <span className={`${styles.pulseDot} ${help ? styles.pausedDot : ""}`} aria-hidden />
       <strong>{overlay ?? t("starting")}</strong>
-      <span>{t("startingHelp")}</span>
+      <span>{help ?? t("startingHelp")}</span>
     </div>
   );
   if (waiting && !video) return waiting;
@@ -360,6 +364,7 @@ export function RunViewer({
   expectRun = false,
   onSent,
   onRunAgain,
+  paused = false,
 }: {
   repo: string;
   screenName: string;
@@ -368,6 +373,8 @@ export function RunViewer({
   expectRun?: boolean;
   onSent: (id: FeatureId) => void;
   onRunAgain?: () => void;
+  /** Run all is paused on this screen while the Mac is made ready. */
+  paused?: boolean;
 }) {
   const t = useT(text);
   const screen = useRunViewer((s) => s.screen);
@@ -430,7 +437,11 @@ export function RunViewer({
             {screenName}
             {source.streaming && <span className={styles.liveTag}>{t("live")}</span>}
           </span>
-          {waitingForRun ? (
+          {paused ? (
+            <span className={styles.meta} role="status">
+              <span className={`${styles.status} ${styles.paused}`}>{t("pausedState")}</span>
+            </span>
+          ) : waitingForRun ? (
             <span className={styles.meta}>
               <span className={`${styles.status} ${styles.running}`}>{t("running")}</span>
             </span>
@@ -460,9 +471,11 @@ export function RunViewer({
       {data && !run && !expectRun && <p className={styles.meta}>{t("noRuns")}</p>}
       {(run || expectRun) && (
         <>
-          {state === "failed" && run && run.id === newest?.id && <BlockerCards repo={repo} text={runText(run)} needs={run.needs} command={run.command} onRetry={onRunAgain} />}
+          {!paused && state === "failed" && run && run.id === newest?.id && <BlockerCards repo={repo} text={runText(run)} needs={run.needs} command={run.command} onRetry={onRunAgain} />}
           <div className={styles.stage}>
-            {running ? (
+            {paused && !(state === "running") ? (
+              <Frames src={null} video={null} overlay={t("pausedState")} help={t("pausedHelp")} />
+            ) : running ? (
               <Frames src={source.src} video={source.video} overlay={waitingForRun ? t("startingScreen", { screen: screenName }) : null} onBroken={source.broken} />
             ) : (
               run && <Replay key={run.id} repo={repo} run={run} />

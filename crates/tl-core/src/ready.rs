@@ -1,6 +1,7 @@
 use crate::blocker::{complete_sketch, detect, NeedFix, Probe, ProbeState};
 use crate::evidence::RunScope;
 use crate::ids::FeatureId;
+use crate::t;
 use serde::{Deserialize, Serialize};
 
 /// What the runs wait for before they start.
@@ -80,6 +81,65 @@ pub struct ReadyAnswer {
     pub queue: crate::evidence::QueueView,
 }
 
+/// A program holding a port a run needs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PortHolder {
+    pub pid: u32,
+    pub process: String,
+    pub command: String,
+    pub dir: Option<String>,
+}
+
+/// What the holder is, in the words people use for it.
+pub fn holder_name(h: &PortHolder) -> String {
+    let c = h.command.to_lowercase();
+    if c.contains("expo start") || c.contains("react-native start") || c.contains("metro") {
+        "Metro".into()
+    } else if c.contains("vite") {
+        "Vite".into()
+    } else if c.contains("next dev") || c.contains("next-server") {
+        "Next.js".into()
+    } else if h.process.is_empty() {
+        format!("pid {}", h.pid)
+    } else {
+        h.process.clone()
+    }
+}
+
+/// A folder as `~/…/parent/name`, short enough for one line.
+pub fn short_dir(dir: &str, home: &str) -> String {
+    let rel = match dir.strip_prefix(home).filter(|_| !home.is_empty()) {
+        Some(rest) => format!("~{rest}"),
+        None => dir.to_string(),
+    };
+    let parts: Vec<&str> = rel.split('/').filter(|p| !p.is_empty()).collect();
+    if parts.len() <= 3 {
+        return rel;
+    }
+    let head = if rel.starts_with('~') { "~" } else { "" };
+    format!("{head}/…/{}/{}", parts[parts.len() - 2], parts[parts.len() - 1])
+}
+
+/// "Metro from ~/…/MoneyMinder/nautilus holds 8081".
+pub fn holder_title(h: &PortHolder, port: u16, home: &str) -> String {
+    let name = holder_name(h);
+    match h.dir.as_deref() {
+        Some(d) => {
+            let dir = short_dir(d, home);
+            t!("{name} from {dir} holds {port}", "{dir}의 {name}이(가) {port}번 포트 사용 중")
+        }
+        None => {
+            let pid = h.pid;
+            t!("{name} (pid {pid}) holds {port}", "{name}(pid {pid})이(가) {port}번 포트 사용 중")
+        }
+    }
+}
+
+/// The folder a project's command runs from: what it changed into, below the checkout.
+pub fn checkout_of(dir: &str, top: &str) -> bool {
+    dir == top || dir.starts_with(&format!("{}/", top.trim_end_matches('/')))
+}
+
 /// What a harness's `ready --json` printed.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct HarnessReport {
@@ -107,6 +167,9 @@ pub struct HarnessItem {
     /// False when nothing can start it for the person, such as another project's server on its port.
     #[serde(default)]
     pub fixable: Option<bool>,
+    /// The port it serves on, so whoever holds it can be named.
+    #[serde(default)]
+    pub port: Option<u16>,
 }
 
 /// The last JSON object line of the output, so log lines before it don't matter.
@@ -304,6 +367,18 @@ mod tests {
         assert_eq!(status_of(going, false, f(false, Some(false), 1), 1_000), ReadyStatus::Starting, "tries again");
         assert_eq!(status_of(going, false, f(false, Some(false), 0), 1_000), ReadyStatus::Failed);
         assert_eq!((backoff_s(1), backoff_s(2), backoff_s(3), backoff_s(9)), (2, 4, 8, 8));
+    }
+
+    #[test]
+    fn names_who_holds_a_port() {
+        crate::i18n::set_korean(false);
+        let metro = PortHolder { pid: 7, process: "node".into(), command: "node /x/mobile/node_modules/.bin/expo start --port 8081".into(), dir: Some("/Users/me/orca/workspaces/MoneyMinder/nautilus".into()) };
+        assert_eq!(holder_title(&metro, 8081, "/Users/me"), "Metro from ~/…/MoneyMinder/nautilus holds 8081");
+        assert_eq!(short_dir("/Users/me/app", "/Users/me"), "~/app");
+        assert_eq!(short_dir("/srv/a/b/c/d", ""), "/…/c/d");
+        let bare = PortHolder { pid: 9, process: "java".into(), command: "java -jar app.jar".into(), dir: None };
+        assert_eq!(holder_title(&bare, 18080, "/Users/me"), "java (pid 9) holds 18080");
+        assert!(checkout_of("/r/app/mobile", "/r/app") && !checkout_of("/r/app2", "/r/app"));
     }
 
     #[test]
