@@ -5,6 +5,11 @@ use tl_core::GitHost;
 
 pub type Fields = BTreeMap<String, String>;
 
+/// The `Authorization` value for a token from a browser sign-in, which every host takes as a bearer token.
+pub fn bearer(fields: &Fields) -> Option<String> {
+    (fields.get("auth").map(String::as_str) == Some("bearer")).then(|| fields.get("token").map(|t| format!("Bearer {t}"))).flatten()
+}
+
 pub trait Secrets: Send + Sync {
     fn get(&self, host: GitHost) -> Option<Fields>;
     /// None removes the host's saved fields.

@@ -104,6 +104,8 @@ pub struct Repos {
     pub desk: std::sync::OnceLock<Arc<tl_app::bots::BotDesk>>,
     pub projects: crate::projects::Projects,
     pub remotes: Arc<crate::remote::Remotes>,
+    /// Sign-ins to git hosts and issue trackers.
+    pub connections: tl_integrations::connect::Connections,
     browser: Arc<tl_project::LocalBrowser>,
     probes: Arc<tl_checks::LocalProbes>,
     vault: Arc<tl_project::LocalVault>,
@@ -137,6 +139,7 @@ impl Repos {
         let remotes = crate::remote::Remotes::new(data_dir.clone(), events.clone(), vault.clone(), tokio::runtime::Handle::current());
         let projects = crate::projects::Projects::new(&data_dir);
         Self {
+            connections: tl_integrations::connect::Connections::system(),
             projects,
             remotes,
             clis,

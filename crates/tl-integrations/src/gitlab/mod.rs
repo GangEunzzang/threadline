@@ -13,14 +13,22 @@ use tl_core::{t, CheckState, GitHost, MergeStyle, PrCheck, PrComment, PrStatus, 
 pub struct Gitlab {
     http: Arc<dyn Http>,
     api: String,
-    token: String,
+    auth: (&'static str, String),
     project: Option<String>,
 }
 
 pub fn check(http: &dyn Http, fields: &Fields) -> PortResult<String> {
     let api = format!("{}/api/v4", fields.get("url").map(String::as_str).unwrap_or("https://gitlab.com"));
-    let me = call(http, Request::new("GET", format!("{api}/user")).header("PRIVATE-TOKEN", fields.get("token").cloned().unwrap_or_default()))?;
+    let (name, value) = auth(fields).unwrap_or(("PRIVATE-TOKEN", String::new()));
+    let me = call(http, Request::new("GET", format!("{api}/user")).header(name, value))?;
     me["username"].as_str().map(String::from).ok_or_else(|| PortError::new(t!("GitLab didn't accept the token.", "GitLab이 토큰을 받지 않았어요.")))
+}
+
+fn auth(fields: &Fields) -> Option<(&'static str, String)> {
+    match crate::secrets::bearer(fields) {
+        Some(b) => Some(("Authorization", b)),
+        None => Some(("PRIVATE-TOKEN", fields.get("token")?.clone())),
+    }
 }
 
 fn name(r: Reaction) -> &'static str {
@@ -47,13 +55,13 @@ fn id(v: &Value) -> String {
 
 impl Gitlab {
     pub fn from_fields(http: Arc<dyn Http>, fields: &Fields, remote: Option<&Remote>) -> Option<Self> {
-        let token = fields.get("token")?.clone();
+        let auth = auth(fields)?;
         let url = fields.get("url").cloned().unwrap_or_else(|| "https://gitlab.com".into());
-        Some(Self { http, api: format!("{url}/api/v4"), token, project: remote.map(|r| r.path.clone()) })
+        Some(Self { http, api: format!("{url}/api/v4"), auth, project: remote.map(|r| r.path.clone()) })
     }
 
     fn req(&self, method: &'static str, path: &str) -> Request {
-        Request::new(method, format!("{}{path}", self.api)).header("PRIVATE-TOKEN", self.token.clone())
+        Request::new(method, format!("{}{path}", self.api)).header(self.auth.0, self.auth.1.clone())
     }
 
     fn get(&self, path: &str) -> PortResult<Value> {

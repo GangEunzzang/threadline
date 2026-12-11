@@ -6,6 +6,7 @@ pub mod blocker;
 pub mod branch;
 pub mod cloud;
 pub mod computer;
+pub mod connect;
 pub mod browser;
 pub mod commit;
 pub mod companion;
@@ -71,6 +72,7 @@ pub use machine::{AgentTool, AgentToolsView, KeepAwake, MachinePrefs, MachineVie
 pub use library::{Capture, ScreenStatus, ScreenVersion, ScreenView};
 pub use setup::{DesignSources, Preview, RepoConfig, ScanScope, SetupReport};
 pub use issues::{Issue, IssueSource, TrackerStatus};
+pub use connect::{Connection, FoundLogin, LinkState, LinkVia, LinkedAccount, RegisterHelp, Service, SignInStarted, SignInStatus, SignInWay};
 pub use bot::{BotAccess, BotAction, BotActivity, BotButton, BotConfig, BotHealth, BotInbound, BotKind, BotLanguage, BotLink, BotMessage, BotOutcome, BotPending, BotPerson, BotPlace, BotSettings, BotTopic, BotsView};
 pub use resources::{FolderUsage, MachineStats, Pressure, ResourceItem, ResourceKind, ResourceState, ResourcesView};
 pub use release::{DeployConfig, EnvKind, Environment, Release, ReleaseKind, ReleaseState, ReleaseStep, ReleasesView, StepKind, StepState};

@@ -1732,6 +1732,73 @@
           ]
         },
         {
+          "id": "connect",
+          "name": "Connections",
+          "route": "settings",
+          "files": [
+            "apps/desktop/src/shared/connect/Connect.tsx",
+            "apps/desktop/src/shared/connect/Connect.module.css",
+            "apps/desktop/src/shared/connect/connectModel.ts",
+            "apps/desktop/src/features/settings/GitHosts.tsx",
+            "apps/desktop/src/features/settings/Integrations.tsx",
+            "crates/tl-integrations/src/connect/mod.rs",
+            "crates/tl-integrations/src/connect/oauth.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Sign in to Linear in one click",
+              "steps": [
+                "Sidebar → Settings → Issues",
+                "Linear shows Sign in; Paste a key instead opens the key form",
+                "Sign in opens the browser",
+                "Approve on the stand-in Linear sign-in page",
+                "Look again in dark",
+                "Disconnect"
+              ],
+              "pass_when": "The Linear row shows Ada Lovelace (ada@acme.dev) · Browser sign-in · Acme after the browser comes back, and Sign in again after Disconnect",
+              "watch_out": "Runs against fakes/oauth.mjs; THREADLINE_OAUTH_PORT=0 so the loopback port never clashes",
+              "command": "node apps/desktop/e2e/run.mjs connect"
+            },
+            {
+              "name": "Use a sign-in already on this Mac",
+              "steps": [
+                "Start with LINEAR_API_KEY set",
+                "Sidebar → Settings → Issues",
+                "Use LINEAR_API_KEY",
+                "Look again in Korean"
+              ],
+              "pass_when": "One click connects Linear from the variable and the key reaches the API without Bearer",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs connect"
+            },
+            {
+              "name": "Register GitLab once and sign in",
+              "steps": [
+                "Sidebar → Settings → Git hosts",
+                "GitLab → Set up sign-in",
+                "Open GitLab, copy the callback URL",
+                "Enter the client ID → Save and sign in",
+                "Approve in the browser"
+              ],
+              "pass_when": "GitLab shows Grace Hopper (grace) · Browser sign-in and hosts.list says it's connected",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs connect"
+            },
+            {
+              "name": "GitHub signs in with a one-time code",
+              "steps": [
+                "Start signed out of the gh stand-in",
+                "Sidebar → Settings → Git hosts",
+                "Sign in with GitHub",
+                "See the code and the device page open"
+              ],
+              "pass_when": "After the stand-in gh finishes, GitHub shows E2E Person (e2e) · GitHub CLI",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs connect"
+            }
+          ]
+        },
+        {
           "id": "companion",
           "name": "Phone companion",
           "route": "settings",

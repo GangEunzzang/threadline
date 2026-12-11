@@ -35,7 +35,7 @@ pub fn repo_of(remote: &Remote) -> Option<Repo> {
 
 pub fn check(http: &dyn Http, fields: &Fields) -> PortResult<String> {
     let org = fields.get("organization").cloned().unwrap_or_default();
-    let v = call(http, Request::new("GET", format!("{org}/_apis/connectionData?api-version=7.1-preview")).header("Authorization", basic("", fields.get("token").map(String::as_str).unwrap_or_default())))?;
+    let v = call(http, Request::new("GET", format!("{org}/_apis/connectionData?api-version=7.1-preview")).header("Authorization", crate::secrets::bearer(fields).unwrap_or_else(|| basic("", fields.get("token").map(String::as_str).unwrap_or_default()))))?;
     v["authenticatedUser"]["providerDisplayName"].as_str().map(String::from).ok_or_else(|| PortError::new(t!("Azure DevOps didn't accept the token.", "Azure DevOps가 토큰을 받지 않았어요.")))
 }
 
@@ -63,7 +63,8 @@ fn strategy(style: MergeStyle) -> &'static str {
 
 impl Azure {
     pub fn from_fields(http: Arc<dyn Http>, fields: &Fields, remote: Option<&Remote>) -> Option<Self> {
-        Some(Self { http, auth: basic("", fields.get("token")?), repo: remote.and_then(repo_of) })
+        let auth = crate::secrets::bearer(fields).unwrap_or(basic("", fields.get("token")?));
+        Some(Self { http, auth, repo: remote.and_then(repo_of) })
     }
 
     fn req(&self, method: &'static str, url: String) -> Request {

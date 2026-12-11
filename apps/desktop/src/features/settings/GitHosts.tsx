@@ -5,11 +5,12 @@ import { useState } from "react";
 import { HOST_LABEL } from "../../shared/hosts";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
+import { ConnectBlock, useConnections } from "../../shared/connect/Connect";
 import styles from "./Settings.module.css";
 
 type Key =
   | "title" | "sub" | "pushesTo" | "mergeRequests" | "loading" | "failed" | "connected" | "notSetUp" | "thisRepo" | "unverified"
-  | "connect" | "manage" | "disconnect" | "cancel" | "save" | "checking" | "keychain" | "cli"
+  | "save" | "checking" | "keychain" | "cli"
   | "url" | "token" | "email" | "organization" | `how_${GitHost}`;
 
 const text: Dict<Key> = {
@@ -24,10 +25,6 @@ const text: Dict<Key> = {
     notSetUp: "Not set up",
     thisRepo: "This repository",
     unverified: "Not yet tried against a live server",
-    connect: "Connect",
-    manage: "Manage",
-    disconnect: "Disconnect",
-    cancel: "Cancel",
     save: "Save",
     checking: "Checking…",
     keychain: "Saved in your macOS keychain, never in the repository. Threadline checks it right away.",
@@ -53,10 +50,6 @@ const text: Dict<Key> = {
     notSetUp: "설정 안 됨",
     thisRepo: "이 저장소",
     unverified: "실제 서버에서 아직 확인 안 됨",
-    connect: "연결",
-    manage: "관리",
-    disconnect: "연결 끊기",
-    cancel: "취소",
     save: "저장",
     checking: "확인하는 중…",
     keychain: "저장소가 아니라 macOS 키체인에 저장해요. Threadline이 바로 확인해요.",
@@ -75,26 +68,17 @@ const text: Dict<Key> = {
 
 const LABEL: Record<string, Key> = { url: "url", token: "token", email: "email", organization: "organization" };
 
-function Mark({ host }: { host: GitHost }) {
-  return (
-    <span className={styles.hostMark} aria-hidden="true">
-      {HOST_LABEL[host].slice(0, 2)}
-    </span>
-  );
-}
-
 export function GitHosts({ repo }: { repo: RepoInfo }) {
   const t = useT(text);
   const client = useQueryClient();
   const key = ["hosts", repo.path];
   const hosts = useQuery({ queryKey: key, queryFn: () => call("hosts.list", { repo: repo.path }) });
-  const [editing, setEditing] = useState<GitHost | null>(null);
+  const connections = useConnections();
   const [values, setValues] = useState<Record<string, string>>({});
   const connect = useMutation({
     mutationFn: ({ host, fields }: { host: GitHost; fields: Record<string, string> }) => call("hosts.connect", { repo: repo.path, host, fields }),
     onSuccess: (list) => {
       client.setQueryData(key, list);
-      setEditing(null);
       setValues({});
     },
   });
@@ -103,11 +87,42 @@ export function GitHosts({ repo }: { repo: RepoInfo }) {
     const known = LABEL[k];
     return known ? t(known) : k;
   };
-  const open = (h: HostStatus) => {
-    connect.reset();
-    setValues({});
-    setEditing(editing === h.host ? null : h.host);
+  const meta = (h: HostStatus) => {
+    const base = h.connected ? `${t("connected")} · ${h.detail}` : h.host === "github" && !h.detail.includes("gh auth login") ? h.detail : t("notSetUp");
+    return `${base}${!h.verified ? ` · ${t("unverified")}` : ""}`;
   };
+  const pasteForm = (h: HostStatus) => (close: () => void) => (
+    <form
+      className={styles.form}
+      onSubmit={(e) => {
+        e.preventDefault();
+        connect.mutate({ host: h.host, fields: values }, { onSuccess: close });
+      }}
+    >
+      <p className={styles.help}>{t(`how_${h.host}`)}</p>
+      {h.fields.map((f) => (
+        <label key={f.key} className={styles.field}>
+          <span>{label(f.key)}</span>
+          <input
+            className={styles.input}
+            type={f.secret ? "password" : "text"}
+            autoComplete="off"
+            spellCheck={false}
+            value={values[f.key] ?? ""}
+            placeholder={f.placeholder}
+            onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
+          />
+        </label>
+      ))}
+      <span className={styles.formFoot}>
+        <span className={styles.help}>{t("keychain")}</span>
+        <Button type="submit" kind="primary" disabled={connect.isPending || h.fields.some((f) => f.secret && !values[f.key]?.trim())}>
+          {connect.isPending ? t("checking") : t("save")}
+        </Button>
+      </span>
+      {connect.error && <Notice onDismiss={() => connect.reset()}>{connect.error.message}</Notice>}
+    </form>
+  );
   return (
     <section className={styles.section}>
       <h2 className={styles.sectionTitle}>{t("title")}</h2>
@@ -120,67 +135,27 @@ export function GitHosts({ repo }: { repo: RepoInfo }) {
       <div className={styles.card}>
         {hosts.isPending && <p className={styles.help}>{t("loading")}</p>}
         {hosts.error && <Notice>{t("failed")}</Notice>}
-        {(hosts.data ?? []).map((h) => (
-          <div key={h.host} className={styles.block}>
-            <div className={styles.row}>
-              <Mark host={h.host} />
-              <span className={styles.rowText}>
-                <span className={styles.rowTitle}>
+        {(hosts.data ?? []).map((h) => {
+          const c = connections.data?.find((x) => x.service === h.host);
+          return (
+            <ConnectBlock
+              key={h.host}
+              connection={c}
+              mark={HOST_LABEL[h.host].slice(0, 2)}
+              title={
+                <>
                   {HOST_LABEL[h.host]}
                   {h.current && <span className={styles.hostHere}>{t("thisRepo")}</span>}
-                </span>
-                <span className={styles.rowMeta}>
-                  {h.connected ? `${t("connected")} · ${h.detail}` : h.host === "github" ? h.detail : t("notSetUp")}
-                  {!h.verified ? ` · ${t("unverified")}` : ""}
-                </span>
-              </span>
-              {h.host !== "github" && (
-                <Button kind={h.connected ? "ghost" : "secondary"} onClick={() => open(h)}>
-                  {editing === h.host ? t("cancel") : h.connected ? t("manage") : t("connect")}
-                </Button>
-              )}
-            </div>
-            {editing === h.host && (
-              <form
-                className={styles.form}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  connect.mutate({ host: h.host, fields: values });
-                }}
-              >
-                <p className={styles.help}>{t(`how_${h.host}`)}</p>
-                {h.fields.map((f) => (
-                  <label key={f.key} className={styles.field}>
-                    <span>{label(f.key)}</span>
-                    <input
-                      className={styles.input}
-                      type={f.secret ? "password" : "text"}
-                      autoComplete="off"
-                      spellCheck={false}
-                      value={values[f.key] ?? ""}
-                      placeholder={f.placeholder}
-                      onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
-                    />
-                  </label>
-                ))}
-                <span className={styles.formFoot}>
-                  <span className={styles.help}>{t("keychain")}</span>
-                  {h.connected && (
-                    <Button kind="ghost" disabled={connect.isPending} onClick={() => connect.mutate({ host: h.host, fields: {} })}>
-                      {t("disconnect")}
-                    </Button>
-                  )}
-                  <Button type="submit" kind="primary" disabled={connect.isPending || h.fields.some((f) => f.secret && !values[f.key]?.trim())}>
-                    {connect.isPending ? t("checking") : t("save")}
-                  </Button>
-                </span>
-                {connect.error && <Notice onDismiss={() => connect.reset()}>{connect.error.message}</Notice>}
-              </form>
-            )}
-            {h.host === "github" && h.connected && h.current && <p className={styles.help}>{t("cli")}</p>}
-          </div>
-        ))}
+                </>
+              }
+              meta={meta(h)}
+              paste={h.host === "github" ? undefined : pasteForm(h)}
+              refresh={[key]}
+            />
+          );
+        })}
       </div>
+      {current?.host === "github" && current.connected && <p className={styles.help}>{t("cli")}</p>}
     </section>
   );
 }

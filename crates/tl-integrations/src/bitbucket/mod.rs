@@ -20,7 +20,7 @@ pub struct Bitbucket {
 }
 
 pub fn check(http: &dyn Http, fields: &Fields) -> PortResult<String> {
-    let auth = basic(fields.get("email").map(String::as_str).unwrap_or_default(), fields.get("token").map(String::as_str).unwrap_or_default());
+    let auth = crate::secrets::bearer(fields).unwrap_or_else(|| basic(fields.get("email").map(String::as_str).unwrap_or_default(), fields.get("token").map(String::as_str).unwrap_or_default()));
     let me = call(http, Request::new("GET", format!("{API}/user")).header("Authorization", auth))?;
     me["display_name"].as_str().map(String::from).ok_or_else(|| PortError::new(t!("Bitbucket didn't accept the token.", "Bitbucket이 토큰을 받지 않았어요.")))
 }
@@ -39,7 +39,11 @@ fn strategy(style: MergeStyle) -> &'static str {
 
 impl Bitbucket {
     pub fn from_fields(http: Arc<dyn Http>, fields: &Fields, remote: Option<&Remote>) -> Option<Self> {
-        Some(Self { http, auth: basic(fields.get("email")?, fields.get("token")?), repo: remote.map(|r| r.path.clone()) })
+        let auth = match crate::secrets::bearer(fields) {
+            Some(b) => b,
+            None => basic(fields.get("email")?, fields.get("token")?),
+        };
+        Some(Self { http, auth, repo: remote.map(|r| r.path.clone()) })
     }
 
     fn req(&self, method: &'static str, path: &str) -> Request {

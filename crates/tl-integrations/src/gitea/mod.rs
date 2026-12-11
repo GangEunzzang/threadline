@@ -13,13 +13,13 @@ use tl_core::{t, CheckState, GitHost, MergeStyle, PrCheck, PrComment, PrStatus, 
 pub struct Gitea {
     http: Arc<dyn Http>,
     url: String,
-    token: String,
+    auth: String,
     repo: Option<String>,
 }
 
 pub fn check(http: &dyn Http, fields: &Fields) -> PortResult<String> {
     let url = fields.get("url").cloned().unwrap_or_default();
-    let me = call(http, Request::new("GET", format!("{url}/api/v1/user")).header("Authorization", format!("token {}", fields.get("token").cloned().unwrap_or_default())))?;
+    let me = call(http, Request::new("GET", format!("{url}/api/v1/user")).header("Authorization", crate::secrets::bearer(fields).unwrap_or_else(|| format!("token {}", fields.get("token").cloned().unwrap_or_default()))))?;
     me["login"].as_str().map(String::from).ok_or_else(|| PortError::new(t!("The server didn't accept the token.", "서버가 토큰을 받지 않았어요.")))
 }
 
@@ -59,11 +59,12 @@ fn thread_id(path: &str, line: u32) -> String {
 
 impl Gitea {
     pub fn from_fields(http: Arc<dyn Http>, fields: &Fields, remote: Option<&Remote>) -> Option<Self> {
-        Some(Self { http, url: fields.get("url")?.clone(), token: fields.get("token")?.clone(), repo: remote.map(|r| r.path.clone()) })
+        let auth = crate::secrets::bearer(fields).unwrap_or(format!("token {}", fields.get("token")?));
+        Some(Self { http, url: fields.get("url")?.clone(), auth, repo: remote.map(|r| r.path.clone()) })
     }
 
     fn req(&self, method: &'static str, path: &str) -> Request {
-        Request::new(method, format!("{}/api/v1{path}", self.url)).header("Authorization", format!("token {}", self.token))
+        Request::new(method, format!("{}/api/v1{path}", self.url)).header("Authorization", self.auth.clone())
     }
 
     fn get(&self, path: &str) -> PortResult<Value> {

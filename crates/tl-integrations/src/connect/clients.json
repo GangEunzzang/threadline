@@ -1,0 +1,7 @@
+{
+  "linear": { "client_id": "" },
+  "gitlab": { "client_id": "" },
+  "bitbucket": { "client_id": "", "client_secret": "" },
+  "azure": { "client_id": "" },
+  "jira": { "client_id": "", "client_secret": "" }
+}

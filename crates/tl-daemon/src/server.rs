@@ -35,6 +35,7 @@ pub async fn serve(data_dir: PathBuf) -> Result<(), String> {
         eprintln!("threadline-daemon: could not update the login item: {e}");
     }
     watch_pull_requests(repos.clone());
+    renew_sign_ins(repos.clone());
     crate::bots::start(&repos);
     run_automations(repos.clone());
     save_terminals_on_stop(repos.clone());
@@ -73,6 +74,14 @@ fn watch_pull_requests(repos: Arc<Repos>) {
             app.poll_prs();
             let _ = app.follow_code();
         }
+    });
+}
+
+/// Browser sign-ins are renewed from here, so they stay good with no screen open.
+fn renew_sign_ins(repos: Arc<Repos>) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_secs(10 * 60));
+        repos.connections.refresh_due();
     });
 }
 

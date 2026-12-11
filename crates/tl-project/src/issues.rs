@@ -124,7 +124,7 @@ impl IssueTrackers for Trackers {
         let jira = secret(IssueSource::Jira).and_then(|s| serde_json::from_str::<BTreeMap<String, String>>(&s).ok());
         vec![
             github,
-            TrackerStatus { source: IssueSource::Linear, connected: linear, detail: if linear { t!("API key in the keychain.", "키체인에 API 키가 있어요.") } else { t!("Add a personal API key.", "개인 API 키를 추가해 주세요.") } },
+            TrackerStatus { source: IssueSource::Linear, connected: linear, detail: if linear { t!("In the keychain.", "키체인에 저장됨") } else { t!("Not connected", "연결 안 됨") } },
             TrackerStatus {
                 source: IssueSource::Jira,
                 connected: jira.is_some(),
@@ -166,11 +166,15 @@ impl IssueTrackers for Trackers {
                     jql = format!("assignee = currentUser() AND statusCategory != Done AND text ~ \"{}\" ORDER BY updated DESC", query.trim().replace('"', ""));
                 }
                 let enc: String = jql.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
-                let config = format!(
-                    "url = {}\nuser = {}\nheader = \"Accept: application/json\"\n",
-                    quoted(&format!("https://{site}/rest/api/3/search/jql?jql={enc}&maxResults=50&fields=summary,description,labels")),
-                    quoted(&format!("{email}:{token}"))
-                );
+                let path = format!("/rest/api/3/search/jql?jql={enc}&maxResults=50&fields=summary,description,labels");
+                let config = match (j.get("cloud"), j.get("bearer")) {
+                    (Some(cloud), Some(bearer)) => format!(
+                        "url = {}\nheader = {}\nheader = \"Accept: application/json\"\n",
+                        quoted(&format!("https://api.atlassian.com/ex/jira/{cloud}{path}")),
+                        quoted(&format!("Authorization: Bearer {bearer}"))
+                    ),
+                    _ => format!("url = {}\nuser = {}\nheader = \"Accept: application/json\"\n", quoted(&format!("https://{site}{path}")), quoted(&format!("{email}:{token}"))),
+                };
                 parse_jira(&site, &curl(&config, None)?)
             }
         };

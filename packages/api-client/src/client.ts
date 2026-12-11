@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { DaemonEvent } from "./generated/DaemonEvent";
+import type { Connection } from "./generated/Connection";
+import type { SignInStarted } from "./generated/SignInStarted";
+import type { SignInStatus } from "./generated/SignInStatus";
 import type { Capture } from "./generated/Capture";
 import type { CrashList } from "./generated/CrashList";
 import type { FeatureId } from "./generated/FeatureId";
@@ -215,6 +218,13 @@ export type Results = {
   "pr.draft_reply": FeatureView;
   "pr.draft_reply_stop": FeatureView;
   "feature.stack": StackEntry[];
+  "connect.list": Connection[];
+  "connect.start": SignInStarted;
+  "connect.status": SignInStatus;
+  "connect.cancel": null;
+  "connect.use": Connection;
+  "connect.register": Connection;
+  "connect.disconnect": Connection;
   "hosts.list": HostStatus[];
   "hosts.connect": HostStatus[];
   "branches.list": BranchList;
