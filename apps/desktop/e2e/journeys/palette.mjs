@@ -69,4 +69,22 @@ export default {
       if (english.length) throw new Error(`English in the Korean palette: ${english.join(", ")}`);
     });
   },
+
+  "Do the next step from ⌘K": async (t) => {
+    await t.open(t.fixture());
+    const f = await t.feature("Show the cart count in the header\n\n## Done when\n- The header shows the count", { build: false });
+    await t.rpc("design.skip", { repo: t.repo, id: f.id });
+    await t.goFeature(f.id);
+    t.scenario([{ mode: "edit", text: "Built the count." }]);
+    await t.step("⌘K lists the feature's next step first", async () => {
+      await openPalette(t);
+      const first = palette(t).getByRole("option").first();
+      await t.see(first);
+      if (!(await first.innerText()).includes("Next step: Start building")) throw new Error(`first option: ${await first.innerText()}`);
+    });
+    await t.step("Enter does it", async () => {
+      await t.page.keyboard.press("Enter");
+      await t.see("Built the count.", 20_000);
+    });
+  },
 };

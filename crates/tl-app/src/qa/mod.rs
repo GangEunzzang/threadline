@@ -9,11 +9,26 @@ impl App {
         if let Some(checks) = &feature.checks {
             return Ok(Some(checks.command.clone()));
         }
-        if let Some(command) = self.repo_config()?.and_then(|c| c.checks) {
+        let config = self.repo_config()?;
+        if let Some(command) = config.as_ref().and_then(|c| c.checks.clone()) {
+            return Ok(Some(command));
+        }
+        let mut others = self.list_features()?;
+        others.sort_by_key(|f| std::cmp::Reverse(f.updated_ms));
+        if let Some(command) = others.into_iter().find_map(|f| f.checks.map(|c| c.command)) {
             return Ok(Some(command));
         }
         let dir = feature.last_run.map(|r| PathBuf::from(r.worktree)).unwrap_or_else(|| self.inner.repo.clone());
-        Ok(self.inner.ports.checks.suggest(&dir))
+        Ok(self.detect_checks(&dir, config.as_ref().and_then(|c| c.app.as_deref())))
+    }
+
+    /// The project's test command, also when the app sits in a subfolder such as `mobile`.
+    pub(crate) fn detect_checks(&self, dir: &Path, app: Option<&str>) -> Option<String> {
+        let checks = &self.inner.ports.checks;
+        checks.suggest(dir).or_else(|| {
+            let app = app.map(|a| a.trim_matches('/')).filter(|a| !a.is_empty())?;
+            checks.suggest(&dir.join(app)).map(|c| format!("cd {app} && {c}"))
+        })
     }
 
     pub fn run_checks(&self, id: &FeatureId, command: &str) -> AppResult<FeatureView> {

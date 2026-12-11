@@ -12,7 +12,7 @@ import { toolLabel } from "./timeline";
 import styles from "./Progress.module.css";
 
 const text: Dict<
-  | "timeline" | "working" | "built" | "failed" | "asked" | "plan" | "planDone" | "steps" | "earlier" | "files" | "noFiles"
+  | "timeline" | "working" | "built" | "failed" | "asked" | "plan" | "planDone" | "steps" | "stepOne" | "earlier" | "files" | "noFiles"
   | "read" | "edited" | "ran" | "searched" | "run" | "under" | "progress"
 > = {
   en: {
@@ -24,6 +24,7 @@ const text: Dict<
     plan: "Plan",
     planDone: "{done} of {total}",
     steps: "{n} steps",
+    stepOne: "1 step",
     earlier: "{n} earlier steps",
     files: "Changed files",
     noFiles: "No files changed yet",
@@ -44,6 +45,7 @@ const text: Dict<
     plan: "계획",
     planDone: "{total}개 중 {done}개",
     steps: "{n}단계",
+    stepOne: "{n}단계",
     earlier: "앞선 {n}단계",
     files: "바뀐 파일",
     noFiles: "아직 바뀐 파일 없음",
@@ -136,7 +138,7 @@ export function ProgressPanel({ repo, feature }: { repo: string; feature: Featur
         )}
         <h3 className={styles.cardTitle}>
           {t("timeline")}
-          <span className={styles.meta}>{t("steps", { n: steps.length })}</span>
+          <span className={styles.meta}>{t.plural(steps.length, "stepOne", "steps")}</span>
         </h3>
         {steps.length > SHOWN && <p className={styles.small}>{t("earlier", { n: steps.length - SHOWN })}</p>}
         <ol className={styles.steps}>

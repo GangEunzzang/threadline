@@ -12,7 +12,7 @@ import { AgentLimits, useRefreshUsage, useUsage } from "../../entities/usage";
 import { agentName } from "../../shared/agentName";
 
 const text: Dict<
-  | "agents" | "workingOne" | "workingMany" | "noneWorking" | "started" | "stop" | "spendIn" | "version" | "installed" | "notInstalled"
+  | "agents" | "workingOne" | "workingMany" | "noneWorking" | "started" | "stop" | "spendIn" | "version" | "installed" | "notInstalled" | "missing"
   | "today" | "week" | "runs" | "spendHelp" | "recent" | "noRuns" | "running" | "done" | "failed" | "secs" | "mins"
   | "resources" | "build" | "design" | "specReview" | "specAsk" | "specCheck" | "docs" | "limits" | "refresh" | "limitsHelp" | "noAgents" | "compact"
 > = {
@@ -27,6 +27,7 @@ const text: Dict<
     version: "Version {v}",
     installed: "Installed",
     notInstalled: "Not installed",
+    missing: "Not installed: {names}",
     today: "Today",
     week: "7 days",
     runs: "Runs",
@@ -62,6 +63,7 @@ const text: Dict<
     version: "버전 {v}",
     installed: "설치됨",
     notInstalled: "설치 안 됨",
+    missing: "설치 안 됨: {names}",
     today: "오늘",
     week: "7일",
     runs: "실행",
@@ -106,6 +108,8 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
   const usage = useUsage();
   const refresh = useRefreshUsage();
   const installed = (agents.data ?? []).filter((a) => a.installed);
+  const used = (a: { agent: string; installed: boolean }) => a.installed || totals.some((x) => x.agent === a.agent && x.runs > 0);
+  const unused = (agents.data ?? []).filter((a) => !used(a));
 
   return (
     <>
@@ -173,7 +177,7 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
         <section className={styles.section}>
           <h2 className={styles.sectionTitle}>{t("spendIn", { name: repo.name })}</h2>
           <div className={styles.spend}>
-            {(agents.data ?? []).map((a) => {
+            {(agents.data ?? []).filter(used).map((a) => {
               const s = totals.find((x) => x.agent === a.agent);
               return (
                 <div key={a.agent} className={styles.spendCard}>
@@ -191,6 +195,7 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
               );
             })}
           </div>
+          {unused.length > 0 && <p className={styles.help}>{t("missing", { names: unused.map((a) => a.label).join(", ") })}</p>}
           <p className={styles.help}>{t("spendHelp")}</p>
         </section>
         <section className={styles.section}>

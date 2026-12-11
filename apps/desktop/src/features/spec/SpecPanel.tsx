@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { call, type FeatureView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
+import { isThin } from "../../entities/feature";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useT, type Dict } from "../../shared/i18n";
@@ -75,13 +76,6 @@ const text: Dict<
     metaDraft: "{id} · 초안 · {when} 수정",
   },
 };
-
-/** Only the request is written; every section is still empty. */
-export function isThin(spec: string): boolean {
-  const lines = spec.split("\n");
-  const at = lines.findIndex((l) => l.trimStart().startsWith("## "));
-  return at < 0 || lines.slice(at).every((l) => !l.trim() || l.trim().startsWith("## ") || l.trim() === "-" || l.trim() === "*");
-}
 
 function Skeleton() {
   return (

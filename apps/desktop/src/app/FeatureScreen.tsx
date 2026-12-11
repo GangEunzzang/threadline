@@ -7,10 +7,11 @@ import { BehindBar, ChangesPanel, ChatColumn, SessionSide, useFeature, useSessio
 import { DocMarkdown } from "../features/docs";
 import { featureKey, FilesPanel, useFiles, type MarkdownRenderer } from "../features/files";
 import { DesignPanel } from "../features/design";
-import { ChecksPanel } from "../features/qa";
+import { ChecksPanel, useRunChecks, useSuggestedChecks } from "../features/qa";
 import { ShipPanel } from "../features/ship";
 import { SpecPanel } from "../features/spec";
 import { useGuide } from "../shared/guide";
+import { usePromptInsert } from "../shared/savedPrompts";
 import { useCommandHandlers } from "../shared/keymap";
 import { useT, type Dict } from "../shared/i18n";
 import { Notice } from "../shared/Notice";
@@ -34,7 +35,7 @@ type Tool = "preview" | "terminal" | "files" | "cloud";
 const text: Dict<
   | Tab | "shipped" | "working" | "subChat" | "subBelow" | "subDone" | "subWorking" | "nextStep" | "done" | "inProgress" | "loading"
   | "features" | "mutedTitle" | "muteTitle" | "muted" | "mute" | "preview" | "terminal" | "chat" | "locked" | "openSpec" | "details"
-  | "stages" | "waiting" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "workers" | "workersTitle" | "lead" | "leadTitle" | "files" | "filesTitle" | "cloud" | "cloudTitle" | "more"
+  | "stages" | "waiting" | "buildMessage" | "writeInChat" | "newFeature" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "workers" | "workersTitle" | "lead" | "leadTitle" | "files" | "filesTitle" | "cloud" | "cloudTitle" | "more"
 > = {
   en: {
     spec: "Spec",
@@ -60,11 +61,14 @@ const text: Dict<
     preview: "Preview",
     terminal: "Terminal",
     chat: "Chat with the agent",
-    locked: "Approve the spec on the Spec tab to start. The agent then builds on its own branch, and you can keep talking to it here.",
+    locked: "The agent builds once the spec is approved. Until then, ask it about the spec here.",
     openSpec: "Open the spec",
     details: "Feature details",
     stages: "Stages",
     waiting: "Waiting",
+    buildMessage: "Build it as the spec says.",
+    writeInChat: "Write in chat",
+    newFeature: "New feature",
     pin: "Pin",
     more: "More",
     pinned: "Pinned",
@@ -104,11 +108,14 @@ const text: Dict<
     preview: "미리보기",
     terminal: "터미널",
     chat: "에이전트와 채팅",
-    locked: "스펙 탭에서 스펙을 승인하면 시작해요. 그다음 에이전트가 자기 브랜치에서 빌드하고, 여기서 계속 대화할 수 있어요.",
+    locked: "스펙 승인 후 에이전트가 빌드 · 그전엔 스펙 질문만",
     openSpec: "스펙 열기",
     details: "기능 상세",
     stages: "단계",
     waiting: "대기 중",
+    buildMessage: "스펙대로 만들어 주세요.",
+    writeInChat: "채팅에 쓰기",
+    newFeature: "새 기능",
     pin: "고정",
     more: "더 보기",
     pinned: "고정됨",
@@ -134,9 +141,22 @@ const TABS: { id: Tab; stage: string }[] = [
   { id: "ship", stage: "ship" },
 ];
 
-function NextStep({ f, onOpen, active }: { f: FeatureView; onOpen: (t: Tab) => void; active: Tab }) {
+function NextStep({ repo, f, onOpen, active }: { repo: string; f: FeatureView; onOpen: (t: Tab) => void; active: Tab }) {
   const t = useT(text);
   const need = needOf(f);
+  const go = useRoute((s) => s.go);
+  const sendFromChat = usePromptInsert((s) => s.send);
+  const runsChecks = need?.tab === "checks" && need.kind === "decide";
+  const suggested = useSuggestedChecks(repo, f.id);
+  const runChecks = useRunChecks(repo, f.id);
+  const act = () => {
+    if (!need) return;
+    onOpen(need.tab);
+    if (need.start) sendFromChat(f.id, t("buildMessage"));
+    else if (need.chat) document.getElementById("composer")?.focus();
+    else if (runsChecks && suggested.data && !runChecks.isPending) runChecks.mutate(suggested.data);
+  };
+  useCommandHandlers({ nextStep: act });
   const working = f.last_run?.running || f.checks?.running || f.reviewing;
   const shipped = f.stages.find((s) => s.id === "ship")?.status === "done";
   if (!need && !working && !shipped) return null;
@@ -159,15 +179,19 @@ function NextStep({ f, onOpen, active }: { f: FeatureView; onOpen: (t: Tab) => v
         <span className={styles.nextTitle}>{title}</span>
         {sub && <span className={styles.nextSub}>{sub}</span>}
       </span>
+      {need?.start && (
+        <Button kind="ghost" onClick={() => document.getElementById("composer")?.focus()}>
+          {t("writeInChat")}
+        </Button>
+      )}
       {need && (need.chat || !here) && (
-        <Button
-          kind="primary"
-          onClick={() => {
-            onOpen(need.tab);
-            if (need.chat) document.getElementById("composer")?.focus();
-          }}
-        >
+        <Button kind="primary" disabled={runChecks.isPending} onClick={act}>
           {need.action}
+        </Button>
+      )}
+      {!need && shipped && !working && (
+        <Button icon={<Icon name="plus" size={14} />} onClick={() => go({ name: "new" })}>
+          {t("newFeature")}
         </Button>
       )}
     </div>
@@ -428,7 +452,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             })}
           </div>
           {shown !== "cloud" && !side && <CloudBar repo={repo.path} feature={f} />}
-          {!shown && !side && <NextStep f={f} active={active} onOpen={setTab} />}
+          {!shown && !side && <NextStep repo={repo.path} f={f} active={active} onOpen={setTab} />}
           {!shown && !side && <BehindBar repo={repo.path} feature={f} />}
           <div ref={toolRef} tabIndex={-1} className={reviewing ? styles.sideBodyFill : styles.sideBody} role="tabpanel">
             {side && <SessionSide repo={repo.path} feature={f} />}

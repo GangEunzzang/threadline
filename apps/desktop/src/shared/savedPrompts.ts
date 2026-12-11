@@ -19,18 +19,21 @@ export function useRepoPrompts(repo: string | undefined) {
 
 type Pending = {
   /** A prompt picked outside the composer (⌘K), waiting for the chat of `feature` to take it. */
-  pending: { feature: string; text: string } | null;
+  pending: { feature: string; text: string; send?: boolean } | null;
   insert: (feature: string, text: string) => void;
-  take: (feature: string) => string | null;
+  /** Sends `text` from the chat of `feature`, with the agent and model picked there. */
+  send: (feature: string, text: string) => void;
+  take: (feature: string) => { text: string; send?: boolean } | null;
 };
 
 export const usePromptInsert = create<Pending>()((set, get) => ({
   pending: null,
   insert: (feature, text) => set({ pending: { feature, text } }),
+  send: (feature, text) => set({ pending: { feature, text, send: true } }),
   take: (feature) => {
     const pending = get().pending;
     if (!pending || pending.feature !== feature) return null;
     set({ pending: null });
-    return pending.text;
+    return pending;
   },
 }));

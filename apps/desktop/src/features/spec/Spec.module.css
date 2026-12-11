@@ -1,5 +1,5 @@
 .panel { display: flex; flex-direction: column; gap: 14px; padding: 16px 16px 20px; min-height: 100%; min-width: 0; box-sizing: border-box; }
-.head { display: flex; align-items: center; gap: 10px; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .title { margin: 0; font-size: var(--tl-size-section); font-weight: var(--tl-weight-strong); letter-spacing: -0.02em; flex: 1; }
 .saved { font-size: var(--tl-size-meta); color: var(--tl-muted); }
 .editor { flex: 1; min-height: 320px; width: 100%; box-sizing: border-box; resize: none; border: 1px solid transparent; border-radius: var(--tl-radius-card); padding: 18px 20px; box-shadow: var(--tl-shadow); font-size: var(--tl-size-doc); line-height: 1.7; background: var(--tl-panel); outline: none; }

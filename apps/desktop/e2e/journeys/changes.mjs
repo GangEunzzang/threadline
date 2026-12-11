@@ -201,4 +201,21 @@ export default {
       await t.see(t.page.getByText("Changed files"));
     });
   },
+
+  "Commit everything in one click": async (t) => {
+    await t.open(t.fixture());
+    let f;
+    await t.step("Open the Commit view with nothing staged", async () => {
+      f = await built(t);
+      await t.tap(t.page.getByRole("tab", { name: /^Commit/ }));
+      await t.see(t.page.getByRole("button", { name: "Commit all 2 files" }));
+    });
+    await t.step("Commit with an empty message", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Commit all 2 files" }));
+      await t.see(t.page.getByText(/^Committed [0-9a-f]{7}/).first(), 10_000);
+      const status = await t.rpc("commit.status", { repo: t.repo, id: f.id });
+      if (status.files.length) throw new Error(`${status.files.length} files left uncommitted`);
+      if (!status.head?.subject) throw new Error("the commit has no message");
+    });
+  },
 };

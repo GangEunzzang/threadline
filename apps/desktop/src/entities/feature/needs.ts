@@ -3,16 +3,22 @@ import { tr, type Dict } from "../../shared/i18n";
 import { resetTime } from "../../shared/time";
 
 export type NeedTab = "spec" | "design" | "changes" | "checks" | "ship";
-export type Need = { kind: "approve" | "decide" | "failed" | "ready"; text: string; action: string; tab: NeedTab; chat?: boolean };
+/** `start`: the agent hasn't been asked to build yet, so the next step can send the first message for you. */
+export type Need = { kind: "approve" | "decide" | "failed" | "ready"; text: string; action: string; tab: NeedTab; chat?: boolean; start?: boolean };
 
 const text: Dict<
-  | "specWaiting" | "reviewSpec" | "noDesigns" | "openDesign" | "designsReady" | "pickDesign" | "designOrSkip" | "decide"
-  | "runFailed" | "replyInChat" | "tellAgent" | "writeInChat" | "checksFailed" | "seeChecks" | "runChecksOn" | "runChecks"
+  | "specWaiting" | "reviewSpec" | "specEmpty" | "writeSpec" | "answerOne" | "answerMany" | "answer" | "noDesigns" | "openDesign" | "designsReady" | "pickDesign" | "designOrSkip" | "decide"
+  | "runFailed" | "replyInChat" | "tellAgent" | "writeInChat" | "startBuilding" | "checksFailed" | "seeChecks" | "runChecksOn" | "runChecks"
   | "readyToShip" | "shipIt" | "limitHit" | "limitResets" | "asked" | "permission" | "computer" | "ciFailed" | "seePr" | "prClosed"
 > = {
   en: {
     specWaiting: "Spec waiting for your approval",
     reviewSpec: "Review spec",
+    specEmpty: "Only the request is written",
+    writeSpec: "Write the spec",
+    answerOne: "Answer the agent’s question",
+    answerMany: "Answer the agent’s {n} questions",
+    answer: "Answer",
     noDesigns: "No designs came back",
     openDesign: "Open design",
     designsReady: "Designs ready to pick",
@@ -23,6 +29,7 @@ const text: Dict<
     replyInChat: "Reply in chat",
     tellAgent: "Tell the agent what to build",
     writeInChat: "Write in chat",
+    startBuilding: "Start building",
     checksFailed: "Checks failed",
     seeChecks: "See checks",
     runChecksOn: "Run checks on the changes",
@@ -41,6 +48,11 @@ const text: Dict<
   ko: {
     specWaiting: "스펙 승인을 기다려요",
     reviewSpec: "스펙 보기",
+    specEmpty: "요청만 적힌 스펙",
+    writeSpec: "스펙 쓰기",
+    answerOne: "에이전트 질문 1개",
+    answerMany: "에이전트 질문 {n}개",
+    answer: "답하기",
     noDesigns: "디자인 시안이 오지 않았어요",
     openDesign: "디자인 열기",
     designsReady: "디자인 시안을 고를 수 있어요",
@@ -51,6 +63,7 @@ const text: Dict<
     replyInChat: "채팅으로 답하기",
     tellAgent: "에이전트에게 만들 걸 알려 주세요",
     writeInChat: "채팅에 쓰기",
+    startBuilding: "빌드 시작",
     checksFailed: "점검에 실패했어요",
     seeChecks: "점검 보기",
     runChecksOn: "변경 사항을 점검해요",
@@ -70,6 +83,13 @@ const text: Dict<
 
 const status = (f: FeatureView, id: string) => f.stages.find((s) => s.id === id);
 
+/** Only the request is written; every section is still empty. */
+export function isThin(spec: string): boolean {
+  const lines = spec.split("\n");
+  const at = lines.findIndex((l) => l.trimStart().startsWith("## "));
+  return at < 0 || lines.slice(at).every((l) => !l.trim() || l.trim().startsWith("## ") || l.trim() === "-" || l.trim() === "*");
+}
+
 /** What a feature is waiting on from you right now, if anything. */
 export function needOf(f: FeatureView): Need | null {
   const t = tr(text);
@@ -78,7 +98,12 @@ export function needOf(f: FeatureView): Need | null {
   const build = status(f, "build");
   const qa = status(f, "qa");
   const ship = status(f, "ship");
-  if (spec?.status === "needs_you") return { kind: "approve", text: t("specWaiting"), action: t("reviewSpec"), tab: "spec" };
+  if (spec?.status === "needs_you") {
+    const open = f.questions.filter((q) => !q.answer).length;
+    if (open > 0) return { kind: "approve", text: open === 1 ? t("answerOne") : t("answerMany", { n: open }), action: t("answer"), tab: "spec" };
+    if (isThin(f.spec)) return { kind: "approve", text: t("specEmpty"), action: t("writeSpec"), tab: "spec" };
+    return { kind: "approve", text: t("specWaiting"), action: t("reviewSpec"), tab: "spec" };
+  }
   if (f.asked) {
     const text =
       f.asked.kind === "question" ? t("asked", { question: f.asked.text }) : f.asked.kind === "computer" ? t("computer", { app: f.asked.text }) : t("permission", { what: f.asked.text });
@@ -94,7 +119,9 @@ export function needOf(f: FeatureView): Need | null {
   }
   if (build?.status === "failed") return { kind: "failed", text: t("runFailed"), action: t("replyInChat"), tab: "changes", chat: true };
   if (build?.status === "needs_you") {
-    return { kind: "decide", text: f.build_started ? build.note : t("tellAgent"), action: t("writeInChat"), tab: "changes", chat: true };
+    return f.build_started
+      ? { kind: "decide", text: build.note, action: t("writeInChat"), tab: "changes", chat: true }
+      : { kind: "decide", text: t("tellAgent"), action: t("startBuilding"), tab: "changes", chat: true, start: true };
   }
   if (qa?.status === "failed") return { kind: "failed", text: t("checksFailed"), action: t("seeChecks"), tab: "checks" };
   if (qa?.status === "needs_you") return { kind: "decide", text: t("runChecksOn"), action: t("runChecks"), tab: "checks" };

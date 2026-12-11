@@ -893,7 +893,7 @@ impl Remotes {
     /// Turns paths in a host's reply back into `ssh://` keys. An opened repository's root is the host's own spelling of it (after symlinks), so it's learned first.
     pub fn localize(&self, alias: &str, method: &str, value: &mut Value) {
         if let Some(link) = self.link(alias) {
-            if matches!(method, "repo.open" | "repo.clone")
+            if matches!(method, "repo.open" | "repo.clone" | "repo.init")
                 && let Some(path) = value.get("path").and_then(Value::as_str)
             {
                 link.remember_roots(vec![path.to_string()]);

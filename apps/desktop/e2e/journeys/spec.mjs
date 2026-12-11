@@ -176,4 +176,24 @@ export default {
       await t.see(t.page.getByText("이력").first());
     });
   },
+
+  "A failed draft says it failed": async (t) => {
+    await t.open(t.fixture());
+    let f;
+    await t.step("A feature that is only a request", async () => {
+      f = await t.rpc("feature.create", { repo: t.repo, description: "Low-stock alerts on product pages" });
+      await t.goFeature(f.id);
+      await t.see("Only the request is written");
+    });
+    t.scenario([{ mode: "plan", match: "Draft the spec", error: true, text: "Not signed in.", result: "Not signed in." }]);
+    await t.step("The agent's run fails", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Draft the spec" }));
+      await t.idle(f.id);
+      await t.see(t.page.getByText("Not signed in.").first(), 10_000);
+    });
+    await t.step("No false all-clear and the draft can be tried again", async () => {
+      if (await t.page.getByText("The agent found no gaps in the spec.").count()) throw new Error("a failed draft reported no gaps");
+      await t.see(t.page.getByRole("button", { name: "Draft the spec" }));
+    });
+  },
 };

@@ -11,7 +11,7 @@ import styles from "./Commit.module.css";
 const text: Dict<
   | "title" | "branch" | "folder" | "basedOn" | "loading" | "clean" | "cleanSub" | "stageAll" | "unstageAll" | "stageLabel" | "partly"
   | "part" | "partLabel" | "wholeFile" | "more" | "message" | "messagePh" | "write" | "writing" | "amend" | "amendNone" | "amendPushed"
-  | "commitOne" | "commit" | "commitNone" | "amendButton" | "committing" | "done" | "amended" | "added" | "modified" | "deleted" | "partsLoading" | "working" | "hint"
+  | "commitOne" | "commit" | "commitNone" | "commitAllOne" | "commitAll" | "amendButton" | "committing" | "done" | "amended" | "added" | "modified" | "deleted" | "partsLoading" | "working" | "hint"
 > = {
   en: {
     title: "Commit · {id} · {name}",
@@ -30,7 +30,7 @@ const text: Dict<
     wholeFile: "New and deleted files go in whole.",
     more: "{n} more lines",
     message: "Message",
-    messagePh: "What this commit does",
+    messagePh: "What this commit does. Leave it empty to have it written for you.",
     write: "Write it for me",
     writing: "Writing…",
     amend: "Amend the last commit",
@@ -38,6 +38,8 @@ const text: Dict<
     amendPushed: "Already pushed",
     commitOne: "Commit {n} file",
     commitNone: "Commit",
+    commitAllOne: "Commit the {n} file",
+    commitAll: "Commit all {n} files",
     commit: "Commit {n} files",
     amendButton: "Amend commit",
     committing: "Committing…",
@@ -67,7 +69,7 @@ const text: Dict<
     wholeFile: "새 파일과 지운 파일은 통째로 담김",
     more: "{n}줄 더 있음",
     message: "메시지",
-    messagePh: "이 커밋이 하는 일",
+    messagePh: "이 커밋이 하는 일 · 비우면 자동 작성",
     write: "대신 써 주기",
     writing: "쓰는 중…",
     amend: "마지막 커밋 고치기",
@@ -75,6 +77,8 @@ const text: Dict<
     amendPushed: "이미 푸시됨",
     commitOne: "파일 {n}개 커밋",
     commitNone: "커밋",
+    commitAllOne: "파일 {n}개 커밋",
+    commitAll: "파일 {n}개 모두 커밋",
     commit: "파일 {n}개 커밋",
     amendButton: "커밋 고치기",
     committing: "커밋하는 중…",
@@ -176,10 +180,20 @@ export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureV
   const amending = amend && canAmend;
 
   if (!run) return null;
-  const submit = () => {
-    if (!message.trim() || busy || (!amending && stagedFiles.length === 0)) return;
+  const everything = !amending && stagedFiles.length === 0;
+  const submit = async () => {
+    if (busy || draft.isPending || (everything && files.length === 0)) return;
+    try {
+      if (everything) await stage.mutateAsync(files.map((f) => f.path));
+      const text = message.trim() ? message : await draft.mutateAsync();
+      submitWith(text);
+    } catch {
+      return;
+    }
+  };
+  const submitWith = (text: string) => {
     commit.mutate(
-      { text: message, amend: amending },
+      { text, amend: amending },
       {
         onSuccess: (s) => {
           setDone(t(amending ? "amended" : "done", { sha: s.head?.sha.slice(0, 7) ?? "", subject: s.head?.subject ?? "" }));
@@ -285,7 +299,7 @@ export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureV
               if (e.nativeEvent.isComposing) return;
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
                 e.preventDefault();
-                submit();
+                void submit();
               }
             }}
           />
@@ -296,8 +310,8 @@ export function CommitPanel({ repo, feature }: { repo: string; feature: FeatureV
           </div>
           <div className={styles.actions}>
             <span className={styles.note}>{t("hint")}</span>
-            <Button kind="primary" disabled={busy || !message.trim() || (!amending && stagedFiles.length === 0)} onClick={submit}>
-              {commit.isPending ? t("committing") : amending ? t("amendButton") : stagedFiles.length === 0 ? t("commitNone") : t.plural(stagedFiles.length, "commitOne", "commit")}
+            <Button kind="primary" disabled={busy || draft.isPending || (everything && files.length === 0)} onClick={() => void submit()}>
+              {commit.isPending ? t("committing") : amending ? t("amendButton") : everything ? (files.length === 0 ? t("commitNone") : t.plural(files.length, "commitAllOne", "commitAll")) : t.plural(stagedFiles.length, "commitOne", "commit")}
             </Button>
           </div>
         </div>

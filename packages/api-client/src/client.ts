@@ -201,6 +201,7 @@ export type Results = {
   "runs.list": RunRecord[];
   "work.finished": Finished[];
   "repo.clone": RepoInfo;
+  "repo.init": RepoInfo;
   "pr.status": PrStatus;
   "pr.feedback": FeatureView;
   "pr.merge": PrStatus;
