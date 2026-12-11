@@ -75,7 +75,7 @@ export default {
     });
     await t.step("Promote it to production", async () => {
       await promote(t, 1);
-      await t.see(t.page.getByText("Done").first());
+      await t.see(t.page.locator("main").getByText("Done").first());
     });
     await t.step("Ship release 2 with a new commit", async () => {
       writeFileSync(join(t.repo, "CHANGES.md"), "- Cart count in the header\n");

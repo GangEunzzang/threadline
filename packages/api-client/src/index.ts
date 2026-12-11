@@ -103,6 +103,8 @@ export type { GitHost } from "./generated/GitHost";
 export type { HostStatus } from "./generated/HostStatus";
 export type { HostField } from "./generated/HostField";
 export type { RunRecord } from "./generated/RunRecord";
+export type { Finished } from "./generated/Finished";
+export type { FinishedKind } from "./generated/FinishedKind";
 export type { WorktreeInfo } from "./generated/WorktreeInfo";
 export type { AgentTool } from "./generated/AgentTool";
 export type { AgentToolsView } from "./generated/AgentToolsView";

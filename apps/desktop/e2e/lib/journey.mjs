@@ -71,6 +71,25 @@ export class Journey {
     return info;
   }
 
+  /** Several repositories in the sidebar at once; the first is the current one. Returns their infos. */
+  async openAll(paths, view = { name: "features" }, extra = []) {
+    const infos = [];
+    for (const p of paths) infos.push(await this.rpc("repo.open", { path: p }));
+    this.repo = infos[0].path;
+    await this.page.evaluate(
+      ([infos, view]) => {
+        localStorage.setItem("threadline.repo", JSON.stringify(infos[0]));
+        localStorage.setItem("threadline.repos", JSON.stringify(infos));
+        localStorage.setItem(`threadline.view.${infos[0].path}`, JSON.stringify(view));
+        localStorage.setItem("threadline.guide", "closed");
+      },
+      [[...infos, ...extra], view],
+    );
+    await this.page.reload();
+    await this.page.getByRole("button", { name: "Features", exact: true }).first().waitFor({ timeout: 20_000 }).catch(() => undefined);
+    return infos;
+  }
+
   /** Light or dark, the way Settings → Appearance stores it; reloads the page. */
   async theme(name) {
     await this.page.evaluate((n) => localStorage.setItem("threadline.theme", n), name);

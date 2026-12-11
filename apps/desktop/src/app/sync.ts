@@ -4,6 +4,7 @@ import { keys } from "../shared/queryKeys";
 import { notifyAutomation, notifyIfAway } from "./notify";
 
 const WRITES = /edit|write|patch|bash|command|exec|shell/i;
+const FINISHES = new Set(["run_finished", "design_round_finished", "checks_finished", "shipped", "pr_merged", "pr_checks", "screen_run_finished"]);
 
 export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
   if (msg.kind === "bots") void client.invalidateQueries({ queryKey: keys.bots });
@@ -37,6 +38,7 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
     void client.invalidateQueries({ queryKey: ["map", repo] });
   }
   if (event.kind.type === "run_finished" || event.kind.type === "run_paused") void client.invalidateQueries({ queryKey: keys.usage });
+  if (FINISHES.has(event.kind.type)) void client.invalidateQueries({ queryKey: keys.workFinished(repo) });
   if (event.kind.type === "shipped" || event.kind.type === "released" || event.kind.type === "pr_merged") void client.invalidateQueries({ queryKey: keys.releases(repo) });
   if (event.kind.type === "run_finished" || event.kind.type === "checks_finished" || event.kind.type === "shipped") void client.invalidateQueries({ queryKey: keys.automations(repo) });
   if (event.kind.type.startsWith("pr_")) void client.invalidateQueries({ queryKey: ["pr-status", repo, event.feature_id] });

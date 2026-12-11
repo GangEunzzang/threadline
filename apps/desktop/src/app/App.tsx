@@ -16,6 +16,7 @@ import { DocsScreen } from "../features/docs";
 import { ReleasesScreen } from "../features/releases";
 import { PluginPanelScreen } from "../features/plugins";
 import { SessionsScreen } from "../features/session-history";
+import { DoneScreen, useNeedsYouCount, WorkScreen } from "../features/work";
 import { GuidePanel } from "../features/guide";
 import { NewFeatureScreen } from "../features/new-feature";
 import { WorkersScreen } from "../features/orchestration";
@@ -98,11 +99,12 @@ function Screens() {
     enabled: !!repo && connected,
   });
   const docChanges = (docs.data?.pending ?? []).filter((p) => !p.dismissed).length;
+  const needsYou = useNeedsYouCount(connected);
   useEffect(() => {
     void getCurrentWindow()
-      .setBadgeCount(waiting > 0 ? waiting : undefined)
+      .setBadgeCount(needsYou > 0 ? needsYou : undefined)
       .catch(() => undefined);
-  }, [waiting]);
+  }, [needsYou]);
   const commands = useCommands({ onSetup: () => setSetupOpen(true), onShortcuts: () => setShortcuts(true), features: features.data ?? [] });
   useCommandHandlers({
     shortcuts: () => setShortcuts((v) => !v),
@@ -123,7 +125,7 @@ function Screens() {
 
   return (
     <div className={styles.shell}>
-      <Sidebar connection={connection} waiting={waiting} docChanges={docChanges} onSetup={() => setSetupOpen(true)} onShortcuts={() => setShortcuts(true)} onPalette={() => setPalette("all")} />
+      <Sidebar connection={connection} waiting={waiting} needsYou={needsYou} docChanges={docChanges} onSetup={() => setSetupOpen(true)} onShortcuts={() => setShortcuts(true)} onPalette={() => setPalette("all")} />
       <main className={styles.panel}>
         {connection === "lost" && (
           <div className={styles.banner} role="alert">
@@ -132,6 +134,8 @@ function Screens() {
         )}
         <div className={styles.content}>
           <div className={styles.screen}>
+            {view.name === "work" && <WorkScreen />}
+            {view.name === "done" && <DoneScreen />}
             {(view.name === "features" || view.name === "inbox") && <FeatureListScreen repo={repo} />}
             {view.name === "new" && <NewFeatureScreen repo={repo} />}
             {view.name === "feature" && <FeatureScreen key={view.id} repo={repo} id={view.id} />}

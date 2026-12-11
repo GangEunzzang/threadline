@@ -21,6 +21,7 @@ export function useShortcuts(features: FeatureView[]) {
     hasRepo
       ? {
           newFeature: () => go({ name: "new" }),
+          allWork: () => go({ name: "work" }),
           allFeatures: () => go({ name: "features" }),
           back,
           settings: () => go({ name: "settings" }),

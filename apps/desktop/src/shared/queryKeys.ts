@@ -6,6 +6,7 @@ export const keys = {
   accounts: ["accounts"] as const,
   setup: (repo: string) => ["setup", repo] as const,
   features: (repo: string) => ["features", repo] as const,
+  workFinished: (repo: string) => ["work-finished", repo] as const,
   feature: (repo: string, id: string) => ["feature", repo, id] as const,
   thread: (repo: string, id: string) => ["thread", repo, id] as const,
   checks: (repo: string, id: string) => ["checks", repo, id] as const,

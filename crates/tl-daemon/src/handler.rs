@@ -117,6 +117,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::WorktreesKeep { repo, id, keep } => json(repos.get(&repo)?.keep_worktree(&id, keep).map_err(e)?),
         Request::WorktreesRemove { repo, id } => json(repos.get(&repo)?.remove_worktree(&id).map_err(e)?),
         Request::RunsList { repo } => json(repos.get(&repo)?.runs().map_err(e)?),
+        Request::WorkFinished { repo } => json(repos.get(&repo)?.finished().map_err(e)?),
         Request::RepoClone { url, parent } => {
             let path = tl_git::clone_repo(&url, std::path::Path::new(&parent)).map_err(|err| err.to_string())?;
             json(repos.open(&path.to_string_lossy())?.1)

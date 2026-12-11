@@ -139,6 +139,9 @@ pub enum Request {
     WorktreesRemove { repo: String, id: FeatureId },
     #[serde(rename = "runs.list")]
     RunsList { repo: String },
+    /// Builds, checks, pull requests and map runs that ended in the last two weeks, newest first.
+    #[serde(rename = "work.finished")]
+    WorkFinished { repo: String },
     #[serde(rename = "repo.clone")]
     RepoClone { url: String, parent: String },
     #[serde(rename = "issues.trackers")]
@@ -874,6 +877,7 @@ impl Request {
             | RunStop { repo, .. }
             | ToolsAllow { repo, .. }
             | RunsList { repo }
+            | WorkFinished { repo }
             | QaScreens { repo, .. }
             | MapRuns { repo, .. }
             | MapRunFile { repo, .. } => Some(PhoneScope::Repo(repo)),

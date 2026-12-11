@@ -1,0 +1,63 @@
+import type { FeatureView, RepoInfo, StageView } from "@threadline/api-client";
+import { describe, expect, it } from "vitest";
+import { branchOf, isUnreadDone, matches, rowsOf, sortRows, whoOf } from "./model";
+
+const repo: RepoInfo = { path: "/r/shop", name: "shop", branch: "main" };
+
+function stages(over: Partial<Record<StageView["id"], StageView["status"]>>): StageView[] {
+  return (["spec", "design", "build", "qa", "ship"] as const).map((id) => ({ id, status: over[id] ?? "waiting", note: "", say: { code: "", vars: {} } }) as unknown as StageView);
+}
+
+function feature(id: string, over: Partial<FeatureView> = {}): FeatureView {
+  return { id, title: id, stages: stages({ spec: "done", build: "active" }), group: "in_progress", last_run: null, checks: null, shipped: null, waiting_for: null, asked: null, paused: null, design: null, build_started: true, updated_ms: 0, ...over } as unknown as FeatureView;
+}
+
+const run = (running: boolean) => ({ running, branch: "thread/feat-1-cart", agent: "claude" }) as FeatureView["last_run"];
+
+describe("all work", () => {
+  it("says who is on each feature", () => {
+    expect(whoOf(feature("A", { last_run: run(true) }), null)).toBe("running");
+    expect(whoOf(feature("A", { waiting_for: [] }), null)).toBe("queued");
+    expect(whoOf(feature("A", { group: "shipped" }), null)).toBe("done");
+    expect(whoOf(feature("A"), null)).toBe("idle");
+    const [row] = rowsOf(repo, [feature("A", { stages: stages({ spec: "needs_you" }) })]);
+    expect(row?.who).toBe("you");
+  });
+
+  it("filters by needs me, running, in review and done", () => {
+    const pr = { method: "pull_request", url: "https://github.com/o/r/pull/42", merged_ms: null, closed: false, stale: false } as unknown as FeatureView["shipped"];
+    const rows = rowsOf(repo, [
+      feature("NEED", { stages: stages({ spec: "needs_you" }) }),
+      feature("RUN", { last_run: run(true) }),
+      feature("PR", { shipped: pr }),
+      feature("SHIP", { group: "shipped" }),
+    ]);
+    const ids = (f: Parameters<typeof matches>[1]) => rows.filter((r) => matches(r, f)).map((r) => r.f.id);
+    expect(ids("all")).toEqual(["NEED", "RUN", "PR"]);
+    expect(ids("needs")).toEqual(["NEED"]);
+    expect(ids("running")).toEqual(["RUN"]);
+    expect(ids("review")).toEqual(["PR"]);
+    expect(ids("done")).toEqual(["SHIP"]);
+  });
+
+  it("puts what waits on you first, then running work, newest first", () => {
+    const rows = rowsOf(repo, [feature("IDLE", { updated_ms: 9 }), feature("RUN", { last_run: run(true), updated_ms: 1 }), feature("NEED", { stages: stages({ spec: "needs_you" }), updated_ms: 2 })]);
+    expect(sortRows(rows).map((r) => r.f.id)).toEqual(["NEED", "RUN", "IDLE"]);
+  });
+
+  it("shows the pull request number, else the branch", () => {
+    expect(branchOf(feature("A", { shipped: { url: "https://github.com/o/r/pull/42" } as FeatureView["shipped"] }))).toEqual({ pr: "#42", branch: null });
+    expect(branchOf(feature("A", { last_run: run(false) }))).toEqual({ pr: null, branch: "thread/feat-1-cart" });
+    expect(branchOf(feature("A"))).toEqual({ pr: null, branch: null });
+  });
+});
+
+describe("done inbox", () => {
+  it("is unread after the last mark-all, unless reviewed; marked unread stays unread", () => {
+    const s = { since: 100, marks: { a: true, b: false } };
+    expect(isUnreadDone(s, "x", 150)).toBe(true);
+    expect(isUnreadDone(s, "x", 50)).toBe(false);
+    expect(isUnreadDone(s, "a", 150)).toBe(false);
+    expect(isUnreadDone(s, "b", 50)).toBe(true);
+  });
+});

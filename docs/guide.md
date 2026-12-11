@@ -470,6 +470,8 @@ Open **Workers · N** at the top of the lead (or **Lead FEAT-3** on a worker) to
 - Click one to switch; each reopens where you left it.
 - **+** adds another (open, clone or sample). Hover a repository and press **×** to take it off the list. Nothing is deleted.
 - ⌘K also has **Switch to …** for each repository.
+- **All work** at the top of the sidebar (⌘0) lists every feature in every repository, grouped by repository: what's next, who is on it (an agent running, waiting on you, queued or idle), the branch or pull request and the last activity. Filter by **Needs me**, **Running**, **In review** or **Done**; ↑↓ move and Enter opens the feature in its repository. Its count is everything waiting on you, in every repository.
+- **Done** under it collects what finished in the last two weeks, in every repository: builds, design rounds, checks, pull requests opened or merged, CI results and map runs. New ones have a dot until you open them or mark them reviewed. Tick rows (or press X on one) to **Open PRs**, **Ship** the ones ready to ship as pull requests, **Mark reviewed** or **Archive** them; **Mark all reviewed** clears the dots. These marks stay on this Mac.
 
 ### Projects: one feature across repositories
 
@@ -509,7 +511,7 @@ Threadline speaks English and Korean. It follows your Mac's language until you p
 - **⌘K** jumps to any feature, page or action, including switching between light, dark and system themes.
 - Below that, the rest of the features, filtered by Others in progress, Shipped or All.
 - On a feature, one stepper (Spec, Design, Build, Checks, Ship) shows every stage, and the Next step line above the panel says what to do now.
-- When Threadline isn't the window you're using, it sends a notification when an agent finishes, an automation run ends, asks you something or needs permission to run a command, designs are ready, checks finish, CI fails on a pull request, a pull request is merged or closed, or a feature ships. The Dock icon shows how many features are waiting on you.
+- When Threadline isn't the window you're using, it sends a notification when an agent finishes, an automation run ends, asks you something or needs permission to run a command, designs are ready, checks finish, CI fails on a pull request, a pull request is merged or closed, or a feature ships. The Dock icon shows how many features are waiting on you in every repository.
 - Threadline reopens the screen you were on for each repository.
 
 ## Your phone
@@ -661,6 +663,7 @@ Press **⌘/** in the app to see every shortcut. **Settings → Keyboard shortcu
 | Command palette | ⌘K |
 | Jump to a feature | ⌘J |
 | New feature | ⌘N |
+| All work, every repository | ⌘0 |
 | All features | ⌘1 |
 | Next feature that needs you | ⌥↓ |
 | Go back | ⌘[ |
