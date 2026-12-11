@@ -11,13 +11,13 @@ import { ChangeReview } from "./ChangeReview";
 import { DocMarkdown, type DocContext } from "./DocMarkdown";
 import { DocsNav } from "./DocsNav";
 import { changeKey, openChanges } from "./model";
-import { FileUnder, FilterBar, iaText, KINDS, NO_FILTERS, passes, ScreenTree, useFileUnder, useIa, type Filters, type IaDoc, type Place } from "../../entities/ia";
+import { EmptyPlace, FileHere, FileUnder, FilterBar, iaText, KINDS, NO_FILTERS, passes, ScreenTree, useFileUnder, useIa, useNothingText, type Filters, type IaDoc, type Place } from "../../entities/ia";
 import type { DocGroup } from "./DocsNav";
 import styles from "./Docs.module.css";
 
 const text: Dict<
   | "docs" | "search" | "searchLabel" | "clear" | "emptyTitle" | "emptyHelp" | "setup" | "reload" | "loadFailed" | "pick" | "missing"
-  | "accepted" | "open" | "dismissed" | "undo" | "otherChanges" | "change"
+  | "accepted" | "open" | "dismissed" | "undo" | "otherChanges" | "change" | "noScreenDocs" | "noUnsorted" | "showAll" | "fileHere"
 > = {
   en: {
     docs: "Docs",
@@ -37,6 +37,10 @@ const text: Dict<
     undo: "Undo",
     otherChanges: "Other changes to this doc",
     change: "From {id}",
+    noScreenDocs: "No docs for this screen yet",
+    noUnsorted: "Every doc is filed",
+    showAll: "Show all docs",
+    fileHere: "File a doc here…",
   },
   ko: {
     docs: "문서",
@@ -56,6 +60,10 @@ const text: Dict<
     undo: "되돌리기",
     otherChanges: "이 문서의 다른 변경",
     change: "{id}에서",
+    noScreenDocs: "이 화면의 문서 없음",
+    noUnsorted: "미분류 문서 없음",
+    showAll: "문서 모두 보기",
+    fileHere: "여기로 문서 옮기기…",
   },
 };
 
@@ -127,7 +135,9 @@ export function DocsScreen({ repo, path: routePath }: { repo: RepoInfo; path?: s
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const dated = (d: IaDoc) => passes(filters, { features: d.feature ? [d.feature] : [], shipped: null, at: d.feature ? (features.find((f) => f.id === d.feature)?.updated_ms ?? null) : null });
   const inPlace = (d: IaDoc) => (place.kind === "all" ? true : place.kind === "screen" ? d.screen === place.id : !d.kind);
-  const shown = ia.docs.filter((d) => dated(d) && inPlace(d));
+  const here = ia.docs.filter(inPlace);
+  const shown = here.filter(dated);
+  const nothing = useNothingText();
   const groups: DocGroup[] = [
     ...KINDS.map((k) => ({ key: k, label: it(k), docs: shown.filter((d) => d.kind === k) })),
     { key: "unsorted", label: it("unsorted"), docs: shown.filter((d) => !d.kind) },
@@ -320,14 +330,37 @@ export function DocsScreen({ repo, path: routePath }: { repo: RepoInfo; path?: s
             onStop={(id) => stop.mutate(id)}
             onDraft={(id) => draft.mutate(id)}
           />
-          {(draft.error || stop.error || search.error) && (
+          {!query.trim() && groups.length === 0 && (
+            <EmptyPlace
+              title={here.length > 0 ? nothing(filters) : place.kind === "screen" ? t("noScreenDocs") : place.kind === "unsorted" ? t("noUnsorted") : t("emptyTitle")}
+              actions={
+                <>
+                  {here.length > 0 ? (
+                    <Button onClick={() => setFilters(NO_FILTERS)}>{it("clearFilters")}</Button>
+                  ) : (
+                    place.kind !== "all" && <Button onClick={() => setPlace({ kind: "all" })}>{t("showAll")}</Button>
+                  )}
+                  {here.length === 0 && place.kind === "screen" && ia.docs.some((d) => !d.screen) && (
+                    <FileHere
+                      label={t("fileHere")}
+                      disabled={file.isPending}
+                      items={ia.docs.filter((d) => !d.screen).map((d) => ({ key: d.path, label: d.title || d.path }))}
+                      onPick={(p) => file.mutate({ key: `doc:${p}`, place: `screen:${place.id}` })}
+                    />
+                  )}
+                </>
+              }
+            />
+          )}
+          {(draft.error || stop.error || search.error || file.error) && (
             <Notice
               onDismiss={() => {
                 draft.reset();
                 stop.reset();
+                file.reset();
               }}
             >
-              {(draft.error ?? stop.error ?? search.error)?.message ?? ""}
+              {(draft.error ?? stop.error ?? search.error ?? file.error)?.message ?? ""}
             </Notice>
           )}
         </aside>

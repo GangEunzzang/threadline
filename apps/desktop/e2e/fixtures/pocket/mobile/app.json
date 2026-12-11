@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "Pocket",
+    "slug": "pocket",
+    "scheme": "pocket",
+    "ios": {
+      "bundleIdentifier": "dev.pocket.app"
+    },
+    "android": {
+      "package": "dev.pocket.app"
+    },
+    "plugins": [
+      "expo-router"
+    ]
+  }
+}

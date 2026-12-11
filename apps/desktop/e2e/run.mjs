@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Threadline's own journeys, run against a real daemon with the UI in headless Chromium.
 //   node apps/desktop/e2e/run.mjs <screen id>… | all  [--journey "<name>"] [--shard 1/3] [--mac-only] [--list] [--check] [--keep]
+//   E2E_BROWSER=webkit runs them in WebKit, the engine of the macOS app's window, instead of Chromium.
 //   Journeys a screen file lists in `export const macOnly` run only on macOS; --mac-only runs just those.
 // Threadline's Map runs it with THREADLINE_RUN_DIR / THREADLINE_SCREEN / THREADLINE_JOURNEYS set (docs/guide.md → Map).
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -122,7 +123,8 @@ for (const k of ["THREADLINE_RUN_DIR", "THREADLINE_SCREEN", "THREADLINE_JOURNEYS
 Object.assign(process.env, { GIT_AUTHOR_NAME: "Threadline E2E", GIT_AUTHOR_EMAIL: "e2e@threadline.invalid", GIT_COMMITTER_NAME: "Threadline E2E", GIT_COMMITTER_EMAIL: "e2e@threadline.invalid" });
 
 daemonBinary();
-const { chromium } = await import("playwright");
+const { chromium, webkit } = await import("playwright");
+const engine = process.env.E2E_BROWSER === "webkit" ? webkit : chromium;
 const port = option("--port") ?? process.env.E2E_PORT ? Number(option("--port") ?? process.env.E2E_PORT) : await freePort(1460);
 const bridge = { client: null };
 const proxy = {
@@ -136,7 +138,7 @@ const multi = picked.length > 1 && !process.env.THREADLINE_RUN_DIR;
 const watched = !!process.env.THREADLINE_RUN_DIR;
 try {
   ui = await startUi({ client: proxy, port, dataDir: work });
-  browser = await chromium.launch({ headless: true, args: ["--hide-scrollbars"] });
+  browser = await engine.launch({ headless: true, args: engine === chromium ? ["--hide-scrollbars"] : [] });
   for (const id of picked) {
     const screen = screens.find((s) => s.id === id);
     const code = await journeysOf(id);
@@ -161,7 +163,7 @@ try {
       const daemon = await startDaemon({ dataDir, env, log: join(work, `${slug}-daemon.log`) });
       bridge.client = daemon.client;
       const fn = code?.[name];
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", locale: "en-US", permissions: ["clipboard-read", "clipboard-write"] });
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", locale: "en-US", permissions: engine === chromium ? ["clipboard-read", "clipboard-write"] : [] });
       await context.addInitScript({ path: join(E2E, "lib", "shim.js") });
       const page = await context.newPage();
       page.setDefaultTimeout(10_000);

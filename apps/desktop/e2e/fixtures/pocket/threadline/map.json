@@ -1,0 +1,327 @@
+{
+  "areas": [
+    {
+      "name": "Start · account",
+      "screens": [
+        {
+          "id": "onboarding",
+          "name": "First run (intro · sign in · set a budget)",
+          "route": "/onboarding",
+          "files": [
+            "mobile/src/app/onboarding.tsx"
+          ],
+          "journeys": [
+            {
+              "name": "Whole flow",
+              "steps": [
+                "Open /onboarding",
+                "Check the totals"
+              ],
+              "pass_when": "Every number on the screen matches the records",
+              "watch_out": "",
+              "command": "sh threadline/journeys/maestro.sh onboarding"
+            }
+          ]
+        },
+        {
+          "id": "account",
+          "name": "Account (guest · sign in · terms)",
+          "route": "/login",
+          "files": [
+            "mobile/src/app/login.tsx",
+            "mobile/src/app/legal/terms.tsx"
+          ],
+          "journeys": [
+            {
+              "name": "Whole flow",
+              "steps": [
+                "Open /login",
+                "Check the totals"
+              ],
+              "pass_when": "Every number on the screen matches the records",
+              "watch_out": "",
+              "command": "sh threadline/journeys/maestro.sh account"
+            }
+          ]
+        },
+        {
+          "id": "settings",
+          "name": "All tab · settings (profile · menu · notifications · data · delete account)",
+          "route": "/settings",
+          "files": [
+            "mobile/src/app/(tabs)/settings.tsx",
+            "mobile/src/app/profile.tsx"
+          ],
+          "journeys": [
+            {
+              "name": "Whole flow",
+              "steps": [
+                "Open /settings",
+                "Check the totals"
+              ],
+              "pass_when": "Every number on the screen matches the records",
+              "watch_out": "",
+              "command": "sh threadline/journeys/maestro.sh settings"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Budget book",
+      "screens": [
+        {
+          "id": "home",
+          "name": "Home",
+          "route": "/",
+          "files": [
+            "mobile/src/app/(tabs)/index.tsx"
+          ],
+          "journeys": [
+            {
+              "name": "Whole flow",
+              "steps": [
+                "Open /",
+                "Check the totals"
+              ],
+              "pass_when": "Every number on the screen matches the records",
+              "watch_out": "",
+              "command": "sh threadline/journeys/maestro.sh home"
+            }
+          ]
+        },
+        {
+          "id": "record",
+          "name": "Add a record · transaction detail",
+          "route": "/add",
+          "files": [
+            "mobile/src/app/add.tsx",
+            "mobile/src/app/transaction/[id].tsx"
+          ],
+          "journeys": [
+            {
+              "name": "Whole flow",
+              "steps": [
+                "Open /add",
+                "Check the totals"
+              ],
+              "pass_when": "Every number on the screen matches the records",
+              "watch_out": "",
+              "command": "sh threadline/journeys/maestro.sh record"
+            }
+          ]
+        },
+        {
+          "id": "history",
+          "name": "History (list · month picker · filters · search · calendar)",
+          "route": "/history",
+          "files": [
+            "mobile/src/app/(tabs)/history.tsx"
+          ],
+          "journeys": [
+            {
+              "name": "Whole flow",
+              "steps": [
+                "Open /history",
+                "Check the totals"
+              ],
+              "pass_when": "Every number on the screen matches the records",
+              "watch_out": "",
+              "command": "sh threadline/journeys/maestro.sh history"
+            }
+          ]
+        },
+        {
+          "id": "budget",
+          "name": "Budget (money left · pace · category budgets)",
+          "route": "/budget",
+          "files": [
+            "mobile/src/app/budget.tsx",
+            "mobile/src/app/budget-setup.tsx"
+          ],
+          "journeys": [
+            {
+              "name": "Whole flow",
+              "steps": [
+                "Open /budget",
+                "Check the totals"
+              ],
+              "pass_when": "Every number on the screen matches the records",
+              "watch_out": "",
+              "command": "sh threadline/journeys/maestro.sh budget"
+            }
+          ]
+        },
+        {
+          "id": "categories",
+          "name": "Categories",
+          "route": "/categories",
+          "files": [
+            "mobile/src/app/categories/index.tsx"
+          ],
+          "journeys": [
+            {
+              "name": "Whole flow",
+              "steps": [
+                "Open /categories",
+                "Check the totals"
+              ],
+              "pass_when": "Every number on the screen matches the records",
+              "watch_out": "",
+              "command": "sh threadline/journeys/maestro.sh categories"
+            }
+          ]
+        },
+        {
+          "id": "payment-methods",
+          "name": "Payment methods",
+          "route": "/payment-methods",
+          "files": [
+            "mobile/src/app/payment-methods.tsx"
+          ],
+          "journeys": [
+            {
+              "name": "Whole flow",
+              "steps": [
+                "Open /payment-methods",
+                "Check the totals"
+              ],
+              "pass_when": "Every number on the screen matches the records",
+              "watch_out": "",
+              "command": "sh threadline/journeys/maestro.sh payment-methods"
+            }
+          ]
+        },
+        {
+          "id": "recurring",
+          "name": "Recurring spending · auto records",
+          "route": "/recurring",
+          "files": [
+            "mobile/src/app/recurring/index.tsx"
+          ],
+          "journeys": [
+            {
+              "name": "Whole flow",
+              "steps": [
+                "Open /recurring",
+                "Check the totals"
+              ],
+              "pass_when": "Every number on the screen matches the records",
+              "watch_out": "",
+              "command": "sh threadline/journeys/maestro.sh recurring"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Reports",
+      "screens": [
+        {
+          "id": "report",
+          "name": "Report (month in a sentence · 6-month bars · categories / shops · share card)",
+          "route": "/stats",
+          "files": [
+            "mobile/src/app/(tabs)/stats.tsx"
+          ],
+          "journeys": [
+            {
+              "name": "Whole flow",
+              "steps": [
+                "Open /stats",
+                "Check the totals"
+              ],
+              "pass_when": "Every number on the screen matches the records",
+              "watch_out": "",
+              "command": "sh threadline/journeys/maestro.sh report"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Missions",
+      "screens": [
+        {
+          "id": "mission",
+          "name": "Missions (no-spend streak · missions · piggy bank · badges)",
+          "route": "/missions",
+          "files": [
+            "mobile/src/app/missions/index.tsx"
+          ],
+          "journeys": [
+            {
+              "name": "Whole flow",
+              "steps": [
+                "Open /missions",
+                "Check the totals"
+              ],
+              "pass_when": "Every number on the screen matches the records",
+              "watch_out": "",
+              "command": "sh threadline/journeys/maestro.sh mission"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Invest",
+      "screens": [
+        {
+          "id": "invest",
+          "name": "Invest (money left over · my rules · emergency fund · split · calculator)",
+          "route": "/invest",
+          "files": [
+            "mobile/src/app/invest/index.tsx"
+          ],
+          "journeys": [
+            {
+              "name": "Whole flow",
+              "steps": [
+                "Open /invest",
+                "Check the totals"
+              ],
+              "pass_when": "Every number on the screen matches the records",
+              "watch_out": "",
+              "command": "sh threadline/journeys/maestro.sh invest"
+            }
+          ]
+        },
+        {
+          "id": "invest-empty",
+          "name": "Invest — no records yet",
+          "route": "/invest/allocation",
+          "files": [
+            "mobile/src/app/invest/allocation.tsx"
+          ],
+          "journeys": [
+            {
+              "name": "Whole flow",
+              "steps": [
+                "Open /invest/allocation",
+                "Check the totals"
+              ],
+              "pass_when": "Every number on the screen matches the records",
+              "watch_out": "",
+              "command": "sh threadline/journeys/maestro.sh invest-empty"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Other",
+      "screens": [
+        {
+          "id": "screens-extra",
+          "name": "Other screens (no journeys)",
+          "route": "/transaction/history",
+          "files": [
+            "mobile/src/app/transaction/history.tsx"
+          ],
+          "journeys": []
+        }
+      ]
+    }
+  ]
+}

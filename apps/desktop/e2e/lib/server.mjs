@@ -15,8 +15,10 @@ export async function startUi({ client, port, dataDir }) {
     name: "threadline-e2e-bridge",
     configureServer(server) {
       server.middlewares.use("/__tl/rpc", async (req, res) => {
-        const { method, params } = await body(req);
-        const reply = await client.send(method, params);
+        // A reload aborts the page's calls in flight; that request is gone, not the harness.
+        const asked = await body(req).catch(() => null);
+        if (!asked) return res.destroy();
+        const reply = await client.send(asked.method, asked.params);
         res.setHeader("content-type", "application/json");
         res.end(JSON.stringify({ ok: reply.ok, result: reply.result ?? null }));
       });
@@ -27,7 +29,8 @@ export async function startUi({ client, port, dataDir }) {
         req.on("close", off);
       });
       server.middlewares.use("/__tl/crash", async (req, res) => {
-        const crash = await body(req);
+        const crash = await body(req).catch(() => null);
+        if (!crash) return res.destroy();
         const dir = join(dataDir, "logs", "crashes");
         mkdirSync(dir, { recursive: true });
         writeFileSync(join(dir, `${Date.now()}-app.json`), JSON.stringify({ source: "app", at_ms: Date.now(), version: "0.0.0-e2e", os: process.platform, ...crash }, null, 2));

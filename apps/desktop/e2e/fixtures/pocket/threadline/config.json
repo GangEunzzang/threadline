@@ -1,0 +1,7 @@
+{
+  "agent": "claude_code",
+  "app": "mobile",
+  "ignore": [
+    "web/**"
+  ]
+}

@@ -1,12 +1,21 @@
-.tree { width: 232px; flex: none; display: flex; flex-direction: column; gap: 1px; padding: 12px 8px; border-right: 1px solid var(--tl-line); background: var(--tl-sunken); overflow: auto; box-sizing: border-box; }
+.tree { width: 232px; flex: none; display: flex; flex-direction: column; gap: 1px; padding: 12px 8px; border-right: 1px solid var(--tl-line); background: var(--tl-sunken); overflow-x: hidden; overflow-y: auto; box-sizing: border-box; }
 .treeTitle { font-size: var(--tl-size-micro); color: var(--tl-muted); font-weight: var(--tl-weight-medium); padding: 4px 8px 6px; }
-.area { font-size: var(--tl-size-micro); color: var(--tl-muted); font-weight: var(--tl-weight-medium); padding: 12px 8px 4px; }
-.node { display: flex; align-items: center; gap: 8px; height: var(--tl-control); padding: 0 8px; border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-sub); font: inherit; font-weight: var(--tl-weight-medium); text-align: left; cursor: pointer; transition: background-color var(--tl-dur-fast) var(--tl-ease), color var(--tl-dur-fast) var(--tl-ease); }
+.area { font-size: var(--tl-size-micro); color: var(--tl-muted); font-weight: var(--tl-weight-medium); padding: 12px 8px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node { display: flex; align-items: center; gap: 8px; flex: none; width: 100%; min-width: 0; box-sizing: border-box; height: var(--tl-control); padding: 0 8px; border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-sub); font: inherit; font-weight: var(--tl-weight-medium); text-align: left; cursor: pointer; transition: background-color var(--tl-dur-fast) var(--tl-ease), color var(--tl-dur-fast) var(--tl-ease); }
 .node:hover { background: var(--tl-hover); color: var(--tl-ink); }
 .node[aria-current="true"] { background: var(--tl-selected); color: var(--tl-ink); }
 .nodeScreen { padding-left: 14px; }
 .nodeLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nodeCount { font-size: var(--tl-size-micro); color: var(--tl-muted); font-variant-numeric: tabular-nums; }
+.nodeCount { flex: none; font-size: var(--tl-size-micro); color: var(--tl-muted); font-variant-numeric: tabular-nums; }
+.nodeEmpty { color: var(--tl-muted); }
+.nodeEmpty .health { opacity: 0.6; }
+.nodeEmpty .nodeCount { opacity: 0.7; }
+.hideEmpty { display: flex; align-items: center; gap: 6px; flex: none; align-self: flex-start; margin: 10px 0 0; height: 24px; padding: 0 8px; border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-muted); font: inherit; font-size: var(--tl-size-micro); cursor: pointer; }
+.hideEmpty:hover { background: var(--tl-hover); color: var(--tl-ink); }
+.hideEmpty[aria-pressed="true"] { background: var(--tl-selected); color: var(--tl-ink); }
+.emptyPlace { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px 12px; border: 1px dashed var(--tl-line-strong); border-radius: var(--tl-radius-card); }
+.emptyPlaceTitle { margin: 0; font-size: var(--tl-size-body); font-weight: var(--tl-weight-medium); color: var(--tl-sub); }
+.emptyPlaceActions { display: flex; flex-wrap: wrap; gap: 6px; }
 .health { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--tl-line-strong); }
 .health_passing { background: var(--tl-ok); }
 .health_failing { background: var(--tl-bad); }
@@ -25,6 +34,8 @@
 .menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 220px; max-height: 320px; overflow: auto; padding: 4px; border-radius: var(--tl-radius-card); background: var(--tl-raised); box-shadow: var(--tl-shadow-pop); display: flex; flex-direction: column; }
 .menu > span { display: flex; flex-direction: column; }
 .menuGroup { font-size: var(--tl-size-micro); color: var(--tl-muted); padding: 8px 8px 2px; }
+.menuLeft { right: auto; left: 0; }
+.menuLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menuItem { display: flex; align-items: center; gap: 8px; height: var(--tl-control); padding: 0 8px; border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-ink); font: inherit; text-align: left; cursor: pointer; }
 .menuItem:hover, .menuItem:focus-visible { background: var(--tl-selected); outline: none; }
 

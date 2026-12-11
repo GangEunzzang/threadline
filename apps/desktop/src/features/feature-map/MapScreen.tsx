@@ -106,9 +106,7 @@ function ScreenCard({ repo, screen, view, waiting, onWatch, gate, selected, onSe
             <Shot repo={repo} run={view.latest.id} name={cover} className={styles.thumbImg} alt="" />
           ) : (
             <span className={styles.thumbEmpty} aria-hidden>
-              <span />
-              <span />
-              <span />
+              <Icon name="image" size={20} />
             </span>
           )}
         </span>

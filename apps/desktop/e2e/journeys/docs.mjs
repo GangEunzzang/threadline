@@ -93,4 +93,53 @@ export default {
       await t.see(t.page.getByRole("region", { name: "엔지니어링" }));
     });
   },
+
+  "A screen with no docs": async (t) => {
+    const tree = t.page.getByRole("navigation", { name: "Areas and screens" });
+    await t.step("An Expo app whose docs sit under no screen", async () => {
+      await t.open(t.fixture("pocket"), { name: "docs" });
+      await t.see(t.page.getByRole("region", { name: "Engineering" }).getByRole("button", { name: "Pocket", exact: true }));
+    });
+    await t.step("Every screen shows its count, long names cut short", async () => {
+      await t.see(tree.getByRole("button", { name: /^Budget \(money left.*0$/ }));
+      const sideways = await tree.evaluate((n) => n.scrollWidth > n.clientWidth);
+      if (sideways) throw new Error("the tree scrolls sideways");
+    });
+    await t.step("Pick a screen with no docs", async () => {
+      await t.tap(tree.getByRole("button", { name: /^Budget/ }));
+      await t.see("No docs for this screen yet");
+      await t.see(t.page.getByRole("button", { name: "Show all docs" }));
+    });
+    await t.step("File a doc here", async () => {
+      await t.tap(t.page.getByRole("button", { name: "File a doc here…" }));
+      await t.tap(t.page.getByRole("menuitem", { name: "Pocket Mobile — architecture" }));
+      await t.until(async () => (await t.rpc("repo.setup", { repo: t.repo })).config.filed?.["doc:mobile/ARCHITECTURE.md"] === "screen:budget", { what: "the filing in threadline/config.json" });
+      await t.see(t.page.getByRole("button", { name: "Pocket Mobile — architecture", exact: true }));
+      await t.see(tree.getByRole("button", { name: /^Budget.*1$/ }));
+    });
+    await t.step("Back to everything; the highlight follows", async () => {
+      await t.tap(tree.getByRole("button", { name: /^Everything/ }));
+      const current = await tree.locator("[aria-current=true]").allTextContents();
+      if (current.length !== 1 || !current[0].startsWith("Everything")) throw new Error(`highlighted: ${current.join(", ")}`);
+    });
+    await t.step("A filter that leaves nothing says so", async () => {
+      await t.tap(t.page.getByRole("tab", { name: "7 days" }));
+      await t.see("Nothing changed in 7 days");
+      await t.tap(t.page.getByRole("button", { name: "Clear filters" }));
+      await t.see(t.page.getByRole("button", { name: "Pocket", exact: true }));
+    });
+    await t.step("Hide empty screens", async () => {
+      await t.tap(tree.getByRole("button", { name: "Hide empty screens" }));
+      await t.see(tree.getByRole("button", { name: /^Budget/ }));
+      if (await tree.getByRole("button", { name: /^Categories/ }).count()) throw new Error("an empty screen still shows");
+      await t.tap(tree.getByRole("button", { name: "Hide empty screens" }));
+      await t.see(tree.getByRole("button", { name: /^Categories/ }));
+    });
+    await t.step("Dark, in Korean", async () => {
+      await t.theme("dark");
+      await t.lang("ko");
+      await t.tap(tree.or(t.page.getByRole("navigation", { name: "영역과 화면" })).getByRole("button", { name: /^Categories/ }));
+      await t.see("이 화면의 문서 없음");
+    });
+  },
 };

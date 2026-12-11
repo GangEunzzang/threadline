@@ -201,4 +201,29 @@ export default {
       await t.see(t.page.getByRole("heading", { name: "Checkout", exact: true }));
     });
   },
+
+  "A screen with no designs": async (t) => {
+    await t.step("Northwind on Designs", async () => {
+      await richShop(t);
+      await t.nav("Designs");
+      await t.see(t.page.getByRole("heading", { name: "Checkout", exact: true }), 15_000);
+    });
+    await t.step("Pick a screen with none", async () => {
+      await t.tap(t.page.getByRole("navigation", { name: "Areas and screens" }).getByRole("button", { name: /^Search/ }));
+      await t.see("No designs for this screen yet");
+      if (await t.page.getByRole("heading", { name: "Search", exact: true }).count()) throw new Error("an empty Search group shows");
+    });
+    await t.step("Show all designs", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Show all designs" }));
+      await t.see(t.page.getByRole("heading", { name: "Checkout", exact: true }));
+    });
+    await t.step("A filter that leaves nothing says so", async () => {
+      await t.page.getByLabel("Feature", { exact: true }).selectOption({ index: 0 });
+      await t.tap(t.page.getByRole("tab", { name: "Shipped" }));
+      await t.tap(t.page.getByRole("navigation", { name: "Areas and screens" }).getByRole("button", { name: /^Cart/ }));
+      await t.see("Nothing matches these filters");
+      await t.tap(t.page.getByRole("button", { name: "Clear filters" }));
+      await t.see(t.page.getByRole("article").getByText("Apply coupon codes in the cart"));
+    });
+  },
 };
