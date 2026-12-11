@@ -2,11 +2,14 @@ use tl_core::t;
 use crate::{App, AppError, AppResult};
 use std::collections::HashMap;
 use std::path::Path;
-use tl_core::housekeeping::{RunRecord, WorktreeInfo};
+use tl_core::housekeeping::{finished_in, Finished, FinishedKind, RunRecord, WorktreeInfo};
 use tl_core::{EventKind, FeatureId, RunPurpose};
 
 /// A feature has at most one doc draft at a time, so one key tracks it.
 const DOCS_RUN: &str = "docs";
+
+const FINISHED_WINDOW_MS: i64 = 14 * 24 * 3_600_000;
+const FINISHED_MAX: usize = 300;
 
 impl App {
     pub fn worktrees(&self) -> AppResult<Vec<WorktreeInfo>> {
@@ -133,6 +136,48 @@ impl App {
             }
         }
         out.sort_by_key(|r| std::cmp::Reverse(r.started_ms));
+        Ok(out)
+    }
+
+    /// Work that ended in the last two weeks, newest first: builds, design rounds, checks, pull requests and map runs.
+    pub fn finished(&self) -> AppResult<Vec<Finished>> {
+        let ports = &self.inner.ports;
+        let since = ports.clock.now_ms() - FINISHED_WINDOW_MS;
+        let mut out = Vec::new();
+        for id in ports.store.feature_ids()? {
+            let events = ports.store.events(&id)?;
+            if events.last().is_none_or(|e| e.at_ms < since) {
+                continue;
+            }
+            let title = match events.first().map(|e| &e.kind) {
+                Some(EventKind::FeatureCreated { title, .. }) => title.clone(),
+                _ => id.to_string(),
+            };
+            out.extend(finished_in(&id, &title, &events).into_iter().filter(|f| f.at_ms >= since));
+        }
+        if let Some(map) = ports.maps.read(self.repo())? {
+            for screen in map.areas.iter().flat_map(|a| &a.screens) {
+                for run in ports.runs.list(self.repo(), &screen.id) {
+                    let Some(at_ms) = run.finished_ms.filter(|&t| t >= since) else { continue };
+                    if run.feature.is_some() || run.interrupted {
+                        continue;
+                    }
+                    let passed = run.steps.iter().filter(|s| s.status == tl_core::StepStatus::Pass).count();
+                    out.push(Finished {
+                        key: format!("map#{}", run.id),
+                        kind: FinishedKind::MapRun,
+                        feature: None,
+                        title: screen.name.clone(),
+                        ok: run.passed(),
+                        at_ms,
+                        url: None,
+                        detail: format!("{} · {passed}/{}", screen.name, run.steps.len()),
+                    });
+                }
+            }
+        }
+        out.sort_by_key(|f| std::cmp::Reverse(f.at_ms));
+        out.truncate(FINISHED_MAX);
         Ok(out)
     }
 }

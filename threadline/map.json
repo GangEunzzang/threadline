@@ -118,6 +118,60 @@
       "name": "Features",
       "screens": [
         {
+          "id": "work",
+          "name": "All work and Done",
+          "route": "work",
+          "files": [
+            "apps/desktop/src/features/work",
+            "apps/desktop/src/app/Sidebar.tsx"
+          ],
+          "journeys": [
+            {
+              "name": "See all work across repositories",
+              "steps": [
+                "Two repositories with work in each",
+                "Sidebar → All work",
+                "Needs me",
+                "↓ then Enter on the other repository's feature",
+                "⌘K → All work",
+                "Korean, dark"
+              ],
+              "pass_when": "Both repositories are listed with their features, the sidebar counts 1 waiting on you, Needs me hides the built feature, and Enter opens the feature with its repository made current",
+              "watch_out": "Repositories come from the sidebar list (threadline.repos); the journey writes it directly",
+              "command": "node apps/desktop/e2e/run.mjs work"
+            },
+            {
+              "name": "Review finished work in the Done inbox",
+              "steps": [
+                "Two repositories; one feature built by the stand-in agent",
+                "Sidebar → Done",
+                "Select it → Mark reviewed",
+                "All → Select all → Archive → Undo",
+                "Mark unread → Mark all reviewed",
+                "Open it",
+                "Korean, dark"
+              ],
+              "pass_when": "The build shows as new, goes read, hides and comes back, and opening it lands on the feature in its repository",
+              "watch_out": "New means it ended after the inbox was first opened or after the last Mark all reviewed",
+              "command": "node apps/desktop/e2e/run.mjs work"
+            },
+            {
+              "name": "Empty and error states",
+              "steps": [
+                "One empty repository and one that is gone",
+                "All work",
+                "Remove the gone one",
+                "All work",
+                "Done",
+                "Korean, dark"
+              ],
+              "pass_when": "The gone repository shows what failed with Try again; with only the empty one, All work and Done show their empty states",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs work"
+            }
+          ]
+        },
+        {
           "id": "features",
           "name": "Feature list",
           "route": "features",
@@ -2022,6 +2076,17 @@
               ],
               "pass_when": "Every state has content or an empty-state message in each pane, no page errors, no spinner older than 10 s, and the highlight is on what was clicked last",
               "watch_out": "Shaped like a real repository: 15 screens with long names, 5 README-style docs under no screen, no designs. Bounded: 70 presses a page, 24 items a list, 6 options a filter. CRAWL_SHOTS=all keeps a screenshot of every state; otherwise only failing states keep one (crawl-<fixture>/).",
+              "command": "node apps/desktop/e2e/run.mjs crawl"
+            },
+            {
+              "name": "Crawl two repositories",
+              "steps": [
+                "Shop and pocket in the sidebar with a feature each",
+                "Open every sidebar page, All work and Done first",
+                "Press every tab and filter"
+              ],
+              "pass_when": "Every state has content or an empty-state message, no page errors, no stuck spinner",
+              "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs crawl"
             }
           ]

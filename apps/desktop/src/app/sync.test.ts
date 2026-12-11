@@ -27,3 +27,17 @@ describe("plugin events", () => {
     expect(client.getQueryState(keys.plugins)?.isInvalidated).toBe(true);
   });
 });
+
+describe("finished work", () => {
+  it("rereads the Done inbox when work ends, not on every agent message", () => {
+    const ended = (kind: EventKind) => {
+      const client = new QueryClient();
+      client.setQueryData(keys.workFinished("/r"), []);
+      applyDaemonEvent(client, { kind: "thread", repo: "/r", event: { seq: 1, feature_id: "FEAT-1", at_ms: 0, v: 1, kind } });
+      return client.getQueryState(keys.workFinished("/r"))?.isInvalidated;
+    };
+    expect(ended({ type: "checks_finished", command: "npm test", ok: true, output: "", duration_ms: 1 })).toBe(true);
+    expect(ended({ type: "pr_merged", url: "u" })).toBe(true);
+    expect(ended({ type: "agent_text", run_id: "r1", text: "hi" } as EventKind)).toBe(false);
+  });
+});

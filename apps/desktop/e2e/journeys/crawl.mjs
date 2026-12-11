@@ -36,6 +36,24 @@ export default {
     ]);
   },
 
+  "Crawl two repositories": async (t) => {
+    await t.step("Shop and pocket in the sidebar with a feature each", async () => {
+      const [, pocket] = await t.openAll([t.fixture(), t.fixture("pocket")], { name: "work" });
+      await t.rpc("feature.create", { repo: t.repo, description: "Show the cart count in the header\nCustomers see how many items are in the cart." });
+      const goal = await t.rpc("feature.create", { repo: pocket.path, description: "Savings goal on Home\nShow how close this month is to the goal." });
+      await t.rpc("spec.approve", { repo: pocket.path, id: goal.id });
+      await t.page.reload();
+    });
+    await crawl(t, "two-repos", [
+      ["Every sidebar page", (c) => c.run()],
+      ["All work and Done in Korean, dark", async (c) => {
+        await t.theme("dark");
+        await t.lang("ko");
+        await c.run({ only: [0, 1], label: "ko · " });
+      }],
+    ]);
+  },
+
   "Crawl a sparse Expo app": async (t) => {
     let ids;
     await t.step("An Expo app with 15 screens, 5 unfiled docs and no designs", async () => {
@@ -48,7 +66,7 @@ export default {
       ["Docs, Designs and Map in Korean, dark", async (c) => {
         await t.theme("dark");
         await t.lang("ko");
-        await c.run({ only: [1, 2, 3], label: "ko · " });
+        await c.run({ only: [3, 4, 5], label: "ko · " });
       }],
     ]);
   },
