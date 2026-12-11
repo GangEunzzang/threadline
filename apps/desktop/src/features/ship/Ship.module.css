@@ -116,3 +116,6 @@
 .originRow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .originRow .input { flex: 1; min-width: 200px; width: auto; height: var(--tl-control); padding: 0 10px; font-family: var(--tl-mono); font-size: var(--tl-size-meta); }
 .originRow .help { flex: 1; min-width: 200px; }
+
+.reviewLabel { display: grid; gap: var(--tl-space-2); }
+.reviewLabel input { height: var(--tl-control); padding: 0 var(--tl-space-4); border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); background: var(--tl-panel); }

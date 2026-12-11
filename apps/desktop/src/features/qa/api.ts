@@ -34,7 +34,7 @@ export function useScreenChecks(repo: string, id: FeatureId) {
 export function useRunScreens(repo: string, id: FeatureId) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => call("qa.run_screens", { repo, id }),
+    mutationFn: (screen?: string) => call("qa.run_screens", { repo, id, screen }),
     onSuccess: (data) => {
       client.setQueryData(keys.screenChecks(repo, id), data);
       void client.invalidateQueries({ queryKey: ["mapRuns", repo] });

@@ -11,7 +11,12 @@ use serde::{Deserialize, Serialize};
 pub enum ReadyGoal {
     Screen { screen: String },
     All { scope: RunScope },
-    Feature { feature: FeatureId },
+    Feature {
+        feature: FeatureId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        screen: Option<String>,
+    },
     /// Run all stopped on a screen that hit something on the Mac; it runs that screen again and goes on.
     Resume { screen: String, name: String },
     /// One run stopped on something on the Mac; it runs again once that is fixed.

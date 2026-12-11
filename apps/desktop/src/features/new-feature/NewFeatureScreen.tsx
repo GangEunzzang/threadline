@@ -1,5 +1,5 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { call, type RepoInfo } from "@threadline/api-client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { call, type FeatureId, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon, Kbd } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
@@ -17,6 +17,7 @@ type Step = "spec" | "design" | "build" | "checks" | "ship";
 
 const copy: Dict<
   | Step | `${Step}Text` | "features" | "newFeature" | "title" | "lead" | "startFrom" | "describe" | "fromIssue" | "label" | "placeholder"
+  | "copyCheckout" | "external" | "managed" | "copyHint" | "dirty" | "loadingTrees" | "criterion" | "defaultAgent" | "quick" | "worktree" | "startTask" | "existing" | "noWorktrees" | "isolated" | "startFailed" | "agent"
   | "draftSaved" | "toStart" | "starting" | "startSpec" | "how" | "agentDoes" | "youDecide"
 > = {
   en: {
@@ -37,6 +38,22 @@ const copy: Dict<
     startFrom: "Start from",
     describe: "Describe it",
     fromIssue: "From an issue",
+    quick: "Quick task",
+    worktree: "Existing worktree",
+    startTask: "Start task",
+    existing: "Open worktree",
+    noWorktrees: "No feature worktrees in this repository yet.",
+    isolated: "Starts the agent in a new worktree. Your current checkout stays open.",
+    startFailed: "The task was created, but the agent didn’t start: {error}",
+    agent: "Agent",
+    defaultAgent: "Repository default",
+    criterion: "Done when (optional)",
+    copyCheckout: "Copy and start task",
+    external: "Git checkouts",
+    managed: "Threadline worktrees",
+    dirty: "Has local changes",
+    copyHint: "Copies the branch and its local changes into a new worktree.",
+    loadingTrees: "Loading worktrees…",
     label: "Describe the feature",
     placeholder: "Let customers pick a reason when they cancel an order\nOps should see which reasons come up most",
     draftSaved: "Draft saved · ",
@@ -65,6 +82,22 @@ const copy: Dict<
     startFrom: "시작 방법",
     describe: "직접 설명",
     fromIssue: "이슈에서 시작",
+    quick: "빠른 작업",
+    worktree: "기존 작업 폴더",
+    startTask: "작업 시작",
+    existing: "작업 폴더 열기",
+    noWorktrees: "이 저장소에 아직 열 수 있는 기능 작업 폴더가 없어요.",
+    isolated: "새 작업 폴더에서 에이전트를 실행해요. 현재 체크아웃은 그대로 열려 있어요.",
+    startFailed: "작업은 만들었지만 에이전트를 시작하지 못했어요: {error}",
+    agent: "에이전트",
+    defaultAgent: "저장소 기본값",
+    criterion: "완료 기준 (선택)",
+    copyCheckout: "복사해서 작업 시작",
+    external: "Git 작업 폴더",
+    managed: "Threadline 작업 폴더",
+    dirty: "로컬 변경 있음",
+    copyHint: "브랜치와 로컬 변경을 새 작업 폴더에 복사해요.",
+    loadingTrees: "작업 폴더 불러오는 중…",
     label: "기능 설명",
     placeholder: "주문을 취소할 때 고객이 이유를 고를 수 있게 해 주세요\n운영팀은 어떤 이유가 많은지 봐야 해요",
     draftSaved: "초안 저장됨 · ",
@@ -90,21 +123,72 @@ export function NewFeatureScreen({ repo, from: start }: { repo: RepoInfo; from?:
   const go = useRoute((s) => s.go);
   const client = useQueryClient();
   const [text, setText, clear] = useDraft(`new:${repo.path}`);
-  const [mode, setMode] = useState<"write" | "issue">(start ?? "write");
+  const [mode, setMode] = useState<"write" | "issue" | "quick" | "worktree">(start ?? "write");
   const [from, setFrom] = useState("");
+  const [criterion, setCriterion] = useState("");
+  const [agent, setAgent] = useState("");
+  const [picked, setPicked] = useState<FeatureId | "">("");
+  const [created, setCreated] = useState<FeatureId | null>(null);
+  const worktrees = useQuery({
+    queryKey: ["worktrees", repo.path],
+    queryFn: () => call("worktrees.list", { repo: repo.path }),
+    staleTime: 0,
+    enabled: mode === "worktree",
+  });
+  const checkouts = useQuery({
+    queryKey: ["checkouts", repo.path],
+    queryFn: () => call("worktrees.checkouts", { repo: repo.path }),
+    staleTime: 0,
+    enabled: mode === "worktree",
+  });
+  const agents = useQuery({
+    queryKey: keys.agents,
+    queryFn: () => call("agents.detect"),
+    staleTime: 300_000,
+    enabled: mode === "quick",
+  });
+  const available = worktrees.data?.filter((tree) => tree.exists) ?? [];
+  const external = checkouts.data ?? [];
+  const copied = external.find((tree) => tree.path === picked) ?? (!picked && !available.length ? external[0] : undefined);
+  const selected = copied ? undefined : available.find((tree) => tree.feature === picked) ?? available[0];
+  const quick = mode === "quick" || (mode === "worktree" && !!copied);
   const input = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => input.current?.focus(), []);
 
   const create = useMutation({
-    mutationFn: () => call("feature.create", { repo: repo.path, description: text, ...startParams(from) }),
-    onSuccess: (feature) => {
-      if (!/^## /m.test(text)) void call("spec.draft", { repo: repo.path, id: feature.id }).then((v) => client.setQueryData(keys.feature(repo.path, feature.id), v), () => undefined);
-      clear();
+    mutationFn: async () => {
+      const description = quick && criterion.trim() && !/^## /m.test(text)
+        ? `${text.trim()}\n\n## Done when\n- ${criterion.trim()}`
+        : text;
+      const feature = created
+        ? await call("feature.get", { repo: repo.path, id: created })
+        : copied && mode === "worktree"
+          ? await call("worktrees.copy", { repo: repo.path, path: copied.path, description })
+          : await call("feature.create", { repo: repo.path, description, ...startParams(from) });
+      setCreated(feature.id);
+      client.setQueryData(keys.feature(repo.path, feature.id), feature);
       void client.invalidateQueries({ queryKey: keys.features(repo.path) });
+      if (quick) {
+        if (feature.last_run) return feature;
+        await call("spec.approve", { repo: repo.path, id: feature.id });
+        return call("message.send", { repo: repo.path, id: feature.id, text: text.trim(), agent: agent || null, allow_commands: null, attachments: [] });
+      }
+      if (!/^## /m.test(text)) {
+        void call("spec.draft", { repo: repo.path, id: feature.id }).then((view) => client.setQueryData(keys.feature(repo.path, feature.id), view), () => undefined);
+      }
+      return feature;
+    },
+    onSuccess: (feature) => {
+      client.setQueryData(keys.feature(repo.path, feature.id), feature);
+      clear();
       go({ name: "feature", id: feature.id });
     },
   });
+
+  const switchMode = (next: typeof mode) => {
+    if (!created && !create.isPending) setMode(next);
+  };
 
   const submit = () => {
     if (text.trim() && !create.isPending) create.mutate();
@@ -121,64 +205,125 @@ export function NewFeatureScreen({ repo, from: start }: { repo: RepoInfo; from?:
               <p className={styles.lead}>{t("lead")}</p>
             </div>
             <div className={styles.startRow}>
-            <span className={styles.modes} role="tablist" aria-label={t("startFrom")}>
-              <button role="tab" aria-selected={mode === "write"} className={mode === "write" ? styles.modeOn : styles.mode} onClick={() => setMode("write")}>
-                {t("describe")}
-              </button>
-              <button role="tab" aria-selected={mode === "issue"} className={mode === "issue" ? styles.modeOn : styles.mode} onClick={() => setMode("issue")}>
-                {t("fromIssue")}
-              </button>
-            </span>
-            <BranchFrom repo={repo.path} value={from} onChange={setFrom} />
+              <span className={styles.modes} role="tablist" aria-label={t("startFrom")}>
+                <button role="tab" aria-selected={mode === "write"} className={mode === "write" ? styles.modeOn : styles.mode} onClick={() => switchMode("write")}>
+                  {t("describe")}
+                </button>
+                <button role="tab" aria-selected={mode === "issue"} className={mode === "issue" ? styles.modeOn : styles.mode} onClick={() => switchMode("issue")}>
+                  {t("fromIssue")}
+                </button>
+                <button role="tab" aria-selected={mode === "quick"} className={mode === "quick" ? styles.modeOn : styles.mode} onClick={() => switchMode("quick")}>
+                  {t("quick")}
+                </button>
+                <button role="tab" aria-selected={mode === "worktree"} className={mode === "worktree" ? styles.modeOn : styles.mode} onClick={() => switchMode("worktree")}>
+                  {t("worktree")}
+                </button>
+              </span>
+              {mode !== "worktree" && !created && <BranchFrom repo={repo.path} value={from} onChange={setFrom} />}
             </div>
-            {mode === "issue" ? (
+            {mode === "worktree" ? (
+              <div className={styles.box}>
+                <div className={styles.startRow}>
+                  <select className={styles.branchSelect} aria-label={t("worktree")} value={copied?.path ?? selected?.feature ?? ""} onChange={(e) => setPicked(e.target.value)} disabled={create.isPending || !!created}>
+                    {!copied && !selected && <option value="">{worktrees.isPending || checkouts.isPending ? t("loadingTrees") : t("noWorktrees")}</option>}
+                    {available.length > 0 && (
+                      <optgroup label={t("managed")}>
+                        {available.map((tree) => <option key={tree.feature} value={tree.feature}>{tree.feature} · {tree.title} · {tree.branch}</option>)}
+                      </optgroup>
+                    )}
+                    {external.length > 0 && (
+                      <optgroup label={t("external")}>
+                        {external.map((tree) => <option key={tree.path} value={tree.path}>{tree.branch} · {tree.path}</option>)}
+                      </optgroup>
+                    )}
+                  </select>
+                  {selected && <Button kind="primary" onClick={() => go({ name: "feature", id: selected.feature })}>{t("existing")}</Button>}
+                </div>
+                {worktrees.error && <Notice>{worktrees.error.message}</Notice>}
+                {checkouts.error && <Notice>{checkouts.error.message}</Notice>}
+                {(copied || selected) && <code className={styles.branchNote}>{(copied || selected)?.path}</code>}
+                {copied && (
+                  <>
+                    <p className={styles.branchNote}>{copied.dirty && <strong>{t("dirty")} · </strong>}{t("copyHint")}</p>
+                    <label htmlFor="checkout-idea" className="tl-sr-only">{t("label")}</label>
+                    <textarea id="checkout-idea" className={styles.input} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("placeholder")} />
+                    <div className={styles.actions}>
+                      <Button kind="primary" disabled={!text.trim() || create.isPending} onClick={submit}>
+                        {create.isPending ? t("starting") : t("copyCheckout")}
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : mode === "issue" ? (
               <IssuePicker repo={repo} from={from} />
             ) : (
-            <div className={styles.box}>
-              <label htmlFor="idea" className="tl-sr-only">
-                {t("label")}
-              </label>
-              <textarea
-                id="idea"
-                ref={input}
-                className={styles.input}
-                value={text}
-                placeholder={t("placeholder")}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (isSendKey(e) && (e.metaKey || e.ctrlKey)) {
-                    e.preventDefault();
-                    submit();
-                  }
-                }}
-              />
-              <div className={styles.actions}>
-                <span className={styles.hint}>
-                  {text ? t("draftSaved") : ""}
-                  <Kbd>⌘</Kbd> <Kbd>Enter</Kbd>
-                  {t("toStart")}
-                </span>
-                <Button kind="primary" icon={<Icon name="send" size={14} />} disabled={!text.trim() || create.isPending} onClick={submit}>
-                  {create.isPending ? t("starting") : t("startSpec")}
-                </Button>
+              <div className={styles.box}>
+                <label htmlFor="idea" className="tl-sr-only">
+                  {t("label")}
+                </label>
+                <textarea
+                  id="idea"
+                  ref={input}
+                  className={styles.input}
+                  value={text}
+                  placeholder={t("placeholder")}
+                  onChange={(e) => setText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (isSendKey(e) && (e.metaKey || e.ctrlKey)) {
+                      e.preventDefault();
+                      submit();
+                    }
+                  }}
+                />
+                {mode === "quick" && (
+                  <>
+                    {!/^## /m.test(text) && !created && (
+                      <input className={styles.criterion} value={criterion} onChange={(e) => setCriterion(e.target.value)}
+                        aria-label={t("criterion")} placeholder={t("criterion")} />
+                    )}
+                    <div className={styles.startRow}>
+                      <span className={styles.branchNote}>{t("isolated")}</span>
+                      <label className={styles.branch}>
+                        {t("agent")}
+                        <select className={styles.branchSelect} value={agent} onChange={(e) => setAgent(e.target.value)}>
+                          <option value="">{t("defaultAgent")}</option>
+                          {agents.data?.filter((item) => item.installed).map((item) => <option key={item.agent} value={item.agent}>{item.label}</option>)}
+                        </select>
+                      </label>
+                    </div>
+                  </>
+                )}
+                <div className={styles.actions}>
+                  <span className={styles.hint}>
+                    {text ? t("draftSaved") : ""}
+                    <Kbd>⌘</Kbd> <Kbd>Enter</Kbd>
+                    {t("toStart")}
+                  </span>
+                  <Button kind="primary" icon={<Icon name="send" size={14} />} disabled={!text.trim() || create.isPending} onClick={submit}>
+                    {create.isPending ? t("starting") : t(mode === "quick" ? "startTask" : "startSpec")}
+                  </Button>
+                </div>
               </div>
-            </div>
             )}
-            {create.error && <Notice onDismiss={() => create.reset()}>{create.error.message}</Notice>}
-            <ol className={styles.steps} aria-label={t("how")}>
-              {STEPS.map((s, i) => (
-                <li key={s.name} className={styles.step}>
-                  <span className={`${styles.num} ${s.agent ? styles.numAgent : styles.numYou}`}>
-                    {i + 1}
-                  </span>
-                  <span className={styles.stepName}>{t(s.name)}</span>
-                  <span className={styles.stepText}>{t(`${s.name}Text`)}</span>
-                  <span className={`${styles.who} ${s.agent ? styles.whoAgent : styles.whoYou}`}>
-                    {s.agent ? t("agentDoes") : t("youDecide")}
-                  </span>
-                </li>
-              ))}
-            </ol>
+            {create.error && <Notice onDismiss={() => create.reset()}>{created ? t("startFailed", { error: create.error.message }) : create.error.message}</Notice>}
+            {create.error && created && <Button kind="ghost" onClick={() => go({ name: "feature", id: created })}>{t("existing")}</Button>}
+            {(mode === "write" || mode === "issue") && (
+              <ol className={styles.steps} aria-label={t("how")}>
+                {STEPS.map((s, i) => (
+                  <li key={s.name} className={styles.step}>
+                    <span className={`${styles.num} ${s.agent ? styles.numAgent : styles.numYou}`}>
+                      {i + 1}
+                    </span>
+                    <span className={styles.stepName}>{t(s.name)}</span>
+                    <span className={styles.stepText}>{t(`${s.name}Text`)}</span>
+                    <span className={`${styles.who} ${s.agent ? styles.whoAgent : styles.whoYou}`}>
+                      {s.agent ? t("agentDoes") : t("youDecide")}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
           </div>
         </div>
       </div>

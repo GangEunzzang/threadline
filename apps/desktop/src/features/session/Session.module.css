@@ -103,3 +103,10 @@
 .forkState { flex: none; height: 20px; padding: 0 8px; border-radius: 999px; font-size: var(--tl-size-micro); display: inline-flex; align-items: center; background: var(--tl-soft); color: var(--tl-sub); }
 .fork_working { background: var(--tl-accent-soft); color: var(--tl-accent-deep); }
 .fork_shipped { background: var(--tl-ok-soft); color: var(--tl-ok); }
+
+.fileChoice { display: flex; align-items: center; gap: var(--tl-space-4); min-width: 0; flex: 1; }
+
+.runList { list-style: none; padding: 0; margin: 0; }
+.runRow { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--tl-space-5); padding: var(--tl-space-4) 0; border-top: 1px solid var(--tl-line); }
+.runRow > div { min-width: 0; overflow-wrap: anywhere; }
+.runRow p { margin: var(--tl-space-2) 0 0; }

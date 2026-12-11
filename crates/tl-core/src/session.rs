@@ -415,7 +415,7 @@ mod tests {
         log.turn("a", "s1", "m1", true);
         let b = log.turn("b", "s1", "m2", true);
         let session = rewind_plan(&f(), &log.0, b).expect("plan").session;
-        let rewind = log.push(EventKind::Rewound { seq: b, chat: true, files: false, session: session.clone().map(Box::new), before: None, undo: None });
+        let rewind = log.push(EventKind::Rewound { seq: b, chat: true, files: false, session: session.clone().map(Box::new), before: None, undo: None, paths: None });
         assert_eq!(hidden(&log.0), vec![(b, rewind)]);
         let view = project(&f(), &log.0);
         assert_eq!(view.next, session);
@@ -433,7 +433,7 @@ mod tests {
         let mut log = Log(Vec::new());
         log.turn("a", "s1", "m1", true);
         let b = log.turn("b", "s1", "m2", true);
-        let rewind = log.push(EventKind::Rewound { seq: b, chat: true, files: true, session: None, before: None, undo: Some("u".into()) });
+        let rewind = log.push(EventKind::Rewound { seq: b, chat: true, files: true, session: None, before: None, undo: Some("u".into()), paths: None });
         log.push(EventKind::RewindUndone { rewind });
         assert!(hidden(&log.0).is_empty());
         let view = project(&f(), &log.0);

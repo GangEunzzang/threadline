@@ -8,10 +8,12 @@ import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useReply, useStopAll, useWorkers } from "./api";
 import { agentName, anyRunning, counts, firstAsking, groups, taskBody, toneOf, workerLine } from "./model";
+import { ApplyWorker } from "./ApplyWorker";
+import { StartWorker, StopWorker } from "./StartWorker";
 import styles from "./Workers.module.css";
 
 type Key =
-  | "features" | "workers" | "stopAll" | "summaryOne" | "summaryMany" | "working" | "asking" | "lead" | "answer" | "answerTo" | "placeholder"
+  | "addWorker" | "features" | "workers" | "stopAll" | "summaryOne" | "summaryMany" | "working" | "asking" | "lead" | "answer" | "answerTo" | "placeholder"
   | "send" | "filesOne" | "filesMany" | "log" | "logEmpty" | "emptyTitle" | "emptyBody" | "loading" | "open" | "copy" | "copied" | "after" | "slot" | "whyFailed" | "whyGone" | "whyStopped" | "whyStart"
   | `log_${LogLine["kind"]}`;
 
@@ -19,6 +21,7 @@ const text: Dict<Key> = {
   en: {
     features: "Features",
     workers: "Workers",
+    addWorker: "Add worker",
     stopAll: "Stop all",
     summaryOne: "1 lead · {n} worker",
     summaryMany: "1 lead · {n} workers",
@@ -56,6 +59,7 @@ const text: Dict<Key> = {
   ko: {
     features: "기능",
     workers: "워커",
+    addWorker: "워커 추가",
     stopAll: "모두 멈추기",
     summaryOne: "리드 1 · 워커 {n}",
     summaryMany: "리드 1 · 워커 {n}",
@@ -177,6 +181,8 @@ function WorkerCard({ repo, lead, w, answerRef }: { repo: string; lead: FeatureI
           <span className={styles.id}>{w.id}</span>
         </span>
       </button>
+      {w.state === "done" && w.files > 0 && w.parent === lead && <ApplyWorker repo={repo} parent={lead} worker={w.id} />}
+      {(w.state === "working" || w.state === "needs_you" || w.state === "waiting") && <StopWorker repo={repo} parent={lead} worker={w.id} label={w.title} />}
       {w.state === "needs_you" && w.question && <AnswerBox repo={repo} lead={lead} w={w} inputRef={answerRef} />}
     </article>
   );
@@ -247,28 +253,36 @@ function Empty({ view }: { view: WorkersView }) {
   );
 }
 
-export function WorkersScreen({ repo, id }: { repo: RepoInfo; id: FeatureId }) {
+export function WorkersScreen({ repo, id, embedded = false }: { repo: RepoInfo; id: FeatureId; embedded?: boolean }) {
   const t = useT(text);
   const workers = useWorkers(repo.path, id);
   const stop = useStopAll(repo.path, id);
+  const [addWorker, setAddWorker] = useState(false);
   const answerRef = useRef<HTMLTextAreaElement>(null);
   const view = workers.data;
   const asking = view ? firstAsking(view) : null;
   const n = view ? counts(view) : null;
+  const actions = view && (
+    <span className={styles.actions}>
+      <Button icon={<Icon name="plus" size={14} />} onClick={() => setAddWorker(true)}>{t("addWorker")}</Button>
+      {anyRunning(view) && (
+        <Button kind="ghost" icon={<Icon name="x" size={12} />} disabled={stop.isPending} onClick={() => stop.mutate()}>
+          {t("stopAll")}
+        </Button>
+      )}
+    </span>
+  );
   return (
     <>
-      <ScreenHeader
-        crumbs={[{ label: t("features"), to: { name: "features" } }, { label: view ? `${view.lead.id} · ${view.lead.title}` : id, to: { name: "feature", id } }, { label: t("workers") }]}
-        right={
-          view &&
-          anyRunning(view) && (
-            <Button kind="ghost" icon={<Icon name="x" size={12} />} disabled={stop.isPending} onClick={() => stop.mutate()}>
-              {t("stopAll")}
-            </Button>
-          )
-        }
-      />
-      <div className={styles.page}>
+      {!embedded && (
+        <ScreenHeader
+          crumbs={[{ label: t("features"), to: { name: "features" } }, { label: view ? `${view.lead.id} · ${view.lead.title}` : id, to: { name: "feature", id } }, { label: t("workers") }]}
+          right={actions}
+        />
+      )}
+      {addWorker && view && <StartWorker repo={repo.path} parent={id} workers={view.workers} onClose={() => setAddWorker(false)} />}
+      <div className={embedded ? `${styles.page} ${styles.embedded}` : styles.page}>
+        {embedded && <div className={styles.top}><h2 className={styles.title}>{t("workers")}</h2><span className={styles.grow} />{actions}</div>}
         {workers.error && <Notice>{workers.error.message}</Notice>}
         {stop.error && <Notice onDismiss={() => stop.reset()}>{stop.error.message}</Notice>}
         {!view && !workers.error && (

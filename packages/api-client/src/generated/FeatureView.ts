@@ -58,7 +58,7 @@ automation: string | null,
 /**
  * The feature this one works for, when it was started as a worker.
  */
-parent: FeatureId | null, 
+parent: FeatureId | null, worker_read_only: boolean, 
 /**
  * Worker features started for this one's work, oldest first.
  */

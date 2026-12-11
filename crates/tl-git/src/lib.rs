@@ -41,7 +41,9 @@ fn git_env(cwd: &Path, env: &[(&str, &str)], args: &[&str]) -> PortResult<String
 fn worktree_tree(worktree: &Path) -> PortResult<String> {
     let path = |name: &str| git(worktree, &["rev-parse", "--git-path", name]).map(|p| worktree.join(p));
     let index = path("index")?;
-    let scratch = path("threadline-snapshot.index")?;
+    static NEXT_SNAPSHOT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = NEXT_SNAPSHOT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let scratch = path(&format!("threadline-snapshot-{}-{seq}.index", std::process::id()))?;
     if index.exists() {
         std::fs::copy(&index, &scratch).map_err(|e| PortError::new(e.to_string()))?;
     }
@@ -127,9 +129,32 @@ fn parse_log(out: &str) -> Vec<tl_core::ports::CommitFiles> {
         .collect()
 }
 
+fn restore_changes(worktree: &Path, snapshot: &str, changes: Vec<SnapshotChange>) -> PortResult<Vec<SnapshotChange>> {
+    for c in changes.iter().filter(|c| c.kind == SnapshotChangeKind::Added) {
+        std::fs::remove_file(worktree.join(&c.path)).map_err(|e| PortError::new(format!("{}: {e}", c.path)))?;
+    }
+    let back: Vec<&str> = changes.iter().filter(|c| c.kind != SnapshotChangeKind::Added).map(|c| c.path.as_str()).collect();
+    let source = format!("--source={snapshot}");
+    for chunk in back.chunks(200) {
+        let mut args = vec!["restore", source.as_str(), "--worktree", "--"];
+        args.extend(chunk.iter().copied());
+        git_env(worktree, &[("GIT_LITERAL_PATHSPECS", "1")], &args)?;
+    }
+    Ok(changes)
+}
+
 impl Vcs for GitCli {
     fn head(&self, repo: &Path) -> PortResult<String> {
         git(repo, &["rev-parse", "HEAD"])
+    }
+
+    fn checkout_paths(&self, repo: &Path) -> PortResult<Vec<String>> {
+        Ok(git(repo, &["worktree", "list", "--porcelain", "-z"])?
+            .split('\0')
+            .filter_map(|part| part.strip_prefix("worktree "))
+            .filter(|path| Path::new(path).is_dir())
+            .map(str::to_string)
+            .collect())
     }
 
     fn create_worktree(&self, repo: &Path, path: &Path, branch: &str, base: &str) -> PortResult<()> {
@@ -313,23 +338,64 @@ impl Vcs for GitCli {
 
     fn snapshot_changes(&self, worktree: &Path, snapshot: &str) -> PortResult<Vec<SnapshotChange>> {
         let tree = worktree_tree(worktree)?;
-        let out = git(worktree, &["diff-tree", "-r", "--no-renames", "--name-status", snapshot, &tree])?;
-        Ok(parse_name_status(&out))
+        let out = git(worktree, &["diff-tree", "-z", "-r", "--no-renames", "--name-status", snapshot, &tree])?;
+        let mut fields = out.split_terminator('\0');
+        let mut changes = Vec::new();
+        while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
+            let kind = match status {
+                "A" => SnapshotChangeKind::Added,
+                "D" => SnapshotChangeKind::Deleted,
+                _ => SnapshotChangeKind::Changed,
+            };
+            changes.push(SnapshotChange { path: path.into(), kind });
+        }
+        Ok(changes)
     }
 
     fn restore_snapshot(&self, worktree: &Path, snapshot: &str) -> PortResult<Vec<SnapshotChange>> {
         let changes = self.snapshot_changes(worktree, snapshot)?;
-        for c in changes.iter().filter(|c| c.kind == SnapshotChangeKind::Added) {
-            std::fs::remove_file(worktree.join(&c.path)).map_err(|e| PortError::new(format!("{}: {e}", c.path)))?;
+        restore_changes(worktree, snapshot, changes)
+    }
+
+    fn snapshot_patch(&self, worktree: &Path, base: &str, snapshot: &str) -> PortResult<Vec<u8>> {
+        let out = Command::new("git")
+            .args(["diff", "--binary", "--no-ext-diff", "--no-textconv", "--full-index", base, snapshot, "--"])
+            .current_dir(worktree)
+            .output()
+            .map_err(|e| PortError::new(e.to_string()))?;
+        if !out.status.success() {
+            return Err(PortError::new(String::from_utf8_lossy(&out.stderr).trim().to_string()));
         }
-        let back: Vec<&str> = changes.iter().filter(|c| c.kind != SnapshotChangeKind::Added).map(|c| c.path.as_str()).collect();
-        let source = format!("--source={snapshot}");
-        for chunk in back.chunks(200) {
-            let mut args = vec!["restore", source.as_str(), "--worktree", "--"];
-            args.extend(chunk.iter().copied());
-            git(worktree, &args)?;
+        Ok(out.stdout)
+    }
+
+    fn apply_reviewed_patch(&self, worktree: &Path, patch: &[u8]) -> PortResult<()> {
+        use std::io::Write;
+        use std::process::Stdio;
+        let mut child = Command::new("git")
+            .args(["apply", "--whitespace=nowarn", "-"])
+            .current_dir(worktree)
+            .stdin(Stdio::piped())
+            .stderr(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .map_err(|e| PortError::new(e.to_string()))?;
+        let mut stdin = child.stdin.take().ok_or_else(|| PortError::new("git apply has no input"))?;
+        let (out, written) = std::thread::scope(|scope| {
+            let writer = scope.spawn(move || stdin.write_all(patch));
+            (child.wait_with_output(), writer.join())
+        });
+        let out = out.map_err(|e| PortError::new(e.to_string()))?;
+        if !out.status.success() {
+            return Err(PortError::new(String::from_utf8_lossy(&out.stderr).trim().to_string()));
         }
-        Ok(changes)
+        written.map_err(|_| PortError::new("git apply input failed"))?.map_err(|e| PortError::new(e.to_string()))
+    }
+
+    fn restore_snapshot_paths(&self, worktree: &Path, snapshot: &str, paths: &[String]) -> PortResult<Vec<SnapshotChange>> {
+        let changes = self.snapshot_changes(worktree, snapshot)?;
+        let chosen = changes.into_iter().filter(|change| paths.contains(&change.path)).collect();
+        restore_changes(worktree, snapshot, chosen)
     }
 
     fn bundle(&self, worktree: &Path, commit: &str, name: &str, since: Option<&str>) -> PortResult<Vec<u8>> {
@@ -598,6 +664,11 @@ mod tests {
         changes.sort_by(|x, y| x.path.cmp(&y.path));
         let kinds: Vec<(&str, SnapshotChangeKind)> = changes.iter().map(|c| (c.path.as_str(), c.kind)).collect();
         assert_eq!(kinds, vec![("a.txt", SnapshotChangeKind::Changed), ("b.txt", SnapshotChangeKind::Deleted), ("new.txt", SnapshotChangeKind::Added)]);
+
+        GitCli.restore_snapshot_paths(&dir, &snap, &["a.txt".into()]).expect("restore selected file");
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).expect("restored"), "two\n");
+        assert!(!dir.join("b.txt").exists());
+        assert!(dir.join("new.txt").exists());
 
         GitCli.restore_snapshot(&dir, &snap).expect("restore");
         let read = |name: &str| std::fs::read_to_string(dir.join(name)).ok();

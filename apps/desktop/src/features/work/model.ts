@@ -1,5 +1,6 @@
 import type { FeatureView, Finished, RepoInfo } from "@threadline/api-client";
 import { create } from "zustand";
+import { tr, type Dict } from "../../shared/i18n";
 import { needOf, type Need } from "../../entities/feature";
 
 export type Filter = "all" | "needs" | "running" | "review" | "done";
@@ -19,9 +20,19 @@ export function whoOf(f: FeatureView, need: Need | null): Who {
   return "idle";
 }
 
+const copy: Dict<"screenFailed" | "seeChecks"> = {
+  en: { screenFailed: "Screen check failed · {screen}", seeChecks: "See checks" },
+  ko: { screenFailed: "화면 점검 실패 · {screen}", seeChecks: "점검 보기" },
+};
+
 export function rowsOf(repo: RepoInfo, features: FeatureView[]): WorkRow[] {
+  const t = tr(copy);
   return features.map((f) => {
-    const need = isDone(f) ? null : needOf(f);
+    const next = isDone(f) ? null : needOf(f);
+    const failed = !isDone(f) && !isRunning(f) && f.screen_checks?.find((screen) => !screen.stale && !screen.passed);
+    const need: Need | null = failed && (!next || next.tab === "ship" && next.kind === "ready")
+      ? { kind: "failed", text: t("screenFailed", { screen: failed.name }), action: t("seeChecks"), tab: "checks" }
+      : next;
     return { repo, f, need, who: whoOf(f, need) };
   });
 }

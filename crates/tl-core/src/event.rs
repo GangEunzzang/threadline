@@ -141,6 +141,7 @@ pub enum EventKind {
     PinResolved { id: String },
     PinsSent { ids: Vec<String> },
     WorktreeKept { keep: bool },
+    CheckoutCopied { commit: String, snapshot: String },
     IssueLinked { issue: crate::issues::Issue },
     /// Another repository of the project joins the feature, with its own folder on the same branch.
     RepoLinked { repo: String, name: String, folder: String, branch: String, base: String },
@@ -187,6 +188,9 @@ pub enum EventKind {
         session: Option<Box<crate::session::SessionPoint>>,
         before: Option<Box<crate::session::SessionPoint>>,
         undo: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        paths: Option<Vec<String>>,
     },
     RewindUndone {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
@@ -297,7 +301,12 @@ pub enum EventKind {
         model: Option<String>,
     },
     /// This feature does part of `parent`'s work as one of its workers.
-    WorkerOf { parent: FeatureId },
+    WorkerOf {
+        parent: FeatureId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        read_only: Option<bool>,
+    },
     /// A worker feature took on part of this feature's work.
     WorkerStarted { worker: FeatureId, agent: String, task: String },
     /// The answer to what the agent asked while it waited for one.

@@ -172,6 +172,10 @@ impl PullRequests for Hosts {
         self.with(dir, |h| h.cancel_auto_merge(dir, url))
     }
 
+    fn request_review(&self, dir: &Path, url: &str, reviewer: &str) -> PortResult<()> {
+        self.with(dir, |h| h.request_review(dir, url, reviewer))
+    }
+
     fn mark_ready(&self, dir: &Path, url: &str) -> PortResult<()> {
         self.with(dir, |h| h.mark_ready(dir, url))
     }

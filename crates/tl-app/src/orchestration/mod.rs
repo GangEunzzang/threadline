@@ -23,6 +23,7 @@ pub struct WorkerRequest {
     pub from: Option<String>,
     /// Features that must be done before this worker starts.
     pub after: Vec<FeatureId>,
+    pub read_only: bool,
 }
 
 pub(crate) struct PendingAsk {
@@ -80,6 +81,9 @@ impl App {
             self.load(dep)?;
         }
         let driver = self.agent_driver(req.agent.as_deref())?;
+        if req.read_only && !matches!(driver.id(), "claude_code" | "codex") {
+            return Err(AppError::Rejected(t!("Choose Claude Code or Codex for a read-only review.", "읽기 전용 리뷰는 Claude Code 또는 Codex를 골라 주세요.")));
+        }
         if !driver.detect().installed {
             return Err(AppError::Rejected(t!("{agent} isn’t installed on this Mac.", "이 Mac에 {agent}가 설치돼 있지 않아요.", agent = driver.label())));
         }
@@ -95,17 +99,61 @@ impl App {
             None => task.to_string(),
         };
         let worker = self.create_feature(&description)?;
-        self.record(&worker.id, EventKind::WorkerOf { parent: parent.clone() })?;
+        self.record(&worker.id, EventKind::WorkerOf { parent: parent.clone(), read_only: req.read_only.then_some(true) })?;
         self.start_from(&worker.id, from)?;
         self.approve_spec(&worker.id)?;
         self.record(parent, EventKind::WorkerStarted { worker: worker.id.clone(), agent: driver.id().into(), task: description })?;
         if req.after.is_empty() && self.agents_working() < self.parallel_agents() {
-            let brief = worker_brief(&lead);
+            let brief = worker_brief(&lead, req.read_only);
             return self.send_message(&worker.id, &brief, SendOptions { agent: Some(driver.id().into()), ..SendOptions::default() });
         }
         self.record(&worker.id, EventKind::WorkerWaiting { after: req.after.clone(), agent: driver.id().into() })?;
         self.start_ready_workers();
         self.load(&worker.id)
+    }
+
+    fn completed_worker(&self, parent: &FeatureId, worker: &FeatureId) -> AppResult<tl_core::feature::RunState> {
+        let view = self.idle(worker)?;
+        if view.parent.as_ref() != Some(parent) {
+            return Err(AppError::Rejected(t!("Pick one of this feature’s workers.", "이 기능의 워커를 선택해 주세요.")));
+        }
+        view.last_run.filter(|r| r.ok == Some(true)).ok_or_else(|| AppError::Rejected(t!("Wait for the worker to finish successfully.", "워커가 작업을 성공적으로 마칠 때까지 기다려 주세요.")))
+    }
+
+    pub fn worker_changes(&self, parent: &FeatureId, worker: &FeatureId) -> AppResult<(String, String)> {
+        let run = self.completed_worker(parent, worker)?;
+        let dir = std::path::Path::new(&run.worktree);
+        let vcs = &self.inner.ports.vcs;
+        let snapshot = vcs.snapshot(dir)?;
+        let patch = vcs.snapshot_patch(dir, &run.base, &snapshot)?;
+        if patch.len() > 1024 * 1024 {
+            return Err(AppError::Rejected(t!("This diff is too large to review here. Open the worker’s Changes tab.", "이곳에서 검토하기엔 변경이 너무 커요. 워커의 변경 사항을 열어 주세요.")));
+        }
+        Ok((snapshot, String::from_utf8_lossy(&patch).into_owned()))
+    }
+
+    pub fn apply_worker_changes(&self, parent: &FeatureId, worker: &FeatureId, snapshot: &str) -> AppResult<FeatureView> {
+        let _turn = self.inner.turns.lock().map_err(|_| AppError::Rejected("busy".into()))?;
+        let feature = self.idle(parent)?;
+        let lead_run = crate::qa::idle_run(&feature)?;
+        let run = self.completed_worker(parent, worker)?;
+        let from = std::path::Path::new(&run.worktree);
+        let target = std::path::Path::new(&lead_run.worktree);
+        let vcs = &self.inner.ports.vcs;
+        if target == from || !target.is_dir() || !from.is_dir() || !tl_core::branch::is_commit(snapshot)
+            || vcs.resolve(from, &format!("refs/threadline/snapshots/{snapshot}"))? != snapshot
+            || !vcs.snapshot_changes(from, snapshot)?.is_empty()
+        {
+            return Err(AppError::Rejected(t!("The working copy changed. Review the changes again.", "작업 폴더가 달라졌어요. 변경 사항을 다시 확인해 주세요.")));
+        }
+        let patch = vcs.snapshot_patch(from, &run.base, snapshot)?;
+        if !patch.is_empty() {
+            vcs.apply_reviewed_patch(target, &patch)?;
+            let files = vcs.changed_files(target, &lead_run.base)?;
+            self.record(parent, EventKind::FilesChanged { run_id: lead_run.run_id.clone(), files })?;
+            self.lead_note(parent, &t!("Applied changes from {worker}.", "{worker}의 변경을 적용했어요."))?;
+        }
+        self.load(parent)
     }
 
     fn depth(&self, feature: &FeatureView) -> AppResult<u32> {
@@ -176,7 +224,7 @@ impl App {
             }
             let Some(lead) = f.parent.as_ref().map(|p| self.load(p)).transpose()? else { continue };
             let options = SendOptions { agent: f.waiting_agent.clone(), ..SendOptions::default() };
-            if let Err(e) = self.send_message(&f.id, &worker_brief(&lead), options) {
+            if let Err(e) = self.send_message(&f.id, &worker_brief(&lead, f.worker_read_only), options) {
                 self.record(&f.id, EventKind::WorkerWaitEnded { reason: DropReason::StartFailed { message: e.to_string() } })?;
             }
         }
@@ -295,7 +343,19 @@ impl App {
     }
 }
 
-fn worker_brief(lead: &FeatureView) -> String {
+fn worker_brief(lead: &FeatureView, read_only: bool) -> String {
+    if read_only {
+        let target = lead.last_run.as_ref().map(|run| format!(
+            "\nInspect the lead's active worktree at {:?}, including local changes relative to {}.",
+            run.worktree, run.base
+        )).unwrap_or_default();
+        return format!(
+            "Review the feature {id} ({title}) according to the task in the spec above.{target}\n\
+             Read the files and report findings with their locations. Leave the files untouched.",
+            id = lead.id,
+            title = lead.title,
+        );
+    }
     format!(
         "You are a worker for {id} ({title}). Do the task in the spec above, in this folder only.\n\
          If you need a decision you can't make from the task, run `threadline ask \"<question>\"`; it waits for the answer.\n\

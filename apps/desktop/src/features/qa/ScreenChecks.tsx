@@ -12,7 +12,7 @@ import styles from "./Checks.module.css";
 
 const text: Dict<
   | "title" | "help" | "autoOn" | "run" | "queued" | "loading" | "noMap" | "openMap" | "noScreens" | "noCommand" | "notRun" | "passed" | "failed"
-  | "running" | "stepsOfOne" | "stepsOf" | "auto"
+  | "rerun" | "running" | "stepsOfOne" | "stepsOf" | "auto"
 > = {
   en: {
     title: "Screen checks",
@@ -20,6 +20,7 @@ const text: Dict<
     autoOn: "Runs on its own after each build.",
     run: "Run screen checks",
     queued: "Waiting in line…",
+    rerun: "Rerun this screen",
     loading: "Finding the screens this feature changes…",
     noMap: "There’s no map yet, so Threadline can’t tell which screens this feature changes.",
     openMap: "Open the map",
@@ -39,6 +40,7 @@ const text: Dict<
     autoOn: "빌드가 끝날 때마다 자동으로 실행해요.",
     run: "화면 점검 실행",
     queued: "차례를 기다리는 중…",
+    rerun: "이 화면 다시 실행",
     loading: "이 기능이 바꾸는 화면을 찾는 중…",
     noMap: "아직 지도가 없어서 이 기능이 바꾸는 화면을 알 수 없어요.",
     openMap: "지도 열기",
@@ -56,7 +58,7 @@ const text: Dict<
 
 const STATE_CLASS = { notRun: styles.stateNotRun, running: styles.stateRunning, passed: styles.statePassed, failed: styles.stateFailed };
 
-function Screen({ repo, feature, screen, onRunAgain }: { repo: string; feature: FeatureView; screen: FeatureScreen; onRunAgain: () => void }) {
+function Screen({ repo, feature, screen, onRunAgain, busy }: { repo: string; feature: FeatureView; screen: FeatureScreen; onRunAgain: () => void; busy: boolean }) {
   const t = useT(text);
   const go = useRoute((s) => s.go);
   const latest = screen.runs[0];
@@ -73,7 +75,12 @@ function Screen({ repo, feature, screen, onRunAgain }: { repo: string; feature: 
         {latest && <span className={styles.meta}>· {ago(latest.started_ms)}{latest.auto ? ` · ${t("auto")}` : ""}</span>}
       </summary>
       {screen.runnable ? (
-        <RunsPanel repo={repo} screen={screen.id} feature={feature.id} onSent={(id) => go({ name: "feature", id })} onRunAgain={onRunAgain} />
+        <>
+          <div className={styles.actions}>
+            <Button disabled={busy || state === "running"} onClick={onRunAgain}>{t("rerun")}</Button>
+          </div>
+          <RunsPanel repo={repo} screen={screen.id} feature={feature.id} prUrl={feature.shipped?.merged_ms == null && !feature.shipped?.closed ? feature.shipped?.url : null} onSent={(id) => go({ name: "feature", id })} onRunAgain={busy ? undefined : onRunAgain} />
+        </>
       ) : (
         <p className={styles.help}>{t("noCommand")}</p>
       )}
@@ -121,7 +128,7 @@ export function ScreenChecks({ repo, feature }: { repo: string; feature: Feature
         </div>
       )}
       {data && data.map_exists && data.screens.length === 0 && <p className={styles.help}>{t("noScreens")}</p>}
-      {data?.screens.map((s) => <Screen key={s.id} repo={repo} feature={feature} screen={s} onRunAgain={() => ready.run(() => run.mutate(undefined))} />)}
+      {data?.screens.map((s) => <Screen key={s.id} repo={repo} feature={feature} screen={s} busy={run.isPending || mine || ready.checking || !!feature.last_run?.running} onRunAgain={() => ready.run(() => run.mutate(s.id), s.id)} />)}
     </section>
   );
 }

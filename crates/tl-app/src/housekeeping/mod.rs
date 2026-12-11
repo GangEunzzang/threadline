@@ -49,6 +49,36 @@ impl App {
         })
     }
 
+    pub fn checkout_choices(&self) -> AppResult<Vec<(String, String, bool)>> {
+        let vcs = &self.inner.ports.vcs;
+        let managed = self.worktrees()?;
+        Ok(vcs.checkout_paths(self.repo())?.into_iter().filter_map(|path| {
+            if managed.iter().any(|tree| tree.path == path) {
+                return None;
+            }
+            let dir = Path::new(&path);
+            let branch = vcs.current_branch(dir).ok()?;
+            let dirty = !vcs.work_status(dir).ok()?.is_empty();
+            Some((path, branch, dirty))
+        }).collect())
+    }
+
+    pub fn copy_checkout(&self, path: &str, description: &str) -> AppResult<tl_core::FeatureView> {
+        let vcs = &self.inner.ports.vcs;
+        if !self.checkout_choices()?.iter().any(|(dir, _, _)| dir == path) {
+            return Err(AppError::Rejected(t!("That checkout is no longer available.", "그 작업 폴더를 더 이상 열 수 없어요.")));
+        }
+        let dir = Path::new(path);
+        let commit = vcs.head(dir)?;
+        let snapshot = vcs.snapshot(dir)?;
+        if vcs.head(dir)? != commit {
+            return Err(AppError::Rejected(t!("The checkout changed. Select it again.", "작업 폴더의 브랜치가 바뀌었어요. 다시 선택해 주세요.")));
+        }
+        let feature = self.create_feature(description)?;
+        self.record(&feature.id, EventKind::CheckoutCopied { commit, snapshot })?;
+        self.load(&feature.id)
+    }
+
     pub fn keep_worktree(&self, id: &FeatureId, keep: bool) -> AppResult<()> {
         self.load(id)?;
         self.record(id, EventKind::WorktreeKept { keep })?;
