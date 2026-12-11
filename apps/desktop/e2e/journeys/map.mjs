@@ -20,6 +20,7 @@ const READY_INSTALL = "Get ready: a missing tool is offered for install";
 const READY_PORT = "Get ready: another checkout's server holds the port";
 const READY_AUTO = "Get ready: Docker starts without asking by default";
 const READY_AGAIN = "A single run whose helper dies runs again by itself";
+const BIGGER = "See the device bigger: resize then focus then pop out";
 
 // Blocker journeys run on a pretend Mac (fakes/mac): nothing real starts, installs or opens.
 export const env = ({ fakeDir, journey }) => {
@@ -28,7 +29,7 @@ export const env = ({ fakeDir, journey }) => {
   if (journey === SIMULATOR) return pretendMac({ fakeDir, state: { simulator: "shutdown" } });
   if (journey === HELPER) return pretendMac({ fakeDir, tools: ["idb_companion"], state: { simulator: "booted" } });
   if (journey === NEEDS) return pretendMac({ fakeDir });
-  if (journey === SIM_VIDEO) return pretendMac({ fakeDir, tools: ["idb"], state: { simulator: "booted" } });
+  if (journey === SIM_VIDEO || journey === BIGGER) return pretendMac({ fakeDir, tools: ["idb"], state: { simulator: "booted" } });
   if (journey === READY_DOCKER || journey === READY_AUTO) return pretendMac({ fakeDir, tools: ["docker"], apps: ["Docker"], state: { docker: "stopped", docker_start_ms: process.env.READY_SHOTS ? 12_000 : 3000 } });
   if (journey === READY_HEAL || journey === READY_AGAIN) return pretendMac({ fakeDir, tools: ["idb_companion"], state: { simulator: "booted", companion_start_ms: process.env.READY_SHOTS ? 15_000 : 3000 } });
   if (journey === READY_INSTALL) return pretendMac({ fakeDir, tools: ["brew"] });
@@ -848,6 +849,141 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
       await t.see(panel.getByText("실시간", { exact: true }), 10_000);
       await t.see(video, 15_000);
       if (macCalls(t.fakeDir, "idb").filter((c) => c.args.includes("video-stream")).length > 2) throw new Error("the capture restarted for every viewer instead of being shared");
+    });
+  },
+
+  [BIGGER]: async (t) => {
+    const frames = await makeFrames(t);
+    await t.open(fleet(t, [{ id: "budget", name: "Budget", steps: 16, ms: 3000, device: SIM_UDID }, { id: "cart", name: "Cart", steps: 16, ms: 3000 }], frames), { name: "map" });
+    const panel = (name = "Budget") => t.page.getByRole("complementary", { name });
+    const box = (name) => panel(name).locator("[class*=frames]").first();
+    const size = async (name) => {
+      const b = await box(name).boundingBox();
+      if (!b) throw new Error("the device isn't on screen");
+      return b;
+    };
+    const ratioOk = (b, w = 390, h = 844) => Math.abs(b.width / b.height - w / h) < 0.02;
+    const shots = process.env.BIGGER_SHOTS;
+    const shot = async (name) => {
+      if (!shots) return;
+      await t.page.waitForTimeout(500);
+      await t.page.screenshot({ path: join(shots, `${name}.png`) });
+    };
+    if (shots) mkdirSync(shots, { recursive: true });
+    let medium;
+    await t.step("Run the simulator screen; the device plays at the medium size", async () => {
+      await t.rpc("map.run", { repo: t.repo, screen: "budget" });
+      await t.see(panel().locator("canvas[data-ready]"), 20_000);
+      await t.see(panel().getByRole("radio", { name: "M", checked: true }));
+      medium = await size();
+      if (!ratioOk(medium)) throw new Error(`the device lost its shape: ${medium.width}×${medium.height}`);
+      await shot("medium-light");
+    });
+    await t.step("L makes it bigger and keeps its shape", async () => {
+      await t.tap(panel().getByRole("radio", { name: "L" }));
+      await t.until(async () => (await size()).height > medium.height + 100, { what: "the device to grow" });
+      if (!ratioOk(await size())) throw new Error("the large device lost its shape");
+    });
+    await t.step("Drag the handle between the device and the steps", async () => {
+      const handle = panel().getByRole("separator", { name: "Resize the device" });
+      const before = await size();
+      const h = await handle.boundingBox();
+      await t.page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+      await t.page.mouse.down();
+      await t.page.mouse.move(h.x + h.width / 2, h.y - 120, { steps: 6 });
+      await t.page.mouse.up();
+      const after = await size();
+      if (after.height > before.height - 80) throw new Error(`dragging up 120px went ${before.height} → ${after.height}`);
+      if ((await panel().getByRole("radio", { checked: true }).count()) !== 0) throw new Error("a quick size still shows as picked after dragging");
+      await handle.focus();
+      await t.page.keyboard.press("ArrowDown");
+      await t.until(async () => (await size()).height > after.height + 10, { what: "↓ to make it taller" });
+    });
+    await t.step("Fit fills the panel and is remembered for the repository", async () => {
+      await t.tap(panel().getByRole("radio", { name: "Fit" }));
+      const fit = await size();
+      const p = await panel().boundingBox();
+      if (fit.height < p.height * 0.55) throw new Error(`Fit is ${fit.height}px in a ${p.height}px panel`);
+      await t.page.reload();
+      await t.see(panel().getByRole("radio", { name: "Fit", checked: true }), 20_000);
+      const kept = JSON.parse(await t.page.evaluate(() => localStorage.getItem("threadline.deviceSize")));
+      if (kept[t.repo] !== "fit") throw new Error(`kept ${JSON.stringify(kept)}`);
+      await t.tap(panel().getByRole("radio", { name: "M" }));
+    });
+    await t.step("F focuses on the device with the steps in a rail; Esc comes back", async () => {
+      await t.see(panel().locator("canvas[data-ready]"), 20_000);
+      const before = await size();
+      await t.page.locator("body").click({ position: { x: 5, y: 5 } }).catch(() => undefined);
+      await t.page.keyboard.press("f");
+      await t.see(panel().locator("ol[data-rail]"));
+      await t.see(panel().getByRole("button", { name: "Show the steps (F or Esc)" }));
+      const focused = await size();
+      if (focused.height < before.height + 40) throw new Error(`focus went ${before.height} → ${focused.height}`);
+      if (!ratioOk(focused)) throw new Error("the focused device lost its shape");
+      await shot("focus-light");
+      await t.page.keyboard.press("Escape");
+      await t.until(async () => (await panel().locator("ol[data-rail]").count()) === 0, { what: "Esc to leave focus" });
+      if (!(await panel().isVisible())) throw new Error("Esc closed the panel instead of leaving focus");
+    });
+    await t.step("Pop out shows it large over the window with the live step under it", async () => {
+      await t.tap(panel().getByRole("button", { name: "Pop out (O)" }));
+      const pop = t.page.getByRole("dialog", { name: "Budget, large" });
+      await t.see(pop);
+      await t.see(pop.getByText(/Running · Step \d+ of 16 · Step \d+/));
+      const big = await pop.locator("[class*=frames]").boundingBox();
+      const view = t.page.viewportSize();
+      if (big.height < view.height * 0.7) throw new Error(`the popped device is ${big.height}px in a ${view.height}px window`);
+      if (!ratioOk(big)) throw new Error("the popped device lost its shape");
+      await t.see(pop.locator("canvas[data-ready]"));
+      await t.see(panel().getByText("Shown in the pop-out"));
+      await shot("pop-light");
+      await t.page.keyboard.press("Escape");
+      await t.until(async () => (await pop.count()) === 0, { what: "Esc to close the pop-out" });
+      if (!(await panel().isVisible())) throw new Error("Esc closed the panel too");
+      await t.page.keyboard.press("o");
+      await t.see(pop);
+      await t.page.mouse.click(view.width - 12, view.height / 2);
+      await t.until(async () => (await pop.count()) === 0, { what: "a click outside to close the pop-out" });
+    });
+    await t.step("The screenshot fallback grows and pops out the same way", async () => {
+      await t.rpc("map.cancel", { repo: t.repo, feature: null, screen: "budget" });
+      await t.rpc("map.run", { repo: t.repo, screen: "cart" });
+      const cart = panel("Cart");
+      await t.see(cart.locator("img[data-ready]"), 20_000);
+      await t.tap(cart.getByRole("radio", { name: "L" }));
+      if (!ratioOk(await size("Cart"))) throw new Error("the screenshot lost its shape");
+      await t.page.keyboard.press("o");
+      const pop = t.page.getByRole("dialog", { name: "Cart, large" });
+      await t.see(pop.locator("img[data-ready]"));
+      const big = await pop.locator("[class*=frames]").boundingBox();
+      if (!ratioOk(big) || big.height < t.page.viewportSize().height * 0.7) throw new Error(`popped screenshot ${big.width}×${big.height}`);
+      await t.page.keyboard.press("Escape");
+    });
+    await t.step("Listed in the shortcuts dialog", async () => {
+      await t.page.keyboard.press("Meta+/");
+      const dialog = t.page.getByRole("dialog", { name: "Keyboard shortcuts" });
+      await t.see(dialog.getByText("Focus on the device (Esc to leave)"));
+      await t.see(dialog.getByText("Pop out the device (Esc to close)"));
+      await t.page.keyboard.press("Escape");
+    });
+    await t.step("Dark and Korean", async () => {
+      await t.theme("dark");
+      await t.lang("ko");
+      const cart = panel("Cart");
+      await t.see(cart.getByRole("radio", { name: "맞춤" }), 20_000);
+      await t.see(cart.getByRole("radio", { name: "L", checked: true }));
+      await t.see(cart.locator("img[data-ready]"), 20_000);
+      await t.see(cart.getByText("실행 중", { exact: true }).first());
+      await shot("panel-dark-ko");
+      await t.page.keyboard.press("f");
+      await t.see(cart.getByRole("button", { name: "단계 다시 보기 (F, Esc)" }));
+      await shot("focus-dark-ko");
+      await t.page.keyboard.press("Escape");
+      await t.page.keyboard.press("o");
+      await t.see(t.page.getByRole("dialog", { name: "Cart 크게 보기" }));
+      await t.see(cart.getByText("크게 보는 중"));
+      await shot("pop-dark-ko");
+      await t.page.keyboard.press("Escape");
     });
   },
 

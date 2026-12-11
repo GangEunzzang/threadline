@@ -40,6 +40,10 @@ export const commandText: Dict<CommandId | Scope> = {
     feature: "Feature",
     review: "Changes",
     composer: "Chat",
+    map: "Map run panel",
+    followRun: "Stay on this screen or follow the run",
+    focusDevice: "Focus on the device (Esc to leave)",
+    popOutDevice: "Pop out the device (Esc to close)",
   },
   ko: {
     palette: "명령 팔레트",
@@ -79,5 +83,9 @@ export const commandText: Dict<CommandId | Scope> = {
     feature: "기능 화면",
     review: "변경 내용",
     composer: "채팅",
+    map: "맵 실행 화면",
+    followRun: "이 화면에 머물기·실행 따라가기",
+    focusDevice: "기기 화면 크게 (Esc로 복귀)",
+    popOutDevice: "기기 화면 따로 띄우기 (Esc로 닫기)",
   },
 };

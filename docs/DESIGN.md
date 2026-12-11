@@ -229,6 +229,7 @@ No screen ships until each of these exists, in light and dark:
 - Every action is in ⌘K, with its shortcut shown. Menus and tooltips show shortcuts too. Shortcuts can be changed in Settings → Keyboard shortcuts; ⌘/ lists them.
 - Focus is always visible (2px `--tl-focus` ring, 2px offset; inside the edge for text fields) and never lost when a dialog closes. Esc closes the topmost layer.
 - Lists, menus and the palette move with ↑↓ and open with Enter.
+- Single letters without ⌘ work only where they are listed, never while typing: in the Map's run panel P follows or stays, F focuses on the device and O pops it out. They show in the shortcuts dialog.
 - **Korean, Japanese and Chinese input**: Enter while the IME is composing never sends. Tested in CI.
 - Drag and drop works wherever a file makes sense: chat, design options and issue text.
 
