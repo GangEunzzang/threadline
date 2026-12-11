@@ -199,7 +199,8 @@ pub async fn update_download(app: AppHandle, pending: State<'_, Arc<Pending>>) -
             say("fetch");
             git(&dir, &["fetch", "-q", "origin", "main"])?;
             let branch = git(&dir, &["rev-parse", "--abbrev-ref", "HEAD"])?;
-            let dirty = !git(&dir, &["status", "--porcelain"])?.is_empty();
+            // Untracked files (agent worktrees, scratch output) don't stop a fast-forward; only changes to tracked files do.
+            let dirty = !git(&dir, &["status", "--porcelain", "--untracked-files=no"])?.is_empty();
             let plan = source_plan(&branch, dirty)?;
             git(&dir, plan)?;
             say("build");

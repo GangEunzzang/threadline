@@ -83,6 +83,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- Updating a build made from source no longer fails with "uncommitted changes" when the checkout only has untracked files, such as agent worktrees; only changes to tracked files stop it.
 - A screen the map finds in a new commit joins the area that already holds its route, and a root HTML page such as `wishlist.html` becomes the area and screen **Wishlist**, not **Wishlist.html**.
 - Status colour stays in dots and icons: the Map headline's failing count is a pill next to **8 screens** instead of red text, the spec's "questions from the agent" heading is plain with an orange dot, and **Approved** in the spec history, **Saved** under a design round and **Approved** on the design canvas keep their words in the secondary text colour.
 - When the sidebar shows **Memory tight** or **Out of memory**, the usage next to it is just the memory, so it no longer cuts off mid-number at the 232px sidebar.
