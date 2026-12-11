@@ -1,12 +1,13 @@
 //! Live video of the simulator or Android device a run drives, captured as H.264 and served on this Mac's loopback.
-//! iOS: `idb video-stream --format h264`. Android: `adb exec-out screenrecord --output-format=h264`.
+//! iOS: raw `idb video-stream --format rbga` frames encoded by ffmpeg with VideoToolbox, or `idb video-stream --format h264`
+//! without ffmpeg. Android: `adb exec-out screenrecord --output-format=h264`.
 //! One capture per device, shared by every viewer and by back-to-back runs; it starts with the first viewer and stops a little after the last.
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -356,6 +357,147 @@ fn command(platform: Platform, device: &str) -> Command {
     }
 }
 
+/// Pictures a second of the raw iOS capture, read from idb and sent to the encoder at a steady pace. idb relays raw frames
+/// through Python at about 130 MB/s at best; asked for more, it falls behind and the picture lags by seconds.
+const RAW_FPS: u32 = 10;
+
+/// A simulator screen in pixels. idb's raw frames pad it to whole 16-pixel blocks, in BGRA despite the format's name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Screen {
+    width: u32,
+    height: u32,
+}
+
+impl Screen {
+    /// From `idb describe --json`.
+    fn described(json: &str) -> Option<Screen> {
+        let v: serde_json::Value = serde_json::from_str(json).ok()?;
+        let d = v.get("screen_dimensions")?;
+        let n = |k: &str| d.get(k)?.as_u64().and_then(|x| u32::try_from(x).ok()).filter(|x| *x > 0);
+        Some(Screen { width: n("width")?, height: n("height")? })
+    }
+
+    fn padded(self) -> (u32, u32) {
+        (self.width.div_ceil(16) * 16, self.height.div_ceil(16) * 16)
+    }
+
+    fn frame_bytes(self) -> usize {
+        let (w, h) = self.padded();
+        w as usize * h as usize * 4
+    }
+
+    /// ffmpeg turning raw frames into H.264 with VideoToolbox: half size, a key frame every second.
+    fn encoder_args(self) -> Vec<String> {
+        let (pw, ph) = self.padded();
+        let fps = RAW_FPS.to_string();
+        let half = (self.width / 2 + 1) & !1;
+        let mut args: Vec<String> = ["-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra"].map(String::from).to_vec();
+        args.extend(["-s".into(), format!("{pw}x{ph}"), "-r".into(), fps.clone(), "-i".into(), "-".into()]);
+        args.extend(["-vf".into(), format!("crop={}:{}:0:0,scale={half}:-2", self.width, self.height)]);
+        args.extend(["-c:v", "h264_videotoolbox", "-realtime", "1", "-bf", "0"].map(String::from));
+        // Without -flush_packets ffmpeg holds small pictures of a still screen in its 32 KB output buffer for seconds.
+        args.extend(["-g".into(), fps, "-b:v".into(), "4M".into(), "-flush_packets".into(), "1".into(), "-f".into(), "h264".into(), "-".into()]);
+        args
+    }
+}
+
+/// The newest raw frame, which the encoder side takes; frames it didn't take in time are dropped.
+#[derive(Default)]
+struct Latest {
+    frame: Mutex<(Option<Vec<u8>>, bool)>,
+    changed: Condvar,
+}
+
+/// Reads whole frames from idb, keeping only the newest.
+fn read_frames(mut from: impl Read, size: usize, latest: &Latest) {
+    let mut buf = vec![0u8; size];
+    while from.read_exact(&mut buf).is_ok() {
+        let Ok(mut slot) = latest.frame.lock() else { break };
+        let old = slot.0.replace(std::mem::take(&mut buf));
+        buf = old.unwrap_or_else(|| vec![0u8; size]);
+        drop(slot);
+        latest.changed.notify_all();
+    }
+    if let Ok(mut slot) = latest.frame.lock() {
+        slot.1 = true;
+    }
+    latest.changed.notify_all();
+}
+
+/// Writes the newest frame to the encoder at a steady RAW_FPS, again when nothing new came, so pictures go out evenly.
+fn pace_frames(mut to: impl Write, latest: &Latest) {
+    let period = Duration::from_secs(1) / RAW_FPS;
+    let mut current: Option<Vec<u8>> = None;
+    let mut next = Instant::now();
+    loop {
+        {
+            let Ok(slot) = latest.frame.lock() else { return };
+            let Ok(mut slot) = latest.changed.wait_while(slot, |s| current.is_none() && s.0.is_none() && !s.1) else { return };
+            if slot.1 {
+                return;
+            }
+            if let Some(f) = slot.0.take() {
+                current = Some(f);
+            }
+        }
+        let Some(frame) = current.as_ref() else { continue };
+        if to.write_all(frame).is_err() {
+            return;
+        }
+        next += period;
+        let now = Instant::now();
+        if next > now {
+            std::thread::sleep(next - now);
+        } else {
+            next = now;
+        }
+    }
+}
+
+/// A raw iOS capture encoded by ffmpeg: clean pictures, where `idb video-stream --format h264` smears after motion until
+/// its next key frame, 6–10 s later. Needs ffmpeg and the screen's size.
+fn raw_capture(device: &str) -> Option<(Vec<Child>, ChildStdout)> {
+    on_path("ffmpeg")?;
+    let screen = Screen::described(&output("idb", &["describe", "--udid", device, "--json"])?)?;
+    let mut idb = Command::new("idb")
+        .args(["video-stream", "--format", "rbga", "--fps", &RAW_FPS.to_string(), "--udid", device])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let Ok(mut ffmpeg) = Command::new("ffmpeg").args(screen.encoder_args()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else {
+        stop(&mut idb);
+        return None;
+    };
+    let (Some(raw), Some(to), Some(out)) = (idb.stdout.take(), ffmpeg.stdin.take(), ffmpeg.stdout.take()) else {
+        stop(&mut idb);
+        stop(&mut ffmpeg);
+        return None;
+    };
+    let latest = Arc::new(Latest::default());
+    let l = latest.clone();
+    let _ = std::thread::Builder::new().name("device-video-raw".into()).spawn(move || read_frames(raw, screen.frame_bytes(), &l));
+    let _ = std::thread::Builder::new().name("device-video-pace".into()).spawn(move || pace_frames(to, &latest));
+    Some((vec![idb, ffmpeg], out))
+}
+
+fn spawn(platform: Platform, device: &str) -> Option<(Vec<Child>, ChildStdout)> {
+    if platform == Platform::Ios
+        && let Some(raw) = raw_capture(device)
+    {
+        return Some(raw);
+    }
+    let mut child = command(platform, device).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    match child.stdout.take() {
+        Some(out) => Some((vec![child], out)),
+        None => {
+            stop(&mut child);
+            None
+        }
+    }
+}
+
 fn stop(child: &mut Child) {
     let _ = child.kill();
     let _ = child.wait();
@@ -366,11 +508,7 @@ fn capture(feed: &Feed, platform: Platform, device: &str) {
     let mut quick_ends = 0;
     loop {
         let started = Instant::now();
-        let Ok(mut child) = command(platform, device).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { break };
-        let Some(mut out) = child.stdout.take() else {
-            stop(&mut child);
-            break;
-        };
+        let Some((mut children, mut out)) = spawn(platform, device) else { break };
         let (tx, rx) = mpsc::channel::<Vec<u8>>();
         let _ = std::thread::Builder::new().name("device-video-read".into()).spawn(move || {
             let mut chunk = vec![0u8; 256 * 1024];
@@ -404,7 +542,7 @@ fn capture(feed: &Feed, platform: Platform, device: &str) {
                 Err(RecvTimeoutError::Disconnected) => break false,
             }
         };
-        stop(&mut child);
+        children.iter_mut().for_each(stop);
         if left || feed.unwatched_for().is_some() {
             break;
         }
@@ -503,6 +641,60 @@ mod tests {
         assert!(feed.state.lock().expect("lock").after(&mut next).is_empty());
         feed.add(unit(false, 7));
         assert_eq!(feed.state.lock().expect("lock").after(&mut next).iter().map(|u| u.data[0]).collect::<Vec<_>>(), vec![7]);
+    }
+
+    #[test]
+    fn raw_frames_are_sized_from_the_described_screen() {
+        let json = r#"{"name":"iPhone 17 Pro","screen_dimensions":{"width":1206,"height":2622,"density":3.0,"width_points":402,"height_points":874}}"#;
+        let screen = Screen::described(json).expect("screen");
+        assert_eq!(screen, Screen { width: 1206, height: 2622 });
+        assert_eq!(screen.padded(), (1216, 2624));
+        assert_eq!(screen.frame_bytes(), 12_763_136, "what idb sends per frame for this screen");
+        let args = screen.encoder_args().join(" ");
+        assert!(args.contains("-pix_fmt bgra -s 1216x2624"), "{args}");
+        assert!(args.contains("crop=1206:2622:0:0,scale=604:-2"), "{args}");
+        assert!(args.contains("-c:v h264_videotoolbox") && args.contains(&format!("-g {RAW_FPS}")), "{args}");
+        assert_eq!(Screen::described(r#"{"screen_dimensions":{"width":0,"height":10}}"#), None);
+        assert_eq!(Screen::described("not json"), None);
+    }
+
+    #[test]
+    fn only_the_newest_raw_frame_is_encoded_and_it_repeats_at_a_steady_pace() {
+        let latest = Latest::default();
+        let frames: Vec<u8> = [vec![1u8; 4], vec![2; 4], vec![3; 4]].concat();
+        read_frames(&frames[..], 4, &latest);
+        let slot = latest.frame.lock().expect("lock");
+        assert_eq!(slot.0.as_deref(), Some(&[3u8; 4][..]), "1 and 2 were never taken, so only 3 is kept");
+        assert!(slot.1, "the capture ended");
+        drop(slot);
+
+        let latest = Arc::new(Latest::default());
+        let (tx, rx) = mpsc::channel::<Vec<u8>>();
+        struct Sink(mpsc::Sender<Vec<u8>>);
+        impl Write for Sink {
+            fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+                self.0.send(b.to_vec()).map_err(|_| std::io::ErrorKind::BrokenPipe)?;
+                Ok(b.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let l = latest.clone();
+        let pacer = std::thread::spawn(move || pace_frames(Sink(tx), &l));
+        if let Ok(mut s) = latest.frame.lock() {
+            s.0 = Some(vec![7; 4]);
+        }
+        latest.changed.notify_all();
+        let period = Duration::from_secs(1) / RAW_FPS;
+        let first = rx.recv_timeout(period * 4).expect("a frame");
+        let again = rx.recv_timeout(period * 4).expect("the same frame again");
+        assert_eq!((first, again), (vec![7; 4], vec![7; 4]));
+        if let Ok(mut s) = latest.frame.lock() {
+            s.1 = true;
+        }
+        latest.changed.notify_all();
+        pacer.join().expect("pacer stops when the capture ends");
     }
 
     #[test]

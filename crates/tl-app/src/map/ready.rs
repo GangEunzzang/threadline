@@ -288,6 +288,17 @@ impl App {
         for p in history {
             push(self.mac_need(p, &facts, None), &mut out);
         }
+        let simulator = |p: &Probe| matches!(p, Probe::Simulator { .. } | Probe::IdbCompanion { .. });
+        let drives_simulator = commands.iter().any(|j| programs(j).iter().any(|p| matches!(p.as_str(), "idb" | "idb_companion")))
+            || history.iter().any(simulator)
+            || out.iter().any(|n| probe_for_id(&n.id).as_ref().is_some_and(simulator));
+        let ffmpeg = Probe::Cli { name: "ffmpeg".into() };
+        // Without ffmpeg the simulator video falls back to idb's own H.264, so this is only offered when installs are allowed.
+        if drives_simulator && self.ready_settings().install_without_asking && ports.probes.state(&ffmpeg) == ProbeState::Missing {
+            let mut need = self.mac_need(&ffmpeg, &facts, None);
+            need.detail = t!("For clean simulator video in the run panel.", "실행 패널의 깨끗한 시뮬레이터 영상용");
+            push(need, &mut out);
+        }
         let services: u32 = out.iter().filter(|n| n.service).map(|n| n.wait_s).sum();
         for n in out.iter_mut().filter(|n| n.service) {
             n.wait_s = services.max(n.wait_s);

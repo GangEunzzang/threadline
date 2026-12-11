@@ -391,3 +391,23 @@ fn a_helper_that_dies_in_a_single_run_is_restarted_and_the_run_goes_again() {
     assert_eq!(started(&q).len(), 1, "with the setting off a single run isn't run again");
     assert!(q.app.queue_view().ready.is_none());
 }
+
+#[test]
+fn ffmpeg_for_clean_simulator_video_is_installed_only_when_installs_are_allowed() {
+    let p = parts();
+    map(&p, vec![screen("home", "idb ui tap 10 10")]);
+    p.probes.set(Probe::Cli { name: "ffmpeg".into() }, ProbeState::Missing);
+    let answer = p.app.get_ready(ReadyGoal::Screen { screen: "home".into() }, false).expect("checks");
+    assert!(answer.go, "without ffmpeg the video falls back to idb's own H.264, so nothing waits for it");
+
+    let q = parts();
+    map(&q, vec![screen("home", "idb ui tap 10 10")]);
+    q.probes.set(Probe::Cli { name: "ffmpeg".into() }, ProbeState::Missing);
+    q.probes.facts.lock().expect("lock").brew = true;
+    q.app.set_ready_settings(ReadySettings { fix_without_asking: true, install_without_asking: true }).expect("saves");
+    assert!(!q.app.get_ready(ReadyGoal::Screen { screen: "home".into() }, false).expect("checks").go);
+    wait_until("ffmpeg to install without a yes", || started(&q).iter().any(|s| s.1.contains("brew install ffmpeg")));
+    q.probes.set(Probe::Cli { name: "ffmpeg".into() }, ProbeState::Ready);
+    finish_last(&q, "#ready#", 0, "Installed");
+    wait_until("the run to start", || started(&q).iter().any(|s| s.0.ends_with("#map#home")));
+}
