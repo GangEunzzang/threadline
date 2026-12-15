@@ -4,7 +4,8 @@
 # Needs adb (Android SDK platform-tools) and a running emulator or device with the app installed.
 # With more than one connected, set ANDROID_SERIAL to the one to use.
 #
-# Threadline sets THREADLINE_RUN_DIR, THREADLINE_SCREEN and THREADLINE_JOURNEYS.
+# Threadline sets THREADLINE_RUN_DIR, THREADLINE_SCREEN and THREADLINE_JOURNEYS, and ANDROID_SERIAL when the
+# repository's map runs on Android. The device goes into manifest.json, so the run panel shows its screen as video.
 # Each step leaves a screenshot and a line in manifest.json in that folder.
 
 set -u
@@ -15,6 +16,8 @@ RUN_DIR="${THREADLINE_RUN_DIR:-$(mktemp -d)}"
 SCREEN="${THREADLINE_SCREEN:-}"
 STEP_TIMEOUT="${THREADLINE_STEP_TIMEOUT:-60}"
 mkdir -p "$RUN_DIR"
+SERIAL="${ANDROID_SERIAL:-$(adb get-serialno 2>/dev/null | tr -d '\r')}"
+case "$SERIAL" in ""|unknown) SERIAL="" ;; *) export ANDROID_SERIAL="$SERIAL" ;; esac
 
 # Steps per journey, by the journey's name in threadline/map.json. Each line is
 #   step "name" <command>     run a command, then take a screenshot
@@ -50,7 +53,7 @@ FAILED=0
 JOURNEY=""
 
 write_manifest() {
-  printf '{"target":"Android","steps":[%s]}\n' "$STEPS" > "$RUN_DIR/manifest.json"
+  printf '{"target":"Android"%s,"steps":[%s]}\n' "${SERIAL:+,\"device\":\"$(json "$SERIAL")\"}" "$STEPS" > "$RUN_DIR/manifest.json"
 }
 
 tap() { adb shell input tap "$1" "$2"; }

@@ -13,6 +13,7 @@ import { ComputerApps } from "./ComputerApps";
 import { SharedFolders } from "./SharedFolders";
 import styles from "./Setup.module.css";
 import { SecretsEnv } from "./SecretsEnv";
+import { DevicePlatform } from "./DevicePlatform";
 import { Starters, useStarters } from "./Starters";
 
 type State = "ok" | "fix" | "optional";
@@ -23,7 +24,7 @@ const text: Dict<
   | "agent" | "defaultAgent" | "and" | "installedOne" | "installedMany" | "noAgent"
   | "checks" | "checksBody" | "checksLabel" | "autoRuns" | "autoRunsBody" | "autoRunsLabel"
   | "mapFollows" | "mapFollowsBody" | "autoRepair" | "autoRepairBody" | "featureDocs" | "featureDocsBody" | "featureDocsLabel" | "featureDocsDir"
-  | "preview" | "previewBody" | "previewCommand" | "previewUrl"
+  | "preview" | "previewBody" | "previewCommand" | "previewUrl" | "device"
   | "folders" | "foldersBody" | "foldersSetup" | "foldersCopy" | "foldersHint" | "foldersShared" | "sharedHint"
   | "guides" | "guidesBody" | "guidesLabel" | "guidesFound"
   | "scope" | "scopeBody" | "scopeApp" | "scopeIgnore" | "scopeHint"
@@ -123,6 +124,7 @@ const text: Dict<
     almost: "Almost ready. Here’s what Threadline found.",
     lead: "We checked your repository and filled in what we could. Change anything that looks wrong.",
     looking: "Looking at your repository…",
+    device: "Device for map runs",
     journeys: "Journey command",
   },
   ko: {
@@ -216,6 +218,7 @@ const text: Dict<
     lead: "저장소를 살펴보고 채울 수 있는 건 채웠어요. 틀린 게 있으면 고쳐요.",
     looking: "저장소를 살펴보는 중…",
     journeys: "사용 흐름 명령",
+    device: "지도 실행 기기",
   },
 };
 
@@ -364,6 +367,9 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
         </Row>
         <Row state={starters.data?.some((s) => s.exists) ? "ok" : "optional"} title={t("journeys")}>
           <Starters repo={repo.path} />
+        </Row>
+        <Row state={config.platform ? "ok" : "optional"} title={t("device")}>
+          <DevicePlatform repo={repo.path} value={config.platform ?? null} onChange={(platform) => set({ platform })} />
         </Row>
         <Row state={(config.design_guides?.length ?? 0) > 0 || (report.design.guides.length ?? 0) > 0 ? "ok" : "optional"} title={t("guides")}>
           <span>{t("guidesBody")}</span>

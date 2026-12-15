@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { macCalls, pretendMac, SIM_UDID } from "../lib/mac.mjs";
+import { macCalls, pretendAndroid, pretendMac, SIM_UDID } from "../lib/mac.mjs";
+import { ROOT } from "../lib/paths.mjs";
 import { batchDone, fleet, makeFrames } from "../lib/fleet.mjs";
 import { measureFps, measureUnits } from "../lib/stream.mjs";
 import { git } from "../lib/repo.mjs";
@@ -22,6 +23,7 @@ const READY_PORT = "Get ready: another checkout's server holds the port";
 const READY_AUTO = "Get ready: Docker starts without asking by default";
 const READY_AGAIN = "A single run whose helper dies runs again by itself";
 const BIGGER = "See the device bigger: resize then focus then pop out";
+const ANDROID_RUN = "Run journeys on an Android emulator";
 
 // Blocker journeys run on a pretend Mac (fakes/mac): nothing real starts, installs or opens.
 export const env = ({ fakeDir, journey }) => {
@@ -34,6 +36,7 @@ export const env = ({ fakeDir, journey }) => {
   if (journey === READY_DOCKER || journey === READY_AUTO) return pretendMac({ fakeDir, tools: ["docker"], apps: ["Docker"], state: { docker: "stopped", docker_start_ms: process.env.READY_SHOTS ? 12_000 : 3000 } });
   if (journey === READY_HEAL || journey === READY_AGAIN) return pretendMac({ fakeDir, tools: ["idb_companion"], state: { simulator: "booted", companion_start_ms: process.env.READY_SHOTS ? 15_000 : 3000 } });
   if (journey === READY_INSTALL) return pretendMac({ fakeDir, tools: ["brew"] });
+  if (journey === ANDROID_RUN) return { ...pretendAndroid({ fakeDir, has: ["sdk", "adb", "emulator", "image", "avd"], state: { android: "off", android_boot_ms: 1000 } }), THREADLINE_PACKAGE: "com.acme.shop" };
   return {};
 };
 
@@ -181,6 +184,13 @@ const readyPanel = (t) => t.page.getByRole("alert").or(t.page.getByRole("status"
 
 // READY_PORT reads the real listener with lsof and ps, as the Mac has them.
 export const macOnly = [DOCKER_MISSING, READY_PORT];
+
+/** The adb starter Threadline writes, with a few steps for the shop's Home journey. */
+function androidShop(t) {
+  const steps = ['    "Add to cart")', '      step "Taps the first product" tap 200 400', '      step "Adds it to the cart" tap 200 700', "      pause 10", '      step "Opens the cart" key BACK', "      ;;"].join("\n");
+  const script = readFileSync(join(ROOT, "crates/tl-core/src/starters/android.sh"), "utf8").replace("__PACKAGE__", "com.acme.shop").replace("__SCHEME__", "").replace("    *) ;;", `${steps}\n    *) ;;`);
+  return t.fixture("shop", { files: { "threadline/map.json": SHOP_MAP("bash threadline/journeys/android.sh"), "threadline/journeys/android.sh": script, "threadline/config.json": { platform: "android" } } });
+}
 
 export default {
   [GLANCE]: async (t) => {
@@ -1286,6 +1296,44 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
       if (macCalls(t.fakeDir, "idb_companion").length !== 1) throw new Error("the helper didn't start once");
       const runs = await t.rpc("map.runs", { repo: t.repo, screen: "home", feature: null });
       if (runs.length !== 2) throw new Error(`ran ${runs.length} times`);
+    });
+  },
+  [ANDROID_RUN]: async (t) => {
+    const repo = androidShop(t);
+    await t.open(repo, { name: "map" });
+    await askFirst(t);
+    const panel = t.page.getByRole("complementary", { name: "Home" });
+    await t.step("The emulator is off: the run asks to start it, without a window", async () => {
+      await runHome(t);
+      const start = t.page.getByRole("alert", { name: "No Android emulator is running" });
+      await t.see(start, 30_000);
+      await t.tap(start.getByRole("button", { name: "Start Pixel_7" }));
+      await t.until(async () => (await t.rpc("map.runs", { repo: t.repo, screen: "home", feature: null })).length >= 2, { timeout: 30_000, what: "the run to start again once the emulator is up" });
+      const call = macCalls(t.fakeDir, "emulator").find((c) => c.args.includes("-avd"));
+      if (!call?.args.includes("-no-window")) throw new Error(`the emulator started with ${JSON.stringify(call?.args)}`);
+    });
+    await t.step("The journey drives emulator-5554 and its screen plays as video", async () => {
+      const stream = await t.until(async () => (await t.rpc("map.runs", { repo: t.repo, screen: "home", feature: null })).find((r) => r.stream)?.stream, { timeout: 30_000, what: "the run to get the emulator's video" });
+      if (stream.kind !== "h264" || !stream.url.endsWith("/device/emulator-5554")) throw new Error(JSON.stringify(stream));
+      await t.see(panel.locator("canvas[data-ready]"), 15_000);
+      if (!macCalls(t.fakeDir, "adb").some((c) => c.args.includes("screenrecord") && c.args.includes("emulator-5554"))) throw new Error("adb screenrecord wasn't asked for the emulator");
+      await snap(t, "map-android-run", async () => {
+        if (!(await panel.locator("canvas[data-ready]").isVisible().catch(() => false))) await t.tap(t.page.getByRole("button", { name: "Watch", exact: true }).first());
+        await t.see(panel.locator("canvas[data-ready]"), 15_000);
+      });
+    });
+    await t.step("Every step passed with a screenshot, and the taps went through adb", async () => {
+      const run = await t.until(async () => (await t.rpc("map.runs", { repo: t.repo, screen: "home", feature: null })).find((r) => r.finished_ms && r.exit_code === 0), { timeout: 45_000, what: "a passing run" });
+      if (run.target !== "Android" || run.steps.length !== 4 || run.steps.some((s) => s.status !== "pass" || !s.screenshot)) throw new Error(JSON.stringify(run.steps));
+      const taps = macCalls(t.fakeDir, "adb").filter((c) => c.args.join(" ").includes("input tap"));
+      if (taps.length !== 2 || !taps.every((c) => c.args[1] === "emulator-5554")) throw new Error(`taps: ${JSON.stringify(taps.map((c) => c.args))}`);
+      await t.see(panel.getByText("Opens the cart"), 15_000);
+    });
+    await t.step("Dark", async () => {
+      await t.theme("dark");
+      await t.tap(t.page.getByText("Home", { exact: true }).first());
+      await t.tap(t.page.getByRole("tab", { name: "Runs" }));
+      await t.see(t.page.getByText("on Android").first(), 15_000);
     });
   },
   ...BEFORE_AFTER,

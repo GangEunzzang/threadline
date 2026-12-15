@@ -1,6 +1,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { macCalls, pretendAndroid } from "../lib/mac.mjs";
+import { snap } from "../lib/showcase.mjs";
+
+const ANDROID = "Get an Android emulator ready for map runs";
+
+// The Android journey runs on a pretend Mac with a pretend SDK (fakes/mac): nothing is downloaded and no emulator starts.
+export const env = ({ fakeDir, journey }) => (journey === ANDROID ? pretendAndroid({ fakeDir, tools: ["brew"], state: { android: "off", android_boot_ms: 1500 } }) : {});
+
 const config = (repo) => JSON.parse(readFileSync(join(repo, "threadline", "config.json"), "utf8"));
 
 export default {
@@ -85,6 +93,70 @@ export default {
       await t.nav("저장소 설정");
       await t.see(t.page.getByLabel("점검 명령"));
       await t.see("저장하고 닫기");
+    });
+  },
+  [ANDROID]: async (t) => {
+    const repo = t.fixture("pocket");
+    await t.open(repo);
+    const card = (title) => t.page.getByRole("alert", { name: title });
+    const openAndroid = async () => {
+      const android = t.page.getByRole("radio", { name: "Android", exact: true });
+      if (!(await android.isVisible().catch(() => false))) await t.nav("Repository setup");
+      if ((await android.getAttribute("aria-checked")) !== "true") await t.tap(android);
+      await android.scrollIntoViewIfNeeded();
+      await t.page.mouse.wheel(0, 180);
+    };
+    const fix = async (title, button) => {
+      await t.see(card(title), 20_000);
+      await t.tap(card(title).getByRole("button", { name: button, exact: true }));
+    };
+    await t.step("Pick Android as the device for map runs", async () => {
+      await t.nav("Repository setup");
+      await t.tap(t.page.getByRole("radio", { name: "Android", exact: true }));
+      await t.see(card("The Android SDK isn’t installed"), 15_000);
+      await snap(t, "setup-android-sdk", async () => {
+        await openAndroid();
+        await t.see(card("The Android SDK isn’t installed"), 15_000);
+      });
+    });
+    await t.step("Install the SDK's command-line tools with Homebrew", async () => {
+      await fix("The Android SDK isn’t installed", "Install with Homebrew");
+      await t.see(card("`adb` isn’t installed"), 30_000);
+      if (!macCalls(t.fakeDir, "brew").some((c) => c.args.includes("android-commandlinetools"))) throw new Error("brew wasn't asked for android-commandlinetools");
+    });
+    await t.step("Install adb and the emulator", async () => {
+      await fix("`adb` isn’t installed", "Install");
+      await fix("The Android emulator isn’t installed", "Install");
+      await t.see(card("No Android virtual device yet"), 30_000);
+      const pkgs = macCalls(t.fakeDir, "sdkmanager").flatMap((c) => c.args);
+      if (!pkgs.includes("platform-tools") || !pkgs.includes("emulator")) throw new Error(`sdkmanager got ${pkgs.join(" ")}`);
+    });
+    await t.step("Create a virtual device", async () => {
+      await fix("No Android virtual device yet", "Create it");
+      await t.see(card("No Android emulator is running"), 30_000);
+      const made = macCalls(t.fakeDir, "avdmanager").find((c) => c.args[0] === "create");
+      if (!made?.args.includes("threadline_api35")) throw new Error(`avdmanager got ${JSON.stringify(made?.args)}`);
+    });
+    await t.step("Start it without a window", async () => {
+      await fix("No Android emulator is running", "Start threadline_api35");
+      await t.see(t.page.getByText("Runs drive emulator-5554."), 30_000);
+      const start = macCalls(t.fakeDir, "emulator").find((c) => c.args.includes("-avd"));
+      if (!start?.args.includes("-no-window")) throw new Error(`the emulator started with ${JSON.stringify(start?.args)}`);
+      await t.see(t.page.getByText("emulator-5554", { exact: true }));
+      await snap(t, "setup-android-ready", async () => {
+        await openAndroid();
+        await t.see(t.page.getByText("Runs drive emulator-5554."), 15_000);
+      });
+    });
+    await t.step("Save: the repository's map runs on Android", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Save and close" }));
+      await t.until(() => config(repo).platform === "android", { what: "platform android in threadline/config.json" });
+    });
+    await t.step("Dark and Korean", async () => {
+      await t.theme("dark");
+      await t.lang("ko");
+      await t.nav("저장소 설정");
+      await t.see(t.page.getByText("emulator-5554에서 실행."), 15_000);
     });
   },
 };

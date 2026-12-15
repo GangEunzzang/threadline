@@ -46,6 +46,12 @@ pub enum Probe {
         device: Option<String>,
     },
     Emulator,
+    /// The Android SDK's command-line tools.
+    AndroidSdk,
+    /// A package of the Android SDK: `adb` (platform-tools) or `emulator`.
+    AndroidTool { name: String },
+    /// An Android virtual device to start.
+    Avd,
     Cli { name: String },
     Port { port: u16 },
     /// The helper idb drives a simulator through, listening on `/tmp/idb/<udid>_companion.sock`.
@@ -81,6 +87,7 @@ pub struct MachineFacts {
     pub emulator: Option<(String, String)>,
     /// Where idb keeps its companions' sockets; `/tmp/idb` when empty.
     pub idb_dir: String,
+    pub android: crate::android::AndroidFacts,
 }
 
 /// A fix started from a card, as the card shows it.
@@ -151,6 +158,15 @@ pub fn probe_for_id(id: &str) -> Option<Probe> {
     }
     if id == "emulator" || id == "android-emulator" {
         return Some(Probe::Emulator);
+    }
+    if id == "android-sdk" {
+        return Some(Probe::AndroidSdk);
+    }
+    if id == "avd" || id == "android-avd" {
+        return Some(Probe::Avd);
+    }
+    if let Some(name) = id.strip_prefix("android:").filter(|n| matches!(*n, "adb" | "emulator")) {
+        return Some(Probe::AndroidTool { name: name.to_string() });
     }
     if id == "idb-companion" || id == "idb_companion" {
         return Some(Probe::IdbCompanion { udid: None });
@@ -393,9 +409,43 @@ pub fn blocker_for(probe: &Probe, state: &ProbeState, facts: &MachineFacts, need
             b.id = "emulator".into();
             b.title = t!("No Android emulator is running", "Android 에뮬레이터가 꺼져 있어요");
             b.detail = t!("The run needs a device that adb can see.", "adb가 볼 수 있는 기기가 필요해요.");
-            if let Some((avd, emulator)) = &facts.emulator {
-                b.fixes.push(BlockerFix { label: t!("Start {avd}", "{avd} 켜기"), action: FixAction::Command { command: format!("nohup '{emulator}' -avd {avd} >/dev/null 2>&1 &") } });
+            let a = &facts.android;
+            let start = facts.emulator.clone().or_else(|| Some((a.avds.first()?.clone(), a.emulator.clone()?)));
+            if let Some((avd, emulator)) = start {
+                b.detail = t!("The run needs a device that adb can see. It starts without a window; its screen shows in the run panel.", "adb가 볼 수 있는 기기가 필요해요. 창 없이 켜고 화면은 실행 패널에 보여요.");
+                b.fixes.push(BlockerFix { label: t!("Start {avd}", "{avd} 켜기"), action: FixAction::Command { command: crate::android::start_command(&emulator, &avd) } });
             }
+        }
+        Probe::AndroidSdk => {
+            b.id = "android-sdk".into();
+            b.title = t!("The Android SDK isn’t installed", "Android SDK가 설치돼 있지 않아요");
+            b.detail = t!("Map runs on Android need its command-line tools: adb, the emulator and a system image.", "Android 지도 실행에는 명령줄 도구(adb, 에뮬레이터, 시스템 이미지)가 필요해요.");
+            if facts.brew {
+                b.fixes.push(BlockerFix { label: t!("Install with Homebrew", "Homebrew로 설치"), action: FixAction::Command { command: "brew install --cask android-commandlinetools".into() } });
+            }
+            b.fixes.push(BlockerFix { label: t!("How to install", "설치 방법"), action: FixAction::Url { url: "https://developer.android.com/studio#command-line-tools-only".into() } });
+        }
+        Probe::AndroidTool { name } => {
+            let a = &facts.android;
+            let package = if name == "adb" { "platform-tools" } else { "emulator" };
+            b.id = format!("android:{name}");
+            b.title = if name == "adb" { t!("`adb` isn’t installed", "`adb`가 설치돼 있지 않아요") } else { t!("The Android emulator isn’t installed", "Android 에뮬레이터가 설치돼 있지 않아요") };
+            b.detail = t!("It comes with the Android SDK as the `{package}` package.", "Android SDK의 `{package}` 패키지에 들어 있어요.");
+            if let Some(sdkmanager) = &a.sdkmanager {
+                b.fixes.push(BlockerFix { label: t!("Install", "설치"), action: FixAction::Command { command: crate::android::install_command(sdkmanager, a.sdk.as_deref(), package) } });
+            } else if name == "adb" && facts.brew {
+                b.fixes.push(BlockerFix { label: t!("Install with Homebrew", "Homebrew로 설치"), action: FixAction::Command { command: "brew install --cask android-platform-tools".into() } });
+            }
+            b.fixes.push(BlockerFix { label: t!("How to install", "설치 방법"), action: FixAction::Url { url: "https://developer.android.com/tools".into() } });
+        }
+        Probe::Avd => {
+            b.id = "avd".into();
+            b.title = t!("No Android virtual device yet", "Android 가상 기기가 아직 없어요");
+            b.detail = t!("Threadline makes a Pixel 7 on Android 15 called {name}. The system image is about 1.5 GB.", "Android 15 Pixel 7 기기({name})를 만들어요. 시스템 이미지는 약 1.5GB예요.", name = crate::android::AVD_NAME);
+            if let Some(command) = crate::android::create_avd_command(&facts.android) {
+                b.fixes.push(BlockerFix { label: t!("Create it", "만들기"), action: FixAction::Command { command } });
+            }
+            b.fixes.push(BlockerFix { label: t!("About virtual devices", "가상 기기 안내"), action: FixAction::Url { url: "https://developer.android.com/studio/run/managing-avds".into() } });
         }
         Probe::Cli { name } => {
             b.id = format!("cli:{name}");
@@ -445,6 +495,9 @@ pub fn probe_name(probe: &Probe) -> String {
         Probe::Docker => "Docker Desktop".into(),
         Probe::Simulator { .. } => t!("Simulator", "시뮬레이터"),
         Probe::Emulator => t!("Android emulator", "Android 에뮬레이터"),
+        Probe::AndroidSdk => "Android SDK".into(),
+        Probe::AndroidTool { name } => format!("`{name}`"),
+        Probe::Avd => t!("Android virtual device", "Android 가상 기기"),
         Probe::Cli { name } => format!("`{name}`"),
         Probe::Port { port } => t!("Port {port}", "{port}번 포트"),
         Probe::IdbCompanion { .. } => t!("Simulator control helper (idb_companion)", "시뮬레이터 제어 도우미(idb_companion)"),
@@ -561,7 +614,8 @@ pub fn wait_for(probe: Option<&Probe>) -> u32 {
     match probe {
         Some(Probe::Docker | Probe::Simulator { .. } | Probe::Emulator) => 120,
         Some(Probe::IdbCompanion { .. }) => 30,
-        Some(Probe::Cli { .. }) => 600,
+        Some(Probe::Cli { .. } | Probe::AndroidSdk | Probe::AndroidTool { .. }) => 600,
+        Some(Probe::Avd) => 1200,
         _ => 30,
     }
 }
@@ -677,5 +731,34 @@ mod tests {
         assert!(bad.into_blocker().expect("card").fixes.is_empty(), "only https links");
         assert_eq!(probe_for_id("port:5432"), Some(Probe::Port { port: 5432 }));
         assert_eq!(probe_for_id("cli:maestro"), Some(Probe::Cli { name: "maestro".into() }));
+    }
+
+    #[test]
+    fn android_cards_install_create_and_start_without_a_window() {
+        let a = crate::android::AndroidFacts {
+            sdk: Some("/sdk".into()),
+            sdkmanager: Some("/sdk/cmdline-tools/latest/bin/sdkmanager".into()),
+            avdmanager: Some("/sdk/cmdline-tools/latest/bin/avdmanager".into()),
+            emulator: Some("/sdk/emulator/emulator".into()),
+            avds: vec!["Pixel_7".into()],
+            abi: "arm64-v8a".into(),
+            ..Default::default()
+        };
+        let facts = MachineFacts { brew: true, android: a, ..MachineFacts::default() };
+        let cmd = |b: &Blocker| match &b.fixes[0].action {
+            FixAction::Command { command } => command.clone(),
+            other => panic!("{other:?}"),
+        };
+        let sdk = blocker_for(&Probe::AndroidSdk, &ProbeState::Missing, &facts, None);
+        assert_eq!(cmd(&sdk), "brew install --cask android-commandlinetools");
+        let no_brew = blocker_for(&Probe::AndroidSdk, &ProbeState::Missing, &MachineFacts::default(), None);
+        assert!(matches!(no_brew.fixes[0].action, FixAction::Url { .. }));
+        let adb = blocker_for(&Probe::AndroidTool { name: "adb".into() }, &ProbeState::Missing, &facts, None);
+        assert_eq!((adb.id.as_str(), cmd(&adb).as_str()), ("android:adb", "yes | '/sdk/cmdline-tools/latest/bin/sdkmanager' --sdk_root='/sdk' 'platform-tools'"));
+        assert!(cmd(&blocker_for(&Probe::Avd, &ProbeState::Missing, &facts, None)).contains("create avd -n threadline_api35"));
+        let start = blocker_for(&Probe::Emulator, &ProbeState::Stopped, &facts, None);
+        assert!(cmd(&start).contains("-avd Pixel_7 -no-window"), "{}", cmd(&start));
+        assert_eq!(probe_for_id("android:emulator"), Some(Probe::AndroidTool { name: "emulator".into() }));
+        assert_eq!(probe_for_id("android-sdk"), Some(Probe::AndroidSdk));
     }
 }
