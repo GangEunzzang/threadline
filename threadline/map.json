@@ -1795,7 +1795,11 @@
             "apps/desktop/src/features/workspace-setup/SecretsEnv.tsx",
             "apps/desktop/src/shared/theme.ts",
             "apps/desktop/src/shared/i18n.ts",
-            "apps/desktop/src/shared/notifyPrefs.ts"
+            "apps/desktop/src/shared/notifyPrefs.ts",
+            "apps/desktop/src/features/settings/NotificationsSection.tsx",
+            "apps/desktop/src/features/settings/Notifications.module.css",
+            "apps/desktop/src/app/notify.ts",
+            "apps/desktop/src/app/links.ts"
           ],
           "journeys": [
             {
@@ -1888,6 +1892,33 @@
               "pass_when": "GitHub, GitLab and the other hosts are listed as not set up, with no load error",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs settings"
+            },
+            {
+              "name": "Ping Discord and Slack when a feature waits on you",
+              "steps": [
+                "Sidebar → Settings → Notifications",
+                "Paste a Discord webhook, Save, Send test",
+                "Paste a Slack webhook, Save",
+                "Group pings: Right away",
+                "An agent asks a question in a feature",
+                "Turn questions off and let another agent ask",
+                "Open the threadline:// link from the ping",
+                "Look again in dark"
+              ],
+              "pass_when": "Discord and Slack each get one message naming the feature, what it needs and its threadline:// link; a turned-off kind sends nothing; the link opens the feature; the webhook address never comes back from the service or shows in its log",
+              "watch_out": "Webhook addresses are secrets: only whether one is saved comes back",
+              "command": "node apps/desktop/e2e/run.mjs settings --journey \"Ping Discord and Slack when a feature waits on you\""
+            },
+            {
+              "name": "A webhook that isn't one is turned down",
+              "steps": [
+                "Sidebar → Settings → Notifications",
+                "Paste https://example.com/hook as the Discord webhook and Save",
+                "Switch to Korean"
+              ],
+              "pass_when": "The address is refused with where a Discord webhook address starts, and nothing is saved",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs settings --journey \"A webhook that isn't one is turned down\""
             }
           ]
         },
