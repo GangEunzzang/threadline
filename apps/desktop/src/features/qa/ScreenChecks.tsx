@@ -1,7 +1,7 @@
 import type { FeatureScreen, FeatureView } from "@threadline/api-client";
 import { Button } from "@threadline/ui";
 import { showsHere } from "../../entities/blocker";
-import { FeatureReady, useFeatureReadyGate } from "../../entities/map";
+import { FeatureReady, ScreensChanged, useFeatureReadyGate } from "../../entities/map";
 import { QueueLine, RunsPanel } from "../../entities/run";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
@@ -128,6 +128,7 @@ export function ScreenChecks({ repo, feature }: { repo: string; feature: Feature
         </div>
       )}
       {data && data.map_exists && data.screens.length === 0 && <p className={styles.help}>{t("noScreens")}</p>}
+      {data && data.screens.some((s) => s.visual) && <ScreensChanged repo={repo} feature={feature.id} screens={data.screens} />}
       {data?.screens.map((s) => <Screen key={s.id} repo={repo} feature={feature} screen={s} busy={run.isPending || mine || ready.checking || !!feature.last_run?.running} onRunAgain={() => ready.run(() => run.mutate(s.id), s.id)} />)}
     </section>
   );

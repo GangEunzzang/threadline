@@ -147,8 +147,17 @@ pub enum Request {
     WorktreesKeep { repo: String, id: FeatureId, keep: bool },
     #[serde(rename = "worktrees.remove")]
     WorktreesRemove { repo: String, id: FeatureId },
+    /// Agent runs, newest first, with tokens, time and cost; `feature` limits them to one feature.
     #[serde(rename = "runs.list")]
-    RunsList { repo: String },
+    RunsList {
+        repo: String,
+        #[serde(default)]
+        #[ts(optional)]
+        feature: Option<FeatureId>,
+    },
+    /// The price table costs are estimated with, and the file that changes it.
+    #[serde(rename = "usage.prices")]
+    UsagePrices,
     /// Builds, checks, pull requests and map runs that ended in the last two weeks, newest first.
     #[serde(rename = "work.finished")]
     WorkFinished { repo: String },
@@ -230,6 +239,9 @@ pub enum Request {
     MapRun { repo: String, screen: String },
     #[serde(rename = "map.runs")]
     MapRuns { repo: String, screen: String, feature: Option<tl_core::FeatureId> },
+    /// A feature's newest capture of a screen next to the repository's, with the changed areas.
+    #[serde(rename = "map.visual")]
+    MapVisual { repo: String, screen: String, feature: tl_core::FeatureId },
     #[serde(rename = "map.cancel")]
     MapCancel { repo: String, feature: Option<tl_core::FeatureId>, screen: String },
     #[serde(rename = "map.run_all")]
@@ -992,10 +1004,11 @@ impl Request {
             | MessageSendQueued { repo, .. }
             | RunStop { repo, .. }
             | ToolsAllow { repo, .. }
-            | RunsList { repo }
+            | RunsList { repo, .. }
             | WorkFinished { repo }
             | QaScreens { repo, .. }
             | MapRuns { repo, .. }
+            | MapVisual { repo, .. }
             | MapRunFile { repo, .. } => Some(PhoneScope::Repo(repo)),
             _ => None,
         }

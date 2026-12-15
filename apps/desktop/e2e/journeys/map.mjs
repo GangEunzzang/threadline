@@ -6,6 +6,7 @@ import { batchDone, fleet, makeFrames } from "../lib/fleet.mjs";
 import { measureFps, measureUnits } from "../lib/stream.mjs";
 import { git } from "../lib/repo.mjs";
 import { showcase, snap } from "../lib/showcase.mjs";
+import { BEFORE_AFTER } from "../lib/beforeAfter.mjs";
 
 const DOCKER_OFF = "Docker off: ask then start it";
 const DOCKER_MISSING = "Docker missing: install it first";
@@ -1287,4 +1288,5 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
       if (runs.length !== 2) throw new Error(`ran ${runs.length} times`);
     });
   },
+  ...BEFORE_AFTER,
 };

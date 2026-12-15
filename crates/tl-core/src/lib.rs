@@ -5,6 +5,7 @@ pub mod agent_cli;
 pub mod blocker;
 pub mod branch;
 pub mod cloud;
+pub mod cost;
 pub mod computer;
 pub mod connect;
 pub mod browser;
@@ -52,6 +53,7 @@ pub mod storage;
 pub mod say;
 pub use say::Say;
 pub mod usage;
+pub mod visual;
 pub mod orchestration;
 pub mod ping;
 

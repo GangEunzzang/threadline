@@ -1,3 +1,4 @@
+import { costlyFeature } from "../lib/costs.mjs";
 import { showcase, snap } from "../lib/showcase.mjs";
 
 const SCREENS = "A feature shows its screens before and after";
@@ -26,6 +27,42 @@ async function built(t) {
 }
 
 export default {
+  "See what the build cost": async (t) => {
+    let f;
+    await t.step("A sparse repository with three runs: Claude Code, a failed Codex run and a Codex retry", async () => {
+      await t.open(t.fixture("pocket"));
+      f = await costlyFeature(t);
+    });
+    const footer = () => t.page.locator("footer[aria-label='Usage']");
+    await t.step("Build tab footer adds them up", async () => {
+      await t.goFeature(f.id);
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      await t.see(footer().getByText("3 runs"));
+      await t.see(footer().getByText("1 retry"));
+      await t.see(footer().getByText("70k in · 4.3k out"));
+      await t.see(footer().getByText("$0.84"));
+      await t.see(footer().getByText("2 runs have no cost: Codex didn’t name its model, so the cost can’t be estimated. The run ended before Codex reported tokens."));
+    });
+    await t.step("Details list each run with its agent, time, tokens and cost", async () => {
+      await t.tap(footer().getByRole("button", { name: "Details" }));
+      const runs = footer().locator("li");
+      await t.until(async () => (await runs.count()) === 3, { what: "three runs" });
+      await t.see(runs.nth(0).getByText("Run 3"));
+      await t.see(runs.nth(0).getByText("Retry"));
+      await t.see(runs.nth(0).getByText("18k in · 900 out"));
+      await t.see(runs.nth(1).getByText("Time only"));
+      await t.see(runs.nth(2).getByText("Claude Code"));
+      await t.see(runs.nth(2).getByText("$0.84"));
+      await footer().scrollIntoViewIfNeeded();
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      await t.see(footer().getByText("3 runs"));
+      await t.tap(footer().getByRole("button", { name: "Details" }));
+      await t.see(footer().getByText("Run 3"));
+    });
+  },
   [SCREENS]: async (t) => {
     let made;
     await t.step("A feature that changes the cart and checkout, run before and after", async () => {
@@ -34,21 +71,21 @@ export default {
     const open = async () => {
       await t.goFeature(made.ship.id);
       await t.tap(t.page.getByRole("tab", { name: /Build/ }));
-      const panel = t.page.getByRole("region", { name: "Screens it changes" }).or(t.page.getByText("Screen checks", { exact: true })).first();
+      const panel = t.page.getByRole("region", { name: "Screens this changed" }).or(t.page.getByText("Screen checks", { exact: true })).first();
       await t.see(panel, 15_000);
       await panel.scrollIntoViewIfNeeded();
     };
     if (process.env.MAP_SHOTS) await t.step("Screenshots", () => snap(t, "feature-screens", open));
     await t.step("Each screen it changes shows before and after", async () => {
       await open();
-      const panel = t.page.getByRole("region", { name: "Screens it changes" });
+      const panel = t.page.getByRole("region", { name: "Screens this changed" });
       const cart = panel.getByRole("listitem", { name: "Cart" });
       await t.see(cart.getByRole("img", { name: "Before" }));
       await t.see(cart.getByRole("img", { name: "After" }));
       await t.see(panel.getByRole("listitem", { name: "Checkout" }));
     });
     await t.step("The journeys it adds or changes, with their latest result", async () => {
-      const panel = t.page.getByRole("region", { name: "Screens it changes" });
+      const panel = t.page.getByRole("region", { name: "Screens this changed" });
       const cart = panel.getByRole("listitem", { name: "Cart" });
       await t.see(cart.getByText("Free shipping", { exact: true }));
       await t.see(cart.getByText("Added", { exact: true }));
@@ -58,7 +95,7 @@ export default {
       await t.see(checkout.getByText("4/4", { exact: true }).first());
     });
     await t.step("Show on map opens that screen on the Map", async () => {
-      await t.tap(t.page.getByRole("region", { name: "Screens it changes" }).getByRole("listitem", { name: "Checkout" }).getByRole("button", { name: "Show on map" }));
+      await t.tap(t.page.getByRole("region", { name: "Screens this changed" }).getByRole("listitem", { name: "Checkout" }).getByRole("button", { name: "Show on map" }));
       const panel = t.page.getByRole("region", { name: "Checkout" });
       await t.see(panel.getByText("Features that changed it"), 15_000);
       await t.see(panel.getByRole("button", { name: /FEAT-1/ }));
@@ -66,7 +103,7 @@ export default {
     await t.step("A feature not run yet says so", async () => {
       await t.goFeature(made.heart.id);
       await t.tap(t.page.getByRole("tab", { name: /Build/ }));
-      const products = t.page.getByRole("region", { name: "Screens it changes" }).getByRole("listitem", { name: "Products" });
+      const products = t.page.getByRole("region", { name: "Screens this changed" }).getByRole("listitem", { name: "Products" });
       await t.see(products.getByText("Not run in this feature yet"), 15_000);
       await t.see(products.getByText("No journey added or changed"));
     });
@@ -75,7 +112,7 @@ export default {
       await t.lang("ko");
       await t.goFeature(made.ship.id);
       await t.tap(t.page.getByRole("tab", { name: /빌드/ }));
-      await t.see(t.page.getByRole("region", { name: "바꾸는 화면" }), 15_000);
+      await t.see(t.page.getByRole("region", { name: "바꾼 화면" }), 15_000);
       await t.see(t.page.getByText("추가", { exact: true }).first());
     });
   },

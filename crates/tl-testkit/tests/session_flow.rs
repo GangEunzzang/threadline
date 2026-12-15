@@ -517,7 +517,7 @@ fn worktrees_can_be_kept_removed_and_come_back() {
     assert!(app.remove_worktree(&id).is_err(), "kept folders stay");
     app.keep_worktree(&id, false).expect("unkeeps");
     app.remove_worktree(&id).expect("removes");
-    let runs = app.runs().expect("runs");
+    let runs = app.runs(None, &tl_core::cost::PriceTable::standard()).expect("runs");
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0].ok, Some(true));
 }
@@ -901,7 +901,7 @@ fn doc_drafts_after_ship_are_off_until_turned_on_but_can_be_started_by_hand() {
 fn doc_drafts_are_listed_with_agent_runs_but_accepted_edits_are_not() {
     let (app, _, _, id) = shipped_with_docs(DOCS_REPLY);
     app.accept_doc_change(&id, "docs/guide.md", None).expect("accepts");
-    let runs = app.runs().expect("runs");
+    let runs = app.runs(None, &tl_core::cost::PriceTable::standard()).expect("runs");
     let docs: Vec<_> = runs.iter().filter(|r| r.purpose == tl_core::RunPurpose::Docs).collect();
     assert_eq!(docs.len(), 1);
     assert_eq!((docs[0].feature.clone(), docs[0].ok, docs[0].duration_ms, docs[0].cost_usd), (id, Some(true), Some(5), Some(0.03)));
@@ -938,7 +938,7 @@ fn a_stopped_doc_draft_is_not_left_running_in_the_run_list() {
     let config = |agent: &str| tl_core::RepoConfig { agent: Some(agent.into()), ..tl_core::RepoConfig::default() };
     app.save_config(&config("silent")).expect("saves");
     app.draft_docs(&id).expect("starts");
-    let docs = |app: &App| app.runs().expect("runs").into_iter().filter(|r| r.purpose == tl_core::RunPurpose::Docs).map(|r| r.ok).collect::<Vec<_>>();
+    let docs = |app: &App| app.runs(None, &tl_core::cost::PriceTable::standard()).expect("runs").into_iter().filter(|r| r.purpose == tl_core::RunPurpose::Docs).map(|r| r.ok).collect::<Vec<_>>();
     assert_eq!(docs(&app), vec![None]);
     app.stop_run(&id).expect("stops");
     assert_eq!(docs(&app), vec![Some(false)]);
@@ -1019,6 +1019,24 @@ fn after_a_build_changed_screens_run_in_the_feature_folder_and_compare_with_the_
     assert_eq!(changes, vec![Same, Screen, New, Gone]);
     assert_eq!(compared.pairs[0].screen_change, Some(0.0), "a small shift in gray is noise");
     assert!(app.compare_run("home", &base).expect("compares").baseline.is_none(), "nothing passed before the first run");
+
+    let visual = screens.screens[0].visual.as_ref().expect("compared with the repository");
+    assert_eq!((visual.kind, visual.base.as_deref()), (tl_core::visual::VisualKind::Changed, Some(base.as_str())));
+    assert_eq!(visual.lead().map(|s| (s.step.as_str(), s.after.as_deref())), Some(("Shows the total", Some("2.png"))), "the most changed step leads");
+    assert_eq!(app.screen_runs("home", Some(&f.id)).expect("runs")[0].visual.as_ref(), Some(visual), "kept with the feature's run");
+    let badge = map.screens[0].changed_by.iter().find(|c| c.feature == f.id).and_then(|c| c.visual.as_ref()).expect("the map card's badge");
+    assert_eq!((badge.kind, badge.run.as_str()), (tl_core::visual::VisualKind::Changed, run.id.as_str()));
+    let shown = app.screen_visual("home", &f.id).expect("reads").expect("captured");
+    assert_eq!((shown.run.as_str(), shown.name.as_str()), (run.id.as_str(), "Home"));
+
+    app.run_screen("home").expect("runs on the repository again");
+    let newer = app.screen_runs("home", None).expect("runs")[0].id.clone();
+    put_files(&runs, &newer, &[("manifest.json", r#"{"steps":[{"journey":"home","name":"Opens","status":"pass","screenshot":"1.png"},{"journey":"home","name":"Shows the total","status":"pass","screenshot":"2.png"}]}"#), ("1.png", "gray:12"), ("2.png", "gray:200")]);
+    let key = processes.started.lock().expect("lock").last().map(|s| s.0.clone()).expect("key");
+    processes.finished.lock().expect("lock").push((key, 0));
+    let again = app.screen_visual("home", &f.id).expect("reads").expect("captured");
+    assert_eq!(again.visual.base.as_deref(), Some(newer.as_str()), "compared again with the newer capture on the repository");
+    assert_eq!(again.visual.kind, tl_core::visual::VisualKind::Same, "the repository now looks like the feature");
 }
 
 #[test]
