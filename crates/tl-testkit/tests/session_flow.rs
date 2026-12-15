@@ -517,7 +517,7 @@ fn worktrees_can_be_kept_removed_and_come_back() {
     assert!(app.remove_worktree(&id).is_err(), "kept folders stay");
     app.keep_worktree(&id, false).expect("unkeeps");
     app.remove_worktree(&id).expect("removes");
-    let runs = app.runs().expect("runs");
+    let runs = app.runs(None, &tl_core::cost::PriceTable::standard()).expect("runs");
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0].ok, Some(true));
 }
@@ -901,7 +901,7 @@ fn doc_drafts_after_ship_are_off_until_turned_on_but_can_be_started_by_hand() {
 fn doc_drafts_are_listed_with_agent_runs_but_accepted_edits_are_not() {
     let (app, _, _, id) = shipped_with_docs(DOCS_REPLY);
     app.accept_doc_change(&id, "docs/guide.md", None).expect("accepts");
-    let runs = app.runs().expect("runs");
+    let runs = app.runs(None, &tl_core::cost::PriceTable::standard()).expect("runs");
     let docs: Vec<_> = runs.iter().filter(|r| r.purpose == tl_core::RunPurpose::Docs).collect();
     assert_eq!(docs.len(), 1);
     assert_eq!((docs[0].feature.clone(), docs[0].ok, docs[0].duration_ms, docs[0].cost_usd), (id, Some(true), Some(5), Some(0.03)));
@@ -938,7 +938,7 @@ fn a_stopped_doc_draft_is_not_left_running_in_the_run_list() {
     let config = |agent: &str| tl_core::RepoConfig { agent: Some(agent.into()), ..tl_core::RepoConfig::default() };
     app.save_config(&config("silent")).expect("saves");
     app.draft_docs(&id).expect("starts");
-    let docs = |app: &App| app.runs().expect("runs").into_iter().filter(|r| r.purpose == tl_core::RunPurpose::Docs).map(|r| r.ok).collect::<Vec<_>>();
+    let docs = |app: &App| app.runs(None, &tl_core::cost::PriceTable::standard()).expect("runs").into_iter().filter(|r| r.purpose == tl_core::RunPurpose::Docs).map(|r| r.ok).collect::<Vec<_>>();
     assert_eq!(docs(&app), vec![None]);
     app.stop_run(&id).expect("stops");
     assert_eq!(docs(&app), vec![Some(false)]);

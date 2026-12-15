@@ -39,6 +39,8 @@
 @media (prefers-reduced-motion: reduce) { .dot_running { animation: none; } }
 .ref { flex: none; width: 150px; display: inline-flex; align-items: center; gap: 4px; font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-muted); overflow: hidden; white-space: nowrap; }
 .refText { overflow: hidden; text-overflow: ellipsis; }
+.cost { flex: none; width: 64px; text-align: right; font-size: var(--tl-size-meta); color: var(--tl-sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.costTime { color: var(--tl-muted); }
 .when { flex: none; width: 44px; text-align: right; font-size: var(--tl-size-meta); color: var(--tl-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .doneRow { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; transition: background-color var(--tl-dur-fast) var(--tl-ease); }

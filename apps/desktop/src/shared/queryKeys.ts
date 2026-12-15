@@ -9,6 +9,7 @@ export const keys = {
   repoHealth: (repo: string) => ["repo-health", repo] as const,
   features: (repo: string) => ["features", repo] as const,
   workFinished: (repo: string) => ["work-finished", repo] as const,
+  runs: (repo: string, feature?: string) => (feature ? (["runs", repo, feature] as const) : (["runs", repo] as const)),
   feature: (repo: string, id: string) => ["feature", repo, id] as const,
   thread: (repo: string, id: string) => ["thread", repo, id] as const,
   checks: (repo: string, id: string) => ["checks", repo, id] as const,

@@ -1,3 +1,4 @@
+import { costlyFeature } from "../lib/costs.mjs";
 import { showcase, snap } from "../lib/showcase.mjs";
 
 const SCREENS = "A feature shows its screens before and after";
@@ -26,6 +27,42 @@ async function built(t) {
 }
 
 export default {
+  "See what the build cost": async (t) => {
+    let f;
+    await t.step("A sparse repository with three runs: Claude Code, a failed Codex run and a Codex retry", async () => {
+      await t.open(t.fixture("pocket"));
+      f = await costlyFeature(t);
+    });
+    const footer = () => t.page.locator("footer[aria-label='Usage']");
+    await t.step("Build tab footer adds them up", async () => {
+      await t.goFeature(f.id);
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      await t.see(footer().getByText("3 runs"));
+      await t.see(footer().getByText("1 retry"));
+      await t.see(footer().getByText("70k in · 4.3k out"));
+      await t.see(footer().getByText("$0.84"));
+      await t.see(footer().getByText("2 runs have no cost: Codex didn’t name its model, so the cost can’t be estimated. The run ended before Codex reported tokens."));
+    });
+    await t.step("Details list each run with its agent, time, tokens and cost", async () => {
+      await t.tap(footer().getByRole("button", { name: "Details" }));
+      const runs = footer().locator("li");
+      await t.until(async () => (await runs.count()) === 3, { what: "three runs" });
+      await t.see(runs.nth(0).getByText("Run 3"));
+      await t.see(runs.nth(0).getByText("Retry"));
+      await t.see(runs.nth(0).getByText("18k in · 900 out"));
+      await t.see(runs.nth(1).getByText("Time only"));
+      await t.see(runs.nth(2).getByText("Claude Code"));
+      await t.see(runs.nth(2).getByText("$0.84"));
+      await footer().scrollIntoViewIfNeeded();
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      await t.see(footer().getByText("3 runs"));
+      await t.tap(footer().getByRole("button", { name: "Details" }));
+      await t.see(footer().getByText("Run 3"));
+    });
+  },
   [SCREENS]: async (t) => {
     let made;
     await t.step("A feature that changes the cart and checkout, run before and after", async () => {

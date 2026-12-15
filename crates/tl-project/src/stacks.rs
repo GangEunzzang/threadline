@@ -179,7 +179,7 @@ mod tests {
         fs::write(app.join("package.json"), r#"{"dependencies":{"expo":"52","react-dom":"19"}}"#).expect("w");
         fs::write(app.join("app.json"), r#"{"expo":{"scheme":["shop","x"],"android":{"package":"com.acme.shop"}}}"#).expect("w");
         fs::write(app.join("ios/Shop.xcodeproj/project.pbxproj"), "PRODUCT_BUNDLE_IDENTIFIER = \"$(X)\";\n\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.acme.shop.ios;\n").expect("w");
-        let h = stacks(&dir, &ScanScope { app: Some("mobile".into()), ignore: Vec::new() });
+        let h = stacks(&dir, &ScanScope { app: Some("mobile".into()), ignore: Vec::new(), docs_ignore: Vec::new() });
         assert_eq!(h.web, None, "react-dom in an Expo app isn't a web app");
         assert_eq!(h.ios.as_deref(), Some("ios/"));
         assert_eq!(h.android.as_deref(), Some("android/"));

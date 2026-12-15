@@ -13,6 +13,7 @@ import { ComputerApps } from "./ComputerApps";
 import { SharedFolders } from "./SharedFolders";
 import styles from "./Setup.module.css";
 import { SecretsEnv } from "./SecretsEnv";
+import { DevicePlatform } from "./DevicePlatform";
 import { Starters, useStarters } from "./Starters";
 
 type State = "ok" | "fix" | "optional";
@@ -23,11 +24,11 @@ const text: Dict<
   | "agent" | "defaultAgent" | "and" | "installedOne" | "installedMany" | "noAgent"
   | "checks" | "checksBody" | "checksLabel" | "autoRuns" | "autoRunsBody" | "autoRunsLabel"
   | "mapFollows" | "mapFollowsBody" | "autoRepair" | "autoRepairBody" | "featureDocs" | "featureDocsBody" | "featureDocsLabel" | "featureDocsDir"
-  | "preview" | "previewBody" | "previewCommand" | "previewUrl"
+  | "preview" | "previewBody" | "previewCommand" | "previewUrl" | "device"
   | "folders" | "foldersBody" | "foldersSetup" | "foldersCopy" | "foldersHint" | "foldersShared" | "sharedHint"
   | "guides" | "guidesBody" | "guidesLabel" | "guidesFound"
   | "scope" | "scopeBody" | "scopeApp" | "scopeIgnore" | "scopeHint"
-  | "docs" | "docsBody" | "docsDraft" | "docsHint" | "commits" | "commitsBody" | "commitsHint" | "recipeLabel" | "branchTitle" | "branchTitleLabel"
+  | "docs" | "docsBody" | "docsDraft" | "docsHint" | "docsIgnore" | "docsIgnoreHint" | "commits" | "commitsBody" | "commitsHint" | "recipeLabel" | "branchTitle" | "branchTitleLabel"
   | "design" | "found" | "tokensAfter" | "andComponents" | "componentsAfter" | "foundEndTokens" | "foundEndComponents" | "noTokens"
   | "signedIn" | "runIt" | "trySample" | "startOwn" | "savedBefore" | "savedAfter"
   | "environments" | "secrets" | "computer" | "saveClose"
@@ -85,6 +86,8 @@ const text: Dict<
     docsBody: "After a feature ships, an agent can propose edits to the docs it affects. You review them on the Docs screen.",
     docsDraft: "Draft doc changes after each ship",
     docsHint: "Each draft is one agent run. You can always draft by hand from the Docs screen.",
+    docsIgnore: "Paths Docs leaves out",
+    docsIgnoreHint: "Docs already skips test folders such as fixtures/ and e2e/. Add more, comma-separated, or bring one back with !e2e.",
     commits: "Commits",
     commitsBody: "Write it for me fills the commit message from this recipe. Use {id}, {title}, {summary}, {files} and {issue}.",
     commitsHint: "Like thread/feat-3-coupons-in-cart; Korean titles are spelled out in Latin letters. Off gives thread/feat-3. A branch that isn’t pushed yet is renamed at its next commit.",
@@ -121,6 +124,7 @@ const text: Dict<
     almost: "Almost ready. Here’s what Threadline found.",
     lead: "We checked your repository and filled in what we could. Change anything that looks wrong.",
     looking: "Looking at your repository…",
+    device: "Device for map runs",
     journeys: "Journey command",
   },
   ko: {
@@ -175,6 +179,8 @@ const text: Dict<
     docsBody: "기능을 출시하면 에이전트가 영향을 받는 문서의 수정안을 만들 수 있어요. 문서 화면에서 검토해요.",
     docsDraft: "출시할 때마다 문서 변경 만들기",
     docsHint: "만들 때마다 에이전트를 한 번 실행해요. 문서 화면에서 언제든 직접 만들 수 있어요.",
+    docsIgnore: "문서에서 뺄 경로",
+    docsIgnoreHint: "fixtures/, e2e/ 같은 테스트 폴더는 이미 빠져요. 더 뺄 경로를 쉼표로 적거나 !e2e처럼 다시 넣을 수 있어요.",
     commits: "커밋",
     commitsBody: "대신 써 주기가 이 형식으로 커밋 메시지를 채워요. {id}, {title}, {summary}, {files}, {issue}를 쓸 수 있어요.",
     commitsHint: "thread/feat-3-kupon-jeokyong처럼 기능 제목을 로마자로 넣어요. 끄면 thread/feat-3 형식이에요. 아직 푸시하지 않은 브랜치는 다음 커밋 때 이름이 바뀌어요.",
@@ -212,6 +218,7 @@ const text: Dict<
     lead: "저장소를 살펴보고 채울 수 있는 건 채웠어요. 틀린 게 있으면 고쳐요.",
     looking: "저장소를 살펴보는 중…",
     journeys: "사용 흐름 명령",
+    device: "지도 실행 기기",
   },
 };
 
@@ -361,6 +368,9 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
         <Row state={starters.data?.some((s) => s.exists) ? "ok" : "optional"} title={t("journeys")}>
           <Starters repo={repo.path} />
         </Row>
+        <Row state={config.platform ? "ok" : "optional"} title={t("device")}>
+          <DevicePlatform repo={repo.path} value={config.platform ?? null} onChange={(platform) => set({ platform })} />
+        </Row>
         <Row state={(config.design_guides?.length ?? 0) > 0 || (report.design.guides.length ?? 0) > 0 ? "ok" : "optional"} title={t("guides")}>
           <span>{t("guidesBody")}</span>
           <input
@@ -443,6 +453,15 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
         >
           <span>{t("docsBody")}</span>
           <span className={styles.hint}>{t("docsHint")}</span>
+          <input
+            className={styles.input}
+            value={(config.docs_ignore ?? []).join(", ")}
+            onChange={(e) => set({ docs_ignore: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
+            placeholder="notes/**"
+            spellCheck={false}
+            aria-label={t("docsIgnore")}
+          />
+          <span className={styles.hint}>{t("docsIgnoreHint")}</span>
         </Row>
         <Row
           state={config.no_feature_docs ? "optional" : "ok"}

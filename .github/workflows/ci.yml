@@ -114,3 +114,37 @@ jobs:
           path: e2e-out
           retention-days: 7
 
+  e2e-webkit:
+    needs: e2e-daemon
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: e2e-daemon
+          path: target/debug
+      - run: chmod +x target/debug/threadline-daemon target/debug/threadline
+      - run: pnpm --filter @threadline/desktop exec playwright install --with-deps webkit
+      - name: Crawler and journeys in WebKit, the engine of the macOS window (shard ${{ matrix.shard }}/2)
+        run: |
+          if [ "${{ matrix.shard }}" = 1 ]; then node apps/desktop/e2e/run.mjs crawl; else node apps/desktop/e2e/run.mjs docs features spec settings connect; fi
+        env:
+          E2E_BROWSER: webkit
+          E2E_OUT: ${{ github.workspace }}/e2e-out
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-webkit-evidence-${{ matrix.shard }}
+          path: e2e-out
+          retention-days: 7
+

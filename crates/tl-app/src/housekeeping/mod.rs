@@ -1,12 +1,8 @@
 use tl_core::t;
 use crate::{App, AppError, AppResult};
-use std::collections::HashMap;
 use std::path::Path;
-use tl_core::housekeeping::{finished_in, Finished, FinishedKind, RunRecord, WorktreeInfo};
-use tl_core::{EventKind, FeatureId, RunPurpose};
-
-/// A feature has at most one doc draft at a time, so one key tracks it.
-const DOCS_RUN: &str = "docs";
+use tl_core::housekeeping::{finished_in, runs_in, Finished, FinishedKind, RunRecord, WorktreeInfo};
+use tl_core::{EventKind, FeatureId};
 
 const FINISHED_WINDOW_MS: i64 = 14 * 24 * 3_600_000;
 const FINISHED_MAX: usize = 300;
@@ -100,70 +96,20 @@ impl App {
         Ok(())
     }
 
-    /// Agent runs in this repository, newest first.
-    pub fn runs(&self) -> AppResult<Vec<RunRecord>> {
+    /// Agent runs in this repository, or of one feature, newest first.
+    pub fn runs(&self, only: Option<&FeatureId>, prices: &tl_core::cost::PriceTable) -> AppResult<Vec<RunRecord>> {
         let store = &self.inner.ports.store;
         let mut out = Vec::new();
         for id in store.feature_ids()? {
+            if only.is_some_and(|f| f != &id) {
+                continue;
+            }
             let events = store.events(&id)?;
             let title = match events.first().map(|e| &e.kind) {
                 Some(EventKind::FeatureCreated { title, .. }) => title.clone(),
                 _ => id.to_string(),
             };
-            let mut open: HashMap<String, usize> = HashMap::new();
-            for e in &events {
-                match &e.kind {
-                    // Accepted doc changes are written by Threadline itself, not an agent.
-                    EventKind::RunStarted { agent, .. } if agent == "threadline" => {}
-                    EventKind::RunStarted { run_id, agent, purpose, .. } => {
-                        open.insert(run_id.to_string(), out.len());
-                        out.push(RunRecord {
-                            feature: id.clone(),
-                            title: title.clone(),
-                            agent: agent.clone(),
-                            purpose: *purpose,
-                            started_ms: e.at_ms,
-                            duration_ms: None,
-                            cost_usd: None,
-                            ok: None,
-                        });
-                    }
-                    EventKind::RunFinished { run_id, ok, duration_ms, cost_usd, .. } => {
-                        if let Some(&i) = open.get(&run_id.to_string()) {
-                            out[i].ok = Some(*ok);
-                            out[i].duration_ms = Some(*duration_ms);
-                            out[i].cost_usd = *cost_usd;
-                        }
-                    }
-                    EventKind::DocsDraftStarted { agent } => {
-                        if let Some(i) = open.insert(DOCS_RUN.into(), out.len()) {
-                            out[i].ok = Some(false);
-                        }
-                        out.push(RunRecord {
-                            feature: id.clone(),
-                            title: title.clone(),
-                            agent: agent.clone(),
-                            purpose: RunPurpose::Docs,
-                            started_ms: e.at_ms,
-                            duration_ms: None,
-                            cost_usd: None,
-                            ok: None,
-                        });
-                    }
-                    EventKind::DocsDrafted { ok, duration_ms, cost_usd, .. } => {
-                        if let Some(i) = open.remove(DOCS_RUN) {
-                            out[i].ok = Some(*ok);
-                            out[i].duration_ms = (*duration_ms > 0).then_some(*duration_ms);
-                            out[i].cost_usd = *cost_usd;
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            // A draft that was stopped, or lost to a restart, never records its end.
-            if let Some(i) = open.remove(DOCS_RUN).filter(|_| !self.drafting(&id)) {
-                out[i].ok = Some(false);
-            }
+            out.extend(runs_in(&id, &title, &events, self.drafting(&id), prices));
         }
         out.sort_by_key(|r| std::cmp::Reverse(r.started_ms));
         Ok(out)

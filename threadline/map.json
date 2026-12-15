@@ -80,7 +80,8 @@
             "apps/desktop/src/features/workspace-setup/Setup.module.css",
             "apps/desktop/src/features/workspace-setup/Starters.tsx",
             "apps/desktop/src/features/workspace-setup/SharedFolders.tsx",
-            "apps/desktop/src/shared/setupDialog.ts"
+            "apps/desktop/src/shared/setupDialog.ts",
+            "apps/desktop/src/features/workspace-setup/DevicePlatform.tsx"
           ],
           "journeys": [
             {
@@ -127,6 +128,20 @@
               ],
               "pass_when": "threadline/config.json keeps manual_map unset and has no_feature_docs true",
               "watch_out": "The map follows by default, so its switch starts on",
+              "command": "node apps/desktop/e2e/run.mjs setup"
+            },
+            {
+              "name": "Get an Android emulator ready for map runs",
+              "steps": [
+                "Sidebar → Repository setup",
+                "Device for map runs → Android",
+                "Install the SDK with Homebrew, then adb and the emulator",
+                "Create a virtual device",
+                "Start it without a window",
+                "Save and close"
+              ],
+              "pass_when": "Each missing piece is a card that fixes it in turn, the emulator starts with -no-window, the row says Runs drive emulator-5554 and threadline/config.json has platform android",
+              "watch_out": "Runs on a pretend SDK (fakes/mac): nothing downloads and no emulator starts",
               "command": "node apps/desktop/e2e/run.mjs setup"
             }
           ]
@@ -201,6 +216,17 @@
               ],
               "pass_when": "The sidebar says Folder not found, every screen shows one card (no banners, no skeletons), Locate folder… re-points it and lists its feature, and Remove from sidebar drops the other",
               "watch_out": "The daemon keeps an opened repository in memory, so health comes from repo.check, not from a failing features.list",
+              "command": "node apps/desktop/e2e/run.mjs work"
+            },
+            {
+              "name": "Show what each feature cost",
+              "steps": [
+                "Two repositories: the pocket app has three runs, the shop has a feature with none",
+                "All work → Cost",
+                "It stays on after a reload, in dark"
+              ],
+              "pass_when": "The Cost column is hidden until turned on, then shows $0.84 for the feature with runs (hover says 3 runs and the time) and a dash for the one without; it stays on after a reload",
+              "watch_out": "The column fetches runs.list per repository only while it is on",
               "command": "node apps/desktop/e2e/run.mjs work"
             },
             {
@@ -296,9 +322,10 @@
               "name": "From an issue without a tracker",
               "steps": [
                 "New feature",
-                "From an issue"
+                "From an issue",
+                "Look at the sign-in rows"
               ],
-              "pass_when": "It says to connect GitHub, Linear or Jira",
+              "pass_when": "It says to connect GitHub, Linear or Jira and shows their sign-in rows in place, with no detour to Settings",
               "watch_out": "The gh stand-in is signed out, so GitHub issues are not offered",
               "command": "node apps/desktop/e2e/run.mjs features"
             },
@@ -787,6 +814,18 @@
               ],
               "pass_when": "The Build step reads 1 file changed + 2 design drafts and the Changes tab counts 3",
               "watch_out": "Drafts are files under threadline/designs/",
+              "command": "node apps/desktop/e2e/run.mjs changes"
+            },
+            {
+              "name": "See what the build cost",
+              "steps": [
+                "A sparse repository with three runs: Claude Code, a failed Codex run and a Codex retry",
+                "Build tab footer adds them up",
+                "Details list each run with its agent, time, tokens and cost",
+                "Dark mode"
+              ],
+              "pass_when": "The footer shows 3 runs, 1 retry, the summed tokens and the $0.84 Claude Code reported, and says the two Codex runs have no cost and why; Details lists the runs newest first with the retry marked and Time only for the run that reported nothing",
+              "watch_out": "The fake Codex doesn't name its model, so its tokens have no price; that is the case being tested",
               "command": "node apps/desktop/e2e/run.mjs changes"
             }
           ]
@@ -1388,6 +1427,19 @@
               "command": "node apps/desktop/e2e/run.mjs map"
             },
             {
+              "name": "Run journeys on an Android emulator",
+              "steps": [
+                "A shop whose map runs on Android with the adb starter",
+                "Run Home while the emulator is off",
+                "Start Pixel_7 from the card",
+                "Watch the run as video",
+                "Check the steps and screenshots"
+              ],
+              "pass_when": "The emulator starts with -no-window, the run drives emulator-5554 through adb with ANDROID_SERIAL, plays adb screenrecord as video and passes 4 steps with screenshots",
+              "watch_out": "Runs on a pretend SDK (fakes/mac): no emulator starts",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
               "name": "Before and after: a feature changes one screen",
               "steps": [
                 "Capture Home and Cart on the repository",
@@ -1433,9 +1485,10 @@
               "name": "Read a doc",
               "steps": [
                 "Sidebar → Docs",
+                "Add READMEs under e2e/fixtures and __tests__",
                 "Open checkout.md"
               ],
-              "pass_when": "The document renders with its heading 'Checkout', and 7 days still lists the docs committed this week",
+              "pass_when": "Test fixture READMEs aren't listed, the document renders with its heading 'Checkout', and 7 days still lists the docs committed this week",
               "watch_out": "Only Markdown under the repository shows; images load through the daemon.",
               "command": "node apps/desktop/e2e/run.mjs docs"
             },
@@ -1945,6 +1998,18 @@
                 "Sidebar → Settings → Git hosts"
               ],
               "pass_when": "GitHub, GitLab and the other hosts are listed as not set up, with no load error",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs settings"
+            },
+            {
+              "name": "Usage per repository and week",
+              "steps": [
+                "Two repositories: three runs in the pocket app, none in the shop",
+                "Settings → Usage",
+                "One repository at a time",
+                "Dark mode"
+              ],
+              "pass_when": "This week for the pocket app shows the runs, 1 retried, 70k · 4.3k tokens and $0.84 with a note that some runs show time only; the shop says it had no runs; the help names prices.json",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs settings"
             },
@@ -2490,7 +2555,8 @@
               "steps": [
                 "Open every sidebar page",
                 "Press every tree item, tab and segment, and pick every filter option",
-                "Go back to the first item of each list"
+                "Go back to the first item of each list",
+                "Do it all again in dark"
               ],
               "pass_when": "Every state has content or an empty-state message in each pane, no page errors, no spinner older than 10 s, and the highlight is on what was clicked last",
               "watch_out": "Bounded: 70 presses a page, 24 items a list, 6 options a filter. CRAWL_SHOTS=all keeps a screenshot of every state; otherwise only failing states keep one (crawl-<fixture>/).",

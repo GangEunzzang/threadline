@@ -147,8 +147,17 @@ pub enum Request {
     WorktreesKeep { repo: String, id: FeatureId, keep: bool },
     #[serde(rename = "worktrees.remove")]
     WorktreesRemove { repo: String, id: FeatureId },
+    /// Agent runs, newest first, with tokens, time and cost; `feature` limits them to one feature.
     #[serde(rename = "runs.list")]
-    RunsList { repo: String },
+    RunsList {
+        repo: String,
+        #[serde(default)]
+        #[ts(optional)]
+        feature: Option<FeatureId>,
+    },
+    /// The price table costs are estimated with, and the file that changes it.
+    #[serde(rename = "usage.prices")]
+    UsagePrices,
     /// Builds, checks, pull requests and map runs that ended in the last two weeks, newest first.
     #[serde(rename = "work.finished")]
     WorkFinished { repo: String },
@@ -312,6 +321,9 @@ pub enum Request {
     MapUpdateCheckout { repo: String, #[serde(default)] #[ts(optional)] auto: Option<bool> },
     #[serde(rename = "setup.starters")]
     SetupStarters { repo: String },
+    /// The Android SDK, virtual devices and devices on this Mac, and what to fix before a map run can drive one.
+    #[serde(rename = "setup.android")]
+    SetupAndroid { repo: String },
     #[serde(rename = "setup.write_starter")]
     SetupWriteStarter { repo: String, kind: tl_core::StarterKind, use_on_map: bool },
     #[serde(rename = "ship.draft")]
@@ -995,7 +1007,7 @@ impl Request {
             | MessageSendQueued { repo, .. }
             | RunStop { repo, .. }
             | ToolsAllow { repo, .. }
-            | RunsList { repo }
+            | RunsList { repo, .. }
             | WorkFinished { repo }
             | WorkReviewPack { repo, .. }
             | QaScreens { repo, .. }

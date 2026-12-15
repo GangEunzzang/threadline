@@ -8,6 +8,7 @@ import { useCommitStatus, useSend } from "./api";
 import { commentsMessage, useComments } from "./comments";
 import { CommitPanel } from "./CommitPanel";
 import { ProgressPanel } from "./ProgressPanel";
+import { RunCostFooter } from "./RunCost";
 import { ReviewPanel } from "./ReviewPanel";
 import { useAllowCommands } from "../../shared/useAllowCommands";
 import styles from "./Changes.module.css";
@@ -106,6 +107,7 @@ export function ChangesPanel({ repo, feature, wide, onWide }: Props) {
       ) : (
         <ReviewPanel repo={repo} feature={feature} wide={wide} onWide={onWide} />
       )}
+      <RunCostFooter repo={repo} feature={feature} />
     </div>
   );
 }

@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+use tl_core::android::{self, AndroidDevice, AndroidFacts};
 use tl_core::blocker::{MachineFacts, Probe, ProbeState};
 use tl_core::ports::{MachineProbes, PortError, PortResult};
 
@@ -29,6 +30,37 @@ pub fn locate(bin: &str) -> Option<PathBuf> {
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
     dirs.extend(extra_dirs());
     dirs.into_iter().map(|d| d.join(bin)).find(|p| p.is_file())
+}
+
+/// The Android SDK and its tools, found in the SDK first and on the PATH after.
+pub fn android_facts() -> AndroidFacts {
+    let sdk = android::find_sdk();
+    let tool = |name: &str| sdk.as_deref().and_then(|s| android::sdk_tool(s, name)).or_else(|| locate(name)).map(|p| p.display().to_string());
+    AndroidFacts {
+        adb: tool("adb"),
+        emulator: tool("emulator"),
+        sdkmanager: tool("sdkmanager"),
+        avdmanager: tool("avdmanager"),
+        avds: android::avds_in(&android::avd_home()),
+        images: sdk.as_deref().map(android::images_in).unwrap_or_default(),
+        abi: android::abi().into(),
+        sdk: sdk.map(|s| s.display().to_string()),
+    }
+}
+
+/// Devices adb can see; an emulator counts once it has finished booting.
+pub fn android_devices(adb: &str) -> Vec<AndroidDevice> {
+    let adb = Path::new(adb);
+    let Some((_, out)) = run(adb, &["devices"]) else { return Vec::new() };
+    android::parse_devices(&out)
+        .into_iter()
+        .map(|mut d| {
+            if d.usable() && d.emulator && !run(adb, &["-s", &d.serial, "shell", "getprop", "sys.boot_completed"]).is_some_and(|(_, o)| o.trim() == "1") {
+                d.state = "booting".into();
+            }
+            d
+        })
+        .collect()
 }
 
 fn apps_dir() -> PathBuf {
@@ -136,12 +168,20 @@ impl MachineProbes for LocalProbes {
                 if booted { ProbeState::Ready } else { ProbeState::Stopped }
             }
             Probe::Emulator => {
-                let Some(adb) = locate("adb") else { return ProbeState::Missing };
-                match run(&adb, &["devices"]) {
-                    Some((_, out)) if out.lines().skip(1).any(|l| l.trim_end().ends_with("\tdevice")) => ProbeState::Ready,
-                    Some(_) => ProbeState::Stopped,
-                    None => ProbeState::Unknown,
-                }
+                let Some(adb) = android_facts().adb else { return ProbeState::Missing };
+                if android_devices(&adb).iter().any(AndroidDevice::usable) { ProbeState::Ready } else { ProbeState::Stopped }
+            }
+            Probe::AndroidSdk => {
+                let f = android_facts();
+                if f.sdk.is_some() || f.adb.is_some() { ProbeState::Ready } else { ProbeState::Missing }
+            }
+            Probe::AndroidTool { name } => {
+                let f = android_facts();
+                let found = if name == "adb" { f.adb.is_some() } else { f.emulator.is_some() };
+                if found { ProbeState::Ready } else { ProbeState::Missing }
+            }
+            Probe::Avd => {
+                if android::avds_in(&android::avd_home()).is_empty() { ProbeState::Missing } else { ProbeState::Ready }
             }
             Probe::Cli { name } => {
                 if locate(name).is_some() {
@@ -164,23 +204,29 @@ impl MachineProbes for LocalProbes {
         }
     }
 
+    /// The Android part is looked at each time: it is only files, and it changes as soon as a fix installs something.
     fn facts(&self) -> MachineFacts {
+        let fresh = |mut facts: MachineFacts| {
+            facts.android = android_facts();
+            facts.emulator = facts.android.emulator.clone().and_then(|e| Some((facts.android.avds.first()?.clone(), e)));
+            facts
+        };
         if let Ok(cached) = self.facts.lock()
             && let Some((at, facts)) = cached.as_ref()
             && at.elapsed() < FACTS_FOR
         {
-            return facts.clone();
+            return fresh(facts.clone());
         }
         let simulator = locate("xcrun").and_then(|x| run(&x, &["simctl", "list", "devices", "available"])).and_then(|(_, list)| pick_simulator(&list));
-        let emulator = locate("emulator").and_then(|e| {
-            let (_, out) = run(&e, &["-list-avds"])?;
-            out.lines().map(str::trim).find(|l| !l.is_empty()).map(|avd| (avd.to_string(), e.display().to_string()))
-        });
-        let facts = MachineFacts { brew: locate("brew").is_some(), docker_app: apps_dir().join("Docker.app").exists(), simulator, emulator, idb_dir: idb_dir().display().to_string() };
+        let facts = fresh(MachineFacts { brew: locate("brew").is_some(), docker_app: apps_dir().join("Docker.app").exists(), simulator, idb_dir: idb_dir().display().to_string(), ..MachineFacts::default() });
         if let Ok(mut cached) = self.facts.lock() {
             *cached = Some((Instant::now(), facts.clone()));
         }
         facts
+    }
+
+    fn android_devices(&self, adb: &str) -> Vec<AndroidDevice> {
+        android_devices(adb)
     }
 
     fn port_holder(&self, port: u16) -> Option<tl_core::ready::PortHolder> {

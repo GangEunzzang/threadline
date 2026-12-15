@@ -559,7 +559,15 @@ pub fn rollout_context(text: &str) -> Option<AgentEvent> {
     let info = last_token_count(text)?.get("info")?.clone();
     let last = usage(info.get("last_token_usage"));
     let used = last.input_tokens + last.output_tokens;
-    (used > 0).then(|| AgentEvent::Context { used, window: info.get("model_context_window").and_then(Value::as_u64), model: None })
+    (used > 0).then(|| AgentEvent::Context { used, window: info.get("model_context_window").and_then(Value::as_u64), model: rollout_model(text) })
+}
+
+/// The model of the thread's latest turn.
+fn rollout_model(text: &str) -> Option<String> {
+    text.lines().rev().filter(|l| l.contains("\"turn_context\"")).find_map(|l| {
+        let v: Value = serde_json::from_str(l).ok()?;
+        (v.get("type").and_then(Value::as_str) == Some("turn_context")).then(|| v.pointer("/payload/model").and_then(Value::as_str).map(str::to_string)).flatten()
+    })
 }
 
 pub fn rollout_usage(text: &str) -> Option<TokenUsage> {
@@ -588,6 +596,8 @@ mod turn_tests {
         let tail = r#"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":195146,"output_tokens":363},"last_token_usage":{"input_tokens":50048,"output_tokens":28},"model_context_window":475000}}}"#;
         assert_eq!(rollout_context(tail), Some(AgentEvent::Context { used: 50076, window: Some(475000), model: None }));
         assert_eq!(rollout_context("{}"), None);
+        let turn = r#"{"type":"turn_context","payload":{"cwd":"/w","model":"gpt-5-codex"}}"#;
+        assert_eq!(rollout_model(&format!("{turn}\n{tail}")).as_deref(), Some("gpt-5-codex"));
     }
 
     #[test]

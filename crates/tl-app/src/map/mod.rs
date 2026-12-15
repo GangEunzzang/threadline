@@ -1,3 +1,4 @@
+mod android;
 mod checkout;
 mod living;
 mod prototype;
@@ -252,6 +253,7 @@ impl App {
         let dir = ports.runs.folder(self.repo(), &id)?;
         let mut env = self.run_env(feature.map(|f| &f.id), &cwd)?;
         env.extend(journey_env(s, &dir));
+        self.add_device_env(&mut env);
         crate::computer::add_path(&mut env, &ports.agent_env);
         let tested = self.tested_code(&cwd);
         let run = MapRun { id: id.clone(), screen: s.id.clone(), command: command.clone(), started_ms: now, feature: feature.map(|f| f.id.clone()), auto, service: Some(std::process::id()), tested, ..MapRun::default() };

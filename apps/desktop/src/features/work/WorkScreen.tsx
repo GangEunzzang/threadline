@@ -1,5 +1,5 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
-import type { RepoInfo } from "@threadline/api-client";
+import type { RepoInfo, RunRecord } from "@threadline/api-client";
 import { Button, Icon, StatusIcon } from "@threadline/ui";
 import { headline, statusOf } from "../../entities/feature";
 import { agentName } from "../../shared/agentName";
@@ -9,15 +9,16 @@ import { Notice } from "../../shared/Notice";
 import { RepoUnavailable } from "../../shared/RepoUnavailable";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
+import { gapSummary, money, spent, total } from "../../shared/runCost";
 import { relativeTime } from "../../shared/time";
-import { useAllFeatures } from "./data";
+import { useAllFeatures, useRunsByFeature } from "./data";
 import { branchOf, matches, rowsOf, sortRows, type Filter, type WorkRow } from "./model";
 import styles from "./Work.module.css";
 
 const text: Dict<
   | "title" | "needOne" | "needMany" | "working" | "nothing" | "summary" | "filters" | "all" | "needs" | "running" | "review" | "done"
   | "who_running" | "who_queued" | "who_you" | "who_idle" | "who_done" | "emptyTitle" | "emptyBody" | "newFeature" | "none_all" | "none_needs"
-  | "none_running" | "none_review" | "none_done" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "open" | "pr" | "noBranch" | "allRepos" | "repository" | "reviewFinished"
+  | "none_running" | "none_review" | "none_done" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "open" | "pr" | "noBranch" | "allRepos" | "repository" | "cost" | "costTitle" | "costCell" | "reviewFinished"
 > = {
   en: {
     title: "All work",
@@ -56,6 +57,9 @@ const text: Dict<
     noBranch: "No branch yet",
     allRepos: "All repositories",
     repository: "Repository",
+    cost: "Cost",
+    costTitle: "Show what each feature’s agent runs cost and took",
+    costCell: "{runs} runs · {time}",
   },
   ko: {
     title: "전체 작업",
@@ -94,6 +98,9 @@ const text: Dict<
     noBranch: "브랜치 없음",
     allRepos: "모든 저장소",
     repository: "저장소",
+    cost: "비용",
+    costTitle: "기능마다 에이전트 실행 비용과 시간 보기",
+    costCell: "실행 {runs}건 · {time}",
   },
 };
 
@@ -139,7 +146,23 @@ export function useOpenFeature() {
   };
 }
 
-function Row({ row }: { row: WorkRow }) {
+const COST_KEY = "threadline.work.cost";
+
+function CostCell({ runs }: { runs: RunRecord[] | undefined }) {
+  const t = useT(text);
+  if (!runs?.length) return <span className={styles.cost}>—</span>;
+  const sum = total(runs);
+  const why = gapSummary(runs);
+  const title = [t("costCell", { runs: sum.runs, time: spent(sum.ms) }), why].filter(Boolean).join("\n");
+  const estimated = runs.some((r) => r.cost_source === "table");
+  return (
+    <span className={styles.cost} title={title}>
+      {sum.priced > 0 ? `${estimated ? "~" : ""}${money(sum.cost)}` : <span className={styles.costTime}>{spent(sum.ms)}</span>}
+    </span>
+  );
+}
+
+function Row({ row, runs }: { row: WorkRow; runs: Map<string, RunRecord[]> | null }) {
   const t = useT(text);
   const open = useOpenFeature();
   const { f, need, who } = row;
@@ -168,6 +191,7 @@ function Row({ row }: { row: WorkRow }) {
         <Icon name={ref.pr ? "release" : "branch"} size={11} />
         <span className={styles.refText}>{refText}</span>
       </span>
+      {runs && <CostCell runs={runs.get(`${row.repo.path}#${f.id}`)} />}
       <span className={styles.when}>{relativeTime(f.updated_ms)}</span>
     </button>
   );
@@ -194,6 +218,12 @@ export function WorkScreen() {
   const selected = available.some((load) => load.repo.path === repository) ? repository : "";
   const loads = selected ? available.filter((load) => load.repo.path === selected) : available;
   const [filter, setFilter] = useState<Filter>("all");
+  const [showCost, setShowCost] = useState(() => localStorage.getItem(COST_KEY) === "true");
+  const runs = useRunsByFeature(showCost);
+  const toggleCost = () => {
+    localStorage.setItem(COST_KEY, String(!showCost));
+    setShowCost(!showCost);
+  };
   const rows = loads.flatMap((l) => (l.data ? rowsOf(l.repo, l.data) : []));
   const count = (f: Filter) => rows.filter((r) => matches(r, f)).length;
   const pending = loads.some((l) => l.pending && !l.error);
@@ -252,6 +282,9 @@ export function WorkScreen() {
               </div>
               <div className={styles.filters}>
                 <span className={styles.keys}>{t("keys")}</span>
+                <Button kind="ghost" aria-pressed={showCost} title={t("costTitle")} icon={<Icon name="clock" size={14} />} onClick={toggleCost}>
+                  {t("cost")}
+                </Button>
                 {available.length > 1 && (
                   <select className={styles.repoFilter} aria-label={t("repository")} value={selected} onChange={(e) => setRepository(e.target.value)}>
                     <option value="">{t("allRepos")}</option>
@@ -283,7 +316,7 @@ export function WorkScreen() {
                     ) : (
                       <div className={styles.card}>
                         {list.map((r) => (
-                          <Row key={r.f.id} row={r} />
+                          <Row key={r.f.id} row={r} runs={runs} />
                         ))}
                       </div>
                     )}

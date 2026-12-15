@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { DaemonEvent } from "./generated/DaemonEvent";
+import type { AndroidView } from "./generated/AndroidView";
 import type { PingSent } from "./generated/PingSent";
 import type { PingView } from "./generated/PingView";
 import type { Connection } from "./generated/Connection";
@@ -39,6 +40,7 @@ import type { StarterWritten } from "./generated/StarterWritten";
 import type { Issue } from "./generated/Issue";
 import type { TrackerStatus } from "./generated/TrackerStatus";
 import type { RunRecord } from "./generated/RunRecord";
+import type { PricesView } from "./generated/PricesView";
 import type { Finished } from "./generated/Finished";
 import type { WorktreeInfo } from "./generated/WorktreeInfo";
 import type { PrDraft } from "./generated/PrDraft";
@@ -202,6 +204,7 @@ export type Results = {
   "map.checkout": CheckoutView;
   "map.update_checkout": CheckoutView;
   "setup.starters": Starter[];
+  "setup.android": AndroidView;
   "setup.write_starter": StarterWritten;
   "issues.trackers": TrackerStatus[];
   "issues.list": Issue[];
@@ -213,6 +216,7 @@ export type Results = {
   "worktrees.keep": null;
   "worktrees.remove": null;
   "runs.list": RunRecord[];
+  "usage.prices": PricesView;
   "work.finished": Finished[];
   "work.review_pack": ReviewPack;
   "repo.clone": RepoInfo;
