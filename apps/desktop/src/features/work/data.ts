@@ -1,5 +1,5 @@
 import { useQueries } from "@tanstack/react-query";
-import { call, type RepoInfo, type RepoState } from "@threadline/api-client";
+import { call, type RepoInfo, type RepoState, type RunRecord } from "@threadline/api-client";
 import { needOf } from "../../entities/feature";
 import { keys } from "../../shared/queryKeys";
 import { headOf, useRepoHealths } from "../../shared/repoHealth";
@@ -73,4 +73,27 @@ export function useAnyFeature(enabled: boolean): boolean | null {
   const loads = useAllFeatures(enabled);
   if (loads.some((l) => (l.data?.length ?? 0) > 0)) return true;
   return loads.some((l) => l.pending) ? null : false;
+}
+
+/** Agent runs of every sidebar repository, by `repo#FEAT-1`, for the Cost column; nothing is asked while it is off. */
+export function useRunsByFeature(enabled: boolean): Map<string, RunRecord[]> | null {
+  const repos = useRoute((s) => s.repos);
+  const readable = useReadable(repos, enabled);
+  const loads = useQueries({
+    queries: repos.map((repo, i) => ({
+      queryKey: keys.runs(repo.path),
+      queryFn: () => call("runs.list", { repo: repo.path }),
+      enabled: enabled && !!readable[i]?.checked && !readable[i]?.gone,
+      refetchInterval: 30_000,
+    })),
+  });
+  if (!enabled) return null;
+  const out = new Map<string, RunRecord[]>();
+  loads.forEach((l, i) => {
+    for (const r of l.data ?? []) {
+      const key = `${repos[i]?.path}#${r.feature}`;
+      out.set(key, [...(out.get(key) ?? []), r]);
+    }
+  });
+  return out;
 }

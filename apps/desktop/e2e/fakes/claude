@@ -77,6 +77,7 @@ out({
   result: summary ?? (rule?.ask ? rule.ask : mode === "plan" ? "The spec is clear. No questions." : text),
   duration_ms: rule?.sleep_ms ?? 20,
   total_cost_usd: rule?.cost ?? 0.01,
+  usage: { input_tokens: rule?.usage?.input ?? 1200, cache_read_input_tokens: rule?.usage?.cached ?? 0, output_tokens: rule?.usage?.output ?? 300 },
   permission_denials: denials,
   session_id: session,
 });

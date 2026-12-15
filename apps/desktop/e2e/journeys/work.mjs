@@ -1,4 +1,5 @@
 import { renameSync } from "node:fs";
+import { costlyFeature } from "../lib/costs.mjs";
 
 /** Two repositories with work in each: the shop has a spec waiting on you, the pocket app has a feature the agent built. */
 async function twoRepos(t) {
@@ -19,6 +20,30 @@ async function twoRepos(t) {
 const main = (t) => t.page.locator("main");
 
 export default {
+  "Show what each feature cost": async (t) => {
+    let shop;
+    await t.step("Two repositories: the pocket app has three runs, the shop has a feature with none", async () => {
+      const [, pocket] = await t.openAll([t.fixture("shop"), t.fixture("pocket")]);
+      shop = t.repo;
+      await t.rpc("feature.create", { repo: shop, description: "Show the cart count in the header" });
+      await costlyFeature(t, pocket.path);
+    });
+    await t.step("All work → Cost", async () => {
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /^All work/ }));
+      await t.see(main(t).getByText("Savings goal on Home"));
+      if ((await main(t).getByText("$0.84").count()) > 0) throw new Error("the cost column shows before it is turned on");
+      await t.tap(main(t).getByRole("button", { name: "Cost" }));
+      const row = main(t).getByRole("button", { name: /Savings goal on Home/ });
+      await t.see(row.getByText("$0.84"));
+      const title = await row.getByText("$0.84").getAttribute("title");
+      if (!title?.includes("3 runs")) throw new Error(`the cost says ${title}`);
+      await t.see(main(t).getByRole("button", { name: /Show the cart count/ }).getByText("—"));
+    });
+    await t.step("It stays on after a reload, in dark", async () => {
+      await t.theme("dark");
+      await t.see(main(t).getByRole("button", { name: /Savings goal on Home/ }).getByText("$0.84"));
+    });
+  },
   "See all work across repositories": async (t) => {
     let ctx;
     await t.step("Two repositories with work in each", async () => {
