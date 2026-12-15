@@ -2,6 +2,7 @@
 // Threadline's own journeys, run against a real daemon with the UI in headless Chromium.
 //   node apps/desktop/e2e/run.mjs <screen id>… | all  [--journey "<name>"] [--shard 1/3] [--mac-only] [--list] [--check] [--keep]
 //   E2E_BROWSER=webkit runs them in WebKit, the engine of the macOS app's window, instead of Chromium.
+//   E2E_VIEWPORT=1280x800 sets the window size (1440x900 by default).
 //   Journeys a screen file lists in `export const macOnly` run only on macOS; --mac-only runs just those.
 // Threadline's Map runs it with THREADLINE_RUN_DIR / THREADLINE_SCREEN / THREADLINE_JOURNEYS set (docs/guide.md → Map).
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -126,6 +127,8 @@ daemonBinary();
 const { chromium, webkit } = await import("playwright");
 const engine = process.env.E2E_BROWSER === "webkit" ? webkit : chromium;
 const port = option("--port") ?? process.env.E2E_PORT ? Number(option("--port") ?? process.env.E2E_PORT) : await freePort(1460);
+const [vw, vh] = (process.env.E2E_VIEWPORT ?? "1440x900").split("x").map(Number);
+const viewport = { width: vw || 1440, height: vh || 900 };
 const bridge = { client: null };
 const proxy = {
   send: (m, p) => bridge.client.send(m, p),
@@ -163,7 +166,7 @@ try {
       const daemon = await startDaemon({ dataDir, env, log: join(work, `${slug}-daemon.log`) });
       bridge.client = daemon.client;
       const fn = code?.[name];
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", locale: "en-US", permissions: engine === chromium ? ["clipboard-read", "clipboard-write"] : [] });
+      const context = await browser.newContext({ viewport, colorScheme: "light", locale: "en-US", permissions: engine === chromium ? ["clipboard-read", "clipboard-write"] : [] });
       await context.addInitScript({ path: join(E2E, "lib", "shim.js") });
       const page = await context.newPage();
       page.setDefaultTimeout(10_000);

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DESKTOP } from "./paths.mjs";
 
@@ -19,6 +19,7 @@ export async function startUi({ client, port, dataDir }) {
         const asked = await body(req).catch(() => null);
         if (!asked) return res.destroy();
         const reply = await client.send(asked.method, asked.params);
+        if (!reply.ok && process.env.E2E_RPC_LOG) appendFileSync(process.env.E2E_RPC_LOG, `${JSON.stringify({ method: asked.method, params: asked.params, error: reply.result })}\n`);
         res.setHeader("content-type", "application/json");
         res.end(JSON.stringify({ ok: reply.ok, result: reply.result ?? null }));
       });
