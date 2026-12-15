@@ -66,6 +66,21 @@ export default {
       await t.see(t.page.getByRole("tab", { name: /내 차례/ }));
       await t.see(main(t).getByText("Savings goal on Home"));
     });
+    await t.step("A 1280×800 window with the guide open keeps titles readable", async () => {
+      await t.page.setViewportSize({ width: 1280, height: 800 });
+      await t.page.evaluate(() => localStorage.setItem("threadline.guide", "open"));
+      await t.page.reload();
+      await t.see(main(t).getByText("Savings goal on Home"));
+      const row = await main(t).getByText("Savings goal on Home").first().boundingBox();
+      if (!row || row.width < 100) throw new Error(`the row title is ${row?.width ?? 0}px wide`);
+      await t.tap(main(t).getByText("Savings goal on Home").first());
+      const crumb = t.page.locator("header nav").getByText("Savings goal on Home");
+      await t.see(crumb);
+      const box = await crumb.boundingBox();
+      if (!box || box.width < 100) throw new Error(`the feature title in the header is ${box?.width ?? 0}px wide`);
+      const clipped = await t.page.locator("[role=tablist] [role=tab]").evaluateAll((tabs) => tabs.filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent));
+      if (clipped.length) throw new Error(`stage tabs spill over: ${clipped.join(", ")}`);
+    });
   },
 
   "Review finished work in the Done inbox": async (t) => {

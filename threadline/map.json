@@ -153,9 +153,10 @@
                 "Needs me",
                 "↓ then Enter on the other repository's feature",
                 "⌘K → All work",
-                "Korean, dark"
+                "Korean, dark",
+                "1280×800 with the guide open: All work, then the feature"
               ],
-              "pass_when": "Both repositories are listed with their features, the sidebar counts 1 waiting on you, Needs me hides the built feature, and Enter opens the feature with its repository made current",
+              "pass_when": "Both repositories are listed with their features, the sidebar counts 1 waiting on you, Needs me hides the built feature, and Enter opens the feature with its repository made current; at 1280×800 with the guide open the row title, the header title and the stage tabs stay readable",
               "watch_out": "Repositories come from the sidebar list (threadline.repos); the journey writes it directly",
               "command": "node apps/desktop/e2e/run.mjs work"
             },

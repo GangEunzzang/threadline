@@ -16,6 +16,8 @@ export default {
     await t.step("Open Automations", async () => {
       await t.nav("Automations");
       await t.see("No automations yet");
+      const buttons = await t.page.getByRole("button", { name: "New automation" }).count();
+      if (buttons !== 1) throw new Error(`the empty page shows ${buttons} New automation buttons`);
     });
     await t.step("Make a daily prompt and save it", async () => {
       await createNightly(t);

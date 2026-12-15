@@ -5,6 +5,11 @@ import { richShop } from "../lib/rich.mjs";
 async function pocket(t) {
   if (process.env.CRAWL_REPO) {
     await t.open(process.env.CRAWL_REPO);
+    const setup = await t.rpc("repo.setup", { repo: t.repo });
+    if (!setup.configured) {
+      await t.rpc("config.save", { repo: t.repo, config: setup.config });
+      await t.page.reload();
+    }
     const [first] = await t.rpc("features.list", { repo: t.repo });
     return { goal: first?.id, screen: (await t.rpc("map.get", { repo: t.repo })).map.areas[0]?.screens[0]?.id };
   }

@@ -4,6 +4,7 @@ import { Button, Icon } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { remoteOf } from "../../shared/projects";
+import { screenStyles } from "../../shared/ScreenHeader";
 import { APP_LABELS, appKind, pickApp, useOpenApps, useOpenIn, useOpenInPref, type AppKind } from "../../shared/openIn";
 import styles from "./OpenIn.module.css";
 
@@ -58,7 +59,7 @@ export function OpenInButton({ repo, id }: { repo: string; id: FeatureId }) {
     <div className={styles.wrap} ref={wrap}>
       <span className={styles.split}>
         <Button kind="ghost" className={styles.main} title={t("title")} icon={<Icon name="folder" size={14} />} disabled={open.isPending || apps.isLoading} onClick={() => go(app)}>
-          {open.isPending ? t("opening") : t("openIn", { app: APP_LABELS[app] })}
+          <span className={screenStyles.toolLabel}>{open.isPending ? t("opening") : t("openIn", { app: APP_LABELS[app] })}</span>
         </Button>
         {installed.length > 1 && (
           <Button kind="ghost" className={styles.chev} aria-label={t("more")} aria-haspopup="menu" aria-expanded={menu} disabled={open.isPending} onClick={() => setMenu(!menu)}>

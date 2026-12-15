@@ -113,6 +113,13 @@ export function AutomationsScreen({ repo }: { repo: RepoInfo }) {
       },
     });
 
+  const empty = !!list.data && views.length === 0 && selected !== "new";
+  const startNew = () => {
+    reset();
+    setSelected("new");
+    setVersion((n) => n + 1);
+  };
+
   return (
     <div className={screenStyles.body}>
       <ScreenHeader crumbs={[{ label: t("automations") }]} />
@@ -124,16 +131,11 @@ export function AutomationsScreen({ repo }: { repo: RepoInfo }) {
               <span className={styles.lede}>{t("lede")}</span>
               <span className={styles.shared}>{t("shared")}</span>
             </div>
-            <Button
-              icon={<Icon name="plus" size={13} />}
-              onClick={() => {
-                reset();
-                setSelected("new");
-                setVersion((n) => n + 1);
-              }}
-            >
-              {t("new")}
-            </Button>
+            {!empty && (
+              <Button icon={<Icon name="plus" size={13} />} onClick={startNew}>
+                {t("new")}
+              </Button>
+            )}
           </div>
           {list.error && <Notice>{t("loadFailed", { error: list.error.message })}</Notice>}
           {list.isLoading && (
@@ -143,11 +145,11 @@ export function AutomationsScreen({ repo }: { repo: RepoInfo }) {
               <span className={styles.bone} />
             </div>
           )}
-          {list.data && views.length === 0 && selected !== "new" && (
+          {empty && (
             <div className={styles.empty}>
               <h2 className={styles.emptyTitle}>{t("emptyTitle")}</h2>
               <p className={styles.emptyText}>{t("emptyText")}</p>
-              <Button kind="primary" icon={<Icon name="plus" size={13} />} onClick={() => setSelected("new")}>
+              <Button kind="primary" icon={<Icon name="plus" size={13} />} onClick={startNew}>
                 {t("new")}
               </Button>
             </div>

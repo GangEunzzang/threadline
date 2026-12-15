@@ -1,4 +1,4 @@
-.body { flex: 1; min-height: 0; display: flex; }
+.body { flex: 1; min-height: 0; display: flex; container: feature / inline-size; }
 .chat { width: 400px; flex: none; border-right: 1px solid var(--tl-line); min-height: 0; }
 .side { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--tl-sunken); container: stage / inline-size; }
 .steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 8px 12px; background: var(--tl-panel); border-bottom: 1px solid var(--tl-line); }
@@ -12,7 +12,8 @@
 .mark_failed { background: var(--tl-bad); color: var(--tl-accent-ink); box-shadow: none; }
 .mark_skipped { background: transparent; color: var(--tl-muted); box-shadow: inset 0 0 0 1.5px var(--tl-line-strong); }
 .stepText { display: flex; flex-direction: column; min-width: 0; }
-.stepLabel { display: flex; align-items: center; gap: 6px; font-weight: var(--tl-weight-medium); color: var(--tl-ink); }
+.stepName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stepLabel { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; font-weight: var(--tl-weight-medium); color: var(--tl-ink); }
 .step:not(.stepOn) .stepLabel { color: var(--tl-sub); }
 .stepNote { font-size: var(--tl-size-micro); font-weight: var(--tl-weight-medium); line-height: 1.3; color: var(--tl-muted); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow-wrap: break-word; }
 .noteYou { color: var(--tl-sub); }
@@ -51,3 +52,10 @@
 .moreItem:hover, .moreItem:focus-visible { background: var(--tl-selected); color: var(--tl-ink); }
 .moreLabel { flex: 1; }
 .pinError { padding: 8px 16px 0; }
+@container feature (max-width: 860px) { .chat { width: 320px; } }
+@container stage (max-width: 520px) {
+  .steps { padding: 6px 8px; }
+  .step { flex-direction: column; justify-content: center; gap: 2px; padding: 4px 2px; }
+  .stepText { align-items: center; max-width: 100%; }
+  .stepNote { display: none; }
+}

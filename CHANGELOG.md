@@ -114,6 +114,10 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- In a 1280×800 window with the guide open, a feature's title no longer disappears from the header (the tools there drop their labels and keep their icons), the stage tabs no longer overlap (their notes hide and the chat column narrows), and **All work** rows keep the feature title instead of collapsing it to nothing.
+- **Automations** with nothing in it shows one **New automation** button instead of two.
+- The click-everything crawler crawls a repository given with `CRAWL_REPO` instead of its Repository setup screen, and `E2E_VIEWPORT=1280x800` runs any journey at another window size.
+
 - A test copy of the app (the e2e harness, the tour, `THREADLINE_KEYCHAIN` set to a test prefix, or `THREADLINE_SECRETS=file`) no longer calls `/usr/bin/security`, which under a throwaway HOME made macOS show a **Keychain Not Found** dialog. Its secrets go to `secrets.json` (mode 600) in the data folder, and reading Claude Code's or a browser's keychain items is unavailable there. In real use, `security` always gets the login user's home, so an overridden HOME can't trigger the dialog either. Every keychain call now goes through the new `tl-keychain` crate.
 - A spec draft or review whose agent run failed no longer says "The agent found no gaps in the spec."
 - The crate dependency rule test allows `tl-keychain` where the adapters use it, and the All work model tests build complete features again.

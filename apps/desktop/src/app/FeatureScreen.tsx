@@ -18,7 +18,7 @@ import { useCommandHandlers } from "../shared/keymap";
 import { useT, type Dict } from "../shared/i18n";
 import { Notice } from "../shared/Notice";
 import { keys } from "../shared/queryKeys";
-import { ScreenHeader } from "../shared/ScreenHeader";
+import { ScreenHeader, screenStyles } from "../shared/ScreenHeader";
 import { useRoute } from "../shared/route";
 import { OpenInButton } from "../features/open-in";
 import { LinkedRepos } from "../features/projects";
@@ -362,7 +362,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             )}
             {!f.parent && (
               <Button kind="ghost" title={t("workersTitle")} aria-pressed={shown === "workers"} icon={<Icon name="agents" size={14} />} onClick={() => setTool(shown === "workers" ? null : "workers")}>
-                {t("workers")}{f.workers.length > 0 && ` · ${f.workers.length}`}
+                <span className={screenStyles.toolLabel}>{t("workers")}</span>{f.workers.length > 0 && ` · ${f.workers.length}`}
               </Button>
             )}
             {lead && (
@@ -373,16 +373,16 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             <OpenInButton repo={repo.path} id={f.id} />
             <span className={styles.toolSep} aria-hidden />
             <Button kind="ghost" aria-pressed={shown === "preview"} icon={<Icon name="globe" size={14} />} onClick={() => setTool(shown === "preview" ? null : "preview")}>
-              {t("preview")}
+              <span className={screenStyles.toolLabel}>{t("preview")}</span>
             </Button>
             <Button kind="ghost" aria-pressed={shown === "files"} title={t("filesTitle")} icon={<Icon name="files" size={14} />} onClick={() => setTool(shown === "files" ? null : "files")}>
-              {t("files")}
+              <span className={screenStyles.toolLabel}>{t("files")}</span>
             </Button>
             <Button kind="ghost" aria-pressed={shown === "terminal"} icon={<Icon name="terminal" size={14} />} onClick={() => setTool(shown === "terminal" ? null : "terminal")}>
-              {t("terminal")}
+              <span className={screenStyles.toolLabel}>{t("terminal")}</span>
             </Button>
             <Button kind="ghost" aria-pressed={shown === "runs"} icon={<Icon name="clock" size={14} />} onClick={() => setTool(shown === "runs" ? null : "runs")}>
-              {t("runs")}
+              <span className={screenStyles.toolLabel}>{t("runs")}</span>
             </Button>
             <span className={styles.more} ref={moreRef}>
               <Button kind="ghost" className={styles.moreButton} aria-label={t("more")} title={t("more")} aria-haspopup="menu" aria-expanded={moreOpen} icon={<Icon name="more" size={14} />} onClick={() => setMoreOpen(!moreOpen)} />
@@ -472,7 +472,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
                   </span>
                   <span className={styles.stepText}>
                     <span className={styles.stepLabel}>
-                      {t(tab.id)}
+                      <span className={styles.stepName}>{t(tab.id)}</span>
                       {tab.id === "changes" && built > 0 && <span className={styles.count}>{built}</span>}
                     </span>
                     <span className={`${styles.stepNote} ${status === "needs_you" ? styles.noteYou : status === "failed" ? styles.noteBad : ""}`} title={stage?.note || undefined}>{stage?.note || t("waiting")}</span>
