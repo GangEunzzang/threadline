@@ -1,23 +1,18 @@
-import { useQuery } from "@tanstack/react-query";
-import { call } from "@threadline/api-client";
 import { Icon } from "@threadline/ui";
 import { useGuide } from "../shared/guide";
 import { useT, type Dict } from "../shared/i18n";
 import { useRoute } from "../shared/route";
 import { RepoList } from "./RepoList";
+import { StatusRow } from "./StatusRow";
 import { UpdatePill } from "./UpdatePill";
-import { ResourcePill } from "../features/resources";
 import styles from "./Shell.module.css";
-import { keys } from "../shared/queryKeys";
-import { useMachine } from "../shared/machine";
 import { showKeys, useBinding } from "../shared/keymap";
 import { panelsOf, usePlugins } from "../entities/plugin";
-import { rememberAgentNames } from "../shared/agentName";
 import { useUnreadDoneCount } from "../features/work";
 
 const text: Dict<
   | "main" | "more" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "automations" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting"
-  | "starting" | "looking" | "ready" | "noAgent" | "awake" | "awakeTitle" | "sessions" | "plugins" | "pluginStopped"
+  | "sessions" | "plugins" | "pluginStopped"
   | "everywhere" | "allWork" | "needsYou" | "done" | "doneNew"
 > = {
   en: {
@@ -39,12 +34,6 @@ const text: Dict<
     settings: "Settings",
     setup: "Repository setup",
     shortcuts: "Shortcuts",
-    starting: "Starting background service…",
-    looking: "Looking for agents…",
-    ready: "{agents} ready",
-    noAgent: "No agent found",
-    awake: "Keeping the Mac awake",
-    awakeTitle: "Change in Settings → This Mac",
     plugins: "Plugins",
     pluginStopped: "Stopped",
     everywhere: "Every repository",
@@ -72,11 +61,6 @@ const text: Dict<
     settings: "설정",
     setup: "저장소 설정",
     shortcuts: "단축키",
-    starting: "백그라운드 서비스를 시작하는 중…",
-    looking: "에이전트 찾는 중…",
-    ready: "{agents} 준비됐어요",
-    noAgent: "에이전트를 찾지 못했어요",
-    awake: "잠자기 방지 중",
     plugins: "플러그인",
     pluginStopped: "멈춤",
     everywhere: "모든 저장소",
@@ -84,7 +68,6 @@ const text: Dict<
     needsYou: "모든 저장소에서 {n}개가 나를 기다려요",
     done: "완료",
     doneNew: "확인 안 한 완료 {n}개",
-    awakeTitle: "설정 → 이 Mac에서 바꿀 수 있어요",
   },
 };
 
@@ -98,10 +81,6 @@ export function Sidebar({ connection, waiting, needsYou, docChanges, onSetup, on
   const setGuide = useGuide((s) => s.setOpen);
   const view = useRoute((s) => s.view);
   const go = useRoute((s) => s.go);
-  const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), enabled: connection === "connected", staleTime: 300_000 });
-  const ready = agents.data?.filter((a) => a.installed).map((a) => a.label) ?? [];
-  if (agents.data) rememberAgentNames(agents.data);
-  const awake = useMachine(connection === "connected").data?.awake ?? false;
   const panels = panelsOf(usePlugins(connection === "connected").data);
   const navItem = (on: boolean) => ({ className: on ? `${styles.navItem} ${styles.navActive}` : styles.navItem, "aria-current": on ? ("page" as const) : undefined });
   const onFeatures = view.name === "features" || view.name === "inbox" || view.name === "feature";
@@ -217,23 +196,7 @@ export function Sidebar({ connection, waiting, needsYou, docChanges, onSetup, on
         </button>
       </nav>
       <UpdatePill />
-      <ResourcePill connected={connection === "connected"} />
-      {awake && (
-        <button className={styles.awake} title={t("awakeTitle")} onClick={() => go({ name: "settings" })}>
-          <Icon name="sun" size={12} />
-          <span role="status">{t("awake")}</span>
-        </button>
-      )}
-      <div className={styles.footer}>
-        <span className={`${styles.statusDot} ${connection !== "connected" || ready.length === 0 ? styles.statusDotOff : ""}`} />
-        {connection !== "connected"
-          ? t("starting")
-          : agents.isPending
-            ? t("looking")
-            : ready.length > 0
-            ? t("ready", { agents: ready.join(" · ") })
-            : t("noAgent")}
-      </div>
+      <StatusRow connection={connection} />
     </aside>
   );
 }

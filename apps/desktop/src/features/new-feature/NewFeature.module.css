@@ -1,5 +1,5 @@
-.wrap { display: flex; justify-content: center; padding: 72px 32px 40px; }
-.column { width: 100%; max-width: 720px; display: flex; flex-direction: column; gap: 24px; }
+.wrap { display: flex; justify-content: center; padding: var(--tl-page-pad); }
+.column { width: 100%; max-width: var(--tl-page-narrow); display: flex; flex-direction: column; gap: 24px; }
 .heading { display: flex; flex-direction: column; gap: 8px; text-align: center; }
 .title { margin: 0; font-size: var(--tl-size-display); font-weight: var(--tl-weight-strong); letter-spacing: -0.02em; }
 .lead { margin: 0; color: var(--tl-sub); }

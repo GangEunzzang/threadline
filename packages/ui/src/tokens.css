@@ -70,6 +70,10 @@
   --tl-row: 30px;
   --tl-control: 28px;
   --tl-control-lg: 34px;
+  --tl-header: 44px;
+  --tl-page: 1040px;
+  --tl-page-narrow: 760px;
+  --tl-page-pad: 28px 32px 48px;
 
   --tl-ease: cubic-bezier(0.2, 0, 0, 1);
   --tl-ease-out: cubic-bezier(0, 0, 0.2, 1);

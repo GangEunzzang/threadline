@@ -582,6 +582,19 @@ pub fn current_branch(repo: &Path) -> PortResult<String> {
     git(repo, &["rev-parse", "--abbrev-ref", "HEAD"])
 }
 
+/// The checked-out branch, or the short commit of a detached checkout; None before the first commit.
+pub fn head_label(repo: &Path) -> Option<String> {
+    match current_branch(repo).ok()?.as_str() {
+        "HEAD" => git(repo, &["rev-parse", "--short", "HEAD"]).ok(),
+        branch => Some(branch.to_string()),
+    }
+}
+
+/// More than one commit on the current checkout.
+pub fn has_history(repo: &Path) -> bool {
+    git(repo, &["rev-list", "--max-count=2", "--count", "HEAD"]).is_ok_and(|n| n.trim() == "2")
+}
+
 #[cfg(test)]
 mod tests {
 
@@ -624,6 +637,24 @@ mod tests {
         assert_eq!(git(&bare, &["rev-parse", "main"]).expect("pushed"), git(&dir, &["rev-parse", "HEAD"]).expect("head"));
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&bare);
+    }
+
+    #[test]
+    fn a_detached_checkout_is_named_by_its_short_commit() {
+        let dir = std::env::temp_dir().join(format!("tl-git-head-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("dir");
+        std::fs::write(dir.join("a.txt"), "a\n").expect("write");
+        start_repo(&dir).expect("starts");
+        assert_eq!(head_label(&dir).as_deref(), Some("main"));
+        assert!(!has_history(&dir));
+        std::fs::write(dir.join("a.txt"), "b\n").expect("write");
+        git(&dir, &["-c", "user.name=T", "-c", "user.email=t@localhost", "commit", "-qam", "Second"]).expect("commit");
+        assert!(has_history(&dir));
+        git(&dir, &["checkout", "-q", "--detach"]).expect("detach");
+        let short = git(&dir, &["rev-parse", "--short", "HEAD"]).expect("short");
+        assert_eq!(head_label(&dir), Some(short));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

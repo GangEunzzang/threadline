@@ -83,7 +83,7 @@ Line height is 1.5 for text and 1 inside controls. Letter spacing is a hair nega
 
 ### Spacing
 
-A 4px grid: `--tl-space-1` 2 · `-2` 4 · `-3` 6 · `-4` 8 · `-5` 12 · `-6` 16 · `-7` 20 · `-8` 24 · `-9` 32 · `-10` 48. Inside a row, 8px between icon and text and 12px between groups. Screen content gets 28–32px of side padding and a max width of about 880px for lists, 720px for reading.
+A 4px grid: `--tl-space-1` 2 · `-2` 4 · `-3` 6 · `-4` 8 · `-5` 12 · `-6` 16 · `-7` 20 · `-8` 24 · `-9` 32 · `-10` 48. Inside a row, 8px between icon and text and 12px between groups. Screen content uses `--tl-page-pad` (28px top, 32px sides, 48px bottom) and is centred at `--tl-page` (1040px) for lists and dashboards (All work, Done, Features, Map, Releases, Automations, Sessions, Agents, Resources) or `--tl-page-narrow` (760px) for settings, forms and New feature. Sections inside a page are `--tl-space-8` apart. Library screens (Designs, Docs) and the feature screen fill the panel instead.
 
 ### Size
 
@@ -92,7 +92,8 @@ A 4px grid: `--tl-space-1` 2 · `-2` 4 · `-3` 6 · `-4` 8 · `-5` 12 · `-6` 16
 | `--tl-control` | 28px | Buttons, inputs, nav items, segmented controls |
 | `--tl-control-lg` | 34px | The one large call to action on an empty or welcome screen |
 | `--tl-row` | 30px | Dense list rows; rows with two lines grow to 40–44px |
-| Header | 44px | Every screen header |
+| `--tl-header` | 44px | Every screen header, and the head of side panels such as the guide |
+| `--tl-page` / `--tl-page-narrow` | 1040px / 760px | Content width of list screens / settings and forms |
 | Sidebar | 232px | Fixed width |
 
 ### Radius
@@ -143,7 +144,10 @@ One set, in `packages/ui/src/Icon.tsx`: 16px grid, 1.5px stroke that stays 1.5px
 └──────────┴───────────────────────────────────────────────┘
 ```
 
-- **Sidebar** on `--tl-chrome`: **All work** and **Done** (across every repository), then repositories, the Jump to… field (⌘K), the main nav, plugin panels, then help, Agents, Settings, Repository setup and Shortcuts at the bottom, then status. Nav items are 28px, `--tl-sub` text; hover is `--tl-hover`; the current item is `--tl-selected` with `--tl-ink` text and icon. Counts sit at the right in `--tl-size-micro`.
+- **Sidebar** on `--tl-chrome`: **All work** and **Done** (across every repository), then repositories, the Jump to… field (⌘K), the main nav, plugin panels, then help, Agents, Settings, Repository setup and Shortcuts at the bottom, then one status row. Nav items are 28px, `--tl-sub` text; hover is `--tl-hover`; the current item is `--tl-selected` with `--tl-ink` text and icon. Counts sit at the right in `--tl-size-micro`.
+- **Repository rows** show the name and, under it, the checked-out branch or the short commit of a detached checkout (never a bare `HEAD`). A repository whose folder is gone or is no longer a git repository gets a muted name, a 12px icon and "Folder not found" under it; nothing is asked of it until it is found again.
+- **Status row**: one 28px line at the very bottom with a dot and the agents that are ready ("Claude Code · Codex ready"), plus a sun icon while the Mac is kept awake. Clicking it opens the details (agents, Threadline's CPU and memory, keep-awake), each a link to its screen. The memory warning replaces the line only when it is actionable: the Mac is short of memory *and* Threadline holds something it could stop or put to sleep. Otherwise the Mac's pressure is a quiet note in the details.
+- **Getting started** is a 280px side panel. It opens on its own only for someone with nothing yet (no feature in any sidebar repository and no repository with history); after that it stays collapsed until opened from the sidebar, and the person's own open or close is remembered. Steps are marked done from the furthest feature in the repository (or the open feature); only the current step shows its explanation.
 - **Main panel** is inset 8px from the window edge, `--tl-panel`, `--tl-radius-lg`, `--tl-shadow`.
 - **Header**: 44px, hairline under it, breadcrumbs on the left (current crumb in `--tl-ink`), tools on the right, at most one primary button, last. Tools are ghost buttons with a 14px icon and a label; a toggled tool (a panel that is open) shows `--tl-selected`. Groups are split by a 1px rule, and rarely used actions (Pin, Mute) live in one ⋯ overflow menu at the end.
 - **Feature screen**: the chat column (400px) on the left, the stage column on the right on `--tl-sunken`: the stage bar (five tabs on `--tl-panel` with a hairline under them; mark, label and a one-line muted note; the current tab is `--tl-selected`), the Next step card, then the stage's own panel.
@@ -155,7 +159,7 @@ One set, in `packages/ui/src/Icon.tsx`: 16px grid, 1.5px stroke that stays 1.5px
 
 ## Components
 
-`packages/ui` has `Button`, `Badge`, `Kbd`, `Icon`, `StatusIcon`, `Knot` and `MiniThread`. Screens build the rest from tokens in their own CSS modules. Inline `style={{…}}` is not allowed anywhere (`grep -rn "style={{" apps/desktop/src packages/ui/src` must print nothing); dynamic values go through CSS variables set from a ref. A new shared component goes in `packages/ui` only when two or more screens need it.
+`packages/ui` has `Button`, `Badge`, `Kbd`, `Icon`, `StatusIcon`, `StateCard`, `Knot` and `MiniThread`. Screens build the rest from tokens in their own CSS modules. Inline `style={{…}}` is not allowed anywhere (`grep -rn "style={{" apps/desktop/src packages/ui/src` must print nothing); dynamic values go through CSS variables set from a ref. A new shared component goes in `packages/ui` only when two or more screens need it.
 
 **Button** (`kind`):
 
@@ -193,6 +197,10 @@ Groups have a header with a muted count: **Needs you 3**, **Features 0**. Status
 
 **Badges and status pills**: `Badge` is a 20px pill with a hairline, `--tl-size-micro`, and a 6px dot in the tone's color (`accent`, `ok`, `bad`, `you`); `neutral` has no dot. The label stays `--tl-sub`; the dot carries the color (the Map's health pills, the sidebar's memory alert and the Next step kicker work the same way). Words always say the state; the color only repeats it.
 
+**StateCard** (`packages/ui`): the one card for a screen or a group that can't show its content: a 32px tile on `--tl-sunken` with a hairline and an 18px icon (`--tl-sub`, or the state's color for `bad`, `you`, `ok`), a title at `--tl-size-section`, one or two lines in `--tl-muted`, then actions (at most one primary). `size="page"` stands for a whole screen (max 520px, near the top, never vertically centred in a vast canvas); `size="inline"` sits in a list in place of a group. `RepoUnavailable` (`shared/`) builds on it for a repository whose folder is gone: what happened, that its features and history are kept, the path, then **Locate folder…** (re-points it and carries its history over) and **Remove from sidebar**. Every repository screen and All work use it; there is no other error for that case.
+
+**Notice** (`shared/Notice`): an inline message, quiet: `--tl-raised` with a hairline, a 14px icon carrying the color (alert in `--tl-bad` for errors, info in `--tl-muted`), `--tl-ink` text at `--tl-size-meta`, an optional action and a dismiss button. Never a pink box with red text.
+
 **Kbd**: 18px, `--tl-radius-sm`, hairline, `--tl-sunken`, `--tl-size-micro`. Shortcut hints elsewhere use the same size and color without the box.
 
 **Menus and popovers**: `--tl-raised`, `--tl-radius-card`, `--tl-shadow-pop`, 4–8px padding, 28px items. Esc closes; focus returns to the trigger.
@@ -220,7 +228,7 @@ No screen ships until each of these exists, in light and dark:
 
 - **Empty**: first time, centred, a 44px icon tile (`--tl-raised` with a hairline, `--tl-sub` icon), a title at `--tl-size-title`, one line of help in `--tl-muted`, and one action to get started. No illustrations, no accent-filled tiles.
 - **Loading**: a skeleton in the final layout (`--tl-soft` bars, 10px tall, `--tl-radius-sm`), never a blank page. After 2 seconds, add a line saying what it waits for.
-- **Error**: what happened, what was kept, and the next action, using the shared `Notice`. Never a raw stack trace.
+- **Error**: what happened, what was kept, and the next action: the shared `Notice` inline, or a `StateCard` when the whole screen can't load. Never a raw stack trace, never a raw daemon message as the only text, and never the same error twice on one screen. A loading state always ends: in content, in an empty state, or in the error card.
 - **Offline or no agent**: the guided fix as a card that offers to do it ("Install Codex", "Sign in again"), not only an error line.
 - **Long content**: truncation with the full text on hover; sideways scrolling for tables.
 
@@ -273,7 +281,7 @@ A limit on parallel agents (default 3) queues the rest and shows the queue. Old 
 | `--tl-hover` / `--tl-selected` for row and nav states | White or accent-filled pills for the current nav item |
 | Grey icons that take their text's color | Colored icons for decoration |
 | Words that say the state, color that repeats it | A colored stripe or badge as the only signal |
-| Status color in an icon, dot or small pill | Orange or red titles and sentences (they read as errors) |
+| Status color in an icon, dot or small pill | Orange or red titles and sentences (they read as errors), or tinted boxes with colored text |
 | Fixed-width meta columns in lists | Meta that shifts with the length of the row's other content |
 | Compact empty states near the top | A lone line in the middle of a vast blank canvas |
 | Segmented control for in-screen tabs | Ink-filled (black/white) active pills |

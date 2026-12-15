@@ -14,6 +14,12 @@ pub enum Request {
     RepoOpen { path: String },
     #[serde(rename = "repo.recent")]
     RepoRecent,
+    /// Whether a sidebar repository's folder is still there, without opening it.
+    #[serde(rename = "repo.check")]
+    RepoCheck { path: String },
+    /// Opens a repository at its new folder, keeping the features and history it had at `from`.
+    #[serde(rename = "repo.relocate")]
+    RepoRelocate { from: String, to: String },
     #[serde(rename = "repo.setup")]
     RepoSetup { repo: String },
     #[serde(rename = "config.save")]
@@ -906,6 +912,28 @@ pub struct RepoInfo {
     pub path: String,
     pub name: String,
     pub branch: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum RepoState {
+    Ready,
+    /// The folder was moved or deleted.
+    Missing,
+    /// The folder is there but no longer a git repository.
+    NotRepo,
+    NoCommits,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RepoHealth {
+    pub state: RepoState,
+    /// The checked-out branch, or the short commit of a detached checkout.
+    pub head: Option<String>,
+    /// More than one commit: someone's real project rather than a fresh one.
+    pub history: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

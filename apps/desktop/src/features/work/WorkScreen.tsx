@@ -6,6 +6,7 @@ import { agentName } from "../../shared/agentName";
 import { useGuide } from "../../shared/guide";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
+import { RepoUnavailable } from "../../shared/RepoUnavailable";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { relativeTime } from "../../shared/time";
@@ -199,7 +200,7 @@ export function WorkScreen() {
   const running = count("running");
   const repos = loads.length;
   const anyLoaded = loads.some((l) => l.data);
-  const empty = !selected && !pending && anyLoaded && rows.length === 0 && !loads.some((l) => l.error);
+  const empty = !selected && !pending && anyLoaded && rows.length === 0 && !loads.some((l) => l.error || l.gone);
 
   return (
     <>
@@ -258,13 +259,12 @@ export function WorkScreen() {
                         {l.repo.name}
                       </h2>
                       {l.data && <span className={styles.groupCount}>{list.length}</span>}
-                      <span className={styles.groupMeta}>{l.repo.branch}</span>
+                      {l.head && <span className={styles.groupMeta}>{l.head}</span>}
                     </div>
-                    {l.error ? (
-                      <div className={styles.retry}>
-                        <Notice>{t("loadFailed", { repo: l.repo.name, error: l.error.message })}</Notice>
-                        <Button onClick={l.refetch}>{t("retry")}</Button>
-                      </div>
+                    {l.gone ? (
+                      <RepoUnavailable repo={l.repo} state={l.gone} size="inline" />
+                    ) : l.error ? (
+                      <Notice action={<Button onClick={l.refetch}>{t("retry")}</Button>}>{t("loadFailed", { repo: l.repo.name, error: l.error.message })}</Notice>
                     ) : l.pending ? (
                       <Skeleton />
                     ) : (

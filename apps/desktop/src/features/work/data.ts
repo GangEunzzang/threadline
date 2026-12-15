@@ -1,37 +1,50 @@
 import { useQueries } from "@tanstack/react-query";
-import { call, type RepoInfo } from "@threadline/api-client";
+import { call, type RepoInfo, type RepoState } from "@threadline/api-client";
 import { needOf } from "../../entities/feature";
 import { keys } from "../../shared/queryKeys";
+import { headOf, useRepoHealths } from "../../shared/repoHealth";
 import { useRoute } from "../../shared/route";
 import { doneKey, isUnreadDone, useDoneInbox, type DoneItem } from "./model";
 
-export type RepoLoad<T> = { repo: RepoInfo; data: T | undefined; pending: boolean; error: Error | null; refetch: () => void };
+/** `gone`: the repository's folder can't be read, so nothing was asked of it. */
+export type RepoLoad<T> = { repo: RepoInfo; data: T | undefined; pending: boolean; error: Error | null; gone: Exclude<RepoState, "ready"> | null; head: string; refetch: () => void };
+
+function useReadable(repos: RepoInfo[], enabled: boolean) {
+  const healths = useRepoHealths(repos, enabled);
+  return repos.map((r) => {
+    const h = healths.get(r.path);
+    const gone = h && h.state !== "ready" ? h.state : null;
+    return { checked: healths.has(r.path), gone, head: headOf(r, h ?? undefined) };
+  });
+}
 
 /** Every repository in the sidebar, with its features. Same queries as the sidebar, so thread events keep them live. */
 export function useAllFeatures(enabled = true) {
   const repos = useRoute((s) => s.repos);
   const current = useRoute((s) => s.repo);
+  const readable = useReadable(repos, enabled);
   return useQueries({
-    queries: repos.map((repo) => ({
+    queries: repos.map((repo, i) => ({
       queryKey: keys.features(repo.path),
       queryFn: () => call("features.list", { repo: repo.path }),
-      enabled,
+      enabled: enabled && !!readable[i]?.checked && !readable[i]?.gone,
       refetchInterval: repo.path === current?.path ? (false as const) : 30_000,
     })),
-    combine: (results) => results.map((r, i): RepoLoad<NonNullable<typeof r.data>> => ({ repo: repos[i] as RepoInfo, data: r.data, pending: r.isPending, error: r.error, refetch: () => void r.refetch() })),
+    combine: (results) => results.map((r, i): RepoLoad<NonNullable<typeof r.data>> => ({ repo: repos[i] as RepoInfo, data: r.data, pending: r.isPending && !readable[i]?.gone, error: r.error, gone: readable[i]?.gone ?? null, head: readable[i]?.head ?? "", refetch: () => void r.refetch() })),
   });
 }
 
 export function useAllFinished(enabled = true) {
   const repos = useRoute((s) => s.repos);
+  const readable = useReadable(repos, enabled);
   return useQueries({
-    queries: repos.map((repo) => ({
+    queries: repos.map((repo, i) => ({
       queryKey: keys.workFinished(repo.path),
       queryFn: () => call("work.finished", { repo: repo.path }),
-      enabled,
+      enabled: enabled && !!readable[i]?.checked && !readable[i]?.gone,
       refetchInterval: 30_000,
     })),
-    combine: (results) => results.map((r, i): RepoLoad<NonNullable<typeof r.data>> => ({ repo: repos[i] as RepoInfo, data: r.data, pending: r.isPending, error: r.error, refetch: () => void r.refetch() })),
+    combine: (results) => results.map((r, i): RepoLoad<NonNullable<typeof r.data>> => ({ repo: repos[i] as RepoInfo, data: r.data, pending: r.isPending && !readable[i]?.gone, error: r.error, gone: readable[i]?.gone ?? null, head: readable[i]?.head ?? "", refetch: () => void r.refetch() })),
   });
 }
 
@@ -53,4 +66,11 @@ export function useUnreadDoneCount(enabled: boolean): number {
   const since = useDoneInbox((s) => s.since);
   const marks = useDoneInbox((s) => s.marks);
   return items.filter((d) => isUnreadDone({ since, marks }, doneKey(d.repo.path, d.item), d.item.at_ms)).length;
+}
+
+/** Whether any sidebar repository has a feature; null until every readable one has answered. */
+export function useAnyFeature(enabled: boolean): boolean | null {
+  const loads = useAllFeatures(enabled);
+  if (loads.some((l) => (l.data?.length ?? 0) > 0)) return true;
+  return loads.some((l) => l.pending) ? null : false;
 }

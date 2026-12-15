@@ -1,6 +1,7 @@
 import type { ResourceItem } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { bytes, cpu, groups, memoryShare } from "./format";
+import type { ResourcesView } from "@threadline/api-client";
+import { bytes, cpu, groups, memoryAlert, memoryShare } from "./format";
 
 const item = (over: Partial<ResourceItem>): ResourceItem => ({
   id: "x",
@@ -41,5 +42,20 @@ describe("resources", () => {
     expect(list.map((g) => g.key)).toEqual(["/r#FEAT-2", "/r#FEAT-1", "daemon"]);
     expect(list[1]).toMatchObject({ memory: 500, state: "idle" });
     expect(list[1]?.items.map((i) => i.id)).toEqual(["a", "c"]);
+  });
+});
+
+describe("memoryAlert", () => {
+  const view = (pressure: "normal" | "warn" | "critical", items: ResourceItem[], idle = 0) =>
+    ({ machine: { chip: "", cores: 8, cpu: 0, memory_total: 1, memory_used: 1, pressure, disk_free: null }, items, folders: [], cpu: 0, memory: 14e6, idle_memory: idle, sampled_ms: 0 }) as ResourcesView;
+  it("stays quiet when Threadline has nothing to give back", () => {
+    expect(memoryAlert(view("warn", []))).toBeNull();
+    expect(memoryAlert(view("warn", [item({ kind: "daemon", state: "working" })]))).toBeNull();
+    expect(memoryAlert(view("critical", [item({ state: "asleep" })]))).toBeNull();
+    expect(memoryAlert(view("normal", [item({ state: "working" })]))).toBeNull();
+  });
+  it("warns when something could be stopped or put to sleep", () => {
+    expect(memoryAlert(view("warn", [item({ state: "working" })]))).toBe("warn");
+    expect(memoryAlert(view("critical", [], 5e8))).toBe("critical");
   });
 });

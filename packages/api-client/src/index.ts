@@ -33,6 +33,8 @@ export type { FeatureId } from "./generated/FeatureId";
 export type { FeatureView } from "./generated/FeatureView";
 export type { FileChange } from "./generated/FileChange";
 export type { RepoInfo } from "./generated/RepoInfo";
+export type { RepoHealth } from "./generated/RepoHealth";
+export type { RepoState } from "./generated/RepoState";
 export type { RunState } from "./generated/RunState";
 export type { QueuedMessage } from "./generated/QueuedMessage";
 export type { AgentModels } from "./generated/AgentModels";

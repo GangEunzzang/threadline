@@ -1,13 +1,14 @@
 import { snap } from "../lib/showcase.mjs";
 
-const pill = (t) => t.page.getByTitle("What Threadline is using. Open Resources.");
+const pill = (t) => t.page.getByTitle("What Threadline is using. Open Resources.").first();
 
 export const macOnly = ["Open Resources from the sidebar pill", "A working agent is listed by feature"];
 
 export default {
   "Open Resources from the sidebar pill": async (t) => {
     await t.open(t.fixture());
-    await t.step("The sidebar shows CPU and memory", async () => {
+    await t.step("The sidebar status shows CPU and memory", async () => {
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /ready$/ }));
       await t.see(pill(t), 15_000);
       const text = await pill(t).innerText();
       if (!/CPU|Memory|memory/.test(text) || !/\d+(\.\d+)? (KB|MB|GB)/.test(text)) throw new Error(`pill says "${text}"`);
@@ -38,6 +39,7 @@ export default {
       await t.until(async () => (await t.rpc("feature.get", { repo: t.repo, id: f.id })).last_run?.running, { what: "the run to start" });
     });
     await t.step("Resources lists it as Working", async () => {
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /ready$/ }));
       await t.tap(pill(t));
       await t.see(t.page.getByText(`${f.id}`).first(), 15_000);
       await t.see(t.page.getByText("Working").first());
@@ -75,16 +77,31 @@ export default {
     });
   },
   "Memory warning names the Mac": async (t) => {
+    let idle = 0;
     await t.page.route("**/__tl/rpc", async (route) => {
       const body = route.request().postDataJSON();
       const res = await route.fetch();
       if (body?.method !== "resources.get") return route.fulfill({ response: res });
       const json = await res.json();
-      if (json.ok && json.result) json.result.machine = { ...(json.result.machine ?? {}), pressure: "warn" };
+      if (json.ok && json.result) {
+        json.result.machine = { ...(json.result.machine ?? {}), pressure: "warn" };
+        json.result.idle_memory = idle;
+      }
       return route.fulfill({ response: res, json });
     });
     await t.open(t.fixture());
-    await t.step("The Mac runs short of memory", async () => {
+    await t.step("Short of memory with nothing to let go: no alarm, just a note", async () => {
+      const status = t.page.locator("aside").getByRole("button", { name: /ready$/ });
+      await t.see(status, 15_000);
+      await t.page.waitForTimeout(1000);
+      if (await t.page.getByRole("button", { name: /^Mac memory tight/ }).count()) throw new Error("warned about memory Threadline can't give back");
+      await t.tap(status);
+      await t.see("The Mac’s memory is tight; nothing of Threadline’s can be let go right now");
+      await t.page.keyboard.press("Escape");
+    });
+    await t.step("The Mac runs short of memory while an idle preview could sleep", async () => {
+      idle = 512 * 1024 * 1024;
+      await t.page.reload();
       await t.see(t.page.getByRole("button", { name: /^Mac memory tight · Threadline / }), 15_000);
     });
     const fits = async (name) => {
@@ -92,7 +109,7 @@ export default {
       await t.see(button, 15_000);
       const text = await button.innerText();
       if (/CPU/.test(text) || !/\d+(\.\d+)? (KB|MB|GB)/.test(text)) throw new Error(`the pill says "${text}"`);
-      const cut = await button.locator("span").first().evaluate((el) => el.scrollWidth > el.clientWidth);
+      const cut = await button.locator("span").nth(1).evaluate((el) => el.scrollWidth > el.clientWidth);
       if (cut) throw new Error(`the memory next to the alert is cut off: "${text}"`);
     };
     await t.step("Only the memory sits next to the alert, uncut", async () => {

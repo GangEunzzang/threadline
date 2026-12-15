@@ -6,9 +6,10 @@
 .noShot { width: 300px; height: 300px; display: flex; align-items: center; justify-content: center; border-radius: var(--tl-radius-lg); background: var(--tl-soft); color: var(--tl-muted); font-size: var(--tl-size-meta); }
 .text { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; gap: 6px; padding-left: 10px; overflow-y: auto; }
 .top { display: flex; align-items: center; gap: 8px; }
-.status { font-weight: var(--tl-weight-strong); font-size: var(--tl-size-meta); }
-.pass { color: var(--tl-ok); }
-.fail { color: var(--tl-bad); }
+.status { display: inline-flex; align-items: center; gap: 6px; color: var(--tl-sub); font-weight: var(--tl-weight-medium); font-size: var(--tl-size-meta); }
+.status::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--tone, var(--tl-line-strong)); }
+.pass { --tone: var(--tl-ok); }
+.fail { --tone: var(--tl-bad); }
 .skip { color: var(--tl-muted); }
 .name { font-size: var(--tl-size-section); font-weight: var(--tl-weight-strong); line-height: 1.4; }
 .meta { font-size: var(--tl-size-meta); color: var(--tl-muted); }
