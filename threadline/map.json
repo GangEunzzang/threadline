@@ -142,7 +142,10 @@
           "route": "work",
           "files": [
             "apps/desktop/src/features/work",
-            "apps/desktop/src/app/Sidebar.tsx"
+            "apps/desktop/src/app/Sidebar.tsx",
+            "apps/desktop/src/features/work/BriefScreen.tsx",
+            "apps/desktop/src/features/work/Brief.module.css",
+            "apps/desktop/src/features/work/brief.ts"
           ],
           "journeys": [
             {
@@ -202,6 +205,32 @@
               "pass_when": "The sidebar says Folder not found, every screen shows one card (no banners, no skeletons), Locate folder… re-points it and lists its feature, and Remove from sidebar drops the other",
               "watch_out": "The daemon keeps an opened repository in memory, so health comes from repo.check, not from a failing features.list",
               "command": "node apps/desktop/e2e/run.mjs work"
+            },
+            {
+              "name": "Read the morning brief",
+              "steps": [
+                "Two repositories: a feature whose agent asked a question, one whose build failed and a spec waiting for approval",
+                "Sidebar → Brief",
+                "Approve spec on the spec row",
+                "Mark all seen",
+                "Turn on the daily brief and Send now",
+                "Open threadline://brief from another screen",
+                "Korean and dark"
+              ],
+              "pass_when": "Needs you lists the question first, then the spec; the failed build is under Blocked and under What changed; Approve spec approves it in one click and the row moves on to the next step; Mark all seen empties What changed; the daily brief is saved at 09:00 and Send now says where it went; the link opens the Brief",
+              "watch_out": "The first look covers the last day; after that, changes since Mark all seen",
+              "command": "node apps/desktop/e2e/run.mjs work --journey \"Read the morning brief\""
+            },
+            {
+              "name": "The brief on a sparse repository",
+              "steps": [
+                "Open the sparse pocket app with nothing started",
+                "Brief",
+                "Dark"
+              ],
+              "pass_when": "All caught up shows with See all work and the daily brief switch, never a blank page",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs work --journey \"The brief on a sparse repository\""
             }
           ]
         },

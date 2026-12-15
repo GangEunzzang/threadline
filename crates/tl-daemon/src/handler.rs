@@ -217,6 +217,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             json(repos.pings.view(repos))
         }
         Request::PingsTest { target } => json(repos.pings.test(repos, target)?),
+        Request::PingsBrief => json(repos.pings.send_brief(repos)),
         Request::CompanionGet => json(repos.companion.view()),
         Request::CompanionSet { enabled, allow_commands, notify, tunnel, muted } => json(repos.companion.update(|p| {
             if let Some(v) = enabled {

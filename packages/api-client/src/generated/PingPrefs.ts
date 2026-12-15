@@ -15,4 +15,8 @@ off: Array<PingKind>, quiet: QuietHours | null,
 /**
  * Pings within this many seconds of the first go out as one message.
  */
-debounce_secs: number, };
+debounce_secs: number, 
+/**
+ * A daily brief at this many minutes after local midnight, to the same places.
+ */
+brief_at: number | null, };

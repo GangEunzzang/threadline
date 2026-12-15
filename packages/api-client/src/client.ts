@@ -418,6 +418,7 @@ export type Results = {
   "pings.save": PingView;
   "pings.hook": PingView;
   "pings.test": PingSent;
+  "pings.brief": PingSent;
   "companion.get": CompanionView;
   "companion.set": CompanionView;
   "companion.pair": PairCode;

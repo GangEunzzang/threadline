@@ -13,7 +13,7 @@ import { useUnreadDoneCount } from "../features/work";
 const text: Dict<
   | "main" | "more" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "automations" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting"
   | "sessions" | "plugins" | "pluginStopped"
-  | "everywhere" | "allWork" | "needsYou" | "done" | "doneNew"
+  | "everywhere" | "allWork" | "brief" | "needsYou" | "done" | "doneNew"
 > = {
   en: {
     main: "Main",
@@ -38,6 +38,7 @@ const text: Dict<
     pluginStopped: "Stopped",
     everywhere: "Every repository",
     allWork: "All work",
+    brief: "Brief",
     needsYou: "{n} waiting on you, every repository",
     done: "Done",
     doneNew: "{n} finished, not reviewed",
@@ -65,6 +66,7 @@ const text: Dict<
     pluginStopped: "멈춤",
     everywhere: "모든 저장소",
     allWork: "전체 작업",
+    brief: "브리핑",
     needsYou: "모든 저장소에서 {n}개가 나를 기다려요",
     done: "완료",
     doneNew: "확인 안 한 완료 {n}개",
@@ -90,6 +92,10 @@ export function Sidebar({ connection, waiting, needsYou, docChanges, onSetup, on
     <aside className={styles.sidebar} aria-label={t("main")}>
       <div className={styles.dragTop} data-tauri-drag-region />
       <nav className={styles.nav} aria-label={t("everywhere")}>
+        <button {...navItem(view.name === "brief")} onClick={() => go({ name: "brief" })}>
+          <Icon name="sunrise" />
+          {t("brief")}
+        </button>
         <button {...navItem(view.name === "work")} onClick={() => go({ name: "work" })}>
           <Icon name="gauge" />
           {t("allWork")}
