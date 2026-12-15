@@ -114,6 +114,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- **Publish to GitHub** while signed out of the GitHub CLI offers **Sign in with GitHub** in place instead of the red "run gh auth login" error, and the button's icon is an upload arrow instead of a chevron.
+
 - The **7 days** and **30 days** filters in Docs no longer empty the list for docs that no feature touched: each doc is dated by its newest commit (or the file's time while uncommitted).
 
 - A map journey that fails because a package isn't installed (`Cannot find package 'playwright'`) now counts as failed instead of **No journey**, so **Run all** on a fresh clone no longer skips every screen. Runs that found no journey file stay out of **Done**, and a Run all where nothing passed or failed no longer shows a green check.
