@@ -147,8 +147,17 @@ pub enum Request {
     WorktreesKeep { repo: String, id: FeatureId, keep: bool },
     #[serde(rename = "worktrees.remove")]
     WorktreesRemove { repo: String, id: FeatureId },
+    /// Agent runs, newest first, with tokens, time and cost; `feature` limits them to one feature.
     #[serde(rename = "runs.list")]
-    RunsList { repo: String },
+    RunsList {
+        repo: String,
+        #[serde(default)]
+        #[ts(optional)]
+        feature: Option<FeatureId>,
+    },
+    /// The price table costs are estimated with, and the file that changes it.
+    #[serde(rename = "usage.prices")]
+    UsagePrices,
     /// Builds, checks, pull requests and map runs that ended in the last two weeks, newest first.
     #[serde(rename = "work.finished")]
     WorkFinished { repo: String },
@@ -980,7 +989,7 @@ impl Request {
             | MessageSendQueued { repo, .. }
             | RunStop { repo, .. }
             | ToolsAllow { repo, .. }
-            | RunsList { repo }
+            | RunsList { repo, .. }
             | WorkFinished { repo }
             | QaScreens { repo, .. }
             | MapRuns { repo, .. }

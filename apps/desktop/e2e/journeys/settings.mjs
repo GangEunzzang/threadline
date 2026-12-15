@@ -1,7 +1,8 @@
+import { costlyFeature } from "../lib/costs.mjs";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const SECTIONS = ["Appearance", "Keyboard shortcuts", "Notifications", "Agents", "Before map runs", "Run storage", "Plugins", "Privacy", "Git hosts", "Bots"];
+const SECTIONS = ["Appearance", "Keyboard shortcuts", "Notifications", "Agents", "Usage", "Before map runs", "Run storage", "Plugins", "Privacy", "Git hosts", "Bots"];
 
 async function openSettings(t) {
   await t.open(t.fixture());
@@ -23,6 +24,35 @@ function seedRun(repo, { id, at, passed, videos }) {
 }
 
 export default {
+  "Usage per repository and week": async (t) => {
+    await t.step("Two repositories: three runs in the pocket app, none in the shop", async () => {
+      const [, pocket] = await t.openAll([t.fixture("shop"), t.fixture("pocket")]);
+      await costlyFeature(t, pocket.path);
+    });
+    const usage = () => t.page.getByRole("table", { name: "Usage" });
+    await t.step("Settings → Usage", async () => {
+      await t.nav("Settings");
+      await usage().scrollIntoViewIfNeeded();
+      const pocket = usage().getByRole("rowgroup", { name: /^pocket-/ });
+      await t.see(pocket.getByText("This week"));
+      await t.see(pocket.getByText("1 retried"));
+      await t.see(pocket.getByText("70k · 4.3k"));
+      await t.see(pocket.getByText("$0.84"));
+      await t.see(pocket.getByText("Some runs show time only"));
+      await t.see(usage().getByRole("rowgroup", { name: /^shop-/ }).getByText("No agent runs in the last 6 weeks."));
+      await t.see(t.page.getByText(/prices\.json/));
+    });
+    await t.step("One repository at a time", async () => {
+      await t.page.getByRole("combobox", { name: "Repository" }).selectOption({ label: (await usage().getByRole("rowgroup").first().getAttribute("aria-label")) ?? "" });
+      await t.until(async () => (await usage().getByRole("rowgroup").count()) === 1, { what: "one repository" });
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.nav("Settings");
+      await usage().scrollIntoViewIfNeeded();
+      await t.see(usage().getByText("$0.84"));
+    });
+  },
   "Run storage: clean up old videos and keep a run": async (t) => {
     const repo = t.fixture();
     const now = Date.now();

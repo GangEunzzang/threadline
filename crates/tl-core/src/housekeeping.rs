@@ -31,6 +31,135 @@ pub struct RunRecord {
     pub duration_ms: Option<u64>,
     pub cost_usd: Option<f64>,
     pub ok: Option<bool>,
+    /// The model the agent said it used, else the one picked for the run.
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub input_tokens: Option<u64>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub cached_input_tokens: Option<u64>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub output_tokens: Option<u64>,
+    #[serde(default)]
+    pub cost_source: Option<crate::cost::CostSource>,
+    /// Why tokens or the cost are missing.
+    #[serde(default)]
+    pub gap: Option<crate::cost::CostGap>,
+    /// The run before it for the same step failed, so this one tries again.
+    #[serde(default)]
+    pub retry: bool,
+}
+
+/// A feature has at most one doc draft at a time, so one key tracks it.
+const DOCS_RUN: &str = "docs";
+
+/// Agent runs of one feature, oldest first, with what each used and cost. `drafting`: a doc draft is still going.
+pub fn runs_in(id: &FeatureId, title: &str, events: &[Event], drafting: bool, prices: &crate::cost::PriceTable) -> Vec<RunRecord> {
+    use crate::cost::{CostGap, CostSource};
+    let mut out: Vec<RunRecord> = Vec::new();
+    let mut open: HashMap<String, usize> = HashMap::new();
+    let mut picked: HashMap<String, String> = HashMap::new();
+    let record = |agent: &str, purpose: RunPurpose, at_ms: i64| RunRecord {
+        feature: id.clone(),
+        title: title.to_string(),
+        agent: agent.to_string(),
+        purpose,
+        started_ms: at_ms,
+        duration_ms: None,
+        cost_usd: None,
+        ok: None,
+        model: None,
+        input_tokens: None,
+        cached_input_tokens: None,
+        output_tokens: None,
+        cost_source: None,
+        gap: None,
+        retry: false,
+    };
+    for e in events {
+        let at = |run_id: &crate::ids::RunId| open.get(&run_id.to_string()).copied();
+        match &e.kind {
+            // Accepted doc changes are written by Threadline itself, not an agent.
+            EventKind::RunStarted { agent, .. } if agent == "threadline" => {}
+            EventKind::RunStarted { run_id, agent, purpose, .. } => {
+                open.insert(run_id.to_string(), out.len());
+                let mut r = record(agent, *purpose, e.at_ms);
+                r.retry = out.iter().rev().find(|p| p.purpose == *purpose).is_some_and(|p| p.ok == Some(false));
+                out.push(r);
+            }
+            EventKind::RunModel { run_id, model } => {
+                if let Some(m) = &model.model {
+                    picked.insert(run_id.to_string(), m.clone());
+                }
+            }
+            EventKind::AgentContext { run_id, model: Some(m), .. } => {
+                if let Some(i) = at(run_id) {
+                    out[i].model = Some(m.clone());
+                }
+            }
+            EventKind::AgentUsage { run_id, input_tokens, cached_input_tokens, output_tokens } => {
+                if let Some(i) = at(run_id) {
+                    let r = &mut out[i];
+                    r.input_tokens = Some(r.input_tokens.unwrap_or(0) + input_tokens);
+                    r.cached_input_tokens = Some(r.cached_input_tokens.unwrap_or(0) + cached_input_tokens);
+                    r.output_tokens = Some(r.output_tokens.unwrap_or(0) + output_tokens);
+                }
+            }
+            EventKind::RunFinished { run_id, ok, duration_ms, cost_usd, .. } => {
+                if let Some(i) = at(run_id) {
+                    out[i].ok = Some(*ok);
+                    out[i].duration_ms = Some(*duration_ms);
+                    out[i].cost_usd = *cost_usd;
+                }
+            }
+            EventKind::DocsDraftStarted { agent } => {
+                if let Some(i) = open.insert(DOCS_RUN.into(), out.len()) {
+                    out[i].ok = Some(false);
+                }
+                out.push(record(agent, RunPurpose::Docs, e.at_ms));
+            }
+            EventKind::DocsDrafted { ok, duration_ms, cost_usd, .. } => {
+                if let Some(i) = open.remove(DOCS_RUN) {
+                    out[i].ok = Some(*ok);
+                    out[i].duration_ms = (*duration_ms > 0).then_some(*duration_ms);
+                    out[i].cost_usd = *cost_usd;
+                }
+            }
+            _ => {}
+        }
+    }
+    // A draft that was stopped, or lost to a restart, never records its end.
+    if let Some(i) = open.remove(DOCS_RUN).filter(|_| !drafting) {
+        out[i].ok = Some(false);
+    }
+    for (run, i) in &open {
+        if let (Some(m), Some(r)) = (picked.get(run), out.get_mut(*i))
+            && r.model.is_none()
+        {
+            r.model = Some(m.clone());
+        }
+    }
+    for r in &mut out {
+        if r.cost_usd.is_some() {
+            r.cost_source = Some(CostSource::Agent);
+        } else if let (Some(model), Some(input), Some(output)) = (&r.model, r.input_tokens, r.output_tokens) {
+            r.cost_usd = prices.estimate(model, input, r.cached_input_tokens.unwrap_or(0), output);
+            r.cost_source = r.cost_usd.map(|_| CostSource::Table);
+        }
+        r.gap = if r.ok.is_none() {
+            Some(CostGap::Running)
+        } else if r.output_tokens.is_none() && r.cost_usd.is_none() {
+            Some(if crate::cost::reports_tokens(&r.agent) { CostGap::Ended } else { CostGap::NoTokens })
+        } else if r.cost_usd.is_none() {
+            Some(CostGap::NoPrice)
+        } else {
+            None
+        };
+    }
+    out
 }
 
 /// What ended: a build, a design round, checks, a pull request step or a map run.
@@ -126,6 +255,45 @@ mod tests {
 
     fn ev(seq: i64, kind: EventKind) -> Event {
         Event { seq, feature_id: FeatureId::from_number(1), at_ms: seq * 1000, v: 1, kind }
+    }
+
+    #[test]
+    fn runs_add_up_tokens_and_price_them() {
+        use crate::cost::{CostGap, CostSource, PriceTable};
+        let id = FeatureId::from_number(1);
+        let run = |n| RunId::new(&id, n);
+        let start = |seq, n, agent: &str| ev(seq, EventKind::RunStarted { run_id: run(n), agent: agent.into(), branch: "b".into(), worktree: "w".into(), base: "main".into(), purpose: RunPurpose::Build });
+        let usage = |seq, n, i, c, o| ev(seq, EventKind::AgentUsage { run_id: run(n), input_tokens: i, cached_input_tokens: c, output_tokens: o });
+        let end = |seq, n, ok, cost| ev(seq, EventKind::RunFinished { run_id: run(n), ok, summary: None, duration_ms: 60_000, cost_usd: cost });
+        let events = vec![
+            start(1, 1, "codex"),
+            ev(2, EventKind::RunModel { run_id: run(1), model: crate::model::ModelChoice { model: Some("gpt-5".into()), effort: None, fast: false } }),
+            usage(3, 1, 1_000_000, 0, 0),
+            usage(4, 1, 0, 0, 100_000),
+            end(5, 1, false, None),
+            start(6, 2, "claude_code"),
+            ev(7, EventKind::AgentContext { run_id: run(2), used: 1, window: None, model: Some("claude-opus-4-6".into()) }),
+            usage(8, 2, 500, 0, 20),
+            end(9, 2, true, Some(0.42)),
+            start(10, 3, "gemini"),
+            end(11, 3, true, None),
+            start(12, 4, "codex"),
+            end(13, 4, false, None),
+            start(14, 5, "codex"),
+            usage(15, 5, 10, 0, 10),
+            end(16, 5, true, None),
+            start(17, 6, "claude_code"),
+        ];
+        let got = runs_in(&id, "Cart", &events, false, &PriceTable::standard());
+        assert_eq!(got.len(), 6);
+        assert_eq!((got[0].input_tokens, got[0].output_tokens, got[0].cost_source), (Some(1_000_000), Some(100_000), Some(CostSource::Table)));
+        assert!((got[0].cost_usd.unwrap_or_default() - 2.25).abs() < 1e-9);
+        assert!(!got[0].retry && got[1].retry);
+        assert_eq!((got[1].model.as_deref(), got[1].cost_usd, got[1].cost_source), (Some("claude-opus-4-6"), Some(0.42), Some(CostSource::Agent)));
+        assert_eq!(got[2].gap, Some(CostGap::NoTokens));
+        assert_eq!(got[3].gap, Some(CostGap::Ended));
+        assert_eq!((got[4].gap, got[4].output_tokens), (Some(CostGap::NoPrice), Some(10)));
+        assert_eq!(got[5].gap, Some(CostGap::Running));
     }
 
     #[test]

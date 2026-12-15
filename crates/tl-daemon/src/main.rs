@@ -14,6 +14,7 @@ mod projects;
 mod remote;
 mod plugins;
 mod notify;
+mod prices;
 mod monitor;
 mod repos;
 mod sample;

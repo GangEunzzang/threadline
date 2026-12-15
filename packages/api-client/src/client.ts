@@ -35,6 +35,7 @@ import type { StarterWritten } from "./generated/StarterWritten";
 import type { Issue } from "./generated/Issue";
 import type { TrackerStatus } from "./generated/TrackerStatus";
 import type { RunRecord } from "./generated/RunRecord";
+import type { PricesView } from "./generated/PricesView";
 import type { Finished } from "./generated/Finished";
 import type { WorktreeInfo } from "./generated/WorktreeInfo";
 import type { PrDraft } from "./generated/PrDraft";
@@ -208,6 +209,7 @@ export type Results = {
   "worktrees.keep": null;
   "worktrees.remove": null;
   "runs.list": RunRecord[];
+  "usage.prices": PricesView;
   "work.finished": Finished[];
   "repo.clone": RepoInfo;
   "repo.init": RepoInfo;
