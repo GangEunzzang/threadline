@@ -642,6 +642,15 @@ pub enum Request {
     CompanionRevoke { device: String },
     #[serde(rename = "companion.test_push")]
     CompanionTestPush { device: String },
+    #[serde(rename = "pings.get")]
+    PingsGet,
+    #[serde(rename = "pings.save")]
+    PingsSave { prefs: tl_core::ping::PingPrefs },
+    /// Saves a Discord or Slack webhook address in the keychain; an empty one removes it. The address is never sent back.
+    #[serde(rename = "pings.hook")]
+    PingsHook { target: tl_core::ping::PingTarget, url: String },
+    #[serde(rename = "pings.test")]
+    PingsTest { target: tl_core::ping::PingTarget },
     #[serde(rename = "bots.get")]
     BotsGet,
     #[serde(rename = "bots.save")]

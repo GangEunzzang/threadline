@@ -40,6 +40,7 @@ pub async fn serve(data_dir: PathBuf) -> Result<(), String> {
     run_automations(repos.clone());
     save_terminals_on_stop(repos.clone());
     crate::monitor::Monitor::watch(&repos);
+    crate::pings::watch(repos.pings.clone(), &repos);
     let counted = Arc::downgrade(&repos);
     repos.machine.watch(move || counted.upgrade().map(|r| r.running()).unwrap_or(0));
     loop {

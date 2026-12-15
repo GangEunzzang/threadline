@@ -69,6 +69,20 @@ impl BotDesk {
         Ok(self.view())
     }
 
+    /// Whether the bot of `kind` has its credentials, so it can post for Threadline's own pings.
+    pub fn ready(&self, kind: BotKind) -> bool {
+        let settings = self.book.settings().normalized();
+        self.channel(kind).is_some_and(|c| c.health(&settings.bot(kind)).ready)
+    }
+
+    /// Posts a plain message in a channel, outside any feature's conversation.
+    pub fn post_text(&self, kind: BotKind, channel: &str, text: &str) -> Result<(), AppError> {
+        let bot = self.channel(kind).ok_or_else(|| AppError::Rejected(t!("That bot isn't available here.", "여기서는 쓸 수 없는 봇이에요.")))?;
+        let place = bot::BotPlace { kind, key: String::new(), channel: channel.to_string(), direct: false, label: channel.to_string(), url: None, reply_to: None };
+        bot.post(&place, &BotMessage::plain(text))?;
+        Ok(())
+    }
+
     fn channel(&self, kind: BotKind) -> Option<&dyn BotChannel> {
         self.channels.iter().find(|c| c.kind() == kind).map(|c| c.as_ref())
     }
