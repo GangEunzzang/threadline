@@ -226,6 +226,7 @@
               "steps": [
                 "Two repositories: a feature whose agent asked a question, one whose build failed and a spec waiting for approval",
                 "Sidebar → Brief",
+                "Only Brief is highlighted in the sidebar; the key hint lines up with the cards",
                 "Approve spec on the spec row",
                 "Mark all seen",
                 "Turn on the daily brief and Send now",

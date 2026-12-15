@@ -7,7 +7,7 @@ import { useT, type Dict } from "../shared/i18n";
 import { groupRepos, hostOf, hostTone, useHosts, useProjects } from "../shared/projects";
 import { keys } from "../shared/queryKeys";
 import { headOf, useRepoHealth } from "../shared/repoHealth";
-import { useRoute } from "../shared/route";
+import { GLOBAL_VIEWS, useRoute } from "../shared/route";
 import { PinnedList } from "./PinnedList";
 import styles from "./Shell.module.css";
 
@@ -63,6 +63,8 @@ function HostDot({ host }: { host: HostView }) {
 function RepoRow({ repo, active, connected, host }: { repo: RepoInfo; active: boolean; connected: boolean; host: HostView | null }) {
   const t = useT(text);
   const setRepo = useRoute((s) => s.setRepo);
+  const elsewhere = useRoute((s) => GLOBAL_VIEWS.has(s.view.name));
+  const go = useRoute((s) => s.go);
   const removeRepo = useRoute((s) => s.removeRepo);
   const { health, readable: ready } = useRepoHealth(repo.path, connected);
   const features = useQuery({ queryKey: keys.features(repo.path), queryFn: () => call("features.list", { repo: repo.path }), enabled: ready, refetchInterval: active ? false : 30_000 });
@@ -72,7 +74,7 @@ function RepoRow({ repo, active, connected, host }: { repo: RepoInfo; active: bo
   const sub = gone ? t(gone) : working ? t("working") : headOf(repo, health);
   return (
     <li className={styles.repoItem}>
-      <button className={`${active ? styles.repoRowOn : styles.repoRow} ${gone ? styles.repoGone : ""}`} onClick={() => !active && setRepo(repo)} aria-current={active ? "true" : undefined} title={gone ? `${repo.path} · ${t(gone)}` : repo.path}>
+      <button className={`${active ? (elsewhere ? styles.repoRowCurrent : styles.repoRowOn) : styles.repoRow} ${gone ? styles.repoGone : ""}`} onClick={() => (!active ? setRepo(repo) : elsewhere && go({ name: "features" }))} aria-current={active && !elsewhere ? "true" : undefined} title={gone ? `${repo.path} · ${t(gone)}` : repo.path}>
         <span className={styles.repoText}>
           <span className={styles.repoName}>
             <span className={styles.repoNameText}>{repo.name}</span>

@@ -121,6 +121,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- On Brief, All work, Done, Settings and Agents the sidebar highlights only that page: the current repository stays bold but no longer looks selected (clicking it goes back to its Features), and Brief's ↑↓ hint lines up with its cards.
 - The Map's run panel follows a run that is already going when the Map mounts twice in a row, as React's strict mode does in development and e2e; the live stream, simulator video and device size journeys pass again.
 - A run that finished while its feature's history was still loading no longer stays **Running** under **Runs** without **Restore files…**; the history loads again once.
 - A feature merged on this Mac (or whose pull request merged) no longer shows **Run checks on the changes** as its next step or counts as waiting on you, unless its code changed again.

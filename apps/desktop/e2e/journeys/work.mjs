@@ -279,6 +279,16 @@ export default {
       await t.see(main(t).getByRole("region", { name: "Blocked" }).getByText("Add a wishlist"));
       await t.see(main(t).getByRole("region", { name: "What changed" }).getByText("Build failed").first());
     });
+    await t.step("Only Brief is highlighted, and the key hint lines up with the cards", async () => {
+      const lit = await t.page.locator("aside").evaluate((side) => {
+        const selected = getComputedStyle(document.querySelector("aside [aria-current=page]")).backgroundColor;
+        return [...side.querySelectorAll("button")].filter((b) => getComputedStyle(b).backgroundColor === selected).map((b) => (b.textContent ?? "").trim());
+      });
+      if (lit.length !== 1 || !lit[0].startsWith("Brief")) throw new Error(`highlighted: ${lit.join(", ")}`);
+      const hint = await main(t).getByText("↑↓ move · Enter open").boundingBox();
+      const card = await main(t).getByRole("region", { name: "Needs you" }).boundingBox();
+      if (Math.abs(hint.x - card.x) > 16) throw new Error(`the hint starts at ${hint.x}, the cards at ${card.x}`);
+    });
     await t.step("Approve the spec in one click", async () => {
       const row = main(t).getByRole("region", { name: "Needs you" }).locator("div").filter({ hasText: "Savings goal on Home" }).last();
       await t.tap(row.getByRole("button", { name: "Approve spec" }));
