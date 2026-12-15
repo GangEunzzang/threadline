@@ -1,6 +1,13 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { richShop } from "../lib/rich.mjs";
 
 const docsBlock = (changes) => "One doc describes the cart total.\n\n```docs\n" + JSON.stringify(changes) + "\n```";
+
+/** A filter that hides every doc also closes the one that was open. */
+async function noDocOpen(t) {
+  await t.until(async () => (await t.page.locator("article code").count()) === 0 && !(await t.page.locator("article h1").count()), { what: "the open doc to close" });
+}
 
 export default {
   "Read a doc": async (t) => {
@@ -8,6 +15,15 @@ export default {
     await t.step("The docs are listed", async () => {
       await t.see(t.page.getByRole("region", { name: "Unsorted" }).getByRole("button", { name: "Checkout", exact: true }));
       await t.see(t.page.getByRole("region", { name: "Engineering" }).getByRole("button", { name: "Shop", exact: true }));
+    });
+    await t.step("Sample apps under test folders stay out", async () => {
+      for (const dir of ["e2e/fixtures/demo", "src/__tests__"]) {
+        mkdirSync(join(t.repo, dir), { recursive: true });
+        writeFileSync(join(t.repo, dir, "README.md"), "# Demo sample app\n");
+      }
+      await t.page.reload();
+      await t.see(t.page.getByRole("button", { name: "Checkout", exact: true }));
+      if (await t.page.getByRole("button", { name: "Demo sample app" }).count()) throw new Error("a test fixture's README is listed");
     });
     await t.step("Open checkout.md", async () => {
       await t.tap(t.page.getByRole("button", { name: "Checkout", exact: true }));
@@ -123,6 +139,7 @@ export default {
       await t.tap(tree.getByRole("button", { name: /^Budget/ }));
       await t.see("No docs for this screen yet");
       await t.see(t.page.getByRole("button", { name: "Show all docs" }));
+      await noDocOpen(t);
     });
     await t.step("File a doc here", async () => {
       await t.tap(t.page.getByRole("button", { name: "File a doc here…" }));
@@ -139,6 +156,7 @@ export default {
     await t.step("A filter that leaves nothing says so", async () => {
       await t.tap(t.page.getByRole("tab", { name: "7 days" }));
       await t.see("Nothing changed in 7 days");
+      await noDocOpen(t);
       await t.tap(t.page.getByRole("button", { name: "Clear filters" }));
       await t.see(t.page.getByRole("button", { name: "Pocket", exact: true }));
     });

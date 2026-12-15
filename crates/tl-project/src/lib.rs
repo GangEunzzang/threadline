@@ -178,7 +178,7 @@ fn component_count(dir: &Path) -> usize {
 /// The repository root first. In a monorepo (`mobile/`, `web/` …) the package folder with the most components wins.
 fn components_dir(dir: &Path, scope: &ScanScope) -> Option<String> {
     if let Some(app) = scope.app.as_deref().filter(|a| dir.join(a).is_dir()) {
-        let inner = ScanScope { app: None, ignore: Vec::new() };
+        let inner = ScanScope { app: None, ignore: Vec::new(), docs_ignore: Vec::new() };
         return components_dir(&dir.join(app), &inner).map(|d| format!("{app}/{d}"));
     }
     if let Some(d) = COMPONENT_DIRS.iter().find(|d| dir.join(d).is_dir() && !scope.ignores(d)) {
@@ -317,12 +317,12 @@ mod tests {
         let whole = design_sources(&d, &ScanScope::default());
         assert_eq!(whole.components.as_deref(), Some("frontend/src/components"), "the busier package wins without a setting");
 
-        let app = ScanScope { app: Some("mobile".into()), ignore: vec![] };
+        let app = ScanScope { app: Some("mobile".into()), ignore: vec![], docs_ignore: Vec::new() };
         let scoped = design_sources(&d, &app);
         assert_eq!(scoped.tokens, vec!["mobile/theme.css".to_string()]);
         assert_eq!(scoped.components.as_deref(), Some("mobile/src/shared/ui"));
 
-        let ignored = ScanScope { app: None, ignore: vec!["frontend/**".into()] };
+        let ignored = ScanScope { app: None, ignore: vec!["frontend/**".into()], docs_ignore: Vec::new() };
         let rest = design_sources(&d, &ignored);
         assert_eq!(rest.tokens, vec!["mobile/theme.css".to_string()]);
         assert_eq!(rest.components.as_deref(), Some("mobile/src/shared/ui"));

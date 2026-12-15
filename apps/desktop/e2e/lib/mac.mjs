@@ -55,3 +55,33 @@ export function macCalls(fakeDir, tool) {
     return [];
   }
 }
+
+/**
+ * A pretend Mac with a pretend Android SDK (fakes/mac/adb, emulator, sdkmanager, avdmanager) under `$fakeDir/android-sdk`.
+ * `has` lists what is installed already: "sdk" (cmdline-tools), "adb", "emulator", "image", "avd". `state.android` is the emulator: off, booting or booted.
+ */
+export function pretendAndroid({ fakeDir, has = [], tools = [], state = {} }) {
+  const sdk = join(fakeDir, "android-sdk");
+  const avd = join(fakeDir, "avd");
+  const link = (rel, tool) => {
+    mkdirSync(join(sdk, rel, ".."), { recursive: true });
+    try {
+      symlinkSync(join(MAC, tool), join(sdk, rel));
+    } catch {
+      /* already linked */
+    }
+  };
+  if (has.length) mkdirSync(sdk, { recursive: true });
+  if (has.includes("sdk")) {
+    link("cmdline-tools/latest/bin/sdkmanager", "sdkmanager");
+    link("cmdline-tools/latest/bin/avdmanager", "avdmanager");
+  }
+  if (has.includes("adb")) link("platform-tools/adb", "adb");
+  if (has.includes("emulator")) link("emulator/emulator", "emulator");
+  if (has.includes("image")) mkdirSync(join(sdk, "system-images", "android-35", "google_apis", "arm64-v8a"), { recursive: true });
+  if (has.includes("avd")) {
+    mkdirSync(avd, { recursive: true });
+    writeFileSync(join(avd, "Pixel_7.ini"), "avd.ini.encoding=UTF-8\ntarget=android-35\n");
+  }
+  return { ...pretendMac({ fakeDir, tools, state }), THREADLINE_ANDROID_SDK_DIRS: sdk, TL_ANDROID_SDK: sdk, ANDROID_AVD_HOME: avd, ANDROID_SERIAL: "" };
+}

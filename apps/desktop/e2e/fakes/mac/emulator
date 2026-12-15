@@ -1,0 +1,18 @@
+#!/usr/bin/env node
+// Stand-in for the Android emulator: lists the AVDs in $ANDROID_AVD_HOME and "boots" one into mac.json. No window, nothing real starts.
+import { avds } from "./android.mjs";
+import { record, write } from "./state.mjs";
+
+const args = process.argv.slice(2);
+record("emulator", args);
+if (args[0] === "-list-avds") {
+  for (const a of avds()) console.log(a);
+  process.exit(0);
+}
+const avd = args[args.indexOf("-avd") + 1];
+if (!avd || !avds().includes(avd)) {
+  console.error(`PANIC: Unknown AVD name [${avd}]`);
+  process.exit(1);
+}
+write({ android: "booting", android_at: Date.now(), android_avd: avd });
+process.exit(0);

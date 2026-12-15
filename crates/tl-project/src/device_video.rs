@@ -233,11 +233,16 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// The SDK's adb, which an app opened from Finder doesn't have on its PATH, else whatever `adb` the PATH has.
+fn adb() -> String {
+    tl_core::android::find_sdk().and_then(|s| tl_core::android::sdk_tool(&s, "adb")).map(|p| p.display().to_string()).unwrap_or_else(|| "adb".into())
+}
+
 fn detect(device: &str) -> Option<Platform> {
     if on_path("idb").is_some() && output("xcrun", &["simctl", "list", "devices", "booted"]).is_some_and(|o| o.contains(&format!("({device}) (Booted)"))) {
         return Some(Platform::Ios);
     }
-    let adb = output("adb", &["devices"])?;
+    let adb = output(&adb(), &["devices"])?;
     adb.lines().any(|l| l.split_whitespace().collect::<Vec<_>>() == [device, "device"]).then_some(Platform::Android)
 }
 
@@ -350,7 +355,7 @@ fn command(platform: Platform, device: &str) -> Command {
             c
         }
         Platform::Android => {
-            let mut c = Command::new("adb");
+            let mut c = Command::new(adb());
             c.args(["-s", device, "exec-out", "screenrecord", "--output-format=h264", "-"]);
             c
         }

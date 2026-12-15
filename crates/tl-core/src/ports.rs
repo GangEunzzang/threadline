@@ -926,6 +926,10 @@ pub trait MachineProbes: Send + Sync {
     /// Blocker ids this repository fixes without asking, kept in its git-ignored `.threadline/`.
     fn auto_fixes(&self, repo: &Path) -> Vec<String>;
     fn set_auto_fixes(&self, repo: &Path, ids: &[String]) -> PortResult<()>;
+    /// Android devices the adb at this path sees.
+    fn android_devices(&self, _adb: &str) -> Vec<crate::android::AndroidDevice> {
+        Vec::new()
+    }
     /// The program listening on `port`, with its command line and folder.
     fn port_holder(&self, _port: u16) -> Option<crate::ready::PortHolder> {
         None
