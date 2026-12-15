@@ -124,6 +124,8 @@ export function needOf(f: FeatureView): Need | null {
       ? { kind: "decide", text: build.note, action: t("writeInChat"), tab: "changes", chat: true }
       : { kind: "decide", text: t("tellAgent"), action: t("startBuilding"), tab: "changes", chat: true, start: true };
   }
+  const landed = !!f.shipped && !f.shipped.stale && (f.shipped.method === "merge" || f.shipped.merged_ms != null);
+  if (landed && ship?.status !== "failed") return null;
   if (qa?.status === "failed") return { kind: "failed", text: t("checksFailed"), action: t("seeChecks"), tab: "checks" };
   if (qa?.status === "needs_you") return { kind: "decide", text: t("runChecksOn"), action: t("runChecks"), tab: "checks" };
   if (ship?.status === "failed") return { kind: "failed", text: t("ciFailed"), action: t("seePr"), tab: "ship" };

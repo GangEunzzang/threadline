@@ -33,8 +33,8 @@
 .mark.next { opacity: 0.6; }
 .rowText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.45; }
 .rowName { overflow-wrap: anywhere; }
-.rowDetail { font-size: var(--tl-size-meta); color: var(--tl-bad); overflow-wrap: anywhere; }
-.rowNow { font-size: var(--tl-size-micro); font-weight: var(--tl-weight-strong); color: var(--tl-accent); }
+.rowDetail { font-size: var(--tl-size-meta); color: var(--tl-sub); overflow-wrap: anywhere; }
+.rowNow { font-size: var(--tl-size-micro); font-weight: var(--tl-weight-medium); color: var(--tl-muted); }
 @keyframes pulse { 50% { opacity: 0.45; } }
 .body { flex: 1 1 0; min-height: 320px; display: flex; flex-direction: column; gap: 8px; }
 .body .rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; }

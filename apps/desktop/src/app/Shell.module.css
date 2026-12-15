@@ -60,11 +60,12 @@
 .host_ok { background: var(--tl-ok); }
 .host_busy { background: var(--tl-accent); }
 .host_bad { background: var(--tl-bad); }
-.repoRow, .repoRowOn { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tl-control); padding: 4px 28px 4px 8px; border: 0; border-radius: var(--tl-radius-control); background: none; text-align: left; color: var(--tl-ink); transition: background-color var(--tl-dur-fast) var(--tl-ease); }
+.repoRow, .repoRowOn, .repoRowCurrent { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tl-control); padding: 4px 28px 4px 8px; border: 0; border-radius: var(--tl-radius-control); background: none; text-align: left; color: var(--tl-ink); transition: background-color var(--tl-dur-fast) var(--tl-ease); }
 .repoRow:hover { background: var(--tl-hover); }
 .repoRowOn { background: var(--tl-selected); }
-.repoRowOn .repoName { font-weight: var(--tl-weight-strong); }
-.repoRowOn .count, .repoRow .count { margin-left: auto; }
+.repoRowOn .repoName, .repoRowCurrent .repoName { font-weight: var(--tl-weight-strong); }
+.repoRowCurrent:hover { background: var(--tl-hover); }
+.repoRowOn .count, .repoRowCurrent .count, .repoRow .count { margin-left: auto; }
 .repoRemove { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; border: 0; border-radius: var(--tl-radius-sm); background: none; color: var(--tl-muted); display: grid; place-items: center; opacity: 0; transition: opacity var(--tl-dur-fast) var(--tl-ease); }
 .repoItem:hover .repoRemove, .repoRemove:focus-visible { opacity: 1; }
 .repoRemove:hover { background: var(--tl-hover); color: var(--tl-ink); }

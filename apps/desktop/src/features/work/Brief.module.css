@@ -36,7 +36,7 @@
 .time { height: var(--tl-control); padding: 0 6px; border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); background: var(--tl-raised); color: var(--tl-ink); font: inherit; font-size: var(--tl-size-meta); font-variant-numeric: tabular-nums; }
 .time:focus { outline: none; border-color: var(--tl-accent); }
 
-.keys { margin: 0; color: var(--tl-muted); font-size: var(--tl-size-micro); }
+.keys { margin: 0 auto; color: var(--tl-muted); font-size: var(--tl-size-micro); }
 
 .caughtUp { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 24px; text-align: center; color: var(--tl-sub); }
 .caughtIcon { width: 44px; height: 44px; border-radius: var(--tl-radius-card); background: var(--tl-raised); box-shadow: inset 0 0 0 1px var(--tl-line); color: var(--tl-sub); display: grid; place-items: center; margin-bottom: 4px; }

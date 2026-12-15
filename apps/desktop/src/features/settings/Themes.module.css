@@ -32,8 +32,10 @@
 .fail { background: var(--tl-bad-soft); color: var(--tl-bad); }
 .checkName { flex: 1; min-width: 0; color: var(--tl-sub); }
 .ratio { font-variant-numeric: tabular-nums; font-weight: var(--tl-weight-strong); }
-.need { color: var(--tl-bad); }
+.need { color: var(--tl-sub); }
+.need::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; vertical-align: 0.1em; flex: none; background: var(--tl-bad); }
 .good, .warn { margin: 0; font-size: var(--tl-size-meta); }
-.good { color: var(--tl-ok); }
-.warn { color: var(--tl-bad); }
+.good, .warn { color: var(--tl-sub); }
+.good::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; vertical-align: 0.1em; flex: none; background: var(--tl-ok); }
+.warn::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; vertical-align: 0.1em; flex: none; background: var(--tl-bad); }
 .previewFoot { display: flex; justify-content: flex-end; gap: 8px; }

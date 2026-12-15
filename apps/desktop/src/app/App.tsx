@@ -25,7 +25,7 @@ import { useGuide } from "../shared/guide";
 import { useRepoHealth } from "../shared/repoHealth";
 import { RepoUnavailablePage } from "../shared/RepoUnavailable";
 import { keys } from "../shared/queryKeys";
-import { useRoute, type View } from "../shared/route";
+import { GLOBAL_VIEWS, useRoute, type View } from "../shared/route";
 import { CommandPalette } from "./CommandPalette";
 import { startCrashCapture } from "./crashCapture";
 import { useLang, useT, type Dict } from "../shared/i18n";
@@ -160,7 +160,6 @@ function Screens() {
   );
 }
 
-const GLOBAL_VIEWS = new Set<View["name"]>(["work", "done", "brief", "review", "settings", "bots", "shortcuts", "agents", "resources"]);
 
 function RepoScreens({ repo, view }: { repo: RepoInfo; view: View }) {
   return (

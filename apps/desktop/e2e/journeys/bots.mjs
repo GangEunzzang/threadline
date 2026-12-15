@@ -29,7 +29,6 @@ export default {
     });
   },
   "Copy the Slack app manifest": async (t) => {
-    await t.context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await t.open(t.fixture());
     await t.step("Settings → Bots → Slack", async () => {
       await openBots(t);
@@ -41,7 +40,7 @@ export default {
     await t.step("Copy manifest", async () => {
       await t.tap(t.page.getByRole("button", { name: "Copy manifest" }));
       await t.see(t.page.getByRole("button", { name: "Copied" }));
-      const manifest = await t.page.evaluate(() => navigator.clipboard.readText());
+      const manifest = await t.page.evaluate(() => window.__tl.copied ?? "");
       if (!/socket_mode_enabled/.test(manifest) || !/app_mentions:read|app_mention/.test(manifest)) throw new Error(`manifest looks wrong:\n${manifest.slice(0, 300)}`);
     });
     await t.step("Save stays off until both tokens are in", async () => {

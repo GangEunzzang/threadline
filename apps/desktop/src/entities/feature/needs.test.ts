@@ -23,6 +23,15 @@ describe("needOf", () => {
     expect(needOf(feature({ spec: "done", design: "done", build: "active" }))).toBeNull();
   });
 
+  it("asks nothing more once the feature has landed, unless it changed again", () => {
+    useLang.getState().setPref("en");
+    const merged = { method: "merge", stale: false, merged_ms: null, closed: false } as unknown as FeatureView["shipped"];
+    expect(needOf(feature({ spec: "done", design: "done", build: "done", qa: "needs_you", ship: "done" }, { shipped: merged }))).toBeNull();
+    expect(needOf(feature({ spec: "done", design: "done", build: "done", qa: "needs_you", ship: "needs_you" }, { shipped: { ...merged!, stale: true } }))?.tab).toBe("checks");
+    const open = { ...merged!, method: "pull_request" } as FeatureView["shipped"];
+    expect(needOf(feature({ spec: "done", design: "done", build: "done", qa: "needs_you", ship: "done" }, { shipped: open }))?.tab).toBe("checks");
+  });
+
   it("puts a question or permission the agent is waiting on ahead of later stages", () => {
     useLang.getState().setPref("en");
     const asked = needOf(feature({ spec: "done", design: "skipped", build: "active" }, { asked: { kind: "permission", text: "curl example.com", at_ms: 1 } }));

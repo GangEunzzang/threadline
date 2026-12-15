@@ -14,7 +14,10 @@
       if (leaving.signal.aborted) return new Promise(() => {});
       throw e;
     });
-  const state = (window.__tl = { opened: [], dialogs: [], notifications: [], invoked: [], links: [] });
+  const state = (window.__tl = { opened: [], dialogs: [], notifications: [], invoked: [], links: [], copied: null });
+  // WebKit has no clipboard permissions to grant, so a journey reads what the app copied from here.
+  const write = navigator.clipboard?.writeText?.bind(navigator.clipboard);
+  if (write) navigator.clipboard.writeText = (text) => ((state.copied = String(text)), write(text).catch(() => undefined));
   const emit = (event, payload) => {
     for (const [id, l] of listeners) if (l.event === event) callbacks.get(l.handler)?.({ event, id, payload });
   };
