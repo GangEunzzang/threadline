@@ -6,7 +6,7 @@ import { Notice } from "../../shared/Notice";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { ago } from "../../shared/time";
 import { useT, type Dict } from "../../shared/i18n";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useDraft, usePrStatus, useShip, useShipOptions } from "./api";
 import { Checklist, checklist, failedScreens } from "./Checklist";
 import { PrPanel } from "./PrPanel";
@@ -14,6 +14,7 @@ import { Timeline } from "./Timeline";
 import { StackCard } from "./StackCard";
 import { Threads } from "./Threads";
 import { HOST_LABEL } from "../../shared/hosts";
+import { ServiceConnect, useConnections } from "../../shared/connect/Connect";
 import styles from "./Ship.module.css";
 
 const text: Dict<
@@ -22,7 +23,7 @@ const text: Dict<
   | "filesOne" | "files" | "stale" | "mergeTitle" | "mergeAction" | "mergeBody" | "updatePr" | "openPrTitle" | "pushChanges"
   | "openPrAction" | "updateBody" | "openBody" | "stillWorking" | "nothingYet" | "screensWarn"
   | "mergedOnGithub" | "mergedAt" | "prClosed" | "closedBody" | "asDraft" | "prOpenTitle"
-  | "confirmTitle" | "confirmBody" | "noOrigin" | "publish" | "publishing" | "publishHelp" | "orAdd" | "remoteUrl" | "addRemote" | "adding"
+  | "confirmTitle" | "confirmBody" | "noOrigin" | "signInFirst" | "publish" | "publishing" | "publishHelp" | "orAdd" | "remoteUrl" | "addRemote" | "adding"
 > = {
   en: {
     shipped: "Shipped",
@@ -67,6 +68,7 @@ const text: Dict<
     confirmTitle: "Merge {branch} into {target}?",
     confirmBody: "Commits the changes and merges them into {target} on this machine. A merge can’t be undone from here.",
     noOrigin: "This repository has no origin to push to yet.",
+    signInFirst: "Publishing needs the GitHub CLI signed in. Sign in, then press Publish to GitHub again.",
     publish: "Publish to GitHub",
     publishing: "Publishing…",
     publishHelp: "Makes a private repository named {name} with the GitHub CLI and pushes {target}.",
@@ -118,6 +120,7 @@ const text: Dict<
     confirmTitle: "{branch}를 {target}에 병합할까요?",
     confirmBody: "변경을 커밋하고 이 컴퓨터에서 {target}에 병합 · 여기서 되돌릴 수 없음",
     noOrigin: "푸시할 origin 원격 없음",
+    signInFirst: "GitHub에 올리려면 GitHub CLI 로그인이 필요해요. 로그인한 뒤 GitHub에 올리기를 다시 눌러 주세요.",
     publish: "GitHub에 올리기",
     publishing: "올리는 중…",
     publishHelp: "GitHub CLI로 비공개 저장소 {name}을(를) 만들고 {target} 푸시",
@@ -237,13 +240,19 @@ function NoOrigin({ repo, target }: { repo: string; target: string }) {
     mutationFn: (address?: string) => call("repo.add_origin", { repo, url: address }),
     onSettled: () => void client.invalidateQueries({ queryKey: ["ship-options", repo] }),
   });
+  const connections = useConnections();
+  const signedOut = connections.data?.find((c) => c.service === "github")?.state !== "connected";
+  const { reset } = add;
+  useEffect(() => {
+    if (!signedOut) reset();
+  }, [signedOut, reset]);
   const name = repo.split("/").filter(Boolean).pop() ?? "";
   const busy = add.isPending;
   return (
     <div className={styles.origin}>
       <p className={styles.blocked}>{t("noOrigin")}</p>
       <div className={styles.originRow}>
-        <Button icon={<Icon name="up" size={13} />} disabled={busy} onClick={() => add.mutate(undefined)}>
+        <Button icon={<Icon name="release" size={13} />} disabled={busy} onClick={() => add.mutate(undefined)}>
           {busy && add.variables === undefined ? t("publishing") : t("publish")}
         </Button>
         <span className={styles.help}>{t("publishHelp", { name, target })}</span>
@@ -261,7 +270,14 @@ function NoOrigin({ repo, target }: { repo: string; target: string }) {
           {busy && add.variables !== undefined ? t("adding") : t("addRemote")}
         </Button>
       </form>
-      {add.error && <Notice onDismiss={() => add.reset()}>{add.error.message}</Notice>}
+      {add.error && (signedOut && add.variables === undefined ? (
+        <div className={styles.signIn}>
+          <span className={styles.help}>{t("signInFirst")}</span>
+          <ServiceConnect service="github" />
+        </div>
+      ) : (
+        <Notice onDismiss={() => add.reset()}>{add.error.message}</Notice>
+      ))}
     </div>
   );
 }

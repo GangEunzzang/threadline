@@ -907,6 +907,7 @@
               "name": "Publish a repository that has no remote",
               "steps": [
                 "Open Ship in a repository without origin",
+                "Press Publish to GitHub while signed out of the GitHub CLI, then Sign in with GitHub",
                 "Press Publish to GitHub"
               ],
               "pass_when": "Instead of a red error, the pull request option offers Publish to GitHub; gh repo create --private runs, origin is set and main is pushed, and Open pull request turns on",

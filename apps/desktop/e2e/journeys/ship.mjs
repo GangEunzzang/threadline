@@ -178,7 +178,7 @@ export default {
 
   "Publish a repository that has no remote": async (t) => {
     const repo = t.fixture();
-    t.gh({ auth: true, replies: [{ args: "pr list", stdout: "[]" }] });
+    t.gh({ auth: false, replies: [{ args: "pr list", stdout: "[]" }] });
     await t.open(repo);
     await t.step("A feature the agent built, on Ship", async () => {
       await built(t);
@@ -188,6 +188,13 @@ export default {
       await t.see("This repository has no origin to push to yet.");
       await t.see(t.page.getByRole("button", { name: "Publish to GitHub" }));
       if (await t.page.getByRole("button", { name: "Open pull request" }).isEnabled()) throw new Error("Open pull request is on without a remote");
+    });
+    await t.step("Signed out of the GitHub CLI: publishing offers the sign-in", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Publish to GitHub" }));
+      await t.see("Publishing needs the GitHub CLI signed in.");
+      await t.tap(t.page.getByRole("button", { name: "Sign in with GitHub" }));
+      await t.see("E2E0-CODE");
+      await t.until(async () => !(await t.page.getByText("Publishing needs the GitHub CLI signed in.").isVisible()), { timeout: 20_000, what: "the sign-in to finish" });
     });
     await t.step("Publish to GitHub", async () => {
       await t.tap(t.page.getByRole("button", { name: "Publish to GitHub" }));
