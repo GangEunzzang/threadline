@@ -1,0 +1,147 @@
+import { useQuery } from "@tanstack/react-query";
+import { call } from "@threadline/api-client";
+import { Icon } from "@threadline/ui";
+import { bytes, cpu, memoryAlert, useResources } from "../features/resources";
+import { rememberAgentNames } from "../shared/agentName";
+import { useT, type Dict } from "../shared/i18n";
+import { useMachine } from "../shared/machine";
+import { keys } from "../shared/queryKeys";
+import { useRoute } from "../shared/route";
+import { usePopover } from "../shared/usePopover";
+import styles from "./Shell.module.css";
+
+const text: Dict<
+  | "starting" | "looking" | "ready" | "noAgent" | "awake" | "awakeTitle" | "usage" | "usageTitle" | "warn" | "critical" | "warnShort" | "criticalShort"
+  | "status" | "macTight" | "macShort" | "agentsTitle"
+> = {
+  en: {
+    starting: "Starting background service…",
+    looking: "Looking for agents…",
+    ready: "{agents} ready",
+    noAgent: "No agent found",
+    awake: "Keeping the Mac awake",
+    awakeTitle: "Change in Settings → This Mac",
+    usage: "Threadline uses {memory} · CPU {cpu}",
+    usageTitle: "What Threadline is using. Open Resources.",
+    warn: "Mac memory tight · Threadline {memory}",
+    critical: "Mac out of memory · Threadline {memory}",
+    warnShort: "Memory tight",
+    criticalShort: "Out of memory",
+    macTight: "The Mac’s memory is tight; nothing of Threadline’s can be let go right now",
+    macShort: "The Mac is out of memory; nothing of Threadline’s can be let go right now",
+    status: "Status",
+    agentsTitle: "Open Agents",
+  },
+  ko: {
+    starting: "백그라운드 서비스를 시작하는 중…",
+    looking: "에이전트 찾는 중…",
+    ready: "{agents} 준비됐어요",
+    noAgent: "에이전트를 찾지 못했어요",
+    awake: "잠자기 방지 중",
+    awakeTitle: "설정 → 이 Mac에서 바꿀 수 있어요",
+    usage: "Threadline 사용량 {memory} · CPU {cpu}",
+    usageTitle: "Threadline 자원 사용량 · 리소스 열기",
+    warn: "Mac 메모리 부족 직전 · Threadline {memory}",
+    critical: "Mac 메모리 부족 · Threadline {memory}",
+    warnShort: "메모리 부족 직전",
+    criticalShort: "메모리 부족",
+    macTight: "Mac 메모리가 빠듯하지만 Threadline이 줄일 수 있는 건 없어요",
+    macShort: "Mac 메모리가 부족하지만 Threadline이 줄일 수 있는 건 없어요",
+    status: "상태",
+    agentsTitle: "에이전트 열기",
+  },
+};
+
+type Connection = "connecting" | "connected" | "lost";
+
+/** One quiet line at the bottom of the sidebar: agents, memory and keep-awake, with the details a click away. */
+export function StatusRow({ connection }: { connection: Connection }) {
+  const t = useT(text);
+  const go = useRoute((s) => s.go);
+  const connected = connection === "connected";
+  const { open: popOpen, setOpen, root, button } = usePopover<HTMLDivElement>();
+  const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), enabled: connected, staleTime: 300_000 });
+  if (agents.data) rememberAgentNames(agents.data);
+  const ready = agents.data?.filter((a) => a.installed).map((a) => a.label) ?? [];
+  const awake = useMachine(connected).data?.awake ?? false;
+  const res = useResources(false, connected).data;
+  const alert = res ? memoryAlert(res) : null;
+  const memory = res ? bytes(res.memory) : "";
+  const pressure = res?.machine?.pressure ?? "normal";
+
+  const agentLine = !connected ? t("starting") : agents.isPending ? t("looking") : ready.length > 0 ? t("ready", { agents: ready.join(" · ") }) : t("noAgent");
+  const agentTone = !connected || ready.length === 0 ? "off" : "ok";
+  const alertLine = alert ? t(alert, { memory }) : null;
+  const usageLine = res ? t("usage", { memory, cpu: cpu(res.cpu) }) : null;
+  const quietPressure = !alert && pressure !== "normal" ? t(pressure === "critical" ? "macShort" : "macTight") : null;
+  const title = [alertLine, agentLine, usageLine, quietPressure, awake ? t("awake") : null].filter(Boolean).join("\n");
+
+  const open = (fn: () => void) => () => {
+    setOpen(false);
+    fn();
+  };
+
+  return (
+    <div className={styles.statusWrap} ref={root}>
+      {popOpen && (
+        <div className={styles.statusPop} role="dialog" aria-label={t("status")}>
+          {alertLine && (
+            <button className={styles.statusItem} onClick={open(() => go({ name: "resources" }))} title={t("usageTitle")}>
+              <span className={`${styles.statusDot} ${alert === "critical" ? styles.statusDotBad : styles.statusDotOff}`} />
+              <span className={styles.statusItemText}>{alertLine}</span>
+            </button>
+          )}
+          <button className={styles.statusItem} onClick={open(() => go({ name: "agents" }))} title={t("agentsTitle")}>
+            <span className={`${styles.statusDot} ${agentTone === "off" ? styles.statusDotOff : ""}`} />
+            <span className={styles.statusItemText}>{agentLine}</span>
+          </button>
+          {usageLine && (
+            <button className={styles.statusItem} onClick={open(() => go({ name: "resources" }))} title={t("usageTitle")}>
+              <Icon name="gauge" size={12} />
+              <span className={styles.statusItemText}>{usageLine}</span>
+            </button>
+          )}
+          {quietPressure && (
+            <p className={styles.statusNote}>
+              <Icon name="info" size={12} />
+              <span className={styles.statusItemText}>{quietPressure}</span>
+            </p>
+          )}
+          {awake && (
+            <button className={styles.statusItem} onClick={open(() => go({ name: "settings" }))} title={t("awakeTitle")}>
+              <Icon name="sun" size={12} />
+              <span className={styles.statusItemText}>{t("awake")}</span>
+            </button>
+          )}
+        </div>
+      )}
+      <button
+        ref={button}
+        className={styles.status}
+        onClick={() => setOpen(!popOpen)}
+        aria-expanded={popOpen}
+        aria-label={alertLine ?? agentLine}
+        title={title}
+      >
+        {alertLine ? (
+          <>
+            <span className={`${styles.statusDot} ${alert === "critical" ? styles.statusDotBad : styles.statusDotOff}`} />
+            <span className={styles.statusText} role="status">
+              {t(alert === "critical" ? "criticalShort" : "warnShort")} · {memory}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className={`${styles.statusDot} ${agentTone === "off" ? styles.statusDotOff : ""}`} />
+            <span className={styles.statusText}>{agentLine}</span>
+          </>
+        )}
+        {awake && (
+          <span className={styles.statusIcon} aria-label={t("awake")} role="img">
+            <Icon name="sun" size={12} />
+          </span>
+        )}
+      </button>
+    </div>
+  );
+}

@@ -185,8 +185,22 @@
                 "Done",
                 "Korean, dark"
               ],
-              "pass_when": "The gone repository shows what failed with Try again; with only the empty one, All work and Done show their empty states",
+              "pass_when": "The gone repository shows a calm card saying its folder is gone with Locate folder…; with only the empty one, All work and Done show their empty states",
               "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs work"
+            },
+            {
+              "name": "A repository whose folder was deleted",
+              "steps": [
+                "Two repositories and a gone one; move one folder away",
+                "Sidebar and All work",
+                "Features, Designs, Map, Docs and Releases of the moved one",
+                "Korean, dark",
+                "Locate folder…",
+                "Remove from sidebar"
+              ],
+              "pass_when": "The sidebar says Folder not found, every screen shows one card (no banners, no skeletons), Locate folder… re-points it and lists its feature, and Remove from sidebar drops the other",
+              "watch_out": "The daemon keeps an opened repository in memory, so health comes from repo.check, not from a failing features.list",
               "command": "node apps/desktop/e2e/run.mjs work"
             }
           ]
@@ -2107,8 +2121,8 @@
             {
               "name": "Open Resources from the sidebar pill",
               "steps": [
-                "Look at the CPU · memory pill at the bottom of the sidebar",
-                "Click it",
+                "Open the status row at the bottom of the sidebar",
+                "Click the CPU · memory line",
                 "Look in dark"
               ],
               "pass_when": "Resources shows This Mac (CPU, memory, disk), the background service, and that nothing is running",
@@ -2119,7 +2133,7 @@
               "name": "A working agent is listed by feature",
               "steps": [
                 "Start a slow agent run on a feature",
-                "Sidebar pill → Resources",
+                "Status row → Resources",
                 "Look in Korean",
                 "Stop"
               ],
@@ -2140,11 +2154,12 @@
             {
               "name": "Memory warning names the Mac",
               "steps": [
-                "Open a repository while the Mac runs short of memory",
-                "Look at the sidebar pill",
+                "Open a repository while the Mac runs short of memory and nothing can be let go",
+                "Open the status details",
+                "An idle preview could sleep: look at the status row",
                 "Switch to Korean"
               ],
-              "pass_when": "The pill says the Mac's memory is tight and the number is Threadline's",
+              "pass_when": "With nothing Threadline could let go there is no alarm, only a note in the status details; with an idle preview to put to sleep the status row says the Mac's memory is tight with Threadline's number",
               "watch_out": "The journey makes the service report memory pressure by changing its answer in the browser",
               "command": "node apps/desktop/e2e/run.mjs resources"
             }

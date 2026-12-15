@@ -45,6 +45,7 @@ import type { HostStatus } from "./generated/HostStatus";
 import type { PreviewView } from "./generated/PreviewView";
 import type { ProcessView } from "./generated/ProcessView";
 import type { RepoInfo } from "./generated/RepoInfo";
+import type { RepoHealth } from "./generated/RepoHealth";
 import type { SampleCreated } from "./generated/SampleCreated";
 import type { SetupReport } from "./generated/SetupReport";
 import type { ScreenView } from "./generated/ScreenView";
@@ -108,6 +109,8 @@ export type Results = {
   "daemon.shutdown": null;
   "repo.open": RepoInfo;
   "repo.recent": RepoInfo[];
+  "repo.check": RepoHealth;
+  "repo.relocate": RepoInfo;
   "repo.setup": SetupReport;
   "config.save": SetupReport;
   "sample.create": SampleCreated;

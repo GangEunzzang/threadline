@@ -11,6 +11,8 @@ type RouteState = {
   /** Repositories kept in the sidebar, in the order they were added. */
   repos: RepoInfo[];
   removeRepo: (path: string) => void;
+  /** Points a sidebar repository at where its folder is now, keeping its place in the list. */
+  replaceRepo: (from: string, repo: RepoInfo) => void;
   go: (view: View) => void;
   back: () => void;
 };
@@ -82,6 +84,15 @@ export const useRoute = create<RouteState>((set) => ({
       if (next) localStorage.setItem(REPO_KEY, JSON.stringify(next));
       else localStorage.removeItem(REPO_KEY);
       return { repos, repo: next, view: savedView(next), history: [] };
+    }),
+  replaceRepo: (from, repo) =>
+    set((s) => {
+      const repos = s.repos.flatMap((r) => (r.path === from ? [repo] : r.path === repo.path ? [] : [r]));
+      keepRepos(repos);
+      if (s.repo?.path !== from) return { repos };
+      localStorage.setItem(REPO_KEY, JSON.stringify(repo));
+      remember(repo, s.view);
+      return { repos, repo };
     }),
   go: (view) =>
     set((s) => {

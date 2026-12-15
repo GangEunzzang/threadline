@@ -347,10 +347,9 @@ export function DoneScreen() {
             {loads
               .filter((l) => l.error)
               .map((l) => (
-                <div key={l.repo.path} className={styles.retry}>
-                  <Notice>{t("loadFailed", { repo: l.repo.name, error: l.error?.message ?? "" })}</Notice>
-                  <Button onClick={l.refetch}>{t("retry")}</Button>
-                </div>
+                <Notice key={l.repo.path} action={<Button onClick={l.refetch}>{t("retry")}</Button>}>
+                  {t("loadFailed", { repo: l.repo.name, error: l.error?.message ?? "" })}
+                </Notice>
               ))}
             {ship.error && <Notice onDismiss={() => ship.reset()}>{ship.error.message}</Notice>}
             <div className={styles.card}>

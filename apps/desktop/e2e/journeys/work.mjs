@@ -1,3 +1,5 @@
+import { renameSync } from "node:fs";
+
 /** Two repositories with work in each: the shop has a spec waiting on you, the pocket app has a feature the agent built. */
 async function twoRepos(t) {
   const shop = t.fixture("shop");
@@ -136,10 +138,11 @@ export default {
     await t.step("A repository with nothing started, and one that is gone", async () => {
       await t.openAll([repo], { name: "work" }, [{ path: "/nowhere/ghost", name: "ghost", branch: "main" }]);
     });
-    await t.step("All work says nothing is in progress and offers a feature", async () => {
-      await t.see(main(t).getByRole("heading", { name: "ghost" }));
-      await t.see(main(t).getByText(/Couldn’t load ghost/));
-      await t.see(main(t).getByRole("button", { name: "Try again" }));
+    await t.step("All work says the gone one's folder is missing and offers to find it", async () => {
+      await t.see(main(t).getByRole("heading", { name: "ghost", exact: true }));
+      await t.see(main(t).getByRole("heading", { name: "The folder for ghost is gone" }));
+      await t.see(main(t).getByRole("button", { name: "Locate folder…" }));
+      if (await main(t).getByText(/Couldn’t load ghost/).count()) throw new Error("the raw load error still shows");
     });
     await t.step("Without the missing repository it is the empty state", async () => {
       await t.page.evaluate(() => {
@@ -160,6 +163,59 @@ export default {
       await t.lang("ko");
       await t.tap(t.page.locator("aside").getByRole("button", { name: /^전체 작업/ }));
       await t.see("진행 중인 작업 없음");
+    });
+  },
+
+  "A repository whose folder was deleted": async (t) => {
+    const shop = t.fixture("shop");
+    const pocket = t.fixture("pocket");
+    const moved = `${pocket}-moved`;
+    let name;
+    await t.step("Two repositories, then the pocket app's folder is moved away", async () => {
+      const [, info] = await t.openAll([shop, pocket], { name: "work" }, [{ path: "/nowhere/ghost", name: "ghost", branch: "HEAD" }]);
+      name = info.name;
+      await t.rpc("feature.create", { repo: info.path, description: "Savings goal on Home\nShow how close this month is to the goal." });
+      renameSync(pocket, moved);
+      await t.page.reload();
+    });
+    const gone = () => main(t).getByRole("heading", { name: `The folder for ${name} is gone` });
+    await t.step("The sidebar marks it, and All work shows one calm card for it", async () => {
+      await t.see(t.page.locator("aside").getByText("Folder not found").first(), 15_000);
+      await t.see(gone());
+      if ((await gone().count()) !== 1) throw new Error(`the card shows ${await gone().count()} times`);
+      if (await main(t).getByText(/Couldn’t load|isn’t inside a git repository/).count()) throw new Error("a raw error still shows");
+    });
+    await t.step("Every screen of it ends in the same card: no banners, no endless skeletons", async () => {
+      await t.tap(t.page.locator("aside").getByRole("button", { name: new RegExp(`^${name}`) }));
+      for (const page of ["Features", "Designs", "Map", "Docs", "Releases"]) {
+        await t.nav(page);
+        await t.see(gone(), 10_000);
+        await t.page.waitForTimeout(1500);
+        const alerts = await main(t).getByRole("alert").count();
+        const skeletons = await main(t).locator('[class*="skeleton" i]').count();
+        if (alerts !== 1 || skeletons) throw new Error(`${page}: ${alerts} alerts and ${skeletons} skeletons`);
+      }
+    });
+    await t.step("In Korean and dark", async () => {
+      await t.theme("dark");
+      await t.lang("ko");
+      await t.see(main(t).getByRole("heading", { name: `${name} 폴더를 찾을 수 없어요` }));
+      await t.see(main(t).getByRole("button", { name: "폴더 찾기…" }));
+      await t.lang("en");
+    });
+    await t.step("Locate folder… points it at where it is now", async () => {
+      await t.page.evaluate((path) => window.__tl.dialogs.push(path), moved);
+      await t.tap(main(t).getByRole("button", { name: "Locate folder…" }));
+      await t.see(t.page.locator("aside").getByRole("button", { name: new RegExp(`^${name}-moved`) }), 15_000);
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /^Features/ }));
+      await t.see(main(t).getByText("Savings goal on Home"), 15_000);
+      const repos = await t.page.evaluate(() => JSON.parse(localStorage.getItem("threadline.repos") ?? "[]").map((r) => r.path));
+      if (repos.includes(pocket)) throw new Error(`the old path is still in the sidebar: ${repos.join(", ")}`);
+    });
+    await t.step("Remove from sidebar lets the other gone one go", async () => {
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /^ghost/ }));
+      await t.tap(main(t).getByRole("button", { name: "Remove from sidebar" }));
+      await t.until(async () => (await t.page.locator("aside").getByRole("button", { name: /^ghost/ }).count()) === 0, { what: "ghost to leave the sidebar" });
     });
   },
 };

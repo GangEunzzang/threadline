@@ -8,10 +8,11 @@
 .dot.passed { background: var(--tl-ok); }
 .dot.failed { background: var(--tl-bad); }
 .dot.running { background: var(--tl-accent); }
-.status { font-weight: var(--tl-weight-strong); }
-.passed, .pass { color: var(--tl-ok); }
-.failed, .fail { color: var(--tl-bad); }
-.running { color: var(--tl-accent); }
+.status { display: inline-flex; align-items: center; gap: 6px; color: var(--tl-sub); font-weight: var(--tl-weight-medium); }
+.status::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--tone, var(--tl-line-strong)); }
+.passed, .pass { --tone: var(--tl-ok); }
+.failed, .fail { --tone: var(--tl-bad); }
+.running { --tone: var(--tl-accent); }
 .stopped, .skip { color: var(--tl-muted); }
 .strip { list-style: none; margin: 0; padding: 0 0 4px; display: flex; gap: 10px; overflow-x: auto; }
 .stepCard { width: 124px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 6px; border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); background: var(--tl-panel); color: var(--tl-ink); font: inherit; font-size: var(--tl-size-meta); text-align: left; cursor: pointer; }

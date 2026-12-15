@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { call } from "@threadline/api-client";
+import { call, type RepoInfo } from "@threadline/api-client";
 import { useEffect, useState } from "react";
 import { EditorScreen, StartScreen, SystemScreen } from "../features/design-system";
 import { DesignsScreen, ScreenDetail } from "../features/designs-library";
@@ -16,14 +16,16 @@ import { DocsScreen } from "../features/docs";
 import { ReleasesScreen } from "../features/releases";
 import { PluginPanelScreen } from "../features/plugins";
 import { SessionsScreen } from "../features/session-history";
-import { DoneScreen, useNeedsYouCount, WorkScreen } from "../features/work";
-import { GuidePanel } from "../features/guide";
+import { DoneScreen, useAnyFeature, useNeedsYouCount, WorkScreen } from "../features/work";
+import { furthest, GuidePanel } from "../features/guide";
 import { NewFeatureScreen } from "../features/new-feature";
 import { WorkersScreen } from "../features/orchestration";
 import { FirstRunScreen, SetupScreen } from "../features/workspace-setup";
 import { useGuide } from "../shared/guide";
+import { useRepoHealth } from "../shared/repoHealth";
+import { RepoUnavailablePage } from "../shared/RepoUnavailable";
 import { keys } from "../shared/queryKeys";
-import { useRoute } from "../shared/route";
+import { useRoute, type View } from "../shared/route";
 import { CommandPalette } from "./CommandPalette";
 import { startCrashCapture } from "./crashCapture";
 import { useLang, useT, type Dict } from "../shared/i18n";
@@ -62,17 +64,18 @@ function Screens() {
   const skipSetup = useSetupDialog((s) => s.skip);
   const setSetupOpen = useSetupDialog((s) => s.setOpen);
   const connected = connection === "connected";
+  const { health, checking, readable: ready } = useRepoHealth(repo?.path, connected);
   const setup = useQuery({
     queryKey: keys.setup(repo?.path ?? ""),
     queryFn: () => call("repo.setup", { repo: repo?.path ?? "" }),
-    enabled: !!repo && connected,
+    enabled: !!repo && connected && ready,
     staleTime: 60_000,
   });
   const featureId = view.name === "feature" ? view.id : null;
   const feature = useQuery({
     queryKey: keys.feature(repo?.path ?? "", featureId ?? ""),
     queryFn: () => call("feature.get", { repo: repo?.path ?? "", id: featureId ?? "" }),
-    enabled: !!repo && !!featureId && connected,
+    enabled: !!repo && !!featureId && connected && ready,
   });
   const lang = useLang((s) => s.lang);
   const queries = useQueryClient();
@@ -84,7 +87,7 @@ function Screens() {
   const features = useQuery({
     queryKey: keys.features(repo?.path ?? ""),
     queryFn: () => call("features.list", { repo: repo?.path ?? "" }),
-    enabled: !!repo && connected,
+    enabled: !!repo && connected && ready,
   });
   useKeymapListener();
   useShortcuts(features.data ?? []);
@@ -96,10 +99,16 @@ function Screens() {
   const docs = useQuery({
     queryKey: keys.docs(repo?.path ?? ""),
     queryFn: () => call("docs.get", { repo: repo?.path ?? "" }),
-    enabled: !!repo && connected,
+    enabled: !!repo && connected && ready,
   });
   const docChanges = (docs.data?.pending ?? []).filter((p) => !p.dismissed).length;
   const needsYou = useNeedsYouCount(connected);
+  const anyFeature = useAnyFeature(connected);
+  const setGuideAuto = useGuide((s) => s.setAuto);
+  useEffect(() => {
+    if (anyFeature === null || !health) return;
+    setGuideAuto(!anyFeature && !health.history);
+  }, [anyFeature, health, setGuideAuto]);
   useEffect(() => {
     void getCurrentWindow()
       .setBadgeCount(needsYou > 0 ? needsYou : undefined)
@@ -134,31 +143,13 @@ function Screens() {
         )}
         <div className={styles.content}>
           <div className={styles.screen}>
-            {view.name === "work" && <WorkScreen />}
-            {view.name === "done" && <DoneScreen />}
-            {(view.name === "features" || view.name === "inbox") && <FeatureListScreen repo={repo} />}
-            {view.name === "new" && <NewFeatureScreen key={view.from ?? "write"} repo={repo} from={view.from} />}
-            {view.name === "feature" && <FeatureScreen key={view.id} repo={repo} id={view.id} />}
-            {view.name === "workers" && <WorkersScreen key={view.id} repo={repo} id={view.id} />}
-            {view.name === "designs" && <DesignsScreen repo={repo} />}
-            {view.name === "screen" && <ScreenPage key={view.screen} repo={repo} screen={view.screen} fallback={<ScreenDetail repo={repo} screen={view.screen} />} />}
-            {view.name === "design" && <ScreenDetail key={view.screen} repo={repo} screen={view.screen} />}
-            {view.name === "system" && <SystemScreen repo={repo} />}
-            {view.name === "system-start" && <StartScreen repo={repo} />}
-            {view.name === "system-edit" && <EditorScreen repo={repo} />}
-            {view.name === "settings" && <SettingsScreen repo={repo} />}
-            {view.name === "bots" && <BotsScreen repo={repo} />}
-            {view.name === "shortcuts" && <ShortcutsScreen />}
-            {view.name === "agents" && <AgentsScreen repo={repo} />}
-            {view.name === "resources" && <ResourcesScreen />}
-            {view.name === "map" && <MapScreen repo={repo} />}
-            {view.name === "docs" && <DocsScreen repo={repo} path={view.path} />}
-            {view.name === "releases" && <ReleasesScreen repo={repo} />}
-            {view.name === "plugin" && <PluginPanelScreen key={view.id} repo={repo} id={view.id} />}
-            {view.name === "automations" && <AutomationsScreen repo={repo} />}
-            {view.name === "sessions" && <SessionsScreen repo={repo} />}
+            {!GLOBAL_VIEWS.has(view.name) && health && health.state !== "ready" ? (
+              <RepoUnavailablePage repo={repo} state={health.state} />
+            ) : checking && !GLOBAL_VIEWS.has(view.name) ? null : (
+              <RepoScreens repo={repo} view={view} />
+            )}
           </div>
-          {guideOpen && <GuidePanel feature={view.name === "feature" ? (feature.data ?? null) : null} onShow={view.name === "feature" ? showTab : undefined} onShortcuts={() => setShortcuts(true)} />}
+          {guideOpen && <GuidePanel feature={view.name === "feature" ? (feature.data ?? null) : furthest(features.data ?? [])} onShow={view.name === "feature" ? showTab : undefined} onShortcuts={() => setShortcuts(true)} />}
         </div>
       </main>
       {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
@@ -167,6 +158,37 @@ function Screens() {
   );
 }
 
+const GLOBAL_VIEWS = new Set<View["name"]>(["work", "done", "settings", "bots", "shortcuts", "agents", "resources"]);
+
+function RepoScreens({ repo, view }: { repo: RepoInfo; view: View }) {
+  return (
+    <>
+      {view.name === "work" && <WorkScreen />}
+      {view.name === "done" && <DoneScreen />}
+    {(view.name === "features" || view.name === "inbox") && <FeatureListScreen repo={repo} />}
+      {view.name === "new" && <NewFeatureScreen key={view.from ?? "write"} repo={repo} from={view.from} />}
+      {view.name === "feature" && <FeatureScreen key={view.id} repo={repo} id={view.id} />}
+      {view.name === "workers" && <WorkersScreen key={view.id} repo={repo} id={view.id} />}
+      {view.name === "designs" && <DesignsScreen repo={repo} />}
+      {view.name === "screen" && <ScreenPage key={view.screen} repo={repo} screen={view.screen} fallback={<ScreenDetail repo={repo} screen={view.screen} />} />}
+      {view.name === "design" && <ScreenDetail key={view.screen} repo={repo} screen={view.screen} />}
+      {view.name === "system" && <SystemScreen repo={repo} />}
+      {view.name === "system-start" && <StartScreen repo={repo} />}
+      {view.name === "system-edit" && <EditorScreen repo={repo} />}
+      {view.name === "settings" && <SettingsScreen repo={repo} />}
+      {view.name === "bots" && <BotsScreen repo={repo} />}
+      {view.name === "shortcuts" && <ShortcutsScreen />}
+      {view.name === "agents" && <AgentsScreen repo={repo} />}
+      {view.name === "resources" && <ResourcesScreen />}
+      {view.name === "map" && <MapScreen repo={repo} />}
+      {view.name === "docs" && <DocsScreen repo={repo} path={view.path} />}
+      {view.name === "releases" && <ReleasesScreen repo={repo} />}
+      {view.name === "plugin" && <PluginPanelScreen key={view.id} repo={repo} id={view.id} />}
+      {view.name === "automations" && <AutomationsScreen repo={repo} />}
+      {view.name === "sessions" && <SessionsScreen repo={repo} />}
+    </>
+  );
+}
 
 export function App() {
   useEffect(() => startCrashCapture(() => useRoute.getState().view.name), []);

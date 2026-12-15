@@ -5,9 +5,9 @@
 .chip:focus-visible { outline: 2px solid var(--tl-accent); outline-offset: 2px; }
 .chipLabel { font-weight: var(--tl-weight-strong); }
 .chipSub { color: var(--tl-muted); }
-.tag, .tagOk { padding: 1px 6px; border-radius: var(--tl-radius-control); font-size: var(--tl-size-micro); font-weight: var(--tl-weight-strong); }
-.tag { background: var(--tl-you-soft); color: var(--tl-you); }
-.tagOk { background: var(--tl-ok-soft); color: var(--tl-ok); }
+.tag, .tagOk { display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 6px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--tl-line); color: var(--tl-sub); font-size: var(--tl-size-micro); font-weight: var(--tl-weight-medium); }
+.tag::before, .tagOk::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--tl-you); }
+.tagOk::before { background: var(--tl-ok); }
 .facts { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 4px 10px; margin: 0; }
 .facts dt { color: var(--tl-muted); }
 .facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }

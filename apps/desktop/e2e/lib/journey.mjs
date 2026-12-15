@@ -62,7 +62,7 @@ export class Journey {
       ([info, view, guide]) => {
         localStorage.setItem("threadline.repo", JSON.stringify(info));
         localStorage.setItem(`threadline.view.${info.path}`, JSON.stringify(view));
-        localStorage.setItem("threadline.guide", guide ? "open" : "closed");
+        localStorage.setItem("threadline.guide.v2", guide ? "open" : "closed");
       },
       [info, view, guide],
     );
@@ -81,7 +81,7 @@ export class Journey {
         localStorage.setItem("threadline.repo", JSON.stringify(infos[0]));
         localStorage.setItem("threadline.repos", JSON.stringify(infos));
         localStorage.setItem(`threadline.view.${infos[0].path}`, JSON.stringify(view));
-        localStorage.setItem("threadline.guide", "closed");
+        localStorage.setItem("threadline.guide.v2", "closed");
       },
       [[...infos, ...extra], view],
     );

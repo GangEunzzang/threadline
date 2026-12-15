@@ -1,5 +1,5 @@
-.page { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 28px 32px 48px; display: flex; flex-direction: column; gap: 20px; }
-.page > * { width: 100%; max-width: 920px; margin: 0 auto; }
+.page { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: var(--tl-page-pad); display: flex; flex-direction: column; gap: var(--tl-space-8); }
+.page > * { width: 100%; max-width: var(--tl-page); margin: 0 auto; }
 
 .top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .title { margin: 0; font-size: var(--tl-size-title); font-weight: var(--tl-weight-strong); letter-spacing: -0.02em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
@@ -35,12 +35,14 @@
 .meta { font-size: var(--tl-size-meta); color: var(--tl-muted); font-variant-numeric: tabular-nums; }
 .id { margin-left: auto; font-size: var(--tl-size-meta); color: var(--tl-muted); font-family: var(--tl-mono); }
 
-.pill { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; border-radius: var(--tl-radius-lg); font-size: var(--tl-size-meta); line-height: 20px; white-space: nowrap; flex: none; }
-.pill_run { background: var(--tl-accent-soft); color: var(--tl-accent); }
-.pill_you { background: var(--tl-you-soft); color: var(--tl-you); }
-.pill_ok { background: var(--tl-ok-soft); color: var(--tl-ok); }
-.pill_bad { background: var(--tl-bad-soft); color: var(--tl-bad); }
-.pill_idle { background: var(--tl-soft); color: var(--tl-sub); }
+.pill { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--tl-line); color: var(--tl-sub); font-size: var(--tl-size-micro); font-weight: var(--tl-weight-medium); white-space: nowrap; flex: none; }
+.pill::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--tl-line-strong); }
+.pill_run::before { background: var(--tl-accent); }
+.pill_you::before { background: var(--tl-you); }
+.pill_ok::before { background: var(--tl-ok); }
+.pill_bad::before { background: var(--tl-bad); }
+.pill_run:has(.pulse)::before { display: none; }
+.pill_run .pulse { background: var(--tl-accent); }
 .pulse { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }

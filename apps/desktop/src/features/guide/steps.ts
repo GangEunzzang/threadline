@@ -58,3 +58,17 @@ export function stepStates(feature: FeatureView | null): StepState[] {
   const current = done.findIndex((d) => !d);
   return done.map((d, i) => (d ? "done" : i === current ? "current" : "todo"));
 }
+
+/** The feature that got furthest, so the guide shows what's been done in this repository. */
+export function furthest(features: FeatureView[]): FeatureView | null {
+  let best: FeatureView | null = null;
+  let most = -1;
+  for (const f of features) {
+    const n = stepStates(f).filter((s) => s === "done").length;
+    if (n > most) {
+      best = f;
+      most = n;
+    }
+  }
+  return best;
+}

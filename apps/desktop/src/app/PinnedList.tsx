@@ -5,6 +5,7 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { movePin, needOf, usePins } from "../entities/feature";
 import { useT, type Dict } from "../shared/i18n";
 import { keys } from "../shared/queryKeys";
+import { useRepoHealth } from "../shared/repoHealth";
 import { useRoute } from "../shared/route";
 import styles from "./Shell.module.css";
 
@@ -31,8 +32,9 @@ type Drag = { from: number; to: number; startY: number; mids: number[]; moved: b
 
 export function PinnedList({ repo, connected }: { repo: string; connected: boolean }) {
   const t = useT(text);
-  const pins = usePins(connected ? repo : undefined);
-  const features = useQuery({ queryKey: keys.features(repo), queryFn: () => call("features.list", { repo }), enabled: connected });
+  const { readable } = useRepoHealth(repo, connected);
+  const pins = usePins(readable ? repo : undefined);
+  const features = useQuery({ queryKey: keys.features(repo), queryFn: () => call("features.list", { repo }), enabled: readable });
   const view = useRoute((s) => s.view);
   const go = useRoute((s) => s.go);
   const [drag, setDrag] = useState<Drag | null>(null);

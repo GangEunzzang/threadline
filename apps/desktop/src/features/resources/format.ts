@@ -1,4 +1,4 @@
-import type { FeatureId, ResourceItem, ResourceState } from "@threadline/api-client";
+import type { FeatureId, ResourceItem, ResourcesView, ResourceState } from "@threadline/api-client";
 
 export function bytes(n: number): string {
   if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
@@ -48,4 +48,11 @@ export const SLEEP_CHOICES = [15, 30, 60, 0] as const;
 
 export function memoryShare(used: number, total: number): number {
   return total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0;
+}
+
+/** The Mac's memory is short and Threadline holds something it could stop or put to sleep; otherwise the warning would only alarm. */
+export function memoryAlert(v: ResourcesView): "warn" | "critical" | null {
+  const level = v.machine?.pressure ?? "normal";
+  if (level === "normal") return null;
+  return v.idle_memory > 0 || v.items.some((i) => i.kind !== "daemon" && i.state !== "asleep") ? level : null;
 }

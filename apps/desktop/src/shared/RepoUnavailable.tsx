@@ -1,0 +1,111 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { call, type RepoInfo, type RepoState } from "@threadline/api-client";
+import { Button, Icon, StateCard } from "@threadline/ui";
+import { useT, type Dict } from "./i18n";
+import { useRoute } from "./route";
+import { ScreenHeader, screenStyles } from "./ScreenHeader";
+import styles from "./RepoUnavailable.module.css";
+
+const text: Dict<
+  "missingTitle" | "missingBody" | "notRepoTitle" | "notRepoBody" | "noCommitsTitle" | "noCommitsBody" | "locate" | "locateTitle" | "remove" | "retry" | "kept"
+> = {
+  en: {
+    missingTitle: "The folder for {name} is gone",
+    missingBody: "It was moved or deleted.",
+    notRepoTitle: "{name} isn’t a git repository anymore",
+    notRepoBody: "The folder is still there, but git can’t find a repository in it.",
+    noCommitsTitle: "{name} has no commits yet",
+    noCommitsBody: "Make a first commit, then try again.",
+    kept: "Its features and history are kept.",
+    locate: "Locate folder…",
+    locateTitle: "Where is {name} now?",
+    remove: "Remove from sidebar",
+    retry: "Try again",
+  },
+  ko: {
+    missingTitle: "{name} 폴더를 찾을 수 없어요",
+    missingBody: "폴더가 옮겨졌거나 지워졌어요.",
+    notRepoTitle: "{name} 폴더가 git 저장소가 아니에요",
+    notRepoBody: "폴더는 있지만 그 안에서 git 저장소를 찾지 못했어요.",
+    noCommitsTitle: "{name} 저장소에 아직 커밋이 없어요",
+    noCommitsBody: "첫 커밋을 만든 뒤 다시 시도해 주세요.",
+    kept: "기능과 기록은 그대로 남아 있어요.",
+    locate: "폴더 찾기…",
+    locateTitle: "{name} 폴더는 지금 어디에 있나요?",
+    remove: "사이드바에서 빼기",
+    retry: "다시 시도",
+  },
+};
+
+const copy = { missing: ["missingTitle", "missingBody"], not_repo: ["notRepoTitle", "notRepoBody"], no_commits: ["noCommitsTitle", "noCommitsBody"] } as const;
+
+/** A sidebar repository that can't be read: what happened, then re-point it or let it go. Same card on every screen. */
+export function RepoUnavailable({ repo, state, size = "page" }: { repo: RepoInfo; state: Exclude<RepoState, "ready">; size?: "page" | "inline" }) {
+  const t = useT(text);
+  const replaceRepo = useRoute((s) => s.replaceRepo);
+  const removeRepo = useRoute((s) => s.removeRepo);
+  const queries = useQueryClient();
+  const [title, body] = copy[state];
+  const locate = useMutation({
+    mutationFn: async () => {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const path = await open({ directory: true, title: t("locateTitle", { name: repo.name }) });
+      return typeof path === "string" ? call("repo.relocate", { from: repo.path, to: path }) : null;
+    },
+    onSuccess: (info) => {
+      if (!info) return;
+      replaceRepo(repo.path, info);
+      void queries.invalidateQueries();
+    },
+  });
+  const retry = () => void queries.invalidateQueries({ queryKey: ["repo-health", repo.path] });
+  return (
+    <StateCard
+      icon={state === "missing" ? "folderGone" : "alert"}
+      tone={state === "no_commits" ? "neutral" : "bad"}
+      title={t(title, { name: repo.name })}
+      size={size}
+      role="alert"
+      actions={
+        <>
+          {state === "no_commits" ? (
+            <Button kind={size === "page" ? "primary" : "secondary"} onClick={retry}>
+              {t("retry")}
+            </Button>
+          ) : (
+            <Button kind={size === "page" ? "primary" : "secondary"} icon={<Icon name="folder" size={14} />} onClick={() => locate.mutate()} disabled={locate.isPending}>
+              {t("locate")}
+            </Button>
+          )}
+          <Button kind="ghost" onClick={() => removeRepo(repo.path)}>
+            {t("remove")}
+          </Button>
+        </>
+      }
+    >
+      <p>
+        {t(body)} {state !== "no_commits" && t("kept")}
+      </p>
+      <span className={styles.path} title={repo.path}>
+        {repo.path}
+      </span>
+      {locate.error && (
+        <span className={styles.error} role="alert">
+          <Icon name="alert" size={12} />
+          {locate.error.message}
+        </span>
+      )}
+    </StateCard>
+  );
+}
+
+export function RepoUnavailablePage({ repo, state }: { repo: RepoInfo; state: Exclude<RepoState, "ready"> }) {
+  return (
+    <>
+      <ScreenHeader crumbs={[{ label: repo.name }]} />
+      <div className={`${screenStyles.body} ${styles.page}`}>
+        <RepoUnavailable repo={repo} state={state} />
+      </div>
+    </>
+  );
+}

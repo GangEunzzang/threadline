@@ -253,17 +253,35 @@ impl Repos {
         self.processes.stop_all();
     }
 
-    pub fn open(&self, path: &str) -> Result<(App, RepoInfo), String> {
-        let root = tl_git::repo_root(Path::new(path))
-            .map_err(|_| t!("That folder isn’t inside a git repository.", "그 폴더는 git 저장소 안에 있지 않아요."))?;
+    /// Looks at a repository's folder without opening it or remembering it.
+    pub fn check(path: &str) -> tl_api::RepoHealth {
+        use tl_api::{RepoHealth, RepoState};
+        let gone = |state| RepoHealth { state, head: None, history: false };
+        if !Path::new(path).is_dir() {
+            return gone(RepoState::Missing);
+        }
+        let Ok(root) = tl_git::repo_root(Path::new(path)) else { return gone(RepoState::NotRepo) };
         let root = PathBuf::from(root);
         if tl_core::ports::Vcs::head(&GitCli, &root).is_err() {
-            return Err(t!("This repository has no commits yet. Make a first commit, then open it again.", "이 저장소에는 아직 커밋이 없어요. 첫 커밋을 만든 뒤 다시 열어 주세요."));
+            return gone(RepoState::NoCommits);
         }
+        RepoHealth { state: RepoState::Ready, head: tl_git::head_label(&root), history: tl_git::has_history(&root) }
+    }
+
+    pub fn open(&self, path: &str) -> Result<(App, RepoInfo), String> {
+        match Self::check(path).state {
+            tl_api::RepoState::Missing => return Err(t!("That folder is gone. It was moved or deleted.", "그 폴더가 없어요. 옮겨졌거나 지워졌어요.")),
+            tl_api::RepoState::NotRepo => return Err(t!("That folder isn’t inside a git repository.", "그 폴더는 git 저장소 안에 있지 않아요.")),
+            tl_api::RepoState::NoCommits => {
+                return Err(t!("This repository has no commits yet. Make a first commit, then open it again.", "이 저장소에는 아직 커밋이 없어요. 첫 커밋을 만든 뒤 다시 열어 주세요."));
+            }
+            tl_api::RepoState::Ready => {}
+        }
+        let root = PathBuf::from(tl_git::repo_root(Path::new(path)).map_err(|e| e.to_string())?);
         let app = self.app_for(&root)?;
         let info = RepoInfo {
             name: root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-            branch: tl_git::current_branch(&root).unwrap_or_else(|_| "HEAD".into()),
+            branch: tl_git::head_label(&root).unwrap_or_default(),
             path: root.to_string_lossy().into_owned(),
         };
         self.remember(&info);
@@ -289,14 +307,48 @@ impl Repos {
         self.open(path).map(|(app, _)| app)
     }
 
+    fn db_file(&self, root: &Path) -> PathBuf {
+        let mut h = DefaultHasher::new();
+        root.hash(&mut h);
+        self.data_dir.join("repos").join(format!("{:016x}.db", h.finish()))
+    }
+
+    /// Opens a repository whose folder moved, carrying its features and history over from where it was.
+    pub fn relocate(&self, from: &str, to: &str) -> Result<RepoInfo, String> {
+        if Self::check(to).state == tl_api::RepoState::Ready
+            && let Ok(root) = tl_git::repo_root(Path::new(to))
+        {
+            let (old, new) = (self.db_file(Path::new(from)), self.db_file(Path::new(&root)));
+            if old != new && old.exists() && !new.exists() {
+                if let Ok(mut apps) = self.apps.lock() {
+                    apps.remove(Path::new(from));
+                }
+                for suffix in ["", "-wal", "-shm"] {
+                    let (a, b) = (PathBuf::from(format!("{}{suffix}", old.display())), PathBuf::from(format!("{}{suffix}", new.display())));
+                    if a.exists() {
+                        std::fs::rename(&a, &b).map_err(|e| e.to_string())?;
+                    }
+                }
+            }
+        }
+        let (_, info) = self.open(to)?;
+        self.forget(from);
+        Ok(info)
+    }
+
+    fn forget(&self, path: &str) {
+        let list: Vec<RepoInfo> = self.saved_recent().into_iter().filter(|r| r.path != path).collect();
+        if let Ok(json) = serde_json::to_string_pretty(&list) {
+            let _ = std::fs::write(self.recent_file(), json);
+        }
+    }
+
     fn app_for(&self, root: &Path) -> Result<App, String> {
         let mut apps = self.apps.lock().map_err(|_| "state lock poisoned".to_string())?;
         if let Some(app) = apps.get(root) {
             return Ok(app.clone());
         }
-        let mut h = DefaultHasher::new();
-        root.hash(&mut h);
-        let db = self.data_dir.join("repos").join(format!("{:016x}.db", h.finish()));
+        let db = self.db_file(root);
         let store = SqliteEventStore::open(&db).map_err(|e| e.to_string())?;
         let ports = Ports {
             store: Arc::new(store),
@@ -393,5 +445,27 @@ impl Repos {
         if let Ok(json) = serde_json::to_string_pretty(&list) {
             let _ = std::fs::write(self.recent_file(), json);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tl_api::RepoState;
+
+    #[test]
+    fn a_moved_folder_is_told_apart_from_a_plain_one() {
+        let dir = std::env::temp_dir().join(format!("tl-daemon-check-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(Repos::check(&dir.to_string_lossy()).state, RepoState::Missing);
+        std::fs::create_dir_all(&dir).expect("dir");
+        assert_eq!(Repos::check(&dir.to_string_lossy()).state, RepoState::NotRepo);
+        std::fs::write(dir.join("a.txt"), "a\n").expect("write");
+        tl_git::start_repo(&dir).expect("starts");
+        let health = Repos::check(&dir.to_string_lossy());
+        assert_eq!(health.state, RepoState::Ready);
+        assert_eq!(health.head.as_deref(), Some("main"));
+        assert!(!health.history);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

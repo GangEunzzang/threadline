@@ -6,12 +6,16 @@ import { needOf } from "../entities/feature";
 import { useT, type Dict } from "../shared/i18n";
 import { groupRepos, hostOf, hostTone, useHosts, useProjects } from "../shared/projects";
 import { keys } from "../shared/queryKeys";
+import { headOf, useRepoHealth } from "../shared/repoHealth";
 import { useRoute } from "../shared/route";
 import { PinnedList } from "./PinnedList";
 import styles from "./Shell.module.css";
 
-const text: Dict<"working" | "waiting" | "remove" | "removeTitle" | "repos" | "add" | "reposCount" | "reposOne" | "hostState" | "connected" | "connecting" | "installing" | "reconnecting" | "offline" | "failed"> = {
+const text: Dict<"working" | "waiting" | "remove" | "removeTitle" | "repos" | "add" | "reposCount" | "reposOne" | "hostState" | "connected" | "connecting" | "installing" | "reconnecting" | "offline" | "failed" | "missing" | "not_repo" | "no_commits"> = {
   en: {
+    missing: "Folder not found",
+    not_repo: "Not a git repository",
+    no_commits: "No commits yet",
     reposCount: "{n} repos",
     reposOne: "{n} repo",
     hostState: "{host}: {state}",
@@ -29,6 +33,9 @@ const text: Dict<"working" | "waiting" | "remove" | "removeTitle" | "repos" | "a
     add: "Add a repository",
   },
   ko: {
+    missing: "폴더 없음",
+    not_repo: "git 저장소 아님",
+    no_commits: "커밋 없음",
     reposCount: "저장소 {n}개",
     reposOne: "저장소 {n}개",
     hostState: "{host}: {state}",
@@ -57,19 +64,27 @@ function RepoRow({ repo, active, connected, host }: { repo: RepoInfo; active: bo
   const t = useT(text);
   const setRepo = useRoute((s) => s.setRepo);
   const removeRepo = useRoute((s) => s.removeRepo);
-  const features = useQuery({ queryKey: keys.features(repo.path), queryFn: () => call("features.list", { repo: repo.path }), enabled: connected, refetchInterval: active ? false : 30_000 });
-  const waiting = (features.data ?? []).filter((f) => needOf(f) !== null).length;
-  const working = (features.data ?? []).some((f) => f.last_run?.running);
+  const { health, readable: ready } = useRepoHealth(repo.path, connected);
+  const features = useQuery({ queryKey: keys.features(repo.path), queryFn: () => call("features.list", { repo: repo.path }), enabled: ready, refetchInterval: active ? false : 30_000 });
+  const waiting = ready ? (features.data ?? []).filter((f) => needOf(f) !== null).length : 0;
+  const working = ready && (features.data ?? []).some((f) => f.last_run?.running);
+  const gone = health && health.state !== "ready" ? health.state : null;
+  const sub = gone ? t(gone) : working ? t("working") : headOf(repo, health);
   return (
     <li className={styles.repoItem}>
-      <button className={active ? styles.repoRowOn : styles.repoRow} onClick={() => !active && setRepo(repo)} aria-current={active ? "true" : undefined} title={repo.path}>
+      <button className={`${active ? styles.repoRowOn : styles.repoRow} ${gone ? styles.repoGone : ""}`} onClick={() => !active && setRepo(repo)} aria-current={active ? "true" : undefined} title={gone ? `${repo.path} · ${t(gone)}` : repo.path}>
         <span className={styles.repoText}>
-          <span className={styles.repoName}>{repo.name}</span>
-          <span className={styles.repoBranch}>
-            {host && <HostDot host={host} />}
-            {host ? `${host.alias} · ` : ""}
-            {working ? t("working") : repo.branch}
+          <span className={styles.repoName}>
+            <span className={styles.repoNameText}>{repo.name}</span>
+            {gone && <Icon name={gone === "missing" ? "folderGone" : "alert"} size={12} />}
           </span>
+          {(sub || host) && (
+            <span className={gone ? styles.repoBranchGone : styles.repoBranch}>
+              {host && <HostDot host={host} />}
+              {host ? `${host.alias}${sub ? " · " : ""}` : ""}
+              {sub}
+            </span>
+          )}
         </span>
         {waiting > 0 && (
           <span className={styles.count} aria-label={t("waiting", { n: waiting })}>

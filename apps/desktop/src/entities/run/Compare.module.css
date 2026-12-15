@@ -12,7 +12,8 @@
 .side { display: flex; flex-direction: column; gap: 4px; font-size: var(--tl-size-meta); }
 .shot { width: 130px; height: 240px; object-fit: cover; object-position: top; border-radius: var(--tl-radius-control); background: var(--tl-soft); display: block; }
 .blank { display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; color: var(--tl-muted); font-size: var(--tl-size-meta); }
-.status { font-weight: var(--tl-weight-strong); }
-.pass { color: var(--tl-ok); }
-.fail { color: var(--tl-bad); }
+.status { display: inline-flex; align-items: center; gap: 6px; color: var(--tl-sub); font-weight: var(--tl-weight-medium); }
+.status::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--tone, var(--tl-line-strong)); }
+.pass { --tone: var(--tl-ok); }
+.fail { --tone: var(--tl-bad); }
 .skip { color: var(--tl-muted); }

@@ -57,11 +57,11 @@ export function GuidePanel({ feature, onShow, onShortcuts }: Props) {
         {STEPS.map((s, i) => {
           const state = states[i];
           return (
-            <li key={s.key} className={`${styles.step} ${state === "current" ? styles.current : ""}`} aria-current={state === "current" ? "step" : undefined}>
-              <span className={`${styles.mark} ${styles[state ?? "todo"]}`}>{state === "done" ? <Icon name="check" size={12} /> : i + 1}</span>
+            <li key={s.key} className={`${styles.step} ${state ? styles[`step_${state}`] : ""}`} aria-current={state === "current" ? "step" : undefined}>
+              <span className={`${styles.mark} ${styles[state ?? "todo"]}`}>{state === "done" ? <Icon name="check" size={10} /> : i + 1}</span>
               <span className={styles.text}>
                 <span className={styles.stepTitle}>{step(`${s.key}Title`)}</span>
-                <span className={styles.body}>{step(`${s.key}Body`)}</span>
+                {state === "current" && <span className={styles.body}>{step(`${s.key}Body`)}</span>}
                 {state === "current" && s.tab && onShow && (
                   <span>
                     <Button kind="primary" onClick={() => s.tab && onShow(s.tab)}>
@@ -80,11 +80,11 @@ export function GuidePanel({ feature, onShow, onShortcuts }: Props) {
           {t("fullGuide")}
         </a>
         <button onClick={onShortcuts}>
-          <Icon name="agents" size={14} />
+          <Icon name="keyboard" size={14} />
           {t("shortcuts")}
         </button>
         <a href={ISSUES_URL} target="_blank" rel="noreferrer">
-          <Icon name="branch" size={14} />
+          <Icon name="comment" size={14} />
           {t("ask")}
         </a>
       </div>
