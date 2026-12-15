@@ -114,6 +114,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- Updating a source build from inside the app no longer fails when node and pnpm come from nvm: the update takes the login shell's PATH (falling back to the newest nvm Node), stops at a failed `pnpm install` instead of building anyway, and shows the last lines of whichever output has the error.
 - A test copy of the app (the e2e harness, the tour, `THREADLINE_KEYCHAIN` set to a test prefix, or `THREADLINE_SECRETS=file`) no longer calls `/usr/bin/security`, which under a throwaway HOME made macOS show a **Keychain Not Found** dialog. Its secrets go to `secrets.json` (mode 600) in the data folder, and reading Claude Code's or a browser's keychain items is unavailable there. In real use, `security` always gets the login user's home, so an overridden HOME can't trigger the dialog either. Every keychain call now goes through the new `tl-keychain` crate.
 - A spec draft or review whose agent run failed no longer says "The agent found no gaps in the spec."
 - The crate dependency rule test allows `tl-keychain` where the adapters use it, and the All work model tests build complete features again.
