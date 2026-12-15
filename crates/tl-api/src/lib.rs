@@ -230,6 +230,9 @@ pub enum Request {
     MapRun { repo: String, screen: String },
     #[serde(rename = "map.runs")]
     MapRuns { repo: String, screen: String, feature: Option<tl_core::FeatureId> },
+    /// A feature's newest capture of a screen next to the repository's, with the changed areas.
+    #[serde(rename = "map.visual")]
+    MapVisual { repo: String, screen: String, feature: tl_core::FeatureId },
     #[serde(rename = "map.cancel")]
     MapCancel { repo: String, feature: Option<tl_core::FeatureId>, screen: String },
     #[serde(rename = "map.run_all")]
@@ -984,6 +987,7 @@ impl Request {
             | WorkFinished { repo }
             | QaScreens { repo, .. }
             | MapRuns { repo, .. }
+            | MapVisual { repo, .. }
             | MapRunFile { repo, .. } => Some(PhoneScope::Repo(repo)),
             _ => None,
         }

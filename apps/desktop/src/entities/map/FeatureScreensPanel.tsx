@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback } from "react";
-import { call, type FeatureId, type FeatureScreen, type FeatureScreens, type QueueView, type RunSummary } from "@threadline/api-client";
+import { useCallback, useState } from "react";
+import { call, type FeatureId, type FeatureScreen, type FeatureScreens, type QueueView, type Region, type RunSummary } from "@threadline/api-client";
 import { Badge, Button } from "@threadline/ui";
 import { GetReadyPanel, showsHere, useReadyGate } from "../blocker";
 import { Shot } from "../run";
@@ -9,20 +9,25 @@ import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { ago } from "../../shared/time";
+import { DiffShot } from "./DiffShot";
 import { useMapFocus } from "./focus";
 import { journeyResult } from "./journeyResult";
+import { ScreenCompare } from "./ScreenCompare";
+import { changedPercent, groupScreens } from "./visual";
 import styles from "./MapLinks.module.css";
 
 const text: Dict<
   | "title" | "help" | "before" | "after" | "noBefore" | "noAfter" | "newScreen" | "journeys" | "added" | "updated" | "noJourneys"
   | "passed" | "failed" | "running" | "notRun" | "steps" | "onMap" | "page" | "loading" | "noMap" | "openMap" | "noScreens" | "run" | "queued" | "repo"
+  | "changedBy" | "notOnRepo" | "compare" | "sameOne" | "sameMany" | "autoTitle" | "autoBody" | "autoOn" | "turningOn"
 > = {
   en: {
-    title: "Screens it changes",
-    help: "Before is the newest run on the repository, after the newest run in this feature.",
+    title: "Screens this changed",
+    help: "Each screen as this feature leaves it, next to the newest capture on the repository.",
     before: "Before",
     after: "After",
     noBefore: "No run on the repository yet",
+    notOnRepo: "Not on the repository",
     noAfter: "Not run in this feature yet",
     newScreen: "New screen",
     journeys: "Journeys",
@@ -43,13 +48,22 @@ const text: Dict<
     run: "Run screen checks",
     queued: "Waiting in line…",
     repo: "Repository",
+    changedBy: "{pct}% changed",
+    compare: "Compare",
+    sameOne: "{n} screen looks the same: {names}",
+    sameMany: "{n} screens look the same: {names}",
+    autoTitle: "Capture these screens after every build",
+    autoBody: "Screens are captured in the feature’s folder when a build finishes, so what changed shows up here on its own.",
+    autoOn: "Turn on",
+    turningOn: "Turning on…",
   },
   ko: {
-    title: "바꾸는 화면",
-    help: "전: 저장소의 최근 실행 · 후: 이 기능의 최근 실행",
+    title: "바꾼 화면",
+    help: "이 기능이 바꾼 화면과 저장소의 최근 화면",
     before: "전",
     after: "후",
     noBefore: "저장소 실행 기록 없음",
+    notOnRepo: "저장소에 없음",
     noAfter: "이 기능에서 아직 실행 안 함",
     newScreen: "새 화면",
     journeys: "사용 흐름",
@@ -70,6 +84,14 @@ const text: Dict<
     run: "화면 점검 실행",
     queued: "차례 기다리는 중…",
     repo: "저장소",
+    changedBy: "{pct}% 바뀜",
+    compare: "비교",
+    sameOne: "같아 보이는 화면 {n}개: {names}",
+    sameMany: "같아 보이는 화면 {n}개: {names}",
+    autoTitle: "빌드마다 이 화면들 찍기",
+    autoBody: "빌드가 끝나면 기능 폴더에서 화면을 찍어 바뀐 곳을 여기에 보여 줘요.",
+    autoOn: "켜기",
+    turningOn: "켜는 중…",
   },
 };
 
@@ -104,12 +126,20 @@ export function FeatureReady({ repo, feature, queue, gate }: { repo: string; fea
   );
 }
 
-function Frame({ repo, label, run, empty, by }: { repo: string; label: string; run: RunSummary | null; empty: string; by: string }) {
+type Pick = { run: string; shot: string; regions: Region[] } | null;
+
+function Frame({ repo, label, run, empty, by, pick }: { repo: string; label: string; run: RunSummary | null; empty: string; by: string; pick?: Pick }) {
   const t = useT(text);
   const outcome = outcomeOf(run);
   return (
     <figure className={styles.frame}>
-      {run?.cover ? <Shot repo={repo} run={run.id} name={run.cover} className={styles.shot} alt={label} /> : <span className={styles.noShot}>{run ? "" : empty}</span>}
+      {pick ? (
+        <DiffShot repo={repo} run={pick.run} name={pick.shot} regions={pick.regions} alt={label} />
+      ) : run?.cover ? (
+        <Shot repo={repo} run={run.id} name={run.cover} className={styles.shot} alt={label} />
+      ) : (
+        <span className={styles.noShot}>{run ? "" : empty}</span>
+      )}
       <figcaption className={styles.caption}>
         <span className={styles.captionLabel}>{label}</span>
         <span className={styles.captionMeta}>
@@ -121,23 +151,38 @@ function Frame({ repo, label, run, empty, by }: { repo: string; label: string; r
   );
 }
 
-function ScreenBlock({ repo, feature, screen }: { repo: string; feature: FeatureId; screen: FeatureScreen }) {
+/** The feature's finished run a comparison came from. */
+export const capturedRun = (screen: FeatureScreen) => screen.runs.find((r) => r.finished_ms !== null && !r.interrupted) ?? null;
+
+function ScreenBlock({ repo, feature, screen, onCompare }: { repo: string; feature: FeatureId; screen: FeatureScreen; onCompare: () => void }) {
   const t = useT(text);
   const go = useRoute((s) => s.go);
   const focus = useMapFocus((s) => s.focus);
   const outcome = outcomeOf(screen.after);
+  const visual = screen.visual ?? null;
+  const lead = visual?.shots[0];
+  const captured = capturedRun(screen);
+  const before: Pick = visual?.base && lead?.before ? { run: visual.base, shot: lead.before, regions: lead.regions } : null;
+  const after: Pick = captured && lead?.after ? { run: captured.id, shot: lead.after, regions: lead.regions } : null;
+  const isNew = screen.added || visual?.kind === "new";
   return (
     <li className={styles.block} aria-label={screen.name}>
       <div className={styles.blockHead}>
         <span className={styles.blockName}>{screen.name}</span>
         <code className={styles.route}>{screen.route}</code>
-        {screen.added && <Badge tone="accent">{t("newScreen")}</Badge>}
+        {isNew && <Badge tone="accent">{t("newScreen")}</Badge>}
+        {visual?.kind === "changed" && <Badge tone="accent">{t("changedBy", { pct: changedPercent(visual.share) })}</Badge>}
         <span className={styles.spacer} />
         <span className={styles.result}>
           <span className={`${styles.dot} ${dotClass[outcome]}`} aria-hidden />
           {t(outcome)}
           {screen.after && screen.after.steps > 0 && ` · ${t("steps", { passed: screen.after.steps_passed, total: screen.after.steps })}`}
         </span>
+        {visual && (
+          <Button kind="ghost" onClick={onCompare}>
+            {t("compare")}
+          </Button>
+        )}
         {!screen.added && (
           <span className={styles.links}>
             <Button
@@ -156,8 +201,8 @@ function ScreenBlock({ repo, feature, screen }: { repo: string; feature: Feature
         )}
       </div>
       <div className={styles.compare}>
-        <Frame repo={repo} label={t("before")} run={screen.before} empty={t("noBefore")} by={t("repo")} />
-        <Frame repo={repo} label={t("after")} run={screen.after} empty={t("noAfter")} by={feature} />
+        <Frame repo={repo} label={t("before")} run={isNew ? null : screen.before} empty={isNew ? t("notOnRepo") : t("noBefore")} by={t("repo")} pick={before} />
+        <Frame repo={repo} label={t("after")} run={screen.after} empty={t("noAfter")} by={feature} pick={after} />
       </div>
       <div className={styles.journeys}>
         <span className={styles.label}>{t("journeys")}</span>
@@ -181,6 +226,31 @@ function ScreenBlock({ repo, feature, screen }: { repo: string; feature: Feature
   );
 }
 
+/** Offers to capture a feature's screens after each build, when the repository doesn't yet. */
+function AutoCapture({ repo }: { repo: string }) {
+  const t = useT(text);
+  const client = useQueryClient();
+  const on = useMutation({
+    mutationFn: async () => {
+      const setup = await call("repo.setup", { repo });
+      return call("config.save", { repo, config: { ...setup.config, auto_runs: true } });
+    },
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["screen-checks", repo] }),
+  });
+  return (
+    <div className={styles.ask}>
+      <span className={styles.askText}>
+        <span className={styles.askTitle}>{t("autoTitle")}</span>
+        <span className={styles.muted}>{t("autoBody")}</span>
+      </span>
+      <Button disabled={on.isPending} onClick={() => on.mutate()}>
+        {on.isPending ? t("turningOn") : t("autoOn")}
+      </Button>
+      {on.error && <Notice onDismiss={() => on.reset()}>{on.error.message}</Notice>}
+    </div>
+  );
+}
+
 /**
  * The map side of a feature: each screen it changes before and after, and the journeys it adds or changes with their latest result.
  * `embedded` drops the run button and the empty states, for a place that already has them.
@@ -198,6 +268,9 @@ export function FeatureScreensPanel({ repo, feature, embedded = false }: { repo:
     },
   });
   const data = screens.data;
+  const groups = data ? groupScreens(data.screens) : null;
+  const quiet = groups?.same.filter((s) => s.journeys.length === 0) ?? [];
+  const [comparing, setComparing] = useState<string | null>(null);
   const ready = useFeatureReadyGate(repo, feature);
   const mine = data?.queue.current?.feature === feature || data?.queue.waiting.some((q) => q.feature === feature) || showsHere(data?.queue.ready, feature);
   const runButton = !embedded;
@@ -233,13 +306,16 @@ export function FeatureScreensPanel({ repo, feature, embedded = false }: { repo:
         </div>
       )}
       {data?.map_exists && data.screens.length === 0 && <p className={styles.muted}>{t("noScreens")}</p>}
-      {data && data.screens.length > 0 && (
+      {data && data.screens.length > 0 && !data.auto_runs && groups && groups.pending.some((s) => s.runnable) && <AutoCapture repo={repo} />}
+      {data && data.screens.length > 0 && groups && (
         <ul className={styles.blocks}>
-          {data.screens.map((s) => (
-            <ScreenBlock key={s.id} repo={repo} feature={feature} screen={s} />
+          {[...groups.changed, ...groups.added, ...groups.pending, ...groups.same.filter((s) => s.journeys.length > 0)].map((s) => (
+            <ScreenBlock key={s.id} repo={repo} feature={feature} screen={s} onCompare={() => setComparing(s.id)} />
           ))}
         </ul>
       )}
+      {quiet.length > 0 && <p className={styles.sameLine}>{t.plural(quiet.length, "sameOne", "sameMany", { n: quiet.length, names: quiet.map((s) => s.name).join(", ") })}</p>}
+      {comparing && <ScreenCompare repo={repo} screen={comparing} feature={feature} onClose={() => setComparing(null)} />}
     </section>
   );
 }

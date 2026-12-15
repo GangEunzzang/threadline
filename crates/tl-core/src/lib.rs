@@ -52,6 +52,7 @@ pub mod storage;
 pub mod say;
 pub use say::Say;
 pub mod usage;
+pub mod visual;
 pub mod orchestration;
 
 pub use automation::{Automation, AutomationNotice, AutomationRun, AutomationView, AutomationsView, Finish, Missed, NearLimit, RunOutcome, SkipReason, Trigger, WaitReason};

@@ -737,7 +737,7 @@
                 "A feature not run yet says so",
                 "Dark and Korean"
               ],
-              "pass_when": "Build progress's Screens it changes lists Cart and Checkout with the repository's and the feature's screenshots, Free shipping Added 2/2 and Pay Updated 4/4; Show on map opens Checkout with FEAT-1 under Features that changed it",
+              "pass_when": "Build progress's Screens this changed lists Cart and Checkout with the repository's and the feature's screenshots, Free shipping Added 2/2 and Pay Updated 4/4; Show on map opens Checkout with FEAT-1 under Features that changed it",
               "watch_out": "Journeys come from the feature's copy of threadline/map.json and from files a journey's command names",
               "command": "node apps/desktop/e2e/run.mjs changes"
             },
@@ -1356,6 +1356,32 @@
               ],
               "pass_when": "The map update is its own Update the map commit of threadline/map.json, so setup doesn't say uncommitted changes",
               "watch_out": "Only tracked map files are committed, never the person's staged work; a detached checkout or a merge in progress is left alone",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Before and after: a feature changes one screen",
+              "steps": [
+                "Capture Home and Cart on the repository",
+                "A feature adds a free-shipping bar to Cart and a new Deals screen, then runs its screen checks",
+                "Map → the Cart card's badge",
+                "Compare: 1 side by side, 2 swipe, 3 overlay",
+                "Feature → Build → Screens this changed",
+                "Checks → Screens this changed → Compare"
+              ],
+              "pass_when": "Cart is compared as changed with a boxed area, Home as the same and Deals as new; only Cart's card has the feature's badge; Compare shows both screenshots, a divider to swipe and the changed areas; Build and Checks list Cart and Deals and sum up Home in one line, in light and dark",
+              "watch_out": "The captures come from the fixture's looks.mjs, which draws a PNG from the code, so the comparison is real pixels; DIFF_SHOTS=<folder> keeps light and dark screenshots.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Before and after on a sparse app",
+              "steps": [
+                "Open the pocket fixture with every journey capturing with looks.mjs",
+                "Capture the budget screen on the repository",
+                "A feature adds an overspent warning to the budget screen and runs its checks",
+                "Map → the budget card's badge → Compare"
+              ],
+              "pass_when": "Only the budget screen is compared, as changed, and its long-named card opens Compare with the swipe and overlay views, in light and dark",
+              "watch_out": "Pocket's own journeys need Maestro, so the journey swaps every command for looks.mjs.",
               "command": "node apps/desktop/e2e/run.mjs map"
             }
           ]

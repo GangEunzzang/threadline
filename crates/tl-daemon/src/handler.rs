@@ -267,6 +267,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::BlockersAuto { repo, id, on } => json(repos.get(&repo)?.set_blocker_auto(&id, on).map_err(e)?),
         Request::MapRun { repo, screen } => json(repos.get(&repo)?.run_screen_recovering(&screen).map_err(e)?),
         Request::MapRuns { repo, screen, feature } => json(repos.get(&repo)?.screen_runs(&screen, feature.as_ref()).map_err(e)?),
+        Request::MapVisual { repo, screen, feature } => json(repos.get(&repo)?.screen_visual(&screen, &feature).map_err(e)?),
         Request::MapCancel { repo, feature, screen } => json(repos.get(&repo)?.cancel_screen_run(feature.as_ref(), &screen)),
         Request::MapCompare { repo, screen, run } => json(repos.get(&repo)?.compare_run(&screen, &run).map_err(e)?),
         Request::QaScreens { repo, id } => json(repos.get(&repo)?.feature_screens(&id).map_err(e)?),

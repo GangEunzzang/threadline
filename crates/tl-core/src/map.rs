@@ -50,6 +50,9 @@ pub struct ScreenChange {
     pub feature: FeatureId,
     pub title: String,
     pub shipped: bool,
+    /// How the screen looks in the feature's newest run next to the repository's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visual: Option<crate::visual::VisualBadge>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -141,6 +144,9 @@ pub struct FeatureScreen {
     pub journeys: Vec<JourneyChange>,
     /// On the feature's map only: the feature adds the screen.
     pub added: bool,
+    /// The feature's newest finished capture next to the repository's newest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visual: Option<crate::visual::VisualDiff>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
