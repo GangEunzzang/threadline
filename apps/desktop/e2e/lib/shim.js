@@ -14,7 +14,7 @@
       if (leaving.signal.aborted) return new Promise(() => {});
       throw e;
     });
-  const state = (window.__tl = { opened: [], dialogs: [], notifications: [], invoked: [] });
+  const state = (window.__tl = { opened: [], dialogs: [], notifications: [], invoked: [], links: [] });
   const emit = (event, payload) => {
     for (const [id, l] of listeners) if (l.event === event) callbacks.get(l.handler)?.({ event, id, payload });
   };
@@ -53,6 +53,8 @@
           return { version: "0.0.0-e2e", prefs: { channel: "stable", auto: false }, source: null };
         case "update_check":
           return { available: false };
+        case "take_links":
+          return state.links.splice(0);
         case "voice_status":
           return { available: false, mic: null };
         case "plugin:event|listen": {

@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { DaemonEvent } from "./generated/DaemonEvent";
+import type { PingSent } from "./generated/PingSent";
+import type { PingView } from "./generated/PingView";
 import type { Connection } from "./generated/Connection";
 import type { SignInStarted } from "./generated/SignInStarted";
 import type { SignInStatus } from "./generated/SignInStatus";
@@ -21,6 +23,7 @@ import type { FeatureMap } from "./generated/FeatureMap";
 import type { MapView } from "./generated/MapView";
 import type { MapRun } from "./generated/MapRun";
 import type { RunComparison } from "./generated/RunComparison";
+import type { ScreenVisual } from "./generated/ScreenVisual";
 import type { BlockerView } from "./generated/BlockerView";
 import type { QueueView } from "./generated/QueueView";
 import type { FeatureScreens } from "./generated/FeatureScreens";
@@ -169,6 +172,7 @@ export type Results = {
   "map.run_file": string;
   "map.send_back": FeatureView;
   "map.compare": RunComparison;
+  "map.visual": ScreenVisual | null;
   "blockers.find": BlockerView[];
   "blockers.fix": BlockerView;
   "blockers.auto": string[];
@@ -412,6 +416,10 @@ export type Results = {
   "computer.answer": FeatureView;
   "computer.always": string[];
   "computer.forget": string[];
+  "pings.get": PingView;
+  "pings.save": PingView;
+  "pings.hook": PingView;
+  "pings.test": PingSent;
   "companion.get": CompanionView;
   "companion.set": CompanionView;
   "companion.pair": PairCode;

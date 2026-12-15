@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 
 const SECTIONS = ["Appearance", "Keyboard shortcuts", "Notifications", "Agents", "Before map runs", "Run storage", "Plugins", "Privacy", "Git hosts", "Bots"];
@@ -10,6 +11,21 @@ async function openSettings(t) {
 }
 
 const section = (t, name) => t.page.getByRole("heading", { name, exact: true }).first();
+
+/** A stand-in for Discord and Slack: every POST it gets, by path. */
+async function hookServer() {
+  const got = [];
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (d) => (body += d));
+    req.on("end", () => {
+      got.push({ path: req.url, body: JSON.parse(body || "{}") });
+      res.writeHead(req.url.startsWith("/api/webhooks") ? 204 : 200).end(req.url.startsWith("/api/webhooks") ? undefined : "ok");
+    });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  return { got, base: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
+}
 
 /** A finished run of the shop's Home screen in `.threadline/runs`, with a screenshot and recordings of `videos` kilobytes each. */
 function seedRun(repo, { id, at, passed, videos }) {
@@ -243,5 +259,107 @@ export default {
       if (await t.page.getByText("Couldn’t check the hosts.").isVisible()) throw new Error("hosts failed to load");
     });
   },
-};
 
+  "Ping Discord and Slack when a feature waits on you": async (t) => {
+    const hooks = await hookServer();
+    const discord = `${hooks.base}/api/webhooks/42/SECRET-discord-token`;
+    const slack = `${hooks.base}/services/T0/B0/SECRET-slack-token`;
+    try {
+      await t.step("Open Settings → Notifications", async () => {
+        await openSettings(t);
+        const h = section(t, "What pings you");
+        await h.scrollIntoViewIfNeeded();
+        await t.see(h);
+        await t.see(t.page.getByRole("switch", { name: "The agent asks you something" }));
+      });
+      await t.step("Save a Discord webhook and send a test", async () => {
+        const discordInput = t.page.getByLabel("Webhook URL").first();
+        await discordInput.fill(discord);
+        await t.tap(t.page.getByRole("button", { name: "Save", exact: true }).first());
+        await t.see("Saved. The address stays in the macOS keychain.");
+        await t.see(t.page.getByRole("switch", { name: "Discord", checked: true }));
+        await t.tap(t.page.getByRole("button", { name: "Send test" }).nth(1));
+        await t.see("Test sent to Discord.");
+        await t.until(() => hooks.got.some((g) => g.path.startsWith("/api/webhooks/42") && g.body.content?.includes("FEAT-0")), { what: "the test on Discord" });
+      });
+      await t.step("Save a Slack webhook", async () => {
+        await t.page.getByLabel("Webhook URL").last().fill(slack);
+        await t.tap(t.page.getByRole("button", { name: "Save", exact: true }).last());
+        await t.see(t.page.getByRole("switch", { name: "Slack", checked: true }));
+        await t.see("hooks.slack.com/services/••••");
+      });
+      await t.step("Send pings right away and keep quiet hours off", async () => {
+        await t.tap(t.page.getByRole("radiogroup", { name: "Group pings" }).getByRole("radio", { name: "Right away" }));
+        await t.until(async () => (await t.rpc("pings.get")).prefs.debounce_secs === 0, { what: "the grouping to be saved" });
+        const view = await t.rpc("pings.get");
+        if (JSON.stringify(view).includes("SECRET")) throw new Error("pings.get sent a webhook address back");
+        if (!view.discord_hook || !view.slack_hook) throw new Error(`hooks not saved: ${JSON.stringify(view)}`);
+      });
+      let f;
+      await t.step("The agent asks a question and both places hear it once", async () => {
+        f = await t.feature("Show the cart count in the header", { build: false });
+        t.scenario([{ mode: "edit", once: true, ask: "Should the count include saved-for-later items?", result: "Should the count include saved-for-later items?" }]);
+        const before = hooks.got.length;
+        await t.rpc("message.send", { repo: t.repo, id: f.id, text: "Build the header count", agent: null, allow_commands: null, attachments: [] });
+        await t.idle(f.id);
+        await t.until(() => hooks.got.slice(before).some((g) => g.path.startsWith("/services/") && g.body.text?.includes(f.id)), { what: "the ping on Slack" });
+        const toDiscord = hooks.got.slice(before).filter((g) => g.path.startsWith("/api/webhooks/") && g.body.content?.includes(f.id));
+        if (toDiscord.length !== 1) throw new Error(`Discord got ${toDiscord.length} pings`);
+        const text = toDiscord[0].body.content;
+        if (!text.includes("The agent asked you something") || !text.includes(`threadline://open?repo=${encodeURIComponent(t.repo)}&feature=${f.id}`)) throw new Error(`ping text: ${text}`);
+      });
+      await t.step("Turned-off kinds stay quiet", async () => {
+        await t.tap(t.page.getByRole("switch", { name: "The agent asks you something" }));
+        await t.until(async () => (await t.rpc("pings.get")).prefs.off.includes("question"), { what: "questions to be off" });
+        const g = await t.feature("Add a wishlist", { build: false });
+        t.scenario([{ mode: "edit", once: true, ask: "Public or private lists?", result: "Public or private lists?" }]);
+        const before = hooks.got.length;
+        await t.rpc("message.send", { repo: t.repo, id: g.id, text: "Build it", agent: null, allow_commands: null, attachments: [] });
+        await t.idle(g.id);
+        await new Promise((r) => setTimeout(r, 1500));
+        if (hooks.got.length !== before) throw new Error(`a turned-off kind pinged: ${JSON.stringify(hooks.got.slice(before))}`);
+      });
+      await t.step("The link in the ping opens the feature", async () => {
+        await t.page.evaluate((url) => {
+          window.__tl.links.push(url);
+          window.__tlEmit("threadline://link", null);
+        }, `threadline://open?repo=${encodeURIComponent(t.repo)}&feature=${f.id}`);
+        await t.see(t.page.getByText("Show the cart count in the header").first());
+        await t.until(async () => (await t.page.evaluate((repo) => localStorage.getItem(`threadline.view.${repo}`), t.repo))?.includes(f.id), { what: "the feature to open" });
+      });
+      await t.step("No webhook address in the service's log", async () => {
+        const logs = readdirSync(t.work).filter((n) => n.endsWith("-daemon.log"));
+        for (const l of logs) if (readFileSync(join(t.work, l), "utf8").includes("SECRET")) throw new Error(`${l} has a webhook address`);
+      });
+      await t.step("Notifications in dark", async () => {
+        await t.nav("Settings");
+        await t.theme("dark");
+        const h = section(t, "What pings you");
+        await h.scrollIntoViewIfNeeded();
+        await t.see(h);
+      });
+    } finally {
+      hooks.close();
+    }
+  },
+
+  "A webhook that isn't one is turned down": async (t) => {
+    await t.step("Open Settings → Notifications", async () => {
+      await openSettings(t);
+      await section(t, "What pings you").scrollIntoViewIfNeeded();
+    });
+    await t.step("A random address is refused with how to get the right one", async () => {
+      await t.page.getByLabel("Webhook URL").first().fill("https://example.com/hook");
+      await t.tap(t.page.getByRole("button", { name: "Save", exact: true }).first());
+      await t.see("That isn't a Discord webhook address. It starts with https://discord.com/api/webhooks/.");
+      if ((await t.rpc("pings.get")).discord_hook) throw new Error("it was saved");
+    });
+    await t.step("Korean", async () => {
+      await t.lang("ko");
+      await t.nav("설정");
+      const h = section(t, "알림 받을 때");
+      await h.scrollIntoViewIfNeeded();
+      await t.see(h);
+    });
+  },
+};

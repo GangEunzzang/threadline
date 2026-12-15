@@ -114,6 +114,7 @@ const baseEnv = {
   PATH: `${FAKES}:${process.env.PATH}`,
   THREADLINE_PATH_READY: "1",
   THREADLINE_KEYCHAIN: "dev.threadline.e2e",
+  THREADLINE_NO_MAC_NOTIFY: "1",
   CLAUDE_CONFIG_DIR: join(home, ".claude"),
   CODEX_HOME: join(home, ".codex"),
   GH_TOKEN: "",
