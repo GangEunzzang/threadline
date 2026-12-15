@@ -14,6 +14,7 @@ use crate::{App, AppError, AppResult};
 use crate::session::SendOptions;
 use tl_core::evidence::{baseline, pair_steps, pixel_change, step_change, to_prune, MapRun, RunComparison, RunSummary, StepPair, StepStatus};
 use tl_core::map::{health, journey_changes, FeatureMap, FeatureScreen, FeatureScreens, MapScreen, MapView, ScreenChange, MapScreenView};
+use tl_core::visual::{base_run, compare_runs, PixelDiffInput, ScreenVisual, VisualBadge, VisualDiff};
 use tl_core::{EventKind, FeatureId, FeatureView};
 
 /// The end of the output kept with a run, enough to explain a failure that wrote no steps.
@@ -113,6 +114,12 @@ impl App {
                 ended_here.push(run.clone());
             }
         }
+        for i in 0..runs.len() {
+            if ended_runs.iter().any(|r| r.id == runs[i].id) {
+                runs[i].visual = self.visual_of(&runs[i], &runs);
+                let _ = ports.runs.save(self.repo(), &runs[i]);
+            }
+        }
         let gone = to_prune(&runs);
         for id in &gone {
             ports.runs.remove(self.repo(), id);
@@ -158,7 +165,10 @@ impl App {
                     .iter()
                     .zip(&copies)
                     .filter(|(f, copy)| f.files.iter().any(|c| s.touches(&c.path)) || copy.as_ref().is_some_and(|m| screen_on(m, &s.id).is_some_and(|x| x.journeys != s.journeys)))
-                    .map(|(f, _)| ScreenChange { feature: f.id.clone(), title: f.title.clone(), shipped: f.shipped.as_ref().is_some_and(|x| !x.stale) })
+                    .map(|(f, _)| {
+                        let visual = runs.iter().find(|r| r.feature.as_ref() == Some(&f.id) && !r.running()).and_then(|r| r.visual.as_ref().map(|v| VisualBadge { kind: v.kind, share: v.share, run: r.id.clone() }));
+                        ScreenChange { feature: f.id.clone(), title: f.title.clone(), shipped: f.shipped.as_ref().is_some_and(|x| !x.stale), visual }
+                    })
                     .collect();
                 let last_run = self.inner.ports.processes.view(&self.map_key(&s.id, None));
                 let latest = runs.iter().find(|r| r.feature.is_none()).map(RunSummary::from);
@@ -290,11 +300,12 @@ impl App {
             .map(|s| {
                 let all = self.settle_runs(&s.id);
                 let before = all.iter().find(|r| r.feature.is_none() && !r.running()).map(RunSummary::from);
+                let visual = all.iter().find(|r| r.feature.as_ref() == Some(id) && !r.running()).and_then(|r| self.fresh_visual(r, &all));
                 let runs: Vec<MapRun> = all.into_iter().filter(|r| r.feature.as_ref() == Some(id)).collect();
                 let base = screen_on(&main, &s.id);
                 let theirs = mine.as_ref().and_then(|m| screen_on(m, &s.id));
                 let journeys = journey_changes(base.as_ref(), theirs.as_ref(), &changed);
-                FeatureScreen { runnable: s.command().is_some(), after: runs.first().map(RunSummary::from), before, journeys, added: base.is_none(), id: s.id, name: s.name, route: s.route, runs }
+                FeatureScreen { runnable: s.command().is_some(), after: runs.first().map(RunSummary::from), before, journeys, added: base.is_none(), id: s.id, name: s.name, route: s.route, runs, visual }
             })
             .collect();
         let auto_runs = self.repo_config().ok().flatten().is_some_and(|c| c.auto_runs);
@@ -372,6 +383,43 @@ impl App {
             _ if runs.same_file(self.repo(), a, b) => 0.0,
             _ => 1.0,
         }
+    }
+
+    /// A feature's run of a screen next to the repository's newest capture of it.
+    fn visual_of(&self, run: &MapRun, runs: &[MapRun]) -> Option<VisualDiff> {
+        let ports = &self.inner.ports;
+        let read = |id: &str, name: &str| ports.runs.pixels(self.repo(), id, name).map(PixelDiffInput::Pixels).or_else(|| ports.runs.file(self.repo(), id, name).ok().map(|s| PixelDiffInput::Bytes(s.into_bytes())));
+        compare_runs(run, base_run(runs), &read)
+    }
+
+    /// The run's comparison, made again when the repository has a newer capture than the one it was made with.
+    fn fresh_visual(&self, run: &MapRun, runs: &[MapRun]) -> Option<VisualDiff> {
+        if run.feature.is_none() || run.running() || run.interrupted {
+            return None;
+        }
+        let base = base_run(runs).map(|b| b.id.clone());
+        if let Some(v) = run.visual.as_ref().filter(|v| v.base == base) {
+            return Some(v.clone());
+        }
+        let visual = self.visual_of(run, runs);
+        let _settling = self.inner.settling.lock();
+        if let Some(mut saved) = self.inner.ports.runs.list(self.repo(), &run.screen).into_iter().find(|r| r.id == run.id) {
+            saved.visual = visual.clone();
+            let _ = self.inner.ports.runs.save(self.repo(), &saved);
+        }
+        visual
+    }
+
+    /// A feature's newest capture of a screen, compared with the repository's newest.
+    pub fn screen_visual(&self, screen: &str, feature: &FeatureId) -> AppResult<Option<ScreenVisual>> {
+        let map = self.inner.ports.maps.read(self.repo())?.unwrap_or_default();
+        let name = match self.screen(&map, screen) {
+            Ok(s) => s.name,
+            Err(e) => self.load(feature).ok().and_then(|f| self.feature_copy(feature, &f)).and_then(|m| screen_on(&m, screen)).map(|s| s.name).ok_or(e)?,
+        };
+        let runs = self.settle_runs(screen);
+        let Some(run) = runs.iter().find(|r| r.feature.as_ref() == Some(feature) && !r.running() && !r.interrupted) else { return Ok(None) };
+        Ok(self.fresh_visual(run, &runs).map(|visual| ScreenVisual { screen: screen.to_string(), name, feature: feature.clone(), run: run.id.clone(), started_ms: run.started_ms, visual }))
     }
 
     /// A screenshot or screen tree from a run.
