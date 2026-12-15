@@ -118,6 +118,9 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- New feature → **From an issue** with no tracker connected shows the GitHub, Linear and Jira sign-in rows in place (INT-8) instead of sending you to Settings; once one connects, its issues appear.
+- Docs no longer lists READMEs from test fixtures: folders such as `fixtures/`, `e2e/`, `__tests__/` and `testdata/` are skipped, `docs_ignore` in `threadline/config.json` (Repository setup → Docs) leaves out more, and `!e2e` brings a skipped folder back. A screen or filter that hides the open doc now opens the first doc left, or none, instead of keeping it next to "No docs for this screen yet".
+- e2e in WebKit, the engine of the macOS window: CI runs the crawler and the Docs, Features, Spec, Settings and Connections journeys in WebKit next to the Chromium shards, and a reload no longer turns the calls it cut into WebKit access-control page errors.
 - **Publish to GitHub** while signed out of the GitHub CLI offers **Sign in with GitHub** in place instead of the red "run gh auth login" error, and the button's icon is an upload arrow instead of a chevron.
 
 - The **7 days** and **30 days** filters in Docs no longer empty the list for docs that no feature touched: each doc is dated by its newest commit (or the file's time while uncommitted).

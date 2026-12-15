@@ -38,6 +38,10 @@ app?: string | null,
  */
 ignore?: Array<string>, 
 /**
+ * Paths Docs leaves out on top of `ignore`, e.g. `notes/**`. `!e2e` brings back a folder Docs skips by default (test fixtures and e2e).
+ */
+docs_ignore?: Array<string>, 
+/**
  * Design rules the agent reads before drawing (files or folders, in or outside the repository), e.g. a design system's DESIGN-LANGUAGE.md.
  */
 design_guides?: Array<string>, 

@@ -1,10 +1,19 @@
-// Stands in for the Tauri shell inside headless Chromium: `rpc` goes to the harness bridge, daemon events stream back.
+// Stands in for the Tauri shell inside a headless browser: `rpc` goes to the harness bridge, daemon events stream back.
 (() => {
   // Design previews are sandboxed frames with no origin; they get no Tauri, and an event stream from them is refused.
   if (window !== window.top) return;
   const callbacks = new Map();
   const listeners = new Map();
   let nextId = 1;
+  // A reload cuts the calls in flight; WebKit reports each as an access-control error unless they are aborted first.
+  const leaving = new AbortController();
+  window.addEventListener("pagehide", () => leaving.abort());
+  window.addEventListener("beforeunload", () => leaving.abort());
+  const post = (url, body) =>
+    fetch(url, { method: "POST", body: JSON.stringify(body), signal: leaving.signal }).catch((e) => {
+      if (leaving.signal.aborted) return new Promise(() => {});
+      throw e;
+    });
   const state = (window.__tl = { opened: [], dialogs: [], notifications: [], invoked: [], links: [] });
   const emit = (event, payload) => {
     for (const [id, l] of listeners) if (l.event === event) callbacks.get(l.handler)?.({ event, id, payload });
@@ -30,7 +39,7 @@
       state.invoked.push(cmd);
       switch (cmd) {
         case "rpc": {
-          const r = await fetch("/__tl/rpc", { method: "POST", body: JSON.stringify({ method: args.method, params: args.params ?? null }) });
+          const r = await post("/__tl/rpc", { method: args.method, params: args.params ?? null });
           const msg = await r.json();
           if (msg.ok) return msg.result;
           throw typeof msg.result === "string" ? msg.result : JSON.stringify(msg.result);
@@ -38,7 +47,7 @@
         case "daemon_connected":
           return true;
         case "record_crash":
-          await fetch("/__tl/crash", { method: "POST", body: JSON.stringify(args) });
+          await post("/__tl/crash", args);
           return null;
         case "update_state":
           return { version: "0.0.0-e2e", prefs: { channel: "stable", auto: false }, source: null };

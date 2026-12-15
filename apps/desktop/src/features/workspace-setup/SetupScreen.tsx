@@ -27,7 +27,7 @@ const text: Dict<
   | "folders" | "foldersBody" | "foldersSetup" | "foldersCopy" | "foldersHint" | "foldersShared" | "sharedHint"
   | "guides" | "guidesBody" | "guidesLabel" | "guidesFound"
   | "scope" | "scopeBody" | "scopeApp" | "scopeIgnore" | "scopeHint"
-  | "docs" | "docsBody" | "docsDraft" | "docsHint" | "commits" | "commitsBody" | "commitsHint" | "recipeLabel" | "branchTitle" | "branchTitleLabel"
+  | "docs" | "docsBody" | "docsDraft" | "docsHint" | "docsIgnore" | "docsIgnoreHint" | "commits" | "commitsBody" | "commitsHint" | "recipeLabel" | "branchTitle" | "branchTitleLabel"
   | "design" | "found" | "tokensAfter" | "andComponents" | "componentsAfter" | "foundEndTokens" | "foundEndComponents" | "noTokens"
   | "signedIn" | "runIt" | "trySample" | "startOwn" | "savedBefore" | "savedAfter"
   | "environments" | "secrets" | "computer" | "saveClose"
@@ -85,6 +85,8 @@ const text: Dict<
     docsBody: "After a feature ships, an agent can propose edits to the docs it affects. You review them on the Docs screen.",
     docsDraft: "Draft doc changes after each ship",
     docsHint: "Each draft is one agent run. You can always draft by hand from the Docs screen.",
+    docsIgnore: "Paths Docs leaves out",
+    docsIgnoreHint: "Docs already skips test folders such as fixtures/ and e2e/. Add more, comma-separated, or bring one back with !e2e.",
     commits: "Commits",
     commitsBody: "Write it for me fills the commit message from this recipe. Use {id}, {title}, {summary}, {files} and {issue}.",
     commitsHint: "Like thread/feat-3-coupons-in-cart; Korean titles are spelled out in Latin letters. Off gives thread/feat-3. A branch that isn’t pushed yet is renamed at its next commit.",
@@ -175,6 +177,8 @@ const text: Dict<
     docsBody: "기능을 출시하면 에이전트가 영향을 받는 문서의 수정안을 만들 수 있어요. 문서 화면에서 검토해요.",
     docsDraft: "출시할 때마다 문서 변경 만들기",
     docsHint: "만들 때마다 에이전트를 한 번 실행해요. 문서 화면에서 언제든 직접 만들 수 있어요.",
+    docsIgnore: "문서에서 뺄 경로",
+    docsIgnoreHint: "fixtures/, e2e/ 같은 테스트 폴더는 이미 빠져요. 더 뺄 경로를 쉼표로 적거나 !e2e처럼 다시 넣을 수 있어요.",
     commits: "커밋",
     commitsBody: "대신 써 주기가 이 형식으로 커밋 메시지를 채워요. {id}, {title}, {summary}, {files}, {issue}를 쓸 수 있어요.",
     commitsHint: "thread/feat-3-kupon-jeokyong처럼 기능 제목을 로마자로 넣어요. 끄면 thread/feat-3 형식이에요. 아직 푸시하지 않은 브랜치는 다음 커밋 때 이름이 바뀌어요.",
@@ -443,6 +447,15 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
         >
           <span>{t("docsBody")}</span>
           <span className={styles.hint}>{t("docsHint")}</span>
+          <input
+            className={styles.input}
+            value={(config.docs_ignore ?? []).join(", ")}
+            onChange={(e) => set({ docs_ignore: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
+            placeholder="notes/**"
+            spellCheck={false}
+            aria-label={t("docsIgnore")}
+          />
+          <span className={styles.hint}>{t("docsIgnoreHint")}</span>
         </Row>
         <Row
           state={config.no_feature_docs ? "optional" : "ok"}
