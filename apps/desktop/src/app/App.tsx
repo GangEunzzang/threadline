@@ -38,6 +38,7 @@ import styles from "./Shell.module.css";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { Sidebar } from "./Sidebar";
 import { useConnection } from "./useConnection";
+import { useLinks } from "./links";
 import { useRestoreRepo } from "./useRestoreRepo";
 import { useShortcuts } from "./useShortcuts";
 import { keepCompanionInSync } from "../shared/companionSync";
@@ -84,6 +85,7 @@ function Screens() {
     if (connected) void call("settings.locale", { lang }).then(() => queries.invalidateQueries(), () => undefined);
   }, [lang, connected, queries]);
   useEffect(() => (connected ? keepCompanionInSync() : undefined), [connected]);
+  useLinks(connected);
   const features = useQuery({
     queryKey: keys.features(repo?.path ?? ""),
     queryFn: () => call("features.list", { repo: repo?.path ?? "" }),

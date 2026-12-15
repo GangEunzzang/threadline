@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { DaemonEvent } from "./generated/DaemonEvent";
+import type { PingSent } from "./generated/PingSent";
+import type { PingView } from "./generated/PingView";
 import type { Connection } from "./generated/Connection";
 import type { SignInStarted } from "./generated/SignInStarted";
 import type { SignInStatus } from "./generated/SignInStatus";
@@ -414,6 +416,10 @@ export type Results = {
   "computer.answer": FeatureView;
   "computer.always": string[];
   "computer.forget": string[];
+  "pings.get": PingView;
+  "pings.save": PingView;
+  "pings.hook": PingView;
+  "pings.test": PingSent;
   "companion.get": CompanionView;
   "companion.set": CompanionView;
   "companion.pair": PairCode;

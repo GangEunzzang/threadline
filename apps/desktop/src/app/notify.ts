@@ -1,6 +1,6 @@
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import type { QueryClient } from "@tanstack/react-query";
-import type { AutomationNotice, Event, FeatureView } from "@threadline/api-client";
+import { call, type AutomationNotice, type Event, type FeatureView, type PingKind, type PingPrefs, type PingView } from "@threadline/api-client";
 import { outcomeText } from "../features/automations";
 import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
 import { tr, type Dict } from "../shared/i18n";
@@ -87,6 +87,45 @@ export function message(event: Event): string | null {
   }
 }
 
+/** Which "waiting on you" kind an event is, so Settings → Notifications can turn it off. */
+export function pingKindOf(event: Event): PingKind | null {
+  const k = event.kind;
+  switch (k.type) {
+    case "agent_asked":
+    case "tool_refused":
+    case "spec_questions":
+      return "question";
+    case "design_round_finished":
+      return k.variants.length > 0 ? "design" : "failed";
+    case "run_finished":
+    case "checks_finished":
+      return k.ok ? null : "failed";
+    case "screen_run_finished":
+      return k.passed ? null : "failed";
+    case "pr_checks":
+      return k.failing.length > 0 ? "failed" : null;
+    default:
+      return null;
+  }
+}
+
+export function quietNow(p: Pick<PingPrefs, "quiet">, now = new Date()): boolean {
+  if (!p.quiet || p.quiet.from === p.quiet.to) return false;
+  const m = now.getHours() * 60 + now.getMinutes();
+  return p.quiet.from < p.quiet.to ? m >= p.quiet.from && m < p.quiet.to : m >= p.quiet.from || m < p.quiet.to;
+}
+
+/** The kinds and quiet hours from the background service, fetched once and kept fresh by Settings. */
+function held(client: QueryClient, event: Event | null): boolean {
+  const view = client.getQueryData<PingView>(keys.pings);
+  if (!view) {
+    void client.prefetchQuery({ queryKey: keys.pings, queryFn: () => call("pings.get") });
+    return false;
+  }
+  const kind = event ? pingKindOf(event) : null;
+  return quietNow(view.prefs) || (kind !== null && view.prefs.off.includes(kind));
+}
+
 /** An automation run's own notice says how it ended, so these steps of its feature stay quiet. */
 const AUTOMATION_STEPS = new Set(["run_finished", "checks_finished", "shipped"]);
 
@@ -94,16 +133,16 @@ const AUTOMATION_STEPS = new Set(["run_finished", "checks_finished", "shipped"])
 export function notifyIfAway(client: QueryClient, repo: string, event: Event) {
   const body = message(event);
   const prefs = useNotifyPrefs.getState();
-  if (!body || document.hasFocus() || !prefs.enabled || prefs.muted.includes(muteKey(repo, event.feature_id))) return;
+  if (!body || document.hasFocus() || !prefs.enabled || prefs.muted.includes(muteKey(repo, event.feature_id)) || held(client, event)) return;
   const feature = client.getQueryData<FeatureView[]>(keys.features(repo))?.find((f) => f.id === event.feature_id);
   if (feature?.automation && AUTOMATION_STEPS.has(event.kind.type)) return;
   const title = feature?.title ?? event.feature_id;
   void canNotify().then((ok) => ok && sendNotification({ title: `${event.feature_id} · ${title}`, body, ...(prefs.sound ? { sound: "default" } : {}) }));
 }
 
-export function notifyAutomation(repo: string, notice: AutomationNotice) {
+export function notifyAutomation(client: QueryClient, repo: string, notice: AutomationNotice) {
   const prefs = useNotifyPrefs.getState();
-  if (document.hasFocus() || !prefs.enabled || (notice.feature && prefs.muted.includes(muteKey(repo, notice.feature)))) return;
+  if (document.hasFocus() || held(client, null) || !prefs.enabled || (notice.feature && prefs.muted.includes(muteKey(repo, notice.feature)))) return;
   const body = outcomeText(notice.outcome).text;
   void canNotify().then((ok) => ok && sendNotification({ title: notice.name, body, ...(prefs.sound ? { sound: "default" } : {}) }));
 }

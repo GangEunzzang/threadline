@@ -54,6 +54,7 @@ pub use say::Say;
 pub mod usage;
 pub mod visual;
 pub mod orchestration;
+pub mod ping;
 
 pub use automation::{Automation, AutomationNotice, AutomationRun, AutomationView, AutomationsView, Finish, Missed, NearLimit, RunOutcome, SkipReason, Trigger, WaitReason};
 pub use design::{Pin, PinAuthor, VariantTarget};

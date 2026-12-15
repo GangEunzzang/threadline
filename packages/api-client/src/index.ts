@@ -1,5 +1,13 @@
 export { call, daemonConnected, onDaemonEvent, onDaemonStatus, heartbeat, recordCrash, RpcError, type Method, type Results, type ParamsOf } from "./client";
 export type { DaemonEvent } from "./generated/DaemonEvent";
+export type { PingFailure } from "./generated/PingFailure";
+export type { PingKind } from "./generated/PingKind";
+export type { PingPrefs } from "./generated/PingPrefs";
+export type { PingSent } from "./generated/PingSent";
+export type { PingTarget } from "./generated/PingTarget";
+export type { PingView } from "./generated/PingView";
+export type { QuietHours } from "./generated/QuietHours";
+export type { SlackVia } from "./generated/SlackVia";
 export type { Blocker } from "./generated/Blocker";
 export type { BlockerFix } from "./generated/BlockerFix";
 export type { BlockerView } from "./generated/BlockerView";
