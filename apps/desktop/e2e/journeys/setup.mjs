@@ -56,12 +56,21 @@ export default {
       await t.see(follows);
       if ((await follows.getAttribute("aria-checked")) !== "true") throw new Error("the map should follow by default");
       if ((await t.page.getByRole("switch", { name: "Fix broken journeys on their own" }).getAttribute("aria-checked")) !== "false") throw new Error("auto repair should start off");
+      if ((await t.page.getByRole("switch", { name: "Run screen checks after each build" }).getAttribute("aria-checked")) !== "true") throw new Error("screen checks after builds should start on");
       await t.see(t.page.getByLabel("Folder for feature docs"));
     });
     await t.step("Turn feature docs off and save", async () => {
       await t.tap(t.page.getByRole("switch", { name: "Write feature docs" }));
       await t.tap(t.page.getByRole("button", { name: "Save and close" }));
-      await t.until(() => config(repo).no_feature_docs === true && config(repo).manual_map === undefined, { what: "the saved settings" });
+      await t.until(() => config(repo).no_feature_docs === true && config(repo).manual_map === undefined && config(repo).auto_runs == null, { what: "the saved settings" });
+    });
+    await t.step("Turn screen checks after builds off and save", async () => {
+      await t.nav("Repository setup");
+      const auto = t.page.getByRole("switch", { name: "Run screen checks after each build" });
+      await t.tap(auto);
+      if ((await auto.getAttribute("aria-checked")) !== "false") throw new Error("the switch didn't turn off");
+      await t.tap(t.page.getByRole("button", { name: "Save and close" }));
+      await t.until(() => config(repo).auto_runs === false, { what: "auto-runs saved off" });
     });
     await t.step("Korean and dark", async () => {
       await t.theme("dark");

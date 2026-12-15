@@ -123,10 +123,11 @@
               "name": "Living map settings",
               "steps": [
                 "Open Repository setup",
-                "See Keep the map up to date on and the other two off",
-                "Turn feature docs off and save"
+                "See Keep the map up to date and screen checks after each build on, and journey repair off",
+                "Turn feature docs off and save",
+                "Turn screen checks after builds off and save"
               ],
-              "pass_when": "threadline/config.json keeps manual_map unset and has no_feature_docs true",
+              "pass_when": "threadline/config.json keeps manual_map and auto_runs unset with no_feature_docs true, then has auto_runs false once turned off",
               "watch_out": "The map follows by default, so its switch starts on",
               "command": "node apps/desktop/e2e/run.mjs setup"
             },
@@ -820,7 +821,10 @@
                 "Each screen it changes shows before and after",
                 "The journeys it adds or changes, with their latest result",
                 "Show on map opens that screen on the Map",
-                "A feature not run yet says so",
+                "A feature built is captured on its own",
+                "With captures off, a new build offers to turn them back on",
+                "The off card in dark mode",
+                "Turn on hides the card",
                 "Dark and Korean"
               ],
               "pass_when": "Build progress's Screens this changed lists Cart and Checkout with the repository's and the feature's screenshots, Free shipping Added 2/2 and Pay Updated 4/4; Show on map opens Checkout with FEAT-1 under Features that changed it",

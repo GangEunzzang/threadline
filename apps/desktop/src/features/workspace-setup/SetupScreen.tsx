@@ -57,7 +57,7 @@ const text: Dict<
     checksBody: "The command QA runs on each feature’s branch.",
     checksLabel: "Checks command",
     autoRuns: "Screen checks after each build",
-    autoRunsBody: "When the agent finishes building, run the journeys of the map screens the feature changed, one screen at a time. A failure shows as a warning before ship; it doesn’t block it.",
+    autoRunsBody: "When the agent finishes building, run the journeys of the map screens the feature changed, one screen at a time, so the before and after fill in on their own. It waits while the Mac is short on memory. A failure shows as a warning before ship; it doesn’t block it.",
     autoRunsLabel: "Run screen checks after each build",
     mapFollows: "Keep the map up to date",
     mapFollowsBody: "When code lands, new routes become screens, removed routes are flagged and changed screens are marked out of date. Each update can be undone.",
@@ -150,7 +150,7 @@ const text: Dict<
     checksBody: "QA가 기능 브랜치마다 실행하는 명령이에요.",
     checksLabel: "점검 명령",
     autoRuns: "빌드 뒤 화면 점검",
-    autoRunsBody: "에이전트가 빌드를 마치면, 기능이 바꾼 지도 화면의 사용 흐름을 한 화면씩 실행해요. 실패하면 출시 전에 알려 주고, 출시를 막지는 않아요.",
+    autoRunsBody: "에이전트가 빌드를 마치면, 기능이 바꾼 지도 화면의 사용 흐름을 한 화면씩 실행해 전과 후가 저절로 채워져요. 맥 메모리가 부족하면 기다려요. 실패하면 출시 전에 알려 주고, 출시를 막지는 않아요.",
     autoRunsLabel: "빌드 뒤 화면 점검 실행",
     mapFollows: "지도 자동 갱신",
     mapFollowsBody: "코드가 들어오면 새 경로는 화면으로 추가, 사라진 경로는 표시, 바뀐 화면은 변경 후 미확인으로 표시. 갱신마다 되돌리기 가능",
@@ -255,6 +255,7 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
   const starters = useStarters(repo.path);
   const installed = report.agents.filter((a) => a.installed);
   const set = (patch: Partial<RepoConfig>) => setConfig((c) => ({ ...c, ...patch }));
+  const autoRuns = config.auto_runs !== false;
   const preview = config.preview ?? { command: "", url: "" };
   const ready = [installed.length > 0, !!config.checks?.trim(), !!config.preview?.url, report.design.tokens.length > 0, !report.github_blocked];
   const done = ready.filter(Boolean).length;
@@ -316,15 +317,15 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
           />
         </Row>
         <Row
-          state={config.auto_runs ? "ok" : "optional"}
+          state={autoRuns ? "ok" : "optional"}
           title={t("autoRuns")}
           action={
             <button
               role="switch"
-              aria-checked={Boolean(config.auto_runs)}
+              aria-checked={autoRuns}
               aria-label={t("autoRunsLabel")}
-              className={config.auto_runs ? styles.switchOn : styles.switch}
-              onClick={() => set({ auto_runs: !config.auto_runs })}
+              className={autoRuns ? styles.switchOn : styles.switch}
+              onClick={() => set({ auto_runs: !autoRuns })}
             />
           }
         >

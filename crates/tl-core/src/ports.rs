@@ -938,6 +938,10 @@ pub trait MachineProbes: Send + Sync {
     fn same_project(&self, _repo: &Path, _dir: &Path) -> bool {
         false
     }
+    /// The Mac is short on memory, so work that can wait should.
+    fn strained(&self) -> bool {
+        false
+    }
 }
 
 /// One chat service a bot listens on. Every call may block on the network.

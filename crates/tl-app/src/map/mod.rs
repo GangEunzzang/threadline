@@ -308,7 +308,7 @@ impl App {
                 FeatureScreen { runnable: s.command().is_some(), after: runs.first().map(RunSummary::from), before, journeys, added: base.is_none(), id: s.id, name: s.name, route: s.route, runs, visual }
             })
             .collect();
-        let auto_runs = self.repo_config().ok().flatten().is_some_and(|c| c.auto_runs);
+        let auto_runs = self.auto_runs_on();
         Ok(FeatureScreens { map_exists, screens, queue: self.queue_view(), auto_runs })
     }
 
@@ -322,14 +322,26 @@ impl App {
         self.feature_screens(id)
     }
 
-    /// After a build, when the repository turned auto-runs on. Failures only show as a warning before ship.
+    fn auto_runs_on(&self) -> bool {
+        self.repo_config().ok().flatten().is_none_or(|c| c.auto_runs_on())
+    }
+
+    /// After a build, unless the repository turned auto-runs off. Failures only show as a warning before ship.
     pub(crate) fn after_build(&self, id: &FeatureId) {
-        if self.repair_built(id) {
+        if self.repair_built(id) || !self.auto_runs_on() || self.inner.ports.probes.strained() {
             return;
         }
-        if self.repo_config().ok().flatten().is_some_and(|c| c.auto_runs) {
-            let _ = self.enqueue_feature(id, true, None);
+        let queue = self.queue_view();
+        if queue.ready.is_some() || queue.current.iter().chain(&queue.waiting).any(|r| r.feature.as_ref() == Some(id)) {
+            return;
         }
+        let app = self.clone();
+        let id = id.clone();
+        std::thread::spawn(move || {
+            if app.get_ready(tl_core::ready::ReadyGoal::Feature { feature: id.clone(), screen: None }, false).is_ok_and(|a| a.go) {
+                let _ = app.enqueue_feature(&id, true, None);
+            }
+        });
     }
 
     /// The screens a feature's checks run, with commands, or why there are none.

@@ -1437,6 +1437,7 @@ pub struct FakeProbes {
     pub holders: Mutex<Vec<(u16, tl_core::ready::PortHolder)>>,
     /// Folders that are checkouts of the same project.
     pub same: Mutex<Vec<String>>,
+    pub strained: std::sync::atomic::AtomicBool,
 }
 
 impl FakeProbes {
@@ -1466,5 +1467,8 @@ impl tl_core::ports::MachineProbes for FakeProbes {
     }
     fn same_project(&self, _repo: &Path, dir: &Path) -> bool {
         self.same.lock().expect("lock").iter().any(|d| Path::new(d) == dir)
+    }
+    fn strained(&self) -> bool {
+        self.strained.load(std::sync::atomic::Ordering::SeqCst)
     }
 }
