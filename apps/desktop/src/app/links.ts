@@ -4,7 +4,7 @@ import { call, type FeatureId } from "@threadline/api-client";
 import { useEffect } from "react";
 import { useRoute } from "../shared/route";
 
-export type Link = { repo: string; feature: FeatureId | null };
+export type Link = { repo: string; feature: FeatureId | null } | { brief: true };
 
 /** `threadline://open?repo=/path&feature=FEAT-3`, sent in pings to Discord and Slack. */
 export function parseLink(url: string): Link | null {
@@ -15,6 +15,7 @@ export function parseLink(url: string): Link | null {
     return null;
   }
   if (u.protocol !== "threadline:") return null;
+  if (u.host === "brief" || u.pathname.replace(/^\/+/, "") === "brief") return { brief: true };
   const repo = u.searchParams.get("repo");
   if (!repo) return null;
   const feature = u.searchParams.get("feature");
@@ -23,6 +24,10 @@ export function parseLink(url: string): Link | null {
 
 export async function openLink(link: Link) {
   const route = useRoute.getState();
+  if ("brief" in link) {
+    route.go({ name: "brief" });
+    return;
+  }
   const known = route.repos.find((r) => r.path === link.repo);
   const repo = known ?? (await call("repo.open", { path: link.repo }));
   if (route.repo?.path !== repo.path) route.setRepo(repo);
