@@ -105,10 +105,16 @@ identity() {
   echo "$fp"
 }
 
+# A Developer ID imported into the signing keychain wins over the self-signed one, so local builds match releases.
+developer_id() {
+  security find-identity -v -p codesigning "$KEYCHAIN" 2>/dev/null | awk '/"Developer ID Application: / { print $2; exit }'
+}
+
 sign_one() {
-  local fp=$1 path=$2 id=$3
+  local fp=$1 path=$2 id=$3 stamp=--timestamp=none
   shift 3
-  codesign --force --timestamp=none --options runtime --keychain "$KEYCHAIN" -s "$fp" -i "$id" "$@" "$path"
+  [ "$fp" = "$(developer_id)" ] && stamp=--timestamp
+  codesign --force "$stamp" --options runtime --keychain "$KEYCHAIN" -s "$fp" -i "$id" "$@" "$path"
 }
 
 sign() {
@@ -116,6 +122,8 @@ sign() {
   [ -d "$app/Contents/MacOS" ] || { log "$app is not an app bundle"; exit 1; }
   local fp main bundle_id
   fp=$(identity)
+  fp=$(developer_id)
+  [ -n "$fp" ] || fp=$(identity)
   main=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Contents/Info.plist")
   bundle_id=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$app/Contents/Info.plist")
   local f name
@@ -131,7 +139,7 @@ sign() {
   done
   sign_one "$fp" "$app" "$bundle_id" --entitlements "$ENTITLEMENTS"
   codesign --verify --deep --strict "$app"
-  log "signed $app with \"$NAME\" ($fp)"
+  log "signed $app ($fp)"
 }
 
 case "${1:-}" in
