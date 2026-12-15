@@ -1,4 +1,5 @@
 import { renameSync } from "node:fs";
+import { REVIEW_PACKS } from "../lib/reviewPacks.mjs";
 import { costlyFeature } from "../lib/costs.mjs";
 
 /** Two repositories with work in each: the shop has a spec waiting on you, the pocket app has a feature the agent built. */
@@ -326,4 +327,5 @@ export default {
       await t.see(main(t).getByText("All caught up"));
     });
   },
+  ...REVIEW_PACKS,
 };

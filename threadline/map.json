@@ -257,6 +257,35 @@
               "pass_when": "The Cost column is hidden until turned on, then shows $0.84 for the feature with runs (hover says 3 runs and the time) and a dash for the one without; it stays on after a reload",
               "watch_out": "The column fetches runs.list per repository only while it is on",
               "command": "node apps/desktop/e2e/run.mjs work"
+            },
+            {
+              "name": "Review finished features one by one",
+              "steps": [
+                "A shop whose Cart is captured on the repository; one feature changes Cart, one only the docs; both built, the Cart one captured",
+                "All work → Review finished",
+                "Look at the pack",
+                "Done → Review one by one, in dark and light",
+                "J then K",
+                "R, type a note, Enter",
+                "A twice",
+                "All → Select all → Approve 2",
+                "⌘/"
+              ],
+              "pass_when": "The pack shows what was asked, Changes by area (Shop, 1 file, +/−), Screens this changed with Cart changed, the latest run's replay, Checks not run and No pull request; J and K switch packs; R sends the note to the agent and moves on; A approves and the sent-back feature returns once its build ends; bulk approve clears the selection; the shortcuts dialog lists the review keys",
+              "watch_out": "Approve opens a pull request only when the feature is ready to ship, else it marks the pack reviewed, like Done's Ship and Mark reviewed. Captures come from e2e/lib/looks.mjs; DIFF_SHOTS=<folder> keeps light and dark screenshots.",
+              "command": "node apps/desktop/e2e/run.mjs work"
+            },
+            {
+              "name": "A review pack on a sparse app",
+              "steps": [
+                "Pocket fixture with every journey capturing with looks.mjs; the budget screen captured on the repository",
+                "A feature adds an overspent warning to the budget screen; built and captured",
+                "Done → Review one by one",
+                "Compare on the budget screen"
+              ],
+              "pass_when": "The pack lists the long-named budget screen as changed with 1 file under Changes, and Compare opens from it, in dark and light",
+              "watch_out": "Pocket's own journeys need Maestro, so the journey swaps every command for looks.mjs.",
+              "command": "node apps/desktop/e2e/run.mjs work"
             }
           ]
         },

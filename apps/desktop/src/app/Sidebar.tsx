@@ -105,7 +105,7 @@ export function Sidebar({ connection, waiting, needsYou, docChanges, onSetup, on
             </span>
           )}
         </button>
-        <button {...navItem(view.name === "done")} onClick={() => go({ name: "done" })}>
+        <button {...navItem(view.name === "done" || view.name === "review")} onClick={() => go({ name: "done" })}>
           <Icon name="inbox" />
           {t("done")}
           {doneNew > 0 && (

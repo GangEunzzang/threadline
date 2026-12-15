@@ -161,6 +161,9 @@ pub enum Request {
     /// Builds, checks, pull requests and map runs that ended in the last two weeks, newest first.
     #[serde(rename = "work.finished")]
     WorkFinished { repo: String },
+    /// A finished feature on one page: what was asked, the diff by area, the screens it changed, a replay, checks and the pull request.
+    #[serde(rename = "work.review_pack")]
+    WorkReviewPack { repo: String, id: tl_core::FeatureId },
     #[serde(rename = "repo.clone")]
     RepoClone { url: String, parent: String },
     /// Makes a folder that isn't a repository yet, or has no commits, into one with a first commit, then opens it.
@@ -1009,6 +1012,7 @@ impl Request {
             | ToolsAllow { repo, .. }
             | RunsList { repo, .. }
             | WorkFinished { repo }
+            | WorkReviewPack { repo, .. }
             | QaScreens { repo, .. }
             | MapRuns { repo, .. }
             | MapVisual { repo, .. }
