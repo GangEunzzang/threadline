@@ -306,6 +306,9 @@ pub enum Request {
     MapUpdateCheckout { repo: String, #[serde(default)] #[ts(optional)] auto: Option<bool> },
     #[serde(rename = "setup.starters")]
     SetupStarters { repo: String },
+    /// The Android SDK, virtual devices and devices on this Mac, and what to fix before a map run can drive one.
+    #[serde(rename = "setup.android")]
+    SetupAndroid { repo: String },
     #[serde(rename = "setup.write_starter")]
     SetupWriteStarter { repo: String, kind: tl_core::StarterKind, use_on_map: bool },
     #[serde(rename = "ship.draft")]

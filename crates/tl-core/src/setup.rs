@@ -72,6 +72,9 @@ pub struct RepoConfig {
     /// How hand-made commit messages are drafted, e.g. `feat: {title}\n\n{summary}`. None uses the built-in recipe.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit_message: Option<String>,
+    /// The device map runs drive: the iOS Simulator or an Android emulator or phone. Unset leaves it to the journey command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<crate::android::MobilePlatform>,
     /// Branches are `thread/<id>` only, without the feature title.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub plain_branches: bool,

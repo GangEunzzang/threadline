@@ -326,6 +326,7 @@ pub fn programs(command: &str) -> Vec<String> {
 pub fn ask_kind(probe: Option<&Probe>, state: &ProbeState, command: Option<&str>) -> ReadyAsk {
     match probe {
         Some(Probe::Port { .. }) => ReadyAsk::Always,
+        Some(Probe::AndroidSdk | Probe::AndroidTool { .. } | Probe::Avd) => ReadyAsk::Install,
         Some(Probe::Cli { .. } | Probe::Simulator { .. } | Probe::IdbCompanion { .. }) if *state == ProbeState::Missing => ReadyAsk::Install,
         _ if command.is_some_and(installs) => ReadyAsk::Install,
         _ => ReadyAsk::Fix,
@@ -335,7 +336,7 @@ pub fn ask_kind(probe: Option<&Probe>, state: &ProbeState, command: Option<&str>
 /// Whether fixing it asks first. Starting Docker Desktop, installing and stopping a program do; helpers a run owns don't.
 pub fn asks_first(probe: Option<&Probe>, state: &ProbeState, harness_says: bool) -> bool {
     match probe {
-        Some(Probe::Docker | Probe::Cli { .. } | Probe::Port { .. }) => true,
+        Some(Probe::Docker | Probe::Cli { .. } | Probe::Port { .. } | Probe::AndroidSdk | Probe::AndroidTool { .. } | Probe::Avd) => true,
         Some(Probe::Simulator { .. } | Probe::IdbCompanion { .. }) => *state == ProbeState::Missing,
         Some(Probe::Emulator) => false,
         None => harness_says,

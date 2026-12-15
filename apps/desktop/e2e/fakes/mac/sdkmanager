@@ -1,0 +1,21 @@
+#!/usr/bin/env node
+// Stand-in for sdkmanager: "downloads" platform-tools, the emulator or a system image into $TL_ANDROID_SDK after a pause.
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { place, sdk } from "./android.mjs";
+import { record, sleep } from "./state.mjs";
+
+const args = process.argv.slice(2);
+record("sdkmanager", args);
+for (const pkg of args.filter((a) => !a.startsWith("-"))) {
+  console.log(`[=======================================] 100% Unzipping... ${pkg}`);
+  await sleep(800);
+  if (pkg === "platform-tools") place("platform-tools/adb", "adb");
+  else if (pkg === "emulator") place("emulator/emulator", "emulator");
+  else if (pkg.startsWith("system-images;")) mkdirSync(join(sdk(), ...pkg.split(";")), { recursive: true });
+  else {
+    console.error(`Failed to find package '${pkg}'`);
+    process.exit(1);
+  }
+}
+process.exit(0);

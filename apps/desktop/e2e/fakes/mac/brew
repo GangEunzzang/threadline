@@ -17,6 +17,13 @@ const name = args.filter((a) => !a.startsWith("-")).slice(1).pop()?.split("/").p
 console.log(`==> Downloading ${name}`);
 await sleep(1500);
 const bin = process.env.TL_BIN;
+if (name === "android-commandlinetools") {
+  const { place } = await import("./android.mjs");
+  place("cmdline-tools/latest/bin/sdkmanager", "sdkmanager");
+  place("cmdline-tools/latest/bin/avdmanager", "avdmanager");
+  console.log(`🍺  ${name} was successfully installed!`);
+  process.exit(0);
+}
 const target = join(bin, name === "docker" ? "docker" : name);
 if (!existsSync(target)) {
   if (name === "docker") {

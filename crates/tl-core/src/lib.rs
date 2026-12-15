@@ -1,3 +1,4 @@
+pub mod android;
 pub mod automation;
 pub mod account;
 pub mod bot;
