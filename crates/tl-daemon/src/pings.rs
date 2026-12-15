@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use tl_core::ping::{self, Ping, PingFailure, PingKind, PingPrefs, PingSent, PingTarget, PingView, SlackVia};
+use tl_core::ping::{self, Brief, Ping, PingFailure, PingKind, PingPrefs, PingSent, PingTarget, PingView, SlackVia};
 use tl_core::{t, BotKind};
 use tl_integrations::http::{call, Curl, Request};
 use tokio::sync::broadcast;
@@ -21,6 +21,8 @@ pub struct Pings {
     pending: Mutex<Vec<Ping>>,
     flushing: AtomicBool,
     last: Mutex<Option<PingSent>>,
+    /// The local date the daily brief last went out.
+    briefed: Mutex<Option<chrono::NaiveDate>>,
 }
 
 fn hook_service(target: PingTarget) -> Option<String> {
@@ -50,7 +52,7 @@ impl Pings {
     pub fn load(data_dir: &std::path::Path) -> Self {
         let file = data_dir.join("pings.json");
         let prefs = std::fs::read_to_string(&file).ok().and_then(|s| serde_json::from_str::<PingPrefs>(&s).ok()).unwrap_or_default().normalized();
-        Self { file, prefs: Mutex::new(prefs), seen: Mutex::default(), pending: Mutex::default(), flushing: AtomicBool::new(false), last: Mutex::new(None) }
+        Self { file, prefs: Mutex::new(prefs), seen: Mutex::default(), pending: Mutex::default(), flushing: AtomicBool::new(false), last: Mutex::new(None), briefed: Mutex::new(None) }
     }
 
     pub fn prefs(&self) -> PingPrefs {
@@ -191,6 +193,57 @@ impl Pings {
         sent
     }
 
+    /// What needs you and what is blocked in every recent repository, and how much finished in the last day.
+    pub fn brief(&self, repos: &Repos) -> Brief {
+        let since = now_ms() - 24 * 60 * 60 * 1000;
+        let muted = repos.companion.prefs();
+        let mut brief = Brief::default();
+        for info in repos.recent() {
+            let Ok(app) = repos.get(&info.path) else { continue };
+            brief.finished += app.finished().map(|f| f.iter().filter(|x| x.at_ms >= since).count() as u32).unwrap_or(0);
+            for f in app.list_features().unwrap_or_default() {
+                if f.automation.is_some() || muted.is_muted(&info.path, f.id.as_str()) {
+                    continue;
+                }
+                let Some((kind, _, need)) = ping::waiting_on_you(&f) else { continue };
+                let p = Ping { repo: info.path.clone(), repo_name: info.name.clone(), feature: f.id.to_string(), title: f.title.clone(), kind, need, link: ping::link(&info.path, f.id.as_str()) };
+                if kind == PingKind::Failed {
+                    brief.blocked.push(p);
+                } else {
+                    brief.needs.push(p);
+                }
+            }
+        }
+        brief.sorted()
+    }
+
+    /// Sends the brief to every place that is on, whatever the hour: you picked the time.
+    pub fn send_brief(&self, repos: &Repos) -> PingSent {
+        let prefs = self.prefs();
+        let brief = self.brief(repos);
+        let mut sent = PingSent { at_ms: now_ms(), count: (brief.needs.len() + brief.blocked.len()) as u32, delivered: Vec::new(), failed: Vec::new() };
+        if prefs.mac {
+            crate::notify::post_text(&brief.title(), &brief.text(PingTarget::Mac, 4).lines().skip(1).collect::<Vec<_>>().join("\n"));
+            sent.delivered.push(PingTarget::Mac);
+        }
+        let mut outcome = |target: PingTarget, r: Result<(), String>| match r {
+            Ok(()) => sent.delivered.push(target),
+            Err(error) => sent.failed.push(PingFailure { target, error }),
+        };
+        if prefs.discord {
+            outcome(PingTarget::Discord, post_hook(PingTarget::Discord, json!({ "content": brief.text(PingTarget::Discord, 10), "allowed_mentions": { "parse": [] } })));
+        }
+        if prefs.slack {
+            let text = brief.text(PingTarget::Slack, 10);
+            let r = match prefs.slack_via {
+                SlackVia::Webhook => post_hook(PingTarget::Slack, json!({ "text": text, "unfurl_links": false })),
+                SlackVia::Bot => repos.bots().and_then(|b| b.post_text(BotKind::Slack, &prefs.slack_channel, &text).map_err(|e| e.to_string())),
+            };
+            outcome(PingTarget::Slack, r);
+        }
+        sent
+    }
+
     /// A sample ping to one place, so you can see it arrive.
     pub fn test(&self, repos: &Repos, target: PingTarget) -> Result<PingSent, String> {
         let sample = Ping {
@@ -230,6 +283,24 @@ impl Pings {
 fn post_hook(target: PingTarget, body: Value) -> Result<(), String> {
     let url = hook(target).ok_or_else(|| t!("No webhook address is saved.", "저장된 웹훅 주소가 없어요."))?;
     call(&Curl, Request::new("POST", url.clone()).json(body)).map(|_| ()).map_err(|e| ping::scrub(&e.0, &url))
+}
+
+/// Sends the daily brief once a day at the chosen minute.
+pub fn brief_daily(pings: Arc<Pings>, repos: &Arc<Repos>) {
+    let weak = Arc::downgrade(repos);
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_secs(20));
+        let Some(at) = pings.prefs().brief_at else { continue };
+        let today = chrono::Local::now().date_naive();
+        if minute_now() != at || pings.briefed.lock().is_ok_and(|b| *b == Some(today)) {
+            continue;
+        }
+        if let Ok(mut b) = pings.briefed.lock() {
+            *b = Some(today);
+        }
+        let Some(repos) = weak.upgrade() else { break };
+        pings.send_brief(&repos);
+    });
 }
 
 /// Follows every repository's thread events from the daemon's own broadcast, so pings go out with no window open.

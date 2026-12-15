@@ -69,6 +69,9 @@ pub struct PingPrefs {
     /// Pings within this many seconds of the first go out as one message.
     #[serde(default = "default_debounce")]
     pub debounce_secs: u32,
+    /// A daily brief at this many minutes after local midnight, to the same places.
+    #[serde(default)]
+    pub brief_at: Option<u16>,
 }
 
 fn yes() -> bool {
@@ -81,7 +84,7 @@ fn default_debounce() -> u32 {
 
 impl Default for PingPrefs {
     fn default() -> Self {
-        Self { mac: true, discord: false, slack: false, slack_via: SlackVia::Webhook, slack_channel: String::new(), off: Vec::new(), quiet: None, debounce_secs: default_debounce() }
+        Self { mac: true, discord: false, slack: false, slack_via: SlackVia::Webhook, slack_channel: String::new(), off: Vec::new(), quiet: None, debounce_secs: default_debounce(), brief_at: None }
     }
 }
 
@@ -99,6 +102,7 @@ impl PingPrefs {
         self.off.dedup();
         self.debounce_secs = self.debounce_secs.min(600);
         self.slack_channel = self.slack_channel.trim().to_string();
+        self.brief_at = self.brief_at.map(|m| m % (24 * 60));
         if let Some(q) = &mut self.quiet {
             q.from %= 24 * 60;
             q.to %= 24 * 60;
@@ -229,6 +233,52 @@ pub fn compose(target: PingTarget, pings: &[Ping]) -> String {
     out
 }
 
+/// What the daily brief says: counts, then the features that need you first, a line each.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Brief {
+    pub needs: Vec<Ping>,
+    pub blocked: Vec<Ping>,
+    pub finished: u32,
+}
+
+impl Brief {
+    pub fn title(&self) -> String {
+        crate::t!("Brief · {} need you · {} blocked · {} finished", "브리핑 · 내 차례 {} · 막힘 {} · 완료 {}", self.needs.len(), self.blocked.len(), self.finished)
+    }
+
+    /// Questions first, then ready to ship, then approvals; blocked after.
+    pub fn sorted(mut self) -> Self {
+        let rank = |k: PingKind| match k {
+            PingKind::Question => 0,
+            PingKind::Ship => 1,
+            PingKind::Spec | PingKind::Design => 2,
+            PingKind::Failed => 3,
+        };
+        self.needs.sort_by_key(|p| rank(p.kind));
+        self
+    }
+
+    pub fn text(&self, target: PingTarget, limit: usize) -> String {
+        let mut lines = vec![self.title()];
+        let all: Vec<&Ping> = self.needs.iter().chain(self.blocked.iter()).collect();
+        for p in all.iter().take(limit) {
+            lines.push(match target {
+                PingTarget::Slack => format!("• *{}* · <{}|{}> · {} — {}", p.repo_name, p.link, p.feature, p.title, p.need),
+                _ => format!("• {} · {} · {} — {}", p.repo_name, p.feature, p.title, p.need),
+            });
+        }
+        if all.len() > limit {
+            lines.push(crate::t!("…and {} more", "…외 {}개", all.len() - limit));
+        }
+        match target {
+            PingTarget::Slack => lines.push(format!("<threadline://brief|{}>", crate::t!("Open the Brief", "브리핑 열기"))),
+            PingTarget::Discord => lines.push("threadline://brief".to_string()),
+            PingTarget::Mac => {}
+        }
+        lines.join("\n")
+    }
+}
+
 /// Keeps only a webhook's scheme and host, for error text that must never carry the secret part.
 pub fn scrub(text: &str, secret: &str) -> String {
     if secret.is_empty() {
@@ -307,6 +357,20 @@ mod tests {
         assert!(check_hook(PingTarget::Discord, url).is_ok());
         assert!(check_hook(PingTarget::Discord, "https://example.com/x").is_err());
         assert!(check_hook(PingTarget::Slack, "https://hooks.slack.com/services/T/B/x").is_ok());
+    }
+
+    #[test]
+    fn the_brief_puts_questions_first() {
+        crate::i18n::set_korean(false);
+        let mut ship = ping("FEAT-2");
+        ship.kind = PingKind::Ship;
+        ship.need = "Ready to ship".into();
+        let brief = Brief { needs: vec![ship, ping("FEAT-1")], blocked: vec![], finished: 4 }.sorted();
+        assert_eq!(brief.needs[0].feature, "FEAT-1");
+        let text = brief.text(PingTarget::Discord, 1);
+        assert!(text.starts_with("Brief · 2 need you · 0 blocked · 4 finished\n• shop · FEAT-1 · Coupons — The agent asked you something\n…and 1 more"));
+        assert!(text.ends_with("threadline://brief"));
+        assert!(!brief.text(PingTarget::Mac, 5).contains("threadline://"));
     }
 
     #[test]

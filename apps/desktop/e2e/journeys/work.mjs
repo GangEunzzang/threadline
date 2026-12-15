@@ -244,5 +244,88 @@ export default {
       await t.until(async () => (await t.page.locator("aside").getByRole("button", { name: /^ghost/ }).count()) === 0, { what: "ghost to leave the sidebar" });
     });
   },
+
+  "Read the morning brief": async (t) => {
+    let shop;
+    let pocket;
+    let asked;
+    let failed;
+    let draft;
+    await t.step("Two repositories: a question, a failed build and a spec to approve", async () => {
+      const [, p] = await t.openAll([t.fixture("shop"), t.fixture("pocket")]);
+      shop = t.repo;
+      pocket = p.path;
+      await t.page.evaluate(() => localStorage.setItem("threadline.brief.seen", String(Date.now() - 60_000)));
+      await t.page.reload();
+      draft = await t.rpc("feature.create", { repo: pocket, description: "Savings goal on Home\nShow how close this month is to the goal." });
+      await t.rpc("spec.edit", { repo: pocket, id: draft.id, body: "# Savings goal on Home\n\n## Done when\n- Home shows the month's progress toward the goal\n" });
+      asked = await t.feature("Show the cart count in the header", { build: false });
+      failed = await t.feature("Add a wishlist", { build: false });
+      t.scenario([
+        { mode: "edit", once: true, match: "cart count", ask: "Should the count include saved-for-later items?", result: "Should the count include saved-for-later items?" },
+        { mode: "edit", once: true, match: "wishlist", error: true, result: "The build broke." },
+      ]);
+      for (const f of [asked, failed]) await t.rpc("message.send", { repo: shop, id: f.id, text: f === asked ? "Build the cart count" : "Build the wishlist", agent: null, allow_commands: null, attachments: [] });
+      await t.idle(asked.id);
+      await t.idle(failed.id);
+    });
+    await t.step("Brief at the top of the sidebar: needs you in order, blocked apart", async () => {
+      await t.tap(t.page.locator("aside").getByRole("button", { name: "Brief", exact: true }));
+      await t.see(main(t).getByRole("heading", { name: "2 need you" }));
+      const needs = main(t).getByRole("region", { name: "Needs you" });
+      await t.see(needs.getByText("Show the cart count in the header"));
+      await t.see(needs.getByText("Savings goal on Home"));
+      const order = await needs.locator("[data-nav]").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
+      if (!order[0]?.includes(asked.id)) throw new Error(`the question isn't first: ${order.join(" | ")}`);
+      await t.see(main(t).getByRole("region", { name: "Blocked" }).getByText("Add a wishlist"));
+      await t.see(main(t).getByRole("region", { name: "What changed" }).getByText("Build failed").first());
+    });
+    await t.step("Approve the spec in one click", async () => {
+      const row = main(t).getByRole("region", { name: "Needs you" }).locator("div").filter({ hasText: "Savings goal on Home" }).last();
+      await t.tap(row.getByRole("button", { name: "Approve spec" }));
+      await t.until(async () => (await t.rpc("feature.get", { repo: pocket, id: draft.id })).spec_approved, { what: "the spec to be approved" });
+      await t.see(row.getByRole("button", { name: "Decide" }));
+    });
+    await t.step("Mark all seen empties what changed", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Mark all seen" }));
+      await t.see(main(t).getByText("Nothing changed since you last looked."));
+    });
+    await t.step("Turn on the daily brief and send it now", async () => {
+      await t.tap(main(t).getByRole("switch", { name: "Daily brief" }));
+      await t.until(async () => (await t.rpc("pings.get")).prefs.brief_at === 540, { what: "the daily brief at 09:00" });
+      await t.see(main(t).getByLabel("Time of the daily brief"));
+      await t.tap(main(t).getByRole("button", { name: "Send now" }));
+      await t.see(main(t).getByText(/Sent the brief to/));
+    });
+    await t.step("A threadline://brief link opens it", async () => {
+      await t.nav("Settings");
+      await t.page.evaluate(() => {
+        window.__tl.links.push("threadline://brief");
+        window.__tlEmit("threadline://link", null);
+      });
+      await t.see(main(t).getByRole("heading", { name: "2 need you" }));
+    });
+    await t.step("Korean and dark", async () => {
+      await t.theme("dark");
+      await t.lang("ko");
+      await t.see(main(t).getByRole("region", { name: "내 차례" }));
+    });
+  },
+
+  "The brief on a sparse repository": async (t) => {
+    await t.step("Only the sparse pocket app, nothing started", async () => {
+      await t.open(t.fixture("pocket"), { name: "brief" });
+      await t.page.evaluate(() => localStorage.setItem("threadline.brief.seen", String(Date.now())));
+      await t.page.reload();
+    });
+    await t.step("All caught up, with the way to all work and the daily brief", async () => {
+      await t.see(main(t).getByText("All caught up"));
+      await t.see(main(t).getByRole("switch", { name: "Daily brief" }));
+    });
+    await t.step("Dark", async () => {
+      await t.theme("dark");
+      await t.see(main(t).getByText("All caught up"));
+    });
+  },
   ...REVIEW_PACKS,
 };

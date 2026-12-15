@@ -1,4 +1,4 @@
-// All work and Done journeys for WS-18: finished features reviewed one page at a time from the keyboard.
+// All work and Done journeys for WS-19: finished features reviewed one page at a time from the keyboard.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { captureFeature, captureOnRepo, LOOKS_SCRIPT, lookScreen } from "./looks.mjs";

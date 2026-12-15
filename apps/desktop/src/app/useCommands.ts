@@ -14,7 +14,7 @@ import { commandText } from "../shared/keymapText";
 import type { Command } from "./palette";
 
 const text: Dict<
-  | "work" | "workHint" | "done" | "doneHint" | "review" | "reviewHint" | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "settings" | "settingsHint" | "docs" | "docsHint"
+  | "work" | "workHint" | "done" | "doneHint" | "brief" | "briefHint" | "review" | "reviewHint" | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "settings" | "settingsHint" | "docs" | "docsHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
   | "runAll" | "runFailing" | "runStale" | "runHint"
   | "pin" | "unpin" | "pinned" | "nextStep" | "shippedHint" | "insertPrompt" | "openIn" | "openInHint" | "editShortcuts" | "themeSolarizedLight" | "themeSolarizedDark" | "themeContrast" | "pluginHint"
@@ -24,6 +24,8 @@ const text: Dict<
     workHint: "Every repository · needs you, running, in review",
     done: "Done",
     doneHint: "Finished work to review, every repository",
+    brief: "Brief",
+    briefHint: "What changed, what is blocked and what needs you",
     review: "Review finished features one by one",
     reviewHint: "J K A R",
     features: "Features",
@@ -79,6 +81,8 @@ const text: Dict<
     workHint: "모든 저장소 · 내 차례, 실행 중, 리뷰 중",
     done: "완료",
     doneHint: "확인할 완료 작업, 모든 저장소",
+    brief: "브리핑",
+    briefHint: "바뀐 것, 막힌 일, 내 차례",
     review: "끝난 기능 하나씩 검토",
     reviewHint: "J K A R",
     features: "기능",
@@ -177,6 +181,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     ...(here && current ? (apps.data ?? []).map((app) => ({ id: `a-open-${app}`, label: t("openIn", { id: here, app: APP_LABELS[app] }), hint: t("openInHint"), group: "Actions" as const, run: () => openIn.mutate(app) })) : []),
     { id: "go-work", label: t("work"), hint: keys("allWork") ?? t("workHint"), group: "Go to", run: () => go({ name: "work" }) },
     { id: "go-done", label: t("done"), hint: t("doneHint"), group: "Go to", run: () => go({ name: "done" }) },
+    { id: "go-brief", label: t("brief"), hint: t("briefHint"), group: "Go to", run: () => go({ name: "brief" }) },
     { id: "go-review", label: t("review"), hint: t("reviewHint"), group: "Go to", run: () => go({ name: "review" }) },
     { id: "go-features", label: t("features"), hint: keys("allFeatures"), group: "Go to", run: () => go({ name: "features" }) },
     { id: "go-new", label: t("newFeature"), hint: keys("newFeature"), group: "Go to", run: () => go({ name: "new" }) },

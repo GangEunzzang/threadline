@@ -669,6 +669,9 @@ pub enum Request {
     PingsHook { target: tl_core::ping::PingTarget, url: String },
     #[serde(rename = "pings.test")]
     PingsTest { target: tl_core::ping::PingTarget },
+    /// Sends the daily brief now, to every place that is on.
+    #[serde(rename = "pings.brief")]
+    PingsBrief,
     #[serde(rename = "bots.get")]
     BotsGet,
     #[serde(rename = "bots.save")]
