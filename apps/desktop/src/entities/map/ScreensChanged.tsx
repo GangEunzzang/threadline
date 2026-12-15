@@ -67,7 +67,7 @@ function Row({ repo, feature, screen, onCompare }: { repo: string; feature: Feat
 }
 
 /** The screens a feature changed, with thumbnails before and after; the ones that look the same or aren't captured yet in one line each. */
-export function ScreensChanged({ repo, feature, screens }: { repo: string; feature: FeatureId; screens: FeatureScreen[] }) {
+export function ScreensChanged({ repo, feature, screens, bare = false }: { repo: string; feature: FeatureId; screens: FeatureScreen[]; bare?: boolean }) {
   const t = useT(text);
   const [comparing, setComparing] = useState<string | null>(null);
   const g = groupScreens(screens);
@@ -75,11 +75,13 @@ export function ScreensChanged({ repo, feature, screens }: { repo: string; featu
   if (screens.length === 0) return null;
   const names = (list: FeatureScreen[]) => list.map((s) => s.name).join(", ");
   return (
-    <section className={styles.panel} aria-label={t("title")}>
-      <h3 className={styles.title}>
-        {t("title")}
-        <span className={styles.count}>{shown.length}</span>
-      </h3>
+    <section className={styles.panel} aria-label={bare ? undefined : t("title")}>
+      {!bare && (
+        <h3 className={styles.title}>
+          {t("title")}
+          <span className={styles.count}>{shown.length}</span>
+        </h3>
+      )}
       {shown.length > 0 ? (
         <ul className={styles.list}>
           {shown.map((s) => (

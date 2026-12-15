@@ -25,6 +25,7 @@ import type { MapView } from "./generated/MapView";
 import type { MapRun } from "./generated/MapRun";
 import type { RunComparison } from "./generated/RunComparison";
 import type { ScreenVisual } from "./generated/ScreenVisual";
+import type { ReviewPack } from "./generated/ReviewPack";
 import type { BlockerView } from "./generated/BlockerView";
 import type { QueueView } from "./generated/QueueView";
 import type { FeatureScreens } from "./generated/FeatureScreens";
@@ -217,6 +218,7 @@ export type Results = {
   "runs.list": RunRecord[];
   "usage.prices": PricesView;
   "work.finished": Finished[];
+  "work.review_pack": ReviewPack;
   "repo.clone": RepoInfo;
   "repo.init": RepoInfo;
   "repo.add_origin": null;
