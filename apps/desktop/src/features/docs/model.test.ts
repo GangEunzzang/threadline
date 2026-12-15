@@ -5,10 +5,10 @@ import { buildTree, changeKey, countChanges, diffBlocks, openChanges, resolveLin
 describe("buildTree", () => {
   it("puts root docs first with README on top, then folders", () => {
     const tree = buildTree([
-      { path: "docs/z.md", title: "Z" },
-      { path: "CONTRIBUTING.md", title: "Contributing" },
-      { path: "docs/guide/a.md", title: "A" },
-      { path: "README.md", title: "Shop" },
+      { path: "docs/z.md", title: "Z", changed_ms: null },
+      { path: "CONTRIBUTING.md", title: "Contributing", changed_ms: null },
+      { path: "docs/guide/a.md", title: "A", changed_ms: null },
+      { path: "README.md", title: "Shop", changed_ms: null },
     ]);
     expect(tree.map((n) => n.name)).toEqual(["README.md", "CONTRIBUTING.md", "docs"]);
     const docs = tree[2];

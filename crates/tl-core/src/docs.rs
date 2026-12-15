@@ -12,6 +12,10 @@ const SNIPPET: usize = 140;
 pub struct DocEntry {
     pub path: String,
     pub title: String,
+    /// When the doc last changed: its newest commit, else the file's time outside git. Unknown for docs older than the commits looked at.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub changed_ms: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -404,8 +408,8 @@ mod tests {
     #[test]
     fn search_finds_titles_first_then_text() {
         let docs = vec![
-            (DocEntry { path: "docs/a.md".into(), title: "Install".into() }, "Run the installer.\nThen sign in.".into()),
-            (DocEntry { path: "docs/sign-in.md".into(), title: "Sign in".into() }, "Use your account.".into()),
+            (DocEntry { path: "docs/a.md".into(), title: "Install".into(), changed_ms: None }, "Run the installer.\nThen sign in.".into()),
+            (DocEntry { path: "docs/sign-in.md".into(), title: "Sign in".into(), changed_ms: None }, "Use your account.".into()),
         ];
         let hits = search(&docs, "SIGN IN");
         assert_eq!(hits[0].path, "docs/sign-in.md");
@@ -414,11 +418,11 @@ mod tests {
         assert!(search(&docs, "  ").is_empty());
         assert_eq!(plain("- See [Install](a.md#x) and ![shot](i.png) **now** `run`"), "See Install and shot now run");
         assert_eq!(plain("## 2. Steps"), "Steps");
-        let linked = vec![(DocEntry { path: "x.md".into(), title: "X".into() }, "See [setup](setup/install.md).".to_string())];
+        let linked = vec![(DocEntry { path: "x.md".into(), title: "X".into(), changed_ms: None }, "See [setup](setup/install.md).".to_string())];
         assert!(search(&linked, "install.md").is_empty(), "link targets aren't matched");
         assert_eq!(search(&linked, "setup")[0].snippet, "See setup.");
         let long = format!("{} needle {}", "a".repeat(300), "b".repeat(300));
-        let one = vec![(DocEntry { path: "x.md".into(), title: "X".into() }, long)];
+        let one = vec![(DocEntry { path: "x.md".into(), title: "X".into(), changed_ms: None }, long)];
         let s = &search(&one, "needle")[0].snippet;
         assert!(s.starts_with('…') && s.ends_with('…') && s.contains("needle"));
     }
