@@ -48,9 +48,9 @@ pub struct RepoConfig {
     /// After a feature ships, an agent drafts changes to the docs it affects. Off by default: each draft is an agent run.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub docs_drafts: bool,
-    /// After the agent builds, run the journeys of the screens the feature changed. Off unless the team turns it on.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub auto_runs: bool,
+    /// After the agent builds, run the journeys of the screens the feature changed. On unless the team turns it off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_runs: Option<bool>,
     /// The map changes only by hand. Unless set, it follows the code: new routes, removed routes and changed screens.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub manual_map: bool,
@@ -134,6 +134,10 @@ pub fn clean_relative(path: &str) -> Option<String> {
 pub const FEATURE_DOCS: &str = "docs/features";
 
 impl RepoConfig {
+    pub fn auto_runs_on(&self) -> bool {
+        self.auto_runs != Some(false)
+    }
+
     /// The folder per-feature docs go to, or none when they are turned off.
     pub fn feature_docs(&self) -> Option<String> {
         if self.no_feature_docs {

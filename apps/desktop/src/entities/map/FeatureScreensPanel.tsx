@@ -52,8 +52,8 @@ const text: Dict<
     compare: "Compare",
     sameOne: "{n} screen looks the same: {names}",
     sameMany: "{n} screens look the same: {names}",
-    autoTitle: "Capture these screens after every build",
-    autoBody: "Screens are captured in the feature’s folder when a build finishes, so what changed shows up here on its own.",
+    autoTitle: "Captures after builds are off",
+    autoBody: "Turn them back on to capture these screens in the feature’s folder when a build finishes, so what changed shows up here on its own.",
     autoOn: "Turn on",
     turningOn: "Turning on…",
   },
@@ -88,8 +88,8 @@ const text: Dict<
     compare: "비교",
     sameOne: "같아 보이는 화면 {n}개: {names}",
     sameMany: "같아 보이는 화면 {n}개: {names}",
-    autoTitle: "빌드마다 이 화면들 찍기",
-    autoBody: "빌드가 끝나면 기능 폴더에서 화면을 찍어 바뀐 곳을 여기에 보여 줘요.",
+    autoTitle: "빌드 뒤 화면 찍기 꺼짐",
+    autoBody: "다시 켜면 빌드가 끝날 때 기능 폴더에서 화면을 찍어 바뀐 곳을 여기에 보여 줘요.",
     autoOn: "켜기",
     turningOn: "켜는 중…",
   },
@@ -226,7 +226,7 @@ function ScreenBlock({ repo, feature, screen, onCompare }: { repo: string; featu
   );
 }
 
-/** Offers to capture a feature's screens after each build, when the repository doesn't yet. */
+/** Offers to capture a feature's screens after each build again, when the repository turned it off. */
 function AutoCapture({ repo }: { repo: string }) {
   const t = useT(text);
   const client = useQueryClient();

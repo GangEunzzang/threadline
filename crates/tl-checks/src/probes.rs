@@ -236,6 +236,13 @@ impl MachineProbes for LocalProbes {
         Some(tl_core::ready::PortHolder { pid, process, command, dir })
     }
 
+    fn strained(&self) -> bool {
+        cfg!(target_os = "macos")
+            && run(Path::new("/usr/sbin/sysctl"), &["-n", "kern.memorystatus_vm_pressure_level"])
+                .and_then(|(ok, out)| ok.then(|| out.trim().parse().ok()).flatten())
+                .is_some_and(|level| tl_core::Pressure::from_level(level) == tl_core::Pressure::Critical)
+    }
+
     fn same_project(&self, repo: &Path, dir: &Path) -> bool {
         let common = |d: &Path| git(d, &["rev-parse", "--git-common-dir"]).map(|c| canonical(&c, d));
         if let (Some(a), Some(b)) = (common(repo), common(dir))

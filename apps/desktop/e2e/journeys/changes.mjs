@@ -100,12 +100,39 @@ export default {
       await t.see(panel.getByText("Features that changed it"), 15_000);
       await t.see(panel.getByRole("button", { name: /FEAT-1/ }));
     });
-    await t.step("A feature not run yet says so", async () => {
+    await t.step("A feature built is captured on its own", async () => {
       await t.goFeature(made.heart.id);
       await t.tap(t.page.getByRole("tab", { name: /Build/ }));
-      const products = t.page.getByRole("region", { name: "Screens this changed" }).getByRole("listitem", { name: "Products" });
+      const panel = t.page.getByRole("region", { name: "Screens this changed" });
+      await t.see(panel.getByText("1 screen looks the same: Products"), 30_000);
+      await t.see(t.page.getByText(/Screen check passed · Products/));
+    });
+    await t.step("With captures off, a new build offers to turn them back on", async () => {
+      const setup = await t.rpc("repo.setup", { repo: t.repo });
+      await t.rpc("config.save", { repo: t.repo, config: { ...setup.config, auto_runs: false } });
+      t.scenario([{ mode: "edit", match: "Sale badge", edits: { "src/products.js": "export const screen = \"Products\";\nexport const sale = true;\n" }, text: "A sale badge on products." }]);
+      const sale = await t.feature("Sale badge on products\nShow a badge on discounted products.");
+      await t.goFeature(sale.id);
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      const panel = t.page.getByRole("region", { name: "Screens this changed" });
+      const products = panel.getByRole("listitem", { name: "Products" });
       await t.see(products.getByText("Not run in this feature yet"), 15_000);
-      await t.see(products.getByText("No journey added or changed"));
+      await t.see(panel.getByText("Captures after builds are off"));
+      await panel.scrollIntoViewIfNeeded();
+      made.sale = sale;
+    });
+    await t.step("The off card in dark mode", async () => {
+      await t.theme("dark");
+      await t.goFeature(made.sale.id);
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      await t.see(t.page.getByRole("region", { name: "Screens this changed" }).getByText("Captures after builds are off"), 15_000);
+    });
+    await t.step("Turn on hides the card", async () => {
+      const sale = made.sale;
+      const panel = t.page.getByRole("region", { name: "Screens this changed" });
+      await t.tap(panel.getByRole("button", { name: "Turn on" }));
+      await t.until(async () => (await t.rpc("qa.screens", { repo: t.repo, id: sale.id })).auto_runs, { what: "captures back on" });
+      await panel.getByText("Captures after builds are off").waitFor({ state: "detached", timeout: 10_000 });
     });
     await t.step("Dark and Korean", async () => {
       await t.theme("dark");

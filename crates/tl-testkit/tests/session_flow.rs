@@ -605,6 +605,7 @@ fn design_prompt_points_at_existing_screens_ui_kit_and_reference_shots() {
 fn a_map_run_keeps_its_evidence_and_sends_a_failed_step_back() {
     let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
     let (app, prompts, _, processes, runs) = app_parts(script);
+    app.save_config(&tl_core::RepoConfig { auto_runs: Some(false), ..tl_core::RepoConfig::default() }).expect("saves");
     let f = app.create_feature("Cancel reasons").expect("creates");
     app.approve_spec(&f.id).expect("approves");
     app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
@@ -966,7 +967,6 @@ fn after_a_build_changed_screens_run_in_the_feature_folder_and_compare_with_the_
     let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
     let (app, _, _, processes, runs) = app_parts(script);
     app.save_map(&app.draft_map().expect("drafts")).expect("saves");
-    app.save_config(&tl_core::RepoConfig { auto_runs: true, ..tl_core::RepoConfig::default() }).expect("turns auto-runs on");
 
     app.run_screen("home").expect("runs on the repository");
     let base = app.screen_runs("home", None).expect("runs")[0].id.clone();
@@ -1128,10 +1128,11 @@ fn run_all_goes_screen_by_screen_and_keeps_how_each_went() {
 }
 
 #[test]
-fn auto_runs_stay_off_unless_the_repository_turns_them_on() {
+fn auto_runs_stay_off_when_the_repository_turns_them_off() {
     let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
     let (app, _, _, processes, _) = app_parts(script);
     app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    app.save_config(&tl_core::RepoConfig { auto_runs: Some(false), ..tl_core::RepoConfig::default() }).expect("turns auto-runs off");
     let f = app.create_feature("Cancel reasons").expect("creates");
     app.approve_spec(&f.id).expect("approves");
     app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
@@ -1140,6 +1141,56 @@ fn auto_runs_stay_off_unless_the_repository_turns_them_on() {
     assert!(!app.feature_screens(&f.id).expect("screens").auto_runs);
     app.run_feature_screens(&f.id).expect("runs on request");
     wait_until("the run to start", || !processes.started.lock().expect("lock").is_empty());
+}
+
+#[test]
+fn auto_runs_are_on_until_turned_off_and_never_pile_up() {
+    let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
+    let (app, _, _, processes, _) = app_parts(script);
+    app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    assert!(app.feature_screens(&f.id).expect("screens").auto_runs, "on without a setting");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
+    wait_until("the auto-run to start", || processes.started.lock().expect("lock").iter().any(|s| s.0.ends_with("#FEAT-1")));
+    wait_until("the build to end", || app.feature(&f.id).expect("loads").last_run.is_some_and(|r| !r.running));
+    app.send_message(&f.id, "Build it again", SendOptions::default()).expect("builds again");
+    wait_until("the second build to end", || app.feature(&f.id).expect("loads").last_run.is_some_and(|r| !r.running));
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    let queue = app.queue_view();
+    assert!(queue.current.as_ref().is_some_and(|q| q.auto) && queue.waiting.is_empty(), "one run per feature: {queue:?}");
+    assert_eq!(processes.started.lock().expect("lock").iter().filter(|s| s.0.ends_with("#FEAT-1")).count(), 1);
+}
+
+#[test]
+fn auto_runs_wait_while_the_mac_is_short_on_memory() {
+    PROBES.with(|p| p.strained.store(true, std::sync::atomic::Ordering::SeqCst));
+    let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
+    let (app, _, _, processes, _) = app_parts(script);
+    app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    assert!(processes.started.lock().expect("lock").is_empty());
+    assert!(app.queue_view().current.is_none());
+}
+
+#[test]
+fn a_missing_tool_asks_to_be_fixed_instead_of_failing_the_auto_run() {
+    let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
+    let (app, _, _, processes, _) = app_parts(script);
+    let map = app.draft_map().expect("drafts");
+    let command = map.areas.iter().flat_map(|a| &a.screens).find(|s| s.id == "home").and_then(|s| s.command()).expect("home has a journey command");
+    let program = command.split_whitespace().next().expect("program").to_string();
+    app.save_map(&map).expect("saves");
+    PROBES.with(|p| p.set(tl_core::blocker::Probe::Cli { name: program.clone() }, tl_core::blocker::ProbeState::Missing));
+    let f = app.create_feature("Cancel reasons").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
+    wait_until("it to ask", || app.queue_view().ready.is_some_and(|r| matches!(&r.goal, tl_core::ready::ReadyGoal::Feature { feature, .. } if *feature == f.id)));
+    assert!(processes.started.lock().expect("lock").iter().all(|s| !s.0.ends_with("#FEAT-1")), "no run fails on a missing {program}");
+    assert!(app.queue_view().ready.expect("ready").items.iter().any(|i| i.id == format!("cli:{program}")));
 }
 
 fn deploy_waits(app: &App, config: &mut tl_core::RepoConfig) {

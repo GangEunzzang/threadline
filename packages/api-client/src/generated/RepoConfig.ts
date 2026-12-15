@@ -51,9 +51,9 @@ design_guides?: Array<string>,
  */
 docs_drafts?: boolean, 
 /**
- * After the agent builds, run the journeys of the screens the feature changed. Off unless the team turns it on.
+ * After the agent builds, run the journeys of the screens the feature changed. On unless the team turns it off.
  */
-auto_runs?: boolean, 
+auto_runs?: boolean | null, 
 /**
  * The map changes only by hand. Unless set, it follows the code: new routes, removed routes and changed screens.
  */
