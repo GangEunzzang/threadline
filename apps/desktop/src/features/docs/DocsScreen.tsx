@@ -133,7 +133,7 @@ export function DocsScreen({ repo, path: routePath }: { repo: RepoInfo; path?: s
   const file = useFileUnder(repo.path);
   const [place, setPlace] = useState<Place>({ kind: "all" });
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const dated = (d: IaDoc) => passes(filters, { features: d.feature ? [d.feature] : [], shipped: null, at: d.feature ? (features.find((f) => f.id === d.feature)?.updated_ms ?? null) : null });
+  const dated = (d: IaDoc) => passes(filters, { features: d.feature ? [d.feature] : [], shipped: null, at: Math.max(d.changed_ms ?? 0, d.feature ? (features.find((f) => f.id === d.feature)?.updated_ms ?? 0) : 0) || null });
   const inPlace = (d: IaDoc) => (place.kind === "all" ? true : place.kind === "screen" ? d.screen === place.id : !d.kind);
   const here = ia.docs.filter(inPlace);
   const shown = here.filter(dated);

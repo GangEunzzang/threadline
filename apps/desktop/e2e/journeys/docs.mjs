@@ -14,6 +14,11 @@ export default {
       await t.see(t.page.getByRole("heading", { name: "Checkout" }));
       await t.see("Each line is price times quantity.");
     });
+    await t.step("7 days keeps the docs committed this week", async () => {
+      await t.tap(t.page.getByRole("tab", { name: "7 days" }));
+      await t.see(t.page.getByRole("region", { name: "Unsorted" }).getByRole("button", { name: "Checkout", exact: true }));
+      await t.tap(t.page.getByRole("tab", { name: "Any time" }));
+    });
     await t.step("Dark mode", async () => {
       await t.theme("dark");
       await t.see(t.page.getByRole("heading", { name: "Checkout" }));
@@ -96,8 +101,17 @@ export default {
 
   "A screen with no docs": async (t) => {
     const tree = t.page.getByRole("navigation", { name: "Areas and screens" });
-    await t.step("An Expo app whose docs sit under no screen", async () => {
-      await t.open(t.fixture("pocket"), { name: "docs" });
+    await t.step("An Expo app whose docs sit under no screen, last committed two months ago", async () => {
+      const old = `${Math.floor(Date.now() / 1000) - 60 * 86_400} +0000`;
+      Object.assign(process.env, { GIT_AUTHOR_DATE: old, GIT_COMMITTER_DATE: old });
+      let repo;
+      try {
+        repo = t.fixture("pocket");
+      } finally {
+        delete process.env.GIT_AUTHOR_DATE;
+        delete process.env.GIT_COMMITTER_DATE;
+      }
+      await t.open(repo, { name: "docs" });
       await t.see(t.page.getByRole("region", { name: "Engineering" }).getByRole("button", { name: "Pocket", exact: true }));
     });
     await t.step("Every screen shows its count, long names cut short", async () => {

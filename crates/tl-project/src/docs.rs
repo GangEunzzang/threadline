@@ -22,6 +22,31 @@ fn image_type(path: &str) -> Option<&'static str> {
     }
 }
 
+const COMMITS_LOOKED_AT: &str = "400";
+
+type CommitTimes = (std::collections::HashMap<String, i64>, std::collections::HashSet<String>);
+
+fn git_out(root: &Path, args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new("git").args(["-c", "core.quotepath=off"]).args(args).current_dir(root).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Each path's newest commit time among the last few hundred commits, and the paths changed or new since, relative to `root`; None outside a git repository.
+fn commit_times(root: &Path) -> Option<CommitTimes> {
+    let log = git_out(root, &["log", "-n", COMMITS_LOOKED_AT, "--relative", "--format=@%ct", "--name-only", "--no-renames"])?;
+    let dirty = git_out(root, &["ls-files", "-m", "-o", "--exclude-standard"]).unwrap_or_default().lines().map(String::from).collect();
+    let mut times = std::collections::HashMap::new();
+    let mut at = 0i64;
+    for line in log.lines() {
+        if let Some(secs) = line.strip_prefix('@') {
+            at = secs.trim().parse::<i64>().unwrap_or(0) * 1000;
+        } else if !line.is_empty() {
+            times.entry(line.to_string()).or_insert(at);
+        }
+    }
+    Some((times, dirty))
+}
+
 fn checked(path: &str) -> PortResult<&str> {
     let path = path.trim_start_matches("./");
     if safe_path(path) {
@@ -35,6 +60,7 @@ impl DocFiles for LocalDocs {
     fn list(&self, root: &Path, scope: &ScanScope) -> Vec<DocEntry> {
         let mut files = Vec::new();
         crate::walk_files(root, 8, &mut files);
+        let committed = commit_times(root);
         let mut docs: Vec<DocEntry> = files
             .iter()
             .filter_map(|f| f.strip_prefix(root).ok().map(|r| (f, r.to_string_lossy().replace('\\', "/"))))
@@ -42,7 +68,13 @@ impl DocFiles for LocalDocs {
             .take(MAX_DOCS)
             .map(|(f, rel)| {
                 let text = fs::metadata(f).ok().filter(|m| m.len() <= MAX_TEXT).and_then(|_| fs::read_to_string(f).ok()).unwrap_or_default();
-                DocEntry { title: title_of(&rel, &text), path: rel }
+                let modified = || fs::metadata(f).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64);
+                let changed_ms = match &committed {
+                    Some((_, dirty)) if dirty.contains(&rel) => modified(),
+                    Some((times, _)) => times.get(&rel).copied(),
+                    None => modified(),
+                };
+                DocEntry { title: title_of(&rel, &text), path: rel, changed_ms }
             })
             .collect();
         docs.sort_by(|a, b| a.path.cmp(&b.path));
@@ -115,6 +147,31 @@ mod tests {
         assert!(docs.write(&d, "src/main.rs", "x").is_err());
         assert_eq!(docs.image(&d, "docs/img/a.png").expect("image"), "data:image/png;base64,AQID");
         assert!(docs.image(&d, "README.md").is_err());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_doc_changed_when_its_newest_commit_landed() {
+        let d = std::env::temp_dir().join(format!("tl-docs-dates-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("docs")).expect("dirs");
+        let git = |args: &[&str], date: &str| {
+            let ok = std::process::Command::new("git").args(args).current_dir(&d).env("GIT_AUTHOR_DATE", date).env("GIT_COMMITTER_DATE", date).env("GIT_AUTHOR_NAME", "t").env("GIT_AUTHOR_EMAIL", "t@t").env("GIT_COMMITTER_NAME", "t").env("GIT_COMMITTER_EMAIL", "t@t").output().expect("git").status.success();
+            assert!(ok, "git {args:?}");
+        };
+        git(&["init", "-q"], "");
+        fs::write(d.join("README.md"), "# Shop\n").expect("w");
+        fs::write(d.join("docs/guide.md"), "Intro\n").expect("w");
+        git(&["add", "-A"], "");
+        git(&["commit", "-q", "-m", "one"], "1700000000 +0000");
+        fs::write(d.join("docs/guide.md"), "Intro, again\n").expect("w");
+        git(&["commit", "-q", "-am", "two"], "1700086400 +0000");
+        fs::write(d.join("docs/draft.md"), "# Draft\n").expect("w");
+        let list = LocalDocs.list(&d, &ScanScope::default());
+        let at = |p: &str| list.iter().find(|e| e.path == p).and_then(|e| e.changed_ms);
+        assert_eq!(at("README.md"), Some(1_700_000_000_000));
+        assert_eq!(at("docs/guide.md"), Some(1_700_086_400_000));
+        assert!(at("docs/draft.md").is_some_and(|t| t > 1_700_086_400_000), "not committed yet, so the file's own time");
         let _ = fs::remove_dir_all(&d);
     }
 }

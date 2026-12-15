@@ -1365,7 +1365,7 @@
                 "Sidebar → Docs",
                 "Open checkout.md"
               ],
-              "pass_when": "The document renders with its heading 'Checkout'",
+              "pass_when": "The document renders with its heading 'Checkout', and 7 days still lists the docs committed this week",
               "watch_out": "Only Markdown under the repository shows; images load through the daemon.",
               "command": "node apps/desktop/e2e/run.mjs docs"
             },
