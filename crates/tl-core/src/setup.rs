@@ -39,6 +39,9 @@ pub struct RepoConfig {
     /// Paths that map drafts and design scans leave out, e.g. `frontend/**`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ignore: Vec<String>,
+    /// Paths Docs leaves out on top of `ignore`, e.g. `notes/**`. `!e2e` brings back a folder Docs skips by default (test fixtures and e2e).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub docs_ignore: Vec<String>,
     /// Design rules the agent reads before drawing (files or folders, in or outside the repository), e.g. a design system's DESIGN-LANGUAGE.md.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub design_guides: Vec<String>,
@@ -82,6 +85,8 @@ pub struct RepoConfig {
 pub struct ScanScope {
     pub app: Option<String>,
     pub ignore: Vec<String>,
+    /// Docs only: more paths to leave out, and `!name` for a default-skipped folder to keep.
+    pub docs_ignore: Vec<String>,
 }
 
 /// A heavy folder given to each new feature folder: cloned (each folder owns its copy) or linked (one folder for all).
@@ -136,19 +141,33 @@ impl RepoConfig {
 
     pub fn scope(&self) -> ScanScope {
         let app = self.app.as_deref().map(|a| a.trim().trim_matches('/').to_string()).filter(|a| !a.is_empty() && a != ".");
-        ScanScope { app, ignore: self.ignore.iter().map(|i| i.trim().to_string()).filter(|i| !i.is_empty()).collect() }
+        let clean = |list: &[String]| list.iter().map(|i| i.trim().to_string()).filter(|i| !i.is_empty()).collect();
+        ScanScope { app, ignore: clean(&self.ignore), docs_ignore: clean(&self.docs_ignore) }
     }
 }
 
 impl ScanScope {
     /// `path` is relative to the repository root. A pattern matches the path itself or anything under it; a trailing `/**` or `/` is the same as none.
     pub fn ignores(&self, path: &str) -> bool {
-        let path = path.trim_start_matches("./");
-        self.ignore.iter().any(|pattern| {
-            let prefix = pattern.trim_start_matches("./").trim_end_matches("**").trim_end_matches('/');
-            !prefix.is_empty() && (path == prefix || path.starts_with(&format!("{prefix}/")))
-        })
+        matches_any(&self.ignore, path)
     }
+
+    /// Left out of Docs: ignored paths, `docs_ignore` paths, and the default-skipped folders `docs_ignore` doesn't bring back with `!name`.
+    pub fn docs_ignores(&self, path: &str, skipped_by_default: &[&str]) -> bool {
+        let path = path.trim_start_matches("./");
+        let kept = |dir: &str| self.docs_ignore.iter().any(|p| p.strip_prefix('!').map(|k| k.trim().trim_matches('/')) == Some(dir));
+        let plain: Vec<String> = self.docs_ignore.iter().filter(|p| !p.starts_with('!')).cloned().collect();
+        self.ignores(path) || matches_any(&plain, path) || path.split('/').rev().skip(1).any(|dir| skipped_by_default.contains(&dir) && !kept(dir))
+    }
+}
+
+/// A pattern matches the path itself or anything under it; a trailing `/**` or `/` is the same as none.
+fn matches_any(patterns: &[String], path: &str) -> bool {
+    let path = path.trim_start_matches("./");
+    patterns.iter().any(|pattern| {
+        let prefix = pattern.trim_start_matches("./").trim_end_matches("**").trim_end_matches('/');
+        !prefix.is_empty() && (path == prefix || path.starts_with(&format!("{prefix}/")))
+    })
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

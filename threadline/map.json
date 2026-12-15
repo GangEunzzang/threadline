@@ -267,9 +267,10 @@
               "name": "From an issue without a tracker",
               "steps": [
                 "New feature",
-                "From an issue"
+                "From an issue",
+                "Look at the sign-in rows"
               ],
-              "pass_when": "It says to connect GitHub, Linear or Jira",
+              "pass_when": "It says to connect GitHub, Linear or Jira and shows their sign-in rows in place, with no detour to Settings",
               "watch_out": "The gh stand-in is signed out, so GitHub issues are not offered",
               "command": "node apps/desktop/e2e/run.mjs features"
             },
@@ -1378,9 +1379,10 @@
               "name": "Read a doc",
               "steps": [
                 "Sidebar → Docs",
+                "Add READMEs under e2e/fixtures and __tests__",
                 "Open checkout.md"
               ],
-              "pass_when": "The document renders with its heading 'Checkout', and 7 days still lists the docs committed this week",
+              "pass_when": "Test fixture READMEs aren't listed, the document renders with its heading 'Checkout', and 7 days still lists the docs committed this week",
               "watch_out": "Only Markdown under the repository shows; images load through the daemon.",
               "command": "node apps/desktop/e2e/run.mjs docs"
             },
@@ -2404,7 +2406,8 @@
               "steps": [
                 "Open every sidebar page",
                 "Press every tree item, tab and segment, and pick every filter option",
-                "Go back to the first item of each list"
+                "Go back to the first item of each list",
+                "Do it all again in dark"
               ],
               "pass_when": "Every state has content or an empty-state message in each pane, no page errors, no spinner older than 10 s, and the highlight is on what was clicked last",
               "watch_out": "Bounded: 70 presses a page, 24 items a list, 6 options a filter. CRAWL_SHOTS=all keeps a screenshot of every state; otherwise only failing states keep one (crawl-<fixture>/).",

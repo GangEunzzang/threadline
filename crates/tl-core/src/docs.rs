@@ -110,6 +110,9 @@ pub struct ProposedEdit {
 
 const SKIP_DIRS: &[&str] = &["node_modules", "target", "dist", "build", "vendor", "coverage", "threadline"];
 
+/// Test folders whose READMEs describe sample apps, not this one. `docs_ignore: ["!e2e"]` keeps one.
+pub const TEST_DIRS: &[&str] = &["fixtures", "__fixtures__", "test-fixtures", "testdata", "e2e", "__tests__", "__mocks__", "__snapshots__"];
+
 /// The map's own changelog is the one Markdown file under `threadline/` that reads as a doc.
 const MAP_CHANGELOG: &str = "threadline/map-changelog.md";
 
@@ -117,7 +120,7 @@ const MAP_CHANGELOG: &str = "threadline/map-changelog.md";
 /// With an app folder, nested docs come from that folder only; the root's own files always count.
 pub fn is_doc(rel: &str, scope: &ScanScope) -> bool {
     let rel = rel.trim_start_matches("./");
-    if !is_markdown(rel) || scope.ignores(rel) || !safe_path(rel) {
+    if !is_markdown(rel) || scope.docs_ignores(rel, TEST_DIRS) || !safe_path(rel) {
         return false;
     }
     if rel == MAP_CHANGELOG {
@@ -374,7 +377,22 @@ mod tests {
     use crate::ids::RunId;
 
     fn scope(app: Option<&str>, ignore: &[&str]) -> ScanScope {
-        ScanScope { app: app.map(String::from), ignore: ignore.iter().map(|s| s.to_string()).collect() }
+        ScanScope { app: app.map(String::from), ignore: ignore.iter().map(|s| s.to_string()).collect(), docs_ignore: Vec::new() }
+    }
+
+    #[test]
+    fn test_fixture_folders_stay_out_unless_brought_back() {
+        let s = scope(None, &[]);
+        assert!(!is_doc("apps/desktop/e2e/fixtures/shop/README.md", &s));
+        assert!(!is_doc("e2e/README.md", &s));
+        assert!(!is_doc("src/__tests__/README.md", &s));
+        assert!(!is_doc("pkg/testdata/README.md", &s));
+        assert!(is_doc("packages/fixtures-kit-docs/README.md", &s), "only whole folder names");
+        let custom = ScanScope { docs_ignore: vec!["!e2e".into(), "notes".into()], ..ScanScope::default() };
+        assert!(is_doc("e2e/README.md", &custom));
+        assert!(!is_doc("e2e/fixtures/README.md", &custom));
+        assert!(!is_doc("notes/README.md", &custom));
+        assert!(is_doc("README.md", &custom));
     }
 
     #[test]

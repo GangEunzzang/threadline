@@ -5,10 +5,10 @@ import {
   type IssueSource,
   type RepoInfo,
 } from "@threadline/api-client";
-import { Button } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
+import { TrackerRows } from "../../shared/connect/Trackers";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
 import { startParams } from "./BranchFrom";
@@ -21,11 +21,10 @@ const LABEL: Record<IssueSource, string> = {
 };
 
 const text: Dict<
-  "connect" | "openSettings" | "tracker" | "searchOpen" | "searchYours" | "search" | "loading" | "noneMatch" | "none" | "noneAssigned" | "start"
+  "connect" | "tracker" | "searchOpen" | "searchYours" | "search" | "loading" | "noneMatch" | "none" | "noneAssigned" | "start"
 > = {
   en: {
     connect: "Connect GitHub, Linear or Jira to start features from issues.",
-    openSettings: "Open Settings",
     tracker: "Issue tracker",
     searchOpen: "Search open issues",
     searchYours: "Search your open issues",
@@ -38,7 +37,6 @@ const text: Dict<
   },
   ko: {
     connect: "GitHub, Linear, Jira를 연결하면 이슈에서 기능을 시작할 수 있어요.",
-    openSettings: "설정 열기",
     tracker: "이슈 트래커",
     searchOpen: "열린 이슈 검색",
     searchYours: "내 열린 이슈 검색",
@@ -89,7 +87,9 @@ export function IssuePicker({ repo, from }: { repo: RepoInfo; from: string }) {
     return (
       <div className={styles.issueEmpty}>
         <p>{t("connect")}</p>
-        <Button onClick={() => go({ name: "settings" })}>{t("openSettings")}</Button>
+        <div className={styles.trackers}>
+          <TrackerRows repo={repo.path} />
+        </div>
       </div>
     );
   }

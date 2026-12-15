@@ -4,6 +4,8 @@
 .docRow { display: flex; align-items: center; gap: 2px; }
 .docRow > :first-child { flex: 1; min-width: 0; }
 .main { flex: 1; min-width: 0; overflow-y: auto; }
+.sideWide { flex: 1; width: auto; border-right: 0; }
+.sideWide > * { max-width: 420px; }
 .article { max-width: 820px; margin: 0 auto; padding: 24px 36px 72px; display: flex; flex-direction: column; gap: 14px; }
 
 .searchBox { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); background: var(--tl-panel); color: var(--tl-muted); }

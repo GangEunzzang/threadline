@@ -40,8 +40,9 @@
 .issueLabels { font-size: var(--tl-size-meta); color: var(--tl-muted); }
 .issueGo { font-size: var(--tl-size-meta); font-weight: var(--tl-weight-strong); color: var(--tl-accent); opacity: 0; }
 .issueNone { padding: 14px 8px; color: var(--tl-muted); font-size: var(--tl-size-meta); }
-.issueEmpty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 18px 20px; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }
+.issueEmpty { display: flex; flex-direction: column; gap: 6px; padding: 14px 20px 4px; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }
 .issueEmpty p { margin: 0; color: var(--tl-sub); }
+.trackers { display: flex; flex-direction: column; }
 .startRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .branch { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--tl-size-meta); color: var(--tl-sub); }
 .branchLabel { flex: none; }
