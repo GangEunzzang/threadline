@@ -3,6 +3,7 @@ import styles from "./Icon.module.css";
 const paths = {
   features: "M3 4h10M3 8h10M3 12h6",
   plus: "M8 3v10M3 8h10",
+  minus: "M4 8h8",
   search: "M7 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM10 10l3 3",
   branch: "M5 2.5v5M5 10.5v3M11 7.5c0 2-3 2-6 3M5 4a1.5 1.5 0 1 0 0-3M11 6a1.5 1.5 0 1 0 0-3",
   folder: "M2.5 4.5h4l1.5 1.5h5.5v6.5h-11z",

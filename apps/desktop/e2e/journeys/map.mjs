@@ -304,8 +304,8 @@ export default {
   },
 
   [NO_JOURNEY]: async (t) => {
-    const map = { areas: [{ name: "Shop", screens: [shopScreen("home", "Home", "/", ["index.html"], "node journeys/home.mjs"), shopScreen("extra", "Screens extra", "/extra", ["src/extra.js"], "node journeys/screens-extra.mjs", "Extra screens")] }] };
-    await t.open(t.fixture("shop", { files: { "threadline/map.json": map } }), { name: "map" });
+    const map = { areas: [{ name: "Shop", screens: [shopScreen("home", "Home", "/", ["index.html"], "node journeys/home.mjs"), shopScreen("extra", "Screens extra", "/extra", ["src/extra.js"], "node journeys/screens-extra.mjs", "Extra screens"), shopScreen("deps", "Packages", "/deps", ["src/deps.js"], "node journeys/deps.mjs", "Needs a package")] }] };
+    await t.open(t.fixture("shop", { files: { "threadline/map.json": map, "journeys/deps.mjs": 'import "a-package-nobody-installed";\n' } }), { name: "map" });
     await t.step("Run all", async () => {
       await t.tap(t.page.getByRole("button", { name: "Run all", exact: true }));
       await t.until(async () => (await t.rpc("map.get", { repo: t.repo })).queue.batch?.finished_ms, { timeout: 40_000, what: "Run all to finish" });
@@ -317,6 +317,12 @@ export default {
       const extra = view.screens.find((s) => s.id === "extra");
       if (extra.health !== "no_journey") throw new Error(`extra is ${extra.health}`);
       if (view.queue.batch.items.find((i) => i.screen === "extra").outcome !== "skipped") throw new Error("Run all counted it");
+    });
+    await t.step("A journey whose package isn't installed fails instead of being skipped", async () => {
+      const view = await t.rpc("map.get", { repo: t.repo });
+      const deps = view.screens.find((s) => s.id === "deps");
+      if (deps.health === "no_journey") throw new Error("a missing package was taken for a missing journey file");
+      if (view.queue.batch.items.find((i) => i.screen === "deps").outcome !== "failed") throw new Error("Run all skipped it");
     });
     await t.step("Korean", async () => {
       await t.lang("ko");

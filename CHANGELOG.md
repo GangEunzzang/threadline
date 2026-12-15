@@ -114,6 +114,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- A map journey that fails because a package isn't installed (`Cannot find package 'playwright'`) now counts as failed instead of **No journey**, so **Run all** on a fresh clone no longer skips every screen. Runs that found no journey file stay out of **Done**, and a Run all where nothing passed or failed no longer shows a green check.
+
 - In a 1280×800 window with the guide open, a feature's title no longer disappears from the header (the tools there drop their labels and keep their icons), the stage tabs no longer overlap (their notes hide and the chat column narrows), and **All work** rows keep the feature title instead of collapsing it to nothing.
 - **Automations** with nothing in it shows one **New automation** button instead of two.
 - The click-everything crawler crawls a repository given with `CRAWL_REPO` instead of its Repository setup screen, and `E2E_VIEWPORT=1280x800` runs any journey at another window size.

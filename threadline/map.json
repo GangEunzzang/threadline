@@ -1313,7 +1313,7 @@
                 "Map a screen whose command names a missing journey file",
                 "Run all"
               ],
-              "pass_when": "The screen says No journey, Run all counts it skipped, not failed",
+              "pass_when": "The screen says No journey, Run all counts it skipped, not failed; a journey whose package isn't installed still fails",
               "watch_out": "Only a run with zero steps and a missing-file error counts",
               "command": "node apps/desktop/e2e/run.mjs map"
             },
