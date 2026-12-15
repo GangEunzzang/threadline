@@ -16,7 +16,7 @@ import { DocsScreen } from "../features/docs";
 import { ReleasesScreen } from "../features/releases";
 import { PluginPanelScreen } from "../features/plugins";
 import { SessionsScreen } from "../features/session-history";
-import { DoneScreen, useAnyFeature, useNeedsYouCount, WorkScreen } from "../features/work";
+import { DoneScreen, ReviewScreen, useAnyFeature, useNeedsYouCount, WorkScreen } from "../features/work";
 import { furthest, GuidePanel } from "../features/guide";
 import { NewFeatureScreen } from "../features/new-feature";
 import { WorkersScreen } from "../features/orchestration";
@@ -160,13 +160,14 @@ function Screens() {
   );
 }
 
-const GLOBAL_VIEWS = new Set<View["name"]>(["work", "done", "settings", "bots", "shortcuts", "agents", "resources"]);
+const GLOBAL_VIEWS = new Set<View["name"]>(["work", "done", "review", "settings", "bots", "shortcuts", "agents", "resources"]);
 
 function RepoScreens({ repo, view }: { repo: RepoInfo; view: View }) {
   return (
     <>
       {view.name === "work" && <WorkScreen />}
       {view.name === "done" && <DoneScreen />}
+      {view.name === "review" && <ReviewScreen />}
     {(view.name === "features" || view.name === "inbox") && <FeatureListScreen repo={repo} />}
       {view.name === "new" && <NewFeatureScreen key={view.from ?? "write"} repo={repo} from={view.from} />}
       {view.name === "feature" && <FeatureScreen key={view.id} repo={repo} id={view.id} />}

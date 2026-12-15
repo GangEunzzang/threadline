@@ -172,6 +172,8 @@ export type { QueuedRun } from "./generated/QueuedRun";
 export type { RunComparison } from "./generated/RunComparison";
 export type { Region } from "./generated/Region";
 export type { ScreenVisual } from "./generated/ScreenVisual";
+export type { ReviewPack } from "./generated/ReviewPack";
+export type { AreaDiff } from "./generated/AreaDiff";
 export type { ShotCompare } from "./generated/ShotCompare";
 export type { VisualBadge } from "./generated/VisualBadge";
 export type { VisualDiff } from "./generated/VisualDiff";

@@ -18,7 +18,7 @@ const text: Dict<
   | "title" | "newOne" | "newMany" | "caughtUp" | "sub" | "show" | "unread" | "all" | "markAll" | "select" | "selectAll" | "selected"
   | "openPrs" | "ship" | "review" | "archive" | "clear" | "markUnread" | "open" | "openPr" | "archived" | "undo"
   | "build_ok" | "build_bad" | "design_ok" | "design_bad" | "checks_ok" | "checks_bad" | "pr_opened" | "merged" | "pr_checks_ok" | "pr_checks_bad" | "map_run_ok" | "map_run_bad"
-  | "into" | "options" | "failing" | "emptyTitle" | "emptyBody" | "allWork" | "noneNew" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "shipFailed" | "shipBlocked" | "repoMap"
+  | "into" | "options" | "failing" | "emptyTitle" | "emptyBody" | "allWork" | "noneNew" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "shipFailed" | "shipBlocked" | "repoMap" | "oneByOne"
 > = {
   en: {
     title: "Done",
@@ -70,6 +70,7 @@ const text: Dict<
     shipFailed: "{id}: {error}",
     shipBlocked: "{id} can’t open a pull request: {reason}",
     repoMap: "Map",
+    oneByOne: "Review one by one",
   },
   ko: {
     title: "완료",
@@ -121,6 +122,7 @@ const text: Dict<
     shipFailed: "{id}: {error}",
     shipBlocked: "{id} PR을 열 수 없어요: {reason}",
     repoMap: "지도",
+    oneByOne: "하나씩 검토",
   },
 };
 
@@ -308,9 +310,16 @@ export function DoneScreen() {
         crumbs={[{ label: t("title") }]}
         right={
           sorted.length > 0 && (
-            <Button kind="secondary" icon={<Icon name="check" size={14} />} disabled={unreadCount === 0} onClick={() => reviewAll()}>
-              {t("markAll")}
-            </Button>
+            <span className={styles.headActions}>
+              {sorted.some((d) => d.item.feature) && (
+                <Button kind="ghost" icon={<Icon name="eyes" size={14} />} onClick={() => go({ name: "review" })}>
+                  {t("oneByOne")}
+                </Button>
+              )}
+              <Button kind="secondary" icon={<Icon name="check" size={14} />} disabled={unreadCount === 0} onClick={() => reviewAll()}>
+                {t("markAll")}
+              </Button>
+            </span>
           )
         }
       />

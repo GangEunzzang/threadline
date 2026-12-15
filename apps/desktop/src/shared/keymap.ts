@@ -2,7 +2,7 @@ import { call } from "@threadline/api-client";
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
 
-export type Scope = "global" | "feature" | "review" | "composer" | "commit" | "terminal" | "files" | "map";
+export type Scope = "global" | "feature" | "review" | "composer" | "commit" | "terminal" | "files" | "map" | "packs";
 
 export type CommandId =
   | "palette" | "shortcuts" | "jumpFeature" | "newFeature" | "allWork" | "allFeatures" | "back" | "settings" | "nextNeedsYou"
@@ -10,7 +10,8 @@ export type CommandId =
   | "nextFile" | "prevFile" | "nextChange" | "prevChange" | "markViewed"
   | "send" | "newLine" | "recall" | "mention" | "insertPrompt" | "findChat" | "startSpec" | "commit" | "saveFile"
   | "splitRight" | "splitDown" | "termFind" | "termClear"
-  | "followRun" | "focusDevice" | "popOutDevice";
+  | "followRun" | "focusDevice" | "popOutDevice"
+  | "nextPack" | "prevPack" | "approvePack" | "sendBackPack" | "selectPack";
 
 export type CommandDef = { id: CommandId; scope: Scope; keys: string | null; fixed?: boolean };
 
@@ -52,6 +53,11 @@ export const COMMANDS: CommandDef[] = [
   { id: "followRun", scope: "map", keys: "P", fixed: true },
   { id: "focusDevice", scope: "map", keys: "F", fixed: true },
   { id: "popOutDevice", scope: "map", keys: "O", fixed: true },
+  { id: "nextPack", scope: "packs", keys: "J", fixed: true },
+  { id: "prevPack", scope: "packs", keys: "K", fixed: true },
+  { id: "approvePack", scope: "packs", keys: "A", fixed: true },
+  { id: "sendBackPack", scope: "packs", keys: "R", fixed: true },
+  { id: "selectPack", scope: "packs", keys: "X", fixed: true },
 ];
 
 const BY_ID = new Map(COMMANDS.map((c) => [c.id, c]));

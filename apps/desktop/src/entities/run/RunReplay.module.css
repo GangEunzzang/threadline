@@ -1,0 +1,5 @@
+.flip { display: flex; flex-direction: column; align-items: center; gap: var(--tl-space-4); }
+.media { display: block; max-width: 100%; max-height: 420px; object-fit: contain; border-radius: var(--tl-radius-card); background: var(--tl-sunken); outline: 1px solid var(--tl-line); outline-offset: -1px; }
+.bar { display: flex; align-items: center; gap: var(--tl-space-4); min-width: 0; max-width: 100%; }
+.meta { font-size: var(--tl-size-meta); color: var(--tl-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.waiting { padding: var(--tl-space-8); font-size: var(--tl-size-meta); color: var(--tl-muted); }

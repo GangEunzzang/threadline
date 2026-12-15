@@ -1,4 +1,5 @@
 import { renameSync } from "node:fs";
+import { REVIEW_PACKS } from "../lib/reviewPacks.mjs";
 
 /** Two repositories with work in each: the shop has a spec waiting on you, the pocket app has a feature the agent built. */
 async function twoRepos(t) {
@@ -218,4 +219,5 @@ export default {
       await t.until(async () => (await t.page.locator("aside").getByRole("button", { name: /^ghost/ }).count()) === 0, { what: "ghost to leave the sidebar" });
     });
   },
+  ...REVIEW_PACKS,
 };

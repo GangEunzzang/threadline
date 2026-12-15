@@ -17,7 +17,7 @@ import styles from "./Work.module.css";
 const text: Dict<
   | "title" | "needOne" | "needMany" | "working" | "nothing" | "summary" | "filters" | "all" | "needs" | "running" | "review" | "done"
   | "who_running" | "who_queued" | "who_you" | "who_idle" | "who_done" | "emptyTitle" | "emptyBody" | "newFeature" | "none_all" | "none_needs"
-  | "none_running" | "none_review" | "none_done" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "open" | "pr" | "noBranch" | "allRepos" | "repository"
+  | "none_running" | "none_review" | "none_done" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "open" | "pr" | "noBranch" | "allRepos" | "repository" | "reviewFinished"
 > = {
   en: {
     title: "All work",
@@ -40,6 +40,7 @@ const text: Dict<
     emptyTitle: "Nothing in progress",
     emptyBody: "Features you start in any repository show up here.",
     newFeature: "New feature",
+    reviewFinished: "Review finished",
     none_all: "Nothing in progress.",
     none_needs: "Nothing needs you.",
     none_running: "No agent is running.",
@@ -77,6 +78,7 @@ const text: Dict<
     emptyTitle: "진행 중인 작업 없음",
     emptyBody: "어느 저장소에서 시작한 기능이든 여기에 모여요.",
     newFeature: "새 기능",
+    reviewFinished: "끝난 작업 검토",
     none_all: "진행 중인 작업 없음",
     none_needs: "나를 기다리는 일 없음",
     none_running: "실행 중인 에이전트 없음",
@@ -206,7 +208,18 @@ export function WorkScreen() {
     <>
       <ScreenHeader
         crumbs={[{ label: t("title") }]}
-        right={!empty && <Button kind="primary" icon={<Icon name="plus" size={14} />} onClick={() => go({ name: "new" })}>{t("newFeature")}</Button>}
+        right={
+          !empty && (
+            <span className={styles.headActions}>
+              <Button kind="ghost" icon={<Icon name="eyes" size={14} />} onClick={() => go({ name: "review" })}>
+                {t("reviewFinished")}
+              </Button>
+              <Button kind="primary" icon={<Icon name="plus" size={14} />} onClick={() => go({ name: "new" })}>
+                {t("newFeature")}
+              </Button>
+            </span>
+          )
+        }
       />
       <div className={`${screenStyles.body} ${styles.page}`}>
         {empty ? (

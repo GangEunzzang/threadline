@@ -39,6 +39,7 @@ pub mod remote;
 pub mod pr;
 pub mod release;
 pub mod resources;
+pub mod review;
 pub mod secrets;
 pub mod prototype;
 pub mod ready;

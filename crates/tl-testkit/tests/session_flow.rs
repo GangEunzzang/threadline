@@ -1037,6 +1037,11 @@ fn after_a_build_changed_screens_run_in_the_feature_folder_and_compare_with_the_
     let again = app.screen_visual("home", &f.id).expect("reads").expect("captured");
     assert_eq!(again.visual.base.as_deref(), Some(newer.as_str()), "compared again with the newer capture on the repository");
     assert_eq!(again.visual.kind, tl_core::visual::VisualKind::Same, "the repository now looks like the feature");
+
+    let pack = app.review_pack(&f.id).expect("packs");
+    assert_eq!((pack.feature.id.clone(), pack.asked.as_str()), (f.id.clone(), "Cancel reasons"));
+    assert_eq!(pack.replay.as_ref().map(|r| r.id.as_str()), Some(run.id.as_str()), "the feature's newest run with screenshots");
+    assert_eq!(pack.screens.screens[0].visual.as_ref().map(|v| v.kind), Some(tl_core::visual::VisualKind::Same));
 }
 
 #[test]
