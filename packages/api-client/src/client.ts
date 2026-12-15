@@ -23,6 +23,7 @@ import type { FeatureMap } from "./generated/FeatureMap";
 import type { MapView } from "./generated/MapView";
 import type { MapRun } from "./generated/MapRun";
 import type { RunComparison } from "./generated/RunComparison";
+import type { ScreenVisual } from "./generated/ScreenVisual";
 import type { BlockerView } from "./generated/BlockerView";
 import type { QueueView } from "./generated/QueueView";
 import type { FeatureScreens } from "./generated/FeatureScreens";
@@ -171,6 +172,7 @@ export type Results = {
   "map.run_file": string;
   "map.send_back": FeatureView;
   "map.compare": RunComparison;
+  "map.visual": ScreenVisual | null;
   "blockers.find": BlockerView[];
   "blockers.fix": BlockerView;
   "blockers.auto": string[];

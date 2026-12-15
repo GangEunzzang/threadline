@@ -18,6 +18,7 @@ import { MapUpdates } from "./MapUpdates";
 import { useCheckoutGate } from "./checkoutGate";
 import { CheckoutCard, FixedOnMac, GetReadyPanel, showsHere, useReadyGate } from "../../entities/blocker";
 import { cardState } from "./cardState";
+import { ChangeBadge } from "./ChangeBadge";
 import { healthText, mapText } from "./mapText";
 import { useMapLayout, type MapLayout } from "./mapLayout";
 import { ActionErrors, RunAction, ScreenDetail, StateActions, useScreenActions, type DetailTab } from "./ScreenParts";
@@ -75,6 +76,7 @@ function ScreenRow({ repo, screen, view, waiting, onWatch, gate, focused = false
         ) : (
           <span className={`${styles.health} ${styles[state]}`}>{h(state)}</span>
         )}
+        <ChangeBadge repo={repo} screen={screen.id} name={screen.name} view={view} inline />
         <StateActions view={view} actions={actions} />
         <RunAction screen={screen} view={view} actions={actions} onWatch={() => onWatch(screen.id)} gate={gate} />
       </div>
@@ -128,6 +130,7 @@ function ScreenCard({ repo, screen, view, waiting, onWatch, gate, selected, onSe
           {features.length > 0 && <span className={styles.tileFeatures}>{features.length > 2 ? t.plural(features.length, "featureOne", "featureMany") : features.map((c) => c.feature).join(" · ")}</span>}
         </span>
       </button>
+      <ChangeBadge repo={repo} screen={screen.id} name={screen.name} view={view} />
       <span className={styles.tileActions}>
         <RunAction screen={screen} view={view} actions={actions} onWatch={() => onWatch(screen.id)} gate={gate} />
       </span>

@@ -1019,6 +1019,24 @@ fn after_a_build_changed_screens_run_in_the_feature_folder_and_compare_with_the_
     assert_eq!(changes, vec![Same, Screen, New, Gone]);
     assert_eq!(compared.pairs[0].screen_change, Some(0.0), "a small shift in gray is noise");
     assert!(app.compare_run("home", &base).expect("compares").baseline.is_none(), "nothing passed before the first run");
+
+    let visual = screens.screens[0].visual.as_ref().expect("compared with the repository");
+    assert_eq!((visual.kind, visual.base.as_deref()), (tl_core::visual::VisualKind::Changed, Some(base.as_str())));
+    assert_eq!(visual.lead().map(|s| (s.step.as_str(), s.after.as_deref())), Some(("Shows the total", Some("2.png"))), "the most changed step leads");
+    assert_eq!(app.screen_runs("home", Some(&f.id)).expect("runs")[0].visual.as_ref(), Some(visual), "kept with the feature's run");
+    let badge = map.screens[0].changed_by.iter().find(|c| c.feature == f.id).and_then(|c| c.visual.as_ref()).expect("the map card's badge");
+    assert_eq!((badge.kind, badge.run.as_str()), (tl_core::visual::VisualKind::Changed, run.id.as_str()));
+    let shown = app.screen_visual("home", &f.id).expect("reads").expect("captured");
+    assert_eq!((shown.run.as_str(), shown.name.as_str()), (run.id.as_str(), "Home"));
+
+    app.run_screen("home").expect("runs on the repository again");
+    let newer = app.screen_runs("home", None).expect("runs")[0].id.clone();
+    put_files(&runs, &newer, &[("manifest.json", r#"{"steps":[{"journey":"home","name":"Opens","status":"pass","screenshot":"1.png"},{"journey":"home","name":"Shows the total","status":"pass","screenshot":"2.png"}]}"#), ("1.png", "gray:12"), ("2.png", "gray:200")]);
+    let key = processes.started.lock().expect("lock").last().map(|s| s.0.clone()).expect("key");
+    processes.finished.lock().expect("lock").push((key, 0));
+    let again = app.screen_visual("home", &f.id).expect("reads").expect("captured");
+    assert_eq!(again.visual.base.as_deref(), Some(newer.as_str()), "compared again with the newer capture on the repository");
+    assert_eq!(again.visual.kind, tl_core::visual::VisualKind::Same, "the repository now looks like the feature");
 }
 
 #[test]

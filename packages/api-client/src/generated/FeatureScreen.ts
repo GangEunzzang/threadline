@@ -2,6 +2,7 @@
 import type { JourneyChange } from "./JourneyChange";
 import type { MapRun } from "./MapRun";
 import type { RunSummary } from "./RunSummary";
+import type { VisualDiff } from "./VisualDiff";
 
 /**
  * A map screen a feature changes, with the runs made in that feature's folder.
@@ -30,4 +31,8 @@ journeys: Array<JourneyChange>,
 /**
  * On the feature's map only: the feature adds the screen.
  */
-added: boolean, };
+added: boolean, 
+/**
+ * The feature's newest finished capture next to the repository's newest.
+ */
+visual?: VisualDiff | null, };

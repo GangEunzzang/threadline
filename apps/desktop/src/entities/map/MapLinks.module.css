@@ -40,3 +40,7 @@
 .featureTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--tl-weight-medium); }
 .featureMeta { flex: none; font-size: var(--tl-size-meta); color: var(--tl-muted); }
 @media (prefers-reduced-motion: reduce) { .featureRow { transition: none; } }
+.sameLine { margin: 0; padding: 0 var(--tl-space-2); font-size: var(--tl-size-meta); color: var(--tl-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tl-space-4) var(--tl-space-6); padding: var(--tl-space-5) var(--tl-space-6); border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); }
+.askText { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: var(--tl-space-1); }
+.askTitle { font-weight: var(--tl-weight-medium); }

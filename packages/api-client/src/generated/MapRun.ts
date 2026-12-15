@@ -4,6 +4,7 @@ import type { EvidenceStep } from "./EvidenceStep";
 import type { FeatureId } from "./FeatureId";
 import type { LiveStream } from "./LiveStream";
 import type { TestedCode } from "./TestedCode";
+import type { VisualDiff } from "./VisualDiff";
 
 /**
  * One run of a map screen's journeys.
@@ -52,4 +53,8 @@ pinned: boolean,
 /**
  * Its recording was deleted to save space; the step screenshots remain.
  */
-video_cleared: boolean, tested?: TestedCode | null, };
+video_cleared: boolean, tested?: TestedCode | null, 
+/**
+ * A feature's run next to the repository's newest capture of the screen.
+ */
+visual?: VisualDiff | null, };

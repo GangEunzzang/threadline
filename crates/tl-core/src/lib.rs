@@ -52,6 +52,7 @@ pub mod storage;
 pub mod say;
 pub use say::Say;
 pub mod usage;
+pub mod visual;
 pub mod orchestration;
 pub mod ping;
 
