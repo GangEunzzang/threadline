@@ -52,8 +52,8 @@ const muted = styles.stackMuted ?? "";
 const open = styles.stackOpen ?? "";
 const TONE: Record<Badge, string> = { not_shipped: muted, open, draft: muted, auto: open, merged: styles.stackMerged ?? "", closed: muted };
 const CHECKS: Record<CheckState, { key: "checksPass" | "checksFail" | "checksRun"; icon: IconName; tone: string } | null> = {
-  pass: { key: "checksPass", icon: "check", tone: styles.stackMerged ?? "" },
-  fail: { key: "checksFail", icon: "x", tone: styles.bad ?? "" },
+  pass: { key: "checksPass", icon: "check", tone: styles.iconOk ?? "" },
+  fail: { key: "checksFail", icon: "x", tone: styles.iconBad ?? "" },
   pending: { key: "checksRun", icon: "stop", tone: muted },
   skipped: null,
 };

@@ -20,9 +20,11 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
   }
   if (msg.kind !== "thread") return;
   const { repo, event } = msg;
-  client.setQueryData<Event[]>(keys.thread(repo, event.feature_id), (prev) =>
-    prev && !prev.some((e) => e.seq === event.seq) ? [...prev, event] : prev,
-  );
+  const thread = keys.thread(repo, event.feature_id);
+  client.setQueryData<Event[]>(thread, (prev) => (prev && !prev.some((e) => e.seq === event.seq) ? [...prev, event] : prev));
+  // A load already in flight may have been read before this event; load again once it lands so the event isn't lost.
+  const loading = client.getQueryCache().find<Event[]>({ queryKey: thread, exact: true });
+  if (loading?.state.fetchStatus === "fetching") void loading.promise?.finally(() => void client.invalidateQueries({ queryKey: thread, exact: true }));
   if (event.kind.type === "agent_tool" || event.kind.type === "files_changed" || event.kind.type === "run_finished") {
     if (event.kind.type !== "agent_tool" || WRITES.test(event.kind.tool)) void client.invalidateQueries({ queryKey: keys.files(repo, event.feature_id) });
   }

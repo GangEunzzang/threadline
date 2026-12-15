@@ -288,7 +288,14 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
   const closedFor = useRunViewer((s) => s.closedFor);
   const openViewer = useRunViewer((s) => s.open);
   const closeViewer = useRunViewer((s) => s.close);
-  useEffect(() => () => closeViewer(), [repo.path, closeViewer]);
+  const seen = useRef(new Set<string>());
+  useEffect(
+    () => () => {
+      closeViewer();
+      seen.current.clear();
+    },
+    [repo.path, closeViewer],
+  );
   const draft = useMutation({ mutationFn: () => call("map.draft", { repo: repo.path }), onSuccess: (m) => setEditing(m) });
   const checkout = useCheckoutGate(repo.path);
   const setQueue = useCallback((queue: MapView["queue"]) => client.setQueryData<MapView>(["map", repo.path], (old) => (old ? { ...old, queue } : old)), [client, repo.path]);
@@ -329,7 +336,6 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
   }, [asked, v?.exists, runAll, gate]);
 
   const target = followTarget(v);
-  const seen = useRef(new Set<string>());
   const targetScreen = target?.screen;
   const targetKey = target?.key;
   useEffect(() => {

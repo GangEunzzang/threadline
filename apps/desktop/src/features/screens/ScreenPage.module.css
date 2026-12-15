@@ -4,10 +4,12 @@
 .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .title { margin: 0; font-size: var(--tl-size-title); font-weight: var(--tl-weight-strong); letter-spacing: -0.015em; }
 .route { font-family: var(--tl-mono); font-size: var(--tl-size-meta); color: var(--tl-muted); }
-.grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 0 40px; align-items: start; }
 @media (max-width: 1100px) { .grid { grid-template-columns: minmax(0, 1fr); } }
-.col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.card, .cardWide { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: var(--tl-radius-card); background: var(--tl-panel); box-shadow: var(--tl-shadow); min-width: 0; }
+.col { display: flex; flex-direction: column; min-width: 0; }
+.card, .cardWide { display: flex; flex-direction: column; gap: 10px; padding: 16px 0; min-width: 0; }
+.col > * + * { border-top: 1px solid var(--tl-line); }
+.col > :first-child { padding-top: 4px; }
 .cardTitle { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: var(--tl-size-body); font-weight: var(--tl-weight-strong); }
 .count { font-size: var(--tl-size-meta); color: var(--tl-muted); font-weight: 400; }
 .shot { aspect-ratio: 16 / 10; }

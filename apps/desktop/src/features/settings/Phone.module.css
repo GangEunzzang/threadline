@@ -4,7 +4,8 @@
 .qrExpired { opacity: 0.25; }
 .stepTitle { font-weight: var(--tl-weight-strong); }
 .stepMeta { font-size: var(--tl-size-meta); color: var(--tl-muted); line-height: 1.5; }
-.expired { font-size: var(--tl-size-meta); color: var(--tl-bad); }
+.expired { font-size: var(--tl-size-meta); color: var(--tl-sub); }
+.expired::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; vertical-align: 0.1em; flex: none; background: var(--tl-bad); }
 .url { font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-sub); word-break: break-all; }
 .code { font-family: var(--tl-mono); font-size: var(--tl-size-display); font-weight: var(--tl-weight-medium); letter-spacing: 0.08em; }
 .pairFoot { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; }

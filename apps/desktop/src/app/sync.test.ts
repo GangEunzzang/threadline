@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type { EventKind } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
 import { keys } from "../shared/queryKeys";
@@ -39,5 +39,23 @@ describe("finished work", () => {
     expect(ended({ type: "checks_finished", command: "npm test", ok: true, output: "", duration_ms: 1 })).toBe(true);
     expect(ended({ type: "pr_merged", url: "u" })).toBe(true);
     expect(ended({ type: "agent_text", run_id: "r1", text: "hi" } as EventKind)).toBe(false);
+  });
+});
+
+describe("the thread while it loads", () => {
+  it("loads the thread again when an event lands during a load, so the event isn't lost", async () => {
+    const client = new QueryClient();
+    const key = keys.thread("/r", "FEAT-1");
+    let calls = 0;
+    let release: (v: unknown[]) => void = () => undefined;
+    const observer = new QueryObserver(client, { queryKey: key, staleTime: Infinity, queryFn: () => (calls++ === 0 ? new Promise<unknown[]>((r) => (release = r)) : Promise.resolve([{ seq: 2 }])) });
+    const off = observer.subscribe(() => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    applyDaemonEvent(client, { kind: "thread", repo: "/r", event: { seq: 2, feature_id: "FEAT-1", at_ms: 0, v: 1, kind: { type: "run_finished", run_id: "r1", ok: true, summary: "" } as EventKind } });
+    release([]);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(calls).toBe(2);
+    expect(client.getQueryData(key)).toEqual([{ seq: 2 }]);
+    off();
   });
 });

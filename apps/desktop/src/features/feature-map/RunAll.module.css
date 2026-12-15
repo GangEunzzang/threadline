@@ -34,7 +34,7 @@
 .failItem:hover, .failItem:focus-visible { background: var(--tl-hover); outline: none; }
 .failMark { flex: none; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; background: var(--tl-bad-soft); color: var(--tl-bad); }
 .failName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.failWatch { font-size: var(--tl-size-meta); font-weight: var(--tl-weight-strong); color: var(--tl-accent); }
+.failWatch { font-size: var(--tl-size-meta); font-weight: var(--tl-weight-medium); color: var(--tl-muted); }
 @keyframes pulse { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: no-preference) {
   .pill { animation: pillIn var(--tl-dur) var(--tl-ease-out) both; }

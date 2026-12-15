@@ -30,7 +30,8 @@
 .formFoot { display: flex; align-items: center; gap: 12px; }
 .formFoot .help { flex: 1; }
 .rowMetaWrap { font-size: var(--tl-size-meta); color: var(--tl-muted); line-height: 1.5; }
-.rowBad { color: var(--tl-bad); }
+.rowBad { color: inherit; }
+.rowBad::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; vertical-align: 0.1em; flex: none; background: var(--tl-bad); }
 .textLink { padding: 0; border: 0; background: none; color: var(--tl-accent); font: inherit; font-weight: var(--tl-weight-strong); cursor: pointer; }
 .textLink:hover { text-decoration: underline; }
 .notes { margin: 4px 0 0; padding-left: 18px; font-size: var(--tl-size-meta); color: var(--tl-sub); line-height: 1.7; }
