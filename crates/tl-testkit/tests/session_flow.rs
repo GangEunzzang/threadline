@@ -808,6 +808,18 @@ fn a_map_run_another_service_started_is_left_to_it_not_finished_with_this_ones_r
     assert!(gone.interrupted && gone.exit_code.is_none(), "once that service is gone, the run ended unseen: {gone:?}");
 }
 
+#[test]
+fn a_map_run_that_found_no_journey_file_is_not_finished_work() {
+    let (app, _, _, _, runs) = app_parts(vec![]);
+    app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock").as_millis() as i64;
+    let ran = |id: &str, output: &str| tl_core::evidence::MapRun { id: id.into(), screen: "home".into(), command: "node j.mjs".into(), started_ms: now - 10, finished_ms: Some(now), exit_code: Some(1), output: output.into(), ..Default::default() };
+    tl_core::ports::MapRuns::save(runs.as_ref(), Path::new("/repo"), &ran("1-home", "Error: Cannot find module '/repo/j.mjs'")).expect("saves");
+    tl_core::ports::MapRuns::save(runs.as_ref(), Path::new("/repo"), &ran("2-home", "AssertionError: total is 0")).expect("saves");
+    let keys: Vec<_> = app.finished().expect("lists").into_iter().map(|f| f.key).collect();
+    assert_eq!(keys, vec!["map#2-home".to_string()], "only the run that reached its journey: {keys:?}");
+}
+
 const DOCS_REPLY: &str = "Updated the guide.\n```docs\n[{\"path\": \"docs/guide.md\", \"reason\": \"Mention the fast flag\", \"edits\": [{\"find\": \"Run it.\", \"replace\": \"Run it with --fast.\"}]}]\n```";
 
 fn shipped_with_docs(reply: &str) -> (App, Prompts, Arc<tl_testkit::MemoryDocs>, tl_core::FeatureId) {

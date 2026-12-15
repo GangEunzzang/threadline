@@ -189,7 +189,7 @@ impl App {
             for screen in map.areas.iter().flat_map(|a| &a.screens) {
                 for run in ports.runs.list(self.repo(), &screen.id) {
                     let Some(at_ms) = run.finished_ms.filter(|&t| t >= since) else { continue };
-                    if run.feature.is_some() || run.interrupted {
+                    if run.feature.is_some() || run.interrupted || run.no_journey() {
                         continue;
                     }
                     let passed = run.steps.iter().filter(|s| s.status == tl_core::StepStatus::Pass).count();

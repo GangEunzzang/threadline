@@ -167,11 +167,12 @@ export function BatchSummary({ batch, onWatch, onDismiss, onAgain }: { batch: Ru
   const line = (batch.stopped ? t("stoppedAfter", { done, total: batch.items.length, passed, failed }) : t("done", { total: batch.items.length, passed, failed })) + (blocked ? t("blocked", { n: blocked }) : "") + (skipped ? t("skipped", { n: skipped }) : "");
   const failing = batch.items.filter((i) => i.outcome === "failed" || i.outcome === "blocked");
   const bad = failed + blocked > 0;
+  const tone = bad ? styles.bad : passed > 0 ? styles.good : styles.idle;
   return (
-    <section className={`${styles.summary} ${bad ? styles.bad : styles.good}`} aria-label={t("summary")}>
+    <section className={`${styles.summary} ${tone}`} aria-label={t("summary")}>
       <div className={styles.summaryHead}>
         <span className={styles.summaryIcon} aria-hidden>
-          <Icon name={bad ? "x" : "check"} size={13} />
+          <Icon name={bad ? "x" : passed > 0 ? "check" : "minus"} size={13} />
         </span>
         <span className={styles.summaryLine}>{line}</span>
         {bad && (

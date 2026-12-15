@@ -27,6 +27,7 @@
 .summaryIcon { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: var(--tl-panel); }
 .good .summaryIcon { background: var(--tl-ok); }
 .bad .summaryIcon { background: var(--tl-bad); }
+.idle .summaryIcon { background: var(--tl-soft); color: var(--tl-muted); }
 .summaryLine { flex: 1; min-width: 0; font-weight: var(--tl-weight-strong); font-variant-numeric: tabular-nums; }
 .failList { list-style: none; margin: 0; padding: 0 0 0 32px; display: flex; flex-direction: column; gap: 2px; }
 .failItem { width: 100%; display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-ink); font: inherit; text-align: left; cursor: pointer; }

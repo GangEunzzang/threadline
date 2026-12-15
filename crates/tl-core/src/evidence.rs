@@ -518,7 +518,13 @@ pub struct RunSummary {
 
 /// Output of a command whose script or module isn't there, from node, python, ruby, sh and friends.
 pub fn file_missing(output: &str) -> bool {
-    ["Cannot find module", "ERR_MODULE_NOT_FOUND", "No such file or directory", "can't open file", "cannot load such file", "Could not open input file"].iter().any(|p| output.contains(p))
+    output.lines().any(|line| {
+        if let Some(rest) = line.split("Cannot find module ").nth(1) {
+            let name = rest.trim_start_matches(['\'', '"']);
+            return name.starts_with('/') || name.starts_with('.') || name.starts_with("file:");
+        }
+        ["No such file or directory", "can't open file", "cannot load such file", "Could not open input file"].iter().any(|p| line.contains(p))
+    })
 }
 
 impl From<&MapRun> for RunSummary {
@@ -561,6 +567,10 @@ mod tests {
         assert!(!run(0, node, vec![]).no_journey());
         assert!(!run(1, "AssertionError: total is 0", vec![]).no_journey());
         assert!(RunSummary::from(&run(1, node, vec![])).no_journey);
+        let package = "Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'playwright' imported from /repo/e2e/run.mjs\n  code: 'ERR_MODULE_NOT_FOUND'";
+        assert!(!run(1, package, vec![]).no_journey(), "a missing package isn't a missing journey");
+        assert!(!run(1, "Error: Cannot find module 'playwright'\nRequire stack:", vec![]).no_journey(), "a missing CommonJS package isn't a missing journey");
+        assert!(run(1, "Error: Cannot find module '/repo/e2e/gone.js'", vec![]).no_journey());
     }
 
     #[test]
