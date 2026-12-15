@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type RepoInfo, type WorktreeInfo } from "@threadline/api-client";
 import { Button } from "@threadline/ui";
 import { useLang, useT, type Dict, type LangPref } from "../../shared/i18n";
-import { muteKey, useNotifyPrefs } from "../../shared/notifyPrefs";
 import { Notice } from "../../shared/Notice";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useRoute } from "../../shared/route";
@@ -23,6 +22,7 @@ import { ProjectsSection } from "./ProjectsSection";
 import { GitHosts } from "./GitHosts";
 import { Integrations } from "./Integrations";
 import { MachineSection } from "./MachineSection";
+import { NotificationsSection } from "./NotificationsSection";
 import { PhoneSection } from "./PhoneSection";
 import { PluginsSection } from "./PluginsSection";
 import { ThemePicker } from "./ThemePicker";
@@ -36,7 +36,6 @@ const ALLOW_KEY = "threadline.allowCommands";
 const text: Dict<
   | "foldersTitle" | "removeShipped" | "foldersHelp" | "noFolders" | "inUse" | "shipped" | "inProgress" | "keep" | "keepLabel" | "remove"
   | "settings" | "appearance" | "language" | "theme" | "termSize"
-  | "notifications" | "notifyTitle" | "notifyMeta" | "sound" | "soundLabel" | "muted" | "unmute" | "muteHelp"
   | "agents" | "runTitle" | "runMeta" | "allowLabel" | "defaultsTitle" | "defaultsMeta" | "repoSetup"
   | "privacy" | "noUsage" | "noUsageMeta" | "shortcuts" | "shortcutsMeta" | "change" | "bots" | "botsMeta" | "openBots"
 > = {
@@ -56,14 +55,6 @@ const text: Dict<
     language: "Language",
     theme: "Theme",
     termSize: "Terminal text size",
-    notifications: "Notifications",
-    notifyTitle: "Notify me when I’m in another app",
-    notifyMeta: "When an agent finishes, designs are ready, checks finish or a feature ships.",
-    sound: "Play a sound",
-    soundLabel: "Notification sound",
-    muted: "Muted",
-    unmute: "Unmute",
-    muteHelp: "Mute a single feature with Mute at the top of its screen.",
     agents: "Agents",
     runTitle: "New chats can run commands",
     runMeta: "Tests, builds and other commands in the feature’s folder. You can still switch it per message.",
@@ -97,14 +88,6 @@ const text: Dict<
     language: "언어",
     theme: "테마",
     termSize: "터미널 글자 크기",
-    notifications: "알림",
-    notifyTitle: "다른 앱을 쓰는 중에도 알려 주기",
-    notifyMeta: "에이전트 작업이 끝나거나, 디자인 시안이 나오거나, 점검이 끝나거나, 기능이 출시되면 알려요.",
-    sound: "소리 내기",
-    soundLabel: "알림 소리",
-    muted: "알림 꺼짐",
-    unmute: "알림 켜기",
-    muteHelp: "기능 하나만 알림을 끄려면 그 기능 화면 위쪽에서 꺼요.",
     agents: "에이전트",
     runTitle: "새 대화에서 명령 실행 허용",
     runMeta: "기능 폴더에서 테스트·빌드 같은 명령을 실행해요. 메시지마다 바꿀 수도 있어요.",
@@ -182,11 +165,9 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
   const setLangPref = useLang((s) => s.setPref);
   const termSize = useTermFont((s) => s.size);
   const setTermSize = useTermFont((s) => s.setSize);
-  const prefs = useNotifyPrefs();
   const openSetup = useSetupDialog((s) => s.setOpen);
   const go = useRoute((s) => s.go);
   const features = useQuery({ queryKey: ["features", repo.path], queryFn: () => call("features.list", { repo: repo.path }) });
-  const mutedHere = (features.data ?? []).filter((f) => prefs.muted.includes(muteKey(repo.path, f.id)));
   const allow = localStorage.getItem(ALLOW_KEY) !== "false";
 
   return (
@@ -239,36 +220,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
         <MachineSection />
         <VoiceSection />
         <UpdatesSection />
-        <section className={styles.section}>
-          <h2 className={styles.sectionTitle}>{t("notifications")}</h2>
-          <div className={styles.card}>
-            <div className={styles.row}>
-              <span className={styles.rowText}>
-                <span className={styles.rowTitle}>{t("notifyTitle")}</span>
-                <span className={styles.rowMeta}>{t("notifyMeta")}</span>
-              </span>
-              <Toggle on={prefs.enabled} onChange={(v) => prefs.update({ enabled: v })} label={t("notifications")} />
-            </div>
-            <div className={styles.row}>
-              <span className={styles.rowTitle}>{t("sound")}</span>
-              <Toggle on={prefs.sound} onChange={(v) => prefs.update({ sound: v })} label={t("soundLabel")} />
-            </div>
-            {mutedHere.map((f) => (
-              <div key={f.id} className={styles.row}>
-                <span className={styles.rowText}>
-                  <span className={styles.rowTitle}>
-                    {f.id} · {f.title}
-                  </span>
-                  <span className={styles.rowMeta}>{t("muted")}</span>
-                </span>
-                <Button kind="ghost" onClick={() => prefs.toggleMute(muteKey(repo.path, f.id))}>
-                  {t("unmute")}
-                </Button>
-              </div>
-            ))}
-          </div>
-          <p className={styles.help}>{t("muteHelp")}</p>
-        </section>
+        <NotificationsSection repo={repo} />
         <section className={styles.section}>
           <h2 className={styles.sectionTitle}>{t("agents")}</h2>
           <div className={styles.card}>

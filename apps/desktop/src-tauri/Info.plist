@@ -6,5 +6,16 @@
   <string>Threadline listens while you dictate a message to the agent.</string>
   <key>NSSpeechRecognitionUsageDescription</key>
   <string>Threadline turns what you say into text on this Mac. Nothing is uploaded.</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>dev.threadline.app</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>threadline</string>
+      </array>
+    </dict>
+  </array>
 </dict>
 </plist>

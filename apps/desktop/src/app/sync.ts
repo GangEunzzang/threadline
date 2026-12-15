@@ -15,7 +15,7 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
   if (msg.kind === "plugins") void client.invalidateQueries({ queryKey: keys.plugins });
   if (msg.kind === "automations") {
     void client.invalidateQueries({ queryKey: keys.automations(msg.repo) });
-    if (msg.notice) notifyAutomation(msg.repo, msg.notice);
+    if (msg.notice) notifyAutomation(client, msg.repo, msg.notice);
     return;
   }
   if (msg.kind !== "thread") return;

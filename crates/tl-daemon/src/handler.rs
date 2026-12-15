@@ -208,6 +208,16 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         }
         Request::ToolsRemember { repo, rule } => json(repos.get(&repo)?.remember_tool(&rule).map_err(e)?),
         Request::ToolsForget { repo, rule } => json(repos.get(&repo)?.forget_tool(&rule).map_err(e)?),
+        Request::PingsGet => json(repos.pings.view(repos)),
+        Request::PingsSave { prefs } => {
+            repos.pings.save(prefs)?;
+            json(repos.pings.view(repos))
+        }
+        Request::PingsHook { target, url } => {
+            repos.pings.set_hook(target, &url)?;
+            json(repos.pings.view(repos))
+        }
+        Request::PingsTest { target } => json(repos.pings.test(repos, target)?),
         Request::CompanionGet => json(repos.companion.view()),
         Request::CompanionSet { enabled, allow_commands, notify, tunnel, muted } => json(repos.companion.update(|p| {
             if let Some(v) = enabled {
@@ -268,6 +278,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::BlockersAuto { repo, id, on } => json(repos.get(&repo)?.set_blocker_auto(&id, on).map_err(e)?),
         Request::MapRun { repo, screen } => json(repos.get(&repo)?.run_screen_recovering(&screen).map_err(e)?),
         Request::MapRuns { repo, screen, feature } => json(repos.get(&repo)?.screen_runs(&screen, feature.as_ref()).map_err(e)?),
+        Request::MapVisual { repo, screen, feature } => json(repos.get(&repo)?.screen_visual(&screen, &feature).map_err(e)?),
         Request::MapCancel { repo, feature, screen } => json(repos.get(&repo)?.cancel_screen_run(feature.as_ref(), &screen)),
         Request::MapCompare { repo, screen, run } => json(repos.get(&repo)?.compare_run(&screen, &run).map_err(e)?),
         Request::QaScreens { repo, id } => json(repos.get(&repo)?.feature_screens(&id).map_err(e)?),

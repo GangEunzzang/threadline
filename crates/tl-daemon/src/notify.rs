@@ -17,12 +17,15 @@ pub fn text(notice: &AutomationNotice) -> String {
 
 /// A macOS notification, for when no Threadline window is open to show one.
 pub fn post(notice: &AutomationNotice) {
-    let body = text(notice);
-    if body.is_empty() || cfg!(test) {
+    post_text(&notice.name, &text(notice));
+}
+
+pub fn post_text(title: &str, body: &str) {
+    if body.is_empty() || cfg!(test) || std::env::var_os("THREADLINE_NO_MAC_NOTIFY").is_some() {
         return;
     }
     let _ = std::process::Command::new("osascript")
-        .args(["-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run", &notice.name, &body])
+        .args(["-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run", title, body])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()

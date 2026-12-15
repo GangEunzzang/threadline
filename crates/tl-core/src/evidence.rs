@@ -257,6 +257,9 @@ pub struct MapRun {
     pub video_cleared: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tested: Option<TestedCode>,
+    /// A feature's run next to the repository's newest capture of the screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visual: Option<crate::visual::VisualDiff>,
 }
 
 impl MapRun {

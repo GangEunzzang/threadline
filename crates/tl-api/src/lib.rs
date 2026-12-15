@@ -239,6 +239,9 @@ pub enum Request {
     MapRun { repo: String, screen: String },
     #[serde(rename = "map.runs")]
     MapRuns { repo: String, screen: String, feature: Option<tl_core::FeatureId> },
+    /// A feature's newest capture of a screen next to the repository's, with the changed areas.
+    #[serde(rename = "map.visual")]
+    MapVisual { repo: String, screen: String, feature: tl_core::FeatureId },
     #[serde(rename = "map.cancel")]
     MapCancel { repo: String, feature: Option<tl_core::FeatureId>, screen: String },
     #[serde(rename = "map.run_all")]
@@ -651,6 +654,15 @@ pub enum Request {
     CompanionRevoke { device: String },
     #[serde(rename = "companion.test_push")]
     CompanionTestPush { device: String },
+    #[serde(rename = "pings.get")]
+    PingsGet,
+    #[serde(rename = "pings.save")]
+    PingsSave { prefs: tl_core::ping::PingPrefs },
+    /// Saves a Discord or Slack webhook address in the keychain; an empty one removes it. The address is never sent back.
+    #[serde(rename = "pings.hook")]
+    PingsHook { target: tl_core::ping::PingTarget, url: String },
+    #[serde(rename = "pings.test")]
+    PingsTest { target: tl_core::ping::PingTarget },
     #[serde(rename = "bots.get")]
     BotsGet,
     #[serde(rename = "bots.save")]
@@ -993,6 +1005,7 @@ impl Request {
             | WorkFinished { repo }
             | QaScreens { repo, .. }
             | MapRuns { repo, .. }
+            | MapVisual { repo, .. }
             | MapRunFile { repo, .. } => Some(PhoneScope::Repo(repo)),
             _ => None,
         }

@@ -71,21 +71,21 @@ export default {
     const open = async () => {
       await t.goFeature(made.ship.id);
       await t.tap(t.page.getByRole("tab", { name: /Build/ }));
-      const panel = t.page.getByRole("region", { name: "Screens it changes" }).or(t.page.getByText("Screen checks", { exact: true })).first();
+      const panel = t.page.getByRole("region", { name: "Screens this changed" }).or(t.page.getByText("Screen checks", { exact: true })).first();
       await t.see(panel, 15_000);
       await panel.scrollIntoViewIfNeeded();
     };
     if (process.env.MAP_SHOTS) await t.step("Screenshots", () => snap(t, "feature-screens", open));
     await t.step("Each screen it changes shows before and after", async () => {
       await open();
-      const panel = t.page.getByRole("region", { name: "Screens it changes" });
+      const panel = t.page.getByRole("region", { name: "Screens this changed" });
       const cart = panel.getByRole("listitem", { name: "Cart" });
       await t.see(cart.getByRole("img", { name: "Before" }));
       await t.see(cart.getByRole("img", { name: "After" }));
       await t.see(panel.getByRole("listitem", { name: "Checkout" }));
     });
     await t.step("The journeys it adds or changes, with their latest result", async () => {
-      const panel = t.page.getByRole("region", { name: "Screens it changes" });
+      const panel = t.page.getByRole("region", { name: "Screens this changed" });
       const cart = panel.getByRole("listitem", { name: "Cart" });
       await t.see(cart.getByText("Free shipping", { exact: true }));
       await t.see(cart.getByText("Added", { exact: true }));
@@ -95,7 +95,7 @@ export default {
       await t.see(checkout.getByText("4/4", { exact: true }).first());
     });
     await t.step("Show on map opens that screen on the Map", async () => {
-      await t.tap(t.page.getByRole("region", { name: "Screens it changes" }).getByRole("listitem", { name: "Checkout" }).getByRole("button", { name: "Show on map" }));
+      await t.tap(t.page.getByRole("region", { name: "Screens this changed" }).getByRole("listitem", { name: "Checkout" }).getByRole("button", { name: "Show on map" }));
       const panel = t.page.getByRole("region", { name: "Checkout" });
       await t.see(panel.getByText("Features that changed it"), 15_000);
       await t.see(panel.getByRole("button", { name: /FEAT-1/ }));
@@ -103,7 +103,7 @@ export default {
     await t.step("A feature not run yet says so", async () => {
       await t.goFeature(made.heart.id);
       await t.tap(t.page.getByRole("tab", { name: /Build/ }));
-      const products = t.page.getByRole("region", { name: "Screens it changes" }).getByRole("listitem", { name: "Products" });
+      const products = t.page.getByRole("region", { name: "Screens this changed" }).getByRole("listitem", { name: "Products" });
       await t.see(products.getByText("Not run in this feature yet"), 15_000);
       await t.see(products.getByText("No journey added or changed"));
     });
@@ -112,7 +112,7 @@ export default {
       await t.lang("ko");
       await t.goFeature(made.ship.id);
       await t.tap(t.page.getByRole("tab", { name: /빌드/ }));
-      await t.see(t.page.getByRole("region", { name: "바꾸는 화면" }), 15_000);
+      await t.see(t.page.getByRole("region", { name: "바꾼 화면" }), 15_000);
       await t.see(t.page.getByText("추가", { exact: true }).first());
     });
   },
