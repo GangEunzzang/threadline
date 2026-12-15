@@ -107,12 +107,64 @@ fn source_dir() -> Option<PathBuf> {
     option_env!("THREADLINE_SOURCE_DIR").map(PathBuf::from).filter(|p| p.join(".git").exists())
 }
 
-/// A GUI app does not inherit the shell PATH, so add the usual places for git, pnpm, node and cargo.
+/// A GUI app does not inherit the shell PATH (nvm, volta and friends live there), so take the login shell's and add the usual places.
 fn tool_path() -> String {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let extra = [format!("{home}/.cargo/bin"), "/opt/homebrew/opt/rustup/bin".into(), "/opt/homebrew/bin".into(), "/usr/local/bin".into(), format!("{home}/Library/pnpm")];
-    let current = std::env::var("PATH").unwrap_or_default();
-    format!("{}:{current}", extra.join(":"))
+    static PATH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+        let login = Command::new(shell)
+            .args(["-ilc", "printf '\\036%s' \"$PATH\""])
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).rsplit('\u{1e}').next().unwrap_or_default().trim().to_string())
+            .unwrap_or_default();
+        let home = std::env::var("HOME").unwrap_or_default();
+        let login = match newest_nvm_bin(&home) {
+            Some(nvm) => format!("{login}:{nvm}"),
+            None => login,
+        };
+        merge_path(&login, &std::env::var("PATH").unwrap_or_default(), &home)
+    })
+    .clone()
+}
+
+/// nvm is often loaded lazily in .zshrc, so a non-interactive shell never puts node on PATH.
+fn newest_nvm_bin(home: &str) -> Option<String> {
+    let mut versions: Vec<(Vec<u32>, PathBuf)> = std::fs::read_dir(format!("{home}/.nvm/versions/node"))
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().trim_start_matches('v').to_string();
+            let key = name.split('.').map(|n| n.parse().ok()).collect::<Option<Vec<u32>>>()?;
+            Some((key, e.path().join("bin")))
+        })
+        .collect();
+    versions.sort();
+    versions.pop().map(|(_, bin)| bin.to_string_lossy().into_owned())
+}
+
+pub fn merge_path(login: &str, current: &str, home: &str) -> String {
+    let extra = [format!("{home}/.cargo/bin"), "/opt/homebrew/opt/rustup/bin".into(), "/opt/homebrew/bin".into(), "/usr/local/bin".into(), format!("{home}/Library/pnpm"), format!("{home}/.local/bin"), format!("{home}/.volta/bin")];
+    let mut parts: Vec<String> = Vec::new();
+    for p in login.split(':').chain(extra.iter().map(String::as_str)).chain(current.split(':')) {
+        if !p.is_empty() && !parts.iter().any(|q| q == p) {
+            parts.push(p.to_string());
+        }
+    }
+    parts.join(":")
+}
+
+fn run(dir: &Path, program: &str, args: &[&str]) -> Result<(), String> {
+    let out = Command::new(program).args(args).current_dir(dir).env("PATH", tool_path()).output().map_err(|e| format!("build:{program}: {e}"))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let log = if out.stderr.iter().any(|b| !b.is_ascii_whitespace()) { &out.stderr } else { &out.stdout };
+    let text = String::from_utf8_lossy(log);
+    let mut tail: Vec<&str> = text.lines().rev().filter(|l| !l.trim().is_empty()).take(12).collect();
+    tail.reverse();
+    Err(format!("build:{}", tail.join("\n")))
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
@@ -204,18 +256,8 @@ pub async fn update_download(app: AppHandle, pending: State<'_, Arc<Pending>>) -
             let plan = source_plan(&branch, dirty)?;
             git(&dir, plan)?;
             say("build");
-            let out = Command::new("pnpm")
-                .args(["install", "--frozen-lockfile"])
-                .current_dir(&dir)
-                .env("PATH", tool_path())
-                .output()
-                .and_then(|_| Command::new("pnpm").arg("app:install").current_dir(&dir).env("PATH", tool_path()).output())
-                .map_err(|e| e.to_string())?;
-            if out.status.success() {
-                Ok(())
-            } else {
-                Err(format!("build:{}", String::from_utf8_lossy(&out.stderr).lines().rev().take(8).collect::<Vec<_>>().join("\n")))
-            }
+            run(&dir, "pnpm", &["install", "--frozen-lockfile"])?;
+            run(&dir, "pnpm", &["app:install"])
         })
         .await
         .map_err(|e| e.to_string())?;
@@ -310,6 +352,14 @@ mod tests {
     fn each_channel_reads_its_own_manifest() {
         assert!(manifest_url(Channel::Stable).ends_with("/update-manifests/stable.json"));
         assert!(manifest_url(Channel::Beta).ends_with("/update-manifests/beta.json"));
+    }
+
+    #[test]
+    fn tool_path_puts_the_login_shell_first_without_repeats() {
+        let p = merge_path("/Users/a/.nvm/versions/node/v24/bin:/usr/bin", "/usr/bin:/bin", "/Users/a");
+        assert!(p.starts_with("/Users/a/.nvm/versions/node/v24/bin:/usr/bin:"));
+        assert!(p.ends_with(":/bin"));
+        assert_eq!(p.matches("/usr/bin").count(), 1);
     }
 
     #[test]
