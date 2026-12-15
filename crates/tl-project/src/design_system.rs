@@ -375,9 +375,9 @@ mod tests {
         );
         let whole = scan(&repo, &ScanScope::default());
         assert!(whole.off_system.iter().any(|o| o.file.starts_with("frontend/")));
-        let scoped = scan(&repo, &ScanScope { app: None, ignore: vec!["frontend/**".into()] });
+        let scoped = scan(&repo, &ScanScope { app: None, ignore: vec!["frontend/**".into()], docs_ignore: Vec::new() });
         assert_eq!(scoped.off_system.iter().map(|o| o.file.as_str()).collect::<Vec<_>>(), vec!["mobile/src/App.tsx"]);
-        let app = scan(&repo, &ScanScope { app: Some("mobile".into()), ignore: vec![] });
+        let app = scan(&repo, &ScanScope { app: Some("mobile".into()), ignore: vec![], docs_ignore: Vec::new() });
         assert_eq!(app.off_system.len(), 1);
         assert_eq!(app.files, vec!["mobile/theme.css".to_string()]);
     }

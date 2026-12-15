@@ -9,7 +9,7 @@ use tl_core::model::{AgentModels, ModelChoice, ModelOption};
 use crate::usage::time_ms;
 use std::path::{Path, PathBuf};
 use tl_core::account::AccountIdentity;
-use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortError, PortResult, RunHandle, RunRequest, SignIn, UsageReading};
+use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, Detection, PortError, PortResult, RunHandle, RunRequest, SignIn, TokenUsage, UsageReading};
 use tl_core::session::{SessionSummary, TaskKind, TaskStatus, Transcript};
 use tl_core::usage::{LimitWindow, FIVE_HOURS_MIN, WEEK_MIN};
 
@@ -439,6 +439,11 @@ pub fn parse_line(line: &str) -> Vec<AgentEvent> {
         (Some("rate_limit_event"), _) => v.get("rate_limit_info").and_then(limit_event).into_iter().collect(),
         (Some("result"), _) => {
             let mut events = refusals(&v);
+            if let Some(u) = v.get("usage").filter(|u| u.is_object()) {
+                let n = |k: &str| u.get(k).and_then(Value::as_u64).unwrap_or(0);
+                let cached = n("cache_read_input_tokens");
+                events.push(AgentEvent::Usage(TokenUsage { input_tokens: n("input_tokens") + n("cache_creation_input_tokens") + cached, cached_input_tokens: cached, output_tokens: n("output_tokens") }));
+            }
             events.push(AgentEvent::Finished {
                 ok: !v.get("is_error").and_then(Value::as_bool).unwrap_or(false),
                 summary: s("result").map(str::to_string),
@@ -909,6 +914,8 @@ mod tests {
             vec![AgentEvent::Text("Done".into()), AgentEvent::Tool { name: "Edit".into(), target: "src/a.rs".into() }]
         );
         assert!(matches!(parse_line(result)[0], AgentEvent::Finished { ok: true, duration_ms: 1200, .. }));
+        let used = r#"{"type":"result","is_error":false,"result":"ok","usage":{"input_tokens":10,"cache_creation_input_tokens":200,"cache_read_input_tokens":3000,"output_tokens":45}}"#;
+        assert_eq!(parse_line(used)[0], AgentEvent::Usage(TokenUsage { input_tokens: 3210, cached_input_tokens: 3000, output_tokens: 45 }));
         assert!(parse_line("not json").is_empty());
         let plan = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"TodoWrite","input":{"todos":[{"content":"Add delete button","status":"completed"},{"content":"Update count","status":"in_progress"},{"content":"Test it","status":"pending"}]}}]}}"#;
         assert_eq!(parse_line(plan), vec![AgentEvent::Tool { name: "TodoWrite".into(), target: "[x] Add delete button\n[~] Update count\n[ ] Test it".into() }]);

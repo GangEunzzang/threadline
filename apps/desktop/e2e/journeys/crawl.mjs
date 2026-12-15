@@ -24,7 +24,13 @@ async function pocket(t) {
 export default {
   "Crawl the sample shop": async (t) => {
     await t.step("Open the sample shop", () => t.open(t.fixture()));
-    await crawl(t, "shop", [["Every sidebar page", (c) => c.run()]]);
+    await crawl(t, "shop", [
+      ["Every sidebar page", (c) => c.run()],
+      ["Every sidebar page, dark", async (c) => {
+        await t.theme("dark");
+        await c.run({ label: "dark · " });
+      }],
+    ]);
   },
 
   "Crawl Northwind": async (t) => {

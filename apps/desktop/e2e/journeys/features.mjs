@@ -123,6 +123,21 @@ export default {
       await t.tap(t.page.getByText("From an issue", { exact: true }).first());
       await t.see("Connect GitHub, Linear or Jira to start features from issues.");
     });
+    await t.step("Each tracker's sign-in is right here, not in Settings", async () => {
+      const linear = t.page.locator('[data-service="linear"]');
+      await t.see(linear.getByRole("button", { name: /^(Sign in|Set up sign-in)$/ }));
+      await t.see(t.page.locator('[data-service="jira"]'));
+      await t.see(t.page.locator('[data-service="github"]'));
+      if (await t.page.getByRole("button", { name: "Open Settings" }).count()) throw new Error("it still sends you to Settings");
+    });
+    await t.step("Dark", async () => {
+      await t.theme("dark");
+      if (!(await t.page.locator('[data-service="linear"]').count())) {
+        await t.tap(t.page.getByRole("button", { name: "New feature" }).first());
+        await t.tap(t.page.getByText("From an issue", { exact: true }).first());
+      }
+      await t.see(t.page.locator('[data-service="linear"]'));
+    });
   },
 
   "Move through the list with the keyboard": async (t) => {

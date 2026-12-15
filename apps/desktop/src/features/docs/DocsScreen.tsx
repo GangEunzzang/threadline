@@ -144,7 +144,11 @@ export function DocsScreen({ repo, path: routePath }: { repo: RepoInfo; path?: s
   ].filter((g) => g.docs.length > 0);
   const countDocs = (id: string | null) => ia.docs.filter((d) => dated(d) && (id === null || d.screen === id)).length;
   const fallback = list.find((d) => /^readme\./i.test(d.path))?.path ?? list[0]?.path ?? pending[0]?.change.path ?? null;
-  const path = routePath && (known.has(routePath) || pending.some((p) => p.change.path === routePath)) ? routePath : routePath && docs.isLoading ? routePath : fallback;
+  const chosen = routePath && (known.has(routePath) || pending.some((p) => p.change.path === routePath)) ? routePath : routePath && docs.isLoading ? routePath : fallback;
+  const narrowed = !query.trim() && shown.length < ia.docs.length;
+  const hidden = narrowed && !!chosen && !shown.some((d) => d.path === chosen) && !pending.some((p) => p.change.path === chosen);
+  const path = hidden ? (groups[0]?.docs[0]?.path ?? null) : chosen;
+  const nothingHere = !query.trim() && groups.length === 0;
   const changes = path ? openChanges(pending, path) : [];
   const change = changes.find((c) => changeKey(c) === picked) ?? changes[0] ?? null;
   const exists = path ? known.has(path) : false;
@@ -286,7 +290,7 @@ export function DocsScreen({ repo, path: routePath }: { repo: RepoInfo; path?: s
       {header}
       <div className={styles.layout}>
         <ScreenTree ia={ia} map={map} at={place} onPick={setPlace} count={countDocs} unsorted={ia.unsorted.docs.length} />
-        <aside className={styles.side}>
+        <aside className={nothingHere && !path ? `${styles.side} ${styles.sideWide}` : styles.side}>
           <FilterBar value={filters} onChange={setFilters} features={features} scope={false} />
           <div className={styles.searchBox}>
             <Icon name="search" size={14} />
@@ -330,7 +334,7 @@ export function DocsScreen({ repo, path: routePath }: { repo: RepoInfo; path?: s
             onStop={(id) => stop.mutate(id)}
             onDraft={(id) => draft.mutate(id)}
           />
-          {!query.trim() && groups.length === 0 && (
+          {nothingHere && (
             <EmptyPlace
               title={here.length > 0 ? nothing(filters) : place.kind === "screen" ? t("noScreenDocs") : place.kind === "unsorted" ? t("noUnsorted") : t("emptyTitle")}
               actions={
@@ -364,69 +368,71 @@ export function DocsScreen({ repo, path: routePath }: { repo: RepoInfo; path?: s
             </Notice>
           )}
         </aside>
-        <div ref={paneRef} className={styles.main}>
-          <article ref={articleRef} className={styles.article} aria-label={title}>
-            {accepted && (
-              <div className={styles.banner} role="status">
-                <span className={styles.bannerText}>{t("accepted", { id: accepted.id, title: accepted.title })}</span>
-                <Button onClick={() => go({ name: "feature", id: accepted.id })}>{t("open", { id: accepted.id })}</Button>
-                <button className={styles.clear} aria-label={t("clear")} onClick={() => setAccepted(null)}>
-                  <Icon name="x" size={12} />
-                </button>
-              </div>
-            )}
-            {(dismiss.error || restore.error) && (
-              <Notice
-                onDismiss={() => {
-                  dismiss.reset();
-                  restore.reset();
-                }}
-              >
-                {(dismiss.error ?? restore.error)?.message ?? ""}
-              </Notice>
-            )}
-            {path && (
-              <code className={styles.docPath}>{path}</code>
-            )}
-            {changes.length > 1 && (
-              <div className={styles.switcher} role="tablist" aria-label={t("otherChanges")}>
-                {changes.map((c) => (
-                  <button key={changeKey(c)} role="tab" aria-selected={change ? changeKey(c) === changeKey(change) : false} className={styles.tab} title={c.change.reason} onClick={() => setPicked(changeKey(c))}>
-                    {t("change", { id: c.feature })}
+        {(path || !nothingHere) && (
+          <div ref={paneRef} className={styles.main}>
+            <article ref={articleRef} className={styles.article} aria-label={title}>
+              {accepted && (
+                <div className={styles.banner} role="status">
+                  <span className={styles.bannerText}>{t("accepted", { id: accepted.id, title: accepted.title })}</span>
+                  <Button onClick={() => go({ name: "feature", id: accepted.id })}>{t("open", { id: accepted.id })}</Button>
+                  <button className={styles.clear} aria-label={t("clear")} onClick={() => setAccepted(null)}>
+                    <Icon name="x" size={12} />
                   </button>
-                ))}
-              </div>
-            )}
-            {!path && <p className={styles.muted}>{t("pick")}</p>}
-            {path && exists && doc.isError && !change && <Notice>{doc.error.message}</Notice>}
-            {path && !exists && !change && !docs.isLoading && <Notice tone="info">{t("missing", { path })}</Notice>}
-            {change ? (
-              <ChangeReview
-                key={changeKey(change)}
-                repo={repo.path}
-                change={change}
-                current={current}
-                ctx={ctx}
-                onAccepted={(f) => {
-                  setAccepted(f);
-                  setUndo(null);
-                }}
-                onDismissed={onDismissed}
-              />
-            ) : current !== undefined && current !== null ? (
-              <DocMarkdown source={current} ctx={ctx} />
-            ) : (
-              exists &&
-              doc.isLoading && (
-                <div aria-busy="true">
-                  {[0, 1, 2, 3].map((i) => (
-                    <span key={i} className={styles.skeletonLine} />
+                </div>
+              )}
+              {(dismiss.error || restore.error) && (
+                <Notice
+                  onDismiss={() => {
+                    dismiss.reset();
+                    restore.reset();
+                  }}
+                >
+                  {(dismiss.error ?? restore.error)?.message ?? ""}
+                </Notice>
+              )}
+              {path && (
+                <code className={styles.docPath}>{path}</code>
+              )}
+              {changes.length > 1 && (
+                <div className={styles.switcher} role="tablist" aria-label={t("otherChanges")}>
+                  {changes.map((c) => (
+                    <button key={changeKey(c)} role="tab" aria-selected={change ? changeKey(c) === changeKey(change) : false} className={styles.tab} title={c.change.reason} onClick={() => setPicked(changeKey(c))}>
+                      {t("change", { id: c.feature })}
+                    </button>
                   ))}
                 </div>
-              )
-            )}
-          </article>
-        </div>
+              )}
+              {!path && <p className={styles.muted}>{t("pick")}</p>}
+              {path && exists && doc.isError && !change && <Notice>{doc.error.message}</Notice>}
+              {path && !exists && !change && !docs.isLoading && <Notice tone="info">{t("missing", { path })}</Notice>}
+              {change ? (
+                <ChangeReview
+                  key={changeKey(change)}
+                  repo={repo.path}
+                  change={change}
+                  current={current}
+                  ctx={ctx}
+                  onAccepted={(f) => {
+                    setAccepted(f);
+                    setUndo(null);
+                  }}
+                  onDismissed={onDismissed}
+                />
+              ) : current !== undefined && current !== null ? (
+                <DocMarkdown source={current} ctx={ctx} />
+              ) : (
+                exists &&
+                doc.isLoading && (
+                  <div aria-busy="true">
+                    {[0, 1, 2, 3].map((i) => (
+                      <span key={i} className={styles.skeletonLine} />
+                    ))}
+                  </div>
+                )
+              )}
+            </article>
+          </div>
+        )}
       </div>
       {undo && (
         <div className={styles.undo} role="status">

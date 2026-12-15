@@ -280,9 +280,9 @@ mod tests {
             f
         };
         assert!(files(&ScanScope::default()).iter().any(|f| f.starts_with("frontend/")), "without a setting the web app mixes in");
-        let app = files(&ScanScope { app: Some("mobile".into()), ignore: vec![] });
+        let app = files(&ScanScope { app: Some("mobile".into()), ignore: vec![], docs_ignore: Vec::new() });
         assert_eq!(app, vec!["mobile/src/app/(tabs)/index.tsx", "mobile/src/app/budget.tsx"]);
-        let ignored = files(&ScanScope { app: None, ignore: vec!["frontend/**".into()] });
+        let ignored = files(&ScanScope { app: None, ignore: vec!["frontend/**".into()], docs_ignore: Vec::new() });
         assert_eq!(ignored, app);
         let _ = fs::remove_dir_all(&d);
     }
