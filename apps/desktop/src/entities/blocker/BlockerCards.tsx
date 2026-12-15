@@ -10,8 +10,8 @@ import styles from "./Blocker.module.css";
 
 type Key =
   | "runs" | "opens" | "notNow" | "copy" | "copied" | "tryAgain" | "failed" | "stuck" | "output" | "runAgain" | "runningAgain" | "auto"
-  | "startingDocker" | "installing" | "startingSim" | "startingEmu" | "stopping" | "startingHelper" | "working"
-  | "dockerOn" | "simOn" | "emuOn" | "cliOn" | "portFree" | "helperOn" | "fixed";
+  | "startingDocker" | "installing" | "startingSim" | "startingEmu" | "stopping" | "startingHelper" | "working" | "creatingAvd"
+  | "dockerOn" | "simOn" | "emuOn" | "cliOn" | "portFree" | "helperOn" | "fixed" | "sdkOn" | "avdOn";
 
 const text: Dict<Key> = {
   en: {
@@ -34,6 +34,7 @@ const text: Dict<Key> = {
     stopping: "Stopping it… {s} s",
     startingHelper: "Starting the helper… {s} s",
     working: "Working on it… {s} s",
+    creatingAvd: "Creating the virtual device… {s} s",
     dockerOn: "Docker is running",
     simOn: "The simulator is on",
     emuOn: "The emulator is on",
@@ -41,6 +42,8 @@ const text: Dict<Key> = {
     portFree: "Port {port} is free",
     helperOn: "The helper is running",
     fixed: "Fixed",
+    sdkOn: "The Android SDK is installed",
+    avdOn: "The virtual device is ready",
   },
   ko: {
     runs: "실행",
@@ -62,6 +65,7 @@ const text: Dict<Key> = {
     stopping: "멈추는 중… {s}초",
     startingHelper: "도우미 켜는 중… {s}초",
     working: "해결 중… {s}초",
+    creatingAvd: "가상 기기 만드는 중… {s}초",
     dockerOn: "Docker가 켜졌어요",
     simOn: "시뮬레이터가 켜졌어요",
     emuOn: "에뮬레이터가 켜졌어요",
@@ -69,6 +73,8 @@ const text: Dict<Key> = {
     portFree: "{port}번 포트가 비었어요",
     helperOn: "도우미가 켜졌어요",
     fixed: "해결됐어요",
+    sdkOn: "Android SDK를 설치했어요",
+    avdOn: "가상 기기가 준비됐어요",
   },
 };
 
@@ -78,7 +84,8 @@ function progressKey(v: BlockerView): Key {
   if (p.kind === "docker") return v.state.kind === "missing" ? "installing" : "startingDocker";
   if (p.kind === "simulator") return "startingSim";
   if (p.kind === "emulator") return "startingEmu";
-  if (p.kind === "cli") return "installing";
+  if (p.kind === "cli" || p.kind === "android_sdk" || p.kind === "android_tool") return "installing";
+  if (p.kind === "avd") return "creatingAvd";
   if (p.kind === "port") return "stopping";
   return "startingHelper";
 }
@@ -89,7 +96,9 @@ function clearedTitle(t: T<Key>, v: BlockerView): string {
   if (p.kind === "docker") return t("dockerOn");
   if (p.kind === "simulator") return t("simOn");
   if (p.kind === "emulator") return t("emuOn");
-  if (p.kind === "cli") return t("cliOn", { name: p.name });
+  if (p.kind === "cli" || p.kind === "android_tool") return t("cliOn", { name: p.name });
+  if (p.kind === "android_sdk") return t("sdkOn");
+  if (p.kind === "avd") return t("avdOn");
   if (p.kind === "port") return t("portFree", { port: p.port });
   return t("helperOn");
 }

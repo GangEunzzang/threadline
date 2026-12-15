@@ -1,0 +1,414 @@
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { call, type Finished, type PingView } from "@threadline/api-client";
+import { Button, Icon, StatusIcon } from "@threadline/ui";
+import { useState, type ReactNode } from "react";
+import { headline, statusOf, type NeedTab } from "../../entities/feature";
+import { mapKey } from "../../entities/ia/useIa";
+import { useT, type Dict } from "../../shared/i18n";
+import { Notice } from "../../shared/Notice";
+import { keys } from "../../shared/queryKeys";
+import { RepoUnavailable } from "../../shared/RepoUnavailable";
+import { useRoute } from "../../shared/route";
+import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
+import { ago, relativeTime } from "../../shared/time";
+import { useAllFeatures, useAllFinished } from "./data";
+import type { WorkRow } from "./model";
+import { moveFocus, useOpenFeature, useSlow } from "./WorkScreen";
+import { briefOf, useBriefSeen, type Change } from "./brief";
+import styles from "./Brief.module.css";
+
+const text: Dict<
+  | "title" | "needOne" | "needMany" | "nothing" | "sub" | "subFirst" | "changeOne" | "changeMany" | "repoOne" | "repoMany" | "markSeen" | "needs" | "blocked" | "changed" | "noneNeeds" | "noneBlocked" | "noneChanged"
+  | "build_ok" | "build_bad" | "design_ok" | "design_bad" | "checks_ok" | "checks_bad" | "pr_opened" | "merged" | "pr_checks_ok" | "pr_checks_bad" | "map_run_ok" | "map_run_bad"
+  | "moved" | "mapUpdated" | "screensOne" | "screensMany" | "open" | "openPr" | "openMap" | "map" | "daily" | "dailyMeta" | "dailyAt" | "sendNow" | "sent"
+  | "loadFailed" | "retry" | "slow" | "keys" | "caughtUp" | "caughtUpBody" | "allWork" | "more" | "less"
+> = {
+  en: {
+    title: "Brief",
+    needOne: "{n} needs you",
+    needMany: "{n} need you",
+    nothing: "Nothing needs you",
+    sub: "{changes} since you last looked {when} · {repos}",
+    subFirst: "{changes} in the last day · {repos}",
+    changeOne: "{n} change",
+    changeMany: "{n} changes",
+    repoOne: "{n} repository",
+    repoMany: "{n} repositories",
+    markSeen: "Mark all seen",
+    needs: "Needs you",
+    blocked: "Blocked",
+    changed: "What changed",
+    noneNeeds: "Nothing waits on you.",
+    noneBlocked: "Nothing is blocked.",
+    noneChanged: "Nothing changed since you last looked.",
+    build_ok: "Build done",
+    build_bad: "Build failed",
+    design_ok: "Designs ready",
+    design_bad: "No designs",
+    checks_ok: "Checks passed",
+    checks_bad: "Checks failed",
+    pr_opened: "PR opened",
+    merged: "Merged",
+    pr_checks_ok: "CI passed",
+    pr_checks_bad: "CI failed",
+    map_run_ok: "Map run passed",
+    map_run_bad: "Map run failed",
+    moved: "Moved",
+    mapUpdated: "Map updated",
+    screensOne: "{n} screen changed",
+    screensMany: "{n} screens changed",
+    open: "Open",
+    openPr: "Open PR",
+    openMap: "Open map",
+    map: "Map",
+    daily: "Daily brief",
+    dailyMeta: "A notification with this summary every day, to the places in Settings → Notifications.",
+    dailyAt: "Time of the daily brief",
+    sendNow: "Send now",
+    sent: "Sent the brief to {places}.",
+    loadFailed: "Couldn’t load {repo}: {error}",
+    retry: "Try again",
+    slow: "Waiting for the background service to read every repository…",
+    keys: "↑↓ move · Enter open",
+    caughtUp: "All caught up",
+    caughtUpBody: "Nothing needs you, nothing is blocked and nothing changed since you last looked.",
+    allWork: "See all work",
+    more: "Show {n} more",
+    less: "Show less",
+  },
+  ko: {
+    title: "브리핑",
+    needOne: "{n}개가 나를 기다려요",
+    needMany: "{n}개가 나를 기다려요",
+    nothing: "기다리는 일이 없어요",
+    sub: "마지막 확인({when}) 이후 {changes} · {repos}",
+    subFirst: "최근 하루 {changes} · {repos}",
+    changeOne: "변경 {n}개",
+    changeMany: "변경 {n}개",
+    repoOne: "저장소 {n}개",
+    repoMany: "저장소 {n}개",
+    markSeen: "모두 확인함",
+    needs: "내 차례",
+    blocked: "막힘",
+    changed: "바뀐 것",
+    noneNeeds: "기다리는 일 없음",
+    noneBlocked: "막힌 일 없음",
+    noneChanged: "마지막 확인 이후 바뀐 것 없음",
+    build_ok: "빌드 완료",
+    build_bad: "빌드 실패",
+    design_ok: "디자인 시안 도착",
+    design_bad: "시안 없음",
+    checks_ok: "점검 통과",
+    checks_bad: "점검 실패",
+    pr_opened: "PR 열림",
+    merged: "병합됨",
+    pr_checks_ok: "CI 통과",
+    pr_checks_bad: "CI 실패",
+    map_run_ok: "지도 실행 통과",
+    map_run_bad: "지도 실행 실패",
+    moved: "단계 이동",
+    mapUpdated: "지도 갱신",
+    screensOne: "화면 {n}개 변경",
+    screensMany: "화면 {n}개 변경",
+    open: "열기",
+    openPr: "PR 열기",
+    openMap: "지도 열기",
+    map: "지도",
+    daily: "매일 브리핑",
+    dailyMeta: "매일 이 요약을 알림으로 보내요. 보낼 곳은 설정 → 알림",
+    dailyAt: "매일 브리핑 시간",
+    sendNow: "지금 보내기",
+    sent: "{places}에 브리핑을 보냈어요.",
+    loadFailed: "{repo}를 불러오지 못했어요: {error}",
+    retry: "다시 시도",
+    slow: "백그라운드 서비스가 저장소를 읽는 중…",
+    keys: "↑↓ 이동 · Enter 열기",
+    caughtUp: "모두 확인함",
+    caughtUpBody: "기다리는 일, 막힌 일, 마지막 확인 이후 바뀐 것이 없어요.",
+    allWork: "전체 작업 보기",
+    more: "{n}개 더 보기",
+    less: "접기",
+  },
+};
+
+const TAB: Record<Finished["kind"], NeedTab> = { build: "changes", design: "design", checks: "checks", pr_opened: "ship", merged: "ship", pr_checks: "ship", map_run: "checks" };
+const SHOWN = 12;
+
+const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+function useMaps() {
+  const repos = useRoute((s) => s.repos);
+  return useQueries({
+    queries: repos.map((repo) => ({ queryKey: mapKey(repo.path), queryFn: () => call("map.get", { repo: repo.path }), staleTime: 30_000, retry: false })),
+    combine: (results) => results.map((r, i) => ({ repo: repos[i] as (typeof repos)[number], data: r.data })),
+  });
+}
+
+function NeedRow({ row, blocked }: { row: WorkRow; blocked?: boolean }) {
+  const open = useOpenFeature();
+  const client = useQueryClient();
+  const { f, need } = row;
+  const status = statusOf(f);
+  const approve = useMutation({
+    mutationFn: () => call("spec.approve", { repo: row.repo.path, id: f.id }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: keys.features(row.repo.path) }),
+  });
+  const what = need?.text ?? headline(f).text;
+  const act = () => (need?.approve ? approve.mutate() : open(row.repo, f.id, need?.tab));
+  return (
+    <div className={styles.row}>
+      <button className={styles.open} data-nav onClick={() => open(row.repo, f.id, need?.tab)} aria-label={`${f.id} · ${f.title}: ${what}`}>
+        <StatusIcon state={blocked ? "failed" : "needs_you"} progress={status.progress} />
+        <span className={styles.id}>{f.id}</span>
+        <span className={styles.name} title={f.title}>
+          {f.title}
+        </span>
+        <span className={styles.what} title={what}>
+          {what}
+        </span>
+        <span className={styles.repo} title={row.repo.path}>
+          {row.repo.name}
+        </span>
+        <span className={styles.when}>{relativeTime(f.updated_ms)}</span>
+      </button>
+      <span className={styles.action}>
+        {need && (
+          <Button onClick={act} disabled={approve.isPending}>
+            {need.action}
+          </Button>
+        )}
+      </span>
+    </div>
+  );
+}
+
+function ChangeRow({ change }: { change: Change }) {
+  const t = useT(text);
+  const open = useOpenFeature();
+  const current = useRoute((s) => s.repo);
+  const setRepo = useRoute((s) => s.setRepo);
+  const go = useRoute((s) => s.go);
+  const toMap = () => {
+    if (change.repo.path !== current?.path) setRepo(change.repo);
+    go({ name: "map" });
+  };
+  let icon: "done" | "failed" | "active" = "done";
+  let label = "";
+  let id = "";
+  let title = "";
+  let detail = "";
+  let onOpen = toMap;
+  let action = t("openMap");
+  if (change.kind === "finished") {
+    const item = change.item;
+    icon = item.ok ? "done" : "failed";
+    label = item.kind === "pr_opened" ? t("pr_opened") : item.kind === "merged" ? t("merged") : t(`${item.kind}_${item.ok ? "ok" : "bad"}`);
+    id = item.feature ?? t("map");
+    title = item.title;
+    detail = item.kind === "map_run" ? item.detail : item.kind === "pr_checks" && !item.ok ? item.detail : "";
+    if (item.feature) {
+      const fid = item.feature;
+      onOpen = () => open(change.repo, fid, TAB[item.kind]);
+      action = t("open");
+    }
+    if (item.url) {
+      const url = item.url;
+      onOpen = () => void openUrl(url);
+      action = t("openPr");
+    }
+  } else if (change.kind === "moved") {
+    icon = "active";
+    label = t("moved");
+    id = change.f.id;
+    title = change.f.title;
+    detail = headline(change.f).text;
+    onOpen = () => open(change.repo, change.f.id);
+    action = t("open");
+  } else {
+    label = t("mapUpdated");
+    id = t("map");
+    title = change.update.changes.map((c) => c.name).slice(0, 3).join(", ");
+    detail = t.plural(change.update.changes.length, "screensOne", "screensMany");
+  }
+  return (
+    <div className={styles.row}>
+      <button className={styles.open} data-nav onClick={onOpen} aria-label={`${label}: ${id} · ${title}`}>
+        <StatusIcon state={icon} progress={icon === "active" ? 0.5 : 1} />
+        <span className={styles.label}>{label}</span>
+        <span className={styles.id}>{id}</span>
+        <span className={styles.name} title={title}>
+          {title}
+        </span>
+        <span className={styles.what} title={detail}>
+          {detail}
+        </span>
+        <span className={styles.repo} title={change.repo.path}>
+          {change.repo.name}
+        </span>
+        <span className={styles.when}>{relativeTime(change.at)}</span>
+      </button>
+      <span className={styles.action}>
+        <Button kind="ghost" onClick={onOpen}>
+          {action}
+        </Button>
+      </span>
+    </div>
+  );
+}
+
+function Group({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+  return (
+    <section className={styles.group} aria-label={title}>
+      <div className={styles.groupHead}>
+        <h2 className={styles.groupName}>{title}</h2>
+        <span className={styles.groupCount}>{count}</span>
+      </div>
+      <div className={styles.card}>{children}</div>
+    </section>
+  );
+}
+
+function Daily() {
+  const t = useT(text);
+  const client = useQueryClient();
+  const view = useQuery({ queryKey: keys.pings, queryFn: () => call("pings.get") });
+  const save = useMutation({ mutationFn: (brief_at: number | null) => call("pings.save", { prefs: { ...(view.data as PingView).prefs, brief_at } }), onSuccess: (v) => client.setQueryData(keys.pings, v) });
+  const [sent, setSent] = useState<string | null>(null);
+  const send = useMutation({
+    mutationFn: () => call("pings.brief"),
+    onSuccess: (s) => setSent(s.delivered.map((d) => (d === "mac" ? "macOS" : d === "discord" ? "Discord" : "Slack")).join(", ")),
+  });
+  const at = view.data?.prefs.brief_at ?? null;
+  return (
+    <section className={styles.group} aria-label={t("daily")}>
+      {sent !== null && (
+        <Notice tone="info" onDismiss={() => setSent(null)}>
+          {t("sent", { places: sent || "—" })}
+        </Notice>
+      )}
+      {(save.error ?? send.error) && <Notice onDismiss={() => (save.reset(), send.reset())}>{(save.error ?? send.error)?.message ?? ""}</Notice>}
+      <div className={styles.card}>
+        <div className={styles.dailyRow}>
+          <span className={styles.dailyText}>
+            <span className={styles.dailyTitle}>{t("daily")}</span>
+            <span className={styles.dailyMeta}>{t("dailyMeta")}</span>
+          </span>
+          <Button kind="ghost" onClick={() => send.mutate()} disabled={send.isPending || !view.data}>
+            {t("sendNow")}
+          </Button>
+          {at !== null && (
+            <input
+              type="time"
+              className={styles.time}
+              aria-label={t("dailyAt")}
+              value={hhmm(at)}
+              onChange={(e) => {
+                const [h = NaN, m = NaN] = e.target.value.split(":").map(Number);
+                if (Number.isFinite(h) && Number.isFinite(m)) save.mutate(h * 60 + m);
+              }}
+            />
+          )}
+          <button role="switch" aria-checked={at !== null} aria-label={t("daily")} disabled={!view.data} className={at !== null ? styles.switchOn : styles.switch} onClick={() => save.mutate(at === null ? 9 * 60 : null)} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Skeleton() {
+  return (
+    <div className={styles.card}>
+      {[0, 1, 2].map((i) => (
+        <div key={i} className={styles.skeletonRow}>
+          <span className={`${styles.skeletonBar} ${styles.skeletonShort}`} />
+          <span className={styles.skeletonBar} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function BriefScreen() {
+  const t = useT(text);
+  const go = useRoute((s) => s.go);
+  const features = useAllFeatures();
+  const finished = useAllFinished();
+  const maps = useMaps();
+  const seen = useBriefSeen((s) => s.seen);
+  const markSeen = useBriefSeen((s) => s.markSeen);
+  const [all, setAll] = useState(false);
+  const firstLook = localStorage.getItem("threadline.brief.seen") === null;
+  const { needs, blocked, changes } = briefOf(features, finished, maps, seen);
+  const pending = features.some((l) => l.pending && !l.error) || finished.some((l) => l.pending && !l.error);
+  const slow = useSlow(pending);
+  const problems = features.filter((l) => l.gone || l.error);
+  const repos = features.length;
+  const caughtUp = !pending && needs.length === 0 && blocked.length === 0 && changes.length === 0 && problems.length === 0;
+  const shown = all ? changes : changes.slice(0, SHOWN);
+
+  return (
+    <>
+      <ScreenHeader crumbs={[{ label: t("title") }]} right={changes.length > 0 && <Button onClick={() => markSeen()}>{t("markSeen")}</Button>} />
+      <div className={`${screenStyles.body} ${styles.page}`} onKeyDown={moveFocus}>
+        <section className={styles.hero} aria-label={t("title")}>
+          <h1 className={styles.heroTitle}>{needs.length > 0 ? t.plural(needs.length, "needOne", "needMany") : t("nothing")}</h1>
+          <p className={styles.heroSub}>{t(firstLook ? "subFirst" : "sub", { changes: t.plural(changes.length, "changeOne", "changeMany"), when: ago(seen), repos: t.plural(repos, "repoOne", "repoMany") })}</p>
+        </section>
+        {slow && <p className={styles.slow}>{t("slow")}</p>}
+        {problems.map((l) =>
+          l.gone ? (
+            <RepoUnavailable key={l.repo.path} repo={l.repo} state={l.gone} size="inline" />
+          ) : (
+            <Notice key={l.repo.path} action={<Button onClick={l.refetch}>{t("retry")}</Button>}>
+              {t("loadFailed", { repo: l.repo.name, error: l.error?.message ?? "" })}
+            </Notice>
+          ),
+        )}
+        {pending && needs.length === 0 && changes.length === 0 ? (
+          <Skeleton />
+        ) : caughtUp ? (
+          <div className={styles.caughtUp}>
+            <span className={styles.caughtIcon}>
+              <Icon name="check" size={20} />
+            </span>
+            <p className={styles.caughtTitle}>{t("caughtUp")}</p>
+            <p className={styles.caughtBody}>{t("caughtUpBody")}</p>
+            <Button onClick={() => go({ name: "work" })}>{t("allWork")}</Button>
+          </div>
+        ) : (
+          <>
+            <Group title={t("needs")} count={needs.length}>
+              {needs.length === 0 ? <p className={styles.none}>{t("noneNeeds")}</p> : needs.map((r) => <NeedRow key={`${r.repo.path}#${r.f.id}`} row={r} />)}
+            </Group>
+            {blocked.length > 0 && (
+              <Group title={t("blocked")} count={blocked.length}>
+                {blocked.map((r) => (
+                  <NeedRow key={`${r.repo.path}#${r.f.id}`} row={r} blocked />
+                ))}
+              </Group>
+            )}
+            <Group title={t("changed")} count={changes.length}>
+              {changes.length === 0 ? (
+                <p className={styles.none}>{t("noneChanged")}</p>
+              ) : (
+                <>
+                  {shown.map((c) => (
+                    <ChangeRow key={c.key} change={c} />
+                  ))}
+                  {changes.length > SHOWN && (
+                    <button className={styles.more} onClick={() => setAll((v) => !v)}>
+                      {all ? t("less") : t("more", { n: changes.length - SHOWN })}
+                    </button>
+                  )}
+                </>
+              )}
+            </Group>
+          </>
+        )}
+        <Daily />
+        <p className={styles.keys}>{t("keys")}</p>
+      </div>
+    </>
+  );
+}

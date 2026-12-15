@@ -318,6 +318,9 @@ pub enum Request {
     MapUpdateCheckout { repo: String, #[serde(default)] #[ts(optional)] auto: Option<bool> },
     #[serde(rename = "setup.starters")]
     SetupStarters { repo: String },
+    /// The Android SDK, virtual devices and devices on this Mac, and what to fix before a map run can drive one.
+    #[serde(rename = "setup.android")]
+    SetupAndroid { repo: String },
     #[serde(rename = "setup.write_starter")]
     SetupWriteStarter { repo: String, kind: tl_core::StarterKind, use_on_map: bool },
     #[serde(rename = "ship.draft")]
@@ -663,6 +666,9 @@ pub enum Request {
     PingsHook { target: tl_core::ping::PingTarget, url: String },
     #[serde(rename = "pings.test")]
     PingsTest { target: tl_core::ping::PingTarget },
+    /// Sends the daily brief now, to every place that is on.
+    #[serde(rename = "pings.brief")]
+    PingsBrief,
     #[serde(rename = "bots.get")]
     BotsGet,
     #[serde(rename = "bots.save")]

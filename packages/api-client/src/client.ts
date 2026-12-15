@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { DaemonEvent } from "./generated/DaemonEvent";
+import type { AndroidView } from "./generated/AndroidView";
 import type { PingSent } from "./generated/PingSent";
 import type { PingView } from "./generated/PingView";
 import type { Connection } from "./generated/Connection";
@@ -202,6 +203,7 @@ export type Results = {
   "map.checkout": CheckoutView;
   "map.update_checkout": CheckoutView;
   "setup.starters": Starter[];
+  "setup.android": AndroidView;
   "setup.write_starter": StarterWritten;
   "issues.trackers": TrackerStatus[];
   "issues.list": Issue[];
@@ -422,6 +424,7 @@ export type Results = {
   "pings.save": PingView;
   "pings.hook": PingView;
   "pings.test": PingSent;
+  "pings.brief": PingSent;
   "companion.get": CompanionView;
   "companion.set": CompanionView;
   "companion.pair": PairCode;

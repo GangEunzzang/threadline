@@ -124,6 +124,7 @@ impl Run<'_> {
             let dir = ports.runs.folder(repo, &id).map_err(|e| e.to_string())?;
             let mut vars = env.to_vec();
             vars.extend(journey_env(screen, &dir));
+            self.app.add_device_env(&mut vars);
             crate::computer::add_path(&mut vars, &ports.agent_env);
             let output = Mutex::new(String::new());
             let end = ports.deployer.run(StepCommand { dir: repo, command: &command, env: &vars }, &|text| {

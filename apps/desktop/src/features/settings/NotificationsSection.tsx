@@ -16,7 +16,7 @@ const text: Dict<
   | "whatTitle" | "question" | "questionMeta" | "spec" | "specMeta" | "design" | "designMeta" | "failed" | "failedMeta" | "ship" | "shipMeta"
   | "quiet" | "quietMeta" | "from" | "to" | "group" | "groupMeta" | "now" | "s20" | "m1" | "m5"
   | "discord" | "discordMeta" | "discordHow" | "slack" | "slackMeta" | "slackHow" | "hookLabel" | "save" | "remove" | "test" | "sent" | "saved"
-  | "useBot" | "useBotMeta" | "inChannel" | "whereTitle" | "viaBot" | "viaHook" | "channel" | "channelHint" | "on" | "loadFailed" | "retry" | "lastSent" | "lastFailed" | "botChannel"
+  | "useBot" | "useBotMeta" | "inChannel" | "whereTitle" | "brief" | "briefMeta" | "briefAt" | "viaBot" | "viaHook" | "channel" | "channelHint" | "on" | "loadFailed" | "retry" | "lastSent" | "lastFailed" | "botChannel"
 > = {
   en: {
     title: "Notifications",
@@ -65,6 +65,9 @@ const text: Dict<
     useBot: "Use the Slack bot",
     inChannel: "The bot posts in {channel}",
     whereTitle: "Where pings go",
+    brief: "Daily brief",
+    briefMeta: "What changed, what is blocked and what needs you, once a day.",
+    briefAt: "Time of the daily brief",
     useBotMeta: "Threadline’s Slack bot is set up. Pings can come from it.",
     viaBot: "Bot",
     viaHook: "Webhook",
@@ -124,6 +127,9 @@ const text: Dict<
     useBot: "Slack 봇 쓰기",
     inChannel: "봇이 {channel}에 게시",
     whereTitle: "알림 보낼 곳",
+    brief: "매일 브리핑",
+    briefMeta: "바뀐 것, 막힌 일, 내 차례를 하루 한 번",
+    briefAt: "매일 브리핑 시간",
     useBotMeta: "Threadline Slack 봇이 준비돼 있어요. 봇이 알림을 보낼 수 있어요.",
     viaBot: "봇",
     viaHook: "웹훅",
@@ -350,6 +356,25 @@ export function NotificationsSection({ repo }: { repo: RepoInfo }) {
                   </button>
                 ))}
               </span>
+            </div>
+            <div className={base.row}>
+              <span className={base.rowText}>
+                <span className={base.rowTitle}>{t("brief")}</span>
+                <span className={base.rowMeta}>{t("briefMeta")}</span>
+              </span>
+              {p.brief_at !== null && (
+                <input
+                  type="time"
+                  className={styles.time}
+                  aria-label={t("briefAt")}
+                  value={hhmm(p.brief_at)}
+                  onChange={(e) => {
+                    const m = minutes(e.target.value);
+                    if (m !== null) change({ brief_at: m });
+                  }}
+                />
+              )}
+              <Toggle on={p.brief_at !== null} onChange={(on) => change({ brief_at: on ? 9 * 60 : null })} label={t("brief")} />
             </div>
           </div>
 

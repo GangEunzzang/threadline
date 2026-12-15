@@ -1,0 +1,20 @@
+#!/usr/bin/env node
+// Stand-in for avdmanager: `create avd -n <name> -k <image>` writes <name>.ini into $ANDROID_AVD_HOME.
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { avdHome, sdk } from "./android.mjs";
+import { record } from "./state.mjs";
+
+const args = process.argv.slice(2);
+record("avdmanager", args);
+if (args[0] !== "create" || args[1] !== "avd") process.exit(0);
+const name = args[args.indexOf("-n") + 1];
+const image = args[args.indexOf("-k") + 1] ?? "";
+if (!existsSync(join(sdk(), ...image.split(";")))) {
+  console.error(`Error: Package path is not valid. Valid system image paths are:\n`);
+  process.exit(1);
+}
+mkdirSync(avdHome(), { recursive: true });
+writeFileSync(join(avdHome(), `${name}.ini`), `avd.ini.encoding=UTF-8\ntarget=${image.split(";")[1]}\n`);
+console.log(`Do you wish to create a custom hardware profile? [no] `);
+process.exit(0);
