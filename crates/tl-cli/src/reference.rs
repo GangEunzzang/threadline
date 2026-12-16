@@ -23,6 +23,7 @@ const fn opt(name: &'static str, value: Option<&'static str>, about: &'static st
 }
 
 const REPO: Opt = opt("repo", Some("<path>"), "Repository (default: the one you're in)");
+const FEATURE: Opt = opt("feature", Some("FEAT-n"), "Whose browser (default: the feature you run in)");
 
 pub const VERSION: u32 = 1;
 
@@ -64,6 +65,27 @@ pub const COMMANDS: &[Cmd] = &[
     Cmd { name: "terminals open", group: "Folders and terminals", usage: "threadline terminals open [FEAT-n]", about: "A new shell in the feature folder", options: &[opt("agent", Some("claude|codex"), "Open an agent instead of a shell"), REPO], result: "{pane}", example: "threadline terminals open FEAT-3" },
     Cmd { name: "terminals read", group: "Folders and terminals", usage: "threadline terminals read <pane>", about: "What a terminal shows", options: &[REPO], result: "{text, running, exit_code}", example: "threadline terminals read <pane>" },
     Cmd { name: "terminals send", group: "Folders and terminals", usage: "threadline terminals send <pane> \"<text>\"", about: "Types the text and Enter", options: &[opt("no-enter", None, "Don't press Enter"), REPO], result: "null", example: "threadline terminals send <pane> \"npm test\"" },
+    Cmd { name: "browser open", group: "Browser", usage: "threadline browser open [url]", about: "Start the feature's headless browser and open the URL, else its preview (started if needed)", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser open localhost:3000" },
+    Cmd { name: "browser goto", group: "Browser", usage: "threadline browser goto <url>", about: "Go to an address in the current tab", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser goto /cart" },
+    Cmd { name: "browser back", group: "Browser", usage: "threadline browser back", about: "Go back (also: forward, reload)", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser back" },
+    Cmd { name: "browser forward", group: "Browser", usage: "threadline browser forward", about: "Go forward", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser forward" },
+    Cmd { name: "browser reload", group: "Browser", usage: "threadline browser reload", about: "Reload the page", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser reload" },
+    Cmd { name: "browser snapshot", group: "Browser", usage: "threadline browser snapshot", about: "The page as an accessibility tree with element refs (e1, e2…) to act on", options: &[opt("interactive", None, "Only controls and headings"), FEATURE, REPO], result: "{text, data}", example: "threadline browser snapshot --interactive" },
+    Cmd { name: "browser click", group: "Browser", usage: "threadline browser click <ref|selector>", about: "Click an element by ref from the snapshot, or by CSS selector", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser click e3" },
+    Cmd { name: "browser hover", group: "Browser", usage: "threadline browser hover <ref|selector>", about: "Move the mouse over an element", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser hover e3" },
+    Cmd { name: "browser fill", group: "Browser", usage: "threadline browser fill <ref|selector> \"<value>\"", about: "Clear a field and type the value (or pick the option of a select box)", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser fill e1 ada@example.com" },
+    Cmd { name: "browser type", group: "Browser", usage: "threadline browser type [<ref>] \"<text>\"", about: "Type at the focused element, or into the ref, without clearing it", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser type e2 \"milk\"" },
+    Cmd { name: "browser select", group: "Browser", usage: "threadline browser select <ref|selector> \"<option>\"", about: "Pick an option of a select box by its label or value", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser select e4 Pro" },
+    Cmd { name: "browser press", group: "Browser", usage: "threadline browser press <key> [<ref>]", about: "Press a key or chord: Enter, Tab, Escape, ArrowDown, Meta+a", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser press Enter" },
+    Cmd { name: "browser scroll", group: "Browser", usage: "threadline browser scroll [down|up] [px] | <ref>", about: "Scroll the page, or bring an element into view", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser scroll down 800" },
+    Cmd { name: "browser screenshot", group: "Browser", usage: "threadline browser screenshot [path]", about: "Save a PNG of the page and print where", options: &[opt("full", None, "The whole page, not just the window"), FEATURE, REPO], result: "{text, data}", example: "threadline browser screenshot /tmp/cart.png" },
+    Cmd { name: "browser console", group: "Browser", usage: "threadline browser console", about: "What the page logged, newest last", options: &[opt("errors", None, "Only errors"), opt("clear", None, "Empty it after reading"), FEATURE, REPO], result: "{text, data}", example: "threadline browser console --errors" },
+    Cmd { name: "browser network", group: "Browser", usage: "threadline browser network", about: "Requests that failed or answered 4xx/5xx", options: &[opt("clear", None, "Empty it after reading"), FEATURE, REPO], result: "{text, data}", example: "threadline browser network" },
+    Cmd { name: "browser wait", group: "Browser", usage: "threadline browser wait --text <t> | --gone <t> | --selector <css> | --url <part> | --navigation", about: "Wait until the page shows it (exit 1 after --timeout, default 10 s)", options: &[opt("text", Some("<text>"), "Text to appear"), opt("gone", Some("<text>"), "Text to go away"), opt("selector", Some("<css>"), "A visible element"), opt("url", Some("<part>"), "An address containing this"), opt("navigation", None, "The next page load"), opt("timeout", Some("<s>"), "Seconds, at most 60"), FEATURE, REPO], result: "{text, data}", example: "threadline browser wait --text \"Saved\"" },
+    Cmd { name: "browser tabs", group: "Browser", usage: "threadline browser tabs", about: "The open tabs; * marks the current one", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser tabs" },
+    Cmd { name: "browser tab", group: "Browser", usage: "threadline browser tab new [url] | switch <n> | close [n]", about: "Open, switch to or close a tab", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser tab switch 2" },
+    Cmd { name: "browser eval", group: "Browser", usage: "threadline browser eval \"<js>\"", about: "Run JavaScript in the page and print the result; only on localhost or the preview", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser eval \"document.title\"" },
+    Cmd { name: "browser close", group: "Browser", usage: "threadline browser close", about: "Close the feature's browser", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser close" },
     Cmd { name: "workers", group: "Orchestration", usage: "threadline workers [FEAT-n]", about: "The workers of a lead, with the lead's log", options: &[REPO], result: "{lead, workers, log}", example: "threadline workers FEAT-3 --json" },
     Cmd {
         name: "wait",
@@ -196,5 +218,7 @@ mod tests {
         assert!(all["errors"].as_array().expect("errors").iter().any(|e| e["code"] == "usage"));
         assert!(help_text().contains("feature new"));
         assert!(command_text(find(&words("ship")).expect("ship")).contains("--merge"));
+        assert_eq!(find(&words("browser click e3")).map(|c| c.name), Some("browser click"));
+        assert_eq!(find(&words("browser tab new x")).map(|c| c.name), Some("browser tab"));
     }
 }

@@ -63,6 +63,7 @@ fn save_terminals_on_stop(repos: Arc<Repos>) {
         repos.save_terminals();
         repos.remotes.shutdown();
         repos.plugins.stop_all();
+        repos.browsers.close_all();
         repos.stop_processes();
         std::process::exit(0);
     });

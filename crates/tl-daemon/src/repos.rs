@@ -135,6 +135,7 @@ pub struct Repos {
     pub clients: Arc<std::sync::atomic::AtomicUsize>,
     cli: tl_app::orchestration::CliSetup,
     pub term_agents: Arc<crate::term_agents::TermAgents>,
+    pub browsers: Arc<tl_browser::Browsers>,
 }
 
 impl Repos {
@@ -160,7 +161,19 @@ impl Repos {
         let vault = Arc::new(tl_project::LocalVault::new(&data_dir));
         let remotes = crate::remote::Remotes::new(data_dir.clone(), events.clone(), vault.clone(), tokio::runtime::Handle::current());
         let projects = crate::projects::Projects::new(&data_dir);
+        let browser_events = events.clone();
+        let browsers = Arc::new(tl_browser::Browsers::new(
+            data_dir.join("agent-browser"),
+            Arc::new(move |repo: &str, id: &str| {
+                let msg = ServerMessage::Event { event: DaemonEvent::AgentBrowser { repo: repo.to_string(), id: id.to_string() } };
+                if let Ok(line) = serde_json::to_string(&msg) {
+                    let _ = browser_events.send(line);
+                }
+            }),
+        ));
+        browsers.keep_tidy();
         Self {
+            browsers,
             connections: tl_integrations::connect::Connections::system(),
             projects,
             remotes,

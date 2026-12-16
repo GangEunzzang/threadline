@@ -810,6 +810,21 @@ pub enum Request {
     /// Takes out only Threadline's hooks.
     #[serde(rename = "agent_hooks.uninstall")]
     AgentHooksUninstall { #[serde(default)] #[ts(optional)] agents: Option<Vec<String>> },
+    /// The feature's agent browser as its pane shows it.
+    #[serde(rename = "agent_browser.get")]
+    AgentBrowserGet { repo: String, id: FeatureId },
+    /// Runs one browser command; `you` when the person did it from the pane.
+    #[serde(rename = "agent_browser.run")]
+    AgentBrowserRun { repo: String, id: FeatureId, cmd: tl_core::agent_browser::BrowserCmd, #[serde(default)] #[ts(optional)] you: Option<bool> },
+    /// The person's clicks and keys on the live picture; this takes over from the agent.
+    #[serde(rename = "agent_browser.input")]
+    AgentBrowserInput { repo: String, id: FeatureId, input: tl_core::agent_browser::BrowserInput },
+    /// `you: true` takes over from agents, `false` hands the browser back.
+    #[serde(rename = "agent_browser.control")]
+    AgentBrowserControl { repo: String, id: FeatureId, you: bool },
+    /// The newest picture of the active tab after `after`, or null when there's none newer.
+    #[serde(rename = "agent_browser.frame")]
+    AgentBrowserFrame { repo: String, id: FeatureId, #[ts(type = "number")] after: u64 },
     /// Every agent CLI: the native drivers, the presets and the person's own, with where each was found.
     #[serde(rename = "agents.clis")]
     AgentsClis,
@@ -1068,6 +1083,8 @@ pub enum DaemonEvent {
     Automations { repo: String, notice: Option<tl_core::AutomationNotice> },
     /// An agent CLI in a terminal changed what it's doing; `status` is none once it has left.
     TermAgent { pane: String, status: Option<tl_core::term_agent::TermAgentStatus> },
+    /// A feature's agent browser changed: a page, a tab, its log or who's in control.
+    AgentBrowser { repo: String, id: String },
 }
 
 /// Where a phone request may go.
@@ -1112,7 +1129,7 @@ impl Request {
 
     /// Typing and resizing must reach a terminal in the order they were sent.
     pub fn ordered(&self) -> bool {
-        matches!(self, Request::TermWrite { .. } | Request::TermResize { .. } | Request::AccountsPaneWrite { .. } | Request::AccountsPaneResize { .. })
+        matches!(self, Request::TermWrite { .. } | Request::TermResize { .. } | Request::AccountsPaneWrite { .. } | Request::AccountsPaneResize { .. } | Request::AgentBrowserInput { .. })
     }
 }
 
