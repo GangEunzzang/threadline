@@ -891,7 +891,7 @@ mod tests {
     }
 
     fn screen(id: &str, name: &str, route: &str, files: &[&str]) -> MapScreen {
-        MapScreen { id: id.into(), name: name.into(), route: route.into(), files: files.iter().map(|s| s.to_string()).collect(), journeys: Vec::new() }
+        MapScreen { id: id.into(), name: name.into(), route: route.into(), files: files.iter().map(|s| s.to_string()).collect(), ..MapScreen::default() }
     }
 
     fn map() -> FeatureMap {

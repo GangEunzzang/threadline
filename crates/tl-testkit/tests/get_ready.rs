@@ -79,7 +79,7 @@ fn parts() -> Parts {
 }
 
 fn screen(id: &str, command: &str) -> MapScreen {
-    MapScreen { id: id.into(), name: id.to_uppercase(), route: format!("/{id}"), files: vec![format!("src/{id}.js")], journeys: vec![Journey { name: format!("{id} works"), steps: vec!["open it".into()], command: Some(command.into()), ..Journey::default() }] }
+    MapScreen { id: id.into(), name: id.to_uppercase(), route: format!("/{id}"), files: vec![format!("src/{id}.js")], journeys: vec![Journey { name: format!("{id} works"), steps: vec!["open it".into()], command: Some(command.into()), ..Journey::default() }], ..MapScreen::default() }
 }
 
 fn map(p: &Parts, screens: Vec<MapScreen>) {

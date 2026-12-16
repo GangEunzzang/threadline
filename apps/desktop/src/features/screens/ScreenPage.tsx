@@ -192,7 +192,7 @@ export function ScreenPage({ repo, screen: id, fallback }: { repo: RepoInfo; scr
                 {ref.journeys.length === 0 && <p className={styles.muted}>{t("noJourneys")}</p>}
                 <ul className={styles.rows}>
                   {ref.journeys.map((j, i) => (
-                    <li key={`${j.name}-${i}`} className={styles.rowStatic}>
+                    <li key={`${i}-${j.name}`} className={styles.rowStatic}>
                       <span className={`${styles.dot} ${styles[`dot_${health}`] ?? ""}`} />
                       <span className={styles.ellipsis}>{j.name}</span>
                       <span className={styles.rowMeta}>{t.plural(j.steps.length, "stepOne", "steps")}</span>

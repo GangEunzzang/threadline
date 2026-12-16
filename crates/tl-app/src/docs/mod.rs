@@ -78,10 +78,10 @@ impl App {
         let root = self.repo();
         let features_n = ports.store.feature_ids().map(|v| v.len()).unwrap_or(0);
         let cached = self.inner.docs_cache.lock().ok().and_then(|c| c.clone());
-        if let Some(c) = cached.as_ref().filter(|c| c.head == ports.vcs.head(root).unwrap_or_default() && c.features == features_n) {
-            if c.at.elapsed() < FRESH || (c.at.elapsed() < STILL && ports.docs.stamp(root, &c.paths) == c.stamp) {
-                return Ok(c.built.clone());
-            }
+        if let Some(c) = cached.as_ref().filter(|c| c.head == ports.vcs.head(root).unwrap_or_default() && c.features == features_n)
+            && (c.at.elapsed() < FRESH || (c.at.elapsed() < STILL && ports.docs.stamp(root, &c.paths) == c.stamp))
+        {
+            return Ok(c.built.clone());
         }
         let texts = self.doc_texts();
         let titles: Vec<(String, String)> = texts.iter().map(|(d, _)| (d.path.clone(), d.title.clone())).collect();

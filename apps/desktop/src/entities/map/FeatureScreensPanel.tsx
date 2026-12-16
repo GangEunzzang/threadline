@@ -207,11 +207,11 @@ function ScreenBlock({ repo, feature, screen, onCompare }: { repo: string; featu
       <div className={styles.journeys}>
         <span className={styles.label}>{t("journeys")}</span>
         {screen.journeys.length === 0 && <span className={styles.muted}>{t("noJourneys")}</span>}
-        {screen.journeys.map((j) => {
+        {screen.journeys.map((j, i) => {
           const r = journeyResult(screen.runs[0], j.name);
           const state: Outcome = r.state === "pass" ? "passed" : r.state === "fail" ? "failed" : r.state === "running" ? "running" : "notRun";
           return (
-            <span key={j.name} className={styles.journey}>
+            <span key={`${i}-${j.name}`} className={styles.journey}>
               <Badge>{t(j.edit)}</Badge>
               <span className={styles.journeyName}>{j.name}</span>
               <span className={styles.result}>

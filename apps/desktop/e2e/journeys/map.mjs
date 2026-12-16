@@ -524,22 +524,82 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
     });
   },
 
-  "Draft the map from code": async (t) => {
-    await t.open(t.fixture("shop", { drop: ["threadline/map.json"] }), { name: "map" });
-    await t.step("An empty map offers a draft", async () => {
-      await t.see("Map your app’s screens");
-    });
-    await t.step("Draft it from the code", async () => {
-      await t.tap(t.page.getByRole("button", { name: "Draft the map from code" }));
-      const json = await t.see(t.page.getByLabel("Map as JSON"), 15_000);
-      if (!(await json.inputValue()).includes('"index.html"')) throw new Error("the draft has no index.html screen");
-    });
-    await t.step("Save the draft", async () => {
-      await t.tap(t.page.getByRole("button", { name: "Save map" }));
-      await t.see(t.page.getByRole("button", { name: "Edit map" }));
+  "The map drafts itself": async (t) => {
+    const shopConfig = JSON.parse(readFileSync(join(ROOT, "apps/desktop/e2e/fixtures/shop/threadline/config.json"), "utf8"));
+    await t.step("A set-up repository without a map gets one on its own", async () => {
+      await t.open(t.fixture("shop", { drop: ["threadline/map.json"] }), { name: "map" });
+      await t.see(t.page.getByRole("button", { name: "Edit map" }), 20_000);
       await t.see(t.page.getByText("Not run yet", { exact: true }));
       const map = await t.rpc("map.get", { repo: t.repo });
       if (!map.exists) throw new Error("threadline/map.json was not written");
+      if (!git(t.repo, "log", "--format=%s", "-1").includes("Draft the map")) throw new Error("the drafted map is not in a commit of its own");
+    });
+    await t.step("With the map kept by hand, the draft waits as a preview", async () => {
+      await t.open(t.fixture("shop", { drop: ["threadline/map.json"], files: { "threadline/config.json": { ...shopConfig, manual_map: true } } }), { name: "map" });
+      await t.see(t.page.getByText(/Drafted from the code: \d+ screens? in \d+ areas?/), 20_000);
+      if ((await t.rpc("map.get", { repo: t.repo })).exists) throw new Error("a manual map was saved without asking");
+    });
+    await t.step("Advanced: the draft as JSON", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Edit as JSON" }));
+      const json = await t.see(t.page.getByLabel("Map as JSON"));
+      if (!(await json.inputValue()).includes('"index.html"')) throw new Error("the draft has no index.html screen");
+    });
+    await t.step("One click saves it", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Save map" }));
+      await t.see(t.page.getByRole("button", { name: "Edit map" }));
+      await t.see(t.page.getByText("Not run yet", { exact: true }));
+      if (!(await t.rpc("map.get", { repo: t.repo })).exists) throw new Error("threadline/map.json was not written");
+    });
+  },
+
+  "Organize the map": async (t) => {
+    await t.open(t.fixture("pocket"), { name: "map" });
+    const screen = async (id) => (await t.rpc("map.get", { repo: t.repo })).map.areas.flatMap((a) => a.screens.map((s) => ({ ...s, area: a.name }))).find((s) => s.id === id);
+    await t.step("Edit map opens areas and screens", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Edit map" }));
+      await t.see(t.page.getByRole("heading", { name: "Edit map" }));
+      await t.see(t.page.getByRole("region", { name: "Budget book" }));
+    });
+    await t.step("Rename a screen", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Rename Categories" }));
+      await t.page.getByRole("textbox", { name: "Rename Categories" }).fill("Spending categories");
+      await t.page.keyboard.press("Enter");
+      await t.until(async () => (await screen("categories"))?.name === "Spending categories", { what: "the new name saved" });
+      if (!(await screen("categories")).locked) throw new Error("a renamed screen is not kept on redraft");
+    });
+    await t.step("Move a screen to another area", async () => {
+      await t.page.getByRole("combobox", { name: "Move Payment methods to area" }).selectOption("Start · account");
+      await t.until(async () => (await screen("payment-methods"))?.area === "Start · account", { what: "the screen moved" });
+    });
+    await t.step("Merge two areas", async () => {
+      const reports = t.page.getByRole("region", { name: "Reports" });
+      await t.tap(reports.getByRole("button", { name: "Merge into…" }));
+      await t.tap(t.page.getByRole("menuitem", { name: "Missions" }));
+      await t.until(async () => (await screen("report"))?.area === "Missions", { what: "the areas merged" });
+      await t.see(t.page.getByRole("region", { name: "Missions" }));
+    });
+    await t.step("Rename an area", async () => {
+      await t.tap(t.page.getByRole("region", { name: "Missions" }).getByRole("button", { name: "Area name" }));
+      await t.page.getByRole("textbox", { name: "Area name" }).fill("Reports and missions");
+      await t.page.keyboard.press("Enter");
+      await t.until(async () => (await screen("mission"))?.area === "Reports and missions", { what: "the area renamed" });
+    });
+    await t.step("Done shows the map with the new names", async () => {
+      await t.tap(t.page.getByRole("region", { name: "Edit map" }).getByRole("button", { name: "Done" }));
+      await t.see(t.page.getByText("Spending categories", { exact: true }));
+      await t.see(t.page.getByRole("heading", { name: "Reports and missions" }));
+    });
+    await t.step("Drafting again keeps the renamed screen", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Draft again from code" }));
+      await t.see(t.page.getByText(/Drafted from the code/), 15_000);
+      await t.see(t.page.getByRole("button", { name: "Rename Spending categories" }));
+      await t.tap(t.page.getByRole("button", { name: "Discard" }));
+      await t.see(t.page.getByRole("button", { name: "Edit map" }));
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("button", { name: "Edit map" }));
+      await t.see(t.page.getByRole("region", { name: "Reports and missions" }));
     });
   },
 

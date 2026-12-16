@@ -102,6 +102,10 @@ pub trait Vcs: Send + Sync {
     fn commit_paths(&self, _repo: &Path, _paths: &[&str], _message: &str) -> PortResult<bool> {
         Ok(false)
     }
+    /// Starts tracking a new file unless the repository ignores it, so `commit_paths` can commit it.
+    fn track(&self, _repo: &Path, _path: &str) -> PortResult<()> {
+        Ok(())
+    }
     /// Updates `origin/<branch>` (every branch when None) from the remote.
     fn fetch(&self, _repo: &Path, _branch: Option<&str>) -> PortResult<()> {
         Ok(())

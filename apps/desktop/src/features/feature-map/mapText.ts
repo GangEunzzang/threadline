@@ -14,7 +14,7 @@ export const mapText: Dict<
   | "new" | "gone" | "outOfDate" | "goneBody" | "removeScreen" | "keepScreen" | "changedSince" | "updateJourney" | "updating"
   | "repair_building" | "repair_checking" | "repair_passed" | "repair_failed" | "manual"
   | "pill_building" | "pill_checking" | "pill_passed" | "pill_failed"
-  | "grid" | "list" | "layout" | "close" | "featureOne" | "featureMany" | "screenPage"
+  | "grid" | "list" | "layout" | "close" | "featureOne" | "featureMany" | "screenPage" | "passingCount" | "modal" | "noRoutes"
 > = {
   en: {
     journeyOne: "{n} journey",
@@ -49,6 +49,9 @@ export const mapText: Dict<
     screenOne: "{n} screen",
     screenMany: "{n} screens",
     failingCount: "{n} failing",
+    passingCount: "{n} passing",
+    noRoutes: "No routes or pages were found in the code yet. Set the app folder in Repository setup, or draft again after adding screens.",
+    modal: "Modal",
     summary: "{passing} passing · {changing} being changed · {untested} not run yet",
     empty: "The map is empty.",
     reload: "Reload",
@@ -119,6 +122,9 @@ export const mapText: Dict<
     screenOne: "화면 {n}개",
     screenMany: "화면 {n}개",
     failingCount: "실패 {n}개",
+    passingCount: "통과 {n}개",
+    noRoutes: "코드에서 아직 라우트나 페이지를 찾지 못함. 저장소 설정에서 앱 폴더를 지정하거나 화면을 추가한 뒤 다시 그리기",
+    modal: "모달",
     summary: "통과 {passing} · 바뀌는 중 {changing} · 아직 실행 안 함 {untested}",
     empty: "지도가 비어 있어요.",
     reload: "다시 불러오기",

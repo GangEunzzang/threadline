@@ -927,6 +927,7 @@ impl tl_core::ports::FeatureMaps for MemoryMaps {
                     route: "/".into(),
                     files: vec!["src".into()],
                     journeys: vec![Journey { name: "adds a todo".into(), command: test_command.map(String::from), ..Journey::default() }],
+                    ..MapScreen::default()
                 }],
             }],
         }
