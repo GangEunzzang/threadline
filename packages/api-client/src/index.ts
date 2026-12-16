@@ -1,6 +1,11 @@
 export { call, daemonConnected, onDaemonEvent, onDaemonStatus, heartbeat, recordCrash, RpcError, type Method, type Results, type ParamsOf } from "./client";
 export type { DaemonEvent } from "./generated/DaemonEvent";
 export type { DocKind } from "./generated/DocKind";
+export type { TidyApplied } from "./generated/TidyApplied";
+export type { TidyChange } from "./generated/TidyChange";
+export type { TidyGroup } from "./generated/TidyGroup";
+export type { TidyProposal } from "./generated/TidyProposal";
+export type { TidyView } from "./generated/TidyView";
 export type { DocsReady } from "./generated/DocsReady";
 export type { DocsHealth } from "./generated/DocsHealth";
 export type { HitKind } from "./generated/HitKind";

@@ -243,6 +243,23 @@ impl EventStore for SqliteEventStore {
             .map_err(err)
     }
 
+    fn tidy(&self) -> PortResult<tl_core::tidy::TidyState> {
+        let conn = self.lock()?;
+        match conn.query_row("SELECT value FROM local_state WHERE key = 'tidy'", [], |r| r.get::<_, String>(0)) {
+            Ok(text) => Ok(serde_json::from_str(&text).unwrap_or_default()),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(Default::default()),
+            Err(e) => Err(err(e)),
+        }
+    }
+
+    fn set_tidy(&self, state: &tl_core::tidy::TidyState) -> PortResult<()> {
+        let json = serde_json::to_string(state).map_err(err)?;
+        self.lock()?
+            .execute("INSERT INTO local_state (key, value) VALUES ('tidy', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![json])
+            .map(|_| ())
+            .map_err(err)
+    }
+
     fn set_term_layout(&self, feature: &FeatureId, layout: &TermLayout) -> PortResult<()> {
         let json = serde_json::to_string(layout).map_err(err)?;
         self.lock()?

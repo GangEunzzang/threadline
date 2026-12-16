@@ -22,6 +22,7 @@ export const keys = {
   system: (repo: string) => ["system", repo] as const,
   presets: ["presets"] as const,
   docs: (repo: string) => ["docs", repo] as const,
+  tidy: (repo: string) => ["tidy", repo] as const,
   doc: (repo: string, path: string) => ["doc", repo, path] as const,
   docImage: (repo: string, path: string) => ["doc-image", repo, path] as const,
   docSearch: (repo: string, query: string) => ["doc-search", repo, query] as const,

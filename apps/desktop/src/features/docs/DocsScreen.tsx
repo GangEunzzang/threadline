@@ -2,6 +2,7 @@ import type { DocDraft, DocEntry, FeatureView, PendingDocChange, RepoInfo } from
 import { Button, Icon, StateCard } from "@threadline/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useIa } from "../../entities/ia";
+import { TidyButton, TidyReview } from "../../entities/tidy";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
@@ -354,11 +355,17 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { rep
     return () => window.cancelAnimationFrame(frame);
   }, [ready, anchor, mark, path, scrollTo, current, change]);
 
+  const [tidying, setTidying] = useState(false);
   const onDismissed = (p: PendingDocChange) => {
     dismiss.mutate({ id: p.feature, path: p.change.path }, { onSuccess: () => setUndo(p) });
   };
 
-  const header = <ScreenHeader crumbs={path && all.length + pending.length > 0 ? [{ label: t("docs"), to: { name: "docs" } }, { label: title }] : [{ label: t("docs") }]} />;
+  const header = (
+    <>
+      <ScreenHeader crumbs={path && all.length + pending.length > 0 ? [{ label: t("docs"), to: { name: "docs" } }, { label: title }] : [{ label: t("docs") }]} right={all.length > 0 && <TidyButton repo={repo.path} onOpen={() => setTidying(true)} />} />
+      {tidying && <TidyReview repo={repo.path} from="docs" onClose={() => setTidying(false)} />}
+    </>
+  );
   const error = draft.error ?? stop.error ?? search.error ?? actions.file.error ?? actions.reviewed.error ?? actions.update.error ?? actions.start.error ?? actions.sort.error ?? dismiss.error ?? restore.error;
   const clearErrors = () => [draft, stop, actions.file, actions.reviewed, actions.update, actions.start, actions.sort, dismiss, restore].forEach((m) => m.reset());
 

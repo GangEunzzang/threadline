@@ -134,6 +134,43 @@ export default {
     });
   },
 
+  "Tidy suggestions from Docs": async (t) => {
+    const items = [
+      { op: "retype_doc", path: "docs/notes/gift-wrap.md", kind: "spec", reason: "It lists what gift wrapping must do" },
+      { op: "obsolete_doc", path: "docs/design/checkout.md", reason: "Describes the checkout before saved cards" },
+      { op: "nest_screen", screen: "order", parent: "checkout", reason: "Opens when a checkout finishes" },
+    ];
+    const reply = "Three clean-ups.\n```tidy\n" + JSON.stringify(items) + "\n```";
+    t.scenario([{ mode: "plan", match: "Tidy this project", text: reply, result: reply }]);
+    await t.step("Northwind's docs and map are looked over by themselves", async () => {
+      await richShop(t, { stages: false });
+      await t.nav("Docs");
+      await t.see(t.page.getByRole("button", { name: /^Tidy · 3 suggestions/ }), 30_000);
+    });
+    await t.step("Review them", async () => {
+      await t.tap(t.page.getByRole("button", { name: /^Tidy · 3 suggestions/ }));
+      const d = t.page.getByRole("dialog", { name: "Tidy suggestions" });
+      await t.see(d.getByRole("region", { name: "Docs" }).getByText("It lists what gift wrapping must do"));
+      await t.see(d.getByRole("region", { name: "Map" }).getByText("Under Checkout"));
+    });
+    await t.step("Accept all", async () => {
+      const d = t.page.getByRole("dialog", { name: "Tidy suggestions" });
+      await t.tap(d.getByRole("button", { name: "Accept all" }));
+      await t.see(d.getByText("Applied 3 and committed them."));
+      await t.page.keyboard.press("Escape");
+      await t.see(t.page.getByRole("region", { name: "Specs" }).getByText("Gift wrapping"), 15_000);
+    });
+    await t.step("An obsolete doc says so", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Checkout screens" }).first());
+      await t.see(t.page.getByRole("complementary", { name: "About this doc" }).getByText("Obsolete"));
+    });
+    await t.step("Dark", async () => {
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("button", { name: "Tidy", exact: true }));
+      await t.see(t.page.getByRole("dialog", { name: "Tidy suggestions" }).getByText("Nothing to tidy"));
+    });
+  },
+
   "Repo meta apart and starter docs": async (t) => {
     await t.step("An Expo app with agent files and a license", async () => {
       await t.open(t.fixture("pocket", { files: { "LICENSE.md": "# MIT License\n\nCopyright.\n" } }), { name: "docs" });

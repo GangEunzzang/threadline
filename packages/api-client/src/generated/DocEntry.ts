@@ -11,4 +11,8 @@ changed_ms: number | null, kind: DocKind, summary: string, areas: Array<string>,
 /**
  * Repository files the doc points at, as found in the repository.
  */
-refs: Array<string>, stale: Stale | null, dup_of: string | null, placed: Placed, };
+refs: Array<string>, stale: Stale | null, dup_of: string | null, placed: Placed, 
+/**
+ * Someone agreed it no longer describes the project.
+ */
+obsolete: boolean, };

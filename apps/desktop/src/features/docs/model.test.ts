@@ -2,7 +2,7 @@ import type { DocEntry, PendingDocChange } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
 import { buildTree, byKind, changeKey, countChanges, diffBlocks, docBody, filterDocs, withTitle, navPaths, openChanges, resolveLink, uniqueSlugger } from "./model";
 
-const doc = (path: string, title: string, more: Partial<DocEntry> = {}): DocEntry => ({ path, title, changed_ms: null, kind: "guide", summary: "", areas: [], screens: [], features: [], refs: [], stale: null, dup_of: null, placed: "rules", ...more });
+const doc = (path: string, title: string, more: Partial<DocEntry> = {}): DocEntry => ({ path, title, changed_ms: null, kind: "guide", summary: "", areas: [], screens: [], features: [], refs: [], stale: null, dup_of: null, placed: "rules", obsolete: false, ...more });
 
 describe("buildTree", () => {
   it("puts root docs first with README on top, then folders", () => {
@@ -82,6 +82,11 @@ describe("byKind", () => {
     expect(groups.map((g) => [g.key, g.docs.length])).toEqual([["unsorted", 1], ["guide", 3], ["reference", 1]]);
     expect(groups[1]?.blocks.map((b) => [b.area, b.docs.map((d) => d.title)])).toEqual([["Budget", ["Budget"]], ["Settings", ["Settings"]], [null, ["Shop"]]]);
     expect(byKind(docs, true).map((g) => g.key)).toContain("meta");
+  });
+
+  it("keeps obsolete docs apart at the end", () => {
+    const groups = byKind([...docs, doc("docs/old.md", "Old", { obsolete: true, placed: "guess" })], false);
+    expect(groups.map((g) => [g.key, g.docs.length])).toEqual([["unsorted", 1], ["guide", 3], ["reference", 1], ["obsolete", 1]]);
   });
 
   it("filters to stale, unsorted and duplicate docs", () => {

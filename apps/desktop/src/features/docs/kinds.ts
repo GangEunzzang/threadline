@@ -1,7 +1,7 @@
 import type { DocKind } from "@threadline/api-client";
 import { useT, type Dict } from "../../shared/i18n";
 
-type Key = DocKind | "unsorted";
+type Key = DocKind | "unsorted" | "obsolete";
 
 const text: Dict<`${Key}One` | `${Key}Many`> = {
   en: {
@@ -23,6 +23,8 @@ const text: Dict<`${Key}One` | `${Key}Many`> = {
     metaMany: "Repo meta",
     unsortedOne: "Unsorted",
     unsortedMany: "Unsorted",
+    obsoleteOne: "Obsolete",
+    obsoleteMany: "Obsolete",
   },
   ko: {
     guideOne: "가이드",
@@ -43,6 +45,8 @@ const text: Dict<`${Key}One` | `${Key}Many`> = {
     metaMany: "저장소 메타",
     unsortedOne: "미분류",
     unsortedMany: "미분류",
+    obsoleteOne: "더 이상 맞지 않음",
+    obsoleteMany: "더 이상 맞지 않음",
   },
 };
 

@@ -9,6 +9,7 @@ import { ScreenHeader } from "../../shared/ScreenHeader";
 import { ago } from "../../shared/time";
 import { QueueLine, Shot } from "../../entities/run";
 import { useMapFocus } from "../../entities/map";
+import { TidyButton, TidyReview } from "../../entities/tidy";
 import { PrototypeViewer } from "./PrototypeViewer";
 import { RunViewer } from "./RunViewer";
 import { useRunAllRequest, useRunViewer } from "./runViewerStore";
@@ -254,7 +255,7 @@ function Editor({ repo, map, onDone }: { repo: string; map: FeatureMap; onDone: 
   const [json, setJson] = useState(() => JSON.stringify(map, null, 2));
   const [parseError, setParseError] = useState<string | null>(null);
   const save = useMutation({
-    mutationFn: (m: FeatureMap) => call("map.save", { repo, map: m }),
+    mutationFn: (m: FeatureMap) => call("map.save", { repo, map: m, drafted: null }),
     onSuccess: (v) => {
       client.setQueryData(["map", repo], v);
       onDone();
@@ -314,6 +315,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
   });
   const [editing, setEditing] = useState<{ map: FeatureMap; drafted: boolean; json?: boolean } | null>(null);
   const [prototype, setPrototype] = useState(false);
+  const [tidying, setTidying] = useState(false);
   const layout = useMapLayout((s) => s.layout);
   const setLayout = useMapLayout((s) => s.setLayout);
   const [selected, setSelected] = useState<string | null>(() => useMapFocus.getState().take());
@@ -434,6 +436,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
                   paused={v.queue.ready?.goal.kind === "resume"}
                 />
               )}
+              <TidyButton repo={repo.path} onOpen={() => setTidying(true)} />
               <Button kind="ghost" onClick={() => setPrototype(true)}>
                 {t("prototype")}
               </Button>
@@ -527,6 +530,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
           )}
         </div>
         {prototype && <PrototypeViewer repo={repo.path} onClose={() => setPrototype(false)} />}
+        {tidying && <TidyReview repo={repo.path} from="map" onClose={() => setTidying(false)} />}
         {viewing && (
           <RunViewer
             repo={repo.path}

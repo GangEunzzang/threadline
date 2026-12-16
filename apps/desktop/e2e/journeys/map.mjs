@@ -552,6 +552,115 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
     });
   },
 
+  "Tidy the map and docs": async (t) => {
+    const tidy = (items) => "Four clean-ups.\n```tidy\n" + JSON.stringify(items) + "\n```";
+    const reply = tidy([
+      { op: "nest_screen", screen: "invest-empty", parent: "invest", reason: "The empty state of Invest, not a screen of its own" },
+      { op: "rename_screen", screen: "screens-extra", name: "More", reason: "Says how it was made, not what it is" },
+      { op: "merge_areas", from: "Missions", into: "Reports", reason: "Two one-screen areas about looking back at spending" },
+      { op: "rename_area", area: "Other", name: "More", reason: "Other says nothing" },
+      { op: "rename_screen", screen: "no-such-screen", name: "Ghost", reason: "Not on the map" },
+      { op: "mark_duplicate", path: "mobile/CLAUDE.md", of: "mobile/AGENTS.md", reason: "Repeats the agent instructions" },
+      { op: "move_doc", path: "mobile/ARCHITECTURE.md", area: "Budget book", reason: "Describes how the budget book is built" },
+    ]);
+    t.scenario([{ mode: "plan", match: "Tidy this project", text: reply, result: reply }]);
+    const map = async () => (await t.rpc("map.get", { repo: t.repo })).map;
+    const screen = async (id) => (await map()).areas.flatMap((a) => a.screens.map((s) => ({ ...s, area: a.name }))).find((s) => s.id === id);
+    const dialog = () => t.page.getByRole("dialog", { name: "Tidy suggestions" });
+    await t.step("The sparse Expo app is looked over by itself", async () => {
+      await t.open(t.fixture("pocket"), { name: "map" });
+      await t.see(t.page.getByRole("button", { name: /^Tidy · 6 suggestions/ }), 30_000);
+      const prompt = t.calls("claude").map((c) => c.prompt ?? "").find((p) => p.includes("Tidy this project")) ?? "";
+      if (!prompt.includes("invest-empty") || !prompt.includes("mobile/AGENTS.md")) throw new Error("the agent didn't get the map and docs");
+      if ((await screen("invest-empty")).parent) throw new Error("a proposal changed the map before it was accepted");
+    });
+    await t.step("One review, map and docs apart, with why and what changes", async () => {
+      await t.tap(t.page.getByRole("button", { name: /^Tidy · 6 suggestions/ }));
+      const d = dialog();
+      await t.see(d.getByRole("region", { name: "Map" }));
+      await t.see(d.getByRole("region", { name: "Docs" }).getByText("Repeats the agent instructions"));
+      await t.see(d.getByText("Under Invest"));
+      await t.see(d.getByText("The empty state of Invest, not a screen of its own"));
+      if (await d.getByText("Not on the map").count()) throw new Error("a proposal for a screen that isn't there is shown");
+    });
+    await t.step("Reject one", async () => {
+      await t.tap(dialog().getByRole("button", { name: "Reject: Rename area Other" }));
+      await t.until(async () => (await dialog().getByRole("listitem").count()) === 5, { what: "the rejected one to go" });
+    });
+    await t.step("Accept one", async () => {
+      await t.tap(dialog().getByRole("button", { name: "Accept: Nest screen Invest — no records yet" }));
+      await t.see(dialog().getByText("Applied 1 and committed them."));
+      const s = await screen("invest-empty");
+      if (s.parent !== "invest" || s.kind !== "detail" || !s.locked) throw new Error(`nested wrongly: ${JSON.stringify(s)}`);
+      if (git(t.repo, "log", "--format=%s", "-1") !== "Tidy the map") throw new Error("not committed on its own");
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("button", { name: /^Tidy · 4 suggestions/ }));
+      await t.see(dialog().getByRole("region", { name: "Docs" }));
+    });
+    await t.step("Accept all", async () => {
+      await t.tap(dialog().getByRole("button", { name: "Accept all" }));
+      await t.see(dialog().getByText("Applied 4 and committed them."));
+      if ((await screen("mission")).area !== "Reports" || (await screen("screens-extra")).name !== "More") throw new Error("the map changes didn't land");
+      const index = JSON.parse(readFileSync(join(t.repo, "threadline/docs.json"), "utf8"));
+      const entry = (p) => index.docs.find((d) => d.path === p);
+      if (entry("mobile/CLAUDE.md")?.same_as !== "mobile/AGENTS.md" || entry("mobile/ARCHITECTURE.md")?.areas?.[0] !== "Budget book") throw new Error("the docs index changes didn't land");
+      if (git(t.repo, "log", "--format=%s", "-1") !== "Tidy the map and docs") throw new Error("not committed");
+      if (git(t.repo, "status", "--porcelain", "--", "threadline")) throw new Error("left uncommitted changes");
+    });
+    await t.step("Looking again finds nothing new", async () => {
+      const before = t.calls("claude").length;
+      await t.tap(dialog().getByRole("button", { name: "Look again" }));
+      await t.until(() => t.calls("claude").length > before, { what: "a second run" });
+      await t.see(dialog().getByText("Nothing to tidy"), 20_000);
+    });
+    await t.step("Korean", async () => {
+      await t.page.keyboard.press("Escape");
+      await t.lang("ko");
+      await t.see(t.page.getByRole("button", { name: "정리", exact: true }));
+    });
+  },
+
+  "Tidy asks for what it needs": async (t) => {
+    const config = { agent: "claude_code", app: "mobile", ignore: ["web/**"], docs_drafts: false };
+    const dialog = () => t.page.getByRole("dialog", { name: "Tidy suggestions" });
+    writeFileSync(join(t.fakeDir, "uninstalled"), "");
+    await t.step("No agent: a card that offers the fix", async () => {
+      await t.open(t.fixture("pocket", { files: { "threadline/config.json": config } }), { name: "map" });
+      await t.tap(t.page.getByRole("button", { name: "Tidy", exact: true }));
+      await t.see(dialog().getByText("No agent to tidy with"));
+    });
+    await t.step("Dark", async () => {
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("button", { name: "Tidy", exact: true }));
+      await t.see(dialog().getByText("No agent to tidy with"));
+    });
+    await t.step("Set up an agent opens Agents", async () => {
+      await t.tap(dialog().getByRole("button", { name: "Set up an agent" }));
+      await t.see(t.page.getByText("Agents", { exact: true }).first());
+      await t.theme("light");
+    });
+    await t.step("With the agent there and docs drafts off, it waits to be asked", async () => {
+      rmSync(join(t.fakeDir, "uninstalled"));
+      const reply = "One.\n```tidy\n" + JSON.stringify([{ op: "rename_area", area: "Other", name: "More", reason: "Other says nothing" }]) + "\n```";
+      t.scenario([{ mode: "plan", match: "Tidy this project", text: reply, result: reply }]);
+      await t.nav("Map");
+      await t.tap(t.page.getByRole("button", { name: "Tidy", exact: true }));
+      await t.see(dialog().getByText("Tidy the map and docs"));
+      if (t.calls("claude").some((c) => (c.prompt ?? "").includes("Tidy this project"))) throw new Error("ran without being asked");
+      await t.tap(dialog().getByRole("button", { name: "Find clean-ups" }));
+      await t.see(dialog().getByText("Other says nothing"), 20_000);
+    });
+    await t.step("Docs with no map yet ask for one", async () => {
+      await t.open(t.fixture("pocket", { drop: ["threadline/map.json"], files: { "threadline/config.json": { ...config, manual_map: true } } }), { name: "docs" });
+      await t.tap(t.page.getByRole("button", { name: "Tidy", exact: true }));
+      await t.see(dialog().getByText("No map yet"));
+      await t.tap(dialog().getByRole("button", { name: "Draft the map" }));
+      await t.see(t.page.getByText(/Drafted from the code/), 20_000);
+    });
+  },
+
   "Organize the map": async (t) => {
     await t.open(t.fixture("pocket"), { name: "map" });
     const screen = async (id) => (await t.rpc("map.get", { repo: t.repo })).map.areas.flatMap((a) => a.screens.map((s) => ({ ...s, area: a.name }))).find((s) => s.id === id);

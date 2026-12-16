@@ -16,7 +16,7 @@ const map = {
 
 const feature = (id: string, spec: string) => ({ id, title: spec.split("\n")[0], spec, updated_ms: 0, group: "active" }) as unknown as FeatureView;
 const design = (screen: string, feature: string) => ({ screen, title: screen, status: "in_design", latest: { feature, at_ms: 0 }, versions: [{ feature, at_ms: 0 }] }) as unknown as ScreenView;
-const doc = (path: string, more: Partial<DocEntry> = {}): DocEntry => ({ path, title: path, changed_ms: null, kind: "guide", summary: "", areas: [], screens: [], features: [], refs: [], stale: null, dup_of: null, placed: "rules", ...more });
+const doc = (path: string, more: Partial<DocEntry> = {}): DocEntry => ({ path, title: path, changed_ms: null, kind: "guide", summary: "", areas: [], screens: [], features: [], refs: [], stale: null, dup_of: null, placed: "rules", obsolete: false, ...more });
 
 describe("specScreens", () => {
   it("matches names, ids and routes, and keeps new screens apart", () => {
