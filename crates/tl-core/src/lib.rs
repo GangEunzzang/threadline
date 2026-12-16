@@ -53,6 +53,7 @@ pub mod starter;
 pub mod session;
 pub mod spec;
 pub mod terminal;
+pub mod term_agent;
 pub mod workspace;
 pub mod stage;
 pub mod storage;

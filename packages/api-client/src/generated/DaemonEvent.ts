@@ -3,5 +3,6 @@ import type { AutomationNotice } from "./AutomationNotice";
 import type { Event } from "./Event";
 import type { FeatureId } from "./FeatureId";
 import type { HostView } from "./HostView";
+import type { TermAgentStatus } from "./TermAgentStatus";
 
-export type DaemonEvent = { "kind": "thread", repo: string, event: Event, } | { "kind": "term_data", pane: string, at: number, data: string, } | { "kind": "bots" } | { "kind": "term_exit", pane: string, code: number | null, asleep: boolean, } | { "kind": "host", host: HostView, } | { "kind": "plugins" } | { "kind": "plugin_command", command: string, repo: string | null, feature: FeatureId | null, } | { "kind": "automations", repo: string, notice: AutomationNotice | null, };
+export type DaemonEvent = { "kind": "thread", repo: string, event: Event, } | { "kind": "term_data", pane: string, at: number, data: string, } | { "kind": "bots" } | { "kind": "term_exit", pane: string, code: number | null, asleep: boolean, } | { "kind": "host", host: HostView, } | { "kind": "plugins" } | { "kind": "plugin_command", command: string, repo: string | null, feature: FeatureId | null, } | { "kind": "automations", repo: string, notice: AutomationNotice | null, } | { "kind": "term_agent", pane: string, status: TermAgentStatus | null, };

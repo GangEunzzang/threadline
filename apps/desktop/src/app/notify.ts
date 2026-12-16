@@ -1,6 +1,7 @@
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import type { QueryClient } from "@tanstack/react-query";
-import { call, type AutomationNotice, type Event, type FeatureView, type PingKind, type PingPrefs, type PingView } from "@threadline/api-client";
+import { call, type AutomationNotice, type Event, type FeatureView, type PingKind, type PingPrefs, type PingView, type TermAgentStatus } from "@threadline/api-client";
+import { agentName } from "../shared/agentName";
 import { outcomeText } from "../features/automations";
 import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
 import { tr, type Dict } from "../shared/i18n";
@@ -8,7 +9,7 @@ import { keys } from "../shared/queryKeys";
 
 const text: Dict<
   | "runDone" | "runFailed" | "designsReadyOne" | "designsReady" | "noDesigns" | "checksPassed" | "checksFailed" | "merged" | "prOpened"
-  | "screenFailed" | "docsReady" | "asked" | "blocked" | "ciFailed" | "prMerged" | "prClosed"
+  | "screenFailed" | "docsReady" | "asked" | "blocked" | "ciFailed" | "prMerged" | "prClosed" | "termDone" | "termWaiting" | "termError"
 > = {
   en: {
     runDone: "The agent finished. Take a look.",
@@ -27,6 +28,9 @@ const text: Dict<
     ciFailed: "CI checks failed on the pull request: {names}.",
     prMerged: "Pull request merged. The feature is shipped.",
     prClosed: "Pull request closed without merging.",
+    termDone: "{agent} finished in the terminal.",
+    termWaiting: "{agent} is waiting for you in the terminal.",
+    termError: "{agent} stopped with an error in the terminal.",
   },
   ko: {
     runDone: "에이전트가 작업을 마쳤어요. 확인해 보세요.",
@@ -45,6 +49,9 @@ const text: Dict<
     ciFailed: "PR의 CI 점검에 실패했어요: {names}.",
     prMerged: "PR이 병합돼서 출시를 마쳤어요.",
     prClosed: "PR이 병합되지 않고 닫혔어요.",
+    termDone: "{agent}가 터미널에서 작업을 마쳤어요.",
+    termWaiting: "{agent}가 터미널에서 나를 기다려요.",
+    termError: "{agent}가 터미널에서 오류로 멈췄어요.",
   },
 };
 
@@ -117,12 +124,15 @@ export function quietNow(p: Pick<PingPrefs, "quiet">, now = new Date()): boolean
 
 /** The kinds and quiet hours from the background service, fetched once and kept fresh by Settings. */
 function held(client: QueryClient, event: Event | null): boolean {
+  return heldKind(client, event ? pingKindOf(event) : null);
+}
+
+function heldKind(client: QueryClient, kind: PingKind | null): boolean {
   const view = client.getQueryData<PingView>(keys.pings);
   if (!view) {
     void client.prefetchQuery({ queryKey: keys.pings, queryFn: () => call("pings.get") });
     return false;
   }
-  const kind = event ? pingKindOf(event) : null;
   return quietNow(view.prefs) || (kind !== null && view.prefs.off.includes(kind));
 }
 
@@ -145,4 +155,29 @@ export function notifyAutomation(client: QueryClient, repo: string, notice: Auto
   if (document.hasFocus() || held(client, null) || !prefs.enabled || (notice.feature && prefs.muted.includes(muteKey(repo, notice.feature)))) return;
   const body = outcomeText(notice.outcome).text;
   void canNotify().then((ok) => ok && sendNotification({ title: notice.name, body, ...(prefs.sound ? { sound: "default" } : {}) }));
+}
+
+export function termAgentMessage(s: TermAgentStatus): string | null {
+  const t = tr(text);
+  const agent = agentName(s.agent);
+  switch (s.state) {
+    case "done":
+      return t("termDone", { agent });
+    case "waiting":
+      return s.detail ?? t("termWaiting", { agent });
+    case "error":
+      return t("termError", { agent });
+    default:
+      return null;
+  }
+}
+
+/** An agent in one of Threadline's terminals finished or needs you, told the same way as a feature's own runs. */
+export function notifyTermAgent(client: QueryClient, s: TermAgentStatus) {
+  const body = termAgentMessage(s);
+  const prefs = useNotifyPrefs.getState();
+  const kind: PingKind | null = s.state === "waiting" ? "question" : s.state === "error" ? "failed" : null;
+  if (!body || document.hasFocus() || !prefs.enabled || prefs.muted.includes(muteKey(s.repo, s.feature)) || heldKind(client, kind)) return;
+  const title = client.getQueryData<FeatureView[]>(keys.features(s.repo))?.find((f) => f.id === s.feature)?.title ?? agentName(s.agent);
+  void canNotify().then((ok) => ok && sendNotification({ title: `${s.feature} · ${title}`, body, ...(prefs.sound ? { sound: "default" } : {}) }));
 }
