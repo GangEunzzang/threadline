@@ -2,4 +2,8 @@
 import type { DraftState } from "./DraftState";
 import type { FeatureId } from "./FeatureId";
 
-export type DocDraft = { feature: FeatureId, feature_title: string, state: DraftState, note: string | null, at_ms: number, };
+export type DocDraft = { feature: FeatureId, feature_title: string, state: DraftState, note: string | null, at_ms: number, 
+/**
+ * The doc this round brings up to date; empty for starter docs; None for a shipped feature's round.
+ */
+doc: string | null, };

@@ -1087,7 +1087,7 @@ impl tl_core::ports::DocFiles for MemoryDocs {
         files
             .iter()
             .filter(|(p, _)| tl_core::docs::is_doc(p, scope))
-            .map(|(p, t)| tl_core::DocEntry { path: p.clone(), title: tl_core::docs::title_of(p, t), changed_ms: None })
+            .map(|(p, t)| tl_core::DocEntry { path: p.clone(), title: tl_core::docs::title_of(p, t), changed_ms: None, ..tl_core::DocEntry::default() })
             .collect()
     }
     fn read(&self, _root: &Path, path: &str) -> PortResult<Option<String>> {

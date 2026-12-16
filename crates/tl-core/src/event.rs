@@ -171,6 +171,8 @@ pub enum EventKind {
     DocChangeRestored { path: String },
     /// Marks a feature that carries doc edits drafted for `source`.
     DocsApplied { source: FeatureId, path: String },
+    /// Marks a feature made from the Docs screen to bring one doc up to date, or to write starter docs when `path` is empty.
+    DocsUpdateFor { path: String },
     /// A map screen's journeys ran in the feature's folder.
     ScreenRunFinished { run: String, screen: String, name: String, passed: bool, steps: u32, steps_passed: u32, auto: bool },
     Released { release: u32, environment: String, commit: String },

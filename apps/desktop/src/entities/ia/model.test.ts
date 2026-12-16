@@ -1,6 +1,6 @@
 import type { DocEntry, FeatureView, MapView, ScreenView } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { buildIa, docKind, passes, specScreens, specSection, NO_FILTERS } from "./model";
+import { buildIa, passes, specScreens, specSection, NO_FILTERS } from "./model";
 
 const map = {
   exists: true,
@@ -16,7 +16,7 @@ const map = {
 
 const feature = (id: string, spec: string) => ({ id, title: spec.split("\n")[0], spec, updated_ms: 0, group: "active" }) as unknown as FeatureView;
 const design = (screen: string, feature: string) => ({ screen, title: screen, status: "in_design", latest: { feature, at_ms: 0 }, versions: [{ feature, at_ms: 0 }] }) as unknown as ScreenView;
-const doc = (path: string): DocEntry => ({ path, title: path, changed_ms: null });
+const doc = (path: string, more: Partial<DocEntry> = {}): DocEntry => ({ path, title: path, changed_ms: null, kind: "guide", summary: "", areas: [], screens: [], features: [], refs: [], stale: null, dup_of: null, placed: "rules", ...more });
 
 describe("specScreens", () => {
   it("matches names, ids and routes, and keeps new screens apart", () => {
@@ -32,31 +32,20 @@ describe("buildIa", () => {
   it("files features, designs and docs under the map's screens", () => {
     const features = [feature("FEAT-1", "Cards\n\n## Screens\n- Checkout"), feature("FEAT-2", "Coupons"), feature("FEAT-3", "Search ideas")];
     const library = [design("save-cards", "FEAT-1"), design("coupons", "FEAT-2"), design("search-ideas", "FEAT-3")];
-    const docs = [doc("docs/features/FEAT-1.md"), doc("docs/architecture.md"), doc("docs/design/cart.md"), doc("notes/ideas.md"), doc("CHANGELOG.md")];
-    const ia = buildIa({ map, features, library, docs, filed: { "doc:notes/ideas.md": "kind:product" } });
+    const docs = [doc("docs/features/FEAT-1.md", { kind: "spec", features: ["FEAT-1"], screens: ["checkout"] }), doc("docs/architecture.md", { kind: "reference" }), doc("docs/design/cart.md", { screens: ["cart", "gone"] }), doc("notes/ideas.md", { placed: "guess" }), doc("CHANGELOG.md", { kind: "changelog" })];
+    const ia = buildIa({ map, features, library, docs, filed: {} });
     expect(ia.areas.map((a) => a.screens.map((s) => s.id))).toEqual([["product"], ["cart", "checkout"]]);
     expect(ia.screen("checkout")?.features.map((f) => f.id)).toEqual(["FEAT-1"]);
     expect(ia.screen("cart")?.features.map((f) => f.id)).toEqual(["FEAT-2"]);
     expect(ia.screen("checkout")?.designs.map((d) => d.screen)).toEqual(["save-cards"]);
     expect(ia.unsorted.features.map((f) => f.id)).toEqual(["FEAT-3"]);
     expect(ia.unsorted.designs.map((d) => d.screen)).toEqual(["search-ideas"]);
-    expect(ia.docs.find((d) => d.path === "docs/features/FEAT-1.md")).toMatchObject({ kind: "product", screen: "checkout", feature: "FEAT-1" });
-    expect(ia.docs.find((d) => d.path === "docs/design/cart.md")).toMatchObject({ kind: "design", screen: "cart" });
-    expect(ia.unsorted.docs).toEqual([]);
+    expect(ia.docs.find((d) => d.path === "docs/features/FEAT-1.md")).toMatchObject({ kind: "spec", screen: "checkout", feature: "FEAT-1" });
+    expect(ia.docs.find((d) => d.path === "docs/design/cart.md")).toMatchObject({ screen: "cart" });
+    expect(ia.screen("cart")?.docs.map((d) => d.path)).toEqual(["docs/design/cart.md"]);
+    expect(ia.unsorted.docs.map((d) => d.path)).toEqual(["notes/ideas.md"]);
     const filed = buildIa({ map, features, library, docs, filed: { "FEAT-3": "screen:product" } });
     expect(filed.screensOf("FEAT-3")).toEqual(["product"]);
-    expect(filed.unsorted.docs.map((d) => d.path)).toEqual(["notes/ideas.md"]);
-  });
-
-  it("knows doc kinds from their paths", () => {
-    expect(docKind("CHANGELOG.md", {})).toBe("changelog");
-    expect(docKind("threadline/map-changelog.md", {})).toBe("changelog");
-    expect(docKind("docs/features/FEAT-3.md", {})).toBe("product");
-    expect(docKind("docs/runbooks/deploy.md", {})).toBe("engineering");
-    expect(docKind("README.md", {})).toBe("engineering");
-    expect(docKind("docs/decisions/0007-payments.md", {})).toBe("product");
-    expect(docKind("docs/design/system.md", {})).toBe("design");
-    expect(docKind("notes/ideas.md", {})).toBeNull();
   });
 });
 

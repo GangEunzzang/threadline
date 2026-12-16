@@ -523,6 +523,21 @@ pub trait DocFiles: Send + Sync {
     fn write(&self, root: &Path, path: &str, text: &str) -> PortResult<()>;
     /// An image a doc shows, as a data URL.
     fn image(&self, root: &Path, path: &str) -> PortResult<String>;
+    /// Recent commits, newest first, and the paths changed but not committed yet. Empty outside git.
+    fn history(&self, _root: &Path) -> (Vec<crate::doc_index::Commit>, std::collections::HashSet<String>) {
+        Default::default()
+    }
+    /// Docs-site config files that may hold a sidebar, as path and text.
+    fn site_configs(&self, _root: &Path) -> Vec<(String, String)> {
+        Vec::new()
+    }
+    /// `threadline/docs.json`, when the repository has one.
+    fn load_index(&self, _root: &Path) -> Option<crate::doc_index::DocIndex> {
+        None
+    }
+    fn save_index(&self, _root: &Path, _index: &crate::doc_index::DocIndex) -> PortResult<()> {
+        Ok(())
+    }
 }
 
 /// Files in a working folder, as the Files tab and file mentions see them.

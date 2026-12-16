@@ -1,7 +1,8 @@
 use base64::Engine;
 use std::fs;
 use std::path::Path;
-use tl_core::docs::{is_doc, is_markdown, safe_path, title_of, DocEntry};
+use tl_core::doc_index::{Commit, DocIndex};
+use tl_core::docs::{is_doc, is_markdown, safe_path, title_with, DocEntry};
 use tl_core::ports::{DocFiles, PortError, PortResult};
 use tl_core::{t, ScanScope};
 
@@ -23,6 +24,29 @@ fn image_type(path: &str) -> Option<&'static str> {
 }
 
 const COMMITS_LOOKED_AT: &str = "400";
+const INDEX: &str = "threadline/docs.json";
+const MAX_CONFIG: u64 = 512 * 1024;
+
+/// The name a README with no heading of its own goes by: its package's name, else its folder's.
+fn fallback_name(root: &Path, rel: &str) -> Option<String> {
+    let dir = match rel.rsplit_once('/') {
+        Some((d, _)) => root.join(d),
+        None => root.to_path_buf(),
+    };
+    let folder = dir.file_name().map(|n| n.to_string_lossy().into_owned());
+    if let Some(name) = fs::read_to_string(dir.join("package.json")).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).and_then(|v| v.get("name").and_then(|n| n.as_str()).map(String::from)) {
+        // Monorepo roots often call themselves `@scope/root` or `monorepo`; the folder says more.
+        let bare = name.rsplit('/').next().unwrap_or(&name);
+        if !["root", "monorepo", "workspace"].contains(&bare) {
+            return Some(name);
+        }
+        return folder;
+    }
+    if let Some(name) = fs::read_to_string(dir.join("Cargo.toml")).ok().and_then(|t| t.lines().find_map(|l| l.trim().strip_prefix("name").map(|r| r.trim_start().trim_start_matches('=').trim().trim_matches('"').to_string()))) {
+        return Some(name);
+    }
+    folder
+}
 
 type CommitTimes = (std::collections::HashMap<String, i64>, std::collections::HashSet<String>);
 
@@ -31,15 +55,38 @@ fn git_out(root: &Path, args: &[&str]) -> Option<String> {
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+type LogCache = std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, (String, std::sync::Arc<String>)>>;
+
+/// `git log` of the last few hundred commits with their files, kept per checkout until HEAD moves: Docs reads it on every refresh.
+fn recent_log(root: &Path) -> Option<std::sync::Arc<String>> {
+    static CACHE: std::sync::OnceLock<LogCache> = std::sync::OnceLock::new();
+    let head = git_out(root, &["rev-parse", "HEAD"])?.trim().to_string();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some((h, log)) = cache.lock().ok()?.get(root)
+        && *h == head
+    {
+        return Some(log.clone());
+    }
+    let log = std::sync::Arc::new(git_out(root, &["log", "-n", COMMITS_LOOKED_AT, "--relative", "--format=@%H%x09%ct%x09%s", "--name-only", "--no-renames"])?);
+    if let Ok(mut c) = cache.lock() {
+        c.insert(root.to_path_buf(), (head, log.clone()));
+    }
+    Some(log)
+}
+
+fn dirty_paths(root: &Path) -> std::collections::HashSet<String> {
+    git_out(root, &["ls-files", "-m", "-o", "--exclude-standard"]).unwrap_or_default().lines().map(String::from).collect()
+}
+
 /// Each path's newest commit time among the last few hundred commits, and the paths changed or new since, relative to `root`; None outside a git repository.
 fn commit_times(root: &Path) -> Option<CommitTimes> {
-    let log = git_out(root, &["log", "-n", COMMITS_LOOKED_AT, "--relative", "--format=@%ct", "--name-only", "--no-renames"])?;
-    let dirty = git_out(root, &["ls-files", "-m", "-o", "--exclude-standard"]).unwrap_or_default().lines().map(String::from).collect();
+    let log = recent_log(root)?;
+    let dirty = dirty_paths(root);
     let mut times = std::collections::HashMap::new();
     let mut at = 0i64;
     for line in log.lines() {
-        if let Some(secs) = line.strip_prefix('@') {
-            at = secs.trim().parse::<i64>().unwrap_or(0) * 1000;
+        if let Some(head) = line.strip_prefix('@') {
+            at = head.split('\t').nth(1).and_then(|s| s.trim().parse::<i64>().ok()).unwrap_or(0) * 1000;
         } else if !line.is_empty() {
             times.entry(line.to_string()).or_insert(at);
         }
@@ -59,7 +106,7 @@ fn checked(path: &str) -> PortResult<&str> {
 impl DocFiles for LocalDocs {
     fn list(&self, root: &Path, scope: &ScanScope) -> Vec<DocEntry> {
         let mut files = Vec::new();
-        crate::walk_files(root, 8, &mut files);
+        crate::walk_files(root, 10, &mut files);
         let committed = commit_times(root);
         let mut docs: Vec<DocEntry> = files
             .iter()
@@ -74,7 +121,9 @@ impl DocFiles for LocalDocs {
                     Some((times, _)) => times.get(&rel).copied(),
                     None => modified(),
                 };
-                DocEntry { title: title_of(&rel, &text), path: rel, changed_ms }
+                let readme = rel.rsplit('/').next().is_some_and(|n| n.to_ascii_lowercase().starts_with("readme."));
+                let fallback = if readme { fallback_name(root, &rel) } else { None };
+                DocEntry { title: title_with(&rel, &text, fallback.as_deref()), path: rel, changed_ms, ..DocEntry::default() }
             })
             .collect();
         docs.sort_by(|a, b| a.path.cmp(&b.path));
@@ -118,6 +167,50 @@ impl DocFiles for LocalDocs {
         }
         let bytes = fs::read(&file).map_err(|e| PortError(e.to_string()))?;
         Ok(format!("data:{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+    }
+
+    fn history(&self, root: &Path) -> (Vec<Commit>, std::collections::HashSet<String>) {
+        let Some(log) = recent_log(root) else { return Default::default() };
+        let mut commits: Vec<Commit> = Vec::new();
+        for line in log.lines() {
+            if let Some(head) = line.strip_prefix('@') {
+                let mut parts = head.splitn(3, '\t');
+                let sha = parts.next().unwrap_or_default();
+                let subject = parts.nth(1).unwrap_or_default();
+                commits.push(Commit { sha: sha.to_string(), subject: subject.to_string(), files: Vec::new() });
+            } else if !line.is_empty()
+                && let Some(c) = commits.last_mut()
+            {
+                c.files.push(line.to_string());
+            }
+        }
+        (commits, dirty_paths(root))
+    }
+
+    fn site_configs(&self, root: &Path) -> Vec<(String, String)> {
+        let mut files = Vec::new();
+        crate::walk_files(root, 8, &mut files);
+        files
+            .iter()
+            .filter_map(|f| f.strip_prefix(root).ok().map(|r| (f, r.to_string_lossy().replace('\\', "/"))))
+            .filter(|(_, rel)| tl_core::doc_nav::is_site_config(rel))
+            .filter(|(f, _)| fs::metadata(f).is_ok_and(|m| m.len() <= MAX_CONFIG))
+            .take(400)
+            .filter_map(|(f, rel)| fs::read_to_string(f).ok().map(|t| (rel, t)))
+            .collect()
+    }
+
+    fn load_index(&self, root: &Path) -> Option<DocIndex> {
+        serde_json::from_str(&fs::read_to_string(root.join(INDEX)).ok()?).ok()
+    }
+
+    fn save_index(&self, root: &Path, index: &DocIndex) -> PortResult<()> {
+        let file = root.join(INDEX);
+        if let Some(dir) = file.parent() {
+            fs::create_dir_all(dir).map_err(|e| PortError(e.to_string()))?;
+        }
+        let text = serde_json::to_string_pretty(index).map_err(|e| PortError(e.to_string()))?;
+        fs::write(file, text + "\n").map_err(|e| PortError(e.to_string()))
     }
 }
 
@@ -172,6 +265,38 @@ mod tests {
         assert_eq!(at("README.md"), Some(1_700_000_000_000));
         assert_eq!(at("docs/guide.md"), Some(1_700_086_400_000));
         assert!(at("docs/draft.md").is_some_and(|t| t > 1_700_086_400_000), "not committed yet, so the file's own time");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn reads_history_site_configs_the_index_and_readme_names() {
+        let d = std::env::temp_dir().join(format!("tl-docs-index-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("packages/ui")).expect("dirs");
+        fs::create_dir_all(d.join("docs/src/content/docs")).expect("dirs");
+        let git = |args: &[&str]| assert!(std::process::Command::new("git").args(args).current_dir(&d).env("GIT_AUTHOR_NAME", "t").env("GIT_AUTHOR_EMAIL", "t@t").env("GIT_COMMITTER_NAME", "t").env("GIT_COMMITTER_EMAIL", "t@t").output().expect("git").status.success());
+        git(&["init", "-q"]);
+        fs::write(d.join("package.json"), "{\"name\": \"@acme/root\"}").expect("w");
+        fs::write(d.join("README.md"), "<img src=\"logo.png\">\n").expect("w");
+        fs::write(d.join("packages/ui/package.json"), "{\"name\": \"@acme/ui\"}").expect("w");
+        fs::write(d.join("packages/ui/README.md"), "Buttons.\n").expect("w");
+        fs::write(d.join("docs/astro.config.mjs"), "starlight({ sidebar: [] })").expect("w");
+        fs::write(d.join("docs/src/content/docs/faq.mdx"), "---\ntitle: FAQ\n---\n").expect("w");
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "one"]);
+        let list = LocalDocs.list(&d, &ScanScope::default());
+        let title = |p: &str| list.iter().find(|e| e.path == p).map(|e| e.title.clone());
+        assert_eq!(title("packages/ui/README.md").as_deref(), Some("@acme/ui"));
+        assert_eq!(title("README.md"), d.file_name().map(|n| n.to_string_lossy().into_owned()), "a monorepo root goes by its folder");
+        assert_eq!(title("docs/src/content/docs/faq.mdx").as_deref(), Some("FAQ"));
+        let (history, dirty) = LocalDocs.history(&d);
+        assert_eq!((history.len(), history[0].subject.as_str()), (1, "one"));
+        assert!(history[0].files.contains(&"README.md".to_string()) && dirty.is_empty());
+        assert_eq!(LocalDocs.site_configs(&d).iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(), vec!["docs/astro.config.mjs"]);
+        assert!(LocalDocs.load_index(&d).is_none());
+        let index = DocIndex { docs: vec![tl_core::doc_index::IndexEntry { path: "README.md".into(), reviewed_commit: Some(history[0].sha.clone()), ..Default::default() }] };
+        LocalDocs.save_index(&d, &index).expect("saves");
+        assert_eq!(LocalDocs.load_index(&d), Some(index));
         let _ = fs::remove_dir_all(&d);
     }
 }

@@ -3,7 +3,9 @@ mod prompt;
 use crate::{App, AppError, AppResult};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use tl_core::doc_index::{self, DocIndex, DocKind, DocsHealth, Placed};
 use tl_core::docs::{self, DocChange, DocEntry, DocHit, DocsView, PendingDocChange};
+use tl_core::search::{HitKind, Item, SearchHit};
 use tl_core::ports::{AgentEvent, RunRequest};
 use tl_core::{t, Event, EventKind, FeatureId, FeatureView, RunId, RunPurpose};
 
@@ -44,11 +46,114 @@ impl App {
     }
 
     pub fn docs_view(&self) -> AppResult<DocsView> {
-        let docs = self.inner.ports.docs.list(self.repo(), &self.scan_scope());
+        let built = self.doc_index()?;
         let threads = self.all_threads()?;
         let (pending, drafts) = docs::project(&threads, &|id| self.drafting(id));
         let sources = docs::sources(&threads);
-        Ok(DocsView { docs, pending, drafts, sources })
+        Ok(DocsView { docs: built.docs, pending, drafts, sources, health: built.health, site: built.site })
+    }
+
+    /// Every doc with its text, as listed now.
+    fn doc_texts(&self) -> Vec<(DocEntry, String)> {
+        let ports = &self.inner.ports;
+        ports.docs.list(self.repo(), &self.scan_scope()).into_iter().filter_map(|d| ports.docs.read(self.repo(), &d.path).ok().flatten().map(|text| (d, text))).collect()
+    }
+
+    fn doc_index(&self) -> AppResult<Built> {
+        let ports = &self.inner.ports;
+        let root = self.repo();
+        let texts = self.doc_texts();
+        let titles: Vec<(String, String)> = texts.iter().map(|(d, _)| (d.path.clone(), d.title.clone())).collect();
+        let map = ports.maps.read(root).ok().flatten().unwrap_or_default();
+        let files = ports.files.index(root).unwrap_or_default();
+        let (history, dirty) = ports.docs.history(root);
+        let saved = ports.docs.load_index(root);
+        let filed = self.repo_config().ok().flatten().map(|c| c.filed).unwrap_or_default();
+        let features: Vec<(String, Vec<String>)> = self.list_features()?.into_iter().map(|f| (f.id.to_string(), f.files.into_iter().map(|c| c.path).collect())).collect();
+        let (docs, health) = doc_index::build(doc_index::Inputs { docs: texts, map: &map, files: &files, history: &history, dirty: &dirty, saved: saved.as_ref(), filed: &filed, features: &features });
+        let site = tl_core::doc_nav::site_nav(&ports.docs.site_configs(root), &titles);
+        Ok(Built { docs, health, site, saved, head: history.first().map(|c| c.sha.clone()), history })
+    }
+
+    /// Writes `threadline/docs.json` with `change` applied to one doc, and moves old filings of docs out of the config.
+    fn save_doc_index(&self, path: &str, change: impl FnOnce(&mut doc_index::IndexEntry)) -> AppResult<DocsView> {
+        let built = self.doc_index()?;
+        if !built.docs.iter().any(|d| d.path == path) {
+            return Err(AppError::Rejected(t!("{path} isn't in the repository anymore.", "{path} 문서가 저장소에 더 이상 없어요.")));
+        }
+        let mut index = doc_index::index_of(&built.docs, built.saved.as_ref());
+        if let Some(e) = index.docs.iter_mut().find(|e| e.path == path) {
+            change(e);
+        }
+        self.inner.ports.docs.save_index(self.repo(), &index)?;
+        if let Some(mut config) = self.repo_config().ok().flatten()
+            && config.filed.keys().any(|k| k.starts_with("doc:"))
+        {
+            config.filed.retain(|k, _| !k.starts_with("doc:"));
+            self.inner.ports.config.write(self.repo(), &config)?;
+        }
+        self.docs_view()
+    }
+
+    /// Files a doc under a kind or a map screen by hand.
+    pub fn file_doc(&self, path: &str, kind: Option<DocKind>, screen: Option<String>) -> AppResult<DocsView> {
+        if let Some(s) = &screen {
+            let map = self.inner.ports.maps.read(self.repo()).ok().flatten().unwrap_or_default();
+            if !map.areas.iter().any(|a| a.screens.iter().any(|x| &x.id == s)) {
+                return Err(AppError::Rejected(t!("{s} isn't a screen on the map.", "{s} 화면이 지도에 없어요.")));
+            }
+        }
+        self.save_doc_index(path, |e| {
+            if let Some(k) = kind {
+                e.kind = k;
+            }
+            if let Some(s) = screen
+                && !e.screens.contains(&s)
+            {
+                e.screens.push(s);
+            }
+            e.placed = Placed::Hand;
+        })
+    }
+
+    /// Marks a doc as checked against the code at the current commit, so earlier changes no longer make it stale.
+    pub fn mark_doc_reviewed(&self, path: &str) -> AppResult<DocsView> {
+        let head = self.doc_index()?.head.ok_or_else(|| AppError::Rejected(t!("This repository has no commits yet.", "이 저장소에는 아직 커밋이 없어요.")))?;
+        self.save_doc_index(path, |e| e.reviewed_commit = Some(head))
+    }
+
+    /// Features, map screens, docs with their headings, and designs that fit `query`, best first.
+    pub fn search_all(&self, query: &str) -> AppResult<Vec<SearchHit>> {
+        if query.trim().is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut items: Vec<Item> = Vec::new();
+        for f in self.list_features()? {
+            let detail = if f.status_line.is_empty() { format!("{:?}", f.group).to_lowercase() } else { f.status_line.clone() };
+            items.push(Item { kind: HitKind::Feature, key: f.id.to_string(), title: format!("{} · {}", f.id, f.title), detail, also: Vec::new(), anchor: None });
+        }
+        let map = self.inner.ports.maps.read(self.repo()).ok().flatten().unwrap_or_default();
+        for a in &map.areas {
+            for s in &a.screens {
+                items.push(Item { kind: HitKind::Screen, key: s.id.clone(), title: s.name.clone(), detail: format!("{} · {}", a.name, s.route), also: vec![s.route.clone(), a.name.clone()], anchor: None });
+            }
+        }
+        for (d, text) in self.doc_texts() {
+            let (fields, _) = docs::frontmatter(&text);
+            let heads = docs::headings(&text);
+            let (kind, _) = doc_index::classify(&d.path, &fields, &heads);
+            items.push(Item { kind: HitKind::Doc, key: d.path.clone(), title: d.title.clone(), detail: match d.path.rsplit_once('/') {
+                Some((dir, _)) => format!("{} · {}", kind_label(kind), dir.rsplit('/').take(2).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("/")),
+                None => kind_label(kind).to_string(),
+            }, also: vec![d.path.clone()], anchor: None });
+            for (_, h) in heads.iter().filter(|(l, _)| (2..=3).contains(l)).take(60) {
+                items.push(Item { kind: HitKind::Heading, key: d.path.clone(), title: h.clone(), detail: d.title.clone(), also: Vec::new(), anchor: Some(slug(h)) });
+            }
+        }
+        for d in self.design_library().unwrap_or_default() {
+            items.push(Item { kind: HitKind::Design, key: d.screen.clone(), title: d.title.clone(), detail: format!("{} versions", d.versions.len()), also: vec![d.screen.clone()], anchor: None });
+        }
+        Ok(tl_core::search::search(&items, query))
     }
 
     pub fn read_doc(&self, path: &str) -> AppResult<String> {
@@ -63,14 +168,7 @@ impl App {
         if query.trim().is_empty() {
             return Ok(Vec::new());
         }
-        let ports = &self.inner.ports;
-        let list: Vec<(DocEntry, String)> = ports
-            .docs
-            .list(self.repo(), &self.scan_scope())
-            .into_iter()
-            .filter_map(|d| ports.docs.read(self.repo(), &d.path).ok().flatten().map(|text| (d, text)))
-            .collect();
-        Ok(docs::search(&list, query))
+        Ok(docs::search(&self.doc_texts(), query))
     }
 
     /// Starts a doc draft for a shipped feature, unless it already had one for this code or is a docs update itself.
@@ -120,16 +218,20 @@ impl App {
         let ports = &self.inner.ports;
         let (_, worktree, _, _) = self.ensure_worktree_for(id, feature)?;
         // Drafts start from the main checkout's docs: that is where an accepted change lands.
-        let root = self.repo().to_path_buf();
-        let scope = self.scan_scope();
-        let list = ports.docs.list(&root, &scope);
+        let list = ports.docs.list(self.repo(), &self.scan_scope());
         if list.is_empty() {
             return Err(AppError::Rejected(no_docs()));
         }
+        let summary = self.pr_draft(id).map(|d| d.body).unwrap_or_default();
+        self.run_docs_agent(id, worktree, prompt::draft(feature, &summary, &list))
+    }
+
+    /// Runs the read-only doc agent for `id` in `cwd`; its reply becomes pending doc changes on the main checkout's docs.
+    fn run_docs_agent(&self, id: &FeatureId, worktree: String, mut text: String) -> AppResult<()> {
+        let root = self.repo().to_path_buf();
+        let scope = self.scan_scope();
         let driver = self.agent_driver(None)?;
         let model = self.repo_config().ok().flatten().and_then(|c| c.models.get(driver.id()).cloned()).unwrap_or_default();
-        let summary = self.pr_draft(id).map(|d| d.body).unwrap_or_default();
-        let mut text = prompt::draft(feature, &summary, &list);
         if tl_core::i18n::korean() {
             text.push_str("\n\n(Write each reason and your reply in Korean. Write doc text in the language the doc already uses. Keep the JSON keys in English.)");
         }
@@ -214,7 +316,8 @@ impl App {
     /// The unshipped feature collecting doc edits for `source`, or a new one ready to ship.
     fn docs_feature(&self, source: &FeatureId, source_title: &str) -> AppResult<FeatureId> {
         for (id, _, events) in self.all_threads()? {
-            if docs::applied_for(&events).as_ref() == Some(source) && self.load(&id)?.shipped.is_none() {
+            let own = id == *source && docs::update_for(&events).is_some();
+            if (own || docs::applied_for(&events).as_ref() == Some(source)) && self.load(&id)?.shipped.is_none() {
                 return Ok(id);
             }
         }
@@ -281,6 +384,80 @@ impl App {
         }
         self.docs_view()
     }
+}
+
+struct Built {
+    docs: Vec<DocEntry>,
+    health: DocsHealth,
+    site: Option<tl_core::doc_nav::SiteNav>,
+    saved: Option<DocIndex>,
+    head: Option<String>,
+    history: Vec<doc_index::Commit>,
+}
+
+impl App {
+    /// The doc rounds started from the Docs screen that are still drafting, by doc path (empty for starter docs).
+    fn updating(&self, path: &str) -> bool {
+        let Ok(threads) = self.all_threads() else { return false };
+        threads.iter().any(|(id, _, events)| docs::update_for(events).as_deref() == Some(path) && self.drafting(id))
+    }
+
+    fn docs_round(&self, title: &str, body: &str, path: &str) -> AppResult<FeatureId> {
+        let description = format!("{title}\n\n{body}\n\n## Out of scope\n- Code changes\n");
+        let feature = self.create_feature(&description)?;
+        self.record(&feature.id, EventKind::SpecApproved)?;
+        self.record(&feature.id, EventKind::DesignSkipped)?;
+        self.record(&feature.id, EventKind::DocsUpdateFor { path: path.into() })?;
+        Ok(feature.id)
+    }
+
+    /// Drafts an update of one doc from the files it points at that changed since it was last edited.
+    pub fn update_doc(&self, path: &str) -> AppResult<DocsView> {
+        let built = self.doc_index()?;
+        let Some(doc) = built.docs.iter().find(|d| d.path == path) else {
+            return Err(AppError::Rejected(t!("{path} isn't in the repository anymore.", "{path} 문서가 저장소에 더 이상 없어요.")));
+        };
+        if self.updating(path) {
+            return Err(AppError::Rejected(t!("An update of {path} is already being drafted.", "{path} 문서 수정을 이미 만들고 있어요.")));
+        }
+        let changed = doc.stale.as_ref().map(|s| s.files.clone()).unwrap_or_default();
+        let commits: Vec<String> = built.history.iter().filter(|c| c.files.iter().any(|f| changed.contains(f))).take(12).map(|c| format!("{} {}", &c.sha[..c.sha.len().min(8)], c.subject)).collect();
+        let text = prompt::update(doc, &changed, &commits);
+        let id = self.docs_round(&t!("Update {title}", "{title} 문서 고치기", title = doc.title), &format!("Bring {path} up to date with the code it describes."), path)?;
+        self.run_docs_agent(&id, self.repo().to_string_lossy().into_owned(), text)?;
+        self.docs_view()
+    }
+
+    /// Drafts a first README and overview for a repository with no docs, from its code and map.
+    pub fn start_docs(&self) -> AppResult<DocsView> {
+        if self.updating("") {
+            return Err(AppError::Rejected(t!("Starter docs are already being drafted.", "시작 문서를 이미 만들고 있어요.")));
+        }
+        let map = self.inner.ports.maps.read(self.repo()).ok().flatten().unwrap_or_default();
+        let existing = self.inner.ports.docs.list(self.repo(), &self.scan_scope());
+        let text = prompt::starter(&map, &existing);
+        let id = self.docs_round(&t!("Write starter docs", "시작 문서 쓰기"), "A README and a short overview of what the app does, its screens and how to run it.", "")?;
+        self.run_docs_agent(&id, self.repo().to_string_lossy().into_owned(), text)?;
+        self.docs_view()
+    }
+}
+
+pub(crate) fn kind_label(kind: DocKind) -> &'static str {
+    match kind {
+        DocKind::Guide => "Guide",
+        DocKind::Reference => "Reference",
+        DocKind::Spec => "Spec",
+        DocKind::Decision => "Decision",
+        DocKind::Runbook => "Runbook",
+        DocKind::Changelog => "Changelog",
+        DocKind::Agent => "Agent instructions",
+        DocKind::Meta => "Repo meta",
+    }
+}
+
+/// The id a heading gets on the Docs screen (GitHub style), so a search hit can scroll to it.
+fn slug(text: &str) -> String {
+    text.trim().to_lowercase().chars().filter(|c| c.is_alphanumeric() || c.is_whitespace() || *c == '_' || *c == '-').map(|c| if c.is_whitespace() { '-' } else { c }).collect()
 }
 
 fn no_docs() -> String {

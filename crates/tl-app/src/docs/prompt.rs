@@ -27,3 +27,40 @@ pub fn draft(feature: &FeatureView, summary: &str, docs: &[DocEntry]) -> String 
         files = if files.is_empty() { "-".to_string() } else { files },
     )
 }
+
+const REPLY: &str = "Reply with one or two sentences, then end with:\n\
+```docs\n\
+[{\"path\": \"docs/guide.md\", \"reason\": \"<one short line>\", \"edits\": [{\"find\": \"<exact text from the doc, long enough to be unique>\", \"replace\": \"<the new text>\"}]}]\n\
+```\n\
+An empty \"find\" adds the text at the end of the doc. For a new doc, give \"content\" with its whole text instead of \"edits\".";
+
+pub fn update(doc: &DocEntry, changed: &[String], commits: &[String]) -> String {
+    let files = if changed.is_empty() { "- (none found; check the files the doc names)".to_string() } else { changed.iter().map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n") };
+    let commits = if commits.is_empty() { "-".to_string() } else { commits.iter().map(|c| format!("- {c}")).collect::<Vec<_>>().join("\n") };
+    format!(
+        "Bring the doc {path} (\"{title}\") up to date with the code. These files it points at changed after the doc was last edited:\n{files}\n\n\
+         Commits that changed them:\n{commits}\n\n\
+         Read the doc and those files in this checkout. Do not change any files: only reply with the proposed edits.\n\n\
+         Rules:\n\
+         - Only edit {path}. Change what the code now does differently; leave everything else as it is.\n\
+         - Keep the doc's voice, language, headings and formatting. Prefer small edits over rewrites.\n\
+         - Don't invent behavior; describe only what the code does. If the doc is still right, return an empty list.\n\n\
+         {REPLY}",
+        path = doc.path,
+        title = doc.title,
+    )
+}
+
+pub fn starter(map: &tl_core::map::FeatureMap, existing: &[DocEntry]) -> String {
+    let screens: Vec<String> = map.areas.iter().flat_map(|a| a.screens.iter().map(move |s| format!("- {} · {} ({})", a.name, s.name, s.route))).take(60).collect();
+    let screens = if screens.is_empty() { "-".to_string() } else { screens.join("\n") };
+    let existing = if existing.is_empty() { "-".to_string() } else { existing.iter().map(|d| format!("- {}", d.path)).collect::<Vec<_>>().join("\n") };
+    format!(
+        "This repository has almost no docs. Draft a short starter set from the code: a README.md at the root if there is none, and docs/overview.md \
+         that says what the app does, its main screens, how the code is laid out and how to run it. Read the code; base every sentence on it.\n\n\
+         Screens on the map:\n{screens}\n\n\
+         Docs already there:\n{existing}\n\n\
+         Do not change any files: only reply with the proposed docs. Keep them short and plain; no badges, no placeholders.\n\n\
+         {REPLY}",
+    )
+}

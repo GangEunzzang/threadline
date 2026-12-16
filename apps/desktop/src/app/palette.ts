@@ -1,4 +1,7 @@
-export type Command = { id: string; label: string; hint?: string; group: "Features" | "Go to" | "Actions"; run: () => void };
+import type { SearchHit } from "@threadline/api-client";
+
+export type Group = "Features" | "Screens" | "Docs" | "Designs" | "Go to" | "Actions";
+export type Command = { id: string; label: string; hint?: string; tag?: string; group: Group; run: () => void; rank?: number };
 
 /** Prefix beats substring beats in-order letters; lower is better, null is no match. */
 export function score(label: string, query: string): number | null {
@@ -20,4 +23,41 @@ export function filterCommands(commands: Command[], query: string): Command[] {
     .filter((x): x is { c: Command; s: number } => x.s !== null)
     .sort((a, b) => a.s - b.s || a.c.label.length - b.c.label.length)
     .map((x) => x.c);
+}
+
+/** A local command's fit on the same 0–100 scale as `search.all`. */
+const fit = (s: number) => (s === 0 ? 90 : s < 3 ? 75 - (s - 1) * 100 : 30);
+
+const LIMITS: Record<Group, number> = { Features: 6, Screens: 6, Docs: 6, Designs: 4, "Go to": 5, Actions: 5 };
+
+/** Local commands and repository hits in one list: groups ordered by their best fit, a few items each. */
+export function mergeResults(commands: Command[], hits: Command[], query: string): Command[] {
+  if (!query.trim()) return commands;
+  const local = filterCommands(commands, query).map((c) => ({ ...c, rank: fit(score(`${c.label} ${c.hint ?? ""}`, query) ?? 3) }));
+  const byGroup = new Map<Group, Command[]>();
+  for (const c of [...local, ...hits]) byGroup.set(c.group, [...(byGroup.get(c.group) ?? []), c]);
+  const groups = [...byGroup.entries()].map(([g, list]) => {
+    const sorted = [...list].sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0)).slice(0, LIMITS[g]);
+    return { g, list: sorted, best: sorted[0]?.rank ?? 0 };
+  });
+  groups.sort((a, b) => b.best - a.best);
+  return groups.flatMap((x) => x.list);
+}
+
+export type HitTarget = { name: "screen"; screen: string } | { name: "docs"; path: string; anchor?: string } | { name: "design"; screen: string } | { name: "feature"; id: string };
+
+/** Where a repository search hit opens, and the group it shows under; features come from the local list. */
+export function hitTarget(h: SearchHit): { group: Group; to: HitTarget } | null {
+  switch (h.kind) {
+    case "screen":
+      return { group: "Screens", to: { name: "screen", screen: h.key } };
+    case "doc":
+      return { group: "Docs", to: { name: "docs", path: h.key } };
+    case "heading":
+      return { group: "Docs", to: { name: "docs", path: h.key, anchor: h.anchor ?? undefined } };
+    case "design":
+      return { group: "Designs", to: { name: "design", screen: h.key } };
+    default:
+      return null;
+  }
 }

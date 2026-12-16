@@ -792,6 +792,7 @@ impl FeatureView {
                 | EventKind::DocChangeDismissed { .. }
                 | EventKind::DocChangeRestored { .. }
                 | EventKind::DocsApplied { .. }
+                | EventKind::DocsUpdateFor { .. }
                 | EventKind::CheckoutCopied { .. }
                 | EventKind::LeadNote { .. }
                 | EventKind::Committed { .. }

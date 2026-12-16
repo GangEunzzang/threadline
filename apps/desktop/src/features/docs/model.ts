@@ -1,5 +1,6 @@
-import type { DocEntry, PendingDocChange } from "@threadline/api-client";
+import type { DocEntry, DocKind, NavItem, PendingDocChange } from "@threadline/api-client";
 import { Lexer } from "marked";
+import { KINDS } from "../../entities/ia";
 
 export type TreeNode = { kind: "folder"; name: string; path: string; children: TreeNode[] } | { kind: "doc"; name: string; doc: DocEntry };
 
@@ -59,7 +60,7 @@ export function resolveLink(from: string, href: string): LinkTarget {
   }
   const path = parts.join("/");
   if (!path) return { kind: "outside" };
-  return /\.(md|markdown)$/i.test(path) ? { kind: "doc", path, anchor: hash ? decodeURIComponent(hash) : null } : { kind: "file", path };
+  return /\.(md|markdown|mdx)$/i.test(path) ? { kind: "doc", path, anchor: hash ? decodeURIComponent(hash) : null } : { kind: "file", path };
 }
 
 /** GitHub-style heading ids, so links like `guide.md#install` land on the heading. */
@@ -144,3 +145,86 @@ export function openChanges(pending: PendingDocChange[], path?: string): Pending
 }
 
 export const changeKey = (p: PendingDocChange) => `${p.feature}:${p.change.path}`;
+
+/** The doc as it reads: no front matter, and no MDX `import`/`export` lines outside code. */
+export function docBody(source: string): string {
+  let text = source.replace(/^\uFEFF/, "");
+  const fm = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/.exec(text);
+  if (fm) text = text.slice(fm[0].length);
+  let fence = false;
+  let depth = 0;
+  const out: string[] = [];
+  for (const raw of text.split("\n")) {
+    const line = depth > 0 ? raw.replace(new RegExp(`^ {0,${depth * 2}}`), "") : raw;
+    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+    if (fence || /^\s*(```|~~~)/.test(line)) {
+      out.push(line);
+      continue;
+    }
+    if (/^(import|export)\s.+(from\s+['"].+['"]|;)\s*$/.test(line)) continue;
+    const tag = /^\s*<(\/?)([A-Z][\w.]*)(\s[^>]*)?(\/?)>\s*$/.exec(line);
+    const file = tag?.[4] ? /\b(?:file|path|filename)="([^"]+)"/.exec(tag[3] ?? "")?.[1] : undefined;
+    if (file) {
+      out.push(`\`${file}\``);
+      continue;
+    }
+    if (tag) {
+      if (tag[1]) depth = Math.max(0, depth - 1);
+      else if (!tag[4]) depth++;
+      out.push("");
+      continue;
+    }
+    out.push(line.replace(/\{\/\*[\s\S]*?\*\/\}\s*/g, "").replace(/^\s{4,}(\|.*\|)\s*$/, "$1"));
+  }
+  return out.join("\n");
+}
+
+/** The doc with its front-matter title as a heading when the text has no top-level heading of its own. */
+export function withTitle(body: string, title: string): string {
+  return /^#\s/m.test(body) || !title.trim() ? body : `# ${title}\n\n${body.replace(/^\s+/, "")}`;
+}
+
+export type AreaBlock = { area: string | null; docs: DocEntry[] };
+export type KindGroup = { key: DocKind | "unsorted"; docs: DocEntry[]; blocks: AreaBlock[] };
+
+const isReadmePath = (p: string) => /(^|\/)readme\.[a-z]+$/i.test(p);
+const byTitle = (a: DocEntry, b: DocEntry) => Number(isReadmePath(b.path)) - Number(isReadmePath(a.path)) || a.title.localeCompare(b.title);
+
+/** Docs by kind in a fixed order, unsorted ones on their own, each kind split by the map area its docs belong to. */
+export function byKind(docs: DocEntry[], showMeta: boolean): KindGroup[] {
+  const groups: KindGroup[] = [];
+  const unsorted = docs.filter((d) => d.placed === "guess");
+  if (unsorted.length) groups.push({ key: "unsorted", docs: unsorted, blocks: [{ area: null, docs: [...unsorted].sort(byTitle) }] });
+  for (const k of KINDS) {
+    if (k === "meta" && !showMeta) continue;
+    const list = docs.filter((d) => d.kind === k && d.placed !== "guess");
+    if (!list.length) continue;
+    const areas = new Map<string | null, DocEntry[]>();
+    for (const d of list) {
+      const a = d.areas[0] ?? null;
+      areas.set(a, [...(areas.get(a) ?? []), d]);
+    }
+    const named = [...areas.keys()].filter((a): a is string => a !== null).sort((a, b) => a.localeCompare(b));
+    const blocks: AreaBlock[] = named.length === 0 ? [{ area: null, docs: list.sort(byTitle) }] : [...named.map((a) => ({ area: a, docs: (areas.get(a) ?? []).sort(byTitle) })), ...(areas.has(null) ? [{ area: null, docs: (areas.get(null) ?? []).sort(byTitle) }] : [])];
+    groups.push({ key: k, docs: list, blocks });
+  }
+  return groups;
+}
+
+/** Paths a docs-site sidebar lists, so the docs it leaves out can be shown after it. */
+export function navPaths(items: NavItem[], out = new Set<string>()): Set<string> {
+  for (const i of items) {
+    if (i.path) out.add(i.path);
+    navPaths(i.items, out);
+  }
+  return out;
+}
+
+export type DocFilter = "all" | "stale" | "unsorted" | "dup";
+
+export function filterDocs(docs: DocEntry[], f: DocFilter): DocEntry[] {
+  if (f === "stale") return docs.filter((d) => d.stale);
+  if (f === "unsorted") return docs.filter((d) => d.placed === "guess");
+  if (f === "dup") return docs.filter((d) => d.dup_of);
+  return docs;
+}

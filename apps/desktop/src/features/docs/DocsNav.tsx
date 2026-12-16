@@ -1,13 +1,13 @@
-import type { DocDraft, DocHit, DocSource, FeatureId, PendingDocChange } from "@threadline/api-client";
+import type { DocDraft, DocEntry, DocHit, DocSource, FeatureId, NavItem, PendingDocChange, SiteNav } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
-import { changeKey } from "./model";
+import { buildTree, changeKey, navPaths, type KindGroup, type TreeNode } from "./model";
 import styles from "./Docs.module.css";
 
 const text: Dict<
-  | "manual" | "manualLabel" | "draft"
-  | "review" | "from" | "drafting" | "failed" | "stopped" | "nothing" | "stop" | "again" | "docs" | "noResults" | "results" | "titleMatch" | "newDoc"
+  | "manual" | "manualLabel" | "draft" | "review" | "from" | "drafting" | "failed" | "stopped" | "nothing" | "stop" | "again" | "noResults" | "results" | "titleMatch" | "newDoc"
+  | "updating" | "updateFailed" | "starting" | "startFailed" | "noArea" | "notInSite" | "stale" | "collapse" | "expand" | "nothingFiltered"
 > = {
   en: {
     manual: "Draft from a shipped feature",
@@ -19,13 +19,22 @@ const text: Dict<
     failed: "Couldn’t draft doc changes for {id}",
     stopped: "Drafting for {id} stopped",
     nothing: "{id} needed no doc changes",
+    updating: "Drafting an update of {path}…",
+    updateFailed: "Couldn’t draft an update of {path}",
+    starting: "Drafting starter docs…",
+    startFailed: "Couldn’t draft starter docs",
     stop: "Stop",
     again: "Draft again",
-    docs: "Docs",
     noResults: "Nothing matches “{q}”.",
     results: "Results",
     titleMatch: "Title matches",
     newDoc: "new",
+    noArea: "Other",
+    notInSite: "Not in the site’s sidebar",
+    stale: "May be out of date",
+    collapse: "Collapse {name}",
+    expand: "Expand {name}",
+    nothingFiltered: "No docs here.",
   },
   ko: {
     manual: "출시한 기능에서 만들기",
@@ -37,54 +46,143 @@ const text: Dict<
     failed: "{id}의 문서 변경을 만들지 못했어요",
     stopped: "{id}의 문서 변경 만들기를 멈췄어요",
     nothing: "{id}는 바꿀 문서가 없어요",
+    updating: "{path} 수정안을 만드는 중…",
+    updateFailed: "{path} 수정안을 만들지 못했어요",
+    starting: "시작 문서를 만드는 중…",
+    startFailed: "시작 문서를 만들지 못했어요",
     stop: "멈추기",
     again: "다시 만들기",
-    docs: "문서",
     noResults: "“{q}”와 맞는 문서가 없어요.",
     results: "검색 결과",
     titleMatch: "제목 일치",
     newDoc: "새 문서",
+    noArea: "기타",
+    notInSite: "사이트 사이드바에 없는 문서",
+    stale: "오래됐을 수 있음",
+    collapse: "{name} 접기",
+    expand: "{name} 펼치기",
+    nothingFiltered: "해당 문서 없음",
   },
 };
 
-export type DocGroup = { key: string; label: string; docs: { path: string; title: string }[] };
+export type NavMode = "type" | "site" | "folders";
 
-function Group({ group, selected, onOpen, fileUnder }: { group: DocGroup; selected: string | null; onOpen: (path: string) => void; fileUnder?: (path: string) => ReactNode }) {
+const COLLAPSED = "threadline.docs.collapsed";
+
+function useCollapsed() {
+  const [closed, setClosed] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(COLLAPSED) ?? "[]") as string[]);
+    } catch {
+      return new Set();
+    }
+  });
+  const toggle = (key: string) => {
+    const next = new Set(closed);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    localStorage.setItem(COLLAPSED, JSON.stringify([...next]));
+    setClosed(next);
+  };
+  return { isOpen: (key: string) => !closed.has(key), toggle };
+}
+
+function DocRow({ doc, depth, selected, onOpen }: { doc: { path: string; title: string; stale?: unknown }; depth: number; selected: string | null; onOpen: (path: string) => void }) {
+  const t = useT(text);
   return (
-    <section className={styles.navSection} aria-label={group.label}>
-      <h2 className={styles.navTitle}>
-        {group.label} <span className={styles.navCount}>{group.docs.length}</span>
-      </h2>
-      <ul className={styles.tree}>
-        {group.docs.map((d) => (
-          <li key={d.path} className={styles.docRow}>
-            <button className={`${styles.docItem} ${selected === d.path ? styles.docOn : ""}`} data-depth={0} title={d.path} aria-current={selected === d.path} onClick={() => onOpen(d.path)}>
-              <Icon name="docs" size={14} />
-              <span className={styles.ellipsis}>{d.title}</span>
-            </button>
-            {fileUnder?.(d.path)}
-          </li>
-        ))}
-      </ul>
-    </section>
+    <li>
+      <button className={`${styles.docItem} ${selected === doc.path ? styles.docOn : ""}`} data-depth={depth} title={doc.path} aria-current={selected === doc.path} onClick={() => onOpen(doc.path)}>
+        <Icon name="docs" size={14} />
+        <span className={styles.ellipsis}>{doc.title || doc.path}</span>
+        {!!doc.stale && (
+          <span className={styles.staleDot} title={t("stale")}>
+            <span className={styles.srOnly}>{t("stale")}</span>
+          </span>
+        )}
+      </button>
+    </li>
   );
 }
 
-type Props = {
-  groups: DocGroup[];
-  fileUnder?: (path: string) => ReactNode;
-  selected: string | null;
-  pending: PendingDocChange[];
-  drafts: DocDraft[];
-  sources: DocSource[];
-  known: Set<string>;
-  hits: DocHit[] | null;
-  query: string;
-  busy: FeatureId | null;
-  onOpen: (path: string, highlight?: string) => void;
-  onStop: (id: FeatureId) => void;
-  onDraft: (id: FeatureId) => void;
-};
+function GroupHead({ id, label, count, open, onToggle }: { id: string; label: string; count: number; open: boolean; onToggle: () => void }) {
+  const t = useT(text);
+  return (
+    <button className={styles.groupHead} aria-expanded={open} aria-controls={id} aria-label={t(open ? "collapse" : "expand", { name: label })} onClick={onToggle}>
+      <span className={styles.chev} aria-hidden>
+        <Icon name="chev" size={12} />
+      </span>
+      <span className={styles.groupLabel}>{label}</span>
+      <span className={styles.navCount}>{count}</span>
+    </button>
+  );
+}
+
+function SiteItems({ items, depth, byPath, selected, onOpen, open }: { items: NavItem[]; depth: number; byPath: Map<string, DocEntry>; selected: string | null; onOpen: (path: string) => void; open: ReturnType<typeof useCollapsed> }) {
+  return (
+    <>
+      {items.map((i, n) => {
+        if (i.items.length === 0 && i.path) {
+          const d = byPath.get(i.path);
+          return <DocRow key={`${i.path}-${n}`} doc={{ path: i.path, title: i.label || d?.title || i.path, stale: d?.stale }} depth={depth} selected={selected} onOpen={onOpen} />;
+        }
+        const key = `site:${depth}:${i.label}:${i.path ?? ""}`;
+        const isOpen = open.isOpen(key);
+        return (
+          <li key={key} aria-expanded={isOpen}>
+            <button
+              className={`${styles.folder} ${i.path && selected === i.path ? styles.docOn : ""}`}
+              data-depth={depth}
+              title={i.label}
+              onClick={() => {
+                if (i.path && selected !== i.path) {
+                  onOpen(i.path);
+                  if (!isOpen) open.toggle(key);
+                } else open.toggle(key);
+              }}
+            >
+              <span className={styles.chev} aria-hidden>
+                <Icon name="chev" size={12} />
+              </span>
+              <span className={styles.ellipsis}>{i.label}</span>
+            </button>
+            {isOpen && (
+              <ul>
+                <SiteItems items={i.items} depth={depth + 1} byPath={byPath} selected={selected} onOpen={onOpen} open={open} />
+              </ul>
+            )}
+          </li>
+        );
+      })}
+    </>
+  );
+}
+
+function FolderItems({ nodes, depth, selected, onOpen, open }: { nodes: TreeNode[]; depth: number; selected: string | null; onOpen: (path: string) => void; open: ReturnType<typeof useCollapsed> }) {
+  return (
+    <>
+      {nodes.map((n) => {
+        if (n.kind === "doc") return <DocRow key={n.doc.path} doc={n.doc} depth={depth} selected={selected} onOpen={onOpen} />;
+        const key = `folder:${n.path}`;
+        const isOpen = open.isOpen(key);
+        return (
+          <li key={key} aria-expanded={isOpen}>
+            <button className={styles.folder} data-depth={depth} title={n.path} onClick={() => open.toggle(key)}>
+              <span className={styles.chev} aria-hidden>
+                <Icon name="chev" size={12} />
+              </span>
+              <span className={styles.ellipsis}>{n.name}</span>
+            </button>
+            {isOpen && (
+              <ul>
+                <FolderItems nodes={n.children} depth={depth + 1} selected={selected} onOpen={onOpen} open={open} />
+              </ul>
+            )}
+          </li>
+        );
+      })}
+    </>
+  );
+}
 
 function ManualDraft({ sources, drafts, busy, onDraft }: { sources: DocSource[]; drafts: DocDraft[]; busy: FeatureId | null; onDraft: (id: FeatureId) => void }) {
   const t = useT(text);
@@ -111,8 +209,35 @@ function ManualDraft({ sources, drafts, busy, onDraft }: { sources: DocSource[];
   );
 }
 
-export function DocsNav({ groups, fileUnder, selected, pending, drafts, sources, known, hits, query, busy, onOpen, onStop, onDraft }: Props) {
+type Props = {
+  mode: NavMode;
+  groups: KindGroup[];
+  site: SiteNav | null;
+  docs: DocEntry[];
+  kindLabel: (k: KindGroup["key"]) => string;
+  selected: string | null;
+  pending: PendingDocChange[];
+  drafts: DocDraft[];
+  sources: DocSource[];
+  known: Set<string>;
+  hits: DocHit[] | null;
+  query: string;
+  busy: FeatureId | null;
+  onOpen: (path: string, highlight?: string) => void;
+  onStop: (id: FeatureId) => void;
+  onDraft: (id: FeatureId) => void;
+  onRetry: (d: DocDraft) => void;
+};
+
+export function DocsNav({ mode, groups, site, docs, kindLabel, selected, pending, drafts, sources, known, hits, query, busy, onOpen, onStop, onDraft, onRetry }: Props) {
   const t = useT(text);
+  const open = useCollapsed();
+  const draftLine = (d: DocDraft) => {
+    const other = d.state === "stopped" ? t("stopped", { id: d.feature }) : t("nothing", { id: d.feature });
+    if (d.doc === "") return d.state === "drafting" ? t("starting") : d.state === "failed" ? t("startFailed") : other;
+    if (d.doc) return d.state === "drafting" ? t("updating", { path: d.doc }) : d.state === "failed" ? t("updateFailed", { path: d.doc }) : other;
+    return d.state === "drafting" ? t("drafting", { id: d.feature }) : d.state === "failed" ? t("failed", { id: d.feature }) : other;
+  };
   if (hits) {
     return (
       <section className={styles.navSection} aria-label={t("results")}>
@@ -134,6 +259,9 @@ export function DocsNav({ groups, fileUnder, selected, pending, drafts, sources,
       </section>
     );
   }
+  const byPath = new Map(docs.map((d) => [d.path, d]));
+  const listed = site ? navPaths(site.items) : new Set<string>();
+  const outside = site ? docs.filter((d) => !listed.has(d.path)).sort((a, b) => a.title.localeCompare(b.title)) : [];
   return (
     <>
       {(pending.length > 0 || drafts.length > 0) && (
@@ -153,8 +281,9 @@ export function DocsNav({ groups, fileUnder, selected, pending, drafts, sources,
           </ul>
           {drafts.slice(0, 4).map((d) => (
             <div key={`${d.feature}:${d.at_ms}`} className={styles.draft} role={d.state === "failed" ? "alert" : "status"}>
-              <span className={`${styles.draftText} ${d.state === "failed" ? styles.bad : d.state === "drafting" ? styles.working : ""}`}>
-                {d.state === "drafting" ? t("drafting", { id: d.feature }) : d.state === "failed" ? t("failed", { id: d.feature }) : d.state === "stopped" ? t("stopped", { id: d.feature }) : t("nothing", { id: d.feature })}
+              <span className={`${styles.draftText} ${d.state === "drafting" ? styles.working : ""}`}>
+                {d.state === "failed" && <Icon name="alert" size={12} />}
+                {draftLine(d)}
               </span>
               {d.note && d.state === "failed" && <span className={styles.note}>{d.note}</span>}
               {d.state === "drafting" ? (
@@ -163,7 +292,7 @@ export function DocsNav({ groups, fileUnder, selected, pending, drafts, sources,
                 </Button>
               ) : (
                 d.state !== "nothing_to_change" && (
-                  <Button kind="ghost" disabled={busy === d.feature} onClick={() => onDraft(d.feature)}>
+                  <Button kind="ghost" disabled={busy === d.feature} onClick={() => (d.doc != null ? onRetry(d) : onDraft(d.feature))}>
                     {t("again")}
                   </Button>
                 )
@@ -173,9 +302,60 @@ export function DocsNav({ groups, fileUnder, selected, pending, drafts, sources,
         </section>
       )}
       <ManualDraft sources={sources} drafts={drafts} busy={busy} onDraft={onDraft} />
-      {groups.map((g) => (
-        <Group key={g.key} group={g} selected={selected} onOpen={(p) => onOpen(p)} fileUnder={g.key === "unsorted" ? fileUnder : undefined} />
-      ))}
+      {docs.length === 0 && <p className={styles.muted}>{t("nothingFiltered")}</p>}
+      {mode === "type" &&
+        groups.map((g) => {
+          const key = `kind:${g.key}`;
+          const isOpen = open.isOpen(key);
+          const id = `docs-group-${g.key}`;
+          return (
+            <section key={g.key} className={styles.navSection} aria-label={kindLabel(g.key)}>
+              <GroupHead id={id} label={kindLabel(g.key)} count={g.docs.length} open={isOpen} onToggle={() => open.toggle(key)} />
+              {isOpen && (
+                <div id={id}>
+                  {g.blocks.map((b) => (
+                    <div key={b.area ?? ""} role="group" aria-label={b.area ?? t("noArea")}>
+                      {(g.blocks.length > 1 || b.area) && <div className={styles.areaHead}>{b.area ?? t("noArea")}</div>}
+                      <ul className={styles.tree}>
+                        {b.docs.map((d) => (
+                          <DocRow key={d.path} doc={d} depth={0} selected={selected} onOpen={(p) => onOpen(p)} />
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })}
+      {mode === "site" && site && (
+        <>
+          <section className={styles.navSection} aria-label={site.tool}>
+            <ul className={styles.tree}>
+              <SiteItems items={site.items} depth={0} byPath={byPath} selected={selected} onOpen={(p) => onOpen(p)} open={open} />
+            </ul>
+          </section>
+          {outside.length > 0 && (
+            <section className={styles.navSection} aria-label={t("notInSite")}>
+              <GroupHead id="docs-outside" label={t("notInSite")} count={outside.length} open={open.isOpen("site:outside")} onToggle={() => open.toggle("site:outside")} />
+              {open.isOpen("site:outside") && (
+                <ul className={styles.tree} id="docs-outside">
+                  {outside.map((d) => (
+                    <DocRow key={d.path} doc={d} depth={0} selected={selected} onOpen={(p) => onOpen(p)} />
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+        </>
+      )}
+      {mode === "folders" && (
+        <section className={styles.navSection}>
+          <ul className={styles.tree}>
+            <FolderItems nodes={buildTree(docs)} depth={0} selected={selected} onOpen={(p) => onOpen(p)} open={open} />
+          </ul>
+        </section>
+      )}
     </>
   );
 }
