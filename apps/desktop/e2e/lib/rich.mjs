@@ -209,7 +209,7 @@ const dir = (title) =>
 
 const draftRule = (spec, set, text, round = 1) => {
   const d = `threadline/designs/${dir(spec.split("\n")[0])}/v${round}`;
-  return { mode: "edit", match: "You are designing", once: true, sleep_ms: 50, edits: Object.fromEntries(Object.entries(options[set]).map(([k, page]) => [`${d}/${k}.html`, page()])), text, result: text };
+  return { mode: "edit", match: "You are designing", once: true, sleep_ms: 50, usage: { input: 18_400, output: 6_200 }, cost: 0.21, edits: Object.fromEntries(Object.entries(options[set]).map(([k, page]) => [`${d}/${k}.html`, page()])), text, result: text };
 };
 
 async function renderFrames(t) {
@@ -266,7 +266,7 @@ export async function richShop(t, { stages = true } = {}) {
     await t.idle(id);
   };
   const build = async (id, rule, message = "Build it") => {
-    t.scenario([{ mode: "edit", sleep_ms: 50, result: rule.text, ...rule }]);
+    t.scenario([{ mode: "edit", sleep_ms: 50, usage: { input: 46_800, output: 3_100 }, cost: 0.64, result: rule.text, ...rule }]);
     await send(t, id, message);
     await t.idle(id);
   };
