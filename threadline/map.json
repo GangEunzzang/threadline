@@ -1924,6 +1924,63 @@
               "command": "node apps/desktop/e2e/run.mjs sessions"
             }
           ]
+        },
+        {
+          "id": "browser",
+          "name": "Browser",
+          "route": "feature",
+          "files": [
+            "apps/desktop/src/features/agent-browser",
+            "crates/tl-browser",
+            "crates/tl-cli/src/browser.rs",
+            "crates/tl-cli/src/mcp/browser.rs"
+          ],
+          "journeys": [
+            {
+              "name": "An agent drives the app from the command line",
+              "steps": [
+                "Open a feature's Browser on the shop (preview set up, not running)",
+                "threadline browser open",
+                "threadline browser snapshot",
+                "click e1, click #add, wait --text, eval",
+                "screenshot to a file",
+                "Activity lists what the agent did",
+                "Take over: the agent's click is refused, a click on the picture reaches the page",
+                "Hand back",
+                "browser_snapshot and browser_tabs over MCP",
+                "Dark mode"
+              ],
+              "pass_when": "open starts the preview and the pane shows the page with Agent is driving; the snapshot has refs; clicks change the cart; while you drive, agent actions fail with a clear message and reads still work; MCP lists the browser tools and opens a second tab that shows in the pane",
+              "watch_out": "The journey points THREADLINE_CHROME at Playwright's headless shell so it never starts the Mac's Chrome; the preview runs on a free port written into the fixture's config",
+              "command": "node apps/desktop/e2e/run.mjs browser"
+            },
+            {
+              "name": "Drive a sparse app with no preview",
+              "steps": [
+                "Pocket fixture: Browser shows No preview set up",
+                "The agent opens a page the journey serves and fills, selects, presses Enter, waits",
+                "console --errors and network",
+                "Click a link, back; the address bar follows",
+                "eval on about:blank is refused",
+                "Dark mode"
+              ],
+              "pass_when": "each command answers in a line or two; console shows the over-budget error and network the 404; eval runs only on localhost",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs browser"
+            },
+            {
+              "name": "No browser to drive",
+              "steps": [
+                "THREADLINE_CHROME points at nothing",
+                "Browser",
+                "threadline browser open",
+                "Dark mode"
+              ],
+              "pass_when": "the pane shows the ask-and-fix card with Install headless Chromium and Get Google Chrome; the CLI error names the install command",
+              "watch_out": "Don't press Install in the journey; it downloads Chromium",
+              "command": "node apps/desktop/e2e/run.mjs browser"
+            }
+          ]
         }
       ]
     },

@@ -27,7 +27,8 @@
 .nextSub { font-size: var(--tl-size-meta); color: var(--tl-muted); }
 .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--tl-accent); animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.3; } }
-@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+.driving { width: 6px; height: 6px; border-radius: 50%; background: var(--tl-accent); animation: pulse 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .pulse, .driving { animation: none; } }
 .sideBody { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
 .sideBody > * { flex: 1 0 auto; }
 .sideBody:focus, .sideBodyFill:focus { outline: none; }

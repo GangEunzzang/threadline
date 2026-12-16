@@ -3176,6 +3176,8 @@ fn best_of_n_runs_each_attempt_alone_and_keeps_the_winner() {
     assert!(app.attempt_diff(&lead, &ids[0]).expect("diff").contains(&format!("patch of {}", folder(2))));
     assert!(app.attempt_diff(&lead, &lead).is_err());
 
+    until(|| ids.iter().all(|id| app.feature(id).is_ok_and(|f| f.checks.is_some_and(|c| !c.running))));
+    assert!(app.attempts(&lead).expect("view").groups[0].attempts.iter().all(|a| a.checks.as_ref().is_some_and(|c| c.ok == Some(true))), "checks ran in each attempt");
     let compared = app.compare_attempts(&lead, Some("codex")).expect("compares");
     let review = compared.groups[0].review.as_ref().expect("a reviewer");
     let brief = codex.lock().expect("lock").last().expect("prompt").0.clone();

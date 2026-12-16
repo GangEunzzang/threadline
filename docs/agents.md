@@ -78,6 +78,19 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `compare_attempts` | A read-only agent compares the finished attempts and recommends one, with reasons | `threadline attempts compare FEAT-3` |
 | `pick_attempt` | Keep one attempt (its changes go into the feature) or drop all; other folders are removed (needs `confirm: true`) | `threadline attempts pick FEAT-5` |
 | `hand_off` | Draft a handoff note, or hand the feature to another agent or a fresh session with it | `threadline handoff FEAT-3 --to codex` |
+| `browser_open` | Start the feature's headless browser and open a URL, else its preview | `threadline browser open [url]` |
+| `browser_navigate` | Go to a URL, back, forward or reload | `threadline browser goto <url>` / `back` / `forward` / `reload` |
+| `browser_snapshot` | The page as an accessibility tree with refs (`e3`) to act on | `threadline browser snapshot [--interactive]` |
+| `browser_click` / `browser_hover` | Click or hover an element by ref or CSS selector | `threadline browser click e3` |
+| `browser_fill` / `browser_type` | Replace a field's text, or type without clearing | `threadline browser fill e1 "ada@example.com"` |
+| `browser_select` / `browser_press` | Pick an option; press a key or chord (`Enter`, `Meta+a`) | `threadline browser select e4 Pro` |
+| `browser_scroll` | Scroll the page, or an element into view | `threadline browser scroll down 800` |
+| `browser_screenshot` | Save a PNG and say where (`inline: true` also returns it) | `threadline browser screenshot /tmp/a.png` |
+| `browser_console` / `browser_network` | Console messages and errors; failed or 4xx/5xx requests | `threadline browser console --errors` |
+| `browser_wait` | Until text shows or goes, a selector is visible, the URL matches, or the next load | `threadline browser wait --text "Saved"` |
+| `browser_tabs` | List, open, switch and close tabs | `threadline browser tabs` / `tab new` / `tab switch 2` |
+| `browser_eval` | Run JavaScript on the app under development (localhost or the preview only) | `threadline browser eval "document.title"` |
+| `browser_close` | Close the feature's browser | `threadline browser close` |
 | `ship` | Open a pull request or merge (needs `confirm: true`) | `threadline ship FEAT-3` |
 | `merge_pr` | Merge the open pull request (needs `confirm: true`) | — |
 | `guide` | This manual | `threadline guide` |
@@ -87,6 +100,23 @@ Long waits are capped: `wait_for` and `run_checks` return after their timeout wi
 them again.
 
 Prompts: `build_feature` (a description) and `check_and_ship` (a feature) walk through the workflow above.
+
+## Test the app in a browser
+
+Each feature has its own headless browser. The person sees it live in the feature's **Browser** pane, with a log of
+what you did, and can take over at any time; while they drive, actions answer `rejected` ("The person took over")
+and reading still works. Ask them, or wait, then carry on.
+
+    threadline browser open                       # the feature's preview (started if it's set up), or pass a URL
+    threadline browser snapshot --interactive     # - textbox "Email" [ref=e1]  - button "Sign in" [ref=e2]
+    threadline browser fill e1 "ada@example.com"
+    threadline browser click e2                   # answers with the page and any new console errors
+    threadline browser wait --text "Welcome"
+    threadline browser console --errors           # and: network, screenshot <path>, tabs, eval "<js>"
+
+Take a snapshot before acting and again after the page changes; refs stay the same while an element is on the page.
+A ref or a CSS selector works wherever an element is asked for. `eval` runs only on localhost or the preview's
+address. Over MCP the same commands are the `browser_*` tools with `id` for the feature.
 
 ## Examples
 
@@ -213,6 +243,8 @@ arrives as your next message. When you are done, end with a short summary of wha
     threadline attempts start FEAT-4   run the same task on 2–4 attempts (--agents claude,codex[:model], --prompt)
     threadline attempts FEAT-4         the attempts side by side; attempts diff/compare/pick/drop act on them
     threadline handoff FEAT-4 --to codex  hand off with a written note (--draft prints it, --note-file sends yours)
+    threadline browser open [url]      the feature's headless browser: open, goto, back, reload, snapshot, click, fill,
+                                       type, select, press, scroll, screenshot, console, network, wait, tabs, tab, eval, close
     threadline terminals open FEAT-4   a new shell in the feature's folder (--agent claude|codex for an agent); prints its pane
     threadline terminals list FEAT-4   terminals open in the feature's folder
     threadline terminals read <pane>   what a terminal shows

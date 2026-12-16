@@ -46,6 +46,7 @@ export const keys = {
   cli: ["cli"] as const,
   agentLinks: ["agent-links"] as const,
   termAgents: ["term-agents"] as const,
+  agentBrowser: (repo: string, id: string) => ["agent-browser", repo, id] as const,
   agentHooks: ["agent-hooks"] as const,
   diff: (repo: string, id: string, path: string, version: number) => ["diff", repo, id, path, version] as const,
   files: (repo: string, id: string) => ["files", repo, id] as const,

@@ -26,17 +26,18 @@ import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useSetupDialog } from "../shared/setupDialog";
 import { PreviewPanel } from "../features/tools";
+import { AgentBrowserPanel, useAgentBrowser } from "../features/agent-browser";
 import { TerminalPanel } from "../features/terminal";
 import { CloudBar, CloudPanel } from "../features/cloud";
 import styles from "./FeatureScreen.module.css";
 import { agentName } from "../shared/agentName";
 
 type Tab = "spec" | "design" | "changes" | "checks" | "ship";
-type Tool = "preview" | "terminal" | "files" | "cloud" | "runs" | "workers";
+type Tool = "preview" | "browser" | "terminal" | "files" | "cloud" | "runs" | "workers";
 
 const text: Dict<
   | Tab | "shipped" | "working" | "subChat" | "subBelow" | "subDone" | "subWorking" | "nextStep" | "done" | "inProgress" | "loading"
-  | "features" | "mutedTitle" | "muteTitle" | "muted" | "mute" | "preview" | "terminal" | "chat" | "locked" | "openSpec" | "details"
+  | "features" | "mutedTitle" | "muteTitle" | "muted" | "mute" | "preview" | "browser" | "browserTitle" | "agentDriving" | "terminal" | "chat" | "locked" | "openSpec" | "details"
   | "stages" | "waiting" | "limitHit" | "subLimit" | "pickAttempt" | "tryMany" | "tryManyTitle" | "handOff" | "handOffTitle" | "buildMessage" | "writeInChat" | "newFeature" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "workers" | "workersTitle" | "lead" | "leadTitle" | "files" | "filesTitle" | "runs" | "cloud" | "cloudTitle" | "more"
 > = {
   en: {
@@ -61,6 +62,9 @@ const text: Dict<
     muted: "Muted",
     mute: "Mute",
     preview: "Preview",
+    browser: "Browser",
+    browserTitle: "The browser agents drive, live",
+    agentDriving: "An agent is driving the browser",
     terminal: "Terminal",
     chat: "Chat with the agent",
     locked: "The agent builds once the spec is approved. Until then, ask it about the spec here.",
@@ -116,6 +120,9 @@ const text: Dict<
     muted: "알림 꺼짐",
     mute: "알림 끄기",
     preview: "미리보기",
+    browser: "브라우저",
+    browserTitle: "에이전트가 모는 브라우저를 실시간으로",
+    agentDriving: "에이전트가 브라우저를 조작 중",
     terminal: "터미널",
     chat: "에이전트와 채팅",
     locked: "스펙 승인 후 에이전트가 빌드 · 그전엔 스펙 질문만",
@@ -297,6 +304,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
     setActive(t);
   };
   const shown = side ? null : tool;
+  const driving = useAgentBrowser(repo.path, f.id).data?.agent_active ?? false;
   const [wide, setWide] = useState(false);
   const chatRef = useRef<HTMLElement>(null);
   const toolRef = useRef<HTMLDivElement>(null);
@@ -402,6 +410,16 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             <span className={styles.toolSep} aria-hidden />
             <Button kind="ghost" aria-pressed={shown === "preview"} icon={<Icon name="globe" size={14} />} onClick={() => setTool(shown === "preview" ? null : "preview")}>
               <span className={screenStyles.toolLabel}>{t("preview")}</span>
+            </Button>
+            <Button
+              kind="ghost"
+              aria-pressed={shown === "browser"}
+              title={driving ? t("agentDriving") : t("browserTitle")}
+              icon={<Icon name="pointer" size={14} />}
+              onClick={() => setTool(shown === "browser" ? null : "browser")}
+            >
+              <span className={screenStyles.toolLabel}>{t("browser")}</span>
+              {driving && <span className={styles.driving} aria-label={t("agentDriving")} />}
             </Button>
             <Button kind="ghost" aria-pressed={shown === "files"} title={t("filesTitle")} icon={<Icon name="files" size={14} />} onClick={() => setTool(shown === "files" ? null : "files")}>
               <span className={screenStyles.toolLabel}>{t("files")}</span>
@@ -546,6 +564,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
           <div ref={toolRef} tabIndex={-1} className={reviewing ? styles.sideBodyFill : styles.sideBody} role="tabpanel">
             {side && <SessionSide repo={repo.path} feature={f} />}
             {shown === "preview" && <PreviewPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
+            {shown === "browser" && <AgentBrowserPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
             {shown === "terminal" && <TerminalPanel repo={repo.path} feature={f} />}
             {shown === "cloud" && <CloudPanel repo={repo.path} feature={f} onClose={() => setTool(null)} />}
             {shown === "workers" && <WorkersScreen repo={repo} id={f.id} embedded />}

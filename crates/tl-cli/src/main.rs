@@ -1,5 +1,6 @@
 mod args;
 mod attempts;
+mod browser;
 mod client;
 mod fail;
 mod hook;
@@ -176,6 +177,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["terminals", "send", ..] => &["no-enter"],
         ["wait", ..] => &["any", "checks"],
         ["map", ..] => &["wait", "all", "failing", "out-of-date"],
+        ["browser", rest @ ..] => browser::flags(rest.first().copied()),
         ["tidy", ..] => &["wait", "all"],
         ["attempts", ..] => &["wait"],
         ["handoff", ..] => &["draft", "keep-running"],
@@ -246,6 +248,13 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             let repo = ctx.repo()?;
             ctx.call(Request::TermWrite { repo, pane: pane.to_string(), data })?;
             Ok(Out::new(Value::Null, "Sent."))
+        }
+        ["browser", rest @ ..] => {
+            let cmd = browser::parse(rest, &ctx.args)?;
+            let id = place::feature(ctx.args.value("feature")).map_err(no_feature)?;
+            let repo = ctx.repo()?;
+            let reply: tl_core::agent_browser::BrowserReply = parse(ctx.call(Request::AgentBrowserRun { repo, id, cmd, you: None })?)?;
+            Ok(Out::new(json!({ "text": reply.text, "data": reply.data }), reply.text))
         }
         ["workers", ..] => workers(ctx),
         ["attempts", ..] => attempts::run(ctx, &words),
