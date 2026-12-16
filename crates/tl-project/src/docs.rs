@@ -67,11 +67,19 @@ fn recent_log(root: &Path) -> Option<std::sync::Arc<String>> {
     {
         return Some(log.clone());
     }
-    let log = std::sync::Arc::new(git_out(root, &["log", "-n", COMMITS_LOOKED_AT, "--relative", "--format=@%H%x09%ct%x09%s", "--name-only", "--no-renames"])?);
+    let log = std::sync::Arc::new(git_out(root, &["log", "-n", COMMITS_LOOKED_AT, "--relative", "--format=@%H%x09%ct%x09%s", "--numstat", "--no-renames"])?);
     if let Ok(mut c) = cache.lock() {
         c.insert(root.to_path_buf(), (head, log.clone()));
     }
     Some(log)
+}
+
+/// A `git log --numstat` line as lines changed and path; binary files count as a big change.
+fn numstat(line: &str) -> Option<(u32, &str)> {
+    let mut parts = line.splitn(3, '\t');
+    let (added, removed, path) = (parts.next()?, parts.next()?, parts.next()?);
+    let n = |s: &str| s.parse::<u32>().unwrap_or(100);
+    (!path.is_empty()).then(|| (n(added) + n(removed), path))
 }
 
 fn dirty_paths(root: &Path) -> std::collections::HashSet<String> {
@@ -87,8 +95,8 @@ fn commit_times(root: &Path) -> Option<CommitTimes> {
     for line in log.lines() {
         if let Some(head) = line.strip_prefix('@') {
             at = head.split('\t').nth(1).and_then(|s| s.trim().parse::<i64>().ok()).unwrap_or(0) * 1000;
-        } else if !line.is_empty() {
-            times.entry(line.to_string()).or_insert(at);
+        } else if let Some((_, path)) = numstat(line) {
+            times.entry(path.to_string()).or_insert(at);
         }
     }
     Some((times, dirty))
@@ -177,11 +185,12 @@ impl DocFiles for LocalDocs {
                 let mut parts = head.splitn(3, '\t');
                 let sha = parts.next().unwrap_or_default();
                 let subject = parts.nth(1).unwrap_or_default();
-                commits.push(Commit { sha: sha.to_string(), subject: subject.to_string(), files: Vec::new() });
-            } else if !line.is_empty()
+                commits.push(Commit { sha: sha.to_string(), subject: subject.to_string(), files: Vec::new(), lines: Vec::new() });
+            } else if let Some((lines, path)) = numstat(line)
                 && let Some(c) = commits.last_mut()
             {
-                c.files.push(line.to_string());
+                c.files.push(path.to_string());
+                c.lines.push(lines);
             }
         }
         (commits, dirty_paths(root))
@@ -198,6 +207,16 @@ impl DocFiles for LocalDocs {
             .take(400)
             .filter_map(|(f, rel)| fs::read_to_string(f).ok().map(|t| (rel, t)))
             .collect()
+    }
+
+    fn stamp(&self, root: &Path, paths: &[String]) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for p in paths.iter().map(String::as_str).chain(["threadline/map.json", "threadline/config.json", INDEX]) {
+            let m = fs::metadata(root.join(p)).ok();
+            (p, m.as_ref().map(|m| m.len()), m.and_then(|m| m.modified().ok())).hash(&mut h);
+        }
+        h.finish()
     }
 
     fn load_index(&self, root: &Path) -> Option<DocIndex> {

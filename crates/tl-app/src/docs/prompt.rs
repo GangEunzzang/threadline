@@ -57,10 +57,35 @@ pub fn starter(map: &tl_core::map::FeatureMap, existing: &[DocEntry]) -> String 
     let existing = if existing.is_empty() { "-".to_string() } else { existing.iter().map(|d| format!("- {}", d.path)).collect::<Vec<_>>().join("\n") };
     format!(
         "This repository has almost no docs. Draft a short starter set from the code: a README.md at the root if there is none, and docs/overview.md \
-         that says what the app does, its main screens, how the code is laid out and how to run it. Read the code; base every sentence on it.\n\n\
+         that says what the app does, how the code is laid out and how to run it, and one page per map area under docs/areas/ (for example \
+         docs/areas/checkout.md) that says what its screens do and which files make them. Read the code; base every sentence on it.\n\n\
          Screens on the map:\n{screens}\n\n\
          Docs already there:\n{existing}\n\n\
          Do not change any files: only reply with the proposed docs. Keep them short and plain; no badges, no placeholders.\n\n\
          {REPLY}",
+    )
+}
+
+pub fn sort(docs: &[(&DocEntry, &str)], map: &tl_core::map::FeatureMap) -> String {
+    let areas = if map.areas.is_empty() { "-".to_string() } else { map.areas.iter().map(|a| format!("- {}", a.name)).collect::<Vec<_>>().join("\n") };
+    let list = docs
+        .iter()
+        .map(|(d, text)| {
+            let excerpt: String = text.chars().take(1200).collect();
+            format!("### {}\nTitle: {}\n~~~\n{}\n~~~", d.path, d.title, excerpt.replace("~~~", "---"))
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    format!(
+        "Sort these project docs. For each, pick one type: guide, reference, spec, decision, runbook, changelog, agent or meta \
+         (meta is repository housekeeping such as licenses and contribution rules). Pick the map area it is about, if any, from the list, \
+         and write a one-sentence summary. Do not change any files.\n\n\
+         Map areas:\n{areas}\n\n\
+         Docs:\n{list}\n\n\
+         Reply with one sentence, then end with:\n\
+         ```sort\n\
+         [{{\"path\": \"docs/notes.md\", \"kind\": \"runbook\", \"area\": \"Checkout\", \"summary\": \"<one sentence>\"}}]\n\
+         ```\n\
+         Use null for the area when none fits.",
     )
 }

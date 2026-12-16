@@ -169,3 +169,10 @@ li[aria-expanded="false"] > .folder .chev { transform: none; }
   .docGrid { flex-direction: column; padding-right: 0; }
   .rail { position: static; width: 100%; border-left: 0; border-top: 1px solid var(--tl-line); padding: 16px 36px 48px; }
 }
+
+.readyItem { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 6px 8px; border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-ink); font: inherit; text-align: left; cursor: pointer; }
+.readyItem:hover { background: var(--tl-hover); }
+.readyItem:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: -2px; }
+.readyText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.readyMeta { font-size: var(--tl-size-micro); color: var(--tl-muted); }
+.stripItem:disabled { cursor: default; color: var(--tl-muted); }

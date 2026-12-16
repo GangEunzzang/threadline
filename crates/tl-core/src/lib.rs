@@ -65,7 +65,7 @@ pub mod ping;
 pub use automation::{Automation, AutomationNotice, AutomationRun, AutomationView, AutomationsView, Finish, Missed, NearLimit, RunOutcome, SkipReason, Trigger, WaitReason};
 pub use design::{Pin, PinAuthor, VariantTarget};
 pub use design_system::{ComponentInfo, DesignSystemView, OffSystem, PresetInfo, SystemSource, Token, TokenKind, TokenValue};
-pub use docs::{DocChange, DocDraft, DocEntry, DocHit, DocSource, DocsView, DraftState, PendingDocChange};
+pub use docs::{DocChange, DocDraft, DocEntry, DocHit, DocSource, DocsReady, DocsView, DraftState, PendingDocChange};
 pub use evidence::{BatchItem, BatchOutcome, EvidenceStep, Hotspot, LiveStream, MapRun, QueueView, QueuedRun, RunBatch, RunScope, RunComparison, RunSummary, StepChange, StepPair, StepStatus, TestedCode};
 pub use prototype::{ProtoFrame, ProtoJourney, ProtoScreen, Prototype};
 pub use starter::{StackHints, Starter, StarterKind, StarterWritten};

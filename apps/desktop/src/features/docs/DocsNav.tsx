@@ -1,4 +1,4 @@
-import type { DocDraft, DocEntry, DocHit, DocSource, FeatureId, NavItem, PendingDocChange, SiteNav } from "@threadline/api-client";
+import type { DocDraft, DocEntry, DocHit, DocSource, DocsReady, FeatureId, NavItem, PendingDocChange, SiteNav } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
@@ -7,7 +7,7 @@ import styles from "./Docs.module.css";
 
 const text: Dict<
   | "manual" | "manualLabel" | "draft" | "review" | "from" | "drafting" | "failed" | "stopped" | "nothing" | "stop" | "again" | "noResults" | "results" | "titleMatch" | "newDoc"
-  | "updating" | "updateFailed" | "starting" | "startFailed" | "noArea" | "notInSite" | "stale" | "collapse" | "expand" | "nothingFiltered"
+  | "updating" | "updateFailed" | "readyDocs" | "readyDocsOne" | "starting" | "startFailed" | "noArea" | "notInSite" | "stale" | "collapse" | "expand" | "nothingFiltered"
 > = {
   en: {
     manual: "Draft from a shipped feature",
@@ -20,6 +20,8 @@ const text: Dict<
     stopped: "Drafting for {id} stopped",
     nothing: "{id} needed no doc changes",
     updating: "Drafting an update of {path}…",
+    readyDocs: "{n} docs · ready to ship",
+    readyDocsOne: "1 doc · ready to ship",
     updateFailed: "Couldn’t draft an update of {path}",
     starting: "Drafting starter docs…",
     startFailed: "Couldn’t draft starter docs",
@@ -47,6 +49,8 @@ const text: Dict<
     stopped: "{id}의 문서 변경 만들기를 멈췄어요",
     nothing: "{id}는 바꿀 문서가 없어요",
     updating: "{path} 수정안을 만드는 중…",
+    readyDocs: "문서 {n}개 · 출시 대기",
+    readyDocsOne: "문서 1개 · 출시 대기",
     updateFailed: "{path} 수정안을 만들지 못했어요",
     starting: "시작 문서를 만드는 중…",
     startFailed: "시작 문서를 만들지 못했어요",
@@ -227,9 +231,11 @@ type Props = {
   onStop: (id: FeatureId) => void;
   onDraft: (id: FeatureId) => void;
   onRetry: (d: DocDraft) => void;
+  ready: DocsReady[];
+  onReady: (id: FeatureId) => void;
 };
 
-export function DocsNav({ mode, groups, site, docs, kindLabel, selected, pending, drafts, sources, known, hits, query, busy, onOpen, onStop, onDraft, onRetry }: Props) {
+export function DocsNav({ mode, groups, site, docs, kindLabel, selected, pending, drafts, sources, known, hits, query, busy, onOpen, onStop, onDraft, onRetry, ready, onReady }: Props) {
   const t = useT(text);
   const open = useCollapsed();
   const draftLine = (d: DocDraft) => {
@@ -264,10 +270,23 @@ export function DocsNav({ mode, groups, site, docs, kindLabel, selected, pending
   const outside = site ? docs.filter((d) => !listed.has(d.path)).sort((a, b) => a.title.localeCompare(b.title)) : [];
   return (
     <>
-      {(pending.length > 0 || drafts.length > 0) && (
+      {(pending.length > 0 || drafts.length > 0 || ready.length > 0) && (
         <section className={styles.navSection} aria-label={t("review")}>
           <h2 className={styles.navTitle}>{t("review")}</h2>
           <ul className={styles.hits}>
+            {ready.map((r) => (
+              <li key={r.feature}>
+                <button className={styles.readyItem} title={r.paths.join("\n")} onClick={() => onReady(r.feature)}>
+                  <span className={styles.youDot} aria-hidden />
+                  <span className={styles.readyText}>
+                    <span className={styles.ellipsis}>{r.title}</span>
+                    <span className={styles.readyMeta}>
+                      {r.feature} · {t.plural(r.paths.length, "readyDocsOne", "readyDocs")}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
             {pending.map((p) => (
               <li key={changeKey(p)}>
                 <button className={`${styles.pendingItem} ${selected === p.change.path ? styles.docOn : ""}`} title={p.change.reason} onClick={() => onOpen(p.change.path)}>

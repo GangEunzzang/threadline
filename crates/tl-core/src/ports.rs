@@ -531,6 +531,10 @@ pub trait DocFiles: Send + Sync {
     fn site_configs(&self, _root: &Path) -> Vec<(String, String)> {
         Vec::new()
     }
+    /// A number that changes when one of `paths` (or the map, the config or the docs index) changes on disk.
+    fn stamp(&self, _root: &Path, _paths: &[String]) -> u64 {
+        0
+    }
     /// `threadline/docs.json`, when the repository has one.
     fn load_index(&self, _root: &Path) -> Option<crate::doc_index::DocIndex> {
         None

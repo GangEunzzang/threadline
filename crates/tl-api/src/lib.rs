@@ -500,6 +500,9 @@ pub enum Request {
     /// Drafts an update of one doc from the files it points at that changed.
     #[serde(rename = "docs.update")]
     DocsUpdate { repo: String, path: String },
+    /// Sorts the docs no rule could place with one read-only agent run.
+    #[serde(rename = "docs.sort")]
+    DocsSort { repo: String },
     /// Drafts starter docs for a repository with none.
     #[serde(rename = "docs.start")]
     DocsStart { repo: String },

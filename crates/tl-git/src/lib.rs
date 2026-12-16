@@ -252,7 +252,8 @@ impl Vcs for GitCli {
     }
 
     fn has_uncommitted(&self, repo: &Path) -> PortResult<bool> {
-        Ok(!git(repo, &["status", "--porcelain", "--untracked-files=no"])?.is_empty())
+        // Threadline rewrites its docs index as the code moves; that alone doesn't make a checkout dirty.
+        Ok(!git(repo, &["status", "--porcelain", "--untracked-files=no", "--", ".", ":(exclude)threadline/docs.json"])?.is_empty())
     }
 
     fn commit_all(&self, worktree: &Path, message: &str) -> PortResult<()> {

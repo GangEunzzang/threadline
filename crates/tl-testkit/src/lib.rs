@@ -1071,6 +1071,7 @@ impl tl_core::ports::ReleaseStore for MemoryReleases {
 pub struct MemoryDocs {
     pub files: Mutex<std::collections::BTreeMap<String, String>>,
     pub writes: Mutex<Vec<(PathBuf, String)>>,
+    pub index: Mutex<Option<tl_core::doc_index::DocIndex>>,
 }
 
 impl MemoryDocs {
@@ -1100,6 +1101,13 @@ impl tl_core::ports::DocFiles for MemoryDocs {
     }
     fn image(&self, _root: &Path, path: &str) -> PortResult<String> {
         Ok(format!("data:image/png;base64,{path}"))
+    }
+    fn load_index(&self, _root: &Path) -> Option<tl_core::doc_index::DocIndex> {
+        self.index.lock().expect("lock").clone()
+    }
+    fn save_index(&self, _root: &Path, index: &tl_core::doc_index::DocIndex) -> PortResult<()> {
+        *self.index.lock().expect("lock") = Some(index.clone());
+        Ok(())
     }
 }
 

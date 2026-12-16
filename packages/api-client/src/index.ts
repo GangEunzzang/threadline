@@ -1,6 +1,7 @@
 export { call, daemonConnected, onDaemonEvent, onDaemonStatus, heartbeat, recordCrash, RpcError, type Method, type Results, type ParamsOf } from "./client";
 export type { DaemonEvent } from "./generated/DaemonEvent";
 export type { DocKind } from "./generated/DocKind";
+export type { DocsReady } from "./generated/DocsReady";
 export type { DocsHealth } from "./generated/DocsHealth";
 export type { HitKind } from "./generated/HitKind";
 export type { NavItem } from "./generated/NavItem";

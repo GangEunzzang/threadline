@@ -95,6 +95,10 @@ struct Inner {
     runs: Mutex<HashMap<FeatureId, Box<dyn RunHandle>>>,
     /// Doc drafts in progress; the handle arrives once the agent has started.
     doc_drafts: Mutex<HashMap<FeatureId, Option<Box<dyn RunHandle>>>>,
+    /// The docs index, kept until HEAD, a doc, the map or the features change.
+    docs_cache: Mutex<Option<docs::DocsCache>>,
+    /// An agent is sorting docs no rule could place.
+    docs_sorting: Mutex<bool>,
     queue: Mutex<map::Queue>,
     /// Held while map runs are finished and saved, so each finish is recorded once.
     settling: Mutex<()>,
@@ -177,6 +181,8 @@ impl App {
                 steering: Mutex::new(Default::default()),
                 allowed_once: Mutex::new(HashMap::new()),
                 doc_drafts: Mutex::new(HashMap::new()),
+                docs_cache: Mutex::new(None),
+                docs_sorting: Mutex::new(false),
                 fetched: Mutex::new(HashMap::new()),
                 pr_polls: Mutex::new(HashMap::new()),
                 cloud_synced: Mutex::new(HashMap::new()),

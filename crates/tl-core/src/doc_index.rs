@@ -100,6 +100,46 @@ pub struct IndexEntry {
     pub dup_of: Option<String>,
     #[serde(default)]
     pub placed: Placed,
+    /// A hash of the doc's text when this entry was written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
+    /// The text (by hash) an agent last sorted, so the same text isn't sent twice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sorted_hash: Option<String>,
+}
+
+/// A stable hash of a doc's text.
+pub fn text_hash(text: &str) -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in text.as_bytes() {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    format!("{h:016x}")
+}
+
+/// What the sorting agent says about one doc.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct Sorted {
+    pub path: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub area: Option<String>,
+    #[serde(default)]
+    pub summary: String,
+}
+
+/// The agent ends its reply with a ```sort block holding a JSON array.
+pub fn sort_block(text: &str) -> Option<Vec<Sorted>> {
+    let open = "```sort";
+    let start = text.rfind(open)? + open.len();
+    serde_json::Deserializer::from_str(&text[start..]).into_iter::<Vec<Sorted>>().next()?.ok()
+}
+
+/// The docs the sorting agent should look at: no rule placed them and their text hasn't been sorted before.
+pub fn to_sort<'a>(docs: &'a [DocEntry], saved: Option<&DocIndex>) -> Vec<&'a DocEntry> {
+    docs.iter().filter(|d| d.placed == Placed::Guess && saved.and_then(|i| i.docs.iter().find(|e| e.path == d.path)).and_then(|e| e.sorted_hash.as_deref()) != Some(d.hash.as_str())).collect()
 }
 
 /// One commit, newest first in a history.
@@ -108,6 +148,8 @@ pub struct Commit {
     pub sha: String,
     pub subject: String,
     pub files: Vec<String>,
+    /// Lines added and removed in each of `files`; missing counts as a big change.
+    pub lines: Vec<u32>,
 }
 
 pub struct Inputs<'a> {
@@ -410,7 +452,7 @@ pub fn name_key(s: &str) -> String {
 const GENERIC_DIRS: &[&str] = &["src", "app", "apps", "packages", "content", "pages", "lib", "libs", "public", "components", "docs", "doc", "documentation", "guides", "users", "developers", "essentials", "en", "website", "site"];
 
 /// A folder a doc names is watched for changes only when it is this small; bigger ones would always look changed.
-const SMALL_DIR: usize = 25;
+const SMALL_DIR: usize = 10;
 
 struct Repo<'a> {
     files: HashSet<&'a str>,
@@ -620,12 +662,37 @@ pub fn duplicates(docs: &[(&str, &str)]) -> HashMap<String, String> {
 }
 
 /// The referenced files changed in commits newer than both the doc's last commit and the commit it was last marked reviewed at.
-/// Files that change with nearly every dependency bump, which say nothing about whether a doc still holds.
-const CHURN: &[&str] = &["package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "Cargo.lock", "Gemfile.lock", "poetry.lock", "go.sum"];
+/// Files whose changes say little about whether prose still holds: tooling, CI, environment, locks and generated output.
+pub fn is_tooling(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    let name = lower.rsplit('/').next().unwrap_or(&lower);
+    const NAMES: &[&str] = &["package.json", "package-lock.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "yarn.lock", "bun.lockb", "bun.lock", "cargo.lock", "gemfile.lock", "poetry.lock", "go.sum", "go.mod", "makefile", "turbo.json", "nx.json", "lerna.json", ".nvmrc", ".npmrc", ".gitignore", ".prettierrc", ".editorconfig", "renovate.json", "env.ts", "env.js", "env.mjs"];
+    NAMES.contains(&name)
+        || name.starts_with(".env")
+        || name.starts_with("tsconfig")
+        || name.starts_with("jsconfig")
+        || name.starts_with(".eslintrc")
+        || name.starts_with("eslint.config")
+        || name.starts_with("dockerfile")
+        || name.starts_with("docker-compose")
+        || name.starts_with("compose.")
+        || name.ends_with(".lock")
+        || name.ends_with(".d.ts")
+        || name.ends_with(".snap")
+        || name.contains(".config.")
+        || lower.starts_with(".github/")
+        || lower.contains("/.github/")
+        || lower.split('/').any(|d| matches!(d, "generated" | "__generated__" | "dist" | "build" | ".husky" | "migrations" | "assets" | "public" | "static" | "images" | "fixtures" | "__tests__" | "__snapshots__"))
+        || [".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico", ".woff", ".woff2", ".ttf", ".mp4", ".pdf"].iter().any(|e| name.ends_with(e))
+}
 
-/// `watched` holds the files and small folders the doc points at; a folder counts when any file in it changed.
+/// Lines a later commit has to have changed in what a doc names before the doc counts as out of date.
+const MIN_LINES: u32 = 20;
+
+/// `watched` holds the files and small folders the doc points at. A doc is out of date when, after its own last commit
+/// (or the commit it was marked reviewed at), at least `MIN_LINES` lines changed in one of them, leaving out tooling files.
 pub fn staleness(doc: &str, watched: &[String], history: &[Commit], reviewed: Option<&str>, dirty: bool) -> Option<Stale> {
-    let files: Vec<&String> = watched.iter().filter(|f| !CHURN.contains(&f.rsplit('/').next().unwrap_or(f))).collect();
+    let files: Vec<&String> = watched.iter().filter(|f| !is_tooling(f)).collect();
     if dirty || files.is_empty() || history.is_empty() {
         return None;
     }
@@ -636,16 +703,16 @@ pub fn staleness(doc: &str, watched: &[String], history: &[Commit], reviewed: Op
         (Some(a), None) | (None, Some(a)) => a,
         (None, None) => history.len(),
     };
+    let later = &history[..base];
+    let under = |w: &str, f: &str| (f == w || f.starts_with(&format!("{w}/"))) && !is_tooling(f);
     let mut changed = Vec::new();
-    let mut commits = 0;
-    for c in &history[..base] {
-        let mut hit = false;
-        for f in files.iter().filter(|w| c.files.iter().any(|f| f == **w || f.starts_with(&format!("{w}/")))) {
-            hit = true;
-            add(&mut changed, f);
+    for w in &files {
+        let lines: u32 = later.iter().flat_map(|c| c.files.iter().enumerate().filter(|(_, f)| under(w, f)).map(|(i, _)| c.lines.get(i).copied().unwrap_or(MIN_LINES))).sum();
+        if lines >= MIN_LINES {
+            add(&mut changed, w);
         }
-        commits += u32::from(hit);
     }
+    let commits = later.iter().filter(|c| c.files.iter().any(|f| changed.iter().any(|w| under(w, f)))).count() as u32;
     (!changed.is_empty()).then_some(Stale { files: changed, commits })
 }
 
@@ -673,6 +740,7 @@ pub fn build(inputs: Inputs) -> (Vec<DocEntry>, DocsHealth) {
         let m = mentions(&doc.path, &text);
         let linked = link(&doc.path, &doc.title, &m, &repo, inputs.map, inputs.features);
         let kept = saved.get(doc.path.as_str());
+        doc.hash = text_hash(&text);
         doc.kind = kind;
         doc.placed = if sure { Placed::Rules } else { Placed::Guess };
         doc.summary = summary(&text);
@@ -729,9 +797,19 @@ pub fn build(inputs: Inputs) -> (Vec<DocEntry>, DocsHealth) {
     (out, health)
 }
 
+/// Docs that name one of `changed` (or a folder holding it), or cover a screen made of one of them: the docs a change may have made wrong.
+pub fn linked_to(docs: &[DocEntry], changed: &[String], map: &FeatureMap) -> Vec<DocEntry> {
+    let touched: Vec<&str> = map.areas.iter().flat_map(|a| &a.screens).filter(|s| changed.iter().any(|c| s.touches(c))).map(|s| s.id.as_str()).collect();
+    docs.iter()
+        .filter(|d| d.kind != DocKind::Changelog && d.kind != DocKind::Meta)
+        .filter(|d| d.refs.iter().any(|r| changed.iter().any(|c| c == r || c.starts_with(&format!("{r}/")))) || d.screens.iter().any(|s| touched.contains(&s.as_str())))
+        .cloned()
+        .collect()
+}
+
 /// The index to commit: every doc as placed now, keeping the commits each was last reviewed at.
 pub fn index_of(docs: &[DocEntry], before: Option<&DocIndex>) -> DocIndex {
-    let reviewed: HashMap<&str, &str> = before.map(|b| b.docs.iter().filter_map(|e| e.reviewed_commit.as_deref().map(|c| (e.path.as_str(), c))).collect()).unwrap_or_default();
+    let old: HashMap<&str, &IndexEntry> = before.map(|b| b.docs.iter().map(|e| (e.path.as_str(), e)).collect()).unwrap_or_default();
     DocIndex {
         docs: docs
             .iter()
@@ -744,9 +822,11 @@ pub fn index_of(docs: &[DocEntry], before: Option<&DocIndex>) -> DocIndex {
                 screens: d.screens.clone(),
                 features: d.features.clone(),
                 refs: d.refs.clone(),
-                reviewed_commit: reviewed.get(d.path.as_str()).map(|s| s.to_string()),
+                reviewed_commit: old.get(d.path.as_str()).and_then(|e| e.reviewed_commit.clone()),
                 dup_of: d.dup_of.clone(),
                 placed: d.placed,
+                hash: (!d.hash.is_empty()).then(|| d.hash.clone()),
+                sorted_hash: old.get(d.path.as_str()).and_then(|e| e.sorted_hash.clone()),
             })
             .collect(),
     }
@@ -832,9 +912,9 @@ mod tests {
     fn links_docs_to_screens_areas_and_features_and_flags_stale_ones() {
         let files: Vec<String> = ["src/app/settings/page.tsx", "src/app/settings/profile.tsx", "src/app/budget.tsx", "src/app/cold.tsx", "src/hooks/use-budget.ts", "docs/guide.md", "docs/budget.md", "docs/cold-email-blocker.mdx", "docs/features/FEAT-2.md", "README.md"].iter().map(|s| s.to_string()).collect();
         let history = vec![
-            Commit { sha: "c3".into(), subject: String::new(), files: vec!["src/app/settings/page.tsx".into(), "src/hooks/use-budget.ts".into()] },
-            Commit { sha: "c2".into(), subject: String::new(), files: vec!["docs/guide.md".into()] },
-            Commit { sha: "c1".into(), subject: String::new(), files: files.clone() },
+            Commit { sha: "c3".into(), subject: String::new(), files: vec!["src/app/settings/page.tsx".into(), "src/hooks/use-budget.ts".into(), "package.json".into()], lines: vec![30, 25, 400] },
+            Commit { sha: "c2".into(), subject: String::new(), files: vec!["docs/guide.md".into()], lines: vec![3] },
+            Commit { sha: "c1".into(), subject: String::new(), files: files.clone(), lines: Vec::new() },
         ];
         let docs = vec![
             (entry("docs/guide.md", "Guide"), "# Guide\nEdit `src/app/settings/page.tsx` and `/settings/profile`. Uses [hook](../src/hooks/use-budget.ts).".to_string()),
@@ -868,6 +948,31 @@ mod tests {
     }
 
     #[test]
+    fn finds_the_docs_a_change_touches() {
+        let docs = vec![
+            DocEntry { path: "docs/guide.md".into(), refs: vec!["src/app/settings".into()], ..DocEntry::default() },
+            DocEntry { path: "docs/budget.md".into(), screens: vec!["budget".into()], ..DocEntry::default() },
+            DocEntry { path: "CHANGELOG.md".into(), kind: DocKind::Changelog, refs: vec!["src/app/budget.tsx".into()], ..DocEntry::default() },
+            DocEntry { path: "docs/other.md".into(), ..DocEntry::default() },
+        ];
+        let paths = |changed: &[&str]| linked_to(&docs, &changed.iter().map(|s| s.to_string()).collect::<Vec<_>>(), &map()).into_iter().map(|d| d.path).collect::<Vec<_>>();
+        assert_eq!(paths(&["src/app/settings/page.tsx"]), vec!["docs/guide.md"]);
+        assert_eq!(paths(&["src/app/budget.tsx"]), vec!["docs/budget.md"]);
+        assert!(paths(&["README.md"]).is_empty());
+    }
+
+    #[test]
+    fn small_or_tooling_changes_dont_make_a_doc_stale() {
+        let commit = |files: &[&str], lines: &[u32]| Commit { sha: "x".into(), subject: String::new(), files: files.iter().map(|s| s.to_string()).collect(), lines: lines.to_vec() };
+        let history = vec![commit(&["src/a.ts", "app.config.ts", ".github/workflows/ci.yml", "env.ts"], &[4, 300, 300, 300]), commit(&["src/a.ts"], &[10]), commit(&["docs/a.md"], &[1])];
+        let watched = |w: &[&str]| w.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(staleness("docs/a.md", &watched(&["src/a.ts", "app.config.ts", ".github/workflows/ci.yml", "env.ts"]), &history, None, false), None, "14 lines in code and the rest tooling");
+        let big = vec![commit(&["src/a.ts"], &[12]), commit(&["src/a.ts"], &[9]), commit(&["docs/a.md"], &[1])];
+        assert_eq!(staleness("docs/a.md", &watched(&["src/a.ts"]), &big, None, false), Some(Stale { files: vec!["src/a.ts".into()], commits: 2 }));
+        assert!(is_tooling("apps/web/tsconfig.json") && is_tooling("docker/Dockerfile.prod") && is_tooling("apps/web/.env.example") && !is_tooling("src/app/_layout.tsx"));
+    }
+
+    #[test]
     fn old_filings_still_place_docs() {
         let filed: BTreeMap<String, String> = [("doc:notes.md".to_string(), "kind:product".to_string()), ("doc:ideas.md".to_string(), "screen:budget".to_string())].into_iter().collect();
         let docs = vec![(entry("notes.md", "Notes"), "Hello there.".to_string()), (entry("ideas.md", "Ideas"), "x".to_string())];
@@ -875,6 +980,17 @@ mod tests {
         assert_eq!((out[0].kind, out[0].placed), (DocKind::Spec, Placed::Hand));
         assert_eq!((out[1].screens.clone(), out[1].areas.clone(), out[1].placed), (vec!["budget".to_string()], vec!["Budget".to_string()], Placed::Hand));
         assert_eq!(health.unsorted, 0);
+    }
+
+    #[test]
+    fn reads_the_sort_block_and_picks_docs_to_sort() {
+        let reply = "Sorted.\n```sort\n[{\"path\": \"notes.md\", \"kind\": \"runbook\", \"area\": \"Budget\", \"summary\": \"How to restore a backup.\"}]\n```";
+        assert_eq!(sort_block(reply).expect("parses")[0].kind, "runbook");
+        let docs = vec![DocEntry { path: "a.md".into(), placed: Placed::Guess, hash: "h1".into(), ..DocEntry::default() }, DocEntry { path: "b.md".into(), placed: Placed::Guess, hash: "h2".into(), ..DocEntry::default() }, DocEntry { path: "c.md".into(), hash: "h3".into(), ..DocEntry::default() }];
+        let saved = DocIndex { docs: vec![IndexEntry { path: "a.md".into(), sorted_hash: Some("h1".into()), ..IndexEntry::default() }, IndexEntry { path: "b.md".into(), sorted_hash: Some("old".into()), ..IndexEntry::default() }] };
+        assert_eq!(to_sort(&docs, Some(&saved)).iter().map(|d| d.path.as_str()).collect::<Vec<_>>(), vec!["b.md"]);
+        assert_eq!(text_hash("x"), text_hash("x"));
+        assert_ne!(text_hash("x"), text_hash("y"));
     }
 
     #[test]

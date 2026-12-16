@@ -155,7 +155,12 @@ pub enum EventKind {
     SpecSuggestions { run_id: RunId, items: Vec<crate::spec::SpecSuggestion> },
     CriteriaReport { purpose: RunPurpose, items: Vec<crate::spec::CriterionStatus> },
     Shipped { method: ShipMethod, commit: String, target: String, url: Option<String> },
-    DocsDraftStarted { agent: String },
+    DocsDraftStarted {
+        agent: String,
+        /// Started by Threadline itself; its changes are collected into a docs feature to ship without a review per doc.
+        #[serde(default)]
+        auto: bool,
+    },
     DocsDrafted {
         ok: bool,
         changes: Vec<crate::docs::DocChange>,

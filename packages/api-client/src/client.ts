@@ -331,6 +331,7 @@ export type Results = {
   "docs.reviewed": DocsView;
   "docs.update": DocsView;
   "docs.start": DocsView;
+  "docs.sort": DocsView;
   "search.all": SearchHit[];
   "releases.get": ReleasesView;
   "release.draft": NoteDraft;

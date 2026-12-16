@@ -47,9 +47,10 @@ docs_ignore?: Array<string>,
  */
 design_guides?: Array<string>, 
 /**
- * After a feature ships, an agent drafts changes to the docs it affects. Off by default: each draft is an agent run.
+ * Docs keep themselves: after a feature ships an agent drafts changes to the docs it affects, a repository with none gets
+ * starter docs, and docs no rule can place are sorted. On unless the team turns it off.
  */
-docs_drafts?: boolean, 
+docs_drafts?: boolean | null, 
 /**
  * After the agent builds, run the journeys of the screens the feature changed. On unless the team turns it off.
  */

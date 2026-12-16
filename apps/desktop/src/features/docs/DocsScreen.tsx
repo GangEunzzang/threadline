@@ -18,8 +18,8 @@ import styles from "./Docs.module.css";
 
 const text: Dict<
   | "docs" | "search" | "searchLabel" | "clear" | "setup" | "reload" | "loadFailed" | "loadFailedTitle" | "pick" | "missing" | "accepted" | "open" | "dismissed" | "undo" | "otherChanges" | "change"
-  | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
-  | "modes" | "byType" | "bySite" | "byFolder" | "staleTitle" | "staleBody" | "staleBodyOne" | "staleBodyLater" | "draftUpdate" | "markReviewed" | "updating" | "stop" | "dupOf" | "openDup" | "andMore"
+  | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "totalOne" | "dupesOne" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
+  | "modes" | "byType" | "bySite" | "byFolder" | "staleTitle" | "staleBody" | "staleBodyOne" | "staleBodyLater" | "draftUpdate" | "markReviewed" | "updating" | "stop" | "dupOf" | "openDup" | "andMore" | "sortAgent" | "sorting"
 > = {
   en: {
     docs: "Docs",
@@ -44,6 +44,8 @@ const text: Dict<
     startSetup: "Choose folders",
     health: "Docs health",
     total: "{n} docs",
+    totalOne: "1 doc",
+    dupesOne: "1 looks like a duplicate",
     stale: "{n} may be out of date",
     unsorted: "{n} unsorted",
     dupes: "{n} look like duplicates",
@@ -66,6 +68,8 @@ const text: Dict<
     dupOf: "Looks like a duplicate of {title}",
     openDup: "Open it",
     andMore: "and {n} more",
+    sortAgent: "Sort with agent",
+    sorting: "Sorting…",
   },
   ko: {
     docs: "문서",
@@ -90,6 +94,8 @@ const text: Dict<
     startSetup: "폴더 고르기",
     health: "문서 상태",
     total: "문서 {n}개",
+    totalOne: "문서 1개",
+    dupesOne: "중복으로 보임 1",
     stale: "오래됐을 수 있음 {n}",
     unsorted: "미분류 {n}",
     dupes: "중복으로 보임 {n}",
@@ -112,6 +118,8 @@ const text: Dict<
     dupOf: "{title} 문서와 중복으로 보여요",
     openDup: "열기",
     andMore: "외 {n}개",
+    sortAgent: "에이전트로 정리",
+    sorting: "정리하는 중…",
   },
 };
 
@@ -341,8 +349,8 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { rep
   };
 
   const header = <ScreenHeader crumbs={path && all.length + pending.length > 0 ? [{ label: t("docs"), to: { name: "docs" } }, { label: title }] : [{ label: t("docs") }]} />;
-  const error = draft.error ?? stop.error ?? search.error ?? actions.file.error ?? actions.reviewed.error ?? actions.update.error ?? actions.start.error ?? dismiss.error ?? restore.error;
-  const clearErrors = () => [draft, stop, actions.file, actions.reviewed, actions.update, actions.start, dismiss, restore].forEach((m) => m.reset());
+  const error = draft.error ?? stop.error ?? search.error ?? actions.file.error ?? actions.reviewed.error ?? actions.update.error ?? actions.start.error ?? actions.sort.error ?? dismiss.error ?? restore.error;
+  const clearErrors = () => [draft, stop, actions.file, actions.reviewed, actions.update, actions.start, actions.sort, dismiss, restore].forEach((m) => m.reset());
 
   if (docs.isLoading) {
     return (
@@ -380,7 +388,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { rep
     );
   }
 
-  if (all.length === 0 && pending.length === 0 && drafts.length === 0) {
+  if (all.length === 0 && pending.length === 0 && drafts.length === 0 && (docs.data?.ready.length ?? 0) === 0) {
     return (
       <>
         {header}
@@ -410,7 +418,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { rep
   const strip: { key: DocFilter; label: string; tone?: "you" }[] = [
     ...(health && health.stale > 0 ? [{ key: "stale" as const, label: t("stale", { n: health.stale }), tone: "you" as const }] : []),
     ...(health && health.unsorted > 0 ? [{ key: "unsorted" as const, label: t("unsorted", { n: health.unsorted }) }] : []),
-    ...(health && health.duplicates > 0 ? [{ key: "dup" as const, label: t("dupes", { n: health.duplicates }) }] : []),
+    ...(health && health.duplicates > 0 ? [{ key: "dup" as const, label: t.plural(health.duplicates, "dupesOne", "dupes") }] : []),
   ];
 
   return (
@@ -418,13 +426,19 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { rep
       {header}
       <div className={styles.page}>
         <div className={styles.strip} role="toolbar" aria-label={t("health")}>
-          <span className={styles.stripTotal}>{t("total", { n: health?.total ?? all.length })}</span>
+          <span className={styles.stripTotal}>{t.plural(health?.total ?? all.length, "totalOne", "total")}</span>
           {strip.map((s) => (
             <button key={s.key} className={styles.stripItem} aria-pressed={filter === s.key} onClick={() => setFilter(filter === s.key ? "all" : s.key)}>
               {s.tone && <span className={styles.youDot} aria-hidden />}
               {s.label}
             </button>
           ))}
+          {health && health.unsorted > 0 && (
+            <button className={styles.stripItem} disabled={docs.data?.sorting || actions.sort.isPending} onClick={() => actions.sort.mutate()}>
+              <Icon name="rotate" size={12} />
+              {docs.data?.sorting ? t("sorting") : t("sortAgent")}
+            </button>
+          )}
           {health && health.screens > 0 && (
             <button className={styles.stripItem} onClick={() => go({ name: "map" })}>
               {t("uncovered", { n: health.screens_without_docs, total: health.screens })}
@@ -503,6 +517,8 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { rep
               onStop={(id) => stop.mutate(id)}
               onDraft={(id) => draft.mutate(id)}
               onRetry={(d) => (d.doc ? actions.update.mutate(d.doc) : actions.start.mutate())}
+              ready={docs.data?.ready ?? []}
+              onReady={(id) => go({ name: "feature", id })}
             />
           </aside>
           <div ref={paneRef} className={styles.main}>

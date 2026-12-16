@@ -35,6 +35,10 @@ pub struct DocEntry {
     pub dup_of: Option<String>,
     #[serde(default)]
     pub placed: crate::doc_index::Placed,
+    /// A hash of the doc's text, to tell when it changed.
+    #[serde(default, skip)]
+    #[cfg_attr(feature = "ts", ts(skip))]
+    pub hash: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -113,6 +117,21 @@ pub struct DocsView {
     /// The project's own docs-site sidebar, when it has one Threadline can read.
     #[serde(default)]
     pub site: Option<crate::doc_nav::SiteNav>,
+    /// An agent is sorting the docs no rule could place.
+    #[serde(default)]
+    pub sorting: bool,
+    /// Docs features holding drafted doc changes, ready to ship.
+    #[serde(default)]
+    pub ready: Vec<DocsReady>,
+}
+
+/// An unshipped feature that carries doc edits, waiting to be shipped.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct DocsReady {
+    pub feature: FeatureId,
+    pub title: String,
+    pub paths: Vec<String>,
 }
 
 /// What the agent proposes for one doc: edits to existing text, or the whole text of a new doc.
@@ -505,6 +524,28 @@ pub fn applied_for(events: &[Event]) -> Option<FeatureId> {
     })
 }
 
+/// Unshipped features carrying doc edits, newest first. `shipped` says whether a feature has shipped.
+pub fn ready(features: &[(FeatureId, String, Vec<Event>)], shipped: &dyn Fn(&FeatureId) -> bool) -> Vec<DocsReady> {
+    let mut out: Vec<(i64, DocsReady)> = features
+        .iter()
+        .filter(|(id, _, events)| (applied_for(events).is_some() || update_for(events).is_some()) && !shipped(id))
+        .filter_map(|(id, title, events)| {
+            let mut paths: Vec<String> = Vec::new();
+            for e in events {
+                if let EventKind::DocsApplied { path, .. } = &e.kind
+                    && !paths.contains(path)
+                {
+                    paths.push(path.clone());
+                }
+            }
+            let at = events.last()?.at_ms;
+            (!paths.is_empty()).then(|| (at, DocsReady { feature: id.clone(), title: title.clone(), paths }))
+        })
+        .collect();
+    out.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+    out.into_iter().map(|(_, r)| r).collect()
+}
+
 /// The doc a feature was made to update from the Docs screen; empty for starter docs.
 pub fn update_for(events: &[Event]) -> Option<String> {
     events.iter().find_map(|e| match &e.kind {
@@ -647,7 +688,7 @@ mod tests {
     fn projects_pending_changes_and_draft_states() {
         let id = FeatureId::from_number(1);
         let events = vec![
-            ev(1, EventKind::DocsDraftStarted { agent: "claude_code".into() }),
+            ev(1, EventKind::DocsDraftStarted { agent: "claude_code".into(), auto: false }),
             ev(2, EventKind::DocsDrafted { ok: true, changes: vec![change("a.md"), change("b.md"), change("c.md")], note: None, duration_ms: 0, cost_usd: None }),
             ev(3, EventKind::DocChangeAccepted { path: "a.md".into(), into: FeatureId::from_number(2) }),
             ev(4, EventKind::DocChangeDismissed { path: "b.md".into() }),
@@ -662,7 +703,7 @@ mod tests {
         assert_eq!(drafts[0].state, DraftState::Drafting);
         let (_, drafts) = project(&[(id.clone(), "T".into(), events[..1].to_vec())], &|_| false);
         assert_eq!(drafts[0].state, DraftState::Stopped);
-        let empty = vec![ev(1, EventKind::DocsDraftStarted { agent: "a".into() }), ev(2, EventKind::DocsDrafted { ok: true, changes: vec![], note: None, duration_ms: 0, cost_usd: None })];
+        let empty = vec![ev(1, EventKind::DocsDraftStarted { agent: "a".into(), auto: false }), ev(2, EventKind::DocsDrafted { ok: true, changes: vec![], note: None, duration_ms: 0, cost_usd: None })];
         assert_eq!(project(&[(id, "T".into(), empty)], &|_| false).1[0].state, DraftState::NothingToChange);
     }
 
@@ -682,8 +723,8 @@ mod tests {
     fn drafts_once_per_shipped_change_and_never_for_docs_updates() {
         let files = |seq| ev(seq, EventKind::FilesChanged { run_id: RunId::new(&FeatureId::from_number(1), 1), files: vec![FileChange { path: "a".into(), added: 1, removed: 0 }] });
         assert!(wants_draft(&[files(1)]));
-        assert!(!wants_draft(&[files(1), ev(2, EventKind::DocsDraftStarted { agent: "a".into() })]));
-        assert!(wants_draft(&[files(1), ev(2, EventKind::DocsDraftStarted { agent: "a".into() }), files(3)]));
+        assert!(!wants_draft(&[files(1), ev(2, EventKind::DocsDraftStarted { agent: "a".into(), auto: false })]));
+        assert!(wants_draft(&[files(1), ev(2, EventKind::DocsDraftStarted { agent: "a".into(), auto: false }), files(3)]));
         assert!(!wants_draft(&[ev(1, EventKind::DocsApplied { source: FeatureId::from_number(9), path: "a.md".into() })]));
     }
 }

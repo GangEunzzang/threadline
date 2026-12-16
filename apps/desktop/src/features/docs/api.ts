@@ -3,7 +3,7 @@ import { call, type DocKind, type DocsView, type FeatureId } from "@threadline/a
 import { keys } from "../../shared/queryKeys";
 
 export function useDocs(repo: string) {
-  return useQuery({ queryKey: keys.docs(repo), queryFn: () => call("docs.get", { repo }), refetchOnWindowFocus: true, refetchOnMount: "always" });
+  return useQuery({ queryKey: keys.docs(repo), queryFn: () => call("docs.get", { repo }), refetchOnWindowFocus: true, refetchOnMount: "always", refetchInterval: (q) => (q.state.data?.sorting || q.state.data?.drafts.some((d) => d.state === "drafting") ? 2_000 : false) });
 }
 
 export function useDoc(repo: string, path: string | null) {
@@ -42,6 +42,7 @@ export function useDocActions(repo: string) {
         put(v);
         void client.invalidateQueries({ queryKey: keys.features(repo) });
       } }),
+    sort: useMutation({ mutationFn: () => call("docs.sort", { repo }), onSuccess: put }),
     start: useMutation({ mutationFn: () => call("docs.start", { repo }), onSuccess: (v) => {
         put(v);
         void client.invalidateQueries({ queryKey: keys.features(repo) });

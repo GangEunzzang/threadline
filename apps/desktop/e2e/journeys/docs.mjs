@@ -88,7 +88,7 @@ export default {
   "Docs by type linked and kept fresh": async (t) => {
     await t.step("Northwind, then a commit that changes checkout", async () => {
       const { repo } = await richShop(t, { stages: false });
-      writeFileSync(join(repo, "src/checkout/Checkout.tsx"), "export function Checkout() {\n  return 'saved cards';\n}\n");
+      writeFileSync(join(repo, "src/checkout/Checkout.tsx"), `export function Checkout() {\n${Array.from({ length: 24 }, (_, i) => `  const step${i} = "saved card ${i}";`).join("\n")}\n  return step0;\n}\n`);
       git(repo, "commit", "-qam", "Saved cards at checkout");
       await t.nav("Docs");
       await t.see(t.page.getByRole("region", { name: "Reference" }).getByText("Architecture"), 20_000);
@@ -145,19 +145,24 @@ export default {
       await t.see(t.page.getByRole("region", { name: "Repo meta" }).getByText("MIT License"));
       await t.tap(t.page.getByRole("button", { name: "Hide repo meta" }));
     });
-    await t.step("A copy with no docs offers starter docs", async () => {
-      await t.open(t.fixture("pocket", { drop: ["README.md", "mobile/README.md", "mobile/ARCHITECTURE.md", "mobile/AGENTS.md", "mobile/CLAUDE.md"] }), { name: "docs" });
-      await t.see("No docs yet");
-      await t.see(t.page.getByRole("button", { name: "Draft starter docs" }));
-    });
-    await t.step("Draft them", async () => {
-      const reply = docsBlock([{ path: "README.md", reason: "A first README", content: "# Pocket\n\nA budgeting app for couples.\n" }]);
+    await t.step("A copy with no docs drafts starter docs by itself", async () => {
+      const reply = docsBlock([
+        { path: "README.md", reason: "A first README", content: "# Pocket\n\nA budgeting app for couples.\n" },
+        { path: "docs/areas/budget.md", reason: "The Budget area", content: "# Budget\n\nWhat is left this month.\n" },
+      ]);
       t.scenario([{ mode: "plan", match: "almost no docs", text: reply, result: reply }]);
-      await t.tap(t.page.getByRole("button", { name: "Draft starter docs" }));
-      await t.see(t.page.getByRole("button", { name: /README\.md/ }).first(), 30_000);
-      await t.see("A first README");
+      await t.open(t.fixture("pocket", { drop: ["README.md", "mobile/README.md", "mobile/ARCHITECTURE.md", "mobile/AGENTS.md", "mobile/CLAUDE.md"] }), { name: "docs" });
+      await t.see(t.page.getByRole("button", { name: /Write starter docs/ }).first(), 30_000);
+      await t.see("2 docs · ready to ship");
+      const prompt = t.calls("claude").map((c) => c.prompt ?? "").find((p) => p.includes("almost no docs")) ?? "";
+      if (!prompt.includes("one page per map area")) throw new Error("the starter round didn't ask for a page per area");
+    });
+    await t.step("It waits as one feature to ship", async () => {
+      await t.tap(t.page.getByRole("button", { name: /Write starter docs/ }).first());
+      await t.see(t.page.getByText(/Write starter docs/).first());
     });
     await t.step("Dark, in Korean", async () => {
+      await t.nav("Docs");
       await t.theme("dark");
       await t.lang("ko");
       await t.see(t.page.getByText("검토할 변경").first());

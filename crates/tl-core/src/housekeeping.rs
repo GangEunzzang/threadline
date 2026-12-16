@@ -115,7 +115,7 @@ pub fn runs_in(id: &FeatureId, title: &str, events: &[Event], drafting: bool, pr
                     out[i].cost_usd = *cost_usd;
                 }
             }
-            EventKind::DocsDraftStarted { agent } => {
+            EventKind::DocsDraftStarted { agent, .. } => {
                 if let Some(i) = open.insert(DOCS_RUN.into(), out.len()) {
                     out[i].ok = Some(false);
                 }

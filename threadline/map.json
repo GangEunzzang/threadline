@@ -1573,11 +1573,12 @@
                 "Open Docs on an Expo app with CLAUDE.md, AGENTS.md and LICENSE.md",
                 "1 repo meta hidden, then Hide repo meta",
                 "Open a copy with no Markdown",
-                "Draft starter docs",
+                "Wait for the starter docs",
+                "Open the starter docs feature",
                 "Dark, in Korean"
               ],
-              "pass_when": "Agent instructions get their own group, repo meta stays hidden until asked for, and a repository with no docs offers Draft starter docs, whose README shows under To review",
-              "watch_out": "Starter docs are drafted by a read-only agent and land in a docs feature like any doc change.",
+              "pass_when": "Agent instructions get their own group, repo meta stays hidden until asked for, and a repository with no docs drafts a README and a page per map area by itself, waiting under To review as one feature ready to ship",
+              "watch_out": "Starter docs are drafted by a read-only agent and land in a docs feature; nothing reaches the checkout until it ships.",
               "command": "node apps/desktop/e2e/run.mjs docs"
             }
           ]

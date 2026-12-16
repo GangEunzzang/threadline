@@ -382,6 +382,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DocsFile { repo, path, kind, screen } => json(repos.get(&repo)?.file_doc(&path, kind, screen).map_err(e)?),
         Request::DocsReviewed { repo, path } => json(repos.get(&repo)?.mark_doc_reviewed(&path).map_err(e)?),
         Request::DocsUpdate { repo, path } => json(repos.get(&repo)?.update_doc(&path).map_err(e)?),
+        Request::DocsSort { repo } => json(repos.get(&repo)?.sort_docs().map_err(e)?),
         Request::DocsStart { repo } => json(repos.get(&repo)?.start_docs().map_err(e)?),
         Request::SearchAll { repo, query } => json(repos.get(&repo)?.search_all(&query).map_err(e)?),
         Request::DocsDraft { repo, id } => json(repos.get(&repo)?.draft_docs(&id).map_err(e)?),
