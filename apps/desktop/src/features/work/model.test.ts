@@ -45,6 +45,14 @@ describe("all work", () => {
     expect(sortRows(rows).map((r) => r.f.id)).toEqual(["NEED", "RUN", "IDLE"]);
   });
 
+  it("counts an agent CLI in the feature's terminal", () => {
+    const term = (feature: string, state: "working" | "waiting") => ({ pane: `p-${feature}`, repo: repo.path, feature, agent: "codex", state, at_ms: 1 });
+    const rows = rowsOf(repo, [feature("WORK"), feature("WAIT", { stages: stages({ spec: "needs_you" }) }), feature("ELSEWHERE")], [term("WORK", "working"), term("WAIT", "waiting"), { ...term("ELSEWHERE", "waiting"), repo: "/other" }]);
+    expect(rows.map((r) => r.who)).toEqual(["running", "you", "idle"]);
+    expect(rows[1]?.need?.text).toBe("Codex is waiting for you in the terminal");
+    expect(rows[0]?.term?.agent).toBe("codex");
+  });
+
   it("shows the pull request number, else the branch", () => {
     expect(branchOf(feature("A", { shipped: { url: "https://github.com/o/r/pull/42" } as FeatureView["shipped"] }))).toEqual({ pr: "#42", branch: null });
     expect(branchOf(feature("A", { last_run: run(false) }))).toEqual({ pr: null, branch: "thread/feat-1-cart" });

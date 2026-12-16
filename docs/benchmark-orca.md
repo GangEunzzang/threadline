@@ -23,6 +23,7 @@ Feature IDs point to [features.md](features.md).
 | Notify when an agent finishes or needs you: OS notification, Dock badge, sound, mute per feature | APP-8 |
 | Command palette and quick jump (⌘K) | APP-9 |
 | Show each agent account's rate limit and reset time | APP-10 |
+| Know what agent CLIs started by hand in the app's terminals are doing (working, waiting, done) through per-agent hooks that report to the app | APP-28 (covered) |
 | Switch a chat to the raw terminal and back | WK-8 |
 | Drag files and images into the chat | WK-9 |
 | Comment on diff lines, send them to the agent as one batch | BD-8 |

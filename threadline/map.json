@@ -1738,7 +1738,8 @@
           "name": "Terminal",
           "route": "feature",
           "files": [
-            "apps/desktop/src/features/terminal"
+            "apps/desktop/src/features/terminal",
+            "apps/desktop/src/entities/term-agent"
           ],
           "journeys": [
             {
@@ -1752,6 +1753,22 @@
               ],
               "pass_when": "term.read has the echo, pwd is the feature folder, and the output shows in the pane",
               "watch_out": "Typing before the shell prompt shows the first letter twice (tty echo, not Threadline); read output with term.read",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            },
+            {
+              "name": "See what an agent in the terminal is doing",
+              "steps": [
+                "Open a feature's Terminal with ~/.claude present",
+                "Turn on (the offer above the tabs)",
+                "New terminal",
+                "Run a stand-in agent that fires its hooks: a prompt, then a permission request",
+                "All work",
+                "Dark mode",
+                "Run the stand-in's Stop hook",
+                "Settings → Agent hooks → Remove"
+              ],
+              "pass_when": "settings.json keeps the other tool's hook; the tab says Waiting for you, then Done; All work shows the permission request and the sidebar says 1 waiting in terminals; Remove leaves settings.json as it was",
+              "watch_out": "Hooks reach the service only from panes Threadline opened (THREADLINE_PANE); the stand-in reads hooks from CLAUDE_CONFIG_DIR, which the harness points into its temp home",
               "command": "node apps/desktop/e2e/run.mjs terminal"
             },
             {

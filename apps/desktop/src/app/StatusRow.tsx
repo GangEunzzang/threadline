@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { call } from "@threadline/api-client";
 import { Icon } from "@threadline/ui";
+import { rollUp, useTermAgents } from "../entities/term-agent";
 import { bytes, cpu, memoryAlert, useResources } from "../features/resources";
 import { rememberAgentNames } from "../shared/agentName";
 import { useT, type Dict } from "../shared/i18n";
@@ -12,7 +13,7 @@ import styles from "./Shell.module.css";
 
 const text: Dict<
   | "starting" | "looking" | "ready" | "noAgent" | "awake" | "awakeTitle" | "usage" | "usageTitle" | "warn" | "critical" | "warnShort" | "criticalShort"
-  | "status" | "macTight" | "macShort" | "agentsTitle"
+  | "status" | "macTight" | "macShort" | "agentsTitle" | "termWorking" | "termWaiting" | "termBoth" | "termTitle"
 > = {
   en: {
     starting: "Starting background service…",
@@ -31,6 +32,10 @@ const text: Dict<
     macShort: "The Mac is out of memory; nothing of Threadline’s can be let go right now",
     status: "Status",
     agentsTitle: "Open Agents",
+    termWorking: "{n} working in terminals",
+    termWaiting: "{n} waiting in terminals",
+    termBoth: "{working} working · {waiting} waiting in terminals",
+    termTitle: "Agents you started in Threadline’s terminals. Open All work.",
   },
   ko: {
     starting: "백그라운드 서비스를 시작하는 중…",
@@ -49,6 +54,10 @@ const text: Dict<
     macShort: "Mac 메모리가 부족하지만 Threadline이 줄일 수 있는 건 없어요",
     status: "상태",
     agentsTitle: "에이전트 열기",
+    termWorking: "터미널에서 {n}개 작업 중",
+    termWaiting: "터미널에서 {n}개 기다림",
+    termBoth: "터미널에서 {working}개 작업 중 · {waiting}개 기다림",
+    termTitle: "Threadline 터미널에서 직접 실행한 에이전트 · 전체 작업 열기",
   },
 };
 
@@ -69,12 +78,22 @@ export function StatusRow({ connection }: { connection: Connection }) {
   const memory = res ? bytes(res.memory) : "";
   const pressure = res?.machine?.pressure ?? "normal";
 
+  const term = rollUp(useTermAgents(connected).data);
+  const termLine =
+    term.working > 0 && term.waiting > 0
+      ? t("termBoth", { working: term.working, waiting: term.waiting })
+      : term.waiting > 0
+        ? t("termWaiting", { n: term.waiting })
+        : term.working > 0
+          ? t("termWorking", { n: term.working })
+          : null;
+  const termDot = term.waiting > 0 ? styles.statusDotOff : styles.statusDotRun;
   const agentLine = !connected ? t("starting") : agents.isPending ? t("looking") : ready.length > 0 ? t("ready", { agents: ready.join(" · ") }) : t("noAgent");
   const agentTone = !connected || ready.length === 0 ? "off" : "ok";
   const alertLine = alert ? t(alert, { memory }) : null;
   const usageLine = res ? t("usage", { memory, cpu: cpu(res.cpu) }) : null;
   const quietPressure = !alert && pressure !== "normal" ? t(pressure === "critical" ? "macShort" : "macTight") : null;
-  const title = [alertLine, agentLine, usageLine, quietPressure, awake ? t("awake") : null].filter(Boolean).join("\n");
+  const title = [alertLine, termLine, agentLine, usageLine, quietPressure, awake ? t("awake") : null].filter(Boolean).join("\n");
 
   const open = (fn: () => void) => () => {
     setOpen(false);
@@ -89,6 +108,12 @@ export function StatusRow({ connection }: { connection: Connection }) {
             <button className={styles.statusItem} onClick={open(() => go({ name: "resources" }))} title={t("usageTitle")}>
               <span className={`${styles.statusDot} ${alert === "critical" ? styles.statusDotBad : styles.statusDotOff}`} />
               <span className={styles.statusItemText}>{alertLine}</span>
+            </button>
+          )}
+          {termLine && (
+            <button className={styles.statusItem} onClick={open(() => go({ name: "work" }))} title={t("termTitle")}>
+              <span className={`${styles.statusDot} ${termDot}`} />
+              <span className={styles.statusItemText}>{termLine}</span>
             </button>
           )}
           <button className={styles.statusItem} onClick={open(() => go({ name: "agents" }))} title={t("agentsTitle")}>
@@ -120,7 +145,7 @@ export function StatusRow({ connection }: { connection: Connection }) {
         className={styles.status}
         onClick={() => setOpen(!popOpen)}
         aria-expanded={popOpen}
-        aria-label={alertLine ?? agentLine}
+        aria-label={alertLine ?? termLine ?? agentLine}
         title={title}
       >
         {alertLine ? (
@@ -129,6 +154,11 @@ export function StatusRow({ connection }: { connection: Connection }) {
             <span className={styles.statusText} role="status">
               {t(alert === "critical" ? "criticalShort" : "warnShort")} · {memory}
             </span>
+          </>
+        ) : termLine ? (
+          <>
+            <span className={`${styles.statusDot} ${termDot}`} />
+            <span className={styles.statusText}>{termLine}</span>
           </>
         ) : (
           <>

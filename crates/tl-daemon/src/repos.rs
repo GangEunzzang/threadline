@@ -71,6 +71,18 @@ fn term_sink(tx: broadcast::Sender<String>, redactor: Arc<tl_core::Redactor>) ->
     })
 }
 
+/// What a Threadline terminal carries so an agent's hook inside it can reach this service.
+fn pane_env(data_dir: &Path) -> Vec<(String, String)> {
+    let mut env = vec![
+        ("THREADLINE_SOCKET".to_string(), crate::server::socket_path(data_dir).to_string_lossy().into_owned()),
+        ("THREADLINE_DATA_DIR".to_string(), data_dir.to_string_lossy().into_owned()),
+    ];
+    if let Some(bin) = crate::cli::bundled() {
+        env.push((crate::agent_hooks::ENV.to_string(), bin.to_string_lossy().into_owned()));
+    }
+    env
+}
+
 /// Tells every window, and macOS itself when no window is connected.
 fn automation_listener(tx: broadcast::Sender<String>, repo: String, clients: Arc<std::sync::atomic::AtomicUsize>) -> tl_app::automations::AutomationListener {
     Arc::new(move |notice: Option<tl_core::AutomationNotice>| {
@@ -84,6 +96,14 @@ fn automation_listener(tx: broadcast::Sender<String>, repo: String, clients: Arc
             let _ = tx.send(line);
         }
     })
+}
+
+fn agent_label(agent: &str) -> &str {
+    match agent {
+        "claude_code" => "Claude Code",
+        "codex" => "Codex",
+        other => other,
+    }
 }
 
 pub struct Repos {
@@ -114,6 +134,7 @@ pub struct Repos {
     /// Windows connected right now; with none, automation notices go to macOS directly.
     pub clients: Arc<std::sync::atomic::AtomicUsize>,
     cli: tl_app::orchestration::CliSetup,
+    pub term_agents: Arc<crate::term_agents::TermAgents>,
 }
 
 impl Repos {
@@ -128,7 +149,7 @@ impl Repos {
         claude.set(machine.prefs().user_tools);
         let processes = Arc::new(tl_checks::ShellProcesses::recording_to(data_dir.join("processes.json")));
         let redactor = Arc::new(tl_core::Redactor::default());
-        let terminals = Arc::new(tl_checks::PtyTerminals::saving_to(term_sink(events.clone(), redactor.clone()), data_dir.join("terminals")));
+        let terminals = Arc::new(tl_checks::PtyTerminals::saving_to(term_sink(events.clone(), redactor.clone()), data_dir.join("terminals")).with_env(pane_env(&data_dir)));
         claude.set_allow_user_mcp(machine.prefs().allow_user_mcp);
         let clis = Arc::new(crate::agents::Agents::load(&data_dir, claude.clone()));
         let agents = clis.list.clone();
@@ -165,6 +186,7 @@ impl Repos {
             data_dir,
             clients: Arc::default(),
             cli,
+            term_agents: Arc::default(),
         }
     }
 
@@ -244,6 +266,31 @@ impl Repos {
     /// The terminals, for a pane that belongs to an account sign-in; feature panes can't be reached this way.
     pub fn account_pane(&self, pane: &str) -> Result<&tl_checks::PtyTerminals, String> {
         if pane.starts_with(ACCOUNT_PANE) { Ok(self.terminals.as_ref()) } else { Err("not a sign-in terminal".into()) }
+    }
+
+    pub fn term_agent_report(&self, pane: &str, agent: &str, call: &tl_core::term_agent::HookCall) -> Result<(), String> {
+        let call = tl_core::term_agent::HookCall {
+            prompt: call.prompt.as_deref().map(|p| self.redactor.mask(p)),
+            message: call.message.as_deref().map(|m| self.redactor.mask(m)),
+            ..call.clone()
+        };
+        if let Some(change) = self.term_agents.report(pane, agent, &call, SystemClock.now_ms())? {
+            if let Some(s) = change.status.as_ref().filter(|_| change.calls_you && self.clients.load(std::sync::atomic::Ordering::Relaxed) == 0) {
+                let (title, body) = crate::term_agents::notice(s, agent_label(&s.agent));
+                crate::notify::post_text(&title, &body);
+            }
+            let msg = ServerMessage::Event { event: DaemonEvent::TermAgent { pane: change.pane, status: change.status } };
+            if let Ok(line) = serde_json::to_string(&msg) {
+                let _ = self.events.send(line);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn term_agents_list(&self) -> Vec<tl_core::term_agent::TermAgentStatus> {
+        use tl_core::ports::Terminals;
+        let running = self.terminals.activity().into_iter().map(|a| a.pane).collect();
+        self.term_agents.list(&running)
     }
 
     pub fn save_terminals(&self) {

@@ -13,6 +13,7 @@ import { AccountsSection } from "./AccountsSection";
 import { AgentToolsSection } from "./AgentToolsSection";
 import { CliSection } from "./CliSection";
 import { AgentLinksSection } from "./AgentLinksSection";
+import { AgentHooksSection } from "./AgentHooksSection";
 import { CrashReports } from "./CrashReports";
 import { GetReadySection } from "./GetReadySection";
 import { StorageSection } from "./StorageSection";
@@ -259,6 +260,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
         <PluginsSection />
         <CliSection />
         <AgentLinksSection />
+        <AgentHooksSection />
         <section className={styles.section}>
           <h2 className={styles.sectionTitle}>{t("privacy")}</h2>
           <div className={styles.card}>
