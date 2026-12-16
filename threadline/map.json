@@ -2539,6 +2539,21 @@
               "pass_when": "The reference lists every command with options and error codes; errors come back as {code, message, fix} with exit code 2 for usage; guide prints docs/agents.md",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs cli"
+            },
+            {
+              "name": "Tidy the map and docs from the terminal and over MCP",
+              "steps": [
+                "Open pocket with docs drafts off",
+                "threadline tidy run --wait",
+                "MCP tidy_suggestions",
+                "MCP tidy accept without confirm",
+                "MCP tidy reject with confirm",
+                "threadline tidy accept --all",
+                "threadline tidy"
+              ],
+              "pass_when": "The command lists the two valid proposals with before → after and reasons, MCP refuses to accept without confirm, the rejected one is gone, accepting the rest nests Invest — no records yet under Invest and the list then says Nothing to tidy.",
+              "watch_out": "Ids can be shortened to their first 6 characters on the command line.",
+              "command": "node apps/desktop/e2e/run.mjs cli"
             }
           ]
         },
