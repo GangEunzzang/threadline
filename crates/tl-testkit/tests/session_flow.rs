@@ -3118,3 +3118,157 @@ fn clean_ups_wait_for_review_apply_once_and_rejected_ones_stay_away() {
     assert!(again.proposals.is_empty(), "applied ones are already so and the rejected one stays away");
     assert!(app.accept_tidy(&[obsolete]).expect("accepts").applied == 0);
 }
+
+fn two_agents(vcs: Arc<FakeVcs>) -> (App, Prompts, Prompts) {
+    two_agents_at(Path::new("/repo"), vcs)
+}
+
+fn two_agents_at(repo: &Path, vcs: Arc<FakeVcs>) -> (App, Prompts, Prompts) {
+    let claude_prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let codex_prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let script = |said: &str| vec![AgentEvent::Text(said.into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }];
+    let claude = ScriptedAgent { script: script("Claude built it."), prompts: claude_prompts.clone() };
+    let codex = AsCodex(ScriptedAgent { script: script("Codex built it."), prompts: codex_prompts.clone() });
+    let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(claude), Arc::new(codex)];
+    let (app, ..) = app_at(repo, agents, Arc::new(Mutex::new(Vec::new())), Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), Arc::default(), None, vcs, Arc::new(MemoryConfig::default()));
+    (app, claude_prompts, codex_prompts)
+}
+
+/// A repository folder whose feature folders exist, so cleaning them up reaches git.
+fn attempts_repo(name: &str, features: u32) -> std::path::PathBuf {
+    let repo = std::env::temp_dir().join(format!("tl-attempts-{name}-{}", std::process::id()));
+    for n in 1..=features {
+        std::fs::create_dir_all(repo.join(".threadline/worktrees").join(format!("FEAT-{n}"))).expect("folder");
+    }
+    repo
+}
+
+#[test]
+fn best_of_n_runs_each_attempt_alone_and_keeps_the_winner() {
+    use tl_core::attempts::AttemptAgent;
+    use tl_core::orchestration::WorkState;
+    let vcs = Arc::new(FakeVcs::default());
+    let repo = attempts_repo("keep", 9);
+    let (app, claude, codex) = two_agents_at(&repo, vcs.clone());
+    let folder = |n: u32| repo.join(".threadline/worktrees").join(format!("FEAT-{n}")).to_string_lossy().into_owned();
+    let lead = app.create_feature("Coupons\n\nLet shoppers apply one coupon code.").expect("creates").id;
+    let pick = |agent: &str, model: Option<&str>| AttemptAgent { agent: Some(agent.into()), model: model.map(String::from) };
+    assert!(app.start_attempts(&lead, None, &[pick("claude_code", None), pick("codex", None)]).is_err(), "the spec comes first");
+    app.approve_spec(&lead).expect("approves");
+    assert!(app.start_attempts(&lead, None, &[pick("codex", None)]).is_err(), "at least two");
+    assert!(app.start_attempts(&lead, None, &[pick("ghost", None), pick("codex", None)]).is_err(), "known agents only");
+
+    let view = app.start_attempts(&lead, None, &[pick("claude_code", Some("opus")), pick("codex", None), pick("codex", Some("o3"))]).expect("starts");
+    let group = &view.groups[0];
+    assert_eq!(group.attempts.len(), 3);
+    assert!(group.attempts.iter().all(|a| a.state == WorkState::Done), "scripted agents finish at once");
+    assert_eq!(group.attempts.iter().map(|a| (a.agent.as_str(), a.model.as_deref())).collect::<Vec<_>>(), [("claude_code", Some("opus")), ("codex", None), ("codex", Some("o3"))]);
+    assert_eq!(group.task, "Let shoppers apply one coupon code.\n\n## Done when\n- \n\n## Out of scope\n-");
+    assert!(group.attempts.iter().all(|a| a.files.len() == 1 && a.added == 4));
+    assert!(claude.lock().expect("lock")[0].0.contains("Let shoppers apply one coupon code."));
+    assert_eq!(codex.lock().expect("lock").len(), 2);
+    let ids: Vec<_> = group.attempts.iter().map(|a| a.id.clone()).collect();
+    let attempt = app.feature(&ids[1]).expect("loads");
+    assert_eq!(attempt.parent.as_ref(), Some(&lead));
+    assert!(attempt.title.starts_with("Attempt 2 of 3: Coupons"));
+    assert!(app.workers(&lead).expect("workers").workers.is_empty(), "attempts show on their own, not as workers");
+    assert!(app.start_attempts(&lead, None, &[pick("codex", None), pick("codex", None)]).is_err(), "one open group at a time");
+    assert!(app.attempt_diff(&lead, &ids[0]).expect("diff").contains(&format!("patch of {}", folder(2))));
+    assert!(app.attempt_diff(&lead, &lead).is_err());
+
+    until(|| ids.iter().all(|id| app.feature(id).is_ok_and(|f| f.checks.is_some_and(|c| !c.running))));
+    assert!(app.attempts(&lead).expect("view").groups[0].attempts.iter().all(|a| a.checks.as_ref().is_some_and(|c| c.ok == Some(true))), "checks ran in each attempt");
+    let compared = app.compare_attempts(&lead, Some("codex")).expect("compares");
+    let review = compared.groups[0].review.as_ref().expect("a reviewer");
+    let brief = codex.lock().expect("lock").last().expect("prompt").0.clone();
+    assert!(brief.contains(&format!("- {} by Scripted (opus): done", ids[0])) && brief.contains("```recommend"));
+    assert!(app.feature(&review.id).expect("loads").worker_read_only);
+
+    assert!(app.pick_attempt(&lead, Some(&lead), &[]).is_err(), "only an attempt wins");
+    let picked = app.pick_attempt(&lead, Some(&ids[1]), &[ids[2].clone()]).expect("picks");
+    let group = &picked.groups[0];
+    assert!(group.closed && group.winner.as_ref() == Some(&ids[1]));
+    assert!(group.attempts.iter().find(|a| a.id == ids[2]).is_some_and(|a| a.kept));
+    let f = app.feature(&lead).expect("loads");
+    let run = f.last_run.as_ref().expect("the lead now has the winner's build");
+    assert_eq!((run.agent.as_str(), run.ok, run.worktree.clone()), ("codex", Some(true), folder(1)));
+    assert_eq!(f.files.len(), 1);
+    let patches = vcs.patches.lock().expect("lock").clone();
+    assert!(patches.iter().any(|p| p.starts_with(&format!("{} <- patch of {}", folder(1), folder(3)))), "{patches:?}");
+    until(|| vcs.removed.lock().expect("lock").len() == 3);
+    let removed = vcs.removed.lock().expect("lock").clone();
+    assert!(removed.contains(&folder(2)) && removed.contains(&folder(3)) && removed.contains(&folder(5)), "the losers, the winner's copy and the reviewer: {removed:?}");
+    assert!(!removed.contains(&folder(4)), "kept");
+    assert!(app.pick_attempt(&lead, Some(&ids[0]), &[]).is_err(), "settled already");
+
+    let again = app.start_attempts(&lead, Some("Make the field optional"), &[pick("claude_code", None), pick("codex", None)]).expect("a second round");
+    assert_eq!((again.groups.len(), again.groups[0].group, again.groups[0].task.as_str()), (2, 2, "Make the field optional"));
+    let second: Vec<_> = again.groups[0].attempts.iter().map(|a| a.id.clone()).collect();
+    app.pick_attempt(&lead, Some(&second[0]), &[]).expect("picks into the lead's folder");
+    assert!(app.workers(&lead).expect("workers").log.iter().any(|l| l.text.contains(&format!("Took {}", second[0]))));
+}
+
+#[test]
+fn dropping_attempts_keeps_nothing_in_the_lead() {
+    use tl_core::attempts::AttemptAgent;
+    let vcs = Arc::new(FakeVcs::default());
+    let repo = attempts_repo("drop", 3);
+    let (app, ..) = two_agents_at(&repo, vcs.clone());
+    let lead = app.create_feature("Dark mode").expect("creates").id;
+    app.approve_spec(&lead).expect("approves");
+    let view = app.start_attempts(&lead, Some("Add a dark theme"), &[AttemptAgent::default(), AttemptAgent { agent: Some("codex".into()), model: None }]).expect("starts");
+    assert_eq!(view.groups[0].attempts[0].agent, "claude_code", "the repository's agent when none is named");
+    let picked = app.pick_attempt(&lead, None, &[]).expect("drops");
+    assert!(picked.groups[0].closed && picked.groups[0].winner.is_none());
+    assert!(app.feature(&lead).expect("loads").last_run.is_none());
+    until(|| vcs.removed.lock().expect("lock").len() == 2);
+}
+
+#[test]
+fn a_handoff_starts_the_next_agent_with_the_written_note_only() {
+    let vcs = Arc::new(FakeVcs::default());
+    vcs.log.lock().expect("lock").push(tl_core::ports::CommitFiles { id: "abc1234def".into(), subject: "Add coupon field".into(), files: vec!["src/Coupon.tsx".into()] });
+    let (app, _, codex) = two_agents(vcs);
+    let f = app.create_feature("Coupons\n\nLet shoppers apply one coupon code.\n\n## Done when\n- A valid code lowers the total").expect("creates").id;
+    app.approve_spec(&f).expect("approves");
+    app.send_message(&f, "Build it", SendOptions::default()).expect("claude runs");
+
+    let draft = app.handoff_draft(&f, Some("codex")).expect("drafts");
+    assert_eq!((draft.from.as_deref(), draft.to.as_str(), draft.running), (Some("claude_code"), "codex", false));
+    assert!(draft.note.contains("You (Codex) take over from Scripted."));
+    assert!(draft.note.contains("- abc1234 Add coupon field"));
+    assert!(draft.note.contains("Claude built it."));
+    assert!(draft.note.contains("## Left to do\n- A valid code lowers the total"));
+    assert!(app.hand_off(&f, Some("codex"), "  ", true, None).is_err(), "a note is needed");
+
+    let edited = format!("{}\n\nAlso keep the API unchanged.", draft.note);
+    let view = app.hand_off(&f, Some("codex"), &edited, true, None).expect("hands off");
+    assert_eq!(view.last_run.as_ref().map(|r| r.agent.as_str()), Some("codex"));
+    let prompt = codex.lock().expect("lock")[0].0.clone();
+    assert!(prompt.contains("Also keep the API unchanged."));
+    assert!(!prompt.contains("taking over this thread"), "no second, automatic summary");
+    let thread = app.thread(&f).expect("thread");
+    assert!(thread.iter().any(|e| matches!(&e.kind, EventKind::HandedOff { from: Some(from), to, .. } if from == "claude_code" && to == "codex")));
+
+    let fresh = app.handoff_draft(&f, None).expect("a fresh session of the same agent");
+    assert!(fresh.note.contains("A fresh Codex session takes over"));
+}
+
+#[test]
+fn a_handoff_waits_for_a_running_agent_or_stops_it() {
+    let agent = Arc::new(HeldAgent::new(false));
+    let (app, ..) = app_with(agent.clone(), agent.prompts.clone());
+    let f = app.create_feature("Cancel reasons").expect("creates").id;
+    app.approve_spec(&f).expect("approves");
+    app.send_message(&f, "Build it", SendOptions::default()).expect("runs");
+    assert!(app.handoff_draft(&f, None).expect("drafts").running);
+    app.hand_off(&f, None, "Start over from this note.", false, None).expect("waits");
+    assert_eq!(agent.prompts.lock().expect("lock").len(), 1, "the running turn goes on");
+    agent.finish("done");
+    let prompts = agent.prompts.lock().expect("lock").clone();
+    assert_eq!(prompts.len(), 2);
+    assert!(prompts[1].0.contains("Start over from this note.") && prompts[1].1.is_none(), "a fresh session");
+
+    app.hand_off(&f, None, "Again, from scratch.", true, None).expect("stops and hands off");
+    assert!(agent.cancelled.load(std::sync::atomic::Ordering::SeqCst));
+}

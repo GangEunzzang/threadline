@@ -1,3 +1,5 @@
+mod attempts;
+
 use crate::session::SendOptions;
 use crate::{App, AppError, AppResult};
 use std::sync::atomic::Ordering;
@@ -223,7 +225,7 @@ impl App {
                 continue;
             }
             let Some(lead) = f.parent.as_ref().map(|p| self.load(p)).transpose()? else { continue };
-            let options = SendOptions { agent: f.waiting_agent.clone(), ..SendOptions::default() };
+            let options = SendOptions { agent: f.waiting_agent.clone(), model: self.attempt_model(&lead.id, &f.id), ..SendOptions::default() };
             if let Err(e) = self.send_message(&f.id, &worker_brief(&lead, f.worker_read_only), options) {
                 self.record(&f.id, EventKind::WorkerWaitEnded { reason: DropReason::StartFailed { message: e.to_string() } })?;
             }
@@ -251,6 +253,15 @@ impl App {
         let lead_events = self.thread(id)?;
         let mut tree = Vec::new();
         self.subtree(id, 1, &mut tree)?;
+        let apart = self.attempt_ids(id)?;
+        let mut skip_below: Option<u32> = None;
+        tree.retain(|(wid, depth)| {
+            if skip_below.is_some_and(|d| *depth > d) {
+                return false;
+            }
+            skip_below = apart.contains(wid).then_some(*depth);
+            skip_below.is_none()
+        });
         let mut workers = Vec::new();
         let mut threads = Vec::new();
         for (wid, depth) in tree {

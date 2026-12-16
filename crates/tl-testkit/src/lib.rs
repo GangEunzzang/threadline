@@ -631,6 +631,13 @@ impl Vcs for FakeVcs {
     fn snapshot_changes(&self, _worktree: &Path, _snapshot: &str) -> PortResult<Vec<tl_core::ports::SnapshotChange>> {
         Ok(vec![tl_core::ports::SnapshotChange { path: "src/lib.rs".into(), kind: tl_core::ports::SnapshotChangeKind::Changed }])
     }
+    fn snapshot_patch(&self, worktree: &Path, base: &str, _snapshot: &str) -> PortResult<Vec<u8>> {
+        Ok(format!("patch of {} since {base}\n", worktree.display()).into_bytes())
+    }
+    fn apply_reviewed_patch(&self, worktree: &Path, patch: &[u8]) -> PortResult<()> {
+        self.patches.lock().expect("lock").push(format!("{} <- {}", worktree.display(), String::from_utf8_lossy(patch).trim()));
+        Ok(())
+    }
     fn restore_snapshot(&self, worktree: &Path, snapshot: &str) -> PortResult<Vec<tl_core::ports::SnapshotChange>> {
         self.restored_snapshots.lock().expect("lock").push(format!("{}@{snapshot}", worktree.display()));
         self.snapshot_changes(worktree, snapshot)

@@ -84,7 +84,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::TermWrite { repo, pane, data } => json(repos.get(&repo)?.write_pane(&pane, &data).map_err(e)?),
         Request::TermResize { repo, pane, cols, rows } => json(repos.get(&repo)?.resize_pane(&pane, cols, rows).map_err(e)?),
         Request::MessageSend { repo, id, text, agent, allow_commands, attachments, target, model } => {
-            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target, model, account: None, fresh: false };
+            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), attachments, target, model, account: None, fresh: false, handoff: false };
             json(repos.get(&repo)?.send_message(&id, &text, options).map_err(e)?)
         }
         Request::MessageEditQueued { repo, id, seq, text } => json(repos.get(&repo)?.edit_queued(&id, seq, &text).map_err(e)?),
@@ -543,6 +543,13 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::WorkerReply { repo, id, answer } => json(repos.get(&repo)?.reply(&id, &answer).map_err(e)?),
         Request::LeadNote { repo, id, text } => json(repos.get(&repo)?.lead_note(&id, &text).map_err(e)?),
         Request::WorkersStop { repo, id } => json(repos.get(&repo)?.stop_all(&id).map_err(e)?),
+        Request::AttemptsStart { repo, id, attempts, task } => json(repos.get(&repo)?.start_attempts(&id, task.as_deref(), &attempts).map_err(e)?),
+        Request::AttemptsGet { repo, id } => json(repos.get(&repo)?.attempts(&id).map_err(e)?),
+        Request::AttemptsDiff { repo, id, attempt } => json(repos.get(&repo)?.attempt_diff(&id, &attempt).map_err(e)?),
+        Request::AttemptsCompare { repo, id, agent } => json(repos.get(&repo)?.compare_attempts(&id, agent.as_deref()).map_err(e)?),
+        Request::AttemptsPick { repo, id, winner, keep } => json(repos.get(&repo)?.pick_attempt(&id, winner.as_ref(), &keep.unwrap_or_default()).map_err(e)?),
+        Request::HandoffDraft { repo, id, agent } => json(repos.get(&repo)?.handoff_draft(&id, agent.as_deref()).map_err(e)?),
+        Request::HandoffSend { repo, id, note, agent, stop, model } => json(repos.get(&repo)?.hand_off(&id, agent.as_deref(), &note, stop.unwrap_or(true), model).map_err(e)?),
         Request::TermRead { repo, pane } => {
             let (text, running, exit_code) = repos.get(&repo)?.read_pane(&pane).map_err(e)?;
             json(tl_api::TermText { text, running, exit_code })

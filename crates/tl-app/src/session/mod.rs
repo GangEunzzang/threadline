@@ -1,10 +1,12 @@
 mod composer;
 mod branch;
+mod handoff;
 mod history;
 pub(crate) mod prompt;
 mod rewind;
 mod tools;
 
+pub use handoff::PendingHandoff;
 use tl_core::t;
 use crate::{App, AppError, AppResult};
 use std::sync::Arc;
@@ -26,11 +28,13 @@ pub struct SendOptions {
     pub account: Option<String>,
     /// Start a new session even when the last one could be resumed.
     pub fresh: bool,
+    /// The message is a written handoff, so no summary of the thread goes before it.
+    pub handoff: bool,
 }
 
 impl Default for SendOptions {
     fn default() -> Self {
-        Self { agent: None, allow_commands: true, attachments: Vec::new(), target: None, model: None, account: None, fresh: false }
+        Self { agent: None, allow_commands: true, attachments: Vec::new(), target: None, model: None, account: None, fresh: false, handoff: false }
     }
 }
 
@@ -160,7 +164,7 @@ impl App {
             let attachments: Vec<String> = queued.iter().flat_map(|q| q.attachments.iter().cloned()).collect();
             let target = queued.iter().rev().find_map(|q| q.target.clone());
             let model = queued.iter().rev().find_map(|q| q.model.clone());
-            let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments, target, model, account: None, fresh: false };
+            let options = SendOptions { agent: feature.last_run.as_ref().map(|r| r.agent.clone()), allow_commands: last.allow_commands, attachments, target, model, account: None, fresh: false, handoff: false };
             self.send_message(id, &text, options).map(|_| ()).inspect_err(|_| {
                 for q in &queued {
                     let _ = self.record(
@@ -278,6 +282,7 @@ impl App {
                 let label = |a: &str| self.agent_label(a);
                 let lost = tl_core::session::resume_for(&events, driver.id()).is_some_and(|p| !driver.resumes(&p.id));
                 let handoff = match tl_core::handoff::summary(&before, driver.id(), label) {
+                    _ if options.handoff => None,
                     Some(s) => Some(s),
                     None if lost => tl_core::handoff::recap(&before),
                     None => self.recap_before(id, seq)?,
@@ -416,6 +421,7 @@ impl App {
                     app.finish_run(&feature_id, &sink_run, &sink_worktree, &base, ok, summary, duration_ms, cost_usd, limit);
                     if ok && purpose == RunPurpose::Build {
                         app.after_build(&feature_id);
+                        app.after_attempt(&feature_id);
                     }
                     if refused_move {
                         let _ = app.go_on_fresh(&feature_id, &sink_run, &run_account);
@@ -467,7 +473,7 @@ impl App {
         Ok(view)
     }
 
-    fn agent_label(&self, id: &str) -> String {
+    pub(crate) fn agent_label(&self, id: &str) -> String {
         self.inner.ports.agents.find(id).map(|a| a.label().to_string()).unwrap_or_else(|| id.to_string())
     }
 
@@ -661,6 +667,13 @@ impl App {
         };
         let stopped = self.inner.stopped.lock().is_ok_and(|mut s| s.remove(id));
         let steered = self.inner.steering.lock().is_ok_and(|mut s| s.remove(id));
+        if let Some(pending) = self.inner.handoffs.lock().ok().and_then(|mut h| h.remove(id)) {
+            if let Err(e) = self.deliver_handoff(id, pending, stopped) {
+                eprintln!("threadline: could not hand {id} off: {e}");
+            }
+            self.start_ready_workers();
+            return;
+        }
         if !stopped && let Some(limit) = limited {
             let usage = &self.inner.ports.usage;
             let next = usage.choose(&limit.agent, Some(&limit.account), Some(&limit.account));

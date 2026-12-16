@@ -346,6 +346,14 @@ pub enum EventKind {
     LineNotes { run_id: RunId, notes: Vec<crate::notes::LineNote> },
     /// You marked every file viewed; `commit` holds the folder as it was then, for "since last review".
     ReviewMarked { commit: String },
+    /// The same task went to several worker features at once, to keep the best one.
+    AttemptsStarted { group: u32, task: String, attempts: Vec<crate::attempts::AttemptSpec> },
+    /// A read-only worker compares a group's attempts and recommends one.
+    AttemptsReviewStarted { group: u32, reviewer: FeatureId },
+    /// The group is settled: the winner's changes came into this feature (none: every attempt was dropped). `kept` folders stay.
+    AttemptPicked { group: u32, winner: Option<FeatureId>, kept: Vec<FeatureId> },
+    /// Another agent, or a fresh session, took the work on with a written note.
+    HandedOff { from: Option<String>, to: String, stopped: bool },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

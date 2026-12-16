@@ -332,6 +332,78 @@ pub const TOOLS: &[Tool] = &[
         run: merge_pr,
     },
     Tool {
+        name: "best_of_n",
+        title: "Try several ways",
+        description: "Runs the same task on 2 to 4 attempts at once, each a worker feature with its own folder and branch, optionally with different agents and models. The task defaults to the feature's spec, which must be approved. Follow with wait_for on the attempt ids, then get_attempts, compare_attempts and pick_attempt.",
+        schema: || {
+            with_id(
+                json!({
+                    "attempts": { "type": "array", "minItems": 2, "maxItems": 4, "items": { "type": "object", "properties": { "agent": { "type": "string", "enum": ["claude", "codex"] }, "model": { "type": "string" } }, "additionalProperties": false }, "description": "One entry per attempt (default: claude and codex)." },
+                    "task": { "type": "string", "description": "What every attempt does (default: the spec)." }
+                }),
+                &[],
+            )
+        },
+        read_only: false,
+        destructive: false,
+        run: best_of_n,
+    },
+    Tool {
+        name: "get_attempts",
+        title: "Get attempts",
+        description: "A feature's attempt groups, newest first: each attempt's agent, model, state, files and lines changed, checks and last reply, the comparing agent's recommendation with reasons, and which attempt was kept.",
+        schema: || with_id(json!({}), &[]),
+        read_only: true,
+        destructive: false,
+        run: get_attempts,
+    },
+    Tool {
+        name: "compare_attempts",
+        title: "Compare attempts",
+        description: "Once every attempt has settled, a read-only agent reads their diffs and checks and recommends one with reasons. Returns at once; get_attempts shows the recommendation when it's done.",
+        schema: || with_id(json!({ "agent": { "type": "string", "enum": ["claude", "codex"] } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: compare_attempts,
+    },
+    Tool {
+        name: "pick_attempt",
+        title: "Pick an attempt",
+        description: "Keeps one attempt: its changes go into the feature's own folder and branch, and the other attempts' folders are removed (their branches and threads stay). keep lists attempts whose folders stay; drop_all: true keeps none of them. Needs confirm: true; only after the person agreed.",
+        schema: || {
+            with_id(
+                json!({
+                    "winner": { "type": "string", "description": "The attempt to keep, like \"FEAT-5\"." },
+                    "keep": { "type": "array", "items": { "type": "string" } },
+                    "drop_all": { "type": "boolean" },
+                    "confirm": { "type": "boolean", "description": CONFIRM }
+                }),
+                &["confirm"],
+            )
+        },
+        read_only: false,
+        destructive: true,
+        run: pick_attempt,
+    },
+    Tool {
+        name: "hand_off",
+        title: "Hand off to another agent",
+        description: "Hands the feature to another agent, or a fresh session of the same one, in the same folder, starting from a written note (goal, spec, what's done, what's left, open questions, last errors). Without note it returns the drafted note and changes nothing; pass note (edited or as drafted) to hand off. A running agent is stopped first unless keep_running: true, which waits for its turn to end. Use it when an agent hits its plan limit.",
+        schema: || {
+            with_id(
+                json!({
+                    "agent": { "type": "string", "enum": ["claude", "codex"], "description": "Who takes over (default: a fresh session of the same agent)." },
+                    "note": { "type": "string" },
+                    "keep_running": { "type": "boolean" }
+                }),
+                &[],
+            )
+        },
+        read_only: false,
+        destructive: false,
+        run: hand_off,
+    },
+    Tool {
         name: "browser_open",
         title: "Open the browser",
         description: "Starts the feature's headless browser (the person watches it live in the feature's Browser pane) and opens `url`, or the feature's preview when you leave it out; a preview that's set up but stopped is started first. Then call browser_snapshot to see the page.",
@@ -1245,6 +1317,82 @@ fn merge_pr(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     let auto = flag(args, "auto");
     let v = s.call(Request::PrMerge { repo, id: id.clone(), method, auto })?;
     Ok(Reply::new(if auto { format!("{id} merges once its checks pass.") } else { format!("Merged {id}'s pull request.") }, json!({ "id": id, "result": v })))
+}
+
+fn attempts_reply(v: Value, head: Option<String>) -> Result<Reply, Fail> {
+    let view: tl_core::attempts::AttemptsView = parse(v.clone())?;
+    let body = crate::attempts::view_text(&view);
+    Ok(Reply::new(match head { Some(h) => format!("{h}\n{body}"), None => body }, v))
+}
+
+fn best_of_n(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let attempts = match args.get("attempts").and_then(Value::as_array) {
+        Some(list) => list
+            .iter()
+            .map(|a| {
+                let agent = a.get("agent").and_then(Value::as_str).map(place::agent).transpose().map_err(Fail::usage)?;
+                let model = a.get("model").and_then(Value::as_str).map(str::to_string).filter(|m| !m.trim().is_empty());
+                Ok(tl_core::attempts::AttemptAgent { agent, model })
+            })
+            .collect::<Result<Vec<_>, Fail>>()?,
+        None => crate::attempts::parse_agents("claude,codex").map_err(Fail::usage)?,
+    };
+    let task = text(args, "task").map(str::to_string);
+    let repo = s.repo(args)?;
+    let v = s.call(Request::AttemptsStart { repo, id: id.clone(), attempts, task })?;
+    attempts_reply(v, Some(format!("Started attempts for {id}. wait_for their ids, then compare_attempts or pick_attempt.")))
+}
+
+fn get_attempts(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let repo = s.repo(args)?;
+    let v = s.call(Request::AttemptsGet { repo, id })?;
+    attempts_reply(v, None)
+}
+
+fn compare_attempts(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let agent = agent(args)?;
+    let repo = s.repo(args)?;
+    let v = s.call(Request::AttemptsCompare { repo, id, agent })?;
+    attempts_reply(v, Some("Comparing. get_attempts shows the recommendation when it's done.".into()))
+}
+
+fn pick_attempt(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let winner = match text(args, "winner") {
+        Some(w) => Some(place::feature_id(w).ok_or_else(|| Fail::usage(format!("{w} isn't a feature id. Use one like FEAT-5.")))?),
+        None if flag(args, "drop_all") => None,
+        None => return Err(Fail::usage("Pass winner, or drop_all: true.")),
+    };
+    let keep = ids(args, "keep").iter().map(|k| place::feature_id(k).ok_or_else(|| Fail::usage(format!("{k} isn't a feature id.")))).collect::<Result<Vec<_>, Fail>>()?;
+    let repo = s.repo(args)?;
+    let v = s.call(Request::AttemptsPick { repo, id: id.clone(), winner: winner.clone(), keep: Some(keep) })?;
+    let head = match winner {
+        Some(w) => format!("{id} now has {w}'s changes; the other attempts' folders are being removed."),
+        None => format!("Dropped the attempts for {id}."),
+    };
+    attempts_reply(v, Some(head))
+}
+
+fn hand_off(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let agent = agent(args)?;
+    let repo = s.repo(args)?;
+    let Some(note) = text(args, "note").map(str::to_string) else {
+        let v = s.call(Request::HandoffDraft { repo, id: id.clone(), agent })?;
+        let draft: tl_core::handoff::HandoffDraft = parse(v.clone())?;
+        return Ok(Reply::new(format!("Drafted the handoff note for {id} (nothing sent). Show it to the person, edit it if needed, then call hand_off again with note.\n\n{}", draft.note), v));
+    };
+    let keep_running = flag(args, "keep_running");
+    let f: FeatureView = parse(s.call(Request::HandoffSend { repo, id: id.clone(), note, agent, stop: Some(!keep_running), model: None })?)?;
+    let head = if keep_running && f.last_run.as_ref().is_some_and(|r| r.running) {
+        format!("The note goes out when {id}'s current turn ends.")
+    } else {
+        format!("Handed {id} off · {}", show::agent_line(&f))
+    };
+    Ok(feature_reply(&f, head))
 }
 
 #[cfg(test)]

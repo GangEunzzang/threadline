@@ -863,6 +863,98 @@
               "command": "node apps/desktop/e2e/run.mjs changes"
             }
           ]
+        },
+        {
+          "id": "attempts",
+          "name": "Best of N",
+          "route": "feature · Build tab, or Workers",
+          "files": [
+            "apps/desktop/src/features/orchestration/AttemptsPanel.tsx",
+            "apps/desktop/src/features/orchestration/StartAttempts.tsx",
+            "apps/desktop/src/features/orchestration/attemptsModel.ts",
+            "crates/tl-app/src/orchestration/attempts.rs",
+            "crates/tl-core/src/attempts.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Try several ways and keep the best",
+              "steps": [
+                "A feature with an approved spec, nothing built yet",
+                "Build tab → Try several ways: Claude Code, Codex, Claude Code",
+                "Three attempts side by side with their changes and checks",
+                "Open one attempt's diff",
+                "Compare with an agent",
+                "Dark mode",
+                "Keep the recommended one and one other folder"
+              ],
+              "pass_when": "Each attempt has its own folder, checks show passed/failed per attempt, the agent recommends FEAT-2 with reasons, and after Keep the feature has src/cart.js while the other folders are removed except the kept one",
+              "watch_out": "The shop's checks run by themselves after each attempt; wait for them before comparing",
+              "command": "node apps/desktop/e2e/run.mjs attempts"
+            },
+            {
+              "name": "Try two ways on a sparse repository and drop them",
+              "steps": [
+                "An approved feature in the sparse Expo app",
+                "Workers → Try several ways with the defaults",
+                "Both attempts finish",
+                "Dark mode",
+                "Drop all"
+              ],
+              "pass_when": "Claude Code and Codex each change one file, Drop all leaves the feature unbuilt and Earlier attempts says Dropped all 2",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs attempts"
+            },
+            {
+              "name": "Try two ways with only one agent installed",
+              "steps": [
+                "Only Claude Code is on PATH",
+                "Build tab → Try several ways",
+                "See the set-up card",
+                "Start 2 attempts"
+              ],
+              "pass_when": "The dialog says only Claude Code is installed with Set up agents, and both attempts run on Claude Code",
+              "watch_out": "The journey's PATH leaves Codex out",
+              "command": "node apps/desktop/e2e/run.mjs attempts"
+            }
+          ]
+        },
+        {
+          "id": "handoff",
+          "name": "Hand off",
+          "route": "feature · Next step card, or More → Hand off…",
+          "files": [
+            "apps/desktop/src/features/session/Handoff.tsx",
+            "crates/tl-app/src/session/handoff.rs",
+            "crates/tl-core/src/handoff.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Hand off to Codex when Claude Code hits its limit",
+              "steps": [
+                "Claude Code hits its plan limit part-way",
+                "The next step offers Hand off to Codex",
+                "Read the drafted note",
+                "Edit it and hand off",
+                "Open the folded note in the chat",
+                "Dark mode"
+              ],
+              "pass_when": "The note has the goal, spec link, files done, items left and the limit, Codex starts from the edited note without a second summary, and the chat says Handed off from Claude Code to Codex",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs handoff"
+            },
+            {
+              "name": "Hand a running session to a fresh one",
+              "steps": [
+                "Claude Code is working",
+                "More → Hand off…",
+                "Pick Claude Code (a fresh session), stop it now",
+                "Hand off"
+              ],
+              "pass_when": "The running turn stops and a new Claude Code session (no --resume) starts from the note",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs handoff"
+            }
+          ]
         }
       ]
     },
@@ -2581,6 +2673,20 @@
                 "all_work, then open FEAT-1 in the app"
               ],
               "pass_when": "Every tool answers with a summary and structured JSON, ship refuses without confirm: true, and the app shows the feature and run made over MCP",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs cli"
+            },
+            {
+              "name": "Best of N and handoff from the terminal and over MCP",
+              "steps": [
+                "threadline attempts start FEAT-1 --agents claude,codex",
+                "threadline wait on both attempts",
+                "threadline attempts and attempts diff",
+                "get_attempts and pick_attempt (confirm) over MCP",
+                "hand_off drafts, then hands off to Codex",
+                "threadline handoff --draft"
+              ],
+              "pass_when": "Both attempts run with their own agents, the listing shows them with checks, pick_attempt refuses without confirm and then brings FEAT-3's changes in, and Codex starts from the edited note",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs cli"
             },

@@ -10,10 +10,12 @@ import { useReply, useStopAll, useWorkers } from "./api";
 import { agentName, anyRunning, counts, firstAsking, groups, taskBody, toneOf, workerLine } from "./model";
 import { ApplyWorker } from "./ApplyWorker";
 import { StartWorker, StopWorker } from "./StartWorker";
+import { AttemptsPanel } from "./AttemptsPanel";
+import { StartAttempts } from "./StartAttempts";
 import styles from "./Workers.module.css";
 
 type Key =
-  | "addWorker" | "features" | "workers" | "stopAll" | "summaryOne" | "summaryMany" | "working" | "asking" | "lead" | "answer" | "answerTo" | "placeholder"
+  | "addWorker" | "tryMany" | "features" | "workers" | "stopAll" | "summaryOne" | "summaryMany" | "working" | "asking" | "lead" | "answer" | "answerTo" | "placeholder"
   | "send" | "filesOne" | "filesMany" | "log" | "logEmpty" | "emptyTitle" | "emptyBody" | "loading" | "open" | "copy" | "copied" | "after" | "slot" | "whyFailed" | "whyGone" | "whyStopped" | "whyStart"
   | `log_${LogLine["kind"]}`;
 
@@ -22,6 +24,7 @@ const text: Dict<Key> = {
     features: "Features",
     workers: "Workers",
     addWorker: "Add worker",
+    tryMany: "Try several ways",
     stopAll: "Stop all",
     summaryOne: "1 lead · {n} worker",
     summaryMany: "1 lead · {n} workers",
@@ -60,6 +63,7 @@ const text: Dict<Key> = {
     features: "기능",
     workers: "워커",
     addWorker: "워커 추가",
+    tryMany: "여러 방법으로 시도",
     stopAll: "모두 멈추기",
     summaryOne: "리드 1 · 워커 {n}",
     summaryMany: "리드 1 · 워커 {n}",
@@ -258,6 +262,7 @@ export function WorkersScreen({ repo, id, embedded = false }: { repo: RepoInfo; 
   const workers = useWorkers(repo.path, id);
   const stop = useStopAll(repo.path, id);
   const [addWorker, setAddWorker] = useState(false);
+  const [tryMany, setTryMany] = useState(false);
   const answerRef = useRef<HTMLTextAreaElement>(null);
   const view = workers.data;
   const asking = view ? firstAsking(view) : null;
@@ -265,6 +270,7 @@ export function WorkersScreen({ repo, id, embedded = false }: { repo: RepoInfo; 
   const actions = view && (
     <span className={styles.actions}>
       <Button icon={<Icon name="plus" size={14} />} onClick={() => setAddWorker(true)}>{t("addWorker")}</Button>
+      <Button icon={<Icon name="stack" size={14} />} onClick={() => setTryMany(true)}>{t("tryMany")}</Button>
       {anyRunning(view) && (
         <Button kind="ghost" icon={<Icon name="x" size={12} />} disabled={stop.isPending} onClick={() => stop.mutate()}>
           {t("stopAll")}
@@ -281,6 +287,7 @@ export function WorkersScreen({ repo, id, embedded = false }: { repo: RepoInfo; 
         />
       )}
       {addWorker && view && <StartWorker repo={repo.path} parent={id} workers={view.workers} onClose={() => setAddWorker(false)} />}
+      {tryMany && <StartAttempts repo={repo.path} lead={id} onClose={() => setTryMany(false)} />}
       <div className={embedded ? `${styles.page} ${styles.embedded}` : styles.page}>
         {embedded && <div className={styles.top}><h2 className={styles.title}>{t("workers")}</h2><span className={styles.grow} />{actions}</div>}
         {workers.error && <Notice>{workers.error.message}</Notice>}
@@ -312,6 +319,7 @@ export function WorkersScreen({ repo, id, embedded = false }: { repo: RepoInfo; 
                 </Button>
               )}
             </div>
+            <AttemptsPanel repo={repo.path} lead={id} history />
             <div className={styles.tree}>
               <LeadCard repo={repo.path} w={view.lead} />
               {view.workers.length > 0 && <span className={styles.trunk} aria-hidden />}

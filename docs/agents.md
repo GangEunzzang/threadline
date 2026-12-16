@@ -73,6 +73,11 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `get_ready_status` | What map runs wait for on this Mac | — |
 | `tidy_suggestions` | Clean-ups of the map and docs index waiting for review | `threadline tidy` |
 | `tidy` | Ask the agent for clean-ups (`look: true`), or accept and reject them (needs `confirm: true`) | `threadline tidy run` / `accept` / `reject` |
+| `best_of_n` | Run the same task on 2–4 attempts at once, each in its own folder, with different agents or models | `threadline attempts start FEAT-3` |
+| `get_attempts` | The attempts side by side: state, files and lines changed, checks, last reply, recommendation | `threadline attempts FEAT-3` |
+| `compare_attempts` | A read-only agent compares the finished attempts and recommends one, with reasons | `threadline attempts compare FEAT-3` |
+| `pick_attempt` | Keep one attempt (its changes go into the feature) or drop all; other folders are removed (needs `confirm: true`) | `threadline attempts pick FEAT-5` |
+| `hand_off` | Draft a handoff note, or hand the feature to another agent or a fresh session with it | `threadline handoff FEAT-3 --to codex` |
 | `browser_open` | Start the feature's headless browser and open a URL, else its preview | `threadline browser open [url]` |
 | `browser_navigate` | Go to a URL, back, forward or reload | `threadline browser goto <url>` / `back` / `forward` / `reload` |
 | `browser_snapshot` | The page as an accessibility tree with refs (`e3`) to act on | `threadline browser snapshot [--interactive]` |
@@ -128,6 +133,42 @@ Start and build a feature, from the command line:
 The same over MCP: `create_feature {description}` → `get_feature {id}` → `answer_spec_question` / `approve_spec` →
 `send_message {id, message}` → `wait_for {ids: ["FEAT-7"], timeout_seconds: 300}` → `get_diff` → `run_checks` →
 ask the person → `ship {id, confirm: true}`.
+
+## Try several ways (best of N)
+
+When a task has more than one reasonable approach, or you want to compare agents or models, run it as attempts
+instead of one build. Each attempt is a worker feature with its own folder and branch, started from the feature's
+branch, so they never touch each other:
+
+    threadline attempts start FEAT-3 --agents claude,codex,codex:o3 --prompt "Add the coupon field"
+    threadline wait FEAT-4 FEAT-5 FEAT-6 --timeout 540
+    threadline attempts FEAT-3                 # side by side: state, files, +/-, checks, last reply
+    threadline attempts diff FEAT-5            # one attempt's patch
+    threadline attempts compare FEAT-3 --wait  # a read-only agent recommends one, with reasons
+    threadline attempts pick FEAT-5 --keep FEAT-6
+
+- `--agents` takes 2 to 4 entries; `agent:model` picks a model. Without `--prompt` every attempt builds the spec.
+  The feature's spec must be approved, and an agent at its plan limit is refused; pick another.
+- The repository's checks run by themselves in each attempt's folder when it finishes.
+- `pick` brings the winner's changes into the feature's own folder and branch (the feature is built after that) and
+  removes the other attempts' folders; `--keep` keeps some. Their branches and threads stay. `attempts drop FEAT-3`
+  keeps none. Over MCP, `pick_attempt` needs `confirm: true`: ask the person first.
+- One group of attempts is open at a time per feature; start the next round after picking or dropping.
+
+## Hand off to another agent
+
+When an agent hits its plan limit, gets stuck, or another agent suits the rest of the work better, hand the feature
+off. The next agent (or a fresh session of the same one) starts in the same folder from a written note: the goal, a
+link to the spec, what's done (commits, files, the last reply), what's left (done-when items not reported done,
+messages not sent yet), open questions and the last errors (failed checks, why the last run stopped, refused
+commands).
+
+    threadline handoff FEAT-3 --to codex --draft > note.md     # read and edit it
+    threadline handoff FEAT-3 --to codex --note-file note.md
+    threadline handoff FEAT-3                                   # a fresh session of the same agent, drafted note
+
+A running agent is stopped first; `--keep-running` lets it finish its turn and then hands off. Over MCP, `hand_off`
+without `note` returns the draft and changes nothing; call it again with the note (edited or as drafted).
 
 ## Errors
 
@@ -199,6 +240,9 @@ arrives as your next message. When you are done, end with a short summary of wha
     threadline map run --all --wait    run every screen, one after another (--failing, --out-of-date)
     threadline tidy run --wait         ask the agent for clean-ups of the map and docs index, then list them (threadline tidy)
     threadline tidy accept <id>…       apply proposals and commit them (--all for every one); threadline tidy reject <id>… turns them down
+    threadline attempts start FEAT-4   run the same task on 2–4 attempts (--agents claude,codex[:model], --prompt)
+    threadline attempts FEAT-4         the attempts side by side; attempts diff/compare/pick/drop act on them
+    threadline handoff FEAT-4 --to codex  hand off with a written note (--draft prints it, --note-file sends yours)
     threadline browser open [url]      the feature's headless browser: open, goto, back, reload, snapshot, click, fill,
                                        type, select, press, scroll, screenshot, console, network, wait, tabs, tab, eval, close
     threadline terminals open FEAT-4   a new shell in the feature's folder (--agent claude|codex for an agent); prints its pane

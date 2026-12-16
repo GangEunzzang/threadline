@@ -1,4 +1,5 @@
 mod args;
+mod attempts;
 mod browser;
 mod client;
 mod fail;
@@ -178,6 +179,8 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["map", ..] => &["wait", "all", "failing", "out-of-date"],
         ["browser", rest @ ..] => browser::flags(rest.first().copied()),
         ["tidy", ..] => &["wait", "all"],
+        ["attempts", ..] => &["wait"],
+        ["handoff", ..] => &["draft", "keep-running"],
         _ => &[],
     };
     if let Some(flag) = ctx.args.unknown_flags(known) {
@@ -254,6 +257,8 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             Ok(Out::new(json!({ "text": reply.text, "data": reply.data }), reply.text))
         }
         ["workers", ..] => workers(ctx),
+        ["attempts", ..] => attempts::run(ctx, &words),
+        ["handoff" | "hand-off", ..] => attempts::handoff(ctx),
         ["wait", ..] => wait(ctx),
         ["ask", question @ ..] if !question.is_empty() => ask(ctx, &question.join(" ")),
         ["reply" | "answer", ..] => reply(ctx),
