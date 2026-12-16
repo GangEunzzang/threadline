@@ -71,6 +71,8 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `map_results` | Map health, or a screen's runs step by step | `threadline wait --map <screen>` |
 | `get_screenshot` | A screenshot from a map run | — |
 | `get_ready_status` | What map runs wait for on this Mac | — |
+| `tidy_suggestions` | Clean-ups of the map and docs index waiting for review | `threadline tidy` |
+| `tidy` | Ask the agent for clean-ups (`look: true`), or accept and reject them (needs `confirm: true`) | `threadline tidy run` / `accept` / `reject` |
 | `ship` | Open a pull request or merge (needs `confirm: true`) | `threadline ship FEAT-3` |
 | `merge_pr` | Merge the open pull request (needs `confirm: true`) | — |
 | `guide` | This manual | `threadline guide` |
@@ -165,6 +167,8 @@ arrives as your next message. When you are done, end with a short summary of wha
     threadline ship FEAT-4 --pr        open a pull request (--merge merges into the base branch)
     threadline map run <screen> --wait run a feature-map screen's journeys and wait (or: threadline wait --map <screen>)
     threadline map run --all --wait    run every screen, one after another (--failing, --out-of-date)
+    threadline tidy run --wait         ask the agent for clean-ups of the map and docs index, then list them (threadline tidy)
+    threadline tidy accept <id>…       apply proposals and commit them (--all for every one); threadline tidy reject <id>… turns them down
     threadline terminals open FEAT-4   a new shell in the feature's folder (--agent claude|codex for an agent); prints its pane
     threadline terminals list FEAT-4   terminals open in the feature's folder
     threadline terminals read <pane>   what a terminal shows

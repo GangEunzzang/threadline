@@ -267,6 +267,34 @@ pub const TOOLS: &[Tool] = &[
         run: map_results,
     },
     Tool {
+        name: "tidy_suggestions",
+        title: "Tidy suggestions",
+        description: "Clean-ups of the feature map and docs index the agent proposed and nobody has decided yet: each with its id, group (map or docs), change, reason, and before → after. Whether a look is running.",
+        schema: || schema(json!({}), &[]),
+        read_only: true,
+        destructive: false,
+        run: tidy_suggestions,
+    },
+    Tool {
+        name: "tidy",
+        title: "Tidy the map and docs",
+        description: "look: true asks the repository's agent (read-only) for clean-ups of the map and docs index; they wait for review and change nothing. accept: ids (or [\"all\"]) applies proposals from tidy_suggestions and commits threadline/map.json and threadline/docs.json; reject: ids turns them down for good. accept and reject need confirm: true; only after the person agreed.",
+        schema: || {
+            schema(
+                json!({
+                    "look": { "type": "boolean" },
+                    "accept": { "type": "array", "items": { "type": "string" } },
+                    "reject": { "type": "array", "items": { "type": "string" } },
+                    "confirm": { "type": "boolean", "description": CONFIRM }
+                }),
+                &[],
+            )
+        },
+        read_only: false,
+        destructive: false,
+        run: tidy,
+    },
+    Tool {
         name: "get_screenshot",
         title: "Get a screenshot",
         description: "A screenshot (or other file) from a map run, by run id and file name from map_results. Images come back as images.",
@@ -873,6 +901,71 @@ fn run_map(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     let queue = s.call(Request::MapRunAll { repo, scope })?;
     let screens: Vec<String> = queue.pointer("/batch/items").and_then(Value::as_array).map(|a| a.iter().filter_map(|i| i["screen"].as_str().map(str::to_string)).collect()).unwrap_or_default();
     Ok(Reply::new(format!("Running {} screens one after another: {}.", screens.len(), screens.join(", ")), json!({ "started": true, "screens": screens })))
+}
+
+fn tidy_lines(v: &Value) -> String {
+    let list = v["proposals"].as_array().cloned().unwrap_or_default();
+    if list.is_empty() {
+        return if v["running"] == true {
+            "The agent is looking for clean-ups; read tidy_suggestions again in a minute.".into()
+        } else if let Some(note) = v["note"].as_str() {
+            note.to_string()
+        } else {
+            "No clean-ups waiting. tidy with look: true asks the agent.".into()
+        };
+    }
+    list.iter()
+        .map(|p| {
+            let s = |k: &str| p[k].as_str().unwrap_or_default().to_string();
+            let op = p.pointer("/change/op").and_then(Value::as_str).unwrap_or_default().replace('_', " ");
+            format!("{} · {} · {op} {}: {} → {} — {}", s("id"), s("group"), s("subject"), s("before"), s("after"), s("reason"))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn tidy_suggestions(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let v = s.call(Request::TidyGet { repo })?;
+    Ok(Reply::new(tidy_lines(&v), v))
+}
+
+fn ids(args: &Value, key: &str) -> Vec<String> {
+    args[key].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_string)).collect()
+}
+
+fn tidy(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let (accept, reject) = (ids(args, "accept"), ids(args, "reject"));
+    if !accept.is_empty() || !reject.is_empty() {
+        if !flag(args, "confirm") {
+            return Err(Fail::new("needs_confirm", "Accepting or rejecting changes the map and docs for everyone.").with_fix("Ask the person, then call it again with confirm: true."));
+        }
+        let mut text = Vec::new();
+        if !reject.is_empty() {
+            s.call(Request::TidyReject { repo: repo.clone(), ids: reject.clone() })?;
+            text.push(format!("Turned down {}.", reject.len()));
+        }
+        let mut data = Value::Null;
+        if !accept.is_empty() {
+            let accept = if accept == ["all"] {
+                let v = s.call(Request::TidyGet { repo: repo.clone() })?;
+                v["proposals"].as_array().into_iter().flatten().filter_map(|p| p["id"].as_str().map(str::to_string)).collect()
+            } else {
+                accept
+            };
+            data = s.call(Request::TidyAccept { repo: repo.clone(), ids: accept })?;
+            text.push(format!("Applied {} and committed them; {} no longer fit.", data["applied"].as_u64().unwrap_or(0), data["skipped"].as_u64().unwrap_or(0)));
+        }
+        let v = s.call(Request::TidyGet { repo })?;
+        text.push(tidy_lines(&v));
+        return Ok(Reply::new(text.join("\n"), json!({ "accepted": data, "view": v })));
+    }
+    if !flag(args, "look") {
+        return Err(Fail::usage("Pass look: true, accept or reject.").with_fix("tidy_suggestions lists what's waiting."));
+    }
+    let v = s.call(Request::TidyRun { repo })?;
+    Ok(Reply::new("The agent is looking over the map and docs. Read tidy_suggestions in a minute; nothing changes until accepted.", v))
 }
 
 fn map_results(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
