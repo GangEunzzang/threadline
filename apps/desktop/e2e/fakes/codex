@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // Stand-in for the Codex CLI: speaks `codex exec --json … -` with the same scripted answers as the Claude stand-in.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { applyEdits, envSeen, pick, readStdin, record, sleep } from "./scenario.mjs";
 
 const args = process.argv.slice(2);
 if (args[0] === "--version") {
+  if (process.env.TL_FAKE_DIR && existsSync(join(process.env.TL_FAKE_DIR, "uninstalled"))) process.exit(127);
   console.log("codex-cli 0.180.0");
   process.exit(0);
 }

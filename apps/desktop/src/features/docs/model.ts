@@ -185,7 +185,7 @@ export function withTitle(body: string, title: string): string {
 }
 
 export type AreaBlock = { area: string | null; docs: DocEntry[] };
-export type KindGroup = { key: DocKind | "unsorted"; docs: DocEntry[]; blocks: AreaBlock[] };
+export type KindGroup = { key: DocKind | "unsorted" | "obsolete"; docs: DocEntry[]; blocks: AreaBlock[] };
 
 const isReadmePath = (p: string) => /(^|\/)readme\.[a-z]+$/i.test(p);
 const byTitle = (a: DocEntry, b: DocEntry) => Number(isReadmePath(b.path)) - Number(isReadmePath(a.path)) || a.title.localeCompare(b.title);
@@ -193,6 +193,8 @@ const byTitle = (a: DocEntry, b: DocEntry) => Number(isReadmePath(b.path)) - Num
 /** Docs by kind in a fixed order, unsorted ones on their own, each kind split by the map area its docs belong to. */
 export function byKind(docs: DocEntry[], showMeta: boolean): KindGroup[] {
   const groups: KindGroup[] = [];
+  const old = docs.filter((d) => d.obsolete);
+  docs = docs.filter((d) => !d.obsolete);
   const unsorted = docs.filter((d) => d.placed === "guess");
   if (unsorted.length) groups.push({ key: "unsorted", docs: unsorted, blocks: [{ area: null, docs: [...unsorted].sort(byTitle) }] });
   for (const k of KINDS) {
@@ -208,6 +210,7 @@ export function byKind(docs: DocEntry[], showMeta: boolean): KindGroup[] {
     const blocks: AreaBlock[] = named.length === 0 ? [{ area: null, docs: list.sort(byTitle) }] : [...named.map((a) => ({ area: a, docs: (areas.get(a) ?? []).sort(byTitle) })), ...(areas.has(null) ? [{ area: null, docs: (areas.get(null) ?? []).sort(byTitle) }] : [])];
     groups.push({ key: k, docs: list, blocks });
   }
+  if (old.length) groups.push({ key: "obsolete", docs: old, blocks: [{ area: null, docs: [...old].sort(byTitle) }] });
   return groups;
 }
 

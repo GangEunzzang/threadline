@@ -236,8 +236,9 @@ pub enum Request {
     MapGet { repo: String },
     #[serde(rename = "map.draft")]
     MapDraft { repo: String },
+    /// `drafted` saves a fresh draft, which then gets looked over for clean-ups.
     #[serde(rename = "map.save")]
-    MapSave { repo: String, map: tl_core::map::FeatureMap },
+    MapSave { repo: String, map: tl_core::map::FeatureMap, #[serde(default)] drafted: Option<bool> },
     #[serde(rename = "map.run")]
     MapRun { repo: String, screen: String },
     #[serde(rename = "map.runs")]
@@ -503,6 +504,18 @@ pub enum Request {
     /// Sorts the docs no rule could place with one read-only agent run.
     #[serde(rename = "docs.sort")]
     DocsSort { repo: String },
+    /// Clean-ups of the map and docs index waiting for review.
+    #[serde(rename = "tidy.get")]
+    TidyGet { repo: String },
+    /// Asks the agent for clean-ups of the map and docs index; nothing changes until they are accepted.
+    #[serde(rename = "tidy.run")]
+    TidyRun { repo: String },
+    /// Applies the proposals with these ids and commits them.
+    #[serde(rename = "tidy.accept")]
+    TidyAccept { repo: String, ids: Vec<String> },
+    /// Turns these proposals down for good.
+    #[serde(rename = "tidy.reject")]
+    TidyReject { repo: String, ids: Vec<String> },
     /// Drafts starter docs for a repository with none.
     #[serde(rename = "docs.start")]
     DocsStart { repo: String },

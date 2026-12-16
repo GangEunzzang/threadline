@@ -9,7 +9,7 @@ import { useKindLabel } from "./kinds";
 import styles from "./Docs.module.css";
 
 const text: Dict<
-  | "about" | "type" | "unsorted" | "pickType" | "area" | "none" | "screens" | "noScreens" | "linkScreen" | "features" | "refs" | "more" | "changed" | "unknown" | "changeType"
+  | "about" | "type" | "unsorted" | "pickType" | "area" | "none" | "screens" | "noScreens" | "linkScreen" | "features" | "refs" | "more" | "changed" | "unknown" | "changeType" | "status" | "obsolete"
 > = {
   en: {
     about: "About this doc",
@@ -27,6 +27,8 @@ const text: Dict<
     changed: "Changed",
     unknown: "Before the commits looked at",
     changeType: "Change type",
+    status: "Status",
+    obsolete: "Obsolete",
   },
   ko: {
     about: "문서 정보",
@@ -44,6 +46,8 @@ const text: Dict<
     changed: "바뀐 때",
     unknown: "살펴본 커밋보다 이전",
     changeType: "종류 바꾸기",
+    status: "상태",
+    obsolete: "더 이상 맞지 않음",
   },
 };
 
@@ -110,6 +114,12 @@ export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature 
           onPick={(k) => onFile({ kind: k as DocKind })}
         />
       </div>
+      {doc.obsolete && (
+        <div className={styles.prop}>
+          <span className={styles.propLabel}>{t("status")}</span>
+          <span className={styles.propValue}>{t("obsolete")}</span>
+        </div>
+      )}
       <div className={styles.prop}>
         <span className={styles.propLabel}>{t("area")}</span>
         <span className={doc.areas.length ? styles.propValue : styles.propNone}>{doc.areas.length ? doc.areas.join(", ") : t("none")}</span>

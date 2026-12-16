@@ -896,7 +896,7 @@ fn a_reply_without_doc_changes_shows_as_a_failed_draft() {
 #[test]
 fn after_a_ship_the_docs_it_touches_are_drafted_into_a_docs_feature_ready_to_ship() {
     let (app, prompts, docs, id) = shipped_with(DOCS_REPLY, true);
-    let all = prompts.lock().expect("lock").clone();
+    let all: Vec<_> = prompts.lock().expect("lock").iter().filter(|p| !p.0.starts_with("Tidy this project")).cloned().collect();
     assert_eq!(all.len(), 2, "the build and one doc draft");
     let draft = &all[1].0;
     assert!(draft.contains("- docs/guide.md · Guide") && !draft.contains("- README.md"), "only the doc that names src/lib.rs");
@@ -926,7 +926,8 @@ fn an_agent_sorts_the_docs_no_rule_places_once_per_text() {
     let sorted = app.sort_docs().expect("sorts");
     let notes = sorted.docs.iter().find(|d| d.path == "notes.md").expect("notes");
     assert_eq!((notes.kind, notes.placed, notes.summary.as_str()), (tl_core::doc_index::DocKind::Runbook, tl_core::doc_index::Placed::Agent, "How to restore last night's backup."));
-    assert!(prompts.lock().expect("lock")[0].0.contains("### notes.md") && !prompts.lock().expect("lock")[0].0.contains("### README.md"));
+    let sort = prompts.lock().expect("lock").iter().find(|p| p.0.contains("Sort these project docs")).expect("sort prompt").0.clone();
+    assert!(sort.contains("### notes.md") && !sort.contains("### README.md"));
     let saved = docs.index.lock().expect("lock").clone().expect("index saved");
     assert!(saved.docs.iter().any(|e| e.path == "notes.md" && e.sorted_hash.is_some()));
     assert!(app.sort_docs().is_err(), "nothing left to sort");
@@ -945,7 +946,7 @@ fn a_repository_with_a_map_and_no_docs_gets_starter_docs_ready_to_ship() {
     assert_eq!(view.ready[0].paths, vec!["README.md".to_string(), "docs/areas/checkout.md".to_string()]);
     app.forget_docs_for_tests();
     assert_eq!(app.docs_view().expect("docs").ready.len(), 1, "started once");
-    assert_eq!(prompts.lock().expect("lock").len(), 1);
+    assert_eq!(prompts.lock().expect("lock").iter().filter(|p| p.0.contains("almost no docs")).count(), 1);
 }
 
 #[test]
@@ -3075,4 +3076,45 @@ fn a_run_blocked_by_docker_asks_then_starts_it_and_clears() {
     assert!(missing[0].blocker.fixes.iter().all(|f| !matches!(f.action, FixAction::Command { .. })), "no Homebrew here, so no brew command");
     assert_eq!(app.set_blocker_auto("docker", true).expect("saves"), vec!["docker".to_string()]);
     assert!(app.find_blockers("", Vec::new(), vec![Probe::Docker])[0].auto);
+}
+
+#[test]
+fn clean_ups_wait_for_review_apply_once_and_rejected_ones_stay_away() {
+    use tl_core::map::{FeatureMap, MapArea, MapScreen};
+    use tl_core::tidy::TidyChange;
+    let reply = "Tidied.\n```tidy\n[\
+        {\"op\": \"nest_screen\", \"screen\": \"doc-id\", \"parent\": \"docs\", \"reason\": \"Opens from Documents\"},\
+        {\"op\": \"rename_screen\", \"screen\": \"login\", \"name\": \"Sign in\", \"reason\": \"Locked\"},\
+        {\"op\": \"rename_screen\", \"screen\": \"ghost\", \"name\": \"Boo\", \"reason\": \"Not on the map\"},\
+        {\"op\": \"retype_doc\", \"path\": \"notes.md\", \"kind\": \"runbook\", \"reason\": \"Steps to restore a backup\"},\
+        {\"op\": \"obsolete_doc\", \"path\": \"old.md\", \"reason\": \"Describes the old checkout\"}\
+    ]\n```";
+    let (app, prompts, docs) = docs_app(&[("README.md", "# Shop\n"), ("notes.md", "Some notes.\n"), ("old.md", "# Old\n\nThe old checkout.\n")], reply);
+    let screen = |id: &str, name: &str, locked: bool| MapScreen { id: id.into(), name: name.into(), route: format!("/{id}"), locked, ..Default::default() };
+    let map = FeatureMap { areas: vec![MapArea { name: "Documents".into(), screens: vec![screen("docs", "Documents", false), screen("doc-id", "Id", false)] }, MapArea { name: "Auth".into(), screens: vec![screen("login", "Login", true)] }] };
+    app.save_map(&map).expect("saves");
+    app.after_map_drafted();
+    let view = app.tidy_view().expect("view");
+    assert_eq!(view.proposals.iter().map(|p| p.reason.as_str()).collect::<Vec<_>>(), vec!["Opens from Documents", "Steps to restore a backup", "Describes the old checkout"]);
+    assert!(!view.running && view.has_map && view.has_docs);
+    let runs = prompts.lock().expect("lock").len();
+    assert!(prompts.lock().expect("lock")[runs - 1].0.contains("doc-id · \"Id\" · /doc-id"));
+    app.after_map_drafted();
+    assert_eq!(prompts.lock().expect("lock").len(), runs, "nothing changed, so no new run");
+
+    let obsolete = view.proposals.iter().find(|p| matches!(p.change, TidyChange::ObsoleteDoc { .. })).expect("obsolete").id.clone();
+    app.reject_tidy(std::slice::from_ref(&obsolete)).expect("rejects");
+    let rest: Vec<String> = view.proposals.iter().map(|p| p.id.clone()).filter(|id| *id != obsolete).collect();
+    let done = app.accept_tidy(&rest).expect("accepts");
+    assert_eq!((done.applied, done.skipped, done.view.proposals.len()), (2, 0, 0));
+    let saved = app.feature_map().expect("map").map;
+    let id = saved.areas[0].screens.iter().find(|s| s.id == "doc-id").expect("doc-id");
+    assert_eq!((id.parent.as_deref(), id.kind, id.locked), (Some("docs"), tl_core::map::ScreenKind::Detail, true));
+    let index = docs.index.lock().expect("lock").clone().expect("index");
+    let notes = index.docs.iter().find(|e| e.path == "notes.md").expect("notes");
+    assert_eq!((notes.kind, notes.placed), (tl_core::doc_index::DocKind::Runbook, tl_core::doc_index::Placed::Hand));
+
+    let again = app.tidy().expect("runs again");
+    assert!(again.proposals.is_empty(), "applied ones are already so and the rejected one stays away");
+    assert!(app.accept_tidy(&[obsolete]).expect("accepts").applied == 0);
 }
