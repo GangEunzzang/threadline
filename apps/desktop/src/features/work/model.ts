@@ -1,12 +1,15 @@
-import type { FeatureView, Finished, RepoInfo } from "@threadline/api-client";
+import type { FeatureView, Finished, RepoInfo, TermAgentStatus } from "@threadline/api-client";
 import { create } from "zustand";
 import { tr, type Dict } from "../../shared/i18n";
 import { needOf, type Need } from "../../entities/feature";
+import { mostUrgent, ofFeature } from "../../entities/term-agent/model";
+import { agentName } from "../../shared/agentName";
 
 export type Filter = "all" | "needs" | "running" | "review" | "done";
 export type Who = "running" | "queued" | "you" | "idle" | "done";
 
-export type WorkRow = { repo: RepoInfo; f: FeatureView; need: Need | null; who: Who };
+/** `term`: the most pressing agent CLI in one of the feature's terminals, when its hooks report. */
+export type WorkRow = { repo: RepoInfo; f: FeatureView; need: Need | null; who: Who; term: TermAgentStatus | null };
 
 export const isRunning = (f: FeatureView) => !!(f.last_run?.running || f.checks?.running);
 export const isDone = (f: FeatureView) => f.group === "shipped";
@@ -20,12 +23,23 @@ export function whoOf(f: FeatureView, need: Need | null): Who {
   return "idle";
 }
 
-const copy: Dict<"screenFailed" | "seeChecks"> = {
-  en: { screenFailed: "Screen check failed · {screen}", seeChecks: "See checks" },
-  ko: { screenFailed: "화면 점검 실패 · {screen}", seeChecks: "점검 보기" },
+const copy: Dict<"screenFailed" | "seeChecks" | "termWaiting" | "openTerminal"> = {
+  en: { screenFailed: "Screen check failed · {screen}", seeChecks: "See checks", termWaiting: "{agent} is waiting for you in the terminal", openTerminal: "Open the terminal" },
+  ko: { screenFailed: "화면 점검 실패 · {screen}", seeChecks: "점검 보기", termWaiting: "{agent}가 터미널에서 나를 기다려요", openTerminal: "터미널 열기" },
 };
 
-export function rowsOf(repo: RepoInfo, features: FeatureView[]): WorkRow[] {
+/** A terminal agent waiting on you is what the feature needs right now; one at work counts as running. */
+function withTerminal(row: Omit<WorkRow, "term">, term: TermAgentStatus | null): WorkRow {
+  if (!term || isDone(row.f)) return { ...row, term: null };
+  if (term.state === "waiting") {
+    const t = tr(copy);
+    return { ...row, term, need: { kind: "decide", text: term.detail ?? t("termWaiting", { agent: agentName(term.agent) }), action: t("openTerminal"), tab: "changes" }, who: "you" };
+  }
+  if (term.state === "working" && row.who !== "running") return { ...row, term, who: "running" };
+  return { ...row, term };
+}
+
+export function rowsOf(repo: RepoInfo, features: FeatureView[], terminals?: TermAgentStatus[]): WorkRow[] {
   const t = tr(copy);
   return features.map((f) => {
     const next = isDone(f) ? null : needOf(f);
@@ -33,7 +47,7 @@ export function rowsOf(repo: RepoInfo, features: FeatureView[]): WorkRow[] {
     const need: Need | null = failed && (!next || next.tab === "ship" && next.kind === "ready")
       ? { kind: "failed", text: t("screenFailed", { screen: failed.name }), action: t("seeChecks"), tab: "checks" }
       : next;
-    return { repo, f, need, who: whoOf(f, need) };
+    return withTerminal({ repo, f, need, who: whoOf(f, need) }, mostUrgent(ofFeature(terminals, repo.path, f.id)));
   });
 }
 

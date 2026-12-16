@@ -51,16 +51,23 @@ pub struct PtyTerminals {
     panes: Panes,
     sink: TermSink,
     store: Option<PathBuf>,
+    env: Vec<(String, String)>,
 }
 
 impl PtyTerminals {
     pub fn new(sink: TermSink) -> Self {
-        Self { panes: Arc::new(Mutex::new(HashMap::new())), sink, store: None }
+        Self { panes: Arc::new(Mutex::new(HashMap::new())), sink, store: None, env: Vec::new() }
+    }
+
+    /// Set in every pane, next to `THREADLINE_PANE`, so programs inside can reach the background service.
+    pub fn with_env(mut self, env: Vec<(String, String)>) -> Self {
+        self.env = env;
+        self
     }
 
     /// Keeps each pane's output in `dir` as well, and saves what changed every little while.
     pub fn saving_to(sink: TermSink, dir: PathBuf) -> Self {
-        let terms = Self { panes: Arc::new(Mutex::new(HashMap::new())), sink, store: Some(dir.clone()) };
+        let terms = Self { panes: Arc::new(Mutex::new(HashMap::new())), sink, store: Some(dir.clone()), env: Vec::new() };
         let panes = Arc::downgrade(&terms.panes);
         thread::spawn(move || saver(panes, dir));
         terms
@@ -134,7 +141,9 @@ fn trim(data: &mut Vec<u8>) {
     data.drain(..cut);
 }
 
-fn command(dir: &Path, program: Option<&str>) -> CommandBuilder {
+pub const PANE_ENV: &str = "THREADLINE_PANE";
+
+fn command(dir: &Path, program: Option<&str>, pane: &str, env: &[(String, String)]) -> CommandBuilder {
     let shell = shell();
     let mut cmd = CommandBuilder::new(&shell);
     cmd.arg("-l");
@@ -149,6 +158,10 @@ fn command(dir: &Path, program: Option<&str>) -> CommandBuilder {
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
     cmd.env("TERM_PROGRAM", "Threadline");
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    cmd.env(PANE_ENV, pane);
     if std::env::var_os("LANG").is_none() && std::env::var_os("LC_ALL").is_none() && std::env::var_os("LC_CTYPE").is_none() {
         cmd.env("LANG", "en_US.UTF-8");
     }
@@ -163,7 +176,7 @@ impl Terminals for PtyTerminals {
         }
         let fail = |e: String| PortError(t!("The terminal didn't start: {e}", "터미널을 시작하지 못했어요: {e}"));
         let pair = native_pty_system().openpty(size(cols, rows)).map_err(|e| fail(e.to_string()))?;
-        let child = pair.slave.spawn_command(command(dir, program)).map_err(|e| fail(e.to_string()))?;
+        let child = pair.slave.spawn_command(command(dir, program, id, &self.env)).map_err(|e| fail(e.to_string()))?;
         drop(pair.slave);
         let mut reader = pair.master.try_clone_reader().map_err(|e| fail(e.to_string()))?;
         let writer = pair.master.take_writer().map_err(|e| fail(e.to_string()))?;
@@ -363,6 +376,14 @@ mod tests {
         assert!(!dir.join("p1.log").exists(), "closing a pane forgets its output");
         assert!(saved_file(&dir, "../x").is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_pane_knows_its_id_and_the_service_env() {
+        let terms = PtyTerminals::new(Arc::new(|_| {})).with_env(vec![("THREADLINE_AGENT_HOOK".into(), "/x/threadline".into())]);
+        terms.open("pane-7", &std::env::temp_dir(), Some("printf '<%s|%s>' \"$THREADLINE_PANE\" \"$THREADLINE_AGENT_HOOK\"; sleep 5"), 80, 24).expect("opens");
+        assert!(wait_for(|| terms.snapshot("pane-7").is_some_and(|s| String::from_utf8_lossy(&s.data).contains("<pane-7|/x/threadline>"))));
+        terms.close("pane-7");
     }
 
     #[test]

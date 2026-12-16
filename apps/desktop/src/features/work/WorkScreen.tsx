@@ -2,6 +2,7 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import type { RepoInfo, RunRecord } from "@threadline/api-client";
 import { Button, Icon, StatusIcon } from "@threadline/ui";
 import { headline, statusOf } from "../../entities/feature";
+import { useTermAgents } from "../../entities/term-agent";
 import { agentName } from "../../shared/agentName";
 import { useGuide } from "../../shared/guide";
 import { useT, type Dict } from "../../shared/i18n";
@@ -17,7 +18,7 @@ import styles from "./Work.module.css";
 
 const text: Dict<
   | "title" | "needOne" | "needMany" | "working" | "nothing" | "summary" | "filters" | "all" | "needs" | "running" | "review" | "done"
-  | "who_running" | "who_queued" | "who_you" | "who_idle" | "who_done" | "emptyTitle" | "emptyBody" | "newFeature" | "none_all" | "none_needs"
+  | "who_running" | "who_terminal" | "who_queued" | "who_you" | "who_idle" | "who_done" | "emptyTitle" | "emptyBody" | "newFeature" | "none_all" | "none_needs"
   | "none_running" | "none_review" | "none_done" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "open" | "pr" | "noBranch" | "allRepos" | "repository" | "cost" | "costTitle" | "costCell" | "reviewFinished"
 > = {
   en: {
@@ -34,6 +35,7 @@ const text: Dict<
     review: "In review",
     done: "Done",
     who_running: "{agent} running",
+    who_terminal: "{agent} in terminal",
     who_queued: "Queued",
     who_you: "Waiting on you",
     who_idle: "Idle",
@@ -75,6 +77,7 @@ const text: Dict<
     review: "리뷰 중",
     done: "완료",
     who_running: "{agent} 실행 중",
+    who_terminal: "터미널의 {agent}",
     who_queued: "대기열",
     who_you: "내 차례",
     who_idle: "쉬는 중",
@@ -169,7 +172,8 @@ function Row({ row, runs }: { row: WorkRow; runs: Map<string, RunRecord[]> | nul
   const status = statusOf(f);
   const ref = branchOf(f);
   const stage = need?.text ?? headline(f).text;
-  const whoText = who === "running" ? t("who_running", { agent: agentName(f.last_run?.agent ?? "") || "Agent" }) : t(`who_${who}`);
+  const runner = f.last_run?.running ? f.last_run.agent : (row.term?.agent ?? f.last_run?.agent ?? "");
+  const whoText = who === "running" ? t(row.term && !f.last_run?.running ? "who_terminal" : "who_running", { agent: agentName(runner) || "Agent" }) : t(`who_${who}`);
   const refText = ref.pr ? t("pr", { pr: ref.pr }) : (ref.branch ?? t("noBranch"));
   return (
     <button className={styles.row} data-nav onClick={() => open(row.repo, f.id, need?.tab)} aria-label={`${t("open", { id: f.id, repo: row.repo.name })}: ${f.title}`}>
@@ -220,11 +224,12 @@ export function WorkScreen() {
   const [filter, setFilter] = useState<Filter>("all");
   const [showCost, setShowCost] = useState(() => localStorage.getItem(COST_KEY) === "true");
   const runs = useRunsByFeature(showCost);
+  const terminals = useTermAgents().data;
   const toggleCost = () => {
     localStorage.setItem(COST_KEY, String(!showCost));
     setShowCost(!showCost);
   };
-  const rows = loads.flatMap((l) => (l.data ? rowsOf(l.repo, l.data) : []));
+  const rows = loads.flatMap((l) => (l.data ? rowsOf(l.repo, l.data, terminals) : []));
   const count = (f: Filter) => rows.filter((r) => matches(r, f)).length;
   const pending = loads.some((l) => l.pending && !l.error);
   const slow = useSlow(pending);
@@ -296,7 +301,7 @@ export function WorkScreen() {
             {slow && <p className={styles.slow}>{t("slow")}</p>}
             <div className={styles.groups} onKeyDown={moveFocus}>
               {loads.map((l) => {
-                const list = sortRows(l.data ? rowsOf(l.repo, l.data).filter((r) => matches(r, filter)) : []);
+                const list = sortRows(l.data ? rowsOf(l.repo, l.data, terminals).filter((r) => matches(r, filter)) : []);
                 if (l.data && list.length === 0) return null;
                 return (
                   <section key={l.repo.path} className={styles.group} aria-label={l.repo.name}>

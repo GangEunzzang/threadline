@@ -1,6 +1,7 @@
 import { useQueries } from "@tanstack/react-query";
 import { call, type RepoInfo, type RepoState, type RunRecord } from "@threadline/api-client";
 import { needOf } from "../../entities/feature";
+import { mostUrgent, ofFeature, useTermAgents } from "../../entities/term-agent";
 import { keys } from "../../shared/queryKeys";
 import { headOf, useRepoHealths } from "../../shared/repoHealth";
 import { useRoute } from "../../shared/route";
@@ -50,7 +51,9 @@ export function useAllFinished(enabled = true) {
 
 /** Features waiting on you across every repository, for the sidebar and the Dock badge. */
 export function useNeedsYouCount(enabled: boolean): number {
-  return useAllFeatures(enabled).reduce((n, r) => n + (r.data ?? []).filter((f) => f.group !== "shipped" && needOf(f) !== null).length, 0);
+  const terminals = useTermAgents(enabled).data;
+  const waiting = (repo: string, id: string) => mostUrgent(ofFeature(terminals, repo, id))?.state === "waiting";
+  return useAllFeatures(enabled).reduce((n, r) => n + (r.data ?? []).filter((f) => f.group !== "shipped" && (needOf(f) !== null || waiting(r.repo.path, f.id))).length, 0);
 }
 
 export function useDoneItems(enabled = true) {

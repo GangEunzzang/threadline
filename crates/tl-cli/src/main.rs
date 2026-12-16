@@ -1,6 +1,7 @@
 mod args;
 mod client;
 mod fail;
+mod hook;
 mod live;
 mod mcp;
 mod place;
@@ -91,6 +92,10 @@ impl Out {
 
 fn main() -> ExitCode {
     let raw: Vec<String> = std::env::args().skip(1).collect();
+    if raw.first().map(String::as_str) == Some("agent-hook") {
+        hook::run(raw.get(1).map(String::as_str).unwrap_or("agent"));
+        return ExitCode::SUCCESS;
+    }
     let json = raw.iter().any(|a| a == "--json");
     let args = match Args::parse(raw) {
         Ok(a) => a,

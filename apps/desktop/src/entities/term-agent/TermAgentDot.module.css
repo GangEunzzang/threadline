@@ -1,0 +1,7 @@
+.dot { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+.working { background: var(--tl-accent); animation: pulse 1.4s var(--tl-ease) infinite; }
+.waiting { background: var(--tl-you); }
+.done { background: var(--tl-ok); }
+.error { background: var(--tl-bad); }
+@keyframes pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .working { animation: none; } }
