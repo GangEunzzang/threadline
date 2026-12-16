@@ -124,6 +124,7 @@ jobs:
           security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
           rm "$RUNNER_TEMP/cert.p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$kcpass" "$kc" > /dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
           ent=apps/desktop/src-tauri/Entitlements.plist
           sign() { codesign --force --timestamp --options runtime --keychain "$kc" -s "$APPLE_SIGNING_IDENTITY" -i "$@"; }
           sign dev.threadline.daemon target/release/threadline-daemon
