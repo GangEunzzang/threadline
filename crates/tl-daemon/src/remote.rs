@@ -140,16 +140,22 @@ fn binary_for(platform: (&str, &str)) -> Option<PathBuf> {
     if platform == (std::env::consts::OS, std::env::consts::ARCH) {
         return Some(exe);
     }
-    let sibling = exe.parent()?.join(format!("threadline-daemon-{}-{}", platform.0, platform.1));
-    sibling.exists().then_some(sibling)
+    bundled(&format!("threadline-daemon-{}-{}", platform.0, platform.1))
 }
 
 /// The `threadline` command for the host, so agents running there can use it too.
 fn cli_for(platform: (&str, &str)) -> Option<PathBuf> {
+    if platform == (std::env::consts::OS, std::env::consts::ARCH) {
+        let path = std::env::current_exe().ok()?.parent()?.join("threadline");
+        return path.is_file().then_some(path);
+    }
+    bundled(&format!("threadline-{}-{}", platform.0, platform.1))
+}
+
+/// Other systems' binaries live in the app's Resources/linux, since codesign rejects non-Mac files in Contents/MacOS.
+fn bundled(name: &str) -> Option<PathBuf> {
     let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
-    let name = if platform == (std::env::consts::OS, std::env::consts::ARCH) { "threadline".to_string() } else { format!("threadline-{}-{}", platform.0, platform.1) };
-    let path = dir.join(name);
-    path.is_file().then_some(path)
+    [dir.join(name), dir.join("../Resources/linux").join(name)].into_iter().find(|p| p.is_file())
 }
 
 /// Names the installed binary by version and content, so a rebuilt service is installed again.
