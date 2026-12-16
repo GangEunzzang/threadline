@@ -64,7 +64,7 @@ fn parts(config: RepoConfig) -> Parts {
 }
 
 fn screen(id: &str, route: &str, file: &str) -> MapScreen {
-    MapScreen { id: id.into(), name: id.to_uppercase(), route: route.into(), files: vec![file.into()], journeys: vec![Journey { name: format!("{id} works"), steps: vec!["by hand".into()], command: Some("node e2e.mjs".into()), ..Journey::default() }] }
+    MapScreen { id: id.into(), name: id.to_uppercase(), route: route.into(), files: vec![file.into()], journeys: vec![Journey { name: format!("{id} works"), steps: vec!["by hand".into()], command: Some("node e2e.mjs".into()), ..Journey::default() }], ..MapScreen::default() }
 }
 
 fn shop(screens: Vec<MapScreen>) -> FeatureMap {

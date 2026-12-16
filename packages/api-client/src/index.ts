@@ -147,6 +147,7 @@ export type { Health } from "./generated/Health";
 export type { Journey } from "./generated/Journey";
 export type { MapArea } from "./generated/MapArea";
 export type { MapScreen } from "./generated/MapScreen";
+export type { ScreenKind } from "./generated/ScreenKind";
 export type { MapView } from "./generated/MapView";
 export type { MapScreenView } from "./generated/MapScreenView";
 export type { ScreenChange } from "./generated/ScreenChange";

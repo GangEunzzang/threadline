@@ -28,6 +28,31 @@ pub struct MapScreen {
     pub files: Vec<String>,
     #[serde(default)]
     pub journeys: Vec<Journey>,
+    /// The screen this one opens from, such as a list for its detail page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    #[serde(default, skip_serializing_if = "ScreenKind::is_page")]
+    pub kind: ScreenKind,
+    /// A person named or placed it; drafting again keeps its name and area.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum ScreenKind {
+    #[default]
+    Page,
+    Detail,
+    Modal,
+    Tab,
+}
+
+impl ScreenKind {
+    pub fn is_page(&self) -> bool {
+        *self == ScreenKind::Page
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -236,7 +261,7 @@ mod tests {
     #[test]
     fn screens_know_their_files_commands_and_health() {
         let j = |c: Option<&str>| Journey { name: "j".into(), command: c.map(String::from), ..Journey::default() };
-        let s = MapScreen { id: "home".into(), name: "Home".into(), route: "/".into(), files: vec!["src/app".into(), "index.html".into()], journeys: vec![j(Some("npm test")), j(Some("npm test")), j(Some("npx playwright test home")), j(None)] };
+        let s = MapScreen { id: "home".into(), name: "Home".into(), route: "/".into(), files: vec!["src/app".into(), "index.html".into()], journeys: vec![j(Some("npm test")), j(Some("npm test")), j(Some("npx playwright test home")), j(None)], ..MapScreen::default() };
         assert!(s.touches("src/app/page.tsx") && s.touches("index.html") && !s.touches("src/apple.ts"));
         assert_eq!(s.command().as_deref(), Some("npm test && npx playwright test home"));
         let done = |code| ProcessView { command: "c".into(), running: false, exit_code: Some(code), output: String::new() };
@@ -255,7 +280,7 @@ mod tests {
     #[test]
     fn a_feature_adds_or_updates_journeys_by_its_map_or_their_files() {
         let j = |name: &str, step: &str, command: &str| Journey { name: name.into(), steps: vec![step.into()], command: Some(command.into()), ..Journey::default() };
-        let screen = |journeys| MapScreen { id: "cart".into(), name: "Cart".into(), route: "/cart".into(), files: vec![], journeys };
+        let screen = |journeys| MapScreen { id: "cart".into(), name: "Cart".into(), route: "/cart".into(), journeys, ..MapScreen::default() };
         let main = screen(vec![j("Pay", "Press pay", "node e2e/pay.mjs"), j("Empty", "Open it", "node e2e/empty.mjs"), j("Coupon", "Type a code", "node e2e/coupon.mjs")]);
         let mine = screen(vec![j("Pay", "Press pay now", "node e2e/pay.mjs"), j("Empty", "Open it", "node e2e/empty.mjs"), j("Coupon", "Type a code", "node e2e/coupon.mjs"), j("Free shipping", "Add 3", "node e2e/ship.mjs")]);
         let changed = vec!["e2e/coupon.mjs".to_string()];

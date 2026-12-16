@@ -1121,10 +1121,29 @@
                 "Open a repository without threadline/map.json",
                 "Sidebar → Map",
                 "Draft the map from code",
-                "Edit map"
+                "Edit as JSON",
+                "Save map"
               ],
-              "pass_when": "A draft with screens appears and opens as JSON",
+              "pass_when": "A draft with its screen and area counts appears, opens as JSON and saves",
               "watch_out": "Drafts read routes only inside the app folder from Repository setup.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Organize the map",
+              "steps": [
+                "Open pocket on the Map",
+                "Edit map",
+                "Rename a screen",
+                "Move a screen to another area",
+                "Merge two areas",
+                "Rename an area",
+                "Done",
+                "Draft again from code",
+                "Discard",
+                "Dark mode"
+              ],
+              "pass_when": "Each change is saved in threadline/map.json as it is made, renamed and moved screens are marked locked, and a new draft keeps the renamed screen's name",
+              "watch_out": "Areas are matched by name; renaming one to a taken name merges them.",
               "command": "node apps/desktop/e2e/run.mjs map"
             },
             {

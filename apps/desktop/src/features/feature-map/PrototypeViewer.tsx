@@ -161,7 +161,7 @@ export function PrototypeViewer({ repo, onClose }: { repo: string; onClose: () =
                 <code className={styles.route}>{s.route}</code>
                 {s.journeys.map((j, ji) => (
                   <button
-                    key={j.name}
+                    key={`${ji}-${j.name}`}
                     className={styles.journey}
                     aria-current={!nav.ended && spot?.screen === si && spot.journey === ji}
                     onClick={() => setNav((n) => goTo(n, journeyStart(spots, si, ji), total))}

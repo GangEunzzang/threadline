@@ -98,7 +98,7 @@ mod tests {
 
     #[test]
     fn changes_add_up_by_map_area_then_folder() {
-        let screen = |id: &str, files: &[&str]| MapScreen { id: id.into(), name: id.into(), route: "/".into(), files: files.iter().map(|f| (*f).into()).collect(), journeys: vec![] };
+        let screen = |id: &str, files: &[&str]| MapScreen { id: id.into(), name: id.into(), route: "/".into(), files: files.iter().map(|f| (*f).into()).collect(), ..MapScreen::default() };
         let map = FeatureMap { areas: vec![MapArea { name: "Shop".into(), screens: vec![screen("cart", &["src/cart.js"]), screen("home", &["index.html"])] }] };
         let f = |path: &str, added, removed| FileChange { path: path.into(), added, removed };
         let got = areas(&[f("src/cart.js", 10, 2), f("index.html", 1, 0), f("docs/a.md", 3, 3), f("README.md", 1, 1), f("docs/b.md", 1, 0)], Some(&map));

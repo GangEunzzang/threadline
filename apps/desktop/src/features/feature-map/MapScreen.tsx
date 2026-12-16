@@ -22,12 +22,14 @@ import { ChangeBadge } from "./ChangeBadge";
 import { healthText, mapText } from "./mapText";
 import { useMapLayout, type MapLayout } from "./mapLayout";
 import { ActionErrors, RunAction, ScreenDetail, StateActions, useScreenActions, type DetailTab } from "./ScreenParts";
+import { MapEditor } from "./MapEditor";
+import { treeRows } from "./mapTree";
 import styles from "./Map.module.css";
 
 type RowProps = { repo: string; screen: Screen; view?: MapScreenView; waiting: boolean; onWatch: (screen: string, run?: string | null) => void; gate: Gate };
 export type Gate = (goal: ReadyGoal, go: () => void) => void;
 
-function ScreenRow({ repo, screen, view, waiting, onWatch, gate, focused = false }: RowProps & { focused?: boolean }) {
+function ScreenRow({ repo, screen, view, waiting, onWatch, gate, focused = false, depth = 0 }: RowProps & { focused?: boolean; depth?: number }) {
   const t = useT(mapText);
   const h = useT(healthText);
   const [open, setOpen] = useState(focused);
@@ -43,7 +45,7 @@ function ScreenRow({ repo, screen, view, waiting, onWatch, gate, focused = false
   const state = view?.health ?? "untested";
   const active = view?.changed_by.filter((c) => !c.shipped) ?? [];
   return (
-    <li className={styles.screen}>
+    <li className={styles.screen} data-depth={depth || undefined}>
       <div className={styles.screenRow}>
         <button className={styles.screenMain} aria-expanded={open} onClick={() => setOpen(!open)}>
           <span className={styles.chev} aria-hidden>
@@ -88,7 +90,7 @@ function ScreenRow({ repo, screen, view, waiting, onWatch, gate, focused = false
 
 const toneClass = { ok: styles.dotOk, bad: styles.dotBad, accent: styles.dotAccent, you: styles.dotYou, none: styles.dotNone };
 
-function ScreenCard({ repo, screen, view, waiting, onWatch, gate, selected, onSelect, onRan }: RowProps & { selected: boolean; onSelect: () => void; onRan: () => void }) {
+function ScreenCard({ repo, screen, view, waiting, onWatch, gate, selected, onSelect, onRan, parent }: RowProps & { selected: boolean; onSelect: () => void; onRan: () => void; parent: Screen | null }) {
   const t = useT(mapText);
   const h = useT(healthText);
   const actions = useScreenActions(repo, screen.id, () => {
@@ -115,11 +117,17 @@ function ScreenCard({ repo, screen, view, waiting, onWatch, gate, selected, onSe
         </span>
         <span className={styles.cap}>
           <span className={`${styles.dot} ${toneClass[s.tone]}`} aria-hidden />
-          <span className={styles.tileName}>{screen.name}</span>
+          <span className={styles.tileName} title={parent ? `${parent.name} › ${screen.name}` : screen.name}>
+            {screen.name}
+          </span>
           <span className={styles.tileState}>{s.count ?? word}</span>
         </span>
         <span className={styles.tileMeta}>
-          <code className={styles.tileRoute}>{screen.route}</code>
+          <span className={styles.tileRouteLine}>
+            {parent && <span className={styles.tileCrumb}>{parent.name} ›</span>}
+            <code className={styles.tileRoute}>{screen.route}</code>
+          </span>
+          {screen.kind === "modal" && <span>{t("modal")}</span>}
           {view?.running ? (
             <span className={styles.tileStep} role="status">
               {view.running.step ?? t("starting")}
@@ -175,11 +183,12 @@ function AreaGrid({ repo, area, views, waitingIds, onWatch, gate, selected, onSe
   return (
     <>
       <ul className={styles.grid}>
-        {area.screens.map((s) => (
+        {treeRows(area.screens).map(({ screen: s, parent }) => (
           <ScreenCard
             key={s.id}
             repo={repo}
             screen={s}
+            parent={parent}
             view={views.find((x) => x.id === s.id)}
             waiting={waitingIds.has(s.id)}
             onWatch={onWatch}
@@ -192,6 +201,37 @@ function AreaGrid({ repo, area, views, waitingIds, onWatch, gate, selected, onSe
       </ul>
       {picked && <SelectedPanel repo={repo} screen={picked} view={views.find((x) => x.id === picked.id)} tab={tab} onTab={onTab} onClose={() => onSelect(null)} onWatch={onWatch} gate={gate} />}
     </>
+  );
+}
+
+function AreaHead({ area, views }: { area: MapArea; views: MapScreenView[] }) {
+  const t = useT(mapText);
+  const ids = new Set(area.screens.map((s) => s.id));
+  const mine = views.filter((v) => ids.has(v.id));
+  const passing = mine.filter((v) => v.health === "passing").length;
+  const failing = mine.filter((v) => v.health === "failing").length;
+  const journeys = area.screens.reduce((n, s) => n + s.journeys.length, 0);
+  return (
+    <header className={styles.areaHead}>
+      <h2 className={styles.areaTitle}>{area.name}</h2>
+      <span className={styles.areaCount}>
+        {t.plural(area.screens.length, "screenOne", "screenMany")}
+        {journeys > 0 && ` · ${t.plural(journeys, "journeyOne", "journeyMany")}`}
+      </span>
+      <span className={styles.spacer} />
+      {passing > 0 && (
+        <span className={styles.areaHealth}>
+          <span className={`${styles.dot} ${styles.dotOk}`} aria-hidden />
+          {t("passingCount", { n: passing })}
+        </span>
+      )}
+      {failing > 0 && (
+        <span className={styles.areaHealth}>
+          <span className={`${styles.dot} ${styles.dotBad}`} aria-hidden />
+          {t("failingCount", { n: failing })}
+        </span>
+      )}
+    </header>
   );
 }
 
@@ -272,7 +312,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
     queryFn: () => call("map.get", { repo: repo.path }),
     refetchInterval: (q) => (q.state.data?.screens.some((s) => s.running || s.health === "running") || q.state.data?.queue.current || q.state.data?.queue.ready ? 1000 : 3000),
   });
-  const [editing, setEditing] = useState<FeatureMap | null>(null);
+  const [editing, setEditing] = useState<{ map: FeatureMap; drafted: boolean; json?: boolean } | null>(null);
   const [prototype, setPrototype] = useState(false);
   const layout = useMapLayout((s) => s.layout);
   const setLayout = useMapLayout((s) => s.setLayout);
@@ -296,7 +336,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
     },
     [repo.path, closeViewer],
   );
-  const draft = useMutation({ mutationFn: () => call("map.draft", { repo: repo.path }), onSuccess: (m) => setEditing(m) });
+  const draft = useMutation({ mutationFn: () => call("map.draft", { repo: repo.path }), onSuccess: (m) => setEditing({ map: m, drafted: true }) });
   const checkout = useCheckoutGate(repo.path);
   const setQueue = useCallback((queue: MapView["queue"]) => client.setQueryData<MapView>(["map", repo.path], (old) => (old ? { ...old, queue } : old)), [client, repo.path]);
   const ready = useReadyGate(repo.path, setQueue);
@@ -359,7 +399,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
   return (
     <>
       <ScreenHeader
-        crumbs={[{ label: t("map") }]}
+        crumbs={editing ? [{ label: t("map") }, { label: t("editMap") }] : [{ label: t("map") }]}
         right={
           v?.exists &&
           !editing && (
@@ -382,7 +422,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
               <Button kind="ghost" onClick={() => draft.mutate()} disabled={draft.isPending}>
                 {t("draftAgain")}
               </Button>
-              <Button onClick={() => setEditing(v.map)}>{t("editMap")}</Button>
+              <Button onClick={() => setEditing({ map: v.map, drafted: false })}>{t("editMap")}</Button>
               {runnable && !going && <RunAllButton onRun={(s) => gate({ kind: "all", scope: s }, () => runAll.mutate(s))} busy={runAll.isPending || checkout.checking || ready.checking || !!v.queue.ready} failing={count("failing")} />}
             </span>
           )
@@ -400,8 +440,10 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
           {runAll.error && <Notice onDismiss={() => runAll.reset()}>{runAll.error.message}</Notice>}
           {stopAll.error && <Notice onDismiss={() => stopAll.reset()}>{stopAll.error.message}</Notice>}
           {!v && !map.error && <Skeleton />}
-          {editing ? (
-            <Editor key={JSON.stringify(editing).length} repo={repo.path} map={editing} onDone={() => setEditing(null)} />
+          {editing?.json ? (
+            <Editor key={JSON.stringify(editing.map).length} repo={repo.path} map={editing.map} onDone={() => setEditing(null)} />
+          ) : editing ? (
+            <MapEditor repo={repo.path} map={editing.map} drafted={editing.drafted} onJson={(m) => setEditing({ map: m, drafted: editing.drafted, json: true })} onDone={() => setEditing(null)} />
           ) : v && !v.exists ? (
             <div className={styles.empty}>
               <span className={styles.emptyIcon}>
@@ -436,18 +478,15 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
                 {batch && batch.finished_ms !== null && (
                   <BatchSummary batch={batch} onWatch={(screen, run) => openViewer(screen, run, false)} onDismiss={() => clearBatch.mutate()} onAgain={() => gate({ kind: "all", scope: "failing" }, () => runAll.mutate("failing"))} />
                 )}
-                {v.map.areas.map((a) => (
-                  <section key={a.name} className={styles.area}>
-                    <h2 className={styles.areaTitle}>
-                      {a.name}
-                      <span className={styles.areaCount}>{a.screens.length}</span>
-                    </h2>
+                {v.map.areas.map((a, i) => (
+                  <section key={`${i}-${a.name}`} className={styles.area} aria-label={a.name}>
+                    <AreaHead area={a} views={v.screens} />
                     {layout === "grid" ? (
                       <AreaGrid repo={repo.path} area={a} views={v.screens} waitingIds={waitingIds} onWatch={watch} gate={gate} selected={selected} onSelect={select} tab={tab} onTab={setTab} />
                     ) : (
                       <ul className={styles.card}>
-                        {a.screens.map((s) => (
-                          <ScreenRow key={s.id} repo={repo.path} screen={s} view={v.screens.find((x) => x.id === s.id)} waiting={waitingIds.has(s.id)} onWatch={watch} gate={gate} focused={selected === s.id} />
+                        {treeRows(a.screens).map(({ screen: s, depth }) => (
+                          <ScreenRow key={s.id} repo={repo.path} screen={s} depth={depth} view={v.screens.find((x) => x.id === s.id)} waiting={waitingIds.has(s.id)} onWatch={watch} gate={gate} focused={selected === s.id} />
                         ))}
                       </ul>
                     )}
