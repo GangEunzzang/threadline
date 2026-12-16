@@ -114,6 +114,22 @@ jobs:
             value="${!name}"
             if [ -n "$value" ]; then printf '%s=%s\n' "$name" "$value" >> "$GITHUB_ENV"; fi
           done
+          # The bundler signs only the app and its main binary, so the helpers it copies in need their own Developer ID signature for notarization.
+          kc="$RUNNER_TEMP/helpers.keychain-db"
+          kcpass=$(openssl rand -hex 16)
+          security create-keychain -p "$kcpass" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$kcpass" "$kc"
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$kcpass" "$kc" > /dev/null
+          ent=apps/desktop/src-tauri/Entitlements.plist
+          sign() { codesign --force --timestamp --options runtime --keychain "$kc" -s "$APPLE_SIGNING_IDENTITY" -i "$@"; }
+          sign dev.threadline.daemon target/release/threadline-daemon
+          sign dev.threadline.cli target/release/threadline
+          sign dev.threadline.voice --entitlements "$ent" target/release/threadline-voice
+          codesign --verify --strict target/release/threadline-daemon target/release/threadline target/release/threadline-voice
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

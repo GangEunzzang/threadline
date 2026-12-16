@@ -123,7 +123,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
-- Signed release builds no longer fail: the Linux service binaries now ship in the app's Resources instead of next to the Mac executables, where codesign rejected them.
+- Signed release builds no longer fail: the Linux service binaries now ship in the app's Resources instead of next to the Mac executables, where codesign rejected them, and the daemon, CLI and voice helpers are signed with the Developer ID and hardened runtime so notarization accepts them.
 - Releases are signed with a Developer ID and notarized with an App Store Connect API key (`APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8`), so they open on any Mac without a warning. Source builds use the same Developer ID when it is in the local signing keychain, falling back to the self-signed identity.
 - On Brief, All work, Done, Settings and Agents the sidebar highlights only that page: the current repository stays bold but no longer looks selected (clicking it goes back to its Features), and Brief's ↑↓ hint lines up with its cards.
 - The Map's run panel follows a run that is already going when the Map mounts twice in a row, as React's strict mode does in development and e2e; the live stream, simulator video and device size journeys pass again.
