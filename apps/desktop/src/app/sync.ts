@@ -5,6 +5,7 @@ import { applyTermAgent } from "../entities/term-agent";
 import { notifyAutomation, notifyIfAway, notifyTermAgent } from "./notify";
 
 const WRITES = /edit|write|patch|bash|command|exec|shell/i;
+const QUIET = new Set(["agent_text", "agent_tool", "agent_usage", "agent_context", "task_step"]);
 const FINISHES = new Set(["run_finished", "design_round_finished", "checks_finished", "shipped", "pr_merged", "pr_checks", "screen_run_finished"]);
 
 export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
@@ -38,6 +39,7 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
   void client.invalidateQueries({ queryKey: keys.features(repo) });
   void client.invalidateQueries({ queryKey: keys.feature(repo, event.feature_id) });
   void client.invalidateQueries({ queryKey: ["workers", repo] });
+  if (!QUIET.has(event.kind.type)) void client.invalidateQueries({ queryKey: ["attempts", repo] });
   if (event.kind.type.startsWith("design") || event.kind.type === "shipped") void client.invalidateQueries({ queryKey: keys.library(repo) });
   if (event.kind.type.startsWith("doc") || event.kind.type === "shipped") void client.invalidateQueries({ queryKey: keys.docs(repo) });
   if (event.kind.type === "shipped") void client.invalidateQueries({ queryKey: ["doc", repo] });

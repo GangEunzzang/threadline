@@ -124,6 +124,151 @@ fn account(events: &[Event], intro: String) -> Option<String> {
     Some(out.join("\n"))
 }
 
+/// The note for a handoff, ready for the person to edit before it goes.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct HandoffDraft {
+    /// The agent that worked on it last; none when no agent ran yet.
+    pub from: Option<String>,
+    pub to: String,
+    pub note: String,
+    /// An agent is working right now; it stops, or finishes its turn, before the handoff.
+    pub running: bool,
+    /// The last run stopped at its plan limit.
+    pub limited: bool,
+}
+
+/// What a written handoff draws on besides the thread.
+pub struct NoteInput<'a> {
+    pub feature: &'a crate::feature::FeatureView,
+    pub events: &'a [Event],
+    /// The agent handing over, by name; none when no agent ran yet.
+    pub from: Option<String>,
+    pub to: String,
+    /// Commits on the feature's branch, oldest first: short id and subject.
+    pub commits: Vec<(String, String)>,
+    pub link: String,
+}
+
+const NOTE_FILES: usize = 20;
+const NOTE_COMMITS: usize = 10;
+const ERROR_LINES: usize = 12;
+
+/// The note the next agent starts with: goal, spec, what's done, what's left, open questions and the last errors. The person may edit it.
+pub fn note(input: &NoteInput) -> String {
+    let f = input.feature;
+    let mut out = vec![format!("# Handoff: {} · {}", f.id, f.title)];
+    out.push(match &input.from {
+        Some(from) if *from == input.to => format!("A fresh {} session takes over from the last one. You don't have its conversation; this note and the files in this folder are the state.", input.to),
+        Some(from) => format!("You ({}) take over from {from}. You don't have its session; this note and the files in this folder are the state. Don't redo finished work.", input.to),
+        None => format!("You ({}) take this work on.", input.to),
+    });
+    out.push(format!("\n## Goal\n{}", goal(&f.spec, &f.title)));
+    let mut spec = format!("\n## Spec\nThe full spec is {} in Threadline: run `threadline feature show {}` or open {}.", f.id, f.id, input.link);
+    if !f.criteria.is_empty() {
+        spec.push_str("\nDone when:");
+        for c in &f.criteria {
+            spec.push_str(&format!("\n- {c}"));
+        }
+    }
+    out.push(spec);
+
+    let mut done: Vec<String> = Vec::new();
+    if !input.commits.is_empty() {
+        done.push("Commits on this branch:".into());
+        let skip = input.commits.len().saturating_sub(NOTE_COMMITS);
+        done.extend(input.commits.iter().skip(skip).map(|(id, subject)| format!("- {id} {subject}")));
+    }
+    if !f.files.is_empty() {
+        done.push("Files changed so far (already in this folder):".into());
+        done.extend(f.files.iter().take(NOTE_FILES).map(|c| format!("- {} (+{} -{})", c.path, c.added, c.removed)));
+        if f.files.len() > NOTE_FILES {
+            done.push(format!("- and {} more", f.files.len() - NOTE_FILES));
+        }
+    }
+    let mut reply = String::new();
+    let mut run_text = String::new();
+    let mut last_failure: Option<String> = None;
+    let mut refused: Vec<String> = Vec::new();
+    let mut open: Option<Vec<CriterionStatus>> = None;
+    for e in input.events {
+        match &e.kind {
+            EventKind::RunStarted { .. } => {
+                run_text.clear();
+                refused.clear();
+            }
+            EventKind::AgentText { text, .. } => {
+                run_text.push_str(text);
+                run_text.push('\n');
+            }
+            EventKind::ToolRefused { tool, target, .. } => refused.push(format!("{tool} {target}").trim().to_string()),
+            EventKind::RunFinished { ok, summary, .. } => {
+                let summary = summary.as_deref().map(str::trim).filter(|s| !s.is_empty());
+                let said = if *ok { summary.unwrap_or(run_text.trim()) } else { Some(run_text.trim()).filter(|t| !t.is_empty()).or(summary).unwrap_or_default() };
+                if !said.is_empty() {
+                    reply = said.to_string();
+                }
+                last_failure = (!*ok).then(|| summary.unwrap_or_default().to_string());
+            }
+            EventKind::CriteriaReport { items, .. } => open = Some(items.iter().filter(|i| i.status != CriterionState::Done).cloned().collect()),
+            _ => {}
+        }
+    }
+    if !reply.is_empty() {
+        done.push(format!("The last reply:\n{}", clip(&reply, REPLY_CHARS)));
+    }
+    if done.is_empty() {
+        done.push("Nothing yet.".into());
+    }
+    out.push(format!("\n## Done so far\n{}", done.join("\n")));
+
+    let mut left: Vec<String> = match &open {
+        Some(items) => items.iter().map(|c| if c.note.is_empty() { format!("- {}", c.criterion) } else { format!("- {} ({})", c.criterion, c.note) }).collect(),
+        None => f.criteria.iter().map(|c| format!("- {c}")).collect(),
+    };
+    left.extend(f.queued.iter().map(|q| format!("- Not sent yet: {}", clip(&q.text, MESSAGE_CHARS))));
+    if left.is_empty() {
+        left.push(if open.is_some() { "- Every done-when item was reported done. Check the work and finish what's missing.".into() } else { "- Finish the goal above.".into() });
+    }
+    out.push(format!("\n## Left to do\n{}", left.join("\n")));
+
+    let mut questions: Vec<String> = f.questions.iter().filter(|q| q.answer.is_none()).map(|q| format!("- {}", q.question)).collect();
+    if let Some(asked) = &f.asked {
+        questions.push(format!("- The last agent asked: {}", clip(&asked.text, MESSAGE_CHARS)));
+    }
+    if !questions.is_empty() {
+        out.push(format!("\n## Open questions\n{}", questions.join("\n")));
+    }
+
+    let mut errors: Vec<String> = Vec::new();
+    if let Some(c) = f.checks.as_ref().filter(|c| c.ok == Some(false) && !c.running) {
+        let tail: Vec<&str> = c.output.lines().filter(|l| !l.trim().is_empty()).collect();
+        let tail = tail[tail.len().saturating_sub(ERROR_LINES)..].join("\n");
+        errors.push(if tail.is_empty() { format!("- Checks failed: {}", c.command) } else { format!("- Checks failed: {}\n```\n{tail}\n```", c.command) });
+    }
+    if f.paused.is_some() {
+        errors.push("- The last run stopped at its plan limit.".into());
+    } else if let Some(failure) = last_failure.filter(|s| !s.is_empty()) {
+        errors.push(format!("- The last run stopped: {}", clip(&failure, MESSAGE_CHARS)));
+    }
+    errors.extend(refused.iter().map(|r| format!("- Not allowed to run: {r}")));
+    if !errors.is_empty() {
+        out.push(format!("\n## Last errors\n{}", errors.join("\n")));
+    }
+    out.join("\n")
+}
+
+/// The spec's opening paragraph: what the feature is for.
+fn goal(spec: &str, title: &str) -> String {
+    let para: Vec<&str> = spec
+        .lines()
+        .map(str::trim)
+        .skip_while(|l| l.is_empty() || l.starts_with('#') || *l == title.trim())
+        .take_while(|l| !l.is_empty() && !l.starts_with('#'))
+        .collect();
+    if para.is_empty() { title.to_string() } else { clip(&para.join(" "), 600) }
+}
+
 fn clip(text: &str, max: usize) -> String {
     let text = text.trim();
     if text.chars().count() <= max {
@@ -226,5 +371,61 @@ mod tests {
         assert!(!text.contains("message 3 "));
         assert!(text.contains("message 11 "));
         assert!(text.lines().all(|l| l.chars().count() < 450), "each message is clipped");
+    }
+
+    #[test]
+    fn a_note_has_goal_spec_done_left_questions_and_errors() {
+        use crate::feature::FeatureView;
+        let fid = FeatureId::from_number(1);
+        let rid = RunId::new(&fid, 3);
+        let thread = events(vec![
+            EventKind::FeatureCreated { title: "Coupons".into(), description: "Coupons\n\nLet shoppers apply one coupon code at checkout.\n\n## Done when\n- A valid code lowers the total\n- An expired code shows why".into() },
+            EventKind::SpecApproved,
+            EventKind::MessageSent { text: "Build it".into() },
+            run("claude_code", 3),
+            EventKind::AgentText { run_id: rid.clone(), text: "Added the coupon field.".into() },
+            EventKind::ToolRefused { run_id: rid.clone(), tool: "Bash".into(), target: "npm i stripe".into(), rule: String::new() },
+            EventKind::FilesChanged { run_id: rid.clone(), files: vec![FileChange { path: "src/Coupon.tsx".into(), added: 30, removed: 0 }] },
+            EventKind::CriteriaReport {
+                purpose: RunPurpose::Build,
+                items: vec![
+                    CriterionStatus { criterion: "A valid code lowers the total".into(), status: CriterionState::Done, note: String::new() },
+                    CriterionStatus { criterion: "An expired code shows why".into(), status: CriterionState::Todo, note: "no API".into() },
+                ],
+            },
+            EventKind::RunFinished { run_id: rid, ok: false, summary: Some("You've hit your usage limit".into()), duration_ms: 1, cost_usd: None },
+            EventKind::ChecksFinished { command: "npm test".into(), ok: false, output: "ok 1\nnot ok 2 expired code\n".into(), duration_ms: 1 },
+        ]);
+        let feature = FeatureView::project(&fid, &thread).expect("projects");
+        let input = NoteInput { feature: &feature, events: &thread, from: Some("Claude Code".into()), to: "Codex".into(), commits: vec![("abc1234".into(), "Add coupon field".into())], link: "threadline://open?feature=FEAT-1".into() };
+        let text = note(&input);
+        assert!(text.starts_with("# Handoff: FEAT-1 · Coupons"));
+        assert!(text.contains("You (Codex) take over from Claude Code."));
+        assert!(text.contains("## Goal\nLet shoppers apply one coupon code at checkout."));
+        assert!(text.contains("`threadline feature show FEAT-1`"));
+        assert!(text.contains("- abc1234 Add coupon field"));
+        assert!(text.contains("- src/Coupon.tsx (+30 -0)"));
+        assert!(text.contains("## Left to do\n- An expired code shows why (no API)"));
+        assert!(!text.contains("## Left to do\n- A valid code"));
+        assert!(text.contains("- Checks failed: npm test\n```\nok 1\nnot ok 2 expired code\n```"));
+        assert!(text.contains("- The last run stopped: You've hit your usage limit"));
+        assert!(text.contains("- Not allowed to run: Bash npm i stripe"));
+        assert!(text.contains("## Open questions"));
+
+        let fresh = NoteInput { from: Some("Codex".into()), to: "Codex".into(), commits: Vec::new(), ..input };
+        assert!(note(&fresh).contains("A fresh Codex session takes over"));
+    }
+
+    #[test]
+    fn a_note_for_untouched_work_says_so() {
+        use crate::feature::FeatureView;
+        let fid = FeatureId::from_number(1);
+        let thread = events(vec![EventKind::FeatureCreated { title: "Dark mode".into(), description: "Dark mode".into() }]);
+        let feature = FeatureView::project(&fid, &thread).expect("projects");
+        let text = note(&NoteInput { feature: &feature, events: &thread, from: None, to: "Codex".into(), commits: Vec::new(), link: "l".into() });
+        assert!(text.contains("## Goal\nDark mode"));
+        assert!(text.contains("## Done so far\nNothing yet."));
+        assert!(text.contains("## Left to do\n- Finish the goal above."));
+        assert!(!text.contains("## Last errors") && !text.contains("## Open questions"));
     }
 }

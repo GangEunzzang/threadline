@@ -1,5 +1,13 @@
 export { call, daemonConnected, onDaemonEvent, onDaemonStatus, heartbeat, recordCrash, RpcError, type Method, type Results, type ParamsOf } from "./client";
 export type { DaemonEvent } from "./generated/DaemonEvent";
+export type { AttemptAgent } from "./generated/AttemptAgent";
+export type { AttemptSpec } from "./generated/AttemptSpec";
+export type { AttemptView } from "./generated/AttemptView";
+export type { AttemptGroupView } from "./generated/AttemptGroupView";
+export type { AttemptsView } from "./generated/AttemptsView";
+export type { Recommendation } from "./generated/Recommendation";
+export type { ReviewView } from "./generated/ReviewView";
+export type { HandoffDraft } from "./generated/HandoffDraft";
 export type { DocKind } from "./generated/DocKind";
 export type { TidyApplied } from "./generated/TidyApplied";
 export type { TidyChange } from "./generated/TidyChange";

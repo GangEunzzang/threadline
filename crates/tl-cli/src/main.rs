@@ -1,4 +1,5 @@
 mod args;
+mod attempts;
 mod client;
 mod fail;
 mod hook;
@@ -176,6 +177,8 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["wait", ..] => &["any", "checks"],
         ["map", ..] => &["wait", "all", "failing", "out-of-date"],
         ["tidy", ..] => &["wait", "all"],
+        ["attempts", ..] => &["wait"],
+        ["handoff", ..] => &["draft", "keep-running"],
         _ => &[],
     };
     if let Some(flag) = ctx.args.unknown_flags(known) {
@@ -245,6 +248,8 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             Ok(Out::new(Value::Null, "Sent."))
         }
         ["workers", ..] => workers(ctx),
+        ["attempts", ..] => attempts::run(ctx, &words),
+        ["handoff" | "hand-off", ..] => attempts::handoff(ctx),
         ["wait", ..] => wait(ctx),
         ["ask", question @ ..] if !question.is_empty() => ask(ctx, &question.join(" ")),
         ["reply" | "answer", ..] => reply(ctx),

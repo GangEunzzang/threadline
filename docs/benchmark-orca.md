@@ -30,6 +30,8 @@ Feature IDs point to [features.md](features.md).
 | AI-drafted commit message and PR text, then open the PR on GitHub | SH-5 |
 | Failing CI checks and PR review comments go back to the agent | SH-6 |
 | GitHub: start a feature from an issue, link PRs and checks | INT-1 |
+| Run the same task on several agents or models in their own worktrees, compare them side by side and keep the best | BD-11 (covered) |
+| Hand a session to another agent (or a fresh one) in the same worktree with a written handoff note, also when an agent hits its limit | BD-12 (covered) |
 
 ## Take for operations before the first public release
 

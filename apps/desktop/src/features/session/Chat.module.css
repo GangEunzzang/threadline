@@ -74,3 +74,8 @@
 .bar > :last-child { margin-left: auto; }
 .composer :is(textarea, input):focus-visible { outline: none; }
 .signIn { display: flex; }
+
+.handoffNote { align-self: flex-end; max-width: 92%; border-radius: var(--tl-radius-card); background: var(--tl-accent-soft); color: var(--tl-ink); font-size: var(--tl-size-body); }
+.handoffNote summary { cursor: pointer; padding: var(--tl-space-4) var(--tl-space-5); color: var(--tl-accent-deep); font-weight: var(--tl-weight-medium); border-radius: var(--tl-radius-card); }
+.handoffNote summary:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 2px; }
+.handoffBody { padding: 0 var(--tl-space-5) var(--tl-space-4); max-height: 360px; overflow: auto; }

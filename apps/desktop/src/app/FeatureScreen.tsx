@@ -1,11 +1,11 @@
-import { WorkersScreen } from "../features/orchestration";
+import { AttemptsPanel, StartAttempts, useOpenAttempts, WorkersScreen } from "../features/orchestration";
 import { RunHistory } from "../features/session";
 import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureId, type FeatureView, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
 import { isDesignDraft, needOf, useInbox, usePins } from "../entities/feature";
-import { BehindBar, ChangesPanel, ChatColumn, SessionSide, useFeature, useSessionPanel, useSessionSide } from "../features/session";
+import { BehindBar, ChangesPanel, ChatColumn, HandoffButton, HandoffDialog, SessionSide, useFeature, useSessionPanel, useSessionSide } from "../features/session";
 import { DocMarkdown } from "../features/docs";
 import { featureKey, FilesPanel, useFiles, type MarkdownRenderer } from "../features/files";
 import { DesignPanel } from "../features/design";
@@ -37,7 +37,7 @@ type Tool = "preview" | "terminal" | "files" | "cloud" | "runs" | "workers";
 const text: Dict<
   | Tab | "shipped" | "working" | "subChat" | "subBelow" | "subDone" | "subWorking" | "nextStep" | "done" | "inProgress" | "loading"
   | "features" | "mutedTitle" | "muteTitle" | "muted" | "mute" | "preview" | "terminal" | "chat" | "locked" | "openSpec" | "details"
-  | "stages" | "waiting" | "buildMessage" | "writeInChat" | "newFeature" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "workers" | "workersTitle" | "lead" | "leadTitle" | "files" | "filesTitle" | "runs" | "cloud" | "cloudTitle" | "more"
+  | "stages" | "waiting" | "limitHit" | "subLimit" | "pickAttempt" | "tryMany" | "tryManyTitle" | "handOff" | "handOffTitle" | "buildMessage" | "writeInChat" | "newFeature" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "workers" | "workersTitle" | "lead" | "leadTitle" | "files" | "filesTitle" | "runs" | "cloud" | "cloudTitle" | "more"
 > = {
   en: {
     spec: "Spec",
@@ -68,6 +68,13 @@ const text: Dict<
     details: "Feature details",
     stages: "Stages",
     waiting: "Waiting",
+    limitHit: "Hit the rate limit",
+    subLimit: "It goes on by itself when the limit resets, or hand it to another agent now.",
+    pickAttempt: "Compare the attempts and keep one",
+    tryMany: "Try several ways",
+    tryManyTitle: "Run the same task on 2–4 agents or models at once, then keep the best",
+    handOff: "Hand off…",
+    handOffTitle: "Give this work to another agent, or a fresh session, with a written note",
     buildMessage: "Build it as the spec says.",
     writeInChat: "Write in chat",
     newFeature: "New feature",
@@ -116,6 +123,13 @@ const text: Dict<
     details: "기능 상세",
     stages: "단계",
     waiting: "대기 중",
+    limitHit: "사용 한도 도달",
+    subLimit: "한도가 초기화되면 저절로 이어서 해요. 지금 다른 에이전트에게 넘길 수도 있어요.",
+    pickAttempt: "시도를 비교하고 하나를 남겨요",
+    tryMany: "여러 방법으로 시도",
+    tryManyTitle: "같은 일을 에이전트나 모델 2~4개로 동시에 시도하고 가장 나은 걸 남겨요",
+    handOff: "넘기기…",
+    handOffTitle: "메모와 함께 다른 에이전트나 새 세션에 이 작업을 넘겨요",
     buildMessage: "스펙대로 만들어 주세요.",
     writeInChat: "채팅에 쓰기",
     newFeature: "새 기능",
@@ -167,39 +181,49 @@ function useNextStep(repo: string, f: FeatureView, onOpen: (t: Tab) => void) {
   return { act, busy: runChecks.isPending || approve.isPending, error: approve.error };
 }
 
-function NextStep({ f, active, next }: { f: FeatureView; active: Tab; next: ReturnType<typeof useNextStep> }) {
+function NextStep({ repo, f, active, next, attempts }: { repo: string; f: FeatureView; active: Tab; next: ReturnType<typeof useNextStep>; attempts: boolean }) {
   const t = useT(text);
   const need = needOf(f);
   const go = useRoute((s) => s.go);
   const act = next.act;
   const working = f.last_run?.running || f.checks?.running || f.reviewing;
   const shipped = f.stages.find((s) => s.id === "ship")?.status === "done";
-  if (!need && !working && !shipped) return null;
-  const tone = need?.kind === "failed" ? styles.nextBad : need ? styles.nextYou : shipped ? styles.nextOk : styles.nextWork;
-  const title = need ? need.text : shipped ? t("shipped") : t("working", { agent: agentName(f.last_run?.agent ?? "claude_code") });
+  const limited = !!f.paused && !working;
+  const picking = attempts && !working && !limited;
+  if (!need && !working && !shipped && !limited && !picking) return null;
+  const limitNote = f.stages.find((s) => s.id === "build")?.note || t("limitHit");
+  const tone = limited || (need && !picking) ? (need?.kind === "failed" ? styles.nextBad : styles.nextYou) : picking ? styles.nextYou : shipped ? styles.nextOk : styles.nextWork;
+  const title = limited ? (need?.text ?? limitNote) : picking ? t("pickAttempt") : need ? need.text : shipped ? t("shipped") : t("working", { agent: agentName(f.last_run?.agent ?? "claude_code") });
   const here = need && (need.chat || need.tab === active);
-  const sub = need
-    ? need.chat
-      ? t("subChat")
-      : need.tab === active
+  const sub = limited
+    ? t("subLimit")
+    : picking
+      ? active === "changes"
         ? t("subBelow")
         : null
-    : shipped
-      ? t("subDone")
-      : t("subWorking");
+      : need
+        ? need.chat
+          ? t("subChat")
+          : need.tab === active
+            ? t("subBelow")
+            : null
+        : shipped
+          ? t("subDone")
+          : t("subWorking");
   return (
     <div className={`${styles.next} ${tone}`} role="status">
       <span className={styles.nextText}>
-        <span className={styles.nextKicker}>{need ? t("nextStep") : shipped ? t("done") : t("inProgress")}</span>
+        <span className={styles.nextKicker}>{need || limited || picking ? t("nextStep") : shipped ? t("done") : t("inProgress")}</span>
         <span className={styles.nextTitle}>{title}</span>
         {sub && <span className={styles.nextSub}>{sub}</span>}
       </span>
-      {need?.start && (
+      {(limited || (need?.start && !picking)) && (
         <Button kind="ghost" onClick={() => document.getElementById("composer")?.focus()}>
           {t("writeInChat")}
         </Button>
       )}
-      {need && (need.chat || !here) && (
+      {limited && <HandoffButton repo={repo} feature={f} primary />}
+      {need && (need.chat || !here) && !limited && !picking && (
         <Button kind="primary" disabled={next.busy} onClick={act}>
           {need.action}
         </Button>
@@ -326,6 +350,10 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- need is rebuilt each render; its text and ask time say when it changed
   }, [repo.path, f.id, needText, f.asked?.at_ms]);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [tryMany, setTryMany] = useState(false);
+  const [handingOff, setHandingOff] = useState(false);
+  const attemptsOpen = useOpenAttempts(repo.path, f.id);
+  const canTryMany = f.spec_approved && !f.parent && !f.last_run?.running;
   const moreRef = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!moreOpen) return;
@@ -388,6 +416,34 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
               <Button kind="ghost" className={styles.moreButton} aria-label={t("more")} title={t("more")} aria-haspopup="menu" aria-expanded={moreOpen} icon={<Icon name="more" size={14} />} onClick={() => setMoreOpen(!moreOpen)} />
               {moreOpen && (
                 <span className={styles.moreMenu} role="menu" aria-label={t("more")}>
+                  {f.spec_approved && (
+                    <button
+                      role="menuitem"
+                      className={styles.moreItem}
+                      title={t("handOffTitle")}
+                      onClick={() => {
+                        setHandingOff(true);
+                        setMoreOpen(false);
+                      }}
+                    >
+                      <Icon name="reply" size={14} />
+                      <span className={styles.moreLabel}>{t("handOff")}</span>
+                    </button>
+                  )}
+                  {canTryMany && (
+                    <button
+                      role="menuitem"
+                      className={styles.moreItem}
+                      title={t("tryManyTitle")}
+                      onClick={() => {
+                        setTryMany(true);
+                        setMoreOpen(false);
+                      }}
+                    >
+                      <Icon name="stack" size={14} />
+                      <span className={styles.moreLabel}>{t("tryMany")}</span>
+                    </button>
+                  )}
                   <button
                     role="menuitemcheckbox"
                     aria-checked={shown === "cloud"}
@@ -436,6 +492,8 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
           </span>
         }
       />
+      {tryMany && <StartAttempts repo={repo.path} lead={f.id} onClose={() => setTryMany(false)} onStarted={() => setTab("changes")} />}
+      {handingOff && <HandoffDialog repo={repo.path} feature={f} onClose={() => setHandingOff(false)} />}
       {pins.error && (
         <div className={styles.pinError}>
           <Notice onDismiss={() => pins.reset()}>{t("pinFailed")}</Notice>
@@ -482,7 +540,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             })}
           </div>
           {shown !== "cloud" && !side && <CloudBar repo={repo.path} feature={f} />}
-          {!shown && !side && <NextStep f={f} active={active} next={next} />}
+          {!shown && !side && <NextStep repo={repo.path} f={f} active={active} next={next} attempts={attemptsOpen} />}
           {next.error && <Notice>{next.error.message}</Notice>}
           {!shown && !side && <BehindBar repo={repo.path} feature={f} />}
           <div ref={toolRef} tabIndex={-1} className={reviewing ? styles.sideBodyFill : styles.sideBody} role="tabpanel">
@@ -500,7 +558,26 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
                 <LinkedRepos repo={repo.path} repoName={repo.name} feature={f} />
               </div>
             )}
-            {reviewing && <ChangesPanel repo={repo.path} feature={f} wide={wide} onWide={setWide} />}
+            {reviewing && attemptsOpen && (
+              <div className={styles.attemptsSlot}>
+                <AttemptsPanel repo={repo.path} lead={f.id} />
+              </div>
+            )}
+            {reviewing && !attemptsOpen && (
+              <ChangesPanel
+                repo={repo.path}
+                feature={f}
+                wide={wide}
+                onWide={setWide}
+                extra={
+                  canTryMany ? (
+                    <Button kind={f.last_run ? "ghost" : "secondary"} title={t("tryManyTitle")} icon={<Icon name="stack" size={14} />} onClick={() => setTryMany(true)}>
+                      {t("tryMany")}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            )}
             {!shown && !side && active === "checks" && <ChecksPanel key={f.id} repo={repo.path} feature={f} />}
             {!shown && !side && active === "ship" && <ShipPanel repo={repo.path} feature={f} />}
             {!shown && !side && active === "ship" && <LinkedRepos repo={repo.path} repoName={repo.name} feature={f} ship />}

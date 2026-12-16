@@ -342,6 +342,56 @@ export default {
     }
   },
 
+  "Best of N and handoff from the terminal and over MCP": async (t) => {
+    await t.open(t.fixture());
+    t.scenario([
+      { agent: "claude", mode: "edit", match: "attempt 1 of 2", edits: { "src/coupon.js": "export const coupon = (sum, pct) => sum * (1 - pct / 100);\n" }, text: "Added coupon()." },
+      { agent: "codex", mode: "edit", match: "attempt 2 of 2", edits: { "src/coupon.js": "export function coupon(sum, pct) {\n  return Math.round(sum * (100 - pct)) / 100;\n}\n" }, text: "Added coupon() with rounding." },
+      { agent: "codex", mode: "edit", match: "# Handoff", edits: { "src/coupon.test.js": "// tests\n" }, text: "Added the tests from the note." },
+    ]);
+    let lead;
+    await t.step("threadline attempts start runs Claude Code and Codex side by side", async () => {
+      lead = (await json(t, "feature", "new", "Add a coupon to the cart total", "--approve")).id;
+      const v = await json(t, "attempts", "start", lead, "--agents", "claude,codex", "--prompt", "Add coupon(sum, pct) in src/coupon.js");
+      const ids = v.groups[0].attempts.map((a) => `${a.id} ${a.agent}`);
+      if (ids.join() !== "FEAT-2 claude_code,FEAT-3 codex") throw new Error(ids.join());
+      await tl(t, "wait", "FEAT-2", "FEAT-3", "--timeout", "120");
+      await t.until(async () => (await json(t, "attempts", lead)).groups[0].attempts.every((a) => a.checks && !a.checks.running), { timeout: 60_000, what: "each attempt's checks" });
+      const out = await tl(t, "attempts", lead);
+      for (const line of ["Attempts 1 · ready to pick", "FEAT-2 Claude Code · done · 1 files", "FEAT-3 Codex · done · 1 files", "checks passed"]) if (!out.stdout.includes(line)) throw new Error(`no "${line}" in: ${out.stdout}`);
+      const diff = await tl(t, "attempts", "diff", "FEAT-3");
+      if (!diff.stdout.includes("+  return Math.round(sum * (100 - pct)) / 100;")) throw new Error(diff.stdout.slice(0, 400));
+    });
+    const c = mcp(BIN, ["mcp"], { THREADLINE_SOCKET: t.client.sock }, t.repo);
+    try {
+      await t.step("get_attempts and pick_attempt over MCP, which needs confirm", async () => {
+        await handshake(c);
+        const g = await c.tool("get_attempts", { id: lead });
+        if (g.structuredContent.groups[0].attempts.length !== 2) throw new Error(JSON.stringify(g.structuredContent).slice(0, 400));
+        const no = await c.tool("pick_attempt", { id: lead, winner: "FEAT-3" }, { allowError: true });
+        if (!no.isError || no.structuredContent.error.code !== "needs_confirm") throw new Error(JSON.stringify(no));
+        const picked = await c.tool("pick_attempt", { id: lead, winner: "FEAT-3", confirm: true });
+        if (picked.structuredContent.groups[0].winner !== "FEAT-3") throw new Error(JSON.stringify(picked.structuredContent).slice(0, 400));
+        const changes = await c.tool("get_changes", { id: lead });
+        if (!changes.structuredContent.files.some((f) => f.path === "src/coupon.js")) throw new Error(JSON.stringify(changes.structuredContent));
+      });
+      await t.step("hand_off drafts a note, then hands off with it", async () => {
+        const draft = await c.tool("hand_off", { id: lead, agent: "codex" });
+        if (!draft.content[0].text.includes("# Handoff: FEAT-1") || draft.structuredContent.to !== "codex") throw new Error(draft.content[0].text.slice(0, 400));
+        const sent = await c.tool("hand_off", { id: lead, agent: "codex", note: `${draft.structuredContent.note}\n\nAdd tests for coupon().` });
+        if (!sent.content[0].text.startsWith("Handed FEAT-1 off")) throw new Error(sent.content[0].text.slice(0, 300));
+        await tl(t, "wait", lead, "--timeout", "60");
+        if (!t.calls("codex").at(-1).prompt.includes("Add tests for coupon().")) throw new Error("Codex got the note");
+      });
+    } finally {
+      c.close();
+    }
+    await t.step("threadline handoff --draft prints the note", async () => {
+      const out = await tl(t, "handoff", lead, "--to", "claude", "--draft");
+      for (const part of ["# Handoff: FEAT-1", "You (Claude Code) take over from Codex", "src/coupon.js"]) if (!out.stdout.includes(part)) throw new Error(`no "${part}" in: ${out.stdout}`);
+    });
+  },
+
   "Read the command reference as JSON": async (t) => {
     await t.open(t.fixture());
     await t.step("threadline help --json", async () => {

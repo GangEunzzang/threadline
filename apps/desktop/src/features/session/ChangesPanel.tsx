@@ -1,6 +1,6 @@
 import type { FeatureView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { CriteriaList } from "../../entities/feature";
 import { Notice } from "../../shared/Notice";
 import { useT, type Dict } from "../../shared/i18n";
@@ -42,9 +42,10 @@ const text: Dict<"empty" | "commentsOne" | "comments" | "discard" | "sendAgent" 
   },
 };
 
-type Props = { repo: string; feature: FeatureView; wide: boolean; onWide: (wide: boolean) => void };
+/** `extra`: an action the screen adds next to the views, such as trying several ways. */
+type Props = { repo: string; feature: FeatureView; wide: boolean; onWide: (wide: boolean) => void; extra?: ReactNode };
 
-export function ChangesPanel({ repo, feature, wide, onWide }: Props) {
+export function ChangesPanel({ repo, feature, wide, onWide, extra }: Props) {
   const t = useT(text);
   const run = feature.last_run;
   const comments = useComments((s) => s.byFeature[feature.id]) ?? [];
@@ -59,6 +60,7 @@ export function ChangesPanel({ repo, feature, wide, onWide }: Props) {
       <div className={styles.empty}>
         <Icon name="branch" size={20} color="var(--tl-muted)" />
         <p>{t("empty")}</p>
+        {extra}
       </div>
     );
   }
@@ -85,18 +87,21 @@ export function ChangesPanel({ repo, feature, wide, onWide }: Props) {
           <CriteriaList feature={feature} only="build" />
         </div>
       )}
-      <span className={styles.segment} role="tablist" aria-label={t("view")}>
-        <button role="tab" aria-selected={view === "progress"} className={view === "progress" ? styles.segOn : styles.seg} onClick={() => setView("progress")}>
-          {t("progress")}
-        </button>
-        <button role="tab" aria-selected={view === "review"} className={view === "review" ? styles.segOn : styles.seg} onClick={() => setView("review")}>
-          {t("review")}
-          {feature.files.length > 0 && <span className={styles.count}>{feature.files.length}</span>}
-        </button>
-        <button role="tab" aria-selected={view === "commit"} className={view === "commit" ? styles.segOn : styles.seg} onClick={() => setView("commit")}>
-          {t("commit")}
-          {uncommitted > 0 && <span className={styles.count}>{uncommitted}</span>}
-        </button>
+      <span className={styles.viewRow}>
+        <span className={styles.segment} role="tablist" aria-label={t("view")}>
+          <button role="tab" aria-selected={view === "progress"} className={view === "progress" ? styles.segOn : styles.seg} onClick={() => setView("progress")}>
+            {t("progress")}
+          </button>
+          <button role="tab" aria-selected={view === "review"} className={view === "review" ? styles.segOn : styles.seg} onClick={() => setView("review")}>
+            {t("review")}
+            {feature.files.length > 0 && <span className={styles.count}>{feature.files.length}</span>}
+          </button>
+          <button role="tab" aria-selected={view === "commit"} className={view === "commit" ? styles.segOn : styles.seg} onClick={() => setView("commit")}>
+            {t("commit")}
+            {uncommitted > 0 && <span className={styles.count}>{uncommitted}</span>}
+          </button>
+        </span>
+        {extra}
       </span>
       {view === "progress" ? (
         <ProgressPanel repo={repo} feature={feature} />

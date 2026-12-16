@@ -10,7 +10,7 @@ const text: Dict<
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenPassedOne" | "screenFailedOne" | "screenRuns"
   | "docsDrafting" | "docsReadyOne" | "docsReady" | "docsNone" | "docsFailed" | "docAccepted" | "docApplied"
   | "cleared" | "forkedInto" | "forkedFrom" | "adopted" | "compactFailed"
-  | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "switched" | "switchedBack" | "branchFrom" | "automation" | "stackedOn" | "restacked" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed" | "committed" | "amended" | "renamed" | "notesOne" | "notes"
+  | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "switched" | "switchedBack" | "handedOff" | "handedFresh" | "attemptsStarted" | "attemptKept" | "attemptsDropped" | "branchFrom" | "automation" | "stackedOn" | "restacked" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed" | "committed" | "amended" | "renamed" | "notesOne" | "notes"
   | "cloudMoving" | "cloudReady" | "cloudPulledOne" | "cloudPulled" | "cloudStoppedIdle" | "cloudStopped" | "cloudFailed" | "cloudBackOne" | "cloudBack"
 > = {
   en: {
@@ -64,6 +64,11 @@ const text: Dict<
     limitGoingOn: "The limit reset. Going on.",
     limitStays: "Won’t go on by itself.",
     switched: "Switched {agent} to {to} — {from} hit its limit.",
+    handedOff: "Handed off from {from} to {to}",
+    handedFresh: "Handed off to a fresh {to} session",
+    attemptsStarted: "Trying {n} ways: {agents}",
+    attemptKept: "Kept {id} out of {n} attempts",
+    attemptsDropped: "Dropped the attempts",
     switchedBack: "Switched {agent} to {to} — {from} hit its limit. Back to it after {time}.",
     branchFrom: "Starts from {from}.",
     automation: "Started by the automation “{name}”.",
@@ -141,6 +146,11 @@ const text: Dict<
     limitGoingOn: "한도 초기화 · 이어서 진행",
     limitStays: "자동 재개 취소",
     switched: "{agent} 계정 전환 · {from} 한도 도달 → {to}",
+    handedOff: "{from}에서 {to}로 인계",
+    handedFresh: "새 {to} 세션으로 인계",
+    attemptsStarted: "{n}가지 방법으로 시도: {agents}",
+    attemptKept: "시도 {n}개 중 {id} 남김",
+    attemptsDropped: "시도 모두 버림",
     switchedBack: "{agent} 계정 전환 · {from} 한도 도달 → {to} · {time} 이후 복귀",
     branchFrom: "{from}에서 시작해요.",
     automation: "자동화 “{name}”에서 시작",
@@ -254,7 +264,7 @@ export type RewoundItem = { kind: "rewound"; key: string; seq: number; to: strin
 export type ComputerAskItem = { kind: "computer_ask"; key: string; seq: number; app: string; answer: null | "once" | "always" | "deny" };
 
 export type Item =
-  | { kind: "user"; key: string; seq: number; text: string; at: number }
+  | { kind: "user"; key: string; seq: number; text: string; at: number; handoff?: boolean }
   | { kind: "system"; key: string; seq: number; text: string; tone: "ok" | "bad" | "neutral"; feature?: string }
   | AgentItem
   | CompactItem
@@ -328,6 +338,8 @@ export function buildTimeline(events: Event[]): Item[] {
   let cloudLabel = "";
   let stackedOn: string | null = null;
   let restacked = false;
+  let handoff = false;
+  const attempts = new Map<number, number>();
   for (const e of events) {
     const k = e.kind;
     if (!["restacked", "branch_updated", "files_changed", "shipped"].includes(k.type)) restacked = false;
@@ -341,7 +353,8 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       case "message_sent": {
         texts.set(e.seq, k.text);
-        push({ kind: "user", key: `u${e.seq}`, text: k.text, at: e.at_ms });
+        push({ kind: "user", key: `u${e.seq}`, text: k.text, at: e.at_ms, handoff });
+        handoff = false;
         const before = current ? runs.get(current) : undefined;
         if (current && before && !before.finished) {
           before.continued = true;
@@ -469,6 +482,28 @@ export function buildTimeline(events: Event[]): Item[] {
           kind: "system",
           key: `s${e.seq}`,
           text: t(k.back_ms == null ? "switched" : "switchedBack", { agent: agentLabel(k.agent), to: k.to_label, from: k.from_label, time: k.back_ms == null ? "" : resetTime(k.back_ms) }),
+          tone: "neutral",
+        });
+        break;
+      case "attempts_started":
+        attempts.set(k.group, k.attempts.length);
+        push({ kind: "system", key: `s${e.seq}`, text: t("attemptsStarted", { n: k.attempts.length, agents: k.attempts.map((a) => agentLabel(a.agent)).join(", ") }), tone: "neutral" });
+        break;
+      case "attempt_picked":
+        push({
+          kind: "system",
+          key: `s${e.seq}`,
+          text: k.winner ? t("attemptKept", { id: k.winner, n: attempts.get(k.group) ?? k.kept.length + 1 }) : t("attemptsDropped"),
+          tone: k.winner ? "ok" : "neutral",
+          feature: k.winner ?? undefined,
+        });
+        break;
+      case "handed_off":
+        handoff = true;
+        push({
+          kind: "system",
+          key: `s${e.seq}`,
+          text: k.from && k.from !== k.to ? t("handedOff", { from: agentLabel(k.from), to: agentLabel(k.to) }) : t("handedFresh", { to: agentLabel(k.to) }),
           tone: "neutral",
         });
         break;

@@ -763,6 +763,55 @@ pub enum Request {
     /// Stops the feature's agent and its workers' agents.
     #[serde(rename = "workers.stop")]
     WorkersStop { repo: String, id: FeatureId },
+    /// Runs the same task on 2–4 attempts at once, each a worker feature in its own folder. An empty task is the spec.
+    #[serde(rename = "attempts.start")]
+    AttemptsStart {
+        repo: String,
+        id: FeatureId,
+        attempts: Vec<tl_core::attempts::AttemptAgent>,
+        #[serde(default)]
+        #[ts(optional)]
+        task: Option<String>,
+    },
+    #[serde(rename = "attempts.get")]
+    AttemptsGet { repo: String, id: FeatureId },
+    /// One attempt's changes as a patch.
+    #[serde(rename = "attempts.diff")]
+    AttemptsDiff { repo: String, id: FeatureId, attempt: FeatureId },
+    /// A read-only agent compares the settled attempts and recommends one.
+    #[serde(rename = "attempts.compare")]
+    AttemptsCompare { repo: String, id: FeatureId, #[serde(default)] #[ts(optional)] agent: Option<String> },
+    /// Takes the winner's changes into the feature (none: drops every attempt), keeps the `keep` folders and removes the rest.
+    #[serde(rename = "attempts.pick")]
+    AttemptsPick {
+        repo: String,
+        id: FeatureId,
+        #[serde(default)]
+        #[ts(optional)]
+        winner: Option<FeatureId>,
+        #[serde(default)]
+        #[ts(optional)]
+        keep: Option<Vec<FeatureId>>,
+    },
+    /// The note another agent, or a fresh session, would start with.
+    #[serde(rename = "handoff.draft")]
+    HandoffDraft { repo: String, id: FeatureId, #[serde(default)] #[ts(optional)] agent: Option<String> },
+    /// Hands the feature to `agent` (or a fresh session of the same one) with the note. `stop` stops a running agent first; otherwise the note waits for its turn to end.
+    #[serde(rename = "handoff.send")]
+    HandoffSend {
+        repo: String,
+        id: FeatureId,
+        note: String,
+        #[serde(default)]
+        #[ts(optional)]
+        agent: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        stop: Option<bool>,
+        #[serde(default)]
+        #[ts(optional)]
+        model: Option<tl_core::ModelChoice>,
+    },
     /// Opens a new terminal tab in the feature's folder; replies with its pane id.
     #[serde(rename = "term.new")]
     TermNew { repo: String, id: FeatureId, #[serde(default)] #[ts(optional)] agent: Option<String> },

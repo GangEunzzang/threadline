@@ -22,7 +22,7 @@ import { SignInButton } from "../../entities/account";
 const text: Dict<
   | "workedThrough" | "planLabel" | "planTitle" | "planEnded" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn" | "tokens" | "stopped"
   | "attachTitle" | "suggested" | "criterion" | "decision" | "addToSpec" | "added" | "dropHint" | "loading" | "jump"
-  | "pausedUntil" | "dontResume" | "dontResumeTitle"
+  | "pausedUntil" | "dontResume" | "dontResumeTitle" | "handoffNote"
 > = {
   en: {
     workedThrough: "Worked through {n} steps",
@@ -47,6 +47,7 @@ const text: Dict<
     loading: "Loading the thread…",
     jump: "Jump to latest",
     pausedUntil: "Goes on at {time}",
+    handoffNote: "Handoff note",
     dontResume: "Don’t go on",
     dontResumeTitle: "Keep the run stopped; send a message when you want it to go on",
   },
@@ -73,6 +74,7 @@ const text: Dict<
     loading: "대화를 불러오는 중…",
     jump: "최신으로 이동",
     pausedUntil: "{time}에 자동 재개",
+    handoffNote: "인계 메모",
     dontResume: "재개 안 함",
     dontResumeTitle: "실행 멈춘 상태 유지 · 이어 가려면 메시지 전송",
   },
@@ -229,7 +231,17 @@ function AgentMessage({ item, running, spec, tools, ctx }: { item: AgentItem; ru
 }
 
 function Row({ item, running, spec, tools, ctx }: { item: Item; running: boolean; spec: SpecLink; tools: (item: Item) => ToolLink; ctx: Ctx }) {
+  const t = useT(text);
   const rows = (list: Item[]) => list.map((i) => <Row key={i.key} item={i} running={running} spec={spec} tools={tools} ctx={ctx} />);
+  if (item.kind === "user" && item.handoff)
+    return (
+      <details className={styles.handoffNote}>
+        <summary>{t("handoffNote")}</summary>
+        <div className={styles.handoffBody} data-selectable>
+          <Markdown text={item.text} />
+        </div>
+      </details>
+    );
   if (item.kind === "user")
     return (
       <UserRow feature={ctx.feature} seq={item.seq} text={item.text}>

@@ -798,6 +798,10 @@ impl FeatureView {
                 | EventKind::Committed { .. }
                 | EventKind::LineNotes { .. }
                 | EventKind::ReviewMarked { .. }
+                | EventKind::AttemptsStarted { .. }
+                | EventKind::AttemptsReviewStarted { .. }
+                | EventKind::AttemptPicked { .. }
+                | EventKind::HandedOff { .. }
                 | EventKind::FilesSnapshot { .. }
                 | EventKind::AgentCheckpoint { .. }
                 | EventKind::Rewound { .. }

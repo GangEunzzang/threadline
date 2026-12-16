@@ -122,6 +122,8 @@ struct Inner {
     stopped: Mutex<std::collections::HashSet<FeatureId>>,
     /// Runs stopped so the queue can go out now; what is queued goes out as soon as they end.
     steering: Mutex<std::collections::HashSet<FeatureId>>,
+    /// Handoffs waiting for the running agent to stop or finish its turn.
+    handoffs: Mutex<HashMap<FeatureId, session::PendingHandoff>>,
     /// When each remote branch was last fetched, by name.
     fetched: Mutex<HashMap<String, i64>>,
     pr_polls: Mutex<HashMap<FeatureId, ship::Poll>>,
@@ -186,6 +188,7 @@ impl App {
                 turns: Mutex::new(()),
                 stopped: Mutex::new(Default::default()),
                 steering: Mutex::new(Default::default()),
+                handoffs: Mutex::new(HashMap::new()),
                 allowed_once: Mutex::new(HashMap::new()),
                 doc_drafts: Mutex::new(HashMap::new()),
                 docs_cache: Mutex::new(None),
