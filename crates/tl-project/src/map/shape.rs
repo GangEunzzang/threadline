@@ -118,7 +118,14 @@ pub(crate) fn singular(word: &str) -> String {
 }
 
 const GENERIC: &[&str] = &["id", "slug", "token", "uuid", "key", "url", "path", "code", "name", "hash", "params", "rest", "all", "catchall", "*", "index", "page", "handle"];
-const VERBS: &[&str] = &["edit", "new", "create", "add", "compose", "upload", "import", "invite", "duplicate"];
+/// `Email domains` → `email domains`, leaving acronyms like `SSO` alone.
+fn lower_words(s: &str) -> String {
+    s.split(' ').map(|w| if w.len() > 1 && w.chars().all(|c| c.is_uppercase() || c.is_ascii_digit()) { w.to_string() } else { w.to_lowercase() }).collect::<Vec<_>>().join(" ")
+}
+
+const COLLECTIONS: &[&str] = &["feed", "inbox", "blog", "history", "gallery", "library", "catalog", "archive", "news", "timeline", "queue", "board", "explore", "discover", "search", "shop", "store", "book"];
+const TOKENS: &[&str] = &["token", "code", "hash", "key", "secret", "otp"];
+const VERBS: &[&str] = &["edit", "new", "create", "add", "compose", "upload", "import", "invite", "duplicate", "cancel", "reschedule", "preview", "confirm"];
 
 /// `postId` → `post`, `teamUrl` → `team`; none for `id`, `slug` and the like.
 fn param_noun(name: &str) -> Option<String> {
@@ -134,11 +141,14 @@ fn param_noun(name: &str) -> Option<String> {
 
 /// `export default function DocumentEditPage` → `Document edit`.
 pub(crate) fn component_name(text: &str) -> Option<String> {
-    let i = text.find("export default function ")?;
-    let rest = &text[i + "export default function ".len()..];
-    let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+    let name: String = if let Some(i) = text.find("export default function ") {
+        text[i + "export default function ".len()..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect()
+    } else {
+        let i = text.find(" as default }")?;
+        text[..i].rsplit(['{', ',', ' ']).next()?.to_string()
+    };
     let mut n = name.as_str();
-    for suffix in ["Page", "Screen", "Route", "View", "Component"] {
+    for suffix in ["Page", "Screen", "Route", "View", "Component", "Details", "Detail"] {
         n = n.strip_suffix(suffix).unwrap_or(n);
     }
     let n = n.trim_matches('_');
@@ -179,10 +189,17 @@ pub(crate) fn screen_name(segs: &[Seg], title: Option<&str>, component: Option<&
                     return format!("{} {}", sentence(v), singular(&noun).replace(['-', '_'], " ").to_lowercase());
                 }
             }
+            let statics: Vec<&String> = own.iter().filter_map(|s| if let Seg::Static(x) = s { Some(x) } else { None }).collect();
+            if TOKENS.contains(&name.to_lowercase().as_str()) && !statics.is_empty() {
+                let tail: Vec<&str> = statics[statics.len().saturating_sub(2)..].iter().map(|s| s.as_str()).collect();
+                return format!("{} link", sentence(&tail.join(" ")));
+            }
             match (param_noun(name), prev) {
                 (Some(noun), _) => sentence(&noun),
                 (None, Some(p)) if *rest => format!("{} page", sentence(&p)),
-                (None, Some(p)) => format!("{} detail", sentence(&singular(&p))),
+                (None, Some(p)) if singular(&p) != p => sentence(&singular(&p)),
+                (None, Some(p)) if COLLECTIONS.contains(&p.to_lowercase().as_str()) => format!("{} item", sentence(&p)),
+                (None, Some(p)) => sentence(&p),
                 (None, None) if *rest => "Page".into(),
                 (None, None) => "Detail".into(),
             }
@@ -326,21 +343,51 @@ pub(crate) fn shape(found: &[Found], components: &[Option<String>]) -> Vec<Shape
             Shaped { area: area_name(&key[r], &found[r]), name: screen_name(s, found[i].title.as_deref(), components[i].as_deref()), parent: parent[i], kind }
         })
         .collect();
-    let mut by_name: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
+    let mut by_name: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (i, s) in out.iter().enumerate() {
-        by_name.entry((s.area.clone(), s.name.clone())).or_default().push(i);
+        by_name.entry(s.name.to_lowercase()).or_default().push(i);
     }
-    for ((_, _), list) in by_name.into_iter().filter(|(_, l)| l.len() > 1) {
-        let scopes: Vec<Option<String>> = list
+    for (_, list) in by_name.into_iter().filter(|(_, l)| l.len() > 1) {
+        let scopes: Vec<Option<String>> = list.iter().map(|&i| segs[i][..scope_len(&segs[i])].iter().find_map(|x| if let Seg::Param { name, .. } = x { param_noun(name) } else { None })).collect();
+        let differ = scopes.iter().collect::<BTreeSet<_>>().len() > 1;
+        let home: Vec<bool> = list.iter().map(|&i| out[i].area.to_lowercase().contains(&singular(&out[i].name.to_lowercase()))).collect();
+        let homes = home.iter().filter(|h| **h).count();
+        let names: Vec<String> = list.iter().map(|&i| out[i].name.clone()).collect();
+        let plan: Vec<Option<String>> = list
             .iter()
-            .map(|&i| segs[i][..scope_len(&segs[i])].iter().find_map(|x| if let Seg::Param { name, .. } = x { param_noun(name) } else { None }))
+            .enumerate()
+            .map(|(n, &i)| {
+                let shared = list.iter().filter(|&&j| out[j].area == out[i].area).count() > 1;
+                let scope = scopes[n].as_deref().map(|s| format!("{} ({})", names[n], sentence(s).to_lowercase()));
+                let unique = scopes[n].is_some() && scopes.iter().filter(|x| **x == scopes[n]).count() == 1;
+                if out[i].parent.is_some_and(|p| out[p].name.eq_ignore_ascii_case(&names[n])) {
+                    Some(format!("{} detail", names[n]))
+                } else if home[n] && homes == 1 {
+                    None
+                } else if differ && unique {
+                    scope
+                } else if !shared && !out[i].area.contains(' ') && !names[n].to_lowercase().starts_with(&out[i].area.to_lowercase()) {
+                    Some(format!("{} {}", out[i].area, lower_words(&names[n])))
+                } else if !shared {
+                    Some(format!("{} ({})", names[n], out[i].area.to_lowercase()))
+                } else {
+                    scope
+                }
+            })
             .collect();
         for (n, &i) in list.iter().enumerate() {
-            if let Some(scope) = &scopes[n] {
-                out[i].name = format!("{} ({})", out[i].name, sentence(scope).to_lowercase());
-            } else if out[i].kind == ScreenKind::Detail && !out[i].name.ends_with("detail") {
-                out[i].name = format!("{} detail", out[i].name);
+            if let Some(name) = &plan[n] {
+                out[i].name = name.clone();
             }
+        }
+    }
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    for s in &out {
+        *seen.entry(s.name.to_lowercase()).or_default() += 1;
+    }
+    for (i, s) in out.iter_mut().enumerate() {
+        if seen[&s.name.to_lowercase()] > 1 && !(s.kind != ScreenKind::Detail && found[i].route.trim_matches('/').is_empty()) {
+            s.name = format!("{} ({})", s.name, found[i].route);
         }
     }
     out
@@ -359,7 +406,11 @@ mod tests {
         assert_eq!(name("/"), "Home");
         assert_eq!(name("/payment-methods"), "Payment methods");
         assert_eq!(name("/editor/[postId]"), "Post");
-        assert_eq!(name("/documents/:id"), "Document detail");
+        assert_eq!(name("/documents/:id"), "Document");
+        assert_eq!(name("/feed/[id]"), "Feed item");
+        assert_eq!(name("/transaction/[id]"), "Transaction");
+        assert_eq!(name("/team/verify/email/:token"), "Verify email link");
+        assert_eq!(name("/reset-password/:token"), "Reset password link");
         assert_eq!(name("/documents/:id/edit"), "Edit document");
         assert_eq!(name("/documents/:id/logs"), "Document logs");
         assert_eq!(name("/t/:teamUrl/documents"), "Documents");
@@ -367,7 +418,7 @@ mod tests {
         assert_eq!(name("/[emailAccountId]/bulk-unsubscribe"), "Bulk unsubscribe");
         assert_eq!(name("/assistant/rule/create"), "Create rule");
         assert_eq!(name("/blog/[...slug]"), "Blog page");
-        assert_eq!(name("/categories/[id]"), "Category detail");
+        assert_eq!(name("/categories/[id]"), "Category");
         assert_eq!(name("/wishlist.html"), "Wishlist");
         assert_eq!(name("/embed/authoring/document/edit/:id"), "Edit document");
         assert_eq!(name("/signin"), "Sign in");
@@ -380,5 +431,6 @@ mod tests {
         assert_eq!(component_name("export default function DocumentEditPage() {}").as_deref(), Some("Document edit"));
         assert_eq!(component_name("export default function Page() {}"), None);
         assert_eq!(component_name("export default function Post() {}").as_deref(), Some("Post"));
+        assert_eq!(component_name("export { PostDetailScreen as default } from '@/features/feed/post-detail-screen';").as_deref(), Some("Post"));
     }
 }

@@ -1116,16 +1116,17 @@
               "command": "node apps/desktop/e2e/run.mjs map"
             },
             {
-              "name": "Draft the map from code",
+              "name": "The map drafts itself",
               "steps": [
-                "Open a repository without threadline/map.json",
+                "Open a set-up repository without threadline/map.json",
                 "Sidebar → Map",
-                "Draft the map from code",
+                "Wait for the map",
+                "Open one whose map is kept by hand",
                 "Edit as JSON",
                 "Save map"
               ],
-              "pass_when": "A draft with its screen and area counts appears, opens as JSON and saves",
-              "watch_out": "Drafts read routes only inside the app folder from Repository setup.",
+              "pass_when": "The map appears with no click and lands in a commit of its own; with the map kept by hand a draft preview opens by itself and one click saves it",
+              "watch_out": "Drafts read routes only inside the app folder from Repository setup; a repository that isn't set up gets the preview, not a commit.",
               "command": "node apps/desktop/e2e/run.mjs map"
             },
             {

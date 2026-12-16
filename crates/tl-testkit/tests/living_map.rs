@@ -321,3 +321,21 @@ fn a_merged_pull_request_brings_its_routes_and_shipping_writes_the_feature_doc()
     assert!(!p.app.follow_code().expect("looks").follows);
     assert_eq!(p.app.feature_map().expect("map").living.updates.len(), 1, "a map changed only by hand doesn't follow");
 }
+
+#[test]
+fn a_repository_without_a_map_gets_one_drafted_unless_the_map_is_manual() {
+    let drafted = shop(vec![screen("home", "/", "index.html"), screen("cart", "/cart", "src/cart.js")]);
+    let p = parts(RepoConfig::default());
+    *p.maps.1.lock().expect("lock") = Some(drafted.clone());
+    p.app.follow_code().expect("follows");
+    assert_eq!(p.maps.0.lock().expect("lock").clone(), Some(drafted.clone()), "the first look drafts and saves the map");
+    *p.maps.1.lock().expect("lock") = Some(shop(vec![screen("home", "/", "index.html"), screen("cart", "/cart", "src/cart.js"), screen("about", "/about", "about.html")]));
+    moved(&p, "beef", vec![commit("e4f5a6b", "Add about", &["about.html"])]);
+    let life = p.app.follow_code().expect("follows");
+    assert_eq!(life.updates[0].changes.iter().map(|c| (c.kind, c.screen.as_str())).collect::<Vec<_>>(), vec![(MapChangeKind::Added, "about")], "then it follows commits from there");
+
+    let manual = parts(RepoConfig { manual_map: true, ..RepoConfig::default() });
+    *manual.maps.1.lock().expect("lock") = Some(drafted);
+    manual.app.follow_code().expect("follows");
+    assert_eq!(manual.maps.0.lock().expect("lock").clone(), None, "a manual map waits for a person");
+}

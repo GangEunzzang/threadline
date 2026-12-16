@@ -336,7 +336,16 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
     },
     [repo.path, closeViewer],
   );
-  const draft = useMutation({ mutationFn: () => call("map.draft", { repo: repo.path }), onSuccess: (m) => setEditing({ map: m, drafted: true }) });
+  const [noRoutes, setNoRoutes] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const draft = useMutation({
+    mutationFn: () => call("map.draft", { repo: repo.path }),
+    onSuccess: (m) => {
+      const found = m.areas.some((a) => a.screens.length > 0);
+      setNoRoutes(!found);
+      if (found) setEditing({ map: m, drafted: true });
+    },
+  });
   const checkout = useCheckoutGate(repo.path);
   const setQueue = useCallback((queue: MapView["queue"]) => client.setQueryData<MapView>(["map", repo.path], (old) => (old ? { ...old, queue } : old)), [client, repo.path]);
   const ready = useReadyGate(repo.path, setQueue);
@@ -349,6 +358,15 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
   });
   const follow_ = followed.mutate;
   useEffect(() => follow_(), [repo.path, follow_]);
+  const autoDrafted = useRef<string | null>(null);
+  const settled = followed.isSuccess || followed.isError;
+  const missing = map.data && !map.data.exists && !map.isFetching;
+  const draft_ = draft.mutate;
+  useEffect(() => {
+    if (!settled || !missing || editing || autoDrafted.current === repo.path) return;
+    autoDrafted.current = repo.path;
+    draft_();
+  }, [settled, missing, editing, repo.path, draft_]);
   const runAgain = useMutation({
     mutationFn: (screen: string) => call("map.run", { repo: repo.path, screen }),
     onSuccess: (m, screen) => {
@@ -439,17 +457,23 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
           {ready.error && <Notice onDismiss={ready.clearError}>{ready.error}</Notice>}
           {runAll.error && <Notice onDismiss={() => runAll.reset()}>{runAll.error.message}</Notice>}
           {stopAll.error && <Notice onDismiss={() => stopAll.reset()}>{stopAll.error.message}</Notice>}
-          {!v && !map.error && <Skeleton />}
+          {((!v && !map.error) || (v && !v.exists && !editing && !noRoutes && !dismissed && !draft.error)) && <Skeleton />}
           {editing?.json ? (
             <Editor key={JSON.stringify(editing.map).length} repo={repo.path} map={editing.map} onDone={() => setEditing(null)} />
           ) : editing ? (
-            <MapEditor repo={repo.path} map={editing.map} drafted={editing.drafted} onJson={(m) => setEditing({ map: m, drafted: editing.drafted, json: true })} onDone={() => setEditing(null)} />
-          ) : v && !v.exists ? (
+            <MapEditor repo={repo.path} map={editing.map} drafted={editing.drafted} onJson={(m) => setEditing({ map: m, drafted: editing.drafted, json: true })}
+              onDone={() => {
+                setEditing(null);
+                setDismissed(!v?.exists);
+              }}
+            />
+          ) : v && !v.exists && (noRoutes || dismissed || draft.error) ? (
             <div className={styles.empty}>
               <span className={styles.emptyIcon}>
                 <Icon name="globe" size={20} />
               </span>
               <h1 className={styles.hero}>{t("heroEmpty")}</h1>
+              {noRoutes && <p className={styles.help}>{t("noRoutes")}</p>}
               <p className={styles.help}>
                 {t("emptyHelp")}
                 <code>threadline/map.json</code>
@@ -460,7 +484,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
               </Button>
             </div>
           ) : (
-            v && (
+            v?.exists && (
               <>
                 <section className={styles.summary}>
                   <div className={styles.summaryText}>

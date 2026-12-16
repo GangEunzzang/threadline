@@ -157,7 +157,7 @@ mod tests {
         let screens: Vec<(&str, &str, &str)> = map.areas.iter().flat_map(|a| a.screens.iter().map(move |s| (a.name.as_str(), s.name.as_str(), s.route.as_str()))).collect();
         assert!(screens.contains(&("Home", "Home", "/")));
         assert!(screens.contains(&("Settings", "Billing", "/settings/billing")));
-        assert!(screens.contains(&("Orders", "Order detail", "/orders/:id")));
+        assert!(screens.contains(&("Orders", "Order", "/orders/:id")));
         let billing = map.areas.iter().flat_map(|a| &a.screens).find(|s| s.route == "/settings/billing").expect("billing");
         assert_eq!(billing.journeys.iter().map(|j| j.name.as_str()).collect::<Vec<_>>(), vec!["changes the card", "shows invoices"]);
         assert_eq!(billing.journeys[0].command.as_deref(), Some("npx playwright test"));
@@ -288,7 +288,7 @@ mod tests {
         let routes: Vec<&str> = got.iter().map(|r| r.2.as_str()).collect();
         assert!(!routes.iter().any(|r| r.contains("api") || r.contains("folder") || r.contains("settings/profile") && false || *r == "/flat" || *r == "/*" || r.contains("ingest") || r.contains("docs")), "{routes:?}");
         assert!(got.contains(&row("Documents", "Documents", "/t/:teamUrl/documents", None, ScreenKind::Page)), "{got:#?}");
-        assert!(got.contains(&row("Documents", "Signing", "/t/:teamUrl/documents/:id", Some("t-teamurl-documents"), ScreenKind::Detail)) || got.contains(&row("Documents", "Document detail", "/t/:teamUrl/documents/:id", Some("t-teamurl-documents"), ScreenKind::Detail)), "{got:#?}");
+        assert!(got.contains(&row("Documents", "Document", "/t/:teamUrl/documents/:id", Some("t-teamurl-documents"), ScreenKind::Detail)), "{got:#?}");
         assert!(got.contains(&row("Documents", "Edit document", "/t/:teamUrl/documents/:id/edit", Some("t-teamurl-documents-id"), ScreenKind::Page)), "{got:#?}");
         assert!(got.contains(&row("Settings", "General (team)", "/t/:teamUrl/settings/general", None, ScreenKind::Page)), "{got:#?}");
         assert!(got.contains(&row("Settings", "General (org)", "/o/:orgUrl/settings/general", None, ScreenKind::Page)), "{got:#?}");

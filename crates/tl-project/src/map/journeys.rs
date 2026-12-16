@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub(crate) const PER_SCREEN: usize = 20;
+pub(crate) const PER_SCREEN: usize = 12;
 
 pub(crate) struct TestFile {
     pub path: String,
@@ -183,34 +183,49 @@ pub(crate) fn link(screens: &[(String, String)], screen_imports: &[BTreeSet<Stri
             *importers.entry(f.as_str()).or_default() += 1;
         }
     }
-    let mut out: Vec<Vec<(String, String)>> = vec![Vec::new(); screens.len()];
+    let mut hits: Vec<Vec<(u8, usize)>> = vec![Vec::new(); screens.len()];
+    let mut reach: Vec<usize> = vec![0; tests.len()];
     for (i, (route, file)) in screens.iter().enumerate() {
         let own: Vec<&str> = screen_imports[i].iter().map(String::as_str).filter(|f| importers.get(f) == Some(&1)).collect();
         let dir = dir_of(file);
         let page_like = matches!(test_stem(file), "page" | "index" | "route" | "_index");
         let needle = visit_needle(route);
         let last = route.rsplit('/').find(|p| !p.is_empty() && !p.contains([':', '[', '*', '{', '('])).unwrap_or("").to_lowercase();
-        for t in tests {
+        for (k, t) in tests.iter().enumerate() {
             let tdir = dir_of(&t.path);
             let tdir = tdir.strip_suffix("/__tests__").unwrap_or(tdir);
-            let imported = t.imports.contains(file) || own.iter().any(|f| t.imports.contains(*f));
-            let beside = tdir == dir && (page_like || test_stem(&t.path) == test_stem(file));
-            let visits = is_e2e(&t.path) && needle.as_ref().is_some_and(|n| n.found_in(&t.text));
-            let named = last.len() >= 3 && is_e2e(&t.path) && test_stem(&t.path).to_lowercase() == last;
-            if !(imported || beside || visits || named || screens.len() == 1) {
+            let score = if t.imports.contains(file) || tdir == dir && (page_like || test_stem(&t.path) == test_stem(file)) {
+                4
+            } else if own.iter().any(|f| t.imports.contains(*f)) {
+                3
+            } else if last.len() >= 3 && is_e2e(&t.path) && test_stem(&t.path).to_lowercase() == last {
+                2
+            } else if is_e2e(&t.path) && needle.as_ref().is_some_and(|n| n.found_in(&t.text)) || screens.len() == 1 {
+                1
+            } else {
                 continue;
-            }
-            for n in &t.names {
-                if out[i].len() >= PER_SCREEN {
-                    break;
-                }
-                if !out[i].iter().any(|(name, _)| name == n) {
-                    out[i].push((n.clone(), t.path.clone()));
-                }
-            }
+            };
+            hits[i].push((score, k));
+            reach[k] += 1;
         }
     }
-    out
+    hits.into_iter()
+        .map(|mut list| {
+            list.sort_by_key(|&(score, k)| (std::cmp::Reverse(score), reach[k], tests[k].path.clone()));
+            let mut out: Vec<(String, String)> = Vec::new();
+            for (_, k) in list {
+                for n in &tests[k].names {
+                    if out.len() >= PER_SCREEN {
+                        return out;
+                    }
+                    if !out.iter().any(|(name, _)| name == n) {
+                        out.push((n.clone(), tests[k].path.clone()));
+                    }
+                }
+            }
+            out
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -241,7 +256,7 @@ mod tests {
         ];
         let got = link(&screens, &imports, &tests);
         let names = |i: usize| got[i].iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>();
-        assert_eq!(names(0)[..2], ["charges", "case 0"], "a component only it imports, deduped, then a visit");
+        assert_eq!(names(0)[..2], ["charges", "case 0"], "a component only it imports first, deduped, then a visit");
         assert_eq!(got[0].len(), PER_SCREEN);
         assert_eq!(names(1), vec!["lists mail"], "a shared util's test belongs to no screen");
         assert_eq!(names(2), vec!["opens a document"]);
