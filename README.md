@@ -57,7 +57,11 @@ Threadline drafts a map of your app's screens from its routes and tests. Every s
 
 <img src="docs/assets/readme/map.png" alt="The feature map: screen cards by area with screenshots and health">
 
+<img src="docs/assets/readme/compare.png" alt="Before and after of the Cart screen, with the changed area boxed">
+
 ## Stay on top of many agents
+
+<img src="docs/assets/readme/brief.png" alt="The Brief page: what needs you, with one action per row, and what changed">
 
 - **Brief.** One page with what needs you (questions first, then ready to ship, then approvals), what is blocked, and what changed since you last looked. Optional daily summary to macOS, Slack or Discord.
 - **Review packs.** Each finished feature on one page: what was asked, the diff by area, the screens it changed, checks and the recording. <kbd>J</kbd>/<kbd>K</kbd> to move, <kbd>A</kbd> to approve, <kbd>R</kbd> to send back.
