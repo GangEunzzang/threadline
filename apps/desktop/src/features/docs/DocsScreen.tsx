@@ -19,7 +19,7 @@ import styles from "./Docs.module.css";
 const text: Dict<
   | "docs" | "search" | "searchLabel" | "clear" | "setup" | "reload" | "loadFailed" | "loadFailedTitle" | "pick" | "missing" | "accepted" | "open" | "dismissed" | "undo" | "otherChanges" | "change"
   | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "totalOne" | "dupesOne" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
-  | "modes" | "byType" | "bySite" | "byFolder" | "staleTitle" | "staleBody" | "staleBodyOne" | "staleBodyLater" | "draftUpdate" | "markReviewed" | "updating" | "stop" | "dupOf" | "openDup" | "andMore" | "sortAgent" | "sorting"
+  | "modes" | "byType" | "bySite" | "byFolder" | "staleTitle" | "staleBody" | "staleBodyOne" | "staleBodyLater" | "draftUpdate" | "markReviewed" | "updating" | "stop" | "dupOf" | "openDup" | "andMore" | "sortAgent" | "sorting" | "starterReady" | "starterReadyBody" | "starterReadyBodyOne" | "starterDrafting" | "starterDraftingBody"
 > = {
   en: {
     docs: "Docs",
@@ -69,6 +69,11 @@ const text: Dict<
     openDup: "Open it",
     andMore: "and {n} more",
     sortAgent: "Sort with agent",
+    starterReady: "Starter docs are ready",
+    starterReadyBody: "{n} docs wait in {id}: {list}. Ship it to add them to the repository.",
+    starterReadyBodyOne: "1 doc waits in {id}: {list}. Ship it to add it to the repository.",
+    starterDrafting: "Drafting starter docs…",
+    starterDraftingBody: "An agent is reading the code and the map to write a README, an overview and a page per map area. You review them before anything is added.",
     sorting: "Sorting…",
   },
   ko: {
@@ -119,6 +124,11 @@ const text: Dict<
     openDup: "열기",
     andMore: "외 {n}개",
     sortAgent: "에이전트로 정리",
+    starterReady: "시작 문서 준비 완료",
+    starterReadyBody: "{id}에 문서 {n}개가 기다리고 있어요: {list}. 출시하면 저장소에 추가돼요.",
+    starterReadyBodyOne: "{id}에 문서 1개가 기다리고 있어요: {list}. 출시하면 저장소에 추가돼요.",
+    starterDrafting: "시작 문서를 만드는 중…",
+    starterDraftingBody: "에이전트가 코드와 지도를 읽고 README, 개요, 지도 영역별 문서를 쓰고 있어요. 추가하기 전에 확인해요.",
     sorting: "정리하는 중…",
   },
 };
@@ -383,6 +393,44 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { rep
           <StateCard icon="alert" tone="bad" title={t("loadFailedTitle")} actions={<Button onClick={() => void docs.refetch()}>{t("reload")}</Button>}>
             {docs.error.message}
           </StateCard>
+        </div>
+      </>
+    );
+  }
+
+  const starter = drafts.find((d) => d.doc === "" && d.state === "drafting") ?? null;
+  const readyStarter = all.length === 0 ? (docs.data?.ready[0] ?? null) : null;
+  if (all.length === 0 && pending.length === 0 && (starter || readyStarter)) {
+    return (
+      <>
+        {header}
+        <div className={styles.startPage}>
+          {readyStarter ? (
+            <StateCard
+              icon="docs"
+              tone="you"
+              title={t("starterReady")}
+              actions={
+                <Button kind="primary" onClick={() => go({ name: "feature", id: readyStarter.feature })}>
+                  {t("open", { id: readyStarter.feature })}
+                </Button>
+              }
+            >
+              {t.plural(readyStarter.paths.length, "starterReadyBodyOne", "starterReadyBody", { id: readyStarter.feature, list: readyStarter.paths.join(", ") })}
+            </StateCard>
+          ) : (
+            <StateCard
+              icon="docs"
+              title={t("starterDrafting")}
+              actions={
+                <Button kind="ghost" onClick={() => starter && stop.mutate(starter.feature)}>
+                  {t("stop")}
+                </Button>
+              }
+            >
+              {t("starterDraftingBody")}
+            </StateCard>
+          )}
         </div>
       </>
     );

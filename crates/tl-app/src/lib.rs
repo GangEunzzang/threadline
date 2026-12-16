@@ -99,6 +99,8 @@ struct Inner {
     docs_cache: Mutex<Option<docs::DocsCache>>,
     /// An agent is sorting docs no rule could place.
     docs_sorting: Mutex<bool>,
+    /// Held while deciding whether to start starter docs, so two requests at once start one round.
+    docs_starting: Mutex<()>,
     queue: Mutex<map::Queue>,
     /// Held while map runs are finished and saved, so each finish is recorded once.
     settling: Mutex<()>,
@@ -183,6 +185,7 @@ impl App {
                 doc_drafts: Mutex::new(HashMap::new()),
                 docs_cache: Mutex::new(None),
                 docs_sorting: Mutex::new(false),
+                docs_starting: Mutex::new(()),
                 fetched: Mutex::new(HashMap::new()),
                 pr_polls: Mutex::new(HashMap::new()),
                 cloud_synced: Mutex::new(HashMap::new()),

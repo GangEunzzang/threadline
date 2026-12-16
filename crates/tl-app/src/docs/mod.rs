@@ -130,7 +130,11 @@ impl App {
         if !unsorted.is_empty() && self.agent_driver(None).is_ok() {
             let _ = self.start_sort(built, &unsorted);
         }
-        if built.docs.is_empty() && !built.map.areas.is_empty() && !self.updating_any("") {
+        if built.docs.is_empty()
+            && !built.map.areas.is_empty()
+            && let Ok(_once) = self.inner.docs_starting.try_lock()
+            && !self.updating_any("")
+        {
             let _ = self.start_docs_with(true);
         }
     }

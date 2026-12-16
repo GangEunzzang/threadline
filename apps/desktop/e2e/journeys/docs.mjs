@@ -152,20 +152,21 @@ export default {
       ]);
       t.scenario([{ mode: "plan", match: "almost no docs", text: reply, result: reply }]);
       await t.open(t.fixture("pocket", { drop: ["README.md", "mobile/README.md", "mobile/ARCHITECTURE.md", "mobile/AGENTS.md", "mobile/CLAUDE.md"] }), { name: "docs" });
-      await t.see(t.page.getByRole("button", { name: /Write starter docs/ }).first(), 30_000);
-      await t.see("2 docs · ready to ship");
+      await t.see("Starter docs are ready", 30_000);
+      await t.see(/2 docs wait in FEAT-1: README\.md, docs\/areas\/budget\.md/);
       const prompt = t.calls("claude").map((c) => c.prompt ?? "").find((p) => p.includes("almost no docs")) ?? "";
       if (!prompt.includes("one page per map area")) throw new Error("the starter round didn't ask for a page per area");
     });
     await t.step("It waits as one feature to ship", async () => {
-      await t.tap(t.page.getByRole("button", { name: /Write starter docs/ }).first());
+      await t.tap(t.page.getByRole("button", { name: "Open FEAT-1" }));
       await t.see(t.page.getByText(/Write starter docs/).first());
+      if ((await t.rpc("features.list", { repo: t.repo })).length !== 1) throw new Error("more than one starter round started");
     });
     await t.step("Dark, in Korean", async () => {
       await t.nav("Docs");
       await t.theme("dark");
       await t.lang("ko");
-      await t.see(t.page.getByText("검토할 변경").first());
+      await t.see("시작 문서 준비 완료");
     });
   },
 };
