@@ -75,7 +75,11 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::TermOpen { repo, id, resume } => json(repos.get(&repo)?.open_terminal(&id, resume).map_err(e)?),
         Request::TermLayout { repo, id } => json(repos.get(&repo)?.term_layout(&id).map_err(e)?),
         Request::TermSave { repo, id, layout } => json(repos.get(&repo)?.save_term_layout(&id, layout).map_err(e)?),
-        Request::TermAttach { repo, id, pane, cols, rows, restart } => json(repos.get(&repo)?.attach_pane(&id, &pane, cols, rows, restart).map_err(e)?),
+        Request::TermAttach { repo, id, pane, cols, rows, restart } => {
+            let attached = repos.get(&repo)?.attach_pane(&id, &pane, cols, rows, restart).map_err(e)?;
+            repos.term_agents.own(&pane, &repo, &id);
+            json(attached)
+        }
         Request::TermWrite { repo, pane, data } => json(repos.get(&repo)?.write_pane(&pane, &data).map_err(e)?),
         Request::TermResize { repo, pane, cols, rows } => json(repos.get(&repo)?.resize_pane(&pane, cols, rows).map_err(e)?),
         Request::MessageSend { repo, id, text, agent, allow_commands, attachments, target, model } => {
@@ -509,7 +513,11 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             let req = tl_app::orchestration::WorkerRequest { title, task, agent, from, after: after.unwrap_or_default(), read_only: read_only.unwrap_or(false) };
             json(repos.get(&repo)?.start_worker(&parent, req).map_err(e)?)
         }
-        Request::TermNew { repo, id, agent } => json(repos.get(&repo)?.new_pane(&id, agent).map_err(e)?),
+        Request::TermNew { repo, id, agent } => {
+            let pane = repos.get(&repo)?.new_pane(&id, agent).map_err(e)?;
+            repos.term_agents.own(&pane, &repo, &id);
+            json(pane)
+        }
         Request::WorkersGet { repo, id } => json(repos.get(&repo)?.workers(&id).map_err(e)?),
         Request::WorkerChanges { repo, parent, worker } => {
             let (snapshot, diff) = repos.get(&repo)?.worker_changes(&parent, &worker).map_err(e)?;
@@ -533,6 +541,14 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::McpClients => json(crate::agent_links::list(&repos.data_dir)),
         Request::McpConnect { client } => json(crate::agent_links::connect(&repos.data_dir, &client)?),
         Request::McpDisconnect { client } => json(crate::agent_links::disconnect(&repos.data_dir, &client)?),
+        Request::TermAgentsList => json(repos.term_agents_list()),
+        Request::TermAgentReport { pane, agent, event, prompt, message, kind } => {
+            repos.term_agent_report(&pane, &agent, &tl_core::term_agent::HookCall { event, prompt, message, kind })?;
+            json(())
+        }
+        Request::AgentHooksStatus => json(crate::agent_hooks::status()),
+        Request::AgentHooksInstall { agents } => json(crate::agent_hooks::install(agents.as_deref())?),
+        Request::AgentHooksUninstall { agents } => json(crate::agent_hooks::uninstall(agents.as_deref())?),
     }
 }
 

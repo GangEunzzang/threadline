@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureView, type SplitDir, type TermLayout, type TermPane, type TermTab } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useLayoutEffect, useRef, useState } from "react";
+import { mostUrgent, missingHooks, ofFeature, TermAgentDot, useAgentHooks, useSetAgentHooks, useTermAgents, useTermAgentText } from "../../entities/term-agent";
 import { Notice } from "../../shared/Notice";
 import { remoteOf } from "../../shared/projects";
 import { keys } from "../../shared/queryKeys";
@@ -15,6 +16,7 @@ const text: Dict<
   | "terminal" | "runsInFolder" | "runsInRepo" | "continue" | "continueTitle" | "openApp" | "openAppTitle" | "continueApp" | "continueAppTitle"
   | "tabs" | "newTab" | "addAgent" | "splitRight" | "splitDown" | "layout" | "closeTab" | "shell" | "chat" | "emptyTitle" | "empty"
   | "newShell" | "loading" | "agentsHere" | "agentsHereOne" | "working" | "idle" | "inPane" | "ended" | "sameFolder" | "resize"
+  | "hooksOffer" | "hooksOn" | "hooksLater"
 > = {
   en: {
     terminal: "Terminal",
@@ -47,6 +49,9 @@ const text: Dict<
     ended: "ended",
     sameFolder: "Same folder and branch",
     resize: "Drag to resize",
+    hooksOffer: "See when {agents} in these terminals finish or need you. Threadline adds a small hook to their settings, next to any hooks already there. Settings → Agent hooks takes it out.",
+    hooksOn: "Turn on",
+    hooksLater: "Not now",
   },
   ko: {
     terminal: "터미널",
@@ -79,10 +84,15 @@ const text: Dict<
     ended: "종료됨",
     sameFolder: "같은 폴더와 브랜치",
     resize: "끌어서 크기 조절",
+    hooksOffer: "이 터미널의 {agents}가 끝나거나 나를 기다릴 때 알 수 있어요. 각 설정에 작은 훅을 더하고, 이미 있는 훅은 그대로 둬요. 설정 → 에이전트 훅에서 뺄 수 있어요.",
+    hooksOn: "켜기",
+    hooksLater: "나중에",
   },
 };
 
 type Live = Record<string, { running?: boolean; title?: string }>;
+
+const HOOKS_LATER = "threadline.agentHooks.later";
 
 export function TerminalPanel({ repo, feature }: { repo: string; feature: FeatureView }) {
   const t = useT(text);
@@ -93,13 +103,27 @@ export function TerminalPanel({ repo, feature }: { repo: string; feature: Featur
   const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), staleTime: 300_000 });
   const [live, setLive] = useState<Live>({});
   const layout = layoutQuery.data;
+  const local = !remoteOf(repo);
+  const statuses = ofFeature(useTermAgents(local).data, repo, feature.id);
+  const byPane = new Map(statuses.map((s) => [s.pane, s]));
+  const stateText = useTermAgentText();
+  const hooks = useAgentHooks(local);
+  const setHooks = useSetAgentHooks();
+  const [later, setLater] = useState(() => localStorage.getItem(HOOKS_LATER) === "1");
+  const missing = missingHooks(hooks.data);
+  const offerHooks = local && !later && missing.length > 0;
+  const hooksLater = () => {
+    localStorage.setItem(HOOKS_LATER, "1");
+    setLater(true);
+  };
   const session = feature.last_run?.session_id ?? null;
   const chatAgent = feature.last_run?.agent ?? "claude_code";
   const installed = (agents.data ?? []).filter((a) => a.installed);
 
   const label = (p: TermPane) => {
     if (p.kind.kind === "agent") return session && p.kind.session === session ? t("chat", { agent: agentLabel(p.kind.agent) }) : agentLabel(p.kind.agent);
-    return live[p.id]?.title || t("shell");
+    const agent = byPane.get(p.id)?.agent;
+    return agent ? agentLabel(agent) : live[p.id]?.title || t("shell");
   };
   const update = (next: TermLayout) => save.mutate(next);
   const setPane = (id: string, patch: Live[string]) => setLive((all) => ({ ...all, [id]: { ...all[id], ...patch } }));
@@ -121,7 +145,7 @@ export function TerminalPanel({ repo, feature }: { repo: string; feature: Featur
     if (layout && tab) update(split(layout, tab.id, tab.focus, dir, newPane({ kind: "shell" })));
   };
 
-  const agentPanes = layout ? allPanes(layout).filter((p) => p.kind.kind === "agent") : [];
+  const agentPanes = layout ? allPanes(layout).filter((p) => p.kind.kind === "agent" || byPane.has(p.id)) : [];
   const chatHasPane = !!session && agentPanes.some((p) => p.kind.kind === "agent" && p.kind.session === session);
   const agentCount = agentPanes.length + (feature.last_run && !chatHasPane ? 1 : 0);
 
@@ -137,13 +161,32 @@ export function TerminalPanel({ repo, feature }: { repo: string; feature: Featur
             {t("continue")}
           </Button>
         )}
-        {!remoteOf(repo) && (
+        {local && (
           <Button kind="ghost" title={session ? t("continueAppTitle") : t("openAppTitle")} onClick={() => openApp.mutate(!!session)}>
             {session ? t("continueApp") : t("openApp")}
           </Button>
         )}
       </div>
       {(openApp.error || save.error) && <Notice onDismiss={() => (openApp.reset(), save.reset())}>{(openApp.error ?? save.error)?.message ?? ""}</Notice>}
+      {setHooks.error && <Notice onDismiss={() => setHooks.reset()}>{setHooks.error.message}</Notice>}
+      {offerHooks && (
+        <Notice
+          tone="info"
+          onDismiss={hooksLater}
+          action={
+            <span className={styles.offerActions}>
+              <Button kind="primary" disabled={setHooks.isPending} onClick={() => setHooks.mutate({ on: true })}>
+                {t("hooksOn")}
+              </Button>
+              <Button kind="ghost" onClick={hooksLater}>
+                {t("hooksLater")}
+              </Button>
+            </span>
+          }
+        >
+          {t("hooksOffer", { agents: missing.join(" · ") })}
+        </Notice>
+      )}
       {layoutQuery.error ? (
         <Notice>{layoutQuery.error.message}</Notice>
       ) : !layout ? (
@@ -157,11 +200,14 @@ export function TerminalPanel({ repo, feature }: { repo: string; feature: Featur
                 const on = tb.id === tab?.id;
                 const running = panes.some((p) => live[p.id]?.running);
                 const agent = panes.some((p) => p.kind.kind === "agent");
+                const status = mostUrgent(panes.flatMap((p) => byPane.get(p.id) ?? []));
+                const said = status && stateText(status);
                 return (
                   <span key={tb.id} className={`${styles.tab} ${on ? styles.tabOn : ""}`}>
-                    <button role="tab" aria-selected={on} className={styles.tabBtn} onClick={() => update(selectTab(layout, tb.id))}>
-                      <span className={`${styles.dot} ${running ? (agent ? styles.dotAgent : styles.dotLive) : ""}`} aria-hidden />
+                    <button role="tab" aria-selected={on} className={styles.tabBtn} title={said?.title} onClick={() => update(selectTab(layout, tb.id))}>
+                      {status ? <TermAgentDot state={status.state} /> : <span className={`${styles.dot} ${running ? (agent ? styles.dotAgent : styles.dotLive) : ""}`} aria-hidden />}
                       <span className={styles.tabLabel}>{panes.length > 1 || !panes[0] ? t("layout", { n: panes.length }) : label(panes[0])}</span>
+                      {said && <span className={styles.tabState}>{said.label}</span>}
                     </button>
                     <button className={styles.tabClose} title={t("closeTab")} aria-label={t("closeTab")} onClick={() => update(closeTab(layout, tb.id))}>
                       <Icon name="x" size={11} />
@@ -241,12 +287,16 @@ export function TerminalPanel({ repo, feature }: { repo: string; feature: Featur
                   {agentLabel(feature.last_run.agent)} · {feature.last_run.running ? t("working") : t("idle")}
                 </span>
               )}
-              {agentPanes.map((p) => (
-                <span key={p.id} className={styles.agentChip}>
-                  <Icon name="agents" size={12} />
-                  {label(p)} · {live[p.id]?.running === false ? t("ended") : t("inPane")}
-                </span>
-              ))}
+              {agentPanes.map((p) => {
+                const status = byPane.get(p.id);
+                const said = status && stateText(status);
+                return (
+                  <span key={p.id} className={styles.agentChip} title={said?.title}>
+                    {status ? <TermAgentDot state={status.state} /> : <Icon name="agents" size={12} />}
+                    {label(p)} · {said?.label ?? (live[p.id]?.running === false ? t("ended") : t("inPane"))}
+                  </span>
+                );
+              })}
               <span className={styles.agentsNote}>{t("sameFolder")}</span>
             </div>
           )}

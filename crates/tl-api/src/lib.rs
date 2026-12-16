@@ -769,6 +769,34 @@ pub enum Request {
     McpConnect { client: String },
     #[serde(rename = "mcp.disconnect")]
     McpDisconnect { client: String },
+    /// What agent CLIs in Threadline's terminals are doing, from their hooks.
+    #[serde(rename = "term_agents.list")]
+    TermAgentsList,
+    /// Sent by an agent CLI's hook (through `threadline agent-hook`) from inside a Threadline terminal.
+    #[serde(rename = "term_agents.report")]
+    TermAgentReport {
+        pane: String,
+        agent: String,
+        event: String,
+        #[serde(default)]
+        #[ts(optional)]
+        prompt: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        message: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        kind: Option<String>,
+    },
+    /// Whether each agent CLI reports to Threadline from its hooks.
+    #[serde(rename = "agent_hooks.status")]
+    AgentHooksStatus,
+    /// Adds Threadline's hooks to the agents' own hook settings, next to whatever is there.
+    #[serde(rename = "agent_hooks.install")]
+    AgentHooksInstall { #[serde(default)] #[ts(optional)] agents: Option<Vec<String>> },
+    /// Takes out only Threadline's hooks.
+    #[serde(rename = "agent_hooks.uninstall")]
+    AgentHooksUninstall { #[serde(default)] #[ts(optional)] agents: Option<Vec<String>> },
     /// Every agent CLI: the native drivers, the presets and the person's own, with where each was found.
     #[serde(rename = "agents.clis")]
     AgentsClis,
@@ -901,6 +929,29 @@ pub struct AgentLinks {
     pub clients: Vec<AgentLink>,
 }
 
+/// One agent CLI's hook settings as far as Threadline's hooks go.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AgentHook {
+    pub agent: String,
+    pub name: String,
+    /// The agent's settings folder exists on this Mac.
+    pub found: bool,
+    pub installed: bool,
+    /// The settings file the hooks live in.
+    pub config: String,
+    #[ts(optional)]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AgentHooks {
+    /// False when this copy of Threadline has no command-line tool for the hooks to call.
+    pub ready: bool,
+    pub agents: Vec<AgentHook>,
+}
+
 pub type Keybindings = std::collections::BTreeMap<String, Option<String>>;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -1002,6 +1053,8 @@ pub enum DaemonEvent {
     PluginCommand { command: String, repo: Option<String>, feature: Option<FeatureId> },
     /// A repository's automations changed; `notice` when a run finished, failed or needs you.
     Automations { repo: String, notice: Option<tl_core::AutomationNotice> },
+    /// An agent CLI in a terminal changed what it's doing; `status` is none once it has left.
+    TermAgent { pane: String, status: Option<tl_core::term_agent::TermAgentStatus> },
 }
 
 /// Where a phone request may go.

@@ -1,7 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { onDaemonEvent, type DaemonEvent, type Event } from "@threadline/api-client";
 import { keys } from "../shared/queryKeys";
-import { notifyAutomation, notifyIfAway } from "./notify";
+import { applyTermAgent } from "../entities/term-agent";
+import { notifyAutomation, notifyIfAway, notifyTermAgent } from "./notify";
 
 const WRITES = /edit|write|patch|bash|command|exec|shell/i;
 const FINISHES = new Set(["run_finished", "design_round_finished", "checks_finished", "shipped", "pr_merged", "pr_checks", "screen_run_finished"]);
@@ -13,6 +14,10 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
     return;
   }
   if (msg.kind === "plugins") void client.invalidateQueries({ queryKey: keys.plugins });
+  if (msg.kind === "term_agent") {
+    if (applyTermAgent(client, msg.pane, msg.status) && msg.status) notifyTermAgent(client, msg.status);
+    return;
+  }
   if (msg.kind === "automations") {
     void client.invalidateQueries({ queryKey: keys.automations(msg.repo) });
     if (msg.notice) notifyAutomation(client, msg.repo, msg.notice);
