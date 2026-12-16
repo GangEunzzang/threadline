@@ -195,7 +195,11 @@ impl App {
 
     pub fn draft_map(&self) -> AppResult<FeatureMap> {
         let checks = self.inner.ports.config.read(self.repo())?.and_then(|c| c.checks).or_else(|| self.inner.ports.checks.suggest(self.repo()));
-        Ok(self.inner.ports.maps.draft(self.repo(), checks.as_deref(), &self.scan_scope()))
+        let drafted = self.inner.ports.maps.draft(self.repo(), checks.as_deref(), &self.scan_scope());
+        Ok(match self.inner.ports.maps.read(self.repo()).ok().flatten() {
+            Some(saved) => tl_core::living::redraft(&saved, &drafted),
+            None => drafted,
+        })
     }
 
     pub fn save_map(&self, map: &FeatureMap) -> AppResult<MapView> {

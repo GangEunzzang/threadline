@@ -30,7 +30,11 @@ impl App {
     pub fn follow_code(&self) -> AppResult<LivingView> {
         let _guard = self.inner.living.lock();
         let mut life = self.living();
-        if !self.follows() || self.inner.ports.maps.read(self.repo())?.is_none() {
+        if !self.follows() {
+            return Ok(self.living_view(&life));
+        }
+        if self.inner.ports.maps.read(self.repo())?.is_none() {
+            self.draft_first_map(&mut life)?;
             return Ok(self.living_view(&life));
         }
         let ports = &self.inner.ports;
@@ -56,6 +60,29 @@ impl App {
         }
         self.save_living(&life);
         Ok(self.living_view(&life))
+    }
+
+    /// A set-up repository with screens and no map gets one drafted and committed, the way map updates are.
+    fn draft_first_map(&self, life: &mut LivingMap) -> AppResult<()> {
+        if self.repo_config().ok().flatten().is_none() {
+            return Ok(());
+        }
+        let drafted = self.draft_at(self.repo());
+        if drafted.areas.iter().all(|a| a.screens.is_empty()) {
+            return Ok(());
+        }
+        let ports = &self.inner.ports;
+        ports.maps.write(self.repo(), &drafted)?;
+        let mut routes: Vec<String> = drafted.areas.iter().flat_map(|a| &a.screens).map(|s| tl_core::living::normal_route(&s.route)).collect();
+        routes.sort();
+        routes.dedup();
+        life.routes = routes;
+        life.head = None;
+        let _ = ports.vcs.track(self.repo(), super::MAP_FILE);
+        self.commit_map(life, "Draft the map");
+        life.head = ports.vcs.head(self.repo()).ok();
+        self.save_living(life);
+        Ok(())
     }
 
     /// A feature's pull request merged on the host: its folder holds the code the branch now has.

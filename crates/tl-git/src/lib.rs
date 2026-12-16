@@ -307,6 +307,13 @@ impl Vcs for GitCli {
         git(repo, &args).map(|_| true)
     }
 
+    fn track(&self, repo: &Path, path: &str) -> PortResult<()> {
+        if git(repo, &["check-ignore", "-q", "--", path]).is_ok() || git(repo, &["ls-files", "--error-unmatch", "--", path]).is_ok() {
+            return Ok(());
+        }
+        git(repo, &["add", "--intent-to-add", "--", path]).map(|_| ())
+    }
+
     fn push(&self, worktree: &Path, branch: &str) -> PortResult<()> {
         git(worktree, &["push", "--quiet", "-u", "origin", branch]).map(|_| ())
     }
@@ -617,6 +624,11 @@ mod tests {
         assert_eq!(git(&dir, &["log", "-1", "--format=%s"]).expect("log"), "Update the map");
         assert_eq!(git(&dir, &["show", "--name-only", "--format=", "HEAD"]).expect("show"), "threadline/map.json");
         assert_eq!(git(&dir, &["diff", "--cached", "--name-only"]).expect("staged"), "app.js", "the person's staged work stays staged");
+        std::fs::write(dir.join("threadline/flows.json"), "{}\n").expect("write");
+        vcs.track(&dir, "threadline/flows.json").expect("tracks");
+        assert!(vcs.commit_paths(&dir, &["threadline/flows.json"], "Draft the map").expect("runs"), "a newly tracked file commits");
+        assert_eq!(git(&dir, &["show", "--name-only", "--format=", "HEAD"]).expect("show"), "threadline/flows.json");
+        assert_eq!(git(&dir, &["diff", "--cached", "--name-only"]).expect("staged"), "app.js");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

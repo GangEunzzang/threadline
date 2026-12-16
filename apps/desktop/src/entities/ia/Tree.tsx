@@ -109,11 +109,11 @@ export function ScreenTree({ ia, map, at, onPick, count, unsorted, label }: { ia
         <span className={styles.nodeLabel}>{t("all")}</span>
         <span className={styles.nodeCount}>{count(null)}</span>
       </button>
-      {counted.map(({ a, screens }) => {
+      {counted.map(({ a, screens }, ai) => {
         const visible = screens.filter(({ s, n }) => shown(s.id, n));
         if (visible.length === 0) return null;
         return (
-          <div key={a.name} role="group" aria-label={a.name}>
+          <div key={`${ai}-${a.name}`} role="group" aria-label={a.name}>
             <div className={styles.area} title={a.name}>
               {a.name}
             </div>
@@ -251,8 +251,8 @@ export function FileUnder({ ia, onFile, kinds = false, disabled }: { ia: Ia; onF
               ))}
             </span>
           )}
-          {ia.areas.map((a) => (
-            <span key={a.name} role="group" aria-label={a.name}>
+          {ia.areas.map((a, ai) => (
+            <span key={`${ai}-${a.name}`} role="group" aria-label={a.name}>
               <span className={styles.menuGroup}>{a.name}</span>
               {a.screens.map((s) => (
                 <button key={s.id} role="menuitem" className={styles.menuItem} onClick={() => pick(`screen:${s.id}`)}>

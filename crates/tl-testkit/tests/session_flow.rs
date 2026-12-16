@@ -1084,6 +1084,7 @@ fn run_all_goes_screen_by_screen_and_keeps_how_each_went() {
         route: format!("/{id}"),
         files: vec![format!("src/{id}.js")],
         journeys: vec![Journey { name: "Opens".into(), command: command.map(String::from), ..Journey::default() }],
+        ..MapScreen::default()
     };
     let map = FeatureMap { areas: vec![MapArea { name: "App".into(), screens: vec![screen("a", Some("run a")), screen("b", Some("run b")), screen("c", Some("run c")), screen("d", None)] }] };
     app.save_map(&map).expect("saves");

@@ -178,7 +178,9 @@ pub fn merge(saved: &FeatureMap, drafted: &FeatureMap, before: &[String], change
                     screen.id = (2..).map(|n| format!("{base}-{n}")).find(|id| !taken(id)).unwrap_or(base);
                 }
                 let causes = causes_for(&screen, changed);
-                let home = area_for(&map, &r).unwrap_or_else(|| area.name.clone());
+                let parent_route = s.parent.as_ref().and_then(|p| drafted.areas.iter().flat_map(|a| &a.screens).find(|x| &x.id == p)).map(|x| normal_route(&x.route));
+                screen.parent = parent_route.and_then(|pr| map.areas.iter().flat_map(|a| &a.screens).find(|x| normal_route(&x.route) == pr).map(|x| x.id.clone()));
+                let home = area_for(&map, &r, screen.parent.as_deref()).unwrap_or_else(|| area.name.clone());
                 changes.push(MapChange { kind: MapChangeKind::Added, screen: screen.id.clone(), name: screen.name.clone(), route: screen.route.clone(), area: home.clone(), causes });
                 added.push(screen.id.clone());
                 match map.areas.iter_mut().find(|a| a.name == home) {
@@ -210,6 +212,59 @@ pub fn merge(saved: &FeatureMap, drafted: &FeatureMap, before: &[String], change
     Merged { map, changes, routes }
 }
 
+/// A fresh draft laid over the saved map: saved ids and written journeys stay, screens a person named, placed or wrote
+/// journeys for keep their name and area, and those with no route in the code stay too.
+pub fn redraft(saved: &FeatureMap, drafted: &FeatureMap) -> FeatureMap {
+    let saved_screens: Vec<(&str, &MapScreen)> = saved.areas.iter().flat_map(|a| a.screens.iter().map(move |s| (a.name.as_str(), s))).collect();
+    let find = |route: &str| saved_screens.iter().find(|(_, s)| normal_route(&s.route) == route).copied();
+    let mut ids: BTreeMap<String, String> = BTreeMap::new();
+    for s in drafted.areas.iter().flat_map(|a| &a.screens) {
+        if let Some((_, old)) = find(&normal_route(&s.route)) {
+            ids.insert(s.id.clone(), old.id.clone());
+        }
+    }
+    let mut out: Vec<MapArea> = Vec::new();
+    let push = |out: &mut Vec<MapArea>, area: &str, screen: MapScreen| match out.iter_mut().find(|a| a.name == area) {
+        Some(a) => a.screens.push(screen),
+        None => out.push(MapArea { name: area.to_string(), screens: vec![screen] }),
+    };
+    let mut kept: Vec<String> = Vec::new();
+    for area in &drafted.areas {
+        for s in &area.screens {
+            let mut screen = s.clone();
+            screen.id = ids.get(&s.id).cloned().unwrap_or_else(|| s.id.clone());
+            screen.parent = s.parent.as_ref().map(|p| ids.get(p).cloned().unwrap_or_else(|| p.clone()));
+            let mut home = area.name.clone();
+            if let Some((saved_area, old)) = find(&normal_route(&s.route)) {
+                kept.push(old.id.clone());
+                if old.journeys.iter().any(|j| !j.steps.is_empty()) || screen.journeys.is_empty() {
+                    screen.journeys = old.journeys.clone();
+                }
+                if old.locked || old.journeys.iter().any(|j| !j.steps.is_empty()) {
+                    screen.name = old.name.clone();
+                    screen.locked = old.locked;
+                    home = saved_area.to_string();
+                }
+            }
+            push(&mut out, &home, screen);
+        }
+    }
+    for (area, s) in &saved_screens {
+        if !kept.contains(&s.id) && (s.locked || s.journeys.iter().any(|j| !j.steps.is_empty())) {
+            push(&mut out, area, (*s).clone());
+        }
+    }
+    let taken: Vec<String> = out.iter().flat_map(|a| a.screens.iter().map(|s| s.id.clone())).collect();
+    for a in out.iter_mut() {
+        for s in a.screens.iter_mut() {
+            if s.parent.as_ref().is_some_and(|p| !taken.contains(p)) {
+                s.parent = None;
+            }
+        }
+    }
+    FeatureMap { areas: out }
+}
+
 /// `/products/:id/reviews` → `products`; none for `/` or a route that starts with a parameter.
 fn first_segment(route: &str) -> Option<&str> {
     let first = route.split('/').find(|p| !p.is_empty() && !(p.starts_with('(') && p.ends_with(')')))?;
@@ -217,8 +272,11 @@ fn first_segment(route: &str) -> Option<&str> {
     (!first.starts_with([':', '['])).then_some(first)
 }
 
-/// The saved area whose screens already live under the route's first segment.
-fn area_for(map: &FeatureMap, route: &str) -> Option<String> {
+/// The saved area of the screen's parent, else the one whose screens already live under the route's first segment.
+fn area_for(map: &FeatureMap, route: &str, parent: Option<&str>) -> Option<String> {
+    if let Some(a) = parent.and_then(|p| map.areas.iter().find(|a| a.screens.iter().any(|s| s.id == p))) {
+        return Some(a.name.clone());
+    }
     let seg = first_segment(route)?;
     map.areas.iter().find(|a| a.screens.iter().any(|s| first_segment(&normal_route(&s.route)) == Some(seg))).map(|a| a.name.clone())
 }
@@ -489,11 +547,36 @@ mod tests {
     use crate::map::Journey;
 
     fn screen(id: &str, route: &str, files: &[&str]) -> MapScreen {
-        MapScreen { id: id.into(), name: id.to_uppercase(), route: route.into(), files: files.iter().map(|f| f.to_string()).collect(), journeys: vec![Journey { name: format!("{id} works"), ..Journey::default() }] }
+        MapScreen { id: id.into(), name: id.to_uppercase(), route: route.into(), files: files.iter().map(|f| f.to_string()).collect(), journeys: vec![Journey { name: format!("{id} works"), ..Journey::default() }], ..MapScreen::default() }
     }
 
     fn map(screens: Vec<MapScreen>) -> FeatureMap {
         FeatureMap { areas: vec![MapArea { name: "Shop".into(), screens }] }
+    }
+
+    #[test]
+    fn drafting_again_keeps_what_a_person_named_placed_or_wrote() {
+        let mut renamed = screen("cart-1", "/cart", &["src/cart.tsx"]);
+        renamed.name = "Basket".into();
+        renamed.locked = true;
+        let mut written = screen("help", "/help", &[]);
+        written.journeys[0].steps = vec!["open it".into()];
+        let saved = FeatureMap { areas: vec![MapArea { name: "Checkout".into(), screens: vec![renamed] }, MapArea { name: "Shop".into(), screens: vec![screen("orders", "/orders", &[]), written] }] };
+        let mut detail = screen("orders-id", "/orders/:id", &[]);
+        detail.parent = Some("orders".into());
+        let drafted = FeatureMap {
+            areas: vec![
+                MapArea { name: "Cart".into(), screens: vec![MapScreen { journeys: vec![], ..screen("cart", "/cart", &["src/cart.tsx"]) }] },
+                MapArea { name: "Orders".into(), screens: vec![screen("orders", "/orders", &[]), detail] },
+            ],
+        };
+        let out = redraft(&saved, &drafted);
+        let rows: Vec<(&str, &str, &str, Option<&str>, bool)> = out.areas.iter().flat_map(|a| a.screens.iter().map(move |s| (a.name.as_str(), s.id.as_str(), s.name.as_str(), s.parent.as_deref(), s.locked))).collect();
+        assert_eq!(
+            rows,
+            vec![("Checkout", "cart-1", "Basket", None, true), ("Orders", "orders", "ORDERS", None, false), ("Orders", "orders-id", "ORDERS-ID", Some("orders"), false), ("Shop", "help", "HELP", None, false)]
+        );
+        assert_eq!(out.areas[0].screens[0].journeys[0].name, "cart-1 works", "a draft with no journeys keeps the saved ones");
     }
 
     fn cause(commit: &str, at: i64) -> ChangeCause {
