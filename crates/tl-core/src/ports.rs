@@ -70,6 +70,13 @@ pub trait EventStore: Send + Sync {
     fn set_map_living(&self, _living: &crate::living::LivingMap) -> PortResult<()> {
         Ok(())
     }
+    /// Clean-up proposals waiting for review and the ones turned down.
+    fn tidy(&self) -> PortResult<crate::tidy::TidyState> {
+        Ok(Default::default())
+    }
+    fn set_tidy(&self, _state: &crate::tidy::TidyState) -> PortResult<()> {
+        Ok(())
+    }
 }
 
 pub trait SpecFiles: Send + Sync {

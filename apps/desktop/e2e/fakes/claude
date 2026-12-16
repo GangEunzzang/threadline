@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // Stand-in for the Claude Code CLI: speaks `-p --input-format stream-json --output-format stream-json` with scripted answers.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { applyEdits, envSeen, pick, record, sleep } from "./scenario.mjs";
 
 const args = process.argv.slice(2);
 if (args[0] === "--version") {
+  if (process.env.TL_FAKE_DIR && existsSync(join(process.env.TL_FAKE_DIR, "uninstalled"))) process.exit(127);
   console.log("2.1.0 (Claude Code)");
   process.exit(0);
 }

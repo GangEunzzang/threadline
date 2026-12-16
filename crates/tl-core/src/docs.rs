@@ -35,6 +35,9 @@ pub struct DocEntry {
     pub dup_of: Option<String>,
     #[serde(default)]
     pub placed: crate::doc_index::Placed,
+    /// Someone agreed it no longer describes the project.
+    #[serde(default)]
+    pub obsolete: bool,
     /// A hash of the doc's text, to tell when it changed.
     #[serde(default, skip)]
     #[cfg_attr(feature = "ts", ts(skip))]

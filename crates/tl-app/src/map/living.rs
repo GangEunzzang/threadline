@@ -5,6 +5,7 @@ use tl_core::map::MapView;
 use tl_core::{t, FeatureId, FeatureView};
 
 const CHANGELOG: &str = "threadline/map-changelog.md";
+const DOCS_INDEX: &str = "threadline/docs.json";
 const SUMMARY: usize = 800;
 
 impl App {
@@ -82,6 +83,7 @@ impl App {
         self.commit_map(life, "Draft the map");
         life.head = ports.vcs.head(self.repo()).ok();
         self.save_living(life);
+        self.tidy_map_soon();
         Ok(())
     }
 
@@ -131,6 +133,7 @@ impl App {
         if merged.map != saved {
             ports.maps.write(self.repo(), &merged.map)?;
         }
+        let added = merged.changes.iter().any(|c| c.kind == MapChangeKind::Added);
         let causes = changed.into_iter().map(|(c, _)| c).collect();
         let now = ports.clock.now_ms();
         if let Some(update) = life.record(now, causes, merged.changes).cloned() {
@@ -138,6 +141,9 @@ impl App {
         }
         if merged.map != saved {
             self.commit_map(life, "Update the map");
+            if added {
+                self.tidy_map_soon();
+            }
         }
         Ok(())
     }
@@ -149,6 +155,21 @@ impl App {
         let paths = [super::MAP_FILE, CHANGELOG];
         if vcs.commit_paths(self.repo(), &paths, message).unwrap_or(false) && life.head.is_some() && life.head == before {
             life.head = vcs.head(self.repo()).ok();
+        }
+    }
+
+    /// Accepted clean-ups go in a commit of their own, like map updates.
+    pub(crate) fn commit_tidy(&self, message: &str) {
+        let _guard = self.inner.living.lock();
+        let mut life = self.living();
+        let vcs = &self.inner.ports.vcs;
+        let before = vcs.head(self.repo()).ok();
+        for p in [super::MAP_FILE, DOCS_INDEX] {
+            let _ = vcs.track(self.repo(), p);
+        }
+        if vcs.commit_paths(self.repo(), &[super::MAP_FILE, DOCS_INDEX], message).unwrap_or(false) && life.head.is_some() && life.head == before {
+            life.head = vcs.head(self.repo()).ok();
+            self.save_living(&life);
         }
     }
 

@@ -1100,7 +1100,9 @@
             "crates/tl-app/src/map",
             "crates/tl-project/src/map.rs",
             "crates/tl-cli/src/live.rs",
-            "crates/tl-core/src/living.rs"
+            "crates/tl-core/src/living.rs",
+            "apps/desktop/src/entities/tidy",
+            "crates/tl-app/src/tidy"
           ],
           "journeys": [
             {
@@ -1518,6 +1520,38 @@
               "pass_when": "Only the budget screen is compared, as changed, and its long-named card opens Compare with the swipe and overlay views, in light and dark",
               "watch_out": "Pocket's own journeys need Maestro, so the journey swaps every command for looks.mjs.",
               "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Tidy the map and docs",
+              "steps": [
+                "Open pocket on the Map",
+                "Wait for the suggestions count in the header",
+                "Open it",
+                "Reject one",
+                "Accept one",
+                "Dark mode",
+                "Accept all",
+                "Look again"
+              ],
+              "pass_when": "The agent is asked by itself once the docs index is built, unknown ids are left out, accepted changes land in threadline/map.json and threadline/docs.json in a commit of their own with the screens locked, the rejected one never comes back, and looking again finds nothing",
+              "watch_out": "Proposals are checked again when shown and when accepted: one that no longer fits (a screen gone or locked) is dropped, not applied.",
+              "command": "node apps/desktop/e2e/run.mjs map"
+            },
+            {
+              "name": "Tidy asks for what it needs",
+              "steps": [
+                "Open pocket with docs drafts off and no agent installed",
+                "Map → Tidy",
+                "Dark mode",
+                "Set up an agent",
+                "Install the agent back, Map → Tidy",
+                "Find clean-ups",
+                "Docs of a repository with no map → Tidy",
+                "Draft the map"
+              ],
+              "pass_when": "With no agent the review is a card that opens Agents; with docs drafts off nothing runs until Find clean-ups; Docs without a map offer Draft the map, which opens the draft",
+              "watch_out": "The agent check is cached for a minute once it is found; a missing agent is checked again on every look.",
+              "command": "node apps/desktop/e2e/run.mjs map"
             }
           ]
         }
@@ -1599,6 +1633,20 @@
               ],
               "pass_when": "Agent instructions get their own group, repo meta stays hidden until asked for, and a repository with no docs drafts a README and a page per map area by itself, waiting under To review as one feature ready to ship",
               "watch_out": "Starter docs are drafted by a read-only agent and land in a docs feature; nothing reaches the checkout until it ships.",
+              "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Tidy suggestions from Docs",
+              "steps": [
+                "Northwind with its map runs",
+                "Sidebar → Docs",
+                "Tidy · 3 suggestions",
+                "Accept all",
+                "Open Checkout screens",
+                "Dark mode"
+              ],
+              "pass_when": "The unsorted note moves to Specs, the checkout design doc says Obsolete in About this doc, and the review then says Nothing to tidy",
+              "watch_out": "Docs filed by hand are never proposed.",
               "command": "node apps/desktop/e2e/run.mjs docs"
             }
           ]
@@ -2547,6 +2595,21 @@
               ],
               "pass_when": "The reference lists every command with options and error codes; errors come back as {code, message, fix} with exit code 2 for usage; guide prints docs/agents.md",
               "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs cli"
+            },
+            {
+              "name": "Tidy the map and docs from the terminal and over MCP",
+              "steps": [
+                "Open pocket with docs drafts off",
+                "threadline tidy run --wait",
+                "MCP tidy_suggestions",
+                "MCP tidy accept without confirm",
+                "MCP tidy reject with confirm",
+                "threadline tidy accept --all",
+                "threadline tidy"
+              ],
+              "pass_when": "The command lists the two valid proposals with before → after and reasons, MCP refuses to accept without confirm, the rejected one is gone, accepting the rest nests Invest — no records yet under Invest and the list then says Nothing to tidy.",
+              "watch_out": "Ids can be shortened to their first 6 characters on the command line.",
               "command": "node apps/desktop/e2e/run.mjs cli"
             }
           ]

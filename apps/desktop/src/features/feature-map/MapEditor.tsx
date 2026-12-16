@@ -259,7 +259,7 @@ export function MapEditor({ repo, map, drafted, onJson, onDone }: { repo: string
   const client = useQueryClient();
   const [current, setCurrent] = useState(map);
   const save = useMutation({
-    mutationFn: (m: FeatureMap) => call("map.save", { repo, map: m }),
+    mutationFn: (m: FeatureMap) => call("map.save", { repo, map: m, drafted }),
     onSuccess: (v) => client.setQueryData(["map", repo], v),
   });
   const change = (f: (m: FeatureMap) => FeatureMap) => {

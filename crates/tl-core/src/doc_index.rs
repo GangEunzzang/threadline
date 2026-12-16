@@ -21,6 +21,19 @@ pub enum DocKind {
 impl DocKind {
     pub const ALL: [DocKind; 8] = [DocKind::Guide, DocKind::Reference, DocKind::Spec, DocKind::Decision, DocKind::Runbook, DocKind::Changelog, DocKind::Agent, DocKind::Meta];
 
+    pub fn label(self) -> String {
+        match self {
+            DocKind::Guide => crate::t!("Guide", "가이드"),
+            DocKind::Reference => crate::t!("Reference", "레퍼런스"),
+            DocKind::Spec => crate::t!("Spec", "명세"),
+            DocKind::Decision => crate::t!("Decision", "결정 기록"),
+            DocKind::Runbook => crate::t!("Runbook", "운영 절차"),
+            DocKind::Changelog => crate::t!("Changelog", "변경 기록"),
+            DocKind::Agent => crate::t!("Agent instructions", "에이전트 지침"),
+            DocKind::Meta => crate::t!("Repo meta", "저장소 메타"),
+        }
+    }
+
     /// A kind as people write it in front matter or as an old filing (`product`, `engineering`…).
     pub fn parse(s: &str) -> Option<DocKind> {
         Some(match s.trim().to_ascii_lowercase().replace(['_', ' '], "-").as_str() {
@@ -100,6 +113,11 @@ pub struct IndexEntry {
     pub dup_of: Option<String>,
     #[serde(default)]
     pub placed: Placed,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub obsolete: bool,
+    /// The doc a person agreed this one repeats.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub same_as: Option<String>,
     /// A hash of the doc's text when this entry was written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hash: Option<String>,
@@ -139,7 +157,7 @@ pub fn sort_block(text: &str) -> Option<Vec<Sorted>> {
 
 /// The docs the sorting agent should look at: no rule placed them and their text hasn't been sorted before.
 pub fn to_sort<'a>(docs: &'a [DocEntry], saved: Option<&DocIndex>) -> Vec<&'a DocEntry> {
-    docs.iter().filter(|d| d.placed == Placed::Guess && saved.and_then(|i| i.docs.iter().find(|e| e.path == d.path)).and_then(|e| e.sorted_hash.as_deref()) != Some(d.hash.as_str())).collect()
+    docs.iter().filter(|d| d.placed == Placed::Guess && !d.obsolete && saved.and_then(|i| i.docs.iter().find(|e| e.path == d.path)).and_then(|e| e.sorted_hash.as_deref()) != Some(d.hash.as_str())).collect()
 }
 
 /// One commit, newest first in a history.
@@ -731,6 +749,7 @@ pub fn build(inputs: Inputs) -> (Vec<DocEntry>, DocsHealth) {
     let area_of: HashMap<&str, &str> = inputs.map.areas.iter().flat_map(|a| a.screens.iter().map(move |s| (s.id.as_str(), a.name.as_str()))).collect();
     let prose: Vec<(&str, &str)> = inputs.docs.iter().filter(|(d, t)| classify(&d.path, &frontmatter(t).0, &[]).0 != DocKind::Changelog).map(|(d, t)| (d.path.as_str(), t.as_str())).collect();
     let dupes = duplicates(&prose);
+    let paths: HashSet<String> = inputs.docs.iter().map(|(d, _)| d.path.clone()).collect();
     let saved: HashMap<&str, &IndexEntry> = inputs.saved.map(|i| i.docs.iter().map(|e| (e.path.as_str(), e)).collect()).unwrap_or_default();
     let mut out = Vec::new();
     for (mut doc, text) in inputs.docs {
@@ -779,15 +798,17 @@ pub fn build(inputs: Inputs) -> (Vec<DocEntry>, DocsHealth) {
                 add(&mut doc.areas, a);
             }
         }
-        doc.dup_of = dupes.get(&doc.path).cloned();
-        doc.stale = if doc.kind == DocKind::Changelog { None } else { staleness(&doc.path, &linked.files, inputs.history, kept.and_then(|e| e.reviewed_commit.as_deref()), inputs.dirty.contains(&doc.path)) };
+        doc.obsolete = kept.is_some_and(|e| e.obsolete);
+        let marked = kept.and_then(|e| e.same_as.clone()).filter(|p| p != &doc.path && paths.contains(p.as_str()));
+        doc.dup_of = marked.or_else(|| dupes.get(&doc.path).cloned());
+        doc.stale = if doc.kind == DocKind::Changelog || doc.obsolete { None } else { staleness(&doc.path, &linked.files, inputs.history, kept.and_then(|e| e.reviewed_commit.as_deref()), inputs.dirty.contains(&doc.path)) };
         out.push(doc);
     }
     let covered: HashSet<&str> = out.iter().flat_map(|d| d.screens.iter().map(String::as_str)).collect();
     let health = DocsHealth {
         total: out.len() as u32,
         stale: out.iter().filter(|d| d.stale.is_some()).count() as u32,
-        unsorted: out.iter().filter(|d| d.placed == Placed::Guess).count() as u32,
+        unsorted: out.iter().filter(|d| d.placed == Placed::Guess && !d.obsolete).count() as u32,
         linked: out.iter().filter(|d| !d.screens.is_empty()).count() as u32,
         duplicates: out.iter().filter(|d| d.dup_of.is_some()).count() as u32,
         meta: out.iter().filter(|d| d.kind == DocKind::Meta).count() as u32,
@@ -801,7 +822,7 @@ pub fn build(inputs: Inputs) -> (Vec<DocEntry>, DocsHealth) {
 pub fn linked_to(docs: &[DocEntry], changed: &[String], map: &FeatureMap) -> Vec<DocEntry> {
     let touched: Vec<&str> = map.areas.iter().flat_map(|a| &a.screens).filter(|s| changed.iter().any(|c| s.touches(c))).map(|s| s.id.as_str()).collect();
     docs.iter()
-        .filter(|d| d.kind != DocKind::Changelog && d.kind != DocKind::Meta)
+        .filter(|d| d.kind != DocKind::Changelog && d.kind != DocKind::Meta && !d.obsolete)
         .filter(|d| d.refs.iter().any(|r| changed.iter().any(|c| c == r || c.starts_with(&format!("{r}/")))) || d.screens.iter().any(|s| touched.contains(&s.as_str())))
         .cloned()
         .collect()
@@ -825,6 +846,8 @@ pub fn index_of(docs: &[DocEntry], before: Option<&DocIndex>) -> DocIndex {
                 reviewed_commit: old.get(d.path.as_str()).and_then(|e| e.reviewed_commit.clone()),
                 dup_of: d.dup_of.clone(),
                 placed: d.placed,
+                obsolete: d.obsolete,
+                same_as: old.get(d.path.as_str()).and_then(|e| e.same_as.clone()),
                 hash: (!d.hash.is_empty()).then(|| d.hash.clone()),
                 sorted_hash: old.get(d.path.as_str()).and_then(|e| e.sorted_hash.clone()),
             })

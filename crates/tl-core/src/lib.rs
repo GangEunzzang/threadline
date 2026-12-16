@@ -19,6 +19,7 @@ pub mod design_system;
 pub mod docs;
 pub mod doc_index;
 pub mod doc_nav;
+pub mod tidy;
 pub mod search;
 pub mod files;
 pub mod event;

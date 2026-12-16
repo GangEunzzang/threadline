@@ -177,6 +177,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["wait", ..] => &["any", "checks"],
         ["map", ..] => &["wait", "all", "failing", "out-of-date"],
         ["browser", rest @ ..] => browser::flags(rest.first().copied()),
+        ["tidy", ..] => &["wait", "all"],
         _ => &[],
     };
     if let Some(flag) = ctx.args.unknown_flags(known) {
@@ -212,6 +213,13 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             }
             Ok(Out::new(json!({ "screen": screen }), format!("Running the journeys of {screen}. Wait for them with: threadline wait --map {screen}")))
         }
+        ["tidy"] => {
+            let repo = ctx.repo()?;
+            let v = ctx.call(Request::TidyGet { repo })?;
+            Ok(Out::new(v.clone(), tidy_text(&v)))
+        }
+        ["tidy", "run"] => tidy_run(ctx),
+        ["tidy", verb @ ("accept" | "reject"), ids @ ..] => tidy_decide(ctx, *verb == "accept", ids),
         ["folder" | "worktree", ..] => folder(ctx),
         ["diff", ..] => diff(ctx),
         ["terminals" | "terminal", "list", ..] => terminals_list(ctx),
@@ -481,6 +489,88 @@ pub(crate) fn want(until: &str, s: WorkState) -> Result<bool, Fail> {
         "failed" => s == WorkState::Failed,
         other => return Err(Fail::usage(format!("--until takes settled, done, working, needs-you or failed, not {other}."))),
     })
+}
+
+fn tidy_text(v: &Value) -> String {
+    let list = v["proposals"].as_array().cloned().unwrap_or_default();
+    let mut out = String::new();
+    for p in &list {
+        let id: String = p["id"].as_str().unwrap_or_default().chars().take(8).collect();
+        let op = p.pointer("/change/op").and_then(Value::as_str).unwrap_or_default().replace('_', " ");
+        let s = |k: &str| p[k].as_str().unwrap_or_default().to_string();
+        out.push_str(&format!("{id}  {} · {op} {}: {} → {}\n", s("group"), s("subject"), s("before"), s("after")));
+        if !s("reason").is_empty() {
+            out.push_str(&format!("          {}\n", s("reason")));
+        }
+    }
+    if list.is_empty() {
+        out.push_str(if v["running"] == true {
+            "The agent is looking for clean-ups. Wait with: threadline tidy run --wait"
+        } else if let Some(note) = v["note"].as_str() {
+            note
+        } else if v["ran_ms"].is_null() {
+            "Nothing proposed yet. Ask the agent with: threadline tidy run"
+        } else {
+            "Nothing to tidy."
+        });
+    } else {
+        out.push_str("\nAccept with: threadline tidy accept <id>… (or --all); turn down with: threadline tidy reject <id>…");
+    }
+    out.trim_end().to_string()
+}
+
+fn tidy_run(ctx: &mut Ctx) -> Result<Out, Fail> {
+    let repo = ctx.repo()?;
+    let mut v = ctx.call(Request::TidyRun { repo })?;
+    if ctx.args.flag("wait") {
+        let timeout = timeout_secs(ctx)?;
+        let started = Instant::now();
+        while v["running"] == true {
+            if timed_out(timeout, started) {
+                return Ok(still_waiting(v.clone(), tidy_text(&v)));
+            }
+            std::thread::sleep(Duration::from_millis(1500));
+            let repo = ctx.repo()?;
+            v = ctx.call(Request::TidyGet { repo })?;
+        }
+    }
+    Ok(Out::new(v.clone(), tidy_text(&v)))
+}
+
+fn tidy_decide(ctx: &mut Ctx, accept: bool, given: &[&str]) -> Result<Out, Fail> {
+    let repo = ctx.repo()?;
+    let v = ctx.call(Request::TidyGet { repo: repo.clone() })?;
+    let known: Vec<String> = v["proposals"].as_array().into_iter().flatten().filter_map(|p| p["id"].as_str().map(str::to_string)).collect();
+    let ids: Vec<String> = if accept && ctx.args.flag("all") {
+        known
+    } else {
+        if given.is_empty() {
+            return Err(Fail::usage(if accept { "Name the proposals to accept, or pass --all." } else { "Name the proposals to reject." }).with_fix("threadline tidy lists them with their ids."));
+        }
+        given
+            .iter()
+            .map(|g| {
+                let hits: Vec<&String> = known.iter().filter(|k| g.len() >= 6 && k.starts_with(*g)).collect();
+                match hits.as_slice() {
+                    [one] => Ok((*one).clone()),
+                    [] => Err(Fail::new("rejected", format!("No proposal waiting has the id {g}.")).with_fix("threadline tidy lists them.")),
+                    _ => Err(Fail::usage(format!("{g} fits more than one proposal; give more of its id."))),
+                }
+            })
+            .collect::<Result<_, _>>()?
+    };
+    if ids.is_empty() {
+        return Ok(Out::new(v.clone(), "Nothing to accept."));
+    }
+    if accept {
+        let done = ctx.call(Request::TidyAccept { repo, ids })?;
+        let skipped = done["skipped"].as_u64().unwrap_or(0);
+        let text = format!("Applied {} and committed them{}.", done["applied"].as_u64().unwrap_or(0), if skipped > 0 { format!("; {skipped} no longer fit and were left out") } else { String::new() });
+        return Ok(Out::new(done, text));
+    }
+    let n = ids.len();
+    let v = ctx.call(Request::TidyReject { repo, ids })?;
+    Ok(Out::new(v, format!("Turned down {n}; they won't be proposed again.")))
 }
 
 fn timeout_secs(ctx: &Ctx) -> Result<Option<u64>, Fail> {

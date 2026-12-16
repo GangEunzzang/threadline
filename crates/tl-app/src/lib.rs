@@ -24,6 +24,7 @@ pub mod session;
 pub mod setup;
 pub mod ship;
 pub mod spec;
+pub mod tidy;
 pub mod usage;
 
 use std::collections::HashMap;
@@ -101,6 +102,10 @@ struct Inner {
     docs_sorting: Mutex<bool>,
     /// Held while deciding whether to start starter docs, so two requests at once start one round.
     docs_starting: Mutex<()>,
+    /// An agent is looking for clean-ups of the map and docs index.
+    tidying: Mutex<bool>,
+    /// Whether the repository's agent was found, by agent, and when that was checked.
+    agent_found: Mutex<Option<(std::time::Instant, String, bool)>>,
     queue: Mutex<map::Queue>,
     /// Held while map runs are finished and saved, so each finish is recorded once.
     settling: Mutex<()>,
@@ -186,6 +191,8 @@ impl App {
                 docs_cache: Mutex::new(None),
                 docs_sorting: Mutex::new(false),
                 docs_starting: Mutex::new(()),
+                tidying: Mutex::new(false),
+                agent_found: Mutex::new(None),
                 fetched: Mutex::new(HashMap::new()),
                 pr_polls: Mutex::new(HashMap::new()),
                 cloud_synced: Mutex::new(HashMap::new()),

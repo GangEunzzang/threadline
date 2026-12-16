@@ -256,7 +256,14 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         }
         Request::MapGet { repo } => json(repos.get(&repo)?.feature_map().map_err(e)?),
         Request::MapDraft { repo } => json(repos.get(&repo)?.draft_map().map_err(e)?),
-        Request::MapSave { repo, map } => json(repos.get(&repo)?.save_map(&map).map_err(e)?),
+        Request::MapSave { repo, map, drafted } => {
+            let app = repos.get(&repo)?;
+            let view = app.save_map(&map).map_err(e)?;
+            if drafted == Some(true) {
+                app.after_map_drafted();
+            }
+            json(view)
+        }
         Request::BlockersFind { repo, text, needs, probes, command, feature } => {
             let app = repos.get(&repo)?;
             let mut needs = needs;
@@ -388,6 +395,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DocsReviewed { repo, path } => json(repos.get(&repo)?.mark_doc_reviewed(&path).map_err(e)?),
         Request::DocsUpdate { repo, path } => json(repos.get(&repo)?.update_doc(&path).map_err(e)?),
         Request::DocsSort { repo } => json(repos.get(&repo)?.sort_docs().map_err(e)?),
+        Request::TidyGet { repo } => json(repos.get(&repo)?.tidy_view().map_err(e)?),
+        Request::TidyRun { repo } => json(repos.get(&repo)?.tidy().map_err(e)?),
+        Request::TidyAccept { repo, ids } => json(repos.get(&repo)?.accept_tidy(&ids).map_err(e)?),
+        Request::TidyReject { repo, ids } => json(repos.get(&repo)?.reject_tidy(&ids).map_err(e)?),
         Request::DocsStart { repo } => json(repos.get(&repo)?.start_docs().map_err(e)?),
         Request::SearchAll { repo, query } => json(repos.get(&repo)?.search_all(&query).map_err(e)?),
         Request::DocsDraft { repo, id } => json(repos.get(&repo)?.draft_docs(&id).map_err(e)?),

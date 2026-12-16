@@ -121,6 +121,7 @@ impl App {
             let index = doc_index::index_of(&built.docs, built.saved.as_ref());
             if built.saved.as_ref() != Some(&index) {
                 let _ = self.inner.ports.docs.save_index(self.repo(), &index);
+                self.tidy_soon(&built.map, &built.docs);
             }
         }
         let unsorted: Vec<String> = match known {
@@ -139,16 +140,30 @@ impl App {
         }
     }
 
+    /// Every doc as the Docs screen places it now.
+    pub(crate) fn doc_entries(&self) -> AppResult<Vec<DocEntry>> {
+        Ok(self.doc_index()?.docs.clone())
+    }
+
     /// Writes `threadline/docs.json` with `change` applied to one doc, and moves old filings of docs out of the config.
     fn save_doc_index(&self, path: &str, change: impl FnOnce(&mut doc_index::IndexEntry)) -> AppResult<DocsView> {
         let built = self.doc_index()?;
         if !built.docs.iter().any(|d| d.path == path) {
             return Err(AppError::Rejected(t!("{path} isn't in the repository anymore.", "{path} 문서가 저장소에 더 이상 없어요.")));
         }
+        self.edit_doc_index(|_, index| {
+            if let Some(e) = index.docs.iter_mut().find(|e| e.path == path) {
+                change(e);
+            }
+        })?;
+        self.docs_view()
+    }
+
+    /// Writes `threadline/docs.json` as built now with `change` applied, and moves old filings of docs out of the config.
+    pub(crate) fn edit_doc_index<T>(&self, change: impl FnOnce(&[DocEntry], &mut DocIndex) -> T) -> AppResult<T> {
+        let built = self.doc_index()?;
         let mut index = doc_index::index_of(&built.docs, built.saved.as_ref());
-        if let Some(e) = index.docs.iter_mut().find(|e| e.path == path) {
-            change(e);
-        }
+        let out = change(&built.docs, &mut index);
         self.inner.ports.docs.save_index(self.repo(), &index)?;
         self.forget_doc_index();
         if let Some(mut config) = self.repo_config().ok().flatten()
@@ -157,7 +172,7 @@ impl App {
             config.filed.retain(|k, _| !k.starts_with("doc:"));
             self.inner.ports.config.write(self.repo(), &config)?;
         }
-        self.docs_view()
+        Ok(out)
     }
 
     /// Files a doc under a kind or a map screen by hand.
@@ -516,7 +531,7 @@ impl App {
     /// Sorts docs no rule could place: one read-only agent run that answers with a type, area and summary for each.
     pub fn sort_docs(&self) -> AppResult<DocsView> {
         let built = self.doc_index()?;
-        let unsorted: Vec<String> = built.docs.iter().filter(|d| d.placed == Placed::Guess).map(|d| d.path.clone()).collect();
+        let unsorted: Vec<String> = built.docs.iter().filter(|d| d.placed == Placed::Guess && !d.obsolete).map(|d| d.path.clone()).collect();
         if unsorted.is_empty() {
             return Err(AppError::Rejected(t!("Every doc already has a type.", "모든 문서에 이미 종류가 있어요.")));
         }
@@ -596,6 +611,9 @@ impl App {
         }
         let _ = self.inner.ports.docs.save_index(self.repo(), &index);
         self.forget_doc_index();
+        if let Ok(built) = self.doc_index() {
+            self.tidy_soon(&built.map, &built.docs);
+        }
     }
 
     fn docs_round(&self, title: &str, body: &str, path: &str) -> AppResult<FeatureId> {
@@ -645,16 +663,7 @@ impl App {
 }
 
 pub(crate) fn kind_label(kind: DocKind) -> String {
-    match kind {
-        DocKind::Guide => t!("Guide", "가이드"),
-        DocKind::Reference => t!("Reference", "레퍼런스"),
-        DocKind::Spec => t!("Spec", "명세"),
-        DocKind::Decision => t!("Decision", "결정 기록"),
-        DocKind::Runbook => t!("Runbook", "운영 절차"),
-        DocKind::Changelog => t!("Changelog", "변경 기록"),
-        DocKind::Agent => t!("Agent instructions", "에이전트 지침"),
-        DocKind::Meta => t!("Repo meta", "저장소 메타"),
-    }
+    kind.label()
 }
 
 /// The id a heading gets on the Docs screen (GitHub style), so a search hit can scroll to it.

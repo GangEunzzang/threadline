@@ -161,6 +161,45 @@ export default {
     });
   },
 
+  "Tidy the map and docs from the terminal and over MCP": async (t) => {
+    const items = [
+      { op: "nest_screen", screen: "invest-empty", parent: "invest", reason: "The empty state of Invest" },
+      { op: "rename_area", area: "Other", name: "More", reason: "Other says nothing" },
+      { op: "retype_doc", path: "no/such.md", kind: "guide", reason: "Not a doc here" },
+    ];
+    const reply = "Two.\n```tidy\n" + JSON.stringify(items) + "\n```";
+    t.scenario([{ mode: "plan", match: "Tidy this project", text: reply, result: reply }]);
+    await t.open(t.fixture("pocket", { files: { "threadline/config.json": { agent: "claude_code", app: "mobile", ignore: ["web/**"], docs_drafts: false } } }));
+    await t.step("threadline tidy run --wait lists what the agent proposed", async () => {
+      const out = await tl(t, "tidy", "run", "--wait", "--timeout", "60");
+      for (const line of ["map · nest screen Invest — no records yet: Top level → Under Invest", "The empty state of Invest", "map · rename area Other: Other → More"]) if (!out.stdout.includes(line)) throw new Error(`no "${line}" in: ${out.stdout}`);
+      if (out.stdout.includes("no/such.md")) throw new Error("a proposal for a doc that isn't there is listed");
+    });
+    const c = mcp(BIN, ["mcp"], { THREADLINE_SOCKET: t.client.sock }, t.repo);
+    try {
+      await t.step("tidy_suggestions over MCP, and accepting needs confirm", async () => {
+        await handshake(c);
+        const r = await c.tool("tidy_suggestions", {});
+        if (r.structuredContent.proposals.length !== 2) throw new Error(JSON.stringify(r.structuredContent).slice(0, 400));
+        const no = await c.tool("tidy", { accept: ["all"] }, { allowError: true });
+        if (!no.isError || no.structuredContent.error.code !== "needs_confirm") throw new Error(JSON.stringify(no));
+        const rename = r.structuredContent.proposals.find((p) => p.change.op === "rename_area").id;
+        await c.tool("tidy", { reject: [rename], confirm: true });
+      });
+    } finally {
+      c.close();
+    }
+    await t.step("threadline tidy accept --all applies and commits", async () => {
+      const done = await json(t, "tidy", "accept", "--all");
+      if (done.applied !== 1 || done.view.proposals.length !== 0) throw new Error(JSON.stringify(done).slice(0, 400));
+      const map = await t.rpc("map.get", { repo: t.repo });
+      const s = map.map.areas.flatMap((a) => a.screens).find((x) => x.id === "invest-empty");
+      if (s.parent !== "invest") throw new Error(JSON.stringify(s));
+      const out = await tl(t, "tidy");
+      if (!out.stdout.includes("Nothing to tidy.")) throw new Error(out.stdout);
+    });
+  },
+
   "The command starts the background service when none runs": async (t) => {
     const dir = join(t.work, "cli-own");
     const env = { ...process.env, THREADLINE_DATA_DIR: dir, HOME: join(t.work, "home"), THREADLINE_PATH_READY: "1", THREADLINE_KEYCHAIN: "dev.threadline.e2e" };
