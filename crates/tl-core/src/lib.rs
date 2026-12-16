@@ -4,6 +4,7 @@ pub mod account;
 pub mod bot;
 pub mod agent_cli;
 pub mod blocker;
+pub mod agent_browser;
 pub mod branch;
 pub mod cloud;
 pub mod cost;

@@ -1,5 +1,11 @@
 export { call, daemonConnected, onDaemonEvent, onDaemonStatus, heartbeat, recordCrash, RpcError, type Method, type Results, type ParamsOf } from "./client";
 export type { DaemonEvent } from "./generated/DaemonEvent";
+export type { BrowserCmd } from "./generated/BrowserCmd";
+export type { BrowserFrame } from "./generated/BrowserFrame";
+export type { BrowserInput } from "./generated/BrowserInput";
+export type { BrowserLogEntry } from "./generated/BrowserLogEntry";
+export type { BrowserState } from "./generated/BrowserState";
+export type { BrowserTab } from "./generated/BrowserTab";
 export type { DocKind } from "./generated/DocKind";
 export type { DocsReady } from "./generated/DocsReady";
 export type { DocsHealth } from "./generated/DocsHealth";

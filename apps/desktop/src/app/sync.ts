@@ -18,6 +18,10 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
     if (applyTermAgent(client, msg.pane, msg.status) && msg.status) notifyTermAgent(client, msg.status);
     return;
   }
+  if (msg.kind === "agent_browser") {
+    void client.invalidateQueries({ queryKey: keys.agentBrowser(msg.repo, msg.id) });
+    return;
+  }
   if (msg.kind === "automations") {
     void client.invalidateQueries({ queryKey: keys.automations(msg.repo) });
     if (msg.notice) notifyAutomation(client, msg.repo, msg.notice);

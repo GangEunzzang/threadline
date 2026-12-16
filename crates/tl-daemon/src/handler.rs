@@ -26,6 +26,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             repos.save_terminals();
             repos.remotes.shutdown();
             repos.plugins.stop_all();
+            repos.browsers.close_all();
             repos.stop_processes();
             std::thread::spawn(|| {
                 std::thread::sleep(std::time::Duration::from_millis(150));
@@ -546,10 +547,53 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             repos.term_agent_report(&pane, &agent, &tl_core::term_agent::HookCall { event, prompt, message, kind })?;
             json(())
         }
+        Request::AgentBrowserGet { repo, id } => {
+            let preview = browser_preview(repos, &repo, &id, false)?;
+            json(repos.browsers.state(&repo, id.as_str(), &preview))
+        }
+        Request::AgentBrowserRun { repo, id, cmd, you } => {
+            let start = matches!(&cmd, tl_core::agent_browser::BrowserCmd::Open { url: None });
+            let preview = browser_preview(repos, &repo, &id, start)?;
+            let by = if you.unwrap_or(false) { tl_core::agent_browser::BrowserActor::You } else { tl_core::agent_browser::BrowserActor::Agent };
+            json(repos.browsers.run(&repo, id.as_str(), &cmd, by, &preview)?)
+        }
+        Request::AgentBrowserInput { repo, id, input } => json(repos.browsers.input(&repo, id.as_str(), &input)?),
+        Request::AgentBrowserControl { repo, id, you } => {
+            repos.browsers.control(&repo, id.as_str(), you);
+            json(())
+        }
+        Request::AgentBrowserFrame { repo, id, after } => json(repos.browsers.frame(&repo, id.as_str(), after)),
         Request::AgentHooksStatus => json(crate::agent_hooks::status()),
         Request::AgentHooksInstall { agents } => json(crate::agent_hooks::install(agents.as_deref())?),
         Request::AgentHooksUninstall { agents } => json(crate::agent_hooks::uninstall(agents.as_deref())?),
     }
+}
+
+/// The feature's preview for its browser; `start` runs it first when it's set up and stopped, and waits for it to answer.
+fn browser_preview(repos: &Repos, repo: &str, id: &tl_core::FeatureId, start: bool) -> Result<tl_browser::Preview, String> {
+    let app = repos.get(repo)?;
+    let mut view = app.preview(id).map_err(|e| e.to_string())?;
+    if start && view.configured && !view.ready {
+        if !view.process.as_ref().is_some_and(|p| p.running) {
+            view = app.start_preview(id).map_err(|e| e.to_string())?;
+        }
+        let started = std::time::Instant::now();
+        while !view.ready && started.elapsed() < std::time::Duration::from_secs(90) {
+            if view.process.as_ref().is_some_and(|p| !p.running) {
+                let tail: Vec<&str> = view.process.as_ref().map(|p| p.output.lines().rev().take(5).collect()).unwrap_or_default();
+                return Err(t!(
+                    "The preview stopped before it answered at {}:\n{}",
+                    "미리보기가 {}에서 응답하기 전에 멈췄어요:\n{}",
+                    view.url,
+                    tail.into_iter().rev().collect::<Vec<_>>().join("\n")
+                ));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            view = app.preview(id).map_err(|e| e.to_string())?;
+        }
+    }
+    let url = Some(view.url.clone()).filter(|u| !u.trim().is_empty() && view.configured);
+    Ok(tl_browser::Preview { url, running: view.ready, configured: view.configured })
 }
 
 /// Starts a new feature from a branch, a commit, or on top of another feature.

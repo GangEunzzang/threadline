@@ -1,0 +1,15 @@
+[package]
+name = "tl-browser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+serde_json = "1.0.157"
+tl-core = { version = "0.1.0", path = "../tl-core" }
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+
+[lints]
+workspace = true

@@ -4825,6 +4825,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tl-browser"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "serde_json",
+ "tl-core",
+ "tungstenite",
+]
+
+[[package]]
 name = "tl-checks"
 version = "0.1.0"
 dependencies = [
@@ -4838,6 +4848,7 @@ dependencies = [
 name = "tl-cli"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "dirs",
  "serde",
  "serde_json",
@@ -4891,6 +4902,7 @@ dependencies = [
  "tl-api",
  "tl-app",
  "tl-bots",
+ "tl-browser",
  "tl-checks",
  "tl-cloud",
  "tl-computer",

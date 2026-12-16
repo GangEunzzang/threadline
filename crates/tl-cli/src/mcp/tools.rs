@@ -14,7 +14,7 @@ pub struct Reply {
 }
 
 impl Reply {
-    fn new(text: impl Into<String>, data: Value) -> Self {
+    pub(super) fn new(text: impl Into<String>, data: Value) -> Self {
         Self { text: text.into(), data, image: None }
     }
 }
@@ -54,6 +54,7 @@ fn with_id(more: Value, required: &[&str]) -> Value {
     schema(Value::Object(m), &req)
 }
 
+const TARGET: &str = "An element: a ref from browser_snapshot like \"e3\", or a CSS selector.";
 const CONFIRM: &str = "Must be true. Only set it after the person agreed to this.";
 
 pub const TOOLS: &[Tool] = &[
@@ -301,6 +302,159 @@ pub const TOOLS: &[Tool] = &[
         read_only: false,
         destructive: true,
         run: merge_pr,
+    },
+    Tool {
+        name: "browser_open",
+        title: "Open the browser",
+        description: "Starts the feature's headless browser (the person watches it live in the feature's Browser pane) and opens `url`, or the feature's preview when you leave it out; a preview that's set up but stopped is started first. Then call browser_snapshot to see the page.",
+        schema: || with_id(json!({ "url": { "type": "string", "description": "Address to open; localhost:3000 works. Default: the preview." } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "open"),
+    },
+    Tool {
+        name: "browser_navigate",
+        title: "Navigate",
+        description: "Goes to `url` in the current tab (action goto), or back, forward or reload. Answers with the page title and address, and any new console errors.",
+        schema: || with_id(json!({ "action": { "type": "string", "enum": ["goto", "back", "forward", "reload"] }, "url": { "type": "string" } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: super::browser::navigate,
+    },
+    Tool {
+        name: "browser_snapshot",
+        title: "Snapshot the page",
+        description: "The page as an accessibility tree, one line per element: role, name, state and a ref like [ref=e3] on every control. Act on elements by ref with browser_click, browser_fill and the rest. Refs stay the same while the element is on the page. `interactive` keeps only controls and headings, for long pages.",
+        schema: || with_id(json!({ "interactive": { "type": "boolean" } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "snapshot"),
+    },
+    Tool {
+        name: "browser_click",
+        title: "Click",
+        description: "Clicks an element by ref from browser_snapshot (e3) or by CSS selector, then waits for the page to settle. Answers with the page and new console errors.",
+        schema: || with_id(json!({ "target": { "type": "string", "description": TARGET } }), &["target"]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "click"),
+    },
+    Tool {
+        name: "browser_hover",
+        title: "Hover",
+        description: "Moves the mouse over an element, for menus and tooltips.",
+        schema: || with_id(json!({ "target": { "type": "string", "description": TARGET } }), &["target"]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "hover"),
+    },
+    Tool {
+        name: "browser_fill",
+        title: "Fill a field",
+        description: "Clears a text field and types `value`, like a person would (frameworks see input events). On a select box it picks the option.",
+        schema: || with_id(json!({ "target": { "type": "string", "description": TARGET }, "value": { "type": "string" } }), &["target", "value"]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "fill"),
+    },
+    Tool {
+        name: "browser_type",
+        title: "Type",
+        description: "Types `text` into `target` (or wherever the focus is) without clearing it.",
+        schema: || with_id(json!({ "target": { "type": "string", "description": TARGET }, "text": { "type": "string" } }), &["text"]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "type"),
+    },
+    Tool {
+        name: "browser_select",
+        title: "Select an option",
+        description: "Picks an option of a select box by its label or value.",
+        schema: || with_id(json!({ "target": { "type": "string", "description": TARGET }, "value": { "type": "string" } }), &["target", "value"]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "select"),
+    },
+    Tool {
+        name: "browser_press",
+        title: "Press a key",
+        description: "Presses a key or chord: Enter, Tab, Escape, Backspace, ArrowDown, Meta+a. With `target`, focuses it first.",
+        schema: || with_id(json!({ "key": { "type": "string" }, "target": { "type": "string", "description": TARGET } }), &["key"]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "press"),
+    },
+    Tool {
+        name: "browser_scroll",
+        title: "Scroll",
+        description: "Scrolls the page by `dy` pixels (negative is up; default 600 down), or brings `target` into view. Answers where the page is now.",
+        schema: || with_id(json!({ "dy": { "type": "integer" }, "target": { "type": "string", "description": TARGET } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "scroll"),
+    },
+    Tool {
+        name: "browser_screenshot",
+        title: "Screenshot",
+        description: "Saves a PNG of the page to `path` (or Threadline's data folder) and answers with where. `full` takes the whole page; `inline` also returns the image.",
+        schema: || with_id(json!({ "path": { "type": "string", "description": "Absolute path for the PNG." }, "full": { "type": "boolean" }, "inline": { "type": "boolean" } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: super::browser::screenshot,
+    },
+    Tool {
+        name: "browser_console",
+        title: "Console messages",
+        description: "What the current tab logged (errors, warnings, logs, uncaught exceptions), newest last, at most 50. `errors` for errors only; `clear` empties it after reading.",
+        schema: || with_id(json!({ "errors": { "type": "boolean" }, "clear": { "type": "boolean" } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "console"),
+    },
+    Tool {
+        name: "browser_network",
+        title: "Network errors",
+        description: "Requests from the current tab that failed or answered 4xx/5xx: method, status or error, address.",
+        schema: || with_id(json!({ "clear": { "type": "boolean" } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "network"),
+    },
+    Tool {
+        name: "browser_wait",
+        title: "Wait for the page",
+        description: "Waits until `text` shows, `gone` text goes, an element matching `selector` is visible, the address contains `url`, or (`navigation`) the next page load. Fails after `timeout_seconds` (default 10, at most 60).",
+        schema: || with_id(json!({ "text": { "type": "string" }, "gone": { "type": "string" }, "selector": { "type": "string" }, "url": { "type": "string" }, "navigation": { "type": "boolean" }, "timeout_seconds": { "type": "number" } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "wait"),
+    },
+    Tool {
+        name: "browser_tabs",
+        title: "Tabs",
+        description: "Lists the browser's tabs (action list), opens one (new, with `url`), switches (switch, with `index` from the list) or closes one (close; default the current).",
+        schema: || with_id(json!({ "action": { "type": "string", "enum": ["list", "new", "switch", "close"] }, "index": { "type": "integer", "minimum": 1 }, "url": { "type": "string" } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: super::browser::tabs,
+    },
+    Tool {
+        name: "browser_eval",
+        title: "Run JavaScript",
+        description: "Runs a JavaScript expression in the page and answers with its value (as JSON, at most 4000 characters). Only on the app under development (localhost or the preview's address), never on other sites. Prefer snapshot and the actions; use this to read state they can't show.",
+        schema: || with_id(json!({ "expression": { "type": "string" } }), &["expression"]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "eval"),
+    },
+    Tool {
+        name: "browser_close",
+        title: "Close the browser",
+        description: "Closes the feature's browser and its tabs.",
+        schema: || with_id(json!({}), &[]),
+        read_only: false,
+        destructive: false,
+        run: |s, a| super::browser::run(s, a, "close"),
     },
     Tool {
         name: "guide",
