@@ -1,5 +1,14 @@
 export { call, daemonConnected, onDaemonEvent, onDaemonStatus, heartbeat, recordCrash, RpcError, type Method, type Results, type ParamsOf } from "./client";
 export type { DaemonEvent } from "./generated/DaemonEvent";
+export type { DocKind } from "./generated/DocKind";
+export type { DocsReady } from "./generated/DocsReady";
+export type { DocsHealth } from "./generated/DocsHealth";
+export type { HitKind } from "./generated/HitKind";
+export type { NavItem } from "./generated/NavItem";
+export type { Placed } from "./generated/Placed";
+export type { SearchHit } from "./generated/SearchHit";
+export type { SiteNav } from "./generated/SiteNav";
+export type { Stale } from "./generated/Stale";
 export type { PingFailure } from "./generated/PingFailure";
 export type { PingKind } from "./generated/PingKind";
 export type { PingPrefs } from "./generated/PingPrefs";

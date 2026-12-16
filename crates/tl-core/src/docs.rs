@@ -7,7 +7,7 @@ const MAX_HITS: usize = 60;
 const HITS_PER_DOC: usize = 3;
 const SNIPPET: usize = 140;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct DocEntry {
     pub path: String,
@@ -16,6 +16,29 @@ pub struct DocEntry {
     #[serde(default)]
     #[cfg_attr(feature = "ts", ts(type = "number | null"))]
     pub changed_ms: Option<i64>,
+    #[serde(default)]
+    pub kind: crate::doc_index::DocKind,
+    #[serde(default)]
+    pub summary: String,
+    #[serde(default)]
+    pub areas: Vec<String>,
+    #[serde(default)]
+    pub screens: Vec<String>,
+    #[serde(default)]
+    pub features: Vec<String>,
+    /// Repository files the doc points at, as found in the repository.
+    #[serde(default)]
+    pub refs: Vec<String>,
+    #[serde(default)]
+    pub stale: Option<crate::doc_index::Stale>,
+    #[serde(default)]
+    pub dup_of: Option<String>,
+    #[serde(default)]
+    pub placed: crate::doc_index::Placed,
+    /// A hash of the doc's text, to tell when it changed.
+    #[serde(default, skip)]
+    #[cfg_attr(feature = "ts", ts(skip))]
+    pub hash: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -68,6 +91,9 @@ pub struct DocDraft {
     pub note: Option<String>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub at_ms: i64,
+    /// The doc this round brings up to date; empty for starter docs; None for a shipped feature's round.
+    #[serde(default)]
+    pub doc: Option<String>,
 }
 
 /// A shipped feature doc changes can be drafted from.
@@ -86,6 +112,26 @@ pub struct DocsView {
     pub drafts: Vec<DocDraft>,
     /// Shipped features, most recently shipped first; docs updates are left out.
     pub sources: Vec<DocSource>,
+    #[serde(default)]
+    pub health: crate::doc_index::DocsHealth,
+    /// The project's own docs-site sidebar, when it has one Threadline can read.
+    #[serde(default)]
+    pub site: Option<crate::doc_nav::SiteNav>,
+    /// An agent is sorting the docs no rule could place.
+    #[serde(default)]
+    pub sorting: bool,
+    /// Docs features holding drafted doc changes, ready to ship.
+    #[serde(default)]
+    pub ready: Vec<DocsReady>,
+}
+
+/// An unshipped feature that carries doc edits, waiting to be shipped.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct DocsReady {
+    pub feature: FeatureId,
+    pub title: String,
+    pub paths: Vec<String>,
 }
 
 /// What the agent proposes for one doc: edits to existing text, or the whole text of a new doc.
@@ -116,8 +162,14 @@ pub const TEST_DIRS: &[&str] = &["fixtures", "__fixtures__", "test-fixtures", "t
 /// The map's own changelog is the one Markdown file under `threadline/` that reads as a doc.
 const MAP_CHANGELOG: &str = "threadline/map-changelog.md";
 
-/// Which repository files count as docs: Markdown at the root, everything under `docs/`, and README files anywhere.
-/// With an app folder, nested docs come from that folder only; the root's own files always count.
+/// Folders whose Markdown is documentation wherever they sit, such as `apps/docs/content/docs` or `content/guides`.
+pub const DOC_DIRS: &[&str] = &["docs", "doc", "documentation", "guides", "adr", "adrs", "decisions", "rfcs", "runbooks", "playbooks", "wiki", "handbook"];
+
+/// Instructions for coding agents, which count as docs anywhere in the app.
+pub const AGENT_FILES: &[&str] = &["claude.md", "agents.md", "gemini.md", "copilot-instructions.md"];
+
+/// Which repository files count as docs: Markdown and MDX at the root, in docs folders anywhere, README and agent files anywhere.
+/// With an app folder, nested docs come from that folder only; the root's own files and `docs/` always count.
 pub fn is_doc(rel: &str, scope: &ScanScope) -> bool {
     let rel = rel.trim_start_matches("./");
     if !is_markdown(rel) || scope.docs_ignores(rel, TEST_DIRS) || !safe_path(rel) {
@@ -140,13 +192,15 @@ pub fn is_doc(rel: &str, scope: &ScanScope) -> bool {
         },
         None => rel,
     };
-    let name = inside.rsplit('/').next().unwrap_or(inside);
-    !inside.contains('/') || inside.starts_with("docs/") || name.to_ascii_lowercase().starts_with("readme.")
+    let name = inside.rsplit('/').next().unwrap_or(inside).to_ascii_lowercase();
+    let dirs: Vec<&str> = inside.split('/').collect();
+    let dirs = &dirs[..dirs.len() - 1];
+    dirs.is_empty() || name.starts_with("readme.") || AGENT_FILES.contains(&name.as_str()) || dirs.iter().any(|d| DOC_DIRS.contains(&d.to_ascii_lowercase().as_str()))
 }
 
 pub fn is_markdown(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
-    lower.ends_with(".md") || lower.ends_with(".markdown")
+    lower.ends_with(".md") || lower.ends_with(".markdown") || lower.ends_with(".mdx")
 }
 
 /// A relative path that stays inside the repository.
@@ -154,26 +208,134 @@ pub fn safe_path(rel: &str) -> bool {
     !rel.is_empty() && !rel.starts_with('/') && !rel.contains('\\') && !rel.split('/').any(|p| p == ".." || p.is_empty())
 }
 
-/// The first top-level heading outside code, or the file name.
-pub fn title_of(path: &str, text: &str) -> String {
+/// The `key: value` lines of a leading `---` block, and the text after it. Nested values are kept as their first line.
+pub fn frontmatter(text: &str) -> (Vec<(String, String)>, &str) {
+    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let Some(rest) = body.strip_prefix("---\n").or_else(|| body.strip_prefix("---\r\n")) else { return (Vec::new(), body) };
+    let Some(end) = rest.find("\n---").filter(|&i| rest[i + 4..].starts_with('\n') || rest[i + 4..].starts_with("\r\n") || rest[i + 4..].is_empty()) else { return (Vec::new(), body) };
+    let mut fields = Vec::new();
+    for line in rest[..end].lines() {
+        if line.starts_with([' ', '\t', '-', '#']) {
+            continue;
+        }
+        if let Some((k, v)) = line.split_once(':') {
+            let v = v.trim().trim_matches(|c| c == '"' || c == '\'').trim();
+            fields.push((k.trim().to_ascii_lowercase(), v.to_string()));
+        }
+    }
+    let after = &rest[end + 4..];
+    (fields, after.strip_prefix("\r\n").or_else(|| after.strip_prefix('\n')).unwrap_or(after))
+}
+
+pub fn field<'a>(fields: &'a [(String, String)], key: &str) -> Option<&'a str> {
+    fields.iter().find(|(k, v)| k == key && !v.is_empty()).map(|(_, v)| v.as_str())
+}
+
+/// Text with HTML tags taken out and entities read.
+pub fn strip_tags(s: &str) -> String {
+    let mut out = String::new();
+    let mut tag = false;
+    for c in s.chars() {
+        match c {
+            '<' => tag = true,
+            '>' if tag => tag = false,
+            _ if !tag => out.push(c),
+            _ => {}
+        }
+    }
+    out.replace("&amp;", "&").replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Headings outside code, as `(level, text)`: Markdown `#` lines and HTML `<h1>`–`<h3>`.
+pub fn headings(text: &str) -> Vec<(u8, String)> {
+    let (_, body) = frontmatter(text);
+    let mut out = Vec::new();
     let mut fence = false;
-    for line in text.lines() {
+    let mut html: Option<(u8, String)> = None;
+    for line in body.lines() {
         let t = line.trim();
         if t.starts_with("```") || t.starts_with("~~~") {
             fence = !fence;
-        } else if !fence && let Some(h) = t.strip_prefix("# ") {
-            let h = h.trim().trim_end_matches('#').trim();
+            continue;
+        }
+        if fence {
+            continue;
+        }
+        if let Some((level, buf)) = html.as_mut() {
+            buf.push(' ');
+            buf.push_str(t);
+            if let Some(end) = buf.to_ascii_lowercase().find(&format!("</h{level}")) {
+                let h = plain(&strip_tags(&buf[..end]));
+                if !h.is_empty() {
+                    out.push((*level, h));
+                }
+                html = None;
+            }
+            continue;
+        }
+        let hashes = t.chars().take_while(|c| *c == '#').count();
+        if (1..=6).contains(&hashes) && t[hashes..].starts_with(' ') {
+            let h = plain(t[hashes..].trim().trim_end_matches('#').trim());
             if !h.is_empty() {
-                return h.to_string();
+                out.push((hashes as u8, h));
+            }
+            continue;
+        }
+        let lower = t.to_ascii_lowercase();
+        for level in 1u8..=3 {
+            if let Some(at) = lower.find(&format!("<h{level}")) {
+                let Some(open_end) = t[at..].find('>').map(|i| at + i + 1) else { continue };
+                html = Some((level, t[open_end..].to_string()));
+                if let Some((lvl, buf)) = html.as_ref()
+                    && let Some(end) = buf.to_ascii_lowercase().find(&format!("</h{lvl}"))
+                {
+                    let h = plain(&strip_tags(&buf[..end]));
+                    if !h.is_empty() {
+                        out.push((*lvl, h));
+                    }
+                    html = None;
+                }
+                break;
             }
         }
     }
+    out
+}
+
+fn stem(path: &str) -> &str {
     let name = path.rsplit('/').next().unwrap_or(path);
-    name.rsplit_once('.').map(|(n, _)| n).unwrap_or(name).to_string()
+    name.rsplit_once('.').map(|(n, _)| n).unwrap_or(name)
+}
+
+/// A doc's title: its front matter's, else its first top-level heading (Markdown or HTML), else the file name.
+pub fn title_of(path: &str, text: &str) -> String {
+    title_with(path, text, None)
+}
+
+/// As `title_of`, with `fallback` (a package or folder name) for README and index pages that have no title of their own.
+pub fn title_with(path: &str, text: &str, fallback: Option<&str>) -> String {
+    let (fields, _) = frontmatter(text);
+    if let Some(t) = field(&fields, "title").map(plain).filter(|t| !t.is_empty()) {
+        return t;
+    }
+    if let Some((_, h)) = headings(text).into_iter().find(|(l, _)| *l == 1) {
+        return h;
+    }
+    let name = stem(path);
+    let lower = name.to_ascii_lowercase();
+    if lower == "readme" || lower == "index" {
+        if let Some(f) = fallback.map(str::trim).filter(|f| !f.is_empty()) {
+            return f.to_string();
+        }
+        if let Some(dir) = path.rsplit('/').nth(1) {
+            return dir.to_string();
+        }
+    }
+    name.to_string()
 }
 
 /// A Markdown line as it reads: no list or heading markers, links as their text, no emphasis or code marks.
-fn plain(line: &str) -> String {
+pub fn plain(line: &str) -> String {
     let mut t = line.trim();
     loop {
         let before = t;
@@ -302,10 +464,11 @@ pub fn project(features: &[(FeatureId, String, Vec<Event>)], running: &dyn Fn(&F
     for (id, title, events) in features {
         let mut mine: Vec<PendingDocChange> = Vec::new();
         let mut draft: Option<DocDraft> = None;
+        let doc = update_for(events);
         for e in events {
             match &e.kind {
                 EventKind::DocsDraftStarted { .. } => {
-                    draft = Some(DocDraft { feature: id.clone(), feature_title: title.clone(), state: DraftState::Drafting, note: None, at_ms: e.at_ms });
+                    draft = Some(DocDraft { feature: id.clone(), feature_title: title.clone(), state: DraftState::Drafting, note: None, at_ms: e.at_ms, doc: doc.clone() });
                 }
                 EventKind::DocsDrafted { ok, changes, note, .. } => {
                     mine = changes
@@ -317,7 +480,7 @@ pub fn project(features: &[(FeatureId, String, Vec<Event>)], running: &dyn Fn(&F
                         (true, true) => Some(DraftState::NothingToChange),
                         (true, false) => None,
                     };
-                    draft = state.map(|state| DocDraft { feature: id.clone(), feature_title: title.clone(), state, note: note.clone(), at_ms: e.at_ms });
+                    draft = state.map(|state| DocDraft { feature: id.clone(), feature_title: title.clone(), state, note: note.clone(), at_ms: e.at_ms, doc: doc.clone() });
                 }
                 EventKind::DocChangeAccepted { path, .. } => mine.retain(|p| p.change.path != *path),
                 EventKind::DocChangeDismissed { path } | EventKind::DocChangeRestored { path } => {
@@ -343,7 +506,7 @@ pub fn project(features: &[(FeatureId, String, Vec<Event>)], running: &dyn Fn(&F
 pub fn sources(features: &[(FeatureId, String, Vec<Event>)]) -> Vec<DocSource> {
     let mut list: Vec<(i64, DocSource)> = features
         .iter()
-        .filter(|(_, _, events)| applied_for(events).is_none())
+        .filter(|(_, _, events)| applied_for(events).is_none() && update_for(events).is_none())
         .filter_map(|(id, title, events)| {
             let at = events.iter().rev().find(|e| matches!(e.kind, EventKind::Shipped { .. }))?.at_ms;
             Some((at, DocSource { feature: id.clone(), title: title.clone() }))
@@ -361,9 +524,39 @@ pub fn applied_for(events: &[Event]) -> Option<FeatureId> {
     })
 }
 
+/// Unshipped features carrying doc edits, newest first. `shipped` says whether a feature has shipped.
+pub fn ready(features: &[(FeatureId, String, Vec<Event>)], shipped: &dyn Fn(&FeatureId) -> bool) -> Vec<DocsReady> {
+    let mut out: Vec<(i64, DocsReady)> = features
+        .iter()
+        .filter(|(id, _, events)| (applied_for(events).is_some() || update_for(events).is_some()) && !shipped(id))
+        .filter_map(|(id, title, events)| {
+            let mut paths: Vec<String> = Vec::new();
+            for e in events {
+                if let EventKind::DocsApplied { path, .. } = &e.kind
+                    && !paths.contains(path)
+                {
+                    paths.push(path.clone());
+                }
+            }
+            let at = events.last()?.at_ms;
+            (!paths.is_empty()).then(|| (at, DocsReady { feature: id.clone(), title: title.clone(), paths }))
+        })
+        .collect();
+    out.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+    out.into_iter().map(|(_, r)| r).collect()
+}
+
+/// The doc a feature was made to update from the Docs screen; empty for starter docs.
+pub fn update_for(events: &[Event]) -> Option<String> {
+    events.iter().find_map(|e| match &e.kind {
+        EventKind::DocsUpdateFor { path } => Some(path.clone()),
+        _ => None,
+    })
+}
+
 /// A shipped feature gets a docs draft unless it is itself a docs update, or its shipped code already had one.
 pub fn wants_draft(events: &[Event]) -> bool {
-    if applied_for(events).is_some() {
+    if applied_for(events).is_some() || update_for(events).is_some() {
         return false;
     }
     let last_change = events.iter().rposition(|e| matches!(e.kind, EventKind::FilesChanged { .. })).unwrap_or(0);
@@ -421,13 +614,32 @@ mod tests {
     fn titles_come_from_the_first_heading_outside_code() {
         assert_eq!(title_of("docs/a.md", "```\n# not this\n```\n\n# Setup guide\n"), "Setup guide");
         assert_eq!(title_of("docs/install-notes.md", "no heading"), "install-notes");
+        assert_eq!(title_of("docs/src/content/docs/faq.md", "---\ntitle: Frequently asked questions\nhead:\n  - tag: title\n---\n# Other"), "Frequently asked questions");
+        assert_eq!(title_of("README.md", "<p align=\"center\">\n  <img src=\"x.png\" />\n</p>\n\n<h1 align=\"center\">\n  React Native Template Obytes\n</h1>\n"), "React Native Template Obytes");
+        assert_eq!(title_of("README.md", "<a href=\"x\"><h1 align=\"center\">Inbox Zero - your AI email assistant</h1></a>"), "Inbox Zero - your AI email assistant");
+        assert_eq!(title_with("README.md", "<img src=\"logo.png\">\n\n## About Documenso", Some("documenso")), "documenso");
+        assert_eq!(title_of("apps/docs/content/docs/users/index.mdx", "Body"), "users");
+        assert_eq!(title_of("packages/tsconfig/README.md", "# `tsconfig`"), "tsconfig");
+        assert_eq!(headings("# A\n```\n## not\n```\n## B **bold**\n<h2>C</h2>"), vec![(1, "A".to_string()), (2, "B bold".to_string()), (2, "C".to_string())]);
+    }
+
+    #[test]
+    fn mdx_and_docs_folders_anywhere_count() {
+        let s = scope(None, &[]);
+        assert!(is_doc("apps/docs/content/docs/users/getting-started.mdx", &s));
+        assert!(is_doc("docs/src/content/docs/guides/navigation.md", &s));
+        assert!(is_doc("content/guides/using-next-auth.mdx", &s));
+        assert!(is_doc("mobile/CLAUDE.md", &s));
+        assert!(!is_doc("content/blog/deploying.mdx", &s));
+        assert!(!is_doc(".agents/skills/x/SKILL.md", &s));
+        assert!(!is_doc("apps/web/__tests__/eval/README.md", &s));
     }
 
     #[test]
     fn search_finds_titles_first_then_text() {
         let docs = vec![
-            (DocEntry { path: "docs/a.md".into(), title: "Install".into(), changed_ms: None }, "Run the installer.\nThen sign in.".into()),
-            (DocEntry { path: "docs/sign-in.md".into(), title: "Sign in".into(), changed_ms: None }, "Use your account.".into()),
+            (DocEntry { path: "docs/a.md".into(), title: "Install".into(), changed_ms: None, ..DocEntry::default() }, "Run the installer.\nThen sign in.".into()),
+            (DocEntry { path: "docs/sign-in.md".into(), title: "Sign in".into(), changed_ms: None, ..DocEntry::default() }, "Use your account.".into()),
         ];
         let hits = search(&docs, "SIGN IN");
         assert_eq!(hits[0].path, "docs/sign-in.md");
@@ -436,11 +648,11 @@ mod tests {
         assert!(search(&docs, "  ").is_empty());
         assert_eq!(plain("- See [Install](a.md#x) and ![shot](i.png) **now** `run`"), "See Install and shot now run");
         assert_eq!(plain("## 2. Steps"), "Steps");
-        let linked = vec![(DocEntry { path: "x.md".into(), title: "X".into(), changed_ms: None }, "See [setup](setup/install.md).".to_string())];
+        let linked = vec![(DocEntry { path: "x.md".into(), title: "X".into(), changed_ms: None, ..DocEntry::default() }, "See [setup](setup/install.md).".to_string())];
         assert!(search(&linked, "install.md").is_empty(), "link targets aren't matched");
         assert_eq!(search(&linked, "setup")[0].snippet, "See setup.");
         let long = format!("{} needle {}", "a".repeat(300), "b".repeat(300));
-        let one = vec![(DocEntry { path: "x.md".into(), title: "X".into(), changed_ms: None }, long)];
+        let one = vec![(DocEntry { path: "x.md".into(), title: "X".into(), changed_ms: None, ..DocEntry::default() }, long)];
         let s = &search(&one, "needle")[0].snippet;
         assert!(s.starts_with('…') && s.ends_with('…') && s.contains("needle"));
     }
@@ -476,7 +688,7 @@ mod tests {
     fn projects_pending_changes_and_draft_states() {
         let id = FeatureId::from_number(1);
         let events = vec![
-            ev(1, EventKind::DocsDraftStarted { agent: "claude_code".into() }),
+            ev(1, EventKind::DocsDraftStarted { agent: "claude_code".into(), auto: false }),
             ev(2, EventKind::DocsDrafted { ok: true, changes: vec![change("a.md"), change("b.md"), change("c.md")], note: None, duration_ms: 0, cost_usd: None }),
             ev(3, EventKind::DocChangeAccepted { path: "a.md".into(), into: FeatureId::from_number(2) }),
             ev(4, EventKind::DocChangeDismissed { path: "b.md".into() }),
@@ -491,7 +703,7 @@ mod tests {
         assert_eq!(drafts[0].state, DraftState::Drafting);
         let (_, drafts) = project(&[(id.clone(), "T".into(), events[..1].to_vec())], &|_| false);
         assert_eq!(drafts[0].state, DraftState::Stopped);
-        let empty = vec![ev(1, EventKind::DocsDraftStarted { agent: "a".into() }), ev(2, EventKind::DocsDrafted { ok: true, changes: vec![], note: None, duration_ms: 0, cost_usd: None })];
+        let empty = vec![ev(1, EventKind::DocsDraftStarted { agent: "a".into(), auto: false }), ev(2, EventKind::DocsDrafted { ok: true, changes: vec![], note: None, duration_ms: 0, cost_usd: None })];
         assert_eq!(project(&[(id, "T".into(), empty)], &|_| false).1[0].state, DraftState::NothingToChange);
     }
 
@@ -511,8 +723,8 @@ mod tests {
     fn drafts_once_per_shipped_change_and_never_for_docs_updates() {
         let files = |seq| ev(seq, EventKind::FilesChanged { run_id: RunId::new(&FeatureId::from_number(1), 1), files: vec![FileChange { path: "a".into(), added: 1, removed: 0 }] });
         assert!(wants_draft(&[files(1)]));
-        assert!(!wants_draft(&[files(1), ev(2, EventKind::DocsDraftStarted { agent: "a".into() })]));
-        assert!(wants_draft(&[files(1), ev(2, EventKind::DocsDraftStarted { agent: "a".into() }), files(3)]));
+        assert!(!wants_draft(&[files(1), ev(2, EventKind::DocsDraftStarted { agent: "a".into(), auto: false })]));
+        assert!(wants_draft(&[files(1), ev(2, EventKind::DocsDraftStarted { agent: "a".into(), auto: false }), files(3)]));
         assert!(!wants_draft(&[ev(1, EventKind::DocsApplied { source: FeatureId::from_number(9), path: "a.md".into() })]));
     }
 }

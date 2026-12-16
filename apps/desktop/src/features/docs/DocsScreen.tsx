@@ -1,6 +1,7 @@
-import type { FeatureView, PendingDocChange, RepoInfo } from "@threadline/api-client";
-import { Button, Icon } from "@threadline/ui";
+import type { DocDraft, DocEntry, FeatureView, PendingDocChange, RepoInfo } from "@threadline/api-client";
+import { Button, Icon, StateCard } from "@threadline/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useIa } from "../../entities/ia";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
@@ -8,27 +9,27 @@ import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useSetupDialog } from "../../shared/setupDialog";
 import { useDoc, useDocActions, useDocs, useDocSearch } from "./api";
 import { ChangeReview } from "./ChangeReview";
+import { DocInfo } from "./DocInfo";
 import { DocMarkdown, type DocContext } from "./DocMarkdown";
-import { DocsNav } from "./DocsNav";
-import { changeKey, openChanges } from "./model";
-import { EmptyPlace, FileHere, FileUnder, FilterBar, iaText, KINDS, NO_FILTERS, passes, ScreenTree, useFileUnder, useIa, useNothingText, type Filters, type IaDoc, type Place } from "../../entities/ia";
-import type { DocGroup } from "./DocsNav";
+import { DocsNav, type NavMode } from "./DocsNav";
+import { useKindLabel } from "./kinds";
+import { byKind, changeKey, docBody, filterDocs, openChanges, withTitle, type DocFilter } from "./model";
 import styles from "./Docs.module.css";
 
 const text: Dict<
-  | "docs" | "search" | "searchLabel" | "clear" | "emptyTitle" | "emptyHelp" | "setup" | "reload" | "loadFailed" | "pick" | "missing"
-  | "accepted" | "open" | "dismissed" | "undo" | "otherChanges" | "change" | "noScreenDocs" | "noUnsorted" | "showAll" | "fileHere"
+  | "docs" | "search" | "searchLabel" | "clear" | "setup" | "reload" | "loadFailed" | "loadFailedTitle" | "pick" | "missing" | "accepted" | "open" | "dismissed" | "undo" | "otherChanges" | "change"
+  | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "totalOne" | "dupesOne" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
+  | "modes" | "byType" | "bySite" | "byFolder" | "staleTitle" | "staleBody" | "staleBodyOne" | "staleBodyLater" | "draftUpdate" | "markReviewed" | "updating" | "stop" | "dupOf" | "openDup" | "andMore" | "sortAgent" | "sorting" | "starterReady" | "starterReadyBody" | "starterReadyBodyOne" | "starterDrafting" | "starterDraftingBody"
 > = {
   en: {
     docs: "Docs",
     search: "Search docs",
     searchLabel: "Search titles and text",
     clear: "Clear search",
-    emptyTitle: "No docs yet",
-    emptyHelp: "Docs shows README files and Markdown under docs/ in this repository. Paths left out in repository setup don’t show here.",
     setup: "Repository setup",
     reload: "Reload",
     loadFailed: "Couldn’t read the docs: {error}",
+    loadFailedTitle: "Couldn’t read the docs",
     pick: "Pick a doc on the left.",
     missing: "{path} isn’t in the repository yet.",
     accepted: "Added to {id} · {title}. Ship it from there.",
@@ -37,21 +38,53 @@ const text: Dict<
     undo: "Undo",
     otherChanges: "Other changes to this doc",
     change: "From {id}",
-    noScreenDocs: "No docs for this screen yet",
-    noUnsorted: "Every doc is filed",
+    startTitle: "No docs yet",
+    startHelp: "Threadline can draft a README and a short overview from the code and the map. You review each file before it’s added.",
+    startDraft: "Draft starter docs",
+    startSetup: "Choose folders",
+    health: "Docs health",
+    total: "{n} docs",
+    totalOne: "1 doc",
+    dupesOne: "1 looks like a duplicate",
+    stale: "{n} may be out of date",
+    unsorted: "{n} unsorted",
+    dupes: "{n} look like duplicates",
+    uncovered: "{n} of {total} screens without docs",
+    metaHidden: "{n} repo meta hidden",
+    metaShown: "Hide repo meta",
     showAll: "Show all docs",
-    fileHere: "File a doc here…",
+    modes: "Group docs",
+    byType: "Type",
+    bySite: "Site",
+    byFolder: "Folders",
+    staleTitle: "May be out of date",
+    staleBody: "{files} files it points at changed in {commits} commits since it was last edited.",
+    staleBodyOne: "A file it points at changed in {commits} commits since it was last edited.",
+    staleBodyLater: "A file it points at changed in a later commit.",
+    draftUpdate: "Draft update",
+    markReviewed: "Mark as up to date",
+    updating: "Drafting an update…",
+    stop: "Stop",
+    dupOf: "Looks like a duplicate of {title}",
+    openDup: "Open it",
+    andMore: "and {n} more",
+    sortAgent: "Sort with agent",
+    starterReady: "Starter docs are ready",
+    starterReadyBody: "{n} docs wait in {id}: {list}. Ship it to add them to the repository.",
+    starterReadyBodyOne: "1 doc waits in {id}: {list}. Ship it to add it to the repository.",
+    starterDrafting: "Drafting starter docs…",
+    starterDraftingBody: "An agent is reading the code and the map to write a README, an overview and a page per map area. You review them before anything is added.",
+    sorting: "Sorting…",
   },
   ko: {
     docs: "문서",
     search: "문서 검색",
     searchLabel: "제목과 내용 검색",
     clear: "검색 지우기",
-    emptyTitle: "아직 문서가 없어요",
-    emptyHelp: "이 저장소의 README 파일과 docs/ 아래 마크다운을 보여 줘요. 저장소 설정에서 뺀 경로는 나오지 않아요.",
     setup: "저장소 설정",
     reload: "다시 불러오기",
     loadFailed: "문서를 읽지 못했어요: {error}",
+    loadFailedTitle: "문서를 읽지 못했어요",
     pick: "왼쪽에서 문서를 골라 주세요.",
     missing: "{path} 문서는 아직 저장소에 없어요.",
     accepted: "{id} · {title}에 넣었어요. 거기서 출시해 주세요.",
@@ -60,14 +93,49 @@ const text: Dict<
     undo: "되돌리기",
     otherChanges: "이 문서의 다른 변경",
     change: "{id}에서",
-    noScreenDocs: "이 화면의 문서 없음",
-    noUnsorted: "미분류 문서 없음",
+    startTitle: "아직 문서가 없어요",
+    startHelp: "코드와 지도로 README와 짧은 개요를 만들 수 있어요. 파일마다 확인한 뒤에 추가돼요.",
+    startDraft: "시작 문서 만들기",
+    startSetup: "폴더 고르기",
+    health: "문서 상태",
+    total: "문서 {n}개",
+    totalOne: "문서 1개",
+    dupesOne: "중복으로 보임 1",
+    stale: "오래됐을 수 있음 {n}",
+    unsorted: "미분류 {n}",
+    dupes: "중복으로 보임 {n}",
+    uncovered: "문서 없는 화면 {n}/{total}",
+    metaHidden: "저장소 메타 {n}개 숨김",
+    metaShown: "저장소 메타 숨기기",
     showAll: "문서 모두 보기",
-    fileHere: "여기로 문서 옮기기…",
+    modes: "문서 묶기",
+    byType: "종류",
+    bySite: "사이트",
+    byFolder: "폴더",
+    staleTitle: "오래됐을 수 있음",
+    staleBody: "마지막 수정 뒤 이 문서가 가리키는 파일 {files}개가 커밋 {commits}개에서 바뀌었어요.",
+    staleBodyOne: "마지막 수정 뒤 이 문서가 가리키는 파일이 커밋 {commits}개에서 바뀌었어요.",
+    staleBodyLater: "이 문서가 가리키는 파일이 나중 커밋에서 바뀌었어요.",
+    draftUpdate: "수정안 만들기",
+    markReviewed: "최신으로 표시",
+    updating: "수정안을 만드는 중…",
+    stop: "멈추기",
+    dupOf: "{title} 문서와 중복으로 보여요",
+    openDup: "열기",
+    andMore: "외 {n}개",
+    sortAgent: "에이전트로 정리",
+    starterReady: "시작 문서 준비 완료",
+    starterReadyBody: "{id}에 문서 {n}개가 기다리고 있어요: {list}. 출시하면 저장소에 추가돼요.",
+    starterReadyBodyOne: "{id}에 문서 1개가 기다리고 있어요: {list}. 출시하면 저장소에 추가돼요.",
+    starterDrafting: "시작 문서를 만드는 중…",
+    starterDraftingBody: "에이전트가 코드와 지도를 읽고 README, 개요, 지도 영역별 문서를 쓰고 있어요. 추가하기 전에 확인해요.",
+    sorting: "정리하는 중…",
   },
 };
 
 const UNDO_MS = 10_000;
+const MODE = "threadline.docs.mode";
+const META = "threadline.docs.meta";
 
 function useDebounced(value: string, ms: number) {
   const [v, setV] = useState(value);
@@ -107,54 +175,106 @@ function highlight(pane: HTMLElement | null, root: HTMLElement | null, query: st
   reveal(pane, ranges[0]?.startContainer.parentElement, true);
 }
 
-export function DocsScreen({ repo, path: routePath }: { repo: RepoInfo; path?: string }) {
+function StaleCard({ doc, drafting, busy, onUpdate, onReviewed, onStop }: { doc: DocEntry; drafting: DocDraft | null; busy: boolean; onUpdate: () => void; onReviewed: () => void; onStop: () => void }) {
   const t = useT(text);
+  const stale = doc.stale;
+  if (!stale) return null;
+  const shown = stale.files.slice(0, 3);
+  return (
+    <section className={styles.callout} aria-label={t("staleTitle")}>
+      <span className={styles.calloutIcon} aria-hidden>
+        <Icon name="clock" size={14} />
+      </span>
+      <div className={styles.calloutText}>
+        <span className={styles.calloutTitle}>{t("staleTitle")}</span>
+        <span className={styles.calloutBody}>{stale.commits <= 1 ? t("staleBodyLater") : stale.files.length === 1 ? t("staleBodyOne", { commits: stale.commits }) : t("staleBody", { files: stale.files.length, commits: stale.commits })}</span>
+        <span className={styles.calloutFiles}>
+          {shown.map((f) => (
+            <code key={f} className={styles.ref} title={f}>
+              {f}
+            </code>
+          ))}
+          {stale.files.length > shown.length && <span className={styles.calloutBody}>{t("andMore", { n: stale.files.length - shown.length })}</span>}
+        </span>
+      </div>
+      <div className={styles.calloutActions}>
+        {drafting ? (
+          <>
+            <span className={styles.working}>{t("updating")}</span>
+            <Button kind="ghost" onClick={onStop}>
+              {t("stop")}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button kind="ghost" disabled={busy} onClick={onReviewed}>
+              {t("markReviewed")}
+            </Button>
+            <Button kind="primary" disabled={busy} onClick={onUpdate}>
+              {t("draftUpdate")}
+            </Button>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { repo: RepoInfo; path?: string; anchor?: string }) {
+  const t = useT(text);
+  const kindLabel = useKindLabel();
   const go = useRoute((s) => s.go);
   const openSetup = useSetupDialog((s) => s.setOpen);
   const docs = useDocs(repo.path);
-  const { draft, stop, dismiss, restore } = useDocActions(repo.path);
+  const actions = useDocActions(repo.path);
+  const { draft, stop, dismiss, restore } = actions;
   const [query, setQuery] = useState("");
   const debounced = useDebounced(query, 180);
   const search = useDocSearch(repo.path, debounced);
   const [mark, setMark] = useState<{ path: string; query: string } | null>(null);
-  const [anchor, setAnchor] = useState<string | null>(null);
+  const [anchor, setAnchor] = useState<string | null>(routeAnchor ?? null);
   const [picked, setPicked] = useState<string | null>(null);
   const [accepted, setAccepted] = useState<FeatureView | null>(null);
   const [undo, setUndo] = useState<PendingDocChange | null>(null);
+  const [mode, setModeState] = useState<NavMode>(() => (localStorage.getItem(MODE) as NavMode | null) ?? "type");
+  const [showMeta, setShowMeta] = useState(() => localStorage.getItem(META) === "1");
+  const [filter, setFilter] = useState<DocFilter>("all");
   const searchRef = useRef<HTMLInputElement>(null);
   const articleRef = useRef<HTMLElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
+  const { map, features } = useIa(repo.path);
 
-  const list = useMemo(() => docs.data?.docs ?? [], [docs.data]);
+  const all = useMemo(() => docs.data?.docs ?? [], [docs.data]);
+  const site = docs.data?.site ?? null;
+  const health = docs.data?.health;
   const pending = useMemo(() => openChanges(docs.data?.pending ?? []), [docs.data]);
-  const known = useMemo(() => new Set(list.map((d) => d.path)), [list]);
-  const it = useT(iaText);
-  const { ia, map, features } = useIa(repo.path);
-  const file = useFileUnder(repo.path);
-  const [place, setPlace] = useState<Place>({ kind: "all" });
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const dated = (d: IaDoc) => passes(filters, { features: d.feature ? [d.feature] : [], shipped: null, at: Math.max(d.changed_ms ?? 0, d.feature ? (features.find((f) => f.id === d.feature)?.updated_ms ?? 0) : 0) || null });
-  const inPlace = (d: IaDoc) => (place.kind === "all" ? true : place.kind === "screen" ? d.screen === place.id : !d.kind);
-  const here = ia.docs.filter(inPlace);
-  const shown = here.filter(dated);
-  const nothing = useNothingText();
-  const groups: DocGroup[] = [
-    ...KINDS.map((k) => ({ key: k, label: it(k), docs: shown.filter((d) => d.kind === k) })),
-    { key: "unsorted", label: it("unsorted"), docs: shown.filter((d) => !d.kind) },
-  ].filter((g) => g.docs.length > 0);
-  const countDocs = (id: string | null) => ia.docs.filter((d) => dated(d) && (id === null || d.screen === id)).length;
-  const fallback = list.find((d) => /^readme\./i.test(d.path))?.path ?? list[0]?.path ?? pending[0]?.change.path ?? null;
+  const drafts = docs.data?.drafts ?? [];
+  const known = useMemo(() => new Set(all.map((d) => d.path)), [all]);
+  const visible = useMemo(() => filterDocs(all.filter((d) => showMeta || d.kind !== "meta" || filter !== "all"), filter), [all, showMeta, filter]);
+  const groups = useMemo(() => byKind(visible, showMeta || filter !== "all"), [visible, showMeta, filter]);
+  const navMode: NavMode = mode === "site" && !site ? "type" : mode;
+  const setMode = (m: NavMode) => {
+    localStorage.setItem(MODE, m);
+    setModeState(m);
+  };
+  const toggleMeta = () => {
+    localStorage.setItem(META, showMeta ? "0" : "1");
+    setShowMeta(!showMeta);
+  };
+
+  const readme = all.find((d) => /^readme\.[a-z]+$/i.test(d.path)) ?? null;
+  const fallback = readme?.path ?? visible[0]?.path ?? pending[0]?.change.path ?? null;
   const chosen = routePath && (known.has(routePath) || pending.some((p) => p.change.path === routePath)) ? routePath : routePath && docs.isLoading ? routePath : fallback;
-  const narrowed = !query.trim() && shown.length < ia.docs.length;
-  const hidden = narrowed && !!chosen && !shown.some((d) => d.path === chosen) && !pending.some((p) => p.change.path === chosen);
-  const path = hidden ? (groups[0]?.docs[0]?.path ?? null) : chosen;
-  const nothingHere = !query.trim() && groups.length === 0;
+  const path = chosen;
   const changes = path ? openChanges(pending, path) : [];
   const change = changes.find((c) => changeKey(c) === picked) ?? changes[0] ?? null;
   const exists = path ? known.has(path) : false;
   const doc = useDoc(repo.path, exists ? path : null);
   const current = exists ? (doc.isSuccess ? doc.data : undefined) : null;
-  const title = list.find((d) => d.path === path)?.title ?? path ?? "";
+  const entry = all.find((d) => d.path === path) ?? null;
+  const title = entry?.title ?? path ?? "";
+  const dup = entry?.dup_of ? all.find((d) => d.path === entry.dup_of) : null;
+  const updating = drafts.find((d) => d.doc === path && d.state === "drafting") ?? null;
 
   const open = useCallback(
     (next: string, needle?: string) => {
@@ -189,6 +309,13 @@ export function DocsScreen({ repo, path: routePath }: { repo: RepoInfo; path?: s
     [repo.path, path, open, scrollTo],
   );
 
+  const routeKey = `${routePath ?? ""}#${routeAnchor ?? ""}`;
+  const [seenRoute, setSeenRoute] = useState(routeKey);
+  if (routeKey !== seenRoute) {
+    setSeenRoute(routeKey);
+    if (routeAnchor) setAnchor(routeAnchor);
+  }
+
   useEffect(() => {
     if (!undo) return;
     const id = window.setTimeout(() => setUndo(null), UNDO_MS);
@@ -207,11 +334,21 @@ export function DocsScreen({ repo, path: routePath }: { repo: RepoInfo; path?: s
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const sideRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const side = sideRef.current;
+    const el = side?.querySelector('[aria-current="true"]');
+    if (!side || !el) return;
+    const top = el.getBoundingClientRect().top - side.getBoundingClientRect().top;
+    if (top < 80 || top > side.clientHeight - 40) side.scrollTo({ top: side.scrollTop + top - side.clientHeight / 3 });
+  }, [path, mode, docs.data]);
+
   const ready = current !== undefined || !!change;
   useEffect(() => {
     if (!ready) return;
     const frame = window.requestAnimationFrame(() => {
       if (anchor) scrollTo(anchor);
+      else paneRef.current?.scrollTo({ top: 0 });
       highlight(paneRef.current, articleRef.current, mark && mark.path === path ? mark.query : "");
     });
     return () => window.cancelAnimationFrame(frame);
@@ -221,7 +358,9 @@ export function DocsScreen({ repo, path: routePath }: { repo: RepoInfo; path?: s
     dismiss.mutate({ id: p.feature, path: p.change.path }, { onSuccess: () => setUndo(p) });
   };
 
-  const header = <ScreenHeader crumbs={path && list.length + pending.length > 0 ? [{ label: t("docs"), to: { name: "docs" } }, { label: title }] : [{ label: t("docs") }]} />;
+  const header = <ScreenHeader crumbs={path && all.length + pending.length > 0 ? [{ label: t("docs"), to: { name: "docs" } }, { label: title }] : [{ label: t("docs") }]} />;
+  const error = draft.error ?? stop.error ?? search.error ?? actions.file.error ?? actions.reviewed.error ?? actions.update.error ?? actions.start.error ?? actions.sort.error ?? dismiss.error ?? restore.error;
+  const clearErrors = () => [draft, stop, actions.file, actions.reviewed, actions.update, actions.start, actions.sort, dismiss, restore].forEach((m) => m.reset());
 
   if (docs.isLoading) {
     return (
@@ -250,198 +389,268 @@ export function DocsScreen({ repo, path: routePath }: { repo: RepoInfo; path?: s
     return (
       <>
         {header}
-        <div className={styles.center}>
-          <div className={styles.empty}>
-            <Notice>{t("loadFailed", { error: docs.error.message })}</Notice>
-            <Button onClick={() => void docs.refetch()}>{t("reload")}</Button>
-          </div>
+        <div className={styles.startPage}>
+          <StateCard icon="alert" tone="bad" title={t("loadFailedTitle")} actions={<Button onClick={() => void docs.refetch()}>{t("reload")}</Button>}>
+            {docs.error.message}
+          </StateCard>
         </div>
       </>
     );
   }
 
-  if (list.length === 0 && pending.length === 0 && (docs.data?.drafts.length ?? 0) === 0) {
+  const starter = drafts.find((d) => d.doc === "" && d.state === "drafting") ?? null;
+  const readyStarter = all.length === 0 ? (docs.data?.ready[0] ?? null) : null;
+  if (all.length === 0 && pending.length === 0 && (starter || readyStarter)) {
     return (
       <>
         {header}
-        <div className={styles.center}>
-          <div className={styles.empty}>
-            <span className={styles.emptyIcon} aria-hidden>
-              <Icon name="docs" size={20} />
-            </span>
-            <h1 className={styles.emptyTitle}>{t("emptyTitle")}</h1>
-            <p className={styles.muted}>{t("emptyHelp")}</p>
-            <span className={styles.emptyActions}>
-              <Button kind="primary" onClick={() => openSetup(true)}>
-                {t("setup")}
-              </Button>
-              <Button kind="ghost" onClick={() => void docs.refetch()}>
-                {t("reload")}
-              </Button>
-            </span>
-          </div>
+        <div className={styles.startPage}>
+          {readyStarter ? (
+            <StateCard
+              icon="docs"
+              tone="you"
+              title={t("starterReady")}
+              actions={
+                <Button kind="primary" onClick={() => go({ name: "feature", id: readyStarter.feature })}>
+                  {t("open", { id: readyStarter.feature })}
+                </Button>
+              }
+            >
+              {t.plural(readyStarter.paths.length, "starterReadyBodyOne", "starterReadyBody", { id: readyStarter.feature, list: readyStarter.paths.join(", ") })}
+            </StateCard>
+          ) : (
+            <StateCard
+              icon="docs"
+              title={t("starterDrafting")}
+              actions={
+                <Button kind="ghost" onClick={() => starter && stop.mutate(starter.feature)}>
+                  {t("stop")}
+                </Button>
+              }
+            >
+              {t("starterDraftingBody")}
+            </StateCard>
+          )}
         </div>
       </>
     );
   }
+
+  if (all.length === 0 && pending.length === 0 && drafts.length === 0 && (docs.data?.ready.length ?? 0) === 0) {
+    return (
+      <>
+        {header}
+        <div className={styles.startPage}>
+          <StateCard
+            icon="docs"
+            title={t("startTitle")}
+            actions={
+              <>
+                <Button kind="primary" disabled={actions.start.isPending} onClick={() => actions.start.mutate()}>
+                  {t("startDraft")}
+                </Button>
+                <Button kind="ghost" onClick={() => openSetup(true)}>
+                  {t("startSetup")}
+                </Button>
+              </>
+            }
+          >
+            {t("startHelp")}
+          </StateCard>
+          {error && <Notice onDismiss={clearErrors}>{error.message}</Notice>}
+        </div>
+      </>
+    );
+  }
+
+  const strip: { key: DocFilter; label: string; tone?: "you" }[] = [
+    ...(health && health.stale > 0 ? [{ key: "stale" as const, label: t("stale", { n: health.stale }), tone: "you" as const }] : []),
+    ...(health && health.unsorted > 0 ? [{ key: "unsorted" as const, label: t("unsorted", { n: health.unsorted }) }] : []),
+    ...(health && health.duplicates > 0 ? [{ key: "dup" as const, label: t.plural(health.duplicates, "dupesOne", "dupes") }] : []),
+  ];
 
   return (
     <>
       {header}
-      <div className={styles.layout}>
-        <ScreenTree ia={ia} map={map} at={place} onPick={setPlace} count={countDocs} unsorted={ia.unsorted.docs.length} />
-        <aside className={nothingHere && !path ? `${styles.side} ${styles.sideWide}` : styles.side}>
-          <FilterBar value={filters} onChange={setFilters} features={features} scope={false} />
-          <div className={styles.searchBox}>
-            <Icon name="search" size={14} />
-            <input
-              ref={searchRef}
-              className={styles.searchInput}
-              type="search"
-              value={query}
-              placeholder={t("search")}
-              aria-label={t("searchLabel")}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape" && query) {
-                  e.stopPropagation();
-                  setQuery("");
-                  setMark(null);
-                }
-              }}
-            />
-            {query && (
-              <button className={styles.clear} aria-label={t("clear")} onClick={() => {
-                  setQuery("");
-                  setMark(null);
-                }}>
-                <Icon name="x" size={12} />
-              </button>
-            )}
-          </div>
-          <DocsNav
-            groups={groups}
-            fileUnder={(p) => <FileUnder ia={ia} kinds disabled={file.isPending} onFile={(place) => file.mutate({ key: `doc:${p}`, place })} />}
-            selected={path}
-            pending={pending}
-            drafts={docs.data?.drafts ?? []}
-            sources={docs.data?.sources ?? []}
-            known={known}
-            hits={query.trim() ? (search.data ?? null) : null}
-            query={query}
-            busy={draft.isPending ? (draft.variables ?? null) : stop.isPending ? (stop.variables ?? null) : null}
-            onOpen={open}
-            onStop={(id) => stop.mutate(id)}
-            onDraft={(id) => draft.mutate(id)}
-          />
-          {nothingHere && (
-            <EmptyPlace
-              title={here.length > 0 ? nothing(filters) : place.kind === "screen" ? t("noScreenDocs") : place.kind === "unsorted" ? t("noUnsorted") : t("emptyTitle")}
-              actions={
-                <>
-                  {here.length > 0 ? (
-                    <Button onClick={() => setFilters(NO_FILTERS)}>{it("clearFilters")}</Button>
-                  ) : (
-                    place.kind !== "all" && <Button onClick={() => setPlace({ kind: "all" })}>{t("showAll")}</Button>
-                  )}
-                  {here.length === 0 && place.kind === "screen" && ia.docs.some((d) => !d.screen) && (
-                    <FileHere
-                      label={t("fileHere")}
-                      disabled={file.isPending}
-                      items={ia.docs.filter((d) => !d.screen).map((d) => ({ key: d.path, label: d.title || d.path }))}
-                      onPick={(p) => file.mutate({ key: `doc:${p}`, place: `screen:${place.id}` })}
-                    />
-                  )}
-                </>
-              }
-            />
+      <div className={styles.page}>
+        <div className={styles.strip} role="toolbar" aria-label={t("health")}>
+          <span className={styles.stripTotal}>{t.plural(health?.total ?? all.length, "totalOne", "total")}</span>
+          {strip.map((s) => (
+            <button key={s.key} className={styles.stripItem} aria-pressed={filter === s.key} onClick={() => setFilter(filter === s.key ? "all" : s.key)}>
+              {s.tone && <span className={styles.youDot} aria-hidden />}
+              {s.label}
+            </button>
+          ))}
+          {health && health.unsorted > 0 && (
+            <button className={styles.stripItem} disabled={docs.data?.sorting || actions.sort.isPending} onClick={() => actions.sort.mutate()}>
+              <Icon name="rotate" size={12} />
+              {docs.data?.sorting ? t("sorting") : t("sortAgent")}
+            </button>
           )}
-          {(draft.error || stop.error || search.error || file.error) && (
-            <Notice
-              onDismiss={() => {
-                draft.reset();
-                stop.reset();
-                file.reset();
-              }}
-            >
-              {(draft.error ?? stop.error ?? search.error ?? file.error)?.message ?? ""}
-            </Notice>
+          {health && health.screens > 0 && (
+            <button className={styles.stripItem} onClick={() => go({ name: "map" })}>
+              {t("uncovered", { n: health.screens_without_docs, total: health.screens })}
+            </button>
           )}
-        </aside>
-        {(path || !nothingHere) && (
-          <div ref={paneRef} className={styles.main}>
-            <article ref={articleRef} className={styles.article} aria-label={title}>
-              {accepted && (
-                <div className={styles.banner} role="status">
-                  <span className={styles.bannerText}>{t("accepted", { id: accepted.id, title: accepted.title })}</span>
-                  <Button onClick={() => go({ name: "feature", id: accepted.id })}>{t("open", { id: accepted.id })}</Button>
-                  <button className={styles.clear} aria-label={t("clear")} onClick={() => setAccepted(null)}>
-                    <Icon name="x" size={12} />
-                  </button>
-                </div>
-              )}
-              {(dismiss.error || restore.error) && (
-                <Notice
-                  onDismiss={() => {
-                    dismiss.reset();
-                    restore.reset();
+          <span className={styles.stripSpacer} />
+          {health && health.meta > 0 && (
+            <button className={styles.stripItem} aria-pressed={showMeta} onClick={toggleMeta}>
+              <Icon name="eyes" size={12} />
+              {showMeta ? t("metaShown") : t("metaHidden", { n: health.meta })}
+            </button>
+          )}
+        </div>
+        <div className={styles.layout}>
+          <aside ref={sideRef} className={styles.side}>
+            <div className={styles.searchBox}>
+              <Icon name="search" size={14} />
+              <input
+                ref={searchRef}
+                className={styles.searchInput}
+                type="search"
+                value={query}
+                placeholder={t("search")}
+                aria-label={t("searchLabel")}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && query) {
+                    e.stopPropagation();
+                    setQuery("");
+                    setMark(null);
+                  }
+                }}
+              />
+              {query && (
+                <button
+                  className={styles.clear}
+                  aria-label={t("clear")}
+                  onClick={() => {
+                    setQuery("");
+                    setMark(null);
                   }}
                 >
-                  {(dismiss.error ?? restore.error)?.message ?? ""}
-                </Notice>
+                  <Icon name="x" size={12} />
+                </button>
               )}
-              {path && (
-                <code className={styles.docPath}>{path}</code>
-              )}
-              {changes.length > 1 && (
-                <div className={styles.switcher} role="tablist" aria-label={t("otherChanges")}>
-                  {changes.map((c) => (
-                    <button key={changeKey(c)} role="tab" aria-selected={change ? changeKey(c) === changeKey(change) : false} className={styles.tab} title={c.change.reason} onClick={() => setPicked(changeKey(c))}>
-                      {t("change", { id: c.feature })}
+            </div>
+            {!query.trim() && (
+              <div className={styles.seg} role="tablist" aria-label={t("modes")}>
+                {([["type", t("byType")], ...(site ? [["site", t("bySite")]] : []), ["folders", t("byFolder")]] as [NavMode, string][]).map(([m, l]) => (
+                  <button key={m} role="tab" aria-selected={navMode === m} className={styles.segItem} title={m === "site" && site ? `${site.tool} · ${site.config}` : undefined} onClick={() => setMode(m)}>
+                    {l}
+                  </button>
+                ))}
+              </div>
+            )}
+            {filter !== "all" && !query.trim() && (
+              <Button kind="ghost" icon={<Icon name="x" size={12} />} onClick={() => setFilter("all")}>
+                {t("showAll")}
+              </Button>
+            )}
+            <DocsNav
+              mode={filter === "all" ? navMode : "type"}
+              groups={groups}
+              site={site}
+              docs={visible}
+              kindLabel={(k) => kindLabel(k)}
+              selected={path}
+              pending={pending}
+              drafts={drafts}
+              sources={docs.data?.sources ?? []}
+              known={known}
+              hits={query.trim() ? (search.data ?? null) : null}
+              query={query}
+              busy={draft.isPending ? (draft.variables ?? null) : stop.isPending ? (stop.variables ?? null) : null}
+              onOpen={open}
+              onStop={(id) => stop.mutate(id)}
+              onDraft={(id) => draft.mutate(id)}
+              onRetry={(d) => (d.doc ? actions.update.mutate(d.doc) : actions.start.mutate())}
+              ready={docs.data?.ready ?? []}
+              onReady={(id) => go({ name: "feature", id })}
+            />
+          </aside>
+          <div ref={paneRef} className={styles.main}>
+            <div className={styles.docGrid}>
+              <article ref={articleRef} className={styles.article} aria-label={title}>
+                {accepted && (
+                  <div className={styles.banner} role="status">
+                    <span className={styles.bannerText}>{t("accepted", { id: accepted.id, title: accepted.title })}</span>
+                    <Button onClick={() => go({ name: "feature", id: accepted.id })}>{t("open", { id: accepted.id })}</Button>
+                    <button className={styles.clear} aria-label={t("clear")} onClick={() => setAccepted(null)}>
+                      <Icon name="x" size={12} />
                     </button>
-                  ))}
-                </div>
-              )}
-              {!path && <p className={styles.muted}>{t("pick")}</p>}
-              {path && exists && doc.isError && !change && <Notice>{doc.error.message}</Notice>}
-              {path && !exists && !change && !docs.isLoading && <Notice tone="info">{t("missing", { path })}</Notice>}
-              {change ? (
-                <ChangeReview
-                  key={changeKey(change)}
-                  repo={repo.path}
-                  change={change}
-                  current={current}
-                  ctx={ctx}
-                  onAccepted={(f) => {
-                    setAccepted(f);
-                    setUndo(null);
-                  }}
-                  onDismissed={onDismissed}
-                />
-              ) : current !== undefined && current !== null ? (
-                <DocMarkdown source={current} ctx={ctx} />
-              ) : (
-                exists &&
-                doc.isLoading && (
-                  <div aria-busy="true">
-                    {[0, 1, 2, 3].map((i) => (
-                      <span key={i} className={styles.skeletonLine} />
+                  </div>
+                )}
+                {error && <Notice onDismiss={clearErrors}>{error.message}</Notice>}
+                {path && (
+                  <div className={styles.docMeta}>
+                    <code className={styles.docPath}>{path}</code>
+                    {entry && <span className={styles.kindTag}>{entry.placed === "guess" ? kindLabel("unsorted") : kindLabel(entry.kind, 1)}</span>}
+                  </div>
+                )}
+                {entry && !change && <StaleCard doc={entry} drafting={updating} busy={actions.update.isPending || actions.reviewed.isPending} onUpdate={() => actions.update.mutate(entry.path)} onReviewed={() => actions.reviewed.mutate(entry.path)} onStop={() => updating && stop.mutate(updating.feature)} />}
+                {dup && !change && (
+                  <Notice tone="info" action={<Button kind="ghost" onClick={() => open(dup.path)}>{t("openDup")}</Button>}>
+                    {t("dupOf", { title: dup.title })}
+                  </Notice>
+                )}
+                {changes.length > 1 && (
+                  <div className={styles.switcher} role="tablist" aria-label={t("otherChanges")}>
+                    {changes.map((c) => (
+                      <button key={changeKey(c)} role="tab" aria-selected={change ? changeKey(c) === changeKey(change) : false} className={styles.tab} title={c.change.reason} onClick={() => setPicked(changeKey(c))}>
+                        {t("change", { id: c.feature })}
+                      </button>
                     ))}
                   </div>
-                )
+                )}
+                {!path && <p className={styles.muted}>{t("pick")}</p>}
+                {path && exists && doc.isError && !change && <Notice>{doc.error.message}</Notice>}
+                {path && !exists && !change && !docs.isLoading && <Notice tone="info">{t("missing", { path })}</Notice>}
+                {change ? (
+                  <ChangeReview
+                    key={changeKey(change)}
+                    repo={repo.path}
+                    change={change}
+                    current={current}
+                    ctx={ctx}
+                    onAccepted={(f) => {
+                      setAccepted(f);
+                      setUndo(null);
+                    }}
+                    onDismissed={onDismissed}
+                  />
+                ) : current !== undefined && current !== null ? (
+                  <DocMarkdown source={withTitle(docBody(current), title)} ctx={ctx} />
+                ) : (
+                  exists &&
+                  doc.isLoading && (
+                    <div aria-busy="true">
+                      {[0, 1, 2, 3].map((i) => (
+                        <span key={i} className={styles.skeletonLine} />
+                      ))}
+                    </div>
+                  )
+                )}
+              </article>
+              {entry && !change && (
+                <DocInfo
+                  doc={entry}
+                  map={map}
+                  features={features}
+                  busy={actions.file.isPending}
+                  onFile={(place) => actions.file.mutate({ path: entry.path, ...place })}
+                  onScreen={(id) => go({ name: "screen", screen: id })}
+                  onFeature={(id) => go({ name: "feature", id })}
+                />
               )}
-            </article>
+            </div>
           </div>
-        )}
+        </div>
       </div>
       {undo && (
         <div className={styles.undo} role="status">
           <span>{t("dismissed", { path: undo.change.path })}</span>
-          <Button
-            kind="ghost"
-            disabled={restore.isPending}
-            onClick={() => restore.mutate({ id: undo.feature, path: undo.change.path }, { onSuccess: () => setUndo(null) })}
-          >
+          <Button kind="ghost" disabled={restore.isPending} onClick={() => restore.mutate({ id: undo.feature, path: undo.change.path }, { onSuccess: () => setUndo(null) })}>
             {t("undo")}
           </Button>
         </div>

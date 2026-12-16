@@ -1,7 +1,7 @@
-import type { DocEntry, FeatureMap, FeatureView, MapView, ScreenView } from "@threadline/api-client";
+import type { DocEntry, DocKind, FeatureMap, FeatureView, MapView, ScreenView } from "@threadline/api-client";
 
-export type DocKind = "product" | "design" | "engineering" | "changelog";
-export const KINDS: DocKind[] = ["product", "design", "engineering", "changelog"];
+export type { DocKind };
+export const KINDS: DocKind[] = ["guide", "reference", "spec", "decision", "runbook", "changelog", "agent", "meta"];
 
 /** Where something was filed by hand, from `filed` in threadline/config.json. */
 export type Filed = Record<string, string>;
@@ -60,22 +60,9 @@ export function featureScreens(f: FeatureView, screens: MapScreenRef[], view: Ma
   return out;
 }
 
-const KIND_RULES: [DocKind, RegExp][] = [
-  ["changelog", /(^|\/|-)(changelog|changes|history|releases?)(\.|\/)/i],
-  ["product", /(^|\/)(features|specs?|decisions?|adr|adrs|prd|product|roadmap|requirements)(\/|\.|-)/i],
-  ["design", /(^|\/)(design|designs|ui|ux|brand|style|tokens)(\/|\.|-)/i],
-  ["engineering", /(^|\/)(architecture|runbooks?|operations|ops|deploy|setup|contributing|api|development|readme|security|releasing)(\/|\.|-)/i],
-];
-
-export function docKind(path: string, filed: Filed): DocKind | null {
-  const hand = filed[docKey(path)];
-  if (hand?.startsWith("kind:")) return hand.slice(5) as DocKind;
-  return KIND_RULES.find(([, re]) => re.test(path))?.[0] ?? null;
-}
-
 export type IaScreen = MapScreenRef & { features: FeatureView[]; designs: ScreenView[]; docs: DocEntry[] };
 export type IaArea = { name: string; screens: IaScreen[] };
-export type IaDoc = DocEntry & { kind: DocKind | null; screen: string | null; feature: string | null };
+export type IaDoc = DocEntry & { screen: string | null; feature: string | null };
 
 export type Ia = {
   areas: IaArea[];
@@ -117,17 +104,10 @@ export function buildIa({ map, features, library, docs, filed }: { map: MapView 
     else unsorted.designs.push(d);
   }
 
-  const placed: IaDoc[] = docs.map((d) => {
-    const feature = /(^|\/)(FEAT-\d+)\.md$/i.exec(d.path)?.[2]?.toUpperCase() ?? null;
-    const hand = filed[docKey(d.path)];
-    const base = d.path.split("/").pop()?.replace(/\.(md|markdown)$/i, "").toLowerCase() ?? "";
-    const screen = hand?.startsWith("screen:") ? hand.slice(7) : (feature && screensOf(feature)[0]) || (nodes.has(base) ? base : null);
-    const kind = docKind(d.path, filed) ?? (feature ? "product" : screen ? "design" : null);
-    return { ...d, kind, screen: screen && nodes.has(screen) ? screen : null, feature };
-  });
+  const placed: IaDoc[] = docs.map((d) => ({ ...d, screen: d.screens.find((id) => nodes.has(id)) ?? null, feature: d.features[0] ?? null }));
   for (const d of placed) {
-    if (d.screen) nodes.get(d.screen)?.docs.push(d);
-    if (!d.kind) unsorted.docs.push(d);
+    for (const id of d.screens) nodes.get(id)?.docs.push(d);
+    if (d.placed === "guess") unsorted.docs.push(d);
   }
 
   const areas = (map?.map.areas ?? []).map((a) => ({ name: a.name, screens: a.screens.map((s) => nodes.get(s.id)).filter((s): s is IaScreen => !!s) }));

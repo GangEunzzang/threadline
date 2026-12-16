@@ -1,14 +1,16 @@
-import type { PendingDocChange } from "@threadline/api-client";
+import type { DocEntry, PendingDocChange } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { buildTree, changeKey, countChanges, diffBlocks, openChanges, resolveLink, uniqueSlugger } from "./model";
+import { buildTree, byKind, changeKey, countChanges, diffBlocks, docBody, filterDocs, withTitle, navPaths, openChanges, resolveLink, uniqueSlugger } from "./model";
+
+const doc = (path: string, title: string, more: Partial<DocEntry> = {}): DocEntry => ({ path, title, changed_ms: null, kind: "guide", summary: "", areas: [], screens: [], features: [], refs: [], stale: null, dup_of: null, placed: "rules", ...more });
 
 describe("buildTree", () => {
   it("puts root docs first with README on top, then folders", () => {
     const tree = buildTree([
-      { path: "docs/z.md", title: "Z", changed_ms: null },
-      { path: "CONTRIBUTING.md", title: "Contributing", changed_ms: null },
-      { path: "docs/guide/a.md", title: "A", changed_ms: null },
-      { path: "README.md", title: "Shop", changed_ms: null },
+      doc("docs/z.md", "Z"),
+      doc("CONTRIBUTING.md", "Contributing"),
+      doc("docs/guide/a.md", "A"),
+      doc("README.md", "Shop"),
     ]);
     expect(tree.map((n) => n.name)).toEqual(["README.md", "CONTRIBUTING.md", "docs"]);
     const docs = tree[2];
@@ -62,5 +64,42 @@ describe("openChanges", () => {
     const list = [p("a.md", false), p("b.md", true), p("c.md", false)];
     expect(openChanges(list).map((x) => x.change.path)).toEqual(["a.md", "c.md"]);
     expect(openChanges(list, "c.md").map(changeKey)).toEqual(["FEAT-1:c.md"]);
+  });
+});
+
+describe("byKind", () => {
+  const docs = [
+    doc("README.md", "Shop"),
+    doc("docs/settings.md", "Settings", { areas: ["Settings"] }),
+    doc("docs/budget.md", "Budget", { areas: ["Budget"], stale: { files: ["src/budget.tsx"], commits: 2 } }),
+    doc("docs/api.md", "API", { kind: "reference" }),
+    doc("LICENSE.md", "License", { kind: "meta" }),
+    doc("notes.md", "Notes", { placed: "guess" }),
+  ];
+
+  it("puts unsorted docs first, then kinds in order split by area, and hides repo meta", () => {
+    const groups = byKind(docs, false);
+    expect(groups.map((g) => [g.key, g.docs.length])).toEqual([["unsorted", 1], ["guide", 3], ["reference", 1]]);
+    expect(groups[1]?.blocks.map((b) => [b.area, b.docs.map((d) => d.title)])).toEqual([["Budget", ["Budget"]], ["Settings", ["Settings"]], [null, ["Shop"]]]);
+    expect(byKind(docs, true).map((g) => g.key)).toContain("meta");
+  });
+
+  it("filters to stale, unsorted and duplicate docs", () => {
+    expect(filterDocs(docs, "stale").map((d) => d.path)).toEqual(["docs/budget.md"]);
+    expect(filterDocs(docs, "unsorted").map((d) => d.path)).toEqual(["notes.md"]);
+    expect(filterDocs(docs, "dup")).toEqual([]);
+    expect([...navPaths([{ label: "A", path: "a.md", items: [] }, { label: "G", path: null, items: [{ label: "B", path: "b.md", items: [] }] }])]).toEqual(["a.md", "b.md"]);
+  });
+});
+
+describe("docBody", () => {
+  it("drops front matter and MDX imports but keeps code", () => {
+    const src = "---\ntitle: FAQ\ndescription: x\n---\nimport { Tabs } from '@astrojs/starlight/components';\n\n# FAQ\n\n```ts\nimport x from 'y';\n```\nexport const meta = { a: 1 };\n";
+    expect(docBody(src)).toBe("\n# FAQ\n\n```ts\nimport x from 'y';\n```\n");
+    expect(docBody("# Plain\n---\nafter")).toBe("# Plain\n---\nafter");
+    expect(docBody("{/* prettier-ignore */} Go to **Settings**.\n    | A | B |\n    | - | - |")).toBe("Go to **Settings**.\n| A | B |\n| - | - |");
+    expect(docBody("<Steps>\n  <Step>\n    Go to **Settings**.\n  </Step>\n</Steps>").trim()).toBe("Go to **Settings**.");
+    expect(withTitle("Body", "Profile")).toBe("# Profile\n\nBody");
+    expect(withTitle("# Own\nBody", "Profile")).toBe("# Own\nBody");
   });
 });

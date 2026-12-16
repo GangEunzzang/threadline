@@ -823,15 +823,21 @@ fn a_map_run_that_found_no_journey_file_is_not_finished_work() {
 
 const DOCS_REPLY: &str = "Updated the guide.\n```docs\n[{\"path\": \"docs/guide.md\", \"reason\": \"Mention the fast flag\", \"edits\": [{\"find\": \"Run it.\", \"replace\": \"Run it with --fast.\"}]}]\n```";
 
+/// Shipped with automatic doc drafts off, then a draft started by hand.
 fn shipped_with_docs(reply: &str) -> (App, Prompts, Arc<tl_testkit::MemoryDocs>, tl_core::FeatureId) {
-    shipped_with(reply, true)
+    let (app, prompts, docs, id) = shipped_with(reply, false);
+    app.draft_docs(&id).expect("drafts by hand");
+    (app, prompts, docs, id)
 }
 
 fn shipped_with(reply: &str, auto: bool) -> (App, Prompts, Arc<tl_testkit::MemoryDocs>, tl_core::FeatureId) {
-    let docs = Arc::new(tl_testkit::MemoryDocs::with(&[("README.md", "# Shop\n"), ("docs/guide.md", "# Guide\n\nRun it.\n"), ("src/notes.md", "not a doc")]));
+    let docs = Arc::new(tl_testkit::MemoryDocs::with(&[("README.md", "# Shop\n"), ("docs/guide.md", "# Guide\n\nRun it.\nSee `src/lib.rs`.\n"), ("src/notes.md", "not a doc")]));
     let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: Some(reply.into()), duration_ms: 5, cost_usd: Some(0.03) }];
-    let (app, prompts, _, _, _) = app_parts_with(script, docs.clone());
-    app.save_config(&tl_core::RepoConfig { docs_drafts: auto, no_feature_docs: true, ..tl_core::RepoConfig::default() }).expect("saves");
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let agents: Vec<Arc<dyn tl_core::ports::AgentDriver>> = vec![Arc::new(ScriptedAgent { script, prompts: prompts.clone() }), Arc::new(Silent)];
+    let files = Arc::new(tl_testkit::MemoryFiles::with(&[("src/lib.rs", "pub fn run() {}"), ("README.md", "# Shop\n"), ("docs/guide.md", "")]));
+    let (app, prompts, _, _, _) = app_from(agents, prompts, Arc::new(tl_testkit::FakeDeployer::default()), docs.clone(), files, None);
+    app.save_config(&tl_core::RepoConfig { docs_drafts: (!auto).then_some(false), no_feature_docs: true, ..tl_core::RepoConfig::default() }).expect("saves");
     let f = app.create_feature("Fast mode").expect("creates");
     app.approve_spec(&f.id).expect("approves");
     app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
@@ -847,7 +853,7 @@ fn shipping_drafts_doc_changes_that_can_be_dismissed_restored_and_accepted_into_
     assert_eq!(view.pending.len(), 1);
     let change = &view.pending[0].change;
     assert_eq!((change.path.as_str(), change.reason.as_str()), ("docs/guide.md", "Mention the fast flag"));
-    assert_eq!(change.after, "# Guide\n\nRun it with --fast.\n");
+    assert_eq!(change.after, "# Guide\n\nRun it with --fast.\nSee `src/lib.rs`.\n");
     let draft_prompt = prompts.lock().expect("lock").last().cloned().expect("prompt").0;
     assert!(draft_prompt.contains("has shipped") && draft_prompt.contains("- docs/guide.md · Guide") && !draft_prompt.contains("src/notes.md"));
 
@@ -888,7 +894,62 @@ fn a_reply_without_doc_changes_shows_as_a_failed_draft() {
 }
 
 #[test]
-fn doc_drafts_after_ship_are_off_until_turned_on_but_can_be_started_by_hand() {
+fn after_a_ship_the_docs_it_touches_are_drafted_into_a_docs_feature_ready_to_ship() {
+    let (app, prompts, docs, id) = shipped_with(DOCS_REPLY, true);
+    let all = prompts.lock().expect("lock").clone();
+    assert_eq!(all.len(), 2, "the build and one doc draft");
+    let draft = &all[1].0;
+    assert!(draft.contains("- docs/guide.md · Guide") && !draft.contains("- README.md"), "only the doc that names src/lib.rs");
+    let view = app.docs_view().expect("docs");
+    assert!(view.pending.is_empty(), "collected without a review per doc");
+    assert_eq!(view.ready.len(), 1);
+    assert_eq!(view.ready[0].paths, vec!["docs/guide.md".to_string()]);
+    assert_ne!(view.ready[0].feature, id);
+    assert_eq!(docs.files.lock().expect("lock").get("docs/guide.md").map(String::as_str), Some("# Guide\n\nRun it with --fast.\nSee `src/lib.rs`.\n"));
+    assert!(docs.writes.lock().expect("lock")[0].0.ends_with(view.ready[0].feature.as_str()), "written in the docs feature's folder, not the checkout");
+}
+
+fn docs_app(files: &[(&str, &str)], reply: &str) -> (App, Prompts, Arc<tl_testkit::MemoryDocs>) {
+    let docs = Arc::new(tl_testkit::MemoryDocs::with(files));
+    let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: Some(reply.into()), duration_ms: 5, cost_usd: None }];
+    let (app, prompts, _, _, _) = app_parts_with(script, docs.clone());
+    app.save_config(&tl_core::RepoConfig::default()).expect("saves");
+    (app, prompts, docs)
+}
+
+#[test]
+fn an_agent_sorts_the_docs_no_rule_places_once_per_text() {
+    let reply = "Sorted.\n```sort\n[{\"path\": \"notes.md\", \"kind\": \"runbook\", \"area\": null, \"summary\": \"How to restore last night's backup.\"}]\n```";
+    let (app, prompts, docs) = docs_app(&[("README.md", "# Shop\n"), ("notes.md", "Some notes.\n")], reply);
+    let view = app.docs_view().expect("docs");
+    assert_eq!(view.health.unsorted, 1);
+    let sorted = app.sort_docs().expect("sorts");
+    let notes = sorted.docs.iter().find(|d| d.path == "notes.md").expect("notes");
+    assert_eq!((notes.kind, notes.placed, notes.summary.as_str()), (tl_core::doc_index::DocKind::Runbook, tl_core::doc_index::Placed::Agent, "How to restore last night's backup."));
+    assert!(prompts.lock().expect("lock")[0].0.contains("### notes.md") && !prompts.lock().expect("lock")[0].0.contains("### README.md"));
+    let saved = docs.index.lock().expect("lock").clone().expect("index saved");
+    assert!(saved.docs.iter().any(|e| e.path == "notes.md" && e.sorted_hash.is_some()));
+    assert!(app.sort_docs().is_err(), "nothing left to sort");
+}
+
+#[test]
+fn a_repository_with_a_map_and_no_docs_gets_starter_docs_ready_to_ship() {
+    let reply = "Drafted.\n```docs\n[{\"path\": \"README.md\", \"reason\": \"A first README\", \"content\": \"# Shop\\n\"}, {\"path\": \"docs/areas/checkout.md\", \"reason\": \"Checkout\", \"content\": \"# Checkout\\n\"}]\n```";
+    let (app, prompts, _) = docs_app(&[], reply);
+    let map = tl_core::map::FeatureMap { areas: vec![tl_core::map::MapArea { name: "Checkout".into(), screens: vec![tl_core::map::MapScreen { id: "cart".into(), name: "Cart".into(), route: "/cart".into(), ..Default::default() }] }] };
+    app.save_map(&map).expect("saves");
+    let view = app.docs_view().expect("docs");
+    assert!(prompts.lock().expect("lock").iter().any(|p| p.0.contains("almost no docs") && p.0.contains("Checkout · Cart")));
+    let view = if view.ready.is_empty() { app.docs_view().expect("docs") } else { view };
+    assert_eq!(view.ready.len(), 1);
+    assert_eq!(view.ready[0].paths, vec!["README.md".to_string(), "docs/areas/checkout.md".to_string()]);
+    app.forget_docs_for_tests();
+    assert_eq!(app.docs_view().expect("docs").ready.len(), 1, "started once");
+    assert_eq!(prompts.lock().expect("lock").len(), 1);
+}
+
+#[test]
+fn doc_drafts_after_ship_can_be_turned_off_but_started_by_hand() {
     let (app, prompts, _, id) = shipped_with(DOCS_REPLY, false);
     assert_eq!(prompts.lock().expect("lock").len(), 1, "only the build ran");
     let view = app.docs_view().expect("docs");

@@ -184,7 +184,7 @@ function RepoScreens({ repo, view }: { repo: RepoInfo; view: View }) {
       {view.name === "agents" && <AgentsScreen repo={repo} />}
       {view.name === "resources" && <ResourcesScreen />}
       {view.name === "map" && <MapScreen repo={repo} />}
-      {view.name === "docs" && <DocsScreen repo={repo} path={view.path} />}
+      {view.name === "docs" && <DocsScreen repo={repo} path={view.path} anchor={view.anchor} />}
       {view.name === "releases" && <ReleasesScreen repo={repo} />}
       {view.name === "plugin" && <PluginPanelScreen key={view.id} repo={repo} id={view.id} />}
       {view.name === "automations" && <AutomationsScreen repo={repo} />}

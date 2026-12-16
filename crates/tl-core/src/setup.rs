@@ -45,9 +45,10 @@ pub struct RepoConfig {
     /// Design rules the agent reads before drawing (files or folders, in or outside the repository), e.g. a design system's DESIGN-LANGUAGE.md.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub design_guides: Vec<String>,
-    /// After a feature ships, an agent drafts changes to the docs it affects. Off by default: each draft is an agent run.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub docs_drafts: bool,
+    /// Docs keep themselves: after a feature ships an agent drafts changes to the docs it affects, a repository with none gets
+    /// starter docs, and docs no rule can place are sorted. On unless the team turns it off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub docs_drafts: Option<bool>,
     /// After the agent builds, run the journeys of the screens the feature changed. On unless the team turns it off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_runs: Option<bool>,
@@ -134,6 +135,10 @@ pub fn clean_relative(path: &str) -> Option<String> {
 pub const FEATURE_DOCS: &str = "docs/features";
 
 impl RepoConfig {
+    pub fn docs_auto(&self) -> bool {
+        self.docs_drafts != Some(false)
+    }
+
     pub fn auto_runs_on(&self) -> bool {
         self.auto_runs != Some(false)
     }

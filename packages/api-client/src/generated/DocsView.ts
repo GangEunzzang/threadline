@@ -2,10 +2,25 @@
 import type { DocDraft } from "./DocDraft";
 import type { DocEntry } from "./DocEntry";
 import type { DocSource } from "./DocSource";
+import type { DocsHealth } from "./DocsHealth";
+import type { DocsReady } from "./DocsReady";
 import type { PendingDocChange } from "./PendingDocChange";
+import type { SiteNav } from "./SiteNav";
 
 export type DocsView = { docs: Array<DocEntry>, pending: Array<PendingDocChange>, drafts: Array<DocDraft>, 
 /**
  * Shipped features, most recently shipped first; docs updates are left out.
  */
-sources: Array<DocSource>, };
+sources: Array<DocSource>, health: DocsHealth, 
+/**
+ * The project's own docs-site sidebar, when it has one Threadline can read.
+ */
+site: SiteNav | null, 
+/**
+ * An agent is sorting the docs no rule could place.
+ */
+sorting: boolean, 
+/**
+ * Docs features holding drafted doc changes, ready to ship.
+ */
+ready: Array<DocsReady>, };

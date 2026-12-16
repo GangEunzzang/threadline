@@ -1,20 +1,16 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { git } from "../lib/repo.mjs";
 import { richShop } from "../lib/rich.mjs";
 
 const docsBlock = (changes) => "One doc describes the cart total.\n\n```docs\n" + JSON.stringify(changes) + "\n```";
-
-/** A filter that hides every doc also closes the one that was open. */
-async function noDocOpen(t) {
-  await t.until(async () => (await t.page.locator("article code").count()) === 0 && !(await t.page.locator("article h1").count()), { what: "the open doc to close" });
-}
 
 export default {
   "Read a doc": async (t) => {
     await t.open(t.fixture(), { name: "docs" });
     await t.step("The docs are listed", async () => {
       await t.see(t.page.getByRole("region", { name: "Unsorted" }).getByRole("button", { name: "Checkout", exact: true }));
-      await t.see(t.page.getByRole("region", { name: "Engineering" }).getByRole("button", { name: "Shop", exact: true }));
+      await t.see(t.page.getByRole("region", { name: "Guides" }).getByRole("button", { name: "Shop", exact: true }));
     });
     await t.step("Sample apps under test folders stay out", async () => {
       for (const dir of ["e2e/fixtures/demo", "src/__tests__"]) {
@@ -30,10 +26,15 @@ export default {
       await t.see(t.page.getByRole("heading", { name: "Checkout" }));
       await t.see("Each line is price times quantity.");
     });
-    await t.step("7 days keeps the docs committed this week", async () => {
-      await t.tap(t.page.getByRole("tab", { name: "7 days" }));
-      await t.see(t.page.getByRole("region", { name: "Unsorted" }).getByRole("button", { name: "Checkout", exact: true }));
-      await t.tap(t.page.getByRole("tab", { name: "Any time" }));
+    await t.step("Its type shows beside it", async () => {
+      const about = t.page.getByRole("complementary", { name: "About this doc" });
+      await t.see(about.getByRole("button", { name: "Change type" }));
+      await t.see(about.getByText("Not linked to a screen"));
+    });
+    await t.step("Folders lists them by where they live", async () => {
+      await t.tap(t.page.getByRole("tab", { name: "Folders" }));
+      await t.see(t.page.getByRole("button", { name: "docs", exact: true }));
+      await t.tap(t.page.getByRole("tab", { name: "Type" }));
     });
     await t.step("Dark mode", async () => {
       await t.theme("dark");
@@ -84,94 +85,88 @@ export default {
     });
   },
 
-  "Docs grouped by kind on the tree": async (t) => {
-    await t.step("Northwind with a shipped feature", async () => {
-      await richShop(t);
+  "Docs by type linked and kept fresh": async (t) => {
+    await t.step("Northwind, then a commit that changes checkout", async () => {
+      const { repo } = await richShop(t, { stages: false });
+      writeFileSync(join(repo, "src/checkout/Checkout.tsx"), `export function Checkout() {\n${Array.from({ length: 24 }, (_, i) => `  const step${i} = "saved card ${i}";`).join("\n")}\n  return step0;\n}\n`);
+      git(repo, "commit", "-qam", "Saved cards at checkout");
       await t.nav("Docs");
-      await t.see(t.page.getByRole("region", { name: "Engineering" }).getByText("Architecture"), 15_000);
+      await t.see(t.page.getByRole("region", { name: "Reference" }).getByText("Architecture"), 20_000);
     });
-    await t.step("Kinds, with the shipped feature's doc under Product", async () => {
-      await t.see(t.page.getByRole("region", { name: "Product" }).getByText(/FEAT-1/).first());
-      await t.see(t.page.getByRole("region", { name: "Changelog" }).getByText("Changelog").first());
+    await t.step("Types, with the stray note unsorted", async () => {
+      await t.see(t.page.getByRole("region", { name: "Runbooks" }).getByText("Deploy"));
+      await t.see(t.page.getByRole("region", { name: "Decisions" }).getByText(/Payments provider/));
+      await t.see(t.page.getByRole("region", { name: "Changelogs" }).getByText("Changelog", { exact: true }));
       await t.see(t.page.getByRole("region", { name: "Unsorted" }).getByText("Gift wrapping"));
     });
-    await t.step("A screen shows only its docs", async () => {
-      await t.tap(t.page.getByRole("navigation", { name: "Areas and screens" }).getByRole("button", { name: /^Checkout/ }));
-      await t.see(t.page.getByText("Checkout screens").first());
-      if (await t.page.getByRole("button", { name: "Architecture", exact: true }).count()) throw new Error("a repository doc shows under Checkout");
-      await t.tap(t.page.getByRole("navigation", { name: "Areas and screens" }).getByRole("button", { name: /^Everything/ }));
+    await t.step("Architecture links the screens it names", async () => {
+      await t.tap(t.page.getByRole("region", { name: "Reference" }).getByRole("button", { name: "Architecture" }));
+      const about = t.page.getByRole("complementary", { name: "About this doc" });
+      await t.see(about.getByRole("button", { name: /^Checkout/ }));
+      await t.see(about.getByRole("button", { name: /^Cart/ }));
     });
-    await t.step("File the unsorted doc under Product", async () => {
-      await t.tap(t.page.getByRole("region", { name: "Unsorted" }).getByRole("button", { name: "File under…" }));
-      await t.tap(t.page.getByRole("group", { name: "Kind" }).getByRole("menuitem", { name: "Product" }));
-      await t.until(async () => (await t.rpc("repo.setup", { repo: t.repo })).config.filed?.["doc:docs/notes/gift-wrap.md"] === "kind:product", { what: "the filing in threadline/config.json" });
-      await t.see(t.page.getByRole("region", { name: "Product" }).getByText("Gift wrapping"));
-      if (await t.page.getByRole("region", { name: "Unsorted" }).count()) throw new Error("Unsorted still shows");
+    await t.step("It may be out of date", async () => {
+      await t.tap(t.page.getByRole("button", { name: "1 may be out of date" }));
+      await t.see(t.page.getByRole("region", { name: "May be out of date" }));
+      await t.see(t.page.getByRole("region", { name: "May be out of date" }).getByText("src/checkout"));
+    });
+    await t.step("Draft an update of just that doc", async () => {
+      const reply = docsBlock([{ path: "docs/architecture.md", reason: "Checkout now offers saved cards", edits: [{ find: "Payments go through the payments service", replace: "Checkout offers saved cards. Payments go through the payments service" }] }]);
+      t.scenario([{ mode: "plan", match: "Bring the doc docs/architecture.md", text: reply, result: reply }]);
+      await t.tap(t.page.getByRole("button", { name: "Draft update" }));
+      await t.see(t.page.getByText("To review").first(), 30_000);
+      await t.see(t.page.getByRole("button", { name: /docs\/architecture\.md/ }).first(), 30_000);
+      const prompt = t.calls("claude").map((c) => c.prompt ?? "").find((p) => p.includes("Bring the doc")) ?? "";
+      if (!prompt.includes("src/checkout") || prompt.includes("docs/runbooks/deploy.md")) throw new Error("the agent didn't get only this doc and its changed files");
+    });
+    await t.step("File the unsorted note as a spec", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Show all docs" }));
+      await t.tap(t.page.getByRole("region", { name: "Unsorted" }).getByRole("button", { name: "Gift wrapping" }));
+      await t.tap(t.page.getByRole("button", { name: "Change type" }));
+      await t.tap(t.page.getByRole("menuitem", { name: "Spec", exact: true }));
+      await t.until(() => existsSync(join(t.repo, "threadline/docs.json")) && JSON.parse(readFileSync(join(t.repo, "threadline/docs.json"), "utf8")).docs.some((d) => d.path === "docs/notes/gift-wrap.md" && d.kind === "spec" && d.placed === "hand"), { what: "the filing in threadline/docs.json" });
+      await t.see(t.page.getByRole("region", { name: "Specs" }).getByText("Gift wrapping"));
     });
     await t.step("Dark, in Korean", async () => {
       await t.theme("dark");
       await t.lang("ko");
-      await t.see(t.page.getByRole("region", { name: "엔지니어링" }));
+      await t.see(t.page.getByRole("region", { name: "레퍼런스" }));
     });
   },
 
-  "A screen with no docs": async (t) => {
-    const tree = t.page.getByRole("navigation", { name: "Areas and screens" });
-    await t.step("An Expo app whose docs sit under no screen, last committed two months ago", async () => {
-      const old = `${Math.floor(Date.now() / 1000) - 60 * 86_400} +0000`;
-      Object.assign(process.env, { GIT_AUTHOR_DATE: old, GIT_COMMITTER_DATE: old });
-      let repo;
-      try {
-        repo = t.fixture("pocket");
-      } finally {
-        delete process.env.GIT_AUTHOR_DATE;
-        delete process.env.GIT_COMMITTER_DATE;
-      }
-      await t.open(repo, { name: "docs" });
-      await t.see(t.page.getByRole("region", { name: "Engineering" }).getByRole("button", { name: "Pocket", exact: true }));
+  "Repo meta apart and starter docs": async (t) => {
+    await t.step("An Expo app with agent files and a license", async () => {
+      await t.open(t.fixture("pocket", { files: { "LICENSE.md": "# MIT License\n\nCopyright.\n" } }), { name: "docs" });
+      await t.see(t.page.getByRole("region", { name: "Agent instructions" }));
+      if (await t.page.getByRole("region", { name: "Repo meta" }).count()) throw new Error("repo meta shows before it's asked for");
     });
-    await t.step("Every screen shows its count, long names cut short", async () => {
-      await t.see(tree.getByRole("button", { name: /^Budget \(money left.*0$/ }));
-      const sideways = await tree.evaluate((n) => n.scrollWidth > n.clientWidth);
-      if (sideways) throw new Error("the tree scrolls sideways");
+    await t.step("Show repo meta", async () => {
+      await t.tap(t.page.getByRole("button", { name: "1 repo meta hidden" }));
+      await t.see(t.page.getByRole("region", { name: "Repo meta" }).getByText("MIT License"));
+      await t.tap(t.page.getByRole("button", { name: "Hide repo meta" }));
     });
-    await t.step("Pick a screen with no docs", async () => {
-      await t.tap(tree.getByRole("button", { name: /^Budget/ }));
-      await t.see("No docs for this screen yet");
-      await t.see(t.page.getByRole("button", { name: "Show all docs" }));
-      await noDocOpen(t);
+    await t.step("A copy with no docs drafts starter docs by itself", async () => {
+      const reply = docsBlock([
+        { path: "README.md", reason: "A first README", content: "# Pocket\n\nA budgeting app for couples.\n" },
+        { path: "docs/areas/budget.md", reason: "The Budget area", content: "# Budget\n\nWhat is left this month.\n" },
+      ]);
+      t.scenario([{ mode: "plan", match: "almost no docs", text: reply, result: reply }]);
+      await t.open(t.fixture("pocket", { drop: ["README.md", "mobile/README.md", "mobile/ARCHITECTURE.md", "mobile/AGENTS.md", "mobile/CLAUDE.md"] }), { name: "docs" });
+      await t.see("Starter docs are ready", 30_000);
+      await t.see(/2 docs wait in FEAT-1: README\.md, docs\/areas\/budget\.md/);
+      const prompt = t.calls("claude").map((c) => c.prompt ?? "").find((p) => p.includes("almost no docs")) ?? "";
+      if (!prompt.includes("one page per map area")) throw new Error("the starter round didn't ask for a page per area");
     });
-    await t.step("File a doc here", async () => {
-      await t.tap(t.page.getByRole("button", { name: "File a doc here…" }));
-      await t.tap(t.page.getByRole("menuitem", { name: "Pocket Mobile — architecture" }));
-      await t.until(async () => (await t.rpc("repo.setup", { repo: t.repo })).config.filed?.["doc:mobile/ARCHITECTURE.md"] === "screen:budget", { what: "the filing in threadline/config.json" });
-      await t.see(t.page.getByRole("button", { name: "Pocket Mobile — architecture", exact: true }));
-      await t.see(tree.getByRole("button", { name: /^Budget.*1$/ }));
-    });
-    await t.step("Back to everything; the highlight follows", async () => {
-      await t.tap(tree.getByRole("button", { name: /^Everything/ }));
-      const current = await tree.locator("[aria-current=true]").allTextContents();
-      if (current.length !== 1 || !current[0].startsWith("Everything")) throw new Error(`highlighted: ${current.join(", ")}`);
-    });
-    await t.step("A filter that leaves nothing says so", async () => {
-      await t.tap(t.page.getByRole("tab", { name: "7 days" }));
-      await t.see("Nothing changed in 7 days");
-      await noDocOpen(t);
-      await t.tap(t.page.getByRole("button", { name: "Clear filters" }));
-      await t.see(t.page.getByRole("button", { name: "Pocket", exact: true }));
-    });
-    await t.step("Hide empty screens", async () => {
-      await t.tap(tree.getByRole("button", { name: "Hide empty screens" }));
-      await t.see(tree.getByRole("button", { name: /^Budget/ }));
-      if (await tree.getByRole("button", { name: /^Categories/ }).count()) throw new Error("an empty screen still shows");
-      await t.tap(tree.getByRole("button", { name: "Hide empty screens" }));
-      await t.see(tree.getByRole("button", { name: /^Categories/ }));
+    await t.step("It waits as one feature to ship", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Open FEAT-1" }));
+      await t.see(t.page.getByText(/Write starter docs/).first());
+      if ((await t.rpc("features.list", { repo: t.repo })).length !== 1) throw new Error("more than one starter round started");
     });
     await t.step("Dark, in Korean", async () => {
+      await t.nav("Docs");
       await t.theme("dark");
       await t.lang("ko");
-      await t.tap(tree.or(t.page.getByRole("navigation", { name: "영역과 화면" })).getByRole("button", { name: /^Categories/ }));
-      await t.see("이 화면의 문서 없음");
+      await t.see("시작 문서 준비 완료");
     });
   },
 };

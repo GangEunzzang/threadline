@@ -1,3 +1,5 @@
+import { richShop } from "../lib/rich.mjs";
+
 const palette = (t, name = "Command palette") => t.page.getByRole("dialog", { name });
 const search = (t) => palette(t).getByRole("combobox");
 
@@ -63,7 +65,7 @@ export default {
       await t.page.locator("body").click({ position: { x: 700, y: 10 } });
       await t.page.keyboard.press("ControlOrMeta+k");
       await t.see(palette(t, "명령 팔레트"));
-      await t.see(t.page.getByPlaceholder("기능, 화면, 동작으로 바로 가기…"));
+      await t.see(t.page.getByPlaceholder("기능, 화면, 문서, 페이지, 동작 검색…"));
       const text = await palette(t, "명령 팔레트").innerText();
       const english = ["Go to", "Actions", "Settings", "New feature"].filter((w) => text.includes(w));
       if (english.length) throw new Error(`English in the Korean palette: ${english.join(", ")}`);
@@ -85,6 +87,30 @@ export default {
     await t.step("Enter does it", async () => {
       await t.page.keyboard.press("Enter");
       await t.see("Built the count.", 20_000);
+    });
+  },
+
+  "Search screens and docs from ⌘K": async (t) => {
+    await t.step("Northwind", async () => {
+      await richShop(t, { stages: false });
+    });
+    await t.step("⌘K, type checkout", async () => {
+      await openPalette(t);
+      await search(t).fill("checkout");
+      await t.see(palette(t).getByText("Screens", { exact: true }), 15_000);
+      await t.see(palette(t).getByRole("option", { name: /^Checkout\s*Screen/ }).first());
+      await t.see(palette(t).getByRole("option", { name: /Checkout screens\s*Doc/ }).first());
+    });
+    await t.step("Pick the Checkout screen", async () => {
+      await t.tap(palette(t).getByRole("option", { name: /^Checkout\s*Screen/ }).first());
+      await t.see(t.page.getByRole("button", { name: "Map" }).first());
+      await t.until(async () => (await t.page.evaluate(() => Object.entries(localStorage).find(([k]) => k.startsWith("threadline.view."))?.[1] ?? "")).includes('"screen":"checkout"'), { what: "the screen page" });
+    });
+    await t.step("⌘K, type deploy, pick the doc", async () => {
+      await openPalette(t);
+      await search(t).fill("deploy");
+      await t.tap(palette(t).getByRole("option", { name: /^Deploy\s*Doc/ }).first());
+      await t.see(t.page.getByRole("heading", { name: "Deploy" }));
     });
   },
 };

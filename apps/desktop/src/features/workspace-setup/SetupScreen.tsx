@@ -83,9 +83,9 @@ const text: Dict<
     foldersShared: "Heavy folders to share with each feature folder",
     sharedHint: "They go in before the setup command runs, so it has less to do. A clone falls back to a link where cloning isn’t possible, such as on another disk.",
     docs: "Docs",
-    docsBody: "After a feature ships, an agent can propose edits to the docs it affects. You review them on the Docs screen.",
-    docsDraft: "Draft doc changes after each ship",
-    docsHint: "Each draft is one agent run. You can always draft by hand from the Docs screen.",
+    docsBody: "Docs keep themselves: after a feature ships, an agent drafts edits to the docs it touches; a repository with no docs gets starter docs; new docs no rule can place are sorted. Drafts wait as one docs feature you ship.",
+    docsDraft: "Keep docs up to date by themselves",
+    docsHint: "Each draft is one read-only agent run. Nothing reaches the repository until you ship it.",
     docsIgnore: "Paths Docs leaves out",
     docsIgnoreHint: "Docs already skips test folders such as fixtures/ and e2e/. Add more, comma-separated, or bring one back with !e2e.",
     commits: "Commits",
@@ -176,9 +176,9 @@ const text: Dict<
     foldersShared: "기능 폴더와 나눠 쓸 무거운 폴더",
     sharedHint: "준비 명령 전에 넣어서 준비가 줄어요. 다른 디스크처럼 복제할 수 없으면 링크로 연결해요.",
     docs: "문서",
-    docsBody: "기능을 출시하면 에이전트가 영향을 받는 문서의 수정안을 만들 수 있어요. 문서 화면에서 검토해요.",
-    docsDraft: "출시할 때마다 문서 변경 만들기",
-    docsHint: "만들 때마다 에이전트를 한 번 실행해요. 문서 화면에서 언제든 직접 만들 수 있어요.",
+    docsBody: "문서가 스스로 관리돼요. 기능을 출시하면 에이전트가 관련 문서 수정안을 만들고, 문서가 없는 저장소엔 시작 문서를, 분류되지 않은 새 문서는 정리해요. 수정안은 출시할 문서 기능 하나로 모여요.",
+    docsDraft: "문서 자동 관리",
+    docsHint: "만들 때마다 읽기 전용 에이전트를 한 번 실행해요. 출시하기 전에는 저장소에 아무것도 들어가지 않아요.",
     docsIgnore: "문서에서 뺄 경로",
     docsIgnoreHint: "fixtures/, e2e/ 같은 테스트 폴더는 이미 빠져요. 더 뺄 경로를 쉼표로 적거나 !e2e처럼 다시 넣을 수 있어요.",
     commits: "커밋",
@@ -440,15 +440,15 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
           <span className={styles.hint}>{t("scopeHint")}</span>
         </Row>
         <Row
-          state={config.docs_drafts ? "ok" : "optional"}
+          state={config.docs_drafts !== false ? "ok" : "optional"}
           title={t("docs")}
           action={
             <button
               role="switch"
-              aria-checked={Boolean(config.docs_drafts)}
+              aria-checked={config.docs_drafts !== false}
               aria-label={t("docsDraft")}
-              className={config.docs_drafts ? styles.switchOn : styles.switch}
-              onClick={() => set({ docs_drafts: !config.docs_drafts })}
+              className={config.docs_drafts !== false ? styles.switchOn : styles.switch}
+              onClick={() => set({ docs_drafts: config.docs_drafts === false ? null : false })}
             />
           }
         >

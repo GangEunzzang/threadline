@@ -1,12 +1,15 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { call, type SearchHit } from "@threadline/api-client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT, type Dict } from "../shared/i18n";
+import { useRoute } from "../shared/route";
 import styles from "./CommandPalette.module.css";
-import { filterCommands, type Command } from "./palette";
+import { filterCommands, hitTarget, mergeResults, score, type Command } from "./palette";
 
-const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "none" | "move" | "open" | "close" | "Features" | "Go to" | "Actions"> = {
+const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "none" | "move" | "open" | "close" | "Features" | "Screens" | "Docs" | "Designs" | "Go to" | "Actions" | "screen" | "doc" | "heading" | "design" | "inDoc"> = {
   en: {
     palette: "Command palette",
-    placeholder: "Jump to a feature, page or action…",
+    placeholder: "Search features, screens, docs, pages and actions…",
     jumpPlaceholder: "Jump to a feature…",
     search: "Search commands",
     none: "Nothing matches “{query}”.",
@@ -14,12 +17,20 @@ const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "non
     open: "Enter to open",
     close: "Esc to close",
     Features: "Features",
+    Screens: "Screens",
+    Docs: "Docs",
+    Designs: "Designs",
     "Go to": "Go to",
     Actions: "Actions",
+    screen: "Screen",
+    doc: "Doc",
+    heading: "Section",
+    design: "Design",
+    inDoc: "in {title}",
   },
   ko: {
     palette: "명령 팔레트",
-    placeholder: "기능, 화면, 동작으로 바로 가기…",
+    placeholder: "기능, 화면, 문서, 페이지, 동작 검색…",
     jumpPlaceholder: "기능으로 바로 가기…",
     search: "명령 검색",
     none: "“{query}”와 맞는 항목이 없어요.",
@@ -27,8 +38,16 @@ const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "non
     open: "Enter 열기",
     close: "Esc 닫기",
     Features: "기능",
+    Screens: "화면",
+    Docs: "문서",
+    Designs: "디자인",
     "Go to": "이동",
     Actions: "동작",
+    screen: "화면",
+    doc: "문서",
+    heading: "문단",
+    design: "디자인",
+    inDoc: "{title} 안",
   },
 };
 
@@ -37,7 +56,34 @@ export function CommandPalette({ commands, only, onClose }: { commands: Command[
   const ref = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
-  const results = useMemo(() => filterCommands(only ? commands.filter((c) => c.group === only) : commands, query).slice(0, 30), [commands, only, query]);
+  const repo = useRoute((s) => s.repo);
+  const go = useRoute((s) => s.go);
+  const [asked, setAsked] = useState("");
+  useEffect(() => {
+    const id = window.setTimeout(() => setAsked(query.trim()), 90);
+    return () => window.clearTimeout(id);
+  }, [query]);
+  const search = useQuery({
+    queryKey: ["search-all", repo?.path ?? "", asked],
+    queryFn: () => call("search.all", { repo: repo?.path ?? "", query: asked }),
+    enabled: !only && !!repo && asked.length > 0,
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
+  });
+  const hits = useMemo(() => {
+    if (!query.trim() || only) return [];
+    const fresh = !search.isPlaceholderData && asked === query.trim();
+    return (search.data ?? []).flatMap((h: SearchHit): Command[] => {
+      const target = hitTarget(h);
+      if (!target || (!fresh && score(`${h.title} ${h.detail}`, query) === null)) return [];
+      const hint = h.kind === "heading" ? t("inDoc", { title: h.detail }) : h.detail;
+      return [{ id: `hit-${h.kind}-${h.key}-${h.anchor ?? ""}`, label: h.title, hint, tag: t(h.kind as "screen"), group: target.group, rank: h.score, run: () => go(target.to) }];
+    });
+  }, [search.data, search.isPlaceholderData, asked, query, only, go, t]);
+  const results = useMemo(() => {
+    const local = only ? commands.filter((c) => c.group === only) : commands;
+    return (query.trim() ? mergeResults(local, hits, query) : filterCommands(local, query)).slice(0, 40);
+  }, [commands, only, query, hits]);
   useEffect(() => {
     ref.current?.showModal();
   }, []);
@@ -94,7 +140,8 @@ export function CommandPalette({ commands, only, onClose }: { commands: Command[
                 onClick={() => run(c)}
               >
                 <span className={styles.label}>{c.label}</span>
-                {c.hint && <span className={styles.hint}>{c.hint}</span>}
+                {c.tag && <span className={styles.tag}>{c.tag}</span>}
+                {c.hint && <span className={c.tag ? styles.detail : styles.hint}>{c.hint}</span>}
               </button>
             </li>
           );

@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type DocsView, type FeatureId } from "@threadline/api-client";
+import { call, type DocKind, type DocsView, type FeatureId } from "@threadline/api-client";
 import { keys } from "../../shared/queryKeys";
 
 export function useDocs(repo: string) {
-  return useQuery({ queryKey: keys.docs(repo), queryFn: () => call("docs.get", { repo }), refetchOnWindowFocus: true, refetchOnMount: "always" });
+  return useQuery({ queryKey: keys.docs(repo), queryFn: () => call("docs.get", { repo }), refetchOnWindowFocus: true, refetchOnMount: "always", refetchInterval: (q) => (q.state.data?.sorting || q.state.data?.drafts.some((d) => d.state === "drafting") ? 2_000 : false) });
 }
 
 export function useDoc(repo: string, path: string | null) {
@@ -36,5 +36,16 @@ export function useDocActions(repo: string) {
     restore: useMutation({ mutationFn: ({ id, path }: Target) => call("docs.restore", { repo, id, path }), onSuccess: put }),
     draft: useMutation({ mutationFn: (id: FeatureId) => call("docs.draft", { repo, id }), onSuccess: put }),
     stop: useMutation({ mutationFn: (id: FeatureId) => call("docs.stop", { repo, id }), onSuccess: put }),
+    file: useMutation({ mutationFn: ({ path, kind, screen }: { path: string; kind?: DocKind; screen?: string }) => call("docs.file", { repo, path, kind: kind ?? null, screen: screen ?? null }), onSuccess: put }),
+    reviewed: useMutation({ mutationFn: (path: string) => call("docs.reviewed", { repo, path }), onSuccess: put }),
+    update: useMutation({ mutationFn: (path: string) => call("docs.update", { repo, path }), onSuccess: (v) => {
+        put(v);
+        void client.invalidateQueries({ queryKey: keys.features(repo) });
+      } }),
+    sort: useMutation({ mutationFn: () => call("docs.sort", { repo }), onSuccess: put }),
+    start: useMutation({ mutationFn: () => call("docs.start", { repo }), onSuccess: (v) => {
+        put(v);
+        void client.invalidateQueries({ queryKey: keys.features(repo) });
+      } }),
   };
 }

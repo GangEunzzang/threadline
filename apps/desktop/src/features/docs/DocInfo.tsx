@@ -1,0 +1,173 @@
+import type { DocEntry, DocKind, FeatureView, MapView } from "@threadline/api-client";
+import { Button, Icon } from "@threadline/ui";
+import { useState } from "react";
+import { KINDS, mapScreens } from "../../entities/ia";
+import { useT, type Dict } from "../../shared/i18n";
+import { ago } from "../../shared/time";
+import { usePopover } from "../../shared/usePopover";
+import { useKindLabel } from "./kinds";
+import styles from "./Docs.module.css";
+
+const text: Dict<
+  | "about" | "type" | "unsorted" | "pickType" | "area" | "none" | "screens" | "noScreens" | "linkScreen" | "features" | "refs" | "more" | "changed" | "unknown" | "changeType"
+> = {
+  en: {
+    about: "About this doc",
+    type: "Type",
+    unsorted: "Unsorted",
+    pickType: "Pick a type",
+    area: "Area",
+    none: "None",
+    screens: "Screens",
+    noScreens: "Not linked to a screen",
+    linkScreen: "Link a screen",
+    features: "Features",
+    refs: "Points at",
+    more: "{n} more",
+    changed: "Changed",
+    unknown: "Before the commits looked at",
+    changeType: "Change type",
+  },
+  ko: {
+    about: "문서 정보",
+    type: "종류",
+    unsorted: "미분류",
+    pickType: "종류 고르기",
+    area: "영역",
+    none: "없음",
+    screens: "화면",
+    noScreens: "연결된 화면 없음",
+    linkScreen: "화면 연결",
+    features: "기능",
+    refs: "가리키는 파일",
+    more: "{n}개 더",
+    changed: "바뀐 때",
+    unknown: "살펴본 커밋보다 이전",
+    changeType: "종류 바꾸기",
+  },
+};
+
+function Menu({ label, current, items, onPick, disabled }: { label: string; current: string; items: { key: string; label: string; group?: string }[]; onPick: (key: string) => void; disabled?: boolean }) {
+  const { open, setOpen, root, button } = usePopover<HTMLDivElement>();
+  return (
+    <div className={styles.menuRoot} ref={root}>
+      <button ref={button} className={styles.propButton} disabled={disabled} aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>
+        <span className={styles.ellipsis}>{current}</span>
+        <Icon name="down" size={12} />
+      </button>
+      {open && (
+        <div className={styles.menu} role="menu" aria-label={label}>
+          {items.map((i, n) => (
+            <div key={i.key} role="presentation">
+              {i.group && i.group !== items[n - 1]?.group && <span className={styles.menuGroup}>{i.group}</span>}
+              <button
+                role="menuitem"
+                className={styles.menuItem}
+                title={i.label}
+                onClick={() => {
+                  setOpen(false);
+                  onPick(i.key);
+                }}
+              >
+                <span className={styles.ellipsis}>{i.label}</span>
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+type Props = {
+  doc: DocEntry;
+  map: MapView | undefined;
+  features: FeatureView[];
+  busy: boolean;
+  onFile: (place: { kind?: DocKind; screen?: string }) => void;
+  onScreen: (id: string) => void;
+  onFeature: (id: string) => void;
+};
+
+/** The doc's properties beside it: its type, area, the screens and features it covers, the files it points at. */
+export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature }: Props) {
+  const t = useT(text);
+  const kindLabel = useKindLabel();
+  const [allRefs, setAllRefs] = useState(false);
+  const screens = mapScreens(map?.map);
+  const health = (id: string) => map?.screens.find((s) => s.id === id)?.health ?? "untested";
+  const linked = doc.screens.map((id) => screens.find((s) => s.id === id)).filter((s): s is NonNullable<typeof s> => !!s);
+  const refs = allRefs ? doc.refs : doc.refs.slice(0, 6);
+  return (
+    <aside className={styles.rail} aria-label={t("about")}>
+      <div className={styles.prop}>
+        <span className={styles.propLabel}>{t("type")}</span>
+        <Menu
+          label={t("changeType")}
+          disabled={busy}
+          current={doc.placed === "guess" ? t("pickType") : kindLabel(doc.kind, 1)}
+          items={KINDS.map((k) => ({ key: k, label: kindLabel(k, 1) }))}
+          onPick={(k) => onFile({ kind: k as DocKind })}
+        />
+      </div>
+      <div className={styles.prop}>
+        <span className={styles.propLabel}>{t("area")}</span>
+        <span className={doc.areas.length ? styles.propValue : styles.propNone}>{doc.areas.length ? doc.areas.join(", ") : t("none")}</span>
+      </div>
+      <div className={styles.propBlock}>
+        <span className={styles.propLabel}>{t("screens")}</span>
+        {linked.length === 0 && <span className={styles.propNone}>{t("noScreens")}</span>}
+        <ul className={styles.propList}>
+          {linked.map((s) => (
+            <li key={s.id}>
+              <button className={styles.propLink} title={`${s.area} · ${s.name} · ${s.route}`} onClick={() => onScreen(s.id)}>
+                <span className={`${styles.health} ${styles[`health_${health(s.id)}`] ?? ""}`} aria-hidden />
+                <span className={styles.ellipsis}>{s.name}</span>
+                <span className={styles.propMeta}>{s.route}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {screens.length > 0 && (
+          <Menu label={t("linkScreen")} disabled={busy} current={t("linkScreen")} items={screens.filter((s) => !doc.screens.includes(s.id)).map((s) => ({ key: s.id, label: s.name, group: s.area }))} onPick={(id) => onFile({ screen: id })} />
+        )}
+      </div>
+      {doc.features.length > 0 && (
+        <div className={styles.propBlock}>
+          <span className={styles.propLabel}>{t("features")}</span>
+          <ul className={styles.propList}>
+            {doc.features.map((id) => (
+              <li key={id}>
+                <button className={styles.propLink} onClick={() => onFeature(id)}>
+                  <span className={styles.featureId}>{id}</span>
+                  <span className={styles.ellipsis}>{features.find((f) => f.id === id)?.title ?? ""}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {doc.refs.length > 0 && (
+        <div className={styles.propBlock}>
+          <span className={styles.propLabel}>{t("refs")}</span>
+          <ul className={styles.propList}>
+            {refs.map((r) => (
+              <li key={r} className={styles.refRow} title={r}>
+                <code className={`${styles.ref} ${doc.stale?.files.includes(r) ? styles.refChanged : ""}`}>{r}</code>
+              </li>
+            ))}
+          </ul>
+          {doc.refs.length > refs.length && (
+            <Button kind="ghost" onClick={() => setAllRefs(true)}>
+              {t("more", { n: doc.refs.length - refs.length })}
+            </Button>
+          )}
+        </div>
+      )}
+      <div className={styles.prop}>
+        <span className={styles.propLabel}>{t("changed")}</span>
+        <span className={styles.propValue}>{doc.changed_ms ? ago(doc.changed_ms) : t("unknown")}</span>
+      </div>
+    </aside>
+  );
+}

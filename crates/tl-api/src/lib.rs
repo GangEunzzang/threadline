@@ -491,6 +491,24 @@ pub enum Request {
     DocsImage { repo: String, path: String },
     #[serde(rename = "docs.search")]
     DocsSearch { repo: String, query: String },
+    /// Files a doc under a kind and/or a map screen by hand; saved in `threadline/docs.json`.
+    #[serde(rename = "docs.file")]
+    DocsFile { repo: String, path: String, #[serde(default)] kind: Option<tl_core::doc_index::DocKind>, #[serde(default)] screen: Option<String> },
+    /// Marks a doc as checked against the current commit.
+    #[serde(rename = "docs.reviewed")]
+    DocsReviewed { repo: String, path: String },
+    /// Drafts an update of one doc from the files it points at that changed.
+    #[serde(rename = "docs.update")]
+    DocsUpdate { repo: String, path: String },
+    /// Sorts the docs no rule could place with one read-only agent run.
+    #[serde(rename = "docs.sort")]
+    DocsSort { repo: String },
+    /// Drafts starter docs for a repository with none.
+    #[serde(rename = "docs.start")]
+    DocsStart { repo: String },
+    /// Features, map screens, docs and their headings, and designs, ranked by how well they fit.
+    #[serde(rename = "search.all")]
+    SearchAll { repo: String, query: String },
     #[serde(rename = "docs.draft")]
     DocsDraft { repo: String, id: FeatureId },
     #[serde(rename = "docs.stop")]

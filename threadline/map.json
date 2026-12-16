@@ -1540,9 +1540,11 @@
               "steps": [
                 "Sidebar → Docs",
                 "Add READMEs under e2e/fixtures and __tests__",
-                "Open checkout.md"
+                "Open checkout.md",
+                "Look at About this doc",
+                "Folders, then Type"
               ],
-              "pass_when": "Test fixture READMEs aren't listed, the document renders with its heading 'Checkout', and 7 days still lists the docs committed this week",
+              "pass_when": "Test fixture READMEs aren't listed, the document renders with its heading 'Checkout' (unsorted: a bare note in docs/), its type and screens show beside it, and Folders lists docs/",
               "watch_out": "Only Markdown under the repository shows; images load through the daemon.",
               "command": "node apps/desktop/e2e/run.mjs docs"
             },
@@ -1571,30 +1573,32 @@
               "command": "node apps/desktop/e2e/run.mjs docs"
             },
             {
-              "name": "Docs grouped by kind on the tree",
+              "name": "Docs by type linked and kept fresh",
               "steps": [
-                "Open Docs on Northwind",
-                "Check the kinds",
-                "Pick a screen",
-                "File the unsorted doc under Product",
+                "Open Docs on Northwind after a commit that changes src/checkout",
+                "Check the types",
+                "Open Architecture",
+                "1 may be out of date",
+                "Draft update",
+                "Show all docs, open Gift wrapping, Change type → Spec",
                 "Dark, in Korean"
               ],
-              "pass_when": "Docs group into Product, Design, Engineering and Changelog, a screen shows only its docs, and filing saves to threadline/config.json",
-              "watch_out": "",
+              "pass_when": "Docs group into Reference, Runbooks, Decisions, Changelogs and Unsorted; Architecture links Checkout and Cart; it says it may be out of date naming src/checkout; Draft update sends the agent only that doc and its changed files and the edit shows under To review; filing writes threadline/docs.json",
+              "watch_out": "Staleness compares the doc's last commit with the commits that changed the files it names; folders count only when small.",
               "command": "node apps/desktop/e2e/run.mjs docs"
             },
             {
-              "name": "A screen with no docs",
+              "name": "Repo meta apart and starter docs",
               "steps": [
-                "Open Docs on an Expo app whose 5 docs sit under no screen",
-                "Pick Budget in the tree",
-                "File a doc here → Pocket Mobile — architecture",
-                "Everything, then 7 days, then Clear filters",
-                "Hide empty screens, twice",
+                "Open Docs on an Expo app with CLAUDE.md, AGENTS.md and LICENSE.md",
+                "1 repo meta hidden, then Hide repo meta",
+                "Open a copy with no Markdown",
+                "Wait for the starter docs",
+                "Open the starter docs feature",
                 "Dark, in Korean"
               ],
-              "pass_when": "Budget says \"No docs for this screen yet\" with Show all docs and File a doc here; the filed doc lists under Budget and its count turns 1; Everything is the only highlighted item; 7 days says \"Nothing changed in 7 days\"; Hide empty screens leaves only Budget; the tree never scrolls sideways",
-              "watch_out": "Counts follow the filters; a screen with 0 is dimmed, not hidden, unless Hide empty screens is on.",
+              "pass_when": "Agent instructions get their own group, repo meta stays hidden until asked for, and a repository with no docs drafts a README and a page per map area by itself, waiting under To review as one feature ready to ship",
+              "watch_out": "Starter docs are drafted by a read-only agent and land in a docs feature; nothing reaches the checkout until it ships.",
               "command": "node apps/desktop/e2e/run.mjs docs"
             }
           ]
@@ -2586,6 +2590,18 @@
               ],
               "pass_when": "The first option is Next step: Start building and Enter starts the build",
               "watch_out": "It runs the same action as ⌘⇧Enter and the Next step card",
+              "command": "node apps/desktop/e2e/run.mjs palette"
+            },
+            {
+              "name": "Search screens and docs from ⌘K",
+              "steps": [
+                "Open Northwind",
+                "⌘K, type checkout",
+                "Pick the Checkout screen",
+                "⌘K, type deploy, pick the doc"
+              ],
+              "pass_when": "Results show Screens and Docs groups with type labels; Enter on the screen opens its screen page and the doc opens in Docs",
+              "watch_out": "Repository results come from search.all after a short pause; local pages and actions show at once.",
               "command": "node apps/desktop/e2e/run.mjs palette"
             }
           ]
