@@ -42,6 +42,13 @@ describe("keymap", () => {
     expect(problemWith("nextTab", "Mod+D", {})).toBeNull();
   });
 
+  it("binds ⌘\\ to focusing the chat, clashing with nothing", () => {
+    expect(chordOf(press("Backslash", { metaKey: true }), true)).toBe("Mod+\\");
+    expect(bindingOf("chatFocus", {})).toBe("Mod+\\");
+    expect(problemWith("chatFocus", "Mod+\\", {})).toBeNull();
+    expect(showKeys("Mod+\\", true)).toBe("⌘\\");
+  });
+
   it("ships presets without clashes and recognises them", () => {
     for (const [name, preset] of Object.entries(PRESETS)) {
       for (const [id, chord] of Object.entries(preset)) {

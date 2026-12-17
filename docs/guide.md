@@ -129,6 +129,7 @@ macOS asks once to let Threadline control your computer (Privacy & Security → 
 - Describe a feature in one line and the agent drafts the whole spec (**Draft the spec**, or by itself when you start a feature from **New feature**): the problem, who it's for, **Done when**, **Out of scope**, the screens it touches picked from the map (a screen that doesn't exist yet is marked **New**), draft journeys and risks. What only you can decide comes back as questions to click. It never overwrites a spec you already wrote.
 - The Spec tab reads as a document. **Edit** switches to the Markdown. On the right: each Done-when item with its latest status, journey results, the screens with their latest screenshot (click one to open its screen page), the decisions, and **History**: every version, from the request through the agent's draft and your edits to the approved one. Pick a version to see what changed since.
 - **Wider** hides the chat for the Spec, Design and Build steps.
+- Drag the line between the chat and the stage to give either more room; double-click it to go back to the step's default. ⌘\\ hides the stage so the chat fills the window, and pressing it again brings the stage back.
 - **Ask the agent to review** has it read the spec and the code (without changing files). It comes back with up to 5 questions, each with answers to click.
 - Approve stays locked until every question is answered. Answers are added to the spec under **Decisions**.
 - Before approving, the chat box asks the agent about the spec instead of starting a build. The agent answers from the spec and the code without changing files. When its answer means the spec should change, it lists the lines to add; **Add to spec** puts each one under **Done when** or **Decisions**.
@@ -701,6 +702,7 @@ Press **⌘/** in the app to see every shortcut. **Settings → Keyboard shortcu
 | Move through the feature list / open one | ↑↓ or J / K, Enter |
 | Show or hide the terminal | ⌃` |
 | Switch between chat and terminal | ⌘⇧J |
+| Focus the chat (hide or show the stage) | ⌘\\ |
 | Next / previous file in Changes | ] / [ |
 | Next / previous change | J / K |
 | Mark the file as viewed | V |
