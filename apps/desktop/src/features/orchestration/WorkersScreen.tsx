@@ -1,22 +1,24 @@
 import type { DropReason, FeatureId, LogLine, RepoInfo, WorkerView, WorkersView, WorkState } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { isSendKey } from "../../shared/isSendKey";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useReply, useStopAll, useWorkers } from "./api";
-import { agentName, anyRunning, counts, firstAsking, groups, taskBody, toneOf, workerLine } from "./model";
+import { activityOf, agentName, anyRunning, counts, firstAsking, firstFailedCheck, shownState, taskBody, toneOf, workerElapsed, workerLine, type Activity } from "./model";
 import { ApplyWorker } from "./ApplyWorker";
 import { StartWorker, StopWorker } from "./StartWorker";
 import { AttemptsPanel } from "./AttemptsPanel";
 import { StartAttempts } from "./StartAttempts";
+import { useVerb, WorkerDetails } from "./WorkerDetails";
 import styles from "./Workers.module.css";
 
 type Key =
   | "addWorker" | "tryMany" | "features" | "workers" | "stopAll" | "summaryOne" | "summaryMany" | "working" | "asking" | "lead" | "answer" | "answerTo" | "placeholder"
   | "send" | "filesOne" | "filesMany" | "log" | "logEmpty" | "emptyTitle" | "emptyBody" | "loading" | "open" | "copy" | "copied" | "after" | "slot" | "whyFailed" | "whyGone" | "whyStopped" | "whyStart"
+  | "details" | "checking" | "checkFailed" | "screenPassed" | "viewFailure" | "failure" | "earlier" | "live"
   | `log_${LogLine["kind"]}`;
 
 const text: Dict<Key> = {
@@ -37,7 +39,7 @@ const text: Dict<Key> = {
     send: "Send",
     filesOne: "{n} file · +{added} −{removed}",
     filesMany: "{n} files · +{added} −{removed}",
-    log: "Lead’s log",
+    log: "Recent activity",
     logEmpty: "Nothing yet. Workers starting, asking and finishing show up here.",
     emptyTitle: "No workers yet",
     emptyBody: "The agent in this feature can hand parts of its work to worker features, each in its own folder. Ask it in the chat, or run this in a terminal:",
@@ -58,6 +60,14 @@ const text: Dict<Key> = {
     whyGone: "{id} no longer exists",
     whyStopped: "stopped",
     whyStart: "couldn’t start ({message})",
+    details: "{title} details",
+    checking: "Checking",
+    checkFailed: "{command} failed",
+    screenPassed: "{name} · {n} of {total} steps passed",
+    viewFailure: "View failure",
+    failure: "{name} failed on {worker}",
+    earlier: "Earlier activity · {n}",
+    live: "Live",
   },
   ko: {
     features: "기능",
@@ -76,7 +86,7 @@ const text: Dict<Key> = {
     send: "보내기",
     filesOne: "파일 {n}개 · +{added} −{removed}",
     filesMany: "파일 {n}개 · +{added} −{removed}",
-    log: "리드 기록",
+    log: "최근 활동",
     logEmpty: "아직 기록 없음. 워커가 시작하고, 묻고, 끝내면 여기 남아요.",
     emptyTitle: "아직 워커 없음",
     emptyBody: "이 기능의 에이전트가 일을 나눠 워커 기능에 맡길 수 있어요. 워커마다 자기 폴더에서 일해요. 채팅으로 부탁하거나 터미널에서 실행해요:",
@@ -97,6 +107,14 @@ const text: Dict<Key> = {
     whyGone: "{id} 없음",
     whyStopped: "멈춤",
     whyStart: "시작 실패 ({message})",
+    details: "{title} 상세",
+    checking: "점검 중",
+    checkFailed: "{command} 실패",
+    screenPassed: "{name} · {total}단계 중 {n} 통과",
+    viewFailure: "실패 보기",
+    failure: "{worker}에서 {name} 실패",
+    earlier: "이전 활동 · {n}",
+    live: "실시간",
   },
 };
 
@@ -107,7 +125,7 @@ const STATE_TEXT: Dict<WorkState> = {
 
 function clock(ms: number): string {
   const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
 function StatePill({ state }: { state: WorkState }) {
@@ -160,35 +178,95 @@ function AnswerBox({ repo, lead, w, inputRef }: { repo: string; lead: FeatureId;
   );
 }
 
-function WorkerCard({ repo, lead, w, answerRef }: { repo: string; lead: FeatureId; w: WorkerView; answerRef?: React.Ref<HTMLTextAreaElement> }) {
+function LiveLine({ w }: { w: WorkerView }) {
   const t = useT(text);
-  const go = useRoute((s) => s.go);
-  const tone = toneOf(w.state);
+  const verb = useVerb();
+  const check = w.screen_running ?? w.check_running;
+  const tool = w.state === "working" ? w.activity[0] : undefined;
+  if (check) {
+    return (
+      <span className={styles.live}>
+        <span className={styles.liveVerb}>{t("checking")}</span>
+        <code className={styles.target} title={check}>{check}</code>
+      </span>
+    );
+  }
+  if (tool) {
+    return (
+      <span className={styles.live} key={tool.seq}>
+        <span className={styles.liveVerb}>{verb(tool.tool)}</span>
+        {tool.target && <code className={styles.target} title={tool.target}>{tool.target}</code>}
+      </span>
+    );
+  }
+  if (w.state === "waiting") return <span className={styles.line}>{w.after.length > 0 ? t("after", { ids: w.after.join(", ") }) : t("slot")}</span>;
   return (
-    <article className={`${styles.card} ${styles[`card_${tone}`]} ${w.depth > 1 ? styles[`nested${Math.min(w.depth, 3)}`] : ""}`}>
-      <button className={styles.cardMain} aria-label={t("open", { id: w.id })} onClick={() => go({ name: "feature", id: w.id })}>
-        <span className={styles.cardHead}>
-          <Icon name="agents" size={14} />
-          <span className={styles.name} title={w.title}>
-            {w.title}
+    <span className={styles.line} title={w.question ?? w.said ?? taskBody(w)}>
+      {w.question && <span className={`${styles.dot} ${styles.dot_you}`} aria-hidden />}
+      {workerLine(w)}
+    </span>
+  );
+}
+
+function CheckLine({ w }: { w: WorkerView }) {
+  const t = useT(text);
+  if (w.screen_running || w.check_running) return null;
+  const screen = w.screen_result;
+  if (screen) {
+    return (
+      <span className={styles.check}>
+        <span className={`${styles.dot} ${screen.passed ? styles.dot_ok : styles.dot_bad}`} aria-hidden />
+        {t("screenPassed", { name: screen.name, n: screen.steps_passed, total: screen.steps })}
+      </span>
+    );
+  }
+  if (w.check_failed) {
+    return (
+      <span className={styles.check}>
+        <span className={`${styles.dot} ${styles.dot_bad}`} aria-hidden />
+        {t("checkFailed", { command: w.check_failed })}
+      </span>
+    );
+  }
+  return null;
+}
+
+function WorkerRow({ repo, lead, w, now, selected, focus, onSelect, answerRef }: {
+  repo: string; lead: FeatureId; w: WorkerView; now: number; selected: boolean; focus: number; onSelect: (open: boolean) => void; answerRef?: React.Ref<HTMLTextAreaElement>;
+}) {
+  const t = useT(text);
+  const state = shownState(w);
+  const elapsed = workerElapsed(w, now);
+  return (
+    <li className={`${styles.row} ${w.depth > 1 ? styles[`nested${Math.min(w.depth, 3)}`] : ""}`} aria-label={w.title}>
+      <div className={styles.rowTop}>
+        <button className={styles.rowMain} aria-label={t("details", { title: w.title })} aria-expanded={selected}
+          aria-controls={selected ? `worker-details-${w.id}` : undefined} onClick={() => onSelect(!selected)}>
+          <span className={styles.rowHead}>
+            <span className={selected ? styles.chevOpen : styles.chev} aria-hidden><Icon name="chev" size={12} /></span>
+            <span className={styles.id}>{w.id}</span>
+            <span className={styles.name} title={w.title}>{w.title}</span>
+            <span className={styles.agent}>{agentName(w.agent)}</span>
+            <span className={styles.grow} />
+            {w.files > 0 && <Changes w={w} />}
+            {elapsed && <span className={styles.elapsed}>{elapsed}</span>}
+            <StatePill state={state} />
           </span>
-          <span className={styles.agent}>{agentName(w.agent)}</span>
-          <span className={styles.grow} />
-          <StatePill state={w.state} />
-        </span>
-        <span className={`${styles.line} ${w.question ? styles.lineYou : ""}`} title={w.question ?? w.said ?? taskBody(w)}>
-          {workerLine(w)}
-        </span>
-        {w.state === "waiting" && <span className={styles.meta}>{w.after.length > 0 ? t("after", { ids: w.after.join(", ") }) : t("slot")}</span>}
-        <span className={styles.cardFoot}>
-          <Changes w={w} />
-          <span className={styles.id}>{w.id}</span>
-        </span>
-      </button>
-      {w.state === "done" && w.files > 0 && w.parent === lead && <ApplyWorker repo={repo} parent={lead} worker={w.id} />}
-      {(w.state === "working" || w.state === "needs_you" || w.state === "waiting") && <StopWorker repo={repo} parent={lead} worker={w.id} label={w.title} />}
+          <span className={styles.rowBody}>
+            <LiveLine w={w} />
+            <CheckLine w={w} />
+          </span>
+        </button>
+        {((w.state === "done" && w.files > 0 && w.parent === lead) || w.state === "working" || w.state === "needs_you" || w.state === "waiting") && (
+          <div className={styles.rowActions}>
+            {w.state === "done" && w.files > 0 && w.parent === lead && <ApplyWorker repo={repo} parent={lead} worker={w.id} />}
+            {(w.state === "working" || w.state === "needs_you" || w.state === "waiting") && <StopWorker repo={repo} parent={lead} worker={w.id} label={w.title} />}
+          </div>
+        )}
+      </div>
       {w.state === "needs_you" && w.question && <AnswerBox repo={repo} lead={lead} w={w} inputRef={answerRef} />}
-    </article>
+      {selected && <WorkerDetails repo={repo} lead={lead} worker={w} focus={focus} onClose={() => onSelect(false)} />}
+    </li>
   );
 }
 
@@ -212,23 +290,45 @@ function logText(t: ReturnType<typeof useT<Key>>, line: LogLine, names: Map<stri
   return t(`log_${line.kind}`, { who, text: line.text });
 }
 
+const SHOWN = 8;
+
 function Log({ view }: { view: WorkersView }) {
   const t = useT(text);
+  const verb = useVerb();
   const names = new Map(view.workers.map((w) => [w.id, w.title]));
+  const items = activityOf(view);
+  const row = (a: Activity) => (
+    <li key={a.key} className={styles.logRow}>
+      <time className={styles.logTime}>{clock(a.at)}</time>
+      {a.tool ? (
+        <span className={styles.logText}>
+          <span className={styles.logWho}>{a.who.id === view.lead.id ? t("lead") : a.who.title}</span>
+          <span className={styles.liveVerb}>{verb(a.tool.tool)}</span>
+          {a.tool.target && <code className={styles.target} title={a.tool.target}>{a.tool.target}</code>}
+        </span>
+      ) : (
+        <span className={styles.logText}>
+          {a.line && (a.line.kind === "asked" || a.line.kind === "failed" || a.line.kind === "done") && (
+            <span className={`${styles.dot} ${styles[`dot_${a.line.kind === "asked" ? "you" : a.line.kind === "failed" ? "bad" : "ok"}`]}`} aria-hidden />
+          )}
+          {a.line && logText(t, a.line, names)}
+        </span>
+      )}
+    </li>
+  );
   return (
     <section className={styles.logCard} aria-label={t("log")}>
       <h2 className={styles.logTitle}>{t("log")}</h2>
-      {view.log.length === 0 ? (
+      {items.length === 0 ? (
         <p className={styles.logEmpty}>{t("logEmpty")}</p>
       ) : (
-        <ol className={styles.logList}>
-          {view.log.map((l, i) => (
-            <li key={i} className={styles.logRow}>
-              <time className={styles.logTime}>{clock(l.at_ms)}</time>
-              <span className={`${styles.logText} ${l.kind === "asked" ? styles.lineYou : l.kind === "failed" ? styles.lineBad : ""}`}>{logText(t, l, names)}</span>
-            </li>
-          ))}
-        </ol>
+        <ol className={styles.logList}>{items.slice(0, SHOWN).map(row)}</ol>
+      )}
+      {items.length > SHOWN && (
+        <details className={styles.more}>
+          <summary>{t("earlier", { n: items.length - SHOWN })}</summary>
+          <ol className={styles.logList}>{items.slice(SHOWN).map(row)}</ol>
+        </details>
       )}
     </section>
   );
@@ -263,9 +363,18 @@ export function WorkersScreen({ repo, id, embedded = false }: { repo: RepoInfo; 
   const stop = useStopAll(repo.path, id);
   const [addWorker, setAddWorker] = useState(false);
   const [tryMany, setTryMany] = useState(false);
+  const [selected, setSelected] = useState<{ id: FeatureId; at: number } | null>(null);
+  const [now, setNow] = useState(Date.now);
   const answerRef = useRef<HTMLTextAreaElement>(null);
   const view = workers.data;
   const asking = view ? firstAsking(view) : null;
+  const failed = view && !asking ? firstFailedCheck(view) : null;
+  const ticking = !!view && anyRunning(view);
+  useEffect(() => {
+    if (!ticking) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [ticking]);
   const n = view ? counts(view) : null;
   const actions = view && (
     <span className={styles.actions}>
@@ -319,24 +428,36 @@ export function WorkersScreen({ repo, id, embedded = false }: { repo: RepoInfo; 
                 </Button>
               )}
             </div>
+            {failed && selected?.id !== failed.id && (
+              <div className={styles.attention} role="status">
+                <span className={styles.attentionIcon} aria-hidden><Icon name="alert" size={14} /></span>
+                <span className={styles.attentionText}>
+                  {t("failure", { name: failed.screen_result?.passed === false ? failed.screen_result.name : (failed.check_failed ?? ""), worker: failed.title })}
+                </span>
+                <Button kind="primary" onClick={() => setSelected({ id: failed.id, at: Date.now() })}>{t("viewFailure")}</Button>
+              </div>
+            )}
             <AttemptsPanel repo={repo.path} lead={id} history />
-            <div className={styles.tree}>
-              <LeadCard repo={repo.path} w={view.lead} />
-              {view.workers.length > 0 && <span className={styles.trunk} aria-hidden />}
-              {view.workers.length > 0 ? (
-                <div className={styles.grid}>
-                  {groups(view.workers).map((group) => (
-                    <div key={group[0]?.id} className={styles.group}>
-                      {group.map((w) => (
-                        <WorkerCard key={w.id} repo={repo.path} lead={id} w={w} answerRef={asking?.id === w.id ? answerRef : undefined} />
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <Empty view={view} />
-              )}
-            </div>
+            {(view.lead.state === "working" || view.lead.state === "needs_you") && <LeadCard repo={repo.path} w={view.lead} now={now} />}
+            {view.workers.length > 0 ? (
+              <ol className={styles.list} aria-label={t("workers")}>
+                {view.workers.map((w) => (
+                  <WorkerRow
+                    key={w.id}
+                    repo={repo.path}
+                    lead={id}
+                    w={w}
+                    now={now}
+                    selected={selected?.id === w.id}
+                    focus={selected?.id === w.id ? selected.at : 0}
+                    onSelect={(open) => setSelected(open ? { id: w.id, at: Date.now() } : null)}
+                    answerRef={asking?.id === w.id ? answerRef : undefined}
+                  />
+                ))}
+              </ol>
+            ) : (
+              <Empty view={view} />
+            )}
             <Log view={view} />
           </>
         )}
@@ -345,22 +466,26 @@ export function WorkersScreen({ repo, id, embedded = false }: { repo: RepoInfo; 
   );
 }
 
-function LeadCard({ repo, w }: { repo: string; w: WorkerView }) {
+function LeadCard({ repo, w, now }: { repo: string; w: WorkerView; now: number }) {
   const t = useT(text);
   const go = useRoute((s) => s.go);
+  const elapsed = workerElapsed(w, now);
   return (
-    <article className={`${styles.card} ${styles.leadCard} ${styles[`card_${toneOf(w.state)}`]}`}>
-      <button className={styles.cardMain} aria-label={t("open", { id: w.id })} onClick={() => go({ name: "feature", id: w.id })}>
-        <span className={styles.cardHead}>
+    <article className={styles.leadCard} aria-label={t("lead")}>
+      <button className={styles.rowMain} aria-label={t("open", { id: w.id })} onClick={() => go({ name: "feature", id: w.id })}>
+        <span className={styles.rowHead}>
           <Icon name="agents" size={14} />
           <span className={styles.name}>
             {t("lead")}
             {w.agent && ` · ${agentName(w.agent)}`}
           </span>
           <span className={styles.grow} />
+          {elapsed && <span className={styles.elapsed}>{elapsed}</span>}
           <StatePill state={w.state} />
         </span>
-        <span className={styles.leadLine}>{workerLine(w)}</span>
+        <span className={styles.rowBody}>
+          <LiveLine w={w} />
+        </span>
       </button>
       {w.state === "needs_you" && w.question && <AnswerBox repo={repo} lead={w.id} w={w} />}
     </article>

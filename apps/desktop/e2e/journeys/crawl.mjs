@@ -44,6 +44,9 @@ export default {
         for (const [stage, id] of Object.entries(ids)) await c.visit(`${stage} ${id}`, { name: "feature", id });
       }],
       ["A screen page", (c) => c.visit("Screen page", { name: "screen", screen: "checkout" })],
+      ["Workers of each feature", async (c) => {
+        for (const [stage, id] of Object.entries(ids)) await c.visit(`Workers ${stage} ${id}`, { name: "workers", id });
+      }],
     ]);
   },
 
@@ -73,6 +76,7 @@ export default {
     await crawl(t, "pocket", [
       ["Every sidebar page", (c) => c.run()],
       ["A feature with an approved spec", (c) => (ids.goal ? c.visit("Feature", { name: "feature", id: ids.goal }) : undefined)],
+      ["Its Workers with none yet", (c) => (ids.goal ? c.visit("Workers", { name: "workers", id: ids.goal }) : undefined)],
       ["A screen page", (c) => (ids.screen ? c.visit("Screen page", { name: "screen", screen: ids.screen }) : undefined)],
       ["Docs, Designs and Map in Korean, dark", async (c) => {
         await t.theme("dark");

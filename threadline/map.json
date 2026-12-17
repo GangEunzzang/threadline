@@ -892,6 +892,47 @@
           ]
         },
         {
+          "id": "workers",
+          "name": "Workers",
+          "route": "feature · Workers, or All work → a lead with running workers",
+          "files": [
+            "apps/desktop/src/features/orchestration/WorkersScreen.tsx",
+            "apps/desktop/src/features/orchestration/WorkerDetails.tsx",
+            "apps/desktop/src/features/orchestration/Workers.module.css",
+            "apps/desktop/src/features/orchestration/model.ts",
+            "crates/tl-app/src/orchestration/mod.rs",
+            "crates/tl-core/src/orchestration.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Watch workers work live and open a failure",
+              "steps": [
+                "A lead with three workers on it",
+                "Workers button opens the live view while they run",
+                "All work shows the lead with its workers running",
+                "Dark mode while they run",
+                "A failed check raises View failure",
+                "Send the failure back to the worker"
+              ],
+              "pass_when": "Each worker row shows its live tool call (Read, Edited, Ran, Searched) with its target and a ticking time, the API worker's activity changes while you watch, All work says how many of the 3 workers are running and opens the Workers view, the Cart worker's failed Home check shows View failure with the failed step's detail, changed files and activity, and Send back starts the Cart worker again",
+              "watch_out": "The Home check runs on its own after the Cart build; the journey starts it itself when the Mac isn't ready for an automatic run",
+              "command": "node apps/desktop/e2e/run.mjs workers"
+            },
+            {
+              "name": "Watch workers on a sparse repository",
+              "steps": [
+                "A lead with two workers in the sparse Expo app",
+                "Live activity while one works and the other is done",
+                "Details of a finished worker",
+                "Dark mode"
+              ],
+              "pass_when": "The working worker shows a live tool call, the finished one shows Done, and its details list the changed file with no screen-check button since nothing runnable covers it",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs workers"
+            }
+          ]
+        },
+        {
           "id": "attempts",
           "name": "Best of N",
           "route": "feature · Build tab, or Workers",
@@ -2908,7 +2949,8 @@
                 "Open every sidebar page",
                 "Press every tree item, tab and segment, and pick every filter option",
                 "Go back to the first item of each list",
-                "Open a feature at each stage and the Checkout screen page"
+                "Open a feature at each stage and the Checkout screen page",
+                "Open the Workers view of each feature"
               ],
               "pass_when": "Every state has content or an empty-state message in each pane, no page errors, no spinner older than 10 s, and the highlight is on what was clicked last",
               "watch_out": "Bounded: 70 presses a page, 24 items a list, 6 options a filter. CRAWL_SHOTS=all keeps a screenshot of every state; otherwise only failing states keep one (crawl-<fixture>/).",
@@ -2920,7 +2962,7 @@
                 "Open every sidebar page",
                 "Press every tree item, tab and segment, and pick every filter option",
                 "Go back to the first item of each list",
-                "Open a feature and the Budget screen page",
+                "Open a feature, its empty Workers view and the Budget screen page",
                 "Docs, Designs and Map again in Korean, dark"
               ],
               "pass_when": "Every state has content or an empty-state message in each pane, no page errors, no spinner older than 10 s, and the highlight is on what was clicked last",

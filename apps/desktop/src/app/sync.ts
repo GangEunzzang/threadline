@@ -39,6 +39,7 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
     if (event.kind.type !== "agent_tool" || WRITES.test(event.kind.tool)) void client.invalidateQueries({ queryKey: keys.files(repo, event.feature_id) });
   }
   if (event.kind.type === "run_started" || event.kind.type === "run_finished" || event.kind.type === "docs_drafted") void client.invalidateQueries({ queryKey: keys.runs(repo) });
+  if (event.kind.type === "agent_tool") void client.invalidateQueries({ queryKey: ["workers", repo] }, { cancelRefetch: false });
   if (event.kind.type === "agent_text" || event.kind.type === "agent_tool" || event.kind.type === "agent_usage") return;
   void client.invalidateQueries({ queryKey: keys.features(repo) });
   void client.invalidateQueries({ queryKey: keys.feature(repo, event.feature_id) });

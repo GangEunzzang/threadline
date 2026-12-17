@@ -3,7 +3,14 @@ import { call, type FeatureId } from "@threadline/api-client";
 import { keys } from "../../shared/queryKeys";
 
 export function useWorkers(repo: string, id: FeatureId) {
-  return useQuery({ queryKey: keys.workers(repo, id), queryFn: () => call("workers.get", { repo, id }) });
+  return useQuery({
+    queryKey: keys.workers(repo, id),
+    queryFn: () => call("workers.get", { repo, id }),
+    refetchInterval: (query) => {
+      const view = query.state.data;
+      return view && [view.lead, ...view.workers].some((w) => w.state === "working" || w.check_running || w.screen_running) ? 2_000 : false;
+    },
+  });
 }
 
 export function useReply(repo: string, lead: FeatureId) {

@@ -264,14 +264,17 @@ impl App {
         });
         let mut workers = Vec::new();
         let mut threads = Vec::new();
+        let current = self.queue_view().current;
+        let screen_running = |wid: &FeatureId| current.as_ref().filter(|q| q.feature.as_ref() == Some(wid)).map(|q| q.name.clone());
         for (wid, depth) in tree {
             let events = self.thread(&wid)?;
             if let Some(view) = FeatureView::project(&wid, &events) {
-                workers.push(WorkerView { depth, ..worker_view(&view, &events) });
+                workers.push(WorkerView { depth, screen_running: screen_running(&wid), ..worker_view(&view, &events) });
                 threads.push((wid, events));
             }
         }
-        Ok(WorkersView { lead: worker_view(&lead, &lead_events), log: log(&lead_events, &threads), workers })
+        let lead = WorkerView { screen_running: screen_running(id), ..worker_view(&lead, &lead_events) };
+        Ok(WorkersView { lead, log: log(&lead_events, &threads), workers })
     }
 
     /// Records the question and waits for its answer; `None` when none came in time.
