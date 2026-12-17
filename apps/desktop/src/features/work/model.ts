@@ -8,8 +8,17 @@ import { agentName } from "../../shared/agentName";
 export type Filter = "all" | "needs" | "running" | "review" | "done";
 export type Who = "running" | "queued" | "you" | "idle" | "done";
 
-/** `term`: the most pressing agent CLI in one of the feature's terminals, when its hooks report. */
-export type WorkRow = { repo: RepoInfo; f: FeatureView; need: Need | null; who: Who; term: TermAgentStatus | null };
+/** `term`: the most pressing agent CLI in one of the feature's terminals, when its hooks report. `crew`: a lead's workers while any of them runs. */
+export type WorkRow = { repo: RepoInfo; f: FeatureView; need: Need | null; who: Who; term: TermAgentStatus | null; crew?: Crew | null };
+export type Crew = { total: number; working: number };
+
+/** A lead's workers in the same list, when at least one of them is running. */
+export function crewOf(f: FeatureView, features: FeatureView[]): Crew | null {
+  if (f.parent) return null;
+  const mine = features.filter((w) => w.parent === f.id);
+  const working = mine.filter(isRunning).length;
+  return working > 0 ? { total: mine.length, working } : null;
+}
 
 export const isRunning = (f: FeatureView) => !!(f.last_run?.running || f.checks?.running);
 export const isDone = (f: FeatureView) => f.group === "shipped";
@@ -47,7 +56,9 @@ export function rowsOf(repo: RepoInfo, features: FeatureView[], terminals?: Term
     const need: Need | null = failed && (!next || next.tab === "ship" && next.kind === "ready")
       ? { kind: "failed", text: t("screenFailed", { screen: failed.name }), action: t("seeChecks"), tab: "checks" }
       : next;
-    return withTerminal({ repo, f, need, who: whoOf(f, need) }, mostUrgent(ofFeature(terminals, repo.path, f.id)));
+    const crew = crewOf(f, features);
+    const row = withTerminal({ repo, f, need, who: whoOf(f, need) }, mostUrgent(ofFeature(terminals, repo.path, f.id)));
+    return crew ? { ...row, crew, who: row.who === "idle" || row.who === "queued" ? "running" : row.who } : row;
   });
 }
 

@@ -1,9 +1,9 @@
 import type { WorkerView, WorkersView } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { anyRunning, counts, firstAsking, groups, taskBody, toneOf, workerLine } from "./model";
+import { activityOf, anyRunning, counts, firstAsking, firstFailedCheck, groups, needsCheckAttention, shownState, taskBody, toneOf, verbOf, workerElapsed, workerLine } from "./model";
 
 function worker(id: string, over: Partial<WorkerView> = {}): WorkerView {
-  return { id, title: "API", agent: "codex", state: "working", task: "API\n\nAdd the redeem endpoint", said: null, question: null, files: 0, added: 0, removed: 0, folder: null, branch: null, parent: null, depth: 1, after: [], updated_ms: 1, ...over };
+  return { id, title: "API", agent: "codex", state: "working", task: "API\n\nAdd the redeem endpoint", said: null, question: null, files: 0, added: 0, removed: 0, folder: null, branch: null, parent: null, depth: 1, after: [], activity: [], started_ms: null, duration_ms: null, check_running: null, check_failed: null, screen_running: null, screen_result: null, read_only: false, updated_ms: 1, ...over };
 }
 
 const view = (workers: WorkerView[]): WorkersView => ({ lead: worker("FEAT-1", { title: "Gift cards", task: "Gift cards", agent: "claude_code", state: "done" }), workers, log: [] });
@@ -38,5 +38,34 @@ describe("orchestration model", () => {
     expect(workerLine(worker("FEAT-2", { said: "\nAdded it.\nAll tests pass." }))).toBe("Added it.");
     expect(workerLine(worker("FEAT-2", { said: "Added it.", question: "Same field?" }))).toBe("Same field?");
     expect(taskBody(worker("FEAT-2", { task: "Only a task" }))).toBe("Only a task");
+  });
+
+  it("words tool calls as read, edited, ran and searched", () => {
+    expect(["Read", "Edit", "MultiEdit", "Write", "apply_patch", "Bash", "exec_command", "Grep", "Glob", "TodoWrite"].map((tool) => verbOf({ tool }))).toEqual(
+      ["read", "edit", "edit", "edit", "edit", "run", "run", "search", "search", "other"],
+    );
+  });
+
+  it("times the current run, else the last one", () => {
+    expect(workerElapsed(worker("FEAT-2", { started_ms: 1_000 }), 248_000)).toBe("04:07");
+    expect(workerElapsed(worker("FEAT-2", { state: "done", started_ms: 1_000, duration_ms: 3_725_000 }), 9e9)).toBe("1:02:05");
+    expect(workerElapsed(worker("FEAT-2", { started_ms: null }), 5)).toBe("");
+  });
+
+  it("raises the first failed check that isn't being rerun", () => {
+    const screen = { screen: "home", name: "Checkout", run: "r1", passed: false, steps: 2, steps_passed: 1, auto: false, at_ms: 1, stale: false };
+    const failing = worker("FEAT-3", { state: "done", screen_result: screen });
+    expect(needsCheckAttention(failing)).toBe(true);
+    expect(shownState(failing)).toBe("failed");
+    expect(shownState({ ...failing, screen_running: "Checkout" })).toBe("working");
+    expect(firstFailedCheck(view([worker("FEAT-2", { state: "done", check_failed: null }), failing]))?.id).toBe("FEAT-3");
+    expect(firstFailedCheck(view([{ ...failing, screen_result: { ...screen, passed: true } }]))).toBeNull();
+    expect(needsCheckAttention(worker("FEAT-4", { check_failed: "npm test", check_running: "npm test" }))).toBe(false);
+  });
+
+  it("merges the log and tool calls newest first", () => {
+    const v = view([worker("FEAT-2", { activity: [{ at_ms: 30, seq: 9, tool: "Edit", target: "a.ts" }, { at_ms: 10, seq: 7, tool: "Read", target: "b.ts" }] })]);
+    v.log = [{ at_ms: 20, kind: "started", worker: "FEAT-2", text: "API", reason: null }];
+    expect(activityOf(v).map((a) => [a.at, a.who.id, a.tool?.tool ?? a.line?.kind])).toEqual([[30, "FEAT-2", "Edit"], [20, "FEAT-2", "started"], [10, "FEAT-2", "Read"]]);
   });
 });

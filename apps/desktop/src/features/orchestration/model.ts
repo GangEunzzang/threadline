@@ -1,4 +1,4 @@
-import type { WorkerView, WorkersView, WorkState } from "@threadline/api-client";
+import type { LogLine, WorkerActivity, WorkerView, WorkersView, WorkState } from "@threadline/api-client";
 
 export type Tone = "run" | "you" | "ok" | "bad" | "idle";
 
@@ -43,6 +43,55 @@ export function anyRunning(view: WorkersView): boolean {
 export function workerLine(w: WorkerView): string {
   const text = w.question ?? w.said ?? taskBody(w);
   return text.split("\n").map((l) => l.trim()).find((l) => l.length > 0) ?? "";
+}
+
+export type Verb = "read" | "edit" | "run" | "search" | "other";
+
+/** What a tool call did, in the words the screen shows. */
+export function verbOf({ tool }: Pick<WorkerActivity, "tool">): Verb {
+  const name = tool.toLowerCase();
+  if (/^(multi)?(edit|write)|patch|apply/.test(name)) return "edit";
+  if (/read|view|open/.test(name)) return "read";
+  if (/bash|exec|shell|terminal|command/.test(name)) return "run";
+  if (/search|grep|glob|find|ls/.test(name)) return "search";
+  return "other";
+}
+
+/** A check failed on the worker's current changes and nothing is rerunning it. */
+export function needsCheckAttention(w: WorkerView): boolean {
+  return !w.check_running && !w.screen_running && (!!w.check_failed || w.screen_result?.passed === false);
+}
+
+export function firstFailedCheck(view: WorkersView): WorkerView | null {
+  return view.workers.find((w) => w.state !== "working" && needsCheckAttention(w)) ?? null;
+}
+
+/** The state the row shows: a running check counts as working, a failed one as failed. */
+export function shownState(w: WorkerView): WorkState {
+  if (w.screen_running || w.check_running) return "working";
+  if (w.state === "done" && needsCheckAttention(w)) return "failed";
+  return w.state;
+}
+
+/** How long the current run has gone on, or how long the last one took: `04:07`. */
+export function workerElapsed(w: WorkerView, now: number): string {
+  const ms = w.state === "working" && w.started_ms != null ? now - w.started_ms : w.duration_ms;
+  if (ms == null) return "";
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(seconds / 3600);
+  const mm = String(Math.floor((seconds % 3600) / 60)).padStart(2, "0");
+  const ss = String(seconds % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+export type Activity = { key: string; at: number; who: WorkerView; line?: LogLine; tool?: WorkerActivity };
+
+/** The lead's log and every worker's tool calls in one list, newest first. */
+export function activityOf(view: WorkersView): Activity[] {
+  const byId = new Map([view.lead, ...view.workers].map((w) => [w.id, w]));
+  const lines: Activity[] = view.log.map((line, i) => ({ key: `log-${i}`, at: line.at_ms, who: (line.worker && byId.get(line.worker)) || view.lead, line }));
+  const tools: Activity[] = [view.lead, ...view.workers].flatMap((w) => w.activity.map((tool) => ({ key: `${w.id}-${tool.seq}`, at: tool.at_ms, who: w, tool })));
+  return [...lines, ...tools].sort((a, b) => b.at - a.at);
 }
 
 /** Workers grouped under each of the lead's own workers; nested ones follow their own lead in order. */

@@ -19,6 +19,15 @@ describe("daemon events and open files", () => {
   });
 });
 
+describe("workers", () => {
+  it("rereads the Workers view on every tool call, so its activity is live", () => {
+    const client = new QueryClient();
+    client.setQueryData(keys.workers("/r", "FEAT-1"), { lead: null, workers: [], log: [] });
+    applyDaemonEvent(client, { kind: "thread", repo: "/r", event: { seq: 1, feature_id: "FEAT-2", at_ms: 0, v: 1, kind: { type: "agent_tool", run_id: "r1", tool: "Read", target: "src/a.ts" } } });
+    expect(client.getQueryState(keys.workers("/r", "FEAT-1"))?.isInvalidated).toBe(true);
+  });
+});
+
 describe("plugin events", () => {
   it("rereads the plugin list when a plugin changes", () => {
     const client = new QueryClient();

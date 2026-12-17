@@ -1,6 +1,6 @@
 import type { FeatureView, RepoInfo, StageView } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { branchOf, isUnreadDone, matches, rowsOf, sortRows, whoOf } from "./model";
+import { branchOf, crewOf, isUnreadDone, matches, rowsOf, sortRows, whoOf } from "./model";
 
 const repo: RepoInfo = { path: "/r/shop", name: "shop", branch: "main" };
 
@@ -9,12 +9,22 @@ function stages(over: Partial<Record<StageView["id"], StageView["status"]>>): St
 }
 
 function feature(id: string, over: Partial<FeatureView> = {}): FeatureView {
-  return { id, title: id, stages: stages({ spec: "done", build: "active" }), group: "in_progress", last_run: null, checks: null, shipped: null, waiting_for: null, asked: null, paused: null, design: null, build_started: true, updated_ms: 0, questions: [], spec: "## What\n- A thing", reviewing: false, ...over } as unknown as FeatureView;
+  return { id, title: id, stages: stages({ spec: "done", build: "active" }), group: "in_progress", last_run: null, checks: null, shipped: null, waiting_for: null, asked: null, paused: null, design: null, build_started: true, updated_ms: 0, questions: [], spec: "## What\n- A thing", reviewing: false, parent: null, workers: [], ...over } as unknown as FeatureView;
 }
 
 const run = (running: boolean) => ({ running, branch: "thread/feat-1-cart", agent: "claude" }) as FeatureView["last_run"];
 
 describe("all work", () => {
+  it("shows a lead as running while its workers run", () => {
+    const lead = feature("FEAT-1", { workers: ["FEAT-2", "FEAT-3", "FEAT-4"] });
+    const workers = [feature("FEAT-2", { parent: "FEAT-1", last_run: run(true) }), feature("FEAT-3", { parent: "FEAT-1", last_run: run(true) }), feature("FEAT-4", { parent: "FEAT-1" })];
+    expect(crewOf(lead, [lead, ...workers])).toEqual({ total: 3, working: 2 });
+    expect(crewOf(lead, [lead, workers[2]!])).toBeNull();
+    expect(crewOf(workers[0]!, [lead, ...workers])).toBeNull();
+    const [row] = rowsOf(repo, [lead, ...workers]);
+    expect([row?.who, row?.crew]).toEqual(["running", { total: 3, working: 2 }]);
+  });
+
   it("says who is on each feature", () => {
     expect(whoOf(feature("A", { last_run: run(true) }), null)).toBe("running");
     expect(whoOf(feature("A", { waiting_for: [] }), null)).toBe("queued");

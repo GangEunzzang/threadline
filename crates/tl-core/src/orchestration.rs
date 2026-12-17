@@ -6,6 +6,18 @@ use serde::{Deserialize, Serialize};
 /// The operating manual for agents: `threadline guide`, the MCP guide resource and the installed skill.
 pub const AGENT_GUIDE: &str = include_str!("../../../docs/agents.md");
 
+/// One tool call of a worker's current run: what it read, edited, ran or searched.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct WorkerActivity {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub seq: i64,
+    pub tool: String,
+    pub target: String,
+}
+
 /// Why a waiting worker stopped waiting without starting; the app words it in the person's language.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -140,6 +152,29 @@ pub struct WorkerView {
     pub depth: u32,
     /// What it waits for before it starts.
     pub after: Vec<FeatureId>,
+    /// The current run's latest tool calls, newest first.
+    #[serde(default)]
+    pub activity: Vec<WorkerActivity>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub started_ms: Option<i64>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub duration_ms: Option<u64>,
+    /// The check command running in its folder now.
+    #[serde(default)]
+    pub check_running: Option<String>,
+    /// The check command that failed on its current changes.
+    #[serde(default)]
+    pub check_failed: Option<String>,
+    /// The map screen whose journeys run on its folder now.
+    #[serde(default)]
+    pub screen_running: Option<String>,
+    /// The failed screen check, else the latest one, on its current changes.
+    #[serde(default)]
+    pub screen_result: Option<crate::feature::ScreenCheckView>,
+    #[serde(default)]
+    pub read_only: bool,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub updated_ms: i64,
 }
@@ -182,6 +217,7 @@ pub struct WorkersView {
 }
 
 const SAID_CHARS: usize = 280;
+const ACTIVITY_ITEMS: usize = 8;
 
 pub fn worker_view(f: &FeatureView, events: &[Event]) -> WorkerView {
     let task = events
@@ -194,6 +230,37 @@ pub fn worker_view(f: &FeatureView, events: &[Event]) -> WorkerView {
         .unwrap_or_default();
     let mut said = String::new();
     let mut run_text = String::new();
+    let active_run = f.last_run.as_ref().map(|run| &run.run_id);
+    let activity = events
+        .iter()
+        .rev()
+        .filter_map(|e| match &e.kind {
+            EventKind::AgentTool { run_id, tool, target } if Some(run_id) == active_run => {
+                Some(WorkerActivity { at_ms: e.at_ms, seq: e.seq, tool: clip(tool, 64), target: first_line(target) })
+            }
+            _ => None,
+        })
+        .take(ACTIVITY_ITEMS)
+        .collect();
+    let mut started_ms = None;
+    let mut duration_ms = None;
+    for e in events.iter().rev() {
+        match &e.kind {
+            EventKind::RunStarted { run_id, .. } if Some(run_id) == active_run => {
+                started_ms = Some(e.at_ms);
+                break;
+            }
+            EventKind::RunFinished { run_id, duration_ms: elapsed, .. } if Some(run_id) == active_run => duration_ms = Some(*elapsed),
+            _ => {}
+        }
+    }
+    let screen_result = f
+        .screen_checks
+        .iter()
+        .rev()
+        .find(|c| !c.stale && !c.passed)
+        .or_else(|| f.screen_checks.iter().rev().find(|c| !c.stale))
+        .cloned();
     for e in events {
         match &e.kind {
             EventKind::RunStarted { .. } => run_text.clear(),
@@ -226,6 +293,14 @@ pub fn worker_view(f: &FeatureView, events: &[Event]) -> WorkerView {
         parent: f.parent.clone(),
         depth: 0,
         after: f.waiting_for.clone().unwrap_or_default(),
+        activity,
+        started_ms,
+        duration_ms,
+        check_running: f.checks.as_ref().filter(|c| c.running).map(|c| c.command.clone()),
+        check_failed: f.checks.as_ref().filter(|c| !c.running && !c.stale && c.ok == Some(false)).map(|c| c.command.clone()),
+        screen_running: None,
+        screen_result,
+        read_only: f.worker_read_only,
         updated_ms: f.updated_ms,
     }
 }
@@ -311,6 +386,28 @@ mod tests {
         let id = events[0].feature_id.clone();
         let view = FeatureView::project(&id, events).expect("projects");
         worker_view(&view, events)
+    }
+
+    #[test]
+    fn a_worker_shows_what_its_current_run_is_doing_and_for_how_long() {
+        let id = FeatureId::from_number(2);
+        let tool = |seq, run, name: &str, target: &str| ev(seq, "FEAT-2", EventKind::AgentTool { run_id: RunId::new(&id, run), tool: name.into(), target: target.into() });
+        let mut events = vec![
+            ev(1, "FEAT-2", EventKind::FeatureCreated { title: "API".into(), description: "API".into() }),
+            ev(2, "FEAT-2", EventKind::WorkerOf { parent: FeatureId::from_number(1), read_only: Some(true) }),
+            started(3, "FEAT-2"),
+            tool(4, 3, "Read", "src/old.rs"),
+            ev(5, "FEAT-2", EventKind::RunFinished { run_id: RunId::new(&id, 3), ok: true, summary: None, duration_ms: 20, cost_usd: None }),
+            started(6, "FEAT-2"),
+            tool(7, 6, "Edit", "src/coupon.rs\nmore"),
+            tool(8, 6, "Bash", "cargo test"),
+        ];
+        let w = worker(&events);
+        assert_eq!(w.activity.iter().map(|a| (a.tool.as_str(), a.target.as_str())).collect::<Vec<_>>(), [("Bash", "cargo test"), ("Edit", "src/coupon.rs")]);
+        assert_eq!((w.started_ms, w.duration_ms, w.read_only), (Some(60), None, true));
+        events.push(ev(9, "FEAT-2", EventKind::RunFinished { run_id: RunId::new(&id, 6), ok: true, summary: None, duration_ms: 31_000, cost_usd: None }));
+        let w = worker(&events);
+        assert_eq!((w.started_ms, w.duration_ms, w.activity.len()), (Some(60), Some(31_000), 2));
     }
 
     #[test]

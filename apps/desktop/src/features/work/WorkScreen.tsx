@@ -18,7 +18,7 @@ import styles from "./Work.module.css";
 
 const text: Dict<
   | "title" | "needOne" | "needMany" | "working" | "nothing" | "summary" | "filters" | "all" | "needs" | "running" | "review" | "done"
-  | "who_running" | "who_terminal" | "who_queued" | "who_you" | "who_idle" | "who_done" | "emptyTitle" | "emptyBody" | "newFeature" | "none_all" | "none_needs"
+  | "who_running" | "who_crew" | "who_terminal" | "who_queued" | "who_you" | "who_idle" | "who_done" | "emptyTitle" | "emptyBody" | "newFeature" | "none_all" | "none_needs"
   | "none_running" | "none_review" | "none_done" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "open" | "pr" | "noBranch" | "allRepos" | "repository" | "cost" | "costTitle" | "costCell" | "reviewFinished"
 > = {
   en: {
@@ -35,6 +35,7 @@ const text: Dict<
     review: "In review",
     done: "Done",
     who_running: "{agent} running",
+    who_crew: "{working} of {total} workers running",
     who_terminal: "{agent} in terminal",
     who_queued: "Queued",
     who_you: "Waiting on you",
@@ -77,6 +78,7 @@ const text: Dict<
     review: "리뷰 중",
     done: "완료",
     who_running: "{agent} 실행 중",
+    who_crew: "워커 {total}개 중 {working}개 실행 중",
     who_terminal: "터미널의 {agent}",
     who_queued: "대기열",
     who_you: "내 차례",
@@ -149,6 +151,17 @@ export function useOpenFeature() {
   };
 }
 
+/** Opens a lead's Workers view in its own repository. */
+export function useOpenWorkers() {
+  const current = useRoute((s) => s.repo);
+  const setRepo = useRoute((s) => s.setRepo);
+  const go = useRoute((s) => s.go);
+  return (repo: RepoInfo, id: string) => {
+    if (repo.path !== current?.path) setRepo(repo);
+    go({ name: "workers", id });
+  };
+}
+
 const COST_KEY = "threadline.work.cost";
 
 function CostCell({ runs }: { runs: RunRecord[] | undefined }) {
@@ -168,15 +181,19 @@ function CostCell({ runs }: { runs: RunRecord[] | undefined }) {
 function Row({ row, runs }: { row: WorkRow; runs: Map<string, RunRecord[]> | null }) {
   const t = useT(text);
   const open = useOpenFeature();
+  const openWorkers = useOpenWorkers();
   const { f, need, who } = row;
   const status = statusOf(f);
   const ref = branchOf(f);
   const stage = need?.text ?? headline(f).text;
   const runner = f.last_run?.running ? f.last_run.agent : (row.term?.agent ?? f.last_run?.agent ?? "");
-  const whoText = who === "running" ? t(row.term && !f.last_run?.running ? "who_terminal" : "who_running", { agent: agentName(runner) || "Agent" }) : t(`who_${who}`);
+  const crew = row.crew && !f.last_run?.running ? row.crew : null;
+  const whoText = crew
+    ? t("who_crew", { working: crew.working, total: crew.total })
+    : who === "running" ? t(row.term && !f.last_run?.running ? "who_terminal" : "who_running", { agent: agentName(runner) || "Agent" }) : t(`who_${who}`);
   const refText = ref.pr ? t("pr", { pr: ref.pr }) : (ref.branch ?? t("noBranch"));
   return (
-    <button className={styles.row} data-nav onClick={() => open(row.repo, f.id, need?.tab)} aria-label={`${t("open", { id: f.id, repo: row.repo.name })}: ${f.title}`}>
+    <button className={styles.row} data-nav onClick={() => (crew ? openWorkers(row.repo, f.id) : open(row.repo, f.id, need?.tab))} aria-label={`${t("open", { id: f.id, repo: row.repo.name })}: ${f.title}`}>
       <StatusIcon state={need?.kind === "failed" ? "failed" : need ? "needs_you" : status.state} progress={status.progress} />
       <span className={styles.id}>{f.id}</span>
       <span className={styles.name} title={f.title}>
