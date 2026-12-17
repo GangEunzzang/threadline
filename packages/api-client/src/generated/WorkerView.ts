@@ -3,6 +3,7 @@ import type { FeatureId } from "./FeatureId";
 import type { ScreenCheckView } from "./ScreenCheckView";
 import type { WorkState } from "./WorkState";
 import type { WorkerActivity } from "./WorkerActivity";
+import type { WorkerSnapshot } from "./WorkerSnapshot";
 
 /**
  * One feature as a lead or a worker sees it.
@@ -47,4 +48,12 @@ screen_running: string | null,
 /**
  * The failed screen check, else the latest one, on its current changes.
  */
-screen_result: ScreenCheckView | null, read_only: boolean, updated_ms: number, };
+screen_result: ScreenCheckView | null, read_only: boolean, 
+/**
+ * The worker whose saved result it starts from.
+ */
+input_from: FeatureId | null, input: WorkerSnapshot | null, 
+/**
+ * Its own saved result, after a build run that ended well.
+ */
+output: WorkerSnapshot | null, updated_ms: number, };

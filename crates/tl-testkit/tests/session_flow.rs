@@ -2420,6 +2420,35 @@ fn workers_wait_for_their_dependencies_and_a_free_slot_and_nest_three_deep() {
     assert!(h, "dependencies must exist");
 }
 
+#[test]
+fn a_worker_starts_from_another_workers_saved_result() {
+    use tl_app::orchestration::WorkerRequest;
+    use tl_core::orchestration::WorkState;
+    let (app, agent, lead) = held(true);
+    let task = |t: &str| WorkerRequest { task: t.into(), ..WorkerRequest::default() };
+    let a = app.start_worker(&lead, task("Coupon")).expect("starts").id;
+    let b = app.start_worker(&lead, WorkerRequest { input_from: Some(a.clone()), ..task("Test the coupon") }).expect("waits").id;
+    let tester = app.feature(&b).expect("loads");
+    assert_eq!((WorkState::of(&tester), tester.worker_input_from.as_ref(), tester.worker_input.as_ref()), (WorkState::Waiting, Some(&a), None));
+    assert!(app.start_worker(&lead, WorkerRequest { input_from: Some(lead.clone()), ..task("Self") }).is_err(), "only a worker of the same lead");
+    assert!(app.start_worker(&lead, WorkerRequest { input_from: Some(a.clone()), from: Some("main".into()), ..task("Both") }).is_err());
+
+    agent.finish("Coupon done");
+    let saved = app.feature(&a).expect("loads").worker_output.expect("the coupon worker's result is saved");
+    assert_eq!(saved.worker, a);
+    let tester = app.feature(&b).expect("loads");
+    assert_eq!(WorkState::of(&tester), WorkState::Working, "starts once its source is done");
+    assert_eq!(tester.worker_input.as_ref(), Some(&saved));
+    assert_eq!(tester.last_run.as_ref().map(|r| r.base.as_str()), Some(saved.commit.as_str()), "its folder starts at the saved commit");
+    assert!(agent.prompts.lock().expect("lock").last().expect("prompt").0.contains(&format!("starts at the saved result of {a}")));
+    let view = app.workers(&lead).expect("view");
+    let row = view.workers.iter().find(|w| w.id == b).expect("tester row");
+    assert_eq!((row.input_from.as_ref(), row.input.as_ref()), (Some(&a), Some(&saved)));
+
+    let c = app.start_worker(&lead, WorkerRequest { input_from: Some(a.clone()), ..task("Review the coupon") }).expect("starts at once");
+    assert_eq!(c.worker_input.as_ref(), Some(&saved), "a done source hands over its result right away");
+}
+
 const FAR: i64 = 9_000_000_000_000;
 const WORK: &str = "/accounts/claude_code/work";
 

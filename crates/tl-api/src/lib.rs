@@ -295,7 +295,19 @@ pub enum Request {
     #[serde(rename = "map.run_file")]
     MapRunFile { repo: String, run: String, name: String },
     #[serde(rename = "map.send_back")]
-    MapSendBack { repo: String, screen: String, run: String, step: u32, #[serde(default)] #[ts(optional)] review_thread: Option<String> },
+    MapSendBack {
+        repo: String,
+        screen: String,
+        run: String,
+        step: u32,
+        #[serde(default)]
+        #[ts(optional)]
+        review_thread: Option<String>,
+        /// Send it to the worker whose saved result the failed run checked.
+        #[serde(default)]
+        #[ts(optional)]
+        to_source_worker: Option<bool>,
+    },
     #[serde(rename = "map.prototype")]
     MapPrototype { repo: String },
     #[serde(rename = "map.prototype_export")]
@@ -743,6 +755,10 @@ pub enum Request {
         #[serde(default)]
         #[ts(optional)]
         after: Option<Vec<FeatureId>>,
+        /// A worker of the same lead to start from: its saved result, once it is done.
+        #[serde(default)]
+        #[ts(optional)]
+        input_from: Option<FeatureId>,
         #[serde(default)]
         #[ts(optional)]
         read_only: Option<bool>,

@@ -315,7 +315,10 @@ fn feature_new(ctx: &mut Ctx) -> Result<Out, Fail> {
             Some(list) => Some(list.split(',').map(|w| place::feature_id(w).ok_or_else(|| Fail::usage(format!("{w} isn't a feature. Use ids like FEAT-3,FEAT-4.")))).collect::<Result<Vec<_>, _>>()?),
             None => None,
         };
-        let f: FeatureView = parse(ctx.call(Request::WorkerStart { repo, parent: parent.clone(), task, title, agent, from, after, read_only: None })?)?;
+        let input_from = ctx.args.value("input-from").map(|source| {
+            place::feature_id(source).ok_or_else(|| Fail::usage(format!("{source} isn't a worker ID. Use an id like FEAT-3.")))
+        }).transpose()?;
+        let f: FeatureView = parse(ctx.call(Request::WorkerStart { repo, parent: parent.clone(), task, title, agent, from, after, input_from, read_only: None })?)?;
         let line = match &f.waiting_for {
             Some(after) if !after.is_empty() => format!("Starts after {}", after.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(", ")),
             Some(_) => "Waiting for a free agent slot (Settings → This Mac → Agents at once)".to_string(),
@@ -323,6 +326,9 @@ fn feature_new(ctx: &mut Ctx) -> Result<Out, Fail> {
         };
         let text = format!("✓ {} · {} · worker of {parent}\n  {line}", f.id, f.title);
         return Ok(Out::new(serde_json::to_value(&f).unwrap_or_default(), text));
+    }
+    if ctx.args.value("input-from").is_some() {
+        return Err(Fail::usage("--input-from requires --parent."));
     }
     if description.trim().is_empty() {
         return Err(Fail::usage("Describe the feature: threadline feature new \"<description>\""));

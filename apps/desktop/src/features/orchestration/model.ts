@@ -62,8 +62,11 @@ export function needsCheckAttention(w: WorkerView): boolean {
   return !w.check_running && !w.screen_running && (!!w.check_failed || w.screen_result?.passed === false);
 }
 
+/** The first failed check that a newer run of the same test on an updated result hasn't replaced. */
 export function firstFailedCheck(view: WorkersView): WorkerView | null {
-  return view.workers.find((w) => w.state !== "working" && needsCheckAttention(w)) ?? null;
+  return view.workers.find((w, i) => w.state !== "working" && needsCheckAttention(w) && !view.workers.slice(i + 1).some((next) =>
+    !!w.input && next.input?.worker === w.input.worker && next.input.commit !== w.input.commit && next.task === w.task && next.state !== "failed",
+  )) ?? null;
 }
 
 /** The state the row shows: a running check counts as working, a failed one as failed. */

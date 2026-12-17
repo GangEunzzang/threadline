@@ -386,6 +386,7 @@ export type { LogKind } from "./generated/LogKind";
 export type { LogLine } from "./generated/LogLine";
 export type { WorkState } from "./generated/WorkState";
 export type { WorkerActivity } from "./generated/WorkerActivity";
+export type { WorkerSnapshot } from "./generated/WorkerSnapshot";
 export type { WorkerView } from "./generated/WorkerView";
 export type { WorkersView } from "./generated/WorkersView";
 export type { ChangeKind } from "./generated/ChangeKind";

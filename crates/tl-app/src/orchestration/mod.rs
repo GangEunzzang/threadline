@@ -5,7 +5,7 @@ use crate::{App, AppError, AppResult};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::time::Duration;
-use tl_core::orchestration::{log, worker_view, WorkState, WorkerView, WorkersView, DropReason, MAX_WORKER_DEPTH};
+use tl_core::orchestration::{log, worker_view, WorkState, WorkerSnapshot, WorkerView, WorkersView, DropReason, MAX_WORKER_DEPTH};
 use tl_core::{t, EventKind, FeatureId, FeatureView, RunId};
 
 /// How agent runs reach the `threadline` command: what goes into their environment and where its guide is.
@@ -25,6 +25,8 @@ pub struct WorkerRequest {
     pub from: Option<String>,
     /// Features that must be done before this worker starts.
     pub after: Vec<FeatureId>,
+    /// A worker of the same lead whose saved result this one starts from, once that one is done.
+    pub input_from: Option<FeatureId>,
     pub read_only: bool,
 }
 
@@ -76,7 +78,26 @@ impl App {
                 "{parent}은 이미 {MAX_WORKER_DEPTH}단계 아래 워커예요. 더 위 기능에서 시작해 주세요."
             )));
         }
-        for dep in &req.after {
+        let mut after = req.after.clone();
+        let mut input = None;
+        if let Some(source) = &req.input_from {
+            if req.from.is_some() {
+                return Err(AppError::Rejected(t!("Choose either a branch or a worker’s result.", "브랜치와 워커 결과 중 하나를 골라 주세요.")));
+            }
+            let source_view = self.load(source)?;
+            if source_view.parent.as_ref() != Some(parent) {
+                return Err(AppError::Rejected(t!("Choose a worker from this feature.", "이 기능의 워커를 골라 주세요.")));
+            }
+            match WorkState::of(&source_view) {
+                WorkState::Done => input = Some(source_view.worker_output.ok_or_else(|| AppError::Rejected(missing_worker_output(source)))?),
+                WorkState::Failed => return Err(AppError::Rejected(t!("{source} failed. Run it again before using its result.", "{source} 작업이 실패했어요. 결과를 사용하려면 먼저 다시 실행해 주세요."))),
+                _ => {}
+            }
+            if !after.contains(source) {
+                after.push(source.clone());
+            }
+        }
+        for dep in &after {
             if dep == parent {
                 return Err(AppError::Rejected(t!("A worker can’t wait for its own lead.", "워커는 자기 리드를 기다릴 수 없어요.")));
             }
@@ -89,27 +110,28 @@ impl App {
         if !driver.detect().installed {
             return Err(AppError::Rejected(t!("{agent} isn’t installed on this Mac.", "이 Mac에 {agent}가 설치돼 있지 않아요.", agent = driver.label())));
         }
-        let from = match req.from.as_deref() {
-            Some(from) => self.branch_from(Some(from))?,
-            None => match lead.last_run.as_ref() {
-                Some(run) => self.branch_from(Some(&run.branch))?,
-                None => None,
-            },
+        let from = if req.input_from.is_some() {
+            None
+        } else {
+            self.branch_from(req.from.as_deref().or_else(|| lead.last_run.as_ref().map(|run| run.branch.as_str())))?
         };
         let description = match req.title.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
             Some(title) => format!("{title}\n\n{task}"),
             None => task.to_string(),
         };
         let worker = self.create_feature(&description)?;
-        self.record(&worker.id, EventKind::WorkerOf { parent: parent.clone(), read_only: req.read_only.then_some(true) })?;
+        self.record(&worker.id, EventKind::WorkerOf { parent: parent.clone(), read_only: req.read_only.then_some(true), input_from: req.input_from })?;
+        if let Some(snapshot) = input {
+            self.record(&worker.id, EventKind::WorkerInputPinned { snapshot })?;
+        }
         self.start_from(&worker.id, from)?;
         self.approve_spec(&worker.id)?;
         self.record(parent, EventKind::WorkerStarted { worker: worker.id.clone(), agent: driver.id().into(), task: description })?;
-        if req.after.is_empty() && self.agents_working() < self.parallel_agents() {
-            let brief = worker_brief(&lead, req.read_only);
+        if after.is_empty() && self.agents_working() < self.parallel_agents() {
+            let brief = worker_brief(&lead, req.read_only, None);
             return self.send_message(&worker.id, &brief, SendOptions { agent: Some(driver.id().into()), ..SendOptions::default() });
         }
-        self.record(&worker.id, EventKind::WorkerWaiting { after: req.after.clone(), agent: driver.id().into() })?;
+        self.record(&worker.id, EventKind::WorkerWaiting { after, agent: driver.id().into() })?;
         self.start_ready_workers();
         self.load(&worker.id)
     }
@@ -196,6 +218,17 @@ impl App {
         }
     }
 
+    /// Hands a worker's new saved result to the waiting workers that start from it.
+    pub(crate) fn pin_worker_output(&self, snapshot: &WorkerSnapshot) -> AppResult<()> {
+        for id in self.inner.ports.store.feature_ids()? {
+            let worker = self.load(&id)?;
+            if worker.worker_input_from.as_ref() == Some(&snapshot.worker) && worker.worker_input.is_none() && worker.waiting_for.is_some() {
+                self.record(&id, EventKind::WorkerInputPinned { snapshot: snapshot.clone() })?;
+            }
+        }
+        Ok(())
+    }
+
     fn schedule_once(&self) -> AppResult<()> {
         let mut waiting: Vec<FeatureView> = Vec::new();
         for id in self.inner.ports.store.feature_ids()? {
@@ -205,11 +238,26 @@ impl App {
             }
         }
         waiting.sort_by_key(|f| f.id.number());
-        for f in waiting {
+        for mut f in waiting {
+            if f.worker_input.is_none()
+                && let Some(source) = &f.worker_input_from
+                && let Ok(view) = self.load(source)
+                && WorkState::of(&view) == WorkState::Done
+            {
+                let Some(snapshot) = view.worker_output else {
+                    self.record(&f.id, EventKind::WorkerWaitEnded { reason: DropReason::StartFailed { message: missing_worker_output(source) } })?;
+                    continue;
+                };
+                self.record(&f.id, EventKind::WorkerInputPinned { snapshot })?;
+                f = self.load(&f.id)?;
+            }
             let after = f.waiting_for.clone().unwrap_or_default();
             let mut ready = true;
             let mut dropped = None;
             for dep in &after {
+                if f.worker_input.as_ref().is_some_and(|snapshot| &snapshot.worker == dep) {
+                    continue;
+                }
                 match self.load(dep).map(|d| WorkState::of(&d)) {
                     Ok(WorkState::Done) => {}
                     Ok(WorkState::Failed) => dropped = Some(DropReason::DependencyFailed { feature: dep.clone() }),
@@ -226,7 +274,7 @@ impl App {
             }
             let Some(lead) = f.parent.as_ref().map(|p| self.load(p)).transpose()? else { continue };
             let options = SendOptions { agent: f.waiting_agent.clone(), model: self.attempt_model(&lead.id, &f.id), ..SendOptions::default() };
-            if let Err(e) = self.send_message(&f.id, &worker_brief(&lead, f.worker_read_only), options) {
+            if let Err(e) = self.send_message(&f.id, &worker_brief(&lead, f.worker_read_only, f.worker_input.as_ref()), options) {
                 self.record(&f.id, EventKind::WorkerWaitEnded { reason: DropReason::StartFailed { message: e.to_string() } })?;
             }
         }
@@ -357,7 +405,22 @@ impl App {
     }
 }
 
-fn worker_brief(lead: &FeatureView, read_only: bool) -> String {
+fn missing_worker_output(source: &FeatureId) -> String {
+    t!("{source} has no saved result. Run it again before using its changes.", "{source}에 저장된 결과가 없어요. 변경을 넘기려면 먼저 다시 실행해 주세요.")
+}
+
+fn worker_brief(lead: &FeatureView, read_only: bool, input: Option<&WorkerSnapshot>) -> String {
+    if let Some(input) = input {
+        let task = if read_only {
+            "Review the files and report findings with their locations. Leave the files untouched."
+        } else {
+            "Do the task in your spec in this folder. Report what you checked and any changes you made."
+        };
+        return format!(
+            "You are a worker for {} ({}). This folder starts at the saved result of {} from run {} (commit {}).\n{task}",
+            lead.id, lead.title, input.worker, input.run_id, input.commit
+        );
+    }
     if read_only {
         let target = lead.last_run.as_ref().map(|run| format!(
             "\nInspect the lead's active worktree at {:?}, including local changes relative to {}.",

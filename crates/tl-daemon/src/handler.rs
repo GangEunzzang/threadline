@@ -298,7 +298,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::QaScreens { repo, id } => json(repos.get(&repo)?.feature_screens(&id).map_err(e)?),
         Request::QaRunScreens { repo, id, screen } => json(repos.get(&repo)?.run_feature_screen_checks(&id, screen.as_deref()).map_err(e)?),
         Request::MapRunFile { repo, run, name } => json(repos.get(&repo)?.run_file(&run, &name).map_err(e)?),
-        Request::MapSendBack { repo, screen, run, step, review_thread } => json(repos.get(&repo)?.send_back_with_review(&screen, &run, step as usize, review_thread.as_deref()).map_err(e)?),
+        Request::MapSendBack { repo, screen, run, step, review_thread, to_source_worker } => json(
+            repos.get(&repo)?.send_back_evidence(&screen, &run, step as usize, review_thread.as_deref(), to_source_worker.unwrap_or(false)).map_err(e)?,
+        ),
         Request::MapPrototype { repo } => json(repos.get(&repo)?.prototype().map_err(e)?),
         Request::MapPrototypeExport { repo, path } => json(repos.get(&repo)?.export_prototype(&path).map_err(e)?),
         Request::MapFollow { repo } => json(repos.get(&repo)?.follow_code().map_err(e)?),
@@ -521,8 +523,8 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             app.run_automation_now(&id).map_err(e)?;
             json(app.automations(repos.agents_at_once()).map_err(e)?)
         }
-        Request::WorkerStart { repo, parent, task, title, agent, from, after, read_only } => {
-            let req = tl_app::orchestration::WorkerRequest { title, task, agent, from, after: after.unwrap_or_default(), read_only: read_only.unwrap_or(false) };
+        Request::WorkerStart { repo, parent, task, title, agent, from, after, input_from, read_only } => {
+            let req = tl_app::orchestration::WorkerRequest { title, task, agent, from, after: after.unwrap_or_default(), input_from, read_only: read_only.unwrap_or(false) };
             json(repos.get(&repo)?.start_worker(&parent, req).map_err(e)?)
         }
         Request::TermNew { repo, id, agent } => {

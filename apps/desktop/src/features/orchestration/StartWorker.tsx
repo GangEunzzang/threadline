@@ -8,13 +8,15 @@ import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import styles from "./Workers.module.css";
 
-const text: Dict<"title" | "role" | "implement" | "review" | "test" | "agent" | "defaultAgent" | "task" | "after" | "now" | "start" | "isolated" | "readOnly" | "empty"> = {
+const text: Dict<"title" | "role" | "implement" | "review" | "test" | "agent" | "defaultAgent" | "task" | "after" | "now" | "start" | "isolated" | "readOnly" | "empty" | "useResult" | "noResult"> = {
   en: {
     title: "Add a worker", role: "Role", implement: "Implementation", review: "Review", test: "Testing",
     agent: "Agent", defaultAgent: "Repository default", task: "What should the worker do?", after: "Start after",
     now: "As soon as an agent is available", start: "Start worker", empty: "Describe the task first.",
     readOnly: "Review uses read-only agent mode.",
     isolated: "Each worker runs in its own worktree. Open its changes to review what it did.",
+    useResult: "Start from this worker’s saved changes",
+    noResult: "This worker has no saved changes to pass on. Run it again to save its result.",
   },
   ko: {
     title: "워커 추가", role: "역할", implement: "구현", review: "리뷰", test: "테스트",
@@ -22,6 +24,8 @@ const text: Dict<"title" | "role" | "implement" | "review" | "test" | "agent" | 
     now: "에이전트를 쓸 수 있을 때", start: "워커 시작", empty: "맡길 일을 적어 주세요.",
     readOnly: "리뷰는 읽기 전용 에이전트 모드로 실행해요.",
     isolated: "워커마다 별도 작업 폴더에서 실행돼요. 워커를 열어 변경 내용을 검토할 수 있어요.",
+    useResult: "이 워커의 저장된 변경에서 시작",
+    noResult: "넘겨받을 저장된 변경 없음. 이 워커를 다시 실행하면 결과가 저장돼요.",
   },
 };
 
@@ -33,9 +37,16 @@ export function StartWorker({ repo, parent, workers, onClose }: { repo: string; 
   const [agent, setAgent] = useState("");
   const [task, setTask] = useState("");
   const [after, setAfter] = useState("");
+  const [useResult, setUseResult] = useState<boolean | null>(null);
   const [required, setRequired] = useState(false);
+  const source = workers.find((worker) => worker.id === after);
+  const canUseResult = !!source && source.parent === parent && !source.read_only && (source.state !== "done" || !!source.output);
+  const takeResult = canUseResult && (useResult ?? role !== "implement");
   const start = useMutation({
-    mutationFn: () => call("worker.start", { repo, parent, title: t(role), task: task.trim(), agent: agent || undefined, read_only: role === "review", after: after ? [after] : undefined }),
+    mutationFn: () => call("worker.start", {
+      repo, parent, title: t(role), task: task.trim(), agent: agent || undefined, read_only: role === "review",
+      after: after && !takeResult ? [after] : undefined, input_from: takeResult ? source?.id : undefined,
+    }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: keys.workers(repo, parent) });
       void client.invalidateQueries({ queryKey: keys.feature(repo, parent) });
@@ -71,6 +82,13 @@ export function StartWorker({ repo, parent, workers, onClose }: { repo: string; 
             </select>
           </label>
         )}
+        {canUseResult && (
+          <label className={styles.option}>
+            <input type="checkbox" checked={takeResult} onChange={(e) => setUseResult(e.target.checked)} />
+            {t("useResult")}
+          </label>
+        )}
+        {source?.parent === parent && source.state === "done" && !source.output && !source.read_only && <p className={styles.meta}>{t("noResult")}</p>}
         <label>{t("task")}
           <textarea className={styles.answerInput} value={task} onChange={(e) => { setTask(e.target.value); setRequired(false); }} />
         </label>

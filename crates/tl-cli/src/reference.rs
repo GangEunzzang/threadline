@@ -42,6 +42,7 @@ pub const COMMANDS: &[Cmd] = &[
             opt("parent", Some("FEAT-n"), "Start a worker of FEAT-n (3 levels deep at most)"),
             opt("agent", Some("claude|codex"), "Agent for the first message"),
             opt("after", Some("FEAT-a,FEAT-b"), "Start the worker once these are done"),
+            opt("input-from", Some("FEAT-a"), "Start the worker from this worker's saved result"),
             REPO,
         ],
         result: "The feature: {id, title, spec, spec_approved, questions, last_run, …}",

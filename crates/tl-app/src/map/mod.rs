@@ -298,7 +298,7 @@ impl App {
         let map_exists = saved.is_some();
         let main = saved.unwrap_or_default();
         let mine = self.feature_copy(id, &feature);
-        let changed: Vec<String> = feature.files.iter().map(|f| f.path.clone()).collect();
+        let changed: Vec<String> = screen_paths(&feature).cloned().collect();
         let screens = feature_screen_list(&main, mine.as_ref(), &feature)
             .into_iter()
             .map(|s| {
@@ -449,6 +449,11 @@ impl App {
     }
 
     pub fn send_back_with_review(&self, screen: &str, run: &str, step: usize, review_thread: Option<&str>) -> AppResult<FeatureView> {
+        self.send_back_evidence(screen, run, step, review_thread, false)
+    }
+
+    /// `to_source_worker`: the failed run checked a worker that started from another worker's saved result; that one gets the fix.
+    pub fn send_back_evidence(&self, screen: &str, run: &str, step: usize, review_thread: Option<&str>, to_source_worker: bool) -> AppResult<FeatureView> {
         let view = self.feature_map()?;
         let found = self.settle_runs(screen).into_iter().find(|r| r.id == run).ok_or_else(|| AppError::Rejected(t!("That run is gone.", "그 실행 기록은 지워졌어요.")))?;
         let mine = found.feature.as_ref().and_then(|id| self.load(id).ok().and_then(|feature| self.feature_copy(id, &feature)));
@@ -473,9 +478,30 @@ impl App {
         }
         text.push_str(&t!("\nFix it so the step passes, then say what you changed.", "\n이 단계가 통과하도록 고친 뒤 무엇을 바꿨는지 알려 주세요."));
         let changing = view.screens.iter().find(|v| v.id == screen).and_then(|v| v.changed_by.iter().find(|c| !c.shipped)).map(|c| c.feature.clone());
-        let target = found.feature.clone().filter(|f| self.load(f).is_ok_and(|v| {
-            v.shipped.as_ref().is_none_or(|x| x.stale || (review_thread.is_some() && x.open_pr().is_some()))
-        })).or(changing);
+        let target = if to_source_worker {
+            let unavailable = || AppError::Rejected(t!("There is no worker to send this failed check to.", "이 실패를 받을 워커가 없어요."));
+            let tester = self.load(found.feature.as_ref().ok_or_else(unavailable)?)?;
+            let input = tester.worker_input.as_ref().ok_or_else(unavailable)?;
+            let source = self.load(&input.worker)?;
+            if tester.parent.is_none()
+                || source.parent != tester.parent
+                || source.worker_read_only
+                || source.shipped.as_ref().is_some_and(|ship| ship.landed())
+                || !tester.screen_checks.iter().any(|check| check.run == run && !check.stale && !check.passed)
+            {
+                return Err(unavailable());
+            }
+            text.push_str(&t!("\nThe check ran on {worker}’s saved result {commit}.", "\n{worker}에 저장된 결과 {commit}에서 이 점검을 실행했어요.", worker = input.worker, commit = input.commit));
+            text.push_str(&t!("\nCheck command: {}", "\n점검 명령: {}", found.command));
+            if !found.output.trim().is_empty() {
+                text.push_str(&t!("\nCheck output:\n{}", "\n점검 출력:\n{}", tail(&found.output)));
+            }
+            Some(source.id)
+        } else {
+            found.feature.clone().filter(|f| self.load(f).is_ok_and(|v| {
+                v.shipped.as_ref().is_none_or(|x| x.stale || (review_thread.is_some() && x.open_pr().is_some()))
+            })).or(changing)
+        };
         if let Some(thread) = review_thread {
             let feature = found.feature.as_ref().filter(|id| Some(*id) == target.as_ref()).ok_or_else(|| {
                 AppError::Rejected(t!("Select a run from the pull request’s feature.", "PR에 연결된 기능의 실행을 선택해 주세요."))
@@ -508,8 +534,19 @@ fn screen_on(map: &FeatureMap, id: &str) -> Option<MapScreen> {
 }
 
 /// The screens a feature touches, as its own copy of the map has them: by their files, by journeys it changed, or added.
+/// The files a feature's checks cover: its own changes and those of the saved result it started from.
+fn screen_paths(feature: &FeatureView) -> impl Iterator<Item = &String> {
+    feature.files.iter().map(|f| &f.path).chain(feature.worker_input.iter().flat_map(|input| &input.files))
+}
+
 fn feature_screen_list(main: &FeatureMap, mine: Option<&FeatureMap>, feature: &FeatureView) -> Vec<MapScreen> {
-    let mut picked: Vec<MapScreen> = changed_screens(main, feature).into_iter().map(|s| mine.and_then(|m| screen_on(m, &s.id)).unwrap_or(s)).collect();
+    let mut picked: Vec<MapScreen> = main
+        .areas
+        .iter()
+        .flat_map(|a| &a.screens)
+        .filter(|s| screen_paths(feature).any(|path| s.touches(path)))
+        .map(|s| mine.and_then(|m| screen_on(m, &s.id)).unwrap_or_else(|| s.clone()))
+        .collect();
     for s in mine.iter().flat_map(|m| m.areas.iter().flat_map(|a| &a.screens)) {
         if !picked.iter().any(|p| p.id == s.id) && screen_on(main, &s.id).is_none_or(|b| b.journeys != s.journeys) {
             picked.push(s.clone());
@@ -521,7 +558,7 @@ fn feature_screen_list(main: &FeatureMap, mine: Option<&FeatureMap>, feature: &F
 impl App {
     /// The feature's own `threadline/map.json`, when it changed it.
     pub(crate) fn feature_copy(&self, id: &FeatureId, feature: &FeatureView) -> Option<FeatureMap> {
-        if !feature.files.iter().any(|f| f.path == MAP_FILE) {
+        if !screen_paths(feature).any(|path| path == MAP_FILE) {
             return None;
         }
         self.inner.ports.maps.read(&self.worktree_path(id, feature)).ok().flatten()

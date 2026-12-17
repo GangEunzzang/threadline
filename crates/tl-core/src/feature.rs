@@ -339,6 +339,12 @@ pub struct FeatureView {
     pub parent: Option<FeatureId>,
     #[serde(default)]
     pub worker_read_only: bool,
+    #[serde(default)]
+    pub worker_input_from: Option<FeatureId>,
+    #[serde(default)]
+    pub worker_input: Option<crate::orchestration::WorkerSnapshot>,
+    #[serde(default)]
+    pub worker_output: Option<crate::orchestration::WorkerSnapshot>,
     /// Worker features started for this one's work, oldest first.
     pub workers: Vec<FeatureId>,
     /// Set while a worker waits to start: the features it waits for (empty: only a free agent slot).
@@ -383,6 +389,9 @@ impl FeatureView {
         let mut automation = None;
         let mut parent = None;
         let mut worker_read_only = false;
+        let mut worker_input_from = None;
+        let mut worker_input = None;
+        let mut worker_output = None;
         let mut file_rewinds = std::collections::HashSet::new();
         let mut workers: Vec<FeatureId> = Vec::new();
         let mut waiting_for: Option<Vec<FeatureId>> = None;
@@ -400,6 +409,7 @@ impl FeatureView {
                 EventKind::SpecEdited { body } => spec = body.clone(),
                 EventKind::SpecApproved => facts.spec_approved = true,
                 EventKind::RunStarted { run_id, agent, branch, worktree, base, purpose } => {
+                    worker_output = None;
                     paused = None;
                     waiting_for = None;
                     facts.run_running = true;
@@ -677,9 +687,14 @@ impl FeatureView {
                 }
                 EventKind::MessageSent { .. } | EventKind::ToolAllowed { .. } | EventKind::AskAnswered { .. } | EventKind::ComputerAnswered { .. } => asked = None,
                 EventKind::ComputerAsked { app } => asked = Some(AgentAsk { kind: AskKind::Computer, text: app.clone(), at_ms: e.at_ms }),
-                EventKind::WorkerOf { parent: p, read_only } => {
+                EventKind::WorkerOf { parent: p, read_only, input_from } => {
                     parent = Some(p.clone());
                     worker_read_only = read_only.unwrap_or(false);
+                    worker_input_from = input_from.clone();
+                }
+                EventKind::WorkerOutputSaved { snapshot } => worker_output = Some(snapshot.clone()),
+                EventKind::WorkerInputPinned { snapshot } => {
+                    worker_input.get_or_insert_with(|| snapshot.clone());
                 }
                 EventKind::WorkerWaiting { after, agent } => {
                     waiting_for = Some(after.clone());
@@ -884,6 +899,9 @@ impl FeatureView {
             automation,
             parent,
             worker_read_only,
+            worker_input_from,
+            worker_input,
+            worker_output,
             workers,
             waiting_for,
             waiting_agent,

@@ -66,7 +66,7 @@ impl App {
         for (i, (driver, model)) in drivers.iter().enumerate() {
             let description = format!("{}\n\n{task}", t!("Attempt {n} of {total}: {title}", "시도 {n}/{total}: {title}", n = i + 1, total = total, title = lead.title));
             let worker = self.create_feature(&description)?;
-            self.record(&worker.id, EventKind::WorkerOf { parent: lead_id.clone(), read_only: None })?;
+            self.record(&worker.id, EventKind::WorkerOf { parent: lead_id.clone(), read_only: None, input_from: None })?;
             self.start_from(&worker.id, from.clone())?;
             self.approve_spec(&worker.id)?;
             self.record(lead_id, EventKind::WorkerStarted { worker: worker.id.clone(), agent: driver.id().into(), task: description })?;
@@ -77,7 +77,7 @@ impl App {
         for spec in &specs {
             if self.agents_working() < self.parallel_agents() {
                 let options = SendOptions { agent: Some(spec.agent.clone()), model: model(spec.model.as_deref()), ..SendOptions::default() };
-                if let Err(e) = self.send_message(&spec.feature, &worker_brief(&lead, false), options) {
+                if let Err(e) = self.send_message(&spec.feature, &worker_brief(&lead, false, None), options) {
                     self.record(&spec.feature, EventKind::WorkerWaitEnded { reason: tl_core::orchestration::DropReason::StartFailed { message: e.to_string() } })?;
                 }
             } else {
@@ -190,7 +190,7 @@ impl App {
         let brief = attempts::review_brief(lead_id, &lead.title, &group.task, &inputs);
         let description = format!("{}\n\n{brief}", t!("Compare attempts: {title}", "시도 비교: {title}", title = lead.title));
         let reviewer = self.create_feature(&description)?;
-        self.record(&reviewer.id, EventKind::WorkerOf { parent: lead_id.clone(), read_only: Some(true) })?;
+        self.record(&reviewer.id, EventKind::WorkerOf { parent: lead_id.clone(), read_only: Some(true), input_from: None })?;
         self.approve_spec(&reviewer.id)?;
         self.record(lead_id, EventKind::WorkerStarted { worker: reviewer.id.clone(), agent: driver.id().into(), task: description })?;
         self.record(lead_id, EventKind::AttemptsReviewStarted { group: group.group, reviewer: reviewer.id.clone() })?;

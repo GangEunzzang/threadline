@@ -18,7 +18,7 @@ import styles from "./Workers.module.css";
 type Key =
   | "addWorker" | "tryMany" | "features" | "workers" | "stopAll" | "summaryOne" | "summaryMany" | "working" | "asking" | "lead" | "answer" | "answerTo" | "placeholder"
   | "send" | "filesOne" | "filesMany" | "log" | "logEmpty" | "emptyTitle" | "emptyBody" | "loading" | "open" | "copy" | "copied" | "after" | "slot" | "whyFailed" | "whyGone" | "whyStopped" | "whyStart"
-  | "details" | "checking" | "checkFailed" | "screenPassed" | "viewFailure" | "failure" | "earlier" | "live"
+  | "details" | "from" | "checking" | "checkFailed" | "screenPassed" | "viewFailure" | "failure" | "earlier" | "live"
   | `log_${LogLine["kind"]}`;
 
 const text: Dict<Key> = {
@@ -61,6 +61,7 @@ const text: Dict<Key> = {
     whyStopped: "stopped",
     whyStart: "couldn’t start ({message})",
     details: "{title} details",
+    from: "From {worker}",
     checking: "Checking",
     checkFailed: "{command} failed",
     screenPassed: "{name} · {n} of {total} steps passed",
@@ -108,6 +109,7 @@ const text: Dict<Key> = {
     whyStopped: "멈춤",
     whyStart: "시작 실패 ({message})",
     details: "{title} 상세",
+    from: "{worker} 결과",
     checking: "점검 중",
     checkFailed: "{command} 실패",
     screenPassed: "{name} · {total}단계 중 {n} 통과",
@@ -231,8 +233,9 @@ function CheckLine({ w }: { w: WorkerView }) {
   return null;
 }
 
-function WorkerRow({ repo, lead, w, now, selected, focus, onSelect, answerRef }: {
-  repo: string; lead: FeatureId; w: WorkerView; now: number; selected: boolean; focus: number; onSelect: (open: boolean) => void; answerRef?: React.Ref<HTMLTextAreaElement>;
+function WorkerRow({ repo, lead, w, source, now, selected, focus, onSelect, onRetest, answerRef }: {
+  repo: string; lead: FeatureId; w: WorkerView; source?: WorkerView; now: number; selected: boolean; focus: number;
+  onSelect: (open: boolean) => void; onRetest: (id: FeatureId) => void; answerRef?: React.Ref<HTMLTextAreaElement>;
 }) {
   const t = useT(text);
   const state = shownState(w);
@@ -254,6 +257,13 @@ function WorkerRow({ repo, lead, w, now, selected, focus, onSelect, answerRef }:
           </span>
           <span className={styles.rowBody}>
             <LiveLine w={w} />
+            {w.input && (
+              <span className={`${styles.input} ${w.state === "working" ? styles.inputLive : ""}`} title={w.input.commit}>
+                <span className={styles.inputArrow} aria-hidden><Icon name="branch" size={12} /></span>
+                {t("from", { worker: source?.title ?? w.input.worker })}
+                <code className={styles.target}>{w.input.commit.slice(0, 8)}</code>
+              </span>
+            )}
             <CheckLine w={w} />
           </span>
         </button>
@@ -265,7 +275,7 @@ function WorkerRow({ repo, lead, w, now, selected, focus, onSelect, answerRef }:
         )}
       </div>
       {w.state === "needs_you" && w.question && <AnswerBox repo={repo} lead={lead} w={w} inputRef={answerRef} />}
-      {selected && <WorkerDetails repo={repo} lead={lead} worker={w} focus={focus} onClose={() => onSelect(false)} />}
+      {selected && <WorkerDetails repo={repo} lead={lead} worker={w} source={source} focus={focus} onClose={() => onSelect(false)} onRetest={onRetest} />}
     </li>
   );
 }
@@ -447,10 +457,12 @@ export function WorkersScreen({ repo, id, embedded = false }: { repo: RepoInfo; 
                     repo={repo.path}
                     lead={id}
                     w={w}
+                    source={view.workers.find((other) => other.id === (w.input?.worker ?? w.input_from))}
                     now={now}
                     selected={selected?.id === w.id}
                     focus={selected?.id === w.id ? selected.at : 0}
                     onSelect={(open) => setSelected(open ? { id: w.id, at: Date.now() } : null)}
+                    onRetest={(next) => setSelected({ id: next, at: Date.now() })}
                     answerRef={asking?.id === w.id ? answerRef : undefined}
                   />
                 ))}

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 const CART_CHECK = [
   'import { readFileSync, writeFileSync } from "node:fs";',
@@ -87,6 +89,91 @@ export default {
       await t.tap(button(t, "Send back to Cart"));
       await t.see("Sent back to Cart");
       await row(t, "Cart").getByText("Working", { exact: true }).waitFor({ timeout: 10_000 });
+    });
+  },
+
+  "Test a worker's saved result and send the failure back": async (t) => {
+    const repo = t.fixture("shop", { files: {
+      "threadline/config.json": { agent: "claude_code", auto_runs: false },
+      "threadline/map.json": { areas: [{ name: "Shop", screens: [{
+        id: "checkout", name: "Checkout", route: "/checkout", files: ["src/coupon.js"],
+        journeys: [{ name: "Remove coupon", steps: ["Check the total"], pass_when: "The cart total is $42", watch_out: "", command: "node journeys/worker-check.mjs" }],
+      }] }] },
+      "journeys/worker-check.mjs": [
+        'import { readFileSync, writeFileSync } from "node:fs";',
+        'const ok = readFileSync("src/coupon.js", "utf8").includes("verified");',
+        'const step = { journey: "Remove coupon", name: "Check the total", status: ok ? "pass" : "fail", detail: ok ? "" : "Expected $42, received $37" };',
+        'writeFileSync(process.env.THREADLINE_RUN_DIR + "/manifest.json", JSON.stringify({ target: "Shop", steps: [step] }));',
+        "process.exitCode = ok ? 0 : 1;",
+      ].join("\n"),
+    } });
+    const original = "export const coupon = 42;\n";
+    const revised = "export const coupon = 42; // verified\n";
+    const feature = (id) => t.rpc("feature.get", { repo: t.repo, id });
+    let lead;
+    let implementation;
+    let tester;
+    await t.step("An implementation worker saves its result", async () => {
+      await t.open(repo);
+      lead = await t.feature("Shop coupons\nShoppers can remove a coupon.", { build: false });
+      t.scenario([{ match: "Implement the coupon", once: true, mode: "edit", edits: { "src/coupon.js": original }, text: "Implemented the coupon." }]);
+      const worker = await t.rpc("worker.start", { repo: t.repo, parent: lead.id, title: "Coupon implementation", task: "Implement the coupon" });
+      implementation = await t.idle(worker.id);
+      assert.ok(implementation.worker_output?.commit, "a finished build saves the worker's folder");
+      writeFileSync(join(implementation.last_run.worktree, "src/coupon.js"), "export const coupon = 99;\n");
+    });
+    await t.step("Add a testing worker that starts from it", async () => {
+      t.scenario([{ match: "Test the coupon", once: true, mode: "edit", step_ms: 2000, edits: { "src/coupon.test.js": "export const tested = true;\n" },
+        tools: [{ name: "Read", target: "src/coupon.js", first: true }, { name: "Bash", target: "node --test src/coupon.test.js" }], text: "Checked the coupon." }]);
+      await t.goFeature(lead.id);
+      await t.tap(t.page.getByRole("button", { name: /^Workers/ }));
+      await t.tap(t.page.getByRole("button", { name: "Add worker", exact: true }));
+      const dialog = t.page.getByRole("dialog", { name: "Add a worker" });
+      await dialog.getByLabel("Role").selectOption("test");
+      await dialog.getByLabel("Start after").selectOption(implementation.id);
+      const inherit = dialog.getByRole("checkbox", { name: "Start from this worker’s saved changes" });
+      assert.ok(await inherit.isChecked(), "testing starts from the saved result by default");
+      await dialog.getByLabel("What should the worker do?", { exact: true }).fill("Test the coupon");
+      await t.tap(dialog.getByRole("button", { name: "Start worker", exact: true }));
+      await row(t, "Testing").getByText("From Coupon implementation").waitFor();
+      await row(t, "Testing").getByText("Working", { exact: true }).waitFor();
+    });
+    await t.step("The tester has the saved commit and only its own changes", async () => {
+      tester = await t.idle((await t.rpc("workers.get", { repo: t.repo, id: lead.id })).workers.find((w) => w.title === "Testing").id);
+      assert.deepEqual(tester.worker_input, implementation.worker_output);
+      assert.equal(tester.last_run.base, implementation.worker_output.commit);
+      assert.equal(readFileSync(join(tester.last_run.worktree, "src/coupon.js"), "utf8"), original, "later edits to the source folder don't leak in");
+      assert.equal(existsSync(join(implementation.last_run.worktree, "src/coupon.test.js")), false);
+      assert.deepEqual(tester.files.map((file) => file.path), ["src/coupon.test.js"]);
+    });
+    await t.step("Its check fails and goes back to the implementation worker", async () => {
+      await t.tap(button(t, "Testing details"));
+      await t.tap(button(t, "Run screen checks"));
+      await t.until(async () => (await feature(tester.id)).screen_checks.some((check) => !check.passed), { timeout: 30_000, what: "the failed checkout check" });
+      await t.tap(button(t, "Close details"));
+      await t.tap(button(t, "View failure"));
+      await t.see("Expected $42, received $37");
+      t.scenario([{ mode: "edit", edits: { "src/coupon.js": revised }, text: "Corrected the coupon." }]);
+      await t.tap(button(t, "Send back to Coupon implementation"));
+      await t.see("Sent back to Coupon implementation");
+    });
+    await t.step("Test the updated result and pass", async () => {
+      const updated = await t.until(async () => {
+        const w = await feature(implementation.id);
+        return w.worker_output?.commit && w.worker_output.commit !== implementation.worker_output.commit && !w.last_run?.running && w;
+      }, { timeout: 30_000, what: "the revised implementation result" });
+      t.scenario([{ mode: "edit", edits: null, text: "Verified the revised coupon." }]);
+      await t.tap(button(t, "Test the updated result"));
+      const retest = await t.until(async () => {
+        const w = (await t.rpc("workers.get", { repo: t.repo, id: lead.id })).workers.find((x) => x.title === "Testing" && x.id !== tester.id);
+        return w && w.state === "done" && w;
+      }, { timeout: 30_000, what: "the second test run" });
+      const again = await feature(retest.id);
+      assert.deepEqual(again.worker_input, updated.worker_output);
+      assert.equal(readFileSync(join(again.last_run.worktree, "src/coupon.js"), "utf8"), revised);
+      await t.tap(button(t, "Run screen checks"));
+      await t.until(async () => (await feature(retest.id)).screen_checks.some((check) => check.passed), { timeout: 30_000, what: "the passing checkout check" });
+      await t.see("Checkout · 1 of 1 steps passed");
     });
   },
 
