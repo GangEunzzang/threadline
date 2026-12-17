@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
+import { richShop } from "../lib/rich.mjs";
 
 const SPEC = "Show the cart count in the header\nCustomers see how many items are in the cart.\n\n## Done when\n- The header shows the count";
 
@@ -277,5 +278,121 @@ export default {
       await t.lang("ko");
       await t.see(t.page.getByLabel("에이전트의 계획").getByText("계획", { exact: true }));
     });
+  },
+  "Resize the chat beside the stage": async (t) => {
+    await t.open(t.fixture("pocket"));
+    const divider = t.page.getByRole("separator", { name: /Resize the chat/ });
+    const chat = t.page.getByRole("region", { name: "Chat with the agent" });
+    const stage = t.page.getByRole("region", { name: "Feature details" });
+    const now = async () => Number(await divider.getAttribute("aria-valuenow"));
+    const chatW = async () => Math.round((await chat.boundingBox()).width);
+    let start;
+    await t.step("Open an approved feature", async () => {
+      const f = await t.feature("Show the step count on the home screen", { build: false });
+      await t.goFeature(f.id);
+      await t.see(divider);
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      start = await t.until(now, { what: "the divider to measure the body" });
+      const body = (await chat.boundingBox()).width + (await stage.boundingBox()).width;
+      if (Math.abs(start - Math.round(body * 0.45)) > 2) throw new Error(`the chat starts at ${start}px, not 45% of ${Math.round(body)}px`);
+      if (Math.abs((await chatW()) - start) > 1) throw new Error("aria-valuenow doesn't match the chat's width");
+    });
+    await t.step("Spec gives the chat half, Design gives the stage more", async () => {
+      const body = (await chat.boundingBox()).width + (await stage.boundingBox()).width;
+      await t.tap(t.page.getByRole("tab", { name: /Spec/ }));
+      await t.until(async () => Math.abs((await now()) - Math.round(body * 0.5)) <= 2, { what: "the chat to take half on Spec" });
+      await t.tap(t.page.getByRole("tab", { name: /Design/ }));
+      await t.until(async () => Math.abs((await now()) - Math.round(body * 0.38)) <= 2, { what: "the chat to take 38% on Design" });
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      await t.until(async () => Math.abs((await now()) - start) <= 1, { what: "the chat back at 45% on Build" });
+    });
+    await t.step("Drag the divider 160px right", async () => {
+      const box = await divider.boundingBox();
+      const x = box.x + box.width / 2;
+      const y = box.y + 200;
+      await t.page.mouse.move(x, y);
+      await t.page.mouse.down();
+      for (let i = 1; i <= 8; i++) await t.page.mouse.move(x + i * 20, y);
+      await t.page.mouse.up();
+      await t.until(async () => Math.abs((await now()) - (start + 160)) <= 1, { what: "the chat to be 160px wider" });
+      if (Math.abs((await chatW()) - (start + 160)) > 1) throw new Error("the chat didn't follow the divider");
+    });
+    await t.step("Reload; the width stays", async () => {
+      await t.page.reload();
+      await t.see(divider);
+      await t.until(async () => Math.abs((await now()) - (start + 160)) <= 1, { what: "the dragged width after a reload" });
+    });
+    await t.step("Arrow keys step it; double-click resets", async () => {
+      await divider.focus();
+      await t.page.keyboard.press("ArrowLeft");
+      await t.until(async () => Math.abs((await now()) - (start + 136)) <= 1, { what: "ArrowLeft to take 24px off" });
+      await divider.dblclick({ position: { x: 4, y: 200 } });
+      await t.until(async () => Math.abs((await now()) - start) <= 1, { what: "double-click to go back to the default" });
+    });
+    await t.step("⌘\\ focuses the chat", async () => {
+      await t.composer().click();
+      await t.page.keyboard.press("ControlOrMeta+Backslash");
+      await t.until(async () => !(await stage.isVisible()), { what: "the stage to hide" });
+      const body = t.page.viewportSize().width;
+      if ((await chatW()) < body * 0.6) throw new Error("the chat didn't fill the body");
+      await t.see(t.page.getByRole("button", { name: "Show the stage", pressed: true }));
+    });
+    await t.step("⌘\\ again brings the stage back", async () => {
+      await t.page.keyboard.press("ControlOrMeta+Backslash");
+      await t.see(stage);
+    });
+    await t.step("The button on the divider does the same", async () => {
+      await divider.hover({ position: { x: 4, y: 200 } });
+      await t.tap(t.page.getByRole("button", { name: "Focus the chat" }));
+      await t.until(async () => !(await stage.isVisible()), { what: "the stage to hide" });
+      await t.tap(t.page.getByRole("button", { name: "Show the stage" }));
+      await t.see(stage);
+    });
+    await t.step("⌘K lists Focus the chat", async () => {
+      await t.page.locator("body").click({ position: { x: 700, y: 10 } });
+      await t.page.keyboard.press("ControlOrMeta+k");
+      const palette = t.page.getByRole("dialog", { name: "Command palette" });
+      await palette.getByRole("combobox").fill("focus the chat");
+      await t.see(palette.getByRole("option", { name: /Focus the chat/ }).first());
+      await t.page.keyboard.press("Escape");
+    });
+    await t.step("A narrow stage shows only the step marks", async () => {
+      await divider.focus();
+      await t.page.keyboard.press("End");
+      await t.until(async () => (await stage.boundingBox()).width <= 425, { what: "the stage to shrink to its minimum" });
+      const tab = t.page.getByRole("tab", { name: /Spec/ });
+      const label = tab.getByText("Spec", { exact: true });
+      const box = await label.boundingBox();
+      if (box && box.width > 2) throw new Error(`the step label still shows (${Math.round(box.width)}px)`);
+      if (!(await tab.getAttribute("title"))?.startsWith("Spec")) throw new Error("the collapsed tab has no tooltip");
+      await t.tap(tab);
+      await t.see(t.page.getByRole("tab", { name: /Spec/, selected: true }));
+    });
+    await t.step("Narrow stage in dark", async () => {
+      await t.theme("dark");
+      await t.see(divider);
+    });
+  },
+
+  "Chat and stage at three window sizes": async (t) => {
+    const { ids } = await richShop(t);
+    const views = [["Spec", "spec", ids.stock], ["Design", "design", ids.slots], ["Build", "changes", ids.coupon]];
+    for (const theme of ["light", "dark"]) {
+      await t.theme(theme);
+      for (const width of [1280, 1440, 1920]) {
+        await t.page.setViewportSize({ width, height: width === 1920 ? 1080 : 900 });
+        for (const [name, tab, id] of views) {
+          await t.step(`${width} ${theme} ${name}`, async () => {
+            await t.page.evaluate(([key, tab]) => localStorage.setItem(key, tab), [`threadline.tab.${t.repo}.${id}`, tab]);
+            await t.goFeature(id);
+            await t.see(t.page.getByRole("separator", { name: /Resize the chat/ }));
+            await t.page.waitForTimeout(400);
+            const chat = (await t.page.getByRole("region", { name: "Chat with the agent" }).boundingBox()).width;
+            const stage = (await t.page.getByRole("region", { name: "Feature details" }).boundingBox()).width;
+            if (chat < 359 || stage < 419) throw new Error(`chat ${Math.round(chat)}px, stage ${Math.round(stage)}px`);
+          });
+        }
+      }
+    }
   },
 };

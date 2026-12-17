@@ -404,7 +404,8 @@
           "route": "feature",
           "files": [
             "apps/desktop/src/features/session",
-            "apps/desktop/src/app/FeatureScreen.tsx"
+            "apps/desktop/src/app/FeatureScreen.tsx",
+            "apps/desktop/src/app/ChatDivider.tsx"
           ],
           "journeys": [
             {
@@ -520,6 +521,32 @@
               ],
               "pass_when": "The plan's title reads Plan, not Plan · 0 of 2 done",
               "watch_out": "A failed or running run still shows the count",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "Resize the chat beside the stage",
+              "steps": [
+                "Open an approved feature on the sparse pocket app",
+                "Drag the divider 160px right",
+                "Reload",
+                "Arrow key, then double-click the divider",
+                "⌘\\ twice, then the button on the divider",
+                "⌘K, type focus the chat",
+                "End on the divider so the stage is at its minimum"
+              ],
+              "pass_when": "The chat starts at 45% of the body, follows the drag, keeps its width after a reload, steps 24px with an arrow, goes back to the default on double-click; ⌘\\ and the divider button hide and bring back the stage; ⌘K lists Focus the chat; at 420px the step tabs show only their marks with a tooltip",
+              "watch_out": "The width is one stored value for every feature; the step defaults (Spec and Checks 50%, Design, Preview and Browser 38%, the rest 45%) only apply until you drag",
+              "command": "node apps/desktop/e2e/run.mjs workspace"
+            },
+            {
+              "name": "Chat and stage at three window sizes",
+              "steps": [
+                "The rich Northwind shop",
+                "Spec, Design and Build at 1280, 1440 and 1920 wide",
+                "Light and dark"
+              ],
+              "pass_when": "Every screenshot keeps the chat at 360px or more and the stage at 420px or more, and the balance looks right",
+              "watch_out": "Look at the screenshots; the numbers alone don't say if the balance is right",
               "command": "node apps/desktop/e2e/run.mjs workspace"
             }
           ]

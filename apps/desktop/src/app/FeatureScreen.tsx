@@ -30,6 +30,8 @@ import { AgentBrowserPanel, useAgentBrowser } from "../features/agent-browser";
 import { TerminalPanel } from "../features/terminal";
 import { CloudBar, CloudPanel } from "../features/cloud";
 import styles from "./FeatureScreen.module.css";
+import { ChatDivider } from "./ChatDivider";
+import { useChatSplit } from "./chatSplit";
 import { agentName } from "../shared/agentName";
 
 type Tab = "spec" | "design" | "changes" | "checks" | "ship";
@@ -295,9 +297,12 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
   const [tool, setToolState] = useState<Tool | null>(null);
   const side = useSessionSide(f.id);
   const closeSide = useSessionPanel((s) => s.close);
+  const focus = useChatSplit((s) => s.focus);
+  const setFocusState = useChatSplit((s) => s.setFocus);
   const setTool = (next: Tool | null) => {
     closeSide(f.id);
     setToolState(next);
+    setFocusState(false);
   };
   const setTab = (t: Tab) => {
     setTool(null);
@@ -306,6 +311,10 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
   const shown = side ? null : tool;
   const driving = useAgentBrowser(repo.path, f.id).data?.agent_active ?? false;
   const [wide, setWide] = useState(false);
+  const setFocus = (on: boolean) => {
+    setFocusState(on);
+    if (on) setWide(false);
+  };
   const chatRef = useRef<HTMLElement>(null);
   const toolRef = useRef<HTMLDivElement>(null);
   const focusTerminal = () =>
@@ -325,6 +334,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
       setTool("files");
       useFiles.getState().showQuickOpen(featureKey(repo.path, f.id));
     },
+    chatFocus: () => setFocus(!focus),
     nextTab: () => cycle(1),
     prevTab: () => cycle(-1),
     toggleTerminal: () => {
@@ -343,6 +353,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
     },
   });
   const reviewing = !shown && !side && active === "changes";
+  const chatHidden = wide && (reviewing || (!shown && !side && (active === "spec" || active === "design")));
   const openSetup = useSetupDialog((s) => s.setOpen);
   const muted = useNotifyPrefs((s) => s.muted.includes(muteKey(repo.path, f.id)));
   const toggleMute = useNotifyPrefs((s) => s.toggleMute);
@@ -517,8 +528,8 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
           <Notice onDismiss={() => pins.reset()}>{t("pinFailed")}</Notice>
         </div>
       )}
-      <div className={styles.body}>
-        <section ref={chatRef} className={wide && (reviewing || (!shown && !side && (active === "spec" || active === "design"))) ? styles.chatHidden : styles.chat} aria-label={t("chat")}>
+      <div className={styles.body} data-focus={focus && !chatHidden ? "" : undefined}>
+        <section ref={chatRef} id="feature-chat" className={chatHidden ? styles.chatHidden : styles.chat} aria-label={t("chat")}>
           <ChatColumn
             repo={repo.path}
             feature={f}
@@ -535,6 +546,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             }
           />
         </section>
+        {!chatHidden && <ChatDivider view={side ? "session" : (shown ?? active)} chatId="feature-chat" onFocus={setFocus} />}
         <section className={styles.side} aria-label={t("details")}>
           <div className={styles.steps} role="tablist" aria-label={t("stages")}>
             {TABS.map((tab, i) => {
@@ -542,7 +554,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
               const status = stage?.status ?? "waiting";
               const on = !shown && !side && active === tab.id;
               return (
-                <button key={tab.id} role="tab" aria-selected={on} className={`${styles.step} ${on ? styles.stepOn : ""}`} onClick={() => setTab(tab.id)}>
+                <button key={tab.id} role="tab" aria-selected={on} title={`${t(tab.id)} · ${stage?.note || t("waiting")}`} className={`${styles.step} ${on ? styles.stepOn : ""}`} onClick={() => setTab(tab.id)}>
                   <span className={`${styles.stepMark} ${styles[`mark_${status}`] ?? ""}`}>
                     {status === "done" ? <Icon name="check" size={12} /> : status === "failed" ? <Icon name="x" size={12} /> : status === "skipped" ? "–" : i + 1}
                   </span>
@@ -551,7 +563,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
                       <span className={styles.stepName}>{t(tab.id)}</span>
                       {tab.id === "changes" && built > 0 && <span className={styles.count}>{built}</span>}
                     </span>
-                    <span className={`${styles.stepNote} ${status === "needs_you" ? styles.noteYou : status === "failed" ? styles.noteBad : ""}`} title={stage?.note || undefined}>{stage?.note || t("waiting")}</span>
+                    <span className={`${styles.stepNote} ${status === "needs_you" ? styles.noteYou : status === "failed" ? styles.noteBad : ""}`}>{stage?.note || t("waiting")}</span>
                   </span>
                 </button>
               );
