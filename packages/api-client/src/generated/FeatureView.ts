@@ -21,6 +21,7 @@ import type { ScreenCheckView } from "./ScreenCheckView";
 import type { SessionView } from "./SessionView";
 import type { ShipView } from "./ShipView";
 import type { StageView } from "./StageView";
+import type { WorkerSnapshot } from "./WorkerSnapshot";
 
 export type FeatureView = { id: FeatureId, title: string, spec: string, spec_approved: boolean, stages: Array<StageView>, group: FeatureGroup, status_line: string, last_run: RunState | null, 
 /**
@@ -58,7 +59,7 @@ automation: string | null,
 /**
  * The feature this one works for, when it was started as a worker.
  */
-parent: FeatureId | null, worker_read_only: boolean, 
+parent: FeatureId | null, worker_read_only: boolean, worker_input_from: FeatureId | null, worker_input: WorkerSnapshot | null, worker_output: WorkerSnapshot | null, 
 /**
  * Worker features started for this one's work, oldest first.
  */

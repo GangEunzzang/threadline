@@ -567,6 +567,10 @@ impl App {
             }
             return Ok((run.branch.clone(), run.worktree.clone(), run.base.clone(), run.session_id.clone()));
         }
+        let input = self.load(id)?.worker_input;
+        if input.is_none() && feature.worker_input_from.is_some() {
+            return Err(AppError::Rejected(t!("This worker is waiting for a saved result.", "이 워커는 저장된 결과를 기다리고 있어요.")));
+        }
         let branch = tl_core::commit::branch_name(id.as_str(), &feature.title, !self.plain_branches());
         let path = self.inner.repo.join(".threadline").join("worktrees").join(id.as_str());
         let fork = self.fork_origin(id)?;
@@ -574,12 +578,11 @@ impl App {
             EventKind::CheckoutCopied { commit, snapshot } => Some((commit, snapshot)),
             _ => None,
         });
-        let base = match &fork {
-            Some(f) => f.base.clone(),
-            None => match &checkout {
-                Some((commit, _)) => commit.clone(),
-                None => self.fresh_base(feature)?,
-            },
+        let base = match (&input, &fork, &checkout) {
+            (Some(input), _, _) => input.commit.clone(),
+            (None, Some(f), _) => f.base.clone(),
+            (None, None, Some((commit, _))) => commit.clone(),
+            (None, None, None) => self.fresh_base(feature)?,
         };
         if path.exists() {
             return Ok((branch, path.to_string_lossy().into_owned(), base, None));
@@ -659,10 +662,33 @@ impl App {
             }
             let moved = self.moved_base(id, std::path::Path::new(worktree), base);
             let base = moved.as_deref().unwrap_or(base);
-            if let Ok(files) = self.inner.ports.vcs.changed_files(std::path::Path::new(worktree), base) {
-                let _ = self.record(id, EventKind::FilesChanged { run_id: run_id.clone(), files });
+            let files = self.inner.ports.vcs.changed_files(std::path::Path::new(worktree), base).ok();
+            if let Some(files) = &files {
+                let _ = self.record(id, EventKind::FilesChanged { run_id: run_id.clone(), files: files.clone() });
             }
-            let _ = self.record(id, EventKind::RunFinished { run_id: run_id.clone(), ok, summary, duration_ms, cost_usd });
+            let output = if ok
+                && let Ok(feature) = self.load(id)
+                && feature.parent.is_some()
+                && !feature.worker_read_only
+                && feature.last_run.as_ref().is_some_and(|run| &run.run_id == run_id && run.purpose == RunPurpose::Build)
+            {
+                let files = feature.worker_input.iter().flat_map(|input| input.files.iter())
+                    .chain(files.iter().flatten().map(|file| &file.path))
+                    .cloned()
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .into_iter()
+                    .collect();
+                self.inner.ports.vcs.snapshot(std::path::Path::new(worktree)).ok()
+                    .map(|commit| tl_core::orchestration::WorkerSnapshot { worker: id.clone(), run_id: run_id.clone(), commit, files })
+                    .filter(|snapshot| self.record(id, EventKind::WorkerOutputSaved { snapshot: snapshot.clone() }).is_ok())
+            } else {
+                None
+            };
+            if self.record(id, EventKind::RunFinished { run_id: run_id.clone(), ok, summary, duration_ms, cost_usd }).is_ok()
+                && let Some(snapshot) = output
+            {
+                let _ = self.pin_worker_output(&snapshot);
+            }
             self.load(id)
         };
         let stopped = self.inner.stopped.lock().is_ok_and(|mut s| s.remove(id));

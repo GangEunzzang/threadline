@@ -1,10 +1,22 @@
 use crate::event::{Event, EventKind};
 use crate::feature::FeatureView;
-use crate::ids::FeatureId;
+use crate::ids::{FeatureId, RunId};
 use serde::{Deserialize, Serialize};
 
 /// The operating manual for agents: `threadline guide`, the MCP guide resource and the installed skill.
 pub const AGENT_GUIDE: &str = include_str!("../../../docs/agents.md");
+
+/// A worker's folder as one of its runs left it, saved as a commit.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct WorkerSnapshot {
+    pub worker: FeatureId,
+    pub run_id: RunId,
+    pub commit: String,
+    /// What it changed, together with what it started from.
+    #[serde(default)]
+    pub files: Vec<String>,
+}
 
 /// One tool call of a worker's current run: what it read, edited, ran or searched.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -175,6 +187,14 @@ pub struct WorkerView {
     pub screen_result: Option<crate::feature::ScreenCheckView>,
     #[serde(default)]
     pub read_only: bool,
+    /// The worker whose saved result it starts from.
+    #[serde(default)]
+    pub input_from: Option<FeatureId>,
+    #[serde(default)]
+    pub input: Option<WorkerSnapshot>,
+    /// Its own saved result, after a build run that ended well.
+    #[serde(default)]
+    pub output: Option<WorkerSnapshot>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub updated_ms: i64,
 }
@@ -301,6 +321,9 @@ pub fn worker_view(f: &FeatureView, events: &[Event]) -> WorkerView {
         screen_running: None,
         screen_result,
         read_only: f.worker_read_only,
+        input_from: f.worker_input_from.clone(),
+        input: f.worker_input.clone(),
+        output: f.worker_output.clone(),
         updated_ms: f.updated_ms,
     }
 }
@@ -366,7 +389,6 @@ fn clip(text: &str, max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ids::RunId;
 
     fn ev(seq: i64, feature: &str, kind: EventKind) -> Event {
         Event { seq, feature_id: FeatureId::parse(feature).expect("id"), at_ms: seq * 10, v: 1, kind }
@@ -394,7 +416,7 @@ mod tests {
         let tool = |seq, run, name: &str, target: &str| ev(seq, "FEAT-2", EventKind::AgentTool { run_id: RunId::new(&id, run), tool: name.into(), target: target.into() });
         let mut events = vec![
             ev(1, "FEAT-2", EventKind::FeatureCreated { title: "API".into(), description: "API".into() }),
-            ev(2, "FEAT-2", EventKind::WorkerOf { parent: FeatureId::from_number(1), read_only: Some(true) }),
+            ev(2, "FEAT-2", EventKind::WorkerOf { parent: FeatureId::from_number(1), read_only: Some(true), input_from: None }),
             started(3, "FEAT-2"),
             tool(4, 3, "Read", "src/old.rs"),
             ev(5, "FEAT-2", EventKind::RunFinished { run_id: RunId::new(&id, 3), ok: true, summary: None, duration_ms: 20, cost_usd: None }),
@@ -413,7 +435,7 @@ mod tests {
     #[test]
     fn a_worker_moves_from_queued_to_done_and_back_when_it_asks() {
         let mut events = vec![ev(1, "FEAT-2", EventKind::FeatureCreated { title: "API".into(), description: "API\n\nAdd the redeem endpoint".into() })];
-        events.push(ev(2, "FEAT-2", EventKind::WorkerOf { parent: FeatureId::from_number(1), read_only: None }));
+        events.push(ev(2, "FEAT-2", EventKind::WorkerOf { parent: FeatureId::from_number(1), read_only: None, input_from: None }));
         assert_eq!(worker(&events).state, WorkState::Queued);
         events.push(started(3, "FEAT-2"));
         let w = worker(&events);
@@ -447,7 +469,7 @@ mod tests {
         let id = FeatureId::from_number(2);
         let child = vec![
             ev(4, "FEAT-2", EventKind::FeatureCreated { title: "API".into(), description: "API".into() }),
-            ev(5, "FEAT-2", EventKind::WorkerOf { parent: FeatureId::from_number(1), read_only: None }),
+            ev(5, "FEAT-2", EventKind::WorkerOf { parent: FeatureId::from_number(1), read_only: None, input_from: None }),
             started(6, "FEAT-2"),
             ev(7, "FEAT-2", EventKind::AgentAsked { run_id: RunId::new(&id, 6), question: "Which field?".into() }),
             ev(8, "FEAT-2", EventKind::MessageSent { text: "The coupon one".into() }),

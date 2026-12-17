@@ -13,7 +13,7 @@ import styles from "./Workers.module.css";
 
 type Key =
   | "close" | "open" | "task" | "files" | "noFiles" | "activity" | "noActivity" | "loading" | "run" | "rerun" | "send" | "sent"
-  | "failure" | "passedOf" | "output" | "checkFailed" | "verb_read" | "verb_edit" | "verb_run" | "verb_search";
+  | "failure" | "passedOf" | "output" | "checkFailed" | "verb_read" | "verb_edit" | "verb_run" | "verb_search" | "retest" | "startedFrom";
 
 export const detailText: Dict<Key> = {
   en: {
@@ -22,6 +22,7 @@ export const detailText: Dict<Key> = {
     run: "Run screen checks", rerun: "Run again", send: "Send back to {worker}", sent: "Sent back to {worker}",
     failure: "{name} failed", passedOf: "{n} of {total} steps passed", output: "Check output", checkFailed: "{command} failed",
     verb_read: "Read", verb_edit: "Edited", verb_run: "Ran", verb_search: "Searched",
+    retest: "Test the updated result", startedFrom: "Started from {worker}’s saved result",
   },
   ko: {
     close: "상세 닫기", open: "워커 열기", task: "할 일", files: "바뀐 파일", noFiles: "아직 변경 없음",
@@ -29,6 +30,7 @@ export const detailText: Dict<Key> = {
     run: "화면 점검 실행", rerun: "다시 실행", send: "{worker}에 돌려보내기", sent: "{worker}에 돌려보냄",
     failure: "{name} 점검 실패", passedOf: "{total}단계 중 {n} 통과", output: "점검 출력", checkFailed: "{command} 실패",
     verb_read: "읽음", verb_edit: "수정", verb_run: "실행", verb_search: "검색",
+    retest: "새 결과로 다시 점검", startedFrom: "{worker}의 저장된 결과에서 시작",
   },
 };
 
@@ -45,14 +47,17 @@ function clock(ms: number): string {
   return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
-function FailureDetails({ repo, check, worker }: { repo: string; check: ScreenCheckView; worker: WorkerView }) {
+function FailureDetails({ repo, check, worker, source }: { repo: string; check: ScreenCheckView; worker: WorkerView; source?: WorkerView }) {
   const t = useT(detailText);
   const runs = useQuery({
     queryKey: ["mapRuns", repo, check.screen, worker.id],
     queryFn: () => call("map.runs", { repo, screen: check.screen, feature: worker.id }),
   });
   const run = runs.data?.find((item) => item.id === check.run);
-  const send = useMutation({ mutationFn: (step: number) => call("map.send_back", { repo, screen: check.screen, run: check.run, step }) });
+  const fixer = source && worker.input?.worker === source.id && !source.read_only ? source : worker.read_only ? null : worker;
+  const send = useMutation({
+    mutationFn: (step: number) => call("map.send_back", { repo, screen: check.screen, run: check.run, step, to_source_worker: fixer !== worker || undefined }),
+  });
   const failures = run?.steps.flatMap((step, i) => (step.status === "fail" ? [{ step, i }] : [])) ?? [];
   return (
     <section className={styles.detailSection} aria-label={t("failure", { name: check.name })}>
@@ -68,8 +73,8 @@ function FailureDetails({ repo, check, worker }: { repo: string; check: ScreenCh
           <span className={styles.failName}>{step.name}</span>
           {step.detail && <pre className={styles.pre} data-selectable>{step.detail}</pre>}
           {step.screenshot && <Shot repo={repo} run={check.run} name={step.screenshot} className={styles.failShot} alt={step.name} />}
-          {!worker.read_only && !send.isSuccess && (
-            <Button disabled={send.isPending} icon={<Icon name="reply" size={14} />} onClick={() => send.mutate(i)}>{t("send", { worker: worker.title })}</Button>
+          {fixer && !send.isSuccess && (
+            <Button disabled={send.isPending} icon={<Icon name="reply" size={14} />} onClick={() => send.mutate(i)}>{t("send", { worker: fixer.title })}</Button>
           )}
         </div>
       ))}
@@ -81,12 +86,14 @@ function FailureDetails({ repo, check, worker }: { repo: string; check: ScreenCh
         </details>
       )}
       {send.error && <Notice onDismiss={() => send.reset()}>{send.error.message}</Notice>}
-      {send.isSuccess && <p role="status" className={styles.meta}>{t("sent", { worker: worker.title })}</p>}
+      {send.isSuccess && fixer && <p role="status" className={styles.meta}>{t("sent", { worker: fixer.title })}</p>}
     </section>
   );
 }
 
-export function WorkerDetails({ repo, lead, worker, focus, onClose }: { repo: string; lead: FeatureId; worker: WorkerView; focus: number; onClose: () => void }) {
+export function WorkerDetails({ repo, lead, worker, source, focus, onClose, onRetest }: {
+  repo: string; lead: FeatureId; worker: WorkerView; source?: WorkerView; focus: number; onClose: () => void; onRetest: (id: FeatureId) => void;
+}) {
   const t = useT(detailText);
   const verb = useVerb();
   const go = useRoute((s) => s.go);
@@ -103,10 +110,21 @@ export function WorkerDetails({ repo, lead, worker, focus, onClose }: { repo: st
       void client.invalidateQueries({ queryKey: keys.workers(repo, lead) });
     },
   });
+  const input = worker.input;
+  const retest = useMutation({
+    mutationFn: (from: FeatureId) => call("worker.start", {
+      repo, parent: worker.parent ?? lead, task: taskBody(worker), title: worker.title, agent: worker.agent ?? undefined, input_from: from, read_only: worker.read_only,
+    }),
+    onSuccess: (view) => {
+      void client.invalidateQueries({ queryKey: keys.workers(repo, lead) });
+      onRetest(view.id);
+    },
+  });
   useEffect(() => {
     if (focus) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [focus]);
   const failed = worker.screen_result?.passed === false ? worker.screen_result : null;
+  const canRetest = !!failed && !!input && source?.id === input.worker && source.state === "done" && !!source.output && source.output.commit !== input.commit;
   const busy = startCheck.isPending || gate.checking || worker.state === "working" || !!worker.screen_running || !!worker.check_running;
   const canRun = !!feature.data?.last_run && !!screens.data?.screens.some((screen) => screen.runnable);
   const checks = feature.data?.checks;
@@ -120,8 +138,14 @@ export function WorkerDetails({ repo, lead, worker, focus, onClose }: { repo: st
         <Button kind="ghost" icon={<Icon name="x" size={14} />} aria-label={t("close")} onClick={onClose} />
       </div>
       <p className={styles.detailTask}>{taskBody(worker)}</p>
+      {input && (
+        <p className={styles.input}>
+          {t("startedFrom", { worker: source?.title ?? input.worker })}
+          <code className={styles.target} title={input.commit}>{input.commit.slice(0, 8)}</code>
+        </p>
+      )}
       {feature.error && <Notice>{feature.error.message}</Notice>}
-      {failed && <FailureDetails key={failed.run} repo={repo} check={failed} worker={worker} />}
+      {failed && <FailureDetails key={failed.run} repo={repo} check={failed} worker={worker} source={source} />}
       {checks && !checks.running && !checks.stale && checks.ok === false && (
         <section className={styles.detailSection}>
           <h4 className={styles.detailLabel}>
@@ -166,14 +190,16 @@ export function WorkerDetails({ repo, lead, worker, focus, onClose }: { repo: st
           )}
         </section>
       </div>
-      {canRun && (
+      {(canRun || canRetest) && (
         <div className={styles.detailActions}>
-          <Button disabled={busy} icon={<Icon name="play" size={14} />} onClick={() => gate.run(() => startCheck.mutate(failed?.screen), failed?.screen)}>
+          {canRetest && <Button kind="primary" disabled={retest.isPending} onClick={() => retest.mutate(input.worker)}>{t("retest")}</Button>}
+          {canRun && <Button disabled={busy} icon={<Icon name="play" size={14} />} onClick={() => gate.run(() => startCheck.mutate(failed?.screen), failed?.screen)}>
             {t(failed ? "rerun" : "run")}
-          </Button>
+          </Button>}
         </div>
       )}
       <FeatureReady repo={repo} feature={id} queue={screens.data?.queue} gate={gate} />
+      {retest.error && <Notice onDismiss={() => retest.reset()}>{retest.error.message}</Notice>}
       {startCheck.error && <Notice onDismiss={() => startCheck.reset()}>{startCheck.error.message}</Notice>}
       {screens.error && <Notice>{screens.error.message}</Notice>}
     </section>

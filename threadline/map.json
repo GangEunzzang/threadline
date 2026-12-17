@@ -901,7 +901,8 @@
             "apps/desktop/src/features/orchestration/Workers.module.css",
             "apps/desktop/src/features/orchestration/model.ts",
             "crates/tl-app/src/orchestration/mod.rs",
-            "crates/tl-core/src/orchestration.rs"
+            "crates/tl-core/src/orchestration.rs",
+            "crates/tl-app/src/session/mod.rs"
           ],
           "journeys": [
             {
@@ -916,6 +917,19 @@
               ],
               "pass_when": "Each worker row shows its live tool call (Read, Edited, Ran, Searched) with its target and a ticking time, the API worker's activity changes while you watch, All work says how many of the 3 workers are running and opens the Workers view, the Cart worker's failed Home check shows View failure with the failed step's detail, changed files and activity, and Send back starts the Cart worker again",
               "watch_out": "The Home check runs on its own after the Cart build; the journey starts it itself when the Mac isn't ready for an automatic run",
+              "command": "node apps/desktop/e2e/run.mjs workers"
+            },
+            {
+              "name": "Test a worker's saved result and send the failure back",
+              "steps": [
+                "An implementation worker saves its result",
+                "Add a testing worker that starts from it",
+                "The tester has the saved commit and only its own changes",
+                "Its check fails and goes back to the implementation worker",
+                "Test the updated result and pass"
+              ],
+              "pass_when": "The Testing worker starts in its own folder at the implementation's saved commit (later edits to that folder don't reach it) and shows From Coupon implementation; its failed Checkout check goes back to Coupon implementation with Send back; Test the updated result starts a new tester on the revised result whose check passes",
+              "watch_out": "auto_runs is off in the fixture so only the tester's checks run",
               "command": "node apps/desktop/e2e/run.mjs workers"
             },
             {

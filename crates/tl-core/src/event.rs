@@ -313,7 +313,15 @@ pub enum EventKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "ts", ts(optional))]
         read_only: Option<bool>,
+        /// The worker whose saved result this one starts from.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        input_from: Option<FeatureId>,
     },
+    /// A worker's build run ended well; its folder was saved as a commit another worker can start from.
+    WorkerOutputSaved { snapshot: crate::orchestration::WorkerSnapshot },
+    /// The saved result this worker starts from.
+    WorkerInputPinned { snapshot: crate::orchestration::WorkerSnapshot },
     /// A worker feature took on part of this feature's work.
     WorkerStarted { worker: FeatureId, agent: String, task: String },
     /// The answer to what the agent asked while it waited for one.

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { activityOf, anyRunning, counts, firstAsking, firstFailedCheck, groups, needsCheckAttention, shownState, taskBody, toneOf, verbOf, workerElapsed, workerLine } from "./model";
 
 function worker(id: string, over: Partial<WorkerView> = {}): WorkerView {
-  return { id, title: "API", agent: "codex", state: "working", task: "API\n\nAdd the redeem endpoint", said: null, question: null, files: 0, added: 0, removed: 0, folder: null, branch: null, parent: null, depth: 1, after: [], activity: [], started_ms: null, duration_ms: null, check_running: null, check_failed: null, screen_running: null, screen_result: null, read_only: false, updated_ms: 1, ...over };
+  return { id, title: "API", agent: "codex", state: "working", task: "API\n\nAdd the redeem endpoint", said: null, question: null, files: 0, added: 0, removed: 0, folder: null, branch: null, parent: null, depth: 1, after: [], activity: [], started_ms: null, duration_ms: null, check_running: null, check_failed: null, screen_running: null, screen_result: null, read_only: false, input_from: null, input: null, output: null, updated_ms: 1, ...over };
 }
 
 const view = (workers: WorkerView[]): WorkersView => ({ lead: worker("FEAT-1", { title: "Gift cards", task: "Gift cards", agent: "claude_code", state: "done" }), workers, log: [] });
@@ -61,6 +61,10 @@ describe("orchestration model", () => {
     expect(firstFailedCheck(view([worker("FEAT-2", { state: "done", check_failed: null }), failing]))?.id).toBe("FEAT-3");
     expect(firstFailedCheck(view([{ ...failing, screen_result: { ...screen, passed: true } }]))).toBeNull();
     expect(needsCheckAttention(worker("FEAT-4", { check_failed: "npm test", check_running: "npm test" }))).toBe(false);
+    const from = (commit: string) => ({ worker: "FEAT-2", run_id: "FEAT-2#3", commit, files: [] });
+    const retested = worker("FEAT-5", { state: "working", input: from("bbb") });
+    expect(firstFailedCheck(view([{ ...failing, input: from("aaa") }, retested]))).toBeNull();
+    expect(firstFailedCheck(view([{ ...failing, input: from("aaa") }, { ...retested, state: "failed" }]))?.id).toBe("FEAT-3");
   });
 
   it("merges the log and tool calls newest first", () => {
