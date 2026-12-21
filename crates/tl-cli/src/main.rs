@@ -186,6 +186,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["tidy", ..] => &["wait", "all"],
         ["attempts", ..] => &["wait"],
         ["handoff", ..] => &["draft", "keep-running"],
+        ["report", ..] => &["all", "plain", "mark"],
         _ => &[],
     };
     if let Some(flag) = ctx.args.unknown_flags(known) {
@@ -240,6 +241,41 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             };
             let v = ctx.call(Request::ThreadsGet { repo, id })?;
             Ok(Out::new(v.clone(), show::thread(&v)))
+        }
+        ["ci"] => {
+            let repo = ctx.repo()?;
+            let view: tl_core::ci::CiView = parse(ctx.call(Request::CiList { repo: repo.clone(), refresh: Some(true) })?)?;
+            let here = place::branch();
+            match here.and_then(|b| view.prs.iter().find(|p| p.branch == b)) {
+                Some(pr) => {
+                    let v = ctx.call(Request::CiGet { repo, pr: pr.number.to_string() })?;
+                    let detail: tl_core::ci::CiDetail = parse(v.clone())?;
+                    Ok(Out { result: v, text: show::ci(&detail), code: u8::from(detail.pr.state == tl_core::ci::CiState::Failed) })
+                }
+                None => Ok(Out::new(serde_json::to_value(&view).unwrap_or_default(), show::ci_list(&view))),
+            }
+        }
+        ["ci", pr] => {
+            let repo = ctx.repo()?;
+            let v = ctx.call(Request::CiGet { repo, pr: pr.to_string() })?;
+            let detail: tl_core::ci::CiDetail = parse(v.clone())?;
+            Ok(Out { result: v, text: show::ci(&detail), code: u8::from(detail.pr.state == tl_core::ci::CiState::Failed) })
+        }
+        ["report", rest @ ..] if rest.len() <= 1 => {
+            let period = match rest.first().copied() {
+                None | Some("this-week") => None,
+                Some("last-week") => Some(tl_core::report::Period::LastWeek),
+                Some("since-last") => Some(tl_core::report::Period::SinceLast),
+                Some(other) => return Err(Fail::usage(format!("{other} isn't a period. Use this-week, last-week or since-last, or --from and --to with dates like 2026-03-02."))),
+            };
+            let repo = ctx.repo()?;
+            let (from, to) = (ctx.args.value("from").map(str::to_string), ctx.args.value("to").map(str::to_string));
+            let v = ctx.call(Request::ReportGet { repo: repo.clone(), period, all: Some(ctx.args.flag("all")), from, to })?;
+            let report: tl_core::report::Report = parse(v.clone())?;
+            if ctx.args.flag("mark") {
+                ctx.call(Request::ReportMark { repo, to_ms: report.to_ms })?;
+            }
+            Ok(Out::new(v, if ctx.args.flag("plain") { report.text } else { report.markdown }))
         }
         ["tidy"] => {
             let repo = ctx.repo()?;

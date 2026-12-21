@@ -249,6 +249,22 @@ impl EventStore for SqliteEventStore {
             .map_err(err)
     }
 
+    fn local(&self, key: &str) -> PortResult<Option<String>> {
+        let conn = self.lock()?;
+        match conn.query_row("SELECT value FROM local_state WHERE key = ?1", params![format!("local:{key}")], |r| r.get::<_, String>(0)) {
+            Ok(text) => Ok(Some(text)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(err(e)),
+        }
+    }
+
+    fn set_local(&self, key: &str, value: &str) -> PortResult<()> {
+        self.lock()?
+            .execute("INSERT INTO local_state (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![format!("local:{key}"), value])
+            .map(|_| ())
+            .map_err(err)
+    }
+
     fn tidy(&self) -> PortResult<tl_core::tidy::TidyState> {
         let conn = self.lock()?;
         match conn.query_row("SELECT value FROM local_state WHERE key = 'tidy'", [], |r| r.get::<_, String>(0)) {

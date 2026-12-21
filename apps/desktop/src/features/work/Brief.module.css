@@ -53,3 +53,4 @@
 .switchOn::after { transform: translateX(12px); }
 .switch:focus-visible, .switchOn:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .switch, .switchOn, .switch::after, .switchOn::after { transition: none; } }
+.headActions { display: flex; align-items: center; gap: var(--tl-space-3); }

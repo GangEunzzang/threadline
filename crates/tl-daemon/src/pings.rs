@@ -134,6 +134,18 @@ impl Pings {
         self.queue(repos, p, prefs.debounce_secs);
     }
 
+    /// A pull request's checks failed, or it became ready to merge: told like a feature that needs you, to the same places.
+    pub fn checks(self: &Arc<Self>, repos: &Arc<Repos>, repo: &str, notice: &tl_core::ci::CiNotice) {
+        let kind = if notice.kind == tl_core::ci::CiNoticeKind::Failed { PingKind::Failed } else { PingKind::Ship };
+        let prefs = self.prefs();
+        if !prefs.wants(kind) {
+            return;
+        }
+        let repo_name = std::path::Path::new(repo).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| repo.to_string());
+        let p = Ping { repo: repo.to_string(), repo_name, feature: format!("#{}", notice.number), title: notice.title.clone(), kind, need: notice.text(), link: notice.url.clone() };
+        self.queue(repos, p, prefs.debounce_secs);
+    }
+
     fn queue(self: &Arc<Self>, repos: &Arc<Repos>, p: Ping, debounce: u32) {
         if let Ok(mut pending) = self.pending.lock() {
             pending.retain(|q| !(q.repo == p.repo && q.feature == p.feature));
@@ -314,10 +326,20 @@ pub fn watch(pings: Arc<Pings>, repos: &Arc<Repos>) {
                 Err(broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(broadcast::error::RecvError::Closed) => break,
             };
-            if !line.contains("\"kind\":\"thread\"") {
+            let about_checks = line.contains("\"kind\":\"ci\"");
+            if !about_checks && !line.contains("\"kind\":\"thread\"") {
                 continue;
             }
             let Some(value) = serde_json::from_str::<Value>(&line).ok().and_then(|v| v.get("event").cloned()) else { continue };
+            if about_checks {
+                if value["kind"] == "ci"
+                    && let (Some(repo), Ok(notice)) = (value["repo"].as_str(), serde_json::from_value::<tl_core::ci::CiNotice>(value["notice"].clone()))
+                    && let Some(repos) = weak.upgrade()
+                {
+                    pings.checks(&repos, repo, &notice);
+                }
+                continue;
+            }
             let (Some(repo), Ok(event)) = (value.get("repo").and_then(Value::as_str).map(str::to_string), serde_json::from_value::<tl_core::Event>(value["event"].clone())) else { continue };
             if !ping::may_change(&event.kind) {
                 continue;

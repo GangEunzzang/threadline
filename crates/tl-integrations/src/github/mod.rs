@@ -8,11 +8,29 @@ use std::sync::Arc;
 use tl_core::ports::{PortError, PortResult, PullRequest, PullRequests};
 use tl_core::{t, CheckState, GitHost, MergeStyle, PrCheck, PrComment, PrStatus, PrThreads, Reaction, ReactionCount, ReviewThread, ThreadComment};
 
+mod watch;
+
+/// Whether `gh` can be asked anything.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GhState {
+    Ready,
+    /// Not installed.
+    Missing,
+    SignedOut,
+}
+
 pub trait Gh: Send + Sync {
     /// stdout of `gh <args>` run in `dir`.
     fn run(&self, dir: &Path, args: &[&str]) -> PortResult<String>;
     /// Why gh can't be used; None when it's installed and signed in.
     fn unavailable(&self) -> Option<String>;
+    /// stdout and whether gh succeeded, for calls whose failure still carries an answer: `gh api -i` exits 1 on a 304.
+    fn fetch(&self, dir: &Path, args: &[&str]) -> PortResult<(bool, String)> {
+        self.run(dir, args).map(|out| (true, out))
+    }
+    fn state(&self) -> GhState {
+        if self.unavailable().is_some() { GhState::SignedOut } else { GhState::Ready }
+    }
 }
 
 pub struct GhCommand;
@@ -26,6 +44,23 @@ impl Gh for GhCommand {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     }
 
+    fn fetch(&self, dir: &Path, args: &[&str]) -> PortResult<(bool, String)> {
+        let out = Command::new("gh").args(args).current_dir(dir).output().map_err(|e| PortError::new(format!("gh: {e}")))?;
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        if !out.status.success() && text.trim().is_empty() {
+            return Err(PortError::new(String::from_utf8_lossy(&out.stderr).trim().to_string()));
+        }
+        Ok((out.status.success(), text))
+    }
+
+    fn state(&self) -> GhState {
+        match Command::new("gh").args(["auth", "token"]).output() {
+            Err(_) => GhState::Missing,
+            Ok(out) if !out.status.success() || out.stdout.iter().all(u8::is_ascii_whitespace) => GhState::SignedOut,
+            Ok(_) => GhState::Ready,
+        }
+    }
+
     fn unavailable(&self) -> Option<String> {
         match Command::new("gh").args(["auth", "status"]).output() {
             Err(_) => Some(t!("Install the GitHub CLI (gh) to open pull requests from here.", "여기서 PR을 열려면 GitHub CLI(gh)를 설치해 주세요.")),
@@ -37,11 +72,12 @@ impl Gh for GhCommand {
 
 pub struct Github {
     gh: Arc<dyn Gh>,
+    watch: watch::Cache,
 }
 
 impl Github {
     pub fn new(gh: Arc<dyn Gh>) -> Self {
-        Self { gh }
+        Self { gh, watch: watch::Cache::default() }
     }
 
     fn json(&self, dir: &Path, args: &[&str]) -> PortResult<Value> {
@@ -157,7 +193,7 @@ impl PullRequests for Github {
     }
 
     fn recent(&self, dir: &Path, days: u32) -> PortResult<Vec<tl_core::capture::PrInfo>> {
-        let list = self.json(dir, &["pr", "list", "--state", "all", "--limit", "300", "--json", "number,title,url,state,isDraft,headRefName,createdAt,mergedAt,closedAt,updatedAt"])?;
+        let list = self.json(dir, &["pr", "list", "--state", "all", "--limit", "300", "--json", "number,title,url,state,isDraft,headRefName,createdAt,mergedAt,closedAt,updatedAt,body"])?;
         let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64) - i64::from(days) * 86_400_000;
         Ok(parse_recent(&list, since))
     }
@@ -206,6 +242,9 @@ impl PullRequests for Github {
 
 type MergeSettings = (Vec<MergeStyle>, bool);
 
+/// How much of a pull request's description is kept with collected work.
+const BODY_CHARS: usize = 800;
+
 pub(crate) fn parse_open(list: &Value) -> Vec<tl_core::automation::OpenPr> {
     list.as_array()
         .into_iter()
@@ -239,7 +278,7 @@ pub(crate) fn parse_recent(list: &Value, since_ms: i64) -> Vec<tl_core::capture:
             if when(p, "updatedAt").unwrap_or(at_ms) < since_ms {
                 return None;
             }
-            Some(PrInfo { number: p.get("number")?.as_u64()?, title: text(p, "title"), url: text(p, "url"), state, branch: text(p, "headRefName"), at_ms })
+            Some(PrInfo { number: p.get("number")?.as_u64()?, title: text(p, "title"), url: text(p, "url"), state, branch: text(p, "headRefName"), at_ms, body: Some(text(p, "body").chars().take(BODY_CHARS).collect::<String>()).filter(|b| !b.trim().is_empty()) })
         })
         .collect()
 }

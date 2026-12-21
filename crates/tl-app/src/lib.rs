@@ -14,6 +14,7 @@ pub mod library;
 pub mod qa;
 pub mod record;
 pub mod release;
+pub mod report;
 pub mod resources;
 pub mod housekeeping;
 pub mod issues;
@@ -138,6 +139,11 @@ struct Inner {
     pr_polls: Mutex<HashMap<FeatureId, ship::Poll>>,
     /// The host's last answer per open pull request, for features shown next to another one.
     pr_seen: Mutex<HashMap<FeatureId, tl_core::PrStatus>>,
+    /// Remote checks of your open pull requests, whoever opened them and wherever.
+    ci: Mutex<ship::CiBook>,
+    ci_listener: Mutex<Option<ship::CiListener>>,
+    ci_polling: std::sync::atomic::AtomicBool,
+    report_listener: Mutex<Option<report::ReportListener>>,
     /// Reply drafts in progress by feature and thread; the handle arrives once the agent has started.
     reply_drafts: Mutex<HashMap<(FeatureId, String), PendingRun>>,
     /// Tool rules allowed once, used by the feature's next run.
@@ -229,6 +235,10 @@ impl App {
                 reschedule: std::sync::atomic::AtomicBool::new(false),
                 parallel: std::sync::atomic::AtomicUsize::new(tl_core::machine::PARALLEL_AGENTS_DEFAULT as usize),
                 pr_seen: Mutex::new(HashMap::new()),
+                ci: Mutex::new(ship::CiBook::default()),
+                ci_listener: Mutex::new(None),
+                ci_polling: std::sync::atomic::AtomicBool::new(false),
+                report_listener: Mutex::new(None),
                 reply_drafts: Mutex::new(HashMap::new()),
                 sleep: Mutex::new(resources::Sleep::load(ports_store.as_ref())),
             }),

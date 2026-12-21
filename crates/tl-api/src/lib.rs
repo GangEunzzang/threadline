@@ -983,6 +983,47 @@ pub enum Request {
     /// Makes a feature out of a collected thread; the thread keeps its history.
     #[serde(rename = "threads.adopt")]
     ThreadsAdopt { repo: String, id: String },
+    /// Remote checks of your open pull requests in a repository; `refresh` asks the host now.
+    #[serde(rename = "ci.list")]
+    CiList { repo: String, #[serde(default)] #[ts(optional)] refresh: Option<bool> },
+    /// One pull request (a number, `#12`, its address or its branch) with what failed and the relevant part of the failing jobs' logs.
+    #[serde(rename = "ci.get")]
+    CiGet { repo: String, pr: String },
+    /// Sends the failing log to the session that can fix it: the feature's agent, an agent in a Threadline terminal, or back to copy.
+    #[serde(rename = "ci.send")]
+    CiSend { repo: String, pr: String },
+    /// Saves whether checks are watched and whether ready pull requests are merged for the repository.
+    #[serde(rename = "ci.set")]
+    CiSet { repo: String, settings: tl_core::ci::CiSettings },
+    /// A report of what was done, what is in progress and what is next, from the repository's features and collected threads.
+    /// `from` and `to` (`2026-03-02`, local days, both included) pick a range of their own; `all` covers every repository in the sidebar.
+    #[serde(rename = "report.get")]
+    ReportGet {
+        repo: String,
+        #[serde(default)]
+        #[ts(optional)]
+        period: Option<tl_core::report::Period>,
+        #[serde(default)]
+        #[ts(optional)]
+        all: Option<bool>,
+        #[serde(default)]
+        #[ts(optional)]
+        from: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        to: Option<String>,
+    },
+    /// The repository's report template, schedule and the report last prepared on schedule.
+    #[serde(rename = "report.settings")]
+    ReportSettings { repo: String },
+    #[serde(rename = "report.set")]
+    ReportSet { repo: String, settings: tl_core::report::ReportSettings },
+    /// Remembers where the report just copied ended, for "since the last report".
+    #[serde(rename = "report.mark")]
+    ReportMark { repo: String, #[ts(type = "number")] to_ms: i64 },
+    /// Asks the repository's agent to reword a report; the answer is used only when every entry, number and link is still there.
+    #[serde(rename = "report.polish")]
+    ReportPolish { repo: String, markdown: String },
     /// The feature's agent browser as its pane shows it.
     #[serde(rename = "agent_browser.get")]
     AgentBrowserGet { repo: String, id: FeatureId },
@@ -1273,6 +1314,10 @@ pub enum DaemonEvent {
     AgentBrowser { repo: String, id: String },
     /// What is collected for a repository from outside Threadline changed: a session, its state, or the threads.
     Capture { repo: String },
+    /// The checks of a repository's open pull requests changed; `notice` when one failed, became ready to merge or was merged.
+    Ci { repo: String, notice: Option<tl_core::ci::CiNotice> },
+    /// A report was prepared on schedule for a repository; it waits in the app and was sent nowhere.
+    Report { repo: String, #[ts(type = "number")] from_ms: i64, #[ts(type = "number")] to_ms: i64 },
 }
 
 /// Where a phone request may go.

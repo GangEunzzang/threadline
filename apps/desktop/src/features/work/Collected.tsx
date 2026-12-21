@@ -1,6 +1,7 @@
-import type { RepoInfo, WorkThread } from "@threadline/api-client";
+import type { CiView, RepoInfo, WorkThread } from "@threadline/api-client";
 import { Icon } from "@threadline/ui";
 import { useState } from "react";
+import { CiMark, mostPressing, watchedOf } from "../../entities/ci";
 import { liveOf, threadCounts, threadTag, ThreadMark, useThreadStateText } from "../../entities/outside";
 import { agentName } from "../../shared/agentName";
 import { useT, type Dict } from "../../shared/i18n";
@@ -65,7 +66,7 @@ export function useThreadSummary() {
   };
 }
 
-function Row({ repo, thread }: { repo: RepoInfo; thread: WorkThread }) {
+function Row({ repo, thread, ci }: { repo: RepoInfo; thread: WorkThread; ci?: CiView }) {
   const t = useT(text);
   const open = useOpenThread();
   const stateText = useThreadStateText();
@@ -77,6 +78,7 @@ function Row({ repo, thread }: { repo: RepoInfo; thread: WorkThread }) {
   const who = live?.state === "working" ? t("agentWorking", { agent: agentName(live.agent) }) : stateText(thread.state);
   const dot = thread.state === "waiting" ? "you" : thread.state === "working" ? "running" : thread.state === "merged" ? "done" : "idle";
   const name = tag ? `${tag} ${thread.title}` : thread.title;
+  const checks = live ? null : mostPressing(watchedOf(ci, thread).filter((p) => p.state !== "none"));
   return (
     <button className={styles.row} data-nav onClick={() => open(repo, thread.id)} aria-label={t("open", { name, repo: repo.name })}>
       <ThreadMark state={thread.state} />
@@ -84,9 +86,15 @@ function Row({ repo, thread }: { repo: RepoInfo; thread: WorkThread }) {
       <span className={styles.name} title={thread.title}>
         {thread.title}
       </span>
-      <span className={styles.note} title={live?.detail ?? live?.title ?? summary(thread)}>
-        {live?.detail ?? (live ? live.title : summary(thread))}
-      </span>
+      {checks ? (
+        <span className={styles.noteMark}>
+          <CiMark pr={checks} />
+        </span>
+      ) : (
+        <span className={styles.note} title={live?.detail ?? live?.title ?? summary(thread)}>
+          {live?.detail ?? (live ? live.title : summary(thread))}
+        </span>
+      )}
       <span className={styles.whoCell}>
         <span className={styles.who}>
           <span className={`${styles.dot} ${styles[`dot_${dot}`] ?? ""}`} aria-hidden />
@@ -106,7 +114,7 @@ function Row({ repo, thread }: { repo: RepoInfo; thread: WorkThread }) {
 const FEW = 12;
 
 /** A repository's collected threads, under its features and marked as collected. */
-export function CollectedCard({ repo, threads }: { repo: RepoInfo; threads: WorkThread[] }) {
+export function CollectedCard({ repo, threads, ci }: { repo: RepoInfo; threads: WorkThread[]; ci?: CiView }) {
   const t = useT(text);
   const [all, setAll] = useState(false);
   if (threads.length === 0) return null;
@@ -120,7 +128,7 @@ export function CollectedCard({ repo, threads }: { repo: RepoInfo; threads: Work
       </div>
       <div className={styles.card}>
         {shown.map((thread) => (
-          <Row key={thread.id} repo={repo} thread={thread} />
+          <Row key={thread.id} repo={repo} thread={thread} ci={ci} />
         ))}
         {threads.length > FEW && (
           <button className={styles.showAll} onClick={() => setAll((v) => !v)} aria-expanded={all}>
