@@ -279,7 +279,7 @@ export function WorkScreen() {
   const [source, setSource] = useState<Source>("all");
   const [query, setQuery] = useState("");
   const [offered, setOffered] = useState(() => localStorage.getItem(OFFER_KEY) !== "seen");
-  const outside = useThreadsOf(loads.filter((l) => !l.gone).map((l) => l.repo));
+  const outside = useThreadsOf(loads.filter((l) => l.data).map((l) => l.repo));
   const threadsOf = (repo: string) => collected(outside.find((o) => o.repo.path === repo)?.data);
   const anyCollected = outside.some((o) => (o.data?.length ?? 0) > 0);
   const shown = anyCollected ? source : "all";
