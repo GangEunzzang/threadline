@@ -181,21 +181,21 @@ mod tests {
     fn a_session_in_a_collected_repository_or_its_worktree_is_reported() {
         let d = std::env::temp_dir().join(format!("tl-hook-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        let (repo, tree, other) = (d.join("api"), d.join("elsewhere/api-nex-7"), d.join("notes"));
-        std::fs::create_dir_all(repo.join(".git/worktrees/api-nex-7")).expect("dir");
+        let (repo, tree, other) = (d.join("api"), d.join("elsewhere/api-eng-7"), d.join("notes"));
+        std::fs::create_dir_all(repo.join(".git/worktrees/api-eng-7")).expect("dir");
         std::fs::create_dir_all(repo.join("app")).expect("dir");
         std::fs::create_dir_all(tree.join("app")).expect("dir");
         std::fs::create_dir_all(other.join(".git")).expect("dir");
         std::fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").expect("write");
-        std::fs::write(tree.join(".git"), format!("gitdir: {}\n", repo.join(".git/worktrees/api-nex-7").display())).expect("write");
-        std::fs::write(repo.join(".git/worktrees/api-nex-7/commondir"), "../..\n").expect("write");
-        std::fs::write(repo.join(".git/worktrees/api-nex-7/HEAD"), "ref: refs/heads/feature/NEX-7-export\n").expect("write");
-        assert_eq!(checkout(&tree.join("app")), Some(Checkout { repo: repo.clone(), worktree: tree.clone(), branch: Some("feature/NEX-7-export".into()) }));
+        std::fs::write(tree.join(".git"), format!("gitdir: {}\n", repo.join(".git/worktrees/api-eng-7").display())).expect("write");
+        std::fs::write(repo.join(".git/worktrees/api-eng-7/commondir"), "../..\n").expect("write");
+        std::fs::write(repo.join(".git/worktrees/api-eng-7/HEAD"), "ref: refs/heads/feature/ENG-7-export\n").expect("write");
+        assert_eq!(checkout(&tree.join("app")), Some(Checkout { repo: repo.clone(), worktree: tree.clone(), branch: Some("feature/ENG-7-export".into()) }));
 
         let collected = vec![repo.to_string_lossy().into_owned()];
         let hook = |cwd: &Path, more: &str| format!(r#"{{"session_id":"abc","hook_event_name":"UserPromptSubmit","prompt":"export the rows","cwd":"{}"{more}}}"#, cwd.display());
         let v = outside("claude_code", &hook(&tree.join("app"), ""), None, &collected, 1_000).expect("reported");
-        assert_eq!((v["repo"].as_str(), v["worktree"].as_str(), v["branch"].as_str()), (collected.first().map(String::as_str), tree.to_str(), Some("feature/NEX-7-export")));
+        assert_eq!((v["repo"].as_str(), v["worktree"].as_str(), v["branch"].as_str()), (collected.first().map(String::as_str), tree.to_str(), Some("feature/ENG-7-export")));
         assert_eq!((v["session"].as_str(), v["prompt"].as_str(), v["at_ms"].as_i64()), (Some("abc"), Some("export the rows"), Some(1_000)));
         let parsed: tl_api::Request = serde_json::from_value(json!({ "method": "capture.report", "params": v })).expect("the service reads it");
         assert!(matches!(parsed, tl_api::Request::CaptureReport { .. }));

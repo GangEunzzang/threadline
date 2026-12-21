@@ -45,7 +45,7 @@ session: SessionView,
  */
 branch_from: string | null, 
 /**
- * The collected thread (`issue:NEX-1`, `branch:x`) this feature was adopted from.
+ * The collected thread (`issue:ENG-1`, `branch:x`) this feature was adopted from.
  */
 adopted_thread?: string, 
 /**

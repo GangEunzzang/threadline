@@ -73,40 +73,40 @@ export default {
     });
     await t.step("All work lists the collected threads under the repository", async () => {
       await allWork(t);
-      await t.see(row("NEX-41"));
-      const text = await row("NEX-41").innerText();
-      for (const part of ["NEX-41", "Bulk export of orders", "3 PRs", "4 commits", "1 session", "In review", "#14"]) if (!text.includes(part)) throw new Error(`the NEX-41 row lacks "${part}": ${text}`);
-      await t.see(row("NEX-52"));
-      if (!(await row("NEX-52").innerText()).includes("Merged")) throw new Error("NEX-52 landed");
+      await t.see(row("ENG-41"));
+      const text = await row("ENG-41").innerText();
+      for (const part of ["ENG-41", "Bulk export of orders", "3 PRs", "4 commits", "1 session", "In review", "#14"]) if (!text.includes(part)) throw new Error(`the ENG-41 row lacks "${part}": ${text}`);
+      await t.see(row("ENG-52"));
+      if (!(await row("ENG-52").innerText()).includes("Merged")) throw new Error("ENG-52 landed");
       await t.see(main(t).getByRole("group", { name: "Collected" }).getByText("Collected"));
     });
     await t.step("Filter to collected work and find an issue", async () => {
       await t.tap(main(t).getByRole("tab", { name: "Collected", exact: true }));
-      await main(t).getByLabel("Find work").fill("nex-52");
-      await t.see(row("NEX-52"));
-      if (await row("NEX-41").count()) throw new Error("NEX-41 doesn't match nex-52");
+      await main(t).getByLabel("Find work").fill("eng-52");
+      await t.see(row("ENG-52"));
+      if (await row("ENG-41").count()) throw new Error("ENG-41 doesn't match eng-52");
       await main(t).getByLabel("Find work").fill("#12");
-      await t.see(row("NEX-41"));
+      await t.see(row("ENG-41"));
       await main(t).getByLabel("Find work").fill("");
       await t.tap(main(t).getByRole("tab", { name: "In review" }));
-      await t.see(row("NEX-41"));
-      if (await row("NEX-52").count()) throw new Error("NEX-52 isn't in review");
+      await t.see(row("ENG-41"));
+      if (await row("ENG-52").count()) throw new Error("ENG-52 isn't in review");
       await t.tap(main(t).getByRole("tab", { name: /^All/ }).first());
       await t.tap(main(t).getByRole("tab", { name: "Everything" }));
     });
     await t.step("A Claude Code session in a worktree elsewhere shows as working", async () => {
       fireHook(t, dataDir, "claude_code", worktree, "UserPromptSubmit", { session_id: SESSION, prompt: "Retry failed exports with a backoff\n\nThree tries, then give up and report which rows failed." });
       fireHook(t, dataDir, "claude_code", worktree, "PostToolUse", { session_id: SESSION, tool_name: "Edit", tool_input: { file_path: join(worktree, "app/orders/retry.py") } });
-      await t.see(row("NEX-41").getByText("Claude Code working"), 15_000);
+      await t.see(row("ENG-41").getByText("Claude Code working"), 15_000);
       await t.see(t.page.locator("aside").getByText("1 working outside Threadline"));
       clean(t.repo);
     });
     await t.step("It asks for permission: waiting on you, in All work and the Brief", async () => {
       fireHook(t, dataDir, "claude_code", worktree, "Notification", { session_id: SESSION, message: "Claude needs your permission to use Bash", notification_type: "permission_prompt" });
-      await t.see(row("NEX-41").getByText("Waiting on you"), 15_000);
-      await t.see(row("NEX-41").getByText("Claude needs your permission to use Bash"));
+      await t.see(row("ENG-41").getByText("Waiting on you"), 15_000);
+      await t.see(row("ENG-41").getByText("Claude needs your permission to use Bash"));
       await t.tap(main(t).getByRole("tab", { name: "Needs me" }));
-      await t.see(row("NEX-41"));
+      await t.see(row("ENG-41"));
       await t.tap(t.page.locator("aside").getByRole("button", { name: /^Brief/ }));
       const group = main(t).getByRole("region", { name: "Running outside Threadline" });
       await t.see(group.getByText("Retry failed exports with a backoff"));
@@ -135,7 +135,7 @@ export default {
       fireHook(t, dataDir, "claude_code", worktree, "Stop", { session_id: SESSION });
       fireHook(t, dataDir, "claude_code", worktree, "SessionEnd", { session_id: SESSION, reason: "exit" });
       await t.until(async () => (await t.rpc("capture.live")).length === 0, { what: "no live session" });
-      const thread = (await t.rpc("threads.find", { repo: t.repo, query: "NEX-41" }))[0];
+      const thread = (await t.rpc("threads.find", { repo: t.repo, query: "ENG-41" }))[0];
       if (thread.state !== "in_review" || thread.sessions.length !== 2) throw new Error(JSON.stringify(thread).slice(0, 400));
       clean(t.repo);
     });
@@ -143,15 +143,15 @@ export default {
       await t.theme("dark");
       await t.see(main(t).getByRole("heading", { name: "Bulk export of orders" }));
       await allWork(t);
-      await t.see(row("NEX-41"));
+      await t.see(row("ENG-41"));
     });
     await t.step("Make it a feature: spec, design and build apply, and the history stays", async () => {
-      await t.tap(row("NEX-41"));
+      await t.tap(row("ENG-41"));
       await t.tap(t.page.getByRole("button", { name: "Make it a feature" }));
       await t.see(t.page.getByRole("tab", { name: /Spec/ }).first(), 15_000);
       const features = await t.rpc("features.list", { repo: t.repo });
-      const f = features.find((x) => x.adopted_thread === "issue:NEX-41");
-      if (!f || !f.title.startsWith("NEX-41 Bulk export of orders") || f.branch_from !== "mina/nex-41-retry") throw new Error(JSON.stringify(features.map((x) => [x.id, x.title, x.branch_from, x.adopted_thread])));
+      const f = features.find((x) => x.adopted_thread === "issue:ENG-41");
+      if (!f || !f.title.startsWith("ENG-41 Bulk export of orders") || f.branch_from !== "mina/eng-41-retry") throw new Error(JSON.stringify(features.map((x) => [x.id, x.title, x.branch_from, x.adopted_thread])));
       if (!f.spec.includes("#14 Retry failed exports (open)")) throw new Error(f.spec);
       await t.tap(t.page.getByRole("button", { name: "More", exact: true }));
       await t.tap(t.page.getByRole("menuitem", { name: "Collected history" }));
@@ -159,7 +159,7 @@ export default {
       await t.see(main(t).getByRole("region", { name: "Pull requests" }).getByText("#11", { exact: true }));
       await allWork(t);
       await t.see(main(t).getByRole("button", { name: new RegExp(`Open ${f.id} in`) }));
-      await t.until(async () => (await row("NEX-41").count()) === 0, { what: "the adopted thread to show as its feature only" });
+      await t.until(async () => (await row("ENG-41").count()) === 0, { what: "the adopted thread to show as its feature only" });
     });
     await t.step("Korean", async () => {
       await t.lang("ko");
@@ -199,19 +199,19 @@ export default {
       fireHook(t, nobody, "claude_code", t.repo, "UserPromptSubmit", { session_id: "x", prompt: "nobody collects here" });
       if (existsSync(nobody)) throw new Error("the hook must not start the service or leave files where nothing is collected");
       const spool = join(dataDir, "capture", "spool.jsonl");
-      fireHook(t, dataDir, "claude_code", t.repo, "UserPromptSubmit", { session_id: "while-away", prompt: "NEX-52 check the rounding again" }, { THREADLINE_SOCKET: join(t.work, "no-such.sock") });
+      fireHook(t, dataDir, "claude_code", t.repo, "UserPromptSubmit", { session_id: "while-away", prompt: "ENG-52 check the rounding again" }, { THREADLINE_SOCKET: join(t.work, "no-such.sock") });
       if (!existsSync(spool) || readFileSync(spool, "utf8").trim().split("\n").length !== 1) throw new Error("the call wasn't kept");
       const live = await t.until(async () => (await t.rpc("capture.live")).find((l) => l.session === "while-away"), { what: "the kept call to be read" });
-      if (live.thread !== "issue:NEX-52" || existsSync(spool)) throw new Error(JSON.stringify(live));
+      if (live.thread !== "issue:ENG-52" || existsSync(spool)) throw new Error(JSON.stringify(live));
     });
     await t.step("threadline threads lists, finds and shows them", async () => {
       const list = JSON.parse(await tl(t, "threads", "--json")).result;
-      if (!list.some((x) => x.id === "issue:NEX-41") || !list.some((x) => x.id === "issue:NEX-52")) throw new Error(list.map((x) => x.id).join(", "));
+      if (!list.some((x) => x.id === "issue:ENG-41") || !list.some((x) => x.id === "issue:ENG-52")) throw new Error(list.map((x) => x.id).join(", "));
       const byUrl = JSON.parse(await tl(t, "threads", "find", "https://github.com/acme/orders-api/pull/12", "--json")).result;
-      if (byUrl.length !== 1 || byUrl[0].issue_key !== "NEX-41") throw new Error(JSON.stringify(byUrl.map((x) => x.id)));
-      const text = await tl(t, "threads", "find", "nex-52");
-      if (!text.includes("NEX-52") || !text.includes("1 PR")) throw new Error(text);
-      const shown = await tl(t, "threads", "show", "NEX-41");
+      if (byUrl.length !== 1 || byUrl[0].issue_key !== "ENG-41") throw new Error(JSON.stringify(byUrl.map((x) => x.id)));
+      const text = await tl(t, "threads", "find", "eng-52");
+      if (!text.includes("ENG-52") || !text.includes("1 PR")) throw new Error(text);
+      const shown = await tl(t, "threads", "show", "ENG-41");
       for (const part of ["#11 Bulk export of orders (merged)", "#14 Retry failed exports (open)", "Changed: app/orders", "retry a failed export"]) if (!shown.includes(part)) throw new Error(`threads show lacks "${part}":\n${shown}`);
     });
     await t.step("Delete what was collected: the sessions go, the choice stays", async () => {

@@ -298,7 +298,7 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         name: "work_threads",
         title: "Work collected outside Threadline",
-        description: "Threads of work done outside Threadline (Claude Code and Codex sessions in other terminals, commits, pull requests), grouped by issue key, else branch, else pull request. Pass `find` (an issue key like NEX-1374, a pull request number like #32 or its address, or text) to narrow it. Each thread has id, title, issue_key, state (waiting, working, in_review, local, merged, quiet), its sessions, pull requests, commit count and the folders it changed. Empty until collecting is turned on for the repository in Settings.",
+        description: "Threads of work done outside Threadline (Claude Code and Codex sessions in other terminals, commits, pull requests), grouped by issue key, else branch, else pull request. Pass `find` (an issue key like ENG-482, a pull request number like #32 or its address, or text) to narrow it. Each thread has id, title, issue_key, state (waiting, working, in_review, local, merged, quiet), its sessions, pull requests, commit count and the folders it changed. Empty until collecting is turned on for the repository in Settings.",
         schema: || schema(json!({ "find": { "type": "string", "description": "An issue key, a pull request number or address, or text in a title or branch." } }), &[]),
         read_only: true,
         destructive: false,
@@ -307,7 +307,7 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         name: "work_thread",
         title: "One collected thread",
-        description: "One thread from work_threads by id (`issue:NEX-1374`, `branch:feat/x`), issue key or pull request number: what was asked in each session (full prompts), its commits with files, pull requests with state, changed folders and a timeline.",
+        description: "One thread from work_threads by id (`issue:ENG-482`, `branch:feat/x`), issue key or pull request number: what was asked in each session (full prompts), its commits with files, pull requests with state, changed folders and a timeline.",
         schema: || schema(json!({ "thread": { "type": "string", "description": "The thread's id, its issue key, or a pull request number like #32." } }), &["thread"]),
         read_only: true,
         destructive: false,

@@ -710,12 +710,12 @@ mod tests {
         init_repo(&dir, "Start").expect("init");
         let me = ["-c", "user.name=Mina", "-c", "user.email=mina@example.com"];
         let run = |args: &[&str]| git(&dir, &me.iter().copied().chain(args.iter().copied()).collect::<Vec<_>>()).expect("git");
-        run(&["checkout", "--quiet", "-b", "feature/NEX-7-export"]);
+        run(&["checkout", "--quiet", "-b", "feature/ENG-7-export"]);
         std::fs::write(dir.join("app/export.py"), "x\n").expect("write");
         run(&["add", "-A"]);
         run(&["commit", "--quiet", "-m", "export rows"]);
         run(&["checkout", "--quiet", "main"]);
-        run(&["merge", "--quiet", "--no-ff", "-m", "Merge pull request #5 from acme/feature/NEX-7-export\n\nNEX-7 Export rows", "feature/NEX-7-export"]);
+        run(&["merge", "--quiet", "--no-ff", "-m", "Merge pull request #5 from acme/feature/ENG-7-export\n\nENG-7 Export rows", "feature/ENG-7-export"]);
         run(&["checkout", "--quiet", "-b", "spike"]);
         std::fs::write(dir.join("app/한글.py"), "y\n").expect("write");
         run(&["add", "-A"]);
@@ -724,11 +724,11 @@ mod tests {
         assert_eq!(h.default_branch, "main");
         assert_eq!(h.commits.len(), 4);
         let merge = h.commits.iter().find(|c| c.parents.len() == 2).expect("the merge");
-        assert_eq!((merge.subject.as_str(), merge.body.as_str()), ("Merge pull request #5 from acme/feature/NEX-7-export", "NEX-7 Export rows"));
+        assert_eq!((merge.subject.as_str(), merge.body.as_str()), ("Merge pull request #5 from acme/feature/ENG-7-export", "ENG-7 Export rows"));
         assert_eq!(h.default_tips.iter().map(String::as_str).collect::<Vec<_>>(), [merge.sha.as_str()]);
         let spike = h.commits.iter().find(|c| c.subject == "try it").expect("the spike");
         assert_eq!((spike.author.as_str(), spike.files.as_slice()), ("Mina", &["app/한글.py".to_string()][..]));
-        assert!(h.branches.iter().any(|(n, sha)| n == "spike" && *sha == spike.sha) && h.branches.iter().any(|(n, _)| n == "feature/NEX-7-export"));
+        assert!(h.branches.iter().any(|(n, sha)| n == "spike" && *sha == spike.sha) && h.branches.iter().any(|(n, _)| n == "feature/ENG-7-export"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

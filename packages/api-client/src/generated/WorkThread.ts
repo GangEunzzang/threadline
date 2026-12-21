@@ -11,7 +11,7 @@ import type { ThreadState } from "./ThreadState";
  */
 export type WorkThread = { 
 /**
- * `issue:NEX-1374`, `branch:feat/x` or `pr:12`.
+ * `issue:ENG-482`, `branch:feat/x` or `pr:12`.
  */
 id: string, kind: ThreadKind, title: string, issue_key: string | null, 
 /**

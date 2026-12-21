@@ -328,7 +328,7 @@ pub struct FeatureView {
     pub session: crate::session::SessionView,
     /// The branch the feature starts from, when it isn't the repository's default.
     pub branch_from: Option<String>,
-    /// The collected thread (`issue:NEX-1`, `branch:x`) this feature was adopted from.
+    /// The collected thread (`issue:ENG-1`, `branch:x`) this feature was adopted from.
     #[serde(default)]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub adopted_thread: Option<String>,

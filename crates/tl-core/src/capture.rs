@@ -75,7 +75,7 @@ impl IssueKeys {
         self.exact.as_ref()?.find_iter(text).map(|m| m.as_str().to_string()).find(|k| FeatureId::parse(k).is_none())
     }
 
-    /// Branch names often carry the key in lower case (`mina/nex-12-export`). It counts when titles use the same prefix,
+    /// Branch names often carry the key in lower case (`mina/eng-12-export`). It counts when titles use the same prefix,
     /// or, with no titles to go by, when it starts a part of the name and isn't a word like `utf-8`.
     pub fn in_branch(&self, branch: &str, prefixes: &HashSet<String>) -> Option<String> {
         if let Some(key) = self.first(branch) {
@@ -539,7 +539,7 @@ pub struct TimelineItem {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct WorkThread {
-    /// `issue:NEX-1374`, `branch:feat/x` or `pr:12`.
+    /// `issue:ENG-482`, `branch:feat/x` or `pr:12`.
     pub id: String,
     pub kind: ThreadKind,
     pub title: String,
@@ -982,32 +982,32 @@ mod tests {
     }
 
     fn call(session: &str, event: &str, at: i64) -> CaptureCall {
-        CaptureCall { agent: "claude_code".into(), session: session.into(), cwd: "/r".into(), worktree: "/r".into(), branch: Some("feature/NEX-1374-bulk-send".into()), hook: HookCall { event: event.into(), ..Default::default() }, file: None, at_ms: at }
+        CaptureCall { agent: "claude_code".into(), session: session.into(), cwd: "/r".into(), worktree: "/r".into(), branch: Some("feature/ENG-482-export".into()), hook: HookCall { event: event.into(), ..Default::default() }, file: None, at_ms: at }
     }
 
     /// main: a ← M1 (PR 31, two commits) ← M2 (PR 32, one commit) ← s (squash PR 33) ← d (direct); plus an unmerged branch and a native one.
     fn history() -> History {
-        let mut m1 = commit("m1", &["a", "b2"], "Merge pull request #31 from acme/feature/NEX-1374-bulk-send", 300, &[]);
-        m1.body = "NEX-1374 Review and schedule bulk messages".into();
-        let mut m2 = commit("m2", &["m1", "c1"], "Merge pull request #32 from acme/feature/NEX-1374-channels", 500, &[]);
-        m2.body = "Connect push and mail channels (NEX-1374)".into();
+        let mut m1 = commit("m1", &["a", "b2"], "Merge pull request #31 from acme/feature/ENG-482-export", 300, &[]);
+        m1.body = "ENG-482 Export orders as CSV".into();
+        let mut m2 = commit("m2", &["m1", "c1"], "Merge pull request #32 from acme/feature/ENG-482-channels", 500, &[]);
+        m2.body = "Filter the export by status (ENG-482)".into();
         History {
             commits: vec![
                 commit("t1", &["d"], "FEAT-3: Add a coupon field", 900, &["app/cart/coupon.py"]),
-                commit("u2", &["u1"], "wip retry", 800, &["app/notification/retry.py", "tests/notification/test_retry.py"]),
-                commit("u1", &["d"], "retry failed sends", 750, &["app/notification/retry.py"]),
+                commit("u2", &["u1"], "wip retry", 800, &["app/orders/retry.py", "tests/orders/test_retry.py"]),
+                commit("u1", &["d"], "retry failed exports", 750, &["app/orders/retry.py"]),
                 commit("d", &["s"], "Bump the linter", 700, &["pyproject.toml"]),
-                commit("s", &["m2"], "NEX-1401 Fix attendance rounding (#33)", 600, &["app/attend/service.py", "tests/attend/test_service.py"]),
+                commit("s", &["m2"], "ENG-507 Fix order total rounding (#33)", 600, &["app/billing/service.py", "tests/billing/test_service.py"]),
                 m2,
-                commit("c1", &["m1"], "push and mail", 450, &["app/notification/push.py", "app/notification/mail.py", "worker/tasks/send.py"]),
+                commit("c1", &["m1"], "csv and json", 450, &["app/orders/csv.py", "app/orders/json.py", "worker/tasks/export.py"]),
                 m1,
-                commit("b2", &["b1"], "schedule", 250, &["app/notification/schedule.py", "tests/notification/test_schedule.py"]),
-                commit("b1", &["a"], "review", 200, &["app/notification/review.py", "app/acl/rules.py"]),
+                commit("b2", &["b1"], "schedule", 250, &["app/orders/schedule.py", "tests/orders/test_schedule.py"]),
+                commit("b1", &["a"], "review", 200, &["app/orders/review.py", "app/acl/rules.py"]),
                 commit("a", &[], "Start", 100, &["README.md"]),
             ],
             default_branch: "main".into(),
             default_tips: vec!["d".into()],
-            branches: vec![("feature/NEX-1374-retry".into(), "u2".into()), ("thread/feat-3-coupon".into(), "t1".into())],
+            branches: vec![("feature/ENG-482-retry".into(), "u2".into()), ("thread/feat-3-coupon".into(), "t1".into())],
         }
     }
 
@@ -1018,15 +1018,15 @@ mod tests {
     #[test]
     fn hook_calls_build_a_session() {
         let mut first = call("s1", "UserPromptSubmit", 10);
-        first.hook.prompt = Some("Add bulk sends\n\nwith a review step".into());
+        first.hook.prompt = Some("Add an order export\n\nwith a preview step".into());
         let mut s = OutsideSession::start(&first);
         assert!(!s.apply(&first));
-        assert_eq!((s.state, s.title().as_str(), s.prompts[0].text.as_str()), (TermAgentState::Working, "Add bulk sends", "Add bulk sends\n\nwith a review step"));
+        assert_eq!((s.state, s.title().as_str(), s.prompts[0].text.as_str()), (TermAgentState::Working, "Add an order export", "Add an order export\n\nwith a preview step"));
         let mut edit = call("s1", "PostToolUse", 20);
-        edit.file = Some("/r/app/notification/bulk.py".into());
+        edit.file = Some("/r/app/orders/export.py".into());
         s.apply(&edit);
         s.apply(&edit);
-        assert_eq!(s.files, ["app/notification/bulk.py"]);
+        assert_eq!(s.files, ["app/orders/export.py"]);
         let mut ask = call("s1", "Notification", 30);
         ask.hook.message = Some("Claude needs your permission to use Bash".into());
         ask.hook.kind = Some("permission_prompt".into());
@@ -1048,7 +1048,7 @@ mod tests {
         let settings = CaptureSettings::default();
         let history = history();
         let mut first = call("s1", "UserPromptSubmit", 190);
-        first.hook.prompt = Some("Build the review step".into());
+        first.hook.prompt = Some("Build the preview step".into());
         let mut s1 = OutsideSession::start(&first);
         s1.apply(&first);
         s1.apply(&call("s1", "Stop", 260));
@@ -1059,36 +1059,36 @@ mod tests {
         let mut s2 = OutsideSession::start(&on_main);
         s2.apply(&on_main);
         let sessions = [s1, s2];
-        let prs = [PrInfo { number: 34, title: "Retry failed sends".into(), url: "https://github.com/acme/api/pull/34".into(), state: PrState::Open, branch: "feature/NEX-1374-retry".into(), at_ms: 810 }];
+        let prs = [PrInfo { number: 34, title: "Retry failed exports".into(), url: "https://github.com/acme/api/pull/34".into(), state: PrState::Open, branch: "feature/ENG-482-retry".into(), at_ms: 810 }];
         let (native, adopted) = (Native::default(), BTreeMap::new());
         let input = inputs(&settings, &history, &prs, &sessions, &native, &adopted);
         let all = threads(&input);
         let ids: Vec<&str> = all.iter().map(|t| t.id.as_str()).collect();
-        assert_eq!(ids, ["branch:main", "issue:NEX-1374", "issue:NEX-1401"], "the live one first, then newest; Threadline's own branch is left out");
+        assert_eq!(ids, ["branch:main", "issue:ENG-482", "issue:ENG-507"], "the live one first, then newest; Threadline's own branch is left out");
 
-        let bulk = &all[1];
-        assert_eq!((bulk.kind, bulk.state, bulk.title.as_str()), (ThreadKind::Issue, ThreadState::InReview, "Review and schedule bulk messages"));
-        assert_eq!(bulk.prs.iter().map(|p| (p.number, p.state)).collect::<Vec<_>>(), [(31, PrState::Merged), (32, PrState::Merged), (34, PrState::Open)]);
-        assert_eq!(bulk.prs[0].url, "https://github.com/acme/api/pull/31", "pull requests only git knows get an address from the remote");
-        assert_eq!(bulk.commits, 5, "merge commits aren't counted as work");
-        assert_eq!(bulk.issue_url.as_deref(), Some("https://linear.app/acme/issue/NEX-1374"));
-        assert_eq!(bulk.branches, ["feature/NEX-1374-bulk-send", "feature/NEX-1374-channels", "feature/NEX-1374-retry"]);
-        assert_eq!(bulk.areas[0], AreaCount { dir: "app/notification".into(), files: 5 });
-        assert_eq!(bulk.files, 9);
-        assert_eq!(bulk.sessions.len(), 1);
-        assert_eq!(bulk.sessions[0].commits, ["b1", "b2"], "commits on its branch while it ran");
+        let export = &all[1];
+        assert_eq!((export.kind, export.state, export.title.as_str()), (ThreadKind::Issue, ThreadState::InReview, "Export orders as CSV"));
+        assert_eq!(export.prs.iter().map(|p| (p.number, p.state)).collect::<Vec<_>>(), [(31, PrState::Merged), (32, PrState::Merged), (34, PrState::Open)]);
+        assert_eq!(export.prs[0].url, "https://github.com/acme/api/pull/31", "pull requests only git knows get an address from the remote");
+        assert_eq!(export.commits, 5, "merge commits aren't counted as work");
+        assert_eq!(export.issue_url.as_deref(), Some("https://linear.app/acme/issue/ENG-482"));
+        assert_eq!(export.branches, ["feature/ENG-482-export", "feature/ENG-482-channels", "feature/ENG-482-retry"]);
+        assert_eq!(export.areas[0], AreaCount { dir: "app/orders".into(), files: 5 });
+        assert_eq!(export.files, 9);
+        assert_eq!(export.sessions.len(), 1);
+        assert_eq!(export.sessions[0].commits, ["b1", "b2"], "commits on its branch while it ran");
 
         let rounding = &all[2];
-        assert_eq!((rounding.title.as_str(), rounding.state, rounding.prs[0].number), ("Fix attendance rounding", ThreadState::Merged, 33));
+        assert_eq!((rounding.title.as_str(), rounding.state, rounding.prs[0].number), ("Fix order total rounding", ThreadState::Merged, 33));
         let main = &all[0];
         assert_eq!((main.kind, main.state, main.commits, main.sessions.len(), main.title.as_str()), (ThreadKind::Branch, ThreadState::Working, 2, 1, "Straight on main"));
 
-        let detail = thread(&input, "issue:NEX-1374").expect("the thread");
+        let detail = thread(&input, "issue:ENG-482").expect("the thread");
         let kinds: Vec<TimelineKind> = detail.timeline.iter().map(|t| t.kind).collect();
         assert_eq!(kinds[..3], [TimelineKind::Session, TimelineKind::Commit, TimelineKind::Commit]);
         assert!(kinds.contains(&TimelineKind::PrMerged) && kinds.contains(&TimelineKind::PrOpened));
-        assert_eq!(detail.prompts[0].prompts[0].text, "Build the review step");
-        assert!(adoption_brief(&detail).starts_with("NEX-1374 Review and schedule bulk messages\n\nCollected from work done outside Threadline."));
+        assert_eq!(detail.prompts[0].prompts[0].text, "Build the preview step");
+        assert!(adoption_brief(&detail).starts_with("ENG-482 Export orders as CSV\n\nCollected from work done outside Threadline."));
 
         let now = live(&input, "/r");
         assert_eq!(now.iter().map(|l| (l.session.as_str(), l.thread.as_str(), l.state)).collect::<Vec<_>>(), [("s2", "branch:main", TermAgentState::Working)]);
@@ -1117,25 +1117,25 @@ mod tests {
     #[test]
     fn lower_case_keys_in_branch_names_join_their_issue() {
         let keys = CaptureSettings::default().keys();
-        let known: HashSet<String> = ["NEX".to_string()].into();
-        assert_eq!(keys.in_branch("mina/nex-6198-be-export", &known).as_deref(), Some("NEX-6198"));
+        let known: HashSet<String> = ["ENG".to_string()].into();
+        assert_eq!(keys.in_branch("mina/eng-88-be-export", &known).as_deref(), Some("ENG-88"));
         assert_eq!(keys.in_branch("fix/utf-8-names", &known), None, "not a prefix the titles use");
-        assert_eq!(keys.in_branch("feature/NEX-7-export", &HashSet::new()).as_deref(), Some("NEX-7"));
+        assert_eq!(keys.in_branch("feature/ENG-7-export", &HashSet::new()).as_deref(), Some("ENG-7"));
         assert_eq!(keys.in_branch("mina/pay-12-refund", &HashSet::new()).as_deref(), Some("PAY-12"), "with no titles to go by, a key that starts a part counts");
         assert_eq!(keys.in_branch("fix/utf-8-names", &HashSet::new()), None);
         assert_eq!(keys.in_branch("thread/feat-3-coupon", &HashSet::new()), None);
 
         let settings = CaptureSettings::default();
-        let mut merge = commit("m", &["a", "b"], "Merge pull request #9 from acme/mina/nex-12-export-rows", 30, &[]);
+        let mut merge = commit("m", &["a", "b"], "Merge pull request #9 from acme/mina/eng-12-export-rows", 30, &[]);
         merge.body = "Export rows".into();
         let history = History {
-            commits: vec![commit("s", &["m"], "fix: header order (NEX-12) (#10)", 40, &["app/export/csv.py"]), merge, commit("b", &["a"], "export rows", 20, &["app/export/rows.py"]), commit("a", &[], "Start", 10, &[])],
+            commits: vec![commit("s", &["m"], "fix: header order (ENG-12) (#10)", 40, &["app/export/csv.py"]), merge, commit("b", &["a"], "export rows", 20, &["app/export/rows.py"]), commit("a", &[], "Start", 10, &[])],
             default_branch: "main".into(),
             default_tips: vec!["s".into()],
             branches: Vec::new(),
         };
         let mut hook = call("s9", "UserPromptSubmit", 15);
-        hook.branch = Some("mina/nex-12-export-rows".into());
+        hook.branch = Some("mina/eng-12-export-rows".into());
         hook.hook.prompt = Some("export the rows".into());
         let mut session = OutsideSession::start(&hook);
         session.apply(&hook);
@@ -1143,15 +1143,15 @@ mod tests {
         let (native, adopted) = (Native::default(), BTreeMap::new());
         let input = inputs(&settings, &history, &[], &sessions, &native, &adopted);
         let all = threads(&input);
-        let issue = all.iter().find(|t| t.id == "issue:NEX-12").expect("one thread for the issue");
+        let issue = all.iter().find(|t| t.id == "issue:ENG-12").expect("one thread for the issue");
         assert_eq!((issue.prs.len(), issue.commits, issue.sessions.len(), issue.title.as_str()), (2, 2, 1, "Export rows"));
     }
 
     #[test]
     fn finds_threads_by_key_number_or_address() {
         let keys = CaptureSettings::default().keys();
-        assert_eq!(wanted("nex-1374", &keys), Wanted::Key("NEX-1374".into()));
-        assert_eq!(wanted("https://linear.app/acme/issue/NEX-1374/bulk-sends", &keys), Wanted::Key("NEX-1374".into()));
+        assert_eq!(wanted("eng-482", &keys), Wanted::Key("ENG-482".into()));
+        assert_eq!(wanted("https://linear.app/acme/issue/ENG-482/exports", &keys), Wanted::Key("ENG-482".into()));
         assert_eq!(wanted("https://acme.atlassian.net/browse/PAY-7", &keys), Wanted::Key("PAY-7".into()));
         assert_eq!(wanted("https://github.com/acme/api/pull/32/files", &keys), Wanted::Pr(32));
         assert_eq!(wanted("#34", &keys), Wanted::Pr(34));
@@ -1161,9 +1161,9 @@ mod tests {
         let history = history();
         let (native, adopted) = (Native::default(), BTreeMap::new());
         let input = inputs(&settings, &history, &[], &[], &native, &adopted);
-        assert_eq!(find(threads(&input), &Wanted::Pr(32)).iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["issue:NEX-1374"]);
+        assert_eq!(find(threads(&input), &Wanted::Pr(32)).iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["issue:ENG-482"]);
         assert_eq!(pull_requests(&history, &[]), 3, "known from merge and squash commits alone");
-        assert_eq!(find(threads(&input), &Wanted::Key("nex-1401".into())).len(), 1);
+        assert_eq!(find(threads(&input), &Wanted::Key("eng-507".into())).len(), 1);
         assert_eq!(find(threads(&input), &Wanted::Text("retry".into())).len(), 1);
     }
 }

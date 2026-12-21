@@ -347,7 +347,7 @@
                 "Make it a feature, then open its collected history",
                 "Dark and Korean"
               ],
-              "pass_when": "Nothing is collected and no hook is installed before the switch; afterwards NEX-41 has its three pull requests, four commits and the saved session, shows working and then waiting on you in All work, the sidebar and the Brief, keeps the full prompt, becomes a feature that starts from the open branch, and the repository's git status stays clean",
+              "pass_when": "Nothing is collected and no hook is installed before the switch; afterwards ENG-41 has its three pull requests, four commits and the saved session, shows working and then waiting on you in All work, the sidebar and the Brief, keeps the full prompt, becomes a feature that starts from the open branch, and the repository's git status stays clean",
               "watch_out": "The hooks are run from the agents' own settings files with no Threadline variables set, as a session in another terminal would; gh is the stand-in",
               "command": "node apps/desktop/e2e/run.mjs threads"
             },

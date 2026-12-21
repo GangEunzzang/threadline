@@ -242,8 +242,8 @@ arrives as your next message. When you are done, end with a short summary of wha
     threadline ship FEAT-4 --pr        open a pull request (--merge merges into the base branch)
     threadline map run <screen> --wait run a feature-map screen's journeys and wait (or: threadline wait --map <screen>)
     threadline map run --all --wait    run every screen, one after another (--failing, --out-of-date)
-    threadline threads find NEX-12     work collected outside Threadline for an issue key, #pr, a pull request address or text (threadline threads lists all)
-    threadline threads show NEX-12     one collected thread: sessions with what was asked, commits, pull requests, changed folders
+    threadline threads find ENG-12     work collected outside Threadline for an issue key, #pr, a pull request address or text (threadline threads lists all)
+    threadline threads show ENG-12     one collected thread: sessions with what was asked, commits, pull requests, changed folders
     threadline tidy run --wait         ask the agent for clean-ups of the map and docs index, then list them (threadline tidy)
     threadline tidy accept <id>…       apply proposals and commit them (--all for every one); threadline tidy reject <id>… turns them down
     threadline attempts start FEAT-4   run the same task on 2–4 attempts (--agents claude,codex[:model], --prompt)
