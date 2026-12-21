@@ -1,6 +1,6 @@
 use crate::repos::Repos;
 use chrono::{Local, NaiveDate, TimeZone};
-use tl_core::report::{Period, Prepared, Range, Report};
+use tl_core::report::{Period, Prepared, Report};
 use tl_core::t;
 
 /// Local midnight at the start of a day written `2026-03-02`.
@@ -31,7 +31,7 @@ impl Repos {
             }
         };
         if !all {
-            return Ok(app.report_over(&[], Range { ..range }));
+            return Ok(app.report_over(&[], range));
         }
         let mut work = vec![app.report_work()];
         for info in self.recent().into_iter().filter(|r| r.path != repo && tl_core::remote::split_key(&r.path).is_none()) {
