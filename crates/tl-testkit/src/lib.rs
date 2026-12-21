@@ -423,6 +423,11 @@ pub struct FakeVcs {
     pub log: Mutex<Vec<tl_core::ports::CommitFiles>>,
     /// `<to> detached|fast-forward` for every checkout update.
     pub updates: Mutex<Vec<String>>,
+    /// `<message>: <paths>` for every commit of chosen paths.
+    pub path_commits: Mutex<Vec<String>>,
+    /// Runs as chosen paths are committed: a test can read what is saved at that moment.
+    #[allow(clippy::type_complexity)]
+    pub on_commit_paths: Mutex<Option<Box<dyn Fn() + Send>>>,
 }
 
 impl FakeVcs {
@@ -449,6 +454,13 @@ impl Vcs for FakeVcs {
     }
     fn head(&self, _repo: &Path) -> PortResult<String> {
         Ok(self.head.lock().expect("lock").clone().unwrap_or_else(|| "c0ffee".into()))
+    }
+    fn commit_paths(&self, _repo: &Path, paths: &[&str], message: &str) -> PortResult<bool> {
+        if let Some(hook) = self.on_commit_paths.lock().expect("lock").as_ref() {
+            hook();
+        }
+        self.path_commits.lock().expect("lock").push(format!("{message}: {}", paths.join(" ")));
+        Ok(false)
     }
     fn update_to(&self, _dir: &Path, to: &str, detach: bool) -> PortResult<()> {
         self.updates.lock().expect("lock").push(format!("{to} {}", if detach { "detached" } else { "fast-forward" }));
