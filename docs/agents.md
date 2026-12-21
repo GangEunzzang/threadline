@@ -113,12 +113,12 @@ Threadline reads the repository's rule files (`AGENTS.md`, `CLAUDE.md`, skills, 
 
     threadline context billing                 # an area: a map area, or a folder of code such as app/billing
     threadline context app/orders/service.py   # a path
-    threadline context ABC-123                 # an issue key: the commits that name it and where they landed
+    threadline context ABC-123                 # an issue key: its commits and collected thread, and where they landed
     threadline context "export orders"         # words
     threadline context                         # the whole repository
     threadline context billing --budget 600 --json
 
-The answer is one briefing, in this order: **Rules** that apply, most specific first (a rule file scoped to the place, then ones that name its files or its area, then the ones that apply everywhere), each with its path and key lines; **Docs** with a one-line summary and path, marked when they may be out of date; **Recent changes** (commits that touched it); **Open work** (features not shipped yet); **Failing checks**. Every path in it is a file you can read for the full text.
+The answer is one briefing, in this order: **Rules** that apply, most specific first (a rule file scoped to the place, then ones that name its files or its area, then the ones that apply everywhere), each with its path and key lines; **Docs** with a one-line summary and path, marked when they may be out of date; **Recent changes** (commits that touched it); **Work threads** (sessions, commits and pull requests collected outside Threadline, when the repository collects them); **Open work** (features not shipped yet); **Failing checks**. Every path in it is a file you can read for the full text.
 
 `--budget <tokens>` (default 1200, at least 200) cuts the briefing: the lines of general rules, older commits and extra docs go first; a rule scoped to the place and a failing check go last. The same question gives the same text until the repository changes, so it is safe to cache. Over MCP it is `get_context {query, budget}`; `structuredContent` holds the same facts.
 
