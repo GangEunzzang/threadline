@@ -5,7 +5,11 @@ import type { BriefItem } from "./BriefItem";
 import type { BriefRule } from "./BriefRule";
 import type { Target } from "./Target";
 
-export type Briefing = { query: string, target: Target, rules: Array<BriefRule>, docs: Array<BriefDoc>, changes: Array<BriefChange>, open: Array<BriefItem>, failing: Array<BriefItem>, budget: number, 
+export type Briefing = { query: string, target: Target, rules: Array<BriefRule>, docs: Array<BriefDoc>, changes: Array<BriefChange>, 
+/**
+ * Work collected from sessions, commits and pull requests outside Threadline, when the repository collects it.
+ */
+threads: Array<BriefItem>, open: Array<BriefItem>, failing: Array<BriefItem>, budget: number, 
 /**
  * Roughly how many tokens the Markdown form takes.
  */
