@@ -332,7 +332,12 @@
             "apps/desktop/src/features/settings/CaptureSection.tsx",
             "crates/tl-core/src/capture.rs",
             "crates/tl-app/src/capture/mod.rs",
-            "crates/tl-cli/src/hook.rs"
+            "crates/tl-cli/src/hook.rs",
+            "apps/desktop/src/entities/ci",
+            "apps/desktop/src/features/settings/ChecksSection.tsx",
+            "crates/tl-core/src/ci.rs",
+            "crates/tl-app/src/ship/watch.rs",
+            "crates/tl-integrations/src/github/watch.rs"
           ],
           "journeys": [
             {
@@ -365,6 +370,48 @@
               ],
               "pass_when": "The Codex session shows as working on the main thread, the other two are ignored, the hook neither starts the service nor leaves files where nothing is collected, a call the service couldn't hear is kept and read once it is back, the command line finds a thread by issue key and by pull request address, and deleting removes the stored sessions while collecting stays on",
               "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs threads"
+            },
+            {
+              "name": "A failing pull request sends its log to the session",
+              "steps": [
+                "A backend whose open pull request fails its remote checks",
+                "All work names the failing job on the thread's row",
+                "Open the thread: the failing step, the failed test and the end of the log",
+                "Send to the session",
+                "threadline ci and the pr_checks MCP tool print the same log",
+                "A new commit starts the checks again"
+              ],
+              "pass_when": "The row says which job failed, the thread shows the failing step with the failed test and the last lines of its log without runner noise, Send to the session copies a ready prompt when no session of the branch runs in Threadline, `threadline ci 14` prints the log and exits 1, and a new commit drops the old log",
+              "watch_out": "The failing job's log is read once per commit, not on every look",
+              "command": "node apps/desktop/e2e/run.mjs threads"
+            },
+            {
+              "name": "A pull request turns ready to merge",
+              "steps": [
+                "Its checks are running",
+                "They pass and it is approved",
+                "Answer the question about merging automatically",
+                "A pull request that needs a review",
+                "Settings → Pull request checks",
+                "GitHub's rate limit runs out",
+                "Turn watching off"
+              ],
+              "pass_when": "Ready to merge is told once per commit, nothing is merged until the person turns it on, a ready pull request is then merged once with a method the repository allows, one that needs a review is left alone, a used-up rate limit keeps the last state with a line saying when it looks again, and turning watching off forgets what was seen",
+              "watch_out": "The question about merging automatically is asked once per repository",
+              "command": "node apps/desktop/e2e/run.mjs threads"
+            },
+            {
+              "name": "Checks without a GitHub sign-in or a GitHub remote",
+              "steps": [
+                "The GitHub CLI is signed out",
+                "Sign in from the card on All work",
+                "Not now",
+                "A sparse app with no remote",
+                "A repository on another host"
+              ],
+              "pass_when": "A signed-out GitHub CLI shows a card that signs in and then reads the checks, Not now puts it away for good, a repository without a remote or on another host asks for nothing and Settings says why in one line",
+              "watch_out": "GitHub is never asked about a repository that pushes elsewhere",
               "command": "node apps/desktop/e2e/run.mjs threads"
             },
             {
@@ -1395,6 +1442,18 @@
               ],
               "pass_when": "The second feature says it is stacked on the first",
               "watch_out": "A stacked feature ships after the one it builds on.",
+              "command": "node apps/desktop/e2e/run.mjs ship"
+            },
+            {
+              "name": "Failing remote checks go back to the agent with the log",
+              "steps": [
+                "A feature shipped as a pull request whose remote checks fail",
+                "Send to the agent",
+                "A pull request opened by hand from a feature's branch",
+                "All work"
+              ],
+              "pass_when": "The message to the feature's agent carries the failing step, the failed test and the end of the job's log without runner noise; a pull request opened by hand from a feature's branch reaches the agent the hooks report in that feature's Threadline terminal, typed in as one paste; with no such agent the prompt comes back to copy",
+              "watch_out": "A pull request the feature didn't ship is never sent to its chat agent",
               "command": "node apps/desktop/e2e/run.mjs ship"
             },
             {
