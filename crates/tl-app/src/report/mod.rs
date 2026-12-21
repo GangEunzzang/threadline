@@ -70,6 +70,7 @@ impl App {
             features: self.list_features().unwrap_or_default().iter().filter(|f| f.parent.is_none() && f.automation.is_none()).map(|f| self.feature_work(f)).collect(),
             watch: self.ci_view().prs,
             collected,
+            me: self.inner.ports.vcs.author(self.repo()),
         }
     }
 

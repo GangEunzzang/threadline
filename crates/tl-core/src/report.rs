@@ -52,6 +52,8 @@ pub struct ReportTemplate {
     pub group_by: GroupBy,
     /// List each entry's commits under it.
     pub commits: bool,
+    /// Also the collected work of other people in the repository; left out by default.
+    pub everyone: bool,
 }
 
 /// When a report is prepared by itself. It is only prepared and told about, never sent anywhere.
@@ -305,6 +307,16 @@ pub struct RepoWork {
     /// Open pull requests of yours with their checks.
     pub watch: Vec<PrWatch>,
     pub collected: bool,
+    /// The name your commits carry here; none when git doesn't say.
+    pub me: Option<String>,
+}
+
+impl RepoWork {
+    /// A collected thread is yours when an agent session on this Mac is part of it, one of its commits carries your name, or its pull request is one of your open ones.
+    fn mine(&self, d: &ThreadDetail) -> bool {
+        let Some(me) = self.me.as_deref() else { return true };
+        !d.thread.sessions.is_empty() || d.commits.iter().any(|c| c.author == me) || d.thread.prs.iter().any(|p| self.watch.iter().any(|w| w.number == p.number))
+    }
 }
 
 fn area_of(file: &str) -> String {
@@ -510,7 +522,9 @@ pub fn build(input: &Inputs<'_>) -> Report {
             let mut prs: Vec<ReportPr> = Vec::new();
             let mut commits: Vec<ReportCommit> = Vec::new();
             let mut files: HashSet<&str> = f.files.iter().map(String::as_str).collect();
+            let mut said = plain(&f.summary);
             if let (Some(d), Some(p)) = (from_thread, parts.as_ref()) {
+                said = p.done_prs.iter().chain(p.open_prs.iter()).find_map(|x| x.body.as_deref().map(plain).filter(|s| !s.is_empty())).unwrap_or_default();
                 prs.extend(p.done_prs.iter().chain(p.open_prs.iter()).map(|x| pr_of(x)));
                 commits.extend(p.commits.iter().map(|c| ReportCommit { sha: c.sha.chars().take(8).collect(), subject: c.subject.clone() }));
                 files.extend(p.commits.iter().flat_map(|c| c.files.iter().map(String::as_str)));
@@ -530,7 +544,7 @@ pub fn build(input: &Inputs<'_>) -> Report {
             let entry = |at_ms: i64| ReportItem {
                 key: key.clone(),
                 title: f.title.clone(),
-                summary: join_summary(&plain(&f.summary), &scope(commits.len(), files.len(), &areas)),
+                summary: join_summary(&said, &scope(commits.len(), files.len(), &areas)),
                 prs: prs.clone(),
                 commits: commits.clone(),
                 areas: areas.clone(),
@@ -555,7 +569,7 @@ pub fn build(input: &Inputs<'_>) -> Report {
                 }
             }
         }
-        for d in repo.threads.iter().filter(|d| !adopted.contains(d.thread.id.as_str()) && d.thread.adopted.is_none()) {
+        for d in repo.threads.iter().filter(|d| !adopted.contains(d.thread.id.as_str()) && d.thread.adopted.is_none() && (input.template.everyone || repo.mine(d))) {
             let t = &d.thread;
             let p = pieces(d, range);
             numbers.sessions += p.sessions as u32;
@@ -590,7 +604,8 @@ pub fn build(input: &Inputs<'_>) -> Report {
         for w in repo.watch.iter().filter(|w| !seen_prs.contains(&w.number)) {
             next.push(NextItem { key: format!("#{}", w.number), title: w.title.clone(), why: checks_why(w), repo: repo.name.clone() });
         }
-        numbers.prs_open += repo.watch.len().max(seen_open(&repo.threads)) as u32;
+        let shown: Vec<&ThreadDetail> = repo.threads.iter().filter(|d| input.template.everyone || repo.mine(d)).collect();
+        numbers.prs_open += repo.watch.len().max(seen_open(&shown)) as u32;
     }
     done.sort_by_key(|i: &ReportItem| std::cmp::Reverse(i.at_ms));
     doing.sort_by_key(|i: &ReportItem| std::cmp::Reverse(i.at_ms));
@@ -622,7 +637,7 @@ pub fn build(input: &Inputs<'_>) -> Report {
     report
 }
 
-fn seen_open(threads: &[ThreadDetail]) -> usize {
+fn seen_open(threads: &[&ThreadDetail]) -> usize {
     threads.iter().flat_map(|d| d.thread.prs.iter()).filter(|p| matches!(p.state, PrState::Open | PrState::Draft)).count()
 }
 
@@ -834,7 +849,7 @@ mod tests {
         local.prompts = vec![SessionPrompts { session: "s".into(), prompts: vec![SessionPrompt { at_ms: Some(MON + 69 * HOUR), title: "Would a cache for order totals help?".into(), text: String::new() }] }];
         local.thread.sessions = vec![ThreadSession { id: "s".into(), agent: "claude_code".into(), title: "Would a cache for order totals help?".into(), branch: None, worktree: String::new(), started_ms: MON + 69 * HOUR, ended_ms: MON + 70 * HOUR, state: TermAgentState::Done, live: false, detail: None, prompts: 1, files: 1, commits: Vec::new(), backfilled: false }];
         let watch = vec![PrWatch { number: 14, title: "Retry failed exports".into(), checks: vec![crate::ci::CiCheck { name: "unit".into(), state: crate::CheckState::Fail, ..Default::default() }], ..Default::default() }.settle()];
-        RepoWork { name: "orders-api".into(), threads: vec![export, rounding, main, local], features: Vec::new(), watch, collected: true }
+        RepoWork { name: "orders-api".into(), threads: vec![export, rounding, main, local], features: Vec::new(), watch, collected: true, me: None }
     }
 
     fn week(repos: &[RepoWork], template: &ReportTemplate) -> Report {
@@ -914,10 +929,25 @@ mod tests {
         assert_eq!(r.numbers.prs_merged, 3, "the feature's own pull request and the two of the thread it was made from");
         let adopted = r.doing.iter().find(|i| i.key == "FEAT-4").expect("the adopted thread shows as its feature");
         assert_eq!(adopted.prs.iter().map(|p| p.number).collect::<Vec<_>>(), vec![11, 12, 14], "with the thread's pull requests");
+        assert_eq!(adopted.summary, "Orders can be exported as CSV from a new route. The column order is fixed. 3 commits, 5 files in app/orders and docs.", "told by its pull request, not by the note it was adopted with");
         assert!(!r.doing.iter().chain(r.done.iter()).any(|i| i.key == "ENG-41"), "and not a second time as a thread");
         assert_eq!(r.next.iter().find(|n| n.key == "FEAT-4").map(|n| n.why.as_str()), Some("Waiting on you: Approve the spec"));
         assert!(!r.next.iter().any(|n| n.key == "#14"), "its open pull request isn't listed again");
         assert!(!r.done.iter().any(|i| i.key == "FEAT-1"), "what landed before the period is left out");
+    }
+
+    #[test]
+    fn a_teammates_work_is_left_out_unless_the_template_asks_for_everyone() {
+        let mut repo = orders();
+        repo.me = Some("mina".into());
+        let mut theirs = thread("issue:ENG-60", Some("ENG-60"), "Invoice numbering", ThreadState::Merged, vec![pr(30, "Invoice numbering (ENG-60)", PrState::Merged, MON + 20 * HOUR, None)], vec![commit("7777aaaa", "number invoices", MON + 19 * HOUR, &["app/invoices/number.py"])]);
+        theirs.commits[0].author = "bo".into();
+        repo.threads.push(theirs);
+        let mine = week(std::slice::from_ref(&repo), &ReportTemplate::default());
+        assert!(!mine.done.iter().any(|i| i.key == "ENG-60") && mine.numbers.prs_merged == 2, "{:?}", mine.done.iter().map(|i| &i.key).collect::<Vec<_>>());
+        assert!(mine.done.iter().any(|i| i.key == "ENG-41"), "your own commits keep a thread in");
+        let all = week(&[repo], &ReportTemplate { everyone: true, ..Default::default() });
+        assert!(all.done.iter().any(|i| i.key == "ENG-60") && all.numbers.prs_merged == 3);
     }
 
     #[test]

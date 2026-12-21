@@ -39,7 +39,7 @@ a.subNumber:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 
 .plain { margin: 0; padding: var(--tl-space-7) var(--tl-space-8); overflow: auto; color: var(--tl-ink); font-family: var(--tl-mono); font-size: var(--tl-size-meta); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .plain:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: -2px; border-radius: var(--tl-radius-card); }
 
-.quiet { margin: 0; display: flex; align-items: center; gap: var(--tl-space-3); padding: 0 var(--tl-space-2); color: var(--tl-muted); font-size: var(--tl-size-meta); }
+.quiet { margin: 0 auto; display: flex; align-items: center; gap: var(--tl-space-3); padding: 0 var(--tl-space-2); color: var(--tl-muted); font-size: var(--tl-size-meta); }
 .quietText { min-width: 0; }
 .textLink { flex: none; border: 0; background: none; padding: 0; font: inherit; color: var(--tl-accent); font-weight: var(--tl-weight-medium); cursor: pointer; }
 .textLink:hover { text-decoration: underline; }

@@ -8,4 +8,8 @@ export type ReportTemplate = { done: string, doing: string, next: string, group_
 /**
  * List each entry's commits under it.
  */
-commits: boolean, };
+commits: boolean, 
+/**
+ * Also the collected work of other people in the repository; left out by default.
+ */
+everyone: boolean, };

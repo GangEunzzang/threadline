@@ -19,7 +19,7 @@ const text: Dict<
   | "copy" | "copied" | "polish" | "polishing" | "polishTitle" | "polished" | "undo" | "template" | "loading" | "loadFailed" | "retry"
   | "emptyTitle" | "emptyBody" | "tryLastWeek" | "collect" | "notCollected" | "notCollectedOne" | "setUp" | "plainLabel"
   | "prepared" | "showPrepared" | "showLive" | "preparedShown"
-  | "headings" | "headingsMeta" | "h_done" | "h_doing" | "h_next" | "group" | "groupMeta" | "g_issue" | "g_area" | "g_day" | "commits" | "commitsMeta" | "schedule" | "scheduleMeta" | "scheduleAt" | "day_0" | "day_1" | "day_2" | "day_3" | "day_4" | "day_5" | "day_6" | "weekday" | "time"
+  | "headings" | "headingsMeta" | "h_done" | "h_doing" | "h_next" | "group" | "groupMeta" | "g_issue" | "g_area" | "g_day" | "commits" | "commitsMeta" | "everyone" | "everyoneMeta" | "schedule" | "scheduleMeta" | "scheduleAt" | "day_0" | "day_1" | "day_2" | "day_3" | "day_4" | "day_5" | "day_6" | "weekday" | "time"
 > = {
   en: {
     allWork: "All work",
@@ -72,6 +72,8 @@ const text: Dict<
     g_day: "Day",
     commits: "List commits",
     commitsMeta: "Each entry’s commits under its pull requests.",
+    everyone: "Everyone’s work",
+    everyoneMeta: "Also collected work with none of your commits, sessions or open pull requests in it. Off: only yours.",
     schedule: "Prepare it every week",
     scheduleMeta: "Last week’s report is written at this time and you are told. It is never sent anywhere by itself.",
     scheduleAt: "Prepared every {day} at {time}.",
@@ -136,6 +138,8 @@ const text: Dict<
     g_day: "날짜",
     commits: "커밋 목록",
     commitsMeta: "항목마다 PR 아래에 커밋을 적어요.",
+    everyone: "모두의 작업",
+    everyoneMeta: "내 커밋·세션·열린 PR이 없는 수집된 작업도 넣어요. 끄면 내 작업만 나와요.",
     schedule: "매주 준비",
     scheduleMeta: "이 시각에 지난주 보고서를 써 두고 알려 줘요. 알아서 어디에 보내지는 않아요.",
     scheduleAt: "매주 {day} {time}에 준비",
@@ -276,6 +280,13 @@ function TemplatePanel({ settings, onSave, busy }: { settings: ReportSettings; o
           <span className={styles.rowMeta}>{t("commitsMeta")}</span>
         </span>
         <button role="switch" aria-checked={template.commits} aria-label={t("commits")} className={template.commits ? styles.switchOn : styles.switch} disabled={busy} onClick={() => set({ commits: !template.commits })} />
+      </div>
+      <div className={styles.row}>
+        <span className={styles.rowText}>
+          <span className={styles.rowTitle}>{t("everyone")}</span>
+          <span className={styles.rowMeta}>{t("everyoneMeta")}</span>
+        </span>
+        <button role="switch" aria-checked={template.everyone} aria-label={t("everyone")} className={template.everyone ? styles.switchOn : styles.switch} disabled={busy} onClick={() => set({ everyone: !template.everyone })} />
       </div>
       <div className={styles.row}>
         <span className={styles.rowText}>
