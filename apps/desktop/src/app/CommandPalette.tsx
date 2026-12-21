@@ -4,9 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useT, type Dict } from "../shared/i18n";
 import { useRoute } from "../shared/route";
 import styles from "./CommandPalette.module.css";
-import { filterCommands, hitTarget, mergeResults, score, SESSION_RANK, sessionRow, type Command } from "./palette";
+import { pastedLink } from "../entities/link";
+import { filterCommands, hitTarget, linkRows, mergeResults, score, SESSION_RANK, sessionRow, type Command } from "./palette";
 
-const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "none" | "move" | "open" | "close" | "Features" | "Screens" | "Docs" | "Designs" | "Sessions" | "Go to" | "Actions" | "screen" | "doc" | "heading" | "design" | "inDoc" | "session" | "untitled" | "allSessions" | "allSessionsHint"> = {
+const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "none" | "move" | "open" | "close" | "Features" | "Screens" | "Docs" | "Designs" | "Sessions" | "Go to" | "Actions" | "screen" | "doc" | "heading" | "design" | "inDoc" | "session" | "untitled" | "allSessions" | "allSessionsHint" | "Links" | "linked" | "collected" | "start" | "startPr" | "startIssue"> = {
   en: {
     palette: "Command palette",
     placeholder: "Search features, screens, docs, sessions, pages and actions…",
@@ -32,6 +33,12 @@ const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "non
     untitled: "Untitled session",
     allSessions: "Search every agent session for “{query}”",
     allSessionsHint: "Session history",
+    Links: "Links",
+    linked: "Linked",
+    collected: "Collected",
+    start: "New",
+    startPr: "Start a feature from pull request {name}",
+    startIssue: "Start a feature from issue {name}",
   },
   ko: {
     palette: "명령 팔레트",
@@ -58,6 +65,12 @@ const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "non
     untitled: "제목 없는 세션",
     allSessions: "모든 에이전트 세션에서 “{query}” 찾기",
     allSessionsHint: "세션 기록",
+    Links: "링크",
+    linked: "연결됨",
+    collected: "수집됨",
+    start: "새로",
+    startPr: "PR {name}에서 기능 시작",
+    startIssue: "이슈 {name}에서 기능 시작",
   },
 };
 
@@ -123,10 +136,17 @@ export function CommandPalette({ commands, only, onClose }: { commands: Command[
     const all: Command = { id: "session-search-all", label: t("allSessions", { query: said }), hint: t("allSessionsHint"), group: "Sessions", rank: SESSION_RANK - 10, run: () => go({ name: "sessions", query: said }) };
     return found.length > 0 ? [...found.slice(0, 3), all] : [];
   }, [sessions.data, sessions.isPlaceholderData, said, query, only, repo, repos, setRepo, go, t]);
+  const pasted = !only && !!repo && pastedLink(asked) ? asked : "";
+  const linked = useQuery({ queryKey: ["links-find", repo?.path ?? "", pasted], queryFn: () => call("links.find", { repo: repo?.path ?? "", query: pasted }), enabled: !!pasted, retry: false, staleTime: 15_000 });
+  const linkHits = useMemo(() => {
+    if (!pasted || pasted !== query.trim() || !linked.data) return [];
+    const pr = linked.data.link.kind === "pull_request";
+    return linkRows(linked.data, pasted, (name) => t(pr ? "startPr" : "startIssue", { name })).map((r, i): Command => ({ id: r.id, label: r.label, hint: r.hint, tag: t(r.tag), group: "Links", rank: 100 - i, run: () => go(r.to) }));
+  }, [linked.data, pasted, query, go, t]);
   const results = useMemo(() => {
     const local = only ? commands.filter((c) => c.group === only) : commands;
-    return (query.trim() ? mergeResults(local, [...hits, ...sessionHits], query) : filterCommands(local, query)).slice(0, 40);
-  }, [commands, only, query, hits, sessionHits]);
+    return (query.trim() ? mergeResults(local, [...linkHits, ...hits, ...sessionHits], query) : filterCommands(local, query)).slice(0, 40);
+  }, [commands, only, query, hits, sessionHits, linkHits]);
   useEffect(() => {
     ref.current?.showModal();
   }, []);

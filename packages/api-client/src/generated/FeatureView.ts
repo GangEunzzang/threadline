@@ -15,6 +15,7 @@ import type { LinkedRepo } from "./LinkedRepo";
 import type { PausedRun } from "./PausedRun";
 import type { QuestionView } from "./QuestionView";
 import type { QueuedMessage } from "./QueuedMessage";
+import type { Reference } from "./Reference";
 import type { ReplyDraftView } from "./ReplyDraftView";
 import type { RunState } from "./RunState";
 import type { ScreenCheckView } from "./ScreenCheckView";
@@ -31,7 +32,11 @@ paused: PausedRun | null, files: Array<FileChange>, build_started: boolean,
 /**
  * A design was approved after building started; the next build message points the agent at it.
  */
-design_to_build: boolean, worktree_kept: boolean, issue: Issue | null, criteria: Array<string>, questions: Array<QuestionView>, queued: Array<QueuedMessage>, context: ContextView | null, reviewing: boolean, progress: CriteriaView | null, design: DesignView | null, checks: ChecksView | null, 
+design_to_build: boolean, worktree_kept: boolean, issue: Issue | null, 
+/**
+ * Addresses attached to the feature, oldest first.
+ */
+references: Array<Reference>, criteria: Array<string>, questions: Array<QuestionView>, queued: Array<QueuedMessage>, context: ContextView | null, reviewing: boolean, progress: CriteriaView | null, design: DesignView | null, checks: ChecksView | null, 
 /**
  * Map screens this feature's runs checked, latest run per screen.
  */

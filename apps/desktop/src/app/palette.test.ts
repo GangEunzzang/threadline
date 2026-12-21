@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { SessionHit } from "@threadline/api-client";
-import { filterCommands, hitTarget, mergeResults, score, SESSION_RANK, sessionRow, type Command } from "./palette";
+import type { LinkFound, SessionHit } from "@threadline/api-client";
+import { filterCommands, hitTarget, linkRows, mergeResults, score, SESSION_RANK, sessionRow, type Command } from "./palette";
 
 const cmd = (label: string): Command => ({ id: label, label, group: "Actions", run: () => undefined });
 
@@ -40,5 +40,18 @@ describe("mergeResults", () => {
     const session: Command = { id: "session-1", label: "Cart total", group: "Sessions", rank: SESSION_RANK, run: () => undefined };
     const merged = mergeResults([cmd("Open cart settings")], [session], "cart");
     expect(merged.map((c) => c.group)).toEqual(["Actions", "Sessions"]);
+  });
+
+  it("turns a pasted address into rows: the work tied to it, then starting from it", () => {
+    const link = { kind: "pull_request", url: "https://github.com/acme/shop/pull/12", key: "#12", source: null, repo: "acme/shop" };
+    const found = { link, features: [{ id: "FEAT-3", title: "Stack coupons" }], threads: [{ id: "pr:12", title: "Coupons" }], can_start: true } as unknown as LinkFound;
+    const rows = linkRows(found, " https://github.com/acme/shop/pull/12/files ", (name) => `Start from ${name}`);
+    expect(rows.map((r) => [r.label, r.tag, r.to])).toEqual([
+      ["FEAT-3 · Stack coupons", "linked", { name: "feature", id: "FEAT-3" }],
+      ["Coupons", "collected", { name: "thread", id: "pr:12" }],
+      ["Start from #12", "start", { name: "new", link: "https://github.com/acme/shop/pull/12/files" }],
+    ]);
+    expect(rows[2]?.hint).toBe("github.com/acme/shop/pull/12");
+    expect(linkRows({ ...found, features: [], threads: [], can_start: false }, "x", () => "")).toEqual([]);
   });
 });

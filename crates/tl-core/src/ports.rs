@@ -492,6 +492,10 @@ pub trait PullRequests: Send + Sync {
     fn threads(&self, _dir: &Path, _url: &str) -> PortResult<crate::pr::PrThreads> {
         Err(PortError::new("not supported"))
     }
+    /// A pull request's title, text and branches, for starting work from its address.
+    fn details(&self, _dir: &Path, _url: &str) -> PortResult<crate::links::PrDetails> {
+        Err(PortError::new("not supported"))
+    }
     /// Replies in a review thread, or comments on the pull request when `thread` is None.
     fn reply(&self, _dir: &Path, _url: &str, _thread: Option<&str>, _body: &str) -> PortResult<()> {
         Err(PortError::new("not supported"))
@@ -760,6 +764,10 @@ pub trait IssueTrackers: Send + Sync {
     fn list(&self, repo: &Path, source: crate::issues::IssueSource, query: &str) -> PortResult<Vec<crate::issues::Issue>>;
     /// Saves credentials in the system keychain; an empty map disconnects.
     fn connect(&self, source: crate::issues::IssueSource, fields: &std::collections::BTreeMap<String, String>) -> PortResult<()>;
+    /// One issue by its key (`#12`, `ABC-123`) or address. Without `source`, the connected tracker whose keys look like it.
+    fn get(&self, _repo: &Path, _source: Option<crate::issues::IssueSource>, _key: &str) -> PortResult<crate::issues::Issue> {
+        Err(PortError::new("not supported"))
+    }
     /// The address of issue `{key}` in the connected tracker whose keys look like `sample`. May ask the tracker once.
     fn link(&self, _repo: &Path, _sample: &str) -> Option<String> {
         None

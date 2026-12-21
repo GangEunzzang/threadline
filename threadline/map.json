@@ -470,9 +470,38 @@
             "apps/desktop/src/features/new-feature",
             "apps/desktop/src/entities/feature",
             "apps/desktop/src/app/Sidebar.tsx",
-            "apps/desktop/src/app/PinnedList.tsx"
+            "apps/desktop/src/app/PinnedList.tsx",
+            "apps/desktop/src/entities/link",
+            "crates/tl-core/src/links.rs",
+            "crates/tl-app/src/links/mod.rs"
           ],
           "journeys": [
+            {
+              "name": "Start from a pull request link",
+              "steps": [
+                "A repository whose origin has the pull request's branch; gh is a stand-in",
+                "⌘K → paste the pull request's address → Enter",
+                "Start from this pull request",
+                "Links on the feature: attach and detach an address",
+                "⌘K → paste the address again",
+                "New feature → paste an issue's address"
+              ],
+              "pass_when": "The feature starts on top of the pull request's branch with its text and failing checks in the spec, the address is on its Links, pasting it again jumps to the feature, and an issue address starts one from the issue",
+              "watch_out": "gh answers from $TL_FAKE_DIR/gh.json; the pull request's review threads are not scripted, so the spec has no review comments here",
+              "command": "node apps/desktop/e2e/run.mjs features"
+            },
+            {
+              "name": "A link with nothing behind it",
+              "steps": [
+                "The sparse pocket repository → New feature",
+                "Type ABC-123",
+                "Start from this issue with no tracker connected",
+                "A feature → Links"
+              ],
+              "pass_when": "The card names the issue, the failed start says what to connect with a way to Settings, and a feature without links says so",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs features"
+            },
             {
               "name": "Start a feature from the list",
               "steps": [

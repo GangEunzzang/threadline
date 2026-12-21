@@ -84,6 +84,7 @@ import type { ReleasesView } from "./generated/ReleasesView";
 import type { RewindPreview } from "./generated/RewindPreview";
 import type { SessionRow } from "./generated/SessionRow";
 import type { SessionSearchPage } from "./generated/SessionSearchPage";
+import type { LinkFound } from "./generated/LinkFound";
 import type { Transcript } from "./generated/Transcript";
 import type { ModelsView } from "./generated/ModelsView";
 import type { SavedPrompt } from "./generated/SavedPrompt";
@@ -498,6 +499,10 @@ export type Results = {
   "sessions.get": Transcript;
   "sessions.search": SessionSearchPage;
   "sessions.reindex": null;
+  "links.find": LinkFound;
+  "feature.from_link": FeatureView;
+  "references.add": FeatureView;
+  "references.remove": FeatureView;
   "sessions.adopt": FeatureView;
   "cloud.providers": CloudProvider[];
   "cloud.start": FeatureView;

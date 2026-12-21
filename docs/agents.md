@@ -72,6 +72,11 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `get_screenshot` | A screenshot from a map run | — |
 | `get_ready_status` | What map runs wait for on this Mac | — |
 | `work_threads` | Work collected outside Threadline (agent sessions in other terminals, commits, pull requests), grouped by issue key, branch or pull request; `find` narrows it to an issue key, a pull request number or address, or text | `threadline threads` / `threads find <key>` |
+| `find_by_link` | Features and collected threads tied to a pull request or issue address, an issue key or `#12` | `threadline reference find <link>` |
+| `start_from_link` | Start a feature from a pull request address (on top of its branch, its text, review comments and failing checks as the spec) or an issue address or key; returns the feature already tied to it unless `new` | `threadline feature from <link>` |
+| `references` | Addresses attached to a feature | `threadline reference list FEAT-3` |
+| `add_reference` | Attach an address to a feature | `threadline reference add FEAT-3 <url>` |
+| `remove_reference` | Detach one | `threadline reference remove FEAT-3 <url>` |
 | `search_sessions` | Full-text search over every Claude Code and Codex session of a repository and its worktrees (what was asked, what agents said, tool calls), grouped by session with up to three matching messages each; `role`, `agent`, `since`, `until`, `all_repos`, `cursor` | `threadline search "<words>"` |
 | `work_thread` | One collected thread: what was asked in each session, its commits, pull requests, changed folders and timeline | `threadline threads show <key>` |
 | `work_report` | A report of what was done, what is in progress and what is next for a period (`this_week`, `last_week`, `since_last`, or `from` and `to` days), for one repository or `all`, as Markdown: Threadline's features and collected work together, each with a sentence, its pull requests and state | `threadline report last-week` |
@@ -268,6 +273,8 @@ arrives as your next message. When you are done, end with a short summary of wha
     threadline ship FEAT-4 --pr        open a pull request (--merge merges into the base branch)
     threadline map run <screen> --wait run a feature-map screen's journeys and wait (or: threadline wait --map <screen>)
     threadline map run --all --wait    run every screen, one after another (--failing, --out-of-date)
+    threadline feature from <address>  start from a pull request or issue address or key (says which feature is already tied to it)
+    threadline reference find ABC-123  features and collected threads tied to an address, an issue key or #12 (reference list|add|remove for a feature's links)
     threadline search "free shipping"  full text of every agent session of the repository: what was asked, said and called (--all, --role user|agent|tool, --since 7d)
     threadline threads find ENG-12     work collected outside Threadline for an issue key, #pr, a pull request address or text (threadline threads lists all)
     threadline threads show ENG-12     one collected thread: sessions with what was asked, commits, pull requests, changed folders

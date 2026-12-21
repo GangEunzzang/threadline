@@ -323,6 +323,51 @@ pub const TOOLS: &[Tool] = &[
         run: work_threads,
     },
     Tool {
+        name: "find_by_link",
+        title: "Find work by a link",
+        description: "The features and collected threads tied to a pull request or issue address, an issue key such as ABC-123, or a number such as #12: a feature started from that issue, one whose pull request it is, or one it was attached to. `can_start` says a feature can be started from it with start_from_link.",
+        schema: || schema(json!({ "link": { "type": "string", "description": "A pull request or issue address, an issue key, or #number." } }), &["link"]),
+        read_only: true,
+        destructive: false,
+        run: find_by_link,
+    },
+    Tool {
+        name: "start_from_link",
+        title: "Start a feature from a link",
+        description: "Starts a feature from a pull request address (its folder starts on top of the pull request's branch; its title, text, unresolved review comments and failing checks become the spec) or from an issue address or key (the issue becomes the spec and the feature's pull request closes it). When a feature is already tied to the link it is returned instead, unless new is true.",
+        schema: || schema(json!({ "link": { "type": "string", "description": "A pull request or issue address, or an issue key." }, "new": { "type": "boolean", "description": "Start another feature even when one is already tied to it." } }), &["link"]),
+        read_only: false,
+        destructive: false,
+        run: start_from_link,
+    },
+    Tool {
+        name: "references",
+        title: "A feature's links",
+        description: "Addresses attached to a feature: pull requests, issues and any other page, each with its kind, key and title.",
+        schema: || with_id(json!({}), &[]),
+        read_only: true,
+        destructive: false,
+        run: references,
+    },
+    Tool {
+        name: "add_reference",
+        title: "Attach a link to a feature",
+        description: "Attaches an address (https://…) to a feature so it can be found by it later; title is what to call it.",
+        schema: || with_id(json!({ "url": { "type": "string" }, "title": { "type": "string" } }), &["url"]),
+        read_only: false,
+        destructive: false,
+        run: add_reference,
+    },
+    Tool {
+        name: "remove_reference",
+        title: "Detach a link from a feature",
+        description: "Takes an attached address off a feature, so the feature is no longer found by it. The feature's own issue and pull request stay.",
+        schema: || with_id(json!({ "url": { "type": "string" } }), &["url"]),
+        read_only: false,
+        destructive: false,
+        run: remove_reference,
+    },
+    Tool {
         name: "search_sessions",
         title: "Search every agent session",
         description: "Full-text search over what was asked, what agents said and their tool calls in every Claude Code and Codex session of a repository and its worktrees, wherever the session was started (Threadline, a terminal, an editor, sessions collected from outside). Finds words, \"quoted phrases\", file names, issue keys and addresses such as a pull request link. Results are grouped by session, newest first, with up to three matching messages each (`#n` is the message's place in the session); `feature` names the Threadline feature the session belongs to, `thread` a collected thread. `next` is the cursor for the following page. While `indexing` is set, session files are still being read: call again for the rest.",
@@ -1260,6 +1305,51 @@ fn work_threads(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
         None => s.call(Request::ThreadsList { repo })?,
     };
     Ok(Reply::new(show::threads(&v, "No collected threads. Collecting is turned on per repository in Settings → Work outside Threadline."), v))
+}
+
+fn find_by_link(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let v = s.call(Request::LinksFind { repo, query: need(args, "link")?.to_string() })?;
+    let found: tl_core::links::LinkFound = parse(v.clone())?;
+    Ok(Reply::new(tl_core::links::found_lines(&found), v))
+}
+
+fn start_from_link(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let link = need(args, "link")?.to_string();
+    let v = s.call(Request::LinksFind { repo: repo.clone(), query: link.clone() })?;
+    let found: tl_core::links::LinkFound = parse(v.clone())?;
+    if !flag(args, "new") && !found.features.is_empty() {
+        return Ok(Reply::new(format!("Already here (pass new: true to start another):\n{}", tl_core::links::found_lines(&found)), v));
+    }
+    let f: FeatureView = parse(s.call(Request::FeatureFromLink { repo, url: link })?)?;
+    let from = f.branch_from.as_ref().map(|b| format!(" on top of {b}")).unwrap_or_default();
+    Ok(feature_reply(&f, format!("Started {} · {}{from}", f.id, f.title)))
+}
+
+fn references_reply(f: &FeatureView) -> Reply {
+    Reply::new(format!("{} links\n{}", f.id, tl_core::links::reference_lines(&f.references)), json!({ "id": f.id, "references": f.references }))
+}
+
+fn references(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let repo = s.repo(args)?;
+    Ok(references_reply(&s.feature(&repo, &id)?))
+}
+
+fn add_reference(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let repo = s.repo(args)?;
+    let title = args.get("title").and_then(Value::as_str).map(str::to_string);
+    let f: FeatureView = parse(s.call(Request::ReferencesAdd { repo, id, url: need(args, "url")?.to_string(), title })?)?;
+    Ok(references_reply(&f))
+}
+
+fn remove_reference(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = feature_id(args)?;
+    let repo = s.repo(args)?;
+    let f: FeatureView = parse(s.call(Request::ReferencesRemove { repo, id, url: need(args, "url")?.to_string() })?)?;
+    Ok(references_reply(&f))
 }
 
 fn search_sessions(s: &mut Session, args: &Value) -> Result<Reply, Fail> {

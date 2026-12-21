@@ -184,6 +184,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["map", ..] => &["wait", "all", "failing", "out-of-date"],
         ["browser", rest @ ..] => browser::flags(rest.first().copied()),
         ["tidy", ..] => &["wait", "all"],
+        ["feature", "from", ..] => &["new"],
         ["search", ..] => &["all", "no-wait", "rebuild"],
         ["attempts", ..] => &["wait"],
         ["handoff", ..] => &["draft", "keep-running"],
@@ -196,6 +197,8 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
     match words.as_slice() {
         ["status"] | ["features"] => status(ctx, true),
         ["features", "list"] => status(ctx, false),
+        ["feature", "from", link] => feature_from(ctx, link),
+        ["reference" | "references", rest @ ..] => reference(ctx, rest),
         ["feature", "new", ..] => feature_new(ctx),
         ["feature", "show", ..] => feature_show(ctx),
         ["current"] => feature_show(ctx),
@@ -949,5 +952,47 @@ fn search(ctx: &mut Ctx, query: &str) -> Result<Out, Fail> {
         if page.indexing.is_none() || ctx.args.flag("no-wait") || started.elapsed() > std::time::Duration::from_secs(120) {
             return Ok(Out::new(v, tl_core::session_search::compact(&page)));
         }
+    }
+}
+
+/// Starts a feature from a pull request or issue address; with one already tied to it, says which instead (unless --new).
+fn feature_from(ctx: &mut Ctx, link: &str) -> Result<Out, Fail> {
+    let repo = ctx.repo()?;
+    let found: tl_core::links::LinkFound = parse(ctx.call(Request::LinksFind { repo: repo.clone(), query: link.to_string() })?)?;
+    if !ctx.args.flag("new") && !found.features.is_empty() {
+        let text = format!("Already here:\n{}\nStart another with --new.", tl_core::links::found_lines(&found));
+        return Ok(Out::new(serde_json::to_value(&found).unwrap_or_default(), text));
+    }
+    let f: FeatureView = parse(ctx.call(Request::FeatureFromLink { repo, url: link.to_string() })?)?;
+    let from = f.branch_from.as_ref().map(|b| format!(" on top of {b}")).unwrap_or_default();
+    Ok(Out::new(serde_json::to_value(&f).unwrap_or_default(), format!("Started {} · {}{from}.", f.id, f.title)))
+}
+
+fn reference(ctx: &mut Ctx, words: &[&str]) -> Result<Out, Fail> {
+    let repo = ctx.repo()?;
+    let feature = |word: Option<&str>| match word.and_then(place::feature_id) {
+        Some(id) => Ok((id, true)),
+        None => place::feature(None).map(|id| (id, false)).map_err(no_feature),
+    };
+    let listed = |f: &FeatureView| Out::new(serde_json::to_value(&f.references).unwrap_or_default(), tl_core::links::reference_lines(&f.references));
+    match words {
+        ["find", link] => {
+            let v = ctx.call(Request::LinksFind { repo, query: link.to_string() })?;
+            let found: tl_core::links::LinkFound = parse(v.clone())?;
+            Ok(Out::new(v, tl_core::links::found_lines(&found)))
+        }
+        [] | ["list"] | ["list", _] => {
+            let (id, _) = feature(words.get(1).copied())?;
+            let f: FeatureView = parse(ctx.call(Request::FeatureGet { repo, id })?)?;
+            Ok(listed(&f))
+        }
+        ["add", rest @ ..] | ["remove", rest @ ..] if !rest.is_empty() && rest.len() <= 2 => {
+            let (id, named) = feature(rest.first().copied().filter(|_| rest.len() == 2))?;
+            let url = rest[usize::from(named)].to_string();
+            let request = if words[0] == "add" { Request::ReferencesAdd { repo, id, url, title: ctx.args.value("title").map(str::to_string) } } else { Request::ReferencesRemove { repo, id, url } };
+            let f: FeatureView = parse(ctx.call(request)?)?;
+            Ok(listed(&f))
+        }
+        _ => Err(Fail::usage("Use: threadline reference list [FEAT-n] | add [FEAT-n] <url> [--title …] | remove [FEAT-n] <url> | find <url or key>.")),
     }
 }

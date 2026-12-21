@@ -153,6 +153,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             let app = repos.get(&repo)?;
             start(&app, from, on, || app.feature_from_issue(issue)).map_err(e).and_then(json)
         }
+        Request::LinksFind { repo, query } => json(repos.get(&repo)?.find_link(&query).map_err(e)?),
+        Request::FeatureFromLink { repo, url } => json(repos.get(&repo)?.feature_from_link(&url).map_err(e)?),
+        Request::ReferencesAdd { repo, id, url, title } => json(repos.get(&repo)?.add_reference(&id, &url, title).map_err(e)?),
+        Request::ReferencesRemove { repo, id, url } => json(repos.get(&repo)?.remove_reference(&id, &url).map_err(e)?),
         Request::DesignReopen { repo, id } => json(repos.get(&repo)?.reopen_design(&id).map_err(e)?),
         Request::DesignImport { repo, id, image } => json(repos.get(&repo)?.import_design(&id, &image).map_err(e)?),
         Request::AccountsList { refresh } => json(repos.usage.accounts(refresh.unwrap_or(false))),

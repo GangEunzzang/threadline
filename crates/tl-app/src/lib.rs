@@ -18,6 +18,7 @@ pub mod report;
 pub mod resources;
 pub mod housekeeping;
 pub mod issues;
+pub mod links;
 pub mod map;
 pub mod projects;
 pub mod orchestration;

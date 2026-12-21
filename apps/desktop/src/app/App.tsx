@@ -179,7 +179,7 @@ function RepoScreens({ repo, view }: { repo: RepoInfo; view: View }) {
       {view.name === "review" && <ReviewScreen />}
       {view.name === "report" && <ReportScreen repo={repo} />}
     {(view.name === "features" || view.name === "inbox") && <FeatureListScreen repo={repo} />}
-      {view.name === "new" && <NewFeatureScreen key={view.from ?? "write"} repo={repo} from={view.from} />}
+      {view.name === "new" && <NewFeatureScreen key={view.from ?? "write"} repo={repo} from={view.from} link={view.link} />}
       {view.name === "feature" && <FeatureScreen key={view.id} repo={repo} id={view.id} />}
       {view.name === "workers" && <WorkersScreen key={view.id} repo={repo} id={view.id} />}
       {view.name === "thread" && <ThreadScreen key={view.id} repo={repo} id={view.id} />}

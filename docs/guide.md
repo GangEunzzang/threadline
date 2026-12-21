@@ -329,6 +329,8 @@ The theme shows right away as a preview, with the contrast of text on panels, se
 
 ## Issues
 
+- Paste a pull request's address, an issue's address (GitHub, Linear or Jira) or an issue key like `ABC-123` into ⌘K or the **New feature** box. If a feature or a collected thread is already tied to it, Threadline shows it and opens it. Otherwise **Start from this pull request** makes a feature whose folder starts on top of the pull request's branch, with the pull request's title, text, open review comments and failing checks as its spec, and **Start from this issue** makes one from the issue.
+- **Links** at the top of a feature lists its issue, its pull request and any address you attach there. Paste an address and press **Add**; hover a row and press × to detach it. Pasting any of those addresses, the issue key or `#12` into ⌘K finds the feature again.
 - **New feature → From an issue** lists open GitHub issues for the repository, or Linear and Jira issues assigned to you. Pick one to start a feature with the issue as its spec. With no tracker connected, the same sign-in rows as Settings → Issues show right there, so one click connects and the issues appear.
 - The pull request links back to the issue: `Closes #12` for GitHub, `Fixes ENG-12` for Linear, the key for Jira. The issue's key also shows at the top of the feature.
 - Connect them in **Settings → Issues** (see [Connecting accounts](#connecting-accounts)). Jira needs a registered app or your site, email and an API token.
