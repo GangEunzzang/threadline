@@ -59,6 +59,7 @@ const text: Dict<Key> = {
     mark_duplicate: "Mark as copy",
     move_doc: "Move to area",
     obsolete_doc: "Mark obsolete",
+    repurpose_doc: "Change purpose",
   },
   ko: {
     tidy: "정리",
@@ -103,6 +104,7 @@ const text: Dict<Key> = {
     mark_duplicate: "사본 표시",
     move_doc: "영역으로 이동",
     obsolete_doc: "더 이상 맞지 않음 표시",
+    repurpose_doc: "목적 변경",
   },
 };
 
@@ -117,6 +119,7 @@ const opIcon: Record<TidyOp, IconName> = {
   mark_duplicate: "files",
   move_doc: "folder",
   obsolete_doc: "clock",
+  repurpose_doc: "bookmark",
 };
 
 export function useTidy(repo: string) {

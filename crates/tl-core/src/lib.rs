@@ -20,6 +20,7 @@ pub mod crash;
 pub mod design_system;
 pub mod docs;
 pub mod doc_index;
+pub mod doc_health;
 pub mod doc_nav;
 pub mod rules;
 pub mod context;

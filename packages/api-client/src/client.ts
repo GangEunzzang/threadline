@@ -355,6 +355,7 @@ export type Results = {
   "docs.dismiss": DocsView;
   "docs.restore": DocsView;
   "docs.file": DocsView;
+  "docs.gap": DocsView;
   "docs.reviewed": DocsView;
   "docs.update": DocsView;
   "docs.start": DocsView;

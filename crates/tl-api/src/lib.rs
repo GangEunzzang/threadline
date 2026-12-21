@@ -522,7 +522,10 @@ pub enum Request {
     DocsSearch { repo: String, query: String },
     /// Files a doc under a kind and/or a map screen by hand; saved in `threadline/docs.json`.
     #[serde(rename = "docs.file")]
-    DocsFile { repo: String, path: String, #[serde(default)] kind: Option<tl_core::doc_index::DocKind>, #[serde(default)] screen: Option<String> },
+    DocsFile { repo: String, path: String, #[serde(default)] kind: Option<tl_core::doc_index::DocKind>, #[serde(default)] screen: Option<String>, #[serde(default)] purpose: Option<tl_core::doc_health::Purpose> },
+    /// Drafts docs for one gap of an area: a missing overview, reference or how-to, its stale docs or its broken links.
+    #[serde(rename = "docs.gap")]
+    DocsGap { repo: String, area: String, need: tl_core::doc_health::GapKind },
     /// Marks a doc as checked against the current commit.
     #[serde(rename = "docs.reviewed")]
     DocsReviewed { repo: String, path: String },

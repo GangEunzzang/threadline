@@ -13,14 +13,17 @@ import { useDoc, useDocActions, useDocs, useDocSearch } from "./api";
 import { ChangeReview } from "./ChangeReview";
 import { DocInfo } from "./DocInfo";
 import { DocMarkdown, type DocContext } from "./DocMarkdown";
+import { DocsHealth } from "./DocsHealth";
 import { DocsNav, type NavMode } from "./DocsNav";
 import { useKindLabel } from "./kinds";
-import { byKind, changeKey, docBody, filterDocs, openChanges, withTitle, type DocFilter } from "./model";
+import { band, byKind, byPurpose, changeKey, docBody, filterDocs, openChanges, withTitle, type DocFilter } from "./model";
+import { usePurposeLabel } from "./purposes";
 import styles from "./Docs.module.css";
 
 const text: Dict<
   | "docs" | "search" | "searchLabel" | "clear" | "setup" | "reload" | "loadFailed" | "loadFailedTitle" | "pick" | "missing" | "accepted" | "open" | "dismissed" | "undo" | "otherChanges" | "change"
   | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "totalOne" | "dupesOne" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
+  | "score" | "scoreLabel" | "part_coverage" | "part_freshness" | "part_links" | "part_duplicates" | "part_orphans" | "byPurpose"
   | "modes" | "byType" | "bySite" | "byFolder" | "staleTitle" | "staleBody" | "staleBodyOne" | "staleBodyLater" | "draftUpdate" | "markReviewed" | "updating" | "stop" | "dupOf" | "openDup" | "inRules" | "andMore" | "sortAgent" | "sorting" | "starterReady" | "starterReadyBody" | "starterReadyBodyOne" | "starterDrafting" | "starterDraftingBody"
 > = {
   en: {
@@ -55,6 +58,14 @@ const text: Dict<
     metaHidden: "{n} repo meta hidden",
     metaShown: "Hide repo meta",
     showAll: "Show all docs",
+    score: "Health {n}",
+    scoreLabel: "Docs health {n} of 100. Show the breakdown and gaps",
+    part_coverage: "Coverage",
+    part_freshness: "Freshness",
+    part_links: "Links",
+    part_duplicates: "Copies",
+    part_orphans: "Orphans",
+    byPurpose: "Purpose",
     modes: "Group docs",
     byType: "Type",
     bySite: "Site",
@@ -111,6 +122,14 @@ const text: Dict<
     metaHidden: "저장소 메타 {n}개 숨김",
     metaShown: "저장소 메타 숨기기",
     showAll: "문서 모두 보기",
+    score: "상태 {n}",
+    scoreLabel: "문서 상태 100점 중 {n}. 세부 점수와 빈칸 보기",
+    part_coverage: "범위",
+    part_freshness: "최신성",
+    part_links: "링크",
+    part_duplicates: "중복",
+    part_orphans: "외딴 문서",
+    byPurpose: "목적",
     modes: "문서 묶기",
     byType: "종류",
     bySite: "사이트",
@@ -224,9 +243,10 @@ function StaleCard({ doc, drafting, busy, onUpdate, onReviewed, onStop }: { doc:
   );
 }
 
-export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { repo: RepoInfo; path?: string; anchor?: string }) {
+export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }: { repo: RepoInfo; path?: string; anchor?: string; view?: "health" }) {
   const t = useT(text);
   const kindLabel = useKindLabel();
+  const purposeLabel = usePurposeLabel();
   const go = useRoute((s) => s.go);
   const openSetup = useSetupDialog((s) => s.setOpen);
   const docs = useDocs(repo.path);
@@ -256,6 +276,9 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { rep
   const known = useMemo(() => new Set(all.map((d) => d.path)), [all]);
   const visible = useMemo(() => filterDocs(all.filter((d) => showMeta || d.kind !== "meta" || filter !== "all"), filter), [all, showMeta, filter]);
   const groups = useMemo(() => byKind(visible, showMeta || filter !== "all"), [visible, showMeta, filter]);
+  const purposes = useMemo(() => byPurpose(visible), [visible]);
+  const score = docs.data?.score ?? null;
+  const showHealth = view === "health" && !!score;
   const navMode: NavMode = mode === "site" && !site ? "type" : mode;
   const setMode = (m: NavMode) => {
     localStorage.setItem(MODE, m);
@@ -285,9 +308,9 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { rep
       setMark(needle ? { path: next, query: needle } : null);
       setAnchor(null);
       setPicked(null);
-      if (next !== path) go({ name: "docs", path: next });
+      if (next !== path || view) go({ name: "docs", path: next });
     },
-    [go, path],
+    [go, path, view],
   );
 
   const scrollTo = useCallback((id: string) => {
@@ -369,8 +392,8 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { rep
       {tidying && <TidyReview repo={repo.path} from="docs" onClose={() => setTidying(false)} />}
     </>
   );
-  const error = draft.error ?? stop.error ?? search.error ?? actions.file.error ?? actions.reviewed.error ?? actions.update.error ?? actions.start.error ?? actions.sort.error ?? dismiss.error ?? restore.error;
-  const clearErrors = () => [draft, stop, actions.file, actions.reviewed, actions.update, actions.start, actions.sort, dismiss, restore].forEach((m) => m.reset());
+  const error = actions.gap.error ?? draft.error ?? stop.error ?? search.error ?? actions.file.error ?? actions.reviewed.error ?? actions.update.error ?? actions.start.error ?? actions.sort.error ?? dismiss.error ?? restore.error;
+  const clearErrors = () => [actions.gap, draft, stop, actions.file, actions.reviewed, actions.update, actions.start, actions.sort, dismiss, restore].forEach((m) => m.reset());
 
   if (docs.isLoading) {
     return (
@@ -484,6 +507,21 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { rep
       {header}
       <div className={styles.page}>
         <div className={styles.strip} role="toolbar" aria-label={t("health")}>
+          {score && (
+            <>
+              <button
+                className={styles.scoreButton}
+                aria-pressed={showHealth}
+                aria-label={t("scoreLabel", { n: score.score })}
+                title={score.parts.map((p) => `${t(`part_${p.part}`)} ${p.points}/${p.weight}`).join(" · ")}
+                onClick={() => go(showHealth ? { name: "docs", path: path ?? undefined } : { name: "docs", path: path ?? undefined, view: "health" })}
+              >
+                <span className={`${styles.bandDot} ${styles[`band_${band(score.score)}`]}`} aria-hidden />
+                <span className={styles.scoreNumber}>{t("score", { n: score.score })}</span>
+              </button>
+              <span className={styles.stripRule} aria-hidden />
+            </>
+          )}
           <span className={styles.stripTotal}>{t.plural(health?.total ?? all.length, "totalOne", "total")}</span>
           {strip.map((s) => (
             <button key={s.key} className={styles.stripItem} aria-pressed={filter === s.key} onClick={() => setFilter(filter === s.key ? "all" : s.key)}>
@@ -545,7 +583,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { rep
             </div>
             {!query.trim() && (
               <div className={styles.seg} role="tablist" aria-label={t("modes")}>
-                {([["type", t("byType")], ...(site ? [["site", t("bySite")]] : []), ["folders", t("byFolder")]] as [NavMode, string][]).map(([m, l]) => (
+                {([["type", t("byType")], ["purpose", t("byPurpose")], ...(site ? [["site", t("bySite")]] : []), ["folders", t("byFolder")]] as [NavMode, string][]).map(([m, l]) => (
                   <button key={m} role="tab" aria-selected={navMode === m} className={styles.segItem} title={m === "site" && site ? `${site.tool} · ${site.config}` : undefined} onClick={() => setMode(m)}>
                     {l}
                   </button>
@@ -560,10 +598,13 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { rep
             <DocsNav
               mode={filter === "all" ? navMode : "type"}
               groups={groups}
+              purposes={purposes}
+              purposeLabel={(k) => purposeLabel(k)}
+              purposeHelp={(k) => purposeLabel.help(k)}
               site={site}
               docs={visible}
               kindLabel={(k) => kindLabel(k)}
-              selected={path}
+              selected={showHealth ? null : path}
               pending={pending}
               drafts={drafts}
               sources={docs.data?.sources ?? []}
@@ -581,6 +622,16 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { rep
             />
           </aside>
           <div ref={paneRef} className={styles.main}>
+            {showHealth && score ? (
+              <>
+                {error && (
+                  <div className={styles.healthNotice}>
+                    <Notice onDismiss={clearErrors}>{error.message}</Notice>
+                  </div>
+                )}
+                <DocsHealth score={score} docs={all} drafts={drafts} busy={actions.gap.isPending} onOpen={(p) => open(p)} onDraft={(area, need) => actions.gap.mutate({ area, need })} onStop={(id) => stop.mutate(id)} onTidy={() => setTidying(true)} />
+              </>
+            ) : (
             <div className={styles.docGrid}>
               <article ref={articleRef} className={styles.article} aria-label={title}>
                 {accepted && (
@@ -661,6 +712,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { rep
                 />
               )}
             </div>
+            )}
           </div>
         </div>
       </div>

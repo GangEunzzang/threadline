@@ -4,6 +4,7 @@ import type { DocEntry } from "./DocEntry";
 import type { DocSource } from "./DocSource";
 import type { DocsHealth } from "./DocsHealth";
 import type { DocsReady } from "./DocsReady";
+import type { DocsScore } from "./DocsScore";
 import type { PendingDocChange } from "./PendingDocChange";
 import type { SiteNav } from "./SiteNav";
 
@@ -23,4 +24,4 @@ sorting: boolean,
 /**
  * Docs features holding drafted doc changes, ready to ship.
  */
-ready: Array<DocsReady>, };
+ready: Array<DocsReady>, score: DocsScore, };

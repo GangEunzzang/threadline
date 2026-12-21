@@ -206,4 +206,85 @@ export default {
       await t.see("시작 문서 준비 완료");
     });
   },
+
+  "Docs health and gaps": async (t) => {
+    await t.step("Northwind's docs", async () => {
+      await richShop(t, { stages: false });
+      await t.nav("Docs");
+      await t.see(t.page.getByRole("button", { name: /^Docs health \d+ of 100/ }), 20_000);
+    });
+    await t.step("Health in the strip", async () => {
+      await t.tap(t.page.getByRole("button", { name: /^Docs health \d+ of 100/ }));
+      await t.see(t.page.getByRole("heading", { name: "Docs health" }));
+    });
+    await t.step("Breakdown and gaps", async () => {
+      const parts = t.page.getByRole("region", { name: "Breakdown" });
+      for (const p of ["Coverage", "Freshness", "Links", "Copies", "Orphans"]) await t.see(parts.getByText(p, { exact: true }));
+      const account = t.page.getByRole("region", { name: "Gaps" }).getByRole("listitem", { name: /^Account: \d+ of 100/ });
+      await t.see(account.getByText("No how-to", { exact: true }));
+    });
+    await t.step("Draft this on Account's missing how-to", async () => {
+      const reply = docsBlock([{ path: "docs/account/how-to.md", reason: "Account had no how-to", content: "# How to see past orders\n\n1. Sign in.\n2. Open Order history.\n" }]);
+      t.scenario([{ mode: "plan", match: "\"Account\" area", text: reply, result: reply }]);
+      const account = t.page.getByRole("region", { name: "Gaps" }).getByRole("listitem", { name: /^Account: \d+ of 100/ });
+      await t.tap(account.getByRole("listitem").filter({ hasText: "No how-to" }).getByRole("button", { name: "Draft this" }));
+      await t.see(t.page.getByRole("button", { name: /docs\/account\/how-to\.md/ }).first(), 30_000);
+      const prompt = t.calls("claude").map((c) => c.prompt ?? "").find((p) => p.includes('"Account" area')) ?? "";
+      if (!prompt.includes("src/account") || !prompt.includes("how-to page")) throw new Error("the round wasn't scoped to the area's code and gap");
+      if ((await t.rpc("features.list", { repo: t.repo })).filter((f) => /Account/.test(f.title)).length !== 1) throw new Error("not one docs round for the area");
+    });
+    await t.step("Dark", async () => {
+      await t.theme("dark");
+      await t.see(t.page.getByRole("region", { name: "Breakdown" }));
+    });
+  },
+
+  "Docs by purpose": async (t) => {
+    await t.step("Northwind's docs", async () => {
+      await richShop(t, { stages: false });
+      await t.nav("Docs");
+      await t.see(t.page.getByRole("tab", { name: "Purpose" }), 20_000);
+    });
+    await t.step("Purpose grouping", async () => {
+      await t.tap(t.page.getByRole("tab", { name: "Purpose" }));
+      await t.see(t.page.getByRole("region", { name: "How-to guides" }).getByRole("button", { name: "Deploy" }));
+      await t.see(t.page.getByRole("region", { name: "Explanation" }).getByRole("button", { name: /Payments provider/ }));
+      await t.see(t.page.getByRole("region", { name: "Changelogs, agents and meta" }));
+    });
+    await t.step("Open the deploy runbook", async () => {
+      await t.tap(t.page.getByRole("region", { name: "How-to guides" }).getByRole("button", { name: "Deploy" }));
+      const about = t.page.getByRole("complementary", { name: "About this doc" });
+      const purpose = about.getByRole("button", { name: "Change purpose" });
+      await t.see(purpose);
+      const why = await purpose.getAttribute("title");
+      if (!why?.startsWith("Why: ")) throw new Error(`no reason on hover: ${why}`);
+    });
+    await t.step("Change its purpose by hand", async () => {
+      await t.tap(t.page.getByRole("complementary", { name: "About this doc" }).getByRole("button", { name: "Change purpose" }));
+      await t.tap(t.page.getByRole("menuitem", { name: "Reference", exact: true }));
+      await t.until(() => existsSync(join(t.repo, "threadline/docs.json")) && JSON.parse(readFileSync(join(t.repo, "threadline/docs.json"), "utf8")).docs.some((d) => d.path === "docs/runbooks/deploy.md" && d.purpose === "reference" && d.purpose_by === "hand"), { what: "the purpose in threadline/docs.json" });
+      await t.see(t.page.getByRole("region", { name: "Reference" }).getByRole("button", { name: "Deploy" }));
+    });
+    await t.step("Dark", async () => {
+      await t.theme("dark");
+      await t.see(t.page.getByRole("complementary", { name: "About this doc" }).getByRole("button", { name: "Change purpose" }));
+    });
+  },
+
+  "Docs health on a sparse app": async (t) => {
+    await t.step("Pocket's docs", async () => {
+      await t.open(t.fixture("pocket"), { name: "docs" });
+      await t.see(t.page.getByRole("button", { name: /^Docs health \d+ of 100/ }), 20_000);
+    });
+    await t.step("Health", async () => {
+      await t.tap(t.page.getByRole("button", { name: /^Docs health \d+ of 100/ }));
+      const gaps = t.page.getByRole("region", { name: "Gaps" });
+      await t.see(gaps.getByRole("listitem", { name: /^Missions: \d+ of 100/ }));
+      await t.see(gaps.getByRole("button", { name: "Draft this" }).first());
+    });
+    await t.step("Dark", async () => {
+      await t.theme("dark");
+      await t.see(t.page.getByRole("heading", { name: "Docs health" }));
+    });
+  },
 };

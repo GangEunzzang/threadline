@@ -3,6 +3,7 @@ mod prompt;
 use crate::{App, AppError, AppResult};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use tl_core::doc_health::{self, GapKind, Purpose};
 use tl_core::doc_index::{self, DocIndex, DocKind, DocsHealth, Placed};
 use tl_core::docs::{self, DocChange, DocEntry, DocHit, DocsView, PendingDocChange};
 use tl_core::search::{HitKind, Item, SearchHit};
@@ -52,7 +53,7 @@ impl App {
         let sources = docs::sources(&threads);
         let ready = docs::ready(&threads, &|id| self.load(id).map(|f| f.shipped.is_some()).unwrap_or(true));
         let sorting = self.inner.docs_sorting.lock().is_ok_and(|s| *s);
-        Ok(DocsView { docs: built.docs.clone(), pending, drafts, sources, health: built.health.clone(), site: built.site.clone(), sorting, ready })
+        Ok(DocsView { docs: built.docs.clone(), pending, drafts, sources, health: built.health.clone(), site: built.site.clone(), sorting, ready, score: built.score.clone() })
     }
 
     /// Every doc with its text, as listed now.
@@ -110,7 +111,13 @@ impl App {
         let site = tl_core::doc_nav::site_nav(&ports.docs.site_configs(root), &titles);
         let head = ports.vcs.head(root).unwrap_or_default();
         let paths: Vec<String> = docs.iter().map(|d| d.path.clone()).collect();
-        let built = Arc::new(Built { docs, health, site, saved, head: history.first().map(|c| c.sha.clone()), history, texts: raw, map });
+        let (areas, source) = health_areas(&map, &files);
+        let mut listed = std::collections::HashSet::new();
+        if let Some(s) = &site {
+            listed_paths(&s.items, &mut listed);
+        }
+        let score = doc_health::score(doc_health::ScoreInputs { docs: &docs, texts: &raw, files: &files, areas: &areas, source, listed: &listed });
+        let built = Arc::new(Built { docs, health, site, saved, head: history.first().map(|c| c.sha.clone()), history, texts: raw, map, score, areas });
         let moved = cached.as_ref().is_none_or(|c| c.head != head);
         let guessed: Vec<String> = built.docs.iter().filter(|d| d.placed == Placed::Guess).map(|d| d.path.clone()).collect();
         if let Ok(mut c) = self.inner.docs_cache.lock() {
@@ -190,13 +197,26 @@ impl App {
 
     /// Files a doc under a kind or a map screen by hand.
     pub fn file_doc(&self, path: &str, kind: Option<DocKind>, screen: Option<String>) -> AppResult<DocsView> {
+        self.place_doc(path, kind, screen, None)
+    }
+
+    /// Files a doc under a kind, a map screen or a purpose by hand.
+    pub fn place_doc(&self, path: &str, kind: Option<DocKind>, screen: Option<String>, purpose: Option<Purpose>) -> AppResult<DocsView> {
         if let Some(s) = &screen {
             let map = self.inner.ports.maps.read(self.repo()).ok().flatten().unwrap_or_default();
             if !map.areas.iter().any(|a| a.screens.iter().any(|x| &x.id == s)) {
                 return Err(AppError::Rejected(t!("{s} isn't a screen on the map.", "{s} 화면이 지도에 없어요.")));
             }
         }
+        let only_purpose = kind.is_none() && screen.is_none() && purpose.is_some();
         self.save_doc_index(path, |e| {
+            if let Some(p) = purpose {
+                e.purpose = Some(p);
+                e.purpose_by = Some(Placed::Hand);
+            }
+            if only_purpose {
+                return;
+            }
             if let Some(k) = kind {
                 e.kind = k;
             }
@@ -515,6 +535,30 @@ pub(crate) struct Built {
     /// Each doc's text, in the order of `docs`.
     texts: Vec<(String, String)>,
     map: tl_core::map::FeatureMap,
+    score: doc_health::DocsScore,
+    areas: Vec<doc_health::HealthArea>,
+}
+
+/// The parts of the code docs are scored per: the map's areas, else the code's folders.
+fn health_areas(map: &tl_core::map::FeatureMap, files: &[String]) -> (Vec<doc_health::HealthArea>, &'static str) {
+    if !map.areas.is_empty() {
+        let areas = map
+            .areas
+            .iter()
+            .map(|a| doc_health::HealthArea { name: a.name.clone(), dirs: a.screens.iter().flat_map(|s| s.files.iter().filter(|f| f.contains('/')).cloned()).collect() })
+            .collect();
+        return (areas, "map");
+    }
+    (doc_health::code_areas(files), "folders")
+}
+
+fn listed_paths(items: &[tl_core::doc_nav::NavItem], out: &mut std::collections::HashSet<String>) {
+    for i in items {
+        if let Some(p) = &i.path {
+            out.insert(p.clone());
+        }
+        listed_paths(&i.items, out);
+    }
 }
 
 #[derive(Clone)]
@@ -653,6 +697,41 @@ impl App {
         let text = prompt::update(doc, &changed, &commits);
         let id = self.docs_round(&t!("Update {title}", "{title} 문서 고치기", title = doc.title), &format!("Bring {path} up to date with the code it describes."), path)?;
         self.run_docs_agent(&id, self.repo().to_string_lossy().into_owned(), text, false)?;
+        self.docs_view()
+    }
+
+    /// Starts a docs round scoped to one area's gap: a missing overview, reference or how-to, its stale docs, or its broken links.
+    pub fn draft_gap(&self, area: &str, need: GapKind) -> AppResult<DocsView> {
+        let built = self.doc_index()?;
+        let Some(health) = built.score.areas.iter().find(|a| a.name == area) else {
+            return Err(AppError::Rejected(t!("{area} isn't an area anymore.", "{area} 영역이 더 이상 없어요.")));
+        };
+        if need == GapKind::Duplicates {
+            return Err(AppError::Rejected(t!("Copies are merged with Tidy.", "중복 문서는 정리에서 합쳐요.")));
+        }
+        let key = format!("area:{area}");
+        if self.updating(&key) {
+            return Err(AppError::Rejected(t!("Docs for {area} are already being drafted.", "{area} 문서를 이미 만들고 있어요.")));
+        }
+        let gap_docs: Vec<String> = health.gaps.iter().find(|g| g.kind == need).map(|g| g.docs.clone()).unwrap_or_default();
+        let details: Vec<String> = match need {
+            GapKind::Stale => built.docs.iter().filter(|d| gap_docs.contains(&d.path)).map(|d| format!("{}: {}", d.path, d.stale.as_ref().map(|s| s.files.join(", ")).unwrap_or_default())).collect(),
+            GapKind::Broken => built.score.broken.iter().filter(|b| gap_docs.contains(&b.doc)).map(|b| format!("{}:{} → {}", b.doc, b.line, b.target)).collect(),
+            _ => Vec::new(),
+        };
+        let dirs = built.areas.iter().find(|a| a.name == area).map(|a| a.dirs.clone()).unwrap_or_default();
+        let screens: Vec<String> = built.map.areas.iter().filter(|a| a.name == area).flat_map(|a| a.screens.iter().map(|s| format!("{} ({})", s.name, s.route))).collect();
+        let mine: Vec<&DocEntry> = built.docs.iter().filter(|d| health.docs.contains(&d.path)).collect();
+        let ask = prompt::GapAsk { area, need, dirs: &dirs, screens, mine, all: built.docs.iter().map(|d| d.path.as_str()).collect(), details };
+        let title = match need {
+            GapKind::NoDocs | GapKind::NoOverview => t!("Write the {area} overview", "{area} 설명 쓰기"),
+            GapKind::NoReference => t!("Write the {area} reference", "{area} 레퍼런스 쓰기"),
+            GapKind::NoHowTo => t!("Write a {area} how-to", "{area} 방법 안내 쓰기"),
+            GapKind::Stale => t!("Update the {area} docs", "{area} 문서 고치기"),
+            _ => t!("Fix the {area} doc links", "{area} 문서 링크 고치기"),
+        };
+        let id = self.docs_round(&title, &format!("Docs for the {area} area, drafted from its code. Reviewed on the Docs screen."), &key)?;
+        self.run_docs_agent(&id, self.repo().to_string_lossy().into_owned(), prompt::gap(&ask), false)?;
         self.docs_view()
     }
 

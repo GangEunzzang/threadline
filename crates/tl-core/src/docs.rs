@@ -38,6 +38,17 @@ pub struct DocEntry {
     /// Someone agreed it no longer describes the project.
     #[serde(default)]
     pub obsolete: bool,
+    /// What a reader comes to it for; None for changelogs, agent instructions and repo meta.
+    #[serde(default)]
+    pub purpose: Option<crate::doc_health::Purpose>,
+    /// Why it has that purpose, in a few words.
+    #[serde(default)]
+    pub purpose_reason: String,
+    #[serde(default)]
+    pub purpose_placed: crate::doc_index::Placed,
+    /// Paragraphs pinned to code that changed since they were last checked.
+    #[serde(default)]
+    pub stale_pins: u32,
     /// A hash of the doc's text, to tell when it changed.
     #[serde(default, skip)]
     #[cfg_attr(feature = "ts", ts(skip))]
@@ -126,6 +137,8 @@ pub struct DocsView {
     /// Docs features holding drafted doc changes, ready to ship.
     #[serde(default)]
     pub ready: Vec<DocsReady>,
+    #[serde(default)]
+    pub score: crate::doc_health::DocsScore,
 }
 
 /// An unshipped feature that carries doc edits, waiting to be shipped.

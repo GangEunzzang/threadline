@@ -1,4 +1,4 @@
-import type { DocEntry, DocKind, FeatureView, MapView } from "@threadline/api-client";
+import type { DocEntry, DocKind, FeatureView, MapView, Purpose } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useState, type ReactNode } from "react";
 import { KINDS, mapScreens } from "../../entities/ia";
@@ -6,13 +6,19 @@ import { useT, type Dict } from "../../shared/i18n";
 import { ago } from "../../shared/time";
 import { usePopover } from "../../shared/usePopover";
 import { useKindLabel } from "./kinds";
+import { PURPOSES } from "./model";
+import { usePurposeLabel } from "./purposes";
 import styles from "./Docs.module.css";
 
 const text: Dict<
-  | "about" | "type" | "unsorted" | "pickType" | "area" | "none" | "screens" | "noScreens" | "linkScreen" | "features" | "refs" | "more" | "changed" | "unknown" | "changeType" | "status" | "obsolete"
+  | "purpose" | "changePurpose" | "noPurpose" | "purposeWhy" | "about" | "type" | "unsorted" | "pickType" | "area" | "none" | "screens" | "noScreens" | "linkScreen" | "features" | "refs" | "more" | "changed" | "unknown" | "changeType" | "status" | "obsolete"
 > = {
   en: {
     about: "About this doc",
+    purpose: "Purpose",
+    changePurpose: "Change purpose",
+    noPurpose: "Not for readers",
+    purposeWhy: "Why: {reason}",
     type: "Type",
     unsorted: "Unsorted",
     pickType: "Pick a type",
@@ -32,6 +38,10 @@ const text: Dict<
   },
   ko: {
     about: "문서 정보",
+    purpose: "목적",
+    changePurpose: "목적 바꾸기",
+    noPurpose: "독자용 아님",
+    purposeWhy: "이유: {reason}",
     type: "종류",
     unsorted: "미분류",
     pickType: "종류 고르기",
@@ -51,11 +61,11 @@ const text: Dict<
   },
 };
 
-function Menu({ label, current, items, onPick, disabled }: { label: string; current: string; items: { key: string; label: string; group?: string }[]; onPick: (key: string) => void; disabled?: boolean }) {
+function Menu({ label, current, items, onPick, disabled, hint }: { label: string; current: string; items: { key: string; label: string; group?: string; hint?: string }[]; onPick: (key: string) => void; disabled?: boolean; hint?: string }) {
   const { open, setOpen, root, button } = usePopover<HTMLDivElement>();
   return (
     <div className={styles.menuRoot} ref={root}>
-      <button ref={button} className={styles.propButton} disabled={disabled} aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>
+      <button ref={button} className={styles.propButton} disabled={disabled} aria-haspopup="menu" aria-expanded={open} aria-label={label} title={hint} onClick={() => setOpen(!open)}>
         <span className={styles.ellipsis}>{current}</span>
         <Icon name="down" size={12} />
       </button>
@@ -67,7 +77,7 @@ function Menu({ label, current, items, onPick, disabled }: { label: string; curr
               <button
                 role="menuitem"
                 className={styles.menuItem}
-                title={i.label}
+                title={i.hint ?? i.label}
                 onClick={() => {
                   setOpen(false);
                   onPick(i.key);
@@ -88,7 +98,7 @@ type Props = {
   map: MapView | undefined;
   features: FeatureView[];
   busy: boolean;
-  onFile: (place: { kind?: DocKind; screen?: string }) => void;
+  onFile: (place: { kind?: DocKind; screen?: string; purpose?: Purpose }) => void;
   onScreen: (id: string) => void;
   onFeature: (id: string) => void;
   /** Shown under the properties, such as the rules that apply to the doc. */
@@ -99,6 +109,7 @@ type Props = {
 export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature, footer }: Props) {
   const t = useT(text);
   const kindLabel = useKindLabel();
+  const purposeLabel = usePurposeLabel();
   const [allRefs, setAllRefs] = useState(false);
   const screens = mapScreens(map?.map);
   const health = (id: string) => map?.screens.find((s) => s.id === id)?.health ?? "untested";
@@ -115,6 +126,21 @@ export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature,
           items={KINDS.map((k) => ({ key: k, label: kindLabel(k, 1) }))}
           onPick={(k) => onFile({ kind: k as DocKind })}
         />
+      </div>
+      <div className={styles.prop}>
+        <span className={styles.propLabel}>{t("purpose")}</span>
+        {doc.purpose ? (
+          <Menu
+            label={t("changePurpose")}
+            disabled={busy}
+            current={purposeLabel(doc.purpose, 1)}
+            hint={doc.purpose_reason ? t("purposeWhy", { reason: doc.purpose_reason }) : undefined}
+            items={PURPOSES.map((p) => ({ key: p, label: purposeLabel(p, 1), hint: purposeLabel.help(p) }))}
+            onPick={(p) => onFile({ purpose: p as Purpose })}
+          />
+        ) : (
+          <span className={styles.propNone}>{t("noPurpose")}</span>
+        )}
       </div>
       {doc.obsolete && (
         <div className={styles.prop}>

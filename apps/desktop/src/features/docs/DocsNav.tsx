@@ -2,12 +2,12 @@ import type { DocDraft, DocEntry, DocHit, DocSource, DocsReady, FeatureId, NavIt
 import { Button, Icon } from "@threadline/ui";
 import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
-import { buildTree, changeKey, navPaths, type KindGroup, type TreeNode } from "./model";
+import { buildTree, changeKey, draftArea, navPaths, type KindGroup, type PurposeGroup, type TreeNode } from "./model";
 import styles from "./Docs.module.css";
 
 const text: Dict<
   | "manual" | "manualLabel" | "draft" | "review" | "from" | "drafting" | "failed" | "stopped" | "nothing" | "stop" | "again" | "noResults" | "results" | "titleMatch" | "newDoc"
-  | "updating" | "updateFailed" | "readyDocs" | "readyDocsOne" | "starting" | "startFailed" | "noArea" | "notInSite" | "stale" | "collapse" | "expand" | "nothingFiltered" | "rulesLink"
+  | "areaDrafting" | "areaFailed" | "updating" | "updateFailed" | "readyDocs" | "readyDocsOne" | "starting" | "startFailed" | "noArea" | "notInSite" | "stale" | "collapse" | "expand" | "nothingFiltered" | "rulesLink"
 > = {
   en: {
     manual: "Draft from a shipped feature",
@@ -20,6 +20,8 @@ const text: Dict<
     stopped: "Drafting for {id} stopped",
     nothing: "{id} needed no doc changes",
     updating: "Drafting an update of {path}…",
+    areaDrafting: "Drafting docs for {area}…",
+    areaFailed: "Couldn’t draft docs for {area}",
     readyDocs: "{n} docs · ready to ship",
     readyDocsOne: "1 doc · ready to ship",
     updateFailed: "Couldn’t draft an update of {path}",
@@ -50,6 +52,8 @@ const text: Dict<
     stopped: "{id}의 문서 변경 만들기를 멈췄어요",
     nothing: "{id}는 바꿀 문서가 없어요",
     updating: "{path} 수정안을 만드는 중…",
+    areaDrafting: "{area} 문서를 만드는 중…",
+    areaFailed: "{area} 문서를 만들지 못했어요",
     readyDocs: "문서 {n}개 · 출시 대기",
     readyDocsOne: "문서 1개 · 출시 대기",
     updateFailed: "{path} 수정안을 만들지 못했어요",
@@ -71,7 +75,7 @@ const text: Dict<
   },
 };
 
-export type NavMode = "type" | "site" | "folders";
+export type NavMode = "type" | "purpose" | "site" | "folders";
 
 const COLLAPSED = "threadline.docs.collapsed";
 
@@ -110,10 +114,10 @@ function DocRow({ doc, depth, selected, onOpen }: { doc: { path: string; title: 
   );
 }
 
-function GroupHead({ id, label, count, open, onToggle }: { id: string; label: string; count: number; open: boolean; onToggle: () => void }) {
+function GroupHead({ id, label, count, open, onToggle, hint }: { id: string; label: string; count: number; open: boolean; onToggle: () => void; hint?: string }) {
   const t = useT(text);
   return (
-    <button className={styles.groupHead} aria-expanded={open} aria-controls={id} aria-label={t(open ? "collapse" : "expand", { name: label })} onClick={onToggle}>
+    <button className={styles.groupHead} title={hint} aria-expanded={open} aria-controls={id} aria-label={t(open ? "collapse" : "expand", { name: label })} onClick={onToggle}>
       <span className={styles.chev} aria-hidden>
         <Icon name="chev" size={12} />
       </span>
@@ -218,6 +222,9 @@ function ManualDraft({ sources, drafts, busy, onDraft }: { sources: DocSource[];
 type Props = {
   mode: NavMode;
   groups: KindGroup[];
+  purposes: PurposeGroup[];
+  purposeLabel: (k: PurposeGroup["key"]) => string;
+  purposeHelp: (k: PurposeGroup["key"]) => string;
   site: SiteNav | null;
   docs: DocEntry[];
   kindLabel: (k: KindGroup["key"]) => string;
@@ -238,12 +245,14 @@ type Props = {
   onRules: () => void;
 };
 
-export function DocsNav({ mode, groups, site, docs, kindLabel, selected, pending, drafts, sources, known, hits, query, busy, onOpen, onStop, onDraft, onRetry, ready, onReady, onRules }: Props) {
+export function DocsNav({ mode, groups, purposes, purposeLabel, purposeHelp, site, docs, kindLabel, selected, pending, drafts, sources, known, hits, query, busy, onOpen, onStop, onDraft, onRetry, ready, onReady, onRules }: Props) {
   const t = useT(text);
   const open = useCollapsed();
   const draftLine = (d: DocDraft) => {
     const other = d.state === "stopped" ? t("stopped", { id: d.feature }) : t("nothing", { id: d.feature });
     if (d.doc === "") return d.state === "drafting" ? t("starting") : d.state === "failed" ? t("startFailed") : other;
+    const area = draftArea(d.doc);
+    if (area) return d.state === "drafting" ? t("areaDrafting", { area }) : d.state === "failed" ? t("areaFailed", { area }) : other;
     if (d.doc) return d.state === "drafting" ? t("updating", { path: d.doc }) : d.state === "failed" ? t("updateFailed", { path: d.doc }) : other;
     return d.state === "drafting" ? t("drafting", { id: d.feature }) : d.state === "failed" ? t("failed", { id: d.feature }) : other;
   };
@@ -341,6 +350,31 @@ export function DocsNav({ mode, groups, site, docs, kindLabel, selected, pending
                       {t("rulesLink")}
                     </button>
                   )}
+                  {g.blocks.map((b) => (
+                    <div key={b.area ?? ""} role="group" aria-label={b.area ?? t("noArea")}>
+                      {(g.blocks.length > 1 || b.area) && <div className={styles.areaHead}>{b.area ?? t("noArea")}</div>}
+                      <ul className={styles.tree}>
+                        {b.docs.map((d) => (
+                          <DocRow key={d.path} doc={d} depth={0} selected={selected} onOpen={(p) => onOpen(p)} />
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })}
+      {mode === "purpose" &&
+        purposes.map((g) => {
+          const key = `purpose:${g.key}`;
+          const isOpen = open.isOpen(key);
+          const id = `docs-purpose-${g.key}`;
+          return (
+            <section key={g.key} className={styles.navSection} aria-label={purposeLabel(g.key)}>
+              <GroupHead id={id} label={purposeLabel(g.key)} count={g.docs.length} open={isOpen} onToggle={() => open.toggle(key)} hint={purposeHelp(g.key)} />
+              {isOpen && (
+                <div id={id}>
                   {g.blocks.map((b) => (
                     <div key={b.area ?? ""} role="group" aria-label={b.area ?? t("noArea")}>
                       {(g.blocks.length > 1 || b.area) && <div className={styles.areaHead}>{b.area ?? t("noArea")}</div>}

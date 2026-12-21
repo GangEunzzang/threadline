@@ -124,6 +124,11 @@ pub struct IndexEntry {
     /// The text (by hash) an agent last sorted, so the same text isn't sent twice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sorted_hash: Option<String>,
+    /// A purpose a person or Tidy set; read from the doc when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<crate::doc_health::Purpose>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose_by: Option<Placed>,
 }
 
 /// A stable hash of a doc's text.
@@ -818,6 +823,8 @@ pub fn build(inputs: Inputs) -> (Vec<DocEntry>, DocsHealth) {
             }
         }
         doc.obsolete = kept.is_some_and(|e| e.obsolete);
+        let set = kept.and_then(|e| e.purpose.zip(e.purpose_by)).filter(|(_, by)| matches!(by, Placed::Hand | Placed::Agent));
+        crate::doc_health::place(&mut doc, &text, set);
         let marked = kept.and_then(|e| e.same_as.clone()).filter(|p| p != &doc.path && paths.contains(p.as_str()));
         doc.dup_of = marked.or_else(|| dupes.get(&doc.path).cloned());
         doc.stale = if doc.kind == DocKind::Changelog || doc.obsolete { None } else { staleness(&doc.path, &linked.files, inputs.history, kept.and_then(|e| e.reviewed_commit.as_deref()), inputs.dirty.contains(&doc.path)) };
@@ -869,6 +876,8 @@ pub fn index_of(docs: &[DocEntry], before: Option<&DocIndex>) -> DocIndex {
                 same_as: old.get(d.path.as_str()).and_then(|e| e.same_as.clone()),
                 hash: (!d.hash.is_empty()).then(|| d.hash.clone()),
                 sorted_hash: old.get(d.path.as_str()).and_then(|e| e.sorted_hash.clone()),
+                purpose: d.purpose.filter(|_| matches!(d.purpose_placed, Placed::Hand | Placed::Agent)),
+                purpose_by: matches!(d.purpose_placed, Placed::Hand | Placed::Agent).then_some(d.purpose_placed),
             })
             .collect(),
     }

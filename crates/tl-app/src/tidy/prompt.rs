@@ -30,6 +30,9 @@ pub fn tidy(map: &FeatureMap, docs: &[DocEntry]) -> String {
             .take(DOCS)
             .map(|d| {
                 let mut line = format!("- {} · \"{}\" · {}", d.path, d.title, format!("{:?}", d.kind).to_lowercase());
+                if let Some(p) = d.purpose {
+                    line.push_str(&format!(" · purpose {}", p.key()));
+                }
                 if let Some(a) = d.areas.first() {
                     line.push_str(&format!(" · area {a}"));
                 }
@@ -61,7 +64,9 @@ pub fn tidy(map: &FeatureMap, docs: &[DocEntry]) -> String {
          - Propose only clear improvements a person would agree with at a glance; fewer is better. Nothing to fix is a fine answer.\n\
          - Never touch a screen marked locked or a doc filed by hand.\n\
          - Use the ids, area names and paths exactly as listed. Screen names are short, in the app's own words.\n\
-         - Doc types: guide, reference, spec, decision, runbook, changelog, agent, meta.\n\n\
+         - Doc types: guide, reference, spec, decision, runbook, changelog, agent, meta.\n\
+         - Doc purposes (Diátaxis): tutorial (learning by doing), how_to (steps for one task), reference (facts to look up), explanation (why and how it fits). \
+         Propose repurpose_doc only when the doc's text clearly serves another purpose than listed.\n\n\
          Reply with one sentence, then end with a ```tidy block holding a JSON array. Each item has \"op\", its fields and a one-line \"reason\":\n\
          ```tidy\n\
          [{{\"op\": \"rename_screen\", \"screen\": \"<id>\", \"name\": \"<new name>\", \"reason\": \"…\"}},\n \
@@ -73,7 +78,8 @@ pub fn tidy(map: &FeatureMap, docs: &[DocEntry]) -> String {
          {{\"op\": \"retype_doc\", \"path\": \"<path>\", \"kind\": \"<type>\", \"reason\": \"…\"}},\n \
          {{\"op\": \"mark_duplicate\", \"path\": \"<path>\", \"of\": \"<path it repeats>\", \"reason\": \"…\"}},\n \
          {{\"op\": \"move_doc\", \"path\": \"<path>\", \"area\": \"<map area it is about>\", \"reason\": \"…\"}},\n \
-         {{\"op\": \"obsolete_doc\", \"path\": \"<path>\", \"reason\": \"…\"}}]\n\
+         {{\"op\": \"obsolete_doc\", \"path\": \"<path>\", \"reason\": \"…\"}},\n \
+         {{\"op\": \"repurpose_doc\", \"path\": \"<path>\", \"purpose\": \"<tutorial|how_to|reference|explanation>\", \"reason\": \"…\"}}]\n\
          ```\n\
          Return an empty array when nothing needs tidying.",
     )

@@ -18,6 +18,7 @@ pub enum TidyChange {
     MarkDuplicate { path: String, of: String },
     MoveDoc { path: String, area: String },
     ObsoleteDoc { path: String },
+    RepurposeDoc { path: String, purpose: crate::doc_health::Purpose },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,7 +32,7 @@ pub enum TidyGroup {
 impl TidyChange {
     pub fn group(&self) -> TidyGroup {
         match self {
-            TidyChange::RetypeDoc { .. } | TidyChange::MarkDuplicate { .. } | TidyChange::MoveDoc { .. } | TidyChange::ObsoleteDoc { .. } => TidyGroup::Docs,
+            TidyChange::RetypeDoc { .. } | TidyChange::MarkDuplicate { .. } | TidyChange::MoveDoc { .. } | TidyChange::ObsoleteDoc { .. } | TidyChange::RepurposeDoc { .. } => TidyGroup::Docs,
             _ => TidyGroup::Map,
         }
     }
@@ -136,7 +137,7 @@ pub fn fingerprint(map: &FeatureMap, docs: &[DocEntry]) -> String {
         }
     }
     for d in docs {
-        text.push_str(&format!("{}|{:?}|{:?}|{:?}|{:?}|{}\n", d.path, d.kind, d.areas.first(), d.dup_of, d.placed, d.obsolete));
+        text.push_str(&format!("{}|{:?}|{:?}|{:?}|{:?}|{}|{:?}\n", d.path, d.kind, d.areas.first(), d.dup_of, d.placed, d.obsolete, d.purpose));
     }
     text_hash(&text)
 }
@@ -153,6 +154,9 @@ pub fn tidy_block(text: &str) -> Option<Vec<(TidyChange, String)>> {
                 let reason = v.get("reason").and_then(|r| r.as_str()).unwrap_or_default().to_string();
                 if let Some(k) = v.get("kind").and_then(|k| k.as_str()).map(String::from) {
                     v["kind"] = serde_json::to_value(DocKind::parse(&k).or_else(|| DocKind::parse(k.trim_end_matches('s')))?).ok()?;
+                }
+                if let Some(k) = v.get("purpose").and_then(|k| k.as_str()).map(String::from) {
+                    v["purpose"] = serde_json::to_value(crate::doc_health::Purpose::parse(&k)?).ok()?;
                 }
                 serde_json::from_value::<TidyChange>(v).ok().map(|c| (c, reason))
             })
@@ -209,6 +213,7 @@ pub fn canonical(change: &TidyChange, map: &FeatureMap, docs: &[DocEntry]) -> Ti
         TidyChange::MarkDuplicate { path, of } => TidyChange::MarkDuplicate { path: p(path), of: p(of) },
         TidyChange::MoveDoc { path, area } => TidyChange::MoveDoc { path: p(path), area: a(area) },
         TidyChange::ObsoleteDoc { path } => TidyChange::ObsoleteDoc { path: p(path) },
+        TidyChange::RepurposeDoc { path, purpose } => TidyChange::RepurposeDoc { path: p(path), purpose: *purpose },
     }
 }
 
@@ -279,6 +284,11 @@ pub fn check(change: &TidyChange, map: &FeatureMap, docs: &[DocEntry]) -> Option
         TidyChange::ObsoleteDoc { path } => {
             let d = doc(docs, path)?;
             (d.placed != Placed::Hand && !d.obsolete).then(|| (d.title.clone(), crate::t!("Current", "현재 문서"), crate::t!("Obsolete", "더 이상 맞지 않음"), Vec::new()))
+        }
+        TidyChange::RepurposeDoc { path, purpose } => {
+            let d = doc(docs, path)?;
+            (d.purpose_placed != Placed::Hand && crate::doc_health::has_purpose(d.kind) && d.purpose != Some(*purpose))
+                .then(|| (d.title.clone(), d.purpose.map(|p| p.label()).unwrap_or_else(|| crate::t!("No purpose", "목적 없음")), purpose.label(), Vec::new()))
         }
     }
 }
@@ -402,7 +412,7 @@ pub fn apply_docs(index: &mut DocIndex, docs: &[DocEntry], map: &FeatureMap, cha
         return false;
     }
     let path = match change {
-        TidyChange::RetypeDoc { path, .. } | TidyChange::MarkDuplicate { path, .. } | TidyChange::MoveDoc { path, .. } | TidyChange::ObsoleteDoc { path } => path,
+        TidyChange::RetypeDoc { path, .. } | TidyChange::MarkDuplicate { path, .. } | TidyChange::MoveDoc { path, .. } | TidyChange::ObsoleteDoc { path } | TidyChange::RepurposeDoc { path, .. } => path,
         _ => return false,
     };
     let Some(e) = index.docs.iter_mut().find(|e| e.path == *path) else { return false };
@@ -427,6 +437,10 @@ fn edit(e: &mut IndexEntry, change: &TidyChange, map: &FeatureMap) {
             e.placed = Placed::Hand;
         }
         TidyChange::ObsoleteDoc { .. } => e.obsolete = true,
+        TidyChange::RepurposeDoc { purpose, .. } => {
+            e.purpose = Some(*purpose);
+            e.purpose_by = Some(Placed::Agent);
+        }
         _ => {}
     }
 }

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type DocKind, type DocsView, type FeatureId } from "@threadline/api-client";
+import { call, type DocKind, type DocsView, type FeatureId, type GapKind, type Purpose } from "@threadline/api-client";
 import { keys } from "../../shared/queryKeys";
 
 export function useDocs(repo: string) {
@@ -36,7 +36,11 @@ export function useDocActions(repo: string) {
     restore: useMutation({ mutationFn: ({ id, path }: Target) => call("docs.restore", { repo, id, path }), onSuccess: put }),
     draft: useMutation({ mutationFn: (id: FeatureId) => call("docs.draft", { repo, id }), onSuccess: put }),
     stop: useMutation({ mutationFn: (id: FeatureId) => call("docs.stop", { repo, id }), onSuccess: put }),
-    file: useMutation({ mutationFn: ({ path, kind, screen }: { path: string; kind?: DocKind; screen?: string }) => call("docs.file", { repo, path, kind: kind ?? null, screen: screen ?? null }), onSuccess: put }),
+    file: useMutation({ mutationFn: ({ path, kind, screen, purpose }: { path: string; kind?: DocKind; screen?: string; purpose?: Purpose }) => call("docs.file", { repo, path, kind: kind ?? null, screen: screen ?? null, purpose: purpose ?? null }), onSuccess: put }),
+    gap: useMutation({ mutationFn: ({ area, need }: { area: string; need: GapKind }) => call("docs.gap", { repo, area, need }), onSuccess: (v) => {
+        put(v);
+        void client.invalidateQueries({ queryKey: keys.features(repo) });
+      } }),
     reviewed: useMutation({ mutationFn: (path: string) => call("docs.reviewed", { repo, path }), onSuccess: put }),
     update: useMutation({ mutationFn: (path: string) => call("docs.update", { repo, path }), onSuccess: (v) => {
         put(v);

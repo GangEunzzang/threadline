@@ -2073,6 +2073,43 @@
               "pass_when": "The unsorted note moves to Specs, the checkout design doc says Obsolete in About this doc, and the review then says Nothing to tidy",
               "watch_out": "Docs filed by hand are never proposed.",
               "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Docs health and gaps",
+              "steps": [
+                "Northwind → Docs",
+                "Health in the strip",
+                "Breakdown and gaps",
+                "Draft this on Account's missing how-to",
+                "Dark"
+              ],
+              "pass_when": "The strip shows a score; the health view shows the five parts with points and Account with no how-to, and Draft this starts one docs round scoped to Account's code whose drafted page waits under To review",
+              "watch_out": "The score comes from the map's areas; a repository without a map is scored per code folder.",
+              "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Docs by purpose",
+              "steps": [
+                "Northwind → Docs",
+                "Purpose grouping",
+                "Open the deploy runbook",
+                "Change its purpose by hand",
+                "Dark"
+              ],
+              "pass_when": "Purpose groups docs as tutorials, how-to guides, reference and explanation; the rail shows the purpose with its reason on hover; a purpose picked by hand is saved in threadline/docs.json",
+              "watch_out": "Changelogs, agent files and repo meta have no purpose.",
+              "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Docs health on a sparse app",
+              "steps": [
+                "Pocket → Docs",
+                "Health",
+                "Dark"
+              ],
+              "pass_when": "Pocket's map areas without docs are listed as gaps with Draft this, nothing is blank",
+              "watch_out": "Pocket's docs live under mobile/ and name few files.",
+              "command": "node apps/desktop/e2e/run.mjs docs"
             }
           ]
         },
