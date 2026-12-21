@@ -282,7 +282,7 @@ When a run stops because a limit is used up, the thread says so: "Hit the rate l
 
 - **Switch to the next ready account** (on by default): a run that hits its limit goes on right away with the next account down the list that isn't used up. Drag the rows (or use **Move up**/**Move down**) to change the order. The session moves to the next account (Claude Code's transcript, Codex's rollout file), so the agent keeps its conversation. If the service turns the moved session down before the agent says anything, the run starts fresh with a short handoff (recent requests, changed files and the agent's last words). New messages go to the next ready account until the first one resets.
 - **Continue paused runs after the reset** (on by default): when no account is ready, the run waits and goes on by itself when the first account resets.
-- **Tell me when it switches**: a line in the chat, such as "Switched Codex to kang@work.dev — you@personal.dev hit its limit. Back to it after 14:20."
+- **Tell me when it switches**: a line in the chat, such as "Switched Codex to dev@example.com — you@personal.dev hit its limit. Back to it after 14:20."
 - **Clone from GitHub** on the welcome screen takes `owner/repo` or a URL, asks where to put it, then opens it.
 
 ### More agents
