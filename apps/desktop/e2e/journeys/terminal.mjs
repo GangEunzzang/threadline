@@ -148,7 +148,7 @@ export default {
       await t.nav("Settings");
       const section = t.page.getByRole("region", { name: "Agent hooks" });
       await section.scrollIntoViewIfNeeded();
-      await t.see(section.getByText("On", { exact: true }));
+      await t.see(section.getByText("On", { exact: true }).first());
       await t.tap(section.getByRole("button", { name: "Remove" }).first());
       await t.until(async () => !readFileSync(settingsFile, "utf8").includes("THREADLINE_AGENT_HOOK"), { what: "Threadline's hooks to go" });
       const left = JSON.parse(readFileSync(settingsFile, "utf8"));

@@ -7,7 +7,7 @@ import styles from "./Docs.module.css";
 
 const text: Dict<
   | "manual" | "manualLabel" | "draft" | "review" | "from" | "drafting" | "failed" | "stopped" | "nothing" | "stop" | "again" | "noResults" | "results" | "titleMatch" | "newDoc"
-  | "updating" | "updateFailed" | "readyDocs" | "readyDocsOne" | "starting" | "startFailed" | "noArea" | "notInSite" | "stale" | "collapse" | "expand" | "nothingFiltered"
+  | "updating" | "updateFailed" | "readyDocs" | "readyDocsOne" | "starting" | "startFailed" | "noArea" | "notInSite" | "stale" | "collapse" | "expand" | "nothingFiltered" | "rulesLink"
 > = {
   en: {
     manual: "Draft from a shipped feature",
@@ -34,6 +34,7 @@ const text: Dict<
     noArea: "Other",
     notInSite: "Not in the site’s sidebar",
     stale: "May be out of date",
+    rulesLink: "Layers, links and where they apply",
     collapse: "Collapse {name}",
     expand: "Expand {name}",
     nothingFiltered: "No docs here.",
@@ -63,6 +64,7 @@ const text: Dict<
     noArea: "기타",
     notInSite: "사이트 사이드바에 없는 문서",
     stale: "오래됐을 수 있음",
+    rulesLink: "층, 연결, 적용 범위 보기",
     collapse: "{name} 접기",
     expand: "{name} 펼치기",
     nothingFiltered: "해당 문서 없음",
@@ -233,9 +235,10 @@ type Props = {
   onRetry: (d: DocDraft) => void;
   ready: DocsReady[];
   onReady: (id: FeatureId) => void;
+  onRules: () => void;
 };
 
-export function DocsNav({ mode, groups, site, docs, kindLabel, selected, pending, drafts, sources, known, hits, query, busy, onOpen, onStop, onDraft, onRetry, ready, onReady }: Props) {
+export function DocsNav({ mode, groups, site, docs, kindLabel, selected, pending, drafts, sources, known, hits, query, busy, onOpen, onStop, onDraft, onRetry, ready, onReady, onRules }: Props) {
   const t = useT(text);
   const open = useCollapsed();
   const draftLine = (d: DocDraft) => {
@@ -332,6 +335,12 @@ export function DocsNav({ mode, groups, site, docs, kindLabel, selected, pending
               <GroupHead id={id} label={kindLabel(g.key)} count={g.docs.length} open={isOpen} onToggle={() => open.toggle(key)} />
               {isOpen && (
                 <div id={id}>
+                  {g.key === "agent" && (
+                    <button className={styles.rulesLink} onClick={onRules}>
+                      <Icon name="rules" size={12} />
+                      {t("rulesLink")}
+                    </button>
+                  )}
                   {g.blocks.map((b) => (
                     <div key={b.area ?? ""} role="group" aria-label={b.area ?? t("noArea")}>
                       {(g.blocks.length > 1 || b.area) && <div className={styles.areaHead}>{b.area ?? t("noArea")}</div>}

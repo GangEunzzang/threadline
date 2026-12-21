@@ -547,6 +547,44 @@ pub enum Request {
     /// Drafts starter docs for a repository with none.
     #[serde(rename = "docs.start")]
     DocsStart { repo: String },
+    /// Agent rule files by layer, with what they point to, where they apply, and what needs a decision.
+    #[serde(rename = "rules.get")]
+    RulesGet { repo: String },
+    /// The text of one rule file Threadline has read, by the path `rules.get` lists it under.
+    #[serde(rename = "rules.read")]
+    RulesRead { repo: String, path: String },
+    /// Answers a consent card for a folder outside the repository: allow, refuse, or forget the answer (null). Only ever sent when the person pressed it.
+    #[serde(rename = "rules.consent")]
+    RulesConsent { repo: String, folder: String, #[serde(default)] allow: Option<bool> },
+    #[serde(rename = "rules.dismiss")]
+    RulesDismiss { repo: String, id: String },
+    /// Points a broken pointer at the file it most likely means.
+    #[serde(rename = "rules.repoint")]
+    RulesRepoint { repo: String, id: String },
+    /// Starts a feature that settles a conflict, a restatement or a broken pointer in the repository's rule files.
+    #[serde(rename = "rules.settle")]
+    RulesSettle { repo: String, id: String },
+    /// The rule files that apply to a map area, a screen, a doc or a feature, most specific first.
+    #[serde(rename = "rules.here")]
+    RulesHere { repo: String, #[serde(default)] #[ts(optional)] area: Option<String>, #[serde(default)] #[ts(optional)] screen: Option<String>, #[serde(default)] #[ts(optional)] doc: Option<String>, #[serde(default)] #[ts(optional)] feature: Option<FeatureId> },
+    /// Asks the agent for a short summary of one rule file.
+    #[serde(rename = "rules.summarise")]
+    RulesSummarise { repo: String, path: String },
+    /// Drafts an AGENTS.md from the repository's conventions; reviewed on the Docs screen.
+    #[serde(rename = "rules.draft")]
+    RulesDraft { repo: String },
+    /// One briefing about an area, a path, an issue or some words, cut to about `budget` tokens.
+    #[serde(rename = "context.get")]
+    ContextGet { repo: String, #[serde(default)] query: String, #[serde(default)] #[ts(optional)] budget: Option<u32> },
+    /// The few lines an agent gets when a session starts in the repository; null unless the repository turned it on.
+    #[serde(rename = "context.pointer")]
+    ContextPointer { repo: String },
+    /// Whether agents get that pointer in this repository, and where their session-start hook lives.
+    #[serde(rename = "context.hook")]
+    ContextHookGet { repo: String },
+    /// Turns the pointer on or off for the repository; the hook goes into the agents' own hook settings next to whatever is there.
+    #[serde(rename = "context.on_start")]
+    ContextOnStart { repo: String, on: bool },
     /// Features, map screens, docs and their headings, and designs, ranked by how well they fit.
     #[serde(rename = "search.all")]
     SearchAll { repo: String, query: String },
@@ -1120,6 +1158,16 @@ pub struct AgentHook {
 #[ts(export)]
 pub struct AgentHooks {
     /// False when this copy of Threadline has no command-line tool for the hooks to call.
+    pub ready: bool,
+    pub agents: Vec<AgentHook>,
+}
+
+/// The session-start pointer for one repository.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ContextHook {
+    pub on: bool,
+    /// False when this copy of Threadline has no command-line tool for the hook to call.
     pub ready: bool,
     pub agents: Vec<AgentHook>,
 }

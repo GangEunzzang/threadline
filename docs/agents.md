@@ -96,6 +96,8 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `browser_close` | Close the feature's browser | `threadline browser close` |
 | `ship` | Open a pull request or merge (needs `confirm: true`) | `threadline ship FEAT-3` |
 | `merge_pr` | Merge the open pull request (needs `confirm: true`) | — |
+| `get_context` | One briefing for an area, path, issue key or words: rules that apply, linked docs, recent changes, open work, failing checks | `threadline context <query>` |
+| `list_rules` | The agent rule files by layer, with their key rules and where they apply | `threadline rules` |
 | `guide` | This manual | `threadline guide` |
 
 Every tool answers with a short summary for you to read and the same facts as compact JSON (`structuredContent`).
@@ -103,6 +105,27 @@ Long waits are capped: `wait_for` and `run_checks` return after their timeout wi
 them again.
 
 Prompts: `build_feature` (a description) and `check_and_ship` (a feature) walk through the workflow above.
+
+## Get context before you change something
+
+Threadline reads the repository's rule files (`AGENTS.md`, `CLAUDE.md`, skills, subagents, commands, and the docs they point to), its docs index, its commits and its features. Ask for what bears on the place you are about to work in:
+
+    threadline context billing                 # an area: a map area, or a folder of code such as app/billing
+    threadline context app/orders/service.py   # a path
+    threadline context ABC-123                 # an issue key: the commits that name it and where they landed
+    threadline context "export orders"         # words
+    threadline context                         # the whole repository
+    threadline context billing --budget 600 --json
+
+The answer is one briefing, in this order: **Rules** that apply, most specific first (a rule file scoped to the place, then ones that name its files or its area, then the ones that apply everywhere), each with its path and key lines; **Docs** with a one-line summary and path, marked when they may be out of date; **Recent changes** (commits that touched it); **Open work** (features not shipped yet); **Failing checks**. Every path in it is a file you can read for the full text.
+
+`--budget <tokens>` (default 1200, at least 200) cuts the briefing: the lines of general rules, older commits and extra docs go first; a rule scoped to the place and a failing check go last. The same question gives the same text until the repository changes, so it is safe to cache. Over MCP it is `get_context {query, budget}`; `structuredContent` holds the same facts.
+
+Folders outside the repository (a notes vault a global `CLAUDE.md` points to) are part of a briefing only after the person allowed them on the Rules screen. Anything that looks like secrets is never read.
+
+### The pointer at session start
+
+A person can turn on **Rules → Context for agents → Give agents this context when a session starts** for a repository. A Claude Code or Codex session started there then begins with three lines: how many rule files, docs and areas Threadline holds for the repository, and the two ways to ask (`threadline context …`, `get_context`). It is a pointer, never the rules themselves; call for the briefing when you know where you will work. It is off by default, the hook sits next to the person's other hooks, and turning it off removes only it.
 
 ## Test the app in a browser
 
@@ -257,5 +280,7 @@ arrives as your next message. When you are done, end with a short summary of wha
     threadline ports FEAT-4            servers the feature runs and their ports (no id: the repository; --all: every repository)
     threadline terminals read <pane>   what a terminal shows
     threadline terminals send <pane> "npm test"
+    threadline context <query>         one briefing: rules, docs, recent changes, open work, failing checks (--budget, --json)
+    threadline rules                   the agent rule files by layer
     threadline mcp                     the MCP server
     threadline help <command> --json   one command's options and result, machine-readable

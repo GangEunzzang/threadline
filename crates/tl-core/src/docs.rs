@@ -178,7 +178,7 @@ pub fn is_doc(rel: &str, scope: &ScanScope) -> bool {
     if !is_markdown(rel) || scope.docs_ignores(rel, TEST_DIRS) || !safe_path(rel) {
         return false;
     }
-    if rel == MAP_CHANGELOG {
+    if rel == MAP_CHANGELOG || crate::rules::is_team_rule(rel) {
         return true;
     }
     let parts: Vec<&str> = rel.split('/').collect();
@@ -203,7 +203,7 @@ pub fn is_doc(rel: &str, scope: &ScanScope) -> bool {
 
 pub fn is_markdown(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
-    lower.ends_with(".md") || lower.ends_with(".markdown") || lower.ends_with(".mdx")
+    lower.ends_with(".md") || lower.ends_with(".markdown") || lower.ends_with(".mdx") || lower.ends_with(".mdc")
 }
 
 /// A relative path that stays inside the repository.
@@ -634,7 +634,8 @@ mod tests {
         assert!(is_doc("content/guides/using-next-auth.mdx", &s));
         assert!(is_doc("mobile/CLAUDE.md", &s));
         assert!(!is_doc("content/blog/deploying.mdx", &s));
-        assert!(!is_doc(".agents/skills/x/SKILL.md", &s));
+        assert!(is_doc(".agents/skills/x/SKILL.md", &s) && is_doc(".claude/CLAUDE.md", &s) && is_doc(".cursor/rules/api.mdc", &s), "team rule files in dot-folders");
+        assert!(!is_doc(".claude/CLAUDE.local.md", &s) && !is_doc(".claude/worktrees/a/README.md", &s) && !is_doc(".github/workflows/README.md", &s));
         assert!(!is_doc("apps/web/__tests__/eval/README.md", &s));
     }
 

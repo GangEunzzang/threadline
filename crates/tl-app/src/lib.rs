@@ -27,6 +27,7 @@ pub mod setup;
 pub mod ship;
 pub mod spec;
 pub mod tidy;
+pub mod rules;
 pub mod usage;
 
 use std::collections::HashMap;
@@ -110,6 +111,8 @@ struct Inner {
     docs_starting: Mutex<()>,
     /// An agent is looking for clean-ups of the map and docs index.
     tidying: Mutex<bool>,
+    /// The rule files as last read, and the summaries being written.
+    rules: Mutex<rules::RulesState>,
     /// Whether the repository's agent was found, by agent, and when that was checked.
     agent_found: Mutex<Option<(std::time::Instant, String, bool)>>,
     queue: Mutex<map::Queue>,
@@ -204,6 +207,7 @@ impl App {
                 docs_sorting: Mutex::new(false),
                 docs_starting: Mutex::new(()),
                 tidying: Mutex::new(false),
+                rules: Mutex::new(Default::default()),
                 agent_found: Mutex::new(None),
                 fetched: Mutex::new(HashMap::new()),
                 pr_polls: Mutex::new(HashMap::new()),
