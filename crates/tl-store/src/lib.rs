@@ -424,6 +424,18 @@ fn html_title(text: &str) -> Option<String> {
     (!title.is_empty()).then(|| title.to_string())
 }
 
+/// A file read while it may still be written: whatever is whole so far, without a character cut in half at the end.
+fn draft_text(file: &Path) -> Option<String> {
+    let bytes = fs::read(file).ok()?;
+    Some(match String::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(e) => {
+            let upto = e.utf8_error().valid_up_to();
+            String::from_utf8_lossy(&e.as_bytes()[..upto]).into_owned()
+        }
+    })
+}
+
 fn variant_from(file: &Path, key: &str, path: String) -> Option<DesignVariant> {
     let text = fs::read_to_string(file).ok()?;
     let title = html_title(&text).unwrap_or_else(|| key.to_string());
@@ -483,6 +495,30 @@ impl DesignFiles for RepoDesignFiles {
         fs::create_dir_all(&folder).map_err(err)?;
         fs::write(folder.join(format!("{key}.html")), html).map_err(err)?;
         Ok(DesignVariant { key: key.into(), title, path: format!("{dir}/{key}.html"), covers: Vec::new(), route: None, files: Vec::new() })
+    }
+
+    fn drafts(&self, worktree: &Path, dir: &str) -> Vec<(String, u64)> {
+        let Ok(entries) = fs::read_dir(worktree.join(dir)) else { return Vec::new() };
+        let mut out: Vec<(String, u64)> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "html") && p.file_stem().is_some_and(|s| !s.to_string_lossy().contains('.')))
+            .filter_map(|p| {
+                let meta = fs::metadata(&p).ok().filter(|m| m.len() <= MAX_DESIGN_BYTES)?;
+                let changed = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as u64);
+                Some((format!("{dir}/{}", p.file_name()?.to_string_lossy()), changed ^ meta.len().rotate_left(40)))
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
+    fn draft(&self, worktree: &Path, path: &str) -> Option<String> {
+        if path.contains("..") {
+            return None;
+        }
+        let file = worktree.join(path);
+        fs::metadata(&file).is_ok_and(|m| m.len() <= MAX_DESIGN_BYTES).then(|| draft_text(&file)).flatten()
     }
 
     fn live_options(&self, worktree: &Path, dir: &str) -> Vec<tl_core::LiveOption> {
@@ -653,6 +689,27 @@ mod tests {
         assert_eq!(events.len(), 2);
         assert_eq!(events[1].kind, EventKind::SpecApproved);
         assert_eq!(store.feature_ids().expect("ids"), vec![a, b]);
+    }
+
+    #[test]
+    fn reads_design_files_while_they_are_written() {
+        let root = std::env::temp_dir().join(format!("tl-store-drafts-{}", std::process::id()));
+        let dir = "threadline/designs/cart/v1";
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join(dir)).expect("dir");
+        let whole = "<p>가나다</p>".as_bytes();
+        fs::write(root.join(dir).join("A.html"), &whole[..whole.len() - 6]).expect("write");
+        fs::write(root.join(dir).join("A.r2.html"), "<p>edited</p>").expect("write");
+        fs::write(root.join(dir).join("A.timeline.json"), "{}").expect("write");
+        let first = RepoDesignFiles.drafts(&root, dir);
+        assert_eq!(first.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(), vec!["threadline/designs/cart/v1/A.html"], "only options, not revisions or recordings");
+        assert_eq!(RepoDesignFiles.draft(&root, &first[0].0).as_deref(), Some("<p>가나"), "a character cut in half is left off");
+        fs::write(root.join(dir).join("A.html"), whole).expect("write");
+        let second = RepoDesignFiles.drafts(&root, dir);
+        assert_ne!(first[0].1, second[0].1, "the stamp changes when the file grows");
+        assert_eq!(RepoDesignFiles.draft(&root, &second[0].0).as_deref(), Some("<p>가나다</p>"));
+        assert!(RepoDesignFiles.draft(&root, "threadline/designs/../x.html").is_none());
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

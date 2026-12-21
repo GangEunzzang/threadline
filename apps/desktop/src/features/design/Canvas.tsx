@@ -1,12 +1,17 @@
-import type { DesignRound, DesignVariant, FeatureView, PinView } from "@threadline/api-client";
+import type { BuildFile, DesignRound, DesignVariant, FeatureView, PinView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useComposerRefs } from "../../shared/composerRefs";
 import { useT, type Dict } from "../../shared/i18n";
 import { isSendKey } from "../../shared/isSendKey";
 import { Notice } from "../../shared/Notice";
 import { useAllowCommands } from "../../shared/useAllowCommands";
-import { useAddPin, useDesignHtml, useLiveVariants, useResolvePin, useSendPins } from "./api";
+import { useAddPin, useDesignBuild, useDesignHtml, useLiveVariants, useResolvePin, useSendPins } from "./api";
+import asm from "./assembly/Assembly.module.css";
+import { AssemblyCaption, AssemblyLayers } from "./assembly/AssemblyStatus";
+import { LiveFrame } from "./assembly/LiveFrame";
+import { completePrefix, isWhole } from "./assembly/partial";
+import { ProgressStores, type ProgressStore } from "./assembly/progress";
 import { bestColumns, fit, framePos, numbered, openPins, toFrame, zoomAt, type View } from "./canvasModel";
 import styles from "./Canvas.module.css";
 
@@ -14,7 +19,7 @@ const text: Dict<
   | "canvas" | "zoomIn" | "zoomOut" | "fit" | "zoom" | "addPin" | "pinning" | "pinHint" | "sendPins" | "sendPinsOne" | "openPins" | "openPinsOne"
   | "talk" | "talkTitle" | "open" | "approved" | "revising" | "drafting" | "option" | "history" | "current" | "viewing" | "backToCurrent"
   | "pinPlaceholder" | "save" | "cancel" | "resolve" | "you" | "agent" | "pinsTitle" | "noPins" | "showResolved" | "hideResolved"
-  | "resolved" | "sent" | "pinLabel" | "loading" | "canvasHelp" | "newPin" | "covers" | "selectHint" | "edit" | "editTitle"
+  | "resolved" | "sent" | "pinLabel" | "loading" | "canvasHelp" | "newPin" | "covers" | "selectHint" | "edit" | "editTitle" | "replay" | "replayTitle" | "upNext"
 > = {
   en: {
     canvas: "Design options",
@@ -60,6 +65,9 @@ const text: Dict<
     selectHint: "Click an option to talk about it, edit it or see its versions",
     edit: "Edit",
     editTitle: "Change this design by hand",
+    replay: "Replay",
+    replayTitle: "Watch this design come together again",
+    upNext: "Up next",
   },
   ko: {
     canvas: "디자인 시안",
@@ -105,6 +113,9 @@ const text: Dict<
     selectHint: "시안을 눌러 얘기하거나 편집하거나 버전 보기",
     edit: "편집",
     editTitle: "이 디자인을 직접 고치기",
+    replay: "다시 보기",
+    replayTitle: "이 디자인이 조립되는 과정 다시 보기",
+    upNext: "다음 차례",
   },
 };
 
@@ -135,6 +146,28 @@ function Page({ repo, feature, path, title }: { repo: string; feature: FeatureVi
   if (html.error) return <p className={styles.pageNote}>{html.error.message}</p>;
   if (html.data == null) return <p className={styles.pageNote}>{t("loading")}</p>;
   return <iframe className={styles.iframe} srcDoc={html.data} sandbox="" title={title} tabIndex={-1} />;
+}
+
+type Assembly = { round: number; sign: string; watching: string; assembled: string[]; busy: string[] };
+
+/** However a finished file is revealed, the board is back within this long. */
+const SETTLE_MS = 8000;
+
+/** Options whose file exists but hasn't been listed yet show up at once, named by their key until their title is written. */
+function withDrafts(listed: DesignVariant[], build: BuildFile[]): DesignVariant[] {
+  const more = build.filter((f) => !listed.some((v) => v.key === f.key)).map((f) => ({ key: f.key, title: f.key, path: f.path, covers: [], route: null, files: [] }));
+  return more.length ? [...listed, ...more].sort((a, b) => a.key.localeCompare(b.key)) : listed;
+}
+
+/** An option while it comes together: what the agent has written so far, then the finished file until every layer is on the page. */
+function LivePage({ repo, feature, path, title, draft, writing, zoom, progress, onDone }: { repo: string; feature: FeatureView; path: string; title: string; draft: string | undefined; writing: boolean; zoom: number; progress: ProgressStore; onDone: () => void }) {
+  const file = useDesignHtml(repo, feature.id, path, feature.updated_ms, !writing);
+  const whole = !writing && file.data != null;
+  const failed = !writing && !!file.error;
+  useEffect(() => {
+    if (failed) onDone();
+  }, [failed]); // eslint-disable-line react-hooks/exhaustive-deps -- a file that can't be read has nothing left to assemble
+  return <LiveFrame className={styles.iframe} html={whole ? file.data : draft} whole={whole} title={title} zoom={zoom} progress={progress} onDone={onDone} />;
 }
 
 function PinMarker({ pin, open, onToggle, onResolve, busy }: { pin: PinView & { n: number }; open: boolean; onToggle: () => void; onResolve: () => void; busy: boolean }) {
@@ -223,10 +256,37 @@ function PinForm({ draft, busy, onSave, onCancel }: { draft: Draft; busy: boolea
   );
 }
 
-export function Canvas({ repo, feature, round, locked, onOpen, onEdit }: { repo: string; feature: FeatureView; round: DesignRound; locked: boolean; onOpen: (v: DesignVariant) => void; onEdit?: (v: DesignVariant) => void }) {
+export function Canvas({ repo, feature, round, locked, onOpen, onEdit, onReplay, onAssembling }: { repo: string; feature: FeatureView; round: DesignRound; locked: boolean; onOpen: (v: DesignVariant) => void; onEdit?: (v: DesignVariant) => void; onReplay?: (v: DesignVariant) => void; onAssembling?: (on: boolean) => void }) {
   const t = useT(text);
   const live = useLiveVariants(repo, feature.id, round.round, round.running);
-  const variants = round.running ? (live.data ?? []) : round.variants;
+  const build = useDesignBuild(repo, feature.id, round.running || !!round.revising);
+  const variants = round.running ? withDrafts(live.data ?? [], build) : round.variants;
+  const stores = useMemo(() => new ProgressStores(round.round), [round.round]);
+  // Options that came together while this canvas was open keep their frame, and stay `busy` until their last layer is on the page.
+  // A run that ends before its files were seen growing still gets its options assembled, from the finished files.
+  const [kept, setKept] = useState<Assembly>({ round: round.round, sign: "", watching: "", assembled: [], busy: [] });
+  const active = round.running ? "round" : (round.revising ?? "");
+  let now = kept.round === round.round ? kept : { round: round.round, sign: "", watching: "", assembled: [], busy: [] };
+  const growing = round.running ? variants.map((v) => v.key) : round.revising && build.some((f) => f.key === round.revising && completePrefix(f.html).includes("<body")) ? [round.revising] : [];
+  const landed = now.watching && !active ? (now.watching === "round" ? round.variants.filter((v) => !v.route).map((v) => v.key) : [now.watching]) : [];
+  const sign = `${active}|${[...growing, ...landed].join(",")}`;
+  if (now.sign !== sign) {
+    const keys = [...growing, ...landed];
+    const add = (list: string[]) => (keys.every((k) => list.includes(k)) ? list : [...new Set([...list, ...keys])]);
+    now = { ...now, sign, watching: active, assembled: add(now.assembled), busy: add(now.busy) };
+  }
+  if (now !== kept) setKept(now);
+  const { assembled, busy } = now;
+  const stuck = !active && busy.length > 0;
+  useEffect(() => {
+    if (!stuck) return;
+    const timer = window.setTimeout(() => setKept((k) => ({ ...k, busy: [] })), SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [stuck]);
+  const assembling = busy.length > 0 || round.running;
+  const writing = round.running && build.some((f) => !isWhole(f.html));
+  useEffect(() => onAssembling?.(assembling), [assembling]); // eslint-disable-line react-hooks/exhaustive-deps -- tells the panel when the state changes
+  useEffect(() => () => onAssembling?.(false), []); // eslint-disable-line react-hooks/exhaustive-deps -- and once more when the canvas goes away
   const pending = round.running ? Math.max(0, 3 - variants.length) : 0;
   const frames: Frame[] = [
     ...variants.map((v) => ({ kind: "variant" as const, v })),
@@ -436,6 +496,11 @@ export function Canvas({ repo, feature, round, locked, onOpen, onEdit }: { repo:
                 {t("edit")}
               </Button>
             )}
+            {onReplay && !sel.route && !round.running && round.revising !== sel.key && selShown === selLatest && (
+              <Button kind="ghost" title={t("replayTitle")} icon={<Icon name="play" size={13} />} onClick={() => onReplay(sel)}>
+                {t("replay")}
+              </Button>
+            )}
             <Button kind="ghost" onClick={() => onOpen(sel)}>
               {t("open")}
             </Button>
@@ -467,7 +532,7 @@ export function Canvas({ repo, feature, round, locked, onOpen, onEdit }: { repo:
 
       <div
         ref={viewport}
-        className={`${styles.viewport} ${pinning ? styles.viewportPinning : ""}`}
+        className={`${styles.viewport} ${pinning ? styles.viewportPinning : ""} ${assembling ? styles.viewportShort : ""}`}
         tabIndex={0}
         role="region"
         aria-label={t("canvas")}
@@ -485,9 +550,13 @@ export function Canvas({ repo, feature, round, locked, onOpen, onEdit }: { repo:
                 <div key={`p${f.letter}`} className={styles.frame} ref={place(i)}>
                   <div className={styles.head}>
                     <span className={styles.title}>{t("option", { letter: f.letter })}</span>
-                    <span className={styles.drafting}>
-                      <span className={styles.pulse} /> {t("drafting")}
-                    </span>
+                    {writing || frames.findIndex((x) => x.kind === "pending") !== i ? (
+                      <span className={styles.upNext}>{t("upNext")}</span>
+                    ) : (
+                      <span className={styles.drafting}>
+                        <span className={styles.pulse} /> {t("drafting")}
+                      </span>
+                    )}
                   </div>
                   <div className={`${styles.page} ${styles.pagePending}`} aria-hidden />
                 </div>
@@ -531,8 +600,22 @@ export function Canvas({ repo, feature, round, locked, onOpen, onEdit }: { repo:
                   )}
                   {old && <span className={styles.oldTag}>v{old.revision}</span>}
                 </div>
-                <div className={`${styles.page} ${revising ? styles.pageBusy : ""}`}>
-                  <Page repo={repo} feature={feature} path={old ? old.variant.path : v.path} title={v.title} />
+                <div className={`${styles.page} ${revising && !assembled.includes(v.key) ? styles.pageBusy : ""}`}>
+                  {assembled.includes(v.key) && !old ? (
+                    <LivePage
+                      repo={repo}
+                      feature={feature}
+                      path={v.path}
+                      title={v.title}
+                      draft={build.find((f) => f.key === v.key)?.html}
+                      writing={round.running || revising}
+                      zoom={view.z}
+                      progress={stores.of(v.key)}
+                      onDone={() => setKept((k) => ({ ...k, busy: k.busy.filter((x) => x !== v.key) }))}
+                    />
+                  ) : (
+                    <Page repo={repo} feature={feature} path={old ? old.variant.path : v.path} title={v.title} />
+                  )}
                   <div
                     className={styles.hit}
                     onDoubleClick={() => !pinning && onOpen(v)}
@@ -545,6 +628,7 @@ export function Canvas({ repo, feature, round, locked, onOpen, onEdit }: { repo:
                     }}
                   />
                 </div>
+                {busy.includes(v.key) && <AssemblyCaption progress={stores.of(v.key)} className={styles.caption} />}
                 <div className={styles.overlay}>
                   {!old &&
                     marks.map((p) => (
@@ -572,7 +656,15 @@ export function Canvas({ repo, feature, round, locked, onOpen, onEdit }: { repo:
         </div>
       </div>
 
-      {!round.running && variants.length > 0 && (
+      {assembling && (
+        <div className={asm.strip} ref={setVars({ "--cols": String(Math.max(3, frames.length)) })}>
+          {frames.map((f) => {
+            const key = f.kind === "pending" ? f.letter : f.v.key;
+            return <AssemblyLayers key={key} progress={stores.of(key)} label={key} />;
+          })}
+        </div>
+      )}
+      {!round.running && !assembling && variants.length > 0 && (
         <section className={styles.pins} aria-label={t("pinsTitle")}>
           <h3 className={styles.pinsTitle}>{t("pinsTitle")}</h3>
           {roundPins.length === 0 && <p className={styles.pinsEmpty}>{t("noPins")}</p>}

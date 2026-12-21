@@ -353,7 +353,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             let options = SendOptions { allow_commands: allow_commands.unwrap_or(true), ..SendOptions::default() };
             json(repos.get(&repo)?.send_pins(&id, options).map_err(e)?)
         }
-        Request::DesignEditSave { repo, id, round, key, revision, html, edits } => json(repos.get(&repo)?.save_design_edit(&id, &tl_core::VariantTarget { round, key }, revision, &html, edits).map_err(e)?),
+        Request::DesignEditSave { repo, id, round, key, revision, html, edits, timeline } => json(repos.get(&repo)?.save_design_edit(&id, &tl_core::VariantTarget { round, key }, revision, &html, edits, timeline).map_err(e)?),
+        Request::DesignBuild { repo, id, since } => json(repos.get(&repo)?.design_build(&id, since)),
+        Request::DesignTimeline { repo, id, path } => json(repos.get(&repo)?.design_timeline(&id, &path).map_err(e)?),
         Request::DesignEditsSend { repo, id, round, key, allow_commands } => {
             let options = SendOptions { allow_commands: allow_commands.unwrap_or(true), ..SendOptions::default() };
             json(repos.get(&repo)?.send_design_edits(&id, &tl_core::VariantTarget { round, key }, options).map_err(e)?)

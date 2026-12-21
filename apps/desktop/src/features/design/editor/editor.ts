@@ -138,6 +138,12 @@ export class Editor {
     this.store.setState((s) => ({ doc, selection, open, tick: s.tick + 1 }));
   }
 
+  /** Shows another state of this design without making it a step, as when it is played back. */
+  present(doc: Doc) {
+    this.mirror?.sync(doc);
+    this.store.setState((s) => ({ doc, selection: [], editing: null, tick: s.tick + 1 }));
+  }
+
   /** Puts the page back to the model after a live preview wrote on it. */
   private settle(ids: number[]) {
     for (const id of ids) this.mirror?.touch(id);

@@ -18,6 +18,7 @@ pub mod companion;
 pub mod design;
 pub mod crash;
 pub mod design_system;
+pub mod timeline;
 pub mod docs;
 pub mod doc_index;
 pub mod doc_nav;
