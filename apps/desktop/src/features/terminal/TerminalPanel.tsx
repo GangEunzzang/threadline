@@ -1,14 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureView, type SplitDir, type TermLayout, type TermPane, type TermTab } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { mostUrgent, missingHooks, ofFeature, TermAgentDot, useAgentHooks, useSetAgentHooks, useTermAgents, useTermAgentText } from "../../entities/term-agent";
 import { Notice } from "../../shared/Notice";
 import { remoteOf } from "../../shared/projects";
 import { keys } from "../../shared/queryKeys";
 import { useT, type Dict } from "../../shared/i18n";
 import { useOpenTerminalApp, usePreviewLayout, useSaveLayout, useTermLayout } from "./api";
-import { activeTab, addTab, agentLabel, agentPane, allPanes, closePane, closeTab, focusPane, newPane, panesOf, place, selectTab, setRatio, split, type Box, type Divider, type Path } from "./layout";
+import { useQuickRun, type QuickWhere } from "../../shared/quickCommands";
+import { activeTab, addTab, agentLabel, agentPane, allPanes, closePane, closeTab, focusPane, neighbor, newPane, panesOf, place, renamePane, selectTab, setRatio, split, toggleZoom, type Box, type Divider, type Path } from "./layout";
+import { forget, typeInto } from "./panes";
+import { QuickMenu } from "./QuickMenu";
 import { TermView } from "./TermView";
 import styles from "./Terminal.module.css";
 
@@ -94,8 +97,20 @@ type Live = Record<string, { running?: boolean; title?: string }>;
 
 const HOOKS_LATER = "threadline.agentHooks.later";
 
-export function TerminalPanel({ repo, feature }: { repo: string; feature: FeatureView }) {
+type PanelProps = {
+  repo: string;
+  feature: FeatureView;
+  /** Opens a file of the feature folder in Files, at a line when one is known. */
+  onOpenFile: (path: string, line: number | null) => void;
+  onOpenUrl: (url: string) => void;
+  onToChat: (text: string) => void;
+};
+
+export function TerminalPanel({ repo, feature, onOpenFile, onOpenUrl, onToChat }: PanelProps) {
   const t = useT(text);
+  const [commandsOpen, setCommandsOpen] = useState(false);
+  const pendingRun = useQuickRun((s) => s.pending);
+  const takeRun = useQuickRun((s) => s.take);
   const layoutQuery = useTermLayout(repo, feature.id);
   const save = useSaveLayout(repo, feature.id);
   const preview = usePreviewLayout(repo, feature.id);
@@ -121,6 +136,7 @@ export function TerminalPanel({ repo, feature }: { repo: string; feature: Featur
   const installed = (agents.data ?? []).filter((a) => a.installed);
 
   const label = (p: TermPane) => {
+    if (p.title) return p.title;
     if (p.kind.kind === "agent") return session && p.kind.session === session ? t("chat", { agent: agentLabel(p.kind.agent) }) : agentLabel(p.kind.agent);
     const agent = byPane.get(p.id)?.agent;
     return agent ? agentLabel(agent) : live[p.id]?.title || t("shell");
@@ -143,6 +159,31 @@ export function TerminalPanel({ repo, feature }: { repo: string; feature: Featur
   const tab = layout ? activeTab(layout) : undefined;
   const splitFocused = (dir: SplitDir) => {
     if (layout && tab) update(split(layout, tab.id, tab.focus, dir, newPane({ kind: "shell" })));
+  };
+
+  const runQuick = useCallback(
+    (run: string, where: QuickWhere) => {
+      if (!layout) return;
+      const current = activeTab(layout);
+      if (current && where === "focused") {
+        typeInto(current.focus, `${run}\r`);
+        return;
+      }
+      const pane = newPane({ kind: "shell" });
+      typeInto(pane.id, `${run}\r`);
+      save.mutate(current ? split(layout, current.id, current.focus, "right", pane) : addTab(layout, pane));
+    },
+    [layout, save],
+  );
+  useEffect(() => {
+    if (!layout || pendingRun?.feature !== feature.id) return;
+    const next = takeRun(feature.id);
+    if (next) runQuick(next.run, next.where);
+  }, [layout, pendingRun, feature.id, takeRun, runQuick]);
+  const close = (pane: string) => {
+    if (!layout) return;
+    forget(pane);
+    update(closePane(layout, pane));
   };
 
   const agentPanes = layout ? allPanes(layout).filter((p) => p.kind.kind === "agent" || byPane.has(p.id)) : [];
@@ -219,6 +260,7 @@ export function TerminalPanel({ repo, feature }: { repo: string; feature: Featur
                 <Icon name="plus" size={14} />
               </button>
             </div>
+            <QuickMenu repo={repo} feature={feature.id} open={commandsOpen} onOpen={setCommandsOpen} onRun={runQuick} />
             <AgentPicker label={t("addAgent")} agents={installed.map((a) => ({ id: a.agent, label: a.label }))} onPick={addAgent} />
             <button className={styles.iconBtn} title={t("splitRight")} aria-label={t("splitRight")} disabled={!tab} onClick={() => splitFocused("right")}>
               <Icon name="splitRight" size={14} />
@@ -256,24 +298,44 @@ export function TerminalPanel({ repo, feature }: { repo: string; feature: Featur
                     if (done) update(next);
                     else preview(next);
                   }}
-                  render={(pane) => (
-                    <TermView
-                      repo={repo}
-                      feature={feature.id}
-                      pane={pane.id}
-                      title={label(pane)}
-                      agent={pane.kind.kind === "agent"}
-                      focused={tb.focus === pane.id}
-                      visible={tb.id === tab?.id}
-                      onFocus={() => {
-                        if (tb.focus !== pane.id || layout.active !== tb.id) update(focusPane(layout, tb.id, pane.id));
-                      }}
-                      onSplit={(dir) => update(split(layout, tb.id, pane.id, dir, newPane({ kind: "shell" })))}
-                      onClose={() => update(closePane(layout, pane.id))}
-                      onRunning={(running) => setPane(pane.id, { running })}
-                      onTitle={(title) => setPane(pane.id, { title })}
-                    />
-                  )}
+                  render={(pane) => {
+                    const status = byPane.get(pane.id);
+                    const said = status && stateText(status);
+                    const count = panesOf(tb.root).length;
+                    return (
+                      <TermView
+                        repo={repo}
+                        feature={feature.id}
+                        pane={pane.id}
+                        title={label(pane)}
+                        named={pane.title ?? null}
+                        agent={pane.kind.kind === "agent"}
+                        focused={tb.focus === pane.id}
+                        visible={tb.id === tab?.id && (!tb.zoom || tb.zoom === pane.id)}
+                        folder={feature.last_run?.worktree ?? repo}
+                        status={status && said ? { state: status.state, label: said.label, title: said.title } : null}
+                        zoomed={tb.zoom === pane.id}
+                        canZoom={count > 1}
+                        onFocus={() => {
+                          if (tb.focus !== pane.id || layout.active !== tb.id) update(focusPane(layout, tb.id, pane.id));
+                        }}
+                        onSplit={(dir) => update(split(layout, tb.id, pane.id, dir, newPane({ kind: "shell" })))}
+                        onClose={() => close(pane.id)}
+                        onRunning={(running) => setPane(pane.id, { running })}
+                        onTitle={(title) => setPane(pane.id, { title })}
+                        onZoom={() => update(toggleZoom(layout, tb.id, pane.id))}
+                        onRename={(title) => update(renamePane(layout, pane.id, title))}
+                        onNavigate={(side) => {
+                          const next = neighbor(tb.root, pane.id, side);
+                          if (next) update(focusPane(layout, tb.id, next));
+                        }}
+                        onOpenFile={onOpenFile}
+                        onOpenUrl={onOpenUrl}
+                        onToChat={onToChat}
+                        onCommands={() => setCommandsOpen(true)}
+                      />
+                    );
+                  }}
                 />
               ))}
             </div>
@@ -338,10 +400,10 @@ function useBox(box: Box) {
   return ref;
 }
 
-function Cell({ box, children }: { box: Box; children: React.ReactNode }) {
+function Cell({ box, hidden, children }: { box: Box; hidden: boolean; children: React.ReactNode }) {
   const ref = useBox(box);
   return (
-    <div ref={ref} className={styles.cell}>
+    <div ref={ref} className={hidden ? styles.cellHidden : styles.cell}>
       {children}
     </div>
   );
@@ -403,19 +465,20 @@ type TabBodyProps = {
   onRatio: (path: Path, ratio: number, done: boolean) => void;
 };
 
+const FULL: Box = { x: 0, y: 0, w: 1, h: 1 };
+
 function TabBody({ tab, visible, resizeLabel, render, onRatio }: TabBodyProps) {
   const stage = useRef<HTMLDivElement>(null);
   const { panes, dividers } = place(tab.root);
+  const zoom = panes.length > 1 && panes.some((p) => p.pane.id === tab.zoom) ? tab.zoom : undefined;
   return (
-    <div ref={stage} className={visible ? styles.tabBody : styles.tabHidden} role="tabpanel">
+    <div ref={stage} className={visible ? styles.tabBody : styles.tabHidden} role="tabpanel" data-zoomed={zoom ? "" : undefined}>
       {panes.map(({ pane, box }) => (
-        <Cell key={pane.id} box={box}>
+        <Cell key={pane.id} box={zoom === pane.id ? FULL : box} hidden={!!zoom && zoom !== pane.id}>
           {render(pane)}
         </Cell>
       ))}
-      {dividers.map((d) => (
-        <Handle key={d.path.join("") || "root"} divider={d} label={resizeLabel} stage={stage} onRatio={onRatio} />
-      ))}
+      {!zoom && dividers.map((d) => <Handle key={d.path.join("") || "root"} divider={d} label={resizeLabel} stage={stage} onRatio={onRatio} />)}
     </div>
   );
 }

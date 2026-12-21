@@ -2373,12 +2373,13 @@
                 "Turn on (the offer above the tabs)",
                 "New terminal",
                 "Run a stand-in agent that fires its hooks: a prompt, then a permission request",
+                "Split right: the status shows on the agent's pane only, then close the new pane",
                 "All work",
                 "Dark mode",
                 "Run the stand-in's Stop hook",
                 "Settings → Agent hooks → Remove"
               ],
-              "pass_when": "settings.json keeps the other tool's hook; the tab says Waiting for you, then Done; All work shows the permission request and the sidebar says 1 waiting in terminals; Remove leaves settings.json as it was",
+              "pass_when": "settings.json keeps the other tool's hook; the tab says Waiting for you, then Done; in a split the status sits on the pane the agent runs in; All work shows the permission request and the sidebar says 1 waiting in terminals; Remove leaves settings.json as it was",
               "watch_out": "Hooks reach the service only from panes Threadline opened (THREADLINE_PANE); the stand-in reads hooks from CLAUDE_CONFIG_DIR, which the harness points into its temp home",
               "command": "node apps/desktop/e2e/run.mjs terminal"
             },
@@ -2392,6 +2393,96 @@
               ],
               "pass_when": "term.layout has three shell panes",
               "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            },
+            {
+              "name": "Zoom rename and move between panes",
+              "steps": [
+                "Terminal → New terminal",
+                "⌘D to split right",
+                "⌘⌥← to focus the left pane and type there",
+                "Double-click the pane title and name it",
+                "Drag the divider",
+                "Zoom pane",
+                "Dark mode",
+                "⇧⌘↵ to show all panes, ⇧⌘W to close one"
+              ],
+              "pass_when": "Typing lands only in the focused pane; the name, the divider's ratio and the zoom are in the saved layout and survive a reload; the zoomed pane fills the tab and the other stays running behind it",
+              "watch_out": "Zoom and names are part of term.layout, not window state; a pane hidden by zoom has no size, so nothing fits it until it shows again",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            },
+            {
+              "name": "Find in the output and get it back after a restart",
+              "steps": [
+                "Print needle-1..3 and Needle-BIG, then split down",
+                "⌘F and type needle-",
+                "Match case, then Regular expression with needle-\\d$",
+                "Previous match, then a pattern that doesn't compile",
+                "Stop and start the background service",
+                "Terminal again",
+                "Dark mode"
+              ],
+              "pass_when": "The count reads 6, 4 with case and 3 for the pattern; a broken pattern says so; after the restart both panes are back and the earlier output is above a divider, found by ⌘F, and not in the new shell's own output",
+              "watch_out": "The typed command line matches too, which is why plain needle- counts 6; restored output is plain text from the service's data folder, never from the repository",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            },
+            {
+              "name": "Run a saved command and the repository scripts",
+              "steps": [
+                "Terminal on a repository with package.json, a Makefile and a justfile",
+                "Commands",
+                "Save echo quick-{feature}-on-{branch} as Where am I",
+                "Run it in the focused pane",
+                "Run in a new pane",
+                "⌘K from the chat → Run in terminal: Where am I",
+                "Dark mode",
+                "Commands on a repository with no scripts"
+              ],
+              "pass_when": "Scripts, targets and recipes are listed without private ones; the saved command shows with the feature and branch filled in and prints them in the focused pane, in a new pane and from ⌘K; saved commands stay with their repository",
+              "watch_out": "⌘K inside a terminal clears it, so the palette is opened from the chat; ⇧⌘P opens Commands from a pane",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            },
+            {
+              "name": "Open a path and an address from the output",
+              "steps": [
+                "Print a path with a line, a local address and an outside address",
+                "Double-click a word and Send selection to chat",
+                "Click the path",
+                "Click the outside address",
+                "Click the local address",
+                "Dark mode"
+              ],
+              "pass_when": "The selection lands fenced in the composer; Files opens the file; the outside address goes to the system browser and the Terminal stays; the local address opens in the feature's Browser pane",
+              "watch_out": "Paths resolve against the feature folder, so a path printed from a subfolder may not exist; only localhost addresses go to the Browser pane",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            },
+            {
+              "name": "Draw with the GPU and show pictures",
+              "steps": [
+                "Turn GPU drawing on and open a terminal",
+                "Lose the WebGL context",
+                "cat an iTerm2 inline picture",
+                "cat a sixel picture",
+                "Dark mode",
+                "Settings → Terminal drawing → Standard"
+              ],
+              "pass_when": "The pane draws with WebGL where the browser has it and keeps printing as DOM rows after the context is lost (or from the start without WebGL); both pictures paint their colour on the picture layer; the Settings choice is kept",
+              "watch_out": "The harness turns GPU drawing off for every other journey so they can read rows from the DOM; a headless browser without WebGL takes the fallback path from the first step",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            },
+            {
+              "name": "An agent reads and drives the terminals",
+              "steps": [
+                "threadline terminal create --title \"agent shell\" with the feature open",
+                "terminal send, then terminal wait --after <end> --text",
+                "terminal read --lines 3 and --after",
+                "terminal wait on a quiet shell with --timeout 1",
+                "terminal split <pane> down, terminal list",
+                "MCP: terminal_list, terminal_send, terminal_wait exit, terminal_close without and with confirm",
+                "Dark mode"
+              ],
+              "pass_when": "The window shows the agent's tab, split and close without a reload; wait returns the new output and reason text or exit with the exit code, and exits 124 on a timeout; closing over MCP needs confirm",
+              "watch_out": "wait looks only at output after --after; without it earlier output can match",
               "command": "node apps/desktop/e2e/run.mjs terminal"
             }
           ]
