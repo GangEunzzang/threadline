@@ -225,7 +225,7 @@ pub fn classify(path: &str, fields: &[(String, String)], heads: &[(u8, String)])
     if field(fields, "openapi").is_some() || field(fields, "api").is_some() {
         return (DocKind::Reference, true);
     }
-    if AGENT_FILES.contains(&name.as_str()) || stem == "skill" || has_dir(dirs, &["skills", "prompts", "agents"]) && stem != "readme" {
+    if crate::rules::is_team_rule(path) || AGENT_FILES.contains(&name.as_str()) || stem == "skill" || has_dir(dirs, &["skills", "prompts", "agents"]) && stem != "readme" {
         return (DocKind::Agent, true);
     }
     let in_site = dirs.iter().any(|d| crate::docs::DOC_DIRS.contains(&d.as_str())) && dirs.len() > 1;
@@ -520,6 +520,25 @@ impl<'a> Repo<'a> {
             }
         }
         None
+    }
+}
+
+/// The repository's files, ready to look up the paths that docs and rule files mention.
+pub struct RepoIndex<'a>(Repo<'a>);
+
+impl<'a> RepoIndex<'a> {
+    pub fn new(files: &'a [String]) -> Self {
+        RepoIndex(Repo::new(files))
+    }
+
+    /// The file or folder (`false`) a mention in `doc` means: as written, next to the doc, or the one file ending in it.
+    pub fn resolve(&self, doc: &str, mention: &str) -> Option<(String, bool)> {
+        self.0.resolve(doc, mention)
+    }
+
+    /// Every file with this name, wherever it sits.
+    pub fn named(&self, name: &str) -> &[&'a str] {
+        self.0.by_name.get(name).map(Vec::as_slice).unwrap_or(&[])
     }
 }
 

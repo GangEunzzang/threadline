@@ -176,3 +176,6 @@ li[aria-expanded="false"] > .folder .chev { transform: none; }
 .readyText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .readyMeta { font-size: var(--tl-size-micro); color: var(--tl-muted); }
 .stripItem:disabled { cursor: default; color: var(--tl-muted); }
+.rulesLink { display: flex; align-items: center; gap: 6px; width: 100%; height: 26px; padding: 0 8px 0 22px; border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-accent); font: inherit; font-size: var(--tl-size-meta); text-align: left; cursor: pointer; }
+.rulesLink:hover { background: var(--tl-hover); }
+.rulesLink:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: -2px; }

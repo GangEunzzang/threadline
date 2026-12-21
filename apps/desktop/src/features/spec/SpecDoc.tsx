@@ -4,6 +4,7 @@ import { Button, Icon } from "@threadline/ui";
 import { useMemo, useState } from "react";
 import { iaText, mapScreens, ScreenShot, specScreens, specSection, useFeatureScreens, useMapView } from "../../entities/ia";
 import { useFeatureScreenRuns } from "../../entities/map";
+import { RulesHere } from "../../entities/rule";
 import { useT, type Dict } from "../../shared/i18n";
 import { Markdown } from "../../shared/Markdown";
 import { keys } from "../../shared/queryKeys";
@@ -212,6 +213,7 @@ function Rail({ repo, feature, versions, onVersion }: { repo: string; feature: F
           </ol>
         </section>
       )}
+      <RulesHere repo={repo} where={{ feature: feature.id }} compact />
     </aside>
   );
 }

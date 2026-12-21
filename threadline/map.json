@@ -2075,6 +2075,79 @@
               "command": "node apps/desktop/e2e/run.mjs docs"
             }
           ]
+        },
+        {
+          "id": "rules",
+          "name": "Rules",
+          "route": "rules",
+          "files": [
+            "apps/desktop/src/features/docs/rules",
+            "apps/desktop/src/entities/rule",
+            "crates/tl-app/src/rules",
+            "crates/tl-core/src/rules.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Rules by layer with consent",
+              "steps": [
+                "Sidebar → Rules on a repository with CLAUDE.md, AGENTS.md, skills, a command and a subagent, and a global CLAUDE.md that points into a vault",
+                "Look at the consent card and Outside the repository",
+                "Allow reading",
+                "Open Parcel API guide, then docs/conventions.md under Points to",
+                "Dark mode"
+              ],
+              "pass_when": "Global, Team, Personal, Skills, Subagents and Commands list their files with key rules and where they apply; nothing in the vault is read before Allow reading; the secrets folder is listed as never read before and after; a rule opens in the doc reader with what it points to",
+              "watch_out": "The agents' own folders under home (~/.claude, ~/.codex) are read without asking; any other folder outside the repository needs its card answered.",
+              "command": "node apps/desktop/e2e/run.mjs rules"
+            },
+            {
+              "name": "Settle what the rule files disagree on",
+              "steps": [
+                "Rules with the vault allowed",
+                "Read the conflict card",
+                "Point to docs/guides/style.md on the broken pointer",
+                "Dismiss the repeat",
+                "Settle in a feature on the conflict"
+              ],
+              "pass_when": "The conflict quotes both lines, the pointer is rewritten in AGENTS.md, the repeat goes away, and FEAT-1 is created quoting the lines and naming the file it may change",
+              "watch_out": "Conflicts are found by comparing list items word by word, without an agent; a file outside the repository is never changed.",
+              "command": "node apps/desktop/e2e/run.mjs rules"
+            },
+            {
+              "name": "Rules reach the map and docs",
+              "steps": [
+                "Map → Notification → Rules that apply here",
+                "Docs → Sending messages",
+                "Agent instructions → Layers, links and where they apply",
+                "Open send-message"
+              ],
+              "pass_when": "The area and the doc list the send-message skill first with the general rules counted, Docs lists team rule files from dot-folders but not the personal one, and its link opens Rules",
+              "watch_out": "Linked docs inside the repository count as docs, not rules; the ones in an allowed vault count as rules.",
+              "command": "node apps/desktop/e2e/run.mjs rules"
+            },
+            {
+              "name": "Draft a first AGENTS.md",
+              "steps": [
+                "Rules on a repository with no rule files",
+                "Draft AGENTS.md",
+                "Review the draft"
+              ],
+              "pass_when": "The empty state offers a draft, the agent is asked once, and the draft opens on Docs as a change to accept",
+              "watch_out": "The draft is a read-only agent run; nothing is written until it is accepted on Docs.",
+              "command": "node apps/desktop/e2e/run.mjs rules"
+            },
+            {
+              "name": "Rules on a sparse repository",
+              "steps": [
+                "Rules on the Expo app with only mobile/AGENTS.md and mobile/CLAUDE.md",
+                "Look at Context for agents",
+                "Dark mode"
+              ],
+              "pass_when": "Both nested files show under Team scoped to mobile/, and the session-start switch is off",
+              "watch_out": "A nested CLAUDE.md applies to its folder, not everywhere.",
+              "command": "node apps/desktop/e2e/run.mjs rules"
+            }
+          ]
         }
       ]
     },
@@ -2482,6 +2555,42 @@
               "pass_when": "bots.get keeps the switch and the screen reads in Korean",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs bots"
+            }
+          ]
+        },
+        {
+          "id": "context",
+          "name": "Context for agents",
+          "route": "rules",
+          "files": [
+            "crates/tl-core/src/context.rs",
+            "crates/tl-daemon/src/context_hook.rs",
+            "crates/tl-cli/src/hook.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Brief an agent from the command line",
+              "steps": [
+                "threadline context notification",
+                "threadline context PAR-12, app/orders, and --budget 220",
+                "Build a feature that changes the outbox and fail its checks",
+                "get_context over MCP"
+              ],
+              "pass_when": "The briefing lists the area's skill before the general rules, the linked doc with its summary, the commit, the open feature and its failing check; the issue key finds its commit; the budget is kept and the text is the same twice; MCP answers the same briefing",
+              "watch_out": "Folders outside the repository nobody allowed never reach a briefing.",
+              "command": "node apps/desktop/e2e/run.mjs context"
+            },
+            {
+              "name": "Give agents context when a session starts",
+              "steps": [
+                "Rules → Context for agents with other hooks already in ~/.claude/settings.json",
+                "Turn it on",
+                "Run the hook as a session started in the repository, then elsewhere",
+                "Turn it off"
+              ],
+              "pass_when": "Nothing is installed until the switch is on; the hook goes in next to the others; a session in the repository gets a few lines naming threadline context and get_context, one elsewhere gets nothing; turning it off leaves the settings exactly as they were",
+              "watch_out": "The hook prints a pointer, never the rules; a resumed session gets nothing.",
+              "command": "node apps/desktop/e2e/run.mjs context"
             }
           ]
         }
