@@ -29,6 +29,7 @@ a.row:focus-visible, button.row:focus-visible, .more:focus-visible, .promptLine:
 .mono { flex: none; font-family: var(--tl-mono); font-size: var(--tl-size-meta); color: var(--tl-muted); }
 .rowTitle { flex: 1; min-width: 0; color: var(--tl-ink); font-weight: var(--tl-weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .branch { flex: 0 1 220px; min-width: 0; font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.checksCell { flex: 0 1 auto; min-width: 0; display: flex; }
 .when { flex: none; width: 52px; text-align: right; font-size: var(--tl-size-meta); color: var(--tl-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .faint { flex: none; font-size: var(--tl-size-meta); color: var(--tl-muted); white-space: nowrap; }
 

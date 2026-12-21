@@ -71,12 +71,29 @@ pub trait EventStore: Send + Sync {
         Ok(())
     }
     /// Clean-up proposals waiting for review and the ones turned down.
+    /// A value this Mac keeps for the repository under `key`: settings and state that aren't part of any feature.
+    fn local(&self, _key: &str) -> PortResult<Option<String>> {
+        Ok(None)
+    }
+    fn set_local(&self, _key: &str, _value: &str) -> PortResult<()> {
+        Ok(())
+    }
+
     fn tidy(&self) -> PortResult<crate::tidy::TidyState> {
         Ok(Default::default())
     }
     fn set_tidy(&self, _state: &crate::tidy::TidyState) -> PortResult<()> {
         Ok(())
     }
+}
+
+/// Reads what the repository keeps on this Mac under `key`; the default when nothing was saved or it no longer parses.
+pub fn load_local<T: serde::de::DeserializeOwned + Default>(store: &dyn EventStore, key: &str) -> T {
+    store.local(key).ok().flatten().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+}
+
+pub fn save_local<T: serde::Serialize>(store: &dyn EventStore, key: &str, value: &T) -> PortResult<()> {
+    store.set_local(key, &serde_json::to_string(value).map_err(|e| PortError::new(e.to_string()))?)
 }
 
 /// Where a repository's record (`threadline/…`) is read and written: in the repository, or in the app data when it stays on this Mac.
@@ -476,6 +493,23 @@ pub trait PullRequests: Send + Sync {
         Err(PortError::new("not supported"))
     }
     /// Every host, whether it's connected, and what connecting it asks for.
+    /// Your open pull requests with the checks on their latest commit, their review and whether the host would merge them.
+    fn mine(&self, _dir: &Path) -> Result<Vec<crate::ci::PrWatch>, crate::ci::CiProblem> {
+        Ok(Vec::new())
+    }
+    /// One pull request by number, whoever opened it.
+    fn watch(&self, _dir: &Path, _number: u64) -> Result<crate::ci::PrWatch, crate::ci::CiProblem> {
+        Err(crate::ci::CiProblem::Failed { message: "this host's checks can't be read".into() })
+    }
+    /// The log of a failed check's job, as the host prints it.
+    fn failed_log(&self, _dir: &Path, _pr: &crate::ci::PrWatch, _check: &crate::ci::CiCheck) -> PortResult<String> {
+        Err(PortError::new("this host's logs can't be read"))
+    }
+    /// Ways the repository allows merging a pull request.
+    fn merge_methods(&self, _dir: &Path) -> Vec<crate::pr::MergeStyle> {
+        Vec::new()
+    }
+
     fn hosts(&self, _dir: &Path) -> Vec<crate::pr::HostStatus> {
         Vec::new()
     }

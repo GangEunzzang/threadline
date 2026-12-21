@@ -2,7 +2,7 @@ import type { Query, QueryClient, QueryKey } from "@tanstack/react-query";
 import { onDaemonEvent, type DaemonEvent, type Event } from "@threadline/api-client";
 import { keys } from "../shared/queryKeys";
 import { applyTermAgent } from "../entities/term-agent";
-import { notifyAutomation, notifyIfAway, notifyTermAgent } from "./notify";
+import { notifyAutomation, notifyChecks, notifyIfAway, notifyTermAgent } from "./notify";
 
 const WRITES = /edit|write|patch|bash|command|exec|shell/i;
 const QUIET = new Set(["agent_text", "agent_tool", "agent_usage", "agent_context", "task_step"]);
@@ -39,6 +39,11 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
     void client.invalidateQueries({ queryKey: keys.outsideLive });
     void client.invalidateQueries({ queryKey: keys.threads(msg.repo) });
     void client.invalidateQueries({ queryKey: keys.collecting(msg.repo) });
+    return;
+  }
+  if (msg.kind === "ci") {
+    void client.invalidateQueries({ queryKey: keys.ci(msg.repo) });
+    if (msg.notice) notifyChecks(client, msg.repo, msg.notice);
     return;
   }
   if (msg.kind === "agent_browser") {

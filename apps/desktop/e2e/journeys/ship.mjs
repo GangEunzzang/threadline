@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { lookAtChecks, watchedPrs } from "../lib/checks.mjs";
 
 const PR = "https://github.com/e2e/shop/pull/7";
 
@@ -98,6 +99,58 @@ export default {
     });
     await t.step("The pull request's checks show", async () => {
       await t.see(t.page.getByText("Passed").first(), 20_000);
+    });
+  },
+
+  "Failing remote checks go back to the agent with the log": async (t) => {
+    const URL = "https://github.com/acme/orders-api/pull/21";
+    const failing = (head) =>
+      JSON.stringify({ state: "OPEN", isDraft: false, statusCheckRollup: [{ __typename: "CheckRun", name: "unit", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: "https://github.com/acme/orders-api/actions/runs/7/job/9" }], reviews: [], comments: [], headRefOid: head, baseRefName: "main", mergeStateStatus: "UNSTABLE", autoMergeRequest: null });
+    const { repo, bare } = withOrigin(t);
+    git(repo, "remote", "set-url", "origin", "git@github.com:acme/orders-api.git");
+    git(repo, "remote", "set-url", "--push", "origin", bare);
+    t.gh({ auth: true, replies: [{ args: "pr create", stdout: `${URL}\n` }, { args: "pr view", stdout: failing("") }, { args: "api graphql", stdout: JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { nodes: [] } } } } }) }, { args: "pr list", stdout: "[]" }] });
+    await t.open(repo);
+    let f;
+    await t.step("A feature shipped as a pull request whose remote checks fail", async () => {
+      f = await built(t);
+      await shipTab(t);
+      await t.tap(t.page.getByRole("button", { name: "Open pull request" }));
+      await t.see(t.page.getByText("Pull request opened against main").or(t.page.getByText("Pull request open against main")).first(), 20_000);
+      const shipped = await t.rpc("feature.get", { repo: t.repo, id: f.id });
+      watchedPrs(t, [{ number: 21, title: `${f.id}: Show the cart count in the header`, branch: shipped.last_run.branch, state: "failed" }]);
+      const view = await lookAtChecks(t);
+      if (view.prs[0]?.feature !== f.id || view.prs[0].state !== "failed") throw new Error(JSON.stringify(view));
+      await t.see(t.page.getByRole("region", { name: "Pull request" }).getByText("unit"), 20_000);
+    });
+    await t.step("Send to the agent: the message carries the failing step and the end of its log", async () => {
+      t.scenario([{ match: "Remote", mode: "edit", edits: { "src/header.js": "export const header = (n) => `Cart (${n})`; // fixed\n" }, text: "Fixed the retry count." }, { mode: "edit", text: "Fixed it." }]);
+      await t.tap(t.page.getByRole("region", { name: "Pull request" }).getByRole("button", { name: "Send to the agent" }));
+      const call = await t.until(() => t.calls("claude").find((c) => c.prompt?.includes("What the failing jobs' logs say")), { timeout: 30_000, what: "the agent to get the log" });
+      for (const part of ["--- unit · Run tests ---", "- tests/orders/test_retry.py::test_gives_up_after_three_tries", "E       assert 4 == 3"]) if (!call.prompt.includes(part)) throw new Error(`the message lacks "${part}":\n${call.prompt}`);
+      if (call.prompt.includes("Post job cleanup")) throw new Error("runner noise went to the agent");
+      await t.idle(f.id);
+    });
+    await t.step("A pull request opened by hand from a feature's branch: the agent in its Threadline terminal gets the log typed in", async () => {
+      const other = await t.feature("Show the tax line\nCustomers see the tax.\n\n## Done when\n- The cart shows tax");
+      watchedPrs(t, [{ number: 31, title: "Show the tax line", branch: other.last_run.branch, state: "failed" }]);
+      const view = await lookAtChecks(t);
+      if (view.prs.length !== 1 || view.prs[0].feature) throw new Error(`a pull request the feature didn't ship isn't its own: ${JSON.stringify(view.prs)}`);
+      const copied = await t.rpc("ci.send", { repo: t.repo, pr: "31" });
+      if (copied.how !== "copy") throw new Error(`with no agent in a terminal the prompt comes back to copy: ${copied.how}`);
+      const pane = await t.rpc("term.new", { repo: t.repo, id: other.id });
+      await t.rpc("term.attach", { repo: t.repo, id: other.id, pane, cols: 120, rows: 30, restart: false });
+      await t.rpc("term.write", { repo: t.repo, pane, data: "cat\r" });
+      await t.rpc("term_agents.report", { pane, agent: "claude_code", event: "UserPromptSubmit", prompt: "Show the tax line" });
+      const sent = await t.rpc("ci.send", { repo: t.repo, pr: "31" });
+      if (sent.how !== "terminal" || sent.pane !== pane || sent.feature !== other.id || sent.agent !== "claude_code") throw new Error(JSON.stringify({ ...sent, prompt: undefined }));
+      await t.until(async () => (await t.rpc("term.read", { repo: t.repo, pane })).text.includes("Remote CI failed on pull request #31"), { what: "the prompt in the terminal" });
+      const text = (await t.rpc("term.read", { repo: t.repo, pane })).text;
+      if (!text.includes("E       assert 4 == 3") || !text.includes("threadline ci 31")) throw new Error(text.slice(-1200));
+    });
+    await t.step("All work shows the failure on the feature's row", async () => {
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /^All work/ }));
+      await t.see(t.page.locator("main").getByRole("button", { name: /Open FEAT-2 in/ }).getByText("Checks failed: unit"), 15_000);
     });
   },
 
