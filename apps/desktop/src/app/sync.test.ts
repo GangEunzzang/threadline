@@ -68,3 +68,23 @@ describe("the thread while it loads", () => {
     off();
   });
 });
+
+describe("a list while it first loads", () => {
+  it("loads the Done inbox again when work ends during its first load, so the newest result isn't missed", async () => {
+    const client = new QueryClient();
+    const key = keys.workFinished("/r");
+    let calls = 0;
+    let release: (v: unknown[]) => void = () => undefined;
+    const observer = new QueryObserver(client, { queryKey: key, staleTime: Infinity, queryFn: () => (calls++ === 0 ? new Promise<unknown[]>((r) => (release = r)) : Promise.resolve([{ key: "FEAT-1#4" }, { key: "FEAT-2#4" }])) });
+    const off = observer.subscribe(() => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    const finished = (feature_id: string) => applyDaemonEvent(client, { kind: "thread", repo: "/r", event: { seq: 4, feature_id, at_ms: 0, v: 1, kind: { type: "run_finished", run_id: "r1", ok: false, summary: "" } as EventKind } });
+    finished("FEAT-1");
+    finished("FEAT-2");
+    release([{ key: "FEAT-1#4" }]);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(calls).toBe(2);
+    expect(client.getQueryData(key)).toEqual([{ key: "FEAT-1#4" }, { key: "FEAT-2#4" }]);
+    off();
+  });
+});
