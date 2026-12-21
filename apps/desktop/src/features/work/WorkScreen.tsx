@@ -1,6 +1,7 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
-import type { RepoInfo, RunRecord } from "@threadline/api-client";
+import type { CiView, RepoInfo, RunRecord } from "@threadline/api-client";
 import { Button, Icon, StatusIcon } from "@threadline/ui";
+import { asksAutoMerge, AutoMergeAsk, CiMark, CiProblemCard, useCiOf, watchedFor } from "../../entities/ci";
 import { headline, statusOf } from "../../entities/feature";
 import { collected, isSettled, threadHas, threadMatches, useThreadsOf } from "../../entities/outside";
 import { PortsLink } from "../../entities/ports";
@@ -141,6 +142,7 @@ const FILTERS: Filter[] = ["all", "needs", "running", "review", "done"];
 type Source = "all" | "native" | "collected";
 const SOURCES: Source[] = ["all", "native", "collected"];
 const OFFER_KEY = "threadline.work.collect-offer";
+const CHECKS_LATER_KEY = "threadline.work.checks-later";
 
 /** True once `pending` has lasted two seconds. */
 export function useSlow(pending: boolean): boolean {
@@ -209,7 +211,7 @@ function CostCell({ runs }: { runs: RunRecord[] | undefined }) {
   );
 }
 
-function Row({ row, runs }: { row: WorkRow; runs: Map<string, RunRecord[]> | null }) {
+function Row({ row, runs, ci }: { row: WorkRow; runs: Map<string, RunRecord[]> | null; ci?: CiView }) {
   const t = useT(text);
   const open = useOpenFeature();
   const openWorkers = useOpenWorkers();
@@ -223,6 +225,9 @@ function Row({ row, runs }: { row: WorkRow; runs: Map<string, RunRecord[]> | nul
     ? t("who_crew", { working: crew.working, total: crew.total })
     : who === "running" ? t(row.term && !f.last_run?.running ? "who_terminal" : "who_running", { agent: agentName(runner) || "Agent" }) : t(`who_${who}`);
   const refText = ref.pr ? t("pr", { pr: ref.pr }) : (ref.branch ?? t("noBranch"));
+  const watched = watchedFor(ci, f);
+  const pressing = watched?.state === "failed" || watched?.state === "ready";
+  const checks = watched && watched.state !== "none" && (!need || (pressing && need.kind !== "failed")) ? watched : null;
   return (
     <button className={styles.row} data-nav onClick={() => (crew ? openWorkers(row.repo, f.id) : open(row.repo, f.id, need?.tab))} aria-label={`${t("open", { id: f.id, repo: row.repo.name })}: ${f.title}`}>
       <StatusIcon state={need?.kind === "failed" ? "failed" : need ? "needs_you" : status.state} progress={status.progress} />
@@ -230,9 +235,15 @@ function Row({ row, runs }: { row: WorkRow; runs: Map<string, RunRecord[]> | nul
       <span className={styles.name} title={f.title}>
         {f.title}
       </span>
-      <span className={styles.stage} title={stage}>
-        {stage}
-      </span>
+      {checks ? (
+        <span className={styles.stageMark}>
+          <CiMark pr={checks} />
+        </span>
+      ) : (
+        <span className={styles.stage} title={stage}>
+          {stage}
+        </span>
+      )}
       <span className={styles.whoCell}>
         <span className={styles.who}>
           <span className={`${styles.dot} ${styles[`dot_${who}`] ?? ""}`} aria-hidden />
@@ -281,6 +292,15 @@ export function WorkScreen() {
   const [query, setQuery] = useState("");
   const [offered, setOffered] = useState(() => localStorage.getItem(OFFER_KEY) !== "seen");
   const outside = useThreadsOf(loads.filter((l) => l.data).map((l) => l.repo));
+  const checks = useCiOf(loads.filter((l) => l.data).map((l) => l.repo));
+  const ciOf = (repo: string) => checks.find((c) => c.repo.path === repo)?.data;
+  const [later, setLater] = useState(() => localStorage.getItem(CHECKS_LATER_KEY) === "true");
+  const fixes = later ? [] : checks.filter((c) => c.data?.problem && (c.data.problem.kind === "no_cli" || c.data.problem.kind === "signed_out")).slice(0, 1);
+  const fixLater = () => {
+    localStorage.setItem(CHECKS_LATER_KEY, "true");
+    setLater(true);
+  };
+  const asks = checks.filter((c) => asksAutoMerge(c.data)).slice(0, 1);
   const threadsOf = (repo: string) => collected(outside.find((o) => o.repo.path === repo)?.data);
   const anyCollected = outside.some((o) => (o.data?.length ?? 0) > 0);
   const shown = anyCollected ? source : "all";
@@ -402,6 +422,8 @@ export function WorkScreen() {
               </div>
             </div>
             {slow && <p className={styles.slow}>{t("slow")}</p>}
+            {fixes.map((c) => c.data?.problem && <CiProblemCard key={c.repo.path} repo={c.repo} problem={c.data.problem} quiet={false} onDismiss={fixLater} />)}
+            {asks.map((c) => c.data && <AutoMergeAsk key={c.repo.path} repo={c.repo} view={c.data} />)}
             <div className={styles.groups} onKeyDown={moveFocus}>
               {loads.map((l) => {
                 const list = sortRows(featuresOf(l, filter));
@@ -427,11 +449,11 @@ export function WorkScreen() {
                         {list.length > 0 && (
                           <div className={styles.card}>
                             {list.map((r) => (
-                              <Row key={r.f.id} row={r} runs={runs} />
+                              <Row key={r.f.id} row={r} runs={runs} ci={ciOf(l.repo.path)} />
                             ))}
                           </div>
                         )}
-                        <CollectedCard repo={l.repo} threads={threads} />
+                        <CollectedCard repo={l.repo} threads={threads} ci={ciOf(l.repo.path)} />
                       </>
                     )}
                   </section>

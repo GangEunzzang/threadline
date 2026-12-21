@@ -7,6 +7,7 @@ pub mod blocker;
 pub mod agent_browser;
 pub mod branch;
 pub mod capture;
+pub mod ci;
 pub mod cloud;
 pub mod cost;
 pub mod computer;
