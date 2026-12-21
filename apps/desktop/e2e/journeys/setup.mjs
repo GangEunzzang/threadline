@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { macCalls, pretendAndroid } from "../lib/mac.mjs";
@@ -7,7 +8,20 @@ import { snap } from "../lib/showcase.mjs";
 const ANDROID = "Get an Android emulator ready for map runs";
 
 // The Android journey runs on a pretend Mac with a pretend SDK (fakes/mac): nothing is downloaded and no emulator starts.
-export const env = ({ fakeDir, journey }) => (journey === ANDROID ? pretendAndroid({ fakeDir, tools: ["brew"], state: { android: "off", android_boot_ms: 1500 } }) : {});
+export const env = ({ fakeDir, journey }) => (journey === ANDROID ? pretendAndroid({ fakeDir, tools: ["brew"], state: { android: "off", android_boot_ms: 1500 } }) : { GH_CONFIG_DIR: join(fakeDir, "gh") });
+
+const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+
+/** The GitHub CLI's account list, as `gh auth login` leaves it. */
+const signedInAs = (t, user) => {
+  mkdirSync(join(t.fakeDir, "gh"), { recursive: true });
+  writeFileSync(join(t.fakeDir, "gh", "hosts.yml"), `github.com:\n    git_protocol: https\n    users:\n        ${user}:\n    user: ${user}\n`);
+};
+
+const clean = (repo) => {
+  const status = git(repo, "status", "--porcelain");
+  if (status) throw new Error(`git status isn't clean:\n${status}`);
+};
 
 const config = (repo) => JSON.parse(readFileSync(join(repo, "threadline", "config.json"), "utf8"));
 
@@ -31,6 +45,106 @@ export default {
       await t.until(() => existsSync(join(repo, "threadline", "config.json")), { what: "threadline/config.json" });
       const saved = config(repo);
       if (!saved.checks?.includes("npm test")) throw new Error(`saved: ${JSON.stringify(saved)}`);
+    });
+  },
+  "Keep the record on this Mac": async (t) => {
+    const repo = t.fixture("pocket", { drop: ["threadline"] });
+    git(repo, "remote", "add", "origin", "git@github.com:acme-corp/pocket.git");
+    signedInAs(t, "mina");
+    const commits = git(repo, "rev-list", "--count", "HEAD");
+    let record;
+    await t.step("Setup says whose repository this is", async () => {
+      await t.open(repo);
+      await t.see("Almost ready. Here’s what Threadline found.", 20_000);
+      await t.see(/This repository belongs to acme-corp/);
+      if ((await t.rpc("record.get", { repo: t.repo })).mode !== "repo") throw new Error("nothing moves before it is chosen");
+    });
+    await t.step("Keep the record on this Mac", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Keep on this Mac" }));
+      await t.see(/Nothing is written into this repository/);
+      record = await t.rpc("record.get", { repo: t.repo });
+      if (record.mode !== "private") throw new Error(`mode is ${record.mode}`);
+      await t.see(record.private_dir);
+    });
+    await t.step("Setup is saved outside the repository", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Start my own feature" }));
+      await t.see("What do you want to build?", 15_000);
+      await t.until(() => existsSync(join(record.private_dir, "config.json")), { what: "config.json on this Mac" });
+      if (existsSync(join(repo, "threadline"))) throw new Error("threadline/ was written into the repository");
+      clean(repo);
+    });
+    await t.step("The map is drawn and kept here, with no commit", async () => {
+      await t.nav("Map");
+      await t.until(() => existsSync(join(record.private_dir, "map.json")), { what: "map.json on this Mac", timeout: 30_000 });
+      await t.see(/\d+ screens/, 20_000);
+      if (existsSync(join(repo, "threadline"))) throw new Error("threadline/ was written into the repository");
+      clean(repo);
+      if (git(repo, "rev-list", "--count", "HEAD") !== commits) throw new Error(`a commit was made: ${git(repo, "log", "--oneline", "-3")}`);
+    });
+    await t.step("Docs and their index stay here too", async () => {
+      await t.nav("Docs");
+      await t.see(/\d+ docs/, 20_000);
+      const docs = await t.rpc("docs.get", { repo: t.repo });
+      if (!docs.docs.some((d) => d.path === "threadline/map-changelog.md") && existsSync(join(record.private_dir, "map-changelog.md"))) throw new Error("the map changelog kept on this Mac isn't listed");
+      if (existsSync(join(repo, "threadline"))) throw new Error("threadline/ was written into the repository");
+      clean(repo);
+    });
+    await t.step("Repository setup shows where it is, in dark", async () => {
+      await t.theme("dark");
+      await t.nav("Repository setup");
+      await t.see(t.page.getByRole("button", { name: "Move into the repository" }));
+      await t.see(/Nothing is written into this repository/);
+      await t.see("Saved on this Mac only.");
+    });
+    await t.step("In Korean", async () => {
+      await t.lang("ko");
+      await t.nav("저장소 설정");
+      await t.see(t.page.getByRole("button", { name: "저장소로 옮기기" }));
+    });
+  },
+  "Move a committed record to this Mac and back": async (t) => {
+    const repo = t.fixture();
+    await t.open(repo);
+    const here = () => t.page.getByRole("button", { name: "Keep on this Mac" });
+    const inRepo = () => t.page.getByRole("button", { name: "Move into the repository" });
+    let record;
+    await t.step("Moving asks about the committed files", async () => {
+      await t.nav("Repository setup");
+      await t.tap(here());
+      await t.see("Keep the record on this Mac?");
+      await t.see("threadline/config.json");
+      await t.see("threadline/map.json");
+    });
+    await t.step("Leave them committed", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Leave them committed" }));
+      await t.see(/2 committed Threadline files were left/);
+      record = await t.rpc("record.get", { repo: t.repo });
+      if (record.mode !== "private" || !existsSync(join(record.private_dir, "map.json"))) throw new Error(`not moved: ${JSON.stringify(record)}`);
+      clean(repo);
+    });
+    await t.step("Changes are saved here, not in the repository", async () => {
+      await t.page.getByLabel("Checks command").fill("npm test -- --here");
+      await t.tap(t.page.getByRole("button", { name: "Save and close" }));
+      await t.until(() => JSON.parse(readFileSync(join(record.private_dir, "config.json"), "utf8")).checks === "npm test -- --here", { what: "the saved checks command" });
+      if (config(repo).checks === "npm test -- --here") throw new Error("the repository's copy changed");
+      clean(repo);
+    });
+    await t.step("Move it back into the repository", async () => {
+      await t.nav("Repository setup");
+      await t.tap(inRepo());
+      await t.see(/saved in threadline\/ in this repository/);
+      await t.until(() => config(repo).checks === "npm test -- --here", { what: "the repository's config" });
+      if (existsSync(join(record.private_dir, "config.json"))) throw new Error("a copy stayed on this Mac");
+    });
+    await t.step("Move again and remove the committed files", async () => {
+      git(repo, "commit", "-q", "-am", "Use the new checks command");
+      await t.tap(here());
+      await t.tap(t.page.getByRole("button", { name: "Remove them in a commit" }));
+      await t.see(/Nothing is written into this repository/);
+      await t.until(() => git(repo, "log", "-1", "--format=%s") === "Remove Threadline's record from the repository", { what: "the removal commit" });
+      if (existsSync(join(repo, "threadline"))) throw new Error("threadline/ is still in the repository");
+      clean(repo);
+      if (JSON.parse(readFileSync(join(record.private_dir, "config.json"), "utf8")).checks !== "npm test -- --here") throw new Error("the record didn't come along");
     });
   },
   "Preview address from the server file": async (t) => {

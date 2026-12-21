@@ -10,11 +10,26 @@ use tl_core::map::{FeatureMap, Journey, MapArea, MapScreen};
 #[cfg(test)]
 use tl_core::map::ScreenKind;
 use tl_core::ScanScope;
-use tl_core::ports::{FeatureMaps, PortError, PortResult};
+use std::sync::Arc;
+use tl_core::ports::{FeatureMaps, PortError, PortResult, Records};
 
 const FILE: &str = "threadline/map.json";
 
-pub struct LocalMaps;
+pub struct LocalMaps {
+    records: Arc<dyn Records>,
+}
+
+impl LocalMaps {
+    pub fn new(records: Arc<dyn Records>) -> Self {
+        Self { records }
+    }
+}
+
+impl Default for LocalMaps {
+    fn default() -> Self {
+        Self::new(tl_core::ports::in_repo())
+    }
+}
 
 /// `/settings/[id]` → `settings-id`.
 fn screen_id(route: &str) -> String {
@@ -117,7 +132,7 @@ pub(crate) fn draft(repo: &Path, test_command: Option<&str>, scope: &ScanScope) 
 
 impl FeatureMaps for LocalMaps {
     fn read(&self, repo: &Path) -> PortResult<Option<FeatureMap>> {
-        match fs::read_to_string(repo.join(FILE)) {
+        match fs::read_to_string(self.records.path(repo, FILE)) {
             Ok(text) => serde_json::from_str(&text).map(Some).map_err(|e| PortError(format!("{FILE}: {e}"))),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(PortError(e.to_string())),
@@ -125,7 +140,7 @@ impl FeatureMaps for LocalMaps {
     }
 
     fn write(&self, repo: &Path, map: &FeatureMap) -> PortResult<()> {
-        let path = repo.join(FILE);
+        let path = self.records.path(repo, FILE);
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir).map_err(|e| PortError(e.to_string()))?;
         }
@@ -161,8 +176,8 @@ mod tests {
         let billing = map.areas.iter().flat_map(|a| &a.screens).find(|s| s.route == "/settings/billing").expect("billing");
         assert_eq!(billing.journeys.iter().map(|j| j.name.as_str()).collect::<Vec<_>>(), vec!["changes the card", "shows invoices"]);
         assert_eq!(billing.journeys[0].command.as_deref(), Some("npx playwright test"));
-        LocalMaps.write(&d, &map).expect("writes");
-        assert_eq!(LocalMaps.read(&d).expect("reads"), Some(map));
+        LocalMaps::default().write(&d, &map).expect("writes");
+        assert_eq!(LocalMaps::default().read(&d).expect("reads"), Some(map));
         let _ = fs::remove_dir_all(&d);
     }
 

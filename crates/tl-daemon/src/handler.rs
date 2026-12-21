@@ -40,6 +40,8 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::RepoRelocate { from, to } => json(repos.relocate(&from, &to)?),
         Request::RepoSetup { repo } => json(repos.get(&repo)?.setup_report().map_err(e)?),
         Request::ConfigSave { repo, config } => json(repos.get(&repo)?.save_config(&config).map_err(e)?),
+        Request::RecordGet { repo } => json(repos.get(&repo)?.record_view()),
+        Request::RecordSet { repo, mode, committed } => json(repos.get(&repo)?.set_record_mode(mode, committed).map_err(e)?),
         Request::SampleCreate => {
             let dir = crate::sample::create(&repos.data_dir)?;
             let (app, info) = repos.open(&dir.to_string_lossy())?;

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { isThin } from "../../entities/feature";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
+import { useRecordOnMac } from "../../shared/recordPlace";
 import { useT, type Dict } from "../../shared/i18n";
 import { relativeTime } from "../../shared/time";
 import styles from "./Spec.module.css";
@@ -14,7 +15,7 @@ import { useApproveSpec } from "./useApproveSpec";
 
 const text: Dict<
   | "spec" | "saved" | "saving" | "editing" | "reviewing" | "reviewAgain" | "askReview" | "approving" | "approve"
-  | "approved" | "readingSpec" | "answerFirst" | "help" | "noMore" | "document" | "edit" | "view" | "wider" | "narrower"
+  | "approved" | "approvedOnMac" | "readingSpec" | "answerFirst" | "help" | "noMore" | "document" | "edit" | "view" | "wider" | "narrower"
   | "draftTitle" | "draftBody" | "draft" | "drafting" | "draftingBody" | "writeMyself" | "metaApproved" | "metaDraft"
 > = {
   en: {
@@ -28,6 +29,7 @@ const text: Dict<
     approving: "Approving…",
     approve: "Approve spec",
     approved: "Approved. Designs and the build follow this, and it is committed as threadline/specs/{id}.md when you ship.",
+    approvedOnMac: "Approved. Designs and the build follow this. It is kept on this Mac and never committed.",
     readingSpec: "The agent is reading the spec and the code. Its questions appear here.",
     answerFirst: "Answer the questions below to approve.",
     help: "Write what it should do and how you’ll know it’s done. Ask the agent to review it for gaps, then approve to let it start.",
@@ -57,6 +59,7 @@ const text: Dict<
     approving: "승인 중…",
     approve: "스펙 승인",
     approved: "승인했어요. 디자인과 빌드가 이 스펙을 따르고, 출시할 때 threadline/specs/{id}.md로 커밋돼요.",
+    approvedOnMac: "승인했어요. 디자인과 빌드가 이 스펙을 따라요. 이 Mac에만 저장되고 커밋되지 않아요.",
     readingSpec: "에이전트가 스펙과 코드를 읽고 있어요. 질문이 생기면 여기에 나와요.",
     answerFirst: "아래 질문에 답하면 승인할 수 있어요.",
     help: "무엇을 해야 하는지, 언제 다 됐다고 볼지 적어 주세요. 에이전트에게 빠진 곳을 검토받은 뒤 승인하면 작업을 시작해요.",
@@ -97,6 +100,7 @@ export function flushSpec(id: string): Promise<void> {
 export function SpecPanel({ repo, feature, wide, onWide }: { repo: string; feature: FeatureView; wide?: boolean; onWide?: (wide: boolean) => void }) {
   const t = useT(text);
   const client = useQueryClient();
+  const onMac = useRecordOnMac(repo);
   const [body, setBody] = useState(feature.spec);
   const [state, setState] = useState<"saved" | "editing" | "saving">("saved");
   const [mode, setMode] = useState<"doc" | "edit">("doc");
@@ -207,7 +211,7 @@ export function SpecPanel({ repo, feature, wide, onWide }: { repo: string; featu
       {feature.spec_approved ? (
         <div className={styles.approved}>
           <Icon name="check" size={14} />
-          {t("approved", { id: feature.id })}
+          {t(onMac ? "approvedOnMac" : "approved", { id: feature.id })}
         </div>
       ) : drafting ? null : feature.reviewing ? (
         <span className={styles.reviewing} role="status">

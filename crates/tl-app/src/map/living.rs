@@ -79,7 +79,9 @@ impl App {
         routes.dedup();
         life.routes = routes;
         life.head = None;
-        let _ = ports.vcs.track(self.repo(), super::MAP_FILE);
+        if !self.record_private() {
+            let _ = ports.vcs.track(self.repo(), super::MAP_FILE);
+        }
         self.commit_map(life, "Draft the map");
         life.head = ports.vcs.head(self.repo()).ok();
         self.save_living(life);
@@ -151,6 +153,9 @@ impl App {
     /// Map updates go in a commit of their own, so they never read as the person's uncommitted work or block a merge.
     /// The changelog is a doc, so the docs index takes it in first and goes in the same commit.
     fn commit_map(&self, life: &mut LivingMap, message: &str) {
+        if self.record_private() {
+            return;
+        }
         let vcs = &self.inner.ports.vcs;
         let before = vcs.head(self.repo()).ok();
         self.reindex_docs();
@@ -162,6 +167,9 @@ impl App {
 
     /// Accepted clean-ups go in a commit of their own, like map updates.
     pub(crate) fn commit_tidy(&self, message: &str) {
+        if self.record_private() {
+            return;
+        }
         let _guard = self.inner.living.lock();
         let mut life = self.living();
         let vcs = &self.inner.ports.vcs;

@@ -82,7 +82,13 @@ fn mac_app(app: &Path) -> Option<MacApp> {
     Some(MacApp { found: "Package.swift".into(), name, ios: swift.contains(".iOS(") })
 }
 
+#[cfg(test)]
 pub fn stacks(repo: &Path, scope: &ScanScope) -> StackHints {
+    stacks_at(repo, scope, &repo.join("threadline/journeys/maestro"))
+}
+
+/// `flows` is where Threadline's own Maestro flows for this repository are kept.
+pub fn stacks_at(repo: &Path, scope: &ScanScope, flows: &Path) -> StackHints {
     let app = scope.app.as_deref().map(|a| repo.join(a)).filter(|p| p.is_dir()).unwrap_or_else(|| repo.to_path_buf());
     let pkg = json(&app.join("package.json")).or_else(|| json(&repo.join("package.json"))).unwrap_or(Value::Null);
     let expo_file = ["app.json", "app.config.json"].iter().find_map(|f| json(&app.join(f)));
@@ -104,7 +110,7 @@ pub fn stacks(repo: &Path, scope: &ScanScope) -> StackHints {
     let android = found(app.join("android").is_dir(), "android/")
         .or_else(|| found(app.join("build.gradle").is_file() || app.join("build.gradle.kts").is_file(), "build.gradle"))
         .or_else(|| found(is_expo, "Expo"));
-    let maestro = found(app.join(".maestro").is_dir() || repo.join(".maestro").is_dir(), ".maestro/").or_else(|| found(repo.join("threadline/journeys/maestro").is_dir(), "threadline/journeys/maestro/"));
+    let maestro = found(app.join(".maestro").is_dir() || repo.join(".maestro").is_dir(), ".maestro/").or_else(|| found(flows.is_dir(), "threadline/journeys/maestro/"));
 
     let add_dev = if repo.join("pnpm-lock.yaml").exists() || app.join("pnpm-lock.yaml").exists() {
         "pnpm add -D"
