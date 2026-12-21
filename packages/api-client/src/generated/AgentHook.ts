@@ -9,6 +9,10 @@ export type AgentHook = { agent: string, name: string,
  */
 found: boolean, installed: boolean, 
 /**
+ * The hooks also report from sessions outside Threadline's terminals, for repositories that are collected.
+ */
+anywhere: boolean, 
+/**
  * The settings file the hooks live in.
  */
 config: string, error?: string, };

@@ -53,3 +53,6 @@
 .memberAdd { padding: 6px 0 12px 14px; }
 .hostMark { width: 28px; height: 28px; flex: none; border-radius: var(--tl-radius-control); display: grid; place-items: center; background: var(--tl-sunken); color: var(--tl-sub); font-size: var(--tl-size-micro); font-weight: var(--tl-weight-strong); }
 .hostHere { margin-left: 8px; padding: 1px 7px; border-radius: var(--tl-radius-control); background: var(--tl-accent-soft); color: var(--tl-accent); font-size: var(--tl-size-micro); font-weight: var(--tl-weight-strong); }
+.code { flex: none; width: 220px; height: var(--tl-control); box-sizing: border-box; padding: 0 var(--tl-space-4); border: 1px solid var(--tl-line); border-radius: var(--tl-radius-control); background: var(--tl-raised); color: var(--tl-ink); font-family: var(--tl-mono); font-size: var(--tl-size-meta); outline: none; }
+.code:focus { border-color: var(--tl-accent); }
+.block .notes { margin: 0 0 var(--tl-space-5); }

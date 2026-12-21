@@ -1,5 +1,7 @@
+mod capture;
 mod records;
 
+pub use capture::{LocalCapture, REPOS as CAPTURE_REPOS, SPOOL as CAPTURE_SPOOL};
 pub use records::{main_checkout, LocalRecords};
 use std::sync::Arc;
 use tl_core::t;

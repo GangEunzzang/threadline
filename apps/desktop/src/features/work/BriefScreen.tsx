@@ -1,10 +1,13 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { call, type Finished, type PingView } from "@threadline/api-client";
+import { call, type Finished, type LiveSession, type PingView } from "@threadline/api-client";
 import { Button, Icon, StatusIcon } from "@threadline/ui";
 import { useState, type ReactNode } from "react";
 import { headline, statusOf, type NeedTab } from "../../entities/feature";
 import { mapKey } from "../../entities/ia/useIa";
+import { useLiveSessions } from "../../entities/outside";
+import { TermAgentDot } from "../../entities/term-agent";
+import { agentName } from "../../shared/agentName";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
@@ -12,6 +15,7 @@ import { RepoUnavailable } from "../../shared/RepoUnavailable";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { ago, relativeTime } from "../../shared/time";
+import { useOpenThread } from "./Collected";
 import { useAllFeatures, useAllFinished } from "./data";
 import type { WorkRow } from "./model";
 import { moveFocus, useOpenFeature, useSlow } from "./WorkScreen";
@@ -23,9 +27,16 @@ const text: Dict<
   | "build_ok" | "build_bad" | "design_ok" | "design_bad" | "checks_ok" | "checks_bad" | "pr_opened" | "merged" | "pr_checks_ok" | "pr_checks_bad" | "map_run_ok" | "map_run_bad"
   | "moved" | "mapUpdated" | "screensOne" | "screensMany" | "open" | "openPr" | "openMap" | "map" | "daily" | "dailyMeta" | "dailyAt" | "sendNow" | "sent"
   | "loadFailed" | "retry" | "slow" | "keys" | "caughtUp" | "caughtUpBody" | "allWork" | "more" | "less"
+  | "outside" | "outsideTitle" | "out_working" | "out_waiting" | "openThread" | "openOutside"
 > = {
   en: {
     title: "Brief",
+    outside: "Running outside Threadline",
+    outsideTitle: "Agent sessions you started in other terminals, in repositories whose outside work is collected",
+    out_working: "Working",
+    out_waiting: "Waiting for you",
+    openThread: "Open",
+    openOutside: "Open the collected work of {agent} in {repo}",
     needOne: "{n} needs you",
     needMany: "{n} need you",
     nothing: "Nothing needs you",
@@ -79,6 +90,12 @@ const text: Dict<
   },
   ko: {
     title: "브리핑",
+    outside: "Threadline 밖에서 실행 중",
+    outsideTitle: "수집을 켠 저장소에서, 다른 터미널로 시작한 에이전트 세션",
+    out_working: "작업 중",
+    out_waiting: "나를 기다림",
+    openThread: "열기",
+    openOutside: "{repo}에서 {agent}의 수집된 작업 열기",
     needOne: "{n}개가 나를 기다려요",
     needMany: "{n}개가 나를 기다려요",
     nothing: "기다리는 일이 없어요",
@@ -257,6 +274,39 @@ function ChangeRow({ change }: { change: Change }) {
   );
 }
 
+function OutsideRow({ session }: { session: LiveSession }) {
+  const t = useT(text);
+  const repos = useRoute((s) => s.repos);
+  const openThread = useOpenThread();
+  const repo = repos.find((r) => r.path === session.repo);
+  const name = repo?.name ?? session.repo.split("/").pop() ?? session.repo;
+  const onOpen = () => repo && openThread(repo, session.thread);
+  const agent = agentName(session.agent);
+  return (
+    <div className={styles.row}>
+      <button className={styles.open} data-nav onClick={onOpen} disabled={!repo} aria-label={t("openOutside", { agent, repo: name })}>
+        <TermAgentDot state={session.state} />
+        <span className={styles.label}>{t(session.state === "waiting" ? "out_waiting" : "out_working")}</span>
+        <span className={styles.name} title={session.title}>
+          {session.title || agent}
+        </span>
+        <span className={styles.what} title={session.detail ?? session.branch ?? ""}>
+          {session.detail ?? [agent, session.branch].filter(Boolean).join(" · ")}
+        </span>
+        <span className={styles.repo} title={session.repo}>
+          {name}
+        </span>
+        <span className={styles.when}>{relativeTime(session.at_ms)}</span>
+      </button>
+      <span className={styles.action}>
+        <Button kind="ghost" onClick={onOpen} disabled={!repo}>
+          {t("openThread")}
+        </Button>
+      </span>
+    </div>
+  );
+}
+
 function Group({ title, count, children }: { title: string; count: number; children: ReactNode }) {
   return (
     <section className={styles.group} aria-label={title}>
@@ -340,11 +390,12 @@ export function BriefScreen() {
   const [all, setAll] = useState(false);
   const firstLook = localStorage.getItem("threadline.brief.seen") === null;
   const { needs, blocked, changes } = briefOf(features, finished, maps, seen);
+  const outside = useLiveSessions().data ?? [];
   const pending = features.some((l) => l.pending && !l.error) || finished.some((l) => l.pending && !l.error);
   const slow = useSlow(pending);
   const problems = features.filter((l) => l.gone || l.error);
   const repos = features.length;
-  const caughtUp = !pending && needs.length === 0 && blocked.length === 0 && changes.length === 0 && problems.length === 0;
+  const caughtUp = !pending && needs.length === 0 && blocked.length === 0 && changes.length === 0 && problems.length === 0 && outside.length === 0;
   const shown = all ? changes : changes.slice(0, SHOWN);
 
   return (
@@ -381,6 +432,13 @@ export function BriefScreen() {
             <Group title={t("needs")} count={needs.length}>
               {needs.length === 0 ? <p className={styles.none}>{t("noneNeeds")}</p> : needs.map((r) => <NeedRow key={`${r.repo.path}#${r.f.id}`} row={r} />)}
             </Group>
+            {outside.length > 0 && (
+              <Group title={t("outside")} count={outside.length}>
+                {outside.map((o) => (
+                  <OutsideRow key={`${o.repo}#${o.session}`} session={o} />
+                ))}
+              </Group>
+            )}
             {blocked.length > 0 && (
               <Group title={t("blocked")} count={blocked.length}>
                 {blocked.map((r) => (

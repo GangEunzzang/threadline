@@ -8,7 +8,7 @@ import styles from "./Settings.module.css";
 const text: Dict<"title" | "help" | "on" | "turnOn" | "remove" | "notFound" | "at" | "missing" | "loadFailed" | "retry" | "codexTrust"> = {
   en: {
     title: "Agent hooks",
-    help: "When you run Claude Code or Codex yourself in one of Threadline’s terminals, a small hook tells Threadline whether it’s working, waiting for you or done, so the tab, All work and notifications show it. The hook does nothing outside Threadline’s terminals, and other tools’ hooks stay as they are.",
+    help: "When you run Claude Code or Codex yourself in one of Threadline’s terminals, a small hook tells Threadline whether it’s working, waiting for you or done, so the tab, All work and notifications show it. Outside Threadline’s terminals it only reports for repositories where collecting work done outside Threadline is on (below), and other tools’ hooks stay as they are.",
     on: "On",
     turnOn: "Turn on",
     remove: "Remove",
@@ -21,7 +21,7 @@ const text: Dict<"title" | "help" | "on" | "turnOn" | "remove" | "notFound" | "a
   },
   ko: {
     title: "에이전트 훅",
-    help: "Threadline 터미널에서 Claude Code나 Codex를 직접 실행하면 작은 훅이 작업 중·나를 기다림·완료를 알려 줘요. 탭, 전체 작업, 알림에 보여요. Threadline 터미널 밖에서는 아무것도 하지 않고, 다른 도구의 훅은 그대로 둬요.",
+    help: "Threadline 터미널에서 Claude Code나 Codex를 직접 실행하면 작은 훅이 작업 중·나를 기다림·완료를 알려 줘요. 탭, 전체 작업, 알림에 보여요. Threadline 터미널 밖에서는 ‘밖에서 한 작업 모으기’를 켠 저장소에서만 보고하고(아래), 다른 도구의 훅은 그대로 둬요.",
     on: "켜짐",
     turnOn: "켜기",
     remove: "빼기",

@@ -298,6 +298,33 @@ pub struct SessionSummary {
     pub updated_ms: i64,
 }
 
+/// What a saved session says about the work: what the person typed and the files the agent wrote, nothing of the replies.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SavedSession {
+    pub summary: SessionSummary,
+    pub prompts: Vec<String>,
+    pub files: Vec<String>,
+}
+
+const WRITE_TOOLS: [&str; 4] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
+
+impl SavedSession {
+    pub fn from_transcript(t: Transcript) -> Self {
+        let prompts = t.turns.iter().filter(|turn| turn.role == TurnRole::User).map(|turn| turn.text.clone()).collect();
+        let mut files: Vec<String> = Vec::new();
+        for turn in t.turns.iter().filter(|turn| turn.role == TurnRole::Tool) {
+            if let Some((tool, target)) = turn.text.split_once(' ')
+                && WRITE_TOOLS.contains(&tool)
+                && !target.trim().is_empty()
+                && !files.iter().any(|f| f == target.trim())
+            {
+                files.push(target.trim().to_string());
+            }
+        }
+        Self { summary: t.summary, prompts, files }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]

@@ -12,9 +12,25 @@ impl App {
         let hints = ports.project.stacks(repo, &config.scope());
         let mut all = starters(&hints, preview.as_ref());
         for s in &mut all {
+            self.place_starter(s);
             s.exists = ports.project.has_file(repo, &s.path);
         }
         Ok(all)
+    }
+
+    /// While the record is kept on this Mac a starter lives outside the repository: its command names the file where it is, and the script looks for its flows there.
+    fn place_starter(&self, s: &mut Starter) {
+        if !self.record_private() {
+            return;
+        }
+        let file = self.inner.ports.records.path(self.repo(), &s.path).to_string_lossy().into_owned();
+        let dir = self.inner.ports.records.path(self.repo(), "threadline/journeys").to_string_lossy().into_owned();
+        if file.contains(['"', '$', '`', '\\']) {
+            return;
+        }
+        let runner = s.command.split(' ').next().unwrap_or("bash").to_string();
+        s.command = format!("{runner} \"{file}\"");
+        s.body = s.body.replace("$PWD/threadline/journeys", &dir);
     }
 
     /// Writes a starter into the repository. It never replaces a file; with `use_on_map`, journeys without a command get its command.

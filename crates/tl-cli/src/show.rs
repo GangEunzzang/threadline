@@ -172,3 +172,74 @@ pub fn workers(w: &WorkersView) -> String {
     }
     out
 }
+
+fn thread_state(s: &str) -> &'static str {
+    match s {
+        "waiting" => "waiting for you",
+        "working" => "working",
+        "in_review" => "in review",
+        "local" => "not pushed",
+        "merged" => "merged",
+        _ => "quiet",
+    }
+}
+
+fn thread_line(t: &serde_json::Value) -> String {
+    let n = |k: &str| t[k].as_array().map_or(0, Vec::len);
+    let name = t["issue_key"].as_str().map(str::to_string).unwrap_or_else(|| t["id"].as_str().unwrap_or_default().to_string());
+    let mut parts = vec![thread_state(t["state"].as_str().unwrap_or_default()).to_string()];
+    for (count, one, many) in [(n("sessions") as u64, "session", "sessions"), (t["commits"].as_u64().unwrap_or(0), "commit", "commits"), (n("prs") as u64, "PR", "PRs")] {
+        if count > 0 {
+            parts.push(format!("{count} {}", if count == 1 { one } else { many }));
+        }
+    }
+    if let Some(f) = t["adopted"].as_str() {
+        parts.push(format!("adopted as {f}"));
+    }
+    format!("{:<24} {}  ({} · {})", clip(&name, 24), clip(t["title"].as_str().unwrap_or_default(), 70), parts.join(" · "), ago(t["updated_ms"].as_i64().unwrap_or(0)))
+}
+
+/// Collected threads, one per line.
+pub fn threads(list: &serde_json::Value, none: &str) -> String {
+    let rows: Vec<String> = list.as_array().into_iter().flatten().map(thread_line).collect();
+    if rows.is_empty() { none.to_string() } else { rows.join("\n") }
+}
+
+/// One collected thread with its pull requests, sessions, changed folders and commits.
+pub fn thread(d: &serde_json::Value) -> String {
+    let t = &d["thread"];
+    let mut out = vec![thread_line(t)];
+    if let Some(url) = t["issue_url"].as_str() {
+        out.push(format!("Issue: {url}"));
+    }
+    let branches: Vec<&str> = t["branches"].as_array().into_iter().flatten().filter_map(serde_json::Value::as_str).collect();
+    if !branches.is_empty() {
+        out.push(format!("Branches: {}", branches.join(", ")));
+    }
+    let prs = t["prs"].as_array().cloned().unwrap_or_default();
+    if !prs.is_empty() {
+        out.push("\nPull requests".into());
+        out.extend(prs.iter().map(|p| format!("  #{} {} ({}) {}", p["number"], clip(p["title"].as_str().unwrap_or_default(), 70), p["state"].as_str().unwrap_or_default(), p["url"].as_str().unwrap_or_default()).trim_end().to_string()));
+    }
+    let sessions = t["sessions"].as_array().cloned().unwrap_or_default();
+    if !sessions.is_empty() {
+        out.push("\nSessions".into());
+        for s in &sessions {
+            let state = if s["live"] == true { thread_state(s["state"].as_str().unwrap_or_default()) } else { "ended" };
+            out.push(format!("  {} · {} · {} prompts · {} ago · {}", agent_label(s["agent"].as_str()), state, s["prompts"], ago(s["ended_ms"].as_i64().unwrap_or(0)), clip(s["title"].as_str().unwrap_or_default(), 70)));
+        }
+    }
+    let areas: Vec<String> = t["areas"].as_array().into_iter().flatten().map(|a| format!("{} {}", a["dir"].as_str().unwrap_or_default(), a["files"])).collect();
+    if !areas.is_empty() {
+        out.push(format!("\nChanged: {}", areas.join(" · ")));
+    }
+    let commits = d["commits"].as_array().cloned().unwrap_or_default();
+    if !commits.is_empty() {
+        out.push("\nCommits".into());
+        out.extend(commits.iter().take(30).map(|c| format!("  {} {}", c["sha"].as_str().unwrap_or_default().chars().take(8).collect::<String>(), clip(c["subject"].as_str().unwrap_or_default(), 80))));
+        if commits.len() > 30 {
+            out.push(format!("  … {} more", commits.len() - 30));
+        }
+    }
+    out.join("\n")
+}
