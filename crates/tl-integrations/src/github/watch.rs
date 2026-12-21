@@ -11,6 +11,12 @@ use tl_core::ports::{PortError, PortResult};
 use tl_core::CheckState;
 
 const SUMMARY_CHARS: usize = 2000;
+/// A pull request whose checks have finished is taken as read this long before it is asked about again.
+const SETTLED_FOR: Duration = Duration::from_secs(100);
+/// A commit with no commit statuses is asked for them again only this often; check runs are asked for every time.
+const STATUSES_FOR: Duration = Duration::from_secs(300);
+/// Pull requests asked about at the same time.
+const AT_ONCE: usize = 6;
 
 #[derive(Default)]
 pub(crate) struct Cache {
@@ -18,6 +24,21 @@ pub(crate) struct Cache {
     answers: Mutex<HashMap<String, (String, Value)>>,
     me: Mutex<Option<String>>,
     state: Mutex<Option<(Instant, GhState)>>,
+    /// What was last read per pull request, so a look only asks for what can have changed.
+    kept: Mutex<HashMap<(String, u64), Kept>>,
+}
+
+#[derive(Clone)]
+struct Kept {
+    sha: String,
+    updated: String,
+    at: Instant,
+    runs: Value,
+    statuses: Value,
+    statuses_at: Instant,
+    pull: Value,
+    reviews: Value,
+    watch: PrWatch,
 }
 
 /// One answer of `gh api -i`: the status line, the headers that matter and the body.
@@ -249,18 +270,61 @@ impl Github {
         parse_watch(&pull, parse_checks(&runs, &statuses), parse_review(&reviews)).ok_or_else(|| failed(format!("#{number} isn't a pull request of {slug}")))
     }
 
+    /// One of your open pull requests as the list shows it, asking only for what can have changed since the last look:
+    /// nothing while its finished checks are fresh, its check runs otherwise, and the pull request itself and its reviews
+    /// when it was updated, its checks moved, or the host hadn't worked out yet whether it can merge.
+    fn refreshed(&self, dir: &Path, slug: &str, listed: &Value, number: u64) -> Result<PrWatch, CiProblem> {
+        let sha = text(&listed["head"], "sha");
+        let updated = text(listed, "updated_at");
+        let key = (slug.to_string(), number);
+        let kept = self.watch.kept.lock().ok().and_then(|k| k.get(&key).cloned()).filter(|k| k.sha == sha && k.updated == updated);
+        if let Some(k) = &kept
+            && k.watch.state != tl_core::ci::CiState::Running
+            && k.at.elapsed() < SETTLED_FOR
+        {
+            return Ok(k.watch.clone());
+        }
+        let runs = self.get(dir, &format!("repos/{slug}/commits/{sha}/check-runs?per_page=100"))?;
+        let quiet = |k: &&Kept| k.statuses["statuses"].as_array().is_none_or(Vec::is_empty) && k.statuses_at.elapsed() < STATUSES_FOR;
+        let (statuses, statuses_at) = match kept.as_ref().filter(quiet) {
+            Some(k) => (k.statuses.clone(), k.statuses_at),
+            None => (self.get(dir, &format!("repos/{slug}/commits/{sha}/status")).unwrap_or_default(), Instant::now()),
+        };
+        let checks = parse_checks(&runs, &statuses);
+        let passed = !checks.iter().any(|c| matches!(c.state, CheckState::Fail | CheckState::Pending));
+        let decided = |k: &&Kept| {
+            let merge = text(&k.pull, "mergeable_state");
+            k.runs == runs && !matches!(merge.as_str(), "" | "unknown") && !(passed && merge == "unstable")
+        };
+        let (pull, reviews) = match kept.as_ref().filter(decided) {
+            Some(k) => (k.pull.clone(), k.reviews.clone()),
+            None => (self.get(dir, &format!("repos/{slug}/pulls/{number}"))?, self.get(dir, &format!("repos/{slug}/pulls/{number}/reviews?per_page=100")).unwrap_or_default()),
+        };
+        let watch = parse_watch(&pull, checks, parse_review(&reviews)).ok_or_else(|| failed(format!("#{number} isn't a pull request of {slug}")))?;
+        if let Ok(mut k) = self.watch.kept.lock() {
+            k.insert(key, Kept { sha, updated, at: Instant::now(), runs, statuses, statuses_at, pull, reviews, watch: watch.clone() });
+        }
+        Ok(watch)
+    }
+
     /// Open pull requests of `slug` (`owner/repository`) that the signed-in person opened.
     pub(crate) fn mine(&self, dir: &Path, slug: &str) -> Result<Vec<PrWatch>, CiProblem> {
         self.ready()?;
         let me = self.me(dir)?;
         let pulls = self.get(dir, &format!("repos/{slug}/pulls?state=open&per_page=100"))?;
+        let own: Vec<(&Value, u64)> = pulls.as_array().into_iter().flatten().filter(|p| text(&p["user"], "login").eq_ignore_ascii_case(&me)).filter_map(|p| Some((p, p["number"].as_u64()?))).collect();
         let mut out = Vec::new();
-        for p in pulls.as_array().into_iter().flatten() {
-            if !text(&p["user"], "login").eq_ignore_ascii_case(&me) {
-                continue;
+        for batch in own.chunks(AT_ONCE) {
+            let read: Vec<Result<PrWatch, CiProblem>> = std::thread::scope(|scope| {
+                let asked: Vec<_> = batch.iter().map(|(p, number)| scope.spawn(move || self.refreshed(dir, slug, p, *number))).collect();
+                asked.into_iter().map(|a| a.join().unwrap_or_else(|_| Err(failed("reading a pull request's checks stopped")))).collect()
+            });
+            for watch in read {
+                out.push(watch?);
             }
-            let Some(number) = p["number"].as_u64() else { continue };
-            out.push(self.watch_of(dir, slug, number)?);
+        }
+        if let Ok(mut kept) = self.watch.kept.lock() {
+            kept.retain(|(s, n), _| s != slug || out.iter().any(|p| p.number == *n));
         }
         out.sort_by_key(|p| std::cmp::Reverse(p.number));
         Ok(out)
@@ -347,7 +411,7 @@ mod tests {
     }
 
     fn pull(number: u64, login: &str, mergeable_state: &str) -> Value {
-        json!({ "number": number, "title": "Retry failed exports", "html_url": format!("https://github.com/acme/orders-api/pull/{number}"), "draft": false, "auto_merge": null, "mergeable_state": mergeable_state,
+        json!({ "number": number, "title": "Retry failed exports", "html_url": format!("https://github.com/acme/orders-api/pull/{number}"), "draft": false, "auto_merge": null, "mergeable_state": mergeable_state, "updated_at": "2026-03-02T10:00:00Z",
             "user": { "login": login }, "head": { "ref": "mina/eng-41-retry", "sha": "1a2b3c" }, "base": { "ref": "main" } })
     }
 
@@ -383,15 +447,24 @@ mod tests {
         let asked = gh.calls().len();
 
         let again = github.mine(dir, "acme/orders-api").expect("reads again");
-        assert_eq!(again, first, "a 304 answers from what was read before");
+        assert_eq!(again, first, "a pull request whose checks finished is taken as read for a while");
         let second: Vec<String> = gh.calls()[asked..].to_vec();
-        assert_eq!(second.len(), 5, "the signed-in name is remembered: {second:?}");
-        assert!(second.iter().all(|c| c.contains("-H If-None-Match: ")), "{second:?}");
+        assert_eq!(second.len(), 1, "only the list is asked for, with its ETag: {second:?}");
+        assert!(second[0].contains("pulls?state=open") && second[0].contains("-H If-None-Match: "), "{second:?}");
 
-        gh.set("repos/acme/orders-api/commits/1a2b3c/check-runs", "W/\"c2\"", runs(("completed", Some("success"))));
+        let running = Github::new(gh.clone());
+        gh.set("repos/acme/orders-api/commits/1a2b3c/check-runs", "W/\"c2\"", runs(("in_progress", None)));
+        assert_eq!(running.mine(dir, "acme/orders-api").expect("reads")[0].state, tl_core::ci::CiState::Running);
+        let asked = gh.calls().len();
+        running.mine(dir, "acme/orders-api").expect("looks again while checks run");
+        let while_running: Vec<String> = gh.calls()[asked..].to_vec();
+        assert_eq!(while_running.iter().filter(|c| c.contains("check-runs")).count(), 1, "{while_running:?}");
+        assert!(!while_running.iter().any(|c| c.contains("/reviews") || c.contains("/status") || c.ends_with("pulls/14") || c.contains("pulls/14 ")), "nothing else can have changed: {while_running:?}");
+
+        gh.set("repos/acme/orders-api/commits/1a2b3c/check-runs", "W/\"c3\"", runs(("completed", Some("success"))));
         gh.set("repos/acme/orders-api/pulls/14", "\"p2\"", pull(14, "mina", "clean").to_string());
-        let passed = github.mine(dir, "acme/orders-api").expect("reads the change");
-        assert_eq!(passed[0].state, tl_core::ci::CiState::Ready);
+        let passed = running.mine(dir, "acme/orders-api").expect("reads the change");
+        assert_eq!(passed[0].state, tl_core::ci::CiState::Ready, "when the checks move, the pull request is asked whether it can merge");
 
         let log = github.job_log(dir, pr, pr.failing()[0]).expect("log");
         assert!(log.contains("##[error]"));
