@@ -13,7 +13,7 @@ export default {
     fakeHome(homeOf(t.work, t.name));
     await t.open(rulesRepo(t), { name: "features" });
     await t.step("Sidebar → Rules lists every layer", async () => {
-      await t.nav("Rules");
+      await t.tap(t.page.getByRole("complementary", { name: "Main" }).getByRole("button", { name: /^Rules/ }));
       await t.see(row(t, "Global", "Global bootstrap"));
       await t.see(row(t, "Team", "Parcel API guide"));
       await t.see(row(t, "Team", "Agent rules"));
