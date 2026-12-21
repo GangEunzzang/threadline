@@ -198,6 +198,14 @@ impl Devices {
         (tools, devices)
     }
 
+    /// Where the tools are, as last found: taking a picture or sending a tap doesn't ask which devices there are again.
+    fn tools(&self) -> Tools {
+        if let Some((_, tools, _)) = lock(&self.listed).as_ref() {
+            return tools.clone();
+        }
+        self.look(true).0
+    }
+
     fn log(&self, repo: &str, id: &str, by: BrowserActor, kind: &str, target: Option<String>, result: Result<Option<String>, &str>) {
         let slot = self.slot(repo, id);
         {
@@ -573,7 +581,7 @@ impl Devices {
     pub fn input(&self, repo: &str, id: &str, input: &DeviceInput) -> Result<(), String> {
         let slot = self.slot(repo, id);
         let d = self.attached(&slot)?;
-        let (tools, _) = self.look(false);
+        let tools = self.tools();
         lock(&slot).you = true;
         let (kind, target, result) = match input {
             DeviceInput::Tap { x, y } => ("tap", at(*x, *y), self.units(&tools, &slot, &d, *x, *y).and_then(|(ux, uy)| tools.tap(&d, ux, uy, None))),
@@ -627,8 +635,7 @@ impl Devices {
                             }
                         }
                     };
-                    let (tools, _) = devices.look(false);
-                    let _ = devices.capture(&tools, &watched, &d);
+                    let _ = devices.capture(&devices.tools(), &watched, &d);
                     drop(devices);
                     std::thread::sleep(BETWEEN_PICTURES);
                 }
