@@ -351,6 +351,11 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             let options = SendOptions { allow_commands: allow_commands.unwrap_or(true), ..SendOptions::default() };
             json(repos.get(&repo)?.send_pins(&id, options).map_err(e)?)
         }
+        Request::DesignEditSave { repo, id, round, key, revision, html, edits } => json(repos.get(&repo)?.save_design_edit(&id, &tl_core::VariantTarget { round, key }, revision, &html, edits).map_err(e)?),
+        Request::DesignEditsSend { repo, id, round, key, allow_commands } => {
+            let options = SendOptions { allow_commands: allow_commands.unwrap_or(true), ..SendOptions::default() };
+            json(repos.get(&repo)?.send_design_edits(&id, &tl_core::VariantTarget { round, key }, options).map_err(e)?)
+        }
         Request::PreviewPickShot { repo, id, url, width, height } => json(repos.get(&repo)?.pick_shot(&id, &url, width, height).map_err(e)?),
         Request::BrowserGet { repo } => json(repos.get(&repo)?.browser()),
         Request::BrowserAdd { repo, name } => json(repos.get(&repo)?.add_profile(&name).map_err(e)?),

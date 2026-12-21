@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bindingOf, chordOf, commandFor, keyCaps, PRESETS, presetOf, problemWith, runCommand, showKeys, type CommandId } from "./keymap";
+import { bindingOf, chordOf, commandFor, COMMANDS, keyCaps, PRESETS, presetOf, problemWith, runCommand, showKeys, type CommandId } from "./keymap";
 
 const press = (code: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "altKey" | "shiftKey", boolean>> = {}) => ({
   code,
@@ -40,6 +40,15 @@ describe("keymap", () => {
     expect(problemWith("nextFile", "G", {})).toBeNull();
     expect(problemWith("nextFile", "J", {})).toEqual({ kind: "taken", by: "nextChange", fixed: false });
     expect(problemWith("nextTab", "Mod+D", {})).toBeNull();
+  });
+
+  it("lists the design editor's keys without taking them from the rest of the app", () => {
+    const design = COMMANDS.filter((c) => c.scope === "design");
+    expect(design.every((c) => c.fixed)).toBe(true);
+    expect(new Set(design.map((c) => c.keys)).size).toBe(design.length);
+    expect(design.find((c) => c.id === "designDuplicate")?.keys).toBe("Mod+D");
+    expect(problemWith("nextTab", "Mod+G", {})).toBeNull();
+    expect(commandFor({ ...press("KeyZ", { metaKey: true }), target: null }, {}, true)).toBeNull();
   });
 
   it("binds ⌘\\ to focusing the chat, clashing with nothing", () => {

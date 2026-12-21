@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { call, type DesignVariant, type FeatureView } from "@threadline/api-client";
+import { call, type DesignRound, type DesignVariant, type FeatureView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
@@ -9,6 +9,7 @@ import { NO_IMAGE, useImportDesign, useApproveDesign, useSkipDesign, useStartDes
 import { Board, BeforeAfter } from "./Board";
 import { Canvas } from "./Canvas";
 import { Compare } from "./Compare";
+import { DesignEditor } from "./editor";
 import { References } from "./References";
 import styles from "./Design.module.css";
 import { DesignFrame } from "./DesignFrame";
@@ -18,7 +19,7 @@ const text: Dict<
   | "noTokens" | "direction" | "optional" | "briefPlaceholder" | "draft3" | "addImage" | "skip" | "hint" | "approved"
   | "noDesigns" | "approveSpecFirst" | "skipped" | "rounds"
   | "isApproved" | "buildFollows" | "tellAgent" | "allOptions" | "approveThis" | "ownDesign" | "askedFor" | "saved" | "committed" | "tip"
-  | "designAgain" | "designAgainHint" | "uiKit" | "rules" | "board" | "canvas" | "view" | "wider" | "narrower"
+  | "designAgain" | "designAgainHint" | "uiKit" | "rules" | "board" | "canvas" | "view" | "wider" | "narrower" | "edit" | "editTitle" | "notInCode" | "notInCodeOne" | "reviewEdits"
 > = {
   en: {
     stepRead: "Read design system",
@@ -62,6 +63,11 @@ const text: Dict<
     saved: "Saved",
     committed: "Committed with this feature when you ship.",
     tip: "Pick an option, or describe what to change in the chat for another round.",
+    edit: "Edit",
+    editTitle: "Change this design by hand: move, resize, retype and restyle its layers",
+    notInCode: "{n} hand edits are not in code yet.",
+    notInCodeOne: "{n} hand edit is not in code yet.",
+    reviewEdits: "Review and send",
   },
   ko: {
     stepRead: "디자인 시스템 읽기",
@@ -105,6 +111,11 @@ const text: Dict<
     saved: "저장됨",
     committed: "출시할 때 이 기능과 함께 커밋돼요.",
     tip: "시안을 고르거나, 채팅에서 고칠 점을 말하면 한 번 더 그려요.",
+    edit: "편집",
+    editTitle: "이 디자인을 직접 고치기: 레이어 이동·크기·글자·스타일",
+    notInCode: "직접 고친 {n}개가 아직 코드에 없어요.",
+    notInCodeOne: "직접 고친 {n}개가 아직 코드에 없어요.",
+    reviewEdits: "확인하고 보내기",
   },
 };
 
@@ -208,9 +219,25 @@ function Start({ repo, feature }: { repo: string; feature: FeatureView }) {
   );
 }
 
-export function DesignPanel({ repo, feature, wide, onWide }: { repo: string; feature: FeatureView; wide?: boolean; onWide?: (wide: boolean) => void }) {
+type Editing = { round: number; key: string };
+
+export function DesignPanel({ repo, feature, wide, onWide, onEditing }: { repo: string; feature: FeatureView; wide?: boolean; onWide?: (wide: boolean) => void; onEditing?: (on: boolean) => void }) {
   const t = useT(text);
   const [view, setView] = useState<"board" | "canvas">("board");
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const wasWide = useRef(false);
+  useEffect(() => () => onEditing?.(false), []); // eslint-disable-line react-hooks/exhaustive-deps -- tells the screen once, when the panel goes away
+  const edit = (round: number, v: DesignVariant) => {
+    wasWide.current = !!wide;
+    setEditing({ round, key: v.key });
+    onEditing?.(true);
+    onWide?.(true);
+  };
+  const stopEditing = () => {
+    setEditing(null);
+    onEditing?.(false);
+    onWide?.(wasWide.current);
+  };
   const design = feature.design;
   const rounds = design?.rounds ?? [];
   const [picked, setPicked] = useState<number | null>(null);
@@ -258,6 +285,13 @@ export function DesignPanel({ repo, feature, wide, onWide }: { repo: string; fea
     );
   }
 
+  const editRound = editing ? rounds.find((r) => r.round === editing.round) : undefined;
+  const editVariant = editRound?.variants.find((v) => v.key === editing?.key);
+  if (editing && editRound && editVariant) return <DesignEditor key={`${editing.round}-${editing.key}`} repo={repo} feature={feature} round={editRound} variant={editVariant} onClose={stopEditing} />;
+  const approvedRound = design?.approved ? rounds.find((r) => r.variants.some((v) => v.path === design.approved?.path)) : undefined;
+  const notInCode = design?.approved && approvedRound && feature.build_started ? design.edits.filter((e) => e.round === approvedRound.round && e.key === design.approved?.key && !e.sent && e.after_build).length : 0;
+  const canEdit = (r: DesignRound | undefined, v: DesignVariant) => !!r && !v.route && !r.running && r.revising !== v.key;
+
   return (
     <div className={styles.panel}>
       {locked && again}
@@ -295,6 +329,20 @@ export function DesignPanel({ repo, feature, wide, onWide }: { repo: string; fea
             <strong>{design.approved.title}</strong>
             {t("isApproved")} {feature.build_started ? t("buildFollows") : t("tellAgent")}
           </span>
+          <span className={styles.spacer} />
+          {approvedRound && design.approved && canEdit(approvedRound, design.approved) && (
+            <Button kind="ghost" title={t("editTitle")} icon={<Icon name="edit" size={13} />} onClick={() => edit(approvedRound.round, design.approved!)}>
+              {t("edit")}
+            </Button>
+          )}
+        </div>
+      )}
+      {notInCode > 0 && approvedRound && design?.approved && (
+        <div className={styles.pending} role="status">
+          <span className={styles.youDot} aria-hidden />
+          <span>{t.plural(notInCode, "notInCodeOne", "notInCode", { n: notInCode })}</span>
+          <span className={styles.spacer} />
+          <Button onClick={() => edit(approvedRound.round, design.approved!)}>{t("reviewEdits")}</Button>
         </div>
       )}
       {design?.approved && <BeforeAfter repo={repo} feature={feature} />}
@@ -308,6 +356,11 @@ export function DesignPanel({ repo, feature, wide, onWide }: { repo: string; fea
             </Button>
             <span className={styles.focusTitle}>{open.title}</span>
             <span className={styles.spacer} />
+            {canEdit(current, open) && current && (
+              <Button title={t("editTitle")} icon={<Icon name="edit" size={13} />} onClick={() => edit(current.round, open)}>
+                {t("edit")}
+              </Button>
+            )}
             {!locked && current && (
               <Button kind="primary" icon={<Icon name="check" size={13} />} disabled={approve.isPending} onClick={() => approve.mutate({ round: current.round, key: open.key }, { onSuccess: () => setOpen(null) })}>
                 {t("approveThis")}
@@ -322,9 +375,9 @@ export function DesignPanel({ repo, feature, wide, onWide }: { repo: string; fea
           <Notice>{t("noDesigns")}</Notice>
         ) : (
           view === "board" && !current.running ? (
-            <Board repo={repo} feature={feature} round={current} locked={locked} onOpen={setOpen} />
+            <Board repo={repo} feature={feature} round={current} locked={locked} onOpen={setOpen} onEdit={(v) => edit(current.round, v)} />
           ) : (
-            <Canvas repo={repo} feature={feature} round={current} locked={locked} onOpen={setOpen} />
+            <Canvas repo={repo} feature={feature} round={current} locked={locked} onOpen={setOpen} onEdit={(v) => edit(current.round, v)} />
           )
         ))
       )}

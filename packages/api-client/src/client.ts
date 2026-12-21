@@ -310,6 +310,8 @@ export type Results = {
   "design.pin_add": FeatureView;
   "design.pin_resolve": FeatureView;
   "design.pins_send": FeatureView;
+  "design.edit_save": FeatureView;
+  "design.edits_send": FeatureView;
   "preview.pick_shot": string;
   "preview.save_pick": string;
   "browser.get": BrowserView;

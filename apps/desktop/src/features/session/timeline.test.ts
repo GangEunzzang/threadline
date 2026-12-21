@@ -1,7 +1,7 @@
 import type { Event, EventKind } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
 import { useLang } from "../../shared/i18n";
-import { buildTimeline, latestTasks, saysLimitHit, saysSignedOut, serverOf, tokenCount, toolLabel, type AgentItem } from "./timeline";
+import { buildTimeline, designEdits, EDITS_PREFIX, latestTasks, saysLimitHit, saysSignedOut, serverOf, tokenCount, toolLabel, type AgentItem } from "./timeline";
 
 useLang.getState().setPref("en");
 
@@ -41,6 +41,14 @@ describe("buildTimeline", () => {
       ev({ type: "files_changed", run_id, files: [{ path: "a.rs", added: 2, removed: 0 }, { path: "notes.md", added: 0, removed: 0 }] }),
     ]);
     expect((items[0] as AgentItem).files.map((f) => f.path)).toEqual(["a.rs"]);
+  });
+
+  it("folds the design editor's hand-edits message into a note", () => {
+    const text = `${EDITS_PREFIX}B (B · Calendar)\n\nI changed this option by hand.\n\n1. Button text “Pay” → “Pay now”\n   - Element: \`a.btn\`\n\n2. Card padding 16px → 24px\n   - Element: \`aside.card\``;
+    expect(designEdits(text)).toEqual({ option: "B", count: 2 });
+    expect(designEdits("Make option B calmer")).toBeUndefined();
+    const items = buildTimeline([ev({ type: "message_sent", text }), ev({ type: "message_sent", text: "Thanks" })]);
+    expect(items.map((i) => (i.kind === "user" ? i.edits : null))).toEqual([{ option: "B", count: 2 }, undefined]);
   });
 
   it("tells a plan-limit message from other failures", () => {

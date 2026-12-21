@@ -771,6 +771,74 @@
               "command": "node apps/desktop/e2e/run.mjs design"
             }
           ]
+        },
+        {
+          "id": "design-editor",
+          "name": "Design editor",
+          "route": "feature · Design tab · Edit",
+          "files": [
+            "apps/desktop/src/features/design/editor"
+          ],
+          "journeys": [
+            {
+              "name": "Edit a design by hand and send the edits",
+              "steps": [
+                "Open a feature with design options (Design tab)",
+                "Edit on option A",
+                "Click the button, Esc, Enter",
+                "Double-click the button and retype it",
+                "Pick the ink token for its fill",
+                "Type a padding value",
+                "Drag a slot past its neighbour",
+                "Drag the card's right handle",
+                "⌘Z, then the History and Edits tabs",
+                "Reload, then Edit again",
+                "Pick v1 in the versions menu, then Back to my edits",
+                "Restore this version, then ⌘Z",
+                "Dark mode",
+                "Send 4 edits to the agent",
+                "Open the folded note in the chat"
+              ],
+              "pass_when": "Each edit lands in the design's own HTML, the edits are saved as v2 next to the agent's untouched v1 with the head byte-identical, the list reads them in plain words, and the agent's prompt carries each change with its selector, before, after and token",
+              "watch_out": "The design runs in a sandboxed frame with scripts off; the canvas reads and changes it from outside. While design is open, sending revises that one option; after a build it becomes a build message",
+              "command": "node apps/desktop/e2e/run.mjs design-editor"
+            },
+            {
+              "name": "Hand edits after the build are not in code until sent",
+              "steps": [
+                "Open a feature built from design A (Design tab)",
+                "Edit on the approved design",
+                "Double-click Applied and retype it",
+                "All options",
+                "Review and send",
+                "Send 1 edit to the agent"
+              ],
+              "pass_when": "The Design step says 1 hand edit is not in code yet until it is sent, and the build prompt says to apply exactly that change with its before and after",
+              "watch_out": "The approved design moves to the edited revision, so Compare and the next build follow it",
+              "command": "node apps/desktop/e2e/run.mjs design-editor"
+            },
+            {
+              "name": "Edit a messy design in a repository with no tokens",
+              "steps": [
+                "Open a design drawn as rough HTML in a sparse repository",
+                "Edit",
+                "Double-click Export and retype it",
+                "Type a text colour on the bar",
+                "Drag the badge, then Shift+→",
+                "⌘D, ⌘G, Backspace on a cell",
+                "Drag a box over two cells, Shift-click a third, Align centre",
+                "⌘C on the badge, ⌘V after the paragraph",
+                "Drag the bar onto the paragraph in the layers list",
+                "Hide, rename and drag layers in the list",
+                "Drag a cell around",
+                "Retype and leave at once",
+                "Dark mode"
+              ],
+              "pass_when": "Scripts in the design never run, the saved file differs from the source by the edit alone, an !important rule is overridden in the element's own style, a box is not put inside a paragraph, the properties panel offers to set up a design system, a change made just before leaving is saved, and dragging among about 500 elements averages under 24ms a frame (60ms on CI machines)",
+              "watch_out": "Uppercase tags, unquoted attributes, unclosed li, svg and select are kept as written; select and svg are one layer each",
+              "command": "node apps/desktop/e2e/run.mjs design-editor"
+            }
+          ]
         }
       ]
     },

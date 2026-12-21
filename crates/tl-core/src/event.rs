@@ -137,6 +137,10 @@ pub enum EventKind {
     DesignRevisionRequested { round: u32, key: String, revision: u32, brief: String },
     /// `variant` is the new version; none means the agent didn't produce one and the option stays as it was.
     DesignRevised { round: u32, key: String, revision: u32, variant: Option<Box<DesignVariant>> },
+    /// A person edited an option by hand; the same `revision` is saved again as they keep editing.
+    DesignEdited { round: u32, key: String, revision: u32, variant: Box<DesignVariant>, edits: Vec<crate::design::DesignEdit> },
+    /// Hand edits up to `revision` of an option went to the agent.
+    DesignEditsSent { round: u32, key: String, revision: u32 },
     PinAdded { pin: crate::design::Pin },
     PinResolved { id: String },
     PinsSent { ids: Vec<String> },
