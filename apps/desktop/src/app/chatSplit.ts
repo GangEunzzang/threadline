@@ -6,12 +6,12 @@ export const SPLIT_STEP = 24;
 const KEY = "threadline.chatWidth";
 
 /** What fills the stage beside the chat: a step tab, or a tool panel opened from the header. */
-export type StageView = "spec" | "design" | "changes" | "checks" | "ship" | "preview" | "browser" | "terminal" | "files" | "cloud" | "runs" | "workers" | "session";
+export type StageView = "spec" | "design" | "changes" | "checks" | "ship" | "preview" | "browser" | "device" | "terminal" | "files" | "cloud" | "runs" | "workers" | "session";
 
 /** The chat's share of the body until the user drags: text-heavy steps give the chat more room, visual ones give the stage more. */
 export function defaultRatio(view: StageView): number {
   if (view === "spec" || view === "checks") return 0.5;
-  if (view === "design" || view === "preview" || view === "browser") return 0.38;
+  if (view === "design" || view === "preview" || view === "browser" || view === "device") return 0.38;
   return 0.45;
 }
 
