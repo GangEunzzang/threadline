@@ -102,6 +102,8 @@ jobs:
           path: target/debug
       - run: chmod +x target/debug/threadline-daemon target/debug/threadline
       - run: pnpm --filter @threadline/desktop exec playwright install --with-deps --only-shell chromium
+      # The agent browser starts Chromium with its sandbox on, and Ubuntu 24.04 keeps unprivileged user namespaces from programs without an AppArmor profile ("No usable sandbox!").
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: node apps/desktop/e2e/run.mjs --check
       - name: Journeys (shard ${{ matrix.shard }}/3)
         run: node apps/desktop/e2e/run.mjs all --shard ${{ matrix.shard }}/3

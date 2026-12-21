@@ -77,9 +77,14 @@ export default {
     });
     await t.step("Make it one and it opens", async () => {
       await t.tap(t.page.getByRole("button", { name: "Make it a git repository" }));
-      await t.see(t.page.getByRole("button", { name: "Features", exact: true }).first(), 20_000);
+      await t.see("Setting up plain-notes", 20_000);
       const files = execFileSync("git", ["ls-files"], { cwd: dir, encoding: "utf8" }).trim();
       if (files !== "notes.md") throw new Error(`first commit holds: ${files}`);
+    });
+    await t.step("Closing setup leaves its features", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Close", exact: true }));
+      await t.see(t.page.getByRole("button", { name: "Features", exact: true }).first());
+      await t.see("Start your first feature");
     });
   },
 

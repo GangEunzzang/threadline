@@ -214,6 +214,28 @@ fn the_map_follows_commits_without_losing_hand_written_journeys_and_can_undo() {
 }
 
 #[test]
+fn a_map_update_commits_the_docs_index_with_its_changelog_already_in_it() {
+    let p = parts(RepoConfig::default());
+    p.docs.files.lock().expect("lock").insert("README.md".into(), "# Shop\n\nA tiny shop.\n".into());
+    let saved = shop(vec![screen("home", "/", "index.html")]);
+    p.maps.0.lock().expect("lock").replace(saved.clone());
+    *p.maps.1.lock().expect("lock") = Some(saved);
+    p.app.follow_code().expect("follows");
+    p.app.docs_view().expect("docs");
+    let indexed = |docs: &MemoryDocs| docs.index.lock().expect("lock").as_ref().map(|i| i.docs.iter().map(|d| d.path.clone()).collect::<Vec<_>>()).unwrap_or_default();
+    assert_eq!(indexed(&p.docs), vec!["README.md"], "the index is kept before the map moves");
+
+    let (docs, at_commit) = (p.docs.clone(), Arc::new(Mutex::new(Vec::new())));
+    let seen = at_commit.clone();
+    *p.vcs.on_commit_paths.lock().expect("lock") = Some(Box::new(move || *seen.lock().expect("lock") = indexed(&docs)));
+    *p.maps.1.lock().expect("lock") = Some(shop(vec![screen("home", "/", "index.html"), screen("about", "/about", "about.html")]));
+    moved(&p, "beef", vec![commit("e4f5a6b", "Add about", &["about.html"])]);
+    p.app.follow_code().expect("follows");
+    assert_eq!(p.vcs.path_commits.lock().expect("lock").last().map(String::as_str), Some("Update the map: threadline/map.json threadline/map-changelog.md threadline/docs.json"));
+    assert!(at_commit.lock().expect("lock").iter().any(|d| d == "threadline/map-changelog.md"), "the changelog is indexed before the commit, not left for after it");
+}
+
+#[test]
 fn a_removed_route_is_kept_or_taken_off_and_a_passing_run_clears_out_of_date() {
     let p = parts(RepoConfig::default());
     let saved = shop(vec![screen("help", "/help", "help.html"), screen("cart", "/cart", "src/cart.js")]);

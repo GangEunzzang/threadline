@@ -151,13 +151,15 @@ impl App {
     }
 
     /// Map updates go in a commit of their own, so they never read as the person's uncommitted work or block a merge.
+    /// The changelog is a doc, so the docs index takes it in first and goes in the same commit.
     fn commit_map(&self, life: &mut LivingMap, message: &str) {
         if self.record_private() {
             return;
         }
         let vcs = &self.inner.ports.vcs;
         let before = vcs.head(self.repo()).ok();
-        let paths = [super::MAP_FILE, CHANGELOG];
+        self.reindex_docs();
+        let paths = [super::MAP_FILE, CHANGELOG, DOCS_INDEX];
         if vcs.commit_paths(self.repo(), &paths, message).unwrap_or(false) && life.head.is_some() && life.head == before {
             life.head = vcs.head(self.repo()).ok();
         }

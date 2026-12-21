@@ -390,6 +390,12 @@ export default {
     const map = { areas: [{ name: "Shop", screens: [shopScreen("home", "Home", "/", ["index.html", "src/cart.js"], "node journeys/home.mjs")] }] };
     const repo = t.fixture("shop", { files: { "threadline/map.json": map } });
     await t.open(repo, { name: "map" });
+    await t.step("The team keeps the docs index in git", async () => {
+      await t.rpc("docs.get", { repo: t.repo });
+      await t.until(() => existsSync(join(repo, "threadline/docs.json")), { what: "the docs index" });
+      retried(() => git(repo, "add", "threadline/docs.json"));
+      retried(() => git(repo, "commit", "-q", "-m", "Keep the docs index"));
+    });
     await followed(t);
     await t.step("A commit adds a page and the map takes it in", async () => {
       land(repo, "Add an about page", { "about.html": "<!doctype html><title>About</title>\n" });
@@ -399,8 +405,9 @@ export default {
     await t.step("The update is its own commit, so main has nothing uncommitted", async () => {
       await t.until(() => git(repo, "log", "-1", "--format=%s") === "Update the map", { what: "the map commit" });
       const files = git(repo, "show", "--name-only", "--format=", "HEAD");
-      if (files !== "threadline/map.json") throw new Error(`the map commit has ${files}`);
-      if (git(repo, "status", "--porcelain", "--untracked-files=no")) throw new Error("uncommitted changes left");
+      if (files !== "threadline/docs.json\nthreadline/map.json") throw new Error(`the map commit has ${files}`);
+      const left = git(repo, "status", "--porcelain", "--untracked-files=no");
+      if (left) throw new Error(`uncommitted changes left: ${left}`);
       const report = await t.rpc("repo.setup", { repo: t.repo });
       if (!report.clean) throw new Error("Repository setup still says uncommitted changes");
     });
@@ -1187,7 +1194,7 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
       await t.page.keyboard.press("Escape");
     });
     await t.step("Listed in the shortcuts dialog", async () => {
-      await t.page.keyboard.press("Meta+/");
+      await t.page.keyboard.press("ControlOrMeta+/");
       const dialog = t.page.getByRole("dialog", { name: "Keyboard shortcuts" });
       await t.see(dialog.getByText("Focus on the device (Esc to leave)"));
       await t.see(dialog.getByText("Pop out the device (Esc to close)"));

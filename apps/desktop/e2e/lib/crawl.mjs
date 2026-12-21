@@ -150,14 +150,16 @@ export class Crawler {
     this.findings = [];
     this.states = [];
     this.where = "start";
-    this.inflight = 0;
+    this.inflight = new Set();
     this.dir = join(t.evidence.dir, `crawl-${name}`);
     this.all = process.env.CRAWL_SHOTS === "all";
     mkdirSync(this.dir, { recursive: true });
     const rpc = (r) => r.url().includes("/__tl/rpc");
-    this.page.on("request", (r) => rpc(r) && this.inflight++);
-    this.page.on("requestfinished", (r) => rpc(r) && this.inflight--);
-    this.page.on("requestfailed", (r) => rpc(r) && this.inflight--);
+    // Each request is counted by itself, and a reload forgets the old page's: a request that ends late must not hide a newer one.
+    this.page.on("request", (r) => rpc(r) && this.inflight.add(r));
+    this.page.on("requestfinished", (r) => this.inflight.delete(r));
+    this.page.on("requestfailed", (r) => this.inflight.delete(r));
+    this.page.on("framenavigated", (f) => f === this.page.mainFrame() && this.inflight.clear());
     this.page.on("console", (m) => {
       if (m.type() === "error") this.note(`console error: ${m.text().slice(0, 300)}`);
     });
@@ -166,7 +168,6 @@ export class Crawler {
 
   /** Transitions off, so a highlight is read once, not half-way through fading. */
   async calm() {
-    this.inflight = 0;
     await this.page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
   }
 
@@ -181,7 +182,7 @@ export class Crawler {
     let busy = 0;
     while (Date.now() - started < STUCK_MS) {
       busy = await this.page.evaluate(() => [...document.querySelectorAll("[aria-busy=true], [role=progressbar]:not([aria-valuenow])")].filter((el) => el.getBoundingClientRect().height > 0).length).catch(() => 0);
-      quiet = this.inflight <= 0 && busy === 0 ? quiet + 1 : 0;
+      quiet = this.inflight.size === 0 && busy === 0 ? quiet + 1 : 0;
       if (quiet >= 3) return null;
       await sleep(60);
     }
