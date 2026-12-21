@@ -54,9 +54,10 @@
               "name": "Make a plain folder a repository",
               "steps": [
                 "Open a folder that isn't a git repository",
-                "Press Make it a git repository"
+                "Press Make it a git repository",
+                "Close setup"
               ],
-              "pass_when": "The error offers the fix; the folder gets a first commit of its files and opens",
+              "pass_when": "The error offers the fix; the folder gets a first commit of its files and opens in setup, and closing setup shows its empty feature list",
               "watch_out": "The first commit uses the person's git name, or Threadline's when none is set",
               "command": "node apps/desktop/e2e/run.mjs first-run"
             },

@@ -102,16 +102,8 @@ jobs:
           path: target/debug
       - run: chmod +x target/debug/threadline-daemon target/debug/threadline
       - run: pnpm --filter @threadline/desktop exec playwright install --with-deps --only-shell chromium
-      # The agent browser starts Chromium with its sandbox on, and Ubuntu 24.04 keeps unprivileged user namespaces from programs without an AppArmor profile.
-      - name: Debug - Chromium before the sysctl
-        run: |
-          shell=$(ls ~/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell | head -1)
-          timeout 5 "$shell" --headless --remote-debugging-port=0 --disable-gpu --user-data-dir=/tmp/tl-debug-1 about:blank 2>&1 | head -20 || true
+      # The agent browser starts Chromium with its sandbox on, and Ubuntu 24.04 keeps unprivileged user namespaces from programs without an AppArmor profile ("No usable sandbox!").
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Debug - Chromium after the sysctl
-        run: |
-          shell=$(ls ~/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell | head -1)
-          timeout 5 "$shell" --headless --remote-debugging-port=0 --disable-gpu --user-data-dir=/tmp/tl-debug-2 about:blank 2>&1 | head -20 || true
       - run: node apps/desktop/e2e/run.mjs --check
       - name: Journeys (shard ${{ matrix.shard }}/3)
         run: node apps/desktop/e2e/run.mjs all --shard ${{ matrix.shard }}/3
