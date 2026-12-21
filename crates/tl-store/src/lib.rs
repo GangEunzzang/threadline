@@ -452,6 +452,17 @@ impl DesignFiles for RepoDesignFiles {
         fs::write(file, html).map_err(err)
     }
 
+    fn write(&self, worktree: &Path, path: &str, html: &str) -> PortResult<()> {
+        if html.len() as u64 > MAX_DESIGN_BYTES {
+            return Err(err(t!("This design is larger than 2 MB.", "이 디자인은 2 MB보다 커요.")));
+        }
+        let file = worktree.join(path);
+        if let Some(folder) = file.parent() {
+            fs::create_dir_all(folder).map_err(err)?;
+        }
+        fs::write(file, html).map_err(err)
+    }
+
     fn read(&self, worktree: &Path, path: &str) -> PortResult<String> {
         let full = worktree.join(path);
         let size = fs::metadata(&full).map_err(err)?.len();

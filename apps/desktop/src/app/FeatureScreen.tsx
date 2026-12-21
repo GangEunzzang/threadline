@@ -315,6 +315,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
   const shown = side ? null : tool;
   const driving = useAgentBrowser(repo.path, f.id).data?.agent_active ?? false;
   const [wide, setWide] = useState(false);
+  const [designEditing, setDesignEditing] = useState(false);
   const setFocus = (on: boolean) => {
     setFocusState(on);
     if (on) setWide(false);
@@ -357,6 +358,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
     },
   });
   const reviewing = !shown && !side && active === "changes";
+  const editingDesign = designEditing && !shown && !side && active === "design";
   const chatHidden = wide && (reviewing || (!shown && !side && (active === "spec" || active === "design")));
   const openSetup = useSetupDialog((s) => s.setOpen);
   const muted = useNotifyPrefs((s) => s.muted.includes(muteKey(repo.path, f.id)));
@@ -587,11 +589,11 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
               );
             })}
           </div>
-          {shown !== "cloud" && !side && <CloudBar repo={repo.path} feature={f} />}
-          {!shown && !side && <NextStep repo={repo.path} f={f} active={active} next={next} attempts={attemptsOpen} />}
+          {shown !== "cloud" && !side && !editingDesign && <CloudBar repo={repo.path} feature={f} />}
+          {!shown && !side && !editingDesign && <NextStep repo={repo.path} f={f} active={active} next={next} attempts={attemptsOpen} />}
           {next.error && <Notice>{next.error.message}</Notice>}
-          {!shown && !side && <BehindBar repo={repo.path} feature={f} />}
-          <div ref={toolRef} tabIndex={-1} className={reviewing ? styles.sideBodyFill : styles.sideBody} role="tabpanel">
+          {!shown && !side && !editingDesign && <BehindBar repo={repo.path} feature={f} />}
+          <div ref={toolRef} tabIndex={-1} className={reviewing || editingDesign ? styles.sideBodyFill : styles.sideBody} role="tabpanel">
             {side && <SessionSide repo={repo.path} feature={f} />}
             {shown === "preview" && <PreviewPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
             {shown === "browser" && <AgentBrowserPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
@@ -601,7 +603,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             {shown === "runs" && <RunHistory repo={repo.path} feature={f} onChecks={() => setTab("checks")} />}
             {shown === "files" && <FilesPanel repo={repo.path} repoName={repo.name} feature={f} renderMarkdown={renderMarkdown} />}
             {!shown && !side && active === "spec" && <SpecPanel key={`${f.id}-${f.spec_approved}`} repo={repo.path} feature={f} wide={wide} onWide={setWide} />}
-            {!shown && !side && active === "design" && <DesignPanel repo={repo.path} feature={f} wide={wide} onWide={setWide} />}
+            {!shown && !side && active === "design" && <DesignPanel repo={repo.path} feature={f} wide={wide} onWide={setWide} onEditing={setDesignEditing} />}
             {reviewing && (
               <div className={styles.linkedSlot}>
                 <LinkedRepos repo={repo.path} repoName={repo.name} feature={f} />

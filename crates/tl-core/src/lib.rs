@@ -69,14 +69,14 @@ pub mod orchestration;
 pub mod ping;
 
 pub use automation::{Automation, AutomationNotice, AutomationRun, AutomationView, AutomationsView, Finish, Missed, NearLimit, RunOutcome, SkipReason, Trigger, WaitReason};
-pub use design::{Pin, PinAuthor, VariantTarget};
+pub use design::{DesignEdit, Pin, PinAuthor, VariantTarget};
 pub use design_system::{ComponentInfo, DesignSystemView, OffSystem, PresetInfo, SystemSource, Token, TokenKind, TokenValue};
 pub use docs::{DocChange, DocDraft, DocEntry, DocHit, DocSource, DocsReady, DocsView, DraftState, PendingDocChange};
 pub use evidence::{BatchItem, BatchOutcome, EvidenceStep, Hotspot, LiveStream, MapRun, QueueView, QueuedRun, RunBatch, RunScope, RunComparison, RunSummary, StepChange, StepPair, StepStatus, TestedCode};
 pub use prototype::{ProtoFrame, ProtoJourney, ProtoScreen, Prototype};
 pub use starter::{StackHints, Starter, StarterKind, StarterWritten};
 pub use event::{DesignVariant, Event, EventKind, FileChange, LiveOption, RunPurpose, ShipMethod};
-pub use feature::{CriteriaView, QuestionView, ChecksView, ScreenCheckView, DesignRound, DesignView, PinView, VariantVersion, FeatureGroup, FeatureView, PausedRun, RunState, ShipOptions, ShipView, AgentAsk, AskKind, ReplyDraftView};
+pub use feature::{CriteriaView, QuestionView, ChecksView, ScreenCheckView, DesignRound, DesignView, EditView, PinView, VariantVersion, FeatureGroup, FeatureView, PausedRun, RunState, ShipOptions, ShipView, AgentAsk, AskKind, ReplyDraftView};
 pub use ids::{FeatureId, RunId};
 pub use prompts::SavedPrompt;
 pub use record::{Committed, RecordMode, RecordView};

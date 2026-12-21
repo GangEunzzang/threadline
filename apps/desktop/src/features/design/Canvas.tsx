@@ -14,7 +14,7 @@ const text: Dict<
   | "canvas" | "zoomIn" | "zoomOut" | "fit" | "zoom" | "addPin" | "pinning" | "pinHint" | "sendPins" | "sendPinsOne" | "openPins" | "openPinsOne"
   | "talk" | "talkTitle" | "open" | "approved" | "revising" | "drafting" | "option" | "history" | "current" | "viewing" | "backToCurrent"
   | "pinPlaceholder" | "save" | "cancel" | "resolve" | "you" | "agent" | "pinsTitle" | "noPins" | "showResolved" | "hideResolved"
-  | "resolved" | "sent" | "pinLabel" | "loading" | "canvasHelp" | "newPin" | "covers" | "selectHint"
+  | "resolved" | "sent" | "pinLabel" | "loading" | "canvasHelp" | "newPin" | "covers" | "selectHint" | "edit" | "editTitle"
 > = {
   en: {
     canvas: "Design options",
@@ -57,7 +57,9 @@ const text: Dict<
     canvasHelp: "Drag or scroll to move. ⌘ + scroll or + and − to zoom. 0 fits all options.",
     newPin: "New pin on {key}",
     covers: "Shows {n}/{total}",
-    selectHint: "Click an option to talk about it or see its versions",
+    selectHint: "Click an option to talk about it, edit it or see its versions",
+    edit: "Edit",
+    editTitle: "Change this design by hand",
   },
   ko: {
     canvas: "디자인 시안",
@@ -100,7 +102,9 @@ const text: Dict<
     canvasHelp: "끌거나 스크롤해서 이동. ⌘ + 스크롤 또는 +, −로 확대·축소. 0은 전체 맞춤.",
     newPin: "{key}의 새 핀",
     covers: "완료 조건 {n}/{total}",
-    selectHint: "시안을 눌러 얘기하거나 버전 보기",
+    selectHint: "시안을 눌러 얘기하거나 편집하거나 버전 보기",
+    edit: "편집",
+    editTitle: "이 디자인을 직접 고치기",
   },
 };
 
@@ -219,7 +223,7 @@ function PinForm({ draft, busy, onSave, onCancel }: { draft: Draft; busy: boolea
   );
 }
 
-export function Canvas({ repo, feature, round, locked, onOpen }: { repo: string; feature: FeatureView; round: DesignRound; locked: boolean; onOpen: (v: DesignVariant) => void }) {
+export function Canvas({ repo, feature, round, locked, onOpen, onEdit }: { repo: string; feature: FeatureView; round: DesignRound; locked: boolean; onOpen: (v: DesignVariant) => void; onEdit?: (v: DesignVariant) => void }) {
   const t = useT(text);
   const live = useLiveVariants(repo, feature.id, round.round, round.running);
   const variants = round.running ? (live.data ?? []) : round.variants;
@@ -425,6 +429,11 @@ export function Canvas({ repo, feature, round, locked, onOpen }: { repo: string;
             {!locked && !round.running && (
               <Button kind={target?.kind === "variant" && target.key === sel.key && target.round === round.round ? "primary" : "secondary"} title={t("talkTitle")} onClick={() => talk(sel)}>
                 {t("talk")}
+              </Button>
+            )}
+            {onEdit && !sel.route && !round.running && round.revising !== sel.key && selShown === selLatest && (
+              <Button kind="ghost" title={t("editTitle")} icon={<Icon name="edit" size={13} />} onClick={() => onEdit(sel)}>
+                {t("edit")}
               </Button>
             )}
             <Button kind="ghost" onClick={() => onOpen(sel)}>

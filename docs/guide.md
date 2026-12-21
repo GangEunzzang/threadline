@@ -596,6 +596,21 @@ On the canvas, drag or scroll to move, ⌘ + scroll (or + and −) to zoom, and 
 - **Revise one option**: click an option, then **Talk about it**. Your next message changes only that option, and the agent's new version replaces it. Naming it works too: "make option B's header sticky" or "B안 헤더 고정". Earlier versions stay; pick one from the version list to look at it again.
 - **Pins**: turn on **Add pin** and click a spot on an option to leave a numbered comment there. Agents can leave pins too, when they want your eye on something. Resolve a pin when it's done. **Send pins** sends every open pin of the latest round as one message: pins on one option revise that option, pins on several start a new round.
 
+## Editing a design by hand
+
+**Edit** on an option (on the board, on the canvas toolbar, on an open option or on the approved design) opens it in the design editor: layers on the left, the design in the middle, properties on the right. The chat hides while you edit; **All options** goes back.
+
+- **Select**: click a layer on the design or in the list. Shift-click adds to the selection, and a drag that starts outside the selection draws a box and selects what it touches. Esc selects the layer around it, Enter the first layer inside it (or edits its text), Tab the next one beside it. The line under the canvas shows the layers around the selection.
+- **Change**: drag a selected layer to move it. In a row, column or grid that means trading places with its neighbours, with a line showing where it lands; a positioned layer moves freely and snaps to the edges and centres around it. Drag a handle to resize (Shift keeps the shape). Arrow keys nudge or swap, ⌘D duplicates, ⌘G groups, ⇧⌘G ungroups, ⌘C / ⌘X / ⌘V copy, cut and paste, Backspace deletes. Double-click text to retype it; Enter keeps it, Esc doesn't.
+- **Layers**: open and close, drag to reorder or into another layer, hide, lock (a locked layer can't be clicked on the canvas) and double-click a name to rename it.
+- **Properties**: layout, size, spacing, fill, radius, shadow, text and border. Each picker lists your design system's tokens first, then the variables the design itself defines; a picked token is written as `var(--token)`. A value you type is kept as typed and marked **Off-system**, with the closest token one click away. With no design system, values are kept as typed and the panel offers to set one up.
+- **Canvas**: scroll to move, pinch or ⌘ + scroll to zoom, ⌘+ and ⌘−, **Fit** (⇧1), actual size (⇧0), and hold Space and drag to pan.
+- **Undo**: ⌘Z and ⇧⌘Z, and the **History** tab lists every step to jump to.
+
+Edits save by themselves as a new version of the option (`A.r2.html` next to `A.html`), so the agent's version stays as it was. The versions menu in the editor shows any earlier version and **Restore this version** brings it back as one step you can undo. Every edit is written into the design's own HTML and inline styles; markup you didn't touch is saved exactly as it was. Scripts in a design never run. A move that HTML wouldn't keep, such as a box inside a paragraph, is not made.
+
+**Edits** lists what you changed in plain words (“Button text “Continue to payment” → “Pay now””, “Card side padding 20px → 24px (space-5)”). **Send edits to the agent** sends them as one message with each change's element, before, after and token. While design is open, the agent draws the option's next version and keeps them; once a design is approved, the build applies exactly those changes. The message stays in the chat as a folded note. When you edit a design that was already built, the Design step says **N hand edits are not in code yet** until you send them.
+
 ## Designing after you skipped
 
 If you skipped design or already approved one, press **Design again** on the Design step. Design opens again and Build waits. When you approve a new design, your next message to the agent tells it to follow that design.

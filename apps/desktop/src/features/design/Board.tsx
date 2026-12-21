@@ -10,7 +10,7 @@ import styles from "./Board.module.css";
 
 const text: Dict<
   | "options" | "fit" | "actual" | "size" | "pick" | "picking" | "picked" | "shows" | "missing" | "pins" | "noPins" | "open" | "now" | "after" | "beforeAfter"
-  | "noScreen" | "coverage" | "pinOn"
+  | "noScreen" | "coverage" | "pinOn" | "edit" | "editTitle" | "edited"
 > = {
   en: {
     options: "{n} options side by side",
@@ -31,6 +31,9 @@ const text: Dict<
     noScreen: "No screenshot of this screen yet. Run its journeys on the Map.",
     coverage: "Done-when items it shows",
     pinOn: "Pin {n}: {text}",
+    edit: "Edit",
+    editTitle: "Edit {title} by hand",
+    edited: "Edited by hand",
   },
   ko: {
     options: "시안 {n}개 나란히",
@@ -51,6 +54,9 @@ const text: Dict<
     noScreen: "아직 이 화면의 스크린샷 없음. 지도에서 사용 흐름 실행",
     coverage: "담은 완료 조건",
     pinOn: "핀 {n}: {text}",
+    edit: "편집",
+    editTitle: "{title} 직접 편집",
+    edited: "직접 수정함",
   },
 };
 
@@ -59,22 +65,31 @@ const at = (x: number, y: number) => (el: HTMLElement | null) => {
   el?.style.setProperty("--pin-y", `${(Math.min(y, FRAME_H) / FRAME_H) * 100}%`);
 };
 
-function Option({ repo, feature, round, v, locked, actual, onOpen }: { repo: string; feature: FeatureView; round: DesignRound; v: DesignVariant; locked: boolean; actual: boolean; onOpen: (v: DesignVariant) => void }) {
+function Option({ repo, feature, round, v, locked, actual, onOpen, onEdit }: { repo: string; feature: FeatureView; round: DesignRound; v: DesignVariant; locked: boolean; actual: boolean; onOpen: (v: DesignVariant) => void; onEdit?: (v: DesignVariant) => void }) {
   const t = useT(text);
   const approve = useApproveDesign(repo, feature.id);
   const picked = feature.design?.approved?.path === v.path;
   const pins = numbered(feature.design?.pins ?? [], round.round, v.key).filter((p) => !p.resolved);
   const shown = v.covers.filter((n) => n >= 1 && n <= feature.criteria.length).length;
+  const versions = round.versions.filter((x) => x.key === v.key);
+  const edited = versions[versions.length - 1]?.by === "person";
   return (
     <section className={`${styles.option} ${picked ? styles.picked : ""} ${locked && !picked ? styles.dim : ""}`} aria-label={v.title}>
       <header className={styles.head}>
         <span className={styles.key}>{v.key}</span>
         <span className={styles.title}>{v.title.replace(/^[A-Z]\s*·\s*/, "")}</span>
+        {edited && <span className={styles.editedTag}>{t("edited")}</span>}
         {picked && (
           <span className={styles.pickedTag}>
             <Icon name="check" size={12} />
             {t("picked")}
           </span>
+        )}
+        {onEdit && !v.route && !round.running && round.revising !== v.key && (
+          <button className={styles.editBtn} aria-label={t("editTitle", { title: v.title })} title={t("editTitle", { title: v.title })} onClick={() => onEdit(v)}>
+            <Icon name="edit" size={13} />
+            {t("edit")}
+          </button>
         )}
       </header>
       <div className={styles.frameWrap}>
@@ -123,7 +138,7 @@ function Option({ repo, feature, round, v, locked, actual, onOpen }: { repo: str
 }
 
 /** The round's options next to each other, each with what it covers, its pins and one action to pick it. */
-export function Board({ repo, feature, round, locked, onOpen }: { repo: string; feature: FeatureView; round: DesignRound; locked: boolean; onOpen: (v: DesignVariant) => void }) {
+export function Board({ repo, feature, round, locked, onOpen, onEdit }: { repo: string; feature: FeatureView; round: DesignRound; locked: boolean; onOpen: (v: DesignVariant) => void; onEdit?: (v: DesignVariant) => void }) {
   const t = useT(text);
   const [actual, setActual] = useState(false);
   return (
@@ -141,7 +156,7 @@ export function Board({ repo, feature, round, locked, onOpen }: { repo: string; 
       </div>
       <div className={actual ? styles.rowActual : styles.row}>
         {round.variants.map((v) => (
-          <Option key={v.key} repo={repo} feature={feature} round={round} v={v} locked={locked} actual={actual} onOpen={onOpen} />
+          <Option key={v.key} repo={repo} feature={feature} round={round} v={v} locked={locked} actual={actual} onOpen={onOpen} onEdit={onEdit} />
         ))}
       </div>
     </div>

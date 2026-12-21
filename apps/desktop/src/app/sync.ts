@@ -10,8 +10,8 @@ const FINISHES = new Set(["run_finished", "design_round_finished", "checks_finis
 
 const again = new WeakSet<Query>();
 
-/** Marks the answers under a key out of date. A first load already in flight may have been read before the event, and an invalidation doesn't restart it, so it is loaded once more when it lands. */
-function reread(client: QueryClient, queryKey: QueryKey, options?: { cancelRefetch: boolean }) {
+/** Marks the answers under a key (every answer without one) out of date. A first load already in flight may have been read before the change, and an invalidation doesn't restart it, so it is loaded once more when it lands. */
+export function reread(client: QueryClient, queryKey?: QueryKey, options?: { cancelRefetch: boolean }) {
   for (const q of client.getQueryCache().findAll({ queryKey })) {
     if (q.state.fetchStatus !== "fetching" || q.state.data !== undefined || again.has(q)) continue;
     again.add(q);

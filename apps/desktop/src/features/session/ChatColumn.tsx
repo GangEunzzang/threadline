@@ -22,7 +22,7 @@ import { SignInButton } from "../../entities/account";
 const text: Dict<
   | "workedThrough" | "planLabel" | "planTitle" | "planEnded" | "done" | "doing" | "todo" | "startingOn" | "working" | "finishedIn" | "tokens" | "stopped"
   | "attachTitle" | "suggested" | "criterion" | "decision" | "addToSpec" | "added" | "dropHint" | "loading" | "jump"
-  | "pausedUntil" | "dontResume" | "dontResumeTitle" | "handoffNote"
+  | "pausedUntil" | "dontResume" | "dontResumeTitle" | "handoffNote" | "editsNote" | "editsNoteOne"
 > = {
   en: {
     workedThrough: "Worked through {n} steps",
@@ -48,6 +48,8 @@ const text: Dict<
     jump: "Jump to latest",
     pausedUntil: "Goes on at {time}",
     handoffNote: "Handoff note",
+    editsNote: "{n} hand edits to design {option}",
+    editsNoteOne: "{n} hand edit to design {option}",
     dontResume: "Don’t go on",
     dontResumeTitle: "Keep the run stopped; send a message when you want it to go on",
   },
@@ -75,6 +77,8 @@ const text: Dict<
     jump: "최신으로 이동",
     pausedUntil: "{time}에 자동 재개",
     handoffNote: "인계 메모",
+    editsNote: "시안 {option} 직접 수정 {n}개",
+    editsNoteOne: "시안 {option} 직접 수정 {n}개",
     dontResume: "재개 안 함",
     dontResumeTitle: "실행 멈춘 상태 유지 · 이어 가려면 메시지 전송",
   },
@@ -237,6 +241,15 @@ function Row({ item, running, spec, tools, ctx }: { item: Item; running: boolean
     return (
       <details className={styles.handoffNote}>
         <summary>{t("handoffNote")}</summary>
+        <div className={styles.handoffBody} data-selectable>
+          <Markdown text={item.text} />
+        </div>
+      </details>
+    );
+  if (item.kind === "user" && item.edits)
+    return (
+      <details className={styles.handoffNote}>
+        <summary>{t.plural(item.edits.count, "editsNoteOne", "editsNote", { n: item.edits.count, option: item.edits.option })}</summary>
         <div className={styles.handoffBody} data-selectable>
           <Markdown text={item.text} />
         </div>

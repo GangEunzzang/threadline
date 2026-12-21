@@ -38,6 +38,7 @@ import { Providers } from "./providers";
 import styles from "./Shell.module.css";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { Sidebar } from "./Sidebar";
+import { reread } from "./sync";
 import { useConnection } from "./useConnection";
 import { useLinks } from "./links";
 import { useRestoreRepo } from "./useRestoreRepo";
@@ -83,7 +84,7 @@ function Screens() {
   const queries = useQueryClient();
   useEffect(() => {
     // The service writes stage notes and errors in the language it last heard; answers fetched before that are refetched.
-    if (connected) void call("settings.locale", { lang }).then(() => queries.invalidateQueries(), () => undefined);
+    if (connected) void call("settings.locale", { lang }).then(() => reread(queries), () => undefined);
   }, [lang, connected, queries]);
   useEffect(() => (connected ? keepCompanionInSync() : undefined), [connected]);
   useLinks(connected);

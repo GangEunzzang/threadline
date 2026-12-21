@@ -266,7 +266,7 @@ export type RewoundItem = { kind: "rewound"; key: string; seq: number; to: strin
 export type ComputerAskItem = { kind: "computer_ask"; key: string; seq: number; app: string; answer: null | "once" | "always" | "deny" };
 
 export type Item =
-  | { kind: "user"; key: string; seq: number; text: string; at: number; handoff?: boolean }
+  | { kind: "user"; key: string; seq: number; text: string; at: number; handoff?: boolean; edits?: { option: string; count: number } }
   | { kind: "system"; key: string; seq: number; text: string; tone: "ok" | "bad" | "neutral"; feature?: string }
   | AgentItem
   | CompactItem
@@ -321,6 +321,16 @@ function hiddenRanges(events: Event[]): { from: number; to: number }[] {
   return events.flatMap((e) => (e.kind.type === "rewound" && e.kind.chat && !undone.has(e.seq) ? [{ from: e.kind.seq, to: e.seq }] : []));
 }
 
+/** The first words of the message the design editor sends with a person's hand edits. */
+export const EDITS_PREFIX = "Hand edits to design option ";
+
+/** Which option a hand-edits message is about and how many changes it lists; undefined for any other message. */
+export function designEdits(text: string): { option: string; count: number } | undefined {
+  if (!text.startsWith(EDITS_PREFIX)) return undefined;
+  const option = text.slice(EDITS_PREFIX.length).split(/[\s(]/)[0] ?? "";
+  return { option, count: text.split("\n").filter((l) => /^\d+\. /.test(l)).length };
+}
+
 export function buildTimeline(events: Event[]): Item[] {
   const t = tr(text);
   const items: Item[] = [];
@@ -355,7 +365,7 @@ export function buildTimeline(events: Event[]): Item[] {
         break;
       case "message_sent": {
         texts.set(e.seq, k.text);
-        push({ kind: "user", key: `u${e.seq}`, text: k.text, at: e.at_ms, handoff });
+        push({ kind: "user", key: `u${e.seq}`, text: k.text, at: e.at_ms, handoff, edits: designEdits(k.text) });
         handoff = false;
         const before = current ? runs.get(current) : undefined;
         if (current && before && !before.finished) {
