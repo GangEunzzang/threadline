@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import { headline, statusOf, type NeedTab } from "../../entities/feature";
 import { mapKey } from "../../entities/ia/useIa";
 import { useLiveSessions } from "../../entities/outside";
+import { PortsLink } from "../../entities/ports";
 import { TermAgentDot } from "../../entities/term-agent";
 import { agentName } from "../../shared/agentName";
 import { useT, type Dict } from "../../shared/i18n";
@@ -400,7 +401,13 @@ export function BriefScreen() {
 
   return (
     <>
-      <ScreenHeader crumbs={[{ label: t("title") }]} right={changes.length > 0 && <Button onClick={() => markSeen()}>{t("markSeen")}</Button>} />
+      <ScreenHeader crumbs={[{ label: t("title") }]} right={
+          <span className={styles.headActions}>
+            <PortsLink />
+            {changes.length > 0 && <Button onClick={() => markSeen()}>{t("markSeen")}</Button>}
+          </span>
+        }
+      />
       <div className={`${screenStyles.body} ${styles.page}`} onKeyDown={moveFocus}>
         <section className={styles.hero} aria-label={t("title")}>
           <h1 className={styles.heroTitle}>{needs.length > 0 ? t.plural(needs.length, "needOne", "needMany") : t("nothing")}</h1>

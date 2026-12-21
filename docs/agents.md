@@ -72,6 +72,7 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `get_screenshot` | A screenshot from a map run | — |
 | `get_ready_status` | What map runs wait for on this Mac | — |
 | `work_threads` | Work collected outside Threadline (agent sessions in other terminals, commits, pull requests), grouped by issue key, branch or pull request; `find` narrows it to an issue key, a pull request number or address, or text | `threadline threads` / `threads find <key>` |
+| `list_ports` | Listening TCP ports of the servers features run (port, url, command, pid, who started it, uptime) and ports two features want at once; every repository, or `repo`, or one feature with `id` | `threadline ports [FEAT-3]` / `--all` |
 | `work_thread` | One collected thread: what was asked in each session, its commits, pull requests, changed folders and timeline | `threadline threads show <key>` |
 | `tidy_suggestions` | Clean-ups of the map and docs index waiting for review | `threadline tidy` |
 | `tidy` | Ask the agent for clean-ups (`look: true`), or accept and reject them (needs `confirm: true`) | `threadline tidy run` / `accept` / `reject` |
@@ -253,6 +254,7 @@ arrives as your next message. When you are done, end with a short summary of wha
                                        type, select, press, scroll, screenshot, console, network, wait, tabs, tab, eval, close
     threadline terminals open FEAT-4   a new shell in the feature's folder (--agent claude|codex for an agent); prints its pane
     threadline terminals list FEAT-4   terminals open in the feature's folder
+    threadline ports FEAT-4            servers the feature runs and their ports (no id: the repository; --all: every repository)
     threadline terminals read <pane>   what a terminal shows
     threadline terminals send <pane> "npm test"
     threadline mcp                     the MCP server

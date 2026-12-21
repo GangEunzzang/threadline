@@ -305,6 +305,15 @@ pub const TOOLS: &[Tool] = &[
         run: work_threads,
     },
     Tool {
+        name: "list_ports",
+        title: "Listening ports",
+        description: "Listening TCP ports of the servers features run on this machine (started from a feature's terminals, preview, commands, agent runs or journey runs), one row each: port, url, command, pid, started_by, uptime_s, with repo and feature. `conflicts` lists ports two features want at once. Use it to find the address of a feature's dev server, or to see why a port is taken. Every repository unless `repo`; one feature with `id`.",
+        schema: || json!({ "type": "object", "properties": { "repo": { "type": "string", "description": "Only this repository (path or name). Leave out for every repository." }, "id": { "type": "string", "description": "Only this feature, like \"FEAT-3\"; needs the repository it is in." } }, "additionalProperties": false }),
+        read_only: true,
+        destructive: false,
+        run: list_ports,
+    },
+    Tool {
         name: "work_thread",
         title: "One collected thread",
         description: "One thread from work_threads by id (`issue:ENG-482`, `branch:feat/x`), issue key or pull request number: what was asked in each session (full prompts), its commits with files, pull requests with state, changed folders and a timeline.",
@@ -1175,6 +1184,15 @@ fn work_threads(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
         None => s.call(Request::ThreadsList { repo })?,
     };
     Ok(Reply::new(show::threads(&v, "No collected threads. Collecting is turned on per repository in Settings → Work outside Threadline."), v))
+}
+
+fn list_ports(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let id = if args.get("id").is_some_and(|v| !v.is_null()) { Some(feature_id(args)?) } else { None };
+    let named = args.get("repo").and_then(Value::as_str).is_some_and(|r| !r.trim().is_empty());
+    let repo = if named || id.is_some() { Some(s.repo(args)?) } else { None };
+    let v = s.call(Request::PortsGet { repo, id })?;
+    let view: tl_core::PortsView = parse(v.clone())?;
+    Ok(Reply::new(show::ports(&view, "No ports open."), v))
 }
 
 fn work_thread(s: &mut Session, args: &Value) -> Result<Reply, Fail> {

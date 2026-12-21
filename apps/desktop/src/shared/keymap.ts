@@ -5,7 +5,7 @@ import { create } from "zustand";
 export type Scope = "global" | "feature" | "review" | "composer" | "commit" | "terminal" | "files" | "map" | "packs" | "design";
 
 export type CommandId =
-  | "palette" | "shortcuts" | "jumpFeature" | "newFeature" | "allWork" | "allFeatures" | "back" | "settings" | "nextNeedsYou"
+  | "palette" | "shortcuts" | "jumpFeature" | "newFeature" | "allWork" | "allFeatures" | "back" | "settings" | "nextNeedsYou" | "ports"
   | "nextTab" | "prevTab" | "nextStep" | "toggleTerminal" | "chatTerminal" | "chatFocus" | "quickOpen"
   | "nextFile" | "prevFile" | "nextChange" | "prevChange" | "markViewed"
   | "send" | "newLine" | "recall" | "mention" | "insertPrompt" | "findChat" | "startSpec" | "commit" | "saveFile"
@@ -29,6 +29,7 @@ export const COMMANDS: CommandDef[] = [
   { id: "back", scope: "global", keys: "Mod+[" },
   { id: "settings", scope: "global", keys: "Mod+," },
   { id: "shortcuts", scope: "global", keys: "Mod+/" },
+  { id: "ports", scope: "global", keys: "Mod+Alt+P" },
   { id: "nextTab", scope: "feature", keys: "Mod+Shift+]" },
   { id: "prevTab", scope: "feature", keys: "Mod+Shift+[" },
   { id: "nextStep", scope: "feature", keys: "Mod+Shift+Enter" },

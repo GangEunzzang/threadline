@@ -3,6 +3,7 @@ import type { RepoInfo, RunRecord } from "@threadline/api-client";
 import { Button, Icon, StatusIcon } from "@threadline/ui";
 import { headline, statusOf } from "../../entities/feature";
 import { collected, isSettled, threadHas, threadMatches, useThreadsOf } from "../../entities/outside";
+import { PortsLink } from "../../entities/ports";
 import { useTermAgents } from "../../entities/term-agent";
 import { agentName } from "../../shared/agentName";
 import { useGuide } from "../../shared/guide";
@@ -326,6 +327,7 @@ export function WorkScreen() {
         right={
           !empty && (
             <span className={styles.headActions}>
+              <PortsLink />
               <Button kind="ghost" icon={<Icon name="eyes" size={14} />} onClick={() => go({ name: "review" })}>
                 {t("reviewFinished")}
               </Button>

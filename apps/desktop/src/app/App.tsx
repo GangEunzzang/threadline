@@ -8,6 +8,7 @@ import { ScreenPage } from "../features/screens";
 import { needOf } from "../entities/feature";
 import { AgentsScreen } from "../features/agents";
 import { ResourcesScreen } from "../features/resources";
+import { PortsScreen } from "../features/ports";
 import { AutomationsScreen } from "../features/automations";
 import { FeatureListScreen } from "../features/feature-list";
 import { BotsScreen } from "../features/bots";
@@ -186,6 +187,7 @@ function RepoScreens({ repo, view }: { repo: RepoInfo; view: View }) {
       {view.name === "shortcuts" && <ShortcutsScreen />}
       {view.name === "agents" && <AgentsScreen repo={repo} />}
       {view.name === "resources" && <ResourcesScreen />}
+      {view.name === "ports" && <PortsScreen />}
       {view.name === "map" && <MapScreen repo={repo} />}
       {view.name === "docs" && <DocsScreen repo={repo} path={view.path} anchor={view.anchor} />}
       {view.name === "releases" && <ReleasesScreen repo={repo} />}
