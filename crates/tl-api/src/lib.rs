@@ -449,6 +449,10 @@ pub enum Request {
     DesignPinResolve { repo: String, id: FeatureId, pin: String },
     #[serde(rename = "design.pins_send")]
     DesignPinsSend { repo: String, id: FeatureId, allow_commands: Option<bool> },
+    #[serde(rename = "design.edit_save")]
+    DesignEditSave { repo: String, id: FeatureId, round: u32, key: String, revision: Option<u32>, html: String, edits: Vec<tl_core::DesignEdit> },
+    #[serde(rename = "design.edits_send")]
+    DesignEditsSend { repo: String, id: FeatureId, round: u32, key: String, allow_commands: Option<bool> },
     #[serde(rename = "preview.pick_shot")]
     PreviewPickShot { repo: String, id: FeatureId, url: String, width: u32, height: u32 },
     #[serde(rename = "preview.save_pick")]

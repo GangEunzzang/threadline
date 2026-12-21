@@ -31,6 +31,22 @@ pub struct VariantTarget {
     pub key: String,
 }
 
+/// One change a person made to an option by hand in the design editor.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct DesignEdit {
+    /// In plain words: `Button text “Pay” → “Pay now”`.
+    pub summary: String,
+    /// A CSS selector that finds the element in the saved file.
+    pub selector: String,
+    /// What it was and what it is now, as CSS or HTML.
+    pub before: String,
+    pub after: String,
+    /// The design token the new value comes from, when one was picked.
+    #[serde(default)]
+    pub token: Option<String>,
+}
+
 /// A pin the agent returns in a ```pins block; `key` may be left out when one option is being revised.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct AgentPin {
@@ -105,6 +121,37 @@ pub fn pins_message(pins: &[Pin], titles: &[(String, String)]) -> String {
     out.trim_end().to_string()
 }
 
+/// The first words of a hand-edits message; the chat folds messages that start with it.
+pub const EDITS_PREFIX: &str = "Hand edits to design option ";
+
+fn code(text: &str) -> String {
+    let one = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if one.contains('`') { format!("`` {one} ``") } else { format!("`{one}`") }
+}
+
+/// Hand edits of one option, as one message for the agent. `built` says the code already exists and has to follow.
+pub fn edits_message(key: &str, title: &str, path: &str, original: Option<&str>, edits: &[DesignEdit], built: bool) -> String {
+    let mut out = format!("{EDITS_PREFIX}{key} ({title})\n\nI changed this option by hand in the design editor. The edited design is saved at `{path}`");
+    match original {
+        Some(o) if o != path => out.push_str(&format!("; the version before my edits is `{o}`.\n\n")),
+        _ => out.push_str(".\n\n"),
+    }
+    let n = edits.len();
+    let changes = if n == 1 { "this change".to_string() } else { format!("these {n} changes") };
+    if built {
+        out.push_str(&format!("Apply exactly {changes} to the code so the built screen matches the edited design. Use the named design token where one is given, and change nothing else.\n"));
+    } else {
+        out.push_str(&format!("Keep exactly {changes} in the next version of this option. Where the same element or pattern repeats, carry the change through so the option stays consistent, and change nothing else.\n"));
+    }
+    for (i, e) in edits.iter().enumerate() {
+        out.push_str(&format!("\n{}. {}\n   - Element: {}\n   - Before: {}\n   - After: {}\n", i + 1, e.summary.trim(), code(&e.selector), code(&e.before), code(&e.after)));
+        if let Some(token) = e.token.as_deref().filter(|t| !t.trim().is_empty()) {
+            out.push_str(&format!("   - Token: {}\n", code(token)));
+        }
+    }
+    out.trim_end().to_string()
+}
+
 pub const PINS_CONTRACT: &str = "If something in an option deserves my attention (a trade-off, a question, a part you weren't sure about), you may end your reply with at most 3 pins per option:\n```pins\n[{\"key\": \"A\", \"x\": 640, \"y\": 120, \"text\": \"<one short line>\"}]\n```\nx and y are CSS pixels in the 1280×800 window the option is drawn for, pointing at the part you mean.";
 
 /// Design options the agent drew; they go with the feature but aren't the build's changes.
@@ -151,5 +198,19 @@ mod tests {
         assert!(msg.contains("Option B (B · Cards):\n1. at (10, 20): Sticky header\n2. at (10, 20): Less gray"));
         assert_eq!(revision_path("threadline/designs/x/v1", "B", 2), "threadline/designs/x/v1/B.r2.html");
         assert!(is_draft("threadline/designs/x/v1/A.html") && !is_draft("src/designs/a.ts"));
+    }
+
+    #[test]
+    fn hand_edits_become_one_precise_message() {
+        let edit = |summary: &str, before: &str, after: &str, token: Option<&str>| DesignEdit { summary: summary.into(), selector: "main > aside.card > a.btn".into(), before: before.into(), after: after.into(), token: token.map(Into::into) };
+        let edits = [edit("Button text “Pay” → “Pay now”", "Pay", "Pay now", None), edit("Button padding 16px → 24px (space-5)", "padding: 16px", "padding: var(--space-5,\n 24px)", Some("--space-5"))];
+        let msg = edits_message("B", "B · Calendar", "threadline/designs/x/v1/B.r2.html", Some("threadline/designs/x/v1/B.html"), &edits, true);
+        assert!(msg.starts_with("Hand edits to design option B (B · Calendar)\n"));
+        assert!(msg.contains("saved at `threadline/designs/x/v1/B.r2.html`; the version before my edits is `threadline/designs/x/v1/B.html`."));
+        assert!(msg.contains("Apply exactly these 2 changes to the code"));
+        assert!(msg.contains("1. Button text “Pay” → “Pay now”\n   - Element: `main > aside.card > a.btn`\n   - Before: `Pay`\n   - After: `Pay now`\n\n2."));
+        assert!(msg.ends_with("   - After: `padding: var(--space-5, 24px)`\n   - Token: `--space-5`"));
+        let design = edits_message("A", "A", "p.html", Some("p.html"), &edits[..1], false);
+        assert!(design.contains("saved at `p.html`.\n\nKeep exactly this change in the next version of this option."));
     }
 }

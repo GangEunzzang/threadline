@@ -190,6 +190,8 @@ export type { StepStatus } from "./generated/StepStatus";
 export type { Pin } from "./generated/Pin";
 export type { PinAuthor } from "./generated/PinAuthor";
 export type { PinView } from "./generated/PinView";
+export type { DesignEdit } from "./generated/DesignEdit";
+export type { EditView } from "./generated/EditView";
 export type { VariantTarget } from "./generated/VariantTarget";
 export type { VariantVersion } from "./generated/VariantVersion";
 export type { DocChange } from "./generated/DocChange";
