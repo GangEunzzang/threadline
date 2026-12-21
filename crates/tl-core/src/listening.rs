@@ -193,6 +193,12 @@ fn is_agent_cli(command: &str) -> bool {
     command.split_whitespace().take(2).any(|w| matches!(w.rsplit('/').next(), Some("claude" | "codex")))
 }
 
+/// The program a command line runs. `lsof` names a process by its main thread, which on Linux can read `MainThread`.
+fn program(command: &str) -> Option<String> {
+    let first = command.split_whitespace().next()?;
+    first.rsplit('/').next().map(|n| n.trim_start_matches('-').trim_end_matches(':').to_string()).filter(|n| !n.is_empty())
+}
+
 fn wildcard(host: &str) -> bool {
     matches!(host, "*" | "0.0.0.0" | "::")
 }
@@ -326,7 +332,7 @@ pub fn attribute(reading: &Reading, starters: &[Starter], folders: &[Folder], cw
             url: url_of(&host, *port),
             host,
             pid: *pid,
-            process: names.get(pid).map(|n| n.to_string()).unwrap_or_default(),
+            process: program(&command).or_else(|| names.get(pid).map(|n| n.to_string())).unwrap_or_default(),
             command,
             repo,
             repo_name,
@@ -623,6 +629,7 @@ mod tests {
         );
         let preview = &items[0];
         assert_eq!((preview.owner.as_deref(), preview.starter.as_str(), preview.url.as_str(), preview.uptime_s), (Some("x:30"), "npm start", "http://localhost:4173", Some(90)));
+        assert_eq!((items[1].process.as_str(), items[3].process.as_str()), ("node", "gunicorn"), "named by the program in the command line");
         assert_eq!(items[1].owner, None, "stopping a port in a terminal stops the server, not the terminal");
         assert_eq!(items[4].url, "http://[::1]:3000");
     }
