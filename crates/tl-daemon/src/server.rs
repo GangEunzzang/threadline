@@ -77,6 +77,7 @@ fn watch_pull_requests(repos: Arc<Repos>) {
         for app in repos.apps() {
             app.poll_prs();
             let _ = app.follow_code();
+            app.follow_domains();
         }
     });
 }

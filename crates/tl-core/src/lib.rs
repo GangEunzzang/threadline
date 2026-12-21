@@ -20,6 +20,7 @@ pub mod design_system;
 pub mod docs;
 pub mod doc_index;
 pub mod doc_nav;
+pub mod domains;
 pub mod rules;
 pub mod context;
 pub mod tidy;

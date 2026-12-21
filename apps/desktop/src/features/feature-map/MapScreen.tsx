@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type FeatureId, type FeatureMap, type Health, type MapArea, type MapScreen as Screen, type MapView, type RepoInfo, type MapScreenView, type ReadyGoal, type RunScope } from "@threadline/api-client";
 import { Badge, Button, Icon } from "@threadline/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
@@ -306,7 +306,7 @@ function Skeleton() {
   );
 }
 
-export function MapScreen({ repo }: { repo: RepoInfo }) {
+export function ScreenMap({ repo, tabs }: { repo: RepoInfo; tabs?: ReactNode }) {
   const t = useT(mapText);
   const client = useQueryClient();
   const map = useQuery({
@@ -422,9 +422,11 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
       <ScreenHeader
         crumbs={editing ? [{ label: t("map") }, { label: t("editMap") }] : [{ label: t("map") }]}
         right={
-          v?.exists &&
-          !editing && (
+          (tabs || (v?.exists && !editing)) && (
             <span className={styles.headActions}>
+              {tabs}
+              {v?.exists && !editing && (
+                <>
               {target && (
                 <RunningPill
                   batch={going ? batch : null}
@@ -446,6 +448,8 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
               </Button>
               <Button onClick={() => setEditing({ map: v.map, drafted: false })}>{t("editMap")}</Button>
               {runnable && !going && <RunAllButton onRun={(s) => gate({ kind: "all", scope: s }, () => runAll.mutate(s))} busy={runAll.isPending || checkout.checking || ready.checking || !!v.queue.ready} failing={count("failing")} />}
+                </>
+              )}
             </span>
           )
         }
