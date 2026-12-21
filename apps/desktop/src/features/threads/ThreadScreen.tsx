@@ -18,7 +18,7 @@ const text: Dict<
   | "prs" | "sessions" | "areas" | "timeline" | "commits" | "pr_open" | "pr_draft" | "pr_merged" | "pr_closed" | "noLink"
   | "prompts" | "promptsOne" | "files" | "filesOne" | "madeCommits" | "madeCommitsOne" | "live_working" | "live_waiting" | "ended" | "fromDisk" | "fromDiskTitle"
   | "showPrompts" | "hidePrompts" | "showAll" | "showLess" | "filesIn" | "filesInOne" | "missingTitle" | "missingBody" | "back" | "loading"
-  | "k_session" | "k_prompt" | "k_commit" | "k_pr_opened" | "k_pr_merged" | "k_pr_closed" | "sessionsMeta" | "sessionsMetaOne" | "commitsMeta" | "commitsMetaOne" | "prsMeta" | "prsMetaOne" | "updated"
+  | "k_session" | "k_prompt" | "k_commit" | "k_pr_opened" | "k_pr_merged" | "k_pr_closed" | "sessionsMeta" | "sessionsMetaOne" | "commitsMeta" | "commitsMetaOne" | "prsMeta" | "prsMetaOne" | "updated" | "topLevel"
 > = {
   en: {
     allWork: "All work",
@@ -35,6 +35,7 @@ const text: Dict<
     prsMeta: "{n} pull requests",
     prsMetaOne: "{n} pull request",
     updated: "last activity {when}",
+    topLevel: "Top folder",
     branches: "Branches",
     prs: "Pull requests",
     sessions: "Agent sessions",
@@ -89,6 +90,7 @@ const text: Dict<
     prsMeta: "PR {n}",
     prsMetaOne: "PR {n}",
     updated: "마지막 활동 {when}",
+    topLevel: "최상위 폴더",
     branches: "브랜치",
     prs: "PR",
     sessions: "에이전트 세션",
@@ -298,7 +300,11 @@ function Body({ detail }: { detail: ThreadDetail }) {
           </span>
           <span>{stateText(thread.state)}</span>
           <span className={styles.subSep}>·</span>
-          <span>{[t.plural(counts.sessions, "sessionsMetaOne", "sessionsMeta"), t.plural(counts.commits, "commitsMetaOne", "commitsMeta"), t.plural(counts.prs, "prsMetaOne", "prsMeta")].join(" · ")}</span>
+          <span>
+            {[counts.sessions > 0 && t.plural(counts.sessions, "sessionsMetaOne", "sessionsMeta"), counts.commits > 0 && t.plural(counts.commits, "commitsMetaOne", "commitsMeta"), counts.prs > 0 && t.plural(counts.prs, "prsMetaOne", "prsMeta")]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
           <span className={styles.subSep}>·</span>
           <span>{t("updated", { when: relativeTime(thread.updated_ms) })}</span>
         </p>
@@ -335,8 +341,8 @@ function Body({ detail }: { detail: ThreadDetail }) {
           <ul className={`${styles.card} ${styles.areas}`}>
             {thread.areas.map((a) => (
               <li key={a.dir} className={styles.area}>
-                <span className={styles.areaDir} title={a.dir}>
-                  {a.dir}
+                <span className={a.dir === "." ? styles.areaTop : styles.areaDir} title={a.dir}>
+                  {a.dir === "." ? t("topLevel") : a.dir}
                 </span>
                 <progress className={styles.meter} value={a.files} max={top} aria-hidden />
                 <span className={styles.areaCount}>{a.files}</span>

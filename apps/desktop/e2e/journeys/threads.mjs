@@ -177,9 +177,12 @@ export default {
       if (thread.state !== "in_review" || thread.sessions.length !== 2) throw new Error(JSON.stringify(thread).slice(0, 400));
       clean(t.repo);
     });
-    await t.step("Dark", async () => {
+    await t.step("The thread in dark", async () => {
       await t.theme("dark");
       await t.see(main(t).getByRole("heading", { name: "Bulk export of orders" }));
+      await t.see(main(t).getByRole("region", { name: "Pull requests" }).getByText("#14", { exact: true }));
+    });
+    await t.step("All work in dark", async () => {
       await allWork(t);
       await t.see(row("ENG-41"));
     });
