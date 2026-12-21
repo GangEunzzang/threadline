@@ -280,10 +280,10 @@ pub struct PrInfo {
     pub branch: String,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub at_ms: i64,
-    /// What the pull request says, shortened; empty when only known from a merge commit.
+    /// The start of its description, when the host listed it.
     #[serde(default)]
-    #[cfg_attr(feature = "ts", ts(skip))]
-    pub body: String,
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub body: Option<String>,
 }
 
 /// A repository's recent history as git has it.
@@ -413,7 +413,7 @@ fn place(history: &History) -> (HashMap<String, Place>, Vec<PrInfo>) {
             let side = Place { branch: named.as_ref().map(|(_, b)| b.clone()).or_else(|| merged_branch(&m.subject)), pr: named.as_ref().map(|(n, _)| *n), merged: true };
             if let Some((number, branch)) = named {
                 let title = if m.body.trim().is_empty() { branch.clone() } else { m.body.trim().to_string() };
-                prs.push(PrInfo { number, title, url: String::new(), state: PrState::Merged, branch, at_ms: m.at_ms, body: String::new() });
+                prs.push(PrInfo { number, title, url: String::new(), state: PrState::Merged, branch, at_ms: m.at_ms, body: None });
             }
             if side.branch.is_some() {
                 here = side.clone();
@@ -429,7 +429,7 @@ fn place(history: &History) -> (HashMap<String, Place>, Vec<PrInfo>) {
             }
         } else if let Some((number, title)) = squashed_pr(&m.subject) {
             here.pr = Some(number);
-            prs.push(PrInfo { number, title, url: String::new(), state: PrState::Merged, branch: String::new(), at_ms: m.at_ms, body: String::new() });
+            prs.push(PrInfo { number, title, url: String::new(), state: PrState::Merged, branch: String::new(), at_ms: m.at_ms, body: None });
         }
         places.insert(m.sha.clone(), here);
     }
@@ -859,7 +859,16 @@ pub fn threads(input: &Inputs<'_>) -> Vec<WorkThread> {
 
 pub fn thread(input: &Inputs<'_>, id: &str) -> Option<ThreadDetail> {
     let (groups, _) = groups(input);
-    let g = groups.get(id)?;
+    Some(detail(id, groups.get(id)?, input))
+}
+
+/// Every collected thread with its commits, prompts and timeline, for a report over all of them.
+pub fn details(input: &Inputs<'_>) -> Vec<ThreadDetail> {
+    let (groups, _) = groups(input);
+    groups.iter().map(|(id, g)| detail(id, g, input)).collect()
+}
+
+fn detail(id: &str, g: &Group<'_>, input: &Inputs<'_>) -> ThreadDetail {
     let thread = build(id, g, input);
     let mut commits: Vec<CommitInfo> = g.commits.iter().map(|(c, _)| (*c).clone()).filter(|c| c.parents.len() < 2).collect();
     commits.sort_by_key(|c| std::cmp::Reverse(c.at_ms));
@@ -879,7 +888,7 @@ pub fn thread(input: &Inputs<'_>, id: &str) -> Option<ThreadDetail> {
     }
     timeline.sort_by_key(|t| t.at_ms);
     let prompts = g.sessions.iter().map(|s| SessionPrompts { session: s.id.clone(), prompts: s.prompts.clone() }).collect();
-    Some(ThreadDetail { thread, commits, prompts, timeline })
+    ThreadDetail { thread, commits, prompts, timeline }
 }
 
 /// Outside sessions that are working or waiting right now, the waiting ones first.
@@ -1063,7 +1072,7 @@ mod tests {
         let mut s2 = OutsideSession::start(&on_main);
         s2.apply(&on_main);
         let sessions = [s1, s2];
-        let prs = [PrInfo { number: 34, title: "Retry failed exports".into(), url: "https://github.com/acme/api/pull/34".into(), state: PrState::Open, branch: "feature/ENG-482-retry".into(), at_ms: 810, body: String::new() }];
+        let prs = [PrInfo { number: 34, title: "Retry failed exports".into(), url: "https://github.com/acme/api/pull/34".into(), state: PrState::Open, branch: "feature/ENG-482-retry".into(), at_ms: 810 , body: None }];
         let (native, adopted) = (Native::default(), BTreeMap::new());
         let input = inputs(&settings, &history, &prs, &sessions, &native, &adopted);
         let all = threads(&input);

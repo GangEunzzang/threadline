@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { DecisionsHere } from "../../entities/decision";
-import { call, type PrInfo, type RepoInfo, type SessionPrompt, type ThreadDetail, type ThreadSession, type TimelineItem, type TimelineKind } from "@threadline/api-client";
+import { call, type CiView, type PrInfo, type PrWatch, type RepoInfo, type SessionPrompt, type ThreadDetail, type ThreadSession, type TimelineItem, type TimelineKind } from "@threadline/api-client";
 import { Badge, Button, Icon, StateCard } from "@threadline/ui";
 import { useState } from "react";
+import { asksAutoMerge, AutoMergeAsk, CiMark, CiProblemCard, PrChecks, useCi, watchedOf } from "../../entities/ci";
 import { threadCounts, ThreadMark, useThread, useThreadStateText } from "../../entities/outside";
 import { TermAgentDot } from "../../entities/term-agent";
 import { agentName } from "../../shared/agentName";
@@ -16,7 +17,7 @@ import styles from "./Thread.module.css";
 
 const text: Dict<
   | "allWork" | "collected" | "collectedTitle" | "adopt" | "adoptTitle" | "openFeature" | "openIssue" | "branches"
-  | "prs" | "sessions" | "areas" | "timeline" | "commits" | "pr_open" | "pr_draft" | "pr_merged" | "pr_closed" | "noLink"
+  | "prs" | "checks" | "sessions" | "areas" | "timeline" | "commits" | "pr_open" | "pr_draft" | "pr_merged" | "pr_closed" | "noLink"
   | "prompts" | "promptsOne" | "files" | "filesOne" | "madeCommits" | "madeCommitsOne" | "live_working" | "live_waiting" | "ended" | "fromDisk" | "fromDiskTitle"
   | "showPrompts" | "hidePrompts" | "showAll" | "showLess" | "filesIn" | "filesInOne" | "missingTitle" | "missingBody" | "back" | "loading"
   | "k_session" | "k_prompt" | "k_commit" | "k_pr_opened" | "k_pr_merged" | "k_pr_closed" | "sessionsMeta" | "sessionsMetaOne" | "commitsMeta" | "commitsMetaOne" | "prsMeta" | "prsMetaOne" | "updated" | "topLevel"
@@ -39,6 +40,7 @@ const text: Dict<
     topLevel: "Top folder",
     branches: "Branches",
     prs: "Pull requests",
+    checks: "Remote checks",
     sessions: "Agent sessions",
     areas: "Where it changed",
     timeline: "Timeline",
@@ -94,6 +96,7 @@ const text: Dict<
     topLevel: "최상위 폴더",
     branches: "브랜치",
     prs: "PR",
+    checks: "원격 점검",
     sessions: "에이전트 세션",
     areas: "바뀐 곳",
     timeline: "타임라인",
@@ -155,7 +158,7 @@ function More({ total, all, onToggle }: { total: number; all: boolean; onToggle:
   );
 }
 
-function PrRow({ pr }: { pr: PrInfo }) {
+function PrRow({ pr, watch }: { pr: PrInfo; watch?: PrWatch }) {
   const t = useT(text);
   const tone = pr.state === "merged" ? "ok" : pr.state === "closed" ? "neutral" : "accent";
   const body = (
@@ -168,6 +171,11 @@ function PrRow({ pr }: { pr: PrInfo }) {
       {pr.branch && (
         <span className={styles.branch} title={pr.branch}>
           {pr.branch}
+        </span>
+      )}
+      {watch && watch.state !== "none" && (
+        <span className={styles.checksCell}>
+          <CiMark pr={watch} names={false} />
         </span>
       )}
       <Badge tone={tone}>{t(`pr_${pr.state}`)}</Badge>
@@ -270,7 +278,7 @@ function TimelineRow({ item }: { item: TimelineItem }) {
   );
 }
 
-function Body({ repo, detail }: { repo: string; detail: ThreadDetail }) {
+function Body({ detail, repo, ci }: { detail: ThreadDetail; repo: RepoInfo; ci?: CiView }) {
   const t = useT(text);
   const stateText = useThreadStateText();
   const thread = detail.thread;
@@ -280,6 +288,8 @@ function Body({ repo, detail }: { repo: string; detail: ThreadDetail }) {
   const events = useFew([...detail.timeline].reverse(), 12);
   const sessions = useFew(thread.sessions, 6);
   const promptsOf = (id: string) => detail.prompts.find((p) => p.session === id)?.prompts ?? [];
+  const watched = watchedOf(ci, thread);
+  const open = thread.prs.some((p) => p.state === "open" || p.state === "draft");
   return (
     <div className={`${screenStyles.body} ${styles.page}`}>
       <section className={styles.head} aria-label={thread.title}>
@@ -319,7 +329,7 @@ function Body({ repo, detail }: { repo: string; detail: ThreadDetail }) {
             ))}
           </p>
         )}
-        <DecisionsHere repo={repo} link={`thread:${thread.id}`} />
+        <DecisionsHere repo={repo.path} link={`thread:${thread.id}`} />
       </section>
 
       {thread.prs.length > 0 && (
@@ -329,9 +339,20 @@ function Body({ repo, detail }: { repo: string; detail: ThreadDetail }) {
           </h2>
           <div className={styles.card}>
             {thread.prs.map((pr) => (
-              <PrRow key={pr.number} pr={pr} />
+              <PrRow key={pr.number} pr={pr} watch={watched.find((w) => w.number === pr.number)} />
             ))}
           </div>
+        </section>
+      )}
+
+      {open && ci?.problem && <CiProblemCard repo={repo} problem={ci.problem} />}
+      {watched.length > 0 && (
+        <section className={styles.section} aria-label={t("checks")}>
+          <h2 className={styles.sectionTitle}>{t("checks")}</h2>
+          {ci && asksAutoMerge(ci) && watched.some((p) => p.state === "ready") && <AutoMergeAsk repo={repo} view={ci} />}
+          {watched.map((pr) => (
+            <PrChecks key={pr.number} repo={repo.path} pr={pr} />
+          ))}
         </section>
       )}
 
@@ -411,6 +432,7 @@ export function ThreadScreen({ repo, id }: { repo: RepoInfo; id: string }) {
   const go = useRoute((s) => s.go);
   const client = useQueryClient();
   const detail = useThread(repo.path, id);
+  const ci = useCi(repo.path);
   const adopt = useMutation({
     mutationFn: () => call("threads.adopt", { repo: repo.path, id }),
     onSuccess: (feature) => {
@@ -453,7 +475,7 @@ export function ThreadScreen({ repo, id }: { repo: RepoInfo; id: string }) {
         </div>
       )}
       {detail.data ? (
-        <Body repo={repo.path} detail={detail.data} />
+        <Body detail={detail.data} repo={repo} ci={ci.data} />
       ) : detail.error ? (
         <div className={`${screenStyles.body} ${styles.page}`}>
           <StateCard size="page" icon="stack" title={t("missingTitle")} actions={<Button onClick={() => go({ name: "work" })}>{t("back")}</Button>}>

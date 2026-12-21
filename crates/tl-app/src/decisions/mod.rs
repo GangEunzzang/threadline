@@ -143,9 +143,10 @@ impl App {
                 }
             }
             let backfill = self.inner.ports.capture.backfill(self.repo()).unwrap_or_default();
-            for pr in backfill.prs.iter().filter(|p| !p.body.trim().is_empty()) {
+            for pr in &backfill.prs {
+                let Some(body) = pr.body.as_deref().filter(|b| !b.trim().is_empty()) else { continue };
                 let link = (!pr.url.is_empty()).then(|| pr.url.clone());
-                out.push(Source { at_ms: pr.at_ms, text: pr.body.clone(), before: Some(pr.title.clone()), from: format!("PR #{} {}", pr.number, pr.title), link, area: None, kind: Some(SourceKind::PullRequest) });
+                out.push(Source { at_ms: pr.at_ms, text: body.to_string(), before: Some(pr.title.clone()), from: format!("PR #{} {}", pr.number, pr.title), link, area: None, kind: Some(SourceKind::PullRequest) });
             }
         }
         out

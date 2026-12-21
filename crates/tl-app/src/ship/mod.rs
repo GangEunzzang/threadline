@@ -1,8 +1,11 @@
 mod pr;
 mod stack;
 mod threads;
+mod watch;
 
 pub(crate) use pr::{pr_url, Poll};
+pub(crate) use watch::CiBook;
+pub use watch::CiListener;
 use tl_core::t;
 use crate::qa::idle_run;
 use crate::{App, AppError, AppResult};
@@ -173,6 +176,12 @@ impl App {
         }
         if message.trim().is_empty() {
             return Err(AppError::Rejected(t!("Nothing to fix: no failing checks or comments.", "고칠 게 없어요. 실패한 점검이나 코멘트가 없어요.")));
+        }
+        if status.checks.iter().any(|c| c.state == tl_core::CheckState::Fail) {
+            let logs = self.ci_log_sections(&status.url);
+            if !logs.trim().is_empty() {
+                message.push_str(&format!("\n\nWhat the failing jobs' logs say:\n{}", logs.trim_end()));
+            }
         }
         self.send_message(id, message.trim(), crate::session::SendOptions::default())
     }

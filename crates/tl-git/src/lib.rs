@@ -587,6 +587,10 @@ impl Vcs for GitCli {
         std::fs::write(&file, kept).map_err(|e| PortError::new(e.to_string()))
     }
 
+    fn author(&self, repo: &Path) -> Option<String> {
+        git(repo, &["config", "user.name"]).ok().map(|n| n.trim().to_string()).filter(|n| !n.is_empty())
+    }
+
     fn remote_url(&self, repo: &Path) -> Option<String> {
         git(repo, &["remote", "get-url", "origin"]).ok().filter(|u| !u.is_empty())
     }

@@ -660,6 +660,21 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ThreadsGet { repo, id } => json(repos.get(&repo)?.work_thread(&id).map_err(e)?),
         Request::ThreadsFind { repo, query } => json(repos.get(&repo)?.find_threads(&query)),
         Request::ThreadsAdopt { repo, id } => json(repos.get(&repo)?.adopt_thread(&id).map_err(e)?),
+        Request::CiList { repo, refresh } => {
+            let app = repos.get(&repo)?;
+            if refresh.unwrap_or(false) {
+                app.poll_ci(true);
+            }
+            json(app.ci_view())
+        }
+        Request::CiGet { repo, pr } => json(repos.get(&repo)?.ci_detail(&pr).map_err(e)?),
+        Request::CiSend { repo, pr } => json(repos.ci_send(&repo, &pr)?),
+        Request::CiSet { repo, settings } => json(repos.get(&repo)?.set_ci_settings(settings).map_err(e)?),
+        Request::ReportGet { repo, period, all, from, to } => json(repos.report(&repo, period, all.unwrap_or(false), from.as_deref(), to.as_deref())?),
+        Request::ReportSettings { repo } => json(repos.get(&repo)?.report_settings()),
+        Request::ReportSet { repo, settings } => json(repos.get(&repo)?.set_report_settings(settings).map_err(e)?),
+        Request::ReportMark { repo, to_ms } => json(repos.get(&repo)?.mark_reported(to_ms).map_err(e)?),
+        Request::ReportPolish { repo, markdown } => json(repos.get(&repo)?.polish_report(&markdown).map_err(e)?),
         Request::AgentHooksStatus => json(crate::agent_hooks::status()),
         Request::AgentHooksInstall { agents } => json(crate::agent_hooks::install(agents.as_deref())?),
         Request::AgentHooksUninstall { agents } => json(crate::agent_hooks::uninstall(agents.as_deref())?),

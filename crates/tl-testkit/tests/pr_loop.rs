@@ -191,6 +191,75 @@ fn polling_backs_off_while_github_cant_be_reached() {
     assert_eq!(k.app.feature(&id).expect("loads").group, FeatureGroup::InProgress);
 }
 
+fn watched(number: u64, head: &str, checks: &[(&str, CheckState)], merge_state: &str) -> tl_core::ci::PrWatch {
+    tl_core::ci::PrWatch {
+        number,
+        title: "Retry failed exports".into(),
+        url: format!("https://github.com/o/r/pull/{number}"),
+        branch: "mina/eng-41-retry".into(),
+        base: "main".into(),
+        head: head.into(),
+        merge_state: merge_state.into(),
+        checks: checks.iter().map(|(name, state)| tl_core::ci::CiCheck { name: name.to_string(), state: *state, job: Some(9), ..Default::default() }).collect(),
+        ..Default::default()
+    }
+    .settle()
+}
+
+#[test]
+fn remote_checks_of_pull_requests_opened_anywhere_are_watched_told_once_and_merged_only_when_asked() {
+    use tl_core::ci::{CiNoticeKind, CiState};
+    let k = kit(done("Built it."));
+    let told: Arc<Mutex<Vec<(CiNoticeKind, u64)>>> = Arc::default();
+    let heard = told.clone();
+    k.app.on_ci(Arc::new(move |notice| {
+        if let Some(n) = notice {
+            heard.lock().expect("told").push((n.kind, n.number));
+        }
+    }));
+    let set = |prs: Vec<tl_core::ci::PrWatch>| *k.prs.watched.lock().expect("watched") = prs;
+    let calls = |what: &str| k.prs.calls.lock().expect("calls").iter().filter(|c| c.starts_with(what)).count();
+
+    set(vec![watched(14, "aaa", &[("unit", CheckState::Fail)], "unstable")]);
+    assert!(k.app.poll_ci(false), "the first look is due at once");
+    assert!(!k.app.poll_ci(false), "the next one waits");
+    assert!(told.lock().expect("told").is_empty(), "the first look only sets the baseline");
+    assert_eq!(k.app.ci_view().prs[0].state, CiState::Failed);
+
+    let detail = k.app.ci_detail("#14").expect("detail");
+    assert_eq!(detail.logs[0].tests, vec!["cart::rounds".to_string()]);
+    assert!(detail.prompt.contains("--- unit · cargo test ---") && detail.prompt.contains("`threadline ci 14`"), "{}", detail.prompt);
+    k.app.ci_detail("14").expect("again");
+    assert_eq!(calls("log "), 1, "a commit's log is read once");
+
+    set(vec![watched(14, "bbb", &[("unit", CheckState::Fail)], "unstable")]);
+    k.app.poll_ci(true);
+    set(vec![watched(14, "bbb", &[("unit", CheckState::Pass)], "clean")]);
+    k.app.poll_ci(true);
+    k.app.poll_ci(true);
+    assert_eq!(*told.lock().expect("told"), vec![(CiNoticeKind::Failed, 14), (CiNoticeKind::Ready, 14)], "each state once per commit");
+    assert_eq!(calls("merge"), 0, "nothing is merged until the repository is set to");
+
+    let settings = tl_core::ci::CiSettings { auto_merge: true, auto_merge_asked: true, ..Default::default() };
+    let view = k.app.set_ci_settings(settings).expect("saves");
+    assert_eq!(view.method, Some(MergeStyle::Merge), "squash isn't allowed here, so the first allowed way is used");
+    k.app.poll_ci(true);
+    assert_eq!(k.prs.calls.lock().expect("calls").iter().filter(|c| c.starts_with("merge")).cloned().collect::<Vec<_>>(), vec!["merge Merge".to_string()], "merged once at this commit");
+    assert_eq!(told.lock().expect("told").last(), Some(&(CiNoticeKind::Merged, 14)));
+
+    set(vec![watched(15, "ccc", &[("unit", CheckState::Pass)], "blocked")]);
+    k.app.poll_ci(true);
+    assert_eq!((k.app.ci_view().prs[0].state, calls("merge")), (CiState::Passed, 1), "one that still needs a review is left alone");
+
+    k.prs.down.store(true, Ordering::SeqCst);
+    k.app.poll_ci(true);
+    let view = k.app.ci_view();
+    assert!(matches!(view.problem, Some(tl_core::ci::CiProblem::Failed { .. })) && view.prs.len() == 1, "the last state stays while the host can't be reached");
+
+    k.app.set_ci_settings(tl_core::ci::CiSettings { watch: false, ..Default::default() }).expect("saves");
+    assert!(!k.app.poll_ci(true) && k.app.ci_view().prs.is_empty(), "turning it off forgets what was seen");
+}
+
 #[test]
 fn the_agent_asking_or_being_refused_waits_on_you_until_you_reply() {
     let mut script = vec![AgentEvent::Refused { name: "Bash".into(), target: "curl -s https://example.com".into(), rule: "Bash(curl:*)".into() }];
