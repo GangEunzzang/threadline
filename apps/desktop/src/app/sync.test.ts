@@ -2,7 +2,7 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type { EventKind } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
 import { keys } from "../shared/queryKeys";
-import { applyDaemonEvent } from "./sync";
+import { applyDaemonEvent, reread } from "./sync";
 
 function stale(kind: EventKind) {
   const client = new QueryClient();
@@ -85,6 +85,23 @@ describe("a list while it first loads", () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(calls).toBe(2);
     expect(client.getQueryData(key)).toEqual([{ key: "FEAT-1#4" }, { key: "FEAT-2#4" }]);
+    off();
+  });
+});
+
+describe("everything read again", () => {
+  it("loads a first load in flight again, so an answer read before the language changed doesn't stay", async () => {
+    const client = new QueryClient();
+    const key = keys.feature("/r", "FEAT-1");
+    let calls = 0;
+    let release: (v: string) => void = () => undefined;
+    const observer = new QueryObserver(client, { queryKey: key, staleTime: Infinity, queryFn: () => (calls++ === 0 ? new Promise<string>((r) => (release = r)) : Promise.resolve("승인됨")) });
+    const off = observer.subscribe(() => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    reread(client);
+    release("Approved");
+    await new Promise((r) => setTimeout(r, 10));
+    expect(client.getQueryData(key)).toBe("승인됨");
     off();
   });
 });

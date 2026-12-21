@@ -223,9 +223,17 @@ export default {
       await t.tap(t.page.getByRole("tab", { name: /빌드/ }));
       await t.tap(t.page.getByRole("tab", { name: /^커밋/ }));
       await t.see("커밋할 변경 없음");
-      const stages = await t.page.getByRole("tablist").first().innerText();
-      const english = ["files changed", "Approved", "Skipped", "Waiting", "Run checks"].filter((w) => stages.includes(w));
-      if (english.length) throw new Error(`stage notes still in English after switching to Korean: ${english.join(", ")}`);
+      let english = [];
+      await t.until(
+        async () => {
+          const stages = await t.page.getByRole("tablist").first().innerText();
+          english = ["files changed", "Approved", "Skipped", "Waiting", "Run checks"].filter((w) => stages.includes(w));
+          return english.length === 0;
+        },
+        { timeout: 5_000, what: "the stage notes to turn Korean" },
+      ).catch(() => {
+        throw new Error(`stage notes still in English after switching to Korean: ${english.join(", ")}`);
+      });
     });
   },
 

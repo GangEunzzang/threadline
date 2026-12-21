@@ -141,6 +141,7 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 ### Fixed
 
 - A map update no longer leaves `threadline/docs.json` changed and uncommitted on main when the docs index is kept in git: the map's changelog is a doc, so the index takes it in before the “Update the map” commit and goes in that commit.
+- After switching language, stage notes and other text the service writes no longer stay in the old language for up to 30 seconds when they were still loading as the switch landed.
 - Brief, Done and the other lists no longer miss something that finished while they were loading for the first time (a build that failed right after the app opened could stay out of **What changed** for 30 seconds): a first load that an event overtakes is loaded once more when it lands.
 - CI is green again: the shortcuts step of the device-size journey pressed ⌘/ on Linux, where the app listens for Ctrl+/; the e2e runners now let the agent browser's sandboxed Chromium start (Ubuntu 24.04 blocks unprivileged user namespaces by default); two service tests no longer race the queue they watch; the plain-folder journey waits for the setup screen that opens instead of a glimpse of the sidebar; and the crawler counts each request in flight, so it no longer reads a setting before its save has landed.
 - A screen page no longer repeats React keys when a screen has two journeys with the same name.
