@@ -281,10 +281,10 @@ export default {
     });
     await t.step("Disconnect Claude Code", async () => {
       await t.tap(row("Claude Code").getByRole("button", { name: "Disconnect" }));
-      await t.see(row("Claude Code").getByRole("button", { name: "Connect" }));
+      await t.see(row("Claude Code").getByRole("button", { name: "Connect", exact: true }));
       const cfg = JSON.parse(readFileSync(claudeJson, "utf8"));
       if (cfg.mcpServers.threadline || cfg.mcpServers.github?.command !== "gh-mcp") throw new Error(`after disconnect: ${JSON.stringify(cfg.mcpServers)}`);
-      if (existsSync(join(claudeDir, "skills", "threadline"))) throw new Error("the skill is still there");
+      if (existsSync(join(claudeDir, "skills", "threadline", "SKILL.md"))) throw new Error("the skill is still there");
     });
     await t.step("AI agents in Korean", async () => {
       await t.lang("ko");

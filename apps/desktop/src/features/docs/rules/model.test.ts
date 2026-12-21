@@ -1,0 +1,70 @@
+import type { RuleFile, RuleFinding, RulesView } from "@threadline/api-client";
+import { describe, expect, it } from "vitest";
+import { appliesTo, fileName, groups, inRepo, needsStarter, pairs } from "./model";
+
+const file = (path: string, more: Partial<RuleFile> = {}): RuleFile => ({
+  path,
+  place: path.startsWith("~") ? "home" : "repo",
+  layer: "team",
+  kind: "instructions",
+  title: path,
+  summary: "",
+  rules: [],
+  links: [],
+  linked_from: [],
+  hops: 0,
+  changed_ms: null,
+  applies: [],
+  scoped: false,
+  areas: [],
+  agent: "Any agent",
+  in_docs: true,
+  ...more,
+});
+
+const view = (files: RuleFile[]): RulesView => ({ files, findings: [], asks: [], allowed: [], refused: [], secrets: [], areas: [], context_on_start: false, summarising: [], drafting: false, draft_ready: false });
+
+describe("rules model", () => {
+  it("orders layers, then skills, agents and commands, and keeps linked docs with their layer", () => {
+    const g = groups([
+      file(".claude/commands/ship.md", { kind: "command" }),
+      file(".claude/skills/refactor/SKILL.md", { kind: "skill" }),
+      file("~/.claude/skills/ship/SKILL.md", { kind: "skill", layer: "global" }),
+      file(".claude/CLAUDE.local.md", { layer: "personal" }),
+      file("docs/style.md", { kind: "linked" }),
+      file("AGENTS.md"),
+      file("~/.claude/CLAUDE.md", { layer: "global" }),
+      file("~/vault/boot.md", { layer: "global", kind: "linked", place: "outside" }),
+    ]);
+    expect(g.map((x) => [x.key, x.files.length, x.linked.length])).toEqual([
+      ["global", 1, 1],
+      ["team", 1, 1],
+      ["personal", 1, 0],
+      ["skills", 2, 0],
+      ["commands", 1, 0],
+    ]);
+  });
+
+  it("shows areas before paths and counts the rest", () => {
+    const a = appliesTo(file("x", { areas: ["Checkout"], applies: ["src/cart/", "src/pay/", "docs/"] }));
+    expect(a.shown.map((s) => s.label)).toEqual(["Checkout", "src/cart/", "src/pay/"]);
+    expect(a.more).toBe(1);
+    expect(appliesTo(file("x")).shown).toEqual([]);
+    expect(appliesTo(file("mobile/CLAUDE.md", { scoped: true, areas: ["Reports"], applies: ["mobile/"] })).shown.map((s) => s.label)).toEqual(["mobile/", "Reports"]);
+  });
+
+  it("offers a starter only when the repository has no instruction file of its own", () => {
+    expect(needsStarter(view([]))).toBe(true);
+    expect(needsStarter(view([file("~/.claude/CLAUDE.md", { layer: "global" }), file(".claude/skills/a/SKILL.md", { kind: "skill" })]))).toBe(true);
+    expect(needsStarter(view([file("AGENTS.md")]))).toBe(false);
+  });
+
+  it("pairs finding lines and knows what a feature can change", () => {
+    const f: RuleFinding = { id: "c", kind: "conflict", files: ["~/.claude/CLAUDE.md", "AGENTS.md"], lines: [{ file: "~/.claude/CLAUDE.md", line: 3, text: "Always A" }, { file: "AGENTS.md", line: 9, text: "Never A" }], count: 1, target: null, suggest: null };
+    expect(pairs(f)).toHaveLength(1);
+    expect(inRepo(f)).toBe(true);
+    expect(inRepo({ ...f, files: ["~/.claude/CLAUDE.md", "~/.codex/AGENTS.md"] })).toBe(false);
+    expect(fileName(".claude/skills/refactor/SKILL.md")).toBe("refactor/SKILL.md");
+    expect(fileName("docs/style.md")).toBe("style.md");
+  });
+});
