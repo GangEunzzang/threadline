@@ -12,7 +12,7 @@ import { AutomationsScreen } from "../features/automations";
 import { FeatureListScreen } from "../features/feature-list";
 import { BotsScreen } from "../features/bots";
 import { MapScreen } from "../features/feature-map";
-import { DocsScreen } from "../features/docs";
+import { DocsScreen, RulesScreen } from "../features/docs";
 import { ReleasesScreen } from "../features/releases";
 import { PluginPanelScreen } from "../features/plugins";
 import { SessionsScreen } from "../features/session-history";
@@ -104,6 +104,13 @@ function Screens() {
     enabled: !!repo && connected && ready,
   });
   const docChanges = (docs.data?.pending ?? []).filter((p) => !p.dismissed).length;
+  const rules = useQuery({
+    queryKey: keys.rules(repo?.path ?? ""),
+    queryFn: () => call("rules.get", { repo: repo?.path ?? "" }),
+    enabled: !!repo && connected && ready,
+    staleTime: 30_000,
+  });
+  const rulesWaiting = (rules.data?.asks.length ?? 0) + (rules.data?.findings.length ?? 0);
   const needsYou = useNeedsYouCount(connected);
   const anyFeature = useAnyFeature(connected);
   const setGuideAuto = useGuide((s) => s.setAuto);
@@ -136,7 +143,7 @@ function Screens() {
 
   return (
     <div className={styles.shell}>
-      <Sidebar connection={connection} waiting={waiting} needsYou={needsYou} docChanges={docChanges} onSetup={() => setSetupOpen(true)} onShortcuts={() => setShortcuts(true)} onPalette={() => setPalette("all")} />
+      <Sidebar connection={connection} waiting={waiting} needsYou={needsYou} docChanges={docChanges} rulesWaiting={rulesWaiting} onSetup={() => setSetupOpen(true)} onShortcuts={() => setShortcuts(true)} onPalette={() => setPalette("all")} />
       <main className={styles.panel}>
         {connection === "lost" && (
           <div className={styles.banner} role="alert">
@@ -185,6 +192,7 @@ function RepoScreens({ repo, view }: { repo: RepoInfo; view: View }) {
       {view.name === "resources" && <ResourcesScreen />}
       {view.name === "map" && <MapScreen repo={repo} />}
       {view.name === "docs" && <DocsScreen repo={repo} path={view.path} anchor={view.anchor} />}
+      {view.name === "rules" && <RulesScreen repo={repo} file={view.file} />}
       {view.name === "releases" && <ReleasesScreen repo={repo} />}
       {view.name === "plugin" && <PluginPanelScreen key={view.id} repo={repo} id={view.id} />}
       {view.name === "automations" && <AutomationsScreen repo={repo} />}

@@ -35,7 +35,7 @@ impl App {
         self.inner.doc_drafts.lock().is_ok_and(|d| d.contains_key(id))
     }
 
-    fn all_threads(&self) -> AppResult<Vec<(FeatureId, String, Vec<Event>)>> {
+    pub(crate) fn all_threads(&self) -> AppResult<Vec<(FeatureId, String, Vec<Event>)>> {
         let store = &self.inner.ports.store;
         let mut out = Vec::new();
         for id in store.feature_ids()? {
@@ -319,7 +319,7 @@ impl App {
     }
 
     /// Runs the read-only doc agent for `id` in `cwd`; its reply becomes pending doc changes on the main checkout's docs.
-    fn run_docs_agent(&self, id: &FeatureId, worktree: String, mut text: String, auto: bool) -> AppResult<()> {
+    pub(crate) fn run_docs_agent(&self, id: &FeatureId, worktree: String, mut text: String, auto: bool) -> AppResult<()> {
         let root = self.repo().to_path_buf();
         let scope = self.scan_scope();
         let driver = self.agent_driver(None)?;
@@ -517,7 +517,7 @@ pub(crate) struct DocsCache {
 
 impl App {
     /// The doc rounds started from the Docs screen that are still drafting, by doc path (empty for starter docs).
-    fn updating(&self, path: &str) -> bool {
+    pub(crate) fn updating(&self, path: &str) -> bool {
         let Ok(threads) = self.all_threads() else { return false };
         threads.iter().any(|(id, _, events)| docs::update_for(events).as_deref() == Some(path) && self.drafting(id))
     }
@@ -616,7 +616,7 @@ impl App {
         }
     }
 
-    fn docs_round(&self, title: &str, body: &str, path: &str) -> AppResult<FeatureId> {
+    pub(crate) fn docs_round(&self, title: &str, body: &str, path: &str) -> AppResult<FeatureId> {
         let description = format!("{title}\n\n{body}\n\n## Out of scope\n- Code changes\n");
         let feature = self.create_feature(&description)?;
         self.record(&feature.id, EventKind::SpecApproved)?;

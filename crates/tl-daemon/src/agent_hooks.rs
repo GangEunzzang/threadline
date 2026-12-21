@@ -18,11 +18,11 @@ struct HookAgent {
     detached: bool,
 }
 
-fn claude_dir(home: &Path) -> PathBuf {
+pub(crate) fn claude_dir(home: &Path) -> PathBuf {
     std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| home.join(".claude"))
 }
 
-fn codex_dir(home: &Path) -> PathBuf {
+pub(crate) fn codex_dir(home: &Path) -> PathBuf {
     std::env::var_os("CODEX_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".codex"))
 }
 
@@ -51,7 +51,7 @@ fn group(a: &HookAgent) -> Value {
     json!({ "hooks": [hook] })
 }
 
-fn home() -> Option<PathBuf> {
+pub(crate) fn home() -> Option<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from)
 }
 
@@ -113,7 +113,7 @@ pub fn uninstall(agents: Option<&[String]>) -> Result<AgentHooks, String> {
     Ok(status())
 }
 
-fn read(path: &Path) -> Result<String, String> {
+pub(crate) fn read(path: &Path) -> Result<String, String> {
     match std::fs::read_to_string(path) {
         Ok(t) => Ok(t),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
@@ -121,11 +121,11 @@ fn read(path: &Path) -> Result<String, String> {
     }
 }
 
-fn unreadable(path: &Path, e: &str) -> String {
+pub(crate) fn unreadable(path: &Path, e: &str) -> String {
     t!("Couldn't read {path}: {e}. Threadline won't change it.", "{path}를 읽지 못했어요: {e}. 바꾸지 않아요.", path = path.display(), e = e)
 }
 
-fn write(path: &Path, before: &str, after: &str) -> Result<(), String> {
+pub(crate) fn write(path: &Path, before: &str, after: &str) -> Result<(), String> {
     if before == after {
         return Ok(());
     }
@@ -147,12 +147,28 @@ fn is_ours(hook: &Value) -> bool {
     hook.get("command").and_then(Value::as_str).is_some_and(|c| c.contains(ENV))
 }
 
+/// One set of hooks Threadline puts into an agent's settings: the events, the group added to each, and how to tell its hooks from others'.
+pub(crate) struct HookSet<'a> {
+    pub events: &'a [&'a str],
+    pub group: Value,
+    pub ours: fn(&Value) -> bool,
+}
+
 fn installed(text: &str, a: &HookAgent) -> Result<bool, String> {
+    has(text, &HookSet { events: a.events, group: group(a), ours: is_ours })
+}
+
+fn set(text: &str, a: &HookAgent, on: bool) -> Result<String, String> {
+    merge(text, &HookSet { events: a.events, group: group(a), ours: is_ours }, on)
+}
+
+/// Whether every event of the set has exactly this set's command.
+pub(crate) fn has(text: &str, a: &HookSet) -> Result<bool, String> {
     if text.trim().is_empty() {
         return Ok(false);
     }
     let top: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
-    let want = command(a.id);
+    let want = a.group["hooks"][0]["command"].as_str().unwrap_or_default().to_string();
     Ok(a.events.iter().all(|event| {
         top.get("hooks").and_then(|h| h.get(*event)).and_then(Value::as_array).is_some_and(|groups| {
             groups.iter().any(|g| g.get("hooks").and_then(Value::as_array).is_some_and(|hs| hs.iter().any(|h| h.get("command").and_then(Value::as_str) == Some(want.as_str()))))
@@ -173,7 +189,7 @@ enum Node {
 }
 
 /// Takes Threadline's hooks out of one event's groups; `None` when there were none.
-fn without_ours(groups: &[Box<RawValue>]) -> Result<Option<Vec<Node>>, String> {
+fn without_ours(groups: &[Box<RawValue>], is_ours: fn(&Value) -> bool) -> Result<Option<Vec<Node>>, String> {
     let mut changed = false;
     let mut out = Vec::new();
     for raw in groups {
@@ -196,8 +212,8 @@ fn without_ours(groups: &[Box<RawValue>]) -> Result<Option<Vec<Node>>, String> {
     Ok(changed.then_some(out))
 }
 
-/// Puts this agent's hooks in (`on`) or takes them out; every other key, event and hook keeps its text.
-fn set(text: &str, a: &HookAgent, on: bool) -> Result<String, String> {
+/// Puts the set's hooks in (`on`) or takes them out; every other key, event and hook keeps its text.
+pub(crate) fn merge(text: &str, a: &HookSet, on: bool) -> Result<String, String> {
     let top: Raw = if text.trim().is_empty() { Raw::new() } else { serde_json::from_str(text).map_err(|e| e.to_string())? };
     let events: Raw = match top.get("hooks") {
         Some(raw) => serde_json::from_str(raw.get()).map_err(|_| "hooks isn't an object".to_string())?,
@@ -208,7 +224,7 @@ fn set(text: &str, a: &HookAgent, on: bool) -> Result<String, String> {
     let mut inner: IndexMap<String, Node> = IndexMap::new();
     for (event, raw) in events {
         let groups: Vec<Box<RawValue>> = serde_json::from_str(raw.get()).map_err(|_| format!("hooks.{event} isn't a list"))?;
-        let mut kept = match without_ours(&groups)? {
+        let mut kept = match without_ours(&groups, a.ours)? {
             Some(kept) => {
                 changed = true;
                 kept
@@ -220,7 +236,7 @@ fn set(text: &str, a: &HookAgent, on: bool) -> Result<String, String> {
             }
         };
         if on && a.events.contains(&event.as_str()) {
-            kept.push(Node::New(group(a)));
+            kept.push(Node::New(a.group.clone()));
             changed = true;
         }
         if !kept.is_empty() {
@@ -230,7 +246,7 @@ fn set(text: &str, a: &HookAgent, on: bool) -> Result<String, String> {
     if on {
         for event in a.events {
             if !inner.contains_key(*event) {
-                inner.insert(event.to_string(), Node::List(vec![Node::New(group(a))]));
+                inner.insert(event.to_string(), Node::List(vec![Node::New(a.group.clone())]));
                 changed = true;
             }
         }

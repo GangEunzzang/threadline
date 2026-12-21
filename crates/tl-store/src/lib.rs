@@ -260,6 +260,23 @@ impl EventStore for SqliteEventStore {
             .map_err(err)
     }
 
+    fn rules_local(&self) -> PortResult<tl_core::rules::RulesLocal> {
+        let conn = self.lock()?;
+        match conn.query_row("SELECT value FROM local_state WHERE key = 'rules'", [], |r| r.get::<_, String>(0)) {
+            Ok(text) => Ok(serde_json::from_str(&text).unwrap_or_default()),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(Default::default()),
+            Err(e) => Err(err(e)),
+        }
+    }
+
+    fn set_rules_local(&self, local: &tl_core::rules::RulesLocal) -> PortResult<()> {
+        let json = serde_json::to_string(local).map_err(err)?;
+        self.lock()?
+            .execute("INSERT INTO local_state (key, value) VALUES ('rules', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![json])
+            .map(|_| ())
+            .map_err(err)
+    }
+
     fn set_term_layout(&self, feature: &FeatureId, layout: &TermLayout) -> PortResult<()> {
         let json = serde_json::to_string(layout).map_err(err)?;
         self.lock()?
