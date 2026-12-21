@@ -1,7 +1,11 @@
 use crate::{App, AppError, AppResult};
 use base64::Engine;
-use tl_core::terminal::{plain_text, PaneKind, PaneNode, TermAttached, TermLayout, TermPane, TermTab};
+use tl_core::quick::{QuickCommand, QuickVars, QuickView};
+use tl_core::terminal::{plain_text, PaneKind, SplitDir, TermAttached, TermLayout, TermPane, TermTab};
 use tl_core::{t, FeatureId};
+
+/// Terminals one feature may have open at once, so a script or an agent can't fill the Mac with shells.
+const MAX_PANES: usize = 24;
 
 impl App {
     pub fn term_layout(&self, id: &FeatureId) -> AppResult<TermLayout> {
@@ -66,25 +70,122 @@ impl App {
         Ok(TermAttached { data: base64::engine::general_purpose::STANDARD.encode(&snap.data), end: snap.end, running: snap.running, exit_code: snap.exit_code, restored })
     }
 
-    /// Adds a tab with one pane to the feature's terminals and starts it in the background service, with no window needed.
-    pub fn new_pane(&self, id: &FeatureId, agent: Option<String>) -> AppResult<String> {
-        let mut layout = self.term_layout(id)?;
-        let pane = format!("cli-{}-{}-{}", id.as_str().to_lowercase(), self.inner.ports.clock.now_ms(), layout.tabs.len() + 1);
+    fn fresh_pane(&self, id: &FeatureId, layout: &TermLayout, agent: Option<String>) -> AppResult<TermPane> {
+        if layout.panes().len() >= MAX_PANES {
+            return Err(AppError::Rejected(t!("This feature already has {MAX_PANES} terminals. Close one first.", "이 기능에는 터미널이 이미 {MAX_PANES}개 있어요. 하나를 먼저 닫아 주세요.")));
+        }
+        let pane = format!("cli-{}-{}-{}", id.as_str().to_lowercase(), self.inner.ports.clock.now_ms(), layout.panes().len() + 1);
         let kind = match agent {
             Some(agent) => PaneKind::Agent { agent, session: None, started: false },
             None => PaneKind::Shell,
         };
-        layout.tabs.push(TermTab { id: format!("tab-{pane}"), root: PaneNode::Pane { pane: TermPane { id: pane.clone(), kind } }, focus: pane.clone() });
-        layout.active = Some(format!("tab-{pane}"));
-        self.inner.ports.store.set_term_layout(id, &layout)?;
-        self.attach_pane(id, &pane, 120, 32, false)?;
-        Ok(pane)
+        Ok(TermPane::new(pane, kind))
     }
 
-    /// A pane's output as plain text, with whether its program still runs.
-    pub fn read_pane(&self, pane: &str) -> AppResult<(String, bool, Option<i32>)> {
+    /// Adds a tab with one pane to the feature's terminals and starts it in the background service, with no window needed.
+    pub fn new_pane(&self, id: &FeatureId, agent: Option<String>, title: Option<&str>) -> AppResult<String> {
+        let mut layout = self.term_layout(id)?;
+        let pane = self.fresh_pane(id, &layout, agent)?;
+        let name = pane.id.clone();
+        let tab = TermTab::single(pane);
+        layout.active = Some(tab.id.clone());
+        layout.tabs.push(tab);
+        layout.rename(&name, title);
+        self.inner.ports.store.set_term_layout(id, &layout)?;
+        self.attach_pane(id, &name, 120, 32, false)?;
+        Ok(name)
+    }
+
+    /// Splits `target` (the focused pane without one) and starts a shell or agent in the new half.
+    pub fn split_pane(&self, id: &FeatureId, target: Option<&str>, dir: SplitDir, agent: Option<String>) -> AppResult<String> {
+        let mut layout = self.term_layout(id)?;
+        let target = match target {
+            Some(t) => t.to_string(),
+            None => match layout.focused() {
+                Some(p) => p.id.clone(),
+                None => return self.new_pane(id, agent, None),
+            },
+        };
+        let pane = self.fresh_pane(id, &layout, agent)?;
+        let name = pane.id.clone();
+        if !layout.split(&target, dir, pane) {
+            return Err(AppError::Rejected(t!("There's no terminal {target} in this feature.", "이 기능에는 {target} 터미널이 없어요.")));
+        }
+        self.inner.ports.store.set_term_layout(id, &layout)?;
+        self.attach_pane(id, &name, 100, 32, false)?;
+        Ok(name)
+    }
+
+    /// Closes one pane and stops what runs in it.
+    pub fn close_pane(&self, id: &FeatureId, pane: &str) -> AppResult<TermLayout> {
+        let mut layout = self.term_layout(id)?;
+        if !layout.remove(pane) {
+            return Err(AppError::Rejected(t!("There's no terminal {pane} in this feature.", "이 기능에는 {pane} 터미널이 없어요.")));
+        }
+        self.inner.ports.store.set_term_layout(id, &layout)?;
+        self.inner.ports.terminals.close(pane);
+        Ok(layout)
+    }
+
+    pub fn rename_pane(&self, id: &FeatureId, pane: &str, title: Option<&str>) -> AppResult<TermLayout> {
+        let mut layout = self.term_layout(id)?;
+        if !layout.rename(pane, title) {
+            return Err(AppError::Rejected(t!("There's no terminal {pane} in this feature.", "이 기능에는 {pane} 터미널이 없어요.")));
+        }
+        self.inner.ports.store.set_term_layout(id, &layout)?;
+        Ok(layout)
+    }
+
+    /// A pane's output as plain text with secrets masked, whether its program still runs, and how many bytes it has written.
+    /// With `after`, only what was written past that byte count.
+    pub fn read_pane(&self, pane: &str, after: Option<u64>) -> AppResult<(String, bool, Option<i32>, u64)> {
         let snap = self.inner.ports.terminals.snapshot(pane).ok_or_else(|| AppError::Rejected(t!("This terminal isn’t open. Open it in the app first.", "이 터미널은 열려 있지 않아요. 먼저 앱에서 열어 주세요.")))?;
-        Ok((plain_text(&snap.data), snap.running, snap.exit_code))
+        let kept_from = snap.end.saturating_sub(snap.data.len() as u64);
+        let skip = after.map_or(0, |a| a.saturating_sub(kept_from).min(snap.data.len() as u64)) as usize;
+        Ok((self.inner.ports.redactor.mask(&plain_text(&snap.data[skip..])), snap.running, snap.exit_code, snap.end))
+    }
+
+    /// Commands saved for this repository, then the scripts its folder declares, filled in for `id`.
+    pub fn quick_commands(&self, id: Option<&FeatureId>) -> AppResult<QuickView> {
+        let ports = &self.inner.ports;
+        let repo = self.repo().display().to_string();
+        let (dir, vars) = match id {
+            Some(id) => {
+                let feature = self.load(id)?;
+                let dir = self.feature_dir(id)?;
+                let run = feature.last_run.as_ref();
+                let vars = QuickVars {
+                    branch: run.map(|r| r.branch.clone()).unwrap_or_default(),
+                    worktree: dir.display().to_string(),
+                    feature: id.as_str().to_string(),
+                    repo,
+                    base: run.map(|r| r.base.clone()).unwrap_or_default(),
+                };
+                (dir, vars)
+            }
+            None => (self.repo().to_path_buf(), QuickVars { worktree: repo.clone(), repo, ..QuickVars::default() }),
+        };
+        let text = |name: &str| ports.project.has_file(&dir, name).then(|| ports.files.read(&dir, name).ok().and_then(|f| f.body)).flatten();
+        let package = text("package.json").map(|json| tl_core::quick::package_scripts(&json, tl_core::quick::runner(|f| ports.project.has_file(&dir, f)))).unwrap_or_default();
+        let make = text("Makefile").or_else(|| text("makefile")).map(|t| tl_core::quick::make_targets(&t)).unwrap_or_default();
+        let just = text("justfile").or_else(|| text("Justfile")).or_else(|| text(".justfile")).map(|t| tl_core::quick::just_recipes(&t)).unwrap_or_default();
+        Ok(tl_core::quick::view(&ports.store.quick_commands()?, &package, &make, &just, vars))
+    }
+
+    pub fn save_quick_command(&self, name: Option<&str>, command: &str) -> AppResult<Vec<QuickCommand>> {
+        let store = &self.inner.ports.store;
+        let saved = store.quick_commands()?;
+        let id = format!("q{}-{}", self.inner.ports.clock.now_ms(), saved.len());
+        let list = tl_core::quick::add(&saved, name, command, id).ok_or_else(|| AppError::Rejected(t!("Type the command first.", "먼저 명령을 입력해 주세요.")))?;
+        store.set_quick_commands(&list)?;
+        Ok(list)
+    }
+
+    pub fn remove_quick_command(&self, id: &str) -> AppResult<Vec<QuickCommand>> {
+        let store = &self.inner.ports.store;
+        let list: Vec<_> = store.quick_commands()?.into_iter().filter(|c| c.id != id).collect();
+        store.set_quick_commands(&list)?;
+        Ok(list)
     }
 
     pub fn write_pane(&self, pane: &str, data: &str) -> AppResult<()> {

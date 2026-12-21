@@ -890,9 +890,26 @@ pub enum Request {
     },
     /// Opens a new terminal tab in the feature's folder; replies with its pane id.
     #[serde(rename = "term.new")]
-    TermNew { repo: String, id: FeatureId, #[serde(default)] #[ts(optional)] agent: Option<String> },
+    TermNew { repo: String, id: FeatureId, #[serde(default)] #[ts(optional)] agent: Option<String>, #[serde(default)] #[ts(optional)] title: Option<String> },
+    /// A pane's output as plain text; with `after`, only what it wrote past that byte count.
     #[serde(rename = "term.read")]
-    TermRead { repo: String, pane: String },
+    TermRead { repo: String, pane: String, #[serde(default)] #[ts(optional, type = "number")] after: Option<u64> },
+    /// Splits a pane (the focused one without `pane`) and starts a shell or agent in the new half; replies with its pane id.
+    #[serde(rename = "term.split")]
+    TermSplit { repo: String, id: FeatureId, #[serde(default)] #[ts(optional)] pane: Option<String>, dir: tl_core::terminal::SplitDir, #[serde(default)] #[ts(optional)] agent: Option<String> },
+    /// Closes one pane and stops what runs in it; replies with the layout left.
+    #[serde(rename = "term.close")]
+    TermClose { repo: String, id: FeatureId, pane: String },
+    /// Names a pane; no title goes back to showing what runs in it.
+    #[serde(rename = "term.rename")]
+    TermRename { repo: String, id: FeatureId, pane: String, #[serde(default)] #[ts(optional)] title: Option<String> },
+    /// Saved terminal commands and the scripts the folder declares, with variables filled in for the feature.
+    #[serde(rename = "quick.list")]
+    QuickList { repo: String, #[serde(default)] #[ts(optional)] id: Option<FeatureId> },
+    #[serde(rename = "quick.save")]
+    QuickSave { repo: String, command: String, #[serde(default)] #[ts(optional)] name: Option<String> },
+    #[serde(rename = "quick.remove")]
+    QuickRemove { repo: String, id: String },
     #[serde(rename = "cli.status")]
     CliStatus,
     #[serde(rename = "cli.install")]
@@ -1132,6 +1149,10 @@ pub struct TermText {
     pub text: String,
     pub running: bool,
     pub exit_code: Option<i32>,
+    /// Bytes the pane has written since it started; pass it back as `after` to read only what comes next.
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub end: u64,
 }
 
 /// The `threadline` command: where the app keeps it and whether a terminal can find it.
@@ -1318,6 +1339,8 @@ pub enum DaemonEvent {
     TermAgent { pane: String, status: Option<tl_core::term_agent::TermAgentStatus> },
     /// A feature's agent browser changed: a page, a tab, its log or who's in control.
     AgentBrowser { repo: String, id: String },
+    /// A feature's terminal panes changed outside the window: an agent or the command line opened, split, named or closed one.
+    TermLayout { repo: String, id: String },
     /// What is collected for a repository from outside Threadline changed: a session, its state, or the threads.
     Capture { repo: String },
     /// The checks of a repository's open pull requests changed; `notice` when one failed, became ready to merge or was merged.

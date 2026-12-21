@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { Markdown } from "../../shared/Markdown";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
-import { useRoute, type SessionTarget } from "../../shared/route";
+import { useRoute } from "../../shared/route";
+import { useSessionJump, type SessionTarget } from "../../shared/sessionJump";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { relativeTime } from "../../shared/time";
 import { useT, type Dict } from "../../shared/i18n";
@@ -414,8 +415,15 @@ function Results({ repo, query, filters, onFilters, selected, onOpen }: { repo: 
   );
 }
 
-export function SessionsScreen({ repo, query: asked = "", open = null }: { repo: RepoInfo; query?: string; open?: SessionTarget | null }) {
+export function SessionsScreen({ repo }: { repo: RepoInfo }) {
   const t = useT(text);
+  const [jump] = useState(() => useSessionJump.getState().jump);
+  useEffect(() => {
+    useSessionJump.getState().take();
+  }, []);
+  const asked = jump?.query ?? "";
+  const open = jump?.open ?? null;
+  const setJump = useSessionJump((s) => s.set);
   const go = useRoute((s) => s.go);
   const setRepo = useRoute((s) => s.setRepo);
   const repos = useRoute((s) => s.repos);
@@ -452,7 +460,8 @@ export function SessionsScreen({ repo, query: asked = "", open = null }: { repo:
   const none = sessions.isSuccess && (sessions.data?.length ?? 0) === 0 && !query;
   const openElsewhere = (other: RepoInfo) => {
     setRepo(other);
-    go({ name: "sessions", query, ...(selected ? { open: selected } : {}) });
+    setJump({ query, ...(selected ? { open: selected } : {}) });
+    go({ name: "sessions" });
   };
   return (
     <>

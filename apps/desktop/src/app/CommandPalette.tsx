@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useT, type Dict } from "../shared/i18n";
 import { useRoute } from "../shared/route";
 import styles from "./CommandPalette.module.css";
+import { useSessionJump } from "../shared/sessionJump";
 import { filterCommands, hitTarget, mergeResults, score, SESSION_RANK, sessionRow, type Command } from "./palette";
 
 const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "none" | "move" | "open" | "close" | "Features" | "Screens" | "Docs" | "Designs" | "Sessions" | "Go to" | "Actions" | "screen" | "doc" | "heading" | "design" | "inDoc" | "session" | "untitled" | "allSessions" | "allSessionsHint"> = {
@@ -92,6 +93,7 @@ export function CommandPalette({ commands, only, onClose }: { commands: Command[
   }, [search.data, search.isPlaceholderData, asked, query, only, go, t]);
   const repos = useRoute((s) => s.repos);
   const setRepo = useRoute((s) => s.setRepo);
+  const jumpTo = useSessionJump((s) => s.set);
   const [said, setSaid] = useState("");
   useEffect(() => {
     const id = window.setTimeout(() => setSaid(query.trim()), 280);
@@ -116,13 +118,17 @@ export function CommandPalette({ commands, only, onClose }: { commands: Command[
         run: () => {
           const other = h.repo !== repo.path ? repos.find((r) => r.path === h.repo) : undefined;
           if (other) setRepo(other);
-          go({ name: "sessions", query: said, open: { agent: h.agent, id: h.id, ...(h.messages[0] ? { n: h.messages[0].n } : {}) } });
+          jumpTo({ query: said, open: { agent: h.agent, id: h.id, ...(h.messages[0] ? { n: h.messages[0].n } : {}) } });
+          go({ name: "sessions" });
         },
       };
     });
-    const all: Command = { id: "session-search-all", label: t("allSessions", { query: said }), hint: t("allSessionsHint"), group: "Sessions", rank: SESSION_RANK - 10, run: () => go({ name: "sessions", query: said }) };
+    const all: Command = { id: "session-search-all", label: t("allSessions", { query: said }), hint: t("allSessionsHint"), group: "Sessions", rank: SESSION_RANK - 10, run: () => {
+      jumpTo({ query: said });
+      go({ name: "sessions" });
+    } };
     return found.length > 0 ? [...found.slice(0, 3), all] : [];
-  }, [sessions.data, sessions.isPlaceholderData, said, query, only, repo, repos, setRepo, go, t]);
+  }, [sessions.data, sessions.isPlaceholderData, said, query, only, repo, repos, setRepo, jumpTo, go, t]);
   const results = useMemo(() => {
     const local = only ? commands.filter((c) => c.group === only) : commands;
     return (query.trim() ? mergeResults(local, [...hits, ...sessionHits], query) : filterCommands(local, query)).slice(0, 40);

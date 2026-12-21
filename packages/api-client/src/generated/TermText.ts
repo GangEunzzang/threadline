@@ -3,4 +3,8 @@
 /**
  * A terminal's output so far as plain text.
  */
-export type TermText = { text: string, running: boolean, exit_code: number | null, };
+export type TermText = { text: string, running: boolean, exit_code: number | null, 
+/**
+ * Bytes the pane has written since it started; pass it back as `after` to read only what comes next.
+ */
+end: number, };
