@@ -120,6 +120,8 @@ const baseEnv = {
   GH_TOKEN: "",
   GITHUB_TOKEN: "",
   GIT_TERMINAL_PROMPT: "0",
+  // No journey reaches a real simulator, emulator or device: the Device pane's tools come only from the folders a journey names.
+  THREADLINE_DEVICE_TOOL_DIRS: join(work, "no-device-tools"),
 };
 for (const k of ["THREADLINE_RUN_DIR", "THREADLINE_SCREEN", "THREADLINE_JOURNEYS", "THREADLINE_DATA_DIR", "THREADLINE_SOCKET", "THREADLINE_FEATURE", "THREADLINE_REPO"]) delete baseEnv[k];
 Object.assign(process.env, { GIT_AUTHOR_NAME: "Threadline E2E", GIT_AUTHOR_EMAIL: "e2e@threadline.invalid", GIT_COMMITTER_NAME: "Threadline E2E", GIT_COMMITTER_EMAIL: "e2e@threadline.invalid" });
