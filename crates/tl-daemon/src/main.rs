@@ -16,6 +16,7 @@ mod keys;
 mod machine;
 mod projects;
 mod remote;
+mod report;
 mod plugins;
 mod notify;
 mod prices;

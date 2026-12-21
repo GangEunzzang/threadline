@@ -14,7 +14,7 @@ import { commandText } from "../shared/keymapText";
 import type { Command } from "./palette";
 
 const text: Dict<
-  | "work" | "workHint" | "done" | "doneHint" | "brief" | "briefHint" | "review" | "reviewHint" | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "settings" | "settingsHint" | "docs" | "docsHint"
+  | "work" | "workHint" | "done" | "doneHint" | "brief" | "briefHint" | "review" | "reviewHint" | "report" | "reportHint" | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "settings" | "settingsHint" | "docs" | "docsHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
   | "runAll" | "runFailing" | "runStale" | "runHint"
   | "pin" | "unpin" | "pinned" | "nextStep" | "shippedHint" | "insertPrompt" | "openIn" | "openInHint" | "editShortcuts" | "themeSolarizedLight" | "themeSolarizedDark" | "themeContrast" | "pluginHint"
@@ -28,6 +28,8 @@ const text: Dict<
     briefHint: "What changed, what is blocked and what needs you",
     review: "Review finished features one by one",
     reviewHint: "J K A R",
+    report: "Write a report",
+    reportHint: "Done, in progress, next",
     features: "Features",
     newFeature: "New feature",
     designs: "Designs",
@@ -85,6 +87,8 @@ const text: Dict<
     briefHint: "바뀐 것, 막힌 일, 내 차례",
     review: "끝난 기능 하나씩 검토",
     reviewHint: "J K A R",
+    report: "보고서 쓰기",
+    reportHint: "한 일, 진행 중, 할 일",
     features: "기능",
     newFeature: "새 기능",
     designs: "디자인",
@@ -183,6 +187,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     { id: "go-done", label: t("done"), hint: t("doneHint"), group: "Go to", run: () => go({ name: "done" }) },
     { id: "go-brief", label: t("brief"), hint: t("briefHint"), group: "Go to", run: () => go({ name: "brief" }) },
     { id: "go-review", label: t("review"), hint: t("reviewHint"), group: "Go to", run: () => go({ name: "review" }) },
+    { id: "go-report", label: t("report"), hint: t("reportHint"), group: "Go to", run: () => go({ name: "report" }) },
     { id: "go-features", label: t("features"), hint: keys("allFeatures"), group: "Go to", run: () => go({ name: "features" }) },
     { id: "go-new", label: t("newFeature"), hint: keys("newFeature"), group: "Go to", run: () => go({ name: "new" }) },
     { id: "go-designs", label: t("designs"), group: "Go to", run: () => go({ name: "designs" }) },

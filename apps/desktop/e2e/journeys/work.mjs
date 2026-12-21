@@ -1,4 +1,9 @@
+import { execFile, spawn } from "node:child_process";
 import { renameSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { lookAtChecks, lookAway, notifications, watchedPrs } from "../lib/checks.mjs";
+import { agentHomes, outsideHistory, savedSession } from "../lib/outside.mjs";
 import { REVIEW_PACKS } from "../lib/reviewPacks.mjs";
 import { costlyFeature } from "../lib/costs.mjs";
 
@@ -20,7 +25,212 @@ async function twoRepos(t) {
 
 const main = (t) => t.page.locator("main");
 
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
+const BIN = process.env.THREADLINE_CLI_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, "target"), "debug", "threadline");
+const cliEnv = (t) => {
+  const env = { ...process.env, THREADLINE_SOCKET: t.client.sock };
+  for (const k of ["THREADLINE_FEATURE", "THREADLINE_REPO", "THREADLINE_PANE"]) delete env[k];
+  return env;
+};
+const tl = (t, ...args) => new Promise((resolve, reject) => execFile(BIN, args, { cwd: t.repo, env: cliEnv(t), timeout: 60_000 }, (err, stdout, stderr) => (err ? reject(new Error(`threadline ${args.join(" ")}: ${stderr || stdout || err.message}`.slice(0, 600))) : resolve(stdout))));
+
+/** One tool call of `threadline mcp`, the way an MCP client makes it. */
+function mcpTool(t, name, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(BIN, ["mcp"], { env: cliEnv(t), cwd: t.repo, stdio: ["pipe", "pipe", "ignore"] });
+    const timer = setTimeout(() => (child.kill(), reject(new Error(`no answer to ${name}`))), 30_000);
+    let buf = "";
+    child.stdout.on("data", (d) => {
+      buf += d;
+      for (let i = buf.indexOf("\n"); i >= 0; i = buf.indexOf("\n")) {
+        const msg = JSON.parse(buf.slice(0, i));
+        buf = buf.slice(i + 1);
+        if (msg.id === 1) {
+          child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+          child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name, arguments: args } }) + "\n");
+        } else if (msg.id === 2) {
+          clearTimeout(timer);
+          child.stdin.end();
+          resolve(msg.result);
+        }
+      }
+    });
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1" } } }) + "\n");
+  });
+}
+
+const day = (ms) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+/** The last three days as a custom range, so a run just after midnight on a Monday reads the same. */
+const lately = () => ({ from: day(Date.now() - 2 * 86_400_000), to: day(Date.now()) });
+const doc = (t) => main(t).getByRole("article", { name: "Report" });
+
+async function openReport(t) {
+  await t.tap(t.page.locator("aside").getByRole("button", { name: /^All work/ }));
+  await t.tap(t.page.getByRole("button", { name: "Write a report" }));
+  await t.tap(main(t).getByRole("tab", { name: "Custom" }));
+  const { from, to } = lately();
+  await main(t).getByLabel("From").fill(from);
+  await main(t).getByLabel("to", { exact: true }).fill(to);
+}
+
 export default {
+  "Write a report from the collected record": async (t) => {
+    let feature;
+    await t.step("A backend with collected work, a failing pull request and a Threadline feature", async () => {
+      const repo = t.fixture("api");
+      outsideHistory(t, repo);
+      watchedPrs(t, [{ number: 14, title: "Retry failed exports", branch: "mina/eng-41-retry", state: "failed" }]);
+      agentHomes(t);
+      await t.open(repo);
+      savedSession(t, t.repo);
+      await t.rpc("capture.set", { repo: t.repo, settings: { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 } });
+      await t.until(async () => {
+        const v = await t.rpc("capture.get", { repo: t.repo });
+        return !v.collecting && v.collected_ms ? v : null;
+      }, { timeout: 30_000, what: "history, pull requests and saved sessions to be read" });
+      await lookAtChecks(t);
+      t.scenario([{ mode: "edit", edits: { "app/health.py": "def health():\n    return {\"ok\": True}\n" }, text: "Added it.", result: "A health endpoint answers ok for the load balancer." }]);
+      feature = await t.feature("Add a health endpoint\nThe load balancer needs something to ask.\n\n## Done when\n- GET /health answers ok");
+    });
+    await t.step("Write a report from All work: done, in progress and next, by issue", async () => {
+      await openReport(t);
+      await t.see(doc(t).getByRole("heading", { level: 1, name: /^Work report · / }), 15_000);
+      const text = await doc(t).innerText();
+      for (const part of ["3 pull requests merged", "1 open", "Done", "ENG-41 Bulk export of orders", "Orders can be exported as CSV from a new route. The column order is fixed.", "#11", "#12", "ENG-52 fix: round order totals", "#13", "Straight on main", "In progress", `${feature.id} Add a health endpoint`, "A health endpoint answers ok for the load balancer.", "ENG-41 Retry failed exports", "#14", "Next", "#14 is open and its checks fail (unit)."]) {
+        if (!text.includes(part)) throw new Error(`the report lacks "${part}":\n${text}`);
+      }
+      if (text.includes("## ") || text.includes("**")) throw new Error("Markdown marks show in the preview");
+      if ((text.match(/Bulk export of orders/g) ?? []).length !== 2) throw new Error("ENG-41 is listed once, with its pull request under it");
+    });
+    await t.step("Copy it as Markdown, then as plain text", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Copy", exact: true }));
+      await t.see(t.page.getByRole("button", { name: "Copied" }));
+      const md = await t.page.evaluate(() => window.__tl.copied);
+      if (!md.startsWith("# Work report · ") || !md.includes("\n## Done\n\n") || !md.includes("- **ENG-41 Bulk export of orders** — Orders can be exported") || !md.includes("  - [#11](https://github.com/acme/orders-api/pull/11) Bulk export of orders (merged)")) throw new Error(md);
+      await t.tap(main(t).getByRole("tab", { name: "Plain text" }));
+      await t.see(main(t).getByLabel("The report as plain text"));
+      await t.tap(t.page.getByRole("button", { name: "Copy", exact: true }));
+      const plain = await t.until(async () => {
+        const c = await t.page.evaluate(() => window.__tl.copied);
+        return c !== md ? c : null;
+      }, { what: "the plain text copy" });
+      if (plain.includes("**") || plain.includes("](") || !plain.includes("\nDone\n----\n") || !plain.includes("- ENG-41 Bulk export of orders — ") || !plain.includes("  - #11 Bulk export of orders (merged)")) throw new Error(plain);
+      if (!(await t.rpc("report.settings", { repo: t.repo })).last_ms) throw new Error("copying didn't remember where the report ended");
+      await t.tap(main(t).getByRole("tab", { name: "Markdown" }));
+    });
+    await t.step("The template: a heading of your own, grouped by area, with commits; remembered", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Template" }));
+      const panel = main(t).getByRole("region", { name: "Template" });
+      await panel.getByLabel("Done").fill("Shipped");
+      await panel.getByLabel("Done").press("Enter");
+      await t.see(doc(t).getByRole("heading", { level: 2, name: "Shipped" }));
+      await t.tap(panel.getByRole("radio", { name: "Area" }));
+      await t.see(doc(t).getByRole("heading", { level: 3, name: "app/orders" }).first());
+      await t.tap(panel.getByRole("switch", { name: "List commits" }));
+      await t.see(doc(t).getByText("export orders as csv"));
+      await t.page.reload();
+      await openReport(t);
+      await t.see(doc(t).getByRole("heading", { level: 2, name: "Shipped" }), 15_000);
+      await t.see(doc(t).getByText("export orders as csv"));
+      const saved = (await t.rpc("report.settings", { repo: t.repo })).template;
+      if (saved.done !== "Shipped" || saved.group_by !== "area" || !saved.commits) throw new Error(JSON.stringify(saved));
+      await t.tap(t.page.getByRole("button", { name: "Template" }));
+    });
+    await t.step("Polish wording: the agent's sentences are used only when nothing else changed", async () => {
+      const { from, to } = lately();
+      const before = (await t.rpc("report.get", { repo: t.repo, from, to })).markdown;
+      const invented = before.replace("## Next", "- **ENG-99 Invented** — never happened\n\n## Next");
+      t.scenario([{ match: "Rewrite the wording", once: true, edits: null, text: invented }, { match: "Rewrite the wording", edits: null, text: before.replace("Orders can be exported as CSV from a new route.", "You can now export orders as CSV.") }]);
+      await t.tap(t.page.getByRole("button", { name: "Polish wording" }));
+      await t.see(main(t).getByText(/The agent changed more than the wording, so its version wasn.t used\./), 30_000);
+      if ((await doc(t).innerText()).includes("ENG-99")) throw new Error("an invented entry reached the report");
+      await t.tap(t.page.getByRole("button", { name: "Polish wording" }));
+      await t.see(doc(t).getByText(/You can now export orders as CSV\./), 30_000);
+      await t.see(main(t).getByText("Wording polished by the agent. Facts and structure are unchanged."));
+      await t.tap(main(t).getByRole("button", { name: "Undo" }));
+      await t.see(doc(t).getByText(/Orders can be exported as CSV from a new route\./));
+    });
+    await t.step("The adopted thread shows once, as its feature", async () => {
+      const adopted = await t.rpc("threads.adopt", { repo: t.repo, id: "issue:ENG-41" });
+      const { from, to } = lately();
+      const report = await t.rpc("report.get", { repo: t.repo, from, to });
+      const all = [...report.done, ...report.doing];
+      if (all.some((i) => i.key === "ENG-41") || !all.some((i) => i.key === adopted.id && i.prs.some((p) => p.number === 14))) throw new Error(JSON.stringify(all.map((i) => [i.key, i.prs.map((p) => p.number)])));
+      const numbers = all.flatMap((i) => i.prs.map((p) => p.number));
+      if (new Set(numbers).size !== numbers.length) throw new Error(`a pull request is listed twice: ${numbers}`);
+    });
+    await t.step("The report in dark", async () => {
+      await t.theme("dark");
+      await openReport(t);
+      await t.see(doc(t).getByRole("heading", { level: 2, name: "Shipped" }), 15_000);
+    });
+    await t.step("threadline report and the work_report tool write the same report", async () => {
+      const { from, to } = lately();
+      const md = await tl(t, "report", "--from", from, "--to", to);
+      if (!md.startsWith("# Work report · ") || !md.includes("## Next") || !md.includes("#14") || !md.includes("3 pull requests merged")) throw new Error(md);
+      const plain = await tl(t, "report", "--from", from, "--to", to, "--plain");
+      if (plain.includes("**") || !plain.includes("Next\n----")) throw new Error(plain);
+      const tool = await mcpTool(t, "work_report", { from, to });
+      const said = tool.content?.[0]?.text ?? "";
+      if (tool.isError || !said.includes("## Shipped") || !said.includes("#13")) throw new Error(JSON.stringify(tool).slice(0, 600));
+      if (!/^# Work report · /.test(await tl(t, "report", "last-week", "--all"))) throw new Error("last week across repositories");
+    });
+    await t.step("On schedule: last week's report is prepared and told about, and sent nowhere", async () => {
+      await lookAway(t);
+      const now = new Date();
+      const settings = await t.rpc("report.settings", { repo: t.repo });
+      await t.rpc("report.set", { repo: t.repo, settings: { ...settings, schedule: { on: true, weekday: (now.getDay() + 6) % 7, minute: Math.max(0, now.getHours() * 60 + now.getMinutes() - 1) } } });
+      const prepared = await t.until(async () => (await t.rpc("report.settings", { repo: t.repo })).prepared, { timeout: 40_000, every: 1000, what: "the scheduled report" });
+      if (!prepared.markdown.startsWith("# Work report · ")) throw new Error(prepared.markdown);
+      const told = await t.until(async () => (await notifications(t)).find((n) => /^Work report · /.test(n.title)), { what: "the notification" });
+      if (!/is ready to read and copy\. It wasn’t sent anywhere\./.test(told.body)) throw new Error(JSON.stringify(told));
+      await t.see(main(t).getByText(/was prepared on schedule .* It wasn’t sent anywhere\./), 15_000);
+      await t.tap(main(t).getByRole("button", { name: "Show it" }));
+      await t.see(main(t).getByText(/^Showing the report prepared /));
+      await t.rpc("report.set", { repo: t.repo, settings: { ...(await t.rpc("report.settings", { repo: t.repo })), schedule: { on: false, weekday: 0, minute: 540 } } });
+    });
+    await t.step("Korean", async () => {
+      await t.lang("ko");
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /^전체 작업/ }));
+      await t.tap(t.page.getByRole("button", { name: "보고서 쓰기" }));
+      await t.see(main(t).getByRole("article", { name: "보고서" }).getByRole("heading", { level: 1, name: /^작업 보고 · / }), 15_000);
+    });
+  },
+  "A report on a sparse repository": async (t) => {
+    await t.step("A sparse app with nothing collected and no features", async () => {
+      await t.open(t.fixture("pocket"));
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /^Brief/ }));
+      await t.tap(t.page.getByRole("button", { name: "Write a report" }));
+      await t.see(main(t).getByText("Nothing to report for this period"), 15_000);
+      await t.see(main(t).getByText("No feature or collected work landed, moved or is open in it."));
+      if (await t.page.getByRole("button", { name: "Copy", exact: true }).isEnabled()) throw new Error("an empty report can be copied");
+    });
+    await t.step("The empty state offers last week and collecting", async () => {
+      await t.tap(main(t).getByRole("button", { name: "Show last week" }));
+      await t.until(async () => (await main(t).getByRole("tab", { name: "Last week" }).getAttribute("aria-selected")) === "true", { what: "last week to be picked" });
+      await t.see(main(t).getByText("Nothing to report for this period"));
+      await t.see(main(t).getByRole("button", { name: "Collect work outside Threadline" }));
+    });
+    await t.step("Empty in dark", async () => {
+      await t.theme("dark");
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /^Brief/ }));
+      await t.tap(t.page.getByRole("button", { name: "Write a report" }));
+      await t.see(main(t).getByText("Nothing to report for this period"), 15_000);
+    });
+    await t.step("A feature alone makes a report, with a line about what isn't collected", async () => {
+      await t.theme("light");
+      const f = await t.feature("Savings goal on Home\nShow how close this month is to the goal.");
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /^All work/ }));
+      await t.tap(t.page.getByRole("button", { name: "Write a report" }));
+      await t.see(doc(t).getByText(`${f.id} Savings goal on Home`), 15_000);
+      await t.see(main(t).getByText(/Work outside Threadline isn’t collected for .*, so only its features are in here\./));
+      const out = await tl(t, "report");
+      if (!out.includes("## In progress") || !out.includes(`**${f.id} Savings goal on Home**`)) throw new Error(out);
+    });
+  },
   "Show what each feature cost": async (t) => {
     let shop;
     await t.step("Two repositories: the pocket app has three runs, the shop has a feature with none", async () => {
