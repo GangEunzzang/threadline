@@ -249,7 +249,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["tidy", "run"] => tidy_run(ctx),
         ["context", query @ ..] => {
             let budget = match ctx.args.value("budget") {
-                Some(b) => Some(b.parse::<u32>().map_err(|_| Fail::usage("--budget takes a number of tokens.").with_fix("threadline context notification --budget 800"))?),
+                Some(b) => Some(b.parse::<u32>().map_err(|_| Fail::usage("--budget takes a number of tokens.").with_fix("threadline context billing --budget 800"))?),
                 None => None,
             };
             let repo = ctx.repo()?;

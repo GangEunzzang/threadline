@@ -270,7 +270,7 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         name: "get_context",
         title: "Get context",
-        description: "One compact briefing before working somewhere: the rules that apply (most specific first, from AGENTS.md, CLAUDE.md, skills and the docs they point to), linked docs with one-line summaries and paths, recent changes, open work and known failing checks. `query` is an area name, a path, an issue key (NEX-12, FEAT-3, #45) or words; leave it out for the whole repository. `budget` cuts it to about that many tokens (default 1200).",
+        description: "One compact briefing before working somewhere: the rules that apply (most specific first, from AGENTS.md, CLAUDE.md, skills and the docs they point to), linked docs with one-line summaries and paths, recent changes, open work and known failing checks. `query` is an area name, a path, an issue key (ABC-123, FEAT-3, #45) or words; leave it out for the whole repository. `budget` cuts it to about that many tokens (default 1200).",
         schema: || schema(json!({ "query": { "type": "string" }, "budget": { "type": "integer", "minimum": 200, "maximum": 20000 } }), &[]),
         read_only: true,
         destructive: false,

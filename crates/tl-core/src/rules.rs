@@ -1384,8 +1384,8 @@ mod tests {
 
     #[test]
     fn key_rules_are_the_strongest_instructions_then_headings() {
-        let text = "# Project\n\nSome intro.\n\n## Rules\n1. **Never commit to main** - open a pull request instead.\n2. Use `find_` for lookups that may return nothing, and `get_` when missing is an error.\n- **Style**: [docs/style.md](docs/style.md)\n- 커밋 메시지 **AI 서명 금지** (`Co-Authored-By` 등)\n- 도메인 작업 후 도메인 마크다운을 누적한다.\n- apples\n\n## Layout\nText.\n";
-        assert_eq!(key_rules(text), vec!["Never commit to main", "Use find_ for lookups that may return nothing, and get_ when missing is an error", "커밋 메시지 AI 서명 금지", "도메인 작업 후 도메인 마크다운을 누적한다"]);
+        let text = "# Project\n\nSome intro.\n\n## Rules\n1. **Never commit to main** - open a pull request instead.\n2. Use `find_` for lookups that may return nothing, and `get_` when missing is an error.\n- **Style**: [docs/style.md](docs/style.md)\n- 코드 주석은 **길게 쓰기 금지**\n- 변경 후 테스트를 실행한다.\n- apples\n\n## Layout\nText.\n";
+        assert_eq!(key_rules(text), vec!["Never commit to main", "Use find_ for lookups that may return nothing, and get_ when missing is an error", "코드 주석은 길게 쓰기 금지", "변경 후 테스트를 실행한다"]);
         assert_eq!(key_rules("- Keep every `__init__.py` empty.\n- Never edit `a/b_c.py` by hand.\n- Always run `make check`.\n"), vec!["Keep every __init__.py empty", "Never edit a/b_c.py by hand", "Always run make check"]);
         assert_eq!(key_rules("# Title\n## Setup\n## Testing\nProse only.\n"), vec!["Setup", "Testing"]);
     }

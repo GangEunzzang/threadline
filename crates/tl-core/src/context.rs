@@ -481,7 +481,7 @@ mod tests {
             rules: vec![
                 rule("~/.claude/CLAUDE.md", RuleKind::Instructions, RuleLayer::Global, &[], false, &[], &["No AI signature in commits", "Never commit to main", "Keep comments minimal", "Verify by running it"]),
                 rule("AGENTS.md", RuleKind::Instructions, RuleLayer::Team, &["docs/"], false, &[], &["New docs go on the allow list"]),
-                rule(".claude/CLAUDE.md", RuleKind::Instructions, RuleLayer::Team, &[], false, &[], &["api → service → component → repository", "find_ may return nothing, get_ raises", "Empty __init__ files", "Only canonical docs in docs/", "One more rule"]),
+                rule(".claude/CLAUDE.md", RuleKind::Instructions, RuleLayer::Team, &[], false, &[], &["router → service → repository", "Lookups that may miss return None", "Keep handlers thin", "Docs live in docs/", "One more rule"]),
                 rule(".cursor/rules/notify.mdc", RuleKind::Instructions, RuleLayer::Team, &["app/notification/**"], true, &["notification"], &["Send through the outbox", "Never call the provider directly"]),
                 rule(".claude/skills/refactor/SKILL.md", RuleKind::Skill, RuleLayer::Team, &[], false, &[], &["Refactor in small steps"]),
             ],
@@ -494,10 +494,10 @@ mod tests {
                 DocEntry { path: "AGENTS.md".into(), title: "Agents".into(), kind: DocKind::Agent, ..DocEntry::default() },
             ],
             history: vec![
-                commit("aaaaaaaa11", "NEX-1374 bulk send rate control", &["app/notification/service.py", "app/notification/outbox.py"]),
+                commit("aaaaaaaa11", "ABC-123 retry waiting messages", &["app/notification/service.py", "app/notification/outbox.py"]),
                 commit("bbbbbbbb22", "Fix chat pagination", &["app/chat/service.py"]),
-                commit("cccccccc33", "NEX-1374 results endpoint", &["api/notification/routes.py"]),
-                commit("dddddddd44", "NEX-13740 unrelated", &["README.md"]),
+                commit("cccccccc33", "ABC-123 results endpoint", &["api/notification/routes.py"]),
+                commit("dddddddd44", "ABC-1230 unrelated", &["README.md"]),
             ],
             open: vec![BriefItem { what: "FEAT-3 Retry failed sends".into(), detail: "building".into(), paths: strs(&["app/notification/outbox.py"]) }, BriefItem { what: "FEAT-4 Chat search".into(), detail: "spec".into(), paths: strs(&["app/chat/service.py"]) }],
             failing: vec![BriefItem { what: "FEAT-3 checks".into(), detail: "pytest tests/notification failed".into(), paths: strs(&["app/notification/outbox.py"]) }],
@@ -512,8 +512,8 @@ mod tests {
         assert_eq!(resolve("Notification", &s).kind, TargetKind::Area);
         let path = resolve("./app/chat/", &s);
         assert_eq!((path.kind, path.area.as_deref()), (TargetKind::Path, Some("chat")));
-        let issue = resolve("nex-1374", &s);
-        assert_eq!((issue.kind, issue.label.as_str(), issue.paths.clone()), (TargetKind::Issue, "NEX-1374", vec!["app/notification".to_string(), "api/notification".to_string()]));
+        let issue = resolve("abc-123", &s);
+        assert_eq!((issue.kind, issue.label.as_str(), issue.paths.clone()), (TargetKind::Issue, "ABC-123", vec!["app/notification".to_string(), "api/notification".to_string()]));
         assert_eq!(resolve("outbox", &s).paths, vec!["app/notification"]);
         assert_eq!(resolve("", &s).kind, TargetKind::Repo);
     }
@@ -532,7 +532,7 @@ mod tests {
         assert!(text.starts_with("# Context: notification (area)\nCode: `app/notification`, `api/notification`\n"), "{text}");
         assert!(text.contains("`docs/notification/usage.md` — Sending: How to send a message and what happens when it fails. (may be out of date)"));
         assert!(text.find("## Rules").expect("rules") < text.find("## Docs").expect("docs") && text.find("## Docs").expect("docs") < text.find("## Recent changes").expect("changes"));
-        assert_eq!(brief("NEX-1374", 4000, &f.sources()).changes.len(), 2, "the issue's commits, not NEX-13740's");
+        assert_eq!(brief("ABC-123", 4000, &f.sources()).changes.len(), 2, "the issue's commits, not ABC-1230's");
         assert_eq!(brief("docs/notification", 4000, &f.sources()).rules[0].path, "AGENTS.md");
     }
 

@@ -109,12 +109,12 @@ Prompts: `build_feature` (a description) and `check_and_ship` (a feature) walk t
 
 Threadline reads the repository's rule files (`AGENTS.md`, `CLAUDE.md`, skills, subagents, commands, and the docs they point to), its docs index, its commits and its features. Ask for what bears on the place you are about to work in:
 
-    threadline context notification            # an area: a map area, or a folder of code such as app/notification
+    threadline context billing                 # an area: a map area, or a folder of code such as app/billing
     threadline context app/orders/service.py   # a path
-    threadline context NEX-1374                # an issue key: the commits that name it and where they landed
-    threadline context "bulk send"             # words
+    threadline context ABC-123                 # an issue key: the commits that name it and where they landed
+    threadline context "export orders"         # words
     threadline context                         # the whole repository
-    threadline context notification --budget 600 --json
+    threadline context billing --budget 600 --json
 
 The answer is one briefing, in this order: **Rules** that apply, most specific first (a rule file scoped to the place, then ones that name its files or its area, then the ones that apply everywhere), each with its path and key lines; **Docs** with a one-line summary and path, marked when they may be out of date; **Recent changes** (commits that touched it); **Open work** (features not shipped yet); **Failing checks**. Every path in it is a file you can read for the full text.
 
