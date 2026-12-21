@@ -277,8 +277,9 @@ impl App {
             let events: Vec<CheckEvent> = found.iter().map(|v| CheckEvent { at_ms, stage: Stage::Ship, check: v.check.clone(), rule: v.rule.clone(), file: v.file.clone(), reason: v.reason.clone(), overridden: v.overridden, agent: false }).collect();
             ports.vcs.log_checks(self.repo(), &events);
         }
-        if let Some(v) = found.iter().find(|v| !v.overridden) {
-            return Err(AppError::Rejected(v.line()));
+        let blocked: Vec<String> = found.iter().filter(|v| !v.overridden).map(Violation::line).collect();
+        if !blocked.is_empty() {
+            return Err(AppError::Rejected(blocked.join("\n")));
         }
         Ok(found)
     }
