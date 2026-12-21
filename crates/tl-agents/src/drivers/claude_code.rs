@@ -49,7 +49,7 @@ impl AgentDriver for ClaudeCode {
             args.push(dir.to_string_lossy().into_owned());
         }
         args.extend(resume_args(&req));
-        if req.stream_writes {
+        if req.streams_writes() {
             args.push("--include-partial-messages".into());
         }
         let mut drafts = super::drafts::Drafts::default();
@@ -875,7 +875,7 @@ mod tests {
 
     #[test]
     fn resumes_at_a_message_in_a_copy() {
-        let req = |at: Option<&str>, fork: bool| RunRequest { stream_writes: false,
+        let req = |at: Option<&str>, fork: bool| RunRequest {
             env: Vec::new(),
             cwd: ".".into(),
             prompt: String::new(),

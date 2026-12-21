@@ -634,8 +634,16 @@ pub struct RunRequest {
     pub home: Option<PathBuf>,
     /// Run the agent on a machine elsewhere instead of this Mac; `cwd` is then only where the local end starts.
     pub remote: Option<crate::cloud::RemoteExec>,
-    /// Report files as the agent writes them, before they are on disk, when the agent can.
-    pub stream_writes: bool,
+}
+
+/// Set in a run's environment to ask for files as the agent writes them, before they are on disk, from agents that can report that.
+/// It travels there so a run request keeps the shape every caller builds.
+pub const STREAM_WRITES: &str = "THREADLINE_STREAM_WRITES";
+
+impl RunRequest {
+    pub fn streams_writes(&self) -> bool {
+        self.env.iter().any(|(name, _)| name == STREAM_WRITES)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
