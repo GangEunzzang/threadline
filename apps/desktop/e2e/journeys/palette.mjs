@@ -65,7 +65,7 @@ export default {
       await t.page.locator("body").click({ position: { x: 700, y: 10 } });
       await t.page.keyboard.press("ControlOrMeta+k");
       await t.see(palette(t, "명령 팔레트"));
-      await t.see(t.page.getByPlaceholder("기능, 화면, 문서, 페이지, 동작 검색…"));
+      await t.see(t.page.getByPlaceholder("기능, 화면, 문서, 세션, 페이지, 동작 검색…"));
       const text = await palette(t, "명령 팔레트").innerText();
       const english = ["Go to", "Actions", "Settings", "New feature"].filter((w) => text.includes(w));
       if (english.length) throw new Error(`English in the Korean palette: ${english.join(", ")}`);
