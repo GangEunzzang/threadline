@@ -285,6 +285,11 @@ impl App {
         capture::threads(&self.collected().inputs())
     }
 
+    /// Every collected thread in full, for a report.
+    pub(crate) fn work_details(&self) -> Vec<ThreadDetail> {
+        capture::details(&self.collected().inputs())
+    }
+
     pub fn work_thread(&self, id: &str) -> AppResult<ThreadDetail> {
         capture::thread(&self.collected().inputs(), id).ok_or_else(|| AppError::Rejected(t!("There is no collected thread {id}.", "수집된 스레드 {id}가 없어요.")))
     }
