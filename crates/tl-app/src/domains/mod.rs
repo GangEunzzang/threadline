@@ -106,7 +106,17 @@ impl App {
         self.domains_cache(|c| c.reading = true);
         let app = self.clone();
         std::thread::spawn(move || {
-            app.scan_domains_now(changed);
+            // Code Threadline has never seen must not stop it reading: after a failed reading the last one stays, at this commit.
+            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| app.scan_domains_now(changed))).is_err() {
+                let last = app.domain_scan().map(|s| (*s).clone()).unwrap_or_default();
+                let unread = DomainScan { head: app.inner.ports.vcs.head(app.repo()).ok(), scanned_ms: app.inner.ports.clock.now_ms(), ..last };
+                let _ = app.inner.ports.store.set_domain_scan(&unread);
+                app.domains_cache(|c| {
+                    c.scan = Some(Arc::new(unread));
+                    c.loaded = true;
+                    c.assembled = None;
+                });
+            }
             app.domains_cache(|c| {
                 c.scanning = false;
                 c.reading = false;
