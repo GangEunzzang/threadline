@@ -542,6 +542,45 @@ impl Vcs for GitCli {
         let sep = if current.is_empty() || current.ends_with('\n') { "" } else { "\n" };
         std::fs::write(&file, format!("{current}{sep}{pattern}\n")).map_err(|e| PortError::new(e.to_string()))
     }
+
+    fn unignore_locally(&self, repo: &Path, pattern: &str) -> PortResult<()> {
+        let git_dir = git(repo, &["rev-parse", "--git-common-dir"])?;
+        let file = repo.join(git_dir).join("info").join("exclude");
+        let Ok(current) = std::fs::read_to_string(&file) else { return Ok(()) };
+        if !current.lines().any(|l| l.trim() == pattern) {
+            return Ok(());
+        }
+        let kept: String = current.lines().filter(|l| l.trim() != pattern).map(|l| format!("{l}\n")).collect();
+        std::fs::write(&file, kept).map_err(|e| PortError::new(e.to_string()))
+    }
+
+    fn remote_url(&self, repo: &Path) -> Option<String> {
+        git(repo, &["remote", "get-url", "origin"]).ok().filter(|u| !u.is_empty())
+    }
+
+    fn tracked(&self, repo: &Path, dir: &str) -> Vec<String> {
+        git(repo, &["-c", "core.quotepath=off", "ls-tree", "-r", "--name-only", "HEAD", "--", dir]).map(|out| out.lines().map(str::to_string).collect()).unwrap_or_default()
+    }
+
+    fn restore_dir(&self, repo: &Path, dir: &str) -> PortResult<()> {
+        git(repo, &["reset", "--quiet", "HEAD", "--", dir])?;
+        if self.tracked(repo, dir).is_empty() {
+            return Ok(());
+        }
+        git(repo, &["checkout", "--quiet", "HEAD", "--", dir]).map(|_| ())
+    }
+
+    fn remove_committed(&self, repo: &Path, paths: &[String], message: &str) -> PortResult<bool> {
+        if paths.is_empty() || git(repo, &["symbolic-ref", "-q", "HEAD"]).is_err() || git(repo, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).is_ok() {
+            return Ok(false);
+        }
+        let named = git(repo, &["config", "user.email"]).is_ok_and(|e| !e.is_empty());
+        let who: &[&str] = if named { &[] } else { &["-c", "user.name=Threadline", "-c", "user.email=threadline@localhost"] };
+        let rm: Vec<&str> = ["rm", "--quiet", "-f", "--"].into_iter().chain(paths.iter().map(String::as_str)).collect();
+        git(repo, &rm)?;
+        let commit: Vec<&str> = who.iter().copied().chain(["commit", "--quiet", "--only", "-m", message, "--"]).chain(paths.iter().map(String::as_str)).collect();
+        git(repo, &commit).map(|_| true)
+    }
 }
 
 pub fn init_repo(dir: &Path, message: &str) -> PortResult<()> {
@@ -607,6 +646,38 @@ pub fn has_history(repo: &Path) -> bool {
 mod tests {
 
     use super::*;
+
+    #[test]
+    fn the_record_can_leave_a_repository_without_touching_other_work() {
+        let dir = std::env::temp_dir().join(format!("tl-git-record-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("threadline")).expect("dir");
+        std::fs::write(dir.join("threadline/map.json"), "{}\n").expect("write");
+        std::fs::write(dir.join("app.txt"), "one\n").expect("write");
+        init_repo(&dir, "init").expect("init");
+        git(&dir, &["remote", "add", "origin", "git@github.com:acme/api.git"]).expect("remote");
+        let vcs = GitCli;
+        assert_eq!(vcs.remote_url(&dir).as_deref(), Some("git@github.com:acme/api.git"));
+        std::fs::write(dir.join("threadline/docs.json"), "{}\n").expect("write");
+        assert_eq!(vcs.tracked(&dir, "threadline"), ["threadline/map.json"], "only committed files count");
+        std::fs::write(dir.join("threadline/map.json"), "{\"areas\":[]}\n").expect("write");
+        vcs.track(&dir, "threadline/docs.json").expect("tracks");
+        assert_eq!(vcs.tracked(&dir, "threadline"), ["threadline/map.json"], "a file only marked to be added isn't committed");
+        vcs.restore_dir(&dir, "threadline").expect("restores");
+        assert_eq!(std::fs::read_to_string(dir.join("threadline/map.json")).expect("read"), "{}\n");
+        assert!(git(&dir, &["status", "--porcelain"]).expect("status").contains("?? threadline/docs.json"), "uncommitted files stay, unmarked");
+        std::fs::write(dir.join("app.txt"), "two\n").expect("write");
+        git(&dir, &["add", "app.txt"]).expect("stage");
+        assert!(vcs.remove_committed(&dir, &["threadline/map.json".to_string()], "Remove the record").expect("commits"));
+        assert!(!dir.join("threadline/map.json").exists());
+        assert_eq!(git(&dir, &["show", "--name-only", "--format=", "HEAD"]).expect("show"), "threadline/map.json");
+        assert!(git(&dir, &["status", "--porcelain"]).expect("status").contains("M  app.txt"), "staged work stays staged");
+        vcs.ignore_locally(&dir, "/threadline/").expect("ignores");
+        assert!(git(&dir, &["status", "--porcelain"]).expect("status").lines().all(|l| !l.contains("threadline/")));
+        vcs.unignore_locally(&dir, "/threadline/").expect("takes it back");
+        assert!(git(&dir, &["status", "--porcelain"]).expect("status").contains("threadline/"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn commits_only_the_named_tracked_paths() {

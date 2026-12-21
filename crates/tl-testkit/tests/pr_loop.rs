@@ -21,6 +21,7 @@ fn kit(script: Vec<AgentEvent>) -> Kit {
     let prs = Arc::new(ScriptedPrs::default());
     prs.set(|s| s.state = "OPEN".into());
     let ports = Ports {
+        records: tl_core::ports::in_repo(),
         store: Arc::new(SqliteEventStore::in_memory().expect("store")),
         specs: Arc::new(MemorySpecs::default()),
         vcs: vcs.clone(),

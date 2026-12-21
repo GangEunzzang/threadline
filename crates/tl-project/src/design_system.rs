@@ -1,10 +1,11 @@
 use tl_core::t;
-use crate::{design_sources, scan_files, walk_files};
+use crate::{design_sources_at, scan_files, walk_files};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
-use tl_core::ports::{DesignSystems, PortError, PortResult};
+use std::sync::Arc;
+use tl_core::ports::{DesignSystems, PortError, PortResult, Records};
 use tl_core::{ComponentInfo, DesignSystemView, OffSystem, PresetInfo, ScanScope, SystemSource, Token, TokenKind, TokenValue};
 
 const DIR: &str = "threadline/design-system";
@@ -12,7 +13,25 @@ const SOURCE_EXT: &[&str] = &["css", "scss", "tsx", "jsx", "ts", "js", "vue", "s
 const MAX_FILES: usize = 3000;
 const MAX_BYTES: u64 = 512 * 1024;
 
-pub struct LocalDesignSystems;
+pub struct LocalDesignSystems {
+    records: Arc<dyn Records>,
+}
+
+impl LocalDesignSystems {
+    pub fn new(records: Arc<dyn Records>) -> Self {
+        Self { records }
+    }
+
+    fn home(&self, repo: &Path) -> std::path::PathBuf {
+        self.records.path(repo, DIR)
+    }
+}
+
+impl Default for LocalDesignSystems {
+    fn default() -> Self {
+        Self::new(tl_core::ports::in_repo())
+    }
+}
 
 fn err(e: impl std::fmt::Display) -> PortError {
     PortError::new(e.to_string())
@@ -140,14 +159,21 @@ fn count(haystack: &str, needle: &str) -> u32 {
     haystack.matches(needle).count() as u32
 }
 
-fn read_managed(repo: &Path) -> Option<Value> {
-    serde_json::from_str(&fs::read_to_string(repo.join(DIR).join("tokens.json")).ok()?).ok()
+fn read_managed(home: &Path) -> Option<Value> {
+    serde_json::from_str(&fs::read_to_string(home.join("tokens.json")).ok()?).ok()
 }
 
+#[cfg(test)]
 pub fn scan(repo: &Path, scope: &ScanScope) -> DesignSystemView {
-    let managed = read_managed(repo);
-    let sources = design_sources(repo, scope);
-    let token_files: Vec<String> = if managed.is_some() { vec![format!("{DIR}/tokens.css")] } else { sources.tokens.clone() };
+    scan_at(repo, scope, &repo.join(DIR))
+}
+
+/// `home` is where the repository's own design system is kept, in it or on this Mac.
+fn scan_at(repo: &Path, scope: &ScanScope, home: &Path) -> DesignSystemView {
+    let managed = read_managed(home);
+    let sources = design_sources_at(repo, scope, &home.join("tokens.css"));
+    let managed_css = format!("{DIR}/tokens.css");
+    let token_files: Vec<String> = if managed.is_some() { vec![managed_css.clone()] } else { sources.tokens.clone() };
 
     let files = scan_files(repo, scope, 7);
     let sources_text: Vec<(String, String)> = files
@@ -160,7 +186,8 @@ pub fn scan(repo: &Path, scope: &ScanScope) -> DesignSystemView {
 
     let mut tokens: Vec<Token> = Vec::new();
     for file in &token_files {
-        let Ok(css) = fs::read_to_string(repo.join(file)) else { continue };
+        let path = if *file == managed_css { home.join("tokens.css") } else { repo.join(file) };
+        let Ok(css) = fs::read_to_string(path) else { continue };
         for (name, value) in parse_tokens(&css) {
             if tokens.iter().any(|t| t.name == name) {
                 continue;
@@ -226,9 +253,8 @@ pub fn scan(repo: &Path, scope: &ScanScope) -> DesignSystemView {
     }
 }
 
-fn write_managed(repo: &Path, name: &str, base: Option<&PresetInfo>, tokens: &[TokenValue]) -> PortResult<()> {
-    let dir = repo.join(DIR);
-    fs::create_dir_all(&dir).map_err(err)?;
+fn write_managed(dir: &Path, name: &str, base: Option<&PresetInfo>, tokens: &[TokenValue]) -> PortResult<()> {
+    fs::create_dir_all(dir).map_err(err)?;
     let map: BTreeMap<&str, &str> = tokens.iter().map(|t| (t.name.as_str(), t.value.as_str())).collect();
     let json = json!({ "name": name, "base": base.map(|b| b.id.clone()), "tokens": map });
     fs::write(dir.join("tokens.json"), format!("{}\n", serde_json::to_string_pretty(&json).map_err(err)?)).map_err(err)?;
@@ -261,7 +287,7 @@ fn valid(t: &TokenValue) -> bool {
 
 impl DesignSystems for LocalDesignSystems {
     fn read(&self, repo: &Path, scope: &ScanScope) -> DesignSystemView {
-        scan(repo, scope)
+        scan_at(repo, scope, &self.home(repo))
     }
 
     fn presets(&self) -> Vec<PresetInfo> {
@@ -271,17 +297,17 @@ impl DesignSystems for LocalDesignSystems {
     fn fork(&self, repo: &Path, preset: &str, name: &str) -> PortResult<()> {
         let p = presets().into_iter().find(|p| p.id == preset).ok_or_else(|| err(format!("Unknown preset: {preset}")))?;
         let name = if name.trim().is_empty() { p.name.clone() } else { name.trim().to_string() };
-        write_managed(repo, &name, Some(&p), &p.tokens)
+        write_managed(&self.home(repo), &name, Some(&p), &p.tokens)
     }
 
     fn save(&self, repo: &Path, tokens: &[TokenValue]) -> PortResult<()> {
         if let Some(bad) = tokens.iter().find(|t| !valid(t)) {
             return Err(err(format!("{} isn't a valid token. Names start with -- and values can't contain ; {{ }}.", bad.name)));
         }
-        let managed = read_managed(repo);
+        let managed = read_managed(&self.home(repo));
         let name = managed.as_ref().and_then(|m| m.get("name")).and_then(Value::as_str).unwrap_or("My design system").to_string();
         let base = managed.as_ref().and_then(|m| m.get("base")).and_then(Value::as_str).and_then(|id| presets().into_iter().find(|p| p.id == id));
-        write_managed(repo, &name, base.as_ref(), tokens)
+        write_managed(&self.home(repo), &name, base.as_ref(), tokens)
     }
 
     fn import(&self, repo: &Path, file: &Path) -> PortResult<()> {
@@ -298,7 +324,7 @@ impl DesignSystems for LocalDesignSystems {
             return Err(err(t!("No tokens found. Use a CSS file with --custom-properties or a design tokens JSON file.", "토큰을 찾지 못했어요. --custom-properties가 있는 CSS 파일이나 디자인 토큰 JSON 파일을 써 주세요.")));
         }
         let name = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Imported".into());
-        write_managed(repo, &name, None, &tokens)
+        write_managed(&self.home(repo), &name, None, &tokens)
     }
 }
 
@@ -385,7 +411,7 @@ mod tests {
     #[test]
     fn forks_a_preset_then_saves_edits() {
         let repo = dir("fork", &[("index.html", "")]);
-        LocalDesignSystems.fork(&repo, "carbon", "Acme UI").expect("forks");
+        LocalDesignSystems::default().fork(&repo, "carbon", "Acme UI").expect("forks");
         let view = scan(&repo, &ScanScope::default());
         assert!(view.source.managed);
         assert_eq!(view.source.name, "Acme UI");
@@ -393,15 +419,15 @@ mod tests {
         assert!(fs::read_to_string(repo.join(DIR).join("NOTICE")).expect("notice").contains("IBM"));
         let mut tokens: Vec<TokenValue> = view.tokens.iter().map(|t| TokenValue { name: t.name.clone(), value: t.value.clone() }).collect();
         tokens[0].value = "#E8590C".into();
-        LocalDesignSystems.save(&repo, &tokens).expect("saves");
+        LocalDesignSystems::default().save(&repo, &tokens).expect("saves");
         assert_eq!(scan(&repo, &ScanScope::default()).tokens[0].value, "#E8590C");
-        assert!(LocalDesignSystems.save(&repo, &[TokenValue { name: "--x".into(), value: "red; }".into() }]).is_err());
+        assert!(LocalDesignSystems::default().save(&repo, &[TokenValue { name: "--x".into(), value: "red; }".into() }]).is_err());
     }
 
     #[test]
     fn imports_w3c_json_tokens() {
         let repo = dir("import", &[("tokens.json", r##"{"color":{"brand":{"$value":"#FF0000","$type":"color"}},"space":{"sm":{"$value":"4px"}}}"##)]);
-        LocalDesignSystems.import(&repo, &repo.join("tokens.json")).expect("imports");
+        LocalDesignSystems::default().import(&repo, &repo.join("tokens.json")).expect("imports");
         let names: Vec<String> = scan(&repo, &ScanScope::default()).tokens.into_iter().map(|t| t.name).collect();
         assert_eq!(names, vec!["--color-brand".to_string(), "--space-sm".to_string()]);
     }

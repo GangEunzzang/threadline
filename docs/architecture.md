@@ -178,6 +178,9 @@ Shared TS layers:
    | Repo, committed (`threadline/`) | specs, decisions, the feature map, `threadline.yaml` | Reviewable in PRs; shared through git; later team sync builds on it |
    | Repo, git-ignored (`.threadline/`) | worktrees, screenshots, run artifacts | Large, per machine |
    | App data (SQLite per repo) | event log, runs, inbox state, settings | Fast queries; private to this machine |
+   | App data (`records/<repo>/threadline/`) | the same files as the committed `threadline/`, for a repository whose record is kept on this Mac (WS-20) | Nothing of Threadline's lands in a repository that belongs to someone else |
+
+   Every reader and writer of `threadline/…` asks the `Records` port (`tl_core::ports`) for the file behind a path, so both places behave the same. A new file under `threadline/` goes through it too: `records.path(checkout, "threadline/rules.json")`, never `repo.join(…)`.
 
 5. **Agents are plug-ins behind `AgentDriver`:**
 

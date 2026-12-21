@@ -79,6 +79,66 @@ pub trait EventStore: Send + Sync {
     }
 }
 
+/// Where a repository's record (`threadline/…`) is read and written: in the repository, or in the app data when it stays on this Mac.
+/// Everything that touches those files asks here for the path, so both places behave the same.
+pub trait Records: Send + Sync {
+    fn mode(&self, repo: &Path) -> crate::record::RecordMode;
+    /// The file behind a `threadline/…` path of this checkout (the repository or one of its feature folders).
+    fn path(&self, checkout: &Path, rel: &str) -> PathBuf;
+    /// The folder on this Mac that stands in for the repository while its record is kept here.
+    fn private_root(&self, repo: &Path) -> PathBuf;
+    fn set_mode(&self, repo: &Path, mode: crate::record::RecordMode) -> PortResult<()>;
+    /// Record files at one place, as `threadline/…` paths.
+    fn files(&self, repo: &Path, place: crate::record::RecordMode) -> Vec<String>;
+    /// Copies the record from one place to the other. A file that different text would replace is saved aside first.
+    fn copy(&self, repo: &Path, from: crate::record::RecordMode) -> PortResult<Vec<String>>;
+    /// Deletes record files at one place, and the folders they leave empty.
+    fn remove(&self, repo: &Path, place: crate::record::RecordMode, files: &[String]) -> PortResult<()>;
+    /// Account names signed in on this Mac, to tell the person's own remotes from others'.
+    fn accounts(&self) -> Vec<String> {
+        Vec::new()
+    }
+    /// The repository's folder moved: its record on this Mac goes with it.
+    fn moved(&self, _from: &Path, _to: &Path) {}
+}
+
+/// Records that are always in the repository.
+pub struct InRepo;
+
+impl Records for InRepo {
+    fn mode(&self, _repo: &Path) -> crate::record::RecordMode {
+        crate::record::RecordMode::Repo
+    }
+
+    fn path(&self, checkout: &Path, rel: &str) -> PathBuf {
+        checkout.join(rel)
+    }
+
+    fn private_root(&self, repo: &Path) -> PathBuf {
+        repo.to_path_buf()
+    }
+
+    fn set_mode(&self, _repo: &Path, _mode: crate::record::RecordMode) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+
+    fn files(&self, _repo: &Path, _place: crate::record::RecordMode) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn copy(&self, _repo: &Path, _from: crate::record::RecordMode) -> PortResult<Vec<String>> {
+        Err(PortError::new("not supported"))
+    }
+
+    fn remove(&self, _repo: &Path, _place: crate::record::RecordMode, _files: &[String]) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+}
+
+pub fn in_repo() -> Arc<dyn Records> {
+    Arc::new(InRepo)
+}
+
 pub trait SpecFiles: Send + Sync {
     fn write(&self, root: &Path, feature: &FeatureId, title: &str, body: &str) -> PortResult<()>;
 }
@@ -91,6 +151,26 @@ pub trait Vcs: Send + Sync {
     fn create_worktree(&self, repo: &Path, path: &Path, branch: &str, base: &str) -> PortResult<()>;
     fn changed_files(&self, worktree: &Path, base: &str) -> PortResult<Vec<FileChange>>;
     fn ignore_locally(&self, repo: &Path, pattern: &str) -> PortResult<()>;
+    /// Takes back a pattern `ignore_locally` added.
+    fn unignore_locally(&self, _repo: &Path, _pattern: &str) -> PortResult<()> {
+        Ok(())
+    }
+    /// The origin remote's address.
+    fn remote_url(&self, _repo: &Path) -> Option<String> {
+        None
+    }
+    /// Committed files under a folder, as repository paths.
+    fn tracked(&self, _repo: &Path, _dir: &str) -> Vec<String> {
+        Vec::new()
+    }
+    /// Puts a folder back as it was last committed: staged and unstaged changes to its committed files are dropped. Other files in it stay.
+    fn restore_dir(&self, _repo: &Path, _dir: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Deletes committed files in a commit of their own. False when there was nothing to commit or no branch to commit on.
+    fn remove_committed(&self, _repo: &Path, _paths: &[String], _message: &str) -> PortResult<bool> {
+        Err(PortError::new("not supported"))
+    }
     fn file_diff(&self, worktree: &Path, base: &str, path: &str) -> PortResult<String>;
     fn current_branch(&self, repo: &Path) -> PortResult<String>;
     fn has_uncommitted(&self, repo: &Path) -> PortResult<bool>;
