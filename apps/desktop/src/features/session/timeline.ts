@@ -10,7 +10,7 @@ const text: Dict<
   | "questionsOne" | "questions" | "noGaps" | "criteria" | "screenPassed" | "screenFailed" | "screenPassedOne" | "screenFailedOne" | "screenRuns"
   | "docsDrafting" | "docsReadyOne" | "docsReady" | "docsNone" | "docsFailed" | "docAccepted" | "docApplied"
   | "cleared" | "forkedInto" | "forkedFrom" | "adopted" | "compactFailed"
-  | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "switched" | "switchedBack" | "handedOff" | "handedFresh" | "attemptsStarted" | "attemptKept" | "attemptsDropped" | "branchFrom" | "automation" | "stackedOn" | "restacked" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed" | "committed" | "amended" | "renamed" | "notesOne" | "notes"
+  | "limitResumes" | "limitResets" | "limitHit" | "limitGoingOn" | "limitStays" | "switched" | "switchedBack" | "handedOff" | "handedFresh" | "attemptsStarted" | "attemptKept" | "attemptsDropped" | "branchFrom" | "threadAdopted" | "automation" | "stackedOn" | "restacked" | "branchUpdated" | "asked" | "ciFailed" | "ciPassed" | "prMerged" | "prClosed" | "committed" | "amended" | "renamed" | "notesOne" | "notes"
   | "cloudMoving" | "cloudReady" | "cloudPulledOne" | "cloudPulled" | "cloudStoppedIdle" | "cloudStopped" | "cloudFailed" | "cloudBackOne" | "cloudBack"
 > = {
   en: {
@@ -71,6 +71,7 @@ const text: Dict<
     attemptsDropped: "Dropped the attempts",
     switchedBack: "Switched {agent} to {to} — {from} hit its limit. Back to it after {time}.",
     branchFrom: "Starts from {from}.",
+    threadAdopted: "Started from collected work: {name}",
     automation: "Started by the automation “{name}”.",
     stackedOn: "Builds on {parent}, starting from its branch.",
     restacked: "{parent} landed. Moved onto {onto}; the pull request goes there now.",
@@ -153,6 +154,7 @@ const text: Dict<
     attemptsDropped: "시도 모두 버림",
     switchedBack: "{agent} 계정 전환 · {from} 한도 도달 → {to} · {time} 이후 복귀",
     branchFrom: "{from}에서 시작해요.",
+    threadAdopted: "수집된 작업에서 시작: {name}",
     automation: "자동화 “{name}”에서 시작",
     stackedOn: "{parent} 위에 쌓음 · 그 브랜치에서 시작",
     restacked: "{parent} 병합됨 · {onto} 위로 이동, PR 대상도 {onto}",
@@ -636,6 +638,9 @@ export function buildTimeline(events: Event[]): Item[] {
       case "restacked":
         restacked = true;
         push({ kind: "system", key: `s${e.seq}`, text: t("restacked", { parent: stackedOn ?? "", onto: k.onto }), tone: "neutral" });
+        break;
+      case "thread_adopted":
+        push({ kind: "system", key: `s${e.seq}`, text: t("threadAdopted", { name: k.issue_key ? `${k.issue_key} · ${k.title}` : k.title }), tone: "neutral" });
         break;
       case "branch_from_chosen":
         push({ kind: "system", key: `s${e.seq}`, text: t("branchFrom", { from: k.from }), tone: "neutral" });

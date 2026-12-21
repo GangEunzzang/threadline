@@ -21,6 +21,13 @@ fn fnv(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3))
 }
 
+/// A folder name for a repository's data on this Mac: its name, then a stable hash of its path.
+pub(crate) fn repo_folder(repo: &Path) -> String {
+    let name: String = repo.file_name().map(|n| n.to_string_lossy().chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')).collect()).unwrap_or_default();
+    let name = if name.is_empty() { "repo".to_string() } else { name };
+    format!("{name}-{:016x}", fnv(&repo.to_string_lossy()))
+}
+
 fn lexical(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for part in path.components() {
@@ -113,9 +120,7 @@ impl Records for LocalRecords {
     }
 
     fn private_root(&self, repo: &Path) -> PathBuf {
-        let name: String = repo.file_name().map(|n| n.to_string_lossy().chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')).collect()).unwrap_or_default();
-        let name = if name.is_empty() { "repo".to_string() } else { name };
-        self.dir.join(format!("{name}-{:016x}", fnv(&repo.to_string_lossy())))
+        self.dir.join(repo_folder(repo))
     }
 
     fn set_mode(&self, repo: &Path, mode: RecordMode) -> PortResult<()> {

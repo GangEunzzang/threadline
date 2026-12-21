@@ -40,7 +40,7 @@ type Tool = "preview" | "browser" | "terminal" | "files" | "cloud" | "runs" | "w
 const text: Dict<
   | Tab | "shipped" | "working" | "subChat" | "subBelow" | "subDone" | "subWorking" | "nextStep" | "done" | "inProgress" | "loading"
   | "features" | "mutedTitle" | "muteTitle" | "muted" | "mute" | "preview" | "browser" | "browserTitle" | "agentDriving" | "terminal" | "chat" | "locked" | "openSpec" | "details"
-  | "stages" | "waiting" | "limitHit" | "subLimit" | "pickAttempt" | "tryMany" | "tryManyTitle" | "handOff" | "handOffTitle" | "buildMessage" | "writeInChat" | "newFeature" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "workers" | "workersTitle" | "lead" | "leadTitle" | "files" | "filesTitle" | "runs" | "cloud" | "cloudTitle" | "more"
+  | "stages" | "waiting" | "limitHit" | "subLimit" | "pickAttempt" | "tryMany" | "tryManyTitle" | "handOff" | "handOffTitle" | "buildMessage" | "writeInChat" | "newFeature" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "workers" | "workersTitle" | "lead" | "leadTitle" | "files" | "filesTitle" | "runs" | "cloud" | "cloudTitle" | "more" | "collected" | "collectedTitle"
 > = {
   en: {
     spec: "Spec",
@@ -86,6 +86,8 @@ const text: Dict<
     newFeature: "New feature",
     pin: "Pin",
     more: "More",
+    collected: "Collected history",
+    collectedTitle: "The sessions, commits and pull requests this feature was started from",
     pinned: "Pinned",
     pinTitle: "Pin to the sidebar",
     pinnedTitle: "Pinned to the sidebar",
@@ -144,6 +146,8 @@ const text: Dict<
     newFeature: "새 기능",
     pin: "고정",
     more: "더 보기",
+    collected: "수집된 기록",
+    collectedTitle: "이 기능의 바탕이 된 세션, 커밋, PR",
     pinned: "고정됨",
     pinTitle: "사이드바에 고정",
     pinnedTitle: "사이드바에 고정됨",
@@ -471,6 +475,20 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
                     >
                       <Icon name="stack" size={14} />
                       <span className={styles.moreLabel}>{t("tryMany")}</span>
+                    </button>
+                  )}
+                  {f.adopted_thread && (
+                    <button
+                      role="menuitem"
+                      className={styles.moreItem}
+                      title={t("collectedTitle")}
+                      onClick={() => {
+                        setMoreOpen(false);
+                        if (f.adopted_thread) go({ name: "thread", id: f.adopted_thread });
+                      }}
+                    >
+                      <Icon name="stack" size={14} />
+                      <span className={styles.moreLabel}>{t("collected")}</span>
                     </button>
                   )}
                   <button

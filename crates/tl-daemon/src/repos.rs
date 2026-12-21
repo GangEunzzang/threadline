@@ -9,7 +9,7 @@ use tl_api::{DaemonEvent, RepoInfo, ServerMessage};
 use tl_app::{App, Ports};
 use tl_core::ports::Clock;
 use tl_git::GitCli;
-use tl_store::{LocalRecords, RepoConfigFile, RepoDesignFiles, RepoSpecFiles, SqliteEventStore};
+use tl_store::{LocalCapture, LocalRecords, RepoConfigFile, RepoDesignFiles, RepoSpecFiles, SqliteEventStore};
 use tokio::sync::broadcast;
 
 const ACCOUNT_PANE: &str = "account-sign-in-";
@@ -138,6 +138,8 @@ pub struct Repos {
     pub browsers: Arc<tl_browser::Browsers>,
     /// Where each repository's `threadline/` record is kept.
     records: Arc<LocalRecords>,
+    /// Work collected from agent sessions, commits and pull requests outside Threadline.
+    pub capture: Arc<LocalCapture>,
 }
 
 impl Repos {
@@ -164,6 +166,7 @@ impl Repos {
         let remotes = crate::remote::Remotes::new(data_dir.clone(), events.clone(), vault.clone(), tokio::runtime::Handle::current());
         let projects = crate::projects::Projects::new(&data_dir);
         let records = Arc::new(LocalRecords::new(&data_dir));
+        let capture = Arc::new(LocalCapture::new(&data_dir));
         let browser_events = events.clone();
         let browsers = Arc::new(tl_browser::Browsers::new(
             data_dir.join("agent-browser"),
@@ -204,6 +207,7 @@ impl Repos {
             cli,
             term_agents: Arc::default(),
             records,
+            capture,
         }
     }
 
@@ -422,6 +426,7 @@ impl Repos {
         let ports = Ports {
             store: Arc::new(store),
             records: self.records.clone(),
+            capture: self.capture.clone(),
             specs: Arc::new(RepoSpecFiles::new(self.records.clone())),
             vcs: Arc::new(GitCli),
             clock: Arc::new(SystemClock),
@@ -464,6 +469,12 @@ impl Repos {
         });
         let app = App::new(root, ports, publish).map_err(|e| e.to_string())?;
         app.on_automations(automation_listener(self.events.clone(), root.to_string_lossy().into_owned(), self.clients.clone()));
+        let (tx, at) = (self.events.clone(), root.to_string_lossy().into_owned());
+        app.on_capture(Arc::new(move || {
+            if let Ok(line) = serde_json::to_string(&ServerMessage::Event { event: DaemonEvent::Capture { repo: at.clone() } }) {
+                let _ = tx.send(line);
+            }
+        }));
         app.set_cli(self.cli.clone());
         app.set_parallel_agents(self.machine.prefs().parallel_agents as usize);
         if let Err(e) = app.close_unowned_runs() {

@@ -139,6 +139,22 @@ pub fn in_repo() -> Arc<dyn Records> {
     Arc::new(InRepo)
 }
 
+/// What Threadline collected about work done outside it, per repository, in the app data on this Mac.
+pub trait CaptureStore: Send + Sync {
+    fn settings(&self, repo: &Path) -> crate::capture::CaptureSettings;
+    fn save_settings(&self, repo: &Path, settings: &crate::capture::CaptureSettings) -> PortResult<()>;
+    fn sessions(&self, repo: &Path) -> Arc<Vec<crate::capture::OutsideSession>>;
+    fn save_session(&self, repo: &Path, session: &crate::capture::OutsideSession) -> PortResult<()>;
+    fn backfill(&self, repo: &Path) -> Option<Arc<crate::capture::Backfill>>;
+    fn save_backfill(&self, repo: &Path, backfill: &crate::capture::Backfill) -> PortResult<()>;
+    /// Thread ids with the feature each was adopted into.
+    fn adopted(&self, repo: &Path) -> std::collections::BTreeMap<String, FeatureId>;
+    fn save_adopted(&self, repo: &Path, adopted: &std::collections::BTreeMap<String, FeatureId>) -> PortResult<()>;
+    /// Deletes everything collected for the repository; its settings stay.
+    fn forget(&self, repo: &Path) -> PortResult<()>;
+    fn stored(&self, repo: &Path) -> crate::capture::Stored;
+}
+
 pub trait SpecFiles: Send + Sync {
     fn write(&self, root: &Path, feature: &FeatureId, title: &str, body: &str) -> PortResult<()>;
 }
@@ -165,6 +181,10 @@ pub trait Vcs: Send + Sync {
     }
     /// Puts a folder back as it was last committed: staged and unstaged changes to its committed files are dropped. Other files in it stay.
     fn restore_dir(&self, _repo: &Path, _dir: &str) -> PortResult<()> {
+        Err(PortError::new("not supported"))
+    }
+    /// Commits of the last `days` days on every branch, with the branches' tips.
+    fn history(&self, _repo: &Path, _days: u32) -> PortResult<crate::capture::History> {
         Err(PortError::new("not supported"))
     }
     /// Deletes committed files in a commit of their own. False when there was nothing to commit or no branch to commit on.
@@ -414,6 +434,14 @@ pub trait PullRequests: Send + Sync {
         Err(PortError::new("not supported"))
     }
     /// The repository's open pull requests, newest first.
+    /// Pull requests touched in the last `days` days, in any state.
+    fn recent(&self, _dir: &Path, _days: u32) -> PortResult<Vec<crate::capture::PrInfo>> {
+        Err(PortError::new("not supported"))
+    }
+    /// The address of pull request `{number}` on the host, for ones only git knows.
+    fn link(&self, _dir: &Path) -> Option<String> {
+        None
+    }
     fn open_list(&self, _dir: &Path) -> PortResult<Vec<crate::automation::OpenPr>> {
         Ok(Vec::new())
     }
@@ -667,6 +695,10 @@ pub trait IssueTrackers: Send + Sync {
     fn list(&self, repo: &Path, source: crate::issues::IssueSource, query: &str) -> PortResult<Vec<crate::issues::Issue>>;
     /// Saves credentials in the system keychain; an empty map disconnects.
     fn connect(&self, source: crate::issues::IssueSource, fields: &std::collections::BTreeMap<String, String>) -> PortResult<()>;
+    /// The address of issue `{key}` in the connected tracker whose keys look like `sample`. May ask the tracker once.
+    fn link(&self, _repo: &Path, _sample: &str) -> Option<String> {
+        None
+    }
 }
 
 /// Long-running commands the person starts: previews and terminal commands.

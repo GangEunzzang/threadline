@@ -230,6 +230,13 @@ pub enum EventKind {
         #[serde(default)]
         turns: u32,
     },
+    /// The feature goes on from a thread of work collected outside Threadline; the thread keeps its history.
+    ThreadAdopted {
+        thread: String,
+        title: String,
+        #[serde(default)]
+        issue_key: Option<String>,
+    },
     /// The agent starts over with a fresh session; the thread keeps the earlier chat.
     SessionCleared,
     Compacted {

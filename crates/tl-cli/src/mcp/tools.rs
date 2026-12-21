@@ -296,6 +296,24 @@ pub const TOOLS: &[Tool] = &[
         run: tidy,
     },
     Tool {
+        name: "work_threads",
+        title: "Work collected outside Threadline",
+        description: "Threads of work done outside Threadline (Claude Code and Codex sessions in other terminals, commits, pull requests), grouped by issue key, else branch, else pull request. Pass `find` (an issue key like NEX-1374, a pull request number like #32 or its address, or text) to narrow it. Each thread has id, title, issue_key, state (waiting, working, in_review, local, merged, quiet), its sessions, pull requests, commit count and the folders it changed. Empty until collecting is turned on for the repository in Settings.",
+        schema: || schema(json!({ "find": { "type": "string", "description": "An issue key, a pull request number or address, or text in a title or branch." } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: work_threads,
+    },
+    Tool {
+        name: "work_thread",
+        title: "One collected thread",
+        description: "One thread from work_threads by id (`issue:NEX-1374`, `branch:feat/x`), issue key or pull request number: what was asked in each session (full prompts), its commits with files, pull requests with state, changed folders and a timeline.",
+        schema: || schema(json!({ "thread": { "type": "string", "description": "The thread's id, its issue key, or a pull request number like #32." } }), &["thread"]),
+        read_only: true,
+        destructive: false,
+        run: work_thread,
+    },
+    Tool {
         name: "get_screenshot",
         title: "Get a screenshot",
         description: "A screenshot (or other file) from a map run, by run id and file name from map_results. Images come back as images.",
@@ -1148,6 +1166,27 @@ fn tidy_lines(v: &Value) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+fn work_threads(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let v = match args["find"].as_str().map(str::trim).filter(|q| !q.is_empty()) {
+        Some(query) => s.call(Request::ThreadsFind { repo, query: query.to_string() })?,
+        None => s.call(Request::ThreadsList { repo })?,
+    };
+    Ok(Reply::new(show::threads(&v, "No collected threads. Collecting is turned on per repository in Settings → Work outside Threadline."), v))
+}
+
+fn work_thread(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let given = args["thread"].as_str().unwrap_or_default().trim().to_string();
+    let found = s.call(Request::ThreadsFind { repo: repo.clone(), query: given.clone() })?;
+    let id = match found.as_array().map(Vec::as_slice) {
+        Some([one]) => one["id"].as_str().unwrap_or(&given).to_string(),
+        _ => given,
+    };
+    let v = s.call(Request::ThreadsGet { repo, id })?;
+    Ok(Reply::new(show::thread(&v), v))
 }
 
 fn tidy_suggestions(s: &mut Session, args: &Value) -> Result<Reply, Fail> {

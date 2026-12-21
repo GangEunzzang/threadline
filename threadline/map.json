@@ -320,6 +320,65 @@
           ]
         },
         {
+          "id": "threads",
+          "name": "Collected work",
+          "route": "thread",
+          "files": [
+            "apps/desktop/src/features/threads",
+            "apps/desktop/src/entities/outside",
+            "apps/desktop/src/features/work/Collected.tsx",
+            "apps/desktop/src/features/settings/CaptureSection.tsx",
+            "crates/tl-core/src/capture.rs",
+            "crates/tl-app/src/capture/mod.rs",
+            "crates/tl-cli/src/hook.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Collect work done outside Threadline",
+              "steps": [
+                "A backend with merged and open pull requests, a worktree elsewhere on disk and a saved Claude Code session",
+                "All work → Set up → turn collecting on in Settings",
+                "All work: the collected threads, the Collected filter and Find",
+                "Fire Claude Code's hooks from the worktree: a prompt, an edit, a permission request",
+                "Brief → open the thread",
+                "Expand what was asked",
+                "End the session",
+                "Make it a feature, then open its collected history",
+                "Dark and Korean"
+              ],
+              "pass_when": "Nothing is collected and no hook is installed before the switch; afterwards NEX-41 has its three pull requests, four commits and the saved session, shows working and then waiting on you in All work, the sidebar and the Brief, keeps the full prompt, becomes a feature that starts from the open branch, and the repository's git status stays clean",
+              "watch_out": "The hooks are run from the agents' own settings files with no Threadline variables set, as a session in another terminal would; gh is the stand-in",
+              "command": "node apps/desktop/e2e/run.mjs threads"
+            },
+            {
+              "name": "Collect a Codex session and find threads from the command line",
+              "steps": [
+                "Collecting is on",
+                "Fire Codex's hook on main without a session id",
+                "Fire hooks in a repository that isn't collected and in a Threadline feature folder",
+                "Fire a hook where nothing is collected, then one the background service can't hear",
+                "threadline threads, threads find and threads show"
+              ],
+              "pass_when": "The Codex session shows as working on the main thread, the other two are ignored, the hook neither starts the service nor leaves files where nothing is collected, a call the service couldn't hear is kept and read once it is back, and the command line finds a thread by issue key and by pull request address",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs threads"
+            },
+            {
+              "name": "Collected work on a repository with only commits",
+              "steps": [
+                "A sparse app with two commits, no remote and no agent sessions",
+                "Turn collecting on",
+                "All work",
+                "Open the thread",
+                "Settings"
+              ],
+              "pass_when": "The branch shows as one collected thread with its commits and changed folders, no empty section shows, and Settings says pull requests come from merge commits",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs threads"
+            }
+          ]
+        },
+        {
           "id": "features",
           "name": "Feature list",
           "route": "features",

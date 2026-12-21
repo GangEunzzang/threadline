@@ -19,6 +19,12 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
     if (applyTermAgent(client, msg.pane, msg.status) && msg.status) notifyTermAgent(client, msg.status);
     return;
   }
+  if (msg.kind === "capture") {
+    void client.invalidateQueries({ queryKey: keys.outsideLive });
+    void client.invalidateQueries({ queryKey: keys.threads(msg.repo) });
+    void client.invalidateQueries({ queryKey: keys.collecting(msg.repo) });
+    return;
+  }
   if (msg.kind === "agent_browser") {
     void client.invalidateQueries({ queryKey: keys.agentBrowser(msg.repo, msg.id) });
     return;

@@ -2,6 +2,7 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import type { RepoInfo, RunRecord } from "@threadline/api-client";
 import { Button, Icon, StatusIcon } from "@threadline/ui";
 import { headline, statusOf } from "../../entities/feature";
+import { collected, threadHas, threadMatches, useThreadsOf } from "../../entities/outside";
 import { useTermAgents } from "../../entities/term-agent";
 import { agentName } from "../../shared/agentName";
 import { useGuide } from "../../shared/guide";
@@ -12,6 +13,7 @@ import { useRoute } from "../../shared/route";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { gapSummary, money, spent, total } from "../../shared/runCost";
 import { relativeTime } from "../../shared/time";
+import { CollectedCard } from "./Collected";
 import { useAllFeatures, useRunsByFeature } from "./data";
 import { branchOf, matches, rowsOf, sortRows, type Filter, type WorkRow } from "./model";
 import styles from "./Work.module.css";
@@ -20,6 +22,7 @@ const text: Dict<
   | "title" | "needOne" | "needMany" | "working" | "nothing" | "summary" | "filters" | "all" | "needs" | "running" | "review" | "done"
   | "who_running" | "who_crew" | "who_terminal" | "who_queued" | "who_you" | "who_idle" | "who_done" | "emptyTitle" | "emptyBody" | "newFeature" | "none_all" | "none_needs"
   | "none_running" | "none_review" | "none_done" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "open" | "pr" | "noBranch" | "allRepos" | "repository" | "cost" | "costTitle" | "costCell" | "reviewFinished"
+  | "source" | "src_all" | "src_native" | "src_collected" | "find" | "findLabel" | "none_found" | "clearFind" | "offerTitle" | "offerBody" | "offerAction" | "offerLater"
 > = {
   en: {
     title: "All work",
@@ -63,6 +66,18 @@ const text: Dict<
     cost: "Cost",
     costTitle: "Show what each feature’s agent runs cost and took",
     costCell: "{runs} runs · {time}",
+    source: "Where the work was started",
+    src_all: "Everything",
+    src_native: "Threadline",
+    src_collected: "Collected",
+    find: "Issue key, PR or branch",
+    findLabel: "Find work",
+    none_found: "Nothing matches “{query}”.",
+    clearFind: "Clear",
+    offerTitle: "Collect work done outside Threadline",
+    offerBody: "Claude Code and Codex sessions in other terminals, with their commits and pull requests, grouped by issue. It is turned on per repository and stays on this Mac.",
+    offerAction: "Set up",
+    offerLater: "Not now",
   },
   ko: {
     title: "전체 작업",
@@ -106,10 +121,25 @@ const text: Dict<
     cost: "비용",
     costTitle: "기능마다 에이전트 실행 비용과 시간 보기",
     costCell: "실행 {runs}건 · {time}",
+    source: "작업을 시작한 곳",
+    src_all: "전체",
+    src_native: "Threadline",
+    src_collected: "수집됨",
+    find: "이슈 키, PR, 브랜치",
+    findLabel: "작업 찾기",
+    none_found: "“{query}”에 맞는 작업 없음",
+    clearFind: "지우기",
+    offerTitle: "Threadline 밖에서 한 작업 모으기",
+    offerBody: "다른 터미널의 Claude Code·Codex 세션과 커밋, PR을 이슈별로 묶어요. 저장소마다 켜고, 이 Mac에만 저장돼요.",
+    offerAction: "설정",
+    offerLater: "나중에",
   },
 };
 
 const FILTERS: Filter[] = ["all", "needs", "running", "review", "done"];
+type Source = "all" | "native" | "collected";
+const SOURCES: Source[] = ["all", "native", "collected"];
+const OFFER_KEY = "threadline.work.collect-offer";
 
 /** True once `pending` has lasted two seconds. */
 export function useSlow(pending: boolean): boolean {
@@ -246,15 +276,47 @@ export function WorkScreen() {
     localStorage.setItem(COST_KEY, String(!showCost));
     setShowCost(!showCost);
   };
+  const [source, setSource] = useState<Source>("all");
+  const [query, setQuery] = useState("");
+  const [offered, setOffered] = useState(() => localStorage.getItem(OFFER_KEY) !== "seen");
+  const outside = useThreadsOf(loads.filter((l) => !l.gone).map((l) => l.repo));
+  const threadsOf = (repo: string) => collected(outside.find((o) => o.repo.path === repo)?.data);
+  const anyCollected = outside.some((o) => (o.data?.length ?? 0) > 0);
+  const shown = anyCollected ? source : "all";
+  const q = query.trim().toLowerCase();
+  const featureHas = (r: WorkRow) => !q || r.f.title.toLowerCase().includes(q) || r.f.id.toLowerCase().includes(q) || (r.f.last_run?.branch ?? "").toLowerCase().includes(q) || (r.f.shipped?.url ?? "").toLowerCase().includes(q.replace("#", "/"));
+  const featuresOf = (l: (typeof loads)[number], f: Filter) => (shown === "collected" || !l.data ? [] : rowsOf(l.repo, l.data, terminals).filter((r) => matches(r, f) && featureHas(r)));
+  const collectedOf = (repo: string, f: Filter) => (shown === "native" ? [] : threadsOf(repo).filter((t) => threadMatches(t, f) && threadHas(t, query)));
   const rows = loads.flatMap((l) => (l.data ? rowsOf(l.repo, l.data, terminals) : []));
-  const count = (f: Filter) => rows.filter((r) => matches(r, f)).length;
+  const count = (f: Filter) => loads.reduce((n, l) => n + featuresOf(l, f).length + collectedOf(l.repo.path, f).length, 0);
   const pending = loads.some((l) => l.pending && !l.error);
   const slow = useSlow(pending);
   const needs = count("needs");
   const running = count("running");
   const repos = loads.length;
   const anyLoaded = loads.some((l) => l.data);
-  const empty = !selected && !pending && anyLoaded && rows.length === 0 && !loads.some((l) => l.error || l.gone);
+  const empty = !selected && !pending && anyLoaded && rows.length === 0 && !anyCollected && !loads.some((l) => l.error || l.gone);
+  const offer = offered && !anyCollected && !pending && anyLoaded && outside.every((o) => !o.pending);
+  const dismissOffer = () => {
+    localStorage.setItem(OFFER_KEY, "seen");
+    setOffered(false);
+  };
+
+  const offerCard = offer && (
+    <div className={styles.offer}>
+      <span className={styles.offerIcon}>
+        <Icon name="stack" size={18} />
+      </span>
+      <span className={styles.offerText}>
+        <span className={styles.offerTitle}>{t("offerTitle")}</span>
+        <span className={styles.offerBody}>{t("offerBody")}</span>
+      </span>
+      <Button onClick={() => go({ name: "settings" })}>{t("offerAction")}</Button>
+      <Button kind="ghost" onClick={dismissOffer}>
+        {t("offerLater")}
+      </Button>
+    </div>
+  );
 
   return (
     <>
@@ -275,16 +337,19 @@ export function WorkScreen() {
       />
       <div className={`${screenStyles.body} ${styles.page}`}>
         {empty ? (
-          <div className={styles.empty}>
-            <span className={styles.emptyIcon}>
-              <Icon name="gauge" size={22} />
-            </span>
-            <p className={styles.emptyTitle}>{t("emptyTitle")}</p>
-            <p className={styles.emptyBody}>{t("emptyBody")}</p>
-            <Button kind="primary" size="large" onClick={() => go({ name: "new" })}>
-              {t("newFeature")}
-            </Button>
-          </div>
+          <>
+            <div className={styles.empty}>
+              <span className={styles.emptyIcon}>
+                <Icon name="gauge" size={22} />
+              </span>
+              <p className={styles.emptyTitle}>{t("emptyTitle")}</p>
+              <p className={styles.emptyBody}>{t("emptyBody")}</p>
+              <Button kind="primary" size="large" onClick={() => go({ name: "new" })}>
+                {t("newFeature")}
+              </Button>
+            </div>
+            {offerCard}
+          </>
         ) : (
           <>
             <section className={styles.hero} aria-label={t("title")}>
@@ -294,16 +359,34 @@ export function WorkScreen() {
               <p className={styles.heroSub}>{t("summary", { active: count("all"), running, review: count("review"), repos })}</p>
             </section>
             <div className={styles.bar}>
-              <div className={styles.pills} role="tablist" aria-label={t("filters")}>
-                {FILTERS.map((id) => (
-                  <button key={id} role="tab" aria-selected={filter === id} className={filter === id ? styles.pillOn : styles.pill} onClick={() => setFilter(id)}>
-                    {t(id)}
-                    <span className={styles.pillCount}>{count(id)}</span>
-                  </button>
-                ))}
+              <div className={styles.left}>
+                <div className={styles.pills} role="tablist" aria-label={t("filters")}>
+                  {FILTERS.map((id) => (
+                    <button key={id} role="tab" aria-selected={filter === id} className={filter === id ? styles.pillOn : styles.pill} onClick={() => setFilter(id)}>
+                      {t(id)}
+                      <span className={styles.pillCount}>{count(id)}</span>
+                    </button>
+                  ))}
+                </div>
+                {anyCollected && (
+                  <div className={styles.pills} role="tablist" aria-label={t("source")}>
+                    {SOURCES.map((id) => (
+                      <button key={id} role="tab" aria-selected={shown === id} className={shown === id ? styles.pillOn : styles.pill} onClick={() => setSource(id)}>
+                        {t(`src_${id}`)}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className={styles.filters}>
-                <span className={styles.keys}>{t("keys")}</span>
+                {anyCollected ? (
+                  <label className={styles.find}>
+                    <Icon name="search" size={12} />
+                    <input type="text" className={styles.findInput} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("find")} aria-label={t("findLabel")} spellCheck={false} />
+                  </label>
+                ) : (
+                  <span className={styles.keys}>{t("keys")}</span>
+                )}
                 <Button kind="ghost" aria-pressed={showCost} title={t("costTitle")} icon={<Icon name="clock" size={14} />} onClick={toggleCost}>
                   {t("cost")}
                 </Button>
@@ -318,15 +401,16 @@ export function WorkScreen() {
             {slow && <p className={styles.slow}>{t("slow")}</p>}
             <div className={styles.groups} onKeyDown={moveFocus}>
               {loads.map((l) => {
-                const list = sortRows(l.data ? rowsOf(l.repo, l.data, terminals).filter((r) => matches(r, filter)) : []);
-                if (l.data && list.length === 0) return null;
+                const list = sortRows(featuresOf(l, filter));
+                const threads = collectedOf(l.repo.path, filter);
+                if (l.data && list.length === 0 && threads.length === 0) return null;
                 return (
                   <section key={l.repo.path} className={styles.group} aria-label={l.repo.name}>
                     <div className={styles.groupHead}>
                       <h2 className={styles.groupName} title={l.repo.path}>
                         {l.repo.name}
                       </h2>
-                      {l.data && <span className={styles.groupCount}>{list.length}</span>}
+                      {l.data && <span className={styles.groupCount}>{list.length + threads.length}</span>}
                       {l.head && <span className={styles.groupMeta}>{l.head}</span>}
                     </div>
                     {l.gone ? (
@@ -336,11 +420,16 @@ export function WorkScreen() {
                     ) : l.pending ? (
                       <Skeleton />
                     ) : (
-                      <div className={styles.card}>
-                        {list.map((r) => (
-                          <Row key={r.f.id} row={r} runs={runs} />
-                        ))}
-                      </div>
+                      <>
+                        {list.length > 0 && (
+                          <div className={styles.card}>
+                            {list.map((r) => (
+                              <Row key={r.f.id} row={r} runs={runs} />
+                            ))}
+                          </div>
+                        )}
+                        <CollectedCard repo={l.repo} threads={threads} />
+                      </>
                     )}
                   </section>
                 );
@@ -348,15 +437,22 @@ export function WorkScreen() {
               {!pending && anyLoaded && count(filter) === 0 && (
                 <div className={styles.card}>
                   <p className={styles.none}>
-                    {t(`none_${filter}`)}
-                    {filter !== "all" && (
-                      <button className={styles.textLink} onClick={() => setFilter("all")}>
-                        {t("showAll")}
+                    {q ? t("none_found", { query: query.trim() }) : t(`none_${filter}`)}
+                    {q ? (
+                      <button className={styles.textLink} onClick={() => setQuery("")}>
+                        {t("clearFind")}
                       </button>
+                    ) : (
+                      filter !== "all" && (
+                        <button className={styles.textLink} onClick={() => setFilter("all")}>
+                          {t("showAll")}
+                        </button>
+                      )
                     )}
                   </p>
                 </div>
               )}
+              {offerCard}
             </div>
           </>
         )}

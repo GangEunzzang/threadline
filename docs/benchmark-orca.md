@@ -12,6 +12,7 @@ Feature IDs point to [features.md](features.md).
 4. **Easy first run.** Orca has 21 settings panes, plus tours and tips to explain them. Threadline's first run is "describe a feature" (WK-0).
 5. **Crash reports that reach us.** Orca keeps crash dumps on the user's machine only. Threadline offers an opt-in, scrubbed upload.
 6. **Clear release channels.** Orca's release candidates are reached by Shift-clicking a button. Threadline shows Stable and Beta channels, with a written changelog.
+7. **It remembers work done elsewhere.** Orca runs agents; what they did lives in each terminal. Threadline collects sessions, commits and pull requests wherever they happen, Orca's worktrees included, and groups them by issue (WS-21), and can keep its whole record off a company repository (WS-20).
 
 ## Take before v0.1
 

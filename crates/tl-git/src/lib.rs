@@ -570,6 +570,15 @@ impl Vcs for GitCli {
         git(repo, &["checkout", "--quiet", "HEAD", "--", dir]).map(|_| ())
     }
 
+    fn history(&self, repo: &Path, days: u32) -> PortResult<tl_core::capture::History> {
+        let local = |b: &str| git(repo, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{b}")]).is_ok();
+        let default_branch = self.default_branch(repo).or_else(|| ["main", "master"].into_iter().find(|b| local(b)).map(str::to_string)).or_else(|| current_branch(repo).ok()).unwrap_or_default();
+        let since = format!("--since={days}.days");
+        let log = git(repo, &["-c", "core.quotepath=off", "log", "--branches", "--remotes", "--date-order", &since, "--name-only", "--format=%x1e%H%x1f%P%x1f%an%x1f%ct%x1f%s%x1f%b%x1d"])?;
+        let refs = git(repo, &["for-each-ref", "--format=%(refname)%09%(objectname)", "refs/heads", "refs/remotes"]).unwrap_or_default();
+        Ok(parse_history(&log, &refs, default_branch))
+    }
+
     fn remove_committed(&self, repo: &Path, paths: &[String], message: &str) -> PortResult<bool> {
         if paths.is_empty() || git(repo, &["symbolic-ref", "-q", "HEAD"]).is_err() || git(repo, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).is_ok() {
             return Ok(false);
@@ -581,6 +590,51 @@ impl Vcs for GitCli {
         let commit: Vec<&str> = who.iter().copied().chain(["commit", "--quiet", "--only", "-m", message, "--"]).chain(paths.iter().map(String::as_str)).collect();
         git(repo, &commit).map(|_| true)
     }
+}
+
+/// `log` is `git log --name-only` with `%x1e%H%x1f%P%x1f%an%x1f%ct%x1f%s%x1f%b%x1d`; `refs` is `for-each-ref` with name and tip.
+pub fn parse_history(log: &str, refs: &str, default_branch: String) -> tl_core::capture::History {
+    let commits = log
+        .split('\u{1e}')
+        .filter_map(|record| {
+            let (head, files) = record.split_once('\u{1d}')?;
+            let mut f = head.split('\u{1f}');
+            let sha = f.next()?.trim().to_string();
+            let parents = f.next()?.split_whitespace().map(str::to_string).collect();
+            let author = f.next()?.to_string();
+            let at_ms = f.next()?.trim().parse::<i64>().ok()? * 1000;
+            let subject = f.next()?.to_string();
+            let body = f.next().unwrap_or("").lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").to_string();
+            let files = files.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect();
+            (!sha.is_empty()).then_some(tl_core::capture::CommitInfo { sha, parents, subject, body, author, at_ms, files })
+        })
+        .collect();
+    let mut default_tips = Vec::new();
+    let mut branches: Vec<(String, String)> = Vec::new();
+    let mut remote: Vec<(String, String)> = Vec::new();
+    for line in refs.lines() {
+        let Some((name, sha)) = line.split_once('\t') else { continue };
+        let (short, is_local) = match name.strip_prefix("refs/heads/") {
+            Some(n) => (n, true),
+            None => match name.strip_prefix("refs/remotes/").and_then(|n| n.split_once('/')) {
+                Some((_, n)) if n != "HEAD" => (n, false),
+                _ => continue,
+            },
+        };
+        if short == default_branch {
+            default_tips.push(sha.to_string());
+        } else if is_local {
+            branches.push((short.to_string(), sha.to_string()));
+        } else {
+            remote.push((short.to_string(), sha.to_string()));
+        }
+    }
+    for (name, sha) in remote {
+        if !branches.iter().any(|(n, _)| *n == name) {
+            branches.push((name, sha));
+        }
+    }
+    tl_core::capture::History { commits, default_branch, default_tips, branches }
 }
 
 pub fn init_repo(dir: &Path, message: &str) -> PortResult<()> {
@@ -646,6 +700,37 @@ pub fn has_history(repo: &Path) -> bool {
 mod tests {
 
     use super::*;
+
+    #[test]
+    fn reads_recent_history_with_merges_and_branch_tips() {
+        let dir = std::env::temp_dir().join(format!("tl-git-history-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("app")).expect("dir");
+        std::fs::write(dir.join("app/a.py"), "a\n").expect("write");
+        init_repo(&dir, "Start").expect("init");
+        let me = ["-c", "user.name=Mina", "-c", "user.email=mina@example.com"];
+        let run = |args: &[&str]| git(&dir, &me.iter().copied().chain(args.iter().copied()).collect::<Vec<_>>()).expect("git");
+        run(&["checkout", "--quiet", "-b", "feature/NEX-7-export"]);
+        std::fs::write(dir.join("app/export.py"), "x\n").expect("write");
+        run(&["add", "-A"]);
+        run(&["commit", "--quiet", "-m", "export rows"]);
+        run(&["checkout", "--quiet", "main"]);
+        run(&["merge", "--quiet", "--no-ff", "-m", "Merge pull request #5 from acme/feature/NEX-7-export\n\nNEX-7 Export rows", "feature/NEX-7-export"]);
+        run(&["checkout", "--quiet", "-b", "spike"]);
+        std::fs::write(dir.join("app/한글.py"), "y\n").expect("write");
+        run(&["add", "-A"]);
+        run(&["commit", "--quiet", "-m", "try it"]);
+        let h = GitCli.history(&dir, 30).expect("history");
+        assert_eq!(h.default_branch, "main");
+        assert_eq!(h.commits.len(), 4);
+        let merge = h.commits.iter().find(|c| c.parents.len() == 2).expect("the merge");
+        assert_eq!((merge.subject.as_str(), merge.body.as_str()), ("Merge pull request #5 from acme/feature/NEX-7-export", "NEX-7 Export rows"));
+        assert_eq!(h.default_tips, [merge.sha.clone()]);
+        let spike = h.commits.iter().find(|c| c.subject == "try it").expect("the spike");
+        assert_eq!((spike.author.as_str(), spike.files.as_slice()), ("Mina", &["app/한글.py".to_string()][..]));
+        assert!(h.branches.iter().any(|(n, sha)| n == "spike" && *sha == spike.sha) && h.branches.iter().any(|(n, _)| n == "feature/NEX-7-export"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn the_record_can_leave_a_repository_without_touching_other_work() {

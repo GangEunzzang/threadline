@@ -76,6 +76,7 @@ fn setup(script: Vec<AgentEvent>, checks_ok: bool) -> Setup {
     let prs = Arc::new(ListedPrs::default());
     let ports = Ports {
         records: tl_core::ports::in_repo(),
+        capture: Arc::new(tl_testkit::MemoryCapture::default()),
         providers: Arc::new(Vec::new),
         computer: Arc::new(tl_testkit::MemoryComputerPrefs::default()),
         probes: Arc::new(tl_testkit::FakeProbes::default()),
