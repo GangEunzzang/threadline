@@ -278,6 +278,25 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
                 _ => Ok(Out::new(hits.clone(), show::domain_hits(&json!(endpoints), "No endpoint has that path."))),
             }
         }
+        ["ci"] => {
+            let repo = ctx.repo()?;
+            let view: tl_core::ci::CiView = parse(ctx.call(Request::CiList { repo: repo.clone(), refresh: Some(true) })?)?;
+            let here = place::branch();
+            match here.and_then(|b| view.prs.iter().find(|p| p.branch == b)) {
+                Some(pr) => {
+                    let v = ctx.call(Request::CiGet { repo, pr: pr.number.to_string() })?;
+                    let detail: tl_core::ci::CiDetail = parse(v.clone())?;
+                    Ok(Out { result: v, text: show::ci(&detail), code: u8::from(detail.pr.state == tl_core::ci::CiState::Failed) })
+                }
+                None => Ok(Out::new(serde_json::to_value(&view).unwrap_or_default(), show::ci_list(&view))),
+            }
+        }
+        ["ci", pr] => {
+            let repo = ctx.repo()?;
+            let v = ctx.call(Request::CiGet { repo, pr: pr.to_string() })?;
+            let detail: tl_core::ci::CiDetail = parse(v.clone())?;
+            Ok(Out { result: v, text: show::ci(&detail), code: u8::from(detail.pr.state == tl_core::ci::CiState::Failed) })
+        }
         ["tidy"] => {
             let repo = ctx.repo()?;
             let v = ctx.call(Request::TidyGet { repo })?;

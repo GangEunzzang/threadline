@@ -1025,6 +1025,18 @@ pub enum Request {
     /// Makes a feature out of a collected thread; the thread keeps its history.
     #[serde(rename = "threads.adopt")]
     ThreadsAdopt { repo: String, id: String },
+    /// Remote checks of your open pull requests in a repository; `refresh` asks the host now.
+    #[serde(rename = "ci.list")]
+    CiList { repo: String, #[serde(default)] #[ts(optional)] refresh: Option<bool> },
+    /// One pull request (a number, `#12`, its address or its branch) with what failed and the relevant part of the failing jobs' logs.
+    #[serde(rename = "ci.get")]
+    CiGet { repo: String, pr: String },
+    /// Sends the failing log to the session that can fix it: the feature's agent, an agent in a Threadline terminal, or back to copy.
+    #[serde(rename = "ci.send")]
+    CiSend { repo: String, pr: String },
+    /// Saves whether checks are watched and whether ready pull requests are merged for the repository.
+    #[serde(rename = "ci.set")]
+    CiSet { repo: String, settings: tl_core::ci::CiSettings },
     /// The feature's agent browser as its pane shows it.
     #[serde(rename = "agent_browser.get")]
     AgentBrowserGet { repo: String, id: FeatureId },
@@ -1315,6 +1327,8 @@ pub enum DaemonEvent {
     AgentBrowser { repo: String, id: String },
     /// What is collected for a repository from outside Threadline changed: a session, its state, or the threads.
     Capture { repo: String },
+    /// The checks of a repository's open pull requests changed; `notice` when one failed, became ready to merge or was merged.
+    Ci { repo: String, notice: Option<tl_core::ci::CiNotice> },
 }
 
 /// Where a phone request may go.

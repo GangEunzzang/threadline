@@ -364,3 +364,59 @@ pub fn endpoint(v: &serde_json::Value) -> String {
     }
     out.join("\n")
 }
+
+fn ci_state(pr: &tl_core::ci::PrWatch) -> String {
+    use tl_core::ci::{CiState, ReviewState};
+    let (done, all) = pr.progress();
+    let review = match pr.review {
+        ReviewState::Approved => " · approved",
+        ReviewState::ChangesRequested => " · changes requested",
+        ReviewState::Required => " · review required",
+        ReviewState::None => "",
+    };
+    match pr.state {
+        CiState::Failed => format!("failed: {}", pr.failing_names().join(", ")),
+        CiState::Running => format!("running {done}/{all}"),
+        CiState::Ready => format!("ready to merge{review}"),
+        CiState::Passed => format!("checks passed{review}{}", match pr.merge_state.as_str() {
+            "dirty" => " · conflicts",
+            "behind" => " · behind its base",
+            _ if pr.draft => " · draft",
+            _ => "",
+        }),
+        CiState::None => "no checks".to_string(),
+    }
+}
+
+/// Your open pull requests and where their checks stand, one per line.
+pub fn ci_list(view: &tl_core::ci::CiView) -> String {
+    if let Some(problem) = &view.problem {
+        return problem.text();
+    }
+    if !view.settings.watch {
+        return "Watching pull request checks is off for this repository. Turn it on in Settings → Pull request checks.".into();
+    }
+    if view.prs.is_empty() {
+        return "No open pull requests of yours here.".into();
+    }
+    view.prs.iter().map(|p| format!("#{:<5} {}  ({} · {})", p.number, clip(&p.title, 60), ci_state(p), p.branch)).collect::<Vec<_>>().join("\n")
+}
+
+/// One pull request's checks; when something failed, the message with the relevant part of the log.
+pub fn ci(d: &tl_core::ci::CiDetail) -> String {
+    let pr = &d.pr;
+    let mut out = vec![format!("#{} {} ({})", pr.number, pr.title, ci_state(pr)), format!("{} · {} at {}", pr.url, pr.branch, pr.head.chars().take(8).collect::<String>())];
+    if d.prompt.is_empty() {
+        let (done, all) = pr.progress();
+        if all > 0 {
+            out.push(format!("{done} of {all} checks finished."));
+        }
+        return out.join("\n");
+    }
+    out.push(String::new());
+    out.push(d.prompt.clone());
+    if let Some(note) = &d.log_note {
+        out.push(format!("\n(A log couldn't be read: {note})"));
+    }
+    out.join("\n")
+}

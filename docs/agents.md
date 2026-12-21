@@ -76,6 +76,7 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `list_domains` | A backend's domain map read from its code: areas of domains with their folders and endpoint, table, doc and recent-commit counts; `find` searches domains by name, endpoints by path and tables by name | `threadline domains`, `threadline domains find <text>` |
 | `get_domain` | One domain: endpoints (method, full path, handler file and line, guards, models; 100 a page, narrowed by `find` and `method`), tables with relations, jobs, docs, recent commits and tests | `threadline domains show <id>` |
 | `find_endpoint` | The endpoint that answers a path, whatever its parameters are called: its domain, handler, guards, models with where they are defined, and docs that mention it | `threadline endpoint [METHOD] <path>` |
+| `pr_checks` | Remote CI of a pull request: its checks and, when one failed, the failing step, the failed tests and the end of the job's log; without `pr`, your open pull requests with their state | `threadline ci <pr>` |
 | `tidy_suggestions` | Clean-ups of the map and docs index waiting for review | `threadline tidy` |
 | `tidy` | Ask the agent for clean-ups (`look: true`), or accept and reject them (needs `confirm: true`) | `threadline tidy run` / `accept` / `reject` |
 | `best_of_n` | Run the same task on 2–4 attempts at once, each in its own folder, with different agents or models | `threadline attempts start FEAT-3` |
@@ -272,6 +273,7 @@ arrives as your next message. When you are done, end with a short summary of wha
     threadline threads show ENG-12     one collected thread: sessions with what was asked, commits, pull requests, changed folders
     threadline domains                 a backend's domains with endpoint, table and doc counts (domains show <id>, domains find <text>)
     threadline endpoint POST /orders   the endpoint behind a path: handler file and line, guards, models
+    threadline ci 214                  remote CI of a pull request: what failed, the failing step and the end of its log (exit 1 when it failed; without a number: the pull request of the branch you are on)
     threadline tidy run --wait         ask the agent for clean-ups of the map and docs index, then list them (threadline tidy)
     threadline tidy accept <id>…       apply proposals and commit them (--all for every one); threadline tidy reject <id>… turns them down
     threadline attempts start FEAT-4   run the same task on 2–4 attempts (--agents claude,codex[:model], --prompt)
