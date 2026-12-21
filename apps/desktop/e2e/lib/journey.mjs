@@ -18,6 +18,11 @@ export class Journey {
     return this.client.call(method, params);
   }
 
+  /** Stops the background service and starts it again on the same data folder, as quitting and reopening the app does. Set by run.mjs. */
+  async restartDaemon() {
+    throw new Error("this harness can't restart the daemon");
+  }
+
   /** Runs one step and keeps a screenshot of how the screen looked after it, or when it failed. */
   async step(name, fn) {
     this.evidence.begin(this.name, name);

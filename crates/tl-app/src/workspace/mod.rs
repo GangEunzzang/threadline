@@ -21,6 +21,11 @@ impl App {
         Ok(feature.last_run.map(|r| PathBuf::from(r.worktree)).filter(|p| p.exists()).unwrap_or_else(|| self.repo().to_path_buf()))
     }
 
+    /// Where the feature's files are now, without making anything: its own folder once the agent has started, otherwise the repository.
+    pub fn files_dir(&self, id: &FeatureId) -> AppResult<PathBuf> {
+        self.feature_dir(id)
+    }
+
     /// Opens the feature's folder in an editor or Finder, making the folder first when the agent hasn't yet.
     pub fn open_in(&self, id: &FeatureId, app: tl_core::OpenApp) -> AppResult<String> {
         let feature = self.load(id)?;

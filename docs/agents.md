@@ -95,6 +95,19 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `browser_tabs` | List, open, switch and close tabs | `threadline browser tabs` / `tab new` / `tab switch 2` |
 | `browser_eval` | Run JavaScript on the app under development (localhost or the preview only) | `threadline browser eval "document.title"` |
 | `browser_close` | Close the feature's browser | `threadline browser close` |
+| `device_list` / `device_attach` | Simulators, emulators and devices on this Mac; attach a booted one | `threadline device list` / `device attach [name]` |
+| `device_snapshot` | The screen as an accessibility tree with refs (`e3`) to tap | `threadline device snapshot [--interactive]` |
+| `device_tap` / `device_gesture` | Tap a ref, a label or a 0..1 position; swipe or long-press | `threadline device tap e3` / `swipe 0.5 0.8 0.5 0.2` |
+| `device_type` / `device_button` | Type at the focused field; press home, lock, back, recents, volume, enter | `threadline device type "12.50"` / `button home` |
+| `device_rotate` / `device_open_url` | Turn an Android device; open an address or an app link | `threadline device rotate landscape` / `open myapp://x` |
+| `device_install` | Install a build from the feature folder and start it, or start an app by id | `threadline device install <path>` / `launch <app id>` |
+| `device_screenshot` / `device_wait` | Save a picture (`inline: true` returns it); wait for text to show or go | `threadline device screenshot /tmp/a.png` / `wait --text "Saved"` |
+| `terminal_list` | The feature's terminal panes: id, tab, kind, title, state, focus | `threadline terminal list FEAT-3` |
+| `terminal_create` / `terminal_split` | A new shell (or agent) tab; split a pane right or down | `threadline terminal create FEAT-3` / `terminal split [pane] down` |
+| `terminal_send` | Type text and Enter into a pane; answers with `end` | `threadline terminal send <pane> "npm test"` |
+| `terminal_wait` | Until text shows, the program ends or the pane goes quiet | `threadline terminal wait <pane> --after <end> --text passed` |
+| `terminal_read` | What a pane shows, as plain text | `threadline terminal read <pane> --lines 50` |
+| `terminal_close` | Close a pane and stop what runs in it (needs `confirm: true`) | `threadline terminal close <pane>` |
 | `ship` | Open a pull request or merge (needs `confirm: true`) | `threadline ship FEAT-3` |
 | `merge_pr` | Merge the open pull request (needs `confirm: true`) | — |
 | `get_context` | One briefing for an area, path, issue key or words: rules that apply, linked docs, recent changes, open work, failing checks | `threadline context <query>` |
@@ -153,6 +166,50 @@ and reading still works. Ask them, or wait, then carry on.
 Take a snapshot before acting and again after the page changes; refs stay the same while an element is on the page.
 A ref or a CSS selector works wherever an element is asked for. `eval` runs only on localhost or the preview's
 address. Over MCP the same commands are the `browser_*` tools with `id` for the feature.
+
+## Test the app on a simulator or emulator
+
+Each feature can attach one booted iOS simulator, Android emulator or Android device. The person sees it live in the
+feature's **Device** pane with a log of what you did, and can take over; while they drive, actions answer `rejected`
+and looking still works. You can't boot a device: when none is running, ask the person to boot one in the pane.
+
+    threadline device list                        # what is there, and which are booted
+    threadline device attach                      # the only booted one, or: attach "iPhone 17 Pro"
+    threadline device snapshot --interactive      # - TextField "Amount" [ref=e3]  - Button "Add expense" [ref=e4]
+    threadline device tap e3                      # or an exact label: tap "Add expense"; or a position: tap 0.5 0.73
+    threadline device type "12.50"
+    threadline device button enter                # home, lock, enter, backspace; Android also back, recents, volume_up
+    threadline device wait --text "Saved 12.50"
+    threadline device screenshot /tmp/budget.png  # and: record /tmp/flow.mp4 --seconds 8
+
+- Take a snapshot before acting and again after the screen changes: refs point into the last snapshot. Positions are
+  0..1 from the top left of the screen as it is turned now, so the same numbers work on every device size.
+- `swipe x1 y1 x2 y2 [--duration ms]` scrolls and drags; `press` (or `tap --hold ms`) is a long press.
+- `open <url>` opens a web address or an app link; `install <path>` puts a built `.app` or `.apk` from the feature
+  folder on the device and starts it when its id can be read; `launch <app id>` starts an installed app.
+- `rotate` works on Android only, and nothing can pinch: `simctl`, `idb` and `adb` send one finger at a time. The
+  answer says so; use the app's own controls or ask the person.
+- Over MCP the same commands are the `device_*` tools with `id` for the feature.
+
+## Run commands in the feature's terminals
+
+A feature's terminals are real shells in its folder that the person sees in the feature's **Terminal**. Open your own
+pane rather than typing into one the person uses, and close it when you are done.
+
+    threadline terminal create --title "tests"     # prints the pane id; --agent claude|codex starts an agent instead
+    threadline terminal send <pane> "npm test"     # prints where the output stood: --after 412
+    threadline terminal wait <pane> --after 412 --text "passed" --timeout 120
+    threadline terminal read <pane> --lines 50     # plain text, secrets masked
+    threadline terminal split <pane> down          # a second shell under it
+    threadline terminal close <pane>
+
+- `wait` returns when the text shows (exit 0), the program ends (`--exit`), or nothing was printed for `--idle`
+  seconds (2 by default when nothing else is asked). It exits 124 on a timeout and 1 when the program ended first.
+  Always pass `--after` with the `end` that `send` printed, so output from before your command doesn't match.
+- One `send` types at most 16 KB; put long input in a file. `send "\u0003"` over MCP, or `--no-enter`, sends keys
+  without Enter. A feature holds at most 24 panes.
+- Over MCP the same commands are the `terminal_*` tools. `terminal_close` needs `confirm: true`: close panes you
+  opened, and ask before closing one the person opened.
 
 ## Examples
 
@@ -287,10 +344,15 @@ arrives as your next message. When you are done, end with a short summary of wha
     threadline handoff FEAT-4 --to codex  hand off with a written note (--draft prints it, --note-file sends yours)
     threadline browser open [url]      the feature's headless browser: open, goto, back, reload, snapshot, click, fill,
                                        type, select, press, scroll, screenshot, console, network, wait, tabs, tab, eval, close
-    threadline terminals open FEAT-4   a new shell in the feature's folder (--agent claude|codex for an agent); prints its pane
-    threadline terminals list FEAT-4   terminals open in the feature's folder
-    threadline terminals read <pane>   what a terminal shows
-    threadline terminals send <pane> "npm test"
+    threadline device attach [name]    the feature's simulator, emulator or device: list, attach, detach, snapshot, tap, press,
+                                       swipe, type, button, rotate, open, install, launch, screenshot, record, wait
+    threadline terminal create FEAT-4  a new shell in the feature's folder (--agent claude|codex, --title); prints its pane
+    threadline terminal list FEAT-4    terminals open in the feature's folder
+    threadline terminal split [pane] [right|down]   split a pane (the focused one by default)
+    threadline terminal read <pane>    what a terminal shows (--lines n, --after <end>)
+    threadline terminal send <pane> "npm test"       types it and Enter; prints the output's end for wait --after
+    threadline terminal wait <pane> --after <end> --text passed   or --exit, or --idle <s>; exit 124 on --timeout
+    threadline terminal rename <pane> "dev server"   and: threadline terminal close <pane>
     threadline context <query>         one briefing: rules, docs, recent changes, open work, failing checks (--budget, --json)
     threadline rules                   the agent rule files by layer
     threadline mcp                     the MCP server

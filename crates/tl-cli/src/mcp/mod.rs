@@ -1,5 +1,7 @@
 mod browser;
+mod device;
 mod session;
+mod terminal;
 mod tools;
 
 use serde_json::{json, Value};

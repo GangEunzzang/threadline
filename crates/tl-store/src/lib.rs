@@ -56,6 +56,12 @@ impl SqliteEventStore {
                name TEXT NOT NULL,
                text TEXT NOT NULL
              );
+             CREATE TABLE IF NOT EXISTS quick_commands (
+               position INTEGER PRIMARY KEY,
+               id TEXT NOT NULL,
+               name TEXT NOT NULL,
+               command TEXT NOT NULL
+             );
              CREATE TABLE IF NOT EXISTS term_layouts (
                feature_id TEXT PRIMARY KEY,
                layout TEXT NOT NULL
@@ -150,6 +156,25 @@ impl EventStore for SqliteEventStore {
         tx.execute("DELETE FROM prompts", []).map_err(err)?;
         for (i, p) in prompts.iter().enumerate() {
             tx.execute("INSERT INTO prompts (position, id, name, text) VALUES (?1, ?2, ?3, ?4)", params![i as i64, p.id, p.name, p.text]).map_err(err)?;
+        }
+        tx.commit().map_err(err)
+    }
+
+    fn quick_commands(&self) -> PortResult<Vec<tl_core::quick::QuickCommand>> {
+        let conn = self.lock()?;
+        let mut stmt = conn.prepare("SELECT id, name, command FROM quick_commands ORDER BY position").map_err(err)?;
+        let rows = stmt
+            .query_map([], |r| Ok(tl_core::quick::QuickCommand { id: r.get(0)?, name: r.get(1)?, command: r.get(2)? }))
+            .map_err(err)?;
+        rows.map(|r| r.map_err(err)).collect()
+    }
+
+    fn set_quick_commands(&self, commands: &[tl_core::quick::QuickCommand]) -> PortResult<()> {
+        let mut conn = self.lock()?;
+        let tx = conn.transaction().map_err(err)?;
+        tx.execute("DELETE FROM quick_commands", []).map_err(err)?;
+        for (i, c) in commands.iter().enumerate() {
+            tx.execute("INSERT INTO quick_commands (position, id, name, command) VALUES (?1, ?2, ?3, ?4)", params![i as i64, c.id, c.name, c.command]).map_err(err)?;
         }
         tx.commit().map_err(err)
     }
@@ -399,6 +424,18 @@ fn html_title(text: &str) -> Option<String> {
     (!title.is_empty()).then(|| title.to_string())
 }
 
+/// A file read while it may still be written: whatever is whole so far, without a character cut in half at the end.
+fn draft_text(file: &Path) -> Option<String> {
+    let bytes = fs::read(file).ok()?;
+    Some(match String::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(e) => {
+            let upto = e.utf8_error().valid_up_to();
+            String::from_utf8_lossy(&e.as_bytes()[..upto]).into_owned()
+        }
+    })
+}
+
 fn variant_from(file: &Path, key: &str, path: String) -> Option<DesignVariant> {
     let text = fs::read_to_string(file).ok()?;
     let title = html_title(&text).unwrap_or_else(|| key.to_string());
@@ -460,6 +497,30 @@ impl DesignFiles for RepoDesignFiles {
         Ok(DesignVariant { key: key.into(), title, path: format!("{dir}/{key}.html"), covers: Vec::new(), route: None, files: Vec::new() })
     }
 
+    fn drafts(&self, worktree: &Path, dir: &str) -> Vec<(String, u64)> {
+        let Ok(entries) = fs::read_dir(worktree.join(dir)) else { return Vec::new() };
+        let mut out: Vec<(String, u64)> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "html") && p.file_stem().is_some_and(|s| !s.to_string_lossy().contains('.')))
+            .filter_map(|p| {
+                let meta = fs::metadata(&p).ok().filter(|m| m.len() <= MAX_DESIGN_BYTES)?;
+                let changed = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as u64);
+                Some((format!("{dir}/{}", p.file_name()?.to_string_lossy()), changed ^ meta.len().rotate_left(40)))
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
+    fn draft(&self, worktree: &Path, path: &str) -> Option<String> {
+        if path.contains("..") {
+            return None;
+        }
+        let file = worktree.join(path);
+        fs::metadata(&file).is_ok_and(|m| m.len() <= MAX_DESIGN_BYTES).then(|| draft_text(&file)).flatten()
+    }
+
     fn live_options(&self, worktree: &Path, dir: &str) -> Vec<tl_core::LiveOption> {
         fs::read_to_string(worktree.join(dir).join("options.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
     }
@@ -509,6 +570,20 @@ impl DesignFiles for RepoDesignFiles {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_saved_terminal_commands_in_order() {
+        let store = SqliteEventStore::in_memory().expect("opens");
+        assert!(store.quick_commands().expect("reads").is_empty());
+        let list = vec![
+            tl_core::quick::QuickCommand { id: "q1".into(), name: "Test".into(), command: "pnpm test".into() },
+            tl_core::quick::QuickCommand { id: "q2".into(), name: "Log".into(), command: "git log {base}..{branch}".into() },
+        ];
+        store.set_quick_commands(&list).expect("saves");
+        assert_eq!(store.quick_commands().expect("reads"), list);
+        store.set_quick_commands(&list[1..]).expect("replaces");
+        assert_eq!(store.quick_commands().expect("reads"), list[1..]);
+    }
 
     #[test]
     fn keeps_how_much_run_evidence_to_keep() {
@@ -614,6 +689,27 @@ mod tests {
         assert_eq!(events.len(), 2);
         assert_eq!(events[1].kind, EventKind::SpecApproved);
         assert_eq!(store.feature_ids().expect("ids"), vec![a, b]);
+    }
+
+    #[test]
+    fn reads_design_files_while_they_are_written() {
+        let root = std::env::temp_dir().join(format!("tl-store-drafts-{}", std::process::id()));
+        let dir = "threadline/designs/cart/v1";
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join(dir)).expect("dir");
+        let whole = "<p>가나다</p>".as_bytes();
+        fs::write(root.join(dir).join("A.html"), &whole[..whole.len() - 6]).expect("write");
+        fs::write(root.join(dir).join("A.r2.html"), "<p>edited</p>").expect("write");
+        fs::write(root.join(dir).join("A.timeline.json"), "{}").expect("write");
+        let first = RepoDesignFiles.drafts(&root, dir);
+        assert_eq!(first.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(), vec!["threadline/designs/cart/v1/A.html"], "only options, not revisions or recordings");
+        assert_eq!(RepoDesignFiles.draft(&root, &first[0].0).as_deref(), Some("<p>가나"), "a character cut in half is left off");
+        fs::write(root.join(dir).join("A.html"), whole).expect("write");
+        let second = RepoDesignFiles.drafts(&root, dir);
+        assert_ne!(first[0].1, second[0].1, "the stamp changes when the file grows");
+        assert_eq!(RepoDesignFiles.draft(&root, &second[0].0).as_deref(), Some("<p>가나다</p>"));
+        assert!(RepoDesignFiles.draft(&root, "threadline/designs/../x.html").is_none());
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

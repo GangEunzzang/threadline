@@ -120,6 +120,8 @@ const baseEnv = {
   GH_TOKEN: "",
   GITHUB_TOKEN: "",
   GIT_TERMINAL_PROMPT: "0",
+  // No journey reaches a real simulator, emulator or device: the Device pane's tools come only from the folders a journey names.
+  THREADLINE_DEVICE_TOOL_DIRS: join(work, "no-device-tools"),
 };
 for (const k of ["THREADLINE_RUN_DIR", "THREADLINE_SCREEN", "THREADLINE_JOURNEYS", "THREADLINE_DATA_DIR", "THREADLINE_SOCKET", "THREADLINE_FEATURE", "THREADLINE_REPO"]) delete baseEnv[k];
 Object.assign(process.env, { GIT_AUTHOR_NAME: "Threadline E2E", GIT_AUTHOR_EMAIL: "e2e@threadline.invalid", GIT_COMMITTER_NAME: "Threadline E2E", GIT_COMMITTER_EMAIL: "e2e@threadline.invalid" });
@@ -164,7 +166,7 @@ try {
       const more = typeof extra === "function" ? extra({ work, home, dataDir, fakeDir, journey: name }) : (extra ?? {});
       const env = { ...baseEnv, THREADLINE_DATA_DIR: dataDir, TL_FAKE_DIR: fakeDir, ...more };
       process.env.TL_FAKE_DIR = fakeDir;
-      const daemon = await startDaemon({ dataDir, env, log: join(work, `${slug}-daemon.log`) });
+      let daemon = await startDaemon({ dataDir, env, log: join(work, `${slug}-daemon.log`) });
       bridge.client = daemon.client;
       const fn = code?.[name];
       const context = await browser.newContext({ viewport, colorScheme: "light", locale: "en-US", permissions: engine === chromium ? ["clipboard-read", "clipboard-write"] : [] });
@@ -172,6 +174,12 @@ try {
       const page = await context.newPage();
       page.setDefaultTimeout(10_000);
       const t = new Journey({ name, page, context, client: daemon.client, work, fakeDir, evidence, ui, home });
+      t.restartDaemon = async () => {
+        await stopDaemon(daemon);
+        daemon = await startDaemon({ dataDir, env, log: join(work, `${slug}-daemon.log`) });
+        bridge.client = daemon.client;
+        t.client = daemon.client;
+      };
       const started = Date.now();
       let ok = true;
       let live;

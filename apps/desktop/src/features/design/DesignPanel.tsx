@@ -222,18 +222,19 @@ function Start({ repo, feature }: { repo: string; feature: FeatureView }) {
   );
 }
 
-type Editing = { round: number; key: string };
+type Editing = { round: number; key: string; replay?: boolean };
 
 export function DesignPanel({ repo, feature, wide, onWide, onEditing }: { repo: string; feature: FeatureView; wide?: boolean; onWide?: (wide: boolean) => void; onEditing?: (on: boolean) => void }) {
   const t = useT(text);
   const onMac = useRecordOnMac(repo);
   const [view, setView] = useState<"board" | "canvas">("board");
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [assembling, setAssembling] = useState(false);
   const wasWide = useRef(false);
   useEffect(() => () => onEditing?.(false), []); // eslint-disable-line react-hooks/exhaustive-deps -- tells the screen once, when the panel goes away
-  const edit = (round: number, v: DesignVariant) => {
+  const edit = (round: number, v: DesignVariant, replay = false) => {
     wasWide.current = !!wide;
-    setEditing({ round, key: v.key });
+    setEditing({ round, key: v.key, replay });
     onEditing?.(true);
     onWide?.(true);
   };
@@ -291,7 +292,7 @@ export function DesignPanel({ repo, feature, wide, onWide, onEditing }: { repo: 
 
   const editRound = editing ? rounds.find((r) => r.round === editing.round) : undefined;
   const editVariant = editRound?.variants.find((v) => v.key === editing?.key);
-  if (editing && editRound && editVariant) return <DesignEditor key={`${editing.round}-${editing.key}`} repo={repo} feature={feature} round={editRound} variant={editVariant} onClose={stopEditing} />;
+  if (editing && editRound && editVariant) return <DesignEditor key={`${editing.round}-${editing.key}`} repo={repo} feature={feature} round={editRound} variant={editVariant} replay={editing.replay} onClose={stopEditing} />;
   const approvedRound = design?.approved ? rounds.find((r) => r.variants.some((v) => v.path === design.approved?.path)) : undefined;
   const notInCode = design?.approved && approvedRound && feature.build_started ? design.edits.filter((e) => e.round === approvedRound.round && e.key === design.approved?.key && !e.sent && e.after_build).length : 0;
   const canEdit = (r: DesignRound | undefined, v: DesignVariant) => !!r && !v.route && !r.running && r.revising !== v.key;
@@ -378,10 +379,10 @@ export function DesignPanel({ repo, feature, wide, onWide, onEditing }: { repo: 
         (!current.running && current.variants.length === 0 ? (
           <Notice>{t("noDesigns")}</Notice>
         ) : (
-          view === "board" && !current.running ? (
-            <Board repo={repo} feature={feature} round={current} locked={locked} onOpen={setOpen} onEdit={(v) => edit(current.round, v)} />
+          view === "board" && !current.running && !assembling ? (
+            <Board repo={repo} feature={feature} round={current} locked={locked} onOpen={setOpen} onEdit={(v) => edit(current.round, v)} onReplay={(v) => edit(current.round, v, true)} />
           ) : (
-            <Canvas repo={repo} feature={feature} round={current} locked={locked} onOpen={setOpen} onEdit={(v) => edit(current.round, v)} />
+            <Canvas repo={repo} feature={feature} round={current} locked={locked} onOpen={setOpen} onEdit={(v) => edit(current.round, v)} onReplay={(v) => edit(current.round, v, true)} onAssembling={setAssembling} />
           )
         ))
       )}
