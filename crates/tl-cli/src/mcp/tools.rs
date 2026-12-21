@@ -144,7 +144,7 @@ pub const TOOLS: &[Tool] = &[
         name: "draft_designs",
         title: "Draft designs",
         description: "Asks an agent for a few design options for the feature's screen. Takes minutes; wait_for the feature, then list them with get_feature (designs) and choose with pick_design.",
-        schema: || with_id(json!({ "brief": { "type": "string", "description": "What the options should explore." }, "references": { "type": "array", "items": { "type": "string" }, "description": "Paths of reference images." } }), &["brief"]),
+        schema: || with_id(json!({ "brief": { "type": "string", "description": "What the options should explore." }, "references": { "type": "array", "items": { "type": "string" }, "description": "Paths of reference images." }, "design_set": { "type": "string", "description": "The id of the design set to draw with, when the repository has several. Leave out to use the feature's." } }), &["brief"]),
         read_only: false,
         destructive: false,
         run: draft_designs,
@@ -900,7 +900,8 @@ fn draft_designs(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     let brief = need(args, "brief")?.to_string();
     let references = args.get("references").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect());
     let repo = s.repo(args)?;
-    let f: FeatureView = parse(s.call(Request::DesignStart { repo, id: id.clone(), brief, allow_commands: None, references })?)?;
+    let set = args.get("design_set").and_then(Value::as_str).map(str::to_string);
+    let f: FeatureView = parse(s.call(Request::DesignStart { repo, id: id.clone(), brief, allow_commands: None, references, set })?)?;
     Ok(feature_reply(&f, format!("Drafting designs for {id}. wait_for it, then get_feature shows the options.")))
 }
 

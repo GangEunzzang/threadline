@@ -178,9 +178,9 @@ function RepoScreens({ repo, view }: { repo: RepoInfo; view: View }) {
       {view.name === "designs" && <DesignsScreen repo={repo} />}
       {view.name === "screen" && <ScreenPage key={view.screen} repo={repo} screen={view.screen} fallback={<ScreenDetail repo={repo} screen={view.screen} />} />}
       {view.name === "design" && <ScreenDetail key={view.screen} repo={repo} screen={view.screen} />}
-      {view.name === "system" && <SystemScreen repo={repo} />}
+      {view.name === "system" && <SystemScreen repo={repo} set={view.set} />}
       {view.name === "system-start" && <StartScreen repo={repo} />}
-      {view.name === "system-edit" && <EditorScreen repo={repo} />}
+      {view.name === "system-edit" && <EditorScreen key={view.set ?? ""} repo={repo} set={view.set} />}
       {view.name === "settings" && <SettingsScreen repo={repo} />}
       {view.name === "bots" && <BotsScreen repo={repo} />}
       {view.name === "shortcuts" && <ShortcutsScreen />}

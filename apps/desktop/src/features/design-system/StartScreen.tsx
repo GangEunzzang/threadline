@@ -6,14 +6,15 @@ import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
-import { useFork, useImport, usePresets, useSystem } from "./api";
+import { useCreateSet, usePresets, useSets } from "./api";
 import { Swatch } from "./Swatch";
 import styles from "./System.module.css";
 
 const text: Dict<
   | "systemFont" | "openSource" | "radius" | "dialogTitle" | "dialogFilter" | "designs" | "designSystem" | "startingPoint" | "title" | "lead"
   | "haveTokens" | "importBody" | "importFile" | "legal" | "fork" | "forkInto" | "nameIt" | "tokens" | "license" | "licenseKept"
-  | "source" | "writtenTo" | "replaces" | "ownStay" | "forkAs"
+  | "source" | "writtenTo" | "addedNext" | "forkAs" | "otherWays" | "learn" | "learnBody" | "learnAction" | "wholeRepo" | "duplicate" | "duplicateBody" | "duplicateAction"
+  | "blank" | "blankBody" | "blankAction" | "blankName" | "copyOf" | "codeName" | "appFolder" | "setToCopy"
 > = {
   en: {
     systemFont: "System font",
@@ -38,9 +39,24 @@ const text: Dict<
     licenseKept: "{license} notice kept",
     source: "Source",
     writtenTo: "Written to",
-    replaces: "This replaces {name} in threadline/design-system.",
-    ownStay: "Your own token files stay as they are.",
+    addedNext: "It is added next to your other sets. The default stays as it is until you change it.",
     forkAs: "Fork {preset} as {name}",
+    otherWays: "Other ways to start",
+    learn: "Learn from code.",
+    learnBody: " A set that reads an app folder’s own token files and follows them as they change.",
+    learnAction: "Learn",
+    wholeRepo: "Whole repository",
+    duplicate: "Duplicate a set.",
+    duplicateBody: " A copy of its tokens, themes and notes that you can change freely.",
+    duplicateAction: "Duplicate",
+    blank: "Start blank.",
+    blankBody: " An empty set; add tokens one by one in the editor.",
+    blankAction: "Create",
+    blankName: "New set",
+    copyOf: "{name} copy",
+    codeName: "{name} code",
+    appFolder: "App folder to learn from",
+    setToCopy: "Set to duplicate",
   },
   ko: {
     systemFont: "시스템 글꼴",
@@ -65,9 +81,24 @@ const text: Dict<
     licenseKept: "{license} 고지 유지",
     source: "출처",
     writtenTo: "저장 위치",
-    replaces: "threadline/design-system에 있던 {name} 대신 들어가요.",
-    ownStay: "직접 만든 토큰 파일은 그대로 둬요.",
+    addedNext: "다른 세트 옆에 추가돼요. 기본 세트는 바꾸기 전까지 그대로예요.",
     forkAs: "{name} 이름으로 {preset} 포크",
+    otherWays: "다른 시작 방법",
+    learn: "코드에서 배우기.",
+    learnBody: " 앱 폴더의 토큰 파일을 읽고, 파일이 바뀌면 따라가는 세트.",
+    learnAction: "배우기",
+    wholeRepo: "저장소 전체",
+    duplicate: "세트 복제.",
+    duplicateBody: " 토큰, 테마, 메모를 복사해 자유롭게 고칠 수 있는 세트.",
+    duplicateAction: "복제",
+    blank: "빈 세트로 시작.",
+    blankBody: " 빈 세트. 편집기에서 토큰을 하나씩 추가.",
+    blankAction: "만들기",
+    blankName: "새 세트",
+    copyOf: "{name} 복사본",
+    codeName: "{name} 코드",
+    appFolder: "배울 앱 폴더",
+    setToCopy: "복제할 세트",
   },
 };
 
@@ -101,18 +132,29 @@ function PresetCard({ preset, selected, onSelect }: { preset: PresetInfo; select
 export function StartScreen({ repo }: { repo: RepoInfo }) {
   const t = useT(text);
   const presets = usePresets();
-  const system = useSystem(repo.path);
+  const sets = useSets(repo.path);
   const go = useRoute((s) => s.go);
-  const fork = useFork(repo.path);
-  const importFile = useImport(repo.path);
+  const create = useCreateSet(repo.path);
   const [picked, setPicked] = useState<string>("carbon");
   const [name, setName] = useState("");
+  const [app, setApp] = useState("");
+  const [copy, setCopy] = useState("");
   const preset = presets.data?.find((p) => p.id === picked);
-  const defaultName = `${repo.name} UI`;
+  const taken = (sets.data?.sets ?? []).map((s) => s.name.toLowerCase());
+  const free = (base: string) => {
+    let next = base;
+    for (let n = 2; taken.includes(next.toLowerCase()); n++) next = `${base} ${n}`;
+    return next;
+  };
+  const defaultName = free(`${repo.name} UI`);
+  const real = (sets.data?.sets ?? []).filter((s) => s.tokens > 0);
+  const source = real.find((s) => s.id === copy) ?? real[0];
+  const edit = (c: { id: string }) => go({ name: "system-edit", set: c.id });
+  const show = (c: { id: string }) => go({ name: "system", set: c.id });
 
   const pickFile = async () => {
     const file = await open({ title: t("dialogTitle"), filters: [{ name: t("dialogFilter"), extensions: ["css", "scss", "json"] }] });
-    if (typeof file === "string") importFile.mutate(file, { onSuccess: () => go({ name: "system-edit" }) });
+    if (typeof file === "string") create.mutate({ name: "", from: { from: "file", file } }, { onSuccess: edit });
   };
 
   return (
@@ -134,11 +176,60 @@ export function StartScreen({ repo }: { repo: RepoInfo }) {
               <strong>{t("haveTokens")}</strong>
               {t("importBody")}
             </span>
-            <Button onClick={() => void pickFile()} disabled={importFile.isPending}>
+            <Button onClick={() => void pickFile()} disabled={create.isPending}>
               {t("importFile")}
             </Button>
           </div>
-          {importFile.error && <Notice onDismiss={() => importFile.reset()}>{importFile.error.message}</Notice>}
+          <h2 className={styles.sectionTitle}>{t("otherWays")}</h2>
+          <div className={styles.importRow}>
+            <span>
+              <strong>{t("learn")}</strong>
+              {t("learnBody")}
+            </span>
+            <span className={styles.rowActions}>
+              <select className={styles.select} aria-label={t("appFolder")} value={app} onChange={(e) => setApp(e.target.value)}>
+                <option value="">{t("wholeRepo")}</option>
+                {sets.data?.apps.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </select>
+              <Button disabled={create.isPending} onClick={() => create.mutate({ name: free(t("codeName", { name: app ? (app.split("/").pop() ?? app) : repo.name })), from: { from: "code", app: app || null } }, { onSuccess: show })}>
+                {t("learnAction")}
+              </Button>
+            </span>
+          </div>
+          {source && (
+            <div className={styles.importRow}>
+              <span>
+                <strong>{t("duplicate")}</strong>
+                {t("duplicateBody")}
+              </span>
+              <span className={styles.rowActions}>
+                <select className={styles.select} aria-label={t("setToCopy")} value={source.id} onChange={(e) => setCopy(e.target.value)}>
+                  {real.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                <Button disabled={create.isPending} onClick={() => create.mutate({ name: free(t("copyOf", { name: source.name })), from: { from: "copy", set: source.id } }, { onSuccess: edit })}>
+                  {t("duplicateAction")}
+                </Button>
+              </span>
+            </div>
+          )}
+          <div className={styles.importRow}>
+            <span>
+              <strong>{t("blank")}</strong>
+              {t("blankBody")}
+            </span>
+            <Button disabled={create.isPending} onClick={() => create.mutate({ name: free(t("blankName")), from: { from: "blank" } }, { onSuccess: edit })}>
+              {t("blankAction")}
+            </Button>
+          </div>
+          {create.error && <Notice onDismiss={() => create.reset()}>{create.error.message}</Notice>}
           <p className={styles.legal}>{t("legal")}</p>
         </div>
         <aside className={styles.side} aria-label={t("fork")}>
@@ -162,14 +253,12 @@ export function StartScreen({ repo }: { repo: RepoInfo }) {
                 </dd>
               </dl>
               <span className={styles.sideTitle}>{t("writtenTo")}</span>
-              <code className={styles.path}>threadline/design-system/tokens.css</code>
-              <code className={styles.path}>threadline/design-system/tokens.json</code>
-              <code className={styles.path}>threadline/design-system/NOTICE</code>
-              {system.data?.source.managed && <p className={styles.warn}>{t("replaces", { name: system.data.source.name })}</p>}
-              {!system.data?.source.managed && system.data && system.data.files.length > 0 && <p className={styles.sideText}>{t("ownStay")}</p>}
+              <code className={styles.path}>threadline/design-sets/…/tokens.css</code>
+              <code className={styles.path}>threadline/design-sets/…/tokens.json</code>
+              <code className={styles.path}>threadline/design-sets/…/NOTICE</code>
+              {real.length > 0 && <p className={styles.sideText}>{t("addedNext")}</p>}
               <span className={styles.spacer} />
-              {fork.error && <Notice onDismiss={() => fork.reset()}>{fork.error.message}</Notice>}
-              <Button kind="primary" disabled={fork.isPending} onClick={() => fork.mutate({ preset: preset.id, name: name || defaultName }, { onSuccess: () => go({ name: "system-edit" }) })}>
+              <Button kind="primary" disabled={create.isPending} onClick={() => create.mutate({ name: name || defaultName, from: { from: "preset", preset: preset.id } }, { onSuccess: edit })}>
                 {t("forkAs", { preset: preset.name, name: name || defaultName })}
               </Button>
             </>

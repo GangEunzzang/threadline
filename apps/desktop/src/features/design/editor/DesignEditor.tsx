@@ -15,6 +15,10 @@ import { Replay } from "../assembly/replay";
 import { ReplayBar } from "../assembly/ReplayBar";
 import { statesOf } from "../assembly/timeline";
 import { EditTrail } from "../assembly/trail";
+import { looksOf, lookKey, pairsOf, useDesignSets, useMapToken, useSetViews } from "../sets/api";
+import { setFrameCss } from "../sets/frameSheet";
+import { ownVars, remap, themed, underSet, usedVars, type Look } from "../sets/remap";
+import { CompareSets, MatchPanel, SetList, ShownAs, type Compared } from "../sets/SetViews";
 import { useSendEdits, useSystemTokens } from "./api";
 import styles from "./DesignEditor.module.css";
 import { Editor } from "./editor";
@@ -28,7 +32,7 @@ import { Stage, type StageHandle } from "./Stage";
 const text: Dict<
   | "editor" | "back" | "versions" | "version" | "versionYou" | "versionAgent" | "editing" | "undo" | "redo" | "zoomIn" | "zoomOut" | "fit" | "zoom" | "saved" | "saving" | "unsaved"
   | "saveFailed" | "retry" | "properties" | "edits" | "history" | "panel" | "send" | "sendOne" | "notInCode" | "viewing" | "restore" | "backToEdit" | "loading" | "stale"
-  | "reload" | "normalised" | "sentRevising" | "duplicate" | "delete" | "group" | "tools" | "original" | "hint" | "replay" | "replayTitle" | "replaying" | "layers"
+  | "reload" | "normalised" | "sentRevising" | "duplicate" | "delete" | "group" | "tools" | "original" | "hint" | "replay" | "replayTitle" | "replaying" | "layers" | "compare" | "compareTitle" | "match"
 > = {
   en: {
     editor: "Design editor",
@@ -74,6 +78,9 @@ const text: Dict<
     replayTitle: "Watch this design come together again, then every hand edit",
     replaying: "Replay of {title}",
     layers: "Layers",
+    compare: "Compare",
+    compareTitle: "See this design under two or three design sets side by side",
+    match: "Set",
   },
   ko: {
     editor: "디자인 편집기",
@@ -119,10 +126,13 @@ const text: Dict<
     replayTitle: "이 디자인이 조립되는 과정과 직접 고친 내용을 다시 보기",
     replaying: "{title} 다시 보기",
     layers: "레이어",
+    compare: "비교",
+    compareTitle: "이 디자인을 디자인 세트 두세 개로 나란히 보기",
+    match: "세트",
   },
 };
 
-type Tab = "properties" | "edits" | "history";
+type Tab = "properties" | "edits" | "history" | "match";
 
 const idle = createStore(() => ({ ready: false }));
 
@@ -212,7 +222,9 @@ function Session({ repo, feature, round, variant, html, opened, replay: startRep
   const ready = useStore(editor.store, (s) => s.ready);
   const doc = useStore(editor.store, (s) => s.doc);
   const go = useRoute((s) => s.go);
-  const system = useSystemTokens(repo);
+  const sets = useDesignSets(repo, feature.id);
+  const drawn = round.set ?? sets.data?.for_feature ?? sets.data?.default ?? null;
+  const system = useSystemTokens(repo, drawn);
   const [allowCommands] = useAllowCommands();
   useEffect(() => editor.setSystem(system.data ?? []), [editor, system.data]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the design's own variables are read when its page is ready
@@ -279,6 +291,62 @@ function Session({ repo, feature, round, variant, html, opened, replay: startRep
   useEffect(() => {
     stage.current?.focus();
   }, []);
+
+  // Showing the design under another design set: its variables get that set's values, the design itself is untouched.
+  const [look, setLook] = useState<Look | null>(null);
+  const [comparing, setComparing] = useState<{ looks: Look[]; focus: string; height: number } | null>(null);
+  const looks = useMemo(() => looksOf(sets.data), [sets.data]);
+  const views = useSetViews(repo, [...(look ? [look.set] : []), ...(comparing?.looks.map((l) => l.set) ?? [])]);
+  const mapToken = useMapToken(repo);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the HTML follows the document
+  const htmlNow = useMemo(() => editor.html(), [editor, doc]);
+  const reads = useMemo(() => ({ used: usedVars(htmlNow), own: ownVars(htmlNow) }), [htmlNow]);
+  const isDrawn = (l: Look) => l.set === drawn && l.theme == null;
+  const under = (l: Look) => {
+    const view = views[l.set];
+    return view ? remap(reads.used, reads.own, themed(view, l.theme), pairsOf(sets.data, drawn, l.set)) : null;
+  };
+  const labelOf = (l: Look) => looks.find((x) => lookKey(x) === lookKey(l))?.label ?? l.set;
+  const drawnName = sets.data?.sets.find((x) => x.id === drawn)?.name ?? "";
+  const lookResult = look ? under(look) : null;
+  const lookCss = lookResult?.css ?? "";
+  const onStage = replay?.player ?? editor;
+  const stageReady = useStore(onStage.store, (st) => st.ready);
+  useEffect(() => {
+    setFrameCss(onStage.mirror?.page, "set", lookCss);
+    onStage.repaint();
+  }, [onStage, stageReady, lookCss]);
+  const pick = (next: Look | null) => {
+    setLook(next);
+    if (next) setTab("match");
+    else if (tab === "match") setTab("properties");
+  };
+  const startCompare = () => {
+    if (looks.length < 2) return;
+    editor.endText(true);
+    const first = looks.find(isDrawn) ?? looks[0]!;
+    // One look per set before any second theme of the same set.
+    const others = looks.filter((l) => lookKey(l) !== lookKey(first) && (!look || lookKey(l) !== lookKey(look)));
+    const rest = [...(look && !isDrawn(look) ? [look] : []), ...others.filter((l) => l.theme == null), ...others.filter((l) => l.theme != null)].slice(0, 2);
+    const page = editor.mirror?.page;
+    setComparing({ looks: [first, ...rest], focus: lookKey(rest[0] ?? first), height: Math.max(800, page?.documentElement.scrollHeight ?? 0) });
+  };
+  const compared: Compared[] = (comparing?.looks ?? []).map((l) => {
+    const result = isDrawn(l) ? null : under(l);
+    return { look: l, label: labelOf(l), result, html: isDrawn(l) ? htmlNow : result ? underSet(htmlNow, result.css) : null };
+  });
+  const matching = comparing ? (comparing.looks.find((l) => lookKey(l) === comparing.focus && !isDrawn(l)) ?? comparing.looks.find((l) => !isDrawn(l)) ?? null) : look;
+  const matchResult = matching ? under(matching) : null;
+  const pair = async (pairs: { token: string; target: string | null }[]) => {
+    if (!matching) return;
+    for (const p of pairs) await mapToken.mutateAsync({ from: drawn ?? "", to: matching.set, token: p.token, target: p.target }).catch(() => undefined);
+  };
+  const cycle = () => {
+    if (looks.length < 2) return;
+    const at = look ? looks.findIndex((l) => lookKey(l) === lookKey(look)) : looks.findIndex(isDrawn);
+    const next = looks[(at + 1) % looks.length]!;
+    pick(isDrawn(next) ? null : next);
+  };
 
   const design = feature.design;
   const all = (design?.edits ?? []).filter((e) => e.round === round.round && e.key === variant.key);
@@ -347,12 +415,21 @@ function Session({ repo, feature, round, variant, html, opened, replay: startRep
     designFit: () => stage.current?.fit(),
     designActual: () => stage.current?.actual(),
     designReplay: startReplay,
+    designCompare: startCompare,
+    designNextSet: cycle,
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.nativeEvent.isComposing || typing(e.target) || viewing != null) return;
     const chord = chordOf(e.nativeEvent);
     if (!chord) return;
+    if (comparing) {
+      if (chord !== "Escape" && chord !== COMMANDS.find((c) => c.id === "designCompare")?.keys) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setComparing(null);
+      return;
+    }
     if (replay) {
       const playing: Partial<Record<CommandId, () => void>> = { replayToggle: replay.toggle, replayNext: () => replay.step(1), replayPrev: () => replay.step(-1), replayExit: stopReplay, designReplay: stopReplay };
       const hit = COMMANDS.find((c) => (c.scope === "replay" || c.id === "designReplay") && c.keys === chord);
@@ -412,20 +489,20 @@ function Session({ repo, feature, round, variant, html, opened, replay: startRep
         </select>
         <span className={styles.rule} />
         <span className={styles.group} role="toolbar" aria-label={t("tools")}>
-          <button className={styles.tool} aria-label={t("undo")} title={`${t("undo")} ${showKeys("Mod+Z")}`} disabled={history.index === 0 || viewing != null || !!replay} onClick={editor.undo}>
+          <button className={styles.tool} aria-label={t("undo")} title={`${t("undo")} ${showKeys("Mod+Z")}`} disabled={history.index === 0 || viewing != null || !!replay || !!comparing} onClick={editor.undo}>
             <Icon name="undo" size={14} />
           </button>
-          <button className={styles.tool} aria-label={t("redo")} title={`${t("redo")} ${showKeys("Mod+Shift+Z")}`} disabled={history.index >= history.entries.length - 1 || viewing != null || !!replay} onClick={editor.redo}>
+          <button className={styles.tool} aria-label={t("redo")} title={`${t("redo")} ${showKeys("Mod+Shift+Z")}`} disabled={history.index >= history.entries.length - 1 || viewing != null || !!replay || !!comparing} onClick={editor.redo}>
             <Icon name="redo" size={14} />
           </button>
           <span className={styles.rule} />
-          <button className={styles.tool} aria-label={t("duplicate")} title={`${t("duplicate")} ${showKeys("Mod+D")}`} disabled={!selection.length || viewing != null || !!replay} onClick={() => editor.duplicate()}>
+          <button className={styles.tool} aria-label={t("duplicate")} title={`${t("duplicate")} ${showKeys("Mod+D")}`} disabled={!selection.length || viewing != null || !!replay || !!comparing} onClick={() => editor.duplicate()}>
             <Icon name="copy" size={14} />
           </button>
-          <button className={styles.tool} aria-label={t("group")} title={`${t("group")} ${showKeys("Mod+G")}`} disabled={!selection.length || viewing != null || !!replay} onClick={() => editor.group()}>
+          <button className={styles.tool} aria-label={t("group")} title={`${t("group")} ${showKeys("Mod+G")}`} disabled={!selection.length || viewing != null || !!replay || !!comparing} onClick={() => editor.group()}>
             <Icon name="group" size={14} />
           </button>
-          <button className={styles.tool} aria-label={t("delete")} title={`${t("delete")} ${showKeys("Backspace")}`} disabled={!selection.length || viewing != null || !!replay} onClick={() => editor.remove()}>
+          <button className={styles.tool} aria-label={t("delete")} title={`${t("delete")} ${showKeys("Backspace")}`} disabled={!selection.length || viewing != null || !!replay || !!comparing} onClick={() => editor.remove()}>
             <Icon name="trash" size={14} />
           </button>
         </span>
@@ -445,10 +522,16 @@ function Session({ repo, feature, round, variant, html, opened, replay: startRep
           </button>
         </span>
         <span className={styles.rule} />
-        <button className={`${styles.toolText} ${styles.toggle}`} aria-pressed={!!replay} title={`${t("replayTitle")} ${showKeys("Shift+R")}`} disabled={!trail || viewing != null} onClick={() => (replay ? stopReplay() : startReplay())}>
+        <button className={`${styles.toolText} ${styles.toggle}`} aria-pressed={!!replay} title={`${t("replayTitle")} ${showKeys("Shift+R")}`} disabled={!trail || viewing != null || !!comparing} onClick={() => (replay ? stopReplay() : startReplay())}>
           <Icon name="play" size={13} />
           {t("replay")}
         </button>
+        {looks.length > 1 && (
+          <button className={`${styles.toolText} ${styles.toggle}`} aria-pressed={!!comparing} title={`${t("compareTitle")} ${showKeys("Shift+C")}`} disabled={viewing != null || !!replay} onClick={() => (comparing ? setComparing(null) : startCompare())}>
+            <Icon name="splitRight" size={13} />
+            {t("compare")}
+          </button>
+        )}
         <span className={styles.spacer} />
         <span className={styles.status} role="status">
           {saved.state === "saving" && t("saving")}
@@ -467,7 +550,7 @@ function Session({ repo, feature, round, variant, html, opened, replay: startRep
             <span className={styles.flagCount}>{pending}</span>
           </button>
         )}
-        <Button kind={pending > 0 ? "primary" : "secondary"} icon={<Icon name="send" size={13} />} disabled={pending === 0 || send.isPending || viewing != null || !!replay} onClick={() => void sendEdits()}>
+        <Button kind={pending > 0 ? "primary" : "secondary"} icon={<Icon name="send" size={13} />} disabled={pending === 0 || send.isPending || viewing != null || !!replay || !!comparing} onClick={() => void sendEdits()}>
           {t.plural(pending, "sendOne", "send", { n: pending })}
         </Button>
       </div>
@@ -486,6 +569,7 @@ function Session({ repo, feature, round, variant, html, opened, replay: startRep
         </Notice>
       )}
       {doc.normalised && history.index === 0 && <Notice tone="info">{t("normalised")}</Notice>}
+      {look && !comparing && <ShownAs name={labelOf(look)} drawnName={drawnName} result={lookResult} onBack={() => pick(null)} onMap={() => setTab("match")} />}
       {viewing != null && (
         <div className={styles.viewing} role="status">
           <span>{t("viewing", { n: viewing })}</span>
@@ -517,11 +601,26 @@ function Session({ repo, feature, round, variant, html, opened, replay: startRep
               <AssemblyLayers progress={replay.progress} fill />
             </>
           ) : (
-            <LayersPanel editor={editor} />
+            <>
+              <LayersPanel editor={editor} />
+              {sets.data && looks.length > 1 && <SetList sets={sets.data} drawn={drawn} look={look} missing={lookResult?.missing.length ?? 0} onLook={pick} onNew={() => go({ name: "system-start" })} />}
+            </>
           )}
         </aside>
         <div className={styles.center}>
-          {replay ? (
+          {comparing && sets.data ? (
+            <CompareSets
+              title={title}
+              sets={sets.data}
+              drawn={drawn}
+              picked={comparing.looks}
+              shown={compared}
+              height={comparing.height}
+              focus={comparing.focus}
+              onPick={(next) => setComparing({ ...comparing, looks: next, focus: next.some((l) => lookKey(l) === comparing.focus) ? comparing.focus : lookKey(next.find((l) => !isDrawn(l)) ?? next[0]!) })}
+              onFocus={(key) => setComparing({ ...comparing, focus: key })}
+            />
+          ) : replay ? (
             <>
               <Stage key="replay" ref={stage} editor={replay.player} title={t("replaying", { title })} readOnly veiled={!replayReady} onZoom={setZoom} />
               <ReplayBar replay={replay} />
@@ -531,11 +630,11 @@ function Session({ repo, feature, round, variant, html, opened, replay: startRep
           ) : (
             <Stage ref={stage} editor={editor} title={title} onZoom={setZoom} />
           )}
-          {!replay && viewing == null && selection.length === 0 && ready && <p className={styles.hint}>{t("hint")}</p>}
+          {!replay && !comparing && viewing == null && selection.length === 0 && ready && <p className={styles.hint}>{t("hint")}</p>}
         </div>
         <aside className={`${styles.right} ${replay ? styles.resting : ""}`} inert={!!replay}>
-          <div className={styles.tabs} role="tablist" aria-label={t("panel")}>
-            {(["properties", "edits", "history"] as Tab[]).map((id) => (
+          <div className={styles.tabs} role="tablist" aria-label={t("panel")} hidden={!!comparing}>
+            {((look ? ["properties", "edits", "history", "match"] : ["properties", "edits", "history"]) as Tab[]).map((id) => (
               <button key={id} role="tab" id={`design-tab-${id}`} aria-selected={tab === id} aria-controls="design-tabpanel" className={styles.tab} onClick={() => setTab(id)}>
                 {t(id)}
                 {id === "edits" && pending > 0 && <span className={styles.tabCount}>{pending}</span>}
@@ -543,9 +642,12 @@ function Session({ repo, feature, round, variant, html, opened, replay: startRep
             ))}
           </div>
           <div id="design-tabpanel" className={styles.tabBody} role="tabpanel" aria-labelledby={`design-tab-${tab}`}>
-            {tab === "properties" && <PropertiesPanel editor={editor} tokens={tokens} onSetUp={() => go({ name: "system" })} />}
-            {tab === "edits" && <EditsPanel current={current} earlier={earlier} sent={sentEdits} built={built} state={{ pending: send.isPending, done: sent, error: null, running, saving: saved.state === "saving" }} onSend={() => void sendEdits()} />}
-            {tab === "history" && <HistoryPanel editor={editor} />}
+            {(comparing || tab === "match") && matching && (
+              <MatchPanel name={labelOf(matching)} result={matchResult} target={views[matching.set] ? themed(views[matching.set]!, matching.theme) : []} busy={mapToken.isPending} onPair={(pairs) => void pair(pairs)} />
+            )}
+            {!comparing && tab === "properties" && <PropertiesPanel editor={editor} tokens={tokens} onSetUp={() => go({ name: "system" })} />}
+            {!comparing && tab === "edits" && <EditsPanel current={current} earlier={earlier} sent={sentEdits} built={built} state={{ pending: send.isPending, done: sent, error: null, running, saving: saved.state === "saving" }} onSend={() => void sendEdits()} />}
+            {!comparing && tab === "history" && <HistoryPanel editor={editor} />}
           </div>
         </aside>
       </div>

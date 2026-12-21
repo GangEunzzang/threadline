@@ -1,5 +1,5 @@
 import type { RepoInfo, TokenValue } from "@threadline/api-client";
-import { Button } from "@threadline/ui";
+import { Button, Icon } from "@threadline/ui";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
@@ -14,6 +14,7 @@ const text: Dict<
   | "notManaged" | "chooseStart" | "color" | "type" | "shape" | "designs" | "designSystem" | "forkedFrom" | "tokens" | "filter" | "colorOf"
   | "livePreview" | "drawnWith" | "changesChecks" | "changedOne" | "changedMany" | "newValue" | "contrast" | "textOnBrand" | "textOnSurface"
   | "passes" | "failsBody" | "fails" | "darken" | "saved" | "savedTo" | "savedToEnd" | "save" | "noChanges"
+  | "theme" | "base" | "addTheme" | "themeName" | "themeHint" | "addToken" | "tokenName" | "tokenValue" | "add" | "remove" | "empty" | "valueOf"
 > = {
   en: {
     sampleLabel: "Sample form drawn with these tokens",
@@ -54,6 +55,18 @@ const text: Dict<
     savedToEnd: ".",
     save: "Save to repository",
     noChanges: "No changes",
+    theme: "Theme",
+    base: "Base",
+    addTheme: "Add dark",
+    themeName: "dark",
+    themeHint: "Change a value here and it differs in this theme only. Values you leave alone follow the base.",
+    addToken: "Add a token",
+    tokenName: "--token-name",
+    tokenValue: "value",
+    add: "Add",
+    remove: "Remove {name}",
+    empty: "This set has no tokens yet. Add the first one below.",
+    valueOf: "Value of {name}",
   },
   ko: {
     sampleLabel: "이 토큰으로 그린 예시 입력 폼",
@@ -94,6 +107,18 @@ const text: Dict<
     savedToEnd: "에 저장돼요.",
     save: "저장소에 저장",
     noChanges: "바뀐 게 없어요",
+    theme: "테마",
+    base: "기본",
+    addTheme: "dark 추가",
+    themeName: "dark",
+    themeHint: "여기서 바꾼 값은 이 테마에서만 달라요. 그대로 둔 값은 기본을 따라가요.",
+    addToken: "토큰 추가",
+    tokenName: "--token-name",
+    tokenValue: "값",
+    add: "추가",
+    remove: "{name} 삭제",
+    empty: "아직 토큰이 없어요. 아래에서 첫 토큰을 추가하세요.",
+    valueOf: "{name} 값",
   },
 };
 
@@ -127,19 +152,32 @@ function Preview({ tokens }: { tokens: TokenValue[] }) {
   );
 }
 
-export function EditorScreen({ repo }: { repo: RepoInfo }) {
+export function EditorScreen({ repo, set }: { repo: RepoInfo; set?: string }) {
   const t = useT(text);
-  const system = useSystem(repo.path);
+  const system = useSystem(repo.path, set);
   const save = useSaveTokens(repo.path);
   const go = useRoute((s) => s.go);
   const [edits, setEdits] = useState<Record<string, string>>({});
+  const [added, setAdded] = useState<TokenValue[]>([]);
+  const [removed, setRemoved] = useState<string[]>([]);
+  const [fresh, setFresh] = useState({ name: "", value: "" });
+  const [theme, setTheme] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
   const v = system.data;
-  const tokens: TokenValue[] = useMemo(() => (v?.tokens ?? []).map((tok) => ({ name: tok.name, value: edits[tok.name] ?? tok.value })), [v, edits]);
+  const inTheme = useMemo(() => new Map((v?.themes.find((th) => th.name === theme)?.tokens ?? []).map((x) => [x.name, x.value])), [v, theme]);
+  const tokens: TokenValue[] = useMemo(
+    () => [...(v?.tokens ?? []).filter((tok) => !removed.includes(tok.name)).map((tok) => ({ name: tok.name, value: edits[tok.name] ?? inTheme.get(tok.name) ?? tok.value })), ...(theme ? [] : added)],
+    [v, edits, added, removed, inTheme, theme],
+  );
   const value = (n: string) => tokens.find((tok) => tok.name === n)?.value ?? "";
   const base = v?.source.base;
   const changed = base ? tokens.filter((tok) => base.tokens.find((b) => b.name === tok.name)?.value !== tok.value) : [];
-  const dirty = Object.keys(edits).length > 0;
+  const dirty = Object.keys(edits).length > 0 || added.length > 0 || removed.length > 0;
+  const switchTheme = (next: string | null) => {
+    setEdits({});
+    setTheme(next);
+  };
+  const validName = /^--[A-Za-z0-9_-]+$/.test(fresh.name.trim()) && !tokens.some((x) => x.name === fresh.name.trim());
   const brandOnWhite = contrast(value("--color-brand"), value("--color-on-brand") || "#FFFFFF");
   const textOnSurface = contrast(value("--color-text"), value("--color-surface") || "#FFFFFF");
   const fixBrand = brandOnWhite != null && brandOnWhite < 4.5 ? darkenUntil(value("--color-brand"), value("--color-on-brand") || "#FFFFFF") : null;
@@ -156,7 +194,8 @@ export function EditorScreen({ repo }: { repo: RepoInfo }) {
       </div>
     );
   }
-  const shown = v.tokens.filter((tok) => tok.name.includes(filter.trim()));
+  const all = [...v.tokens.filter((tok) => !removed.includes(tok.name)), ...(theme ? [] : added.map((a) => ({ name: a.name, value: a.value, kind: /^#|^rgb|^hsl/.test(a.value) ? ("color" as const) : ("other" as const), group: "other" as const, uses: 0, file: "" })))];
+  const shown = all.filter((tok) => tok.name.includes(filter.trim()));
   const groups: [string, typeof shown][] = [
     [t("color"), shown.filter((tok) => tok.kind === "color")],
     [t("type"), shown.filter((tok) => tok.kind === "font" || tok.name.startsWith("--text"))],
@@ -166,33 +205,90 @@ export function EditorScreen({ repo }: { repo: RepoInfo }) {
   return (
     <>
       <ScreenHeader
-        crumbs={[{ label: t("designs"), to: { name: "designs" } }, { label: t("designSystem"), to: { name: "system" } }, { label: v.source.name }]}
+        crumbs={[{ label: t("designs"), to: { name: "designs" } }, { label: t("designSystem"), to: { name: "system", set: v.id } }, { label: v.source.name }]}
         right={base && <span className={styles.baseBadge}>{t("forkedFrom", { name: base.name, license: base.license })}</span>}
       />
       <div className={styles.body}>
         <nav className={styles.tokenList} aria-label={t("tokens")}>
+          <span className={styles.themeBar}>
+            <span className={styles.seg} role="tablist" aria-label={t("theme")}>
+              <button role="tab" aria-selected={theme == null} className={styles.segItem} onClick={() => switchTheme(null)}>
+                {t("base")}
+              </button>
+              {[...new Set([...v.themes.map((th) => th.name), ...(theme ? [theme] : [])])].map((name) => (
+                <button key={name} role="tab" aria-selected={theme === name} className={styles.segItem} onClick={() => switchTheme(name)}>
+                  {name}
+                </button>
+              ))}
+            </span>
+            {!v.themes.some((th) => th.name === "dark") && theme !== "dark" && v.tokens.length > 0 && (
+              <button className={styles.link} disabled={dirty} onClick={() => switchTheme(t("themeName"))}>
+                {t("addTheme")}
+              </button>
+            )}
+          </span>
+          {theme && <span className={styles.sideText}>{t("themeHint")}</span>}
           <input className={styles.input} placeholder={t("filter")} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={t("filter")} />
+          {all.length === 0 && <p className={styles.sideText}>{t("empty")}</p>}
           {groups.map(([title, list]) =>
             list.length === 0 ? null : (
               <section key={title} className={styles.tokenGroup}>
                 <h2 className={styles.sectionTitle}>{title}</h2>
                 {list.map((tok) => {
-                  const current = edits[tok.name] ?? tok.value;
+                  const saved = inTheme.get(tok.name) ?? tok.value;
+                  const isNew = added.some((a) => a.name === tok.name);
+                  const current = edits[tok.name] ?? (isNew ? tok.value : saved);
+                  const change = (value: string) => (isNew ? setAdded(added.map((a) => (a.name === tok.name ? { ...a, value } : a))) : setEdits({ ...edits, [tok.name]: value }));
                   const isColor = tok.kind === "color" && parseHex(current);
                   return (
-                    <label key={tok.name} className={styles.editRow}>
+                    <label key={tok.name} className={`${styles.editRow} ${styles.editRow4}`}>
                       {isColor ? (
-                        <input type="color" className={styles.picker} value={current.slice(0, 7)} onChange={(e) => setEdits({ ...edits, [tok.name]: e.target.value.toUpperCase() })} aria-label={t("colorOf", { name: tok.name })} />
+                        <input type="color" className={styles.picker} value={current.slice(0, 7)} onChange={(e) => change(e.target.value.toUpperCase())} aria-label={t("colorOf", { name: tok.name })} />
                       ) : (
                         <span className={styles.pickerSpace} />
                       )}
                       <span className={styles.tokenName}>{tok.name}</span>
-                      <input className={current !== tok.value ? styles.valueChanged : styles.valueInput} value={current} onChange={(e) => setEdits({ ...edits, [tok.name]: e.target.value })} spellCheck={false} />
+                      <input className={current !== saved || isNew ? styles.valueChanged : styles.valueInput} aria-label={t("valueOf", { name: tok.name })} value={current} onChange={(e) => change(e.target.value)} spellCheck={false} />
+                      {theme == null ? (
+                        <button
+                          type="button"
+                          className={styles.removeBtn}
+                          aria-label={t("remove", { name: tok.name })}
+                          title={t("remove", { name: tok.name })}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            if (isNew) setAdded(added.filter((a) => a.name !== tok.name));
+                            else setRemoved([...removed, tok.name]);
+                          }}
+                        >
+                          <Icon name="x" size={12} />
+                        </button>
+                      ) : (
+                        <span />
+                      )}
                     </label>
                   );
                 })}
               </section>
             ),
+          )}
+          {theme == null && (
+            <form
+              className={styles.addRow}
+              aria-label={t("addToken")}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!validName || !fresh.value.trim()) return;
+                setAdded([...added, { name: fresh.name.trim(), value: fresh.value.trim() }]);
+                setFresh({ name: "", value: "" });
+              }}
+            >
+              <input className={styles.valueInput} aria-label={t("tokenName")} placeholder={t("tokenName")} value={fresh.name} spellCheck={false} onChange={(e) => setFresh({ ...fresh, name: e.target.value })} />
+              <input className={styles.valueInput} aria-label={t("tokenValue")} placeholder={t("tokenValue")} value={fresh.value} spellCheck={false} onChange={(e) => setFresh({ ...fresh, value: e.target.value })} />
+              <Button type="submit" disabled={!validName || !fresh.value.trim()}>
+                {t("add")}
+              </Button>
+            </form>
           )}
         </nav>
         <div className={styles.previewCol}>
@@ -245,10 +341,10 @@ export function EditorScreen({ repo }: { repo: RepoInfo }) {
           {save.isSuccess && !dirty && <span className={styles.pass}>{t("saved")}</span>}
           <span className={styles.sideText}>
             {t("savedTo")}
-            <code>threadline/design-system/tokens.css</code>
+            <code>{v.files[0] ?? "threadline/design-sets"}</code>
             {t("savedToEnd")}
           </span>
-          <Button kind="primary" disabled={!dirty || save.isPending} onClick={() => save.mutate(tokens, { onSuccess: () => setEdits({}) })}>
+          <Button kind="primary" disabled={!dirty || save.isPending} onClick={() => save.mutate({ set: v.id, theme, tokens }, { onSuccess: () => (setEdits({}), setAdded([]), setRemoved([])) })}>
             {dirty ? t("save") : t("noChanges")}
           </Button>
         </aside>

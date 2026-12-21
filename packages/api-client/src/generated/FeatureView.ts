@@ -31,7 +31,11 @@ paused: PausedRun | null, files: Array<FileChange>, build_started: boolean,
 /**
  * A design was approved after building started; the next build message points the agent at it.
  */
-design_to_build: boolean, worktree_kept: boolean, issue: Issue | null, criteria: Array<string>, questions: Array<QuestionView>, queued: Array<QueuedMessage>, context: ContextView | null, reviewing: boolean, progress: CriteriaView | null, design: DesignView | null, checks: ChecksView | null, 
+design_to_build: boolean, worktree_kept: boolean, issue: Issue | null, criteria: Array<string>, questions: Array<QuestionView>, queued: Array<QueuedMessage>, context: ContextView | null, reviewing: boolean, progress: CriteriaView | null, design: DesignView | null, 
+/**
+ * The design set someone picked for this feature; without one it follows its app folder, then the repository's default.
+ */
+design_set: string | null, checks: ChecksView | null, 
 /**
  * Map screens this feature's runs checked, latest run per screen.
  */
