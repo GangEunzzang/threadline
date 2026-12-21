@@ -19,6 +19,7 @@ tl-bots = { version = "0.1.0", path = "../tl-bots" }
 tl-checks = { version = "0.1.0", path = "../tl-checks" }
 tl-cloud = { version = "0.1.0", path = "../tl-cloud" }
 tl-browser = { version = "0.1.0", path = "../tl-browser" }
+tl-device = { version = "0.1.0", path = "../tl-device" }
 tl-computer = { version = "0.1.0", path = "../tl-computer" }
 tl-project = { version = "0.1.0", path = "../tl-project" }
 tl-api = { version = "0.1.0", path = "../tl-api" }
