@@ -153,11 +153,11 @@ impl Pings {
         });
     }
 
-    /// Sends a burst to every place that is on, unless it is quiet hours. A test goes out whatever the hour.
+    /// Sends a burst to every place that is on, unless it is quiet hours or pings are paused. A test goes out whatever the hour.
     pub fn deliver(&self, repos: &Repos, burst: &[Ping], test: bool) -> PingSent {
         let prefs = self.prefs();
         let mut sent = PingSent { at_ms: now_ms(), count: burst.len() as u32, delivered: Vec::new(), failed: Vec::new() };
-        if burst.is_empty() || (!test && prefs.quiet_at(minute_now())) {
+        if burst.is_empty() || (!test && (prefs.quiet_at(minute_now()) || prefs.paused_at(sent.at_ms))) {
             return sent;
         }
         if prefs.mac && repos.clients.load(Ordering::Relaxed) == 0 {

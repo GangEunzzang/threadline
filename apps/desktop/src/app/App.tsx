@@ -41,6 +41,7 @@ import { Sidebar } from "./Sidebar";
 import { reread } from "./sync";
 import { useConnection } from "./useConnection";
 import { useLinks } from "./links";
+import { useTray } from "./useTray";
 import { useRestoreRepo } from "./useRestoreRepo";
 import { useShortcuts } from "./useShortcuts";
 import { keepCompanionInSync } from "../shared/companionSync";
@@ -88,6 +89,7 @@ function Screens() {
   }, [lang, connected, queries]);
   useEffect(() => (connected ? keepCompanionInSync() : undefined), [connected]);
   useLinks(connected);
+  useTray(connected);
   const features = useQuery({
     queryKey: keys.features(repo?.path ?? ""),
     queryFn: () => call("features.list", { repo: repo?.path ?? "" }),

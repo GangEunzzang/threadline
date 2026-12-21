@@ -56,6 +56,9 @@
           return { version: "0.0.0-e2e", prefs: { channel: "stable", auto: false }, source: null };
         case "update_check":
           return { available: false };
+        case "tray_set":
+          state.tray = args.model;
+          return null;
         case "take_links":
           return state.links.splice(0);
         case "voice_status":

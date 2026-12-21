@@ -4,9 +4,9 @@ import { call, type FeatureId } from "@threadline/api-client";
 import { useEffect } from "react";
 import { useRoute } from "../shared/route";
 
-export type Link = { repo: string; feature: FeatureId | null } | { brief: true };
+export type Link = { repo: string; feature: FeatureId | null; thread?: string } | { brief: true } | { fresh: true };
 
-/** `threadline://open?repo=/path&feature=FEAT-3`, sent in pings to Discord and Slack. */
+/** `threadline://open?repo=/path&feature=FEAT-3`, sent in pings to Discord and Slack; `&thread=` opens collected work, `threadline://new` a new feature. */
 export function parseLink(url: string): Link | null {
   let u: URL;
   try {
@@ -16,10 +16,12 @@ export function parseLink(url: string): Link | null {
   }
   if (u.protocol !== "threadline:") return null;
   if (u.host === "brief" || u.pathname.replace(/^\/+/, "") === "brief") return { brief: true };
+  if (u.host === "new" || u.pathname.replace(/^\/+/, "") === "new") return { fresh: true };
   const repo = u.searchParams.get("repo");
   if (!repo) return null;
   const feature = u.searchParams.get("feature");
-  return { repo, feature: feature && /^[A-Z]+-\d+$/.test(feature) ? feature : null };
+  const thread = u.searchParams.get("thread");
+  return { repo, feature: feature && /^[A-Z]+-\d+$/.test(feature) ? feature : null, ...(thread ? { thread } : {}) };
 }
 
 export async function openLink(link: Link) {
@@ -28,10 +30,14 @@ export async function openLink(link: Link) {
     route.go({ name: "brief" });
     return;
   }
+  if ("fresh" in link) {
+    if (route.repo) route.go({ name: "new" });
+    return;
+  }
   const known = route.repos.find((r) => r.path === link.repo);
   const repo = known ?? (await call("repo.open", { path: link.repo }));
   if (route.repo?.path !== repo.path) route.setRepo(repo);
-  useRoute.getState().go(link.feature ? { name: "feature", id: link.feature } : { name: "features" });
+  useRoute.getState().go(link.feature ? { name: "feature", id: link.feature } : link.thread ? { name: "thread", id: link.thread } : { name: "features" });
 }
 
 async function drain(connected: boolean) {

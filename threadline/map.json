@@ -2421,7 +2421,9 @@
             "apps/desktop/src/features/settings/NotificationsSection.tsx",
             "apps/desktop/src/features/settings/Notifications.module.css",
             "apps/desktop/src/app/notify.ts",
-            "apps/desktop/src/app/links.ts"
+            "apps/desktop/src/app/links.ts",
+            "apps/desktop/src/app/tray.ts",
+            "apps/desktop/src/app/useTray.ts"
           ],
           "journeys": [
             {
@@ -2553,6 +2555,18 @@
               "pass_when": "The address is refused with where a Discord webhook address starts, and nothing is saved",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs settings --journey \"A webhook that isn't one is turned down\""
+            },
+            {
+              "name": "Menu bar item: the switch and what the window sends",
+              "steps": [
+                "Open a repository with nothing waiting",
+                "Add a second repository; one feature asks a question and one spec waits",
+                "Settings → Notifications → Pause for 1 hour, then Resume from the menu",
+                "Turn Show in the menu bar off, restart, turn it on in dark"
+              ],
+              "pass_when": "The window sends the menu bar model: no count and \"Nothing is waiting on you\" with nothing waiting; a count of 2 with the question first; no count while paused; nothing to show while the switch is off, also after a restart",
+              "watch_out": "The harness has no app shell, so the real menu bar is never touched: the journey reads the model the window hands to tray_set (lib/shim.js). The shell's side is covered by the tray tests in apps/desktop/src-tauri",
+              "command": "node apps/desktop/e2e/run.mjs settings"
             }
           ]
         },
