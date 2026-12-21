@@ -2,7 +2,7 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import type { RepoInfo, RunRecord } from "@threadline/api-client";
 import { Button, Icon, StatusIcon } from "@threadline/ui";
 import { headline, statusOf } from "../../entities/feature";
-import { collected, threadHas, threadMatches, useThreadsOf } from "../../entities/outside";
+import { collected, isSettled, threadHas, threadMatches, useThreadsOf } from "../../entities/outside";
 import { useTermAgents } from "../../entities/term-agent";
 import { agentName } from "../../shared/agentName";
 import { useGuide } from "../../shared/guide";
@@ -291,6 +291,7 @@ export function WorkScreen() {
   const count = (f: Filter) => loads.reduce((n, l) => n + featuresOf(l, f).length + collectedOf(l.repo.path, f).length, 0);
   const pending = loads.some((l) => l.pending && !l.error);
   const slow = useSlow(pending);
+  const active = loads.reduce((n, l) => n + featuresOf(l, "all").length + collectedOf(l.repo.path, "all").filter((t) => !isSettled(t)).length, 0);
   const needs = count("needs");
   const running = count("running");
   const repos = loads.length;
@@ -356,7 +357,7 @@ export function WorkScreen() {
               <h1 className={styles.heroTitle}>
                 {needs > 0 ? t.plural(needs, "needOne", "needMany") : running > 0 ? t("working", { n: running }) : t("nothing")}
               </h1>
-              <p className={styles.heroSub}>{t("summary", { active: count("all"), running, review: count("review"), repos })}</p>
+              <p className={styles.heroSub}>{t("summary", { active, running, review: count("review"), repos })}</p>
             </section>
             <div className={styles.bar}>
               <div className={styles.left}>

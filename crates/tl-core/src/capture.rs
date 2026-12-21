@@ -441,6 +441,13 @@ fn place(history: &History) -> (HashMap<String, Place>, Vec<PrInfo>) {
     (places, prs)
 }
 
+/// How many pull requests are known: the ones the host listed and the ones merge and squash commits name.
+pub fn pull_requests(history: &History, listed: &[PrInfo]) -> usize {
+    let mut numbers: HashSet<u64> = listed.iter().map(|p| p.number).collect();
+    numbers.extend(place(history).1.iter().map(|p| p.number));
+    numbers.len()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
@@ -1151,6 +1158,7 @@ mod tests {
         let (native, adopted) = (Native::default(), BTreeMap::new());
         let input = inputs(&settings, &history, &[], &[], &native, &adopted);
         assert_eq!(find(threads(&input), &Wanted::Pr(32)).iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["issue:NEX-1374"]);
+        assert_eq!(pull_requests(&history, &[]), 3, "known from merge and squash commits alone");
         assert_eq!(find(threads(&input), &Wanted::Key("nex-1401".into())).len(), 1);
         assert_eq!(find(threads(&input), &Wanted::Text("retry".into())).len(), 1);
     }

@@ -84,7 +84,7 @@ function Row({ repo, thread }: { repo: RepoInfo; thread: WorkThread }) {
       <span className={styles.name} title={thread.title}>
         {thread.title}
       </span>
-      <span className={styles.stage} title={live?.detail ?? live?.title ?? summary(thread)}>
+      <span className={styles.note} title={live?.detail ?? live?.title ?? summary(thread)}>
         {live?.detail ?? (live ? live.title : summary(thread))}
       </span>
       <span className={styles.whoCell}>

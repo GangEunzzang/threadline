@@ -725,7 +725,7 @@ mod tests {
         assert_eq!(h.commits.len(), 4);
         let merge = h.commits.iter().find(|c| c.parents.len() == 2).expect("the merge");
         assert_eq!((merge.subject.as_str(), merge.body.as_str()), ("Merge pull request #5 from acme/feature/NEX-7-export", "NEX-7 Export rows"));
-        assert_eq!(h.default_tips, [merge.sha.clone()]);
+        assert_eq!(h.default_tips.iter().map(String::as_str).collect::<Vec<_>>(), [merge.sha.as_str()]);
         let spike = h.commits.iter().find(|c| c.subject == "try it").expect("the spike");
         assert_eq!((spike.author.as_str(), spike.files.as_slice()), ("Mina", &["app/한글.py".to_string()][..]));
         assert!(h.branches.iter().any(|(n, sha)| n == "spike" && *sha == spike.sha) && h.branches.iter().any(|(n, _)| n == "feature/NEX-7-export"));

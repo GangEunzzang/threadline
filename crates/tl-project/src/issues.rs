@@ -255,5 +255,8 @@ mod tests {
         let jira = parse_jira("acme.atlassian.net", &serde_json::json!({"issues": [{"key": "PRJ-3", "fields": {"summary": "S", "labels": ["a"], "description": {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Hello"}]}]}}}]}));
         assert_eq!((jira[0].url.as_str(), jira[0].body.as_str()), ("https://acme.atlassian.net/browse/PRJ-3", "Hello"));
         assert!(matches(&gh[0], "cancel") && !matches(&gh[0], "zzz"));
+        assert_eq!(github_issues("git@github.com:acme/api.git\n").as_deref(), Some("https://github.com/acme/api/issues/{number}"));
+        assert_eq!(github_issues("https://github.com/acme/api").as_deref(), Some("https://github.com/acme/api/issues/{number}"));
+        assert_eq!(github_issues("https://gitlab.com/acme/api.git"), None);
     }
 }

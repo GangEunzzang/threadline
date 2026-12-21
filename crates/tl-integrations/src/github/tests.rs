@@ -89,3 +89,20 @@ fn reads_open_pull_requests() {
     assert_eq!(prs.len(), 1);
     assert_eq!((prs[0].number, prs[0].head.as_str(), prs[0].base.as_str()), (12, "fix", "main"));
 }
+
+#[test]
+fn lists_recent_pull_requests_in_every_state() {
+    use tl_core::capture::PrState;
+    let list = serde_json::json!([
+        {"number": 11, "title": "Bulk export", "url": "https://github.com/o/r/pull/11", "state": "MERGED", "isDraft": false, "headRefName": "mina/nex-41-bulk-export", "createdAt": "2026-12-01T09:00:00Z", "mergedAt": "2026-12-02T10:00:00Z", "closedAt": "2026-12-02T10:00:00Z", "updatedAt": "2026-12-02T10:00:00Z"},
+        {"number": 14, "title": "Retry", "url": "u", "state": "OPEN", "isDraft": true, "headRefName": "mina/nex-41-retry", "createdAt": "2026-12-03T09:00:00Z", "mergedAt": null, "closedAt": null, "updatedAt": "2026-12-03T09:30:00Z"},
+        {"number": 9, "title": "Dropped", "url": "u", "state": "CLOSED", "isDraft": false, "headRefName": "x", "createdAt": "2026-11-01T09:00:00Z", "mergedAt": null, "closedAt": "2026-11-02T09:00:00Z", "updatedAt": "2026-11-02T09:00:00Z"}
+    ]);
+    let since = crate::http::parse_time("2026-12-01T00:00:00Z").expect("a time");
+    let prs = super::parse_recent(&list, since);
+    assert_eq!(prs.iter().map(|p| (p.number, p.state)).collect::<Vec<_>>(), [(11, PrState::Merged), (14, PrState::Draft)], "one untouched since then is left out");
+    assert_eq!(Some(prs[0].at_ms), crate::http::parse_time("2026-12-02T10:00:00Z"), "a merged one is dated by its merge");
+    assert_eq!(prs[1].branch, "mina/nex-41-retry");
+    assert_eq!(crate::pr_link("git@github.com:o/r.git", GitHost::Github).as_deref(), Some("https://github.com/o/r/pull/{number}"));
+    assert_eq!(crate::pr_link("https://gitlab.com/g/sub/r.git", GitHost::Gitlab).as_deref(), Some("https://gitlab.com/g/sub/r/-/merge_requests/{number}"));
+}

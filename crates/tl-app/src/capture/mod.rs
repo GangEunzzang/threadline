@@ -14,8 +14,8 @@ pub type CaptureListener = Arc<dyn Fn() + Send + Sync>;
 
 /// History and pull requests are read again when the last look is older than this.
 const STALE_MS: i64 = 5 * 60_000;
-/// Saved agent sessions take longer to read, so they are read less often.
-const TRANSCRIPTS_STALE_MS: i64 = 30 * 60_000;
+/// Saved agent sessions are large and the hooks report new ones as they happen, so the files are read again only now and then.
+const TRANSCRIPTS_STALE_MS: i64 = 6 * 3_600_000;
 /// A hook call that changes nothing still moves the session's last-heard time this often.
 const HEARTBEAT_MS: i64 = 60_000;
 const DAY_MS: i64 = 86_400_000;
@@ -80,7 +80,7 @@ impl App {
             collecting: self.inner.collecting.load(Ordering::Relaxed),
             collected_ms: backfill.as_ref().map(|b| b.at_ms),
             commits: backfill.as_ref().map_or(0, |b| b.history.commits.len() as u32),
-            prs: backfill.as_ref().map_or(0, |b| b.prs.len() as u32),
+            prs: backfill.as_ref().map_or(0, |b| capture::pull_requests(&b.history, &b.prs) as u32),
             pr_note: backfill.as_ref().and_then(|b| b.pr_note.clone()),
             transcripts: backfill.as_ref().map_or(0, |b| b.transcripts),
         }
@@ -305,11 +305,11 @@ impl App {
         if !self.capture_settings().on {
             return Vec::new();
         }
-        let c = self.collected();
-        if c.sessions.iter().all(|s| s.live(c.now_ms).is_none()) {
+        let now = self.inner.ports.clock.now_ms();
+        if self.inner.ports.capture.sessions(self.repo()).iter().all(|s| s.live(now).is_none()) {
             return Vec::new();
         }
-        capture::live(&c.inputs(), &self.repo().to_string_lossy())
+        capture::live(&self.collected().inputs(), &self.repo().to_string_lossy())
     }
 
     /// Makes a Threadline feature out of a collected thread: it starts from the thread's branch and newest session, and the thread keeps its history.

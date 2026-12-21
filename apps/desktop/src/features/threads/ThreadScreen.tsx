@@ -14,11 +14,11 @@ import { relativeTime } from "../../shared/time";
 import styles from "./Thread.module.css";
 
 const text: Dict<
-  | "allWork" | "collected" | "collectedTitle" | "adopt" | "adoptTitle" | "adopted" | "openFeature" | "openIssue" | "summary" | "branches"
+  | "allWork" | "collected" | "collectedTitle" | "adopt" | "adoptTitle" | "openFeature" | "openIssue" | "branches"
   | "prs" | "sessions" | "areas" | "timeline" | "commits" | "pr_open" | "pr_draft" | "pr_merged" | "pr_closed" | "noLink"
   | "prompts" | "promptsOne" | "files" | "filesOne" | "madeCommits" | "madeCommitsOne" | "live_working" | "live_waiting" | "ended" | "fromDisk" | "fromDiskTitle"
   | "showPrompts" | "hidePrompts" | "showAll" | "showLess" | "filesIn" | "filesInOne" | "missingTitle" | "missingBody" | "back" | "loading"
-  | "k_session" | "k_prompt" | "k_commit" | "k_pr_opened" | "k_pr_merged" | "k_pr_closed" | "sessionsMeta" | "commitsMeta" | "prsMeta" | "updated"
+  | "k_session" | "k_prompt" | "k_commit" | "k_pr_opened" | "k_pr_merged" | "k_pr_closed" | "sessionsMeta" | "sessionsMetaOne" | "commitsMeta" | "commitsMetaOne" | "prsMeta" | "prsMetaOne" | "updated"
 > = {
   en: {
     allWork: "All work",
@@ -26,13 +26,14 @@ const text: Dict<
     collectedTitle: "Gathered from agent sessions, commits and pull requests outside Threadline. It stays on this Mac.",
     adopt: "Make it a feature",
     adoptTitle: "Starts a Threadline feature from this work, with spec, design and build. This history stays here.",
-    adopted: "Now {id}",
     openFeature: "Open {id}",
     openIssue: "Open the issue",
-    summary: "{sessions} · {commits} · {prs}",
     sessionsMeta: "{n} sessions",
+    sessionsMetaOne: "{n} session",
     commitsMeta: "{n} commits",
+    commitsMetaOne: "{n} commit",
     prsMeta: "{n} pull requests",
+    prsMetaOne: "{n} pull request",
     updated: "last activity {when}",
     branches: "Branches",
     prs: "Pull requests",
@@ -79,13 +80,14 @@ const text: Dict<
     collectedTitle: "Threadline 밖의 에이전트 세션, 커밋, PR에서 모았어요. 이 Mac에만 저장돼요.",
     adopt: "기능으로 만들기",
     adoptTitle: "이 작업으로 Threadline 기능을 시작해요. 스펙, 디자인, 빌드를 쓸 수 있고 이 기록은 그대로 남아요.",
-    adopted: "{id}로 이어짐",
     openFeature: "{id} 열기",
     openIssue: "이슈 열기",
-    summary: "{sessions} · {commits} · {prs}",
     sessionsMeta: "세션 {n}",
+    sessionsMetaOne: "세션 {n}",
     commitsMeta: "커밋 {n}",
+    commitsMetaOne: "커밋 {n}",
     prsMeta: "PR {n}",
+    prsMetaOne: "PR {n}",
     updated: "마지막 활동 {when}",
     branches: "브랜치",
     prs: "PR",
@@ -296,7 +298,7 @@ function Body({ detail }: { detail: ThreadDetail }) {
           </span>
           <span>{stateText(thread.state)}</span>
           <span className={styles.subSep}>·</span>
-          <span>{[t("sessionsMeta", { n: counts.sessions }), t("commitsMeta", { n: counts.commits }), t("prsMeta", { n: counts.prs })].join(" · ")}</span>
+          <span>{[t.plural(counts.sessions, "sessionsMetaOne", "sessionsMeta"), t.plural(counts.commits, "commitsMetaOne", "commitsMeta"), t.plural(counts.prs, "prsMetaOne", "prsMeta")].join(" · ")}</span>
           <span className={styles.subSep}>·</span>
           <span>{t("updated", { when: relativeTime(thread.updated_ms) })}</span>
         </p>
