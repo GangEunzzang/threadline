@@ -7,6 +7,21 @@ import { read, record } from "./state.mjs";
 
 const args = process.argv.slice(2);
 record("idb", args);
+if (args[0] === "describe" || args[0] === "ui") {
+  if (read().simulator !== "booted") {
+    console.error("No companion is running for this simulator.");
+    process.exit(1);
+  }
+  const screen = await import("./screen.mjs");
+  const words = args.filter((a, i) => a !== "--udid" && args[i - 1] !== "--udid" && a !== "--json");
+  if (words[0] === "describe") console.log(JSON.stringify({ udid: args[args.indexOf("--udid") + 1], name: "iPhone 17 Pro", screen_dimensions: { width: 1179, height: 2556, density: 3, width_points: screen.POINTS.w, height_points: screen.POINTS.h } }));
+  else if (words[1] === "describe-all") console.log(JSON.stringify(screen.elements().map((e) => ({ type: e.type, AXLabel: e.label, AXValue: e.value ?? null, frame: e.frame, enabled: true }))));
+  else if (words[1] === "tap") screen.tap(Number(words[2]), Number(words[3]));
+  else if (words[1] === "text") screen.type(words[2] ?? "");
+  else if (words[1] === "key") screen.key(words[2] === "42" ? "backspace" : "enter");
+  else if (words[1] === "button") screen.key(String(words[2]).toLowerCase());
+  process.exit(0);
+}
 if (args[0] !== "video-stream" || args[args.indexOf("--format") + 1] !== "h264") process.exit(2);
 if (read().simulator !== "booted") process.exit(1);
 const fps = Number(args[args.indexOf("--fps") + 1]) || 30;

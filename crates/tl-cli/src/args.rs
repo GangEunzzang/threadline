@@ -1,8 +1,6 @@
 use std::collections::HashMap;
 
-const VALUED: [&str; 25] = ["budget", "idle", "repo", "from", "parent", "agent", "prompt", "title", "until", "timeout", "command", "lines", "text", "after", "input-from", "map", "agents", "keep", "to", "note", "note-file", "feature", "selector", "gone", "url"];
-/// Options of `threadline search` that take a value.
-const SEARCH_VALUED: [&str; 4] = ["role", "since", "cursor", "limit"];
+const VALUED: [&str; 28] = ["duration", "seconds", "hold", "budget", "idle", "repo", "from", "parent", "agent", "prompt", "title", "until", "timeout", "command", "lines", "text", "after", "input-from", "map", "agents", "keep", "to", "note", "note-file", "feature", "selector", "gone", "url"];
 
 #[derive(Debug, Default)]
 pub struct Args {
@@ -66,6 +64,9 @@ impl Args {
 }
 
 const GLOBAL: [&str; 2] = ["json", "help"];
+
+/// Options of `threadline search` that take a value.
+const SEARCH_VALUED: [&str; 4] = ["role", "since", "cursor", "limit"];
 
 #[cfg(test)]
 mod tests {

@@ -9,7 +9,7 @@ import { liveRows, outcome, Shot, shotIndexes, StepViewer, type LiveRow, type Ru
 import { BlockerCards, runText } from "../../entities/blocker";
 import { clampStage, clampWidth, QUICK_SIZES, quickSizeOf, STAGE_MAX, STAGE_MIN, useRunViewer } from "./runViewerStore";
 import styles from "./RunViewer.module.css";
-import { playDeviceVideo } from "./deviceVideo";
+import { playDeviceVideo } from "../../shared/deviceVideo";
 import { testedCode } from "./tested";
 
 const text: Dict<
