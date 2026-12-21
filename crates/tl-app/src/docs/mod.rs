@@ -72,6 +72,19 @@ impl App {
         }
     }
 
+    /// Where docs keep themselves and an index is saved, looks at the docs again as after a commit, so a doc the service just wrote is in the index now.
+    pub(crate) fn reindex_docs(&self) {
+        if !self.repo_config().ok().flatten().is_some_and(|c| c.docs_auto()) || self.inner.ports.docs.load_index(self.repo()).is_none() {
+            return;
+        }
+        if let Ok(mut c) = self.inner.docs_cache.lock()
+            && let Some(c) = c.as_mut()
+        {
+            c.head.clear();
+        }
+        let _ = self.doc_index();
+    }
+
     /// The docs index, rebuilt only when HEAD, a doc, the map, the index or the features changed; then it keeps itself up to date.
     fn doc_index(&self) -> AppResult<Arc<Built>> {
         let ports = &self.inner.ports;

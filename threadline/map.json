@@ -54,9 +54,10 @@
               "name": "Make a plain folder a repository",
               "steps": [
                 "Open a folder that isn't a git repository",
-                "Press Make it a git repository"
+                "Press Make it a git repository",
+                "Close setup"
               ],
-              "pass_when": "The error offers the fix; the folder gets a first commit of its files and opens",
+              "pass_when": "The error offers the fix; the folder gets a first commit of its files and opens in setup, and closing setup shows its empty feature list",
               "watch_out": "The first commit uses the person's git name, or Threadline's when none is set",
               "command": "node apps/desktop/e2e/run.mjs first-run"
             },
@@ -1648,11 +1649,12 @@
             {
               "name": "Map updates commit on their own",
               "steps": [
+                "The docs index is committed",
                 "The map follows the code",
                 "A commit adds a page",
                 "Open Repository setup"
               ],
-              "pass_when": "The map update is its own Update the map commit of threadline/map.json, so setup doesn't say uncommitted changes",
+              "pass_when": "The map update is its own Update the map commit of threadline/map.json and the docs index that lists its changelog, so setup doesn't say uncommitted changes",
               "watch_out": "Only tracked map files are committed, never the person's staged work; a detached checkout or a merge in progress is left alone",
               "command": "node apps/desktop/e2e/run.mjs map"
             },
