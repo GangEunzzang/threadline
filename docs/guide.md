@@ -592,6 +592,8 @@ The Design step shows a round's options side by side: each option at the window 
 
 On the canvas, drag or scroll to move, ⌘ + scroll (or + and −) to zoom, and **Fit** (or 0) to see them all; in a narrow window they wrap into rows.
 
+- **Watch it assemble**: while the agent drafts, each option comes together on the canvas as its file is written, layer by layer in document order. The line under an option counts the layers placed and names the one that just landed, and under the canvas each option has its layer list filling in. Only whole pieces are shown, so a half-written tag never reaches the page. An agent that writes a file in one go still gets its option revealed layer by layer when the file arrives. With **Reduce motion** on in macOS, layers appear without moving.
+- **Replay**: **Replay** on an option (the ▷ on the board, the canvas toolbar, or ⇧R in the editor) plays back how it was made: the build first, then every hand edit. Space plays and pauses, ← and → move one layer or one edit, the scrubber goes anywhere, and 1×, 2× and 4× set the speed. Long thinking pauses are cut short and a burst is spread out, so a build takes a few seconds to watch. A design made before recordings existed, or written in one go, plays in document order and says so.
 - **Revise one option**: click an option, then **Talk about it**. Your next message changes only that option, and the agent's new version replaces it. Naming it works too: "make option B's header sticky" or "B안 헤더 고정". Earlier versions stay; pick one from the version list to look at it again.
 - **Pins**: turn on **Add pin** and click a spot on an option to leave a numbered comment there. Agents can leave pins too, when they want your eye on something. Resolve a pin when it's done. **Send pins** sends every open pin of the latest round as one message: pins on one option revise that option, pins on several start a new round.
 
@@ -690,6 +692,7 @@ Change anything that looks wrong and continue. You can reopen this screen at any
 | `threadline/config.json` | The repository setup above, the automations and where unsorted designs and docs were filed, shared with your team | Yes, if you commit it |
 | `threadline/specs/FEAT-n.md` | The approved spec, committed on the feature branch when you ship | Yes, with the feature |
 | `threadline/designs/<screen>/vN/*.html` | Every design option, one folder per round | Yes, with the feature |
+| `threadline/designs/<screen>/vN/*.timeline.json` | How each option was made, for Replay: when the agent had written how much of the file, and each hand edit as a small change to the HTML before it | Yes, with the feature |
 | `docs/features/FEAT-n.md` | A short doc of the shipped feature (turn off in Repository setup) | Yes, with the feature |
 | `threadline/map.json`, `threadline/map-changelog.md` | The map, updated as the code moves, and the log of those updates | Yes, if you commit them |
 | Your docs (`README.md`, `docs/**`) | Changed only through an "Update docs" feature you ship | Yes, with that feature |

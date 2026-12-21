@@ -3,6 +3,7 @@ use crate::session::{design_open, SendOptions};
 use crate::{App, AppError, AppResult};
 use std::path::Path;
 use tl_core::design::{edits_message, revision_path, DesignEdit, PinAuthor};
+use tl_core::timeline::{timeline_path, Timeline};
 use tl_core::{t, EventKind, FeatureId, FeatureView, VariantTarget};
 
 const MAX_EDITS: usize = 200;
@@ -13,7 +14,7 @@ fn missing(target: &VariantTarget) -> AppError {
 
 impl App {
     /// Saves an option as a person edited it. The first save makes a new revision next to the agent's version; later saves of the same editing pass `revision` and replace it.
-    pub fn save_design_edit(&self, id: &FeatureId, target: &VariantTarget, revision: Option<u32>, html: &str, edits: Vec<DesignEdit>) -> AppResult<FeatureView> {
+    pub fn save_design_edit(&self, id: &FeatureId, target: &VariantTarget, revision: Option<u32>, html: &str, edits: Vec<DesignEdit>, timeline: Option<Timeline>) -> AppResult<FeatureView> {
         let feature = self.load(id)?;
         let design = feature.design.as_ref().ok_or_else(|| AppError::Rejected(t!("No designs yet.", "아직 디자인 시안이 없어요.")))?;
         let round = design.rounds.iter().find(|r| r.round == target.round).ok_or_else(|| missing(target))?;
@@ -37,6 +38,9 @@ impl App {
         let (_, worktree, _, _) = self.ensure_worktree_for(id, &feature)?;
         let designs = &self.inner.ports.designs;
         designs.write(Path::new(&worktree), &path, html)?;
+        if let Some(timeline) = timeline {
+            let _ = designs.write(Path::new(&worktree), &timeline_path(&path), &timeline.bounded().to_json());
+        }
         let variant = designs.variant_at(Path::new(&worktree), &path, &target.key).ok_or_else(|| AppError::Rejected(t!("The edited design couldn't be read back after saving.", "저장한 디자인을 다시 읽지 못했어요.")))?;
         let mut edits = edits;
         edits.truncate(MAX_EDITS);

@@ -3,11 +3,18 @@ import { call, type DesignRound, type DesignVariant, type EditView, type Feature
 import { Button, Icon } from "@threadline/ui";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useStore } from "zustand";
+import { createStore } from "zustand/vanilla";
 import { useT, type Dict } from "../../../shared/i18n";
 import { chordOf, COMMANDS, showKeys, type CommandId } from "../../../shared/keymap";
 import { Notice } from "../../../shared/Notice";
 import { useRoute } from "../../../shared/route";
 import { useAllowCommands } from "../../../shared/useAllowCommands";
+import { useDesignTimeline } from "../api";
+import { AssemblyLayers } from "../assembly/AssemblyStatus";
+import { Replay } from "../assembly/replay";
+import { ReplayBar } from "../assembly/ReplayBar";
+import { statesOf } from "../assembly/timeline";
+import { EditTrail } from "../assembly/trail";
 import { useSendEdits, useSystemTokens } from "./api";
 import styles from "./DesignEditor.module.css";
 import { Editor } from "./editor";
@@ -21,7 +28,7 @@ import { Stage, type StageHandle } from "./Stage";
 const text: Dict<
   | "editor" | "back" | "versions" | "version" | "versionYou" | "versionAgent" | "editing" | "undo" | "redo" | "zoomIn" | "zoomOut" | "fit" | "zoom" | "saved" | "saving" | "unsaved"
   | "saveFailed" | "retry" | "properties" | "edits" | "history" | "panel" | "send" | "sendOne" | "notInCode" | "viewing" | "restore" | "backToEdit" | "loading" | "stale"
-  | "reload" | "normalised" | "sentRevising" | "duplicate" | "delete" | "group" | "tools" | "original" | "hint"
+  | "reload" | "normalised" | "sentRevising" | "duplicate" | "delete" | "group" | "tools" | "original" | "hint" | "replay" | "replayTitle" | "replaying" | "layers"
 > = {
   en: {
     editor: "Design editor",
@@ -63,6 +70,10 @@ const text: Dict<
     tools: "Editing tools",
     original: "Original",
     hint: "Click to select · double-click text to edit · drag a selected layer to move it",
+    replay: "Replay",
+    replayTitle: "Watch this design come together again, then every hand edit",
+    replaying: "Replay of {title}",
+    layers: "Layers",
   },
   ko: {
     editor: "디자인 편집기",
@@ -104,10 +115,21 @@ const text: Dict<
     tools: "편집 도구",
     original: "원본",
     hint: "눌러서 선택 · 글자는 두 번 눌러 수정 · 선택한 레이어를 끌어 이동",
+    replay: "다시 보기",
+    replayTitle: "이 디자인이 조립되는 과정과 직접 고친 내용을 다시 보기",
+    replaying: "{title} 다시 보기",
+    layers: "레이어",
   },
 };
 
 type Tab = "properties" | "edits" | "history";
+
+const idle = createStore(() => ({ ready: false }));
+
+function ReplayCount({ replay }: { replay: Replay }) {
+  const shown = useStore(replay.store, (r) => r.shown);
+  return <span className={styles.asideCount}>{shown}</span>;
+}
 type Target = { round: DesignRound; variant: DesignVariant };
 
 const typing = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
@@ -123,7 +145,7 @@ function useDesignHtml(repo: string, feature: FeatureView, path: string | null, 
 }
 
 /** Edit mode for one design option: layers on the left, the canvas in the middle, properties and the list of edits on the right. */
-export function DesignEditor({ repo, feature, round, variant, onClose }: Target & { repo: string; feature: FeatureView; onClose: () => void }) {
+export function DesignEditor({ repo, feature, round, variant, replay, onClose }: Target & { repo: string; feature: FeatureView; replay?: boolean; onClose: () => void }) {
   const t = useT(text);
   const [nonce, setNonce] = useState(() => Date.now());
   const [opened, setOpened] = useState(() => openedFrom(feature, round, variant));
@@ -156,6 +178,7 @@ export function DesignEditor({ repo, feature, round, variant, onClose }: Target 
       variant={variant}
       html={html.data}
       opened={opened}
+      replay={replay}
       onClose={onClose}
       onReload={() => {
         setOpened(openedFrom(feature, round, variant));
@@ -177,7 +200,7 @@ function openedFrom(feature: FeatureView, round: DesignRound, variant: DesignVar
   return { path: variant.path, revision: reuse ? latest.revision : null, base: reuse ? own : [] };
 }
 
-function Session({ repo, feature, round, variant, html, opened, onClose, onReload }: Target & { repo: string; feature: FeatureView; html: string; opened: Opened; onClose: () => void; onReload: () => void }) {
+function Session({ repo, feature, round, variant, html, opened, replay: startReplaying, onClose, onReload }: Target & { repo: string; feature: FeatureView; html: string; opened: Opened; replay?: boolean; onClose: () => void; onReload: () => void }) {
   const t = useT(text);
   const [editor] = useState(() => new Editor(html, opened.base));
   const stage = useRef<StageHandle>(null);
@@ -205,6 +228,54 @@ function Session({ repo, feature, round, variant, html, opened, onClose, onReloa
     return () => saver.close();
   }, [saver]);
 
+  // Where this design's hand edits started, and what was saved of them before this session.
+  const own = useDesignTimeline(repo, feature.id, opened.path, 0);
+  const basePath = own.data?.by === "person" ? own.data.base : null;
+  const baseHtml = useDesignHtml(repo, feature, basePath, 0);
+  const baseTimeline = useDesignTimeline(repo, feature.id, basePath, 0);
+  const trail = useMemo(() => {
+    if (own.isPending) return null;
+    if (basePath) {
+      if (baseHtml.isPending || baseTimeline.isPending) return null;
+      const stored = baseHtml.data != null ? statesOf(baseHtml.data, own.data?.steps ?? []) : null;
+      if (stored && baseHtml.data != null && (stored[stored.length - 1]?.html ?? baseHtml.data) === html) {
+        return new EditTrail({ path: basePath, html: baseHtml.data, timeline: baseTimeline.data?.by === "agent" ? baseTimeline.data : null }, stored);
+      }
+    }
+    return new EditTrail({ path: opened.path, html, timeline: own.data?.by === "agent" ? own.data : null }, []);
+  }, [own.isPending, own.data, basePath, baseHtml.isPending, baseHtml.data, baseTimeline.isPending, baseTimeline.data, html, opened.path]);
+  useEffect(() => {
+    saver.follow(trail ? () => trail.timeline(editor.state.history) : null);
+  }, [saver, trail, editor]);
+
+  const [replay, setReplay] = useState<Replay | null>(null);
+  const wanted = useRef(!!startReplaying);
+  const startReplay = () => {
+    if (!trail) return;
+    editor.endText(true);
+    const next = new Replay(trail.origin.html, trail.origin.timeline, trail.states(editor.state.history));
+    setReplay(next);
+  };
+  const stopReplay = () => {
+    replay?.dispose();
+    setReplay(null);
+    requestAnimationFrame(() => stage.current?.focus());
+  };
+  useEffect(() => {
+    if (wanted.current && trail && !replay) {
+      wanted.current = false;
+      startReplay();
+    }
+  });
+  useEffect(() => () => replay?.dispose(), [replay]);
+  const replayReady = useStore(replay?.store ?? idle, (r) => r.ready);
+  useEffect(() => {
+    if (!replay || !replayReady) return;
+    const timer = window.setTimeout(replay.play, 250);
+    return () => window.clearTimeout(timer);
+  }, [replay, replayReady]);
+  useEffect(() => replay?.scale(zoom), [replay, zoom, replayReady]);
+
   useEffect(() => {
     stage.current?.focus();
   }, []);
@@ -228,6 +299,7 @@ function Session({ repo, feature, round, variant, html, opened, onClose, onReloa
       {
         onSuccess: () => {
           setSent(true);
+          trail?.carry(editor.state.history);
           editor.sent();
           saver.startOver();
         },
@@ -274,12 +346,23 @@ function Session({ repo, feature, round, variant, html, opened, onClose, onReloa
     designZoomOut: () => stage.current?.zoomBy(0.8),
     designFit: () => stage.current?.fit(),
     designActual: () => stage.current?.actual(),
+    designReplay: startReplay,
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.nativeEvent.isComposing || typing(e.target) || viewing != null) return;
     const chord = chordOf(e.nativeEvent);
     if (!chord) return;
+    if (replay) {
+      const playing: Partial<Record<CommandId, () => void>> = { replayToggle: replay.toggle, replayNext: () => replay.step(1), replayPrev: () => replay.step(-1), replayExit: stopReplay, designReplay: stopReplay };
+      const hit = COMMANDS.find((c) => (c.scope === "replay" || c.id === "designReplay") && c.keys === chord);
+      const act = hit && playing[hit.id];
+      if (!act || (hit.id === "replayToggle" && (e.target as HTMLElement).closest("button"))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      act();
+      return;
+    }
     const arrow = /(^|\+)Arrow(Up|Down|Left|Right)$/.exec(chord);
     const inStage = !!(e.target as HTMLElement).closest("[data-design-stage]");
     if (arrow && inStage && !/Mod|Alt|Ctrl/.test(chord)) {
@@ -314,7 +397,7 @@ function Session({ repo, feature, round, variant, html, opened, onClose, onReloa
         <span className={styles.name} title={title}>
           {title}
         </span>
-        <select className={styles.versions} aria-label={t("versions")} value={viewing ?? "now"} onChange={(e) => setViewing(e.target.value === "now" ? null : Number(e.target.value))}>
+        <select className={styles.versions} aria-label={t("versions")} disabled={!!replay} value={viewing ?? "now"} onChange={(e) => setViewing(e.target.value === "now" ? null : Number(e.target.value))}>
           <option value="now">
             {saved.revision != null ? t("versionYou", { n: saved.revision }) : t("version", { n: latest })} · {t("editing")}
           </option>
@@ -329,20 +412,20 @@ function Session({ repo, feature, round, variant, html, opened, onClose, onReloa
         </select>
         <span className={styles.rule} />
         <span className={styles.group} role="toolbar" aria-label={t("tools")}>
-          <button className={styles.tool} aria-label={t("undo")} title={`${t("undo")} ${showKeys("Mod+Z")}`} disabled={history.index === 0 || viewing != null} onClick={editor.undo}>
+          <button className={styles.tool} aria-label={t("undo")} title={`${t("undo")} ${showKeys("Mod+Z")}`} disabled={history.index === 0 || viewing != null || !!replay} onClick={editor.undo}>
             <Icon name="undo" size={14} />
           </button>
-          <button className={styles.tool} aria-label={t("redo")} title={`${t("redo")} ${showKeys("Mod+Shift+Z")}`} disabled={history.index >= history.entries.length - 1 || viewing != null} onClick={editor.redo}>
+          <button className={styles.tool} aria-label={t("redo")} title={`${t("redo")} ${showKeys("Mod+Shift+Z")}`} disabled={history.index >= history.entries.length - 1 || viewing != null || !!replay} onClick={editor.redo}>
             <Icon name="redo" size={14} />
           </button>
           <span className={styles.rule} />
-          <button className={styles.tool} aria-label={t("duplicate")} title={`${t("duplicate")} ${showKeys("Mod+D")}`} disabled={!selection.length || viewing != null} onClick={() => editor.duplicate()}>
+          <button className={styles.tool} aria-label={t("duplicate")} title={`${t("duplicate")} ${showKeys("Mod+D")}`} disabled={!selection.length || viewing != null || !!replay} onClick={() => editor.duplicate()}>
             <Icon name="copy" size={14} />
           </button>
-          <button className={styles.tool} aria-label={t("group")} title={`${t("group")} ${showKeys("Mod+G")}`} disabled={!selection.length || viewing != null} onClick={() => editor.group()}>
+          <button className={styles.tool} aria-label={t("group")} title={`${t("group")} ${showKeys("Mod+G")}`} disabled={!selection.length || viewing != null || !!replay} onClick={() => editor.group()}>
             <Icon name="group" size={14} />
           </button>
-          <button className={styles.tool} aria-label={t("delete")} title={`${t("delete")} ${showKeys("Backspace")}`} disabled={!selection.length || viewing != null} onClick={() => editor.remove()}>
+          <button className={styles.tool} aria-label={t("delete")} title={`${t("delete")} ${showKeys("Backspace")}`} disabled={!selection.length || viewing != null || !!replay} onClick={() => editor.remove()}>
             <Icon name="trash" size={14} />
           </button>
         </span>
@@ -361,6 +444,11 @@ function Session({ repo, feature, round, variant, html, opened, onClose, onReloa
             {t("fit")}
           </button>
         </span>
+        <span className={styles.rule} />
+        <button className={`${styles.toolText} ${styles.toggle}`} aria-pressed={!!replay} title={`${t("replayTitle")} ${showKeys("Shift+R")}`} disabled={!trail || viewing != null} onClick={() => (replay ? stopReplay() : startReplay())}>
+          <Icon name="play" size={13} />
+          {t("replay")}
+        </button>
         <span className={styles.spacer} />
         <span className={styles.status} role="status">
           {saved.state === "saving" && t("saving")}
@@ -379,7 +467,7 @@ function Session({ repo, feature, round, variant, html, opened, onClose, onReloa
             <span className={styles.flagCount}>{pending}</span>
           </button>
         )}
-        <Button kind={pending > 0 ? "primary" : "secondary"} icon={<Icon name="send" size={13} />} disabled={pending === 0 || send.isPending || viewing != null} onClick={() => void sendEdits()}>
+        <Button kind={pending > 0 ? "primary" : "secondary"} icon={<Icon name="send" size={13} />} disabled={pending === 0 || send.isPending || viewing != null || !!replay} onClick={() => void sendEdits()}>
           {t.plural(pending, "sendOne", "send", { n: pending })}
         </Button>
       </div>
@@ -420,13 +508,32 @@ function Session({ repo, feature, round, variant, html, opened, onClose, onReloa
       )}
       <div className={styles.body}>
         <aside className={styles.left}>
-          <LayersPanel editor={editor} />
+          {replay ? (
+            <>
+              <header className={styles.asideHead}>
+                <h3 className={styles.asideTitle}>{t("layers")}</h3>
+                <ReplayCount replay={replay} />
+              </header>
+              <AssemblyLayers progress={replay.progress} fill />
+            </>
+          ) : (
+            <LayersPanel editor={editor} />
+          )}
         </aside>
         <div className={styles.center}>
-          {viewing != null && preview ? <Stage key={`v${viewing}`} editor={preview} title={`${title} · v${viewing}`} readOnly onZoom={setZoom} /> : <Stage ref={stage} editor={editor} title={title} onZoom={setZoom} />}
-          {viewing == null && selection.length === 0 && ready && <p className={styles.hint}>{t("hint")}</p>}
+          {replay ? (
+            <>
+              <Stage key="replay" ref={stage} editor={replay.player} title={t("replaying", { title })} readOnly veiled={!replayReady} onZoom={setZoom} />
+              <ReplayBar replay={replay} />
+            </>
+          ) : viewing != null && preview ? (
+            <Stage key={`v${viewing}`} editor={preview} title={`${title} · v${viewing}`} readOnly onZoom={setZoom} />
+          ) : (
+            <Stage ref={stage} editor={editor} title={title} onZoom={setZoom} />
+          )}
+          {!replay && viewing == null && selection.length === 0 && ready && <p className={styles.hint}>{t("hint")}</p>}
         </div>
-        <aside className={styles.right}>
+        <aside className={`${styles.right} ${replay ? styles.resting : ""}`} inert={!!replay}>
           <div className={styles.tabs} role="tablist" aria-label={t("panel")}>
             {(["properties", "edits", "history"] as Tab[]).map((id) => (
               <button key={id} role="tab" id={`design-tab-${id}`} aria-selected={tab === id} aria-controls="design-tabpanel" className={styles.tab} onClick={() => setTab(id)}>

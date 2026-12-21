@@ -1559,30 +1559,30 @@ fn hand_edits_save_a_revision_and_go_to_the_agent_once() {
     app.approve_spec(&f.id).expect("approves");
     let a = tl_core::VariantTarget { round: 1, key: "A".into() };
     let edit = |summary: &str, after: &str| tl_core::DesignEdit { summary: summary.into(), selector: "body > button".into(), before: "Pay".into(), after: after.into(), token: None };
-    assert!(app.save_design_edit(&f.id, &a, None, "<p>x</p>", vec![]).is_err(), "no designs yet");
+    assert!(app.save_design_edit(&f.id, &a, None, "<p>x</p>", vec![], None).is_err(), "no designs yet");
     app.request_design(&f.id, "", SendOptions::default()).expect("designs");
     assert!(app.send_design_edits(&f.id, &a, SendOptions::default()).is_err(), "nothing to send");
-    assert!(app.save_design_edit(&f.id, &a, None, "  ", vec![]).is_err(), "an empty design isn't saved");
-    assert!(app.save_design_edit(&f.id, &tl_core::VariantTarget { round: 1, key: "Z".into() }, None, "<p>x</p>", vec![]).is_err());
+    assert!(app.save_design_edit(&f.id, &a, None, "  ", vec![], None).is_err(), "an empty design isn't saved");
+    assert!(app.save_design_edit(&f.id, &tl_core::VariantTarget { round: 1, key: "Z".into() }, None, "<p>x</p>", vec![], None).is_err());
 
-    let view = app.save_design_edit(&f.id, &a, None, "<p>x</p>", vec![edit("Button text “Pay” → “Pay now”", "Pay now")]).expect("saves a new revision");
+    let view = app.save_design_edit(&f.id, &a, None, "<p>x</p>", vec![edit("Button text “Pay” → “Pay now”", "Pay now")], None).expect("saves a new revision");
     let design = view.design.expect("design");
     assert_eq!(design.rounds[0].variants[0].path, "threadline/designs/cancel-reasons/v1/A.r2.html");
     let versions: Vec<_> = design.rounds[0].versions.iter().map(|v| (v.revision, v.by)).collect();
     assert_eq!(versions, vec![(1, tl_core::PinAuthor::Agent), (2, tl_core::PinAuthor::Person)], "the agent's version is kept");
     assert_eq!(design.rounds[0].versions[0].variant.path, "threadline/designs/cancel-reasons/v1/A.html");
 
-    let view = app.save_design_edit(&f.id, &a, Some(2), "<p>y</p>", vec![edit("Button text “Pay” → “Pay now”", "Pay now"), edit("Button text “Pay” → “Go”", "Go")]).expect("saves the same revision again");
+    let view = app.save_design_edit(&f.id, &a, Some(2), "<p>y</p>", vec![edit("Button text “Pay” → “Pay now”", "Pay now"), edit("Button text “Pay” → “Go”", "Go")], None).expect("saves the same revision again");
     let design = view.design.expect("design");
     assert_eq!(design.rounds[0].versions.len(), 2);
     assert_eq!(design.edits.len(), 2);
     assert!(design.edits.iter().all(|e| !e.sent && !e.after_build && e.revision == 2));
-    assert!(app.save_design_edit(&f.id, &a, Some(1), "<p>z</p>", vec![]).is_err(), "the agent's version is never overwritten");
-    assert!(app.save_design_edit(&f.id, &a, Some(7), "<p>z</p>", vec![]).is_err());
+    assert!(app.save_design_edit(&f.id, &a, Some(1), "<p>z</p>", vec![], None).is_err(), "the agent's version is never overwritten");
+    assert!(app.save_design_edit(&f.id, &a, Some(7), "<p>z</p>", vec![], None).is_err());
 
     app.approve_design(&f.id, 1, "A").expect("approves the edited option");
     app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
-    let view = app.save_design_edit(&f.id, &a, Some(2), "<p>y</p>", vec![edit("Button text “Pay” → “Pay now”", "Pay now"), edit("Button text “Pay” → “Go”", "Go"), edit("Button text “Pay” → “Later”", "Later")]).expect("edits after the build");
+    let view = app.save_design_edit(&f.id, &a, Some(2), "<p>y</p>", vec![edit("Button text “Pay” → “Pay now”", "Pay now"), edit("Button text “Pay” → “Go”", "Go"), edit("Button text “Pay” → “Later”", "Later")], None).expect("edits after the build");
     let design = view.design.expect("design");
     assert_eq!(design.approved.as_ref().expect("approved").path, "threadline/designs/cancel-reasons/v1/A.r2.html");
     assert_eq!(design.edits.iter().map(|e| e.after_build).collect::<Vec<_>>(), vec![false, false, true], "only edits made after building are not in the code yet");
@@ -1594,7 +1594,7 @@ fn hand_edits_save_a_revision_and_go_to_the_agent_once() {
     assert!(prompt.contains("the version before my edits is `threadline/designs/cancel-reasons/v1/A.html`"), "{prompt}");
     assert!(app.send_design_edits(&f.id, &a, SendOptions::default()).is_err(), "sent edits don't go twice");
 
-    let view = app.save_design_edit(&f.id, &a, None, "<p>w</p>", vec![edit("Button text “Pay” → “Buy”", "Buy")]).expect("a later editing makes revision 3");
+    let view = app.save_design_edit(&f.id, &a, None, "<p>w</p>", vec![edit("Button text “Pay” → “Buy”", "Buy")], None).expect("a later editing makes revision 3");
     let design = view.design.expect("design");
     assert_eq!(design.rounds[0].variants[0].path, "threadline/designs/cancel-reasons/v1/A.r3.html");
     assert_eq!(design.edits.iter().filter(|e| !e.sent).count(), 1);
@@ -1609,7 +1609,7 @@ fn hand_edits_while_design_is_open_revise_that_option() {
     app.request_design(&f.id, "", SendOptions::default()).expect("designs");
     let b = tl_core::VariantTarget { round: 1, key: "B".into() };
     let edit = tl_core::DesignEdit { summary: "Card padding 16px → 24px (space-5)".into(), selector: "main > .card".into(), before: "padding: 16px".into(), after: "padding: var(--space-5, 24px)".into(), token: Some("--space-5".into()) };
-    app.save_design_edit(&f.id, &b, None, "<p>x</p>", vec![edit]).expect("saves");
+    app.save_design_edit(&f.id, &b, None, "<p>x</p>", vec![edit], None).expect("saves");
     let view = app.send_design_edits(&f.id, &b, SendOptions::default()).expect("sends");
     let design = view.design.expect("design");
     assert_eq!(design.rounds.len(), 1, "one option is revised, not a new round");

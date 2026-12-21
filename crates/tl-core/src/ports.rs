@@ -485,6 +485,14 @@ pub trait DesignFiles: Send + Sync {
     fn save_live(&self, worktree: &Path, path: &str, option: &crate::event::LiveOption, shot: Option<&Path>, note: &str) -> PortResult<()>;
     /// The option in one HTML file, such as a revised version, when the file exists.
     fn variant_at(&self, worktree: &Path, path: &str, key: &str) -> Option<crate::event::DesignVariant>;
+    /// Every option file under `dir` right now, half-written ones included: its path and a number that changes when the file does.
+    fn drafts(&self, _worktree: &Path, _dir: &str) -> Vec<(String, u64)> {
+        Vec::new()
+    }
+    /// One option file as it is right now, when it exists.
+    fn draft(&self, worktree: &Path, path: &str) -> Option<String> {
+        self.read(worktree, path).ok()
+    }
 }
 
 pub trait Captures: Send + Sync {

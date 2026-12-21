@@ -61,7 +61,7 @@ const setBox = (node: HTMLElement | null | undefined, b: Box | null) => {
 };
 
 /** The canvas: the design in its sandboxed frame, and on top of it everything the pointer and the keyboard do to it. */
-export function Stage({ editor, title, readOnly, onZoom, ref }: { editor: Editor; title: string; readOnly?: boolean; onZoom?: (z: number) => void; ref?: Ref<StageHandle> }) {
+export function Stage({ editor, title, readOnly, veiled, onZoom, ref }: { editor: Editor; title: string; readOnly?: boolean; veiled?: boolean; onZoom?: (z: number) => void; ref?: Ref<StageHandle> }) {
   const t = useT(text);
   const frame = useStore(editor.store, (s) => s.frame);
   const ready = useStore(editor.store, (s) => s.ready);
@@ -520,7 +520,7 @@ export function Stage({ editor, title, readOnly, onZoom, ref }: { editor: Editor
         </span>
         <div ref={world} className={styles.world}>
           <span className={styles.frameName}>{title}</span>
-          <iframe key={frame} ref={iframe} className={styles.frame} srcDoc={html} sandbox="allow-same-origin" title={`${t("frame")}: ${title}`} tabIndex={-1} onLoad={onLoad} />
+          <iframe key={frame} ref={iframe} className={`${styles.frame} ${veiled ? styles.veiled : ""}`} srcDoc={html} sandbox="allow-same-origin" title={`${t("frame")}: ${title}`} tabIndex={-1} onLoad={onLoad} />
           {editing && (
             <textarea
               ref={field}
