@@ -2,6 +2,12 @@
 (() => {
   // Design previews are sandboxed frames with no origin; they get no Tauri, and an event stream from them is refused.
   if (window !== window.top) return;
+  // Terminals draw as DOM rows unless a journey asks for the GPU, so journeys can read what a pane shows.
+  try {
+    if (localStorage.getItem("threadline.termGpu") === null) localStorage.setItem("threadline.termGpu", "off");
+  } catch {
+    /* no storage on this page */
+  }
   const callbacks = new Map();
   const listeners = new Map();
   let nextId = 1;

@@ -1,27 +1,42 @@
-import { onDaemonStatus, type FeatureId, type SplitDir } from "@threadline/api-client";
+import { onDaemonStatus, type FeatureId, type SplitDir, type TermAgentState } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { FitAddon } from "@xterm/addon-fit";
+import { ImageAddon } from "@xterm/addon-image";
 import { SearchAddon } from "@xterm/addon-search";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebLinksAddon } from "@xterm/addon-web-links";
+import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { TermAgentDot } from "../../entities/term-agent";
 import { useT, type Dict } from "../../shared/i18n";
-import { useTermFont } from "../../shared/termFont";
+import { useTermFont, useTermGpu } from "../../shared/termFont";
 import { attach, resize } from "./api";
+import type { Side } from "./layout";
+import { findPaths, inFolder, searchPattern } from "./links";
+import { register } from "./panes";
 import { decode, fresh, restoredBlock, subscribe, writer, type PaneEvent } from "./stream";
 import styles from "./Terminal.module.css";
 
 const text: Dict<
   | "splitRight" | "splitDown" | "close" | "exited" | "exitedCode" | "restart" | "find" | "prev" | "next" | "closeFind" | "noMatches"
   | "matches" | "starting" | "lost" | "restored" | "asleep" | "asleepTitle" | "wake"
+  | "zoom" | "unzoom" | "rename" | "renameHint" | "toChat" | "regex" | "matchCase" | "badPattern" | "closePane"
 > = {
   en: {
     splitRight: "Split right (⌘D)",
     splitDown: "Split down (⇧⌘D)",
     close: "Close pane",
+    closePane: "Close pane (⇧⌘W)",
+    zoom: "Zoom pane (⇧⌘↵)",
+    unzoom: "Show all panes (⇧⌘↵)",
+    rename: "Pane name",
+    renameHint: "Double-click to rename",
+    toChat: "Send selection to chat (⇧⌘L)",
+    regex: "Regular expression",
+    matchCase: "Match case",
+    badPattern: "Not a valid pattern",
     exited: "Ended",
     exitedCode: "Ended with {code}",
     restart: "Restart",
@@ -42,6 +57,15 @@ const text: Dict<
     splitRight: "오른쪽으로 나누기 (⌘D)",
     splitDown: "아래로 나누기 (⇧⌘D)",
     close: "창 닫기",
+    closePane: "창 닫기 (⇧⌘W)",
+    zoom: "창 크게 보기 (⇧⌘↵)",
+    unzoom: "모든 창 보기 (⇧⌘↵)",
+    rename: "창 이름",
+    renameHint: "두 번 클릭해 이름 바꾸기",
+    toChat: "선택 영역을 채팅으로 보내기 (⇧⌘L)",
+    regex: "정규식",
+    matchCase: "대소문자 구분",
+    badPattern: "올바르지 않은 패턴",
     exited: "종료됨",
     exitedCode: "종료 코드 {code}",
     restart: "다시 시작",
@@ -81,22 +105,41 @@ function theme() {
 
 type State = { kind: "starting" } | { kind: "running" } | { kind: "exited"; code: number | null; asleep?: boolean } | { kind: "lost"; error: string };
 
+export type PaneStatus = { state: TermAgentState; label: string; title: string };
+
 type Props = {
   repo: string;
   feature: FeatureId;
   pane: string;
   title: string;
+  /** The name the person gave the pane, when they did. */
+  named: string | null;
   agent: boolean;
   focused: boolean;
   visible: boolean;
+  /** The feature folder, to tell which printed paths are files in it. */
+  folder: string | null;
+  status: PaneStatus | null;
+  zoomed: boolean;
+  canZoom: boolean;
   onFocus: () => void;
   onSplit: (dir: SplitDir) => void;
   onClose: () => void;
   onRunning: (running: boolean) => void;
   onTitle: (title: string) => void;
+  onZoom: () => void;
+  onRename: (title: string) => void;
+  onNavigate: (side: Side) => void;
+  onOpenFile: (path: string, line: number | null) => void;
+  onOpenUrl: (url: string) => void;
+  onToChat: (text: string) => void;
+  onCommands: () => void;
 };
 
-export function TermView({ repo, feature, pane, title, agent, focused, visible, onFocus, onSplit, onClose, onRunning, onTitle }: Props) {
+const ARROWS: Record<string, Side> = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
+
+export function TermView(props: Props) {
+  const { repo, feature, pane, title, named, agent, focused, visible, status, zoomed, canZoom, onFocus, onSplit, onClose, onZoom, onRename } = props;
   const t = useT(text);
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
@@ -105,15 +148,20 @@ export function TermView({ repo, feature, pane, title, agent, focused, visible, 
   const findInput = useRef<HTMLInputElement>(null);
   const restartRef = useRef<() => void>(() => undefined);
   const restoredLabel = t("restored");
-  const handlers = useRef({ onFocus, onSplit, onRunning, onTitle, restoredLabel });
+  const handlers = useRef({ ...props, restoredLabel });
   useLayoutEffect(() => {
-    handlers.current = { onFocus, onSplit, onRunning, onTitle, restoredLabel };
+    handlers.current = { ...props, restoredLabel };
   });
   const fontSize = useTermFont((s) => s.size);
+  const gpu = useTermGpu((s) => s.gpu);
   const [state, setState] = useState<State>({ kind: "starting" });
   const [finding, setFinding] = useState(false);
   const [query, setQuery] = useState("");
+  const [regex, setRegex] = useState(false);
+  const [matchCase, setMatchCase] = useState(false);
   const [results, setResults] = useState<{ index: number; count: number } | null>(null);
+  const [selected, setSelected] = useState(false);
+  const [naming, setNaming] = useState<string | null>(null);
 
   useEffect(() => {
     const el = host.current;
@@ -127,7 +175,7 @@ export function TermView({ repo, feature, pane, title, agent, focused, visible, 
       allowProposedApi: true,
       macOptionClickForcesSelection: true,
       theme: theme(),
-      linkHandler: { activate: (_e, uri) => void openUrl(uri).catch(() => undefined) },
+      linkHandler: { activate: (_e, uri) => handlers.current.onOpenUrl(uri) },
     });
     const fitter = new FitAddon();
     const finder = new SearchAddon();
@@ -135,8 +183,39 @@ export function TermView({ repo, feature, pane, title, agent, focused, visible, 
     xterm.loadAddon(finder);
     xterm.loadAddon(new Unicode11Addon());
     xterm.unicode.activeVersion = "11";
-    xterm.loadAddon(new WebLinksAddon((_e, uri) => void openUrl(uri).catch(() => undefined)));
+    xterm.loadAddon(new WebLinksAddon((_e, uri) => handlers.current.onOpenUrl(uri)));
     xterm.open(el);
+    el.dataset.renderer = "dom";
+    if (useTermGpu.getState().gpu) {
+      try {
+        const webgl = new WebglAddon();
+        webgl.onContextLoss(() => {
+          webgl.dispose();
+          el.dataset.renderer = "dom";
+        });
+        xterm.loadAddon(webgl);
+        el.dataset.renderer = "webgl";
+      } catch {
+        el.dataset.renderer = "dom";
+      }
+    }
+    try {
+      xterm.loadAddon(new ImageAddon({ storageLimit: 64, pixelLimit: 8_000_000 }));
+    } catch {
+      /* pictures stay as text; everything else works */
+    }
+    const paths = xterm.registerLinkProvider({
+      provideLinks(y, done) {
+        const row = xterm.buffer.active.getLine(y - 1)?.translateToString(true) ?? "";
+        const links = findPaths(row).flatMap((m) => {
+          const path = inFolder(m.path, handlers.current.folder);
+          if (!path) return [];
+          return [{ range: { start: { x: m.start + 1, y }, end: { x: m.end, y } }, text: row.slice(m.start, m.end), activate: () => handlers.current.onOpenFile(path, m.line) }];
+        });
+        done(links.length ? links : undefined);
+      },
+    });
+    const picked = xterm.onSelectionChange(() => setSelected(xterm.hasSelection()));
     term.current = xterm;
     fit.current = fitter;
     search.current = finder;
@@ -148,6 +227,7 @@ export function TermView({ repo, feature, pane, title, agent, focused, visible, 
     let early: PaneEvent[] = [];
     let size = { cols: 0, rows: 0 };
     const send = writer(repo, pane, (e) => setState({ kind: "lost", error: e.message }));
+    let ready = () => {};
 
     const fitNow = () => {
       if (disposed || el.clientWidth === 0 || el.clientHeight === 0) return;
@@ -193,6 +273,10 @@ export function TermView({ repo, feature, pane, title, agent, focused, visible, 
         queued.forEach(apply);
         setState(res.running ? { kind: "running" } : { kind: "exited", code: res.exit_code });
         handlers.current.onRunning(res.running);
+        if (res.running) {
+          ready();
+          ready = register(pane, send);
+        }
       } catch (e) {
         if (!disposed) setState({ kind: "lost", error: (e as Error).message });
       }
@@ -217,24 +301,31 @@ export function TermView({ repo, feature, pane, title, agent, focused, visible, 
     xterm.textarea?.addEventListener("focus", () => handlers.current.onFocus());
     xterm.attachCustomKeyEventHandler((e) => {
       if (e.type !== "keydown" || !e.metaKey) return true;
-      const key = e.key.toLowerCase();
-      if (key === "f") {
+      const h = handlers.current;
+      const take = (run: () => void) => {
         e.preventDefault();
-        setFinding(true);
-        requestAnimationFrame(() => findInput.current?.select());
+        e.stopPropagation();
+        run();
         return false;
+      };
+      const side = ARROWS[e.code];
+      if (e.altKey) return side ? take(() => h.onNavigate(side)) : true;
+      if (e.shiftKey) {
+        if (e.code === "KeyD") return take(() => h.onSplit("down"));
+        if (e.code === "Enter") return take(() => h.onZoom());
+        if (e.code === "KeyW") return take(() => h.onClose());
+        if (e.code === "KeyP") return take(() => h.onCommands());
+        if (e.code === "KeyL") return take(() => xterm.hasSelection() && h.onToChat(xterm.getSelection()));
+        return true;
       }
-      if (key === "d") {
-        e.preventDefault();
-        handlers.current.onSplit(e.shiftKey ? "down" : "right");
-        return false;
-      }
-      if (key === "k") {
-        e.preventDefault();
-        xterm.clear();
-        return false;
-      }
-      if (key === "c" && xterm.hasSelection()) {
+      if (e.code === "KeyF")
+        return take(() => {
+          setFinding(true);
+          requestAnimationFrame(() => findInput.current?.select());
+        });
+      if (e.code === "KeyD") return take(() => h.onSplit("right"));
+      if (e.code === "KeyK") return take(() => xterm.clear());
+      if (e.code === "KeyC" && xterm.hasSelection()) {
         void navigator.clipboard.writeText(xterm.getSelection()).catch(() => undefined);
         return false;
       }
@@ -254,6 +345,9 @@ export function TermView({ repo, feature, pane, title, agent, focused, visible, 
       cancelAnimationFrame(frame);
       observer.disconnect();
       unsubscribe();
+      ready();
+      paths.dispose();
+      picked.dispose();
       void status.then((stop) => stop());
       typed.dispose();
       binary.dispose();
@@ -262,7 +356,7 @@ export function TermView({ repo, feature, pane, title, agent, focused, visible, 
       xterm.dispose();
       term.current = null;
     };
-  }, [repo, feature, pane]);
+  }, [repo, feature, pane, gpu]);
 
   useEffect(() => {
     const xterm = term.current;
@@ -275,9 +369,14 @@ export function TermView({ repo, feature, pane, title, agent, focused, visible, 
     if (focused && visible) term.current?.focus();
   }, [focused, visible]);
 
-  const find = (back: boolean) => {
-    if (!query) return;
+  const pattern = searchPattern(query, regex);
+  const find = (back: boolean, text = query, incremental = false) => {
+    const wanted = searchPattern(text, regex);
+    if (!wanted) return;
     const opts = {
+      regex,
+      caseSensitive: matchCase,
+      incremental,
       decorations: {
         matchOverviewRuler: cssVar("--tl-term-muted", "#b9b6c4"),
         activeMatchColorOverviewRuler: cssVar("--tl-term-run", "#9d86ff"),
@@ -285,8 +384,12 @@ export function TermView({ repo, feature, pane, title, agent, focused, visible, 
         activeMatchBackground: cssVar("--tl-term-run", "#9d86ff"),
       },
     };
-    if (back) search.current?.findPrevious(query, opts);
-    else search.current?.findNext(query, opts);
+    try {
+      if (back) search.current?.findPrevious(wanted, opts);
+      else search.current?.findNext(wanted, opts);
+    } catch {
+      setResults({ index: -1, count: 0 });
+    }
   };
   const closeFind = () => {
     setFinding(false);
@@ -294,30 +397,72 @@ export function TermView({ repo, feature, pane, title, agent, focused, visible, 
     search.current?.clearDecorations();
     term.current?.focus();
   };
+  const commitName = () => {
+    if (naming !== null && naming.trim() !== (named ?? "")) onRename(naming);
+    setNaming(null);
+  };
+  const toChat = () => {
+    const picked = term.current?.getSelection();
+    if (picked) props.onToChat(picked);
+  };
 
   return (
-    <div className={`${styles.pane} ${focused ? styles.paneOn : ""}`} onMouseDown={onFocus}>
+    <div className={`${styles.pane} ${focused ? styles.paneOn : ""}`} data-pane={pane} onMouseDown={onFocus}>
       <div className={styles.paneHead}>
-        <span className={`${styles.dot} ${state.kind === "running" ? (agent ? styles.dotAgent : styles.dotLive) : ""}`} aria-hidden />
-        <span className={styles.paneTitle} title={title}>
-          {title}
-        </span>
+        {status ? <TermAgentDot state={status.state} /> : <span className={`${styles.dot} ${state.kind === "running" ? (agent ? styles.dotAgent : styles.dotLive) : ""}`} aria-hidden />}
+        {naming !== null ? (
+          <input
+            className={styles.nameInput}
+            value={naming}
+            autoFocus
+            maxLength={60}
+            aria-label={t("rename")}
+            spellCheck={false}
+            onChange={(e) => setNaming(e.target.value)}
+            onBlur={commitName}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Enter") commitName();
+              if (e.key === "Escape") setNaming(null);
+            }}
+          />
+        ) : (
+          <span className={styles.paneTitle} title={`${title}\n${t("renameHint")}`} onDoubleClick={() => setNaming(named ?? "")}>
+            {title}
+          </span>
+        )}
+        {status && (
+          <span className={styles.paneState} title={status.title}>
+            {status.label}
+          </span>
+        )}
+        {selected && (
+          <button className={styles.iconBtn} title={t("toChat")} aria-label={t("toChat")} onClick={toChat}>
+            <Icon name="comment" size={13} />
+          </button>
+        )}
         <button className={styles.iconBtn} title={t("find")} aria-label={t("find")} onClick={() => setFinding(true)}>
           <Icon name="search" size={13} />
         </button>
-        <button className={styles.iconBtn} title={t("splitRight")} aria-label={t("splitRight")} onClick={() => onSplit("right")}>
+        {canZoom && (
+          <button className={styles.iconBtn} title={zoomed ? t("unzoom") : t("zoom")} aria-label={zoomed ? t("unzoom") : t("zoom")} aria-pressed={zoomed} onClick={onZoom}>
+            <Icon name={zoomed ? "collapse" : "expand"} size={13} />
+          </button>
+        )}
+        <button className={`${styles.iconBtn} ${styles.wideOnly}`} title={t("splitRight")} aria-label={t("splitRight")} onClick={() => onSplit("right")}>
           <Icon name="splitRight" size={13} />
         </button>
-        <button className={styles.iconBtn} title={t("splitDown")} aria-label={t("splitDown")} onClick={() => onSplit("down")}>
+        <button className={`${styles.iconBtn} ${styles.wideOnly}`} title={t("splitDown")} aria-label={t("splitDown")} onClick={() => onSplit("down")}>
           <Icon name="splitDown" size={13} />
         </button>
-        <button className={styles.iconBtn} title={t("close")} aria-label={t("close")} onClick={onClose}>
+        <button className={styles.iconBtn} title={t("closePane")} aria-label={t("close")} onClick={onClose}>
           <Icon name="x" size={13} />
         </button>
       </div>
       {finding && (
         <form
           className={styles.find}
+          role="search"
           onSubmit={(e) => {
             e.preventDefault();
             find(false);
@@ -330,15 +475,17 @@ export function TermView({ repo, feature, pane, title, agent, focused, visible, 
             autoFocus
             placeholder={t("find")}
             aria-label={t("find")}
+            aria-invalid={pattern === null}
             spellCheck={false}
             onChange={(e) => {
               setQuery(e.target.value);
               if (!e.target.value) {
                 setResults(null);
                 search.current?.clearDecorations();
-              }
+              } else find(false, e.target.value, true);
             }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
               if (e.key === "Escape") closeFind();
               if (e.key === "Enter") {
                 e.preventDefault();
@@ -346,7 +493,17 @@ export function TermView({ repo, feature, pane, title, agent, focused, visible, 
               }
             }}
           />
-          {results && <span className={styles.findCount}>{results.count === 0 ? t("noMatches") : t("matches", { n: results.index + 1, total: results.count })}</span>}
+          {query && (pattern === null || results) && (
+            <span className={styles.findCount} role="status">
+              {pattern === null ? t("badPattern") : results!.count === 0 ? t("noMatches") : t("matches", { n: results!.index + 1, total: results!.count })}
+            </span>
+          )}
+          <button type="button" className={`${styles.findToggle} ${matchCase ? styles.findToggleOn : ""}`} title={t("matchCase")} aria-label={t("matchCase")} aria-pressed={matchCase} onClick={() => setMatchCase(!matchCase)}>
+            Aa
+          </button>
+          <button type="button" className={`${styles.findToggle} ${regex ? styles.findToggleOn : ""}`} title={t("regex")} aria-label={t("regex")} aria-pressed={regex} onClick={() => setRegex(!regex)}>
+            .*
+          </button>
           <button type="button" className={styles.iconBtn} title={t("prev")} aria-label={t("prev")} onClick={() => find(true)}>
             <Icon name="up" size={13} />
           </button>

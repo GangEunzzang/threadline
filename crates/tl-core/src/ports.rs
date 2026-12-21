@@ -30,6 +30,13 @@ pub trait EventStore: Send + Sync {
     fn set_prompts(&self, _prompts: &[crate::prompts::SavedPrompt]) -> PortResult<()> {
         Err(PortError::new("saved prompts aren't kept here"))
     }
+    /// Terminal commands saved for this repository. Private to this machine.
+    fn quick_commands(&self) -> PortResult<Vec<crate::quick::QuickCommand>> {
+        Ok(Vec::new())
+    }
+    fn set_quick_commands(&self, _commands: &[crate::quick::QuickCommand]) -> PortResult<()> {
+        Err(PortError::new("saved commands aren't kept here"))
+    }
     /// A feature's terminal tabs. Private to this machine.
     fn term_layout(&self, _feature: &FeatureId) -> PortResult<Option<crate::terminal::TermLayout>> {
         Ok(None)
@@ -558,6 +565,14 @@ pub trait DesignFiles: Send + Sync {
     fn save_live(&self, worktree: &Path, path: &str, option: &crate::event::LiveOption, shot: Option<&Path>, note: &str) -> PortResult<()>;
     /// The option in one HTML file, such as a revised version, when the file exists.
     fn variant_at(&self, worktree: &Path, path: &str, key: &str) -> Option<crate::event::DesignVariant>;
+    /// Every option file under `dir` right now, half-written ones included: its path and a number that changes when the file does.
+    fn drafts(&self, _worktree: &Path, _dir: &str) -> Vec<(String, u64)> {
+        Vec::new()
+    }
+    /// One option file as it is right now, when it exists.
+    fn draft(&self, worktree: &Path, path: &str) -> Option<String> {
+        self.read(worktree, path).ok()
+    }
 }
 
 pub trait Captures: Send + Sync {

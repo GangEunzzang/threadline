@@ -14,6 +14,7 @@ import { ShipPanel } from "../features/ship";
 import { flushSpec, SpecPanel, useApproveSpec } from "../features/spec";
 import { useGuide } from "../shared/guide";
 import { usePromptInsert } from "../shared/savedPrompts";
+import { useQuickRun } from "../shared/quickCommands";
 import { useCommandHandlers } from "../shared/keymap";
 import { useT, type Dict } from "../shared/i18n";
 import { Notice } from "../shared/Notice";
@@ -26,8 +27,8 @@ import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useSetupDialog } from "../shared/setupDialog";
 import { PreviewPanel } from "../features/tools";
-import { AgentBrowserPanel, useAgentBrowser } from "../features/agent-browser";
-import { TerminalPanel } from "../features/terminal";
+import { AgentBrowserPanel, useAgentBrowser, useBrowserRun } from "../features/agent-browser";
+import { isLocalUrl, TerminalPanel } from "../features/terminal";
 import { CloudBar, CloudPanel } from "../features/cloud";
 import styles from "./FeatureScreen.module.css";
 import { ChatDivider } from "./ChatDivider";
@@ -315,6 +316,28 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
   const shown = side ? null : tool;
   const driving = useAgentBrowser(repo.path, f.id).data?.agent_active ?? false;
   const [wide, setWide] = useState(false);
+  const browse = useBrowserRun(repo.path, f.id);
+  const insertInChat = usePromptInsert((s) => s.insert);
+  const openFromTerminal = {
+    onOpenFile: (path: string, line: number | null) => {
+      useFiles.getState().open(featureKey(repo.path, f.id), path, line ?? undefined);
+      setTool("files");
+    },
+    onOpenUrl: (url: string) => {
+      if (!isLocalUrl(url)) {
+        void openUrl(url).catch(() => undefined);
+        return;
+      }
+      browse.mutate({ cmd: "open", url });
+      setTool("browser");
+    },
+    onToChat: (picked: string) => {
+      const fence = picked.includes("```") ? "~~~~" : "```";
+      insertInChat(f.id, `${fence}\n${picked.replace(/\s+$/, "")}\n${fence}\n`);
+      setWide(false);
+      requestAnimationFrame(() => document.getElementById("composer")?.focus());
+    },
+  };
   const [designEditing, setDesignEditing] = useState(false);
   const setFocus = (on: boolean) => {
     setFocusState(on);
@@ -334,6 +357,16 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
     setTab(TABS[(at + step + TABS.length) % TABS.length]!.id);
   };
   const next = useNextStep(repo.path, f, setTab);
+  useEffect(
+    () =>
+      useQuickRun.subscribe((s) => {
+        if (s.pending?.feature !== f.id) return;
+        closeSide(f.id);
+        setToolState("terminal");
+        setFocusState(false);
+      }),
+    [f.id, closeSide, setFocusState],
+  );
   useCommandHandlers({
     quickOpen: () => {
       setTool("files");
@@ -597,7 +630,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             {side && <SessionSide repo={repo.path} feature={f} />}
             {shown === "preview" && <PreviewPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
             {shown === "browser" && <AgentBrowserPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
-            {shown === "terminal" && <TerminalPanel repo={repo.path} feature={f} />}
+            {shown === "terminal" && <TerminalPanel repo={repo.path} feature={f} {...openFromTerminal} />}
             {shown === "cloud" && <CloudPanel repo={repo.path} feature={f} onClose={() => setTool(null)} />}
             {shown === "workers" && <WorkersScreen repo={repo} id={f.id} embedded />}
             {shown === "runs" && <RunHistory repo={repo.path} feature={f} onChecks={() => setTab("checks")} />}

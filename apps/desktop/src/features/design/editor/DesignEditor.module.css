@@ -31,6 +31,13 @@
 .tabCount { min-width: 16px; padding: 0 4px; border-radius: 999px; background: var(--tl-selected); color: var(--tl-sub); font-size: var(--tl-size-micro); line-height: 16px; font-variant-numeric: tabular-nums; }
 .tabBody { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; border-top: 1px solid var(--tl-line); }
 .loading { margin: var(--tl-space-9) auto; color: var(--tl-muted); font-size: var(--tl-size-meta); }
+.toggle { display: inline-flex; align-items: center; gap: var(--tl-space-3); flex: none; }
+.toggle[aria-pressed="true"] { background: var(--tl-selected); color: var(--tl-ink); }
+.toggle:disabled { color: var(--tl-line-strong); }
+.asideHead { display: flex; align-items: center; gap: var(--tl-space-3); height: 36px; flex: none; padding: 0 var(--tl-space-5); border-bottom: 1px solid var(--tl-line); }
+.asideTitle { margin: 0; font-size: var(--tl-size-body); font-weight: var(--tl-weight-strong); color: var(--tl-ink); }
+.asideCount { font-size: var(--tl-size-meta); color: var(--tl-muted); font-variant-numeric: tabular-nums; }
+.resting { opacity: 0.5; }
 @container stage (max-width: 980px) {
   .left { width: 200px; }
   .right { width: 244px; }
