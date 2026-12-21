@@ -488,6 +488,16 @@ impl Repos {
                 let _ = tx.send(line);
             }
         }));
+        let (tx, at, clients) = (self.events.clone(), root.to_string_lossy().into_owned(), self.clients.clone());
+        app.on_report(Arc::new(move |prepared| {
+            if clients.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+                let (title, body) = crate::report::notice(&at, prepared);
+                crate::notify::post_text(&title, &body);
+            }
+            if let Ok(line) = serde_json::to_string(&ServerMessage::Event { event: DaemonEvent::Report { repo: at.clone(), from_ms: prepared.from_ms, to_ms: prepared.to_ms } }) {
+                let _ = tx.send(line);
+            }
+        }));
         app.set_cli(self.cli.clone());
         app.set_parallel_agents(self.machine.prefs().parallel_agents as usize);
         if let Err(e) = app.close_unowned_runs() {

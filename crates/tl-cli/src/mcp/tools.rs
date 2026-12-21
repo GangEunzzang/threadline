@@ -333,6 +333,25 @@ pub const TOOLS: &[Tool] = &[
         run: work_thread,
     },
     Tool {
+        name: "work_report",
+        title: "Report of done, in progress and next",
+        description: "A report written from the repository's Threadline features and the work collected outside Threadline, with nothing listed twice: Done, In progress and Next by issue key, feature or thread, each with what changed in a sentence or two, its pull requests with number and state, and counts of merged pull requests, commits, files and the folders touched. Next comes from open threads, unmerged pull requests, failing CI and features waiting on the person. `period` is this_week (the default), last_week or since_last; `from` and `to` (yyyy-mm-dd) give a range of your own; `all: true` covers every repository. The text is Markdown ready to paste; nothing is sent anywhere.",
+        schema: || {
+            schema(
+                json!({
+                    "period": { "type": "string", "enum": ["this_week", "last_week", "since_last"] },
+                    "from": { "type": "string", "description": "First day, yyyy-mm-dd, in local time." },
+                    "to": { "type": "string", "description": "Last day, yyyy-mm-dd; today when left out." },
+                    "all": { "type": "boolean", "description": "Every repository in the sidebar instead of one." }
+                }),
+                &[],
+            )
+        },
+        read_only: true,
+        destructive: false,
+        run: work_report,
+    },
+    Tool {
         name: "pr_checks",
         title: "Remote CI of a pull request",
         description: "The checks on a pull request's latest commit, and when one failed: the failing step, the names of the failed tests and the last lines of the failing job's log, cut down to what matters. Pass `pr` (a number like 214, its address, or its branch); without it you get your open pull requests in the repository with their state (running, failed with the failing jobs, passed, ready to merge with the review state). Fix a failure from this log and push; don't rerun the whole suite locally.",
@@ -1307,6 +1326,24 @@ fn work_thread(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     };
     let v = s.call(Request::ThreadsGet { repo, id })?;
     Ok(Reply::new(show::thread(&v), v))
+}
+
+fn work_report(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let period = match text(args, "period") {
+        None | Some("this_week") => None,
+        Some("last_week") => Some(tl_core::report::Period::LastWeek),
+        Some("since_last") => Some(tl_core::report::Period::SinceLast),
+        Some(other) => return Err(Fail::usage(format!("{other} isn't a period. Use this_week, last_week or since_last."))),
+    };
+    let v = s.call(Request::ReportGet { repo, period, all: Some(flag(args, "all")), from: text(args, "from").map(str::to_string), to: text(args, "to").map(str::to_string) })?;
+    let report: tl_core::report::Report = parse(v.clone())?;
+    let mut data = v;
+    if let Some(o) = data.as_object_mut() {
+        o.remove("markdown");
+        o.remove("text");
+    }
+    Ok(Reply::new(report.markdown, data))
 }
 
 fn pr_checks(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
