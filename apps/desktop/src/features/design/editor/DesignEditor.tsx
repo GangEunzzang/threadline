@@ -591,7 +591,7 @@ function Session({ repo, feature, round, variant, html, opened, replay: startRep
         </div>
       )}
       <div className={styles.body}>
-        <aside className={styles.left}>
+        <aside className={`${styles.left} ${comparing ? styles.resting : ""}`} inert={!!comparing}>
           {replay ? (
             <>
               <header className={styles.asideHead}>
@@ -633,15 +633,17 @@ function Session({ repo, feature, round, variant, html, opened, replay: startRep
           {!replay && !comparing && viewing == null && selection.length === 0 && ready && <p className={styles.hint}>{t("hint")}</p>}
         </div>
         <aside className={`${styles.right} ${replay ? styles.resting : ""}`} inert={!!replay}>
-          <div className={styles.tabs} role="tablist" aria-label={t("panel")} hidden={!!comparing}>
-            {((look ? ["properties", "edits", "history", "match"] : ["properties", "edits", "history"]) as Tab[]).map((id) => (
-              <button key={id} role="tab" id={`design-tab-${id}`} aria-selected={tab === id} aria-controls="design-tabpanel" className={styles.tab} onClick={() => setTab(id)}>
-                {t(id)}
-                {id === "edits" && pending > 0 && <span className={styles.tabCount}>{pending}</span>}
-              </button>
-            ))}
-          </div>
-          <div id="design-tabpanel" className={styles.tabBody} role="tabpanel" aria-labelledby={`design-tab-${tab}`}>
+          {!comparing && (
+            <div className={styles.tabs} role="tablist" aria-label={t("panel")}>
+              {((look ? ["properties", "edits", "history", "match"] : ["properties", "edits", "history"]) as Tab[]).map((id) => (
+                <button key={id} role="tab" id={`design-tab-${id}`} aria-selected={tab === id} aria-controls="design-tabpanel" className={styles.tab} onClick={() => setTab(id)}>
+                  {t(id)}
+                  {id === "edits" && pending > 0 && <span className={styles.tabCount}>{pending}</span>}
+                </button>
+              ))}
+            </div>
+          )}
+          <div id="design-tabpanel" className={styles.tabBody} role={comparing ? undefined : "tabpanel"} aria-labelledby={comparing ? undefined : `design-tab-${tab}`}>
             {(comparing || tab === "match") && matching && (
               <MatchPanel name={labelOf(matching)} result={matchResult} target={views[matching.set] ? themed(views[matching.set]!, matching.theme) : []} busy={mapToken.isPending} onPair={(pairs) => void pair(pairs)} />
             )}
