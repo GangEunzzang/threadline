@@ -31,6 +31,7 @@ Feature IDs point to [features.md](features.md).
 | Comment on diff lines, send them to the agent as one batch | BD-8 |
 | AI-drafted commit message and PR text, then open the PR on GitHub | SH-5 |
 | Failing CI checks and PR review comments go back to the agent | SH-6 |
+| Checks of every open pull request on its row, with the failing job's log cut down and sent to the session | SH-10 |
 | GitHub: start a feature from an issue, link PRs and checks | INT-1 |
 | Run the same task on several agents or models in their own worktrees, compare them side by side and keep the best | BD-11 (covered) |
 | Search the full text of every agent session, across repositories, from the app and the CLI | APP-30 (covered; also over MCP, and it opens the hit at the message) |

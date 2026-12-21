@@ -35,6 +35,13 @@ pub fn repo(flag: Option<&str>) -> Result<String, String> {
     }
 }
 
+/// The branch checked out in the current folder; none when it isn't on one.
+pub fn branch() -> Option<String> {
+    let out = Command::new("git").args(["rev-parse", "--abbrev-ref", "HEAD"]).output().ok()?;
+    let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (out.status.success() && !name.is_empty() && name != "HEAD").then_some(name)
+}
+
 fn absolute(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }

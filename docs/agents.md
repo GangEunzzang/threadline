@@ -74,6 +74,8 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `work_threads` | Work collected outside Threadline (agent sessions in other terminals, commits, pull requests), grouped by issue key, branch or pull request; `find` narrows it to an issue key, a pull request number or address, or text | `threadline threads` / `threads find <key>` |
 | `search_sessions` | Full-text search over every Claude Code and Codex session of a repository and its worktrees (what was asked, what agents said, tool calls), grouped by session with up to three matching messages each; `role`, `agent`, `since`, `until`, `all_repos`, `cursor` | `threadline search "<words>"` |
 | `work_thread` | One collected thread: what was asked in each session, its commits, pull requests, changed folders and timeline | `threadline threads show <key>` |
+| `work_report` | A report of what was done, what is in progress and what is next for a period (`this_week`, `last_week`, `since_last`, or `from` and `to` days), for one repository or `all`, as Markdown: Threadline's features and collected work together, each with a sentence, its pull requests and state | `threadline report last-week` |
+| `pr_checks` | Remote CI of a pull request: its checks and, when one failed, the failing step, the failed tests and the end of the job's log; without `pr`, your open pull requests with their state | `threadline ci <pr>` |
 | `tidy_suggestions` | Clean-ups of the map and docs index waiting for review | `threadline tidy` |
 | `tidy` | Ask the agent for clean-ups (`look: true`), or accept and reject them (needs `confirm: true`) | `threadline tidy run` / `accept` / `reject` |
 | `best_of_n` | Run the same task on 2–4 attempts at once, each in its own folder, with different agents or models | `threadline attempts start FEAT-3` |
@@ -269,6 +271,8 @@ arrives as your next message. When you are done, end with a short summary of wha
     threadline search "free shipping"  full text of every agent session of the repository: what was asked, said and called (--all, --role user|agent|tool, --since 7d)
     threadline threads find ENG-12     work collected outside Threadline for an issue key, #pr, a pull request address or text (threadline threads lists all)
     threadline threads show ENG-12     one collected thread: sessions with what was asked, commits, pull requests, changed folders
+    threadline report last-week        done, in progress and next from features and collected work, as Markdown (--plain, --all, --from 2026-03-02 --to 2026-03-08; --mark remembers where it ended for since-last)
+    threadline ci 214                  remote CI of a pull request: what failed, the failing step and the end of its log (exit 1 when it failed; without a number: the pull request of the branch you are on)
     threadline tidy run --wait         ask the agent for clean-ups of the map and docs index, then list them (threadline tidy)
     threadline tidy accept <id>…       apply proposals and commit them (--all for every one); threadline tidy reject <id>… turns them down
     threadline attempts start FEAT-4   run the same task on 2–4 attempts (--agents claude,codex[:model], --prompt)
