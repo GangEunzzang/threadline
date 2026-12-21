@@ -2,6 +2,7 @@ import { execFile, execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { lookAtChecks, lookAway, notifications, runsFor, watchedPrs } from "../lib/checks.mjs";
 import { agentHomes, fireHook, outsideHistory, savedSession } from "../lib/outside.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
@@ -71,6 +72,30 @@ async function collected(t) {
 }
 
 const allWork = (t) => t.tap(t.page.locator("aside").getByRole("button", { name: /^All work/ }));
+
+/** Runs `threadline` and hands back how it ended instead of throwing on a non-zero exit. */
+function tlExit(t, ...args) {
+  return new Promise((resolve) => {
+    const env = { ...process.env, THREADLINE_SOCKET: t.client.sock };
+    for (const k of ["THREADLINE_FEATURE", "THREADLINE_REPO", "THREADLINE_PANE"]) delete env[k];
+    execFile(BIN, args, { cwd: t.repo, env, timeout: 60_000 }, (err, stdout, stderr) => resolve({ code: err ? (err.code ?? 1) : 0, stdout, stderr }));
+  });
+}
+
+const RETRY = { number: 14, title: "Retry failed exports", branch: "mina/eng-41-retry" };
+const COLLECT = { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 };
+
+/** The orders backend with its history collected and pull request #14 open. */
+async function collectedBackend(t, prs) {
+  const repo = t.fixture("api");
+  outsideHistory(t, repo);
+  watchedPrs(t, prs);
+  agentHomes(t);
+  await t.open(repo);
+  await t.rpc("capture.set", { repo: t.repo, settings: COLLECT });
+  await collected(t);
+  await lookAtChecks(t);
+}
 
 export default {
   "Collect work done outside Threadline": async (t) => {
@@ -280,6 +305,219 @@ export default {
       await t.rpc("capture.collect", { repo: t.repo });
       const again = await collected(t);
       if (again.stored.sessions !== 0 || again.commits !== 9) throw new Error(`reading again brought deleted sessions back, or lost the history: ${JSON.stringify(again)}`);
+    });
+  },
+  "A failing pull request sends its log to the session": async (t) => {
+    const row = () => main(t).getByRole("button", { name: /Open collected work ENG-41/ });
+    const checks = () => main(t).getByRole("group", { name: "Checks on #14" });
+    await t.step("A backend whose open pull request fails its remote checks", async () => {
+      await collectedBackend(t, [{ ...RETRY, state: "failed" }]);
+      const view = await t.rpc("ci.list", { repo: t.repo });
+      const pr = view.prs[0];
+      if (view.prs.length !== 1 || pr.state !== "failed" || pr.checks.find((c) => c.state === "fail")?.name !== "unit") throw new Error(JSON.stringify(view));
+    });
+    await t.step("All work names the failing job on the thread's row", async () => {
+      await allWork(t);
+      await t.see(row().getByText("Checks failed: unit"), 15_000);
+    });
+    await t.step("The thread shows the failing step, the failed test and the end of the log", async () => {
+      await t.tap(row());
+      await t.see(main(t).getByRole("region", { name: "Remote checks" }));
+      await t.see(checks().getByText("Checks failed", { exact: true }));
+      await t.see(checks().getByText("Run tests").first(), 15_000);
+      await t.see(checks().getByRole("list", { name: "Failed tests" }).getByText("tests/orders/test_retry.py::test_gives_up_after_three_tries"));
+      const log = await checks().getByLabel("Log of unit").innerText();
+      for (const part of ["$ pytest -q", "E       assert 4 == 3", "error: Process completed with exit code 1."]) if (!log.includes(part)) throw new Error(`the log lacks "${part}":\n${log}`);
+      for (const noise of ["Post job cleanup", "shell: /usr/bin/bash", "2026-03-02T", "Current runner version"]) if (log.includes(noise)) throw new Error(`the log still has "${noise}":\n${log}`);
+      await t.see(checks().getByText(/last \d+ of 15 lines/));
+      await t.see(checks().getByText(/Show 2 that passed or were skipped/));
+      await checks().scrollIntoViewIfNeeded();
+    });
+    await t.step("Send to the session: nothing of this branch runs in Threadline, so the prompt is copied", async () => {
+      await t.tap(checks().getByRole("button", { name: "Send to the session" }));
+      await t.see(checks().getByText(/No session of this branch runs in Threadline, so the prompt was copied/));
+      const copied = await t.page.evaluate(() => window.__tl.copied);
+      for (const part of ["Remote CI failed on pull request #14 \"Retry failed exports\"", "branch mina/eng-41-retry", "--- unit · Run tests ---", "- tests/orders/test_retry.py::test_gives_up_after_three_tries", "Don't run the whole suite locally", "`threadline ci 14`"]) {
+        if (!copied?.includes(part)) throw new Error(`the copied prompt lacks "${part}":\n${copied}`);
+      }
+      const logs = t.calls("gh").filter((c) => c.args.includes("--log-failed"));
+      if (logs.length !== 1 || logs[0].args.join(" ") !== "run view --job 9 --log-failed -R acme/orders-api") throw new Error(`the failing job's log is read once: ${JSON.stringify(logs.map((c) => c.args))}`);
+    });
+    await t.step("threadline ci prints the same log from the branch's worktree and exits 1", async () => {
+      const byNumber = await tlExit(t, "ci", "14");
+      if (byNumber.code !== 1 || !byNumber.stdout.includes("#14 Retry failed exports (failed: unit)") || !byNumber.stdout.includes("E       assert 4 == 3")) throw new Error(JSON.stringify(byNumber));
+      const list = await tlExit(t, "ci");
+      if (list.code !== 0 || !/#14\s+Retry failed exports\s+\(failed: unit · mina\/eng-41-retry\)/.test(list.stdout)) throw new Error(JSON.stringify(list));
+      const json = JSON.parse((await tlExit(t, "ci", "https://github.com/acme/orders-api/pull/14", "--json")).stdout).result;
+      if (json.logs[0].step !== "Run tests" || json.logs[0].tests.length !== 1 || !json.prompt.includes("Failing checks:")) throw new Error(JSON.stringify(json).slice(0, 600));
+    });
+    await t.step("An agent elsewhere pulls it over MCP", async () => {
+      const [one, all] = await mcpTools(t, [["pr_checks", { pr: "#14" }], ["pr_checks", {}]]);
+      const text = one.content?.[0]?.text ?? "";
+      if (!text.includes("--- unit · Run tests ---") || !text.includes("Don't run the whole suite locally")) throw new Error(text);
+      if (!(all.content?.[0]?.text ?? "").includes("failed: unit")) throw new Error(JSON.stringify(all).slice(0, 400));
+    });
+    await t.step("The fix is pushed: the checks run again on the new commit", async () => {
+      watchedPrs(t, [{ ...RETRY, sha: "fixed0001", state: "running" }]);
+      await lookAtChecks(t);
+      await t.see(checks().getByText("Checks running · 1/2"), 15_000);
+      if (await checks().getByLabel("Log of unit").count()) throw new Error("the old commit's log still shows");
+    });
+    await t.step("The thread's checks in dark", async () => {
+      watchedPrs(t, [{ ...RETRY, sha: "fixed0002", state: "failed" }]);
+      await lookAtChecks(t);
+      await t.theme("dark");
+      await t.see(checks().getByRole("list", { name: "Failed tests" }).getByText("tests/orders/test_retry.py::test_gives_up_after_three_tries"), 15_000);
+      await checks().scrollIntoViewIfNeeded();
+    });
+    await t.step("Korean", async () => {
+      await t.lang("ko");
+      await t.see(main(t).getByRole("group", { name: "#14 점검" }).getByText("점검 실패", { exact: true }), 15_000);
+      await t.see(main(t).getByRole("group", { name: "#14 점검" }).getByRole("button", { name: "세션에 보내기" }));
+    });
+  },
+  "A pull request turns ready to merge": async (t) => {
+    const row = () => main(t).getByRole("button", { name: /Open collected work ENG-41/ });
+    const merges = () => t.calls("gh").filter((c) => c.args[0] === "pr" && c.args[1] === "merge");
+    const approved = [{ user: { login: "bo" }, state: "APPROVED" }];
+    await t.step("Its checks are still running", async () => {
+      await collectedBackend(t, [{ ...RETRY, state: "running" }]);
+      await allWork(t);
+      await t.see(row().getByText("Checks running · 1/2"), 15_000);
+    });
+    await t.step("They pass and it is approved: ready to merge, told once", async () => {
+      await lookAway(t);
+      watchedPrs(t, [{ ...RETRY, state: "passed", reviews: approved }]);
+      await lookAtChecks(t);
+      await t.see(row().getByText("Ready to merge · approved"), 15_000);
+      const told = await t.until(async () => (await notifications(t)).find((n) => n.title === "#14 · Retry failed exports"), { what: "the ready notification" });
+      if (told.body !== "Approved and checks passed. Ready to merge.") throw new Error(JSON.stringify(told));
+      await lookAtChecks(t);
+      await new Promise((r) => setTimeout(r, 400));
+      if ((await notifications(t)).length !== 1) throw new Error(`it was told again: ${JSON.stringify(await notifications(t))}`);
+      if (merges().length) throw new Error("it was merged though nobody turned that on");
+    });
+    await t.step("Threadline asks once whether to merge by itself next time", async () => {
+      const ask = main(t).getByRole("group", { name: "Merge automatically when checks pass?" });
+      await t.see(ask.getByText(/with squash and merge/));
+      await t.tap(ask.getByRole("button", { name: "Turn on" }));
+      await t.until(async () => (await ask.count()) === 0, { what: "the question to go away" });
+      const view = await t.rpc("ci.list", { repo: t.repo });
+      if (!view.settings.auto_merge || !view.settings.auto_merge_asked) throw new Error(JSON.stringify(view.settings));
+    });
+    await t.step("The ready pull request is merged the way the repository allows", async () => {
+      const done = await t.until(() => merges()[0], { what: "gh pr merge" });
+      if (done.args.join(" ") !== "pr merge https://github.com/acme/orders-api/pull/14 --squash") throw new Error(done.args.join(" "));
+      const told = await t.until(async () => (await notifications(t)).find((n) => n.body === "Checks passed, so it was merged."), { what: "the merged notification" });
+      if (told.title !== "#14 · Retry failed exports") throw new Error(JSON.stringify(told));
+      await lookAtChecks(t);
+      if (merges().length !== 1) throw new Error("it was merged twice at the same commit");
+    });
+    await t.step("One that needs a review is not merged", async () => {
+      watchedPrs(t, [{ number: 15, title: "Export as JSON (ENG-41)", branch: "mina/eng-41-json", state: "passed", mergeable: "blocked" }]);
+      await lookAtChecks(t);
+      const view = await t.rpc("ci.list", { repo: t.repo });
+      if (view.prs[0].state !== "passed" || view.prs[0].review !== "required" || merges().length !== 1) throw new Error(JSON.stringify(view.prs));
+    });
+    await t.step("Settings: watching, merging and the method", async () => {
+      await t.tap(t.page.locator("aside").getByRole("button", { name: "Settings", exact: true }));
+      const section = main(t).getByRole("region", { name: /Pull request checks/ });
+      await section.scrollIntoViewIfNeeded();
+      await t.see(section.getByRole("switch", { name: "Merge when checks pass and reviews are satisfied" }));
+      if ((await section.getByRole("switch", { name: "Merge when checks pass and reviews are satisfied" }).getAttribute("aria-checked")) !== "true") throw new Error("auto-merge should show as on");
+      const options = await section.getByLabel("How to merge").locator("option").allInnerTexts();
+      if (options.join("|") !== "Squash and merge|Merge commit") throw new Error(`only the allowed ways are offered: ${options}`);
+      await t.see(section.getByText(/1 open pull request · checked/));
+    });
+    await t.step("GitHub's rate limit runs out: the last state stays and Settings says when it looks again", async () => {
+      const file = join(t.fakeDir, "gh.json");
+      const script = JSON.parse(readFileSync(file, "utf8"));
+      const reset = Math.floor(Date.now() / 1000) + 1800;
+      script.replies.unshift({ args: "pulls?state=open", api: { status: 403, etag: '"limited"', headers: { "X-Ratelimit-Remaining": "0", "X-Ratelimit-Reset": String(reset) }, body: { message: "API rate limit exceeded for user ID 1." } } });
+      t.gh(script);
+      const view = await lookAtChecks(t);
+      if (view.problem?.kind !== "rate_limited" || view.prs.length !== 1) throw new Error(JSON.stringify(view));
+      const section = main(t).getByRole("region", { name: /Pull request checks/ });
+      await t.see(section.getByText(/GitHub’s rate limit is used up\. Checking again at \d\d:\d\d/));
+      await section.scrollIntoViewIfNeeded();
+    });
+    await t.step("Settings in dark", async () => {
+      await t.theme("dark");
+      const section = main(t).getByRole("region", { name: /Pull request checks/ });
+      await section.scrollIntoViewIfNeeded();
+      await t.see(section.getByText(/GitHub’s rate limit is used up/));
+    });
+    await t.step("Turning watching off forgets what was seen", async () => {
+      const section = main(t).getByRole("region", { name: /Pull request checks/ });
+      await t.tap(section.getByRole("switch", { name: "Watch the checks of my open pull requests" }));
+      await t.see(section.getByText("Off. Nothing is read for this repository."));
+      const view = await t.rpc("ci.list", { repo: t.repo, refresh: true });
+      if (view.prs.length || view.problem || view.settings.watch) throw new Error(JSON.stringify(view));
+    });
+  },
+  "Checks without a GitHub sign-in or a GitHub remote": async (t) => {
+    const fix = () => main(t).getByRole("group", { name: /Pull request checks of / });
+    await t.step("The GitHub CLI is signed out: All work offers the sign-in instead of an error", async () => {
+      const repo = t.fixture("api");
+      outsideHistory(t, repo);
+      watchedPrs(t, [{ ...RETRY, state: "failed" }], { auth: false });
+      await t.open(repo);
+      await t.feature("Add a health endpoint", { build: false });
+      const view = await lookAtChecks(t);
+      if (view.problem?.kind !== "signed_out" || view.prs.length) throw new Error(JSON.stringify(view));
+      await allWork(t);
+      await t.see(fix().getByText("Sign in to GitHub to watch pull request checks"), 15_000);
+      await t.see(fix().getByRole("button", { name: "Sign in with GitHub" }));
+    });
+    await t.step("Sign in from the card", async () => {
+      await t.tap(fix().getByRole("button", { name: "Sign in with GitHub" }));
+      await t.see(fix().getByText("E2E0-CODE"));
+      await t.until(async () => (await t.rpc("ci.list", { repo: t.repo })).prs.length === 1, { timeout: 30_000, what: "the checks to be read once signed in" });
+      await t.until(async () => (await fix().count()) === 0, { what: "the card to go away" });
+    });
+    await t.step("The sign-in card in dark, for a second repository", async () => {
+      const other = t.fixture("api");
+      git(other, "remote", "add", "origin", "git@github.com:acme/orders-api.git");
+      const file = join(t.fakeDir, "gh.json");
+      t.gh({ ...JSON.parse(readFileSync(file, "utf8")), auth: false });
+      await t.openAll([other], { name: "work" });
+      await t.feature("Add a health endpoint", { build: false });
+      await lookAtChecks(t);
+      await t.theme("dark");
+      await allWork(t);
+      await t.see(fix().getByText("Sign in to GitHub to watch pull request checks"), 15_000);
+    });
+    await t.step("Not now puts the card away for good", async () => {
+      await t.tap(fix().getByRole("button", { name: "Not now" }));
+      await t.until(async () => (await fix().count()) === 0, { what: "the card to go away" });
+      await t.page.reload();
+      await allWork(t);
+      await t.see(main(t).getByRole("heading", { level: 1 }));
+      if (await fix().count()) throw new Error("the card came back after a reload");
+      await t.theme("light");
+    });
+    await t.step("A sparse app with no remote: nothing is asked, and Settings says why", async () => {
+      await t.open(t.fixture("pocket"));
+      const view = await lookAtChecks(t);
+      if (view.problem?.kind !== "no_remote") throw new Error(JSON.stringify(view));
+      await allWork(t);
+      if (await fix().count()) throw new Error("a repository without a remote asks for a sign-in");
+      await t.tap(t.page.locator("aside").getByRole("button", { name: "Settings", exact: true }));
+      const section = main(t).getByRole("region", { name: /Pull request checks/ });
+      await section.scrollIntoViewIfNeeded();
+      await t.see(section.getByText(/has no origin remote, so there are no pull requests to watch/));
+    });
+    await t.step("A repository on another host is left alone", async () => {
+      const lab = t.fixture("pocket");
+      git(lab, "remote", "add", "origin", "https://gitlab.com/acme/pocket.git");
+      await t.open(lab);
+      const view = await lookAtChecks(t);
+      if (view.problem?.kind !== "other_host" || view.problem.host !== "GitLab") throw new Error(JSON.stringify(view));
+      await t.tap(t.page.locator("aside").getByRole("button", { name: "Settings", exact: true }));
+      const section = main(t).getByRole("region", { name: /Pull request checks/ });
+      await section.scrollIntoViewIfNeeded();
+      await t.see(section.getByText(/Checks are read from GitHub\..* pushes to GitLab/));
+      if (t.calls("gh").some((c) => c.cwd === lab && c.args[0] === "api")) throw new Error("GitHub was asked about a GitLab repository");
     });
   },
   "Collected work on a repository with only commits": async (t) => {
