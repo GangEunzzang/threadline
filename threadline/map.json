@@ -2596,9 +2596,10 @@
                 "threadline context notification",
                 "threadline context PAR-12, app/orders, and --budget 220",
                 "Build a feature that changes the outbox and fail its checks",
+                "Turn on collecting work outside Threadline, then threadline context PAR-12",
                 "get_context over MCP"
               ],
-              "pass_when": "The briefing lists the area's skill before the general rules, the linked doc with its summary, the commit, the open feature and its failing check; the issue key finds its commit; the budget is kept and the text is the same twice; MCP answers the same briefing",
+              "pass_when": "The briefing lists the area's skill before the general rules, the linked doc with its summary, the commit, the open feature and its failing check; the issue key finds its commit; the collected thread for the issue key is listed under Work threads; the budget is kept and the text is the same twice; MCP answers the same briefing",
               "watch_out": "Folders outside the repository nobody allowed never reach a briefing.",
               "command": "node apps/desktop/e2e/run.mjs context"
             },
