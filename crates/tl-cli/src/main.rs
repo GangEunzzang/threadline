@@ -2,6 +2,7 @@ mod args;
 mod attempts;
 mod browser;
 mod client;
+mod context_hook;
 mod fail;
 mod hook;
 mod live;
@@ -96,6 +97,10 @@ fn main() -> ExitCode {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     if raw.first().map(String::as_str) == Some("agent-hook") {
         hook::run(raw.get(1).map(String::as_str).unwrap_or("agent"));
+        return ExitCode::SUCCESS;
+    }
+    if raw.first().map(String::as_str) == Some("context-hook") {
+        context_hook::run();
         return ExitCode::SUCCESS;
     }
     let json = raw.iter().any(|a| a == "--json");
@@ -242,6 +247,21 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             Ok(Out::new(v.clone(), tidy_text(&v)))
         }
         ["tidy", "run"] => tidy_run(ctx),
+        ["context", query @ ..] => {
+            let budget = match ctx.args.value("budget") {
+                Some(b) => Some(b.parse::<u32>().map_err(|_| Fail::usage("--budget takes a number of tokens.").with_fix("threadline context billing --budget 800"))?),
+                None => None,
+            };
+            let repo = ctx.repo()?;
+            let v = ctx.call(Request::ContextGet { repo, query: query.join(" "), budget })?;
+            let brief: tl_core::context::Briefing = parse(v.clone())?;
+            Ok(Out::new(v, tl_core::context::markdown(&brief).trim_end().to_string()))
+        }
+        ["rules"] => {
+            let repo = ctx.repo()?;
+            let v = ctx.call(Request::RulesGet { repo })?;
+            Ok(Out::new(v.clone(), rules_text(&v)))
+        }
         ["tidy", verb @ ("accept" | "reject"), ids @ ..] => tidy_decide(ctx, *verb == "accept", ids),
         ["folder" | "worktree", ..] => folder(ctx),
         ["diff", ..] => diff(ctx),
@@ -520,6 +540,44 @@ pub(crate) fn want(until: &str, s: WorkState) -> Result<bool, Fail> {
         "failed" => s == WorkState::Failed,
         other => return Err(Fail::usage(format!("--until takes settled, done, working, needs-you or failed, not {other}."))),
     })
+}
+
+/// The rule files by layer, with what each asks of agents.
+pub(crate) fn rules_text(v: &Value) -> String {
+    let files: Vec<&Value> = v["files"].as_array().into_iter().flatten().collect();
+    if files.is_empty() {
+        return "No agent rules here yet: no AGENTS.md, CLAUDE.md, skills or commands.".into();
+    }
+    let mut out: Vec<String> = Vec::new();
+    for (layer, title) in [("global", "Global (this Mac)"), ("team", "Team (committed)"), ("personal", "Personal")] {
+        let mine: Vec<&&Value> = files.iter().filter(|f| f["layer"] == layer).collect();
+        if mine.is_empty() {
+            continue;
+        }
+        out.push(title.to_string());
+        for f in mine {
+            let kind = match f["kind"].as_str().unwrap_or("") {
+                "instructions" => "",
+                "linked" => " (linked doc)",
+                "agent" => " (subagent)",
+                other => &format!(" ({other})"),
+            };
+            let applies: Vec<&str> = f["areas"].as_array().into_iter().flatten().chain(f["applies"].as_array().into_iter().flatten()).filter_map(Value::as_str).take(4).collect();
+            out.push(format!("  {}{kind} — {}", f["path"].as_str().unwrap_or(""), if applies.is_empty() { "everywhere".to_string() } else { applies.join(", ") }));
+            for r in f["rules"].as_array().into_iter().flatten().filter_map(Value::as_str).take(3) {
+                out.push(format!("    - {r}"));
+            }
+        }
+    }
+    let n = |k: &str| v[k].as_array().map(Vec::len).unwrap_or(0);
+    if n("asks") > 0 {
+        out.push(format!("{} folder(s) outside the repository wait for an answer on the Rules screen.", n("asks")));
+    }
+    if n("findings") > 0 {
+        out.push(format!("{} conflict(s), repeat(s) or broken pointer(s) to settle on the Rules screen.", n("findings")));
+    }
+    out.push("One area's rules with its docs and recent changes: threadline context <area>".into());
+    out.join("\n")
 }
 
 fn tidy_text(v: &Value) -> String {
