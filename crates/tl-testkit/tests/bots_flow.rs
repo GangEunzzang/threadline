@@ -68,6 +68,7 @@ fn kit_with(agent: Arc<dyn AgentDriver>, at_once: u32, settings: impl FnOnce(&mu
     let prs = Arc::new(ScriptedPrs::default());
     prs.set(|s| s.state = "OPEN".into());
     let ports = Ports {
+        records: tl_core::ports::in_repo(),
         providers: Arc::new(Vec::new),
         computer: Arc::new(tl_testkit::MemoryComputerPrefs::default()),
         probes: Arc::new(tl_testkit::FakeProbes::default()),

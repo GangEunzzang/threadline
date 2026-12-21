@@ -81,7 +81,8 @@
             "apps/desktop/src/features/workspace-setup/Starters.tsx",
             "apps/desktop/src/features/workspace-setup/SharedFolders.tsx",
             "apps/desktop/src/shared/setupDialog.ts",
-            "apps/desktop/src/features/workspace-setup/DevicePlatform.tsx"
+            "apps/desktop/src/features/workspace-setup/DevicePlatform.tsx",
+            "apps/desktop/src/features/workspace-setup/RecordPlace.tsx"
           ],
           "journeys": [
             {
@@ -93,6 +94,33 @@
                 "Start my own feature"
               ],
               "pass_when": "threadline/config.json is written with the checks command and New feature opens",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs setup"
+            },
+            {
+              "name": "Keep the record on this Mac",
+              "steps": [
+                "Open a repository whose remote belongs to someone else",
+                "Setup says whose repository it is",
+                "Pick On this Mac",
+                "Start my own feature",
+                "Open Map and Docs"
+              ],
+              "pass_when": "The config, map and docs index are in the app data, the repository has no threadline/ folder, git status is clean and no commit was made",
+              "watch_out": "The suggestion needs an account from the GitHub CLI's hosts.yml to compare the remote's owner with",
+              "command": "node apps/desktop/e2e/run.mjs setup"
+            },
+            {
+              "name": "Move a committed record to this Mac and back",
+              "steps": [
+                "Open Repository setup",
+                "Pick On this Mac",
+                "Leave the committed files",
+                "Change the checks command",
+                "Pick In the repository",
+                "Pick On this Mac again and remove the committed files"
+              ],
+              "pass_when": "Committed files are only deleted when asked, in a commit of their own; changes go to wherever the record is kept; git status is clean while it is on this Mac",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs setup"
             },

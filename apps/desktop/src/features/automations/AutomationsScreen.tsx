@@ -6,6 +6,7 @@ import { useT, type Dict } from "../../shared/i18n";
 import { useMachine, useSetMachine } from "../../shared/machine";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
+import { useRecordOnMac } from "../../shared/recordPlace";
 import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { resetTime } from "../../shared/time";
 import { useAutomationAction, useAutomations } from "./api";
@@ -15,13 +16,14 @@ import { lastRun } from "./outcome";
 import { describeWhen } from "./schedule";
 
 const text: Dict<
-  | "automations" | "lede" | "shared" | "new" | "name" | "when" | "agent" | "lastRun" | "next" | "offHere" | "defaultAgent" | "emptyTitle"
+  | "automations" | "lede" | "shared" | "onMac" | "new" | "name" | "when" | "agent" | "lastRun" | "next" | "offHere" | "defaultAgent" | "emptyTitle"
   | "emptyText" | "atOnce" | "atOnceMeta" | "loadFailed"
 > = {
   en: {
     automations: "Automations",
     lede: "Prompts that run on a schedule, on a push or when a pull request opens. Each run gets its own feature folder.",
     shared: "Saved in threadline/config.json for the team · each Mac turns them on for itself",
+    onMac: "Saved on this Mac only",
     new: "New automation",
     name: "Name",
     when: "When",
@@ -40,6 +42,7 @@ const text: Dict<
     automations: "자동화",
     lede: "일정, 푸시, 새 PR에 맞춰 실행하는 프롬프트 · 실행마다 새 기능 폴더",
     shared: "threadline/config.json에 저장해 팀과 공유 · 켜고 끄기는 Mac별",
+    onMac: "이 Mac에만 저장",
     new: "새 자동화",
     name: "이름",
     when: "실행 조건",
@@ -85,6 +88,7 @@ function Row({ view, label, selected, onSelect }: { view: AutomationView; label:
 export function AutomationsScreen({ repo }: { repo: RepoInfo }) {
   const t = useT(text);
   const list = useAutomations(repo.path);
+  const onMac = useRecordOnMac(repo.path);
   const agents = useQuery({ queryKey: keys.agents, queryFn: () => call("agents.detect"), staleTime: 300_000 });
   const machine = useMachine();
   const setMachine = useSetMachine();
@@ -129,7 +133,7 @@ export function AutomationsScreen({ repo }: { repo: RepoInfo }) {
             <div className={styles.introText}>
               <h1 className={styles.title}>{t("automations")}</h1>
               <span className={styles.lede}>{t("lede")}</span>
-              <span className={styles.shared}>{t("shared")}</span>
+              <span className={styles.shared}>{t(onMac ? "onMac" : "shared")}</span>
             </div>
             {!empty && (
               <Button icon={<Icon name="plus" size={13} />} onClick={startNew}>

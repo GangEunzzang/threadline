@@ -29,6 +29,7 @@ fn parts(config: RepoConfig) -> Parts {
     let (processes, runs) = (Arc::new(FakeProcesses::default()), Arc::new(MemoryRuns::default()));
     let prs = Arc::new(ScriptedPrs::default());
     let ports = Ports {
+        records: tl_core::ports::in_repo(),
         providers: Arc::new(Vec::new),
         computer: Arc::new(tl_testkit::MemoryComputerPrefs::default()),
         probes: Arc::new(tl_testkit::FakeProbes::default()),

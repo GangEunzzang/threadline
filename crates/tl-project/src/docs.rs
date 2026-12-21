@@ -3,14 +3,34 @@ use std::fs;
 use std::path::Path;
 use tl_core::doc_index::{Commit, DocIndex};
 use tl_core::docs::{is_doc, is_markdown, safe_path, title_with, DocEntry};
-use tl_core::ports::{DocFiles, PortError, PortResult};
+use std::sync::Arc;
+use tl_core::ports::{DocFiles, PortError, PortResult, Records};
 use tl_core::{t, ScanScope};
 
 const MAX_DOCS: usize = 2_000;
 const MAX_TEXT: u64 = 2 * 1024 * 1024;
 const MAX_IMAGE: u64 = 10 * 1024 * 1024;
 
-pub struct LocalDocs;
+pub struct LocalDocs {
+    records: Arc<dyn Records>,
+}
+
+impl LocalDocs {
+    pub fn new(records: Arc<dyn Records>) -> Self {
+        Self { records }
+    }
+
+    /// A doc's file, with `threadline/…` ones looked up where the record is kept.
+    fn at(&self, root: &Path, path: &str) -> std::path::PathBuf {
+        if tl_core::record::is_record_path(path) { self.records.path(root, path) } else { root.join(path) }
+    }
+}
+
+impl Default for LocalDocs {
+    fn default() -> Self {
+        Self::new(tl_core::ports::in_repo())
+    }
+}
 
 fn image_type(path: &str) -> Option<&'static str> {
     match path.rsplit('.').next()?.to_ascii_lowercase().as_str() {
@@ -25,6 +45,7 @@ fn image_type(path: &str) -> Option<&'static str> {
 
 const COMMITS_LOOKED_AT: &str = "400";
 const INDEX: &str = "threadline/docs.json";
+const MAP_CHANGELOG: &str = "threadline/map-changelog.md";
 const MAX_CONFIG: u64 = 512 * 1024;
 
 /// The name a README with no heading of its own goes by: its package's name, else its folder's.
@@ -134,6 +155,14 @@ impl DocFiles for LocalDocs {
                 DocEntry { title: title_with(&rel, &text, fallback.as_deref()), path: rel, changed_ms, ..DocEntry::default() }
             })
             .collect();
+        if self.records.mode(root) == tl_core::RecordMode::Private {
+            docs.retain(|d| !tl_core::record::is_record_path(&d.path));
+            let file = self.records.path(root, MAP_CHANGELOG);
+            if let Ok(text) = fs::read_to_string(&file) {
+                let changed_ms = fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64);
+                docs.push(DocEntry { title: title_with(MAP_CHANGELOG, &text, None), path: MAP_CHANGELOG.into(), changed_ms, ..DocEntry::default() });
+            }
+        }
         docs.sort_by(|a, b| a.path.cmp(&b.path));
         docs
     }
@@ -143,7 +172,7 @@ impl DocFiles for LocalDocs {
         if !is_markdown(path) {
             return Err(PortError(t!("Only Markdown docs can be opened here.", "여기서는 마크다운 문서만 열 수 있어요.")));
         }
-        let file = root.join(path);
+        let file = self.at(root, path);
         if !file.is_file() {
             return Ok(None);
         }
@@ -158,7 +187,7 @@ impl DocFiles for LocalDocs {
         if !is_markdown(path) {
             return Err(PortError(t!("Only Markdown docs can be changed here.", "여기서는 마크다운 문서만 바꿀 수 있어요.")));
         }
-        let file = root.join(path);
+        let file = self.at(root, path);
         if let Some(dir) = file.parent() {
             fs::create_dir_all(dir).map_err(|e| PortError(e.to_string()))?;
         }
@@ -213,18 +242,18 @@ impl DocFiles for LocalDocs {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         for p in paths.iter().map(String::as_str).chain(["threadline/map.json", "threadline/config.json", INDEX]) {
-            let m = fs::metadata(root.join(p)).ok();
+            let m = fs::metadata(self.at(root, p)).ok();
             (p, m.as_ref().map(|m| m.len()), m.and_then(|m| m.modified().ok())).hash(&mut h);
         }
         h.finish()
     }
 
     fn load_index(&self, root: &Path) -> Option<DocIndex> {
-        serde_json::from_str(&fs::read_to_string(root.join(INDEX)).ok()?).ok()
+        serde_json::from_str(&fs::read_to_string(self.records.path(root, INDEX)).ok()?).ok()
     }
 
     fn save_index(&self, root: &Path, index: &DocIndex) -> PortResult<()> {
-        let file = root.join(INDEX);
+        let file = self.records.path(root, INDEX);
         if let Some(dir) = file.parent() {
             fs::create_dir_all(dir).map_err(|e| PortError(e.to_string()))?;
         }
@@ -247,7 +276,7 @@ mod tests {
         fs::write(d.join("docs/guide.md"), "Intro\n").expect("w");
         fs::write(d.join("docs/img/a.png"), [1u8, 2, 3]).expect("w");
         fs::write(d.join("node_modules/x/README.md"), "# no").expect("w");
-        let docs = LocalDocs;
+        let docs = LocalDocs::default();
         let list = docs.list(&d, &ScanScope::default());
         assert_eq!(list.iter().map(|e| (e.path.as_str(), e.title.as_str())).collect::<Vec<_>>(), vec![("README.md", "Shop"), ("docs/guide.md", "guide")]);
         assert_eq!(docs.read(&d, "docs/guide.md").expect("reads").as_deref(), Some("Intro\n"));
@@ -279,7 +308,7 @@ mod tests {
         fs::write(d.join("docs/guide.md"), "Intro, again\n").expect("w");
         git(&["commit", "-q", "-am", "two"], "1700086400 +0000");
         fs::write(d.join("docs/draft.md"), "# Draft\n").expect("w");
-        let list = LocalDocs.list(&d, &ScanScope::default());
+        let list = LocalDocs::default().list(&d, &ScanScope::default());
         let at = |p: &str| list.iter().find(|e| e.path == p).and_then(|e| e.changed_ms);
         assert_eq!(at("README.md"), Some(1_700_000_000_000));
         assert_eq!(at("docs/guide.md"), Some(1_700_086_400_000));
@@ -303,19 +332,19 @@ mod tests {
         fs::write(d.join("docs/src/content/docs/faq.mdx"), "---\ntitle: FAQ\n---\n").expect("w");
         git(&["add", "-A"]);
         git(&["commit", "-qm", "one"]);
-        let list = LocalDocs.list(&d, &ScanScope::default());
+        let list = LocalDocs::default().list(&d, &ScanScope::default());
         let title = |p: &str| list.iter().find(|e| e.path == p).map(|e| e.title.clone());
         assert_eq!(title("packages/ui/README.md").as_deref(), Some("@acme/ui"));
         assert_eq!(title("README.md"), d.file_name().map(|n| n.to_string_lossy().into_owned()), "a monorepo root goes by its folder");
         assert_eq!(title("docs/src/content/docs/faq.mdx").as_deref(), Some("FAQ"));
-        let (history, dirty) = LocalDocs.history(&d);
+        let (history, dirty) = LocalDocs::default().history(&d);
         assert_eq!((history.len(), history[0].subject.as_str()), (1, "one"));
         assert!(history[0].files.contains(&"README.md".to_string()) && dirty.is_empty());
-        assert_eq!(LocalDocs.site_configs(&d).iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(), vec!["docs/astro.config.mjs"]);
-        assert!(LocalDocs.load_index(&d).is_none());
+        assert_eq!(LocalDocs::default().site_configs(&d).iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(), vec!["docs/astro.config.mjs"]);
+        assert!(LocalDocs::default().load_index(&d).is_none());
         let index = DocIndex { docs: vec![tl_core::doc_index::IndexEntry { path: "README.md".into(), reviewed_commit: Some(history[0].sha.clone()), ..Default::default() }] };
-        LocalDocs.save_index(&d, &index).expect("saves");
-        assert_eq!(LocalDocs.load_index(&d), Some(index));
+        LocalDocs::default().save_index(&d, &index).expect("saves");
+        assert_eq!(LocalDocs::default().load_index(&d), Some(index));
         let _ = fs::remove_dir_all(&d);
     }
 }

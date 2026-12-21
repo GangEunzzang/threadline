@@ -96,10 +96,13 @@ impl App {
             Some(c) if c.ok == Some(false) => body.push_str(&format!("Checks: `{}` failed on the last run.\n\n", c.command)),
             _ => {}
         }
-        body.push_str(&format!("Spec: `threadline/specs/{id}.md`"));
+        if !self.record_private() {
+            body.push_str(&format!("Spec: `threadline/specs/{id}.md`"));
+        }
         if let Some(issue) = &feature.issue {
             body.push_str(&format!("\n\n{}", issue.closing_line()));
         }
+        let body = body.trim_end().to_string();
         Ok(PrDraft { title: feature.title.clone(), body })
     }
 
@@ -211,7 +214,8 @@ impl App {
         let open_pr = feature.shipped.as_ref().and_then(|s| s.open_pr()).map(str::to_string);
         ports.specs.write(worktree, id, &feature.title, &feature.spec)?;
         self.write_feature_doc(id, &feature, worktree);
-        ports.vcs.commit_all(worktree, &format!("{title}\n\nSpec: threadline/specs/{id}.md"))?;
+        let message = if self.record_private() { title.clone() } else { format!("{title}\n\nSpec: threadline/specs/{id}.md") };
+        ports.vcs.commit_all(worktree, &message)?;
         let body = format!("{}\n\n---\nShipped from Threadline · {id}", draft.body.trim());
         let linked_prs = self.ship_linked(id, &feature, method, &title, &body, as_draft)?;
 

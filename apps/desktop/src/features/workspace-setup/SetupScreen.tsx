@@ -15,6 +15,8 @@ import styles from "./Setup.module.css";
 import { SecretsEnv } from "./SecretsEnv";
 import { DevicePlatform } from "./DevicePlatform";
 import { Starters, useStarters } from "./Starters";
+import { useRecord } from "../../shared/recordPlace";
+import { RecordPlace, recordNeedsYou } from "./RecordPlace";
 
 type State = "ok" | "fix" | "optional";
 
@@ -30,7 +32,7 @@ const text: Dict<
   | "scope" | "scopeBody" | "scopeApp" | "scopeIgnore" | "scopeHint"
   | "docs" | "docsBody" | "docsDraft" | "docsHint" | "docsIgnore" | "docsIgnoreHint" | "commits" | "commitsBody" | "commitsHint" | "recipeLabel" | "branchTitle" | "branchTitleLabel"
   | "design" | "found" | "tokensAfter" | "andComponents" | "componentsAfter" | "foundEndTokens" | "foundEndComponents" | "noTokens"
-  | "signedIn" | "runIt" | "trySample" | "startOwn" | "savedBefore" | "savedAfter"
+  | "signedIn" | "runIt" | "trySample" | "startOwn" | "savedBefore" | "savedAfter" | "savedOnMac" | "record"
   | "environments" | "secrets" | "computer" | "saveClose"
   | "guide" | "close" | "settingUp" | "setupTitle" | "almost" | "lead" | "looking" | "journeys"
 > = {
@@ -113,6 +115,8 @@ const text: Dict<
     startOwn: "Start my own feature",
     savedBefore: "Saved to ",
     savedAfter: ", so your team gets the same setup.",
+    savedOnMac: "Saved on this Mac only.",
+    record: "Threadline's record",
     environments: "Environments",
     computer: "Computer use",
     secrets: "Secrets and environment",
@@ -206,6 +210,8 @@ const text: Dict<
     startOwn: "내 기능 시작하기",
     savedBefore: "",
     savedAfter: "에 저장돼 팀도 같은 설정을 써요.",
+    savedOnMac: "이 Mac에만 저장돼요.",
+    record: "Threadline 기록",
     environments: "환경",
     computer: "컴퓨터 사용",
     secrets: "비밀 값과 환경 변수",
@@ -253,6 +259,13 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
     },
   });
   const starters = useStarters(repo.path);
+  const record = useRecord(repo.path);
+  const onMac = record.data?.mode === "private";
+  const moved = () => {
+    void client.invalidateQueries({ queryKey: keys.docs(repo.path) });
+    void client.invalidateQueries({ queryKey: keys.system(repo.path) });
+    void client.invalidateQueries({ queryKey: keys.automations(repo.path) });
+  };
   const installed = report.agents.filter((a) => a.installed);
   const set = (patch: Partial<RepoConfig>) => setConfig((c) => ({ ...c, ...patch }));
   const autoRuns = config.auto_runs !== false;
@@ -285,6 +298,9 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
             {report.clean ? t("clean") : t("dirty")}
             {t("stays")}
           </span>
+        </Row>
+        <Row state={recordNeedsYou(record.data) ? "fix" : "ok"} title={t("record")}>
+          <RecordPlace repo={repo.path} onMoved={moved} />
         </Row>
         <Row
           state={installed.length > 0 ? "ok" : "fix"}
@@ -557,11 +573,15 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
           {t("startOwn")}
         </Button>
         <span className={styles.spacer} />
-        <span className={styles.note}>
-          {t("savedBefore")}
-          <code>threadline/config.json</code>
-          {t("savedAfter")}
-        </span>
+        {onMac ? (
+          <span className={styles.note}>{t("savedOnMac")}</span>
+        ) : (
+          <span className={styles.note}>
+            {t("savedBefore")}
+            <code>threadline/config.json</code>
+            {t("savedAfter")}
+          </span>
+        )}
       </div>
     </>
   );

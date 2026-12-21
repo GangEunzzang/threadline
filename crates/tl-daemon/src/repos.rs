@@ -9,7 +9,7 @@ use tl_api::{DaemonEvent, RepoInfo, ServerMessage};
 use tl_app::{App, Ports};
 use tl_core::ports::Clock;
 use tl_git::GitCli;
-use tl_store::{RepoConfigFile, RepoDesignFiles, RepoSpecFiles, SqliteEventStore};
+use tl_store::{LocalRecords, RepoConfigFile, RepoDesignFiles, RepoSpecFiles, SqliteEventStore};
 use tokio::sync::broadcast;
 
 const ACCOUNT_PANE: &str = "account-sign-in-";
@@ -136,6 +136,8 @@ pub struct Repos {
     cli: tl_app::orchestration::CliSetup,
     pub term_agents: Arc<crate::term_agents::TermAgents>,
     pub browsers: Arc<tl_browser::Browsers>,
+    /// Where each repository's `threadline/` record is kept.
+    records: Arc<LocalRecords>,
 }
 
 impl Repos {
@@ -161,6 +163,7 @@ impl Repos {
         let vault = Arc::new(tl_project::LocalVault::new(&data_dir));
         let remotes = crate::remote::Remotes::new(data_dir.clone(), events.clone(), vault.clone(), tokio::runtime::Handle::current());
         let projects = crate::projects::Projects::new(&data_dir);
+        let records = Arc::new(LocalRecords::new(&data_dir));
         let browser_events = events.clone();
         let browsers = Arc::new(tl_browser::Browsers::new(
             data_dir.join("agent-browser"),
@@ -200,6 +203,7 @@ impl Repos {
             clients: Arc::default(),
             cli,
             term_agents: Arc::default(),
+            records,
         }
     }
 
@@ -248,7 +252,7 @@ impl Repos {
     fn scan_recent_for_automations(&self) -> Vec<String> {
         self.recent()
             .into_iter()
-            .filter(|info| tl_core::ports::ConfigFile::read(&RepoConfigFile, Path::new(&info.path)).ok().flatten().is_some_and(|c| !c.automations.is_empty()))
+            .filter(|info| tl_core::ports::ConfigFile::read(&RepoConfigFile::new(self.records.clone()), Path::new(&info.path)).ok().flatten().is_some_and(|c| !c.automations.is_empty()))
             .map(|info| info.path)
             .collect()
     }
@@ -393,6 +397,9 @@ impl Repos {
                 }
             }
         }
+        if let Ok(root) = tl_git::repo_root(Path::new(to)) {
+            tl_core::ports::Records::moved(self.records.as_ref(), Path::new(from), Path::new(&root));
+        }
         let (_, info) = self.open(to)?;
         self.forget(from);
         Ok(info)
@@ -414,22 +421,23 @@ impl Repos {
         let store = SqliteEventStore::open(&db).map_err(|e| e.to_string())?;
         let ports = Ports {
             store: Arc::new(store),
-            specs: Arc::new(RepoSpecFiles),
+            records: self.records.clone(),
+            specs: Arc::new(RepoSpecFiles::new(self.records.clone())),
             vcs: Arc::new(GitCli),
             clock: Arc::new(SystemClock),
             agents: self.agents.clone(),
             checks: Arc::new(tl_checks::ShellChecks),
             prs: Arc::new(tl_integrations::Hosts::system()),
-            project: Arc::new(tl_project::LocalProject),
-            config: Arc::new(RepoConfigFile),
+            project: Arc::new(tl_project::LocalProject::new(self.records.clone())),
+            config: Arc::new(RepoConfigFile::new(self.records.clone())),
             designs: Arc::new(RepoDesignFiles),
             captures: Arc::new(tl_project::ChromeCaptures::new(&self.data_dir)),
-            systems: Arc::new(tl_project::LocalDesignSystems),
+            systems: Arc::new(tl_project::LocalDesignSystems::new(self.records.clone())),
             processes: self.processes.clone(),
             issues: Arc::new(tl_project::Trackers),
-            maps: Arc::new(tl_project::LocalMaps),
+            maps: Arc::new(tl_project::LocalMaps::new(self.records.clone())),
             runs: Arc::new(tl_project::LocalRuns),
-            docs: Arc::new(tl_project::LocalDocs),
+            docs: Arc::new(tl_project::LocalDocs::new(self.records.clone())),
             files: Arc::new(tl_project::LocalFiles::default()),
             deployer: Arc::new(tl_deploy::CommandDeployer::default()),
             releases: Arc::new(tl_deploy::LocalReleases),
