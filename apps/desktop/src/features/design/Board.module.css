@@ -48,3 +48,4 @@
 .editBtn { display: inline-flex; align-items: center; gap: 4px; flex: none; height: 24px; padding: 0 7px; border: 0; border-radius: var(--tl-radius-control); background: none; color: var(--tl-sub); font: inherit; font-size: var(--tl-size-meta); font-weight: var(--tl-weight-medium); }
 .editBtn:hover { background: var(--tl-hover); color: var(--tl-ink); }
 .editBtn:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: -2px; }
+.replayBtn { width: 24px; padding: 0; justify-content: center; }

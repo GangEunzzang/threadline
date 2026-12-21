@@ -35,7 +35,9 @@
 .page { position: absolute; inset: 0; overflow: hidden; background: #fff; border-radius: var(--tl-radius-control); box-shadow: var(--tl-shadow); outline: calc(1px / var(--z)) solid var(--tl-line); }
 .frameTarget .page { outline: calc(2px / var(--z)) solid var(--tl-accent); }
 .frameApproved .page { outline: calc(2px / var(--z)) solid var(--tl-ok); }
-.pagePending { background: var(--tl-accent-soft); outline: calc(2px / var(--z)) dashed var(--tl-accent); box-shadow: none; }
+.pagePending { background: var(--tl-panel); outline: calc(1px / var(--z)) dashed var(--tl-line-strong); box-shadow: none; }
+.upNext { color: var(--tl-muted); white-space: nowrap; }
+.viewportShort { height: min(48vh, 560px); }
 .pageBusy .iframe { opacity: 0.55; }
 .iframe { position: absolute; inset: 0; width: 1280px; height: 800px; border: 0; pointer-events: none; background: #fff; }
 .pageNote { margin: 0; padding: 40px; font-size: var(--tl-size-display); color: #6b6b76; }
@@ -82,3 +84,4 @@
 .overlay > * { pointer-events: auto; }
 .frameRaised { z-index: 2; }
 .popBelow { top: 20px; }
+.caption { position: absolute; left: 0; top: 100%; box-sizing: border-box; width: calc(1280px * var(--z)); padding: 6px 2px 0; transform: scale(calc(1 / var(--z))); transform-origin: 0 0; }

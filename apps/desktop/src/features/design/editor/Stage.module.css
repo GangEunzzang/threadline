@@ -53,3 +53,4 @@
 .crumb[aria-current="true"] { color: var(--tl-ink); font-weight: var(--tl-weight-medium); }
 .crumb:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: -2px; }
 .refused { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); margin: 0; padding: var(--tl-space-3) var(--tl-space-5); border-radius: var(--tl-radius-card); background: var(--tl-raised); box-shadow: var(--tl-shadow-pop); color: var(--tl-ink); font-size: var(--tl-size-meta); white-space: nowrap; }
+.veiled { visibility: hidden; }
