@@ -103,6 +103,8 @@ struct Inner {
     ports: Ports,
     publish: Publish,
     runs: Mutex<HashMap<FeatureId, Box<dyn RunHandle>>>,
+    /// Design runs whose option files are being followed as the agent writes them.
+    builds: Mutex<HashMap<FeatureId, Arc<design::DesignBuild>>>,
     /// Doc drafts in progress; the handle arrives once the agent has started.
     doc_drafts: Mutex<HashMap<FeatureId, Option<Box<dyn RunHandle>>>>,
     /// The docs index, kept until HEAD, a doc, the map or the features change.
@@ -209,6 +211,7 @@ impl App {
                 steering: Mutex::new(Default::default()),
                 handoffs: Mutex::new(HashMap::new()),
                 allowed_once: Mutex::new(HashMap::new()),
+                builds: Mutex::new(HashMap::new()),
                 doc_drafts: Mutex::new(HashMap::new()),
                 docs_cache: Mutex::new(None),
                 docs_sorting: Mutex::new(false),

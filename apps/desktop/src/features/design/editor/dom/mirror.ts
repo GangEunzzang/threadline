@@ -7,6 +7,9 @@ const MATH = "http://www.w3.org/1998/Math/MathML";
 
 const shown = (list: ModelNode[]) => list.filter((n) => !(n.kind === "raw" && n.dom === "none"));
 
+/** Set on page elements while a design assembles; never part of the model, so a sync leaves it alone. */
+export const ASSEMBLY_ATTR = "data-tl-asm";
+
 /** Keeps the page in the frame equal to the model, and answers what the page knows: boxes, computed styles, what is under a point. */
 export class Mirror {
   private nodes = new Map<number, Node>();
@@ -58,7 +61,7 @@ export class Mirror {
 
   private attrs(live: Element, model: ElNode) {
     const want = new Map(model.attrs.map((a) => [a.name, a.value]));
-    for (const a of Array.from(live.attributes)) if (!want.has(a.name)) live.removeAttribute(a.name);
+    for (const a of Array.from(live.attributes)) if (!want.has(a.name) && !a.name.startsWith(ASSEMBLY_ATTR)) live.removeAttribute(a.name);
     for (const [name, value] of want) {
       if (live.getAttribute(name) === value) continue;
       try {
@@ -110,6 +113,10 @@ export class Mirror {
     } else if (model.kind === "el") {
       this.attrs(live as Element, model);
       if (model.opaque == null) this.children(live, model.children);
+      else {
+        const before = this.synced.get(model.id);
+        if (before?.kind === "el" && before.opaque !== model.opaque) (live as Element).innerHTML = model.opaque;
+      }
     }
     this.synced.set(model.id, model);
   }
