@@ -9,7 +9,7 @@ export type CommandId =
   | "nextTab" | "prevTab" | "nextStep" | "toggleTerminal" | "chatTerminal" | "chatFocus" | "quickOpen"
   | "nextFile" | "prevFile" | "nextChange" | "prevChange" | "markViewed"
   | "send" | "newLine" | "recall" | "mention" | "insertPrompt" | "findChat" | "startSpec" | "commit" | "saveFile"
-  | "splitRight" | "splitDown" | "termFind" | "termClear"
+  | "splitRight" | "splitDown" | "termFind" | "termClear" | "termZoom" | "termFocusPane" | "termClosePane" | "termToChat" | "termCommands"
   | "followRun" | "focusDevice" | "popOutDevice"
   | "nextPack" | "prevPack" | "approvePack" | "sendBackPack" | "selectPack"
   | "designUndo" | "designRedo" | "designParent" | "designChild" | "designNext" | "designPrev" | "designSelectAll" | "designNudge" | "designNudgeFar"
@@ -55,6 +55,11 @@ export const COMMANDS: CommandDef[] = [
   { id: "splitDown", scope: "terminal", keys: "Mod+Shift+D", fixed: true },
   { id: "termFind", scope: "terminal", keys: "Mod+F", fixed: true },
   { id: "termClear", scope: "terminal", keys: "Mod+K", fixed: true },
+  { id: "termZoom", scope: "terminal", keys: "Mod+Shift+Enter", fixed: true },
+  { id: "termFocusPane", scope: "terminal", keys: "Mod+Alt+ArrowRight", fixed: true },
+  { id: "termClosePane", scope: "terminal", keys: "Mod+Shift+W", fixed: true },
+  { id: "termToChat", scope: "terminal", keys: "Mod+Shift+L", fixed: true },
+  { id: "termCommands", scope: "terminal", keys: "Mod+Shift+P", fixed: true },
   { id: "followRun", scope: "map", keys: "P", fixed: true },
   { id: "focusDevice", scope: "map", keys: "F", fixed: true },
   { id: "popOutDevice", scope: "map", keys: "O", fixed: true },

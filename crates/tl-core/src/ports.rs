@@ -30,6 +30,13 @@ pub trait EventStore: Send + Sync {
     fn set_prompts(&self, _prompts: &[crate::prompts::SavedPrompt]) -> PortResult<()> {
         Err(PortError::new("saved prompts aren't kept here"))
     }
+    /// Terminal commands saved for this repository. Private to this machine.
+    fn quick_commands(&self) -> PortResult<Vec<crate::quick::QuickCommand>> {
+        Ok(Vec::new())
+    }
+    fn set_quick_commands(&self, _commands: &[crate::quick::QuickCommand]) -> PortResult<()> {
+        Err(PortError::new("saved commands aren't kept here"))
+    }
     /// A feature's terminal tabs. Private to this machine.
     fn term_layout(&self, _feature: &FeatureId) -> PortResult<Option<crate::terminal::TermLayout>> {
         Ok(None)

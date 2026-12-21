@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TermLayout } from "@threadline/api-client";
-import { activeTab, addTab, allPanes, closePane, closeTab, focusPane, hasSession, newPane, place, setRatio, split } from "./layout";
+import { activeTab, addTab, allPanes, closePane, closeTab, focusPane, hasSession, neighbor, newPane, place, renamePane, setRatio, split, toggleZoom } from "./layout";
+import { forget, register, typeInto } from "./panes";
 import { fresh, restoredBlock } from "./stream";
 
 const shell = () => newPane({ kind: "shell" });
@@ -93,3 +94,68 @@ describe("placing panes", () => {
     ]);
   });
 });
+
+describe("zoom, names and moving between panes", () => {
+  const three = () => {
+    const [a, b, c] = [shell(), shell(), shell()];
+    let l: TermLayout = addTab({ tabs: [] }, a);
+    const tab = activeTab(l)!.id;
+    l = split(l, tab, a.id, "right", b);
+    l = split(l, tab, b.id, "down", c);
+    return { l, tab, a, b, c };
+  };
+
+  it("zooms one pane, follows the focus and ends when a split or a close changes the tab", () => {
+    const { l, tab, a, b, c } = three();
+    let z = toggleZoom(l, tab, a.id);
+    expect(activeTab(z)).toMatchObject({ zoom: a.id, focus: a.id });
+    z = focusPane(z, tab, b.id);
+    expect(activeTab(z)!.zoom).toBe(b.id);
+    expect(activeTab(toggleZoom(z, tab, b.id))!.zoom).toBeUndefined();
+    expect(activeTab(split(z, tab, b.id, "right", shell()))!.zoom).toBeUndefined();
+    expect(activeTab(closePane(z, b.id))!.zoom).toBeUndefined();
+    expect(activeTab(closePane(toggleZoom(l, tab, a.id), c.id))!.zoom).toBe(a.id);
+    const one = closePane(closePane(toggleZoom(l, tab, a.id), c.id), b.id);
+    expect(activeTab(one)!.zoom).toBeUndefined();
+    expect(activeTab(toggleZoom(one, tab, a.id))!.zoom).toBeUndefined();
+  });
+
+  it("names a pane and forgets a blank name", () => {
+    const { l, a, b } = three();
+    const named = renamePane(l, b.id, "  dev server  ");
+    expect(allPanes(named).map((p) => p.title)).toEqual([undefined, "dev server", undefined]);
+    expect(allPanes(renamePane(named, b.id, " ")).some((p) => "title" in p && p.title !== undefined)).toBe(false);
+    expect(allPanes(renamePane(l, a.id, "x".repeat(90)))[0]!.title).toHaveLength(60);
+  });
+
+  it("finds the pane on each side", () => {
+    const { l, a, b, c } = three();
+    const root = activeTab(l)!.root;
+    expect(neighbor(root, a.id, "right")).toBe(b.id);
+    expect(neighbor(root, b.id, "left")).toBe(a.id);
+    expect(neighbor(root, c.id, "left")).toBe(a.id);
+    expect(neighbor(root, b.id, "down")).toBe(c.id);
+    expect(neighbor(root, c.id, "up")).toBe(b.id);
+    expect(neighbor(root, a.id, "left")).toBeNull();
+    expect(neighbor(root, a.id, "up")).toBeNull();
+    expect(neighbor(root, c.id, "down")).toBeNull();
+    expect(neighbor(root, "nope", "left")).toBeNull();
+  });
+});
+
+describe("typing into a pane from outside it", () => {
+  it("keeps what was sent early for when the pane is ready", () => {
+    const got: string[] = [];
+    typeInto("p-early", "make ");
+    typeInto("p-early", "build\r");
+    const off = register("p-early", (d) => got.push(d));
+    typeInto("p-early", "ls\r");
+    expect(got).toEqual(["make build\r", "ls\r"]);
+    off();
+    typeInto("p-early", "pwd\r");
+    forget("p-early");
+    register("p-early", (d) => got.push(d))();
+    expect(got).toHaveLength(2);
+  });
+});
+
