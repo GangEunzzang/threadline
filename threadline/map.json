@@ -1009,6 +1009,73 @@
               "command": "node apps/desktop/e2e/run.mjs design-editor"
             }
           ]
+        },
+        {
+          "id": "design-assembly",
+          "name": "Design assembly and replay",
+          "route": "feature · Design tab · while drafting, and Replay",
+          "files": [
+            "apps/desktop/src/features/design/assembly",
+            "crates/tl-core/src/timeline.rs",
+            "crates/tl-app/src/design/build.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Watch three designs assemble",
+              "steps": [
+                "Open an approved feature (Design tab)",
+                "Draft 3 designs",
+                "Watch option A while the agent writes it",
+                "Wait for B and C",
+                "Dark mode, then ask for a calmer summary in the chat"
+              ],
+              "pass_when": "Option A gains layers a few at a time with its styles applied and no markup in its text, the caption counts them, each option has its own layer list, a recording with every moment of the file growing is saved beside each design, and a second round assembles the same way",
+              "watch_out": "The stand-in agent writes each file a few hundred characters at a time, cutting tags in half; only whole nodes may reach the page",
+              "command": "node apps/desktop/e2e/run.mjs design-assembly"
+            },
+            {
+              "name": "Replay a design and its hand edits",
+              "steps": [
+                "Draft 3 designs",
+                "Replay on option A",
+                "Pause",
+                "Forward one layer, back one layer",
+                "Drag the position to the start and the middle",
+                "4×, then Space",
+                "Esc, double-click the pay button and retype it",
+                "Shift+R",
+                "Reload, Replay again",
+                "Dark mode"
+              ],
+              "pass_when": "The replay starts on its own, the layer list has one row per layer on the page, a step is exactly one layer, scrubbing to the start empties the page, the hand edit plays after the build and comes off when stepping back, and it still does after a reload",
+              "watch_out": "A hand edit is saved as a splice of the HTML before it, so a retyped word is a few characters in the recording, not a second copy of the file",
+              "command": "node apps/desktop/e2e/run.mjs design-assembly"
+            },
+            {
+              "name": "A design of 500 layers assembles and replays smoothly",
+              "steps": [
+                "Open an approved feature (Design tab)",
+                "Draft a design of about 500 layers",
+                "Wait for the run to end",
+                "Replay at 4×",
+                "Drag the position back and forth"
+              ],
+              "pass_when": "Frames stay short while about 500 layers come in, while they replay at 4× and while scrubbing, the agent's run takes no longer than writing the file does, and every layer is on the page at the end",
+              "watch_out": "The frame budget is looser on CI, where the window shares a small machine with the build",
+              "command": "node apps/desktop/e2e/run.mjs design-assembly"
+            },
+            {
+              "name": "A design written in one go still assembles and replays in document order",
+              "steps": [
+                "Open an approved feature in a sparse repository (Design tab)",
+                "Draft 3 designs",
+                "Replay on option A"
+              ],
+              "pass_when": "A file that lands whole is still revealed layer by layer, and its replay says it plays in document order",
+              "watch_out": "One write of the whole file says nothing about the order it was written in, so the order is the document's",
+              "command": "node apps/desktop/e2e/run.mjs design-assembly"
+            }
+          ]
         }
       ]
     },

@@ -10,7 +10,7 @@ import styles from "./Board.module.css";
 
 const text: Dict<
   | "options" | "fit" | "actual" | "size" | "pick" | "picking" | "picked" | "shows" | "missing" | "pins" | "noPins" | "open" | "now" | "after" | "beforeAfter"
-  | "noScreen" | "coverage" | "pinOn" | "edit" | "editTitle" | "edited"
+  | "noScreen" | "coverage" | "pinOn" | "edit" | "editTitle" | "edited" | "replay" | "replayTitle"
 > = {
   en: {
     options: "{n} options side by side",
@@ -34,6 +34,8 @@ const text: Dict<
     edit: "Edit",
     editTitle: "Edit {title} by hand",
     edited: "Edited by hand",
+    replay: "Replay",
+    replayTitle: "Replay how {title} was made",
   },
   ko: {
     options: "시안 {n}개 나란히",
@@ -57,6 +59,8 @@ const text: Dict<
     edit: "편집",
     editTitle: "{title} 직접 편집",
     edited: "직접 수정함",
+    replay: "다시 보기",
+    replayTitle: "{title} 만들어진 과정 다시 보기",
   },
 };
 
@@ -65,7 +69,7 @@ const at = (x: number, y: number) => (el: HTMLElement | null) => {
   el?.style.setProperty("--pin-y", `${(Math.min(y, FRAME_H) / FRAME_H) * 100}%`);
 };
 
-function Option({ repo, feature, round, v, locked, actual, onOpen, onEdit }: { repo: string; feature: FeatureView; round: DesignRound; v: DesignVariant; locked: boolean; actual: boolean; onOpen: (v: DesignVariant) => void; onEdit?: (v: DesignVariant) => void }) {
+function Option({ repo, feature, round, v, locked, actual, onOpen, onEdit, onReplay }: { repo: string; feature: FeatureView; round: DesignRound; v: DesignVariant; locked: boolean; actual: boolean; onOpen: (v: DesignVariant) => void; onEdit?: (v: DesignVariant) => void; onReplay?: (v: DesignVariant) => void }) {
   const t = useT(text);
   const approve = useApproveDesign(repo, feature.id);
   const picked = feature.design?.approved?.path === v.path;
@@ -84,6 +88,11 @@ function Option({ repo, feature, round, v, locked, actual, onOpen, onEdit }: { r
             <Icon name="check" size={12} />
             {t("picked")}
           </span>
+        )}
+        {onReplay && !v.route && !round.running && round.revising !== v.key && (
+          <button className={`${styles.editBtn} ${styles.replayBtn}`} aria-label={t("replayTitle", { title: v.title })} title={t("replayTitle", { title: v.title })} onClick={() => onReplay(v)}>
+            <Icon name="play" size={13} />
+          </button>
         )}
         {onEdit && !v.route && !round.running && round.revising !== v.key && (
           <button className={styles.editBtn} aria-label={t("editTitle", { title: v.title })} title={t("editTitle", { title: v.title })} onClick={() => onEdit(v)}>
@@ -138,7 +147,7 @@ function Option({ repo, feature, round, v, locked, actual, onOpen, onEdit }: { r
 }
 
 /** The round's options next to each other, each with what it covers, its pins and one action to pick it. */
-export function Board({ repo, feature, round, locked, onOpen, onEdit }: { repo: string; feature: FeatureView; round: DesignRound; locked: boolean; onOpen: (v: DesignVariant) => void; onEdit?: (v: DesignVariant) => void }) {
+export function Board({ repo, feature, round, locked, onOpen, onEdit, onReplay }: { repo: string; feature: FeatureView; round: DesignRound; locked: boolean; onOpen: (v: DesignVariant) => void; onEdit?: (v: DesignVariant) => void; onReplay?: (v: DesignVariant) => void }) {
   const t = useT(text);
   const [actual, setActual] = useState(false);
   return (
@@ -156,7 +165,7 @@ export function Board({ repo, feature, round, locked, onOpen, onEdit }: { repo: 
       </div>
       <div className={actual ? styles.rowActual : styles.row}>
         {round.variants.map((v) => (
-          <Option key={v.key} repo={repo} feature={feature} round={round} v={v} locked={locked} actual={actual} onOpen={onOpen} onEdit={onEdit} />
+          <Option key={v.key} repo={repo} feature={feature} round={round} v={v} locked={locked} actual={actual} onOpen={onOpen} onEdit={onEdit} onReplay={onReplay} />
         ))}
       </div>
     </div>

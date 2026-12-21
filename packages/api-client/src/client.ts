@@ -23,6 +23,8 @@ import type { FeatureId } from "./generated/FeatureId";
 import type { DaemonInfo } from "./generated/DaemonInfo";
 import type { DesignSystemView } from "./generated/DesignSystemView";
 import type { DesignVariant } from "./generated/DesignVariant";
+import type { BuildView } from "./generated/BuildView";
+import type { Timeline } from "./generated/Timeline";
 import type { DocHit } from "./generated/DocHit";
 import type { DocsView } from "./generated/DocsView";
 import type { DomainHit } from "./generated/DomainHit";
@@ -335,6 +337,8 @@ export type Results = {
   "design.pins_send": FeatureView;
   "design.edit_save": FeatureView;
   "design.edits_send": FeatureView;
+  "design.build": BuildView;
+  "design.timeline": Timeline | null;
   "preview.pick_shot": string;
   "preview.save_pick": string;
   "browser.get": BrowserView;

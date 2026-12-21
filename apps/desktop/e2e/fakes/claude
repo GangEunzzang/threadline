@@ -2,7 +2,7 @@
 // Stand-in for the Claude Code CLI: speaks `-p --input-format stream-json --output-format stream-json` with scripted answers.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { applyEdits, envSeen, pick, record, sleep } from "./scenario.mjs";
+import { applyChunks, applyEdits, envSeen, pick, record, sleep } from "./scenario.mjs";
 
 const args = process.argv.slice(2);
 if (args[0] === "--version") {
@@ -57,7 +57,12 @@ for (const t of (rule?.tools ?? []).filter((t) => t.first)) {
   say([{ type: "tool_use", id: `t-${t.name}`, name: t.name, input: { command: t.target, file_path: t.target, pattern: t.target } }]);
 }
 let summary = rule?.result;
-if (mode === "edit" && !rule?.ask && !rule?.error && rule?.edits !== null) {
+if (mode === "edit" && rule?.chunks) {
+  let n = 0;
+  await applyChunks(rule, (f) => say([{ type: "tool_use", id: `c${n++}`, name: "Write", input: { file_path: f } }]));
+  summary ??= `Wrote ${Object.keys(rule.chunks).join(", ")}.`;
+}
+if (mode === "edit" && !rule?.ask && !rule?.error && rule?.edits !== null && !(rule?.chunks && !rule?.edits)) {
   const files = applyEdits(rule);
   for (const [i, f] of files.entries()) {
     if (rule?.step_ms) await sleep(rule.step_ms);
