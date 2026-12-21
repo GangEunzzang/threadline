@@ -33,6 +33,26 @@ impl World for Disk<'_> {
     }
 }
 
+/// A collected thread as a briefing lists it: its issue key and title, then where it stands.
+fn thread_item(t: tl_core::capture::WorkThread) -> BriefItem {
+    let what = match &t.issue_key {
+        Some(key) if !t.title.to_uppercase().starts_with(&key.to_uppercase()) => format!("{key} {}", t.title),
+        _ => t.title.clone(),
+    };
+    let state = format!("{:?}", t.state).chars().fold(String::new(), |mut out, c| {
+        if c.is_uppercase() && !out.is_empty() {
+            out.push(' ');
+        }
+        out.extend(c.to_lowercase());
+        out
+    });
+    let count = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
+    let mut detail = vec![state, count(t.sessions.len(), "session"), count(t.commits as usize, "commit")];
+    detail.extend(t.prs.iter().take(3).map(|p| format!("PR #{}", p.number)));
+    detail.retain(|d| !d.is_empty());
+    BriefItem { what, detail: detail.join(", "), paths: t.areas.into_iter().map(|a| a.dir).collect() }
+}
+
 /// `to` as written from the folder of `from`, both relative to the repository.
 fn relative(from: &str, to: &str) -> String {
     let dir: Vec<&str> = from.split('/').collect();
@@ -360,7 +380,8 @@ impl App {
         let docs = self.doc_entries().unwrap_or_default();
         let (history, _) = ports.docs.history(self.repo());
         let (open, failing) = self.open_and_failing();
-        Ok(context::brief(query, budget.unwrap_or(context::DEFAULT_BUDGET), &context::Sources { rules: &built.files, areas: &built.areas, map: &map, files: &files, docs: &docs, history: &history, open: &open, failing: &failing }))
+        let threads: Vec<BriefItem> = self.work_threads().into_iter().map(thread_item).collect();
+        Ok(context::brief(query, budget.unwrap_or(context::DEFAULT_BUDGET), &context::Sources { rules: &built.files, areas: &built.areas, map: &map, files: &files, docs: &docs, history: &history, threads: &threads, open: &open, failing: &failing }))
     }
 
     /// The few lines a session-start hook gives an agent.

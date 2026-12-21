@@ -73,6 +73,16 @@ export default {
       const out = await tl(t, "context", "notification");
       if (!out.includes(`${f.id} Retry failed sends`) || !out.includes(`${f.id} checks — \`false\` failed`)) throw new Error(out);
     });
+    await t.step("Work collected outside Threadline is in it", async () => {
+      await t.rpc("capture.set", { repo: t.repo, settings: { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 } });
+      await t.rpc("capture.collect", { repo: t.repo });
+      const out = await t.until(async () => {
+        const text = await tl(t, "context", "PAR-12");
+        return text.includes("## Work threads") ? text : null;
+      }, { what: "the collected thread in the briefing", timeout: 30_000 });
+      const threads = out.slice(out.indexOf("## Work threads")).split("\n\n")[0];
+      if (!/- PAR-12 .*1 commit/.test(threads)) throw new Error(threads);
+    });
     await t.step("The same over MCP", async () => {
       const r = await mcpCall(t, "get_context", { query: "orders", budget: 600 });
       const text = r.content?.[0]?.text ?? "";
