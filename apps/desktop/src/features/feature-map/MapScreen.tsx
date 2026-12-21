@@ -10,6 +10,7 @@ import { ago } from "../../shared/time";
 import { QueueLine, Shot } from "../../entities/run";
 import { useMapFocus } from "../../entities/map";
 import { TidyButton, TidyReview } from "../../entities/tidy";
+import { RulesHere } from "../../entities/rule";
 import { PrototypeViewer } from "./PrototypeViewer";
 import { RunViewer } from "./RunViewer";
 import { useRunAllRequest, useRunViewer } from "./runViewerStore";
@@ -508,6 +509,7 @@ export function MapScreen({ repo }: { repo: RepoInfo }) {
                 {v.map.areas.map((a, i) => (
                   <section key={`${i}-${a.name}`} className={styles.area} aria-label={a.name}>
                     <AreaHead area={a} views={v.screens} />
+                    <RulesHere repo={repo.path} where={{ area: a.name }} folded />
                     {layout === "grid" ? (
                       <AreaGrid repo={repo.path} area={a} views={v.screens} waitingIds={waitingIds} onWatch={watch} gate={gate} selected={selected} onSelect={select} tab={tab} onTab={setTab} />
                     ) : (

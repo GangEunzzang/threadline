@@ -123,6 +123,10 @@ fn commit_times(root: &Path) -> Option<CommitTimes> {
     Some((times, dirty))
 }
 
+fn home() -> Option<std::path::PathBuf> {
+    std::env::var_os("HOME").map(std::path::PathBuf::from).filter(|h| h.is_absolute())
+}
+
 fn checked(path: &str) -> PortResult<&str> {
     let path = path.trim_start_matches("./");
     if safe_path(path) {
@@ -136,6 +140,9 @@ impl DocFiles for LocalDocs {
     fn list(&self, root: &Path, scope: &ScanScope) -> Vec<DocEntry> {
         let mut files = Vec::new();
         crate::walk_files(root, 10, &mut files);
+        for dir in tl_core::rules::RULE_DIRS {
+            crate::walk_files(&root.join(dir), 4, &mut files);
+        }
         let committed = commit_times(root);
         let mut docs: Vec<DocEntry> = files
             .iter()
@@ -246,6 +253,50 @@ impl DocFiles for LocalDocs {
             (p, m.as_ref().map(|m| m.len()), m.and_then(|m| m.modified().ok())).hash(&mut h);
         }
         h.finish()
+    }
+
+    fn rule_candidates(&self, root: &Path) -> Vec<String> {
+        let mut files = Vec::new();
+        crate::walk_files(root, 6, &mut files);
+        for dir in tl_core::rules::RULE_DIRS {
+            crate::walk_files(&root.join(dir), 4, &mut files);
+        }
+        if let Some(home) = home() {
+            for dir in [".claude", ".codex", ".gemini", ".cursor", ".agents"] {
+                let base = home.join(dir);
+                if let Ok(entries) = fs::read_dir(&base) {
+                    files.extend(entries.flatten().map(|e| e.path()).filter(|p| p.is_file()));
+                }
+                for sub in ["rules", "skills", "agents", "commands", "prompts"] {
+                    crate::walk_files(&base.join(sub), 3, &mut files);
+                }
+            }
+        }
+        files.into_iter().map(|f| f.to_string_lossy().replace('\\', "/")).take(20_000).collect()
+    }
+
+    fn rule_home(&self) -> Option<String> {
+        home().map(|h| h.to_string_lossy().trim_end_matches('/').to_string())
+    }
+
+    fn rule_stat(&self, path: &str) -> tl_core::rules::Stat {
+        match fs::metadata(path) {
+            Ok(m) if m.is_dir() => tl_core::rules::Stat::Dir,
+            Ok(_) => tl_core::rules::Stat::File,
+            Err(_) => tl_core::rules::Stat::Missing,
+        }
+    }
+
+    fn rule_read(&self, path: &str) -> Option<tl_core::rules::FileText> {
+        let meta = fs::metadata(path).ok().filter(|m| m.is_file() && m.len() <= MAX_TEXT)?;
+        let changed_ms = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64);
+        fs::read_to_string(path).ok().map(|text| tl_core::rules::FileText { text, changed_ms })
+    }
+
+    fn rule_children(&self, path: &str) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(path).map(|d| d.flatten().filter(|e| e.path().is_file()).map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
+        names.sort();
+        names
     }
 
     fn load_index(&self, root: &Path) -> Option<DocIndex> {

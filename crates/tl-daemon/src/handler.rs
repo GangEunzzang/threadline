@@ -406,6 +406,32 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DocsReviewed { repo, path } => json(repos.get(&repo)?.mark_doc_reviewed(&path).map_err(e)?),
         Request::DocsUpdate { repo, path } => json(repos.get(&repo)?.update_doc(&path).map_err(e)?),
         Request::DocsSort { repo } => json(repos.get(&repo)?.sort_docs().map_err(e)?),
+        Request::RulesGet { repo } => json(repos.get(&repo)?.rules_view().map_err(e)?),
+        Request::RulesRead { repo, path } => json(repos.get(&repo)?.rules_read(&path).map_err(e)?),
+        Request::RulesConsent { repo, folder, allow } => json(repos.get(&repo)?.rules_consent(&folder, allow).map_err(e)?),
+        Request::RulesDismiss { repo, id } => json(repos.get(&repo)?.rules_dismiss(&id).map_err(e)?),
+        Request::RulesRepoint { repo, id } => json(repos.get(&repo)?.rules_repoint(&id).map_err(e)?),
+        Request::RulesSettle { repo, id } => json(repos.get(&repo)?.rules_settle(&id).map_err(e)?),
+        Request::RulesHere { repo, area, screen, doc, feature } => json(repos.get(&repo)?.rules_here(area.as_deref(), screen.as_deref(), doc.as_deref(), feature.as_ref()).map_err(e)?),
+        Request::RulesSummarise { repo, path } => json(repos.get(&repo)?.rules_summarise(&path).map_err(e)?),
+        Request::RulesDraft { repo } => json(repos.get(&repo)?.rules_draft().map_err(e)?),
+        Request::ContextGet { repo, query, budget } => json(repos.get(&repo)?.context(&query, budget).map_err(e)?),
+        Request::ContextPointer { repo } => {
+            let app = repos.get(&repo)?;
+            json(app.rules_context_on_start().then(|| app.context_pointer()))
+        }
+        Request::ContextHookGet { repo } => {
+            let app = repos.get(&repo)?;
+            let mut hook = crate::context_hook::status(&repos.data_dir, &app.repo().to_string_lossy());
+            hook.on = app.rules_context_on_start();
+            json(hook)
+        }
+        Request::ContextOnStart { repo, on } => {
+            let app = repos.get(&repo)?;
+            let hook = crate::context_hook::set(&repos.data_dir, &app.repo().to_string_lossy(), on)?;
+            app.set_rules_context_on_start(on).map_err(e)?;
+            json(hook)
+        }
         Request::TidyGet { repo } => json(repos.get(&repo)?.tidy_view().map_err(e)?),
         Request::TidyRun { repo } => json(repos.get(&repo)?.tidy().map_err(e)?),
         Request::TidyAccept { repo, ids } => json(repos.get(&repo)?.accept_tidy(&ids).map_err(e)?),

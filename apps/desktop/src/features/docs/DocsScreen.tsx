@@ -6,6 +6,7 @@ import { TidyButton, TidyReview } from "../../entities/tidy";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
+import { RulesHere } from "../../entities/rule";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useSetupDialog } from "../../shared/setupDialog";
 import { useDoc, useDocActions, useDocs, useDocSearch } from "./api";
@@ -20,7 +21,7 @@ import styles from "./Docs.module.css";
 const text: Dict<
   | "docs" | "search" | "searchLabel" | "clear" | "setup" | "reload" | "loadFailed" | "loadFailedTitle" | "pick" | "missing" | "accepted" | "open" | "dismissed" | "undo" | "otherChanges" | "change"
   | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "totalOne" | "dupesOne" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
-  | "modes" | "byType" | "bySite" | "byFolder" | "staleTitle" | "staleBody" | "staleBodyOne" | "staleBodyLater" | "draftUpdate" | "markReviewed" | "updating" | "stop" | "dupOf" | "openDup" | "andMore" | "sortAgent" | "sorting" | "starterReady" | "starterReadyBody" | "starterReadyBodyOne" | "starterDrafting" | "starterDraftingBody"
+  | "modes" | "byType" | "bySite" | "byFolder" | "staleTitle" | "staleBody" | "staleBodyOne" | "staleBodyLater" | "draftUpdate" | "markReviewed" | "updating" | "stop" | "dupOf" | "openDup" | "inRules" | "andMore" | "sortAgent" | "sorting" | "starterReady" | "starterReadyBody" | "starterReadyBodyOne" | "starterDrafting" | "starterDraftingBody"
 > = {
   en: {
     docs: "Docs",
@@ -68,6 +69,7 @@ const text: Dict<
     stop: "Stop",
     dupOf: "Looks like a duplicate of {title}",
     openDup: "Open it",
+    inRules: "Layer and links in Rules",
     andMore: "and {n} more",
     sortAgent: "Sort with agent",
     starterReady: "Starter docs are ready",
@@ -123,6 +125,7 @@ const text: Dict<
     stop: "멈추기",
     dupOf: "{title} 문서와 중복으로 보여요",
     openDup: "열기",
+    inRules: "규칙에서 층과 연결 보기",
     andMore: "외 {n}개",
     sortAgent: "에이전트로 정리",
     starterReady: "시작 문서 준비 완료",
@@ -574,6 +577,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { rep
               onRetry={(d) => (d.doc ? actions.update.mutate(d.doc) : actions.start.mutate())}
               ready={docs.data?.ready ?? []}
               onReady={(id) => go({ name: "feature", id })}
+              onRules={() => go({ name: "rules" })}
             />
           </aside>
           <div ref={paneRef} className={styles.main}>
@@ -593,6 +597,11 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { rep
                   <div className={styles.docMeta}>
                     <code className={styles.docPath}>{path}</code>
                     {entry && <span className={styles.kindTag}>{entry.placed === "guess" ? kindLabel("unsorted") : kindLabel(entry.kind, 1)}</span>}
+                    {entry?.kind === "agent" && (
+                      <Button kind="ghost" icon={<Icon name="rules" size={14} />} onClick={() => go({ name: "rules", file: entry.path })}>
+                        {t("inRules")}
+                      </Button>
+                    )}
                   </div>
                 )}
                 {entry && !change && <StaleCard doc={entry} drafting={updating} busy={actions.update.isPending || actions.reviewed.isPending} onUpdate={() => actions.update.mutate(entry.path)} onReviewed={() => actions.reviewed.mutate(entry.path)} onStop={() => updating && stop.mutate(updating.feature)} />}
@@ -648,6 +657,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor }: { rep
                   onFile={(place) => actions.file.mutate({ path: entry.path, ...place })}
                   onScreen={(id) => go({ name: "screen", screen: id })}
                   onFeature={(id) => go({ name: "feature", id })}
+                  footer={<RulesHere repo={repo.path} where={{ doc: entry.path }} compact />}
                 />
               )}
             </div>

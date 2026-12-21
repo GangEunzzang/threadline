@@ -331,9 +331,9 @@ mod tests {
         std::fs::write(home.join("auth.json"), r#"{"tokens":{"access_token":"t","account_id":"a"}}"#).expect("write");
         assert!(matches!(auth(&home), Auth::Token { ref account, .. } if account.as_deref() == Some("a")));
         assert_eq!(identity(&home), AccountIdentity::default());
-        let id_token = "e30.eyJlbWFpbCI6ImthbmdAd29yay5kZXYiLCJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9wbGFuX3R5cGUiOiJwbHVzIn19.sig";
+        let id_token = "e30.eyJlbWFpbCI6ImRldkBleGFtcGxlLmNvbSIsImh0dHBzOi8vYXBpLm9wZW5haS5jb20vYXV0aCI6eyJjaGF0Z3B0X3BsYW5fdHlwZSI6InBsdXMifX0.sig";
         std::fs::write(home.join("auth.json"), format!(r#"{{"tokens":{{"access_token":"t","id_token":"{id_token}"}}}}"#)).expect("write");
-        assert_eq!(identity(&home), AccountIdentity { email: Some("kang@work.dev".into()), org: None, plan: Some("Plus".into()) });
+        assert_eq!(identity(&home), AccountIdentity { email: Some("dev@example.com".into()), org: None, plan: Some("Plus".into()) });
         let _ = std::fs::remove_dir_all(&home);
     }
 }

@@ -1,6 +1,6 @@
 import type { DocEntry, DocKind, FeatureView, MapView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { KINDS, mapScreens } from "../../entities/ia";
 import { useT, type Dict } from "../../shared/i18n";
 import { ago } from "../../shared/time";
@@ -91,10 +91,12 @@ type Props = {
   onFile: (place: { kind?: DocKind; screen?: string }) => void;
   onScreen: (id: string) => void;
   onFeature: (id: string) => void;
+  /** Shown under the properties, such as the rules that apply to the doc. */
+  footer?: ReactNode;
 };
 
 /** The doc's properties beside it: its type, area, the screens and features it covers, the files it points at. */
-export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature }: Props) {
+export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature, footer }: Props) {
   const t = useT(text);
   const kindLabel = useKindLabel();
   const [allRefs, setAllRefs] = useState(false);
@@ -178,6 +180,7 @@ export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature 
         <span className={styles.propLabel}>{t("changed")}</span>
         <span className={styles.propValue}>{doc.changed_ms ? ago(doc.changed_ms) : t("unknown")}</span>
       </div>
+      {footer}
     </aside>
   );
 }
