@@ -3,6 +3,7 @@ import { call, type FeatureId, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon, Kbd } from "@threadline/ui";
 import { useEffect, useRef, useState } from "react";
 import { LinkStart, pastedLink } from "../../entities/link";
+import { usePendingLink } from "../../shared/pendingLink";
 import { useT, type Dict } from "../../shared/i18n";
 import { isSendKey } from "../../shared/isSendKey";
 import { Notice } from "../../shared/Notice";
@@ -119,7 +120,7 @@ const STEPS: { name: Step; agent: boolean }[] = [
   { name: "ship", agent: false },
 ];
 
-export function NewFeatureScreen({ repo, from: start, link }: { repo: RepoInfo; from?: "issue"; link?: string }) {
+export function NewFeatureScreen({ repo, from: start }: { repo: RepoInfo; from?: "issue" }) {
   const t = useT(copy);
   const go = useRoute((s) => s.go);
   const client = useQueryClient();
@@ -157,8 +158,11 @@ export function NewFeatureScreen({ repo, from: start, link }: { repo: RepoInfo; 
   const linked = mode === "write" && !created && pastedLink(text);
 
   useEffect(() => input.current?.focus(), []);
+  const link = usePendingLink((s) => s.link);
   useEffect(() => {
-    if (link) setText(link);
+    if (!link) return;
+    setText(link);
+    usePendingLink.getState().clear();
   }, [link, setText]);
 
   const create = useMutation({

@@ -5,6 +5,8 @@ import { useT, type Dict } from "../shared/i18n";
 import { useRoute } from "../shared/route";
 import styles from "./CommandPalette.module.css";
 import { pastedLink } from "../entities/link";
+import { usePendingLink } from "../shared/pendingLink";
+import { useSessionJump } from "../shared/sessionJump";
 import { filterCommands, hitTarget, linkRows, mergeResults, score, SESSION_RANK, sessionRow, type Command } from "./palette";
 
 const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "none" | "move" | "open" | "close" | "Features" | "Screens" | "Docs" | "Designs" | "Sessions" | "Go to" | "Actions" | "screen" | "doc" | "heading" | "design" | "inDoc" | "session" | "untitled" | "allSessions" | "allSessionsHint" | "Links" | "linked" | "collected" | "start" | "startPr" | "startIssue"> = {
@@ -105,6 +107,7 @@ export function CommandPalette({ commands, only, onClose }: { commands: Command[
   }, [search.data, search.isPlaceholderData, asked, query, only, go, t]);
   const repos = useRoute((s) => s.repos);
   const setRepo = useRoute((s) => s.setRepo);
+  const jumpTo = useSessionJump((s) => s.set);
   const [said, setSaid] = useState("");
   useEffect(() => {
     const id = window.setTimeout(() => setSaid(query.trim()), 280);
@@ -129,20 +132,30 @@ export function CommandPalette({ commands, only, onClose }: { commands: Command[
         run: () => {
           const other = h.repo !== repo.path ? repos.find((r) => r.path === h.repo) : undefined;
           if (other) setRepo(other);
-          go({ name: "sessions", query: said, open: { agent: h.agent, id: h.id, ...(h.messages[0] ? { n: h.messages[0].n } : {}) } });
+          jumpTo({ query: said, open: { agent: h.agent, id: h.id, ...(h.messages[0] ? { n: h.messages[0].n } : {}) } });
+          go({ name: "sessions" });
         },
       };
     });
-    const all: Command = { id: "session-search-all", label: t("allSessions", { query: said }), hint: t("allSessionsHint"), group: "Sessions", rank: SESSION_RANK - 10, run: () => go({ name: "sessions", query: said }) };
+    const all: Command = { id: "session-search-all", label: t("allSessions", { query: said }), hint: t("allSessionsHint"), group: "Sessions", rank: SESSION_RANK - 10, run: () => {
+      jumpTo({ query: said });
+      go({ name: "sessions" });
+    } };
     return found.length > 0 ? [...found.slice(0, 3), all] : [];
-  }, [sessions.data, sessions.isPlaceholderData, said, query, only, repo, repos, setRepo, go, t]);
+  }, [sessions.data, sessions.isPlaceholderData, said, query, only, repo, repos, setRepo, jumpTo, go, t]);
   const pasted = !only && !!repo && pastedLink(asked) ? asked : "";
   const linked = useQuery({ queryKey: ["links-find", repo?.path ?? "", pasted], queryFn: () => call("links.find", { repo: repo?.path ?? "", query: pasted }), enabled: !!pasted, retry: false, staleTime: 15_000 });
+  const setLink = usePendingLink((x) => x.set);
   const linkHits = useMemo(() => {
     if (!pasted || pasted !== query.trim() || !linked.data) return [];
     const pr = linked.data.link.kind === "pull_request";
-    return linkRows(linked.data, pasted, (name) => t(pr ? "startPr" : "startIssue", { name })).map((r, i): Command => ({ id: r.id, label: r.label, hint: r.hint, tag: t(r.tag), group: "Links", rank: 100 - i, run: () => go(r.to) }));
-  }, [linked.data, pasted, query, go, t]);
+    const openLink = (to: { name: "feature"; id: string } | { name: "thread"; id: string } | { name: "new"; link: string }) => {
+      if (to.name !== "new") return go(to);
+      setLink(to.link);
+      go({ name: "new" });
+    };
+    return linkRows(linked.data, pasted, (name) => t(pr ? "startPr" : "startIssue", { name })).map((r, i): Command => ({ id: r.id, label: r.label, hint: r.hint, tag: t(r.tag), group: "Links", rank: 100 - i, run: () => openLink(r.to) }));
+  }, [linked.data, pasted, query, go, setLink, t]);
   const results = useMemo(() => {
     const local = only ? commands.filter((c) => c.group === only) : commands;
     return (query.trim() ? mergeResults(local, [...linkHits, ...hits, ...sessionHits], query) : filterCommands(local, query)).slice(0, 40);

@@ -133,9 +133,9 @@ export default {
       await t.see(t.page.getByRole("button", { name: /^Open in api-/ }));
     });
     await t.step("Dark mode", async () => {
-      await t.page.evaluate((repo) => localStorage.setItem(`threadline.view.${repo}`, JSON.stringify({ name: "sessions", query: "free shipping", open: { agent: "claude_code", id: "shipping-1", n: 4 } })), t.repo);
       await t.theme("dark");
-      await t.see(results(t).getByRole("button", { name: "Free shipping over 50" }));
+      await t.page.getByRole("textbox", { name: "Search every message…" }).fill("free shipping");
+      await t.tap(results(t).getByRole("button", { name: /You.*Also show the free shipping note/ }));
       await t.see(t.page.locator("[data-found]"));
     });
     await t.step("⌘K finds it too", async () => {
@@ -172,8 +172,8 @@ export default {
       await t.see("There are no agent sessions to search yet.");
     });
     await t.step("Dark mode", async () => {
-      await t.page.evaluate((repo) => localStorage.setItem(`threadline.view.${repo}`, JSON.stringify({ name: "sessions", query: "free shipping" })), t.repo);
       await t.theme("dark");
+      await t.page.getByRole("textbox", { name: "Search every message…" }).fill("free shipping");
       await t.see("There are no agent sessions to search yet.");
     });
   },

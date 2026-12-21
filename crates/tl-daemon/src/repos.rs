@@ -316,6 +316,13 @@ impl Repos {
         self.term_agents.list(&running)
     }
 
+    pub fn term_layout_changed(&self, repo: &str, id: &tl_core::FeatureId) {
+        let msg = ServerMessage::Event { event: DaemonEvent::TermLayout { repo: repo.to_string(), id: id.as_str().to_string() } };
+        if let Ok(line) = serde_json::to_string(&msg) {
+            let _ = self.events.send(line);
+        }
+    }
+
     pub fn save_terminals(&self) {
         tl_core::ports::Terminals::flush(self.terminals.as_ref());
     }

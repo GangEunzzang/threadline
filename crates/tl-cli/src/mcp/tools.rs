@@ -55,6 +55,7 @@ fn with_id(more: Value, required: &[&str]) -> Value {
 }
 
 const TARGET: &str = "An element: a ref from browser_snapshot like \"e3\", or a CSS selector.";
+const PANE: &str = "A pane id from terminal_list or terminal_create.";
 const CONFIRM: &str = "Must be true. Only set it after the person agreed to this.";
 
 pub const TOOLS: &[Tool] = &[
@@ -687,6 +688,82 @@ pub const TOOLS: &[Tool] = &[
         read_only: false,
         destructive: false,
         run: |s, a| super::browser::run(s, a, "close"),
+    },
+    Tool {
+        name: "terminal_list",
+        title: "List terminals",
+        description: "The terminals open in a feature's folder, one row per pane: pane id, tab, kind (shell or an agent), title, state (running, exited, closed) and which one has focus. The person sees the same panes in the feature's Terminal.",
+        schema: || with_id(json!({}), &[]),
+        read_only: true,
+        destructive: false,
+        run: super::terminal::list,
+    },
+    Tool {
+        name: "terminal_read",
+        title: "Read a terminal",
+        description: "What a pane shows as plain text, secrets masked: the last `lines` lines (default 200, at most 2000), whether its program still runs, its exit code and `end`, the pane's byte count. Pass an earlier `end` as `after` to read only what was printed since.",
+        schema: || schema(json!({ "pane": { "type": "string", "description": PANE }, "lines": { "type": "integer", "minimum": 1, "maximum": 2000 }, "after": { "type": "integer", "minimum": 0, "description": "Only output past this byte count (an `end` from terminal_send or terminal_read)." } }), &["pane"]),
+        read_only: true,
+        destructive: false,
+        run: super::terminal::read,
+    },
+    Tool {
+        name: "terminal_send",
+        title: "Type into a terminal",
+        description: "Types `text` into a pane and presses Enter (`enter: false` leaves it unsent; send \"\\u0003\" for Ctrl-C). At most 16 KB a call. It runs in the feature's folder with the person's shell, so only run what the task needs. Answers with `end`; pass it to terminal_wait as `after` to wait for what the command prints.",
+        schema: || schema(json!({ "pane": { "type": "string", "description": PANE }, "text": { "type": "string" }, "enter": { "type": "boolean", "description": "Press Enter after the text (default true)." } }), &["pane", "text"]),
+        read_only: false,
+        destructive: false,
+        run: super::terminal::send,
+    },
+    Tool {
+        name: "terminal_wait",
+        title: "Wait for a terminal",
+        description: "Waits until a pane prints `text`, its program ends (`exit: true`), or it has been quiet for `idle_seconds` (the default, 2 seconds, when nothing else is asked). Pass `after` (the `end` from terminal_send) so earlier output doesn't count. Answers with `reason` (text, exit, idle, exited, timeout) and the output since `after`. Capped at 300 seconds; call again to keep waiting.",
+        schema: || {
+            schema(
+                json!({
+                    "pane": { "type": "string", "description": PANE },
+                    "text": { "type": "string", "description": "Text that must show." },
+                    "exit": { "type": "boolean", "description": "Wait for the program to end." },
+                    "idle_seconds": { "type": "number", "minimum": 0.2, "maximum": 600 },
+                    "after": { "type": "integer", "minimum": 0 },
+                    "timeout_seconds": { "type": "number", "minimum": 1, "maximum": 300, "description": "Default 60." },
+                    "lines": { "type": "integer", "minimum": 1, "maximum": 2000 }
+                }),
+                &["pane"],
+            )
+        },
+        read_only: true,
+        destructive: false,
+        run: super::terminal::wait,
+    },
+    Tool {
+        name: "terminal_create",
+        title: "Open a terminal",
+        description: "Opens a new terminal tab in the feature's folder: a login shell, or an interactive agent with `agent`. `title` names the pane. Answers with its pane id. A feature holds at most 24 panes.",
+        schema: || with_id(json!({ "agent": { "type": "string", "enum": ["claude", "codex"] }, "title": { "type": "string" } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: super::terminal::create,
+    },
+    Tool {
+        name: "terminal_split",
+        title: "Split a terminal",
+        description: "Splits `pane` (the focused pane when left out) to the right or down and starts a shell, or an agent, in the new half. Answers with the new pane id.",
+        schema: || with_id(json!({ "pane": { "type": "string", "description": PANE }, "direction": { "type": "string", "enum": ["right", "down"] }, "agent": { "type": "string", "enum": ["claude", "codex"] } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: super::terminal::split,
+    },
+    Tool {
+        name: "terminal_close",
+        title: "Close a terminal",
+        description: "Closes one pane and stops what runs in it; its output is gone. Only close panes you opened, or after the person agreed.",
+        schema: || with_id(json!({ "pane": { "type": "string", "description": PANE }, "confirm": { "type": "boolean", "description": CONFIRM } }), &["pane", "confirm"]),
+        read_only: false,
+        destructive: true,
+        run: super::terminal::close,
     },
     Tool {
         name: "guide",
