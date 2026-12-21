@@ -81,6 +81,7 @@ export function Stage({ editor, title, readOnly, veiled, onZoom, ref }: { editor
   const viewport = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
   const iframe = useRef<HTMLIFrameElement>(null);
+  const loaded = useRef<HTMLIFrameElement | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const view = useRef<View>({ x: 0, y: 0, z: 0.5 });
   const touched = useRef(false);
@@ -241,6 +242,7 @@ export function Stage({ editor, title, readOnly, veiled, onZoom, ref }: { editor
   const onLoad = useCallback(() => {
     const page = iframe.current?.contentDocument;
     if (!page) return;
+    loaded.current = iframe.current;
     height.current = FRAME_MIN_H;
     world.current?.style.setProperty("--frame-h", `${FRAME_MIN_H}px`);
     editor.attach(page);
@@ -249,7 +251,11 @@ export function Stage({ editor, title, readOnly, veiled, onZoom, ref }: { editor
     paint();
   }, [editor, fit, measure, paint]);
 
-  useEffect(() => () => editor.detach(), [editor, frame]);
+  // A frame that finished loading before this effect ran (WebKit does that) is taken again, since the cleanup before it let go of the page.
+  useEffect(() => {
+    if (loaded.current && loaded.current === iframe.current && !editor.mirror) onLoad();
+    return () => editor.detach();
+  }, [editor, frame, onLoad]);
 
   useLayoutEffect(() => {
     measure();

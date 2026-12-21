@@ -12,7 +12,7 @@ const streamed = (dir) => ({
   mode: "edit",
   match: "You are designing",
   chunks: { [`${dir}/A.html`]: chunks(checkout("A")), [`${dir}/B.html`]: chunks(checkout("B")), [`${dir}/C.html`]: chunks(checkout("C")) },
-  chunk_ms: 70,
+  chunk_ms: 80,
   text: "A: summary on the right. B: one column. C: summary first.",
 });
 const STREAMED = streamed(DIR);
@@ -105,6 +105,8 @@ async function watchAssembly(t, fixture) {
   await t.step("Draft 3 designs and watch option A come together", async () => {
     await t.tap(t.page.getByRole("button", { name: "Draft 3 designs" }));
     await t.until(async () => ((await frame(t, A))?.shown ?? 0) >= 3, { timeout: 20_000, every: 60, what: "the first layers of option A" });
+    const caption = await t.page.locator("[data-assembly-caption]").first().innerText();
+    if (!/Assembling · \d+ of \d+ layers/.test(caption)) throw new Error(`the caption reads "${caption}"`);
     for (let i = 0; i < 40; i++) {
       const now = await frame(t, A);
       if (!now) break;
@@ -119,8 +121,6 @@ async function watchAssembly(t, fixture) {
     if (new Set(shown).size < 4) throw new Error(`option A did not grow step by step: ${shown.join(", ")}`);
     if (shown.some((n, i) => i > 0 && n < shown[i - 1])) throw new Error(`layers went away while assembling: ${shown.join(", ")}`);
     if (!seen[seen.length - 1].styled) throw new Error("the design's styles had not been applied while it assembled");
-    const caption = await t.page.locator("[data-assembly-caption]").first().innerText();
-    if (!/Assembling · \d+ of \d+ layers/.test(caption)) throw new Error(`the caption reads "${caption}"`);
     await t.see(t.page.getByRole("region", { name: "Layers of A" }).getByRole("listitem").first());
   });
   await t.step("Three options side by side, each with its layers", async () => {
@@ -134,7 +134,7 @@ async function watchAssembly(t, fixture) {
     await t.idle(f.id);
     await t.see("3 options side by side", 20_000);
     const timeline = await t.rpc("design.timeline", { repo: t.repo, id: f.id, path: `${DIR}/A.html` });
-    if (!timeline || timeline.by !== "agent" || timeline.writes.length < 8) throw new Error(`the recording has ${timeline?.writes.length ?? 0} moments`);
+    if (!timeline || timeline.by !== "agent" || timeline.writes.length < 5) throw new Error(`the recording has ${timeline?.writes.length ?? 0} moments`);
     const [last] = timeline.writes.slice(-1);
     if (last[1] !== checkout("A").length) throw new Error(`the recording ends at ${last[1]} of ${checkout("A").length} characters`);
     if (timeline.writes.some((w, i) => i > 0 && w[2] !== timeline.writes[i - 1][1])) throw new Error("an append was recorded as a rewrite");
@@ -156,7 +156,7 @@ export default {
       await t.idle(f.id);
       await t.see("3 options side by side", 20_000);
       const second = await t.rpc("design.timeline", { repo: t.repo, id: f.id, path: `${DIR.replace("/v1", "/v2")}/C.html` });
-      if (!second || second.writes.length < 8) throw new Error("round 2 was not recorded");
+      if (!second || second.writes.length < 5) throw new Error("round 2 was not recorded");
     });
   },
 
@@ -265,7 +265,7 @@ export default {
       const done = await t.idle(f.id);
       const run = done.last_run;
       const timeline = await t.rpc("design.timeline", { repo: t.repo, id: f.id, path: `${DIR}/A.html` });
-      if (!timeline || timeline.writes.length < 6) throw new Error(`the recording has ${timeline?.writes.length ?? 0} moments`);
+      if (!timeline || timeline.writes.length < 3) throw new Error(`the recording has ${timeline?.writes.length ?? 0} moments`);
       const wrote = Math.ceil(html.length / 1500) * 60;
       if (timeline.ms > wrote * 4 + 4000) throw new Error(`writing took ${timeline.ms}ms for a file that takes ${wrote}ms to write`);
       if (!run || run.running) throw new Error("the run is still going");

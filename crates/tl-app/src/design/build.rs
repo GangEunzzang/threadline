@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use tl_core::timeline::{timeline_path, BuildFile, BuildView, Recorder, Timeline};
 use tl_core::{t, FeatureId};
 
-const EVERY: Duration = Duration::from_millis(120);
+const EVERY: Duration = Duration::from_millis(100);
 const LONGEST: Duration = Duration::from_secs(3 * 60 * 60);
 
 enum Watch {
