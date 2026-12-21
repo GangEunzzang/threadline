@@ -47,6 +47,7 @@ pub mod notes;
 pub mod pins;
 pub mod plugin;
 pub mod prompts;
+pub mod quick;
 pub mod project;
 pub mod remote;
 pub mod pr;

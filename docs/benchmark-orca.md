@@ -26,6 +26,7 @@ Feature IDs point to [features.md](features.md).
 | Show each agent account's rate limit and reset time | APP-10 |
 | Know what agent CLIs started by hand in the app's terminals are doing (working, waiting, done) through per-agent hooks that report to the app | APP-28 (covered) |
 | A browser agents drive from the CLI (snapshot with element refs, click, fill, screenshot, console, tabs, eval), shown live in the app where you can take over | WK-24 (covered; headless Chromium driven over the DevTools protocol, so it also works with no window) |
+| Split, zoomable, named terminal panes with GPU drawing, inline pictures, search and quick commands; `terminal list/read/send/wait/split/create/close` for agents | WK-26, WK-27, CLI-13 (covered; also MCP tools, and `wait --after` so earlier output never matches) |
 | Switch a chat to the raw terminal and back | WK-8 |
 | Drag files and images into the chat | WK-9 |
 | Comment on diff lines, send them to the agent as one batch | BD-8 |
