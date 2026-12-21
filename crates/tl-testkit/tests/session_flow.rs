@@ -1112,6 +1112,7 @@ fn queued_and_running_screen_checks_can_be_cancelled() {
     let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
     let (app, _, _, processes, _) = app_parts(script);
     app.save_map(&app.draft_map().expect("drafts")).expect("saves");
+    app.save_config(&tl_core::RepoConfig { auto_runs: Some(false), ..tl_core::RepoConfig::default() }).expect("turns auto-runs off");
     let mut ids = Vec::new();
     for title in ["Cancel reasons", "Coupons"] {
         let f = app.create_feature(title).expect("creates");
@@ -1252,9 +1253,10 @@ fn a_missing_tool_asks_to_be_fixed_instead_of_failing_the_auto_run() {
     let f = app.create_feature("Cancel reasons").expect("creates");
     app.approve_spec(&f.id).expect("approves");
     app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
-    wait_until("it to ask", || app.queue_view().ready.is_some_and(|r| matches!(&r.goal, tl_core::ready::ReadyGoal::Feature { feature, .. } if *feature == f.id)));
+    wait_until("it to ask for the tool", || {
+        app.queue_view().ready.is_some_and(|r| matches!(&r.goal, tl_core::ready::ReadyGoal::Feature { feature, .. } if *feature == f.id) && r.items.iter().any(|i| i.id == format!("cli:{program}")))
+    });
     assert!(processes.started.lock().expect("lock").iter().all(|s| !s.0.ends_with("#FEAT-1")), "no run fails on a missing {program}");
-    assert!(app.queue_view().ready.expect("ready").items.iter().any(|i| i.id == format!("cli:{program}")));
 }
 
 fn deploy_waits(app: &App, config: &mut tl_core::RepoConfig) {
