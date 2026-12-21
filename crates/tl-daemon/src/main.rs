@@ -4,6 +4,7 @@ mod capture;
 mod agents;
 mod agent_links;
 mod agent_hooks;
+mod context_hook;
 mod term_agents;
 mod cli;
 mod companion;

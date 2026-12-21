@@ -18,11 +18,11 @@ struct HookAgent {
     detached: bool,
 }
 
-fn claude_dir(home: &Path) -> PathBuf {
+pub(crate) fn claude_dir(home: &Path) -> PathBuf {
     std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| home.join(".claude"))
 }
 
-fn codex_dir(home: &Path) -> PathBuf {
+pub(crate) fn codex_dir(home: &Path) -> PathBuf {
     std::env::var_os("CODEX_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".codex"))
 }
 
@@ -56,7 +56,7 @@ fn group(a: &HookAgent, bin: Option<&Path>) -> Value {
     json!({ "hooks": [hook] })
 }
 
-fn home() -> Option<PathBuf> {
+pub(crate) fn home() -> Option<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from)
 }
 
@@ -119,7 +119,7 @@ pub fn uninstall(agents: Option<&[String]>) -> Result<AgentHooks, String> {
     Ok(status())
 }
 
-fn read(path: &Path) -> Result<String, String> {
+pub(crate) fn read(path: &Path) -> Result<String, String> {
     match std::fs::read_to_string(path) {
         Ok(t) => Ok(t),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
@@ -127,11 +127,11 @@ fn read(path: &Path) -> Result<String, String> {
     }
 }
 
-fn unreadable(path: &Path, e: &str) -> String {
+pub(crate) fn unreadable(path: &Path, e: &str) -> String {
     t!("Couldn't read {path}: {e}. Threadline won't change it.", "{path}를 읽지 못했어요: {e}. 바꾸지 않아요.", path = path.display(), e = e)
 }
 
-fn write(path: &Path, before: &str, after: &str) -> Result<(), String> {
+pub(crate) fn write(path: &Path, before: &str, after: &str) -> Result<(), String> {
     if before == after {
         return Ok(());
     }

@@ -11,7 +11,7 @@ import { panelsOf, usePlugins } from "../entities/plugin";
 import { useUnreadDoneCount } from "../features/work";
 
 const text: Dict<
-  | "main" | "more" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "automations" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting"
+  | "main" | "more" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "automations" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting" | "rules" | "rulesWaiting"
   | "sessions" | "plugins" | "pluginStopped"
   | "everywhere" | "allWork" | "brief" | "needsYou" | "done" | "doneNew"
 > = {
@@ -25,6 +25,8 @@ const text: Dict<
     map: "Map",
     docs: "Docs",
     docsWaiting: "{n} doc changes to review",
+    rules: "Rules",
+    rulesWaiting: "{n} to settle in rules",
     releases: "Releases",
     automations: "Automations",
     sessions: "Sessions",
@@ -53,6 +55,8 @@ const text: Dict<
     map: "지도",
     docs: "문서",
     docsWaiting: "검토할 문서 변경 {n}개",
+    rules: "규칙",
+    rulesWaiting: "규칙에서 정리할 것 {n}개",
     releases: "릴리스",
     automations: "자동화",
     sessions: "세션",
@@ -73,9 +77,9 @@ const text: Dict<
   },
 };
 
-type Props = { connection: "connecting" | "connected" | "lost"; waiting: number; needsYou: number; docChanges: number; onSetup: () => void; onShortcuts: () => void; onPalette: () => void };
+type Props = { connection: "connecting" | "connected" | "lost"; waiting: number; needsYou: number; docChanges: number; rulesWaiting: number; onSetup: () => void; onShortcuts: () => void; onPalette: () => void };
 
-export function Sidebar({ connection, waiting, needsYou, docChanges, onSetup, onShortcuts, onPalette }: Props) {
+export function Sidebar({ connection, waiting, needsYou, docChanges, rulesWaiting, onSetup, onShortcuts, onPalette }: Props) {
   const t = useT(text);
   const paletteKeys = useBinding("palette");
   const shortcutKeys = useBinding("shortcuts");
@@ -145,6 +149,15 @@ export function Sidebar({ connection, waiting, needsYou, docChanges, onSetup, on
           {docChanges > 0 && (
             <span className={styles.count} aria-label={t("docsWaiting", { n: docChanges })}>
               {docChanges}
+            </span>
+          )}
+        </button>
+        <button {...navItem(view.name === "rules")} onClick={() => go({ name: "rules" })}>
+          <Icon name="rules" />
+          {t("rules")}
+          {rulesWaiting > 0 && (
+            <span className={styles.count} aria-label={t("rulesWaiting", { n: rulesWaiting })}>
+              {rulesWaiting}
             </span>
           )}
         </button>
