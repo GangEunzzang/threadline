@@ -7,6 +7,7 @@ import { APP_LABELS, useOpenApps, useOpenIn } from "../shared/openIn";
 import { useT, type Dict } from "../shared/i18n";
 import { useRoute } from "../shared/route";
 import { usePromptInsert, useRepoPrompts } from "../shared/savedPrompts";
+import { useQuickCommands, useQuickRun } from "../shared/quickCommands";
 import { useTheme } from "../shared/theme";
 import { useTrySample } from "../shared/useTrySample";
 import { bindingOf, runCommand, showKeys, useKeymap, type CommandId } from "../shared/keymap";
@@ -17,6 +18,7 @@ const text: Dict<
   | "work" | "workHint" | "done" | "doneHint" | "brief" | "briefHint" | "review" | "reviewHint" | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "settings" | "settingsHint" | "docs" | "docsHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
   | "runAll" | "runFailing" | "runStale" | "runHint"
+  | "runCommand" | "runCommandHint"
   | "pin" | "unpin" | "pinned" | "nextStep" | "shippedHint" | "insertPrompt" | "openIn" | "openInHint" | "editShortcuts" | "themeSolarizedLight" | "themeSolarizedDark" | "themeContrast" | "pluginHint"
 > = {
   en: {
@@ -68,6 +70,8 @@ const text: Dict<
     nextStep: "Next step: {action}",
     shippedHint: "Shipped",
     insertPrompt: "Insert prompt: {name}",
+    runCommand: "Run in terminal: {name}",
+    runCommandHint: "Terminal · {command}",
     openIn: "Open {id} in {app}",
     openInHint: "Feature folder",
     themeSolarizedLight: "Theme: Solarized light",
@@ -125,6 +129,8 @@ const text: Dict<
     nextStep: "다음 할 일: {action}",
     shippedHint: "출시됨",
     insertPrompt: "프롬프트 넣기: {name}",
+    runCommand: "터미널에서 실행: {name}",
+    runCommandHint: "터미널 · {command}",
     openIn: "{id} {app}에서 열기",
     openInHint: "기능 폴더",
     themeSolarizedLight: "테마: Solarized 밝게",
@@ -155,6 +161,8 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
   const here = view.name === "feature" ? view.id : null;
   const prompts = useRepoPrompts(current?.path).list;
   const insertPrompt = usePromptInsert((s) => s.insert);
+  const quick = useQuickCommands(current?.path, here, !!here).view.items;
+  const runQuick = useQuickRun((s) => s.run);
   const hereFeature = here ? features.find((f) => f.id === here) : undefined;
   const need = hereFeature ? needOf(hereFeature) : null;
   const nextStep: Command[] = here && need ? [{ id: "a-next-step", label: t("nextStep", { action: need.action }), hint: keys("nextStep") ?? need.text, group: "Actions", run: () => runCommand("nextStep") }] : [];
@@ -177,6 +185,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     ...nextStep,
     ...ordered.map((f) => ({ id: `f-${f.id}`, label: `${f.id} · ${f.title}`, hint: pins.isPinned(f.id) ? `${t("pinned")} · ${status(f)}` : status(f) || undefined, group: "Features" as const, run: () => go({ name: "feature", id: f.id }) })),
     ...(here ? prompts.map((p) => ({ id: `prompt-${p.id}`, label: t("insertPrompt", { name: p.name }), hint: p.text.length > p.name.length ? p.text.slice(0, 80) : undefined, group: "Actions" as const, run: () => insertPrompt(here, p.text) })) : []),
+    ...(here ? quick.map((c) => ({ id: `quick-${c.id}`, label: t("runCommand", { name: c.name }), hint: t("runCommandHint", { command: c.run.length > 60 ? `${c.run.slice(0, 60)}…` : c.run }), group: "Actions" as const, run: () => runQuick(here, c.run) })) : []),
     ...(here ? [{ id: "a-pin", label: t(pins.isPinned(here) ? "unpin" : "pin", { id: here }), group: "Actions" as const, run: () => pins.toggle(here) }] : []),
     ...(here && current ? (apps.data ?? []).map((app) => ({ id: `a-open-${app}`, label: t("openIn", { id: here, app: APP_LABELS[app] }), hint: t("openInHint"), group: "Actions" as const, run: () => openIn.mutate(app) })) : []),
     { id: "go-work", label: t("work"), hint: keys("allWork") ?? t("workHint"), group: "Go to", run: () => go({ name: "work" }) },

@@ -25,6 +25,8 @@ const fn opt(name: &'static str, value: Option<&'static str>, about: &'static st
 const REPO: Opt = opt("repo", Some("<path>"), "Repository (default: the one you're in)");
 const FEATURE: Opt = opt("feature", Some("FEAT-n"), "Whose browser (default: the feature you run in)");
 
+const TERM_FEATURE: Opt = opt("feature", Some("FEAT-n"), "Whose terminals (default: the feature you run in)");
+
 pub const VERSION: u32 = 1;
 
 pub const COMMANDS: &[Cmd] = &[
@@ -65,10 +67,31 @@ pub const COMMANDS: &[Cmd] = &[
     Cmd { name: "live", group: "Features", usage: "threadline live -- <command>", about: "Serve the JPEG frames a command writes as a live stream for the run panel", options: &[], result: "null", example: "threadline live -- node e2e/run.mjs cart" },
     Cmd { name: "folder", group: "Folders and terminals", usage: "threadline folder [FEAT-n]", about: "Feature folder, branch and base commit", options: &[REPO], result: "{id, folder, branch, base, exists, kept}", example: "threadline folder FEAT-3 --json" },
     Cmd { name: "diff", group: "Folders and terminals", usage: "threadline diff [FEAT-n]", about: "The feature's changes as a patch, new files included", options: &[REPO], result: "{patch}", example: "threadline diff FEAT-4 | git apply" },
-    Cmd { name: "terminals list", group: "Folders and terminals", usage: "threadline terminals list [FEAT-n]", about: "Terminals open in the feature's folder", options: &[REPO], result: "[{pane, tab, kind, state}]", example: "threadline terminals list FEAT-3 --json" },
-    Cmd { name: "terminals open", group: "Folders and terminals", usage: "threadline terminals open [FEAT-n]", about: "A new shell in the feature folder", options: &[opt("agent", Some("claude|codex"), "Open an agent instead of a shell"), REPO], result: "{pane}", example: "threadline terminals open FEAT-3" },
-    Cmd { name: "terminals read", group: "Folders and terminals", usage: "threadline terminals read <pane>", about: "What a terminal shows", options: &[REPO], result: "{text, running, exit_code}", example: "threadline terminals read <pane>" },
-    Cmd { name: "terminals send", group: "Folders and terminals", usage: "threadline terminals send <pane> \"<text>\"", about: "Types the text and Enter", options: &[opt("no-enter", None, "Don't press Enter"), REPO], result: "null", example: "threadline terminals send <pane> \"npm test\"" },
+    Cmd { name: "terminals list", group: "Folders and terminals", usage: "threadline terminal list [FEAT-n]", about: "Terminals open in the feature's folder; * marks the focused pane", options: &[REPO], result: "[{pane, tab, kind, title, state, focused}]", example: "threadline terminal list FEAT-3 --json" },
+    Cmd { name: "terminals create", group: "Folders and terminals", usage: "threadline terminal create [FEAT-n]", about: "A new shell tab in the feature folder (also: open)", options: &[opt("agent", Some("claude|codex"), "Open an agent instead of a shell"), opt("title", Some("<text>"), "Name the pane"), REPO], result: "{pane}", example: "threadline terminal create FEAT-3 --title \"dev server\"" },
+    Cmd { name: "terminals open", group: "Folders and terminals", usage: "threadline terminal open [FEAT-n]", about: "The same as create", options: &[opt("agent", Some("claude|codex"), "Open an agent instead of a shell"), opt("title", Some("<text>"), "Name the pane"), REPO], result: "{pane}", example: "threadline terminal open FEAT-3" },
+    Cmd { name: "terminals split", group: "Folders and terminals", usage: "threadline terminal split [<pane>] [right|down]", about: "Split a pane (the focused one by default) and start a shell in the new half", options: &[opt("agent", Some("claude|codex"), "Start an agent instead of a shell"), TERM_FEATURE, REPO], result: "{pane}", example: "threadline terminal split down" },
+    Cmd { name: "terminals read", group: "Folders and terminals", usage: "threadline terminal read <pane>", about: "What a terminal shows, as plain text with secrets masked", options: &[opt("lines", Some("<n>"), "The last n lines (default 200, at most 2000)"), opt("after", Some("<bytes>"), "Only output past this byte count (`end` from send or read)"), REPO], result: "{text, running, exit_code, end}", example: "threadline terminal read <pane> --lines 50" },
+    Cmd { name: "terminals send", group: "Folders and terminals", usage: "threadline terminal send <pane> \"<text>\"", about: "Types the text and Enter (at most 16 KB); prints where the output stood, for wait --after", options: &[opt("no-enter", None, "Don't press Enter"), REPO], result: "{pane, end}", example: "threadline terminal send <pane> \"npm test\"" },
+    Cmd {
+        name: "terminals wait",
+        group: "Folders and terminals",
+        usage: "threadline terminal wait <pane>",
+        about: "Wait until a terminal prints text, its program ends, or it goes quiet (exit 124 on timeout, 1 when the program ended first)",
+        options: &[
+            opt("text", Some("<text>"), "Text that must show"),
+            opt("exit", None, "Wait for the program to end"),
+            opt("idle", Some("<s>"), "Wait until nothing was printed for this long (default 2 when nothing else is asked)"),
+            opt("after", Some("<bytes>"), "Only look at output past this byte count"),
+            opt("timeout", Some("<s>"), "Stop waiting after this many seconds (default 60)"),
+            opt("lines", Some("<n>"), "Print the last n lines (default 200)"),
+            REPO,
+        ],
+        result: "{pane, reason: text|exit|idle|exited|timeout, text, running, exit_code, end}",
+        example: "threadline terminal wait <pane> --after 412 --text \"passed\" --timeout 120",
+    },
+    Cmd { name: "terminals rename", group: "Folders and terminals", usage: "threadline terminal rename <pane> \"<title>\"", about: "Name a pane; no title shows what runs in it again", options: &[TERM_FEATURE, REPO], result: "{pane, title}", example: "threadline terminal rename <pane> \"dev server\"" },
+    Cmd { name: "terminals close", group: "Folders and terminals", usage: "threadline terminal close <pane>", about: "Close a pane and stop what runs in it", options: &[TERM_FEATURE, REPO], result: "{closed, left}", example: "threadline terminal close <pane>" },
     Cmd { name: "browser open", group: "Browser", usage: "threadline browser open [url]", about: "Start the feature's headless browser and open the URL, else its preview (started if needed)", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser open localhost:3000" },
     Cmd { name: "browser goto", group: "Browser", usage: "threadline browser goto <url>", about: "Go to an address in the current tab", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser goto /cart" },
     Cmd { name: "browser back", group: "Browser", usage: "threadline browser back", about: "Go back (also: forward, reload)", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser back" },
@@ -236,6 +259,8 @@ mod tests {
     fn finds_the_longest_matching_command() {
         assert_eq!(find(&words("feature new x")).map(|c| c.name), Some("feature new"));
         assert_eq!(find(&words("terminal send p hi")).map(|c| c.name), Some("terminals send"));
+        assert_eq!(find(&words("terminal wait p")).map(|c| c.name), Some("terminals wait"));
+        assert_eq!(find(&words("terminals split down")).map(|c| c.name), Some("terminals split"));
         assert_eq!(find(&words("features")).map(|c| c.name), Some("status"));
         assert_eq!(find(&words("features list")).map(|c| c.name), Some("features list"));
         assert_eq!(find(&words("map run --all")).map(|c| c.name), Some("map run"));

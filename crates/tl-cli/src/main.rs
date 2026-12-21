@@ -9,6 +9,7 @@ mod mcp;
 mod place;
 mod reference;
 mod show;
+mod terminal;
 
 use args::Args;
 use client::Client;
@@ -174,7 +175,8 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["stop", ..] => &["all"],
         ["checks", ..] => &["no-wait"],
         ["ship", ..] => &["merge", "pr", "draft"],
-        ["terminals", "send", ..] => &["no-enter"],
+        ["terminals" | "terminal", "send", ..] => &["no-enter"],
+        ["terminals" | "terminal", "wait", ..] => &["exit"],
         ["wait", ..] => &["any", "checks"],
         ["map", ..] => &["wait", "all", "failing", "out-of-date"],
         ["browser", rest @ ..] => browser::flags(rest.first().copied()),
@@ -245,30 +247,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["tidy", verb @ ("accept" | "reject"), ids @ ..] => tidy_decide(ctx, *verb == "accept", ids),
         ["folder" | "worktree", ..] => folder(ctx),
         ["diff", ..] => diff(ctx),
-        ["terminals" | "terminal", "list", ..] => terminals_list(ctx),
-        ["terminals" | "terminal", "open", ..] => {
-            let (id, _) = ctx.feature_at(2)?;
-            let agent = ctx.args.value("agent").map(place::agent).transpose()?;
-            let repo = ctx.repo()?;
-            let pane = ctx.call(Request::TermNew { repo, id: id.clone(), agent })?;
-            let name = pane.as_str().unwrap_or_default().to_string();
-            Ok(Out::new(json!({ "pane": name }), format!("{name}\nOpened in {id}. Type into it with: threadline terminals send {name} \"<text>\"")))
-        }
-        ["terminals" | "terminal", "read", pane] => {
-            let repo = ctx.repo()?;
-            let v = ctx.call(Request::TermRead { repo, pane: pane.to_string() })?;
-            let text = v.get("text").and_then(Value::as_str).unwrap_or_default().to_string();
-            Ok(Out::new(v, text))
-        }
-        ["terminals" | "terminal", "send", pane, text @ ..] if !text.is_empty() => {
-            let mut data = text.join(" ");
-            if !ctx.args.flag("no-enter") {
-                data.push('\r');
-            }
-            let repo = ctx.repo()?;
-            ctx.call(Request::TermWrite { repo, pane: pane.to_string(), data })?;
-            Ok(Out::new(Value::Null, "Sent."))
-        }
+        ["terminals" | "terminal", rest @ ..] => terminals(ctx, rest),
         ["browser", rest @ ..] => {
             let cmd = browser::parse(rest, &ctx.args)?;
             let id = place::feature(ctx.args.value("feature")).map_err(no_feature)?;
@@ -477,32 +456,53 @@ fn diff(ctx: &mut Ctx) -> Result<Out, Fail> {
     Ok(Out::new(json!({ "patch": patch }), patch))
 }
 
-fn terminals_list(ctx: &mut Ctx) -> Result<Out, Fail> {
-    let (id, _) = ctx.feature_at(2)?;
+fn terminals(ctx: &mut Ctx, words: &[&str]) -> Result<Out, Fail> {
     let repo = ctx.repo()?;
-    let layout: tl_core::terminal::TermLayout = parse(ctx.call(Request::TermLayout { repo: repo.clone(), id: id.clone() })?)?;
-    let mut rows = Vec::new();
-    for (i, tab) in layout.tabs.iter().enumerate() {
-        for pane in tab.root.panes() {
-            let open = ctx.call(Request::TermRead { repo: repo.clone(), pane: pane.id.clone() }).ok();
-            let running = open.as_ref().and_then(|v| v.get("running")).and_then(Value::as_bool);
-            let kind = match &pane.kind {
-                tl_core::terminal::PaneKind::Shell => "shell".to_string(),
-                tl_core::terminal::PaneKind::Agent { agent, .. } => agent.clone(),
-            };
-            rows.push(json!({ "pane": pane.id, "tab": i + 1, "kind": kind, "state": match running { Some(true) => "running", Some(false) => "exited", None => "closed" } }));
-        }
-    }
-    let text = if rows.is_empty() {
-        format!("No terminals in {id}. Open one from the Terminal button in the app.")
-    } else {
-        let mut t = format!("{:<40} {:<4} {:<12} STATE\n", "PANE", "TAB", "KIND");
-        for r in &rows {
-            t.push_str(&format!("{:<40} {:<4} {:<12} {}\n", r["pane"].as_str().unwrap_or(""), r["tab"], r["kind"].as_str().unwrap_or(""), r["state"].as_str().unwrap_or("")));
-        }
-        t
+    let named = ctx.args.value("feature").map(str::to_string);
+    let feature = |word: Option<&str>| match word.and_then(place::feature_id) {
+        Some(id) => Ok(id),
+        None => place::feature(named.as_deref()).map_err(no_feature),
     };
-    Ok(Out::new(Value::Array(rows), text))
+    let agent = ctx.args.value("agent").map(place::agent).transpose()?;
+    let title = ctx.args.value("title").map(str::to_string);
+    let number = |name: &str| ctx.args.value(name).map(|v| v.parse::<u64>().map_err(|_| Fail::usage(format!("--{name} takes a number, not {v}.")))).transpose();
+    let after = number("after")?;
+    let keep = terminal::lines(number("lines")?);
+    let enter = !ctx.args.flag("no-enter");
+    let until = terminal::Until {
+        text: ctx.args.value("text").map(str::to_string),
+        exit: ctx.args.flag("exit"),
+        idle_s: ctx.args.value("idle").map(|v| v.parse::<f64>().map_err(|_| Fail::usage("--idle takes seconds, like 2."))).transpose()?,
+        after,
+    };
+    let timeout = Duration::from_secs(timeout_secs(ctx)?.unwrap_or(60).clamp(1, 3600));
+    let mut client = |req: Request| ctx.call(req);
+    let call: terminal::Call = &mut client;
+    let (data, text) = match words {
+        ["list", rest @ ..] => terminal::list(call, &repo, &feature(rest.first().copied())?)?,
+        ["create" | "open" | "new", rest @ ..] => terminal::create(call, &repo, &feature(rest.first().copied())?, agent, title.as_deref())?,
+        ["read" | "show", pane] => terminal::read(call, &repo, pane, keep, after)?,
+        ["send", pane, text @ ..] if !text.is_empty() => terminal::send(call, &repo, pane, &text.join(" "), enter)?,
+        ["wait", pane] => {
+            let w = terminal::wait(call, &repo, pane, &until, timeout, keep)?;
+            let mut out = Out::new(w.data, w.text);
+            out.code = match (w.met, out.result["reason"].as_str()) {
+                (true, _) => 0,
+                (false, Some("timeout")) => 124,
+                _ => 1,
+            };
+            return Ok(out);
+        }
+        ["split", rest @ ..] if rest.len() <= 2 => {
+            let side = rest.iter().copied().find(|w| matches!(*w, "right" | "down" | "vertical" | "horizontal" | "v" | "h"));
+            let pane = rest.iter().copied().find(|w| Some(*w) != side);
+            terminal::split(call, &repo, &feature(None)?, pane, terminal::dir(side)?, agent)?
+        }
+        ["close", pane] => terminal::close(call, &repo, &feature(None)?, pane)?,
+        ["rename", pane, name @ ..] => terminal::rename(call, &repo, &feature(None)?, pane, Some(name.join(" ")).filter(|n| !n.trim().is_empty()).as_deref())?,
+        _ => return Err(Fail::usage("Use: threadline terminal list | create | read <pane> | send <pane> \"<text>\" | wait <pane> | split [pane] [right|down] | rename <pane> \"<title>\" | close <pane>")),
+    };
+    Ok(Out::new(data, text))
 }
 
 fn workers(ctx: &mut Ctx) -> Result<Out, Fail> {

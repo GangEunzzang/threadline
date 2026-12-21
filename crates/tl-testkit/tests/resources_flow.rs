@@ -71,7 +71,7 @@ fn layout(panes: Vec<TermPane>) -> TermLayout {
     let mut nodes = panes.into_iter().map(|pane| PaneNode::Pane { pane });
     let first = nodes.next().expect("a pane");
     let root = nodes.fold(first, |a, b| PaneNode::Split { dir: SplitDir::Right, ratio: 0.5, a: Box::new(a), b: Box::new(b) });
-    TermLayout { tabs: vec![TermTab { id: "t1".into(), root, focus: "a".into() }], active: Some("t1".into()) }
+    TermLayout { tabs: vec![TermTab { id: "t1".into(), root, focus: "a".into(), zoom: None }], active: Some("t1".into()) }
 }
 
 const HOUR: u64 = 3_600_000;
@@ -81,8 +81,8 @@ fn idle_previews_and_agent_terminals_sleep_and_wake_where_they_left_off() {
     let p = parts();
     let f = p.app.create_feature("Coupons in cart").expect("creates");
     p.app.start_preview(&f.id).expect("starts the preview");
-    let claude = TermPane { id: "p-claude".into(), kind: PaneKind::Agent { agent: "claude_code".into(), session: Some("5d1c-aa".into()), started: false } };
-    let shell = TermPane { id: "p-shell".into(), kind: PaneKind::Shell };
+    let claude = TermPane::new("p-claude", PaneKind::Agent { agent: "claude_code".into(), session: Some("5d1c-aa".into()), started: false });
+    let shell = TermPane::new("p-shell", PaneKind::Shell);
     p.app.save_term_layout(&f.id, layout(vec![claude, shell])).expect("saves");
     p.app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("opens claude");
     p.app.attach_pane(&f.id, "p-shell", 100, 30, false).expect("opens a shell");
@@ -133,7 +133,7 @@ fn stopping_parts_from_the_resources_list() {
     assert!(p.app.resource_owners().iter().all(|o| o.kind != ResourceKind::Command));
     assert!(p.app.stop_resource("pane:gone").is_err());
     assert!(p.app.wake("proc:/repo#FEAT-1#Terminal").is_err(), "commands don't sleep");
-    let shell = TermPane { id: "p-sh".into(), kind: PaneKind::Shell };
+    let shell = TermPane::new("p-sh", PaneKind::Shell);
     p.app.save_term_layout(&f.id, layout(vec![shell])).expect("saves");
     p.app.attach_pane(&f.id, "p-sh", 80, 24, false).expect("opens");
     p.app.stop_resource("pane:p-sh").expect("closes the shell");
@@ -147,7 +147,7 @@ fn hibernated_parts_and_their_sessions_survive_a_restart() {
     let p = parts_on(store.clone(), Arc::new(FakeTerminals::default()));
     let f = p.app.create_feature("Coupons in cart").expect("creates");
     p.app.start_preview(&f.id).expect("starts the preview");
-    let claude = TermPane { id: "p-claude".into(), kind: PaneKind::Agent { agent: "claude_code".into(), session: Some("5d1c-aa".into()), started: false } };
+    let claude = TermPane::new("p-claude", PaneKind::Agent { agent: "claude_code".into(), session: Some("5d1c-aa".into()), started: false });
     p.app.save_term_layout(&f.id, layout(vec![claude])).expect("saves");
     p.app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("opens claude");
     *p.terminals.idle_ms.lock().expect("lock") = 2 * HOUR;

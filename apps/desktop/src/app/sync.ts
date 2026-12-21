@@ -41,6 +41,10 @@ export function applyDaemonEvent(client: QueryClient, msg: DaemonEvent) {
     void client.invalidateQueries({ queryKey: keys.collecting(msg.repo) });
     return;
   }
+  if (msg.kind === "term_layout") {
+    reread(client, keys.termLayout(msg.repo, msg.id));
+    return;
+  }
   if (msg.kind === "agent_browser") {
     reread(client, keys.agentBrowser(msg.repo, msg.id));
     return;

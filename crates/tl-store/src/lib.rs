@@ -56,6 +56,12 @@ impl SqliteEventStore {
                name TEXT NOT NULL,
                text TEXT NOT NULL
              );
+             CREATE TABLE IF NOT EXISTS quick_commands (
+               position INTEGER PRIMARY KEY,
+               id TEXT NOT NULL,
+               name TEXT NOT NULL,
+               command TEXT NOT NULL
+             );
              CREATE TABLE IF NOT EXISTS term_layouts (
                feature_id TEXT PRIMARY KEY,
                layout TEXT NOT NULL
@@ -150,6 +156,25 @@ impl EventStore for SqliteEventStore {
         tx.execute("DELETE FROM prompts", []).map_err(err)?;
         for (i, p) in prompts.iter().enumerate() {
             tx.execute("INSERT INTO prompts (position, id, name, text) VALUES (?1, ?2, ?3, ?4)", params![i as i64, p.id, p.name, p.text]).map_err(err)?;
+        }
+        tx.commit().map_err(err)
+    }
+
+    fn quick_commands(&self) -> PortResult<Vec<tl_core::quick::QuickCommand>> {
+        let conn = self.lock()?;
+        let mut stmt = conn.prepare("SELECT id, name, command FROM quick_commands ORDER BY position").map_err(err)?;
+        let rows = stmt
+            .query_map([], |r| Ok(tl_core::quick::QuickCommand { id: r.get(0)?, name: r.get(1)?, command: r.get(2)? }))
+            .map_err(err)?;
+        rows.map(|r| r.map_err(err)).collect()
+    }
+
+    fn set_quick_commands(&self, commands: &[tl_core::quick::QuickCommand]) -> PortResult<()> {
+        let mut conn = self.lock()?;
+        let tx = conn.transaction().map_err(err)?;
+        tx.execute("DELETE FROM quick_commands", []).map_err(err)?;
+        for (i, c) in commands.iter().enumerate() {
+            tx.execute("INSERT INTO quick_commands (position, id, name, command) VALUES (?1, ?2, ?3, ?4)", params![i as i64, c.id, c.name, c.command]).map_err(err)?;
         }
         tx.commit().map_err(err)
     }
@@ -476,6 +501,20 @@ impl DesignFiles for RepoDesignFiles {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_saved_terminal_commands_in_order() {
+        let store = SqliteEventStore::in_memory().expect("opens");
+        assert!(store.quick_commands().expect("reads").is_empty());
+        let list = vec![
+            tl_core::quick::QuickCommand { id: "q1".into(), name: "Test".into(), command: "pnpm test".into() },
+            tl_core::quick::QuickCommand { id: "q2".into(), name: "Log".into(), command: "git log {base}..{branch}".into() },
+        ];
+        store.set_quick_commands(&list).expect("saves");
+        assert_eq!(store.quick_commands().expect("reads"), list);
+        store.set_quick_commands(&list[1..]).expect("replaces");
+        assert_eq!(store.quick_commands().expect("reads"), list[1..]);
+    }
 
     #[test]
     fn keeps_how_much_run_evidence_to_keep() {
