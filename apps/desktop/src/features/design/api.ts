@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type FeatureId, type FeatureView } from "@threadline/api-client";
+import { call, type BuildFile, type FeatureId, type FeatureView } from "@threadline/api-client";
+import { useEffect, useRef, useState } from "react";
 import { tr, type Dict } from "../../shared/i18n";
 import { keys } from "../../shared/queryKeys";
 
@@ -52,10 +53,51 @@ export function useLiveVariants(repo: string, id: FeatureId, round: number, runn
   });
 }
 
-export function useDesignHtml(repo: string, id: FeatureId, path: string, version: number) {
+export function useDesignHtml(repo: string, id: FeatureId, path: string, version: number, enabled = true) {
   return useQuery({
     queryKey: keys.designFile(repo, id, path, version),
     queryFn: () => call("design.file", { repo, id, path }),
+    staleTime: Infinity,
+    enabled,
+  });
+}
+
+const BUILD_EVERY_MS = 280;
+
+/** The option files of the design run in progress, as far as the agent has written them. Only what changed crosses the wire. */
+export function useDesignBuild(repo: string, id: FeatureId, on: boolean): BuildFile[] {
+  const [files, setFiles] = useState<BuildFile[]>([]);
+  const stamp = useRef<number | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let stopped = false;
+    let timer = 0;
+    stamp.current = null;
+    const poll = async () => {
+      const view = await call("design.build", { repo, id, since: stamp.current }).catch(() => null);
+      if (stopped) return;
+      if (view?.files) {
+        const changed = view.files;
+        const fresh = stamp.current == null;
+        stamp.current = view.stamp;
+        setFiles((before) => (fresh ? changed : [...before.filter((f) => !changed.some((c) => c.path === f.path)), ...changed].sort((a, b) => a.path.localeCompare(b.path))));
+      }
+      timer = window.setTimeout(() => void poll(), BUILD_EVERY_MS);
+    };
+    void poll();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [repo, id, on]);
+  return files;
+}
+
+export function useDesignTimeline(repo: string, id: FeatureId, path: string | null, version: number) {
+  return useQuery({
+    queryKey: ["design-timeline", repo, id, path, version],
+    queryFn: () => call("design.timeline", { repo, id, path: path! }),
+    enabled: path != null,
     staleTime: Infinity,
   });
 }

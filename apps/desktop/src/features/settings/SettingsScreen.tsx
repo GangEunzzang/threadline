@@ -6,7 +6,7 @@ import { Notice } from "../../shared/Notice";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useRoute } from "../../shared/route";
 import { useSetupDialog } from "../../shared/setupDialog";
-import { TERM_SIZES, useTermFont } from "../../shared/termFont";
+import { TERM_SIZES, useTermFont, useTermGpu } from "../../shared/termFont";
 import { relativeTime } from "../../shared/time";
 import { AgentClisSection } from "./AgentClisSection";
 import { AccountsSection } from "./AccountsSection";
@@ -39,7 +39,7 @@ const ALLOW_KEY = "threadline.allowCommands";
 
 const text: Dict<
   | "foldersTitle" | "removeShipped" | "foldersHelp" | "noFolders" | "inUse" | "shipped" | "inProgress" | "keep" | "keepLabel" | "remove"
-  | "settings" | "appearance" | "language" | "theme" | "termSize"
+  | "settings" | "appearance" | "language" | "theme" | "termSize" | "termDraw" | "termDrawMeta" | "termGpu" | "termPlain"
   | "agents" | "runTitle" | "runMeta" | "allowLabel" | "defaultsTitle" | "defaultsMeta" | "defaultsOnMac" | "repoSetup"
   | "privacy" | "noUsage" | "noUsageMeta" | "shortcuts" | "shortcutsMeta" | "change" | "bots" | "botsMeta" | "openBots"
 > = {
@@ -59,6 +59,10 @@ const text: Dict<
     language: "Language",
     theme: "Theme",
     termSize: "Terminal text size",
+    termDraw: "Terminal drawing",
+    termDrawMeta: "GPU is faster with a lot of output. A pane switches to Standard by itself when the GPU isn’t available.",
+    termGpu: "GPU",
+    termPlain: "Standard",
     agents: "Agents",
     runTitle: "New chats can run commands",
     runMeta: "Tests, builds and other commands in the feature’s folder. You can still switch it per message.",
@@ -93,6 +97,10 @@ const text: Dict<
     language: "언어",
     theme: "테마",
     termSize: "터미널 글자 크기",
+    termDraw: "터미널 그리기",
+    termDrawMeta: "출력이 많을 때 GPU가 더 빠름 · GPU를 쓸 수 없으면 창이 알아서 표준으로 전환",
+    termGpu: "GPU",
+    termPlain: "표준",
     agents: "에이전트",
     runTitle: "새 대화에서 명령 실행 허용",
     runMeta: "기능 폴더에서 테스트·빌드 같은 명령을 실행해요. 메시지마다 바꿀 수도 있어요.",
@@ -171,6 +179,8 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
   const setLangPref = useLang((s) => s.setPref);
   const termSize = useTermFont((s) => s.size);
   const setTermSize = useTermFont((s) => s.setSize);
+  const termGpu = useTermGpu((s) => s.gpu);
+  const setTermGpu = useTermGpu((s) => s.setGpu);
   const openSetup = useSetupDialog((s) => s.setOpen);
   const go = useRoute((s) => s.go);
   const features = useQuery({ queryKey: ["features", repo.path], queryFn: () => call("features.list", { repo: repo.path }) });
@@ -208,6 +218,20 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
                     {s}
                   </button>
                 ))}
+              </span>
+            </div>
+            <div className={styles.row}>
+              <span className={styles.rowText}>
+                <span className={styles.rowTitle}>{t("termDraw")}</span>
+                <span className={styles.rowMeta}>{t("termDrawMeta")}</span>
+              </span>
+              <span className={styles.segment} role="radiogroup" aria-label={t("termDraw")}>
+                <button role="radio" aria-checked={termGpu} className={termGpu ? styles.segOn : styles.seg} onClick={() => setTermGpu(true)}>
+                  {t("termGpu")}
+                </button>
+                <button role="radio" aria-checked={!termGpu} className={!termGpu ? styles.segOn : styles.seg} onClick={() => setTermGpu(false)}>
+                  {t("termPlain")}
+                </button>
               </span>
             </div>
           </div>

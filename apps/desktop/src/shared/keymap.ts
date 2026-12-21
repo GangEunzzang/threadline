@@ -2,19 +2,20 @@ import { call } from "@threadline/api-client";
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
 
-export type Scope = "global" | "feature" | "review" | "composer" | "commit" | "terminal" | "files" | "map" | "packs" | "design";
+export type Scope = "global" | "feature" | "review" | "composer" | "commit" | "terminal" | "files" | "map" | "packs" | "design" | "replay";
 
 export type CommandId =
   | "palette" | "shortcuts" | "jumpFeature" | "newFeature" | "allWork" | "allFeatures" | "back" | "settings" | "nextNeedsYou" | "ports"
   | "nextTab" | "prevTab" | "nextStep" | "toggleTerminal" | "chatTerminal" | "chatFocus" | "quickOpen"
   | "nextFile" | "prevFile" | "nextChange" | "prevChange" | "markViewed"
   | "send" | "newLine" | "recall" | "mention" | "insertPrompt" | "findChat" | "startSpec" | "commit" | "saveFile"
-  | "splitRight" | "splitDown" | "termFind" | "termClear"
+  | "splitRight" | "splitDown" | "termFind" | "termClear" | "termZoom" | "termFocusPane" | "termClosePane" | "termToChat" | "termCommands"
   | "followRun" | "focusDevice" | "popOutDevice"
   | "nextPack" | "prevPack" | "approvePack" | "sendBackPack" | "selectPack"
   | "designUndo" | "designRedo" | "designParent" | "designChild" | "designNext" | "designPrev" | "designSelectAll" | "designNudge" | "designNudgeFar"
   | "designDuplicate" | "designDelete" | "designCopy" | "designCut" | "designPaste" | "designGroup" | "designUngroup" | "designHide" | "designLock"
-  | "designZoomIn" | "designZoomOut" | "designFit" | "designActual" | "designPan";
+  | "designZoomIn" | "designZoomOut" | "designFit" | "designActual" | "designPan" | "designReplay"
+  | "replayToggle" | "replayNext" | "replayPrev" | "replayExit";
 
 export type CommandDef = { id: CommandId; scope: Scope; keys: string | null; fixed?: boolean };
 
@@ -55,6 +56,11 @@ export const COMMANDS: CommandDef[] = [
   { id: "splitDown", scope: "terminal", keys: "Mod+Shift+D", fixed: true },
   { id: "termFind", scope: "terminal", keys: "Mod+F", fixed: true },
   { id: "termClear", scope: "terminal", keys: "Mod+K", fixed: true },
+  { id: "termZoom", scope: "terminal", keys: "Mod+Shift+Enter", fixed: true },
+  { id: "termFocusPane", scope: "terminal", keys: "Mod+Alt+ArrowRight", fixed: true },
+  { id: "termClosePane", scope: "terminal", keys: "Mod+Shift+W", fixed: true },
+  { id: "termToChat", scope: "terminal", keys: "Mod+Shift+L", fixed: true },
+  { id: "termCommands", scope: "terminal", keys: "Mod+Shift+P", fixed: true },
   { id: "followRun", scope: "map", keys: "P", fixed: true },
   { id: "focusDevice", scope: "map", keys: "F", fixed: true },
   { id: "popOutDevice", scope: "map", keys: "O", fixed: true },
@@ -86,6 +92,11 @@ export const COMMANDS: CommandDef[] = [
   { id: "designFit", scope: "design", keys: "Shift+1", fixed: true },
   { id: "designActual", scope: "design", keys: "Shift+0", fixed: true },
   { id: "designPan", scope: "design", keys: "Space", fixed: true },
+  { id: "designReplay", scope: "design", keys: "Shift+R", fixed: true },
+  { id: "replayToggle", scope: "replay", keys: "Space", fixed: true },
+  { id: "replayNext", scope: "replay", keys: "ArrowRight", fixed: true },
+  { id: "replayPrev", scope: "replay", keys: "ArrowLeft", fixed: true },
+  { id: "replayExit", scope: "replay", keys: "Escape", fixed: true },
 ];
 
 const BY_ID = new Map(COMMANDS.map((c) => [c.id, c]));
@@ -135,7 +146,7 @@ const commandKey = (chord: string) => /(^|\+)(Mod|Ctrl)\+/.test(chord);
 
 const RESERVED = new Set(["Mod+Q", "Mod+W", "Mod+C", "Mod+V", "Mod+X", "Mod+A", "Mod+Z", "Mod+Shift+Z", "Mod+H", "Mod+M", "Mod+R", "Mod+F", "Mod+O", "Mod+S", "Mod+Enter", "Enter", "Shift+Enter", "Escape", "Tab", "Shift+Tab"]);
 
-const OWN_KEYS: Scope[] = ["terminal", "files", "design"];
+const OWN_KEYS: Scope[] = ["terminal", "files", "design", "replay"];
 
 /** The terminal, the file editor and the design canvas keep their own keys while they have focus, so only their own shortcuts clash with them. */
 function overlaps(a: Scope, b: Scope): boolean {
