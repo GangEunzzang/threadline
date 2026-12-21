@@ -202,6 +202,9 @@ impl DesignFiles for FakeDesigns {
     fn read(&self, _worktree: &Path, path: &str) -> PortResult<String> {
         Ok(format!("<title>{path}</title>"))
     }
+    fn write(&self, _worktree: &Path, _path: &str, _html: &str) -> PortResult<()> {
+        Ok(())
+    }
     fn import_image(&self, _worktree: &Path, dir: &str, key: &str, image: &Path) -> PortResult<DesignVariant> {
         let name = image.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         Ok(DesignVariant { key: key.into(), title: format!("{key} · {name}"), path: format!("{dir}/{key}.html"), covers: vec![], route: None, files: vec![] })

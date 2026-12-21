@@ -2,7 +2,7 @@ import { call } from "@threadline/api-client";
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
 
-export type Scope = "global" | "feature" | "review" | "composer" | "commit" | "terminal" | "files" | "map" | "packs";
+export type Scope = "global" | "feature" | "review" | "composer" | "commit" | "terminal" | "files" | "map" | "packs" | "design";
 
 export type CommandId =
   | "palette" | "shortcuts" | "jumpFeature" | "newFeature" | "allWork" | "allFeatures" | "back" | "settings" | "nextNeedsYou"
@@ -11,7 +11,10 @@ export type CommandId =
   | "send" | "newLine" | "recall" | "mention" | "insertPrompt" | "findChat" | "startSpec" | "commit" | "saveFile"
   | "splitRight" | "splitDown" | "termFind" | "termClear"
   | "followRun" | "focusDevice" | "popOutDevice"
-  | "nextPack" | "prevPack" | "approvePack" | "sendBackPack" | "selectPack";
+  | "nextPack" | "prevPack" | "approvePack" | "sendBackPack" | "selectPack"
+  | "designUndo" | "designRedo" | "designParent" | "designChild" | "designNext" | "designPrev" | "designSelectAll" | "designNudge" | "designNudgeFar"
+  | "designDuplicate" | "designDelete" | "designCopy" | "designCut" | "designPaste" | "designGroup" | "designUngroup" | "designHide" | "designLock"
+  | "designZoomIn" | "designZoomOut" | "designFit" | "designActual" | "designPan";
 
 export type CommandDef = { id: CommandId; scope: Scope; keys: string | null; fixed?: boolean };
 
@@ -59,6 +62,29 @@ export const COMMANDS: CommandDef[] = [
   { id: "approvePack", scope: "packs", keys: "A", fixed: true },
   { id: "sendBackPack", scope: "packs", keys: "R", fixed: true },
   { id: "selectPack", scope: "packs", keys: "X", fixed: true },
+  { id: "designUndo", scope: "design", keys: "Mod+Z", fixed: true },
+  { id: "designRedo", scope: "design", keys: "Mod+Shift+Z", fixed: true },
+  { id: "designParent", scope: "design", keys: "Escape", fixed: true },
+  { id: "designChild", scope: "design", keys: "Enter", fixed: true },
+  { id: "designNext", scope: "design", keys: "Tab", fixed: true },
+  { id: "designPrev", scope: "design", keys: "Shift+Tab", fixed: true },
+  { id: "designSelectAll", scope: "design", keys: "Mod+A", fixed: true },
+  { id: "designNudge", scope: "design", keys: "ArrowRight", fixed: true },
+  { id: "designNudgeFar", scope: "design", keys: "Shift+ArrowRight", fixed: true },
+  { id: "designDuplicate", scope: "design", keys: "Mod+D", fixed: true },
+  { id: "designDelete", scope: "design", keys: "Backspace", fixed: true },
+  { id: "designCopy", scope: "design", keys: "Mod+C", fixed: true },
+  { id: "designCut", scope: "design", keys: "Mod+X", fixed: true },
+  { id: "designPaste", scope: "design", keys: "Mod+V", fixed: true },
+  { id: "designGroup", scope: "design", keys: "Mod+G", fixed: true },
+  { id: "designUngroup", scope: "design", keys: "Mod+Shift+G", fixed: true },
+  { id: "designHide", scope: "design", keys: "Mod+Shift+H", fixed: true },
+  { id: "designLock", scope: "design", keys: "Mod+Shift+L", fixed: true },
+  { id: "designZoomIn", scope: "design", keys: "Mod+=", fixed: true },
+  { id: "designZoomOut", scope: "design", keys: "Mod+-", fixed: true },
+  { id: "designFit", scope: "design", keys: "Shift+1", fixed: true },
+  { id: "designActual", scope: "design", keys: "Shift+0", fixed: true },
+  { id: "designPan", scope: "design", keys: "Space", fixed: true },
 ];
 
 const BY_ID = new Map(COMMANDS.map((c) => [c.id, c]));
@@ -108,10 +134,12 @@ const commandKey = (chord: string) => /(^|\+)(Mod|Ctrl)\+/.test(chord);
 
 const RESERVED = new Set(["Mod+Q", "Mod+W", "Mod+C", "Mod+V", "Mod+X", "Mod+A", "Mod+Z", "Mod+Shift+Z", "Mod+H", "Mod+M", "Mod+R", "Mod+F", "Mod+O", "Mod+S", "Mod+Enter", "Enter", "Shift+Enter", "Escape", "Tab", "Shift+Tab"]);
 
-/** The terminal keeps its own keys while it has focus, so only its own shortcuts clash with them. */
+const OWN_KEYS: Scope[] = ["terminal", "files", "design"];
+
+/** The terminal, the file editor and the design canvas keep their own keys while they have focus, so only their own shortcuts clash with them. */
 function overlaps(a: Scope, b: Scope): boolean {
   if (a === b) return true;
-  if (a === "terminal" || b === "terminal" || a === "files" || b === "files") return false;
+  if (OWN_KEYS.includes(a) || OWN_KEYS.includes(b)) return false;
   if (a === "global" || b === "global") return true;
   const inFeature = (s: Scope) => s === "review" || s === "commit" || s === "composer";
   return (a === "feature" && inFeature(b)) || (b === "feature" && inFeature(a));

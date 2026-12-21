@@ -237,6 +237,28 @@ pub struct VariantVersion {
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub at_ms: i64,
     pub variant: DesignVariant,
+    /// Who made this version: an agent's round or revision, or a person in the design editor.
+    pub by: crate::design::PinAuthor,
+}
+
+/// One hand edit of an option, as saved with its revision.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct EditView {
+    pub round: u32,
+    pub key: String,
+    pub revision: u32,
+    pub summary: String,
+    pub selector: String,
+    pub before: String,
+    pub after: String,
+    pub token: Option<String>,
+    /// It went to the agent.
+    pub sent: bool,
+    /// Made after building started, so the code doesn't have it until it is sent.
+    pub after_build: bool,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -263,6 +285,8 @@ pub struct DesignView {
     pub approved: Option<DesignVariant>,
     pub skipped: bool,
     pub pins: Vec<PinView>,
+    /// Hand edits of every option, oldest first.
+    pub edits: Vec<EditView>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -553,7 +577,7 @@ impl FeatureView {
                 }
                 EventKind::DesignRequested { round, screen, brief } => {
                     facts.design_rounds += 1;
-                    let d = design.get_or_insert_with(|| DesignView { screen: screen.clone(), rounds: Vec::new(), approved: None, skipped: false, pins: Vec::new() });
+                    let d = design.get_or_insert_with(|| DesignView { screen: screen.clone(), rounds: Vec::new(), approved: None, skipped: false, pins: Vec::new(), edits: Vec::new() });
                     d.rounds.push(DesignRound { round: *round, at_ms: e.at_ms, brief: brief.clone(), running: true, variants: Vec::new(), revising: None, versions: Vec::new() });
                 }
                 EventKind::DesignRoundFinished { round, variants } => {
@@ -726,11 +750,55 @@ impl FeatureView {
                         r.revising = None;
                         if let (Some(new), Some(slot)) = (variant, r.variants.iter_mut().find(|v| v.key == *key)) {
                             if !r.versions.iter().any(|v| v.key == *key) {
-                                r.versions.push(VariantVersion { key: key.clone(), revision: 1, brief: r.brief.clone(), at_ms: r.at_ms, variant: slot.clone() });
+                                r.versions.push(VariantVersion { key: key.clone(), revision: 1, brief: r.brief.clone(), at_ms: r.at_ms, variant: slot.clone(), by: crate::design::PinAuthor::Agent });
                             }
-                            r.versions.push(VariantVersion { key: key.clone(), revision: *revision, brief, at_ms: e.at_ms, variant: (**new).clone() });
+                            r.versions.push(VariantVersion { key: key.clone(), revision: *revision, brief, at_ms: e.at_ms, variant: (**new).clone(), by: crate::design::PinAuthor::Agent });
                             *slot = (**new).clone();
                         }
+                    }
+                }
+                EventKind::DesignEdited { round, key, revision, variant, edits } => {
+                    if let Some(d) = design.as_mut() {
+                        let mut replaced = None;
+                        if let Some(r) = d.rounds.iter_mut().find(|r| r.round == *round)
+                            && let Some(slot) = r.variants.iter_mut().find(|v| v.key == *key)
+                        {
+                            if !r.versions.iter().any(|v| v.key == *key) {
+                                r.versions.push(VariantVersion { key: key.clone(), revision: 1, brief: r.brief.clone(), at_ms: r.at_ms, variant: slot.clone(), by: crate::design::PinAuthor::Agent });
+                            }
+                            match r.versions.iter_mut().find(|v| v.key == *key && v.revision == *revision) {
+                                Some(v) => v.variant = (**variant).clone(),
+                                None => r.versions.push(VariantVersion { key: key.clone(), revision: *revision, brief: String::new(), at_ms: e.at_ms, variant: (**variant).clone(), by: crate::design::PinAuthor::Person }),
+                            }
+                            replaced = Some(std::mem::replace(slot, (**variant).clone()).path);
+                        }
+                        if replaced.is_some() && d.approved.as_ref().map(|a| &a.path) == replaced.as_ref() {
+                            d.approved = Some((**variant).clone());
+                        }
+                        let same = |x: &EditView| x.round == *round && x.key == *key && x.revision == *revision;
+                        let old: Vec<EditView> = d.edits.iter().filter(|x| same(x)).cloned().collect();
+                        d.edits.retain(|x| !same(x));
+                        d.edits.extend(edits.iter().enumerate().map(|(i, edit)| {
+                            let kept = old.get(i).filter(|o| o.summary == edit.summary && o.before == edit.before && o.after == edit.after);
+                            EditView {
+                                round: *round,
+                                key: key.clone(),
+                                revision: *revision,
+                                summary: edit.summary.clone(),
+                                selector: edit.selector.clone(),
+                                before: edit.before.clone(),
+                                after: edit.after.clone(),
+                                token: edit.token.clone(),
+                                sent: false,
+                                after_build: kept.map_or(facts.build_started, |o| o.after_build),
+                                at_ms: kept.map_or(e.at_ms, |o| o.at_ms),
+                            }
+                        }));
+                    }
+                }
+                EventKind::DesignEditsSent { round, key, revision } => {
+                    for x in design.iter_mut().flat_map(|d| d.edits.iter_mut()).filter(|x| x.round == *round && x.key == *key && x.revision <= *revision) {
+                        x.sent = true;
                     }
                 }
                 EventKind::PinAdded { pin } => {

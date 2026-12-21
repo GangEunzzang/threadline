@@ -1,3 +1,4 @@
+mod edit;
 mod live;
 mod revise;
 use tl_core::t;

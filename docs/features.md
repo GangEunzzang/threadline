@@ -108,6 +108,8 @@ Where people actually work: chat with the agent on the left, the work itself on 
 | DS-10 | Token editor with live preview and contrast check | 37 · Editor | built | v0.1 |
 | DS-11 | Options as a comparison board: side by side, fit or actual size (1280px), a coverage chip per done-when item, pins, **Pick this**, and the picked option next to the screen as it is now | 7 · Design | built (the canvas stays one click away; the before is the screen's latest map screenshot, so it needs a map run) | v0.4 |
 | DS-12 | Designs library as a gallery grouped by map screen, with thumbnails, version scrubbing, the shared tree and filters, and Unsorted with **File under…** | 31 · Designs | built | v0.4 |
+| DS-13 | Edit a design by hand: select, move, reorder, resize, retype, duplicate, group and delete layers on a canvas, a layers list, properties bound to the design system's tokens, undo with a history list, saved as a revision next to the agent's version | 7 · Design | built (each edit is written into the option's own HTML, untouched markup stays byte for byte; scripts in a design never run; a move HTML would undo on reload is refused) | Unreleased |
+| DS-14 | Hand edits to code: every edit listed in plain words, **Send edits to the agent** with each change's element, before, after and token, and **Not in code yet** on a built design until they are sent | 7 · Design | built (while design is open the agent keeps them in the option's next version; after a build it applies exactly those changes; the note stays in the chat, folded) | Unreleased |
 
 ## BD · Build
 
