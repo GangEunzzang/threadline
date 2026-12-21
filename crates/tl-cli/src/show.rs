@@ -299,6 +299,7 @@ pub fn ports(view: &tl_core::PortsView, none: &str) -> String {
         out.push_str(&format!("Conflict on {}: {}\n", c.port, parties.join(", ")));
     }
     out.trim_end().to_string()
+}
 
 fn ci_state(pr: &tl_core::ci::PrWatch) -> String {
     use tl_core::ci::{CiState, ReviewState};
