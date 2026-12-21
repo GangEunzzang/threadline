@@ -19,6 +19,7 @@ use secrets::{Fields, Secrets};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
+use tl_core::ci::CiProblem;
 use tl_core::ports::{PortError, PortResult, PullRequest, PullRequests};
 use tl_core::{t, GitHost, HostField, HostStatus, MergeStyle, PrStatus, PrThreads, Reaction};
 
@@ -83,6 +84,16 @@ impl Hosts {
         match made {
             Some(h) => Picked::Other(h),
             None => Picked::Missing(kind),
+        }
+    }
+
+    /// `owner/repository` on github.com, or why this repository's checks can't be read.
+    fn github_slug(&self, dir: &Path) -> Result<String, CiProblem> {
+        let remote = self.remote(dir).ok_or(CiProblem::NoRemote)?;
+        match self.kind(Some(&remote)) {
+            GitHost::Github if remote.host == "github.com" => Ok(remote.path),
+            GitHost::Github => Err(CiProblem::OtherHost { host: remote.host }),
+            other => Err(CiProblem::OtherHost { host: other.label().to_string() }),
         }
     }
 
@@ -215,6 +226,22 @@ impl PullRequests for Hosts {
 
     fn react(&self, dir: &Path, url: &str, comment: &str, reaction: Reaction, on: bool) -> PortResult<()> {
         self.with(dir, |h| h.react(dir, url, comment, reaction, on))
+    }
+
+    fn mine(&self, dir: &Path) -> Result<Vec<tl_core::ci::PrWatch>, CiProblem> {
+        self.github.mine(dir, &self.github_slug(dir)?)
+    }
+
+    fn watch(&self, dir: &Path, number: u64) -> Result<tl_core::ci::PrWatch, CiProblem> {
+        self.github.watch_one(dir, &self.github_slug(dir)?, number)
+    }
+
+    fn failed_log(&self, dir: &Path, pr: &tl_core::ci::PrWatch, check: &tl_core::ci::CiCheck) -> PortResult<String> {
+        self.github.job_log(dir, pr, check)
+    }
+
+    fn merge_methods(&self, dir: &Path) -> Vec<MergeStyle> {
+        self.github_slug(dir).map(|slug| self.github.methods_of(dir, &slug)).unwrap_or_default()
     }
 
     fn hosts(&self, dir: &Path) -> Vec<HostStatus> {

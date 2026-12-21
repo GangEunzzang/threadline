@@ -1,6 +1,6 @@
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import type { QueryClient } from "@tanstack/react-query";
-import { call, type AutomationNotice, type Event, type FeatureView, type PingKind, type PingPrefs, type PingView, type TermAgentStatus } from "@threadline/api-client";
+import { call, type AutomationNotice, type CiNotice, type Event, type FeatureView, type PingKind, type PingPrefs, type PingView, type TermAgentStatus } from "@threadline/api-client";
 import { agentName } from "../shared/agentName";
 import { outcomeText } from "../features/automations";
 import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
@@ -10,6 +10,7 @@ import { keys } from "../shared/queryKeys";
 const text: Dict<
   | "runDone" | "runFailed" | "designsReadyOne" | "designsReady" | "noDesigns" | "checksPassed" | "checksFailed" | "merged" | "prOpened"
   | "screenFailed" | "docsReady" | "asked" | "blocked" | "ciFailed" | "prMerged" | "prClosed" | "termDone" | "termWaiting" | "termError"
+  | "checksFailedOn" | "checksFailedPlain" | "readyToMerge" | "readyApproved" | "mergedByItself" | "reportTitle" | "reportReady"
 > = {
   en: {
     runDone: "The agent finished. Take a look.",
@@ -31,6 +32,13 @@ const text: Dict<
     termDone: "{agent} finished in the terminal.",
     termWaiting: "{agent} is waiting for you in the terminal.",
     termError: "{agent} stopped with an error in the terminal.",
+    checksFailedOn: "Checks failed: {names}.",
+    checksFailedPlain: "Checks failed.",
+    readyToMerge: "Checks passed. Ready to merge.",
+    readyApproved: "Approved and checks passed. Ready to merge.",
+    mergedByItself: "Checks passed, so it was merged.",
+    reportTitle: "Work report · {span}",
+    reportReady: "The report for {repo} is ready to read and copy. It wasn’t sent anywhere.",
   },
   ko: {
     runDone: "에이전트가 작업을 마쳤어요. 확인해 보세요.",
@@ -52,6 +60,13 @@ const text: Dict<
     termDone: "{agent}가 터미널에서 작업을 마쳤어요.",
     termWaiting: "{agent}가 터미널에서 나를 기다려요.",
     termError: "{agent}가 터미널에서 오류로 멈췄어요.",
+    checksFailedOn: "점검 실패: {names}",
+    checksFailedPlain: "점검 실패",
+    readyToMerge: "점검 통과 · 병합 가능",
+    readyApproved: "승인·점검 통과 · 병합 가능",
+    mergedByItself: "점검을 통과해 병합했어요.",
+    reportTitle: "작업 보고 · {span}",
+    reportReady: "{repo} 보고서를 읽고 복사할 수 있어요. 어디에도 보내지 않았어요.",
   },
 };
 
@@ -180,4 +195,29 @@ export function notifyTermAgent(client: QueryClient, s: TermAgentStatus) {
   if (!body || document.hasFocus() || !prefs.enabled || prefs.muted.includes(muteKey(s.repo, s.feature)) || heldKind(client, kind)) return;
   const title = client.getQueryData<FeatureView[]>(keys.features(s.repo))?.find((f) => f.id === s.feature)?.title ?? agentName(s.agent);
   void canNotify().then((ok) => ok && sendNotification({ title: `${s.feature} · ${title}`, body, ...(prefs.sound ? { sound: "default" } : {}) }));
+}
+
+export function checksMessage(n: CiNotice): string {
+  const t = tr(text);
+  if (n.kind === "failed") return n.failing.length > 0 ? t("checksFailedOn", { names: n.failing.join(", ") }) : t("checksFailedPlain");
+  if (n.kind === "merged") return t("mergedByItself");
+  return n.review === "approved" ? t("readyApproved") : t("readyToMerge");
+}
+
+/** A pull request's remote checks failed, or it became ready to merge: told the same way as a feature's own steps. */
+export function notifyChecks(client: QueryClient, repo: string, n: CiNotice) {
+  const prefs = useNotifyPrefs.getState();
+  const kind: PingKind = n.kind === "failed" ? "failed" : "ship";
+  if (document.hasFocus() || !prefs.enabled || (n.feature && prefs.muted.includes(muteKey(repo, n.feature))) || heldKind(client, kind)) return;
+  void canNotify().then((ok) => ok && sendNotification({ title: `#${n.number} · ${n.title}`, body: checksMessage(n), ...(prefs.sound ? { sound: "default" } : {}) }));
+}
+
+/** A report was prepared on schedule: told, never sent. */
+export function notifyReport(client: QueryClient, repo: string, from_ms: number, to_ms: number) {
+  const prefs = useNotifyPrefs.getState();
+  if (document.hasFocus() || !prefs.enabled || heldKind(client, null)) return;
+  const t = tr(text);
+  const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const name = repo.split("/").pop() ?? repo;
+  void canNotify().then((ok) => ok && sendNotification({ title: t("reportTitle", { span: `${day(from_ms)} – ${day(to_ms - 1)}` }), body: t("reportReady", { repo: name }), ...(prefs.sound ? { sound: "default" } : {}) }));
 }
