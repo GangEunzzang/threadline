@@ -10,7 +10,7 @@ import { keys } from "../shared/queryKeys";
 const text: Dict<
   | "runDone" | "runFailed" | "designsReadyOne" | "designsReady" | "noDesigns" | "checksPassed" | "checksFailed" | "merged" | "prOpened"
   | "screenFailed" | "docsReady" | "asked" | "blocked" | "ciFailed" | "prMerged" | "prClosed" | "termDone" | "termWaiting" | "termError"
-  | "checksFailedOn" | "checksFailedPlain" | "readyToMerge" | "readyApproved" | "mergedByItself"
+  | "checksFailedOn" | "checksFailedPlain" | "readyToMerge" | "readyApproved" | "mergedByItself" | "reportTitle" | "reportReady"
 > = {
   en: {
     runDone: "The agent finished. Take a look.",
@@ -37,6 +37,8 @@ const text: Dict<
     readyToMerge: "Checks passed. Ready to merge.",
     readyApproved: "Approved and checks passed. Ready to merge.",
     mergedByItself: "Checks passed, so it was merged.",
+    reportTitle: "Work report · {span}",
+    reportReady: "The report for {repo} is ready to read and copy. It wasn’t sent anywhere.",
   },
   ko: {
     runDone: "에이전트가 작업을 마쳤어요. 확인해 보세요.",
@@ -63,6 +65,8 @@ const text: Dict<
     readyToMerge: "점검 통과 · 병합 가능",
     readyApproved: "승인·점검 통과 · 병합 가능",
     mergedByItself: "점검을 통과해 병합했어요.",
+    reportTitle: "작업 보고 · {span}",
+    reportReady: "{repo} 보고서를 읽고 복사할 수 있어요. 어디에도 보내지 않았어요.",
   },
 };
 
@@ -206,4 +210,14 @@ export function notifyChecks(client: QueryClient, repo: string, n: CiNotice) {
   const kind: PingKind = n.kind === "failed" ? "failed" : "ship";
   if (document.hasFocus() || !prefs.enabled || (n.feature && prefs.muted.includes(muteKey(repo, n.feature))) || heldKind(client, kind)) return;
   void canNotify().then((ok) => ok && sendNotification({ title: `#${n.number} · ${n.title}`, body: checksMessage(n), ...(prefs.sound ? { sound: "default" } : {}) }));
+}
+
+/** A report was prepared on schedule: told, never sent. */
+export function notifyReport(client: QueryClient, repo: string, from_ms: number, to_ms: number) {
+  const prefs = useNotifyPrefs.getState();
+  if (document.hasFocus() || !prefs.enabled || heldKind(client, null)) return;
+  const t = tr(text);
+  const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const name = repo.split("/").pop() ?? repo;
+  void canNotify().then((ok) => ok && sendNotification({ title: t("reportTitle", { span: `${day(from_ms)} – ${day(to_ms - 1)}` }), body: t("reportReady", { repo: name }), ...(prefs.sound ? { sound: "default" } : {}) }));
 }

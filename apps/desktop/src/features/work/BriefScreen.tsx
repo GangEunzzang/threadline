@@ -24,7 +24,7 @@ import { briefOf, useBriefSeen, type Change } from "./brief";
 import styles from "./Brief.module.css";
 
 const text: Dict<
-  | "title" | "needOne" | "needMany" | "nothing" | "sub" | "subFirst" | "changeOne" | "changeMany" | "repoOne" | "repoMany" | "markSeen" | "needs" | "blocked" | "changed" | "noneNeeds" | "noneBlocked" | "noneChanged"
+  | "title" | "needOne" | "needMany" | "nothing" | "sub" | "subFirst" | "changeOne" | "changeMany" | "repoOne" | "repoMany" | "markSeen" | "writeReport" | "needs" | "blocked" | "changed" | "noneNeeds" | "noneBlocked" | "noneChanged"
   | "build_ok" | "build_bad" | "design_ok" | "design_bad" | "checks_ok" | "checks_bad" | "pr_opened" | "merged" | "pr_checks_ok" | "pr_checks_bad" | "map_run_ok" | "map_run_bad"
   | "moved" | "mapUpdated" | "screensOne" | "screensMany" | "open" | "openPr" | "openMap" | "map" | "daily" | "dailyMeta" | "dailyAt" | "sendNow" | "sent"
   | "loadFailed" | "retry" | "slow" | "keys" | "caughtUp" | "caughtUpBody" | "allWork" | "more" | "less"
@@ -48,6 +48,7 @@ const text: Dict<
     repoOne: "{n} repository",
     repoMany: "{n} repositories",
     markSeen: "Mark all seen",
+    writeReport: "Write a report",
     needs: "Needs you",
     blocked: "Blocked",
     changed: "What changed",
@@ -107,6 +108,7 @@ const text: Dict<
     repoOne: "저장소 {n}개",
     repoMany: "저장소 {n}개",
     markSeen: "모두 확인함",
+    writeReport: "보고서 쓰기",
     needs: "내 차례",
     blocked: "막힘",
     changed: "바뀐 것",
@@ -401,9 +403,14 @@ export function BriefScreen() {
 
   return (
     <>
-      <ScreenHeader crumbs={[{ label: t("title") }]} right={
+      <ScreenHeader
+        crumbs={[{ label: t("title") }]}
+        right={
           <span className={styles.headActions}>
             <PortsLink />
+            <Button kind="ghost" icon={<Icon name="docs" size={14} />} onClick={() => go({ name: "report" })}>
+              {t("writeReport")}
+            </Button>
             {changes.length > 0 && <Button onClick={() => markSeen()}>{t("markSeen")}</Button>}
           </span>
         }

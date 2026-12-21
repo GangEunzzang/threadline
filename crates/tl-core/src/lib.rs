@@ -50,6 +50,7 @@ pub mod project;
 pub mod remote;
 pub mod pr;
 pub mod release;
+pub mod report;
 pub mod resources;
 pub mod listening;
 pub mod review;

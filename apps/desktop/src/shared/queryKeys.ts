@@ -58,6 +58,7 @@ export const keys = {
   threads: (repo: string) => ["threads", repo] as const,
   thread_: (repo: string, id: string) => ["threads", repo, id] as const,
   ci: (repo: string) => ["ci", repo] as const,
+  report: (repo: string, period: string, all: boolean, range: string) => ["report", repo, period, all, range] as const,
   ciDetail: (repo: string, pr: number, head: string) => ["ci", repo, pr, head] as const,
   diff: (repo: string, id: string, path: string, version: number) => ["diff", repo, id, path, version] as const,
   files: (repo: string, id: string) => ["files", repo, id] as const,
