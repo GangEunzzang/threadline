@@ -352,6 +352,10 @@ pub struct FeatureView {
     pub session: crate::session::SessionView,
     /// The branch the feature starts from, when it isn't the repository's default.
     pub branch_from: Option<String>,
+    /// The collected thread (`issue:ENG-1`, `branch:x`) this feature was adopted from.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub adopted_thread: Option<String>,
     /// The feature whose branch this one builds on, until that one lands.
     pub stacked_on: Option<FeatureId>,
     /// The latest reply an agent drafted for each review thread.
@@ -407,6 +411,7 @@ impl FeatureView {
         let mut issue = None;
         let mut shipped: Option<ShipView> = None;
         let mut branch_from = None;
+        let mut adopted_thread = None;
         let mut stacked_on = None;
         let mut reply_drafts: Vec<ReplyDraftView> = Vec::new();
         let mut asked: Option<AgentAsk> = None;
@@ -673,6 +678,7 @@ impl FeatureView {
                     }
                 }
                 EventKind::BranchFromChosen { from } => branch_from = Some(from.clone()),
+                EventKind::ThreadAdopted { thread, .. } => adopted_thread = Some(thread.clone()),
                 EventKind::AutomationStarted { name, .. } => automation = Some(name.clone()),
                 EventKind::StackedOn { parent, branch } => {
                     branch_from = Some(branch.clone());
@@ -961,6 +967,7 @@ impl FeatureView {
             shipped,
             session: crate::session::project(id, events),
             branch_from,
+            adopted_thread,
             stacked_on,
             reply_drafts,
             asked,

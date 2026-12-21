@@ -110,6 +110,29 @@ pub(crate) fn parse_jira(site: &str, v: &serde_json::Value) -> Vec<Issue> {
         .collect()
 }
 
+/// Linear's name for the workspace in its addresses, asked once per key.
+fn linear_workspace(key: &str) -> Option<String> {
+    static KNOWN: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+    if let Some((_, slug)) = KNOWN.lock().ok()?.as_ref().filter(|(k, _)| k == key) {
+        return Some(slug.clone());
+    }
+    let config = format!("url = \"https://api.linear.app/graphql\"\nheader = {}\nheader = \"Content-Type: application/json\"\nmax-time = 8\n", quoted(&format!("Authorization: {key}")));
+    let v = curl(&config, Some(r#"{"query":"{ organization { urlKey } }"}"#)).ok()?;
+    let slug = v["data"]["organization"]["urlKey"].as_str().filter(|s| !s.is_empty())?.to_string();
+    *KNOWN.lock().ok()? = Some((key.to_string(), slug.clone()));
+    Some(slug)
+}
+
+/// `https://github.com/o/r/issues/{number}` for a GitHub origin.
+fn github_issues(origin: &str) -> Option<String> {
+    let origin = origin.trim().trim_end_matches(".git");
+    let path = match origin.split_once("://") {
+        Some((_, rest)) => rest.split_once('/').filter(|(host, _)| host.ends_with("github.com"))?.1,
+        None => origin.strip_prefix("git@github.com:")?,
+    };
+    (path.split('/').count() == 2).then(|| format!("https://github.com/{path}/issues/{{number}}"))
+}
+
 impl IssueTrackers for Trackers {
     fn status(&self, repo: &Path) -> Vec<TrackerStatus> {
         let has_remote = Command::new("git").args(["remote"]).current_dir(repo).output().is_ok_and(|o| !o.stdout.is_empty());
@@ -131,6 +154,18 @@ impl IssueTrackers for Trackers {
                 detail: jira.and_then(|j| j.get("site").cloned()).unwrap_or_else(|| t!("Add your site, email and API token.", "사이트, 이메일, API 토큰을 추가해 주세요.")),
             },
         ]
+    }
+
+    fn link(&self, repo: &Path, sample: &str) -> Option<String> {
+        if sample.trim_start_matches('#').chars().all(|c| c.is_ascii_digit()) {
+            let out = Command::new("git").args(["remote", "get-url", "origin"]).current_dir(repo).output().ok()?;
+            return github_issues(&String::from_utf8_lossy(&out.stdout));
+        }
+        if let Some(key) = secret(IssueSource::Linear) {
+            return linear_workspace(&key).map(|slug| format!("https://linear.app/{slug}/issue/{{key}}"));
+        }
+        let jira: BTreeMap<String, String> = serde_json::from_str(&secret(IssueSource::Jira)?).ok()?;
+        jira.get("site").filter(|s| !s.is_empty()).map(|site| format!("https://{site}/browse/{{key}}"))
     }
 
     fn list(&self, repo: &Path, source: IssueSource, query: &str) -> PortResult<Vec<Issue>> {
@@ -220,5 +255,8 @@ mod tests {
         let jira = parse_jira("acme.atlassian.net", &serde_json::json!({"issues": [{"key": "PRJ-3", "fields": {"summary": "S", "labels": ["a"], "description": {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Hello"}]}]}}}]}));
         assert_eq!((jira[0].url.as_str(), jira[0].body.as_str()), ("https://acme.atlassian.net/browse/PRJ-3", "Hello"));
         assert!(matches(&gh[0], "cancel") && !matches(&gh[0], "zzz"));
+        assert_eq!(github_issues("git@github.com:acme/api.git\n").as_deref(), Some("https://github.com/acme/api/issues/{number}"));
+        assert_eq!(github_issues("https://github.com/acme/api").as_deref(), Some("https://github.com/acme/api/issues/{number}"));
+        assert_eq!(github_issues("https://gitlab.com/acme/api.git"), None);
     }
 }

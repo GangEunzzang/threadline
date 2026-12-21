@@ -45,6 +45,7 @@ fn parts() -> Parts {
     let (maps, processes, probes, harness) = (Arc::new(MemoryMaps::default()), Arc::new(FakeProcesses::default()), Arc::new(FakeProbes::default()), Arc::new(Harness::default()));
     let ports = Ports {
         records: tl_core::ports::in_repo(),
+        capture: Arc::new(tl_testkit::MemoryCapture::default()),
         providers: Arc::new(Vec::new),
         computer: Arc::new(tl_testkit::MemoryComputerPrefs::default()),
         probes: probes.clone(),

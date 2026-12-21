@@ -2,6 +2,7 @@ mod args;
 mod attempts;
 mod browser;
 mod client;
+mod context_hook;
 mod fail;
 mod hook;
 mod live;
@@ -99,7 +100,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if raw.first().map(String::as_str) == Some("context-hook") {
-        hook::context();
+        context_hook::run();
         return ExitCode::SUCCESS;
     }
     let json = raw.iter().any(|a| a == "--json");
@@ -219,6 +220,26 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
                 return wait_map(ctx, screen, timeout);
             }
             Ok(Out::new(json!({ "screen": screen }), format!("Running the journeys of {screen}. Wait for them with: threadline wait --map {screen}")))
+        }
+        ["threads"] | ["threads", "list"] => {
+            let repo = ctx.repo()?;
+            let v = ctx.call(Request::ThreadsList { repo })?;
+            Ok(Out::new(v.clone(), show::threads(&v, "Nothing collected yet. Turn it on in Settings → Work outside Threadline.")))
+        }
+        ["threads", "find", query @ ..] if !query.is_empty() => {
+            let repo = ctx.repo()?;
+            let v = ctx.call(Request::ThreadsFind { repo, query: query.join(" ") })?;
+            Ok(Out::new(v.clone(), show::threads(&v, "No collected thread matches.")))
+        }
+        ["threads", "show", id] => {
+            let repo = ctx.repo()?;
+            let found = ctx.call(Request::ThreadsFind { repo: repo.clone(), query: id.to_string() })?;
+            let id = match found.as_array().map(Vec::as_slice) {
+                Some([one]) => one["id"].as_str().unwrap_or(id).to_string(),
+                _ => id.to_string(),
+            };
+            let v = ctx.call(Request::ThreadsGet { repo, id })?;
+            Ok(Out::new(v.clone(), show::thread(&v)))
         }
         ["tidy"] => {
             let repo = ctx.repo()?;

@@ -1,3 +1,4 @@
 {
+  "checks": "uv run pytest -q",
   "agent": "claude_code"
 }

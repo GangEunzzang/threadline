@@ -184,6 +184,15 @@ impl PullRequests for Hosts {
         self.with(dir, |h| h.open_list(dir))
     }
 
+    fn recent(&self, dir: &Path, days: u32) -> PortResult<Vec<tl_core::capture::PrInfo>> {
+        self.with(dir, |h| h.recent(dir, days))
+    }
+
+    fn link(&self, dir: &Path) -> Option<String> {
+        let origin = (self.origin)(dir)?;
+        pr_link(&origin, self.host(dir))
+    }
+
     fn retarget(&self, dir: &Path, url: &str, base: &str) -> PortResult<()> {
         self.with(dir, |h| h.retarget(dir, url, base))
     }
@@ -254,6 +263,18 @@ impl PullRequests for Hosts {
         })?;
         self.secrets.set(host, Some(&clean))
     }
+}
+
+/// The address of pull request `{number}` for a repository at `origin`.
+fn pr_link(origin: &str, host: GitHost) -> Option<String> {
+    let r = remote::parse(origin)?;
+    let tail = match host {
+        GitHost::Github | GitHost::Gitea => "pull/{number}",
+        GitHost::Gitlab => "-/merge_requests/{number}",
+        GitHost::Bitbucket => "pull-requests/{number}",
+        GitHost::Azure => return None,
+    };
+    Some(format!("https://{}/{}/{tail}", r.host, r.path))
 }
 
 #[cfg(test)]

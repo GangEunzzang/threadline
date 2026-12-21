@@ -20,6 +20,7 @@ import { BriefScreen, DoneScreen, ReviewScreen, useAnyFeature, useNeedsYouCount,
 import { furthest, GuidePanel } from "../features/guide";
 import { NewFeatureScreen } from "../features/new-feature";
 import { WorkersScreen } from "../features/orchestration";
+import { ThreadScreen } from "../features/threads";
 import { FirstRunScreen, SetupScreen } from "../features/workspace-setup";
 import { useGuide } from "../shared/guide";
 import { useRepoHealth } from "../shared/repoHealth";
@@ -180,6 +181,7 @@ function RepoScreens({ repo, view }: { repo: RepoInfo; view: View }) {
       {view.name === "new" && <NewFeatureScreen key={view.from ?? "write"} repo={repo} from={view.from} />}
       {view.name === "feature" && <FeatureScreen key={view.id} repo={repo} id={view.id} />}
       {view.name === "workers" && <WorkersScreen key={view.id} repo={repo} id={view.id} />}
+      {view.name === "thread" && <ThreadScreen key={view.id} repo={repo} id={view.id} />}
       {view.name === "designs" && <DesignsScreen repo={repo} />}
       {view.name === "screen" && <ScreenPage key={view.screen} repo={repo} screen={view.screen} fallback={<ScreenDetail repo={repo} screen={view.screen} />} />}
       {view.name === "design" && <ScreenDetail key={view.screen} repo={repo} screen={view.screen} />}

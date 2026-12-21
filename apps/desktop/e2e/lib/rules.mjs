@@ -50,7 +50,7 @@ const MAP = {
 
 /** The synthetic FastAPI repository with its rule files, a map, and a second commit in `app/notification`. */
 export function rulesRepo(t, { map = true, files = {} } = {}) {
-  return t.fixture("api", {
+  return t.fixture("parcel", {
     files: { ...RULE_FILES, ...(map ? { "threadline/map.json": MAP } : {}), ...files },
     commits: [{ message: "PAR-12 retry waiting messages", files: { "app/notification/outbox.py": "class Outbox:\n    def __init__(self) -> None:\n        self.rows: list[dict] = []\n\n    def put(self, message: dict) -> dict:\n        row = {\"id\": len(self.rows) + 1, \"state\": \"waiting\", \"tries\": 0, **message}\n        self.rows.append(row)\n        return row\n\n    def retry(self, row_id: int) -> None:\n        self.rows[row_id - 1][\"tries\"] += 1\n" } }],
   });
