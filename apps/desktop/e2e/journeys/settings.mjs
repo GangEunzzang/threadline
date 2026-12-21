@@ -435,10 +435,10 @@ export default {
     });
     await t.step("Pause for 1 hour hides the count everywhere it is read", async () => {
       await t.tap(t.page.getByRole("button", { name: "Pause for 1 hour" }));
-      await t.see(t.page.getByText(/^Paused until \d\d:\d\d$/));
+      await t.see(t.page.getByText(/^Paused until (\S+ )?\d\d:\d\d$/));
       const m = await sent((m) => m.held === "paused", "the paused menu");
       if (m.title !== "" || m.counts.waiting !== 2) throw new Error(`paused: title "${m.title}", counts ${JSON.stringify(m.counts)}`);
-      if (!labels(m).some((l) => /^Notifications paused until \d\d:\d\d$/.test(l)) || !labels(m).includes("Resume notifications")) throw new Error(`the menu is ${labels(m).join(" | ")}`);
+      if (!labels(m).some((l) => /^Notifications paused until (\S+ )?\d\d:\d\d$/.test(l)) || !labels(m).includes("Resume notifications")) throw new Error(`the menu is ${labels(m).join(" | ")}`);
       const until = (await t.rpc("pings.get")).prefs.paused_until_ms;
       if (!(until > Date.now() + 50 * 60_000)) throw new Error(`the service has ${until}`);
     });
