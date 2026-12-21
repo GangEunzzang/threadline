@@ -9,7 +9,11 @@ export type Briefing = { query: string, target: Target, rules: Array<BriefRule>,
 /**
  * Work collected from sessions, commits and pull requests outside Threadline, when the repository collects it.
  */
-threads: Array<BriefItem>, open: Array<BriefItem>, failing: Array<BriefItem>, budget: number, 
+threads: Array<BriefItem>, 
+/**
+ * Decision records about the place asked about, accepted ones first.
+ */
+decisions: Array<BriefItem>, open: Array<BriefItem>, failing: Array<BriefItem>, budget: number, 
 /**
  * Roughly how many tokens the Markdown form takes.
  */

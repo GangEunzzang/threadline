@@ -73,11 +73,11 @@ impl App {
         Roots { repo: self.repo().to_string_lossy().trim_end_matches('/').to_string(), home: self.inner.ports.docs.rule_home() }
     }
 
-    fn rules_local(&self) -> RulesLocal {
+    pub(crate) fn rules_local(&self) -> RulesLocal {
         self.inner.ports.store.rules_local().unwrap_or_default()
     }
 
-    fn save_rules_local(&self, change: impl FnOnce(&mut RulesLocal)) -> AppResult<()> {
+    pub(crate) fn save_rules_local(&self, change: impl FnOnce(&mut RulesLocal)) -> AppResult<()> {
         let mut local = self.rules_local();
         change(&mut local);
         self.inner.ports.store.set_rules_local(&local)?;
@@ -385,7 +385,8 @@ impl App {
         let (history, _) = ports.docs.history(self.repo());
         let (open, failing) = self.open_and_failing();
         let threads: Vec<BriefItem> = self.work_threads().into_iter().map(thread_item).collect();
-        Ok(context::brief(query, budget.unwrap_or(context::DEFAULT_BUDGET), &context::Sources { rules: &built.files, areas: &built.areas, map: &map, files: &files, docs: &docs, history: &history, threads: &threads, open: &open, failing: &failing }))
+        let decisions = self.decision_items();
+        Ok(context::brief(query, budget.unwrap_or(context::DEFAULT_BUDGET), &context::Sources { rules: &built.files, areas: &built.areas, map: &map, files: &files, docs: &docs, history: &history, threads: &threads, decisions: &decisions, open: &open, failing: &failing }))
     }
 
     /// The few lines a session-start hook gives an agent.

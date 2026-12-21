@@ -157,7 +157,7 @@ impl PullRequests for Github {
     }
 
     fn recent(&self, dir: &Path, days: u32) -> PortResult<Vec<tl_core::capture::PrInfo>> {
-        let list = self.json(dir, &["pr", "list", "--state", "all", "--limit", "300", "--json", "number,title,url,state,isDraft,headRefName,createdAt,mergedAt,closedAt,updatedAt"])?;
+        let list = self.json(dir, &["pr", "list", "--state", "all", "--limit", "300", "--json", "number,title,url,state,isDraft,headRefName,createdAt,mergedAt,closedAt,updatedAt,body"])?;
         let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64) - i64::from(days) * 86_400_000;
         Ok(parse_recent(&list, since))
     }
@@ -239,7 +239,7 @@ pub(crate) fn parse_recent(list: &Value, since_ms: i64) -> Vec<tl_core::capture:
             if when(p, "updatedAt").unwrap_or(at_ms) < since_ms {
                 return None;
             }
-            Some(PrInfo { number: p.get("number")?.as_u64()?, title: text(p, "title"), url: text(p, "url"), state, branch: text(p, "headRefName"), at_ms })
+            Some(PrInfo { number: p.get("number")?.as_u64()?, title: text(p, "title"), url: text(p, "url"), state, branch: text(p, "headRefName"), at_ms, body: text(p, "body").chars().take(4000).collect() })
         })
         .collect()
 }

@@ -23,6 +23,7 @@ pub mod doc_nav;
 pub mod rules;
 pub mod rule_checks;
 pub mod corrections;
+pub mod decisions;
 pub mod context;
 pub mod tidy;
 pub mod search;

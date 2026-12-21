@@ -14,7 +14,7 @@ import { commandText } from "../shared/keymapText";
 import type { Command } from "./palette";
 
 const text: Dict<
-  | "work" | "workHint" | "done" | "doneHint" | "brief" | "briefHint" | "review" | "reviewHint" | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "settings" | "settingsHint" | "docs" | "docsHint" | "rules" | "rulesHint"
+  | "work" | "workHint" | "done" | "doneHint" | "brief" | "briefHint" | "review" | "reviewHint" | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "settings" | "settingsHint" | "docs" | "docsHint" | "rules" | "rulesHint" | "decisions" | "decisionsHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
   | "runAll" | "runFailing" | "runStale" | "runHint"
   | "pin" | "unpin" | "pinned" | "nextStep" | "shippedHint" | "insertPrompt" | "openIn" | "openInHint" | "editShortcuts" | "themeSolarizedLight" | "themeSolarizedDark" | "themeContrast" | "pluginHint"
@@ -42,6 +42,8 @@ const text: Dict<
     docsHint: "README and docs/, changes to review",
     rules: "Rules",
     rulesHint: "CLAUDE.md, AGENTS.md, skills and what they point to",
+    decisions: "Decisions",
+    decisionsHint: "Decision records, and decisions caught in your work",
     releases: "Releases",
     releasesHint: "Environments, pipeline, history",
     automations: "Automations",
@@ -101,6 +103,8 @@ const text: Dict<
     docsHint: "README와 docs/, 검토할 변경",
     rules: "규칙",
     rulesHint: "CLAUDE.md, AGENTS.md, 스킬과 가리키는 문서",
+    decisions: "결정",
+    decisionsHint: "결정 기록과 작업 중에 나온 결정",
     releases: "릴리스",
     releasesHint: "환경, 배포 단계, 기록",
     automations: "자동화",
@@ -199,6 +203,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     ] as Command[]) : []),
     { id: "go-docs", label: t("docs"), hint: t("docsHint"), group: "Go to", run: () => go({ name: "docs" }) },
     { id: "go-rules", label: t("rules"), hint: t("rulesHint"), group: "Go to", run: () => go({ name: "rules" }) },
+    { id: "go-decisions", label: t("decisions"), hint: t("decisionsHint"), group: "Go to", run: () => go({ name: "decisions" }) },
     { id: "go-releases", label: t("releases"), hint: t("releasesHint"), group: "Go to", run: () => go({ name: "releases" }) },
     { id: "go-automations", label: t("automations"), hint: t("automationsHint"), group: "Go to", run: () => go({ name: "automations" }) },
     { id: "go-sessions", label: t("sessions"), hint: t("sessionsHint"), group: "Go to", run: () => go({ name: "sessions" }) },

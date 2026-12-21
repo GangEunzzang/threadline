@@ -280,6 +280,10 @@ pub struct PrInfo {
     pub branch: String,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub at_ms: i64,
+    /// What the pull request says, shortened; empty when only known from a merge commit.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(skip))]
+    pub body: String,
 }
 
 /// A repository's recent history as git has it.
@@ -409,7 +413,7 @@ fn place(history: &History) -> (HashMap<String, Place>, Vec<PrInfo>) {
             let side = Place { branch: named.as_ref().map(|(_, b)| b.clone()).or_else(|| merged_branch(&m.subject)), pr: named.as_ref().map(|(n, _)| *n), merged: true };
             if let Some((number, branch)) = named {
                 let title = if m.body.trim().is_empty() { branch.clone() } else { m.body.trim().to_string() };
-                prs.push(PrInfo { number, title, url: String::new(), state: PrState::Merged, branch, at_ms: m.at_ms });
+                prs.push(PrInfo { number, title, url: String::new(), state: PrState::Merged, branch, at_ms: m.at_ms, body: String::new() });
             }
             if side.branch.is_some() {
                 here = side.clone();
@@ -425,7 +429,7 @@ fn place(history: &History) -> (HashMap<String, Place>, Vec<PrInfo>) {
             }
         } else if let Some((number, title)) = squashed_pr(&m.subject) {
             here.pr = Some(number);
-            prs.push(PrInfo { number, title, url: String::new(), state: PrState::Merged, branch: String::new(), at_ms: m.at_ms });
+            prs.push(PrInfo { number, title, url: String::new(), state: PrState::Merged, branch: String::new(), at_ms: m.at_ms, body: String::new() });
         }
         places.insert(m.sha.clone(), here);
     }
@@ -1059,7 +1063,7 @@ mod tests {
         let mut s2 = OutsideSession::start(&on_main);
         s2.apply(&on_main);
         let sessions = [s1, s2];
-        let prs = [PrInfo { number: 34, title: "Retry failed exports".into(), url: "https://github.com/acme/api/pull/34".into(), state: PrState::Open, branch: "feature/ENG-482-retry".into(), at_ms: 810 }];
+        let prs = [PrInfo { number: 34, title: "Retry failed exports".into(), url: "https://github.com/acme/api/pull/34".into(), state: PrState::Open, branch: "feature/ENG-482-retry".into(), at_ms: 810, body: String::new() }];
         let (native, adopted) = (Native::default(), BTreeMap::new());
         let input = inputs(&settings, &history, &prs, &sessions, &native, &adopted);
         let all = threads(&input);

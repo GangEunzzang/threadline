@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { DecisionsHere } from "../../entities/decision";
 import { call, type PrInfo, type RepoInfo, type SessionPrompt, type ThreadDetail, type ThreadSession, type TimelineItem, type TimelineKind } from "@threadline/api-client";
 import { Badge, Button, Icon, StateCard } from "@threadline/ui";
 import { useState } from "react";
@@ -269,7 +270,7 @@ function TimelineRow({ item }: { item: TimelineItem }) {
   );
 }
 
-function Body({ detail }: { detail: ThreadDetail }) {
+function Body({ repo, detail }: { repo: string; detail: ThreadDetail }) {
   const t = useT(text);
   const stateText = useThreadStateText();
   const thread = detail.thread;
@@ -318,6 +319,7 @@ function Body({ detail }: { detail: ThreadDetail }) {
             ))}
           </p>
         )}
+        <DecisionsHere repo={repo} link={`thread:${thread.id}`} />
       </section>
 
       {thread.prs.length > 0 && (
@@ -451,7 +453,7 @@ export function ThreadScreen({ repo, id }: { repo: RepoInfo; id: string }) {
         </div>
       )}
       {detail.data ? (
-        <Body detail={detail.data} />
+        <Body repo={repo.path} detail={detail.data} />
       ) : detail.error ? (
         <div className={`${screenStyles.body} ${styles.page}`}>
           <StateCard size="page" icon="stack" title={t("missingTitle")} actions={<Button onClick={() => go({ name: "work" })}>{t("back")}</Button>}>

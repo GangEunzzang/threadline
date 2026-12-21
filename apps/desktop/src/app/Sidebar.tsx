@@ -11,7 +11,7 @@ import { panelsOf, usePlugins } from "../entities/plugin";
 import { useUnreadDoneCount } from "../features/work";
 
 const text: Dict<
-  | "main" | "more" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "automations" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting" | "rules" | "rulesWaiting"
+  | "main" | "more" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "automations" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting" | "rules" | "rulesWaiting" | "decisions"
   | "sessions" | "plugins" | "pluginStopped"
   | "everywhere" | "allWork" | "brief" | "needsYou" | "done" | "doneNew"
 > = {
@@ -26,6 +26,7 @@ const text: Dict<
     docs: "Docs",
     docsWaiting: "{n} doc changes to review",
     rules: "Rules",
+    decisions: "Decisions",
     rulesWaiting: "{n} to settle in rules",
     releases: "Releases",
     automations: "Automations",
@@ -56,6 +57,7 @@ const text: Dict<
     docs: "문서",
     docsWaiting: "검토할 문서 변경 {n}개",
     rules: "규칙",
+    decisions: "결정",
     rulesWaiting: "규칙에서 정리할 것 {n}개",
     releases: "릴리스",
     automations: "자동화",
@@ -160,6 +162,10 @@ export function Sidebar({ connection, waiting, needsYou, docChanges, rulesWaitin
               {rulesWaiting}
             </span>
           )}
+        </button>
+        <button {...navItem(view.name === "decisions")} onClick={() => go({ name: "decisions" })}>
+          <Icon name="decision" />
+          {t("decisions")}
         </button>
         <button {...navItem(view.name === "releases")} onClick={() => go({ name: "releases" })}>
           <Icon name="release" />

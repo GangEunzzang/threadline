@@ -2074,6 +2074,46 @@
               "command": "node apps/desktop/e2e/run.mjs rules"
             }
           ]
+        },
+        {
+          "id": "decisions",
+          "name": "Decisions",
+          "route": "decisions",
+          "files": [
+            "apps/desktop/src/features/decisions",
+            "apps/desktop/src/entities/decision",
+            "crates/tl-app/src/decisions",
+            "crates/tl-core/src/decisions.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Decisions caught in work become records",
+              "steps": [
+                "A repository with adr-tools records (doc/adr, .adr-dir) and a collected Claude Code session that says “Let's go with a retry table for failed exports”",
+                "Sidebar → Decisions",
+                "Dark mode",
+                "Open the session's thread from the proposal",
+                "Review",
+                "Replaces → 2. Retry failed exports in process, then Keep as a decision",
+                "Filter Superseded, search “retry table” and open the record",
+                "threadline context \"retry table\"",
+                "Dark mode"
+              ],
+              "pass_when": "The proposal quotes the sentence with the question before it; the thread lists it under Decisions caught here; keeping it writes doc/adr/0003-… in adr-tools style with Supersedes, and marks 0002 Superseded by 0003; the timeline filters and finds it; the briefing lists it under Decisions",
+              "watch_out": "Nothing is written until Keep; dismissing hides a proposal on this Mac only. Decisions are caught by phrases, without an agent.",
+              "command": "node apps/desktop/e2e/run.mjs decisions"
+            },
+            {
+              "name": "Decisions on a sparse repository",
+              "steps": [
+                "Decisions on the Expo app with no records and no sessions",
+                "Dark mode"
+              ],
+              "pass_when": "The empty state says how decisions arrive, in light and dark",
+              "watch_out": "No folder is created until the first decision is kept.",
+              "command": "node apps/desktop/e2e/run.mjs decisions"
+            }
+          ]
         }
       ]
     },
