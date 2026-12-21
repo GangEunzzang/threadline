@@ -30,6 +30,7 @@ import { ThemePicker } from "./ThemePicker";
 import { Toggle } from "./Toggle";
 import { UpdatesSection } from "./UpdatesSection";
 import { VoiceSection } from "./VoiceSection";
+import { useRecordOnMac } from "../../shared/recordPlace";
 import styles from "./Settings.module.css";
 
 const ALLOW_KEY = "threadline.allowCommands";
@@ -37,7 +38,7 @@ const ALLOW_KEY = "threadline.allowCommands";
 const text: Dict<
   | "foldersTitle" | "removeShipped" | "foldersHelp" | "noFolders" | "inUse" | "shipped" | "inProgress" | "keep" | "keepLabel" | "remove"
   | "settings" | "appearance" | "language" | "theme" | "termSize"
-  | "agents" | "runTitle" | "runMeta" | "allowLabel" | "defaultsTitle" | "defaultsMeta" | "repoSetup"
+  | "agents" | "runTitle" | "runMeta" | "allowLabel" | "defaultsTitle" | "defaultsMeta" | "defaultsOnMac" | "repoSetup"
   | "privacy" | "noUsage" | "noUsageMeta" | "shortcuts" | "shortcutsMeta" | "change" | "bots" | "botsMeta" | "openBots"
 > = {
   en: {
@@ -62,6 +63,7 @@ const text: Dict<
     allowLabel: "Allow commands by default",
     defaultsTitle: "Default agent, checks, preview and folder setup",
     defaultsMeta: "Saved for your team in threadline/config.json.",
+    defaultsOnMac: "Saved on this Mac only; nothing is written into the repository.",
     repoSetup: "Repository setup",
     shortcuts: "Keyboard shortcuts",
     shortcutsMeta: "Every command and its keys. Change any of them.",
@@ -95,6 +97,7 @@ const text: Dict<
     allowLabel: "기본으로 명령 허용",
     defaultsTitle: "기본 에이전트·점검·미리보기·폴더 준비",
     defaultsMeta: "threadline/config.json에 저장돼 팀이 같이 써요.",
+    defaultsOnMac: "이 Mac에만 저장돼요. 저장소에는 아무것도 쓰지 않아요.",
     repoSetup: "저장소 설정",
     shortcuts: "키보드 단축키",
     shortcutsMeta: "모든 명령과 키 조합",
@@ -169,6 +172,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
   const openSetup = useSetupDialog((s) => s.setOpen);
   const go = useRoute((s) => s.go);
   const features = useQuery({ queryKey: ["features", repo.path], queryFn: () => call("features.list", { repo: repo.path }) });
+  const onMac = useRecordOnMac(repo.path);
   const allow = localStorage.getItem(ALLOW_KEY) !== "false";
 
   return (
@@ -242,7 +246,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
             <div className={styles.row}>
               <span className={styles.rowText}>
                 <span className={styles.rowTitle}>{t("defaultsTitle")}</span>
-                <span className={styles.rowMeta}>{t("defaultsMeta")}</span>
+                <span className={styles.rowMeta}>{t(onMac ? "defaultsOnMac" : "defaultsMeta")}</span>
               </span>
               <Button onClick={() => openSetup(true)}>{t("repoSetup")}</Button>
             </div>

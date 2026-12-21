@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
+import { useRecordOnMac } from "../../shared/recordPlace";
 import { NO_IMAGE, useImportDesign, useApproveDesign, useSkipDesign, useStartDesign, useReopenDesign } from "./api";
 import { Board, BeforeAfter } from "./Board";
 import { Canvas } from "./Canvas";
@@ -17,7 +18,7 @@ const text: Dict<
   | "stepRead" | "stepDraft" | "stepPick" | "stepBuild" | "progress" | "startTitle" | "lead" | "designSystem" | "componentsIn"
   | "noTokens" | "direction" | "optional" | "briefPlaceholder" | "draft3" | "addImage" | "skip" | "hint" | "approved"
   | "noDesigns" | "approveSpecFirst" | "skipped" | "rounds"
-  | "isApproved" | "buildFollows" | "tellAgent" | "allOptions" | "approveThis" | "ownDesign" | "askedFor" | "saved" | "committed" | "tip"
+  | "isApproved" | "buildFollows" | "tellAgent" | "allOptions" | "approveThis" | "ownDesign" | "askedFor" | "saved" | "committed" | "notCommitted" | "tip"
   | "designAgain" | "designAgainHint" | "uiKit" | "rules" | "board" | "canvas" | "view" | "wider" | "narrower"
 > = {
   en: {
@@ -61,6 +62,7 @@ const text: Dict<
     askedFor: "Asked for: “{brief}”",
     saved: "Saved",
     committed: "Committed with this feature when you ship.",
+    notCommitted: "Kept in the feature folder and left out of commits.",
     tip: "Pick an option, or describe what to change in the chat for another round.",
   },
   ko: {
@@ -104,6 +106,7 @@ const text: Dict<
     askedFor: "요청: “{brief}”",
     saved: "저장됨",
     committed: "출시할 때 이 기능과 함께 커밋돼요.",
+    notCommitted: "기능 폴더에만 두고 커밋에는 넣지 않아요.",
     tip: "시안을 고르거나, 채팅에서 고칠 점을 말하면 한 번 더 그려요.",
   },
 };
@@ -210,6 +213,7 @@ function Start({ repo, feature }: { repo: string; feature: FeatureView }) {
 
 export function DesignPanel({ repo, feature, wide, onWide }: { repo: string; feature: FeatureView; wide?: boolean; onWide?: (wide: boolean) => void }) {
   const t = useT(text);
+  const onMac = useRecordOnMac(repo);
   const [view, setView] = useState<"board" | "canvas">("board");
   const design = feature.design;
   const rounds = design?.rounds ?? [];
@@ -338,7 +342,7 @@ export function DesignPanel({ repo, feature, wide, onWide }: { repo: string; fea
         <code className={styles.path}>
           threadline/designs/{design?.screen}/v{current?.round}/
         </code>
-        <span className={styles.footNote}>{t("committed")}</span>
+        <span className={styles.footNote}>{t(onMac ? "notCommitted" : "committed")}</span>
         <span className={styles.spacer} />
         {!locked && !current?.running && (
           <Button kind="ghost" disabled={skip.isPending} onClick={() => skip.mutate(undefined)}>

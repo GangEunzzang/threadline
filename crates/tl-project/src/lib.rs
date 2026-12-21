@@ -17,7 +17,28 @@ use tl_core::{DesignSources, Preview, ScanScope};
 const SKIP: &[&str] = &["node_modules", ".git", "target", "dist", "build", ".next", ".threadline", "coverage", "vendor"];
 const COMPONENT_DIRS: &[&str] = &["src/components", "src/ui", "src/shared/ui", "components", "app/components", "src/lib/components", "ui"];
 
-pub struct LocalProject;
+pub struct LocalProject {
+    records: std::sync::Arc<dyn tl_core::ports::Records>,
+}
+
+impl LocalProject {
+    pub fn new(records: std::sync::Arc<dyn tl_core::ports::Records>) -> Self {
+        Self { records }
+    }
+
+    /// A repository path, with `threadline/…` ones looked up where the record is kept.
+    fn at(&self, dir: &Path, path: &str) -> PathBuf {
+        if tl_core::record::is_record_path(path) { self.records.path(dir, path) } else { dir.join(path) }
+    }
+}
+
+impl Default for LocalProject {
+    fn default() -> Self {
+        Self::new(tl_core::ports::in_repo())
+    }
+}
+
+const MANAGED_TOKENS: &str = "threadline/design-system/tokens.css";
 
 impl Project for LocalProject {
     fn preview(&self, dir: &Path) -> Option<Preview> {
@@ -25,15 +46,15 @@ impl Project for LocalProject {
     }
 
     fn design_sources(&self, dir: &Path, scope: &ScanScope) -> DesignSources {
-        design_sources(dir, scope)
+        design_sources_at(dir, scope, &self.records.path(dir, MANAGED_TOKENS))
     }
 
     fn stacks(&self, dir: &Path, scope: &ScanScope) -> tl_core::StackHints {
-        stacks::stacks(dir, scope)
+        stacks::stacks_at(dir, scope, &self.records.path(dir, "threadline/journeys/maestro"))
     }
 
     fn has_file(&self, dir: &Path, path: &str) -> bool {
-        dir.join(path).exists()
+        self.at(dir, path).exists()
     }
 
     fn share(&self, from: &Path, to: &Path, link: bool) -> tl_core::ports::PortResult<tl_core::machine::Shared> {
@@ -42,7 +63,7 @@ impl Project for LocalProject {
 
     fn write_file(&self, dir: &Path, path: &str, body: &str, executable: bool) -> tl_core::ports::PortResult<()> {
         let err = |e: std::io::Error| tl_core::ports::PortError(e.to_string());
-        let target = dir.join(path);
+        let target = self.at(dir, path);
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).map_err(err)?;
         }
@@ -140,8 +161,12 @@ fn defines_tokens(text: &str) -> bool {
 }
 
 pub fn design_sources(dir: &Path, scope: &ScanScope) -> DesignSources {
+    design_sources_at(dir, scope, &dir.join(MANAGED_TOKENS))
+}
+
+/// `managed` is the repository's own token file, which may be kept outside it.
+pub fn design_sources_at(dir: &Path, scope: &ScanScope, managed: &Path) -> DesignSources {
     let files = scan_files(dir, scope, 5);
-    let managed = dir.join("threadline/design-system/tokens.css");
     let mut tokens: Vec<String> = files
         .iter()
         .filter(|p| p.extension().is_some_and(|e| e == "css" || e == "scss"))
@@ -150,8 +175,9 @@ pub fn design_sources(dir: &Path, scope: &ScanScope) -> DesignSources {
         .collect();
     tokens.sort();
     if managed.exists() {
-        tokens.retain(|t| t != "threadline/design-system/tokens.css");
-        tokens.insert(0, "threadline/design-system/tokens.css".into());
+        let shown = managed.strip_prefix(dir).map_or_else(|_| managed.to_string_lossy().into_owned(), |r| r.to_string_lossy().into_owned());
+        tokens.retain(|t| *t != shown);
+        tokens.insert(0, shown);
     }
     tokens.truncate(8);
     let app = scope.app.as_deref().map(|a| dir.join(a)).filter(|d| d.is_dir());

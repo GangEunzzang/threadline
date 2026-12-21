@@ -24,6 +24,18 @@ pub enum Request {
     RepoSetup { repo: String },
     #[serde(rename = "config.save")]
     ConfigSave { repo: String, config: Box<RepoConfig> },
+    /// Where the repository's `threadline/` record is kept: in the repository, or on this Mac only.
+    #[serde(rename = "record.get")]
+    RecordGet { repo: String },
+    /// Moves the record between the repository and this Mac. `committed` says what happens to record files git already has.
+    #[serde(rename = "record.set")]
+    RecordSet {
+        repo: String,
+        mode: tl_core::RecordMode,
+        #[serde(default)]
+        #[ts(optional)]
+        committed: Option<tl_core::Committed>,
+    },
     #[serde(rename = "sample.create")]
     SampleCreate,
     #[serde(rename = "agents.detect")]

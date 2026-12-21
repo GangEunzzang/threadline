@@ -9,7 +9,28 @@ const text: Dict<"cancel"> = {
 };
 
 /** For actions that can't be undone: a merge, a deploy to production, a permanent delete. */
-export function ConfirmDialog({ title, children, action, danger, busy, wide, onConfirm, onClose }: { title: string; children: ReactNode; action: string; danger?: boolean; busy?: boolean; wide?: boolean; onConfirm: () => void; onClose: () => void }) {
+export function ConfirmDialog({
+  title,
+  children,
+  action,
+  danger,
+  busy,
+  wide,
+  other,
+  onConfirm,
+  onClose,
+}: {
+  title: string;
+  children: ReactNode;
+  action: string;
+  danger?: boolean;
+  busy?: boolean;
+  wide?: boolean;
+  /** A second way to go on, next to the main one. */
+  other?: { label: string; onClick: () => void };
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
   const t = useT(text);
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -26,6 +47,11 @@ export function ConfirmDialog({ title, children, action, danger, busy, wide, onC
         <Button kind="ghost" onClick={() => ref.current?.close()} autoFocus>
           {t("cancel")}
         </Button>
+        {other && (
+          <Button disabled={busy} onClick={other.onClick}>
+            {other.label}
+          </Button>
+        )}
         <Button kind={danger ? "danger" : "primary"} disabled={busy} onClick={onConfirm}>
           {action}
         </Button>

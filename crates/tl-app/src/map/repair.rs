@@ -16,11 +16,14 @@ fn clip(text: &str, max: usize) -> String {
     format!("{}\n…", &text[..end])
 }
 
-fn prompt(s: &MapScreen, failed: &MapRun, causes: &[ChangeCause], diff: &str) -> String {
-    let mut text = format!(
-        "The {} screen ({}) changed on purpose, and its journey now fails. Update the journey so it checks the screen as it is now: the steps and pass condition of screen \"{}\" in threadline/map.json, and the test or script its command runs. Don't change the app's own code.\n\n",
-        s.name, s.route, s.id
-    );
+/// `map_in_folder`: the map is a file of the feature folder, so the agent can change the journey's steps there too.
+fn prompt(s: &MapScreen, failed: &MapRun, causes: &[ChangeCause], diff: &str, map_in_folder: bool) -> String {
+    let what = if map_in_folder {
+        format!("the steps and pass condition of screen \"{}\" in threadline/map.json, and the test or script its command runs", s.id)
+    } else {
+        "the test or script its command runs".to_string()
+    };
+    let mut text = format!("The {} screen ({}) changed on purpose, and its journey now fails. Update the journey so it checks the screen as it is now: {what}. Don't change the app's own code.\n\n", s.name, s.route);
     text.push_str("Journeys on this screen:\n");
     for j in &s.journeys {
         text.push_str(&format!("- {}", j.name));
@@ -92,7 +95,7 @@ impl App {
             return Err(AppError::Rejected(t!("An agent is already updating this screen's journeys.", "이미 에이전트가 이 화면의 사용 흐름을 고치는 중")));
         }
         let diff = self.diff_since(&s, &causes);
-        let text = prompt(&s, &failed, &causes, &diff);
+        let text = prompt(&s, &failed, &causes, &diff, !self.record_private());
         let feature = self.create_feature(&t!(
             "Update the {} journey\nThe {} screen changed and its journey fails. Update the journey to match the screen as it is now, without changing the app.",
             "{} 사용 흐름 고치기\n{} 화면이 바뀌어 사용 흐름이 실패함. 앱은 그대로 두고 사용 흐름을 지금 화면에 맞게 고치기",

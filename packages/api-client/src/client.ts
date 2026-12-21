@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { DaemonEvent } from "./generated/DaemonEvent";
+import type { RecordView } from "./generated/RecordView";
 import type { AndroidView } from "./generated/AndroidView";
 import type { PingSent } from "./generated/PingSent";
 import type { PingView } from "./generated/PingView";
@@ -133,6 +134,8 @@ export type Results = {
   "repo.relocate": RepoInfo;
   "repo.setup": SetupReport;
   "config.save": SetupReport;
+  "record.get": RecordView;
+  "record.set": RecordView;
   "sample.create": SampleCreated;
   "agents.detect": Detection[];
   "agents.usage": UsageReport[];

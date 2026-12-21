@@ -1,10 +1,14 @@
+mod records;
+
+pub use records::{main_checkout, LocalRecords};
+use std::sync::Arc;
 use tl_core::t;
 use rusqlite::{params, Connection};
 use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
 use tl_core::event::EVENT_VERSION;
-use tl_core::ports::{ConfigFile, DesignFiles, EventStore, PortError, PortResult, SpecFiles};
+use tl_core::ports::{ConfigFile, DesignFiles, EventStore, PortError, PortResult, Records, SpecFiles};
 use tl_core::{DesignVariant, RepoConfig};
 use tl_core::terminal::TermLayout;
 use tl_core::{Event, EventKind, FeatureId};
@@ -289,24 +293,48 @@ impl EventStore for SqliteEventStore {
     }
 }
 
-pub struct RepoSpecFiles;
+pub struct RepoSpecFiles {
+    records: Arc<dyn Records>,
+}
 
-impl SpecFiles for RepoSpecFiles {
-    fn write(&self, root: &Path, feature: &FeatureId, title: &str, body: &str) -> PortResult<()> {
-        let dir = root.join("threadline").join("specs");
-        fs::create_dir_all(&dir).map_err(err)?;
-        let text = format!("---\nid: {feature}\ntitle: {title}\nstatus: approved\n---\n\n{}\n", body.trim_end());
-        fs::write(dir.join(format!("{feature}.md")), text).map_err(err)
+impl RepoSpecFiles {
+    pub fn new(records: Arc<dyn Records>) -> Self {
+        Self { records }
     }
 }
 
-pub struct RepoConfigFile;
+impl SpecFiles for RepoSpecFiles {
+    fn write(&self, root: &Path, feature: &FeatureId, title: &str, body: &str) -> PortResult<()> {
+        let file = self.records.path(root, &format!("threadline/specs/{feature}.md"));
+        if let Some(dir) = file.parent() {
+            fs::create_dir_all(dir).map_err(err)?;
+        }
+        let text = format!("---\nid: {feature}\ntitle: {title}\nstatus: approved\n---\n\n{}\n", body.trim_end());
+        fs::write(file, text).map_err(err)
+    }
+}
+
+pub struct RepoConfigFile {
+    records: Arc<dyn Records>,
+}
+
+impl RepoConfigFile {
+    pub fn new(records: Arc<dyn Records>) -> Self {
+        Self { records }
+    }
+}
+
+impl Default for RepoConfigFile {
+    fn default() -> Self {
+        Self::new(tl_core::ports::in_repo())
+    }
+}
 
 const CONFIG: &str = "threadline/config.json";
 
 impl ConfigFile for RepoConfigFile {
     fn read(&self, root: &Path) -> PortResult<Option<RepoConfig>> {
-        match fs::read_to_string(root.join(CONFIG)) {
+        match fs::read_to_string(self.records.path(root, CONFIG)) {
             Ok(text) => serde_json::from_str(&text).map(Some).map_err(|e| err(format!("{CONFIG}: {e}"))),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(err(e)),
@@ -314,7 +342,7 @@ impl ConfigFile for RepoConfigFile {
     }
 
     fn write(&self, root: &Path, config: &RepoConfig) -> PortResult<()> {
-        let path = root.join(CONFIG);
+        let path = self.records.path(root, CONFIG);
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir).map_err(err)?;
         }
@@ -578,9 +606,9 @@ mod tests {
     fn config_round_trips_and_is_optional() {
         let root = std::env::temp_dir().join(format!("tl-store-config-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
-        assert_eq!(RepoConfigFile.read(&root).expect("reads"), None);
+        assert_eq!(RepoConfigFile::default().read(&root).expect("reads"), None);
         let config = RepoConfig { checks: Some("npm test".into()), ..RepoConfig::default() };
-        RepoConfigFile.write(&root, &config).expect("writes");
-        assert_eq!(RepoConfigFile.read(&root).expect("reads"), Some(config));
+        RepoConfigFile::default().write(&root, &config).expect("writes");
+        assert_eq!(RepoConfigFile::default().read(&root).expect("reads"), Some(config));
     }
 }

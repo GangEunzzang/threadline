@@ -11,6 +11,7 @@ pub mod files;
 pub mod features;
 pub mod library;
 pub mod qa;
+pub mod record;
 pub mod release;
 pub mod resources;
 pub mod housekeeping;
@@ -56,6 +57,8 @@ pub type Publish = Arc<dyn Fn(&Event) + Send + Sync>;
 
 pub struct Ports {
     pub store: Arc<dyn EventStore>,
+    /// Where the repository's `threadline/` record is kept.
+    pub records: Arc<dyn tl_core::ports::Records>,
     pub specs: Arc<dyn SpecFiles>,
     pub vcs: Arc<dyn Vcs>,
     pub clock: Arc<dyn Clock>,

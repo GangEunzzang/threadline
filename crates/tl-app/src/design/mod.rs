@@ -41,6 +41,11 @@ impl App {
     pub(crate) fn design_context(&self, feature: &FeatureView, options: &mut SendOptions) -> (tl_core::DesignSources, bool) {
         let worktree_hint = feature.last_run.as_ref().map(|r| r.worktree.clone());
         let mut sources = self.inner.ports.project.design_sources(worktree_hint.as_deref().map(Path::new).unwrap_or(&self.inner.repo), &self.scan_scope());
+        for token in sources.tokens.iter().filter(|t| Path::new(t).is_absolute()) {
+            if !options.attachments.contains(token) {
+                options.attachments.push(token.clone());
+            }
+        }
         let config = self.inner.ports.config.read(&self.inner.repo).ok().flatten().unwrap_or_default();
         let live = config.preview.as_ref().is_some_and(|p| !p.command.trim().is_empty());
         for guide in &config.design_guides {

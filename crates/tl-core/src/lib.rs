@@ -53,6 +53,7 @@ pub mod review;
 pub mod secrets;
 pub mod prototype;
 pub mod ready;
+pub mod record;
 pub mod starter;
 pub mod session;
 pub mod spec;
@@ -79,6 +80,7 @@ pub use event::{DesignVariant, Event, EventKind, FileChange, LiveOption, RunPurp
 pub use feature::{CriteriaView, QuestionView, ChecksView, ScreenCheckView, DesignRound, DesignView, PinView, VariantVersion, FeatureGroup, FeatureView, PausedRun, RunState, ShipOptions, ShipView, AgentAsk, AskKind, ReplyDraftView};
 pub use ids::{FeatureId, RunId};
 pub use prompts::SavedPrompt;
+pub use record::{Committed, RecordMode, RecordView};
 pub use browser::{BrowserProfile, BrowserView, CookieSource};
 pub use secrets::{EnvFileView, EnvNeeds, EnvRow, EnvSource, ProviderStatus, Redactor, RunEnvView};
 pub use model::{AgentModels, ContextView, ModelChoice, ModelOption, ModelsView};
