@@ -268,6 +268,24 @@ pub const TOOLS: &[Tool] = &[
         run: map_results,
     },
     Tool {
+        name: "get_context",
+        title: "Get context",
+        description: "One compact briefing before working somewhere: the rules that apply (most specific first, from AGENTS.md, CLAUDE.md, skills and the docs they point to), linked docs with one-line summaries and paths, recent changes, open work and known failing checks. `query` is an area name, a path, an issue key (ABC-123, FEAT-3, #45) or words; leave it out for the whole repository. `budget` cuts it to about that many tokens (default 1200).",
+        schema: || schema(json!({ "query": { "type": "string" }, "budget": { "type": "integer", "minimum": 200, "maximum": 20000 } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: get_context,
+    },
+    Tool {
+        name: "list_rules",
+        title: "List rules",
+        description: "The repository's agent rule files by layer (global, team, personal): instruction files, skills, subagents, commands and the docs they point to, each with its key rules and the areas it applies to.",
+        schema: || schema(json!({}), &[]),
+        read_only: true,
+        destructive: false,
+        run: list_rules,
+    },
+    Tool {
         name: "tidy_suggestions",
         title: "Tidy suggestions",
         description: "Clean-ups of the feature map and docs index the agent proposed and nobody has decided yet: each with its id, group (map or docs), change, reason, and before → after. Whether a look is running.",
@@ -1175,6 +1193,22 @@ fn tidy_lines(v: &Value) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+fn get_context(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let query = args["query"].as_str().unwrap_or("").to_string();
+    let budget = args["budget"].as_u64().map(|b| b.min(u64::from(u32::MAX)) as u32);
+    let v = s.call(Request::ContextGet { repo, query, budget })?;
+    let brief: tl_core::context::Briefing = serde_json::from_value(v.clone()).map_err(|e| Fail::from(e.to_string()))?;
+    Ok(Reply::new(tl_core::context::markdown(&brief), v))
+}
+
+fn list_rules(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let v = s.call(Request::RulesGet { repo })?;
+    let files: Vec<Value> = v["files"].as_array().into_iter().flatten().map(|f| json!({ "path": f["path"], "layer": f["layer"], "kind": f["kind"], "title": f["title"], "rules": f["rules"], "applies": f["applies"], "areas": f["areas"] })).collect();
+    Ok(Reply::new(crate::rules_text(&v), json!({ "files": files, "findings": v["findings"].as_array().map(Vec::len).unwrap_or(0), "asks": v["asks"].as_array().map(Vec::len).unwrap_or(0) })))
 }
 
 fn work_threads(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
