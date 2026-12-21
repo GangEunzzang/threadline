@@ -358,9 +358,10 @@
                 "Fire Codex's hook on main without a session id",
                 "Fire hooks in a repository that isn't collected and in a Threadline feature folder",
                 "Fire a hook where nothing is collected, then one the background service can't hear",
-                "threadline threads, threads find and threads show"
+                "threadline threads, threads find and threads show",
+                "Settings → Delete what was collected"
               ],
-              "pass_when": "The Codex session shows as working on the main thread, the other two are ignored, the hook neither starts the service nor leaves files where nothing is collected, a call the service couldn't hear is kept and read once it is back, and the command line finds a thread by issue key and by pull request address",
+              "pass_when": "The Codex session shows as working on the main thread, the other two are ignored, the hook neither starts the service nor leaves files where nothing is collected, a call the service couldn't hear is kept and read once it is back, the command line finds a thread by issue key and by pull request address, and deleting removes the stored sessions while collecting stays on",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs threads"
             },
@@ -371,9 +372,9 @@
                 "Turn collecting on",
                 "All work",
                 "Open the thread",
-                "Settings"
+                "Settings: a broken issue pattern, then a new one"
               ],
-              "pass_when": "The branch shows as one collected thread with its commits and changed folders, no empty section shows, and Settings says pull requests come from merge commits",
+              "pass_when": "The branch shows as one collected thread with its commits and changed folders, no empty section shows, Settings says pull requests come from merge commits, and a pattern that isn't a regular expression is refused",
               "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs threads"
             }

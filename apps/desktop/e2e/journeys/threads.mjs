@@ -173,8 +173,11 @@ export default {
       outsideHistory(t, repo);
       agentHomes(t);
       await t.open(repo);
+      savedSession(t, t.repo);
       await t.rpc("capture.set", { repo: t.repo, settings: { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 } });
-      dataDir = dirname(dirname((await collected(t)).stored.dir));
+      const view = await collected(t);
+      if (view.stored.sessions !== 1 || view.transcripts !== 1) throw new Error(`the saved session wasn't read: ${JSON.stringify(view)}`);
+      dataDir = dirname(dirname(view.stored.dir));
     });
     await t.step("A Codex prompt on main, with no session id of its own", async () => {
       fireHook(t, dataDir, "codex", t.repo, "UserPromptSubmit", { prompt: "why does the ruff bump change import order?" });
@@ -211,6 +214,22 @@ export default {
       const shown = await tl(t, "threads", "show", "NEX-41");
       for (const part of ["#11 Bulk export of orders (merged)", "#14 Retry failed exports (open)", "Changed: app/orders", "retry a failed export"]) if (!shown.includes(part)) throw new Error(`threads show lacks "${part}":\n${shown}`);
     });
+    await t.step("Delete what was collected: the sessions go, the choice stays", async () => {
+      await t.tap(t.page.locator("aside").getByRole("button", { name: "Settings", exact: true }));
+      const section = main(t).getByRole("region", { name: /Work outside Threadline/ });
+      await section.scrollIntoViewIfNeeded();
+      await t.see(section.getByText(/3 sessions · 4 prompts/));
+      await t.tap(section.getByRole("button", { name: "Delete what was collected" }));
+      await t.see(t.page.getByRole("dialog").getByText(/are deleted from this Mac/));
+      await t.tap(t.page.getByRole("dialog").getByRole("button", { name: "Delete what was collected" }));
+      await t.see(section.getByText("Nothing stored yet."));
+      const view = await t.rpc("capture.get", { repo: t.repo });
+      if (view.stored.sessions !== 0 || !view.settings.on) throw new Error(JSON.stringify(view));
+      if ((await t.rpc("capture.live")).length) throw new Error("a deleted session still shows as live");
+      await t.rpc("capture.collect", { repo: t.repo });
+      const again = await collected(t);
+      if (again.stored.sessions !== 0 || again.commits !== 9) throw new Error(`reading again brought deleted sessions back, or lost the history: ${JSON.stringify(again)}`);
+    });
   },
   "Collected work on a repository with only commits": async (t) => {
     await t.step("A sparse app: no remote, no pull requests, no agent sessions", async () => {
@@ -238,6 +257,17 @@ export default {
       const section = main(t).getByRole("region", { name: /Work outside Threadline/ });
       await section.scrollIntoViewIfNeeded();
       await t.see(section.getByText(/no origin remote, so pull requests come from merge commits/));
+    });
+    await t.step("An issue pattern that isn't a regular expression is refused", async () => {
+      const section = main(t).getByRole("region", { name: /Work outside Threadline/ });
+      const field = section.getByLabel("Issue key pattern");
+      await field.fill("([A-Z");
+      await field.press("Enter");
+      await t.see(section.getByText(/isn't a regular expression/));
+      if ((await t.rpc("capture.get", { repo: t.repo })).settings.issue_pattern !== "[A-Z][A-Z0-9]+-\\d+") throw new Error("a broken pattern was saved");
+      await field.fill("#\\d+");
+      await field.press("Enter");
+      await t.until(async () => (await t.rpc("capture.get", { repo: t.repo })).settings.issue_pattern === "#\\d+", { what: "the new pattern to be saved" });
     });
   },
 };

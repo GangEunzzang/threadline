@@ -25,11 +25,15 @@ pub struct CaptureSettings {
     pub issue_pattern: String,
     /// How far back git history, pull requests and saved sessions are read.
     pub backfill_days: u32,
+    /// Saved sessions that ended before this aren't read: set when what was collected is deleted, so it doesn't come back.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional, type = "number"))]
+    pub since_ms: i64,
 }
 
 impl Default for CaptureSettings {
     fn default() -> Self {
-        Self { on: false, issue_pattern: DEFAULT_PATTERN.into(), backfill_days: DEFAULT_DAYS }
+        Self { on: false, issue_pattern: DEFAULT_PATTERN.into(), backfill_days: DEFAULT_DAYS, since_ms: 0 }
     }
 }
 
@@ -1107,7 +1111,7 @@ mod tests {
         assert_eq!(all[0].issue_key.as_deref(), Some("#88"));
         assert_eq!(all[0].adopted, Some(FeatureId::from_number(4)));
         assert!(CaptureSettings { issue_pattern: "([A-Z".into(), ..Default::default() }.cleaned().is_err());
-        assert_eq!(CaptureSettings { issue_pattern: "  ".into(), backfill_days: 9_999, on: true }.cleaned().expect("defaults"), CaptureSettings { on: true, issue_pattern: DEFAULT_PATTERN.into(), backfill_days: 365 });
+        assert_eq!(CaptureSettings { issue_pattern: "  ".into(), backfill_days: 9_999, on: true, since_ms: 7 }.cleaned().expect("defaults"), CaptureSettings { on: true, issue_pattern: DEFAULT_PATTERN.into(), backfill_days: 365, since_ms: 7 });
     }
 
     #[test]

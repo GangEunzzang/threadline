@@ -90,6 +90,7 @@ impl App {
     pub fn set_capture(&self, settings: CaptureSettings) -> AppResult<()> {
         let settings = settings.cleaned().map_err(|e| AppError::Rejected(t!("That issue pattern isn't a regular expression: {e}", "이슈 패턴이 정규식이 아니에요: {e}")))?;
         let before = self.capture_settings();
+        let settings = CaptureSettings { since_ms: before.since_ms, ..settings };
         self.inner.ports.capture.save_settings(self.repo(), &settings)?;
         if settings.on && (!before.on || before.backfill_days != settings.backfill_days) {
             self.collect(true);
@@ -98,8 +99,11 @@ impl App {
         Ok(())
     }
 
+    /// Deletes what was collected. Sessions the agents saved before now aren't read again; history and pull requests are.
     pub fn forget_capture(&self) -> AppResult<()> {
-        self.inner.ports.capture.forget(self.repo())?;
+        let store = &self.inner.ports.capture;
+        store.forget(self.repo())?;
+        store.save_settings(self.repo(), &CaptureSettings { since_ms: self.inner.ports.clock.now_ms(), ..store.settings(self.repo()) })?;
         self.capture_changed();
         Ok(())
     }
@@ -183,7 +187,7 @@ impl App {
             transcripts: last.map_or(0, |b| b.transcripts),
         };
         if read_sessions {
-            backfill.transcripts = self.read_saved_sessions(now - i64::from(settings.backfill_days) * DAY_MS);
+            backfill.transcripts = self.read_saved_sessions((now - i64::from(settings.backfill_days) * DAY_MS).max(settings.since_ms));
             backfill.transcripts_at_ms = now;
         }
         let _ = ports.capture.save_backfill(repo, &backfill);

@@ -15,4 +15,8 @@ issue_pattern: string,
 /**
  * How far back git history, pull requests and saved sessions are read.
  */
-backfill_days: number, };
+backfill_days: number, 
+/**
+ * Saved sessions that ended before this aren't read: set when what was collected is deleted, so it doesn't come back.
+ */
+since_ms?: number, };
