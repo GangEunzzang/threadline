@@ -333,6 +333,15 @@ pub const TOOLS: &[Tool] = &[
         run: work_thread,
     },
     Tool {
+        name: "pr_checks",
+        title: "Remote CI of a pull request",
+        description: "The checks on a pull request's latest commit, and when one failed: the failing step, the names of the failed tests and the last lines of the failing job's log, cut down to what matters. Pass `pr` (a number like 214, its address, or its branch); without it you get your open pull requests in the repository with their state (running, failed with the failing jobs, passed, ready to merge with the review state). Fix a failure from this log and push; don't rerun the whole suite locally.",
+        schema: || schema(json!({ "pr": { "type": "string", "description": "The pull request: its number, `#214`, its address or its branch." } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: pr_checks,
+    },
+    Tool {
         name: "get_screenshot",
         title: "Get a screenshot",
         description: "A screenshot (or other file) from a map run, by run id and file name from map_results. Images come back as images.",
@@ -1298,6 +1307,22 @@ fn work_thread(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     };
     let v = s.call(Request::ThreadsGet { repo, id })?;
     Ok(Reply::new(show::thread(&v), v))
+}
+
+fn pr_checks(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    match text(args, "pr").map(str::trim).filter(|p| !p.is_empty()) {
+        Some(pr) => {
+            let v = s.call(Request::CiGet { repo, pr: pr.to_string() })?;
+            let detail: tl_core::ci::CiDetail = parse(v.clone())?;
+            Ok(Reply::new(show::ci(&detail), v))
+        }
+        None => {
+            let v = s.call(Request::CiList { repo, refresh: Some(true) })?;
+            let view: tl_core::ci::CiView = parse(v.clone())?;
+            Ok(Reply::new(show::ci_list(&view), v))
+        }
+    }
 }
 
 fn tidy_suggestions(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
