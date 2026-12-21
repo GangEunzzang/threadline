@@ -921,6 +921,10 @@ pub trait AgentDriver: Send + Sync {
     fn saved_sessions(&self, root: &Path, since_ms: i64) -> Vec<crate::session::SavedSession> {
         self.sessions(root, "").into_iter().filter(|s| s.updated_ms >= since_ms).filter_map(|s| self.transcript(&s.id)).map(crate::session::SavedSession::from_transcript).collect()
     }
+    /// The transcript with turn `around` in it, when the newest turns alone would leave it out.
+    fn transcript_around(&self, id: &str, _around: u32) -> Option<crate::session::Transcript> {
+        self.transcript(id)
+    }
     fn transcript(&self, _id: &str) -> Option<crate::session::Transcript> {
         None
     }

@@ -323,6 +323,29 @@ pub const TOOLS: &[Tool] = &[
         run: work_threads,
     },
     Tool {
+        name: "search_sessions",
+        title: "Search every agent session",
+        description: "Full-text search over what was asked, what agents said and their tool calls in every Claude Code and Codex session of a repository and its worktrees, wherever the session was started (Threadline, a terminal, an editor, sessions collected from outside). Finds words, \"quoted phrases\", file names, issue keys and addresses such as a pull request link. Results are grouped by session, newest first, with up to three matching messages each (`#n` is the message's place in the session); `feature` names the Threadline feature the session belongs to, `thread` a collected thread. `next` is the cursor for the following page. While `indexing` is set, session files are still being read: call again for the rest.",
+        schema: || {
+            schema(
+                json!({
+                    "query": { "type": "string", "description": "Words that must all appear in one message; put a phrase in double quotes." },
+                    "all_repos": { "type": "boolean", "description": "Search every repository opened lately instead of one." },
+                    "agent": { "type": "string", "description": "Only this agent: claude or codex." },
+                    "role": { "type": "string", "enum": ["user", "agent", "tool"], "description": "Only what the person asked, what the agent said, or tool calls." },
+                    "since": { "type": "string", "description": "Only messages after this: 7d, 12h, 2w or a day like 2026-12-01." },
+                    "until": { "type": "string", "description": "Only messages before this, in the same form." },
+                    "cursor": { "type": "string", "description": "`next` from the page before." },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "Sessions per page (20 by default)." }
+                }),
+                &["query"],
+            )
+        },
+        read_only: true,
+        destructive: false,
+        run: search_sessions,
+    },
+    Tool {
         name: "work_thread",
         title: "One collected thread",
         description: "One thread from work_threads by id (`issue:ENG-482`, `branch:feat/x`), issue key or pull request number: what was asked in each session (full prompts), its commits with files, pull requests with state, changed folders and a timeline.",
@@ -1209,6 +1232,16 @@ fn work_threads(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
         None => s.call(Request::ThreadsList { repo })?,
     };
     Ok(Reply::new(show::threads(&v, "No collected threads. Collecting is turned on per repository in Settings → Work outside Threadline."), v))
+}
+
+fn search_sessions(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let text = |k: &str| args.get(k).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty());
+    let repo = if flag(args, "all_repos") { None } else { Some(s.repo(args)?) };
+    let filters = crate::SearchFilters { agent: text("agent"), role: text("role"), since: text("since"), until: text("until"), cursor: text("cursor"), limit: number(args, "limit").map(|n| n as u32) };
+    let q = crate::search_query(text("query").unwrap_or_default(), repo, filters)?;
+    let v = s.call(Request::SessionsSearch { search: q })?;
+    let page: tl_core::session_search::SessionSearchPage = parse(v.clone())?;
+    Ok(Reply::new(tl_core::session_search::compact(&page), v))
 }
 
 fn work_thread(s: &mut Session, args: &Value) -> Result<Reply, Fail> {

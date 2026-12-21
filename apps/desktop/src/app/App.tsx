@@ -199,7 +199,7 @@ function RepoScreens({ repo, view }: { repo: RepoInfo; view: View }) {
       {view.name === "releases" && <ReleasesScreen repo={repo} />}
       {view.name === "plugin" && <PluginPanelScreen key={view.id} repo={repo} id={view.id} />}
       {view.name === "automations" && <AutomationsScreen repo={repo} />}
-      {view.name === "sessions" && <SessionsScreen repo={repo} />}
+      {view.name === "sessions" && <SessionsScreen key={`${repo.path}:${view.query ?? ""}:${view.open?.id ?? ""}:${view.open?.n ?? ""}`} repo={repo} query={view.query} open={view.open ?? null} />}
     </>
   );
 }

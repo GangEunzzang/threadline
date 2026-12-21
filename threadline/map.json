@@ -2199,7 +2199,10 @@
           "files": [
             "apps/desktop/src/features/session-history",
             "apps/desktop/src/features/session/RewindPanel.tsx",
-            "apps/desktop/src/features/session/ChatRows.tsx"
+            "apps/desktop/src/features/session/ChatRows.tsx",
+            "crates/tl-core/src/session_search.rs",
+            "crates/tl-store/src/session_index.rs",
+            "crates/tl-daemon/src/session_search.rs"
           ],
           "journeys": [
             {
@@ -2213,6 +2216,31 @@
               ],
               "pass_when": "The transcript reads back and a feature is made from it",
               "watch_out": "Sessions are read from CLAUDE_CONFIG_DIR / CODEX_HOME; the harness points both at its own home",
+              "command": "node apps/desktop/e2e/run.mjs sessions"
+            },
+            {
+              "name": "Search every session",
+              "steps": [
+                "Claude Code sessions for two repositories in ~/.claude/projects",
+                "Sessions → search free shipping",
+                "Click the agent's reply",
+                "I asked, then Tool calls",
+                "All repositories",
+                "⌘K → threshold lives"
+              ],
+              "pass_when": "Matches are grouped by session with the words marked, a click opens the transcript at that message, the role and repository filters narrow them, and ⌘K opens the same message",
+              "watch_out": "The index lives in the app data (search/sessions.db) and is filled by the search itself; a first search over large histories answers while it is still reading",
+              "command": "node apps/desktop/e2e/run.mjs sessions"
+            },
+            {
+              "name": "Search with no sessions",
+              "steps": [
+                "The sparse pocket repository",
+                "Sessions",
+                "Search free shipping"
+              ],
+              "pass_when": "The empty state says there is nothing to search yet, in light and dark",
+              "watch_out": "",
               "command": "node apps/desktop/e2e/run.mjs sessions"
             },
             {

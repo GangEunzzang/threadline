@@ -120,7 +120,11 @@ macOS asks once to let Threadline control your computer (Privacy & Security → 
 
 **Sessions** in the sidebar lists every Claude Code and Codex chat for this repository and its feature folders, including ones you started in a terminal or your editor. Threadline reads them from `~/.claude/projects` and `~/.codex/sessions`; nothing is copied.
 
-- Search finds words anywhere in the messages. Filter by **In Threadline** or **Started outside**, and by agent.
+- Filter the list by **In Threadline** or **Started outside**, and by agent.
+- Type in the search box to search the full text of every session: what you asked, what the agent said and its tool calls. Results are grouped by session, newest first, with the words marked. Click a line to open the session at that message. Put a phrase in double quotes to match it exactly; file names, issue keys and addresses such as a pull request link work too.
+- **All repositories** searches every repository in the sidebar. **I asked**, **Agent said** and **Tool calls** narrow it to one side of the conversation, and the time menu to the past day, week, month or year.
+- ⌘K finds the same messages: matching sessions show under **Sessions**, and Enter opens one at the message.
+- The search index is a file in Threadline's app data on this Mac. It is filled from the agents' session files as you search; the first search over a long history says how far it is and shows the rest a moment later.
 - Click a session to read it. **Open FEAT-n** goes to the feature it belongs to.
 - **Continue in a new feature** takes a session over: Threadline makes a feature for it and the agent picks the conversation up in the feature's own folder. **Continue in a feature…** does the same in a feature you already have. A Claude Code session goes on in a copy, so the saved one stays as it was; a Codex thread is resumed as it is.
 

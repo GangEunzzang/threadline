@@ -140,6 +140,10 @@ impl AgentDriver for ClaudeCode {
         crate::sessions::claude_transcript(id)
     }
 
+    fn transcript_around(&self, id: &str, around: u32) -> Option<Transcript> {
+        crate::sessions::claude_transcript_around(id, Some(around))
+    }
+
     fn saved_sessions(&self, root: &std::path::Path, since_ms: i64) -> Vec<tl_core::session::SavedSession> {
         crate::sessions::claude_saved(root, since_ms)
     }

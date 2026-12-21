@@ -72,6 +72,7 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `get_screenshot` | A screenshot from a map run | — |
 | `get_ready_status` | What map runs wait for on this Mac | — |
 | `work_threads` | Work collected outside Threadline (agent sessions in other terminals, commits, pull requests), grouped by issue key, branch or pull request; `find` narrows it to an issue key, a pull request number or address, or text | `threadline threads` / `threads find <key>` |
+| `search_sessions` | Full-text search over every Claude Code and Codex session of a repository and its worktrees (what was asked, what agents said, tool calls), grouped by session with up to three matching messages each; `role`, `agent`, `since`, `until`, `all_repos`, `cursor` | `threadline search "<words>"` |
 | `work_thread` | One collected thread: what was asked in each session, its commits, pull requests, changed folders and timeline | `threadline threads show <key>` |
 | `tidy_suggestions` | Clean-ups of the map and docs index waiting for review | `threadline tidy` |
 | `tidy` | Ask the agent for clean-ups (`look: true`), or accept and reject them (needs `confirm: true`) | `threadline tidy run` / `accept` / `reject` |
@@ -265,6 +266,7 @@ arrives as your next message. When you are done, end with a short summary of wha
     threadline ship FEAT-4 --pr        open a pull request (--merge merges into the base branch)
     threadline map run <screen> --wait run a feature-map screen's journeys and wait (or: threadline wait --map <screen>)
     threadline map run --all --wait    run every screen, one after another (--failing, --out-of-date)
+    threadline search "free shipping"  full text of every agent session of the repository: what was asked, said and called (--all, --role user|agent|tool, --since 7d)
     threadline threads find ENG-12     work collected outside Threadline for an issue key, #pr, a pull request address or text (threadline threads lists all)
     threadline threads show ENG-12     one collected thread: sessions with what was asked, commits, pull requests, changed folders
     threadline tidy run --wait         ask the agent for clean-ups of the map and docs index, then list them (threadline tidy)

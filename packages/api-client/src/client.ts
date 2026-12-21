@@ -78,6 +78,7 @@ import type { NoteDraft } from "./generated/NoteDraft";
 import type { ReleasesView } from "./generated/ReleasesView";
 import type { RewindPreview } from "./generated/RewindPreview";
 import type { SessionRow } from "./generated/SessionRow";
+import type { SessionSearchPage } from "./generated/SessionSearchPage";
 import type { Transcript } from "./generated/Transcript";
 import type { ModelsView } from "./generated/ModelsView";
 import type { SavedPrompt } from "./generated/SavedPrompt";
@@ -481,6 +482,8 @@ export type Results = {
   "task.stop": null;
   "sessions.list": SessionRow[];
   "sessions.get": Transcript;
+  "sessions.search": SessionSearchPage;
+  "sessions.reindex": null;
   "sessions.adopt": FeatureView;
   "cloud.providers": CloudProvider[];
   "cloud.start": FeatureView;

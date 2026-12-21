@@ -1,6 +1,6 @@
-import type { SearchHit } from "@threadline/api-client";
+import type { SearchHit, SessionHit } from "@threadline/api-client";
 
-export type Group = "Features" | "Screens" | "Docs" | "Designs" | "Go to" | "Actions";
+export type Group = "Features" | "Screens" | "Docs" | "Designs" | "Sessions" | "Go to" | "Actions";
 export type Command = { id: string; label: string; hint?: string; tag?: string; group: Group; run: () => void; rank?: number };
 
 /** Prefix beats substring beats in-order letters; lower is better, null is no match. */
@@ -28,7 +28,7 @@ export function filterCommands(commands: Command[], query: string): Command[] {
 /** A local command's fit on the same 0–100 scale as `search.all`. */
 const fit = (s: number) => (s === 0 ? 90 : s < 3 ? 75 - (s - 1) * 100 : 30);
 
-const LIMITS: Record<Group, number> = { Features: 6, Screens: 6, Docs: 6, Designs: 4, "Go to": 5, Actions: 5 };
+const LIMITS: Record<Group, number> = { Features: 6, Screens: 6, Docs: 6, Designs: 4, Sessions: 4, "Go to": 5, Actions: 5 };
 
 /** Local commands and repository hits in one list: groups ordered by their best fit, a few items each. */
 export function mergeResults(commands: Command[], hits: Command[], query: string): Command[] {
@@ -60,4 +60,14 @@ export function hitTarget(h: SearchHit): { group: Group; to: HitTarget } | null 
     default:
       return null;
   }
+}
+
+/** Sessions rank under anything whose name fits, newest first: they match on what was said, not on a title. */
+export const SESSION_RANK = 40;
+
+/** A session search hit as a palette row: its title, and where and what matched as the hint. */
+export function sessionRow(h: SessionHit, untitled: string, here: string): { id: string; label: string; hint: string } {
+  const said = (h.messages[0]?.parts ?? []).map((p) => p.text).join("").trim();
+  const where = h.repo === here ? "" : `${h.repo_name} · `;
+  return { id: `session-${h.repo}-${h.agent}-${h.id}`, label: h.title.trim() || untitled, hint: `${where}${said}` };
 }

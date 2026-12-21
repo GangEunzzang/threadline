@@ -621,7 +621,13 @@ pub enum Request {
     #[serde(rename = "sessions.list")]
     SessionsList { repo: String, query: String },
     #[serde(rename = "sessions.get")]
-    SessionsGet { repo: String, agent: String, id: String },
+    SessionsGet { repo: String, agent: String, id: String, #[serde(default)] #[ts(optional)] around: Option<u32> },
+    /// Full-text search over every agent session of the repositories asked, grouped by session. Reads new and grown session files into the index first, a few seconds' worth per call.
+    #[serde(rename = "sessions.search")]
+    SessionsSearch { search: tl_core::session_search::SessionSearchQuery },
+    /// Empties the search index; the next search reads the session files again.
+    #[serde(rename = "sessions.reindex")]
+    SessionsReindex,
     #[serde(rename = "sessions.adopt")]
     SessionsAdopt { repo: String, agent: String, id: String, into: Option<FeatureId> },
     #[serde(rename = "files.list")]

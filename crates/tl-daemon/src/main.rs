@@ -24,6 +24,7 @@ mod monitor;
 mod repos;
 mod sample;
 mod server;
+mod session_search;
 
 use std::path::PathBuf;
 

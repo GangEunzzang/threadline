@@ -1,15 +1,15 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { call, type SearchHit } from "@threadline/api-client";
+import { call, type SearchHit, type SessionHit } from "@threadline/api-client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT, type Dict } from "../shared/i18n";
 import { useRoute } from "../shared/route";
 import styles from "./CommandPalette.module.css";
-import { filterCommands, hitTarget, mergeResults, score, type Command } from "./palette";
+import { filterCommands, hitTarget, mergeResults, score, SESSION_RANK, sessionRow, type Command } from "./palette";
 
-const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "none" | "move" | "open" | "close" | "Features" | "Screens" | "Docs" | "Designs" | "Go to" | "Actions" | "screen" | "doc" | "heading" | "design" | "inDoc"> = {
+const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "none" | "move" | "open" | "close" | "Features" | "Screens" | "Docs" | "Designs" | "Sessions" | "Go to" | "Actions" | "screen" | "doc" | "heading" | "design" | "inDoc" | "session" | "untitled" | "allSessions" | "allSessionsHint"> = {
   en: {
     palette: "Command palette",
-    placeholder: "Search features, screens, docs, pages and actions…",
+    placeholder: "Search features, screens, docs, sessions, pages and actions…",
     jumpPlaceholder: "Jump to a feature…",
     search: "Search commands",
     none: "Nothing matches “{query}”.",
@@ -27,10 +27,15 @@ const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "non
     heading: "Section",
     design: "Design",
     inDoc: "in {title}",
+    Sessions: "Sessions",
+    session: "Session",
+    untitled: "Untitled session",
+    allSessions: "Search every agent session for “{query}”",
+    allSessionsHint: "Session history",
   },
   ko: {
     palette: "명령 팔레트",
-    placeholder: "기능, 화면, 문서, 페이지, 동작 검색…",
+    placeholder: "기능, 화면, 문서, 세션, 페이지, 동작 검색…",
     jumpPlaceholder: "기능으로 바로 가기…",
     search: "명령 검색",
     none: "“{query}”와 맞는 항목이 없어요.",
@@ -48,6 +53,11 @@ const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "non
     heading: "문단",
     design: "디자인",
     inDoc: "{title} 안",
+    Sessions: "세션",
+    session: "세션",
+    untitled: "제목 없는 세션",
+    allSessions: "모든 에이전트 세션에서 “{query}” 찾기",
+    allSessionsHint: "세션 기록",
   },
 };
 
@@ -80,10 +90,43 @@ export function CommandPalette({ commands, only, onClose }: { commands: Command[
       return [{ id: `hit-${h.kind}-${h.key}-${h.anchor ?? ""}`, label: h.title, hint, tag: t(h.kind as "screen"), group: target.group, rank: h.score, run: () => go(target.to) }];
     });
   }, [search.data, search.isPlaceholderData, asked, query, only, go, t]);
+  const repos = useRoute((s) => s.repos);
+  const setRepo = useRoute((s) => s.setRepo);
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    const id = window.setTimeout(() => setSaid(query.trim()), 280);
+    return () => window.clearTimeout(id);
+  }, [query]);
+  const sessions = useQuery({
+    queryKey: ["search-sessions", repo?.path ?? "", repos.map((r) => r.path), said],
+    queryFn: () => call("sessions.search", { search: { query: said, repos: [...new Set([repo?.path ?? "", ...repos.map((r) => r.path)])].filter(Boolean), limit: 6 } }),
+    enabled: !only && !!repo && said.length >= 2,
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
+  });
+  const sessionHits = useMemo(() => {
+    if (!query.trim() || only || !repo || said !== query.trim()) return [];
+    const found = (sessions.isPlaceholderData ? [] : (sessions.data?.hits ?? [])).map((h: SessionHit, i): Command => {
+      const row = sessionRow(h, t("untitled"), repo.path);
+      return {
+        ...row,
+        tag: t("session"),
+        group: "Sessions",
+        rank: SESSION_RANK - i,
+        run: () => {
+          const other = h.repo !== repo.path ? repos.find((r) => r.path === h.repo) : undefined;
+          if (other) setRepo(other);
+          go({ name: "sessions", query: said, open: { agent: h.agent, id: h.id, ...(h.messages[0] ? { n: h.messages[0].n } : {}) } });
+        },
+      };
+    });
+    const all: Command = { id: "session-search-all", label: t("allSessions", { query: said }), hint: t("allSessionsHint"), group: "Sessions", rank: SESSION_RANK - 10, run: () => go({ name: "sessions", query: said }) };
+    return found.length > 0 ? [...found.slice(0, 3), all] : [];
+  }, [sessions.data, sessions.isPlaceholderData, said, query, only, repo, repos, setRepo, go, t]);
   const results = useMemo(() => {
     const local = only ? commands.filter((c) => c.group === only) : commands;
-    return (query.trim() ? mergeResults(local, hits, query) : filterCommands(local, query)).slice(0, 40);
-  }, [commands, only, query, hits]);
+    return (query.trim() ? mergeResults(local, [...hits, ...sessionHits], query) : filterCommands(local, query)).slice(0, 40);
+  }, [commands, only, query, hits, sessionHits]);
   useEffect(() => {
     ref.current?.showModal();
   }, []);

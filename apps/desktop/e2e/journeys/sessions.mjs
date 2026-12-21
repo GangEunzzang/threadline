@@ -17,6 +17,31 @@ function seedClaudeSession(t, repo) {
   writeFileSync(join(dir, "outside-1.jsonl"), lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
 }
 
+/** A longer terminal session: several asks, replies and tool calls, the way Claude Code keeps it on disk. */
+function seedSession(t, repo, id, title, turns) {
+  const cwd = realpathSync(repo);
+  const dir = join(t.work, "home", ".claude", "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"));
+  mkdirSync(dir, { recursive: true });
+  const at = (s) => new Date(Date.now() - 7_200_000 + s * 1000).toISOString();
+  const lines = turns.map((turn, i) =>
+    turn.user
+      ? { type: "user", cwd, entrypoint: "cli", gitBranch: "main", sessionId: id, timestamp: at(i * 10), message: { role: "user", content: turn.user } }
+      : { type: "assistant", cwd, sessionId: id, timestamp: at(i * 10), message: { model: "claude-fake", content: [...(turn.agent ? [{ type: "text", text: turn.agent }] : []), ...(turn.tool ? [{ type: "tool_use", name: turn.tool[0], input: { command: turn.tool[1] } }] : [])] } },
+  );
+  lines.push({ type: "ai-title", aiTitle: title, sessionId: id });
+  writeFileSync(join(dir, `${id}.jsonl`), lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
+}
+
+const SHIPPING = [
+  { user: "Free shipping should apply once the cart total passes 50." },
+  { agent: "The threshold lives in src/cart.js. I will add a freeShipping flag next to the total." },
+  { tool: ["Bash", "npm test -- cart"] },
+  { user: "Also show the free shipping note in the header." },
+  { agent: "Done: the header reads the flag and shows the note when free shipping applies." },
+];
+
+const results = (t) => t.page.getByRole("list", { name: "Search results" });
+
 async function twoTurns(t) {
   const f = await t.feature(SPEC, { build: false });
   t.scenario([
@@ -62,6 +87,94 @@ export default {
       await t.nav("Sessions");
       await t.theme("dark");
       await t.see("Cart total and quantity");
+    });
+  },
+  "Search every session": async (t) => {
+    const shop = t.fixture();
+    const api = t.fixture("api");
+    await t.step("Sessions in two repositories", async () => {
+      await t.openAll([shop, api], { name: "sessions" });
+      seedClaudeSession(t, t.repo);
+      seedSession(t, t.repo, "shipping-1", "Free shipping over 50", SHIPPING);
+      seedSession(t, api, "api-1", "Shipping rates endpoint", [{ user: "Add GET /shipping/rates." }, { agent: "Added the route; free shipping is rate 0 over 50." }]);
+      await t.page.reload();
+      await t.see("Free shipping over 50");
+    });
+    await t.step("Search free shipping", async () => {
+      await t.page.getByRole("textbox", { name: "Search every message…" }).fill("free shipping");
+      await t.see(results(t).getByRole("button", { name: "Free shipping over 50" }));
+      await t.see(results(t).getByText("4 matches"));
+      await t.see(results(t).locator("mark").first());
+      if ((await results(t).getByRole("listitem").count()) !== 1) throw new Error("only this repository's session should match");
+    });
+    await t.step("Open the agent's reply in place", async () => {
+      await t.tap(results(t).getByRole("button", { name: /Agent.*threshold lives in src\/cart\.js/ }));
+      const found = t.page.locator("[data-found]");
+      await t.see(found);
+      if (!(await found.innerText()).includes("I will add a freeShipping flag")) throw new Error("the found message isn't the one clicked");
+    });
+    await t.step("Only what I asked", async () => {
+      await t.tap(t.page.getByRole("radio", { name: "I asked" }));
+      await t.see(results(t).getByText("2 matches"));
+      if (await results(t).getByText("Agent", { exact: true }).count()) throw new Error("an agent message is still listed");
+    });
+    await t.step("Tool calls", async () => {
+      await t.tap(t.page.getByRole("radio", { name: "Tool calls" }));
+      await t.see("No message mentions “free shipping” with these filters.");
+      await t.page.getByRole("textbox", { name: "Search every message…" }).fill("npm test");
+      await t.see(results(t).getByText("Bash npm test -- cart"));
+      await t.tap(t.page.getByRole("radio", { name: "Anyone" }));
+    });
+    await t.step("All repositories", async () => {
+      await t.page.getByRole("textbox", { name: "Search every message…" }).fill("free shipping");
+      await t.tap(t.page.getByRole("radio", { name: "All repositories" }));
+      await t.see(results(t).getByRole("button", { name: "Shipping rates endpoint" }));
+      await t.tap(results(t).getByRole("button", { name: "Shipping rates endpoint" }));
+      await t.see(t.page.getByRole("button", { name: /^Open in api-/ }));
+    });
+    await t.step("Dark mode", async () => {
+      await t.page.evaluate((repo) => localStorage.setItem(`threadline.view.${repo}`, JSON.stringify({ name: "sessions", query: "free shipping", open: { agent: "claude_code", id: "shipping-1", n: 4 } })), t.repo);
+      await t.theme("dark");
+      await t.see(results(t).getByRole("button", { name: "Free shipping over 50" }));
+      await t.see(t.page.locator("[data-found]"));
+    });
+    await t.step("⌘K finds it too", async () => {
+      await t.theme("light");
+      await t.page.locator("body").click({ position: { x: 700, y: 10 } });
+      await t.page.keyboard.press("ControlOrMeta+k");
+      const palette = t.page.getByRole("dialog", { name: "Command palette" });
+      await palette.getByRole("combobox").fill("threshold lives");
+      await t.see(palette.getByText("Sessions", { exact: true }));
+      await t.see(palette.getByRole("option", { name: /Free shipping over 50/ }));
+    });
+    await t.step("Enter opens the message", async () => {
+      const palette = t.page.getByRole("dialog", { name: "Command palette" });
+      await t.tap(palette.getByRole("option", { name: /Free shipping over 50/ }));
+      await t.see(t.page.locator("[data-found]"));
+      if (!(await t.page.locator("[data-found]").innerText()).includes("The threshold lives in src/cart.js")) throw new Error("⌘K didn't open the session at the message");
+    });
+    await t.step("The same search for agents", async () => {
+      const page = await t.rpc("sessions.search", { search: { query: "\"free shipping\" header", repos: [t.repo], role: "user" } });
+      if (page.hits.length !== 1 || page.hits[0].messages[0].n !== 3 || page.indexing) throw new Error(`unexpected: ${JSON.stringify(page).slice(0, 400)}`);
+      const next = await t.rpc("sessions.search", { search: { query: "the", repos: [], limit: 1 } });
+      if (!next.next || next.hits.length !== 1) throw new Error("a first page of one should have a cursor");
+      const second = await t.rpc("sessions.search", { search: { query: "the", repos: [], limit: 1, cursor: next.next } });
+      if (second.hits[0].id === next.hits[0].id) throw new Error("the cursor gave the same session again");
+    });
+  },
+  "Search with no sessions": async (t) => {
+    await t.step("A sparse repository", async () => {
+      await t.open(t.fixture("pocket"), { name: "sessions" });
+      await t.see("No agent sessions for this repository yet.");
+    });
+    await t.step("Search anyway", async () => {
+      await t.page.getByRole("textbox", { name: "Search every message…" }).fill("free shipping");
+      await t.see("There are no agent sessions to search yet.");
+    });
+    await t.step("Dark mode", async () => {
+      await t.page.evaluate((repo) => localStorage.setItem(`threadline.view.${repo}`, JSON.stringify({ name: "sessions", query: "free shipping" })), t.repo);
+      await t.theme("dark");
+      await t.see("There are no agent sessions to search yet.");
     });
   },
   "Rewind chat and files then undo": async (t) => {
