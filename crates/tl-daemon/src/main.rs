@@ -1,6 +1,7 @@
 mod computer_cli;
 mod bots;
 mod capture;
+mod ci;
 mod agents;
 mod agent_links;
 mod agent_hooks;

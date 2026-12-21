@@ -319,6 +319,8 @@ pub struct ScriptedPrs {
     pub calls: Mutex<Vec<String>>,
     /// The host can't be reached.
     pub down: AtomicBool,
+    /// Your open pull requests as the host lists them, for the checks watcher.
+    pub watched: Mutex<Vec<tl_core::ci::PrWatch>>,
 }
 
 impl ScriptedPrs {
@@ -356,6 +358,19 @@ impl PullRequests for ScriptedPrs {
     }
     fn merge(&self, _dir: &Path, _url: &str, style: tl_core::MergeStyle, auto: bool) -> PortResult<()> {
         self.call(format!("merge {style:?}{}", if auto { " auto" } else { "" }))
+    }
+    fn mine(&self, _dir: &Path) -> Result<Vec<tl_core::ci::PrWatch>, tl_core::ci::CiProblem> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err(tl_core::ci::CiProblem::Failed { message: "gh: offline".into() });
+        }
+        Ok(self.watched.lock().map(|w| w.clone()).unwrap_or_default())
+    }
+    fn failed_log(&self, _dir: &Path, _pr: &tl_core::ci::PrWatch, check: &tl_core::ci::CiCheck) -> PortResult<String> {
+        self.call(format!("log {}", check.name))?;
+        Ok("##[group]Run cargo test\n##[endgroup]\ntest cart::rounds ... FAILED\n##[error]Process completed with exit code 101.\n".into())
+    }
+    fn merge_methods(&self, _dir: &Path) -> Vec<tl_core::MergeStyle> {
+        vec![tl_core::MergeStyle::Merge, tl_core::MergeStyle::Rebase]
     }
     fn cancel_auto_merge(&self, _dir: &Path, _url: &str) -> PortResult<()> {
         self.call("auto off".into())

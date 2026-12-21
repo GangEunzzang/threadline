@@ -475,6 +475,12 @@ impl Repos {
                 let _ = tx.send(line);
             }
         }));
+        let (tx, at) = (self.events.clone(), root.to_string_lossy().into_owned());
+        app.on_ci(Arc::new(move |notice| {
+            if let Ok(line) = serde_json::to_string(&ServerMessage::Event { event: DaemonEvent::Ci { repo: at.clone(), notice } }) {
+                let _ = tx.send(line);
+            }
+        }));
         app.set_cli(self.cli.clone());
         app.set_parallel_agents(self.machine.prefs().parallel_agents as usize);
         if let Err(e) = app.close_unowned_runs() {
