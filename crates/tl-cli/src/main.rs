@@ -1,6 +1,7 @@
 mod args;
 mod attempts;
 mod browser;
+mod check_git;
 mod check_rules;
 mod client;
 mod context_hook;

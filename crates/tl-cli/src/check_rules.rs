@@ -6,7 +6,7 @@ use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use tl_core::rule_checks::{self, CheckEvent, Changed, ChecksFile, Inputs, Stage, Violation};
-use tl_git::rule_hooks;
+use crate::check_git as rule_hooks;
 
 pub struct Outcome {
     pub result: serde_json::Value,
