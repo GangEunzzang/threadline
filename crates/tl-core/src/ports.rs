@@ -589,6 +589,8 @@ pub struct RunRequest {
     pub home: Option<PathBuf>,
     /// Run the agent on a machine elsewhere instead of this Mac; `cwd` is then only where the local end starts.
     pub remote: Option<crate::cloud::RemoteExec>,
+    /// Report files as the agent writes them, before they are on disk, when the agent can.
+    pub stream_writes: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -853,6 +855,8 @@ pub enum AgentEvent {
     Limits { windows: Vec<crate::usage::LimitWindow>, hit: bool, resets_ms: Option<i64> },
     /// Tokens this run used.
     Usage(TokenUsage),
+    /// A file the agent is writing, as far as it has come; it is not on disk yet.
+    Draft { path: String, text: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

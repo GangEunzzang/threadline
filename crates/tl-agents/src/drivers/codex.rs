@@ -579,7 +579,7 @@ mod turn_tests {
     use super::*;
 
     fn req(resume: Option<&str>, read_only: bool, allow_commands: bool) -> RunRequest {
-        RunRequest { env: Vec::new(), cwd: "/w".into(), prompt: "hi".into(), resume_session: resume.map(String::from), allow_commands, read_only, extra_dirs: vec!["/tmp/picks".into()], allowed_tools: Vec::new(), model: Default::default(), resume_at: None, fork_session: false, home: None, remote: None }
+        RunRequest { stream_writes: false, env: Vec::new(), cwd: "/w".into(), prompt: "hi".into(), resume_session: resume.map(String::from), allow_commands, read_only, extra_dirs: vec!["/tmp/picks".into()], allowed_tools: Vec::new(), model: Default::default(), resume_at: None, fork_session: false, home: None, remote: None }
     }
 
     #[test]

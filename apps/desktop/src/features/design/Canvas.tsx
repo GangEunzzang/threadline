@@ -153,9 +153,9 @@ type Assembly = { round: number; sign: string; watching: string; assembled: stri
 /** However a finished file is revealed, the board is back within this long. */
 const SETTLE_MS = 8000;
 
-/** Options whose file exists but hasn't been listed yet show up at once, named by their key until their title is written. */
+/** Options that are being written but aren't listed yet (the file may not be on disk at all) show up at once, named by their key until their title is written. */
 function withDrafts(listed: DesignVariant[], build: BuildFile[]): DesignVariant[] {
-  const more = build.filter((f) => !listed.some((v) => v.key === f.key)).map((f) => ({ key: f.key, title: f.key, path: f.path, covers: [], route: null, files: [] }));
+  const more = build.filter((f) => !listed.some((v) => v.key === f.key)).map((f) => ({ key: f.key, title: /<title>([^<]+)<\/title>/i.exec(f.html)?.[1]?.trim() || f.key, path: f.path, covers: [], route: null, files: [] }));
   return more.length ? [...listed, ...more].sort((a, b) => a.key.localeCompare(b.key)) : listed;
 }
 

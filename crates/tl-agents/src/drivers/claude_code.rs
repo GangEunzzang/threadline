@@ -49,6 +49,10 @@ impl AgentDriver for ClaudeCode {
             args.push(dir.to_string_lossy().into_owned());
         }
         args.extend(resume_args(&req));
+        if req.stream_writes {
+            args.push("--include-partial-messages".into());
+        }
+        let mut drafts = super::drafts::Drafts::default();
         let turns = Arc::new(Mutex::new(Turns::default()));
         let reader = turns.clone();
         let started = Instant::now();
@@ -63,6 +67,13 @@ impl AgentDriver for ClaudeCode {
                 && let Some(AgentEvent::Compacted { before_tokens, after_tokens, .. }) = compacting.take()
             {
                 sink(AgentEvent::Compacted { before_tokens, after_tokens, summary: Some(summary) });
+            }
+            // Partial messages say nothing the whole message doesn't say again, except what a Write is writing.
+            if let Some(piece) = super::drafts::partial(line) {
+                if let Some(draft) = drafts.read(&piece) {
+                    sink(draft);
+                }
+                return false;
             }
             if let Some(usage) = context.read(line) {
                 sink(usage);
@@ -864,7 +875,7 @@ mod tests {
 
     #[test]
     fn resumes_at_a_message_in_a_copy() {
-        let req = |at: Option<&str>, fork: bool| RunRequest {
+        let req = |at: Option<&str>, fork: bool| RunRequest { stream_writes: false,
             env: Vec::new(),
             cwd: ".".into(),
             prompt: String::new(),

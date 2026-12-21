@@ -292,6 +292,37 @@ export default {
     });
   },
 
+  "An option assembles while the agent is still typing it": async (t) => {
+    const f = await designStep(t, "shop");
+    // The file lands a second after its last character, so everything seen before that came from the tool call as it streamed.
+    t.scenario([{ ...streamed(DIR), chunks: { [`${DIR}/A.html`]: chunks(checkout("A")) }, stream: true, write_ms: 1200 }]);
+    const onDisk = () => t.rpc("design.file", { repo: t.repo, id: f.id, path: `${DIR}/A.html` }).then(() => true, () => false);
+    await t.step("Layers appear before the file exists", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Draft 3 designs" }));
+      await t.until(async () => ((await frame(t, A))?.shown ?? 0) >= 8, { timeout: 20_000, every: 60, what: "layers of option A" });
+      if (await onDisk()) throw new Error("the file was already written, so this shows nothing about streaming");
+      const seen = [];
+      for (let i = 0; i < 12; i++) {
+        seen.push((await frame(t, A)).shown);
+        await t.page.waitForTimeout(90);
+      }
+      if (new Set(seen).size < 3) throw new Error(`the option stood still while it was typed: ${seen.join(", ")}`);
+      const asked = t.calls("claude").pop();
+      if (!asked.args.includes("--include-partial-messages")) throw new Error("the design run was not asked to stream its writes");
+    });
+    await t.step("The recording follows the typing, not the write", async () => {
+      await t.idle(f.id);
+      await t.see(/options? side by side/, 20_000);
+      const timeline = await t.rpc("design.timeline", { repo: t.repo, id: f.id, path: `${DIR}/A.html` });
+      if (!timeline || timeline.writes.length < 5) throw new Error(`the recording has ${timeline?.writes.length ?? 0} moments`);
+      if (timeline.writes[timeline.writes.length - 1][1] !== checkout("A").length) throw new Error("the recording does not end at the whole file");
+      const build = await t.rpc("feature.get", { repo: t.repo, id: f.id });
+      const builds = t.calls("claude").filter((c) => !c.prompt.includes("You are designing"));
+      if (builds.some((c) => c.args.includes("--include-partial-messages"))) throw new Error("a run that isn't drawing designs streams its writes");
+      void build;
+    });
+  },
+
   "A design written in one go still assembles and replays in document order": async (t) => {
     const f = await designStep(t, "pocket");
     t.scenario([WHOLE]);
