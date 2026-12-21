@@ -282,7 +282,7 @@ When a run stops because a limit is used up, the thread says so: "Hit the rate l
 
 - **Switch to the next ready account** (on by default): a run that hits its limit goes on right away with the next account down the list that isn't used up. Drag the rows (or use **Move up**/**Move down**) to change the order. The session moves to the next account (Claude Code's transcript, Codex's rollout file), so the agent keeps its conversation. If the service turns the moved session down before the agent says anything, the run starts fresh with a short handoff (recent requests, changed files and the agent's last words). New messages go to the next ready account until the first one resets.
 - **Continue paused runs after the reset** (on by default): when no account is ready, the run waits and goes on by itself when the first account resets.
-- **Tell me when it switches**: a line in the chat, such as "Switched Codex to kang@work.dev — you@personal.dev hit its limit. Back to it after 14:20."
+- **Tell me when it switches**: a line in the chat, such as "Switched Codex to dev@example.com — you@personal.dev hit its limit. Back to it after 14:20."
 - **Clone from GitHub** on the welcome screen takes `owner/repo` or a URL, asks where to put it, then opens it.
 
 ### More agents
@@ -458,6 +458,16 @@ Threadline runs your own build and deploy commands. It never hosts your app.
 - Runs wait in one queue per repository and go one screen at a time. What runs now and what waits shows on the Checks step and on the map: **Stop** ends the run on screen now (it's kept as stopped and doesn't count as a failure), **Remove** takes a waiting one off.
 - The chat keeps one line per screen with its latest result and how many times it ran, so running checks again doesn't fill the chat.
 - **Repository setup → Screen checks after each build** (on by default) queues these runs on its own every time the agent finishes building: one at a time, never twice for the same feature, and not while the Mac is under heavy memory pressure. When something the runs need is missing, like a booted simulator or Docker, the **Get ready** card asks to fix it instead of the runs failing. If a screen fails, Ship shows a warning and the ready-to-merge list marks it, but you can still ship.
+
+## Rules
+
+- **Rules** in the sidebar shows what your agents are told in this repository, by layer: **Global** (your own `~/.claude` and `~/.codex` on this Mac), **Team** (committed files such as `AGENTS.md` and `.claude/CLAUDE.md`), **Personal** (`CLAUDE.local.md`), then **Skills**, **Subagents** and **Commands**. Each row has the file's key rules, where it applies and when it changed. Documents the files point to are folded under their layer.
+- Click a row to read the file, with its layer, what it points to and what points to it beside it. **Summarise** asks the agent for a short summary; nothing else on this page uses an agent.
+- A rule file may point outside the repository, for example to a notes vault. Threadline asks once per folder (**Allow reading** or **Not this folder**) and keeps the answer on this Mac; **Outside the repository** at the bottom lists what is read and lets you stop. Folders and files that look like secrets (`_secrets`, `.env`, keys) are never read and are listed there.
+- Cards at the top need an answer: two files that tell agents opposite things, the same rule stated twice, or a pointer to a file that isn't there. **Point to …** rewrites the pointer in the file; **Settle in a feature** starts a feature with the lines quoted; **Dismiss** hides the card on this Mac.
+- A repository with no instructions of its own offers **Draft AGENTS.md**: an agent reads the code for its commands, layout and conventions, and the draft shows on Docs to accept.
+- Map areas, docs and a feature's spec show **Rules that apply here**: files scoped to the place first, the ones that apply everywhere counted.
+- **Context for agents** at the bottom: `threadline context <area>` (and the MCP tool `get_context`) gives an agent the rules, docs, recent changes and open work for one place. The switch adds a session-start hook for Claude Code and Codex so a session started in this repository is told so in three lines. It is off until you turn it on. See [agents.md](agents.md).
 
 ## Docs
 
