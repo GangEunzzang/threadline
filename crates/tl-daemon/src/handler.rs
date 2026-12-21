@@ -649,6 +649,25 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             json(())
         }
         Request::AgentBrowserFrame { repo, id, after } => json(repos.browsers.frame(&repo, id.as_str(), after)),
+        Request::DeviceGet { repo, id, look } => {
+            let dir = repos.get(&repo)?.files_dir(&id).map_err(e)?;
+            let mut state = repos.devices.state(&repo, id.as_str(), &dir, look.unwrap_or(false));
+            if let Some(d) = state.attached.as_ref().filter(|d| look.unwrap_or(false) && (d.platform == tl_core::device::DevicePlatform::Android || state.can.input)) {
+                state.stream = tl_project::device_video_stream(&d.id);
+            }
+            json(state)
+        }
+        Request::DeviceRun { repo, id, cmd, you } => {
+            let dir = repos.get(&repo)?.files_dir(&id).map_err(e)?;
+            let by = if you.unwrap_or(false) { tl_core::agent_browser::BrowserActor::You } else { tl_core::agent_browser::BrowserActor::Agent };
+            json(repos.devices.run(&repo, id.as_str(), &cmd, by, &dir)?)
+        }
+        Request::DeviceInput { repo, id, input } => json(repos.devices.input(&repo, id.as_str(), &input)?),
+        Request::DeviceControl { repo, id, you } => {
+            repos.devices.control(&repo, id.as_str(), you);
+            json(())
+        }
+        Request::DeviceFrame { repo, id, after } => json(repos.devices.frame(&repo, id.as_str(), after)),
         Request::CaptureGet { repo } => json(repos.capture_view(&repo)?),
         Request::CaptureSet { repo, settings } => json(repos.capture_set(&repo, settings)?),
         Request::CaptureCollect { repo } => {

@@ -25,6 +25,7 @@ const fn opt(name: &'static str, value: Option<&'static str>, about: &'static st
 const REPO: Opt = opt("repo", Some("<path>"), "Repository (default: the one you're in)");
 const FEATURE: Opt = opt("feature", Some("FEAT-n"), "Whose browser (default: the feature you run in)");
 
+const DEVICE_FEATURE: Opt = opt("feature", Some("FEAT-n"), "Whose device (default: the feature you run in)");
 const TERM_FEATURE: Opt = opt("feature", Some("FEAT-n"), "Whose terminals (default: the feature you run in)");
 
 pub const VERSION: u32 = 1;
@@ -125,6 +126,22 @@ pub const COMMANDS: &[Cmd] = &[
     Cmd { name: "browser tab", group: "Browser", usage: "threadline browser tab new [url] | switch <n> | close [n]", about: "Open, switch to or close a tab", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser tab switch 2" },
     Cmd { name: "browser eval", group: "Browser", usage: "threadline browser eval \"<js>\"", about: "Run JavaScript in the page and print the result; only on localhost or the preview", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser eval \"document.title\"" },
     Cmd { name: "browser close", group: "Browser", usage: "threadline browser close", about: "Close the feature's browser", options: &[FEATURE, REPO], result: "{text, data}", example: "threadline browser close" },
+    Cmd { name: "device list", group: "Device", usage: "threadline device list", about: "Simulators, emulators and devices this Mac sees, and which one the feature is attached to", options: &[DEVICE_FEATURE, REPO], result: "{text, data}", example: "threadline device list" },
+    Cmd { name: "device attach", group: "Device", usage: "threadline device attach [name or id]", about: "Attach a booted device (the only booted one by default); agents never boot one", options: &[DEVICE_FEATURE, REPO], result: "{text, data}", example: "threadline device attach \"iPhone 17 Pro\"" },
+    Cmd { name: "device detach", group: "Device", usage: "threadline device detach", about: "Let go of the device; it keeps running", options: &[DEVICE_FEATURE, REPO], result: "{text, data}", example: "threadline device detach" },
+    Cmd { name: "device snapshot", group: "Device", usage: "threadline device snapshot", about: "The screen as an accessibility tree with element refs (e1, e2…) to tap", options: &[opt("interactive", None, "Only controls"), DEVICE_FEATURE, REPO], result: "{text, data}", example: "threadline device snapshot --interactive" },
+    Cmd { name: "device tap", group: "Device", usage: "threadline device tap <ref | label | x y>", about: "Tap an element by ref or exact label, or a 0..1 position from the top left", options: &[opt("hold", Some("<ms>"), "Hold this long (a long press)"), DEVICE_FEATURE, REPO], result: "{text, data}", example: "threadline device tap e3" },
+    Cmd { name: "device press", group: "Device", usage: "threadline device press <ref | label | x y>", about: "A long press (0.8 s unless --hold says otherwise)", options: &[opt("hold", Some("<ms>"), "How long to hold"), DEVICE_FEATURE, REPO], result: "{text, data}", example: "threadline device press 0.5 0.5" },
+    Cmd { name: "device swipe", group: "Device", usage: "threadline device swipe <x1> <y1> <x2> <y2>", about: "Swipe between two 0..1 positions", options: &[opt("duration", Some("<ms>"), "How long the swipe takes (default 300)"), DEVICE_FEATURE, REPO], result: "{text, data}", example: "threadline device swipe 0.5 0.8 0.5 0.2" },
+    Cmd { name: "device type", group: "Device", usage: "threadline device type \"<text>\"", about: "Type at the focused field", options: &[DEVICE_FEATURE, REPO], result: "{text, data}", example: "threadline device type \"12.50\"" },
+    Cmd { name: "device button", group: "Device", usage: "threadline device button <name>", about: "Press home, lock, enter or backspace; on Android also back, recents, volume_up, volume_down", options: &[DEVICE_FEATURE, REPO], result: "{text, data}", example: "threadline device button home" },
+    Cmd { name: "device rotate", group: "Device", usage: "threadline device rotate [portrait|landscape]", about: "Turn the device (Android; a simulator can't be turned from the command line)", options: &[DEVICE_FEATURE, REPO], result: "{text, data}", example: "threadline device rotate landscape" },
+    Cmd { name: "device open", group: "Device", usage: "threadline device open <url>", about: "Open a web address or an app deep link", options: &[DEVICE_FEATURE, REPO], result: "{text, data}", example: "threadline device open pocket://budget/3" },
+    Cmd { name: "device install", group: "Device", usage: "threadline device install <path>", about: "Install a built .app or .apk and start it when its id can be read", options: &[DEVICE_FEATURE, REPO], result: "{text, data}", example: "threadline device install ios/build/Pocket.app" },
+    Cmd { name: "device launch", group: "Device", usage: "threadline device launch <app id>", about: "Start an installed app by bundle id or package name", options: &[DEVICE_FEATURE, REPO], result: "{text, data}", example: "threadline device launch com.acme.pocket" },
+    Cmd { name: "device screenshot", group: "Device", usage: "threadline device screenshot [path]", about: "Save a picture of the screen and print where", options: &[DEVICE_FEATURE, REPO], result: "{text, data}", example: "threadline device screenshot /tmp/budget.png" },
+    Cmd { name: "device record", group: "Device", usage: "threadline device record [path]", about: "Record the screen to an .mp4", options: &[opt("seconds", Some("<n>"), "How long (default 5, at most 30)"), DEVICE_FEATURE, REPO], result: "{text, data}", example: "threadline device record /tmp/flow.mp4 --seconds 8" },
+    Cmd { name: "device wait", group: "Device", usage: "threadline device wait --text <t> | --gone <t>", about: "Wait until text shows on screen or goes away (exit 1 after --timeout, default 10 s)", options: &[opt("text", Some("<text>"), "Text to appear"), opt("gone", Some("<text>"), "Text to go away"), opt("timeout", Some("<s>"), "Seconds, at most 60"), DEVICE_FEATURE, REPO], result: "{text, data}", example: "threadline device wait --text \"Saved\"" },
     Cmd { name: "workers", group: "Orchestration", usage: "threadline workers [FEAT-n]", about: "The workers of a lead, with the lead's log", options: &[REPO], result: "{lead, workers, log}", example: "threadline workers FEAT-3 --json" },
     Cmd {
         name: "wait",
@@ -292,5 +309,6 @@ mod tests {
         assert!(command_text(find(&words("ship")).expect("ship")).contains("--merge"));
         assert_eq!(find(&words("browser click e3")).map(|c| c.name), Some("browser click"));
         assert_eq!(find(&words("browser tab new x")).map(|c| c.name), Some("browser tab"));
+        assert_eq!(find(&words("device tap e3")).map(|c| c.name), Some("device tap"));
     }
 }

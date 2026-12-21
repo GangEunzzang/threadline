@@ -2591,6 +2591,100 @@
               "command": "node apps/desktop/e2e/run.mjs browser"
             }
           ]
+        },
+        {
+          "id": "device",
+          "name": "Device",
+          "route": "feature",
+          "files": [
+            "apps/desktop/src/features/device",
+            "crates/tl-device",
+            "crates/tl-core/src/device.rs",
+            "crates/tl-cli/src/device.rs",
+            "crates/tl-cli/src/mcp/device.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Boot attach and drive a simulator by hand",
+              "steps": [
+                "Open a feature's Device with a simulator shut down",
+                "Boot iPhone 17 Pro, then Attach",
+                "Click the Add button on the picture",
+                "Hold to long-press, drag to swipe",
+                "Type from the field and on the picture",
+                "Home, an app link, Screenshot, Install Pocket.app",
+                "Dark mode"
+              ],
+              "pass_when": "Nothing boots before the click and no window opens; a click on the picture reaches idb at the same share of the screen in points; hold and drag become a long press and a swipe; typing, Home, openurl, the saved screenshot and install-then-launch of the folder's build all reach the tools; the log lists each",
+              "watch_out": "The stand-in idb and simctl draw a small budget app from mac.json; positions are checked in points (393×852), not picture pixels",
+              "command": "node apps/desktop/e2e/run.mjs device"
+            },
+            {
+              "name": "An agent drives the device and you take over",
+              "steps": [
+                "threadline device list, attach with the feature's Device open",
+                "device snapshot, tap e3, type, tap \"Add expense\", wait --text",
+                "device screenshot <file>",
+                "rotate, pinch and a wait that times out",
+                "Take over: tap is refused, snapshot still answers; Hand back",
+                "device_snapshot, device_tap and device_screenshot over MCP",
+                "Dark mode"
+              ],
+              "pass_when": "The pane shows the picture and An agent is driving without a reload; refs and labels tap the element's middle; wait sees the saved amount; what idb can't do is said in words; while you drive the agent's tap is rejected and looking still works; MCP returns the tree and an inline image",
+              "watch_out": "Refs come from the last snapshot; a label is looked up on a fresh tree",
+              "command": "node apps/desktop/e2e/run.mjs device"
+            },
+            {
+              "name": "Drive an Android emulator",
+              "steps": [
+                "Attach emulator-5554",
+                "Back, Recents, Volume up, Volume down, Lock",
+                "Type text with spaces",
+                "Rotate, then click the picture",
+                "Hand back, then threadline device snapshot and rotate portrait",
+                "Dark mode"
+              ],
+              "pass_when": "Each button reaches adb as its key event; text goes as one shell word with %s for spaces; after Rotate the picture is landscape and a click maps to the turned screen's pixels; the tree comes from uiautomator",
+              "watch_out": "wm size stays the upright size after a rotation, so the orientation is read from the picture",
+              "command": "node apps/desktop/e2e/run.mjs device"
+            },
+            {
+              "name": "A simulator without idb can be watched",
+              "steps": [
+                "Open Device with a booted simulator and no idb",
+                "Attach",
+                "Click the picture",
+                "threadline device tap, screenshot, open",
+                "Dark mode"
+              ],
+              "pass_when": "The idb card offers the install; the picture shows; buttons and typing are off and a click raises nothing; an agent's tap says idb is missing while screenshot and open still work",
+              "watch_out": "Without idb the screen's size in points isn't known, so nothing positional is sent",
+              "command": "node apps/desktop/e2e/run.mjs device"
+            },
+            {
+              "name": "No device tools on this Mac",
+              "steps": [
+                "Open Device with neither Xcode nor adb",
+                "threadline device attach, device list",
+                "Dark mode"
+              ],
+              "pass_when": "One card says what is missing with Get Xcode and Install adb; attach is rejected with what to ask the person; list says there is nothing",
+              "watch_out": "Journeys only ever see tools in THREADLINE_DEVICE_TOOL_DIRS, never the Mac's own",
+              "command": "node apps/desktop/e2e/run.mjs device"
+            },
+            {
+              "name": "The device plays as video where idb can stream it",
+              "steps": [
+                "Open Device with a booted simulator and idb on the service's PATH",
+                "Attach",
+                "Click the video where the Add button is",
+                "Dark mode"
+              ],
+              "pass_when": "The pane plays the simulator's H.264 stream on a canvas and the picture moves; a click on it reaches idb at the same share of the screen in points; reopening joins the capture instead of starting another",
+              "watch_out": "The stand-in idb plays fixtures/video/phone.h264, not the stand-in app; a webview without WebCodecs falls back to pictures",
+              "command": "node apps/desktop/e2e/run.mjs device"
+            }
+          ]
         }
       ]
     },
