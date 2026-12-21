@@ -187,6 +187,11 @@ impl App {
 
     /// Like `ship_with`; `draft` opens a new pull request as a draft.
     pub fn ship_as(&self, id: &FeatureId, method: ShipMethod, text: Option<PrDraft>, as_draft: bool) -> AppResult<FeatureView> {
+        self.ship_allowing(id, method, text, as_draft, &[])
+    }
+
+    /// Like `ship_as`; rule checks named in `allow` let this ship through once, and the override is logged.
+    pub fn ship_allowing(&self, id: &FeatureId, method: ShipMethod, text: Option<PrDraft>, as_draft: bool, allow: &[String]) -> AppResult<FeatureView> {
         self.name_branch(id)?;
         let feature = self.load(id)?;
         if feature.files.is_empty() && feature.linked.is_empty() {
@@ -215,7 +220,14 @@ impl App {
         ports.specs.write(worktree, id, &feature.title, &feature.spec)?;
         self.write_feature_doc(id, &feature, worktree);
         let message = if self.record_private() { title.clone() } else { format!("{title}\n\nSpec: threadline/specs/{id}.md") };
-        ports.vcs.commit_all(worktree, &message)?;
+        let upstream = self.upstream(&feature);
+        let base = ports.vcs.merge_base(worktree, &upstream).unwrap_or(upstream);
+        let target = (method == ShipMethod::Merge).then_some(options.target.as_str());
+        let allowed = self.ship_rule_checks(worktree, &base, &message, target, allow)?;
+        let ids: Vec<String> = allowed.iter().map(|v| v.check.clone()).collect();
+        let joined = ids.join(",");
+        let env: Vec<(&str, &str)> = if ids.is_empty() { Vec::new() } else { vec![(tl_core::rule_checks::OVERRIDE_ENV, joined.as_str())] };
+        ports.vcs.commit_all_with(worktree, &message, &env)?;
         let body = format!("{}\n\n---\nShipped from Threadline · {id}", draft.body.trim());
         let linked_prs = self.ship_linked(id, &feature, method, &title, &body, as_draft)?;
 

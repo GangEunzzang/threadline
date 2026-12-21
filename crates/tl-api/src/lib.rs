@@ -148,7 +148,8 @@ pub enum Request {
     #[serde(rename = "ship.options")]
     ShipOptions { repo: String, id: FeatureId },
     #[serde(rename = "ship.run")]
-    ShipRun { repo: String, id: FeatureId, method: ShipMethod, #[serde(default)] text: Option<tl_core::PrDraft>, #[serde(default)] #[ts(optional)] draft: Option<bool> },
+    ShipRun { repo: String, id: FeatureId, method: ShipMethod, #[serde(default)] text: Option<tl_core::PrDraft>, #[serde(default)] #[ts(optional)] draft: Option<bool>, /// Rule checks a person lets through for this ship; the override is logged.
+        #[serde(default)] #[ts(optional)] allow_rules: Option<Vec<String>> },
     #[serde(rename = "worktrees.list")]
     WorktreesList { repo: String },
     #[serde(rename = "worktrees.checkouts")]
@@ -574,6 +575,28 @@ pub enum Request {
     #[serde(rename = "rules.draft")]
     RulesDraft { repo: String },
     /// One briefing about an area, a path, an issue or some words, cut to about `budget` tokens.
+    /// Rules turned into checks, the git hooks that run them, and corrections that could become rules.
+    #[serde(rename = "rules.enforce")]
+    RulesEnforce { repo: String },
+    /// Adds a check, or changes the one with the same id.
+    #[serde(rename = "rules.check.save")]
+    RulesCheckSave { repo: String, check: tl_core::rule_checks::RuleCheck },
+    #[serde(rename = "rules.check.remove")]
+    RulesCheckRemove { repo: String, id: String },
+    /// A check that would enforce this rule, guessed from its words.
+    #[serde(rename = "rules.check.suggest")]
+    RulesCheckSuggest { repo: String, rule: String },
+    /// Adds the checks to the repository's git hooks, or takes them out.
+    #[serde(rename = "rules.hooks")]
+    RulesHooks { repo: String, on: bool },
+    /// Writes a correction's rule line into the layer's instruction file.
+    #[serde(rename = "rules.correction.accept")]
+    RulesCorrectionAccept { repo: String, id: String, layer: tl_core::rules::RuleLayer, #[serde(default)] #[ts(optional)] line: Option<String> },
+    #[serde(rename = "rules.correction.dismiss")]
+    RulesCorrectionDismiss { repo: String, id: String },
+    /// Asks the agent to name the rule a group of corrections amounts to.
+    #[serde(rename = "rules.correction.name")]
+    RulesCorrectionName { repo: String, id: String },
     #[serde(rename = "context.get")]
     ContextGet { repo: String, #[serde(default)] query: String, #[serde(default)] #[ts(optional)] budget: Option<u32> },
     /// The few lines an agent gets when a session starts in the repository; null unless the repository turned it on.

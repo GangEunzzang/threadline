@@ -55,3 +55,23 @@ export function rulesRepo(t, { map = true, files = {} } = {}) {
     commits: [{ message: "PAR-12 retry waiting messages", files: { "app/notification/outbox.py": "class Outbox:\n    def __init__(self) -> None:\n        self.rows: list[dict] = []\n\n    def put(self, message: dict) -> dict:\n        row = {\"id\": len(self.rows) + 1, \"state\": \"waiting\", \"tries\": 0, **message}\n        self.rows.append(row)\n        return row\n\n    def retry(self, row_id: int) -> None:\n        self.rows[row_id - 1][\"tries\"] += 1\n" } }],
   });
 }
+
+/** Claude Code sessions saved on disk for the repository, in which the person keeps correcting the agent about comments. */
+export function correctionSessions(home, cwd) {
+  const dir = join(home, ".claude", "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"));
+  mkdirSync(dir, { recursive: true });
+  const at = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const sessions = [
+    ["c0ffee00-0000-4000-8000-000000000001", 9, ["Add a retry count to the outbox", "Don't add comments that explain what the code does."]],
+    ["c0ffee00-0000-4000-8000-000000000002", 4, ["Show the retry count in the API", "I said no comments again!"]],
+    ["c0ffee00-0000-4000-8000-000000000003", 1, ["Make the outbox rows typed", "why did you add comments again?"]],
+  ];
+  for (const [id, days, prompts] of sessions) {
+    const line = (v) => JSON.stringify({ sessionId: id, cwd, gitBranch: "main", entrypoint: "cli", ...v });
+    const lines = prompts.flatMap((p, i) => [
+      line({ type: "user", timestamp: at(days - i * 0.01), message: { role: "user", content: p } }),
+      line({ type: "assistant", timestamp: at(days - i * 0.01 - 0.001), message: { role: "assistant", model: "claude-fable-5", content: [{ type: "text", text: "Done." }] } }),
+    ]);
+    writeFileSync(join(dir, `${id}.jsonl`), lines.join("\n") + "\n");
+  }
+}

@@ -54,6 +54,7 @@ impl App {
     }
 
     fn capture_changed(&self) {
+        self.forget_said();
         let listener = self.inner.capture_listener.lock().ok().and_then(|l| l.clone());
         if let Some(l) = listener {
             l();

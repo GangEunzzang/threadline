@@ -2046,6 +2046,23 @@
               "command": "node apps/desktop/e2e/run.mjs rules"
             },
             {
+              "name": "Corrections become an enforced rule",
+              "steps": [
+                "Rules on a repository whose collected Claude Code sessions correct the agent about comments three times",
+                "Add it to AGENTS.md from the correction card",
+                "Enforce: the editor suggests a comment-share check; save it",
+                "Install hooks next to an existing pre-push hook",
+                "Commit a chatty file: blocked; an agent's override is refused; a person's override goes through",
+                "Reload: the rule shows its blocks, the override and the corrections trend",
+                "threadline check-rules --from main fails the branch",
+                "Dark mode",
+                "Remove hooks"
+              ],
+              "pass_when": "The three corrections group into one card with a diff for AGENTS.md; accepting writes the line and the card turns into Enforce; the check lands in threadline/checks.json; the hook block runs before the existing pre-push lines; the blocked commit names the rule and AGENTS.md; removing the hooks leaves the person's own hook as it was",
+              "watch_out": "Corrections are grouped by shared words without an agent; the agent only names a group when asked. Overrides are refused whenever an agent CLI's variables are in the environment.",
+              "command": "node apps/desktop/e2e/run.mjs rules"
+            },
+            {
               "name": "Rules on a sparse repository",
               "steps": [
                 "Rules on the Expo app with only mobile/AGENTS.md and mobile/CLAUDE.md",

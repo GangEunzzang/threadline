@@ -21,6 +21,8 @@ pub mod docs;
 pub mod doc_index;
 pub mod doc_nav;
 pub mod rules;
+pub mod rule_checks;
+pub mod corrections;
 pub mod context;
 pub mod tidy;
 pub mod search;
