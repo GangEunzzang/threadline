@@ -77,6 +77,13 @@ pub trait EventStore: Send + Sync {
     fn set_tidy(&self, _state: &crate::tidy::TidyState) -> PortResult<()> {
         Ok(())
     }
+    /// What the person allowed and dismissed on the Rules screen. Private to this machine.
+    fn rules_local(&self) -> PortResult<crate::rules::RulesLocal> {
+        Ok(Default::default())
+    }
+    fn set_rules_local(&self, _local: &crate::rules::RulesLocal) -> PortResult<()> {
+        Ok(())
+    }
 }
 
 /// Where a repository's record (`threadline/…`) is read and written: in the repository, or in the app data when it stays on this Mac.
@@ -717,6 +724,24 @@ pub trait DocFiles: Send + Sync {
     }
     fn save_index(&self, _root: &Path, _index: &crate::doc_index::DocIndex) -> PortResult<()> {
         Ok(())
+    }
+    /// Files that may hold agent rules, as absolute paths: the repository's (dot-folders included) and the agents' own folders under home.
+    fn rule_candidates(&self, _root: &Path) -> Vec<String> {
+        Vec::new()
+    }
+    /// The home folder rule files are shown against.
+    fn rule_home(&self) -> Option<String> {
+        None
+    }
+    /// What is at an absolute path. The rules crawl asks only about paths its policy allows.
+    fn rule_stat(&self, _path: &str) -> crate::rules::Stat {
+        crate::rules::Stat::Missing
+    }
+    fn rule_read(&self, _path: &str) -> Option<crate::rules::FileText> {
+        None
+    }
+    fn rule_children(&self, _path: &str) -> Vec<String> {
+        Vec::new()
     }
 }
 

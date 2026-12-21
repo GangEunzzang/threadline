@@ -793,8 +793,8 @@ mod tests {
         let file = dir.join(".claude.json");
         std::fs::write(&file, r#"{"oauthAccount":{"emailAddress":"me@x.dev","organizationName":"me@x.dev's Organization","planDisplayName":"Max"}}"#).expect("write");
         assert_eq!(identity(&file), AccountIdentity { email: Some("me@x.dev".into()), org: None, plan: Some("Max".into()) });
-        std::fs::write(&file, r#"{"oauthAccount":{"emailAddress":"kang@work.dev","organizationName":"Nexcube"}}"#).expect("write");
-        assert_eq!(identity(&file).org.as_deref(), Some("Nexcube"));
+        std::fs::write(&file, r#"{"oauthAccount":{"emailAddress":"dev@example.com","organizationName":"Acme"}}"#).expect("write");
+        assert_eq!(identity(&file).org.as_deref(), Some("Acme"));
         std::fs::write(&file, r#"{"firstStartTime":"x"}"#).expect("write");
         assert_eq!(identity(&file), AccountIdentity::default(), "a folder nobody signed in to yet");
         assert_eq!(account_file(Some(&dir)), file);
