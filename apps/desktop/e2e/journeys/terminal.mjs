@@ -339,6 +339,7 @@ export default {
     await t.step("Focus the left pane with ⌘⌥←", async () => {
       await t.page.keyboard.press("Meta+Alt+ArrowLeft");
       await t.until(async () => (await layoutOf(t, f.id)).tabs[0].focus === a, { what: "focus on the left pane" });
+      await t.until(() => t.page.evaluate((pane) => document.activeElement?.closest("[data-pane]")?.getAttribute("data-pane") === pane, a), { what: "the keyboard to be in the left pane" });
       await t.page.keyboard.type("echo left-pane-typed");
       await t.page.keyboard.press("Enter");
       await t.until(async () => /left-pane-typed\s*\n/.test(await read(t, a)), { what: "typing to land in the left pane" });
