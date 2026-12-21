@@ -64,7 +64,7 @@ impl App {
                 sources.tokens = files;
             }
             let notes = self.inner.ports.systems.read_set(&self.inner.repo, &scope, set).map(|v| v.notes).unwrap_or_default();
-            prompt::DrawnWith { name: info.name.clone(), notes, variables: info.tokens > 0 }
+            prompt::DrawnWith { name: info.name.clone(), notes, variables: info.tokens > 0, alone: sets.sets.len() == 1 }
         });
         for token in sources.tokens.iter().filter(|t| Path::new(t).is_absolute()) {
             if !options.attachments.contains(token) {

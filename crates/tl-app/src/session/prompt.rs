@@ -36,16 +36,21 @@ pub fn carried(feature: &FeatureView, folder: &str, message: &str) -> String {
     )
 }
 
-/// The design set a round is drawn with. `variables` is false for a set with no tokens yet.
+/// The design set a round is drawn with. `variables` is false for a set with no tokens yet, `alone` when the repository has no other set.
 pub struct DrawnWith {
     pub name: String,
     pub notes: String,
     pub variables: bool,
+    pub alone: bool,
 }
 
 fn set_lines(set: Option<&DrawnWith>, drawn: bool) -> Vec<String> {
     let Some(set) = set else { return Vec::new() };
-    let mut lines = vec![format!("Design set: {}. This repository has more than one design system; use this one and no other.", set.name)];
+    let mut lines = vec![if set.alone {
+        format!("Design system: {}.", set.name)
+    } else {
+        format!("Design set: {}. This repository has more than one design system; use this one and no other.", set.name)
+    }];
     if set.variables && drawn {
         lines.push(
             "Declare the set's tokens once, in `:root` in the option's <style>, with their exact names and values, and write `var(--name)` wherever a token covers the value. \
@@ -332,15 +337,17 @@ mod tests {
 
     #[test]
     fn a_round_is_told_its_design_set_and_to_draw_with_variables() {
-        let set = DrawnWith { name: "Mobile".into(), notes: "  Buttons are 44px tall.\n".into(), variables: true };
+        let set = DrawnWith { name: "Mobile".into(), notes: "  Buttons are 44px tall.\n".into(), variables: true, alone: false };
         let drawn = set_lines(Some(&set), true).join("\n");
         assert!(drawn.starts_with("Design set: Mobile."));
         assert!(drawn.contains("write `var(--name)` wherever a token covers the value"));
         assert!(drawn.ends_with("Notes on this set's components:\nButtons are 44px tall."));
         let real_pages = set_lines(Some(&set), false).join("\n");
         assert!(!real_pages.contains("var(--name)"), "real pages use the app's own code, not variables written by hand");
-        let empty = DrawnWith { name: "Blank".into(), notes: String::new(), variables: false };
+        let empty = DrawnWith { name: "Blank".into(), notes: String::new(), variables: false, alone: false };
         assert_eq!(set_lines(Some(&empty), true).len(), 1);
+        let only = DrawnWith { name: "Acme".into(), notes: String::new(), variables: true, alone: true };
+        assert!(set_lines(Some(&only), true)[0] == "Design system: Acme.", "a repository with one system is not told about others");
         assert!(set_lines(None, true).is_empty());
     }
     use tl_core::{Event, EventKind, FeatureId, FileChange, RunId, RunPurpose};
