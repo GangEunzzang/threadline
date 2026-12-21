@@ -22,6 +22,7 @@ fn kit(script: Vec<AgentEvent>) -> Kit {
     prs.set(|s| s.state = "OPEN".into());
     let ports = Ports {
         records: tl_core::ports::in_repo(),
+        capture: Arc::new(tl_testkit::MemoryCapture::default()),
         store: Arc::new(SqliteEventStore::in_memory().expect("store")),
         specs: Arc::new(MemorySpecs::default()),
         vcs: vcs.clone(),

@@ -1,5 +1,6 @@
 pub mod blockers;
 pub mod bots;
+pub mod capture;
 pub mod automations;
 pub mod changes;
 pub mod cloud;
@@ -58,6 +59,8 @@ pub struct Ports {
     pub store: Arc<dyn EventStore>,
     /// Where the repository's `threadline/` record is kept.
     pub records: Arc<dyn tl_core::ports::Records>,
+    /// Work collected from outside Threadline.
+    pub capture: Arc<dyn tl_core::ports::CaptureStore>,
     pub specs: Arc<dyn SpecFiles>,
     pub vcs: Arc<dyn Vcs>,
     pub clock: Arc<dyn Clock>,
@@ -150,6 +153,9 @@ struct Inner {
     /// Held while this Mac's automation state is read and saved.
     automations: Mutex<()>,
     automation_listener: Mutex<Option<automations::AutomationListener>>,
+    capture_listener: Mutex<Option<capture::CaptureListener>>,
+    /// History, pull requests or saved sessions are being read for the collected threads.
+    collecting: std::sync::atomic::AtomicBool,
     /// When pushes and pull requests were last looked for.
     events_polled_ms: Mutex<i64>,
     /// Runs started before this were cut off by a restart.
@@ -211,6 +217,8 @@ impl App {
                 fixes: Mutex::new(HashMap::new()),
                 automations: Mutex::new(()),
                 automation_listener: Mutex::new(None),
+                capture_listener: Mutex::new(None),
+                collecting: std::sync::atomic::AtomicBool::new(false),
                 events_polled_ms: Mutex::new(i64::MIN / 2),
                 opened_ms,
                 cli: Mutex::new(None),

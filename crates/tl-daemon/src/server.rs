@@ -34,6 +34,7 @@ pub async fn serve(data_dir: PathBuf) -> Result<(), String> {
     {
         eprintln!("threadline-daemon: could not update the login item: {e}");
     }
+    repos.capture_catch_up();
     watch_pull_requests(repos.clone());
     renew_sign_ins(repos.clone());
     crate::bots::start(&repos);

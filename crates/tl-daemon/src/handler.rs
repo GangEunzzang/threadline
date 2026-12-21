@@ -592,6 +592,25 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             json(())
         }
         Request::AgentBrowserFrame { repo, id, after } => json(repos.browsers.frame(&repo, id.as_str(), after)),
+        Request::CaptureGet { repo } => json(repos.capture_view(&repo)?),
+        Request::CaptureSet { repo, settings } => json(repos.capture_set(&repo, settings)?),
+        Request::CaptureCollect { repo } => {
+            repos.get(&repo)?.collect(true);
+            json(repos.capture_view(&repo)?)
+        }
+        Request::CaptureForget { repo } => {
+            repos.get(&repo)?.forget_capture().map_err(e)?;
+            json(repos.capture_view(&repo)?)
+        }
+        Request::CaptureLive => json(repos.capture_live()),
+        Request::CaptureReport { repo, worktree, cwd, agent, session, event, branch, prompt, message, kind, file, at_ms } => {
+            repos.capture_report(crate::capture::Report { repo, worktree, cwd, agent, session, event, branch, prompt, message, kind, file, at_ms })?;
+            json(())
+        }
+        Request::ThreadsList { repo } => json(repos.get(&repo)?.work_threads()),
+        Request::ThreadsGet { repo, id } => json(repos.get(&repo)?.work_thread(&id).map_err(e)?),
+        Request::ThreadsFind { repo, query } => json(repos.get(&repo)?.find_threads(&query)),
+        Request::ThreadsAdopt { repo, id } => json(repos.get(&repo)?.adopt_thread(&id).map_err(e)?),
         Request::AgentHooksStatus => json(crate::agent_hooks::status()),
         Request::AgentHooksInstall { agents } => json(crate::agent_hooks::install(agents.as_deref())?),
         Request::AgentHooksUninstall { agents } => json(crate::agent_hooks::uninstall(agents.as_deref())?),

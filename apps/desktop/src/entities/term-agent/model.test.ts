@@ -38,8 +38,8 @@ describe("terminal agents", () => {
     const v: AgentHooks = {
       ready: true,
       agents: [
-        { agent: "claude_code", name: "Claude Code", found: true, installed: false, config: "" },
-        { agent: "codex", name: "Codex", found: false, installed: false, config: "" },
+        { agent: "claude_code", name: "Claude Code", found: true, installed: false, anywhere: false, config: "" },
+        { agent: "codex", name: "Codex", found: false, installed: false, anywhere: false, config: "" },
       ],
     };
     expect(missingHooks(v)).toEqual(["Claude Code"]);

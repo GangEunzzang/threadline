@@ -40,7 +40,7 @@ agent: string | null, } | { "type": "session_adopted", session: SessionPoint, ti
 /**
  * How many turns the session had when it was taken over; later ones happened in this feature.
  */
-turns: number, } | { "type": "session_cleared" } | { "type": "compacted", run_id: RunId, before_tokens: number | null, after_tokens: number | null, summary: string | null, } | { "type": "task_started", run_id: RunId, task: string, 
+turns: number, } | { "type": "thread_adopted", thread: string, title: string, issue_key: string | null, } | { "type": "session_cleared" } | { "type": "compacted", run_id: RunId, before_tokens: number | null, after_tokens: number | null, summary: string | null, } | { "type": "task_started", run_id: RunId, task: string, 
 /**
  * What the agent calls it, to stop it.
  */

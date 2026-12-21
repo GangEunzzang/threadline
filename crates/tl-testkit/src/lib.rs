@@ -1444,6 +1444,65 @@ impl tl_core::ports::WorkspaceProvider for FakeProvider {
     }
 }
 
+/// Collected work kept in memory.
+#[derive(Default)]
+pub struct MemoryCapture {
+    settings: Mutex<tl_core::capture::CaptureSettings>,
+    sessions: Mutex<Vec<tl_core::capture::OutsideSession>>,
+    backfill: Mutex<Option<tl_core::capture::Backfill>>,
+    adopted: Mutex<std::collections::BTreeMap<String, FeatureId>>,
+}
+
+impl tl_core::ports::CaptureStore for MemoryCapture {
+    fn settings(&self, _repo: &Path) -> tl_core::capture::CaptureSettings {
+        self.settings.lock().expect("lock").clone()
+    }
+
+    fn save_settings(&self, _repo: &Path, settings: &tl_core::capture::CaptureSettings) -> PortResult<()> {
+        *self.settings.lock().expect("lock") = settings.clone();
+        Ok(())
+    }
+
+    fn sessions(&self, _repo: &Path) -> Arc<Vec<tl_core::capture::OutsideSession>> {
+        Arc::new(self.sessions.lock().expect("lock").clone())
+    }
+
+    fn save_session(&self, _repo: &Path, session: &tl_core::capture::OutsideSession) -> PortResult<()> {
+        let mut all = self.sessions.lock().expect("lock");
+        all.retain(|s| s.id != session.id);
+        all.push(session.clone());
+        Ok(())
+    }
+
+    fn backfill(&self, _repo: &Path) -> Option<Arc<tl_core::capture::Backfill>> {
+        self.backfill.lock().expect("lock").clone().map(Arc::new)
+    }
+
+    fn save_backfill(&self, _repo: &Path, backfill: &tl_core::capture::Backfill) -> PortResult<()> {
+        *self.backfill.lock().expect("lock") = Some(backfill.clone());
+        Ok(())
+    }
+
+    fn adopted(&self, _repo: &Path) -> std::collections::BTreeMap<String, FeatureId> {
+        self.adopted.lock().expect("lock").clone()
+    }
+
+    fn save_adopted(&self, _repo: &Path, adopted: &std::collections::BTreeMap<String, FeatureId>) -> PortResult<()> {
+        *self.adopted.lock().expect("lock") = adopted.clone();
+        Ok(())
+    }
+
+    fn forget(&self, _repo: &Path) -> PortResult<()> {
+        self.sessions.lock().expect("lock").clear();
+        *self.backfill.lock().expect("lock") = None;
+        Ok(())
+    }
+
+    fn stored(&self, _repo: &Path) -> tl_core::capture::Stored {
+        tl_core::capture::Stored { sessions: self.sessions.lock().expect("lock").len() as u32, ..Default::default() }
+    }
+}
+
 #[derive(Default)]
 pub struct MemoryComputerPrefs(pub Mutex<Vec<String>>);
 

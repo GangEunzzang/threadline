@@ -140,6 +140,10 @@ impl AgentDriver for ClaudeCode {
         crate::sessions::claude_transcript(id)
     }
 
+    fn saved_sessions(&self, root: &std::path::Path, since_ms: i64) -> Vec<tl_core::session::SavedSession> {
+        crate::sessions::claude_saved(root, since_ms)
+    }
+
     fn usage(&self, home: Option<&Path>) -> Option<UsageReading> {
         Some(account_usage(home))
     }

@@ -2,6 +2,6 @@
 import type { BuildFile } from "./BuildFile";
 
 /**
- * The options of a design run in progress. `files` is left out when nothing changed since `stamp`.
+ * The options of a design run in progress. `files` holds the ones that changed since the stamp that was asked for, and is left out when none did.
  */
 export type BuildView = { running: boolean, stamp: number, files: Array<BuildFile> | null, };

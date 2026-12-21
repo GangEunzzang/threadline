@@ -895,6 +895,60 @@ pub enum Request {
     /// Takes out only Threadline's hooks.
     #[serde(rename = "agent_hooks.uninstall")]
     AgentHooksUninstall { #[serde(default)] #[ts(optional)] agents: Option<Vec<String>> },
+    /// What is collected for a repository from work done outside Threadline, and how much is stored.
+    #[serde(rename = "capture.get")]
+    CaptureGet { repo: String },
+    /// Saves the choice. Turning it on adds the agents' hooks and starts reading history, pull requests and saved sessions.
+    #[serde(rename = "capture.set")]
+    CaptureSet { repo: String, settings: tl_core::capture::CaptureSettings },
+    /// Reads history, pull requests and saved sessions again now.
+    #[serde(rename = "capture.collect")]
+    CaptureCollect { repo: String },
+    /// Deletes what was collected for the repository; the choice stays.
+    #[serde(rename = "capture.forget")]
+    CaptureForget { repo: String },
+    /// Outside sessions working or waiting right now, in every collected repository.
+    #[serde(rename = "capture.live")]
+    CaptureLive,
+    /// Sent by an agent CLI's hook (through `threadline agent-hook`) from a session outside Threadline's terminals.
+    #[serde(rename = "capture.report")]
+    CaptureReport {
+        repo: String,
+        worktree: String,
+        cwd: String,
+        agent: String,
+        session: String,
+        event: String,
+        #[serde(default)]
+        #[ts(optional)]
+        branch: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        prompt: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        message: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        kind: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        file: Option<String>,
+        #[serde(default)]
+        #[ts(optional, type = "number")]
+        at_ms: Option<i64>,
+    },
+    /// Threads of work collected outside Threadline: sessions, commits and pull requests grouped by issue key, branch or pull request.
+    #[serde(rename = "threads.list")]
+    ThreadsList { repo: String },
+    #[serde(rename = "threads.get")]
+    ThreadsGet { repo: String, id: String },
+    /// Threads for an issue key, a pull request number or address, or text in a title or branch.
+    #[serde(rename = "threads.find")]
+    ThreadsFind { repo: String, query: String },
+    /// Makes a feature out of a collected thread; the thread keeps its history.
+    #[serde(rename = "threads.adopt")]
+    ThreadsAdopt { repo: String, id: String },
     /// The feature's agent browser as its pane shows it.
     #[serde(rename = "agent_browser.get")]
     AgentBrowserGet { repo: String, id: FeatureId },
@@ -1051,6 +1105,9 @@ pub struct AgentHook {
     /// The agent's settings folder exists on this Mac.
     pub found: bool,
     pub installed: bool,
+    /// The hooks also report from sessions outside Threadline's terminals, for repositories that are collected.
+    #[serde(default)]
+    pub anywhere: bool,
     /// The settings file the hooks live in.
     pub config: String,
     #[ts(optional)]
@@ -1170,6 +1227,8 @@ pub enum DaemonEvent {
     TermAgent { pane: String, status: Option<tl_core::term_agent::TermAgentStatus> },
     /// A feature's agent browser changed: a page, a tab, its log or who's in control.
     AgentBrowser { repo: String, id: String },
+    /// What is collected for a repository from outside Threadline changed: a session, its state, or the threads.
+    Capture { repo: String },
 }
 
 /// Where a phone request may go.

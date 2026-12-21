@@ -156,6 +156,12 @@ impl PullRequests for Github {
         Ok(parse_open(&self.json(dir, &["pr", "list", "--state", "open", "--limit", "50", "--json", "number,url,title,headRefName,baseRefName"])?))
     }
 
+    fn recent(&self, dir: &Path, days: u32) -> PortResult<Vec<tl_core::capture::PrInfo>> {
+        let list = self.json(dir, &["pr", "list", "--state", "all", "--limit", "300", "--json", "number,title,url,state,isDraft,headRefName,createdAt,mergedAt,closedAt,updatedAt"])?;
+        let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64) - i64::from(days) * 86_400_000;
+        Ok(parse_recent(&list, since))
+    }
+
     fn retarget(&self, dir: &Path, url: &str, base: &str) -> PortResult<()> {
         self.run(dir, &["pr", "edit", url, "--base", base])
     }
@@ -206,6 +212,34 @@ pub(crate) fn parse_open(list: &Value) -> Vec<tl_core::automation::OpenPr> {
         .flatten()
         .filter_map(|p| {
             Some(tl_core::automation::OpenPr { number: p.get("number")?.as_u64()?, url: text(p, "url"), title: text(p, "title"), head: text(p, "headRefName"), base: text(p, "baseRefName") })
+        })
+        .collect()
+}
+
+/// Pull requests of any state, dated by when they were merged, closed or opened; ones untouched since `since_ms` are left out.
+pub(crate) fn parse_recent(list: &Value, since_ms: i64) -> Vec<tl_core::capture::PrInfo> {
+    use tl_core::capture::{PrInfo, PrState};
+    let when = |p: &Value, k: &str| p.get(k).and_then(Value::as_str).and_then(crate::http::parse_time);
+    list.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            let state = match (text(p, "state").as_str(), p.get("isDraft").and_then(Value::as_bool).unwrap_or(false)) {
+                ("MERGED", _) => PrState::Merged,
+                ("CLOSED", _) => PrState::Closed,
+                (_, true) => PrState::Draft,
+                _ => PrState::Open,
+            };
+            let at_ms = match state {
+                PrState::Merged => when(p, "mergedAt"),
+                PrState::Closed => when(p, "closedAt"),
+                _ => None,
+            }
+            .or_else(|| when(p, "createdAt"))?;
+            if when(p, "updatedAt").unwrap_or(at_ms) < since_ms {
+                return None;
+            }
+            Some(PrInfo { number: p.get("number")?.as_u64()?, title: text(p, "title"), url: text(p, "url"), state, branch: text(p, "headRefName"), at_ms })
         })
         .collect()
 }
