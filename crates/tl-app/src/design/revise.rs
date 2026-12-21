@@ -41,12 +41,15 @@ impl App {
         let (sources, _) = self.design_context(&feature, &mut options);
         let text = prompt::revision(&feature, &variant, &path, &asked, &sources);
         let job = DesignJob::Revision { round: target.round, key: target.key.clone(), revision, path, live };
+        self.follow_build(id, &feature, &job);
         self.launch(id, &feature, sent.seq, text, RunPurpose::Design, Some(job), &options).inspect_err(|_| {
+            self.drop_build(id);
             let _ = self.record(id, EventKind::DesignRevised { round: target.round, key: target.key.clone(), revision, variant: None });
         })
     }
 
     pub(crate) fn finish_design(&self, id: &FeatureId, worktree: &Path, job: &DesignJob, said: &str, ok: bool) {
+        self.end_build(id);
         let designs = &self.inner.ports.designs;
         let (round, keys) = match job {
             DesignJob::Round { round, dir } => {

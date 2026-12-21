@@ -136,6 +136,7 @@ pub struct Repos {
     cli: tl_app::orchestration::CliSetup,
     pub term_agents: Arc<crate::term_agents::TermAgents>,
     pub browsers: Arc<tl_browser::Browsers>,
+    pub devices: Arc<tl_device::Devices>,
     /// Where each repository's `threadline/` record is kept.
     records: Arc<LocalRecords>,
     /// Work collected from agent sessions, commits and pull requests outside Threadline.
@@ -178,8 +179,19 @@ impl Repos {
             }),
         ));
         browsers.keep_tidy();
+        let device_events = events.clone();
+        let devices = Arc::new(tl_device::Devices::new(
+            data_dir.join("device"),
+            Arc::new(move |repo: &str, id: &str| {
+                let msg = ServerMessage::Event { event: DaemonEvent::Device { repo: repo.to_string(), id: id.to_string() } };
+                if let Ok(line) = serde_json::to_string(&msg) {
+                    let _ = device_events.send(line);
+                }
+            }),
+        ));
         Self {
             browsers,
+            devices,
             connections: tl_integrations::connect::Connections::system(),
             projects,
             remotes,
@@ -312,6 +324,13 @@ impl Repos {
         use tl_core::ports::Terminals;
         let running = self.terminals.activity().into_iter().map(|a| a.pane).collect();
         self.term_agents.list(&running)
+    }
+
+    pub fn term_layout_changed(&self, repo: &str, id: &tl_core::FeatureId) {
+        let msg = ServerMessage::Event { event: DaemonEvent::TermLayout { repo: repo.to_string(), id: id.as_str().to_string() } };
+        if let Ok(line) = serde_json::to_string(&msg) {
+            let _ = self.events.send(line);
+        }
     }
 
     pub fn save_terminals(&self) {

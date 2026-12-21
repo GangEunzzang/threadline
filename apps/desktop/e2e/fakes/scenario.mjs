@@ -3,7 +3,9 @@
 //   "text": "…", "ask": "a question?", "plan": ["step", …], "edits": { "path": "content" },
 //   "refuse": [{ "tool": "Bash", "command": "npm i x" }], "limits": { "five_hour": 0.4, "seven_day": 0.9, "hit": false },
 //   "usage": { "input": 1200, "output": 300 }, "result": "summary", "error": true, "sleep_ms": 500, "env": ["NAME"],
-//   "tools": [{ "name": "Read", "target": "a.ts" }], "step_ms": 300, "plan_done": ["completed", "in_progress"] }] }
+//   "tools": [{ "name": "Read", "target": "a.ts" }], "step_ms": 300, "plan_done": ["completed", "in_progress"],
+//   "chunks": { "path": ["first piece", "next piece"] }, "chunk_ms": 120 }] }
+// `chunks` files are written a piece at a time, one file after another, the way a file grows while an agent writes it.
 // The first rule that matches answers; `once` rules are used up. Every call is appended to `calls.jsonl`.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -68,6 +70,19 @@ export function applyEdits(rule) {
 }
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Writes the rule's `chunks` files piece by piece. `onFile` hears each file once it is whole. */
+export async function applyChunks(rule, onFile) {
+  for (const [path, pieces] of Object.entries(rule?.chunks ?? {})) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, "");
+    for (const piece of pieces) {
+      appendFileSync(path, piece);
+      await sleep(rule.chunk_ms ?? 100);
+    }
+    await onFile?.(path);
+  }
+}
 
 export function envSeen(rule) {
   return Object.fromEntries((rule?.env ?? []).map((k) => [k, process.env[k] ?? null]));

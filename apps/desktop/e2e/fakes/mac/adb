@@ -60,6 +60,21 @@ function png(w, h, hue) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(Buffer.concat(rows))), chunk("IEND", Buffer.alloc(0))]);
 }
 
+const pane = read().pane ? await import("./screen.mjs") : null;
+if (pane) {
+  const { writeFileSync } = await import("node:fs");
+  const cmd = args.slice(1).join(" ");
+  if (args[0] === "exec-out" && args[1] === "screencap") process.stdout.write(pane.picture(270));
+  else if (args[0] === "exec-out" && args[1] === "uiautomator") console.log(`${pane.hierarchy()}UI hierchary dumped to: /dev/tty`);
+  else if (args[0] === "shell" && cmd === "wm size") console.log(`Physical size: ${pane.PIXELS.w}x${pane.PIXELS.h}`);
+  else if (args[0] === "shell" && args[1] === "input" && args[2] === "tap") pane.tapPixels(Number(args[3]), Number(args[4]));
+  else if (args[0] === "shell" && args[1] === "input" && args[2] === "text") pane.type(String(args[3]).replace(/^'|'$/g, "").replaceAll("%s", " "));
+  else if (args[0] === "shell" && args[1] === "input" && args[2] === "keyevent") pane.key({ KEYCODE_HOME: "home", KEYCODE_DEL: "backspace" }[args[3]] ?? "");
+  else if (args[0] === "shell" && cmd.startsWith("settings put system user_rotation")) pane.rotate(args[5] === "1");
+  else if (args[0] === "shell" && args[1] === "am") pane.openUrl(String(args[args.length - 1]).replace(/^'|'$/g, ""));
+  else if (args[0] === "pull") writeFileSync(args[2], "pretend mp4");
+  process.exit(0);
+}
 if (args[0] === "exec-out" && args[1] === "screencap") {
   process.stdout.write(png(270, 585, (read().shots ?? 0) + Date.now() / 1000));
   process.exit(0);

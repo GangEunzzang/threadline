@@ -188,19 +188,7 @@ pub fn remove(repo: &Path) -> Result<HooksView, String> {
     Ok(status(repo))
 }
 
-/// The branch checked out, None when detached.
-pub fn branch(dir: &Path) -> Option<String> {
-    git(dir, &["symbolic-ref", "--short", "-q", "HEAD"]).map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
-}
-
 const DIFF: &[&str] = &["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames"];
-
-/// What the next commit adds: the staged changes.
-pub fn staged(dir: &Path) -> Vec<Changed> {
-    let mut args = DIFF.to_vec();
-    args.push("--cached");
-    git(dir, &args).map(|d| parse_diff(&d)).unwrap_or_default()
-}
 
 /// Commits since `base` on this branch: what they change and their messages.
 pub fn since(dir: &Path, base: &str) -> (Vec<Changed>, Vec<String>) {
@@ -228,17 +216,6 @@ pub fn working(dir: &Path, base: &str) -> Vec<Changed> {
         changes.push(Changed { path: path.to_string(), added, new: true, deleted: false });
     }
     changes
-}
-
-/// Where a push starts from: the branch's upstream, else the remote's default branch.
-pub fn push_base(dir: &Path) -> Option<String> {
-    let up = git(dir, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-    up.or_else(|| git(dir, &["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"]).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()))
-}
-
-/// The repository's top folder, and the git folder shared by all its worktrees.
-pub fn top(dir: &Path) -> Option<PathBuf> {
-    git(dir, &["rev-parse", "--show-toplevel"]).map(|s| PathBuf::from(s.trim()))
 }
 
 pub fn common_dir(dir: &Path) -> Option<PathBuf> {
@@ -370,7 +347,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_staged_changes_and_commits_since_a_base() {
+    fn reads_commits_since_a_base_and_the_folder() {
         let r = repo();
         let run = |args: &[&str]| assert!(Command::new("git").args(args).current_dir(&r).output().expect("git").status.success());
         fs::write(r.join("a.py"), "x = 1\n").expect("write");
@@ -381,15 +358,12 @@ mod tests {
         run(&["commit", "-q", "-am", "second\n\nCo-Authored-By: Claude <noreply@anthropic.com>"]);
         fs::write(r.join("b.ts"), "const a = 1;\n").expect("write");
         run(&["add", "b.ts"]);
-        let s = staged(&r);
-        assert_eq!((s.len(), s[0].path.as_str(), s[0].new), (1, "b.ts", true));
         let (changes, messages) = since(&r, "main");
         assert_eq!(changes[0].added.iter().map(|a| a.line).collect::<Vec<_>>(), [2, 3]);
         assert!(messages[0].contains("Co-Authored-By: Claude"));
         fs::write(r.join("c.md"), "# new\n").expect("write");
         let w = working(&r, "main");
         assert!(w.iter().any(|c| c.path == "c.md" && c.new) && w.iter().any(|c| c.path == "b.ts"));
-        assert_eq!(branch(&r).as_deref(), Some("feat/x"));
         let _ = fs::remove_dir_all(&r);
     }
 

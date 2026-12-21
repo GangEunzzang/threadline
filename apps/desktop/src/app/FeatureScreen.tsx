@@ -14,6 +14,7 @@ import { ShipPanel } from "../features/ship";
 import { flushSpec, SpecPanel, useApproveSpec } from "../features/spec";
 import { useGuide } from "../shared/guide";
 import { usePromptInsert } from "../shared/savedPrompts";
+import { useQuickRun } from "../shared/quickCommands";
 import { useCommandHandlers } from "../shared/keymap";
 import { useT, type Dict } from "../shared/i18n";
 import { Notice } from "../shared/Notice";
@@ -26,8 +27,9 @@ import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useSetupDialog } from "../shared/setupDialog";
 import { PreviewPanel } from "../features/tools";
-import { AgentBrowserPanel, useAgentBrowser } from "../features/agent-browser";
-import { TerminalPanel } from "../features/terminal";
+import { AgentBrowserPanel, useAgentBrowser, useBrowserRun } from "../features/agent-browser";
+import { DevicePanel, useDeviceDriven } from "../features/device";
+import { isLocalUrl, TerminalPanel } from "../features/terminal";
 import { CloudBar, CloudPanel } from "../features/cloud";
 import styles from "./FeatureScreen.module.css";
 import { ChatDivider } from "./ChatDivider";
@@ -35,11 +37,11 @@ import { useChatSplit } from "./chatSplit";
 import { agentName } from "../shared/agentName";
 
 type Tab = "spec" | "design" | "changes" | "checks" | "ship";
-type Tool = "preview" | "browser" | "terminal" | "files" | "cloud" | "runs" | "workers";
+type Tool = "preview" | "browser" | "device" | "terminal" | "files" | "cloud" | "runs" | "workers";
 
 const text: Dict<
   | Tab | "shipped" | "working" | "subChat" | "subBelow" | "subDone" | "subWorking" | "nextStep" | "done" | "inProgress" | "loading"
-  | "features" | "mutedTitle" | "muteTitle" | "muted" | "mute" | "preview" | "browser" | "browserTitle" | "agentDriving" | "terminal" | "chat" | "locked" | "openSpec" | "details"
+  | "features" | "mutedTitle" | "muteTitle" | "muted" | "mute" | "preview" | "browser" | "browserTitle" | "agentDriving" | "device" | "deviceTitle" | "agentOnDevice" | "terminal" | "chat" | "locked" | "openSpec" | "details"
   | "stages" | "waiting" | "limitHit" | "subLimit" | "pickAttempt" | "tryMany" | "tryManyTitle" | "handOff" | "handOffTitle" | "buildMessage" | "writeInChat" | "newFeature" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "workers" | "workersTitle" | "lead" | "leadTitle" | "files" | "filesTitle" | "runs" | "cloud" | "cloudTitle" | "more" | "collected" | "collectedTitle"
 > = {
   en: {
@@ -67,6 +69,9 @@ const text: Dict<
     browser: "Browser",
     browserTitle: "The browser agents drive, live",
     agentDriving: "An agent is driving the browser",
+    device: "Device",
+    deviceTitle: "A simulator, emulator or Android device you and agents drive",
+    agentOnDevice: "An agent is driving the device",
     terminal: "Terminal",
     chat: "Chat with the agent",
     locked: "The agent builds once the spec is approved. Until then, ask it about the spec here.",
@@ -127,6 +132,9 @@ const text: Dict<
     browser: "브라우저",
     browserTitle: "에이전트가 모는 브라우저를 실시간으로",
     agentDriving: "에이전트가 브라우저를 조작 중",
+    device: "기기",
+    deviceTitle: "나와 에이전트가 조작하는 시뮬레이터·에뮬레이터·Android 기기",
+    agentOnDevice: "에이전트가 기기를 조작 중",
     terminal: "터미널",
     chat: "에이전트와 채팅",
     locked: "스펙 승인 후 에이전트가 빌드 · 그전엔 스펙 질문만",
@@ -314,7 +322,30 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
   };
   const shown = side ? null : tool;
   const driving = useAgentBrowser(repo.path, f.id).data?.agent_active ?? false;
+  const onDevice = useDeviceDriven(repo.path, f.id).data ?? false;
   const [wide, setWide] = useState(false);
+  const browse = useBrowserRun(repo.path, f.id);
+  const insertInChat = usePromptInsert((s) => s.insert);
+  const openFromTerminal = {
+    onOpenFile: (path: string, line: number | null) => {
+      useFiles.getState().open(featureKey(repo.path, f.id), path, line ?? undefined);
+      setTool("files");
+    },
+    onOpenUrl: (url: string) => {
+      if (!isLocalUrl(url)) {
+        void openUrl(url).catch(() => undefined);
+        return;
+      }
+      browse.mutate({ cmd: "open", url });
+      setTool("browser");
+    },
+    onToChat: (picked: string) => {
+      const fence = picked.includes("```") ? "~~~~" : "```";
+      insertInChat(f.id, `${fence}\n${picked.replace(/\s+$/, "")}\n${fence}\n`);
+      setWide(false);
+      requestAnimationFrame(() => document.getElementById("composer")?.focus());
+    },
+  };
   const [designEditing, setDesignEditing] = useState(false);
   const setFocus = (on: boolean) => {
     setFocusState(on);
@@ -334,6 +365,16 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
     setTab(TABS[(at + step + TABS.length) % TABS.length]!.id);
   };
   const next = useNextStep(repo.path, f, setTab);
+  useEffect(
+    () =>
+      useQuickRun.subscribe((s) => {
+        if (s.pending?.feature !== f.id) return;
+        closeSide(f.id);
+        setToolState("terminal");
+        setFocusState(false);
+      }),
+    [f.id, closeSide, setFocusState],
+  );
   useCommandHandlers({
     quickOpen: () => {
       setTool("files");
@@ -437,6 +478,10 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             >
               <span className={screenStyles.toolLabel}>{t("browser")}</span>
               {driving && <span className={styles.driving} aria-label={t("agentDriving")} />}
+            </Button>
+            <Button kind="ghost" aria-pressed={shown === "device"} title={onDevice ? t("agentOnDevice") : t("deviceTitle")} icon={<Icon name="phone" size={14} />} onClick={() => setTool(shown === "device" ? null : "device")}>
+              <span className={screenStyles.toolLabel}>{t("device")}</span>
+              {onDevice && <span className={styles.driving} aria-label={t("agentOnDevice")} />}
             </Button>
             <Button kind="ghost" aria-pressed={shown === "files"} title={t("filesTitle")} icon={<Icon name="files" size={14} />} onClick={() => setTool(shown === "files" ? null : "files")}>
               <span className={screenStyles.toolLabel}>{t("files")}</span>
@@ -597,7 +642,8 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             {side && <SessionSide repo={repo.path} feature={f} />}
             {shown === "preview" && <PreviewPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
             {shown === "browser" && <AgentBrowserPanel repo={repo.path} feature={f} onSetup={() => openSetup(true)} />}
-            {shown === "terminal" && <TerminalPanel repo={repo.path} feature={f} />}
+            {shown === "device" && <DevicePanel repo={repo.path} feature={f} />}
+            {shown === "terminal" && <TerminalPanel repo={repo.path} feature={f} {...openFromTerminal} />}
             {shown === "cloud" && <CloudPanel repo={repo.path} feature={f} onClose={() => setTool(null)} />}
             {shown === "workers" && <WorkersScreen repo={repo} id={f.id} embedded />}
             {shown === "runs" && <RunHistory repo={repo.path} feature={f} onChecks={() => setTab("checks")} />}

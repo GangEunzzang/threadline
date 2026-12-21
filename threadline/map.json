@@ -1009,6 +1009,73 @@
               "command": "node apps/desktop/e2e/run.mjs design-editor"
             }
           ]
+        },
+        {
+          "id": "design-assembly",
+          "name": "Design assembly and replay",
+          "route": "feature · Design tab · while drafting, and Replay",
+          "files": [
+            "apps/desktop/src/features/design/assembly",
+            "crates/tl-core/src/timeline.rs",
+            "crates/tl-app/src/design/build.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Watch three designs assemble",
+              "steps": [
+                "Open an approved feature (Design tab)",
+                "Draft 3 designs",
+                "Watch option A while the agent writes it",
+                "Wait for B and C",
+                "Dark mode, then ask for a calmer summary in the chat"
+              ],
+              "pass_when": "Option A gains layers a few at a time with its styles applied and no markup in its text, the caption counts them, each option has its own layer list, a recording with every moment of the file growing is saved beside each design, and a second round assembles the same way",
+              "watch_out": "The stand-in agent writes each file a few hundred characters at a time, cutting tags in half; only whole nodes may reach the page",
+              "command": "node apps/desktop/e2e/run.mjs design-assembly"
+            },
+            {
+              "name": "Replay a design and its hand edits",
+              "steps": [
+                "Draft 3 designs",
+                "Replay on option A",
+                "Pause",
+                "Forward one layer, back one layer",
+                "Drag the position to the start and the middle",
+                "4×, then Space",
+                "Esc, double-click the pay button and retype it",
+                "Shift+R",
+                "Reload, Replay again",
+                "Dark mode"
+              ],
+              "pass_when": "The replay starts on its own, the layer list has one row per layer on the page, a step is exactly one layer, scrubbing to the start empties the page, the hand edit plays after the build and comes off when stepping back, and it still does after a reload",
+              "watch_out": "A hand edit is saved as a splice of the HTML before it, so a retyped word is a few characters in the recording, not a second copy of the file",
+              "command": "node apps/desktop/e2e/run.mjs design-assembly"
+            },
+            {
+              "name": "A design of 500 layers assembles and replays smoothly",
+              "steps": [
+                "Open an approved feature (Design tab)",
+                "Draft a design of about 500 layers",
+                "Wait for the run to end",
+                "Replay at 4×",
+                "Drag the position back and forth"
+              ],
+              "pass_when": "Frames stay short while about 500 layers come in, while they replay at 4× and while scrubbing, the agent's run takes no longer than writing the file does, and every layer is on the page at the end",
+              "watch_out": "The frame budget is looser on CI, where the window shares a small machine with the build",
+              "command": "node apps/desktop/e2e/run.mjs design-assembly"
+            },
+            {
+              "name": "A design written in one go still assembles and replays in document order",
+              "steps": [
+                "Open an approved feature in a sparse repository (Design tab)",
+                "Draft 3 designs",
+                "Replay on option A"
+              ],
+              "pass_when": "A file that lands whole is still revealed layer by layer, and its replay says it plays in document order",
+              "watch_out": "One write of the whole file says nothing about the order it was written in, so the order is the document's",
+              "command": "node apps/desktop/e2e/run.mjs design-assembly"
+            }
+          ]
         }
       ]
     },
@@ -2317,12 +2384,13 @@
                 "Turn on (the offer above the tabs)",
                 "New terminal",
                 "Run a stand-in agent that fires its hooks: a prompt, then a permission request",
+                "Split right: the status shows on the agent's pane only, then close the new pane",
                 "All work",
                 "Dark mode",
                 "Run the stand-in's Stop hook",
                 "Settings → Agent hooks → Remove"
               ],
-              "pass_when": "settings.json keeps the other tool's hook; the tab says Waiting for you, then Done; All work shows the permission request and the sidebar says 1 waiting in terminals; Remove leaves settings.json as it was",
+              "pass_when": "settings.json keeps the other tool's hook; the tab says Waiting for you, then Done; in a split the status sits on the pane the agent runs in; All work shows the permission request and the sidebar says 1 waiting in terminals; Remove leaves settings.json as it was",
               "watch_out": "Hooks reach the service only from panes Threadline opened (THREADLINE_PANE); the stand-in reads hooks from CLAUDE_CONFIG_DIR, which the harness points into its temp home",
               "command": "node apps/desktop/e2e/run.mjs terminal"
             },
@@ -2336,6 +2404,96 @@
               ],
               "pass_when": "term.layout has three shell panes",
               "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            },
+            {
+              "name": "Zoom rename and move between panes",
+              "steps": [
+                "Terminal → New terminal",
+                "⌘D to split right",
+                "⌘⌥← to focus the left pane and type there",
+                "Double-click the pane title and name it",
+                "Drag the divider",
+                "Zoom pane",
+                "Dark mode",
+                "⇧⌘↵ to show all panes, ⇧⌘W to close one"
+              ],
+              "pass_when": "Typing lands only in the focused pane; the name, the divider's ratio and the zoom are in the saved layout and survive a reload; the zoomed pane fills the tab and the other stays running behind it",
+              "watch_out": "Zoom and names are part of term.layout, not window state; a pane hidden by zoom has no size, so nothing fits it until it shows again",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            },
+            {
+              "name": "Find in the output and get it back after a restart",
+              "steps": [
+                "Print needle-1..3 and Needle-BIG, then split down",
+                "⌘F and type needle-",
+                "Match case, then Regular expression with needle-\\d$",
+                "Previous match, then a pattern that doesn't compile",
+                "Stop and start the background service",
+                "Terminal again",
+                "Dark mode"
+              ],
+              "pass_when": "The count reads 6, 4 with case and 3 for the pattern; a broken pattern says so; after the restart both panes are back and the earlier output is above a divider, found by ⌘F, and not in the new shell's own output",
+              "watch_out": "The typed command line matches too, which is why plain needle- counts 6; restored output is plain text from the service's data folder, never from the repository",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            },
+            {
+              "name": "Run a saved command and the repository scripts",
+              "steps": [
+                "Terminal on a repository with package.json, a Makefile and a justfile",
+                "Commands",
+                "Save echo quick-{feature}-on-{branch} as Where am I",
+                "Run it in the focused pane",
+                "Run in a new pane",
+                "⌘K from the chat → Run in terminal: Where am I",
+                "Dark mode",
+                "Commands on a repository with no scripts"
+              ],
+              "pass_when": "Scripts, targets and recipes are listed without private ones; the saved command shows with the feature and branch filled in and prints them in the focused pane, in a new pane and from ⌘K; saved commands stay with their repository",
+              "watch_out": "⌘K inside a terminal clears it, so the palette is opened from the chat; ⇧⌘P opens Commands from a pane",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            },
+            {
+              "name": "Open a path and an address from the output",
+              "steps": [
+                "Print a path with a line, a local address and an outside address",
+                "Double-click a word and Send selection to chat",
+                "Click the path",
+                "Click the outside address",
+                "Click the local address",
+                "Dark mode"
+              ],
+              "pass_when": "The selection lands fenced in the composer; Files opens the file; the outside address goes to the system browser and the Terminal stays; the local address opens in the feature's Browser pane",
+              "watch_out": "Paths resolve against the feature folder, so a path printed from a subfolder may not exist; only localhost addresses go to the Browser pane",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            },
+            {
+              "name": "Draw with the GPU and show pictures",
+              "steps": [
+                "Turn GPU drawing on and open a terminal",
+                "Lose the WebGL context",
+                "cat an iTerm2 inline picture",
+                "cat a sixel picture",
+                "Dark mode",
+                "Settings → Terminal drawing → Standard"
+              ],
+              "pass_when": "The pane draws with WebGL where the browser has it and keeps printing as DOM rows after the context is lost (or from the start without WebGL); both pictures paint their colour on the picture layer; the Settings choice is kept",
+              "watch_out": "The harness turns GPU drawing off for every other journey so they can read rows from the DOM; a headless browser without WebGL takes the fallback path from the first step",
+              "command": "node apps/desktop/e2e/run.mjs terminal"
+            },
+            {
+              "name": "An agent reads and drives the terminals",
+              "steps": [
+                "threadline terminal create --title \"agent shell\" with the feature open",
+                "terminal send, then terminal wait --after <end> --text",
+                "terminal read --lines 3 and --after",
+                "terminal wait on a quiet shell with --timeout 1",
+                "terminal split <pane> down, terminal list",
+                "MCP: terminal_list, terminal_send, terminal_wait exit, terminal_close without and with confirm",
+                "Dark mode"
+              ],
+              "pass_when": "The window shows the agent's tab, split and close without a reload; wait returns the new output and reason text or exit with the exit code, and exits 124 on a timeout; closing over MCP needs confirm",
+              "watch_out": "wait looks only at output after --after; without it earlier output can match",
               "command": "node apps/desktop/e2e/run.mjs terminal"
             }
           ]
@@ -2442,6 +2600,100 @@
               "pass_when": "the pane shows the ask-and-fix card with Install headless Chromium and Get Google Chrome; the CLI error names the install command",
               "watch_out": "Don't press Install in the journey; it downloads Chromium",
               "command": "node apps/desktop/e2e/run.mjs browser"
+            }
+          ]
+        },
+        {
+          "id": "device",
+          "name": "Device",
+          "route": "feature",
+          "files": [
+            "apps/desktop/src/features/device",
+            "crates/tl-device",
+            "crates/tl-core/src/device.rs",
+            "crates/tl-cli/src/device.rs",
+            "crates/tl-cli/src/mcp/device.rs"
+          ],
+          "journeys": [
+            {
+              "name": "Boot attach and drive a simulator by hand",
+              "steps": [
+                "Open a feature's Device with a simulator shut down",
+                "Boot iPhone 17 Pro, then Attach",
+                "Click the Add button on the picture",
+                "Hold to long-press, drag to swipe",
+                "Type from the field and on the picture",
+                "Home, an app link, Screenshot, Install Pocket.app",
+                "Dark mode"
+              ],
+              "pass_when": "Nothing boots before the click and no window opens; a click on the picture reaches idb at the same share of the screen in points; hold and drag become a long press and a swipe; typing, Home, openurl, the saved screenshot and install-then-launch of the folder's build all reach the tools; the log lists each",
+              "watch_out": "The stand-in idb and simctl draw a small budget app from mac.json; positions are checked in points (393×852), not picture pixels",
+              "command": "node apps/desktop/e2e/run.mjs device"
+            },
+            {
+              "name": "An agent drives the device and you take over",
+              "steps": [
+                "threadline device list, attach with the feature's Device open",
+                "device snapshot, tap e3, type, tap \"Add expense\", wait --text",
+                "device screenshot <file>",
+                "rotate, pinch and a wait that times out",
+                "Take over: tap is refused, snapshot still answers; Hand back",
+                "device_snapshot, device_tap and device_screenshot over MCP",
+                "Dark mode"
+              ],
+              "pass_when": "The pane shows the picture and An agent is driving without a reload; refs and labels tap the element's middle; wait sees the saved amount; what idb can't do is said in words; while you drive the agent's tap is rejected and looking still works; MCP returns the tree and an inline image",
+              "watch_out": "Refs come from the last snapshot; a label is looked up on a fresh tree",
+              "command": "node apps/desktop/e2e/run.mjs device"
+            },
+            {
+              "name": "Drive an Android emulator",
+              "steps": [
+                "Attach emulator-5554",
+                "Back, Recents, Volume up, Volume down, Lock",
+                "Type text with spaces",
+                "Rotate, then click the picture",
+                "Hand back, then threadline device snapshot and rotate portrait",
+                "Dark mode"
+              ],
+              "pass_when": "Each button reaches adb as its key event; text goes as one shell word with %s for spaces; after Rotate the picture is landscape and a click maps to the turned screen's pixels; the tree comes from uiautomator",
+              "watch_out": "wm size stays the upright size after a rotation, so the orientation is read from the picture",
+              "command": "node apps/desktop/e2e/run.mjs device"
+            },
+            {
+              "name": "A simulator without idb can be watched",
+              "steps": [
+                "Open Device with a booted simulator and no idb",
+                "Attach",
+                "Click the picture",
+                "threadline device tap, screenshot, open",
+                "Dark mode"
+              ],
+              "pass_when": "The idb card offers the install; the picture shows; buttons and typing are off and a click raises nothing; an agent's tap says idb is missing while screenshot and open still work",
+              "watch_out": "Without idb the screen's size in points isn't known, so nothing positional is sent",
+              "command": "node apps/desktop/e2e/run.mjs device"
+            },
+            {
+              "name": "No device tools on this Mac",
+              "steps": [
+                "Open Device with neither Xcode nor adb",
+                "threadline device attach, device list",
+                "Dark mode"
+              ],
+              "pass_when": "One card says what is missing with Get Xcode and Install adb; attach is rejected with what to ask the person; list says there is nothing",
+              "watch_out": "Journeys only ever see tools in THREADLINE_DEVICE_TOOL_DIRS, never the Mac's own",
+              "command": "node apps/desktop/e2e/run.mjs device"
+            },
+            {
+              "name": "The device plays as video where idb can stream it",
+              "steps": [
+                "Open Device with a booted simulator and idb on the service's PATH",
+                "Attach",
+                "Click the video where the Add button is",
+                "Dark mode"
+              ],
+              "pass_when": "The pane plays the simulator's H.264 stream on a canvas and the picture moves; a click on it reaches idb at the same share of the screen in points; reopening joins the capture instead of starting another",
+              "watch_out": "The stand-in idb plays fixtures/video/phone.h264, not the stand-in app; a webview without WebCodecs falls back to pictures",
+              "command": "node apps/desktop/e2e/run.mjs device"
             }
           ]
         }

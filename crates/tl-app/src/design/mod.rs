@@ -1,7 +1,9 @@
+mod build;
 mod edit;
 mod live;
 mod revise;
 use tl_core::t;
+pub(crate) use build::DesignBuild;
 use crate::session::prompt;
 use crate::session::{design_open, slug, DesignJob, SendOptions};
 use crate::{App, AppError, AppResult};
@@ -34,9 +36,18 @@ impl App {
         let mut options = options;
         let (sources, live) = self.design_context(&feature, &mut options);
         let text = prompt::design(&feature, &dir, previous.as_deref(), &brief, &sources, &options.attachments, live);
-        self.launch(id, &feature, sent.seq, text, RunPurpose::Design, Some(DesignJob::Round { round, dir }), &options).inspect_err(|_| {
+        let job = DesignJob::Round { round, dir };
+        self.follow_build(id, &feature, &job);
+        self.launch(id, &feature, sent.seq, text, RunPurpose::Design, Some(job), &options).inspect_err(|_| {
+            self.drop_build(id);
             let _ = self.record(id, EventKind::DesignRoundFinished { round, variants: Vec::new() });
         })
+    }
+
+    pub(crate) fn follow_build(&self, id: &FeatureId, feature: &FeatureView, job: &DesignJob) {
+        if let Ok((_, worktree, _, _)) = self.ensure_worktree_for(id, feature) {
+            self.begin_build(id, Path::new(&worktree), job);
+        }
     }
 
     pub(crate) fn design_context(&self, feature: &FeatureView, options: &mut SendOptions) -> (tl_core::DesignSources, bool) {
