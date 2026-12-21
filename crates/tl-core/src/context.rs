@@ -76,6 +76,9 @@ pub struct Briefing {
     pub rules: Vec<BriefRule>,
     pub docs: Vec<BriefDoc>,
     pub changes: Vec<BriefChange>,
+    /// Work collected from sessions, commits and pull requests outside Threadline, when the repository collects it.
+    #[serde(default)]
+    pub threads: Vec<BriefItem>,
     pub open: Vec<BriefItem>,
     pub failing: Vec<BriefItem>,
     pub budget: u32,
@@ -93,6 +96,8 @@ pub struct Sources<'a> {
     pub docs: &'a [DocEntry],
     /// Newest first.
     pub history: &'a [Commit],
+    /// Collected work threads, newest first.
+    pub threads: &'a [BriefItem],
     pub open: &'a [BriefItem],
     pub failing: &'a [BriefItem],
 }
@@ -147,12 +152,11 @@ pub fn resolve(query: &str, s: &Sources) -> Target {
     if let Some(issue) = issue_key(q) {
         let touched: Vec<&String> = s.history.iter().filter(|c| names_issue(&c.subject, &issue)).flat_map(|c| c.files.iter()).collect();
         let mut paths = top_dirs(&touched, 4);
-        if let Some(item) = s.open.iter().find(|w| w.what.to_ascii_uppercase().starts_with(&issue)) {
-            let own: Vec<&String> = item.paths.iter().collect();
-            for d in top_dirs(&own, 4) {
-                if !paths.contains(&d) {
-                    paths.push(d);
-                }
+        let named = |w: &&BriefItem| w.what.to_ascii_uppercase().starts_with(&issue);
+        let files: Vec<&String> = s.open.iter().filter(named).flat_map(|w| w.paths.iter()).collect();
+        for d in top_dirs(&files, 4).into_iter().chain(s.threads.iter().filter(named).flat_map(|t| t.paths.iter().cloned())) {
+            if !paths.contains(&d) {
+                paths.push(d);
             }
         }
         return Target { kind: TargetKind::Issue, label: issue, paths, area: None };
@@ -251,8 +255,8 @@ fn gather(query: &str, s: &Sources) -> Briefing {
     let pick = |items: &[BriefItem]| -> Vec<BriefItem> {
         items.iter().filter(|i| whole || near(&i.paths) || has_words(&format!("{} {}", i.what, i.detail), &words) || (target.kind == TargetKind::Issue && i.what.to_ascii_uppercase().starts_with(&target.label))).take(MAX_ITEMS).cloned().collect()
     };
-    let (open, failing) = (pick(s.open), pick(s.failing));
-    Briefing { query: query.trim().to_string(), target, rules, docs, changes, open, failing, budget: 0, tokens: 0, trimmed: false }
+    let (threads, open, failing) = (pick(s.threads), pick(s.open), pick(s.failing));
+    Briefing { query: query.trim().to_string(), target, rules, docs, changes, threads, open, failing, budget: 0, tokens: 0, trimmed: false }
 }
 
 /// A rough token count: four bytes a token, which also holds for Korean text.
@@ -330,9 +334,10 @@ pub fn markdown(b: &Briefing) -> String {
     section("Rules (most specific first)", b.rules.iter().flat_map(|r| std::iter::once(rule_head(r)).chain(r.lines.iter().map(|l| format!("  - {l}")))).collect());
     section("Docs", b.docs.iter().map(doc_line).collect());
     section("Recent changes", b.changes.iter().map(change_line).collect());
+    section("Work threads", b.threads.iter().map(item_line).collect());
     section("Open work", b.open.iter().map(item_line).collect());
     section("Failing checks", b.failing.iter().map(item_line).collect());
-    if b.rules.is_empty() && b.docs.is_empty() && b.changes.is_empty() && b.open.is_empty() && b.failing.is_empty() {
+    if b.rules.is_empty() && b.docs.is_empty() && b.changes.is_empty() && b.threads.is_empty() && b.open.is_empty() && b.failing.is_empty() {
         out.push_str("\nThreadline has nothing on this yet: no rule, doc, commit or open work matches.\n");
     }
     out.push_str(&footer(b));
@@ -385,9 +390,12 @@ pub fn brief(query: &str, budget: u32, s: &Sources) -> Briefing {
     for (i, f) in full.failing.iter().enumerate() {
         parts.push((1, 4, i, 0, tokens(&item_line(f)) + 1));
     }
+    for (i, t) in full.threads.iter().enumerate() {
+        parts.push((if i < 3 { 3 } else { 5 }, 5, i, 0, tokens(&item_line(t)) + 1));
+    }
     parts.sort();
 
-    let trimmed_shell = Briefing { budget, trimmed: true, rules: Vec::new(), docs: Vec::new(), changes: Vec::new(), open: Vec::new(), failing: Vec::new(), ..full.clone() };
+    let trimmed_shell = Briefing { budget, trimmed: true, rules: Vec::new(), docs: Vec::new(), changes: Vec::new(), threads: Vec::new(), open: Vec::new(), failing: Vec::new(), ..full.clone() };
     let fixed = tokens(&head(&trimmed_shell)) + tokens(&footer(&trimmed_shell)) + 8;
     let mut left = budget.saturating_sub(fixed);
     let mut kept: Vec<(u8, usize, usize)> = Vec::new();
@@ -413,6 +421,7 @@ pub fn brief(query: &str, budget: u32, s: &Sources) -> Briefing {
     out.changes = full.changes.iter().enumerate().filter(|(i, _)| has(2, *i, 0)).map(|(_, c)| c.clone()).collect();
     out.open = full.open.iter().enumerate().filter(|(i, _)| has(3, *i, 0)).map(|(_, w)| w.clone()).collect();
     out.failing = full.failing.iter().enumerate().filter(|(i, _)| has(4, *i, 0)).map(|(_, f)| f.clone()).collect();
+    out.threads = full.threads.iter().enumerate().filter(|(i, _)| has(5, *i, 0)).map(|(_, t)| t.clone()).collect();
     out.tokens = tokens(&markdown(&out));
     out
 }
@@ -463,6 +472,7 @@ mod tests {
         files: Vec<String>,
         docs: Vec<DocEntry>,
         history: Vec<Commit>,
+        threads: Vec<BriefItem>,
         open: Vec<BriefItem>,
         failing: Vec<BriefItem>,
         map: FeatureMap,
@@ -470,7 +480,7 @@ mod tests {
 
     impl Fixture {
         fn sources(&self) -> Sources<'_> {
-            Sources { rules: &self.rules, areas: &self.areas, map: &self.map, files: &self.files, docs: &self.docs, history: &self.history, open: &self.open, failing: &self.failing }
+            Sources { rules: &self.rules, areas: &self.areas, map: &self.map, files: &self.files, docs: &self.docs, history: &self.history, threads: &self.threads, open: &self.open, failing: &self.failing }
         }
     }
 
@@ -498,6 +508,10 @@ mod tests {
                 commit("bbbbbbbb22", "Fix chat pagination", &["app/chat/service.py"]),
                 commit("cccccccc33", "ABC-123 results endpoint", &["api/notification/routes.py"]),
                 commit("dddddddd44", "ABC-1230 unrelated", &["README.md"]),
+            ],
+            threads: vec![
+                BriefItem { what: "ABC-123 Retry waiting messages".into(), detail: "in review, 2 sessions, 3 commits, PR #41".into(), paths: strs(&["app/notification"]) },
+                BriefItem { what: "ABC-200 Chat search".into(), detail: "local, 1 session, 1 commit".into(), paths: strs(&["app/chat"]) },
             ],
             open: vec![BriefItem { what: "FEAT-3 Retry failed sends".into(), detail: "building".into(), paths: strs(&["app/notification/outbox.py"]) }, BriefItem { what: "FEAT-4 Chat search".into(), detail: "spec".into(), paths: strs(&["app/chat/service.py"]) }],
             failing: vec![BriefItem { what: "FEAT-3 checks".into(), detail: "pytest tests/notification failed".into(), paths: strs(&["app/notification/outbox.py"]) }],
@@ -527,12 +541,16 @@ mod tests {
         assert_eq!(b.changes.iter().map(|c| c.sha.as_str()).collect::<Vec<_>>(), vec!["aaaaaaaa", "cccccccc"]);
         assert_eq!(b.open.len(), 1);
         assert_eq!(b.failing.len(), 1);
+        assert_eq!(b.threads.iter().map(|t| t.what.as_str()).collect::<Vec<_>>(), vec!["ABC-123 Retry waiting messages"], "the thread that touched the area");
         assert!(!b.trimmed);
         let text = markdown(&b);
         assert!(text.starts_with("# Context: notification (area)\nCode: `app/notification`, `api/notification`\n"), "{text}");
         assert!(text.contains("`docs/notification/usage.md` — Sending: How to send a message and what happens when it fails. (may be out of date)"));
         assert!(text.find("## Rules").expect("rules") < text.find("## Docs").expect("docs") && text.find("## Docs").expect("docs") < text.find("## Recent changes").expect("changes"));
         assert_eq!(brief("ABC-123", 4000, &f.sources()).changes.len(), 2, "the issue's commits, not ABC-1230's");
+        assert!(text.contains("## Work threads\n- ABC-123 Retry waiting messages — in review, 2 sessions, 3 commits, PR #41\n"), "{text}");
+        assert_eq!(brief("abc-200", 4000, &f.sources()).threads.len(), 1, "a thread found by its issue key");
+        assert_eq!(brief("ABC-200", 4000, &f.sources()).target.paths, vec!["app/chat"], "an issue with no commits yet is placed by its thread");
         assert_eq!(brief("docs/notification", 4000, &f.sources()).rules[0].path, "AGENTS.md");
     }
 
