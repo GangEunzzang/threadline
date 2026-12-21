@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +22,44 @@ function tl(t, ...args) {
     for (const k of ["THREADLINE_FEATURE", "THREADLINE_REPO", "THREADLINE_PANE"]) delete env[k];
     execFile(BIN, args, { cwd: t.repo, env, timeout: 60_000 }, (err, stdout, stderr) => (err ? reject(new Error(`threadline ${args.join(" ")}: ${stderr || stdout || err.message}`.slice(0, 600))) : resolve(stdout)));
   });
+}
+
+/** Calls tools of `threadline mcp` the way an MCP client does: newline-delimited JSON-RPC over stdio. */
+async function mcpTools(t, calls) {
+  const env = { ...process.env, THREADLINE_SOCKET: t.client.sock };
+  for (const k of ["THREADLINE_FEATURE", "THREADLINE_REPO", "THREADLINE_PANE"]) delete env[k];
+  const child = spawn(BIN, ["mcp"], { env, cwd: t.repo, stdio: ["pipe", "pipe", "pipe"] });
+  const waiting = new Map();
+  let buf = "";
+  child.stdout.on("data", (d) => {
+    buf += d;
+    for (let i = buf.indexOf("\n"); i >= 0; i = buf.indexOf("\n")) {
+      const msg = JSON.parse(buf.slice(0, i));
+      buf = buf.slice(i + 1);
+      waiting.get(msg.id)?.(msg);
+    }
+  });
+  let next = 1;
+  const request = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = next++;
+      const timer = setTimeout(() => reject(new Error(`no answer to ${method}`)), 30_000);
+      waiting.set(id, (m) => (clearTimeout(timer), m.error ? reject(new Error(`${method}: ${m.error.message}`)) : resolve(m.result)));
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    });
+  try {
+    await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1" } });
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+    const out = [];
+    for (const [name, args] of calls) {
+      const r = await request("tools/call", { name, arguments: args });
+      if (r.isError) throw new Error(`${name}: ${r.content?.[0]?.text}`);
+      out.push(r);
+    }
+    return out;
+  } finally {
+    child.stdin.end();
+  }
 }
 
 /** Waits until collecting has read history, pull requests and saved sessions. */
@@ -213,6 +251,16 @@ export default {
       if (!text.includes("ENG-52") || !text.includes("1 PR")) throw new Error(text);
       const shown = await tl(t, "threads", "show", "ENG-41");
       for (const part of ["#11 Bulk export of orders (merged)", "#14 Retry failed exports (open)", "Changed: app/orders", "retry a failed export"]) if (!shown.includes(part)) throw new Error(`threads show lacks "${part}":\n${shown}`);
+    });
+    await t.step("An MCP client finds the same threads", async () => {
+      const [found, one] = await mcpTools(t, [
+        ["work_threads", { find: "ENG-41" }],
+        ["work_thread", { thread: "#12" }],
+      ]);
+      const text = found.content?.[0]?.text ?? "";
+      if (!text.includes("ENG-41") || !text.includes("3 PRs")) throw new Error(`work_threads: ${JSON.stringify(found).slice(0, 500)}`);
+      const shown = one.content?.[0]?.text ?? "";
+      if (!shown.includes("#14 Retry failed exports (open)") || !shown.includes("Changed: app/orders")) throw new Error(`work_thread: ${shown}`);
     });
     await t.step("Delete what was collected: the sessions go, the choice stays", async () => {
       await t.tap(t.page.locator("aside").getByRole("button", { name: "Settings", exact: true }));
