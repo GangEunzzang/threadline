@@ -1560,30 +1560,30 @@ fn hand_edits_save_a_revision_and_go_to_the_agent_once() {
     app.approve_spec(&f.id).expect("approves");
     let a = tl_core::VariantTarget { round: 1, key: "A".into() };
     let edit = |summary: &str, after: &str| tl_core::DesignEdit { summary: summary.into(), selector: "body > button".into(), before: "Pay".into(), after: after.into(), token: None };
-    assert!(app.save_design_edit(&f.id, &a, None, "<p>x</p>", vec![]).is_err(), "no designs yet");
+    assert!(app.save_design_edit(&f.id, &a, None, "<p>x</p>", vec![], None).is_err(), "no designs yet");
     app.request_design(&f.id, "", SendOptions::default()).expect("designs");
     assert!(app.send_design_edits(&f.id, &a, SendOptions::default()).is_err(), "nothing to send");
-    assert!(app.save_design_edit(&f.id, &a, None, "  ", vec![]).is_err(), "an empty design isn't saved");
-    assert!(app.save_design_edit(&f.id, &tl_core::VariantTarget { round: 1, key: "Z".into() }, None, "<p>x</p>", vec![]).is_err());
+    assert!(app.save_design_edit(&f.id, &a, None, "  ", vec![], None).is_err(), "an empty design isn't saved");
+    assert!(app.save_design_edit(&f.id, &tl_core::VariantTarget { round: 1, key: "Z".into() }, None, "<p>x</p>", vec![], None).is_err());
 
-    let view = app.save_design_edit(&f.id, &a, None, "<p>x</p>", vec![edit("Button text “Pay” → “Pay now”", "Pay now")]).expect("saves a new revision");
+    let view = app.save_design_edit(&f.id, &a, None, "<p>x</p>", vec![edit("Button text “Pay” → “Pay now”", "Pay now")], None).expect("saves a new revision");
     let design = view.design.expect("design");
     assert_eq!(design.rounds[0].variants[0].path, "threadline/designs/cancel-reasons/v1/A.r2.html");
     let versions: Vec<_> = design.rounds[0].versions.iter().map(|v| (v.revision, v.by)).collect();
     assert_eq!(versions, vec![(1, tl_core::PinAuthor::Agent), (2, tl_core::PinAuthor::Person)], "the agent's version is kept");
     assert_eq!(design.rounds[0].versions[0].variant.path, "threadline/designs/cancel-reasons/v1/A.html");
 
-    let view = app.save_design_edit(&f.id, &a, Some(2), "<p>y</p>", vec![edit("Button text “Pay” → “Pay now”", "Pay now"), edit("Button text “Pay” → “Go”", "Go")]).expect("saves the same revision again");
+    let view = app.save_design_edit(&f.id, &a, Some(2), "<p>y</p>", vec![edit("Button text “Pay” → “Pay now”", "Pay now"), edit("Button text “Pay” → “Go”", "Go")], None).expect("saves the same revision again");
     let design = view.design.expect("design");
     assert_eq!(design.rounds[0].versions.len(), 2);
     assert_eq!(design.edits.len(), 2);
     assert!(design.edits.iter().all(|e| !e.sent && !e.after_build && e.revision == 2));
-    assert!(app.save_design_edit(&f.id, &a, Some(1), "<p>z</p>", vec![]).is_err(), "the agent's version is never overwritten");
-    assert!(app.save_design_edit(&f.id, &a, Some(7), "<p>z</p>", vec![]).is_err());
+    assert!(app.save_design_edit(&f.id, &a, Some(1), "<p>z</p>", vec![], None).is_err(), "the agent's version is never overwritten");
+    assert!(app.save_design_edit(&f.id, &a, Some(7), "<p>z</p>", vec![], None).is_err());
 
     app.approve_design(&f.id, 1, "A").expect("approves the edited option");
     app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
-    let view = app.save_design_edit(&f.id, &a, Some(2), "<p>y</p>", vec![edit("Button text “Pay” → “Pay now”", "Pay now"), edit("Button text “Pay” → “Go”", "Go"), edit("Button text “Pay” → “Later”", "Later")]).expect("edits after the build");
+    let view = app.save_design_edit(&f.id, &a, Some(2), "<p>y</p>", vec![edit("Button text “Pay” → “Pay now”", "Pay now"), edit("Button text “Pay” → “Go”", "Go"), edit("Button text “Pay” → “Later”", "Later")], None).expect("edits after the build");
     let design = view.design.expect("design");
     assert_eq!(design.approved.as_ref().expect("approved").path, "threadline/designs/cancel-reasons/v1/A.r2.html");
     assert_eq!(design.edits.iter().map(|e| e.after_build).collect::<Vec<_>>(), vec![false, false, true], "only edits made after building are not in the code yet");
@@ -1595,7 +1595,7 @@ fn hand_edits_save_a_revision_and_go_to_the_agent_once() {
     assert!(prompt.contains("the version before my edits is `threadline/designs/cancel-reasons/v1/A.html`"), "{prompt}");
     assert!(app.send_design_edits(&f.id, &a, SendOptions::default()).is_err(), "sent edits don't go twice");
 
-    let view = app.save_design_edit(&f.id, &a, None, "<p>w</p>", vec![edit("Button text “Pay” → “Buy”", "Buy")]).expect("a later editing makes revision 3");
+    let view = app.save_design_edit(&f.id, &a, None, "<p>w</p>", vec![edit("Button text “Pay” → “Buy”", "Buy")], None).expect("a later editing makes revision 3");
     let design = view.design.expect("design");
     assert_eq!(design.rounds[0].variants[0].path, "threadline/designs/cancel-reasons/v1/A.r3.html");
     assert_eq!(design.edits.iter().filter(|e| !e.sent).count(), 1);
@@ -1610,7 +1610,7 @@ fn hand_edits_while_design_is_open_revise_that_option() {
     app.request_design(&f.id, "", SendOptions::default()).expect("designs");
     let b = tl_core::VariantTarget { round: 1, key: "B".into() };
     let edit = tl_core::DesignEdit { summary: "Card padding 16px → 24px (space-5)".into(), selector: "main > .card".into(), before: "padding: 16px".into(), after: "padding: var(--space-5, 24px)".into(), token: Some("--space-5".into()) };
-    app.save_design_edit(&f.id, &b, None, "<p>x</p>", vec![edit]).expect("saves");
+    app.save_design_edit(&f.id, &b, None, "<p>x</p>", vec![edit], None).expect("saves");
     let view = app.send_design_edits(&f.id, &b, SendOptions::default()).expect("sends");
     let design = view.design.expect("design");
     assert_eq!(design.rounds.len(), 1, "one option is revised, not a new round");
@@ -2009,10 +2009,10 @@ fn terminal_panes_restore_their_agent_session_and_close_with_the_layout() {
     let (app, _, _) = app(vec![]);
     let f = app.create_feature("Coupons in cart").expect("creates");
     assert_eq!(app.term_layout(&f.id).expect("layout"), TermLayout::default());
-    let claude = TermPane { id: "p-claude".into(), kind: PaneKind::Agent { agent: "claude_code".into(), session: Some("5d1c-aa".into()), started: false } };
-    let shell = TermPane { id: "p-shell".into(), kind: PaneKind::Shell };
+    let claude = TermPane::new("p-claude", PaneKind::Agent { agent: "claude_code".into(), session: Some("5d1c-aa".into()), started: false });
+    let shell = TermPane::new("p-shell", PaneKind::Shell);
     let split = PaneNode::Split { dir: SplitDir::Right, ratio: 0.5, a: Box::new(PaneNode::Pane { pane: claude.clone() }), b: Box::new(PaneNode::Pane { pane: shell }) };
-    let layout = TermLayout { tabs: vec![TermTab { id: "t1".into(), root: split, focus: "p-claude".into() }], active: Some("t1".into()) };
+    let layout = TermLayout { tabs: vec![TermTab { id: "t1".into(), root: split, focus: "p-claude".into(), zoom: None }], active: Some("t1".into()) };
     app.save_term_layout(&f.id, layout.clone()).expect("saves");
 
     let attached = app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("attaches");
@@ -2031,7 +2031,7 @@ fn terminal_panes_restore_their_agent_session_and_close_with_the_layout() {
     app.attach_pane(&f.id, "p-claude", 100, 30, false).expect("restores after a restart");
     assert_eq!(terminals.opened.lock().expect("lock").last().and_then(|o| o.2.clone()).as_deref(), Some("claude --resume 5d1c-aa"));
 
-    let only_agent = TermLayout { tabs: vec![TermTab { id: "t1".into(), root: PaneNode::Pane { pane: claude }, focus: "p-claude".into() }], active: Some("t1".into()) };
+    let only_agent = TermLayout { tabs: vec![TermTab { id: "t1".into(), root: PaneNode::Pane { pane: claude }, focus: "p-claude".into(), zoom: None }], active: Some("t1".into()) };
     app.save_term_layout(&f.id, only_agent).expect("closes the shell pane");
     assert!(app.write_pane("p-shell", "x").is_err());
     assert!(app.attach_pane(&f.id, "p-shell", 100, 30, false).is_err());
@@ -2045,18 +2045,66 @@ fn terminal_panes_restore_their_agent_session_and_close_with_the_layout() {
 fn the_command_line_opens_a_terminal_without_a_window() {
     let (app, _, _) = app(vec![]);
     let f = app.create_feature("Coupons in cart").expect("creates");
-    let pane = app.new_pane(&f.id, None).expect("opens");
+    let pane = app.new_pane(&f.id, None, Some("tests")).expect("opens");
     let layout = app.term_layout(&f.id).expect("layout");
     assert_eq!(layout.tabs.len(), 1);
     assert_eq!(layout.active.as_deref(), Some(layout.tabs[0].id.as_str()));
     assert_eq!(layout.tabs[0].focus, pane);
+    assert_eq!(layout.pane(&pane).and_then(|p| p.title.as_deref()), Some("tests"));
     app.write_pane(&pane, "ls\r").expect("types");
-    let (text, running, _) = app.read_pane(&pane).expect("reads");
+    let (text, running, _, _) = app.read_pane(&pane, None).expect("reads");
     assert!(running && text.contains("ls"));
-    let agent = app.new_pane(&f.id, Some("codex".into())).expect("opens an agent");
+    let agent = app.new_pane(&f.id, Some("codex".into()), None).expect("opens an agent");
     assert_ne!(agent, pane);
     assert_eq!(app.term_layout(&f.id).expect("layout").tabs.len(), 2);
-    assert!(app.read_pane("nope").is_err());
+    assert!(app.read_pane("nope", None).is_err());
+}
+
+#[test]
+fn an_agent_splits_names_reads_and_closes_terminals() {
+    use tl_core::terminal::SplitDir;
+    let (app, _, _) = app(vec![]);
+    let f = app.create_feature("Coupons in cart").expect("creates");
+    let first = app.split_pane(&f.id, None, SplitDir::Right, None).expect("opens the first pane");
+    let second = app.split_pane(&f.id, None, SplitDir::Down, None).expect("splits the focused pane");
+    let layout = app.term_layout(&f.id).expect("layout");
+    assert_eq!((layout.tabs.len(), layout.panes().len()), (1, 2));
+    assert_eq!(layout.tabs[0].focus, second);
+    assert!(app.split_pane(&f.id, Some("nope"), SplitDir::Right, None).is_err());
+    let named = app.rename_pane(&f.id, &first, Some("dev server")).expect("names");
+    assert_eq!(named.pane(&first).and_then(|p| p.title.as_deref()), Some("dev server"));
+
+    app.write_pane(&second, "echo one\r").expect("types");
+    let (_, _, _, end) = app.read_pane(&second, None).expect("reads");
+    app.write_pane(&second, "echo two\r").expect("types");
+    let (text, ..) = app.read_pane(&second, Some(end)).expect("reads what came after");
+    assert!(text.contains("two") && !text.contains("one"), "{text}");
+    assert_eq!(app.read_pane(&second, Some(end + 9999)).expect("reads past the end").0, "");
+
+    let left = app.close_pane(&f.id, &second).expect("closes");
+    assert_eq!(left.panes().iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), [first.as_str()]);
+    assert!(app.read_pane(&second, None).is_err());
+    assert!(app.close_pane(&f.id, &second).is_err());
+    for _ in 0..23 {
+        app.split_pane(&f.id, Some(&first), SplitDir::Right, None).expect("splits");
+    }
+    assert!(app.split_pane(&f.id, Some(&first), SplitDir::Right, None).is_err(), "a feature stops at 24 terminals");
+}
+
+#[test]
+fn terminal_commands_are_saved_per_repository_with_the_features_variables() {
+    let (app, _, _) = app(vec![]);
+    let f = app.create_feature("Coupons in cart").expect("creates");
+    assert!(app.quick_commands(Some(&f.id)).expect("lists").items.is_empty());
+    let list = app.save_quick_command(Some("Feature id"), "echo {feature} in {repo}").expect("saves");
+    assert_eq!(app.save_quick_command(None, "echo {feature} in {repo}").expect("same").len(), 1);
+    assert!(app.save_quick_command(None, "  ").is_err());
+    let view = app.quick_commands(Some(&f.id)).expect("lists");
+    assert_eq!(view.vars.feature, f.id.as_str());
+    assert_eq!(view.items[0].name, "Feature id");
+    assert!(view.items[0].run.starts_with(&format!("echo {} in ", f.id)), "{}", view.items[0].run);
+    assert_eq!(app.quick_commands(None).expect("lists").items[0].run.split(' ').nth(1), Some("''"));
+    assert!(app.remove_quick_command(&list[0].id).expect("removes").is_empty());
 }
 
 /// Replays `script` on every run and keeps the extra tool rules each run was given.

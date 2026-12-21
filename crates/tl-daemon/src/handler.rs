@@ -353,7 +353,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             let options = SendOptions { allow_commands: allow_commands.unwrap_or(true), ..SendOptions::default() };
             json(repos.get(&repo)?.send_pins(&id, options).map_err(e)?)
         }
-        Request::DesignEditSave { repo, id, round, key, revision, html, edits } => json(repos.get(&repo)?.save_design_edit(&id, &tl_core::VariantTarget { round, key }, revision, &html, edits).map_err(e)?),
+        Request::DesignEditSave { repo, id, round, key, revision, html, edits, timeline } => json(repos.get(&repo)?.save_design_edit(&id, &tl_core::VariantTarget { round, key }, revision, &html, edits, timeline).map_err(e)?),
+        Request::DesignBuild { repo, id, since } => json(repos.get(&repo)?.design_build(&id, since)),
+        Request::DesignTimeline { repo, id, path } => json(repos.get(&repo)?.design_timeline(&id, &path).map_err(e)?),
         Request::DesignEditsSend { repo, id, round, key, allow_commands } => {
             let options = SendOptions { allow_commands: allow_commands.unwrap_or(true), ..SendOptions::default() };
             json(repos.get(&repo)?.send_design_edits(&id, &tl_core::VariantTarget { round, key }, options).map_err(e)?)
@@ -561,11 +563,31 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             let req = tl_app::orchestration::WorkerRequest { title, task, agent, from, after: after.unwrap_or_default(), input_from, read_only: read_only.unwrap_or(false) };
             json(repos.get(&repo)?.start_worker(&parent, req).map_err(e)?)
         }
-        Request::TermNew { repo, id, agent } => {
-            let pane = repos.get(&repo)?.new_pane(&id, agent).map_err(e)?;
+        Request::TermNew { repo, id, agent, title } => {
+            let pane = repos.get(&repo)?.new_pane(&id, agent, title.as_deref()).map_err(e)?;
             repos.term_agents.own(&pane, &repo, &id);
+            repos.term_layout_changed(&repo, &id);
             json(pane)
         }
+        Request::TermSplit { repo, id, pane, dir, agent } => {
+            let new = repos.get(&repo)?.split_pane(&id, pane.as_deref(), dir, agent).map_err(e)?;
+            repos.term_agents.own(&new, &repo, &id);
+            repos.term_layout_changed(&repo, &id);
+            json(new)
+        }
+        Request::TermClose { repo, id, pane } => {
+            let layout = repos.get(&repo)?.close_pane(&id, &pane).map_err(e)?;
+            repos.term_layout_changed(&repo, &id);
+            json(layout)
+        }
+        Request::TermRename { repo, id, pane, title } => {
+            let layout = repos.get(&repo)?.rename_pane(&id, &pane, title.as_deref()).map_err(e)?;
+            repos.term_layout_changed(&repo, &id);
+            json(layout)
+        }
+        Request::QuickList { repo, id } => json(repos.get(&repo)?.quick_commands(id.as_ref()).map_err(e)?),
+        Request::QuickSave { repo, command, name } => json(repos.get(&repo)?.save_quick_command(name.as_deref(), &command).map_err(e)?),
+        Request::QuickRemove { repo, id } => json(repos.get(&repo)?.remove_quick_command(&id).map_err(e)?),
         Request::WorkersGet { repo, id } => json(repos.get(&repo)?.workers(&id).map_err(e)?),
         Request::WorkerChanges { repo, parent, worker } => {
             let (snapshot, diff) = repos.get(&repo)?.worker_changes(&parent, &worker).map_err(e)?;
@@ -586,9 +608,9 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::AttemptsPick { repo, id, winner, keep } => json(repos.get(&repo)?.pick_attempt(&id, winner.as_ref(), &keep.unwrap_or_default()).map_err(e)?),
         Request::HandoffDraft { repo, id, agent } => json(repos.get(&repo)?.handoff_draft(&id, agent.as_deref()).map_err(e)?),
         Request::HandoffSend { repo, id, note, agent, stop, model } => json(repos.get(&repo)?.hand_off(&id, agent.as_deref(), &note, stop.unwrap_or(true), model).map_err(e)?),
-        Request::TermRead { repo, pane } => {
-            let (text, running, exit_code) = repos.get(&repo)?.read_pane(&pane).map_err(e)?;
-            json(tl_api::TermText { text, running, exit_code })
+        Request::TermRead { repo, pane, after } => {
+            let (text, running, exit_code, end) = repos.get(&repo)?.read_pane(&pane, after).map_err(e)?;
+            json(tl_api::TermText { text, running, exit_code, end })
         }
         Request::CliStatus => json(crate::cli::status()),
         Request::CliInstall => json(crate::cli::install()?),

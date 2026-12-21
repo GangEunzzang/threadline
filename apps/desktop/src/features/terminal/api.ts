@@ -1,28 +1,38 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type FeatureId, type TermLayout } from "@threadline/api-client";
 
-const layoutKey = (repo: string, id: FeatureId) => ["term-layout", repo, id] as const;
+import { keys } from "../../shared/queryKeys";
+
+const layoutKey = keys.termLayout;
 const saving = new Map<string, Promise<unknown>>();
 
 export function useTermLayout(repo: string, id: FeatureId) {
   return useQuery({ queryKey: layoutKey(repo, id), queryFn: () => call("term.layout", { repo, id }), staleTime: Infinity });
 }
 
-/** Shows the new layout right away and saves it; panes wait for the save before they start. */
+const begun = new WeakMap<TermLayout, Promise<TermLayout>>();
+
+function begin(repo: string, id: FeatureId, layout: TermLayout) {
+  const key = `${repo}#${id}`;
+  const save = (saving.get(key) ?? Promise.resolve()).catch(() => undefined).then(() => call("term.save", { repo, id, layout }));
+  saving.set(key, save);
+  save.catch(() => undefined);
+  return save;
+}
+
+/** Shows the new layout right away and saves it; the save is under way before any pane of it mounts, so panes can wait for it before they start. */
 export function useSaveLayout(repo: string, id: FeatureId) {
   const client = useQueryClient();
-  return useMutation({
-    mutationFn: (layout: TermLayout) => {
-      const key = `${repo}#${id}`;
-      const save = (saving.get(key) ?? Promise.resolve())
-        .catch(() => undefined)
-        .then(() => call("term.save", { repo, id, layout }));
-      saving.set(key, save);
-      return save;
-    },
-    onMutate: (layout) => client.setQueryData(layoutKey(repo, id), layout),
+  const mutation = useMutation({
+    mutationFn: (layout: TermLayout) => begun.get(layout) ?? begin(repo, id, layout),
     onError: () => void client.invalidateQueries({ queryKey: layoutKey(repo, id) }),
   });
+  const mutate = (layout: TermLayout) => {
+    begun.set(layout, begin(repo, id, layout));
+    client.setQueryData(layoutKey(repo, id), layout);
+    mutation.mutate(layout);
+  };
+  return { mutate, isPending: mutation.isPending, error: mutation.error, reset: mutation.reset };
 }
 
 export function usePreviewLayout(repo: string, id: FeatureId) {

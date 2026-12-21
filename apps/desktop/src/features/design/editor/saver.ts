@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { call, type FeatureId } from "@threadline/api-client";
+import { call, type FeatureId, type Timeline } from "@threadline/api-client";
 import { keys } from "../../../shared/queryKeys";
 import type { Editor } from "./editor";
 
@@ -17,10 +17,16 @@ export class Saver {
   private html: string;
   private stop: (() => void) | null = null;
   state: Saved;
+  private timeline: (() => Timeline | null) | null = null;
 
   constructor(private editor: Editor, private target: Target, private client: QueryClient, opened: { html: string; revision: number | null; path: string }, private onState: (s: Saved) => void) {
     this.html = opened.html;
     this.state = { state: opened.revision != null ? "saved" : "idle", revision: opened.revision, path: opened.path, error: null };
+  }
+
+  /** How the design got here is saved beside it so it can be played back; `null` until that is known. */
+  follow(timeline: (() => Timeline | null) | null) {
+    this.timeline = timeline;
   }
 
   /** Starts following the editor's changes. */
@@ -52,7 +58,7 @@ export class Saver {
     }
     this.set({ state: "saving", error: null });
     const { repo, id, round, key } = this.target;
-    this.busy = call("design.edit_save", { repo, id, round, key, revision: this.state.revision, html: next, edits: this.editor.edits() })
+    this.busy = call("design.edit_save", { repo, id, round, key, revision: this.state.revision, html: next, edits: this.editor.edits(), timeline: this.timeline?.() ?? null })
       .then((view) => {
         const mine = view.design?.rounds.find((r) => r.round === round)?.versions.filter((v) => v.key === key && v.by === "person").pop();
         this.html = next;
