@@ -135,13 +135,13 @@ export default {
     await t.step("A Claude Code session in a worktree elsewhere shows as working", async () => {
       fireHook(t, dataDir, "claude_code", worktree, "UserPromptSubmit", { session_id: SESSION, prompt: "Retry failed exports with a backoff\n\nThree tries, then give up and report which rows failed." });
       fireHook(t, dataDir, "claude_code", worktree, "PostToolUse", { session_id: SESSION, tool_name: "Edit", tool_input: { file_path: join(worktree, "app/orders/retry.py") } });
-      await t.see(row("ENG-41").getByText("Claude Code working"), 15_000);
+      await t.see(row("ENG-41").getByText("Claude Code working"), 30_000);
       await t.see(t.page.locator("aside").getByText("1 working outside Threadline"));
       clean(t.repo);
     });
     await t.step("It asks for permission: waiting on you, in All work and the Brief", async () => {
       fireHook(t, dataDir, "claude_code", worktree, "Notification", { session_id: SESSION, message: "Claude needs your permission to use Bash", notification_type: "permission_prompt" });
-      await t.see(row("ENG-41").getByText("Waiting on you"), 15_000);
+      await t.see(row("ENG-41").getByText("Waiting on you"), 30_000);
       await t.see(row("ENG-41").getByText("Claude needs your permission to use Bash"));
       await t.tap(main(t).getByRole("tab", { name: "Needs me" }));
       await t.see(row("ENG-41"));
@@ -225,7 +225,7 @@ export default {
       const live = await t.until(async () => (await t.rpc("capture.live"))[0], { what: "the Codex session" });
       if (live.agent !== "codex" || live.thread !== "branch:main" || live.state !== "working") throw new Error(JSON.stringify(live));
       await t.tap(t.page.locator("aside").getByRole("button", { name: /^All work/ }));
-      await t.see(main(t).getByRole("button", { name: /Open collected work Straight on main/ }).getByText("Codex working"), 15_000);
+      await t.see(main(t).getByRole("button", { name: /Open collected work Straight on main/ }).getByText("Codex working"), 30_000);
     });
     await t.step("A session in a repository nobody agreed to collect is ignored", async () => {
       const other = t.fixture("pocket");

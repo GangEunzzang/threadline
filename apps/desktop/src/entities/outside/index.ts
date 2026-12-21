@@ -11,13 +11,13 @@ export function useLiveSessions(enabled = true) {
 }
 
 export function useThreads(repo: string, enabled = true) {
-  return useQuery({ queryKey: keys.threads(repo), queryFn: () => call("threads.list", { repo }), enabled, staleTime: 15_000 });
+  return useQuery({ queryKey: keys.threads(repo), queryFn: () => call("threads.list", { repo }), enabled, staleTime: 15_000, refetchInterval: 20_000 });
 }
 
 /** Collected threads of several repositories at once, in the order given. */
 export function useThreadsOf(repos: RepoInfo[], enabled = true) {
   return useQueries({
-    queries: repos.map((repo) => ({ queryKey: keys.threads(repo.path), queryFn: () => call("threads.list", { repo: repo.path }), enabled, staleTime: 15_000 })),
+    queries: repos.map((repo) => ({ queryKey: keys.threads(repo.path), queryFn: () => call("threads.list", { repo: repo.path }), enabled, staleTime: 15_000, refetchInterval: 20_000 })),
     combine: (results) => results.map((r, i) => ({ repo: repos[i] as RepoInfo, data: r.data, pending: r.isPending })),
   });
 }
