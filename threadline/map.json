@@ -102,7 +102,7 @@
               "steps": [
                 "Open a repository whose remote belongs to someone else",
                 "Setup says whose repository it is",
-                "Pick On this Mac",
+                "Press Keep on this Mac",
                 "Start my own feature",
                 "Open Map and Docs"
               ],
@@ -114,11 +114,11 @@
               "name": "Move a committed record to this Mac and back",
               "steps": [
                 "Open Repository setup",
-                "Pick On this Mac",
+                "Press Keep on this Mac",
                 "Leave the committed files",
                 "Change the checks command",
-                "Pick In the repository",
-                "Pick On this Mac again and remove the committed files"
+                "Press Move into the repository",
+                "Keep on this Mac again and remove the committed files"
               ],
               "pass_when": "Committed files are only deleted when asked, in a commit of their own; changes go to wherever the record is kept; git status is clean while it is on this Mac",
               "watch_out": "",

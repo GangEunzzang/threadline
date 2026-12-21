@@ -16,7 +16,7 @@ import { SecretsEnv } from "./SecretsEnv";
 import { DevicePlatform } from "./DevicePlatform";
 import { Starters, useStarters } from "./Starters";
 import { useRecord } from "../../shared/recordPlace";
-import { RecordPlace, recordNeedsYou } from "./RecordPlace";
+import { RecordMove, RecordPlace, recordNeedsYou } from "./RecordPlace";
 
 type State = "ok" | "fix" | "optional";
 
@@ -299,8 +299,8 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
             {t("stays")}
           </span>
         </Row>
-        <Row state={recordNeedsYou(record.data) ? "fix" : "ok"} title={t("record")}>
-          <RecordPlace repo={repo.path} onMoved={moved} />
+        <Row state={recordNeedsYou(record.data) ? "fix" : "ok"} title={t("record")} action={<RecordMove repo={repo.path} onMoved={moved} />}>
+          <RecordPlace repo={repo.path} />
         </Row>
         <Row
           state={installed.length > 0 ? "ok" : "fix"}

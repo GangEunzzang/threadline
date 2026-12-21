@@ -57,10 +57,10 @@ export default {
       await t.open(repo);
       await t.see("Almost ready. Here’s what Threadline found.", 20_000);
       await t.see(/This repository belongs to acme-corp/);
-      if ((await t.page.getByRole("radio", { name: "In the repository" }).getAttribute("aria-checked")) !== "true") throw new Error("nothing moves before it is chosen");
+      if ((await t.rpc("record.get", { repo: t.repo })).mode !== "repo") throw new Error("nothing moves before it is chosen");
     });
     await t.step("Keep the record on this Mac", async () => {
-      await t.tap(t.page.getByRole("radio", { name: "On this Mac" }));
+      await t.tap(t.page.getByRole("button", { name: "Keep on this Mac" }));
       await t.see(/Nothing is written into this repository/);
       record = await t.rpc("record.get", { repo: t.repo });
       if (record.mode !== "private") throw new Error(`mode is ${record.mode}`);
@@ -92,22 +92,21 @@ export default {
     await t.step("Repository setup shows where it is, in dark", async () => {
       await t.theme("dark");
       await t.nav("Repository setup");
-      const here = t.page.getByRole("radio", { name: "On this Mac" });
-      await t.see(here);
-      if ((await here.getAttribute("aria-checked")) !== "true") throw new Error("the choice wasn't kept");
+      await t.see(t.page.getByRole("button", { name: "Move into the repository" }));
+      await t.see(/Nothing is written into this repository/);
       await t.see("Saved on this Mac only.");
     });
     await t.step("In Korean", async () => {
       await t.lang("ko");
       await t.nav("저장소 설정");
-      await t.see(t.page.getByRole("radio", { name: "이 Mac에만" }));
+      await t.see(t.page.getByRole("button", { name: "저장소로 옮기기" }));
     });
   },
   "Move a committed record to this Mac and back": async (t) => {
     const repo = t.fixture();
     await t.open(repo);
-    const here = () => t.page.getByRole("radio", { name: "On this Mac" });
-    const inRepo = () => t.page.getByRole("radio", { name: "In the repository" });
+    const here = () => t.page.getByRole("button", { name: "Keep on this Mac" });
+    const inRepo = () => t.page.getByRole("button", { name: "Move into the repository" });
     let record;
     await t.step("Moving asks about the committed files", async () => {
       await t.nav("Repository setup");

@@ -45,12 +45,6 @@
 .envTop .select { height: 32px; color: var(--tl-ink); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; border-radius: var(--tl-radius-lg); border: 1px solid var(--tl-line); background: var(--tl-raised); font-size: var(--tl-size-meta); }
-.segment { align-self: flex-start; display: inline-flex; padding: 2px; border-radius: var(--tl-radius-control); background: var(--tl-soft); gap: 2px; }
-.seg, .segOn { height: 24px; padding: 0 10px; border: 0; border-radius: var(--tl-radius-sm); background: none; color: var(--tl-sub); font: inherit; font-size: var(--tl-size-meta); font-weight: var(--tl-weight-medium); cursor: pointer; }
-.seg:hover { color: var(--tl-ink); }
-.segOn { background: var(--tl-raised); color: var(--tl-ink); box-shadow: var(--tl-shadow); }
-.seg:focus-visible, .segOn:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 2px; }
-.seg:disabled, .segOn:disabled { cursor: default; }
 .dialogLine { margin: 0; }
 .fileList { margin: var(--tl-space-4) 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--tl-space-2); font-size: var(--tl-size-meta); color: var(--tl-muted); }
 .fileList code { font-family: var(--tl-mono); font-size: var(--tl-size-micro); color: var(--tl-ink); }

@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { call, type Committed, type RecordMode, type RecordView } from "@threadline/api-client";
+import { Button } from "@threadline/ui";
 import { useState } from "react";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useT, type Dict } from "../../shared/i18n";
-import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRecord } from "../../shared/recordPlace";
 import styles from "./Setup.module.css";
@@ -11,7 +11,8 @@ import styles from "./Setup.module.css";
 const text: Dict<
   | "inRepo"
   | "onMac"
-  | "where"
+  | "failed"
+  | "ok"
   | "repoBody"
   | "macBody"
   | "macKept"
@@ -25,9 +26,10 @@ const text: Dict<
   | "more"
 > = {
   en: {
-    inRepo: "In the repository",
-    onMac: "On this Mac",
-    where: "Where the record is kept",
+    inRepo: "Move into the repository",
+    onMac: "Keep on this Mac",
+    failed: "The record couldn't be moved",
+    ok: "OK",
     repoBody: "The map, docs index, specs and these settings are saved in threadline/ in this repository and shared through git.",
     macBody: "The map, docs index, specs and these settings stay on this Mac. Nothing is written into this repository or committed to it.",
     macKept: "Kept in",
@@ -41,9 +43,10 @@ const text: Dict<
     more: "and {n} more",
   },
   ko: {
-    inRepo: "저장소에",
-    onMac: "이 Mac에만",
-    where: "기록 보관 위치",
+    inRepo: "저장소로 옮기기",
+    onMac: "이 Mac에만 보관",
+    failed: "기록을 옮기지 못했어요",
+    ok: "확인",
     repoBody: "지도, 문서 인덱스, 스펙, 이 설정을 저장소의 threadline/에 저장하고 git으로 공유해요.",
     macBody: "지도, 문서 인덱스, 스펙, 이 설정을 이 Mac에만 저장해요. 저장소에는 아무것도 쓰거나 커밋하지 않아요.",
     macKept: "보관 위치",
@@ -64,41 +67,25 @@ export function recordNeedsYou(record: RecordView | undefined): boolean {
 
 const SHOWN = 4;
 
-/** Where the repository's `threadline/` record lives, with the switch between the repository and this Mac. */
-export function RecordPlace({ repo, onMoved }: { repo: string; onMoved: () => void }) {
-  const t = useT(text);
+function useMove(repo: string, onMoved: () => void) {
   const client = useQueryClient();
-  const record = useRecord(repo);
-  const [asking, setAsking] = useState(false);
-  const move = useMutation({
+  return useMutation({
     mutationFn: (to: { mode: RecordMode; committed?: Committed }) => call("record.set", { repo, ...to }),
-    onSettled: () => setAsking(false),
     onSuccess: (view) => {
       client.setQueryData(keys.record(repo), view);
       onMoved();
     },
   });
-  const view = record.data;
+}
+
+/** Where the repository's `threadline/` record lives. Moving it is a button, not a toggle: files move when it is pressed. */
+export function RecordPlace({ repo }: { repo: string }) {
+  const t = useT(text);
+  const view = useRecord(repo).data;
   if (!view) return null;
-  const pick = (mode: RecordMode) => {
-    if (mode === view.mode || move.isPending) return;
-    if (mode === "private" && view.committed.length > 0) setAsking(true);
-    else move.mutate({ mode });
-  };
-  const options: { mode: RecordMode; label: string }[] = [
-    { mode: "repo", label: t("inRepo") },
-    { mode: "private", label: t("onMac") },
-  ];
   return (
     <>
       <span>{view.mode === "private" ? t("macBody") : t("repoBody")}</span>
-      <span className={styles.segment} role="radiogroup" aria-label={t("where")}>
-        {options.map((o) => (
-          <button key={o.mode} type="button" role="radio" aria-checked={view.mode === o.mode} className={view.mode === o.mode ? styles.segOn : styles.seg} disabled={move.isPending} onClick={() => pick(o.mode)}>
-            {o.label}
-          </button>
-        ))}
-      </span>
       {view.suggested && view.owner && <span className={styles.hint}>{t("others", { owner: view.owner })}</span>}
       {view.mode === "private" && (
         <span className={styles.hint}>
@@ -106,17 +93,34 @@ export function RecordPlace({ repo, onMoved }: { repo: string; onMoved: () => vo
         </span>
       )}
       {view.mode === "private" && view.committed.length > 0 && <span className={styles.hint}>{t("left", { n: view.committed.length })}</span>}
-      {move.error && <Notice onDismiss={() => move.reset()}>{move.error.message}</Notice>}
+    </>
+  );
+}
+
+export function RecordMove({ repo, onMoved }: { repo: string; onMoved: () => void }) {
+  const t = useT(text);
+  const view = useRecord(repo).data;
+  const [asking, setAsking] = useState(false);
+  const move = useMove(repo, onMoved);
+  if (!view) return null;
+  const toMac = view.mode === "repo";
+  const start = () => {
+    if (toMac && view.committed.length > 0) setAsking(true);
+    else move.mutate({ mode: toMac ? "private" : "repo" });
+  };
+  const choose = (committed: Committed) => move.mutate({ mode: "private", committed }, { onSettled: () => setAsking(false) });
+  return (
+    <>
+      <Button disabled={move.isPending} onClick={start}>
+        {toMac ? t("onMac") : t("inRepo")}
+      </Button>
+      {move.error && !asking && (
+        <ConfirmDialog title={t("failed")} action={t("ok")} onConfirm={() => move.reset()} onClose={() => move.reset()}>
+          <p className={styles.dialogLine}>{move.error.message}</p>
+        </ConfirmDialog>
+      )}
       {asking && (
-        <ConfirmDialog
-          title={t("moveTitle")}
-          action={t("remove")}
-          danger
-          busy={move.isPending}
-          other={{ label: t("keep"), onClick: () => move.mutate({ mode: "private", committed: "keep" }) }}
-          onConfirm={() => move.mutate({ mode: "private", committed: "remove" })}
-          onClose={() => setAsking(false)}
-        >
+        <ConfirmDialog title={t("moveTitle")} action={t("remove")} danger busy={move.isPending} other={{ label: t("keep"), onClick: () => choose("keep") }} onConfirm={() => choose("remove")} onClose={() => setAsking(false)}>
           <p className={styles.dialogLine}>{t.plural(view.committed.length, "moveBodyOne", "moveBody")}</p>
           <ul className={styles.fileList}>
             {view.committed.slice(0, SHOWN).map((f) => (
