@@ -208,6 +208,10 @@ pub trait Vcs: Send + Sync {
     fn unignore_locally(&self, _repo: &Path, _pattern: &str) -> PortResult<()> {
         Ok(())
     }
+    /// The name commits made in this repository carry: yours.
+    fn author(&self, _repo: &Path) -> Option<String> {
+        None
+    }
     /// The origin remote's address.
     fn remote_url(&self, _repo: &Path) -> Option<String> {
         None

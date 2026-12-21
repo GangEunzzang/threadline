@@ -16,7 +16,7 @@ import { DocsScreen, RulesScreen } from "../features/docs";
 import { ReleasesScreen } from "../features/releases";
 import { PluginPanelScreen } from "../features/plugins";
 import { SessionsScreen } from "../features/session-history";
-import { BriefScreen, DoneScreen, ReviewScreen, useAnyFeature, useNeedsYouCount, WorkScreen } from "../features/work";
+import { BriefScreen, DoneScreen, ReportScreen, ReviewScreen, useAnyFeature, useNeedsYouCount, WorkScreen } from "../features/work";
 import { furthest, GuidePanel } from "../features/guide";
 import { NewFeatureScreen } from "../features/new-feature";
 import { WorkersScreen } from "../features/orchestration";
@@ -177,6 +177,7 @@ function RepoScreens({ repo, view }: { repo: RepoInfo; view: View }) {
       {view.name === "done" && <DoneScreen />}
       {view.name === "brief" && <BriefScreen />}
       {view.name === "review" && <ReviewScreen />}
+      {view.name === "report" && <ReportScreen repo={repo} />}
     {(view.name === "features" || view.name === "inbox") && <FeatureListScreen repo={repo} />}
       {view.name === "new" && <NewFeatureScreen key={view.from ?? "write"} repo={repo} from={view.from} />}
       {view.name === "feature" && <FeatureScreen key={view.id} repo={repo} id={view.id} />}

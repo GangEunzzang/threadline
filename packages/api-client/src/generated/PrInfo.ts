@@ -5,4 +5,8 @@ export type PrInfo = { number: number, title: string,
 /**
  * Empty when the host isn't known.
  */
-url: string, state: PrState, branch: string, at_ms: number, };
+url: string, state: PrState, branch: string, at_ms: number, 
+/**
+ * The start of its description, when the host listed it.
+ */
+body?: string, };
