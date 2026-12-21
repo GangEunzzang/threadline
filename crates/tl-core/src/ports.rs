@@ -890,6 +890,10 @@ pub trait AgentDriver: Send + Sync {
     fn sessions(&self, _root: &Path, _query: &str) -> Vec<crate::session::SessionSummary> {
         Vec::new()
     }
+    /// Sessions saved for a folder that were touched since `since_ms`, with what was asked and the files written.
+    fn saved_sessions(&self, root: &Path, since_ms: i64) -> Vec<crate::session::SavedSession> {
+        self.sessions(root, "").into_iter().filter(|s| s.updated_ms >= since_ms).filter_map(|s| self.transcript(&s.id)).map(crate::session::SavedSession::from_transcript).collect()
+    }
     fn transcript(&self, _id: &str) -> Option<crate::session::Transcript> {
         None
     }

@@ -2,7 +2,7 @@ use serde_json::Value;
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use tl_core::session::{SessionSummary, SessionTurn, Transcript, TurnRole};
+use tl_core::session::{SavedSession, SessionSummary, SessionTurn, Transcript, TurnRole};
 
 const MAX_TURNS: usize = 300;
 const MAX_TEXT: usize = 4000;
@@ -258,6 +258,101 @@ pub fn claude_sessions(root: &Path, query: &str) -> Vec<SessionSummary> {
     out
 }
 
+const MAX_PROMPTS: usize = 400;
+const MAX_FILES: usize = 400;
+
+/// What a session file says was asked and written, read without parsing replies or tool output: session files grow to hundreds of megabytes.
+pub fn read_claude_saved(path: &Path) -> Option<SavedSession> {
+    let mut r = Reading { id: path.file_stem()?.to_string_lossy().into_owned(), ..Reading::default() };
+    let (mut prompts, mut files): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
+    for line in lines(path) {
+        let asked = line.contains(r#""type":"user""#) && !line.contains(r#""tool_result""#);
+        let wrote = line.contains(r#""tool_use""#) && ["Edit", "Write", "MultiEdit", "NotebookEdit"].iter().any(|t| line.contains(&format!(r#""name":"{t}""#)));
+        let titled = line.contains(r#""type":"ai-title""#);
+        if !(asked || wrote || titled) {
+            continue;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+        let s = |k: &str| v.get(k).and_then(Value::as_str);
+        if titled {
+            r.title = s("aiTitle").map(str::to_string).or(r.title);
+            continue;
+        }
+        if v.get("isSidechain").and_then(Value::as_bool) == Some(true) {
+            continue;
+        }
+        r.at(s("timestamp"));
+        if r.cwd.is_none() {
+            r.cwd = s("cwd").map(str::to_string);
+        }
+        if r.origin.is_none() {
+            r.origin = s("entrypoint").map(str::to_string);
+        }
+        if let Some(b) = s("gitBranch") {
+            r.branch = Some(b.to_string());
+        }
+        let content = v.pointer("/message/content").cloned().unwrap_or(Value::Null);
+        if s("type") == Some("user") {
+            let meta = v.get("isMeta").and_then(Value::as_bool) == Some(true) || v.get("isCompactSummary").and_then(Value::as_bool) == Some(true);
+            if let Some(text) = human_text(&content).filter(|_| !meta) {
+                r.messages += 1;
+                if prompts.len() < MAX_PROMPTS {
+                    prompts.push(clip(&text, MAX_TEXT));
+                }
+            }
+            continue;
+        }
+        for b in content.as_array().into_iter().flatten().filter(|b| b.get("type").and_then(Value::as_str) == Some("tool_use")) {
+            let file = ["file_path", "notebook_path"].iter().find_map(|k| b.pointer(&format!("/input/{k}")).and_then(Value::as_str));
+            if let Some(file) = file.filter(|f| files.len() < MAX_FILES && !files.iter().any(|x| x == f)) {
+                files.push(file.to_string());
+            }
+        }
+    }
+    if prompts.is_empty() {
+        return None;
+    }
+    let summary = SessionSummary {
+        agent: "claude_code".into(),
+        id: r.id,
+        title: r.title.unwrap_or_else(|| title_of(&prompts[0])),
+        cwd: r.cwd.unwrap_or_default(),
+        origin: r.origin.unwrap_or_default(),
+        branch: r.branch.filter(|b| !b.is_empty() && b != "HEAD"),
+        model: None,
+        messages: r.messages,
+        started_ms: r.started.unwrap_or_else(|| modified_ms(path)),
+        updated_ms: modified_ms(path).max(r.updated.unwrap_or(0)),
+    };
+    Some(SavedSession { summary, prompts, files })
+}
+
+/// Sessions Claude Code saved for a folder and touched since `since_ms`; older files aren't opened.
+pub fn claude_saved(root: &Path, since_ms: i64) -> Vec<SavedSession> {
+    let roots = roots(root);
+    let names: Vec<String> = roots.iter().map(|r| project_dir_name(r)).collect();
+    let Ok(dirs) = fs::read_dir(claude_projects()) else { return Vec::new() };
+    let mut out = Vec::new();
+    for dir in dirs.flatten() {
+        let name = dir.file_name().to_string_lossy().into_owned();
+        if !names.iter().any(|n| name == *n || name.starts_with(&format!("{n}-"))) {
+            continue;
+        }
+        for file in fs::read_dir(dir.path()).into_iter().flatten().flatten() {
+            let path = file.path();
+            if path.extension().is_some_and(|e| e == "jsonl")
+                && modified_ms(&path) >= since_ms
+                && let Some(saved) = read_claude_saved(&path)
+                && inside(&saved.summary.cwd, &roots)
+            {
+                out.push(saved);
+            }
+        }
+    }
+    out.sort_by_key(|s| std::cmp::Reverse(s.summary.updated_ms));
+    out
+}
+
 pub fn claude_transcript(id: &str) -> Option<Transcript> {
     let file = format!("{id}.jsonl");
     fs::read_dir(claude_projects()).ok()?.flatten().map(|d| d.path().join(&file)).find(|p| p.is_file()).and_then(|p| read_claude(&p, ""))
@@ -410,6 +505,11 @@ mod tests {
         assert_eq!(t.turns[2].text, "Edit coupon_service.py");
         assert!(read_claude(&path, "SHIPPING").is_some(), "search ignores case");
         assert!(read_claude(&path, "pineapple").is_none());
+        let saved = read_claude_saved(&path).expect("reads");
+        assert_eq!(saved.prompts, ["Let a code stack with free shipping."], "what the person typed; no tool results, reminders or replies");
+        assert_eq!(saved.files, ["coupon_service.py"]);
+        assert_eq!((saved.summary.title.as_str(), saved.summary.branch.as_deref(), saved.summary.cwd.as_str(), saved.summary.messages), ("Coupon stacking rules", Some("main"), "/r", 1));
+        assert_eq!(SavedSession::from_transcript(t.clone()).files, saved.files, "the same as the full reader finds");
     }
 
     #[test]

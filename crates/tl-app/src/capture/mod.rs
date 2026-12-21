@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tl_core::capture::{self, Backfill, CaptureCall, CaptureSettings, CaptureView, Inputs, LiveSession, Native, OutsideSession, SessionPrompt, ThreadDetail, WorkThread};
 use tl_core::feature::title_from_description;
-use tl_core::session::{session_ids, SessionPoint, TurnRole};
+use tl_core::session::{session_ids, SessionPoint};
 use tl_core::term_agent::TermAgentState;
 use tl_core::{t, EventKind, FeatureId, FeatureView};
 
@@ -19,11 +19,6 @@ const TRANSCRIPTS_STALE_MS: i64 = 6 * 3_600_000;
 /// A hook call that changes nothing still moves the session's last-heard time this often.
 const HEARTBEAT_MS: i64 = 60_000;
 const DAY_MS: i64 = 86_400_000;
-
-fn written_file(tool: &str) -> Option<&str> {
-    let (name, target) = tool.split_once(' ')?;
-    matches!(name, "Edit" | "Write" | "MultiEdit" | "NotebookEdit").then_some(target.trim()).filter(|t| !t.is_empty())
-}
 
 /// Everything `threads` needs, owned, so the views borrow from one place.
 struct Collected {
@@ -209,7 +204,8 @@ impl App {
         for driver in ports.agents.all() {
             let mut seen = std::collections::HashSet::new();
             for root in roots.iter().filter(|r| !Path::new(r).starts_with(&feature_folders)) {
-                for summary in driver.sessions(Path::new(root), "") {
+                for saved in driver.saved_sessions(Path::new(root), since_ms) {
+                    let summary = &saved.summary;
                     if summary.updated_ms < since_ms || !seen.insert(summary.id.clone()) || native.sessions.contains(&summary.id) || Path::new(&summary.cwd).starts_with(&feature_folders) {
                         continue;
                     }
@@ -218,11 +214,10 @@ impl App {
                     if old.is_some_and(|s| !s.backfilled || s.updated_ms >= summary.updated_ms) {
                         continue;
                     }
-                    let Some(transcript) = driver.transcript(&summary.id) else { continue };
                     let worktree = roots.iter().filter(|r| Path::new(&summary.cwd).starts_with(r)).max_by_key(|r| r.len()).cloned().unwrap_or_else(|| root.clone());
-                    let prompts: Vec<SessionPrompt> = transcript.turns.iter().filter(|turn| turn.role == TurnRole::User).filter_map(|turn| capture::prompt(&turn.text, None)).collect();
+                    let prompts: Vec<SessionPrompt> = saved.prompts.iter().filter_map(|text| capture::prompt(text, None)).collect();
                     let mut files: Vec<String> = Vec::new();
-                    for file in transcript.turns.iter().filter(|turn| turn.role == TurnRole::Tool).filter_map(|turn| written_file(&turn.text)) {
+                    for file in &saved.files {
                         let rel = file.strip_prefix(&worktree).map(|r| r.trim_start_matches('/')).unwrap_or(file).to_string();
                         if !files.contains(&rel) && files.len() < 400 {
                             files.push(rel);
