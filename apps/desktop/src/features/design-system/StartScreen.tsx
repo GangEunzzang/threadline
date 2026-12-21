@@ -7,6 +7,7 @@ import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useCreateSet, usePresets, useSets } from "./api";
+import { usePickedSet } from "./picked";
 import { Swatch } from "./Swatch";
 import styles from "./System.module.css";
 
@@ -149,8 +150,9 @@ export function StartScreen({ repo }: { repo: RepoInfo }) {
   const defaultName = free(`${repo.name} UI`);
   const real = (sets.data?.sets ?? []).filter((s) => s.tokens > 0);
   const source = real.find((s) => s.id === copy) ?? real[0];
-  const edit = (c: { id: string }) => go({ name: "system-edit", set: c.id });
-  const show = (c: { id: string }) => go({ name: "system", set: c.id });
+  const pickSet = usePickedSet((s) => s.pick);
+  const edit = (c: { id: string }) => (pickSet(repo.path, c.id), go({ name: "system-edit" }));
+  const show = (c: { id: string }) => (pickSet(repo.path, c.id), go({ name: "system" }));
 
   const pickFile = async () => {
     const file = await open({ title: t("dialogTitle"), filters: [{ name: t("dialogFilter"), extensions: ["css", "scss", "json"] }] });

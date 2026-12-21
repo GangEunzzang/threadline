@@ -22,7 +22,7 @@ import styles from "./Work.module.css";
 const text: Dict<
   | "title" | "needOne" | "needMany" | "working" | "nothing" | "summary" | "filters" | "all" | "needs" | "running" | "review" | "done"
   | "who_running" | "who_crew" | "who_terminal" | "who_queued" | "who_you" | "who_idle" | "who_done" | "emptyTitle" | "emptyBody" | "newFeature" | "none_all" | "none_needs"
-  | "none_running" | "none_review" | "none_done" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "open" | "pr" | "noBranch" | "allRepos" | "repository" | "cost" | "costTitle" | "costCell" | "reviewFinished"
+  | "none_running" | "none_review" | "none_done" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "open" | "pr" | "noBranch" | "allRepos" | "repository" | "cost" | "costTitle" | "costCell" | "reviewFinished" | "writeReport"
   | "source" | "src_all" | "src_native" | "src_collected" | "find" | "findLabel" | "none_found" | "clearFind" | "offerTitle" | "offerBody" | "offerAction" | "offerLater"
 > = {
   en: {
@@ -49,6 +49,7 @@ const text: Dict<
     emptyBody: "Features you start in any repository show up here.",
     newFeature: "New feature",
     reviewFinished: "Review finished",
+    writeReport: "Write a report",
     none_all: "Nothing in progress.",
     none_needs: "Nothing needs you.",
     none_running: "No agent is running.",
@@ -104,6 +105,7 @@ const text: Dict<
     emptyBody: "어느 저장소에서 시작한 기능이든 여기에 모여요.",
     newFeature: "새 기능",
     reviewFinished: "끝난 작업 검토",
+    writeReport: "보고서 쓰기",
     none_all: "진행 중인 작업 없음",
     none_needs: "나를 기다리는 일 없음",
     none_running: "실행 중인 에이전트 없음",
@@ -346,6 +348,9 @@ export function WorkScreen() {
         right={
           !empty && (
             <span className={styles.headActions}>
+              <Button kind="ghost" icon={<Icon name="docs" size={14} />} onClick={() => go({ name: "report" })}>
+                {t("writeReport")}
+              </Button>
               <Button kind="ghost" icon={<Icon name="eyes" size={14} />} onClick={() => go({ name: "review" })}>
                 {t("reviewFinished")}
               </Button>

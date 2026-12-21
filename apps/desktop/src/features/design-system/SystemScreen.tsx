@@ -8,6 +8,7 @@ import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { usePopover } from "../../shared/usePopover";
+import { usePickedSet } from "./picked";
 import { useCreateSet, useDefaultSet, useDeleteSet, useExportSet, useFixOffSystem, useRenameSet, useSetApp, useSetNotes, useSets, useSystem } from "./api";
 import { Swatch } from "./Swatch";
 import styles from "./System.module.css";
@@ -221,8 +222,11 @@ function Notes({ repo, view }: { repo: string; view: DesignSystemView }) {
   );
 }
 
-export function SystemScreen({ repo, set }: { repo: RepoInfo; set?: string }) {
+export function SystemScreen({ repo }: { repo: RepoInfo }) {
   const t = useT(text);
+  const set = usePickedSet((s) => s.byRepo[repo.path]);
+  const pickSet = usePickedSet((s) => s.pick);
+  const show = (id: string) => pickSet(repo.path, id);
   const sets = useSets(repo.path);
   const picked = sets.data?.sets.find((s) => s.id === set)?.id ?? sets.data?.default ?? null;
   const system = useSystem(repo.path, picked);
@@ -276,7 +280,7 @@ export function SystemScreen({ repo, set }: { repo: RepoInfo; set?: string }) {
                     <button role="menuitem" className={styles.menuItem} onClick={act(() => setRenaming(v.source.name))}>
                       {t("rename")}
                     </button>
-                    <button role="menuitem" className={styles.menuItem} onClick={act(() => create.mutate({ name: copyName(v.source.name), from: { from: "copy", set: v.id } }, { onSuccess: (c) => go({ name: "system", set: c.id }) }))}>
+                    <button role="menuitem" className={styles.menuItem} onClick={act(() => create.mutate({ name: copyName(v.source.name), from: { from: "copy", set: v.id } }, { onSuccess: (c) => show(c.id) }))}>
                       {t("duplicate")}
                     </button>
                     <button role="menuitem" className={styles.menuItem} disabled={sets.data?.default === v.id} onClick={act(() => makeDefault.mutate(v.id))}>
@@ -297,7 +301,7 @@ export function SystemScreen({ repo, set }: { repo: RepoInfo; set?: string }) {
               {t("newSet")}
             </Button>
             {v?.source.managed && (
-              <Button kind="primary" onClick={() => go({ name: "system-edit", set: v.id })}>
+              <Button kind="primary" onClick={() => (show(v.id), go({ name: "system-edit" }))}>
                 {t("editTokens")}
               </Button>
             )}
@@ -310,7 +314,7 @@ export function SystemScreen({ repo, set }: { repo: RepoInfo; set?: string }) {
             {t("sets")} <span className={styles.railCount}>{sets.data?.sets.length ?? ""}</span>
           </h2>
           {sets.data?.sets.map((s) => (
-            <SetRow key={s.id} set={s} current={s.id === picked} isDefault={s.id === sets.data.default} onPick={() => (setTheme(null), go({ name: "system", set: s.id }))} />
+            <SetRow key={s.id} set={s} current={s.id === picked} isDefault={s.id === sets.data.default} onPick={() => (setTheme(null), show(s.id))} />
           ))}
         </nav>
         <div className={styles.main}>
@@ -375,7 +379,7 @@ export function SystemScreen({ repo, set }: { repo: RepoInfo; set?: string }) {
                 <div className={styles.emptyCard}>
                   <Icon name="image" size={20} color="var(--tl-muted)" />
                   <p>{t("pickStart")}</p>
-                  <Button kind="primary" onClick={() => go(v.source.managed ? { name: "system-edit", set: v.id } : { name: "system-start" })}>
+                  <Button kind="primary" onClick={() => (show(v.id), go(v.source.managed ? { name: "system-edit" } : { name: "system-start" }))}>
                     {v.source.managed ? t("editTokens") : t("chooseStart")}
                   </Button>
                 </div>
@@ -488,7 +492,7 @@ export function SystemScreen({ repo, set }: { repo: RepoInfo; set?: string }) {
         </aside>
       </div>
       {deleting && v && (
-        <ConfirmDialog title={t("deleteTitle", { name: v.source.name })} action={t("deleteAction")} danger busy={remove.isPending} onClose={() => setDeleting(false)} onConfirm={() => remove.mutate(v.id, { onSuccess: (c) => (setDeleting(false), go({ name: "system", set: c.id })) })}>
+        <ConfirmDialog title={t("deleteTitle", { name: v.source.name })} action={t("deleteAction")} danger busy={remove.isPending} onClose={() => setDeleting(false)} onConfirm={() => remove.mutate(v.id, { onSuccess: (c) => (setDeleting(false), show(c.id)) })}>
           {t("deleteBody")}
         </ConfirmDialog>
       )}

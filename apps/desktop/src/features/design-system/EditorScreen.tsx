@@ -6,6 +6,7 @@ import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useSaveTokens, useSystem } from "./api";
+import { usePickedSet } from "./picked";
 import { contrast, darkenUntil, parseHex } from "../../shared/contrast";
 import styles from "./System.module.css";
 
@@ -152,8 +153,9 @@ function Preview({ tokens }: { tokens: TokenValue[] }) {
   );
 }
 
-export function EditorScreen({ repo, set }: { repo: RepoInfo; set?: string }) {
+export function EditorScreen({ repo }: { repo: RepoInfo }) {
   const t = useT(text);
+  const set = usePickedSet((s) => s.byRepo[repo.path]);
   const system = useSystem(repo.path, set);
   const save = useSaveTokens(repo.path);
   const go = useRoute((s) => s.go);
@@ -205,7 +207,7 @@ export function EditorScreen({ repo, set }: { repo: RepoInfo; set?: string }) {
   return (
     <>
       <ScreenHeader
-        crumbs={[{ label: t("designs"), to: { name: "designs" } }, { label: t("designSystem"), to: { name: "system", set: v.id } }, { label: v.source.name }]}
+        crumbs={[{ label: t("designs"), to: { name: "designs" } }, { label: t("designSystem"), to: { name: "system" } }, { label: v.source.name }]}
         right={base && <span className={styles.baseBadge}>{t("forkedFrom", { name: base.name, license: base.license })}</span>}
       />
       <div className={styles.body}>

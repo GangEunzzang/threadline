@@ -23,7 +23,7 @@ function mergedPr(repo, number, branch, title, commits) {
 }
 
 export const PRS = [
-  { number: 11, title: "Bulk export of orders", branch: "mina/eng-41-bulk-export", state: "MERGED" },
+  { number: 11, title: "Bulk export of orders", branch: "mina/eng-41-bulk-export", state: "MERGED", body: "## What changes\n\nOrders can be exported as CSV from a new route. The column order is fixed.\n\n## How it was checked\n\n- [x] pytest\n" },
   { number: 12, title: "Export filters (ENG-41)", branch: "mina/eng-41-export-filters", state: "MERGED" },
   { number: 13, title: "fix: round order totals (ENG-52)", branch: "mina/eng-52-rounding", state: "MERGED" },
   { number: 14, title: "Retry failed exports", branch: "mina/eng-41-retry", state: "OPEN" },
@@ -62,6 +62,7 @@ export function outsideHistory(t, repo) {
             url: `https://github.com/acme/orders-api/pull/${p.number}`,
             state: p.state,
             isDraft: false,
+            body: p.body ?? "",
             headRefName: p.branch,
             createdAt: iso((40 - i * 5) * 60_000),
             mergedAt: p.state === "MERGED" ? iso((30 - i * 5) * 60_000) : null,
