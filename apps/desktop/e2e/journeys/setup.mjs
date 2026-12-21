@@ -89,6 +89,16 @@ export default {
       if (existsSync(join(repo, "threadline"))) throw new Error("threadline/ was written into the repository");
       clean(repo);
     });
+    await t.step("A starter journey command is written here and runs from here", async () => {
+      const starter = (await t.rpc("setup.starters", { repo: t.repo })).find((s) => s.kind === "maestro");
+      if (!starter.command.startsWith(`bash "${record.private_dir}/journeys/`)) throw new Error(`the command still points into the repository: ${starter.command}`);
+      const written = await t.rpc("setup.write_starter", { repo: t.repo, kind: "maestro", use_on_map: false });
+      const file = join(record.private_dir, "journeys", "maestro.sh");
+      if (!existsSync(file) || written.command !== starter.command) throw new Error(JSON.stringify(written));
+      if (!readFileSync(file, "utf8").includes(`${record.private_dir}/journeys/maestro/$SCREEN.yaml`)) throw new Error("the script looks for its flows in the repository");
+      if (existsSync(join(repo, "threadline"))) throw new Error("threadline/ was written into the repository");
+      clean(repo);
+    });
     await t.step("Repository setup shows where it is, in dark", async () => {
       await t.theme("dark");
       await t.nav("Repository setup");

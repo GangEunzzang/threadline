@@ -105,9 +105,10 @@
                 "Setup says whose repository it is",
                 "Press Keep on this Mac",
                 "Start my own feature",
-                "Open Map and Docs"
+                "Open Map and Docs",
+                "Write a starter journey command"
               ],
-              "pass_when": "The config, map and docs index are in the app data, the repository has no threadline/ folder, git status is clean and no commit was made",
+              "pass_when": "The config, map, docs index and the starter script are in the app data, the starter's command runs it from there, the repository has no threadline/ folder, git status is clean and no commit was made",
               "watch_out": "The suggestion needs an account from the GitHub CLI's hosts.yml to compare the remote's owner with",
               "command": "node apps/desktop/e2e/run.mjs setup"
             },
