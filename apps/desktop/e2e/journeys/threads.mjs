@@ -438,7 +438,7 @@ export default {
       const view = await lookAtChecks(t);
       if (view.problem?.kind !== "rate_limited" || view.prs.length !== 1) throw new Error(JSON.stringify(view));
       const section = main(t).getByRole("region", { name: /Pull request checks/ });
-      await t.see(section.getByText(/GitHub’s rate limit is used up\. Checking again at \d\d:\d\d/));
+      await t.see(section.getByText(/GitHub’s rate limit is used up\. Checking again at (\S+ )?\d\d:\d\d/));
       await section.scrollIntoViewIfNeeded();
     });
     await t.step("Settings in dark", async () => {
