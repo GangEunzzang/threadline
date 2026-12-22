@@ -252,7 +252,9 @@ mod tests {
     use super::*;
 
     fn repo() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("tl-hooks-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!("tl-hooks-{}-{n}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
         fs::create_dir_all(&dir).expect("dir");
         let run = |args: &[&str]| assert!(Command::new("git").args(args).current_dir(&dir).output().expect("git").status.success(), "git {args:?}");
         run(&["init", "-q", "-b", "main"]);

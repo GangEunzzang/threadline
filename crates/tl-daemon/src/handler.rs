@@ -463,6 +463,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::RulesCorrectionAccept { repo, id, layer, line } => enforce(repos.get(&repo)?.accept_correction(&id, layer, line.as_deref())),
         Request::RulesCorrectionDismiss { repo, id } => enforce(repos.get(&repo)?.dismiss_correction(&id)),
         Request::RulesCorrectionName { repo, id } => enforce(repos.get(&repo)?.name_correction(&id)),
+        Request::DecisionsGet { repo } => json(repos.get(&repo)?.decisions_view().map_err(e)?),
+        Request::DecisionsAccept { repo, draft } => json(repos.get(&repo)?.accept_decision(draft).map_err(e)?),
+        Request::DecisionsDismiss { repo, id } => json(repos.get(&repo)?.dismiss_decision(&id).map_err(e)?),
+        Request::DecisionsStatus { repo, path, status } => json(repos.get(&repo)?.set_decision_status(&path, status).map_err(e)?),
         Request::ContextGet { repo, query, budget } => json(repos.get(&repo)?.context(&query, budget).map_err(e)?),
         Request::ContextPointer { repo } => {
             let app = repos.get(&repo)?;
