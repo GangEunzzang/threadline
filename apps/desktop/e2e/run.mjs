@@ -5,7 +5,7 @@
 //   E2E_VIEWPORT=1280x800 sets the window size (1440x900 by default).
 //   Journeys a screen file lists in `export const macOnly` run only on macOS; --mac-only runs just those.
 // Threadline's Map runs it with THREADLINE_RUN_DIR / THREADLINE_SCREEN / THREADLINE_JOURNEYS set (docs/guide.md → Map).
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -209,6 +209,14 @@ try {
         }
       }
       if (t.problems.length) console.log(`  page errors: ${t.problems.slice(0, 3).join(" | ")}`);
+      if (!ok) {
+        // What the service itself said, next to the screenshots: a failure seen only on a runner can't be asked again.
+        try {
+          copyFileSync(join(work, `${slug}-daemon.log`), join(evidence.dir, `${slug}-daemon.log`));
+        } catch {
+          // No log to keep.
+        }
+      }
       results.push({ screen: id, journey: name, ok, ms: Date.now() - started, error });
       clearInterval(live);
       await cast?.close();
