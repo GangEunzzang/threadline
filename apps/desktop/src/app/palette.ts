@@ -1,6 +1,6 @@
-import type { DomainHit, SearchHit } from "@threadline/api-client";
+import type { DomainHit, LinkFound, SearchHit, SessionHit } from "@threadline/api-client";
 
-export type Group = "Features" | "Screens" | "Domains" | "Docs" | "Designs" | "Go to" | "Actions";
+export type Group = "Links" | "Features" | "Screens" | "Domains" | "Docs" | "Designs" | "Sessions" | "Go to" | "Actions";
 export type Command = { id: string; label: string; hint?: string; tag?: string; group: Group; run: () => void; rank?: number };
 
 /** Prefix beats substring beats in-order letters; lower is better, null is no match. */
@@ -28,7 +28,7 @@ export function filterCommands(commands: Command[], query: string): Command[] {
 /** A local command's fit on the same 0–100 scale as `search.all`. */
 const fit = (s: number) => (s === 0 ? 90 : s < 3 ? 75 - (s - 1) * 100 : 30);
 
-const LIMITS: Record<Group, number> = { Features: 6, Screens: 6, Domains: 8, Docs: 6, Designs: 4, "Go to": 5, Actions: 5 };
+const LIMITS: Record<Group, number> = { Links: 6, Features: 6, Screens: 6, Domains: 8, Docs: 6, Designs: 4, Sessions: 4, "Go to": 5, Actions: 5 };
 
 /** Local commands and repository hits in one list: groups ordered by their best fit, a few items each. */
 export function mergeResults(commands: Command[], hits: Command[], query: string): Command[] {
@@ -60,6 +60,29 @@ export function hitTarget(h: SearchHit): { group: Group; to: HitTarget } | null 
     default:
       return null;
   }
+}
+
+/** Sessions rank under anything whose name fits, newest first: they match on what was said, not on a title. */
+export const SESSION_RANK = 40;
+
+/** A session search hit as a palette row: its title, and where and what matched as the hint. */
+export function sessionRow(h: SessionHit, untitled: string, here: string): { id: string; label: string; hint: string } {
+  const said = (h.messages[0]?.parts ?? []).map((p) => p.text).join("").trim();
+  const where = h.repo === here ? "" : `${h.repo_name} · `;
+  return { id: `session-${h.repo}-${h.agent}-${h.id}`, label: h.title.trim() || untitled, hint: `${where}${said}` };
+}
+
+export type LinkRow = { id: string; label: string; hint: string; tag: "linked" | "collected" | "start"; to: { name: "feature"; id: string } | { name: "thread"; id: string } | { name: "new"; link: string } };
+
+/** A pasted pull request or issue address as palette rows: the work already tied to it first, then starting a feature from it. */
+export function linkRows(found: LinkFound, typed: string, start: (name: string) => string): LinkRow[] {
+  const name = found.link.key ?? "";
+  const rows: LinkRow[] = [
+    ...found.features.map((f): LinkRow => ({ id: `link-feature-${f.id}`, label: `${f.id} · ${f.title}`, hint: name, tag: "linked", to: { name: "feature", id: f.id } })),
+    ...found.threads.map((t): LinkRow => ({ id: `link-thread-${t.id}`, label: t.title, hint: name, tag: "collected", to: { name: "thread", id: t.id } })),
+  ];
+  if (found.can_start) rows.push({ id: "link-start", label: start(name), hint: (found.link.url ?? "").replace(/^https?:\/\//, ""), tag: "start", to: { name: "new", link: typed.trim() } });
+  return rows;
 }
 
 export type DomainTarget = { name: "domain"; domain: string; method?: string; path?: string };
