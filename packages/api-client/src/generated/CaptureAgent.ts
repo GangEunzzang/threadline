@@ -7,4 +7,8 @@ export type CaptureAgent = { agent: string, name: string,
 /**
  * The agent is on this Mac.
  */
-found: boolean, ready: boolean, };
+found: boolean, ready: boolean, 
+/**
+ * Its hook is in, but the agent won't run it until it is told to trust it.
+ */
+untrusted: boolean, };

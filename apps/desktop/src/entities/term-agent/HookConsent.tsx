@@ -5,7 +5,7 @@ import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useT, type Dict } from "../../shared/i18n";
 import styles from "./HookConsent.module.css";
 
-const text: Dict<"title" | "add" | "newFile" | "hooks" | "hooksOne" | "changes" | "diffLabel" | "foot"> = {
+const text: Dict<"title" | "add" | "newFile" | "hooks" | "hooksOne" | "changes" | "diffLabel" | "foot" | "codexTrust"> = {
   en: {
     title: "Add Threadline’s hooks to your agent settings?",
     add: "Add hooks",
@@ -15,6 +15,7 @@ const text: Dict<"title" | "add" | "newFile" | "hooks" | "hooksOne" | "changes" 
     changes: "Updates Threadline’s own hooks. Nothing else in the file changes.",
     diffLabel: "What changes in {path}",
     foot: "Nothing is written until you agree. Take the hooks out any time in Settings, under Agent hooks.",
+    codexTrust: "Codex runs a hook only once it trusts it, so Threadline also asks Codex to trust these hooks, and no others.",
   },
   ko: {
     title: "에이전트 설정에 Threadline 훅을 넣을까요?",
@@ -25,6 +26,7 @@ const text: Dict<"title" | "add" | "newFile" | "hooks" | "hooksOne" | "changes" 
     changes: "Threadline의 훅만 바꿔요. 파일의 다른 내용은 그대로예요.",
     diffLabel: "{path}에서 바뀌는 내용",
     foot: "동의하기 전에는 아무것도 쓰지 않아요. 훅은 설정의 에이전트 훅에서 언제든 뺄 수 있어요.",
+    codexTrust: "Codex는 신뢰한 훅만 실행해요. 그래서 이 훅만 신뢰하도록 Codex에 함께 요청해요.",
   },
 };
 
@@ -51,6 +53,7 @@ export function HookConsentDialog({ plan, why, busy, other, onConfirm, onClose }
               {f.creates && <Badge>{t("newFile")}</Badge>}
             </div>
             <p className={styles.what}>{f.hooks.length > 0 ? t.plural(f.hooks.length, "hooksOne", "hooks", { events }) : t("changes")}</p>
+            {f.agent === "codex" && <p className={styles.what}>{t("codexTrust")}</p>}
             <pre className={styles.diff} aria-label={t("diffLabel", { path: f.path })} tabIndex={0}>
               {f.diff.map((l, i) => (
                 <span key={i} className={`${styles.line} ${styles[l.kind] ?? ""}`}>

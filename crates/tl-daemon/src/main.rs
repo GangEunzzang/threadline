@@ -6,6 +6,7 @@ mod agents;
 mod api_links;
 mod agent_links;
 mod agent_hooks;
+mod codex_trust;
 mod hook_consent;
 mod context_hook;
 mod term_agents;

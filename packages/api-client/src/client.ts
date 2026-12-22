@@ -691,6 +691,7 @@ export type Results = {
   "agent_hooks.status": AgentHooks;
   "agent_hooks.plan": HookPlan;
   "agent_hooks.install": AgentHooks;
+  "agent_hooks.trust": AgentHooks;
   "agent_hooks.uninstall": AgentHooks;
   "agent_browser.get": BrowserState;
   "agent_browser.run": BrowserReply;

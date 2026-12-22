@@ -1,13 +1,21 @@
 #!/usr/bin/env node
-// Stand-in for the Codex CLI: speaks `codex exec --json … -` with the same scripted answers as the Claude stand-in.
-import { existsSync } from "node:fs";
+// Stand-in for the Codex CLI: speaks `codex exec --json … -` with the same scripted answers as the Claude stand-in,
+// and the two `codex app-server` calls hook trust goes through (`hooks/list`, `config/batchWrite`), kept in config.toml as Codex keeps it.
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { applyEdits, envSeen, pick, readStdin, record, sleep } from "./scenario.mjs";
 
 const args = process.argv.slice(2);
 if (args[0] === "--version") {
   if (process.env.TL_FAKE_DIR && existsSync(join(process.env.TL_FAKE_DIR, "uninstalled"))) process.exit(127);
   console.log("codex-cli 0.180.0");
+  process.exit(0);
+}
+if (args[0] === "app-server") {
+  await appServer();
   process.exit(0);
 }
 if (args[0] !== "exec") {
@@ -35,3 +43,43 @@ out({ type: "item.completed", item: { id: "msg", type: "agent_message", text } }
 if (rule?.error) out({ type: "turn.failed", error: { message: rule.result ?? text } });
 else out({ type: "turn.completed", usage: { input_tokens: rule?.usage?.input ?? 1200, cached_input_tokens: 0, output_tokens: rule?.usage?.output ?? 300 } });
 process.exit(rule?.exit ?? 0);
+
+function listedHooks(home) {
+  const source = join(home, "hooks.json");
+  const config = existsSync(join(home, "config.toml")) ? readFileSync(join(home, "config.toml"), "utf8") : "";
+  const hooks = existsSync(source) ? (JSON.parse(readFileSync(source, "utf8")).hooks ?? {}) : {};
+  const out = [];
+  for (const [event, groups] of Object.entries(hooks)) {
+    const label = event.replace(/[A-Z]/g, (c, i) => (i ? "_" : "") + c.toLowerCase());
+    groups.forEach((g, gi) =>
+      (g.hooks ?? []).forEach((h, hi) => {
+        const key = `${source}:${label}:${gi}:${hi}`;
+        const currentHash = `sha256:${createHash("sha256").update(JSON.stringify([label, h.command, h.timeout ?? 600])).digest("hex")}`;
+        const trusted = config.includes(`[hooks.state.${JSON.stringify(key)}]\ntrusted_hash = "${currentHash}"`);
+        out.push({ key, eventName: event, handlerType: "command", command: h.command, sourcePath: source, source: "user", enabled: true, currentHash, trustStatus: trusted ? "trusted" : config.includes(`[hooks.state.${JSON.stringify(key)}]`) ? "modified" : "untrusted" });
+      }),
+    );
+  }
+  return out;
+}
+
+async function appServer() {
+  const home = process.env.CODEX_HOME ?? join(homedir(), ".codex");
+  const refuses = process.env.TL_FAKE_DIR && existsSync(join(process.env.TL_FAKE_DIR, "codex-refuses-trust"));
+  for await (const line of createInterface({ input: process.stdin })) {
+    const { id, method, params } = JSON.parse(line);
+    if (id === undefined) continue;
+    let result = {};
+    if (method === "initialize") result = { codexHome: home };
+    else if (method === "hooks/list") result = { data: (params.cwds ?? []).map((cwd) => ({ cwd, hooks: listedHooks(home), warnings: [], errors: [] })) };
+    else if (method === "config/batchWrite") {
+      record("codex", { args, method, keys: params.edits.flatMap((e) => Object.keys(e.value)) });
+      if (!refuses) for (const e of params.edits) for (const [key, v] of Object.entries(e.value)) appendFileSync(join(home, "config.toml"), `\n[hooks.state.${JSON.stringify(key)}]\ntrusted_hash = "${v.trusted_hash}"\n`);
+      result = { status: "ok" };
+    } else {
+      console.log(JSON.stringify({ id, error: { code: -32601, message: `unknown method ${method}` } }));
+      continue;
+    }
+    console.log(JSON.stringify({ id, result }));
+  }
+}

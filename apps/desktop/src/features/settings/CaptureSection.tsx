@@ -4,7 +4,7 @@ import { Badge, Button } from "@threadline/ui";
 import { useState } from "react";
 import { storedParts, useCapture, useSetCapture } from "../../entities/outside";
 import { size } from "../../entities/run/storage";
-import { planAgentHooks, useHookConsent, useSetAgentHooks } from "../../entities/term-agent";
+import { planAgentHooks, useHookConsent, useHookTrust, useSetAgentHooks } from "../../entities/term-agent";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
@@ -13,7 +13,7 @@ import { ago } from "../../shared/time";
 import styles from "./Settings.module.css";
 
 const text: Dict<
-  | "title" | "help" | "collect" | "collectOn" | "collectOff" | "pattern" | "patternMeta" | "patternLabel" | "prefixes" | "prefixesMeta" | "prefixesAny" | "why" | "whyOne" | "without" | "window" | "windowMeta" | "days" | "hooks" | "hookOn" | "hookOff" | "hookMissing" | "turnOn"
+  | "title" | "help" | "collect" | "collectOn" | "collectOff" | "pattern" | "patternMeta" | "patternLabel" | "prefixes" | "prefixesMeta" | "prefixesAny" | "why" | "whyOne" | "without" | "window" | "windowMeta" | "days" | "hooks" | "hookOn" | "hookOff" | "hookUntrusted" | "hookMissing" | "turnOn"
   | "read" | "readMeta" | "commits" | "commitsOne" | "prs" | "prsOne" | "saved" | "savedOne" | "sessions" | "sessionsOne" | "prompts" | "promptsOne" | "reading" | "never" | "again" | "storedTitle" | "stored1" | "stored2" | "stored3" | "stored4" | "storedNow" | "storedNone" | "forget" | "forgetTitle" | "forgetBody" | "loadFailed" | "retry"
 > = {
   en: {
@@ -37,6 +37,7 @@ const text: Dict<
     hooks: "{agent} sessions in any terminal",
     hookOn: "Reporting",
     hookOff: "Its hook isn't in yet, so only commits, pull requests and saved sessions are collected.",
+    hookUntrusted: "Its hook is in, but Codex won’t run it until it trusts it, so only commits, pull requests and saved sessions are collected.",
     hookMissing: "Not on this Mac",
     turnOn: "Turn on",
     read: "Collected so far",
@@ -88,6 +89,7 @@ const text: Dict<
     hooks: "모든 터미널의 {agent} 세션",
     hookOn: "보고 중",
     hookOff: "훅이 아직 없어서 커밋, PR, 저장된 세션만 모아요.",
+    hookUntrusted: "훅은 들어 있지만 Codex가 신뢰하기 전에는 실행하지 않아서 커밋, PR, 저장된 세션만 모아요.",
     hookMissing: "이 Mac에 없음",
     turnOn: "켜기",
     read: "지금까지 모은 것",
@@ -130,6 +132,7 @@ export function CaptureSection({ repo }: { repo: RepoInfo }) {
   const save = useSetCapture(repo.path);
   const hooks = useSetAgentHooks();
   const consent = useHookConsent();
+  const trust = useHookTrust();
   const put = (view: Awaited<ReturnType<typeof call<"capture.get">>>) => {
     client.setQueryData(keys.collecting(repo.path), view);
     void client.invalidateQueries({ queryKey: keys.threads(repo.path) });
@@ -163,7 +166,7 @@ export function CaptureSection({ repo }: { repo: RepoInfo }) {
     else setDraft(null);
   };
   const on = v?.settings.on ?? false;
-  const error = save.error ?? again.error ?? forget.error ?? hooks.error ?? consent.error;
+  const error = save.error ?? again.error ?? forget.error ?? hooks.error ?? consent.error ?? trust.error;
   const windows = v && !WINDOWS.includes(v.settings.backfill_days) ? [...WINDOWS, v.settings.backfill_days].sort((a, b) => a - b) : WINDOWS;
 
   return (
@@ -172,7 +175,7 @@ export function CaptureSection({ repo }: { repo: RepoInfo }) {
         {t("title", { name: repo.name })}
       </h2>
       <p className={styles.help}>{t("help")}</p>
-      {error && <Notice onDismiss={() => (save.reset(), again.reset(), forget.reset(), hooks.reset(), consent.reset())}>{error.message}</Notice>}
+      {error && <Notice onDismiss={() => (save.reset(), again.reset(), forget.reset(), hooks.reset(), consent.reset(), trust.reset())}>{error.message}</Notice>}
       <div className={styles.card}>
         {capture.isPending && <div className={styles.skeleton} aria-hidden />}
         {capture.error && (
@@ -247,9 +250,10 @@ export function CaptureSection({ repo }: { repo: RepoInfo }) {
                     <span className={styles.rowTitle}>{t("hooks", { agent: a.name })}</span>
                     {a.ready && <Badge tone="ok">{t("hookOn")}</Badge>}
                   </span>
-                  {!a.ready && <span className={styles.rowMetaWrap}>{t(a.found ? "hookOff" : "hookMissing")}</span>}
+                  {!a.ready && <span className={a.untrusted ? `${styles.rowMetaWrap} ${styles.rowBad}` : styles.rowMetaWrap}>{t(a.untrusted ? "hookUntrusted" : a.found ? "hookOff" : "hookMissing")}</span>}
                 </span>
-                {!a.ready && a.found && (
+                {a.untrusted && trust.button}
+                {!a.ready && a.found && !a.untrusted && (
                   <Button disabled={hooks.isPending || consent.busy} onClick={() => hookOn(a.agent)}>
                     {t("turnOn")}
                   </Button>
