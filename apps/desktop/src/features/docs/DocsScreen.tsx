@@ -1,6 +1,7 @@
 import type { DocDraft, DocEntry, FeatureView, PendingDocChange, RepoInfo } from "@threadline/api-client";
 import { Button, Icon, StateCard } from "@threadline/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { call } from "@threadline/api-client";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useIa } from "../../entities/ia";
 import { TidyButton, TidyReview } from "../../entities/tidy";
 import { useT, type Dict } from "../../shared/i18n";
@@ -26,6 +27,10 @@ import { isNotionDoc, NotionDocCard, NotionPane, useNotion, useNotionAutoSync, u
 import { relativeTime } from "../../shared/time";
 import { NotionDatabasePage, NotionPageView } from "./page/NotionPageView";
 import { NotionTree } from "./page/NotionTree";
+import { clearDraft, contentHash, readDraft } from "./editor/drafts";
+import { toggleTask } from "./editor/markdown";
+
+const DocEditor = lazy(() => import("./editor/DocEditor"));
 import { band, byKind, byPurpose, changeKey, docBody, filterDocs, findHeading, isWikiPath, openChanges, withTitle, type DocFilter } from "./model";
 import { usePurposeLabel } from "./purposes";
 import styles from "./Docs.module.css";
@@ -35,6 +40,7 @@ const text: Dict<
   | "notion" | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "totalOne" | "dupesOne" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
   | "pinsStale" | "pinsStaleOne" | "generatedTag" | "generatedTagHelp" | "score" | "scoreLabel" | "part_coverage" | "part_freshness" | "part_links" | "part_duplicates" | "part_orphans" | "byPurpose"
   | "exportSite" | "askDocs" | "wikiSaved" | "wikiTitle" | "wikiBody" | "wikiBodyTour" | "wikiDraft" | "wikiRedraft" | "wikiDrafting" | "byWiki" | "closePeek"
+  | "edit" | "draftFound" | "draftRestore" | "draftDiscard" | "taskFailed"
   | "fromNotion" | "syncedWhen" | "openInNotion" | "notionSection"
   | "modes" | "byType" | "bySite" | "byFolder" | "staleTitle" | "staleBody" | "staleBodyOne" | "staleBodyLater" | "draftUpdate" | "markReviewed" | "updating" | "stop" | "dupOf" | "openDup" | "inRules" | "andMore" | "sortAgent" | "sorting" | "starterReady" | "starterReadyBody" | "starterReadyBodyOne" | "starterDrafting" | "starterDraftingBody"
 > = {
@@ -66,6 +72,11 @@ const text: Dict<
     syncedWhen: "Synced {when}",
     openInNotion: "Open in Notion",
     notionSection: "Notion pages",
+    edit: "Edit",
+    draftFound: "Edits to this doc from {when} ago weren’t saved.",
+    draftRestore: "Restore them",
+    draftDiscard: "Discard",
+    taskFailed: "The file changed on disk, so the box wasn’t ticked. It was read again.",
     total: "{n} docs",
     totalOne: "1 doc",
     dupesOne: "1 looks like a duplicate",
@@ -150,6 +161,11 @@ const text: Dict<
     syncedWhen: "{when} 동기화",
     openInNotion: "Notion에서 열기",
     notionSection: "Notion 문서",
+    edit: "편집",
+    draftFound: "{when} 전에 이 문서를 수정한 내용이 저장되지 않았어요.",
+    draftRestore: "되살리기",
+    draftDiscard: "버리기",
+    taskFailed: "디스크의 파일이 바뀌어서 체크하지 못했어요. 다시 읽었어요.",
     total: "문서 {n}개",
     totalOne: "문서 1개",
     dupesOne: "중복으로 보임 1",
@@ -380,6 +396,57 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   const workspace = notion.data?.connection.workspace ?? null;
   const openDatabase = useCallback((id: string) => go({ name: "docs", db: id }), [go]);
 
+  const [editing, setEditing] = useState<{ path: string; at: { x: number; y: number } | null; restore?: string } | null>(null);
+  // What was just saved shows at once; it steps aside when the file is read again.
+  const [local, setLocal] = useState<{ path: string; text: string; over: string | null | undefined } | null>(null);
+  const [taskNote, setTaskNote] = useState(false);
+  const [draftSeen, setDraftSeen] = useState(0);
+  const shown = local && local.path === path && local.over === current ? local.text : current;
+  const editable = !!entry && !change && !notionDoc && typeof shown === "string" && /\.(md|markdown)$/i.test(path ?? "");
+  const isEditing = editable && editing?.path === path;
+  const kept = useMemo(() => (draftSeen >= 0 && editable && !isEditing && path && typeof shown === "string" ? readDraft(repo.path, path) : null), [editable, isEditing, path, shown, repo.path, draftSeen]);
+  const unsaved = kept && kept.text !== shown ? kept : null;
+  const pages = useMemo(() => all.filter((d) => d.path !== path).map((d) => ({ path: d.path, title: d.title || d.path })), [all, path]);
+  const saved = useCallback(
+    (p: string, textNow: string) => {
+      setLocal({ path: p, text: textNow, over: current });
+    },
+    [current],
+  );
+  const { refetch: refetchDocs } = docs;
+  const { refetch: refetchDoc } = doc;
+  const leaveEditor = useCallback(() => {
+    setEditing(null);
+    void refetchDocs();
+    void refetchDoc();
+  }, [refetchDocs, refetchDoc]);
+  const tickTask = (n: number) => {
+    if (!path || typeof shown !== "string") return;
+    const next = toggleTask(shown, n);
+    if (next === null) return;
+    setTaskNote(false);
+    setLocal({ path, text: next, over: current });
+    void call("docs.save", { repo: repo.path, path, text: next, base: contentHash(shown) }).then(
+      (r) => {
+        if (r.saved) return;
+        setLocal(null);
+        setTaskNote(true);
+        void refetchDoc();
+      },
+      () => {
+        setLocal(null);
+        setTaskNote(true);
+      },
+    );
+  };
+  const startEdit = (e: React.MouseEvent) => {
+    if (!editable || !path || isEditing) return;
+    const el = e.target instanceof Element ? e.target : null;
+    if (!el || el.closest("a, button, input, select, textarea, summary, [role='button'], [role='img']")) return;
+    if (window.getSelection()?.isCollapsed === false) return;
+    setEditing({ path, at: { x: e.clientX, y: e.clientY } });
+  };
+
   const open = useCallback(
     (next: string, needle?: string) => {
       setMark(needle ? { path: next, query: needle } : null);
@@ -450,12 +517,14 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
     if (top < 80 || top > side.clientHeight - 40) side.scrollTo({ top: side.scrollTop + top - side.clientHeight / 3 });
   }, [path, mode, docs.data]);
 
+  const topOf = useRef<string | null>(null);
   const ready = current !== undefined || !!change;
   useEffect(() => {
     if (!ready) return;
     const frame = window.requestAnimationFrame(() => {
       if (anchor) scrollTo(anchor);
-      else paneRef.current?.scrollTo({ top: 0 });
+      else if (topOf.current !== path) paneRef.current?.scrollTo({ top: 0 });
+      topOf.current = path;
       highlight(paneRef.current, articleRef.current, mark && mark.path === path ? mark.query : "");
     });
     return () => window.cancelAnimationFrame(frame);
@@ -778,6 +847,11 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                         {t("inRules")}
                       </Button>
                     )}
+                    {editable && !isEditing && (
+                      <Button kind="ghost" icon={<Icon name="edit" size={14} />} onClick={() => path && setEditing({ path, at: null })}>
+                        {t("edit")}
+                      </Button>
+                    )}
                   </div>
                 )}
                 {path && !change && !(asPage && page.data) && <NotionDocCard repo={repo.path} view={notion.data} path={path} />}
@@ -821,6 +895,30 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                     ))}
                   </div>
                 )}
+                {unsaved && path && (
+                  <Notice
+                    tone="info"
+                    action={
+                      <>
+                        <Button
+                          kind="ghost"
+                          onClick={() => {
+                            clearDraft(repo.path, path);
+                            setDraftSeen((n) => n + 1);
+                          }}
+                        >
+                          {t("draftDiscard")}
+                        </Button>
+                        <Button kind="primary" onClick={() => setEditing({ path, at: null, restore: unsaved.text })}>
+                          {t("draftRestore")}
+                        </Button>
+                      </>
+                    }
+                  >
+                    {t("draftFound", { when: relativeTime(unsaved.at) })}
+                  </Notice>
+                )}
+                {taskNote && <Notice tone="info" onDismiss={() => setTaskNote(false)}>{t("taskFailed")}</Notice>}
                 {!path && <p className={styles.muted}>{t("pick")}</p>}
                 {path && exists && doc.isError && !change && <Notice>{doc.error.message}</Notice>}
                 {path && !exists && !change && !docs.isLoading && <Notice tone="info">{t("missing", { path })}</Notice>}
@@ -863,8 +961,27 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
                       <span key={i} className={styles.skeletonLine} />
                     ))}
                   </div>
-                ) : current !== undefined && current !== null ? (
-                  <DocMarkdown source={withTitle(docBody(current), title)} ctx={ctx} marks={marks} variant="page" />
+                ) : isEditing && path && typeof shown === "string" ? (
+                  <Suspense fallback={<DocMarkdown source={withTitle(docBody(shown), title)} ctx={ctx} variant="page" />}>
+                    <DocEditor
+                      key={path}
+                      repo={repo.path}
+                      path={path}
+                      title={title}
+                      source={shown}
+                      restore={editing?.restore}
+                      titleAbove={/^#\s/m.test(docBody(shown)) ? undefined : title}
+                      ctx={ctx}
+                      pages={pages}
+                      at={editing?.at ?? null}
+                      onSaved={(textNow) => saved(path, textNow)}
+                      onDone={leaveEditor}
+                    />
+                  </Suspense>
+                ) : shown !== undefined && shown !== null ? (
+                  <div className={editable ? styles.editableDoc : undefined} onClick={startEdit}>
+                    <DocMarkdown source={withTitle(docBody(shown), title)} ctx={ctx} marks={marks} variant="page" onToggleTask={editable ? tickTask : undefined} />
+                  </div>
                 ) : (
                   exists &&
                   doc.isLoading && (

@@ -253,6 +253,8 @@ No screen ships until each of these exists, in light and dark:
 - **Korean, Japanese and Chinese input**: Enter while the IME is composing never sends. Tested in CI.
 - Drag and drop works wherever a file makes sense: chat, design options and issue text.
 
+A text editor keeps its own shortcuts while the caret is in it: in the Docs editor ⌘B, ⌘I, ⌘E and ⌘K (link) format the selection and ⌘K does not open the palette. The moment focus leaves the editor, ⌘K is the palette again.
+
 ## Copy
 
 Interface text is short, plain and says what happened or what to do next. English and Korean ship together; the rules, the shared word list and how to add strings are in [i18n.md](i18n.md). Korean copy ends in nouns where it can, has no explanatory sentences on controls and no made-up translated jargon. Sentence case everywhere, including buttons and headings.

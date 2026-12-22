@@ -60,6 +60,7 @@ import type { NotionConnection } from "./generated/NotionConnection";
 import type { NotionDiff } from "./generated/NotionDiff";
 import type { NotionFound } from "./generated/NotionFound";
 import type { NotionRead } from "./generated/NotionRead";
+import type { DocSaved } from "./generated/DocSaved";
 import type { NotionPage } from "./generated/NotionPage";
 import type { NotionDatabase } from "./generated/NotionDatabase";
 import type { NotionSignIn } from "./generated/NotionSignIn";
@@ -441,6 +442,7 @@ export type Results = {
   "notion.read": NotionRead;
   "docs.get": DocsView;
   "docs.read": string;
+  "docs.save": DocSaved;
   "docs.image": string;
   "docs.search": DocHit[];
   "docs.draft": DocsView;
