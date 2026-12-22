@@ -1,7 +1,7 @@
 import type { LinearLabel, LinearPerson, LinearState, LinearStateKind } from "@threadline/api-client";
 import { useState } from "react";
+import styles from "./Linear.module.css";
 import { initials, safeColor } from "./model";
-import styles from "./Issues.module.css";
 
 /** Hands a colour from Linear to CSS as `--c`; the stylesheet mixes it with the theme. */
 export function tint(color: string | undefined) {
@@ -77,9 +77,9 @@ export function Avatar({ person, size = 18, label }: { person: LinearPerson | un
   );
 }
 
-export function LabelChip({ label }: { label: LinearLabel }) {
+export function LabelChip({ label, bare }: { label: LinearLabel; bare?: boolean }) {
   return (
-    <span className={styles.label} title={label.name}>
+    <span className={bare ? `${styles.label} ${styles.labelBare}` : styles.label} title={label.name}>
       <span ref={tint(label.color)} className={styles.labelDot} aria-hidden />
       <span className={styles.labelText}>{label.name}</span>
     </span>

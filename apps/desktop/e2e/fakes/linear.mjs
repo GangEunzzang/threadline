@@ -50,7 +50,8 @@ const SEED = [
 
 const iso = (ms) => new Date(ms).toISOString();
 
-export function seed() {
+/** `key` is the first team's key and `startAt` the number its issues start at, for journeys whose branches already name an issue. */
+export function seed({ key = "ABC", startAt = 1 } = {}) {
   const t0 = Date.now() - 2 * 86400e3;
   const world = {
     clock: t0,
@@ -58,7 +59,7 @@ export function seed() {
     viewer: PEOPLE[0],
     organization: { id: "o1", name: "Acme", urlKey: "acme" },
     teams: [
-      { id: "t1", key: "ABC", name: "Product", cyclesEnabled: true, issueEstimationType: "fibonacci", activeCycle: { id: "c1" } },
+      { id: "t1", key, name: "Product", cyclesEnabled: true, issueEstimationType: "fibonacci", activeCycle: { id: "c1" } },
       { id: "t2", key: "OPS", name: "Platform", cyclesEnabled: false, issueEstimationType: "notUsed", activeCycle: null },
     ],
     people: PEOPLE,
@@ -99,7 +100,7 @@ export function seed() {
   const add = (team, key, [title, state, priority, assignee, labels, estimate, cycle, project]) => {
     world.seq += 1;
     world.clock += 60_000;
-    const n = world.issues.filter((i) => i.team.id === team).length + 1;
+    const n = world.issues.filter((i) => i.team.id === team).length + (team === "t1" ? startAt : 1);
     const done = state.endsWith("done") ? iso(world.clock) : null;
     world.issues.push({
       id: `i${world.seq}`, identifier: `${key}-${n}`, number: n, title, description: "", url: `https://linear.app/acme/issue/${key}-${n}`,
@@ -109,7 +110,7 @@ export function seed() {
     });
     return world.issues.at(-1);
   };
-  for (const row of SEED) add("t1", "ABC", row);
+  for (const row of SEED) add("t1", key, row);
   add("t2", "OPS", ["Rotate the staging database password", "o-todo", 2, "u3", ["l-chore"], null, null, null]);
   add("t2", "OPS", ["Alert when the export queue backs up", "o-prog", 1, "u3", ["l-feat"], null, null, null]);
   const first = world.issues[0];

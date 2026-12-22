@@ -681,7 +681,8 @@
             "apps/desktop/src/features/issues",
             "crates/tl-core/src/linear.rs",
             "crates/tl-daemon/src/linear.rs",
-            "crates/tl-integrations/src/linear"
+            "crates/tl-integrations/src/linear",
+            "apps/desktop/src/entities/linear"
           ],
           "journeys": [
             {
@@ -749,6 +750,31 @@
               ],
               "pass_when": "The template fills the title, description, priority and labels; the created issue has them in Linear, is assigned to you from My issues, and shows in the list",
               "watch_out": "Templates come from the Linear workspace; a team's own templates show only for that team.",
+              "command": "node apps/desktop/e2e/run.mjs issues"
+            },
+            {
+              "name": "An issue and its work in Threadline",
+              "steps": [
+                "A backend whose branches, commits and pull requests carry ENG-41; collect outside work and connect Linear",
+                "Issues → ENG-41",
+                "Open the collected thread from In Threadline; its issue badge; change the status on the issue",
+                "Post update…, look at the preview, edit it, close",
+                "Post update… → Post to ENG-41",
+                "Dark mode"
+              ],
+              "pass_when": "The issue lists the collected thread, its pull requests with their state and the docs its commits touched; the thread shows the issue's status as Linear has it and follows a change; the update is shown as it will read and nothing reaches Linear until Post, which posts one comment as written",
+              "watch_out": "Work is matched to an issue by its key in branches, commit subjects and pull request titles.",
+              "command": "node apps/desktop/e2e/run.mjs issues"
+            },
+            {
+              "name": "Start work from an issue",
+              "steps": [
+                "A repository with nothing set up: Issues → an issue → Start work",
+                "Tick Move the issue to In Progress, Start",
+                "Click the feature's issue badge"
+              ],
+              "pass_when": "Neither box is ticked until the person ticks it; Start makes a feature with the issue as its spec and moves the issue once in Linear; the feature shows the issue's status, and the issue then offers Open feature instead of Start work",
+              "watch_out": "The boxes are remembered per repository; an issue already assigned to you or already started greys its box out.",
               "command": "node apps/desktop/e2e/run.mjs issues"
             }
           ]

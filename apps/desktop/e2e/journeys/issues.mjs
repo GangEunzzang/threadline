@@ -1,13 +1,14 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { KEY, startLinear } from "../fakes/linear.mjs";
+import { KEY, seed, startLinear } from "../fakes/linear.mjs";
+import { collectWithHooks, outsideHistory } from "../lib/outside.mjs";
 
 const SHOTS = process.env.LINEAR_SHOTS;
 
 /** One stand-in workspace per journey, so what one journey writes never shows in another. */
 const servers = new Map();
-const NAMES = ["Connect Linear from the Issues screen", "Work through issues with the keyboard", "Move issues on the board", "Edit an issue like a document", "Create an issue from a template"];
-for (const name of NAMES) servers.set(name, await startLinear());
+const NAMES = ["Connect Linear from the Issues screen", "Work through issues with the keyboard", "Move issues on the board", "Edit an issue like a document", "Create an issue from a template", "An issue and its work in Threadline", "Start work from an issue"];
+for (const name of NAMES) servers.set(name, await startLinear(name === "An issue and its work in Threadline" ? seed({ key: "ENG", startAt: 41 }) : seed()));
 
 const dirs = new Map();
 export const env = ({ journey, dataDir }) => (dirs.set(journey, dataDir), { THREADLINE_LINEAR_API: servers.get(journey)?.url ?? "http://127.0.0.1:9/graphql", THREADLINE_KEYCHAIN: `dev.threadline.e2e.issues-${NAMES.indexOf(journey)}` });
@@ -378,6 +379,117 @@ export default {
       if (made.priority !== 2 || !made.labelIds.includes("l-bug") || !made.description.includes("## Steps to reproduce") || made.assignee?.id !== "u1") throw new Error(JSON.stringify(made));
       if (linear.asked("IssueCreate").at(-1).variables.input.templateId !== "tpl1") throw new Error("the template wasn't named to Linear");
       await t.see(row(t, "ABC-17").getByRole("button", { name: "Bug: totals are wrong after a refund" }));
+    });
+  },
+
+  "An issue and its work in Threadline": async (t) => {
+    const linear = servers.get(t.name);
+    const page = t.page;
+    const work = () => page.getByRole("region", { name: "In Threadline", exact: true });
+    await t.step("A backend whose work happened outside Threadline, under the key ENG-41", async () => {
+      const repo = t.fixture("api");
+      outsideHistory(t, repo);
+      await t.open(repo, { name: "issues" });
+      await collectWithHooks(t, { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 });
+      await t.until(async () => {
+        const v = await t.rpc("capture.get", { repo: t.repo });
+        return !v.collecting && v.collected_ms;
+      }, { timeout: 30_000, what: "history and pull requests to be read" });
+      await t.rpc("linear.connect", { repo: t.repo, key: KEY });
+      await t.until(async () => (await view(t)).teams.length === 2, { what: "the teams" });
+      await t.rpc("linear.teams", { repo: t.repo, teams: ["t1"] });
+      await read(t);
+      await page.reload();
+      await t.see(row(t, "ENG-41").getByRole("button", { name: "Bulk export of orders" }));
+    });
+    await t.step("The issue shows its Threadline side: the collected thread, its pull requests and the docs it touched", async () => {
+      await t.tap(row(t, "ENG-41").getByRole("button", { name: "Bulk export of orders" }));
+      await t.see(work().locator('[data-thread="issue:ENG-41"]'));
+      await t.see(work().locator('[data-pr="14"]').getByText("Open"));
+      await t.see(work().locator('[data-pr="12"]').getByText("Merged"));
+      await t.see(work().getByRole("button", { name: "docs/orders.md" }));
+      await shots(t, "issue-work");
+    });
+    await t.step("The thread shows the issue with its status in Linear, and leads back to it", async () => {
+      await t.tap(work().locator('[data-thread="issue:ENG-41"]').getByRole("button"));
+      const badge = page.locator('[data-issue-badge="ENG-41"]');
+      await t.see(badge.getByText("In Progress"));
+      await shots(t, "thread-issue-badge");
+      await t.tap(badge);
+      await t.see(page.getByRole("textbox", { name: "Title" }));
+      await t.tap(page.getByRole("button", { name: "Status", exact: true }));
+      await picker(t).fill("review");
+      await page.keyboard.press("Enter");
+      await t.until(() => linear.issue("ENG-41").state.id === "s-review", { what: "Linear to have the status" });
+      await t.tap(work().locator('[data-thread="issue:ENG-41"]').getByRole("button"));
+      await t.see(page.locator('[data-issue-badge="ENG-41"]').getByText("In Review"));
+      await t.tap(page.locator('[data-issue-badge="ENG-41"]'));
+    });
+    await t.step("Post update… shows what would be posted; nothing is sent yet", async () => {
+      const before = linear.world.comments.length;
+      await t.tap(page.getByRole("button", { name: "Post update…" }));
+      const dialog = page.getByRole("dialog", { name: "Post an update to ENG-41" });
+      await t.see(dialog.getByText("Posted as a comment from you, for everyone on the issue. Nothing is sent until you press Post."));
+      await t.see(dialog.getByText(/#14 Retry failed exports/));
+      await t.see(dialog.getByText("retry a failed export"));
+      await shots(t, "issue-post-update");
+      if (linear.world.comments.length !== before || linear.asked("CommentCreate").length) throw new Error("something was posted before the click");
+      await t.tap(dialog.getByRole("tab", { name: "Edit" }));
+      const box = dialog.getByRole("textbox", { name: "Post update…" });
+      await box.fill(`${await box.inputValue()}\n\nQA can start on the export tomorrow.`);
+      await t.tap(dialog.getByRole("tab", { name: "Preview" }));
+      await t.see(dialog.getByText("QA can start on the export tomorrow."));
+      await page.keyboard.press("Escape");
+      if (linear.asked("CommentCreate").length) throw new Error("closing the preview posted it");
+    });
+    await t.step("Post to ENG-41: one comment, as written", async () => {
+      await t.tap(page.getByRole("button", { name: "Post update…" }));
+      const dialog = page.getByRole("dialog", { name: "Post an update to ENG-41" });
+      await t.tap(dialog.getByRole("button", { name: "Post to ENG-41" }));
+      await t.until(() => linear.asked("CommentCreate").length === 1, { what: "the update in Linear" });
+      const body = linear.world.comments.at(-1).body;
+      if (!body.startsWith("**Update**") || !body.includes("[#14 Retry failed exports](https://github.com/acme/orders-api/pull/14) — Open") || !body.includes("- `docs/orders.md`")) throw new Error(body);
+      await t.see(page.getByRole("region", { name: "Activity" }).getByText(/#14 Retry failed exports/));
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.see(work().locator('[data-pr="14"]'));
+      await t.theme("light");
+    });
+  },
+
+  "Start work from an issue": async (t) => {
+    const linear = servers.get(t.name);
+    const page = t.page;
+    await t.step("A repository with nothing set up: open an issue and press Start work", async () => {
+      await connected(t, "pocket");
+      await t.tap(page.getByRole("tab", { name: "All issues" }));
+      await t.tap(row(t, "ABC-9").getByRole("button", { name: "Customer merge loses notes" }));
+      await t.see("No work on this issue in Threadline yet.");
+      await t.tap(page.getByRole("button", { name: "Start work" }));
+      const dialog = page.getByRole("dialog", { name: "Start work on ABC-9" });
+      const move = dialog.getByRole("checkbox", { name: "Move the issue to In Progress" });
+      if (await move.isChecked()) throw new Error("moving the issue is ticked before the person chose it");
+      if (!(await dialog.getByRole("checkbox", { name: "Assign it to me" }).isDisabled())) throw new Error("an issue already assigned to me offers to assign it");
+      await shots(t, "issue-start-work");
+    });
+    await t.step("Tick Move the issue, Start: a feature with the issue as its spec, and Linear moved once", async () => {
+      const dialog = page.getByRole("dialog", { name: "Start work on ABC-9" });
+      await t.tap(dialog.getByRole("checkbox", { name: "Move the issue to In Progress" }));
+      await t.tap(dialog.getByRole("button", { name: "Start", exact: true }));
+      await t.see(page.locator('[data-issue-badge="ABC-9"]').getByText("In Progress"), 20_000);
+      await t.until(() => linear.issue("ABC-9").state.id === "s-prog", { what: "Linear to have the move" });
+      const features = await t.rpc("features.list", { repo: t.repo });
+      const made = features.find((f) => f.issue?.key === "ABC-9");
+      if (!made || made.issue.source !== "linear" || !made.title.includes("Customer merge loses notes")) throw new Error(JSON.stringify(features.map((f) => [f.id, f.title, f.issue])));
+      if (linear.asked("IssueUpdate").length !== 1) throw new Error("Linear was changed more than once");
+      await shots(t, "feature-issue-badge");
+    });
+    await t.step("The feature's issue badge opens the issue, which now offers Open feature", async () => {
+      await t.tap(page.locator('[data-issue-badge="ABC-9"]'));
+      await t.see(page.getByRole("region", { name: "In Threadline", exact: true }).locator("[data-feature]"));
+      await t.see(page.getByRole("button", { name: "Open feature" }));
+      if (await page.getByRole("button", { name: "Start work" }).count()) throw new Error("Start work is offered twice for one issue");
     });
   },
 };

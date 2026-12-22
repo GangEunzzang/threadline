@@ -10,7 +10,7 @@ import { useRoute } from "../../shared/route";
 import { useIssueCreate } from "./api";
 import type { PickKind } from "./IssuePicker";
 import styles from "./Issues.module.css";
-import { Avatar, progressOf, StateIcon } from "./marks";
+import { Avatar, progressOf, StateIcon } from "../../entities/linear";
 import { stateOf } from "./model";
 import { Picker } from "./Picker";
 import { text } from "./text";
