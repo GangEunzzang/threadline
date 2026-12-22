@@ -40,7 +40,7 @@ export type LinkTarget =
   | { kind: "external"; url: string }
   | { kind: "anchor"; id: string }
   | { kind: "doc"; path: string; anchor: string | null }
-  | { kind: "file"; path: string }
+  | { kind: "file"; path: string; line: number }
   | { kind: "outside" };
 
 /** Resolves `href` as written in the doc at `from` (both relative to the repository root). */
@@ -60,7 +60,9 @@ export function resolveLink(from: string, href: string): LinkTarget {
   }
   const path = parts.join("/");
   if (!path) return { kind: "outside" };
-  return /\.(md|markdown|mdx)$/i.test(path) ? { kind: "doc", path, anchor: hash ? decodeURIComponent(hash) : null } : { kind: "file", path };
+  if (/\.(md|markdown|mdx)$/i.test(path)) return { kind: "doc", path, anchor: hash ? decodeURIComponent(hash) : null };
+  const line = /^L(\d+)/.exec(hash ?? "");
+  return { kind: "file", path, line: line ? Number(line[1]) : 1 };
 }
 
 /** GitHub-style heading ids, so links like `guide.md#install` land on the heading. */
@@ -305,4 +307,23 @@ export function lineDiff(before: string, after: string): DiffLine[] {
     }
   }
   return out;
+}
+
+export function isWikiPath(path: string): boolean {
+  return path.startsWith("threadline/wiki/");
+}
+
+export function wikiName(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1).replace(/\.[a-z]+$/i, "");
+}
+
+/** The wiki's overview and tour first, then its area pages under their groups, in the order they were written. */
+export function wikiGroups<P extends { kind: string; group: string }>(pages: P[]): { start: P[]; groups: { name: string; pages: P[] }[] } {
+  const groups: { name: string; pages: P[] }[] = [];
+  for (const p of pages.filter((p) => p.kind === "area")) {
+    const g = groups.find((g) => g.name === p.group);
+    if (g) g.pages.push(p);
+    else groups.push({ name: p.group, pages: [p] });
+  }
+  return { start: pages.filter((p) => p.kind !== "area"), groups };
 }

@@ -834,7 +834,7 @@ pub fn build(inputs: Inputs) -> (Vec<DocEntry>, DocsHealth) {
         doc.stale = if doc.kind == DocKind::Changelog || doc.obsolete || doc.generated { None } else { staleness(&doc.path, &linked.files, inputs.history, kept.and_then(|e| e.reviewed_commit.as_deref()), inputs.dirty.contains(&doc.path)) };
         out.push(doc);
     }
-    let covered: HashSet<&str> = out.iter().flat_map(|d| d.screens.iter().map(String::as_str)).collect();
+    let covered: HashSet<&str> = out.iter().filter(|d| !d.generated).flat_map(|d| d.screens.iter().map(String::as_str)).collect();
     let health = DocsHealth {
         total: out.len() as u32,
         stale: out.iter().filter(|d| d.stale.is_some()).count() as u32,

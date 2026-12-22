@@ -63,6 +63,8 @@ export type DocContext = {
   scrollTo: (id: string) => void;
   /** Reads images and opens other files from somewhere other than the repository's docs, e.g. a feature folder. */
   files?: { image: (path: string) => Promise<string>; open: (path: string) => void };
+  /** Shows a file of the repository that isn't a doc, at a line. */
+  openFile?: (path: string, line: number) => void;
 };
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'" };
@@ -97,6 +99,14 @@ function Link({ ctx, href, title, children }: { ctx: DocContext; href: string; t
     const open = ctx.files.open;
     return (
       <a className={styles.link} href={href} title={title ?? target.path} onClick={(e) => (e.preventDefault(), open(target.path))}>
+        {children}
+      </a>
+    );
+  }
+  if (target.kind === "file" && ctx.openFile) {
+    const peek = ctx.openFile;
+    return (
+      <a className={styles.link} href={href} title={title ?? target.path} onClick={(e) => (e.preventDefault(), peek(target.path, target.line))}>
         {children}
       </a>
     );

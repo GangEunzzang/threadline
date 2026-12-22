@@ -1,48 +1,13 @@
 import { Icon } from "@threadline/ui";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { CallerRows } from "../../../entities/api-links";
-import { highlightLines, languageOf } from "../../../shared/highlight";
+import { Source } from "../../../entities/source";
 import { useT } from "../../../shared/i18n";
 import { Notice } from "../../../shared/Notice";
 import { useRoute } from "../../../shared/route";
-import { useEndpoint, useSource } from "./api";
+import { useEndpoint } from "./api";
 import { domainText } from "./domainText";
 import styles from "./Domains.module.css";
-
-const scopeClass = (scopes: string[]) =>
-  scopes
-    .flatMap((s) => s.split(" "))
-    .map((s) => styles[`hl_${s}`])
-    .filter(Boolean)
-    .join(" ");
-
-/** A stretch of a file, with the line asked for marked. */
-export function Source({ repo, path, line }: { repo: string; path: string; line: number }) {
-  const t = useT(domainText);
-  const source = useSource(repo, path, line);
-  const parts = useMemo(() => (source.data ? highlightLines(source.data.lines.join("\n"), languageOf(path)) : null), [source.data, path]);
-  if (source.error) return <Notice>{source.error.message}</Notice>;
-  if (!source.data) return <p className={styles.muted}>{t("loading")}</p>;
-  const start = source.data.start;
-  return (
-    <div className={styles.source} role="region" aria-label={`${t("source")}: ${path}`}>
-      <div className={styles.sourceHead}>
-        <Icon name="files" size={12} />
-        <code className={styles.sourcePath} title={`${path}:${line}`}>
-          {path}:{line}
-        </code>
-      </div>
-      <pre className={styles.code}>
-        {source.data.lines.map((text, i) => (
-          <span key={i} className={styles.codeLine} data-at={start + i === line || undefined}>
-            <span className={styles.lineNo}>{start + i}</span>
-            <code>{parts?.[i] ? parts[i].map((p, k) => (p.scopes.length ? <span key={k} className={scopeClass(p.scopes)}>{p.text}</span> : p.text)) : text || " "}</code>
-          </span>
-        ))}
-      </pre>
-    </div>
-  );
-}
 
 /** One endpoint: where it is handled, who may call it, what it takes and returns, and what calls it. */
 export function EndpointPanel({ repo, method, path, onClose }: { repo: string; method: string; path: string; onClose: () => void }) {

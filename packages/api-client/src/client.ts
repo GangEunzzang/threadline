@@ -413,6 +413,7 @@ export type Results = {
   "docs.file": DocsView;
   "docs.gap": DocsView;
   "docs.regenerate": DocsView;
+  "docs.wiki_draft": DocsView;
   "docs.pin": DocsView;
   "docs.check": DocCheckReport;
   "docs.check_feature": DocCheckReport;

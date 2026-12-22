@@ -58,13 +58,26 @@ pub(crate) fn all_pins(app: &App, built_docs: &[tl_core::DocEntry], texts: &[(St
     let mut settled = saved.cloned();
     let mut changed = false;
     for (d, (_, text)) in built_docs.iter().zip(texts) {
-        if !pinnable(d.kind) || d.generated || d.obsolete {
+        let wiki = tl_core::wiki::is_wiki_path(&d.path);
+        if !pinnable(d.kind) || d.generated && !wiki || d.obsolete {
             continue;
         }
+        let own = wiki.then(|| tl_core::wiki::without_generated(text));
+        let text = own.as_ref().unwrap_or(text);
         let blocks = doc_pins::blocks(text);
         let mut pins: Vec<DocPin> = saved.and_then(|i| i.docs.iter().find(|e| e.path == d.path)).map(|e| e.pins.clone()).unwrap_or_default();
         for p in pins.iter_mut() {
             changed |= doc_pins::settle(p, &blocks, &code);
+        }
+        // A wiki page's prose is pinned to the code it names without asking, so it is flagged when that code changes.
+        if wiki && saved.is_some_and(|i| i.docs.iter().any(|e| e.path == d.path)) {
+            for s in doc_pins::suggest(&d.path, text, &pins, &routes, &code, &index) {
+                let lines = s.symbol.is_none().then_some((s.start, s.end));
+                if let Some(p) = blocks.iter().find(|b| b.text == s.block).and_then(|b| doc_pins::pin(b, &s.file, s.symbol.as_deref(), lines, &code)) {
+                    pins.push(p);
+                    changed = true;
+                }
+            }
         }
         if let Some(index) = settled.as_mut()
             && let Some(e) = index.docs.iter_mut().find(|e| e.path == d.path)
@@ -88,6 +101,7 @@ impl App {
             return Err(AppError::Rejected(t!("{path} isn't in the repository anymore.", "{path} 문서가 저장소에 더 이상 없어요.")));
         };
         let text = built.texts.iter().find(|(p, _)| p == path).map(|(_, t)| t.clone()).unwrap_or_default();
+        let text = if tl_core::wiki::is_wiki_path(path) { tl_core::wiki::without_generated(&text) } else { text };
         let code = PortCode::new(self, self.repo());
         let blocks = doc_pins::blocks(&text);
         let mut pins: Vec<DocPin> = built.saved.as_ref().and_then(|i| i.docs.iter().find(|e| e.path == path)).map(|e| e.pins.clone()).unwrap_or_default();
@@ -174,10 +188,12 @@ fn report(built: &Built, code: &dyn Code, style: Option<&doc_check::DocStyle>, c
     let index = tl_core::doc_index::RepoIndex::new(&files);
     let touched = |p: &str| changed.is_none_or(|c| c.iter().any(|x| x == p));
     for (d, (_, saved_text)) in built.docs.iter().zip(&built.texts) {
-        if !pinnable(d.kind) || d.generated || d.obsolete {
+        let wiki = tl_core::wiki::is_wiki_path(&d.path);
+        if !pinnable(d.kind) || d.generated && !wiki || d.obsolete {
             continue;
         }
         let text = if changed.is_some() && touched(&d.path) { code.read(&d.path).unwrap_or_else(|| saved_text.clone()) } else { saved_text.clone() };
+        let text = if wiki { tl_core::wiki::without_generated(&text) } else { text };
         let blocks = doc_pins::blocks(&text);
         let own: Vec<DocPin> = built.saved.as_ref().and_then(|i| i.docs.iter().find(|e| e.path == d.path)).map(|e| e.pins.clone()).unwrap_or_default();
         let mine: Vec<&DocPin> = own.iter().filter(|p| changed.is_none_or(|c| c.contains(&p.file))).collect();

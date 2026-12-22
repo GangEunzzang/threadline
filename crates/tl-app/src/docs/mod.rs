@@ -1,5 +1,6 @@
 mod pins;
 mod prompt;
+mod wiki;
 
 use crate::{App, AppError, AppResult};
 use std::path::Path;
@@ -55,7 +56,7 @@ impl App {
         let sources = docs::sources(&threads);
         let ready = docs::ready(&threads, &|id| self.load(id).map(|f| f.shipped.is_some()).unwrap_or(true));
         let sorting = self.inner.docs_sorting.lock().is_ok_and(|s| *s);
-        Ok(DocsView { docs: built.docs.clone(), pending, drafts, sources, health: built.health.clone(), site: built.site.clone(), sorting, ready, score: built.score.clone(), generated: built.generated.clone(), pins: built.pins.clone(), reading_code: self.inner.reference.lock().is_ok_and(|s| s.running || s.head != built.ref_head) })
+        Ok(DocsView { docs: built.docs.clone(), pending, drafts, sources, health: built.health.clone(), site: built.site.clone(), sorting, ready, score: built.score.clone(), generated: built.generated.clone(), pins: built.pins.clone(), wiki: built.wiki.iter().map(|p| tl_core::wiki::WikiPageView { has_prose: built.texts.iter().find(|(path, _)| *path == p.path).is_some_and(|(_, t)| tl_core::wiki::prose(t).is_some()), drafting: self.updating(&p.path), ..p.clone() }).collect(), reading_code: self.inner.reference.lock().is_ok_and(|s| s.running || s.head != built.ref_head) })
     }
 
     /// Every doc with its text, as listed now.
@@ -101,7 +102,7 @@ impl App {
             return Ok(c.built.clone());
         }
         let head_now = ports.vcs.head(root).unwrap_or_default();
-        let (generated, scan, ref_head) = self.reference_for(&head_now);
+        let (generated, scan, ref_head, wiki) = self.reference_for(&head_now);
         let texts = self.doc_texts();
         let titles: Vec<(String, String)> = texts.iter().map(|(d, _)| (d.path.clone(), d.title.clone())).collect();
         let raw: Vec<(String, String)> = texts.iter().map(|(d, t)| (d.path.clone(), t.clone())).collect();
@@ -130,8 +131,11 @@ impl App {
         if let Some(s) = &site {
             listed_paths(&s.items, &mut listed);
         }
-        let score = doc_health::score(doc_health::ScoreInputs { docs: &docs, texts: &raw, files: &files, areas: &areas, source, listed: &listed });
-        let built = Arc::new(Built { docs, health, site, saved, head: history.first().map(|c| c.sha.clone()), history, texts: raw, map, score, areas, generated, scan, pins, ref_head });
+        listed.extend(docs.iter().filter(|d| tl_core::wiki::is_wiki_path(&d.path)).map(|d| d.path.clone()));
+        // A wiki page counts as a doc of its area once someone wrote or reviewed text for it.
+        let scored: Vec<DocEntry> = docs.iter().zip(&raw).filter(|(d, (_, t))| !(d.generated && tl_core::wiki::is_wiki_path(&d.path) && tl_core::wiki::prose(t).is_none())).map(|(d, _)| d.clone()).collect();
+        let score = doc_health::score(doc_health::ScoreInputs { docs: &scored, texts: &raw, files: &files, areas: &areas, source, listed: &listed });
+        let built = Arc::new(Built { docs, health, site, saved, head: history.first().map(|c| c.sha.clone()), history, texts: raw, map, score, areas, generated, scan, pins, ref_head, wiki });
         let moved = cached.as_ref().is_none_or(|c| c.head != head);
         let guessed: Vec<String> = built.docs.iter().filter(|d| d.placed == Placed::Guess).map(|d| d.path.clone()).collect();
         if let Ok(mut c) = self.inner.docs_cache.lock() {
@@ -191,10 +195,10 @@ impl App {
     }
 
     /// The reference pages for `head`: as read for it, else as last read while the code is read again in the background.
-    fn reference_for(&self, head: &str) -> (Vec<GeneratedPage>, Arc<reference::ReferenceScan>, Option<String>) {
+    fn reference_for(&self, head: &str) -> (Vec<GeneratedPage>, Arc<reference::ReferenceScan>, Option<String>, Vec<tl_core::wiki::WikiPageView>) {
         let Ok(mut state) = self.inner.reference.lock() else { return Default::default() };
         if state.head.as_deref() == Some(head) || state.running {
-            return (state.generated.clone(), state.scan.clone(), state.head.clone());
+            return (state.generated.clone(), state.scan.clone(), state.head.clone(), state.wiki.clone());
         }
         state.running = true;
         let app = self.clone();
@@ -203,15 +207,17 @@ impl App {
             app.read_reference(&head);
             app.forget_doc_index();
         });
-        (state.generated.clone(), state.scan.clone(), state.head.clone())
+        (state.generated.clone(), state.scan.clone(), state.head.clone(), state.wiki.clone())
     }
 
     /// Reads the code for reference pages and writes them when docs keep themselves.
     fn read_reference(&self, head: &str) {
         let scan = Arc::new(self.inner.ports.docs.reference(self.repo(), &self.scan_scope()));
-        let pages = if self.repo_config().ok().flatten().is_some_and(|c| c.docs_auto()) { self.write_reference(&scan) } else { Vec::new() };
+        let auto = self.repo_config().ok().flatten().is_some_and(|c| c.docs_auto());
+        let pages = if auto { self.write_reference(&scan) } else { Vec::new() };
+        let wiki = if auto { self.write_wiki(&scan) } else { Vec::new() };
         if let Ok(mut state) = self.inner.reference.lock() {
-            *state = RefState { head: Some(head.to_string()), running: false, generated: pages, scan };
+            *state = RefState { head: Some(head.to_string()), running: false, generated: pages, scan, wiki };
         }
     }
 
@@ -493,7 +499,8 @@ impl App {
                 continue;
             }
             let before = self.inner.ports.docs.read(root, &p.path).ok().flatten();
-            if let Some(after) = docs::apply(before.as_deref(), p) {
+            let after = if tl_core::wiki::is_wiki_path(&p.path) { before.as_deref().zip(wiki::prose_of(p)).map(|(b, prose)| tl_core::wiki::with_prose(b, &prose)).filter(|a| Some(a.as_str()) != before.as_deref()) } else { docs::apply(before.as_deref(), p) };
+            if let Some(after) = after {
                 changes.push(DocChange { path: p.path.clone(), reason: p.reason.trim().to_string(), before: before.unwrap_or_default(), after });
             }
         }
@@ -533,6 +540,15 @@ impl App {
         let after = text.unwrap_or_else(|| pending.change.after.clone());
         if after.trim().is_empty() {
             return Err(AppError::Rejected(t!("The doc can't be empty.", "문서가 비어 있으면 안 돼요.")));
+        }
+        if tl_core::wiki::is_wiki_path(path) {
+            // The wiki lives beside its generated part in the record, so reviewed prose is saved there and not shipped as a feature.
+            let prose = tl_core::wiki::prose(&after).map(str::to_string).ok_or_else(|| AppError::Rejected(t!("The text can't be empty.", "글이 비어 있으면 안 돼요.")))?;
+            let current = self.read_doc(path)?;
+            self.inner.ports.docs.write(self.repo(), path, &tl_core::wiki::with_prose(&current, &prose))?;
+            self.record(source, EventKind::DocChangeAccepted { path: path.into(), into: source.clone() })?;
+            self.forget_doc_index();
+            return self.load(source);
         }
         let target = self.docs_feature(source, &pending.feature_title)?;
         let feature = self.load(&target)?;
@@ -594,6 +610,7 @@ pub(crate) struct RefState {
     running: bool,
     generated: Vec<GeneratedPage>,
     scan: Arc<reference::ReferenceScan>,
+    pub(super) wiki: Vec<tl_core::wiki::WikiPageView>,
 }
 
 pub(crate) struct Built {
@@ -613,6 +630,7 @@ pub(crate) struct Built {
     pins: Vec<tl_core::doc_pins::DocPins>,
     /// The commit the reference pages were read at.
     ref_head: Option<String>,
+    wiki: Vec<tl_core::wiki::WikiPageView>,
 }
 
 /// The parts of the code docs are scored per: the map's areas, else the backend's domains, else the code's folders.
@@ -789,6 +807,11 @@ impl App {
         };
         if need == GapKind::Duplicates {
             return Err(AppError::Rejected(t!("Copies are merged with Tidy.", "중복 문서는 정리에서 합쳐요.")));
+        }
+        if matches!(need, GapKind::NoDocs | GapKind::NoOverview)
+            && let Some(page) = self.wiki_page_of(area)
+        {
+            return self.draft_wiki(&page);
         }
         let key = format!("area:{area}");
         if self.updating(&key) {

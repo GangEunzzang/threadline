@@ -601,6 +601,9 @@ pub enum Request {
     DocsCheckFeature { repo: String, id: FeatureId },
     #[serde(rename = "docs.regenerate")]
     DocsRegenerate { repo: String },
+    /// Drafts the prose of one wiki page (the overview, the tour or an area) from the code it lists; reviewed before it is saved.
+    #[serde(rename = "docs.wiki_draft")]
+    DocsWikiDraft { repo: String, path: String },
     /// Drafts docs for one gap of an area: a missing overview, reference or how-to, its stale docs or its broken links.
     #[serde(rename = "docs.gap")]
     DocsGap { repo: String, area: String, need: tl_core::doc_health::GapKind },

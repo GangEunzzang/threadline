@@ -21,7 +21,8 @@ describe("buildTree", () => {
 describe("resolveLink", () => {
   it("resolves links between docs, anchors, files and outside links", () => {
     expect(resolveLink("docs/guide/a.md", "../b.md#Install")).toEqual({ kind: "doc", path: "docs/b.md", anchor: "Install" });
-    expect(resolveLink("docs/a.md", "./img/x%20y.png")).toEqual({ kind: "file", path: "docs/img/x y.png" });
+    expect(resolveLink("docs/a.md", "./img/x%20y.png")).toEqual({ kind: "file", path: "docs/img/x y.png", line: 1 });
+    expect(resolveLink("threadline/wiki/orders.md", "../../app/orders/router.py#L12")).toEqual({ kind: "file", path: "app/orders/router.py", line: 12 });
     expect(resolveLink("docs/a.md", "/README.md")).toEqual({ kind: "doc", path: "README.md", anchor: null });
     expect(resolveLink("docs/a.md", "#setup")).toEqual({ kind: "anchor", id: "setup" });
     expect(resolveLink("README.md", "https://example.com")).toEqual({ kind: "external", url: "https://example.com" });

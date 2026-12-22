@@ -166,3 +166,26 @@ pub fn rewrite(doc: &DocEntry, pin: &tl_core::doc_pins::PinView) -> String {
         after = pin.after.as_deref().unwrap_or("-"),
     )
 }
+
+pub fn wiki(page: &tl_core::wiki::WikiPageView, path: &str, text: &str) -> String {
+    use tl_core::wiki::WikiKind;
+    let task = match page.kind {
+        WikiKind::Overview => "Write the introduction of this repository's architecture overview: what the system is for, the few ideas someone needs before reading the code, and how a request or a user action travels through the areas listed below.".to_string(),
+        WikiKind::Tour => "Write a short welcome for someone new to this code: what to keep in mind while following the reading path below, and what is safe to skip at first.".to_string(),
+        WikiKind::Area => format!("Write the prose of the wiki page for the \"{}\" area: what it is for, its main flows step by step, the data it owns and why, and how it works with the other areas.", page.title),
+    };
+    format!(
+        "{task}\n\n\
+         The page is {path}. Threadline already wrote its tables and diagrams from the code; they are below. Your text goes above them, so don't repeat the lists.\n\n\
+         The page now:\n~~~\n{text}\n~~~\n\n\
+         Read the code the page lists in this checkout and base every sentence on it. Do not change any files: only reply with the proposed text.\n\n\
+         Rules:\n\
+         - Two to five short paragraphs or a short list per heading, with `##` headings such as \"What it is\" and \"Main flows\". No top-level title.\n\
+         - Name the code each paragraph is about as `path/to/file.ext:first-last` in backticks, so the paragraph can be checked against that code later.\n\
+         - Don't invent behavior; say only what the code does. Write in the language the repository's other docs use.\n\n\
+         Reply with one or two sentences, then end with:\n\
+         ```docs\n\
+         [{{\"path\": \"{path}\", \"reason\": \"<one short line>\", \"content\": \"<the prose only, as Markdown>\"}}]\n\
+         ```",
+    )
+}
