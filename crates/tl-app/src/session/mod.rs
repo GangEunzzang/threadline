@@ -365,6 +365,7 @@ impl App {
                     cached_input_tokens: u.cached_input_tokens,
                     output_tokens: u.output_tokens,
                 },
+                AgentEvent::CacheTtl(ttl_s) => EventKind::PromptCacheTtl { run_id: sink_run.clone(), ttl_s },
                 AgentEvent::Asked(question) => EventKind::AgentAsked { run_id: sink_run.clone(), question },
                 AgentEvent::Refused { name, target, rule } => EventKind::ToolRefused { run_id: sink_run.clone(), tool: name, target, rule },
                 AgentEvent::Finished { ok, summary, duration_ms, cost_usd } => {

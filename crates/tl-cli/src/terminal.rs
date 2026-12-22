@@ -99,13 +99,15 @@ pub fn send(call: Call, repo: &str, pane: &str, text: &str, enter: bool) -> Resu
     if text.len() > MAX_SEND {
         return Err(Fail::usage(format!("That's {} bytes; one send types at most {MAX_SEND}.", text.len())).with_fix("Write long input to a file and run a command that reads it."));
     }
-    let before: TermText = parse(call(Request::TermRead { repo: repo.to_string(), pane: pane.to_string(), after: Some(u64::MAX) })?)?;
+    let before = call(Request::TermRead { repo: repo.to_string(), pane: pane.to_string(), after: Some(u64::MAX) }).ok().and_then(|v| parse::<TermText>(v).ok());
     let mut data = text.to_string();
     if enter {
         data.push('\r');
     }
     call(Request::TermWrite { repo: repo.to_string(), pane: pane.to_string(), data })?;
-    Ok((json!({ "pane": pane, "end": before.end }), format!("Sent. Wait for what it prints with: threadline terminal wait {pane} --after {} --text \"<text>\"", before.end)))
+    let end = before.as_ref().map_or(0, |b| b.end);
+    let said = if before.is_none() { "Woke the terminal and sent." } else { "Sent." };
+    Ok((json!({ "pane": pane, "end": end, "woke": before.is_none() }), format!("{said} Wait for what it prints with: threadline terminal wait {pane} --after {end} --text \"<text>\"")))
 }
 
 pub struct Waited {

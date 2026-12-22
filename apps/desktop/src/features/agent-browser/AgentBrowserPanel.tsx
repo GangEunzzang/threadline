@@ -1,11 +1,15 @@
-import type { BrowserFrame, BrowserLogEntry, FeatureView } from "@threadline/api-client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { call, type BrowserFrame, type BrowserLogEntry, type FeatureView, type NoteAnchor } from "@threadline/api-client";
 import { Button, Icon, StateCard } from "@threadline/ui";
-import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type WheelEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type WheelEvent } from "react";
+import { NoteComposer, NoteLayer, NotesPanel, placeIn, useAnnotating, useAppNotes, useNoteAction, type Pin } from "../../entities/app-note";
 import { BlockerCards } from "../../entities/blocker";
 import { useT, type Dict } from "../../shared/i18n";
 import { useImageDesign } from "../../shared/imageDesign";
 import { imageDesignText } from "../../shared/imageDesignText";
+import { showKeys, useBinding } from "../../shared/keymap";
 import { Notice } from "../../shared/Notice";
+import { keys } from "../../shared/queryKeys";
 import { nextFrame, sendInput, useAgentBrowser, useBrowserControl, useBrowserRun, usePreviewCookies } from "./api";
 import { clock, driver, keyInput, pageName, ratio, recent, toPage, verb, type LogVerb } from "./model";
 import { DialogCard, Downloads, SetupBar } from "./SetupBar";
@@ -15,7 +19,7 @@ const text: Dict<
   | "title" | "engine" | "agentDriving" | "youDriving" | "idle" | "takeOver" | "handBack" | "back" | "forward" | "reload" | "address" | "close"
   | "pictureLabel" | "waitingPicture" | "activity" | "noActivity" | "agent" | "you" | "failed" | "errors" | "tabs" | "tab"
   | "notOpenTitle" | "notOpenBody" | "openPreview" | "openAddress" | "open" | "notRunningTitle" | "notRunningBody" | "startAndOpen" | "starting"
-  | "noPreviewTitle" | "noPreviewBody" | "openSetup" | "youHint"
+  | "noPreviewTitle" | "noPreviewBody" | "openSetup" | "youHint" | "annotate" | "annotateStop" | "annotateTitle" | "annotateHint"
 > = {
   en: {
     title: "Browser",
@@ -53,6 +57,10 @@ const text: Dict<
     noPreviewBody: "Add the command that starts your app in Repository setup, and the browser opens it by default. Or open any address.",
     openSetup: "Open Repository setup",
     youHint: "You’re in control. Agents can still read the page; hand it back when you’re done.",
+    annotate: "Annotate",
+    annotateStop: "Stop annotating",
+    annotateTitle: "Pin notes to elements of the page for the agent",
+    annotateHint: "Click an element to pin a note to it. Whoever is driving keeps driving. Esc to stop.",
   },
   ko: {
     title: "브라우저",
@@ -90,6 +98,10 @@ const text: Dict<
     noPreviewBody: "저장소 설정에 앱을 띄우는 명령을 넣으면 브라우저가 기본으로 열어요. 아니면 아무 주소나 열 수 있어요.",
     openSetup: "저장소 설정 열기",
     youHint: "직접 조작 중이에요. 에이전트는 페이지를 읽을 수만 있어요. 다 했으면 돌려주세요.",
+    annotate: "메모",
+    annotateStop: "메모 그만",
+    annotateTitle: "페이지 요소에 에이전트에게 줄 메모 남기기",
+    annotateHint: "요소를 눌러 메모를 남기세요. 조작 중인 쪽은 그대로 조작해요. Esc로 그만두기.",
   },
 };
 
@@ -265,6 +277,39 @@ export function AgentBrowserPanel({ repo, feature, onSetup }: { repo: string; fe
   const [inputError, setInputError] = useState<string | null>(null);
   const st = useT(imageDesignText);
   const openImage = useImageDesign((s) => s.open);
+  const client = useQueryClient();
+  const [annotating, setAnnotating] = useAnnotating(feature.id);
+  const [hover, setHover] = useState<NoteAnchor | null>(null);
+  const [noting, setNoting] = useState<NoteAnchor | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const notes = useAppNotes(repo, feature.id);
+  const noteAction = useNoteAction(repo, feature.id);
+  const annotateKeys = showKeys(useBinding("annotate"));
+  const open = (notes.data?.notes ?? []).filter((n) => n.resolved_ms === null);
+  const pinsOn = !!s?.open && open.length > 0;
+  const pins = useQuery({ queryKey: keys.browserPins(repo, feature.id), queryFn: () => call("agent_browser.pins", { repo, id: feature.id }), enabled: pinsOn, refetchInterval: 1500 });
+  const probing = useRef(false);
+  const wanted = useRef<{ x: number; y: number } | null>(null);
+  const live = annotating && !!s?.open;
+
+  const [wasLive, setWasLive] = useState(live);
+  if (wasLive !== live) {
+    setWasLive(live);
+    if (!live) {
+      setHover(null);
+      setNoting(null);
+    }
+  }
+  useEffect(() => {
+    if (!live) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      setAnnotating(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [live, setAnnotating]);
 
   if (!s) return <div className={styles.panel} />;
   const who = driver(s);
@@ -300,6 +345,52 @@ export function AgentBrowserPanel({ repo, feature, onSetup }: { repo: string; fe
     e.preventDefault();
     input(k);
   };
+  const page = { width: frame?.width ?? s.width, height: frame?.height ?? s.height };
+  const probe = (x: number, y: number) => {
+    wanted.current = { x, y };
+    if (probing.current) return;
+    probing.current = true;
+    const next = async () => {
+      while (wanted.current) {
+        const at = wanted.current;
+        wanted.current = null;
+        try {
+          setHover(await call("agent_browser.probe", { repo, id: feature.id, x: at.x, y: at.y }));
+        } catch {
+          setHover(null);
+        }
+      }
+      probing.current = false;
+    };
+    void next();
+  };
+  const pick = async (x: number, y: number) => {
+    wanted.current = null;
+    try {
+      const anchor = await call("agent_browser.probe", { repo, id: feature.id, x, y, deep: true });
+      setNoting(anchor);
+      setHover(anchor);
+      setInputError(null);
+    } catch (e) {
+      setInputError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const addNote = (text: string) => {
+    if (!noting) return;
+    noteAction.mutate(
+      { do: "add", note: { text, anchor: noting, surface: "browser", png_base64: null } },
+      {
+        onSuccess: (view) => {
+          setNoting(null);
+          setHover(null);
+          setSelected(view.notes[view.notes.length - 1]?.id ?? null);
+          void client.invalidateQueries({ queryKey: keys.browserPins(repo, feature.id) });
+        },
+      },
+    );
+  };
+  const shownPins: Pin[] = pinsOn ? (pins.data ?? []).flatMap((p) => (p.rect ? [{ id: p.id, rect: p.rect, sent: open.find((n) => n.id === p.id)?.sent_ms != null }] : [])) : [];
+  const notingAt = noting ? placeIn(noting.rect, page) : null;
   const go = (e: FormEvent) => {
     e.preventDefault();
     if (draft?.trim()) run.mutate({ cmd: "goto", url: draft.trim() }, { onSuccess: () => setDraft(null) });
@@ -429,6 +520,9 @@ export function AgentBrowserPanel({ repo, feature, onSetup }: { repo: string; fe
         >
           <Icon name="image" size={14} />
         </button>
+        <Button kind={annotating ? "primary" : "ghost"} aria-pressed={annotating} title={annotateKeys ? `${t("annotateTitle")} (${annotateKeys})` : t("annotateTitle")} icon={<Icon name="comment" size={12} />} onClick={() => setAnnotating(!annotating)}>
+          {annotating ? t("annotateStop") : t("annotate")}
+        </Button>
         <button type="button" className={styles.tool} aria-label={t("close")} title={t("close")} onClick={() => run.mutate({ cmd: "close" })}>
           <Icon name="x" size={14} />
         </button>
@@ -451,28 +545,52 @@ export function AgentBrowserPanel({ repo, feature, onSetup }: { repo: string; fe
         </div>
       )}
       {setup}
-      {who === "you" && <p className={styles.hint}>{t("youHint")}</p>}
+      {who === "you" && !annotating && <p className={styles.hint}>{t("youHint")}</p>}
+      {annotating && (
+        <p className={styles.annotateHint} role="status">
+          {t("annotateHint")}
+        </p>
+      )}
       {run.error && <Notice onDismiss={() => run.reset()}>{run.error.message}</Notice>}
       {inputError && <Notice onDismiss={() => setInputError(null)}>{inputError}</Notice>}
+      {noteAction.error && noteAction.variables?.do === "add" && <Notice onDismiss={() => noteAction.reset()}>{noteAction.error.message}</Notice>}
       {s.dialog && <DialogCard key={`${s.dialog.kind}-${s.dialog.message}`} dialog={s.dialog} busy={busy} run={(cmd) => run.mutate(cmd)} />}
-      <div ref={stageRef} className={`${styles.stage} ${stageRatio < 1 ? styles.stageTall : ""} ${who === "agent" ? styles.stageAgent : who === "you" ? styles.stageYou : ""}`}>
-        {frame ? (
-          <img
-            className={styles.picture}
-            src={`data:image/jpeg;base64,${frame.jpeg_base64}`}
-            alt={t("pictureLabel")}
-            title={t("pictureLabel")}
-            tabIndex={0}
-            draggable={false}
-            onClick={onClick}
-            onWheel={onWheel}
-            onKeyDown={onKey}
-          />
-        ) : (
-          <p className={styles.waiting} role="status">
-            {t("waitingPicture")}
-          </p>
-        )}
+      <div className={annotating || (notes.data?.notes.length ?? 0) > 0 ? styles.work : styles.workAlone}>
+        <div ref={stageRef} className={styles.stageBox}>
+          <div className={`${styles.stage} ${stageRatio < 1 ? styles.stageTall : ""} ${annotating ? styles.stageNoting : who === "agent" ? styles.stageAgent : who === "you" ? styles.stageYou : ""}`}>
+            {frame ? (
+              <img
+                className={styles.picture}
+                src={`data:image/jpeg;base64,${frame.jpeg_base64}`}
+                alt={t("pictureLabel")}
+                title={annotating ? undefined : t("pictureLabel")}
+                tabIndex={0}
+                draggable={false}
+                onClick={onClick}
+                onWheel={onWheel}
+                onKeyDown={onKey}
+              />
+            ) : (
+              <p className={styles.waiting} role="status">
+                {t("waitingPicture")}
+              </p>
+            )}
+          </div>
+          {frame && (
+            <NoteLayer
+              page={page}
+              hover={noting ?? (annotating ? hover : null)}
+              held={!!noting}
+              pins={shownPins}
+              selected={selected}
+              onSelect={setSelected}
+              capture={annotating ? { onMove: (x, y) => !noting && probe(x, y), onLeave: () => !noting && setHover(null), onPick: (x, y) => !noting && void pick(x, y) } : undefined}
+            >
+              {noting && notingAt && <NoteComposer anchor={noting} at={notingAt} busy={noteAction.isPending} onAdd={addNote} onCancel={() => setNoting(null)} />}
+            </NoteLayer>
+          )}
+        </div>
+        {(annotating || (notes.data?.notes.length ?? 0) > 0) && <NotesPanel repo={repo} id={feature.id} annotating={annotating} selected={selected} onSelect={setSelected} page={s.url} />}
       </div>
       {s.downloads.length > 0 && <Downloads items={s.downloads} />}
       {activity}

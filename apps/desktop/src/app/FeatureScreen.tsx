@@ -29,6 +29,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useSetupDialog } from "../shared/setupDialog";
 import { PreviewPanel } from "../features/tools";
 import { AgentBrowserPanel, useAgentBrowser, useBrowserRun } from "../features/agent-browser";
+import { useAnnotate } from "../entities/app-note";
 import { DevicePanel, useDeviceDriven } from "../features/device";
 import { isLocalUrl, TerminalPanel } from "../features/terminal";
 import { PortsPanel } from "../features/ports";
@@ -328,7 +329,9 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
     setActive(t);
   };
   const shown = side ? null : tool;
-  const driving = useAgentBrowser(repo.path, f.id).data?.agent_active ?? false;
+  const agentBrowser = useAgentBrowser(repo.path, f.id).data;
+  const driving = agentBrowser?.agent_active ?? false;
+  const browserOpen = agentBrowser?.open ?? false;
   const onDevice = useDeviceDriven(repo.path, f.id).data ?? false;
   const openPorts = usePorts({ repo: repo.path, id: f.id }).data?.items.length ?? 0;
   const [wide, setWide] = useState(false);
@@ -387,6 +390,14 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
     quickOpen: () => {
       setTool("files");
       useFiles.getState().showQuickOpen(featureKey(repo.path, f.id));
+    },
+    annotate: () => {
+      const notes = useAnnotate.getState();
+      if (shown === "preview" || shown === "browser") notes.toggle(f.id);
+      else {
+        setTool(browserOpen ? "browser" : "preview");
+        notes.set(f.id, true);
+      }
     },
     chatFocus: () => setFocus(!focus),
     ports: () => setTool(tool === "ports" ? null : "ports"),
