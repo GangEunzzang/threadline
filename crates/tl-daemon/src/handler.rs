@@ -693,6 +693,22 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::McpClients => json(crate::agent_links::list(&repos.data_dir)),
         Request::McpConnect { client } => json(crate::agent_links::connect(&repos.data_dir, &client)?),
         Request::McpDisconnect { client } => json(crate::agent_links::disconnect(&repos.data_dir, &client)?),
+        Request::ToolsHubGet { repo } => json(crate::tools_hub::view(&repos.data_dir, repo.as_deref().map(std::path::Path::new))),
+        Request::ToolsHubPlan { change } => json(crate::tools_hub::plan(&repos.data_dir, &change)?),
+        Request::ToolsHubApply { change, repo } => {
+            crate::tools_hub::apply(&repos.data_dir, &change)?;
+            json(crate::tools_hub::view(&repos.data_dir, repo.as_deref().map(std::path::Path::new)))
+        }
+        Request::ToolsHubUndo { repo } => {
+            crate::tools_hub::undo(&repos.data_dir)?;
+            json(crate::tools_hub::view(&repos.data_dir, repo.as_deref().map(std::path::Path::new)))
+        }
+        Request::ToolsHubSkillReview { source } => json(crate::tools_hub::review(&repos.data_dir, &source)?),
+        Request::ToolsHubSkillInstall { review, agents, repo } => {
+            crate::tools_hub::install(&repos.data_dir, &review, &agents, repo.as_deref().map(std::path::Path::new))?;
+            json(crate::tools_hub::view(&repos.data_dir, repo.as_deref().map(std::path::Path::new)))
+        }
+        Request::ToolsHubSkillExport { paths, dest, zip } => json(crate::tools_hub::export(&paths, &dest, zip)?),
         Request::TermAgentsList => json(repos.term_agents_list()),
         Request::TermAgentReport { pane, agent, event, prompt, message, kind } => {
             repos.term_agent_report(&pane, &agent, &tl_core::term_agent::HookCall { event, prompt, message, kind })?;

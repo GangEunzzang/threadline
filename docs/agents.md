@@ -131,6 +131,7 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `terminal_wait` | Until text shows, the program ends or the pane goes quiet | `threadline terminal wait <pane> --after <end> --text passed` |
 | `terminal_read` | What a pane shows, as plain text | `threadline terminal read <pane> --lines 50` |
 | `terminal_close` | Close a pane and stop what runs in it (needs `confirm: true`) | `threadline terminal close <pane>` |
+| `list_agent_tools` | Every agent's MCP servers (and which agents have each) and installed skills on this Mac; read-only, no secret values | `threadline tools [servers\|skills]` |
 | `ship` | Open a pull request or merge (needs `confirm: true`) | `threadline ship FEAT-3` |
 | `merge_pr` | Merge the open pull request (needs `confirm: true`) | — |
 | `get_context` | One briefing for an area, path, issue key or words: rules that apply, linked docs, recent changes, decisions, open work, failing checks | `threadline context <query>` |
@@ -264,6 +265,15 @@ pane rather than typing into one the person uses, and close it when you are done
   without Enter. A feature holds at most 24 panes.
 - Over MCP the same commands are the `terminal_*` tools. `terminal_close` needs `confirm: true`: close panes you
   opened, and ask before closing one the person opened.
+
+## See which tools each agent has
+
+    threadline tools servers      # every MCP server in Claude Code, Codex, Cursor and the others' settings, and which agents have it
+    threadline tools skills       # skills installed for Claude Code and Codex, yours and this repository's
+
+This is read-only. Adding a server to several agents, installing a skill and exporting skills happen in the app, under
+Settings → **Tools for agents**, where the person sees the change to each settings file before it is written. Ask them
+there rather than editing another agent's settings yourself.
 
 ## Examples
 
@@ -437,6 +447,7 @@ arrives as your next message. When you are done, end with a short summary of wha
     threadline terminal send <pane> "npm test"       types it and Enter; prints the output's end for wait --after
     threadline terminal wait <pane> --after <end> --text passed   or --exit, or --idle <s>; exit 124 on --timeout
     threadline terminal rename <pane> "dev server"   and: threadline terminal close <pane>
+    threadline tools [servers|skills]  MCP servers and skills of every agent on this Mac (read-only)
     threadline context <query>         one briefing: rules, docs, recent changes, open work, failing checks (--budget, --json)
     threadline rules                   the agent rule files by layer
     threadline mcp                     the MCP server

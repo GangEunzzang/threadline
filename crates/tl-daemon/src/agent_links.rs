@@ -9,29 +9,29 @@ const NAME: &str = "threadline";
 const MARK: &str = "<!-- Installed by Threadline. Settings → AI agents removes it. -->";
 
 #[derive(Clone, Copy)]
-enum Format {
+pub(crate) enum Format {
     /// A JSON file with the servers under this key.
     Json { key: &'static str, typed: bool },
     /// Codex's config.toml, `[mcp_servers.<name>]`.
     Toml,
 }
 
-struct Client {
-    id: &'static str,
-    name: &'static str,
-    format: Format,
-    config: fn(&Path) -> PathBuf,
+pub(crate) struct Client {
+    pub(crate) id: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) format: Format,
+    pub(crate) config: fn(&Path) -> PathBuf,
     /// Exists when the client is installed.
-    home: fn(&Path) -> PathBuf,
+    pub(crate) home: fn(&Path) -> PathBuf,
     /// Where its skill goes, for clients that read skills.
-    skill: Option<fn(&Path) -> PathBuf>,
+    pub(crate) skill: Option<fn(&Path) -> PathBuf>,
 }
 
-fn claude_dir(home: &Path) -> PathBuf {
+pub(crate) fn claude_dir(home: &Path) -> PathBuf {
     std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| home.join(".claude"))
 }
 
-fn codex_dir(home: &Path) -> PathBuf {
+pub(crate) fn codex_dir(home: &Path) -> PathBuf {
     std::env::var_os("CODEX_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".codex"))
 }
 
@@ -39,7 +39,7 @@ fn app_support(home: &Path) -> PathBuf {
     home.join("Library").join("Application Support")
 }
 
-const CLIENTS: &[Client] = &[
+pub(crate) const CLIENTS: &[Client] = &[
     Client {
         id: "claude_code",
         name: "Claude Code",
@@ -74,7 +74,7 @@ struct Entry {
     env: Vec<(String, String)>,
 }
 
-fn home() -> Option<PathBuf> {
+pub(crate) fn home() -> Option<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from)
 }
 
@@ -194,7 +194,7 @@ fn edit(format: Format, path: &Path, entry: Option<&Entry>) -> Result<(), String
         Err(e) => return Err(e.to_string()),
     };
     let out = match format {
-        Format::Json { key, typed } => json_set(&text, key, entry.map(|e| entry_json(e, typed)).as_ref()),
+        Format::Json { key, typed } => json_set(&text, key, NAME, entry.map(|e| entry_json(e, typed)).as_ref()),
         Format::Toml => toml_set(&text, entry),
     }
     .map_err(|e| unreadable(path, &e))?;
@@ -207,7 +207,7 @@ fn edit(format: Format, path: &Path, entry: Option<&Entry>) -> Result<(), String
     write_atomic(path, &out)
 }
 
-fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
+pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
     let tmp = path.with_extension(format!("threadline-{}", std::process::id()));
     std::fs::write(&tmp, text).map_err(|e| format!("{}: {e}", tmp.display()))?;
     if let Ok(meta) = std::fs::metadata(path) {
@@ -252,19 +252,24 @@ enum Node {
     New(Value),
 }
 
-fn json_set(text: &str, key: &str, entry: Option<&Value>) -> Result<String, String> {
+pub(crate) fn json_set(text: &str, key: &str, name: &str, entry: Option<&Value>) -> Result<String, String> {
     let top: Raw = if text.trim().is_empty() { Raw::new() } else { serde_json::from_str(text).map_err(|e| e.to_string())? };
     let mut servers: Raw = match top.get(key) {
         Some(raw) => serde_json::from_str(raw.get()).map_err(|_| format!("{key} isn't an object"))?,
         None if entry.is_none() => return Ok(text.to_string()),
         None => Raw::new(),
     };
-    if entry.is_none() && servers.shift_remove(NAME).is_none() {
+    if entry.is_none() && servers.shift_remove(name).is_none() {
         return Ok(text.to_string());
     }
-    let mut inner: IndexMap<String, Node> = servers.into_iter().filter(|(k, _)| k != NAME).map(|(k, v)| (k, Node::Raw(v))).collect();
+    let mut inner: IndexMap<String, Node> = servers.into_iter().map(|(k, v)| (k, Node::Raw(v))).collect();
     if let Some(e) = entry {
-        inner.insert(NAME.to_string(), Node::New(e.clone()));
+        match inner.get_mut(name) {
+            Some(slot) => *slot = Node::New(e.clone()),
+            None => {
+                inner.insert(name.to_string(), Node::New(e.clone()));
+            }
+        }
     }
     let mut out: IndexMap<String, Node> = top.into_iter().map(|(k, v)| (k, Node::Raw(v))).collect();
     out.insert(key.to_string(), Node::Map(inner));
@@ -282,18 +287,8 @@ fn toml_entry(text: &str) -> Result<Option<Entry>, String> {
 }
 
 fn toml_set(text: &str, entry: Option<&Entry>) -> Result<String, String> {
-    use toml_edit::{value, Array, DocumentMut, Item, Table};
-    let mut doc: DocumentMut = text.parse().map_err(|e: toml_edit::TomlError| e.message().to_string())?;
-    let Some(e) = entry else {
-        let removed = doc.get_mut("mcp_servers").and_then(Item::as_table_like_mut).and_then(|t| t.remove(NAME)).is_some();
-        return Ok(if removed { doc.to_string() } else { text.to_string() });
-    };
-    if doc.get("mcp_servers").is_none() {
-        let mut servers = Table::new();
-        servers.set_implicit(true);
-        doc.insert("mcp_servers", Item::Table(servers));
-    }
-    let servers = doc.get_mut("mcp_servers").and_then(Item::as_table_like_mut).ok_or("mcp_servers isn't a table")?;
+    use toml_edit::{value, Array, Item, Table};
+    let Some(e) = entry else { return toml_set_table(text, NAME, None) };
     let mut t = Table::new();
     t.insert("command", value(e.command.as_str()));
     t.insert("args", value(e.args.iter().map(String::as_str).collect::<Array>()));
@@ -304,7 +299,24 @@ fn toml_set(text: &str, entry: Option<&Entry>) -> Result<String, String> {
         }
         t.insert("env", Item::Table(env));
     }
-    servers.insert(NAME, Item::Table(t));
+    toml_set_table(text, NAME, Some(t))
+}
+
+/// Adds or replaces `[mcp_servers.<name>]`, or removes it with `None`; comments and other tables stay.
+pub(crate) fn toml_set_table(text: &str, name: &str, table: Option<toml_edit::Table>) -> Result<String, String> {
+    use toml_edit::{DocumentMut, Item, Table};
+    let mut doc: DocumentMut = text.parse().map_err(|e: toml_edit::TomlError| e.message().to_string())?;
+    let Some(t) = table else {
+        let removed = doc.get_mut("mcp_servers").and_then(Item::as_table_like_mut).and_then(|t| t.remove(name)).is_some();
+        return Ok(if removed { doc.to_string() } else { text.to_string() });
+    };
+    if doc.get("mcp_servers").is_none() {
+        let mut servers = Table::new();
+        servers.set_implicit(true);
+        doc.insert("mcp_servers", Item::Table(servers));
+    }
+    let servers = doc.get_mut("mcp_servers").and_then(Item::as_table_like_mut).ok_or("mcp_servers isn't a table")?;
+    servers.insert(name, Item::Table(t));
     Ok(doc.to_string())
 }
 
@@ -319,25 +331,25 @@ mod tests {
     #[test]
     fn json_keeps_everything_else_byte_for_byte() {
         let before = "{\n  \"numStartups\": 12,\n  \"projects\": {\n    \"/a\": { \"allowedTools\": [] }\n  },\n  \"mcpServers\": {\n    \"github\": {\n      \"command\": \"gh-mcp\"\n    }\n  }\n}\n";
-        let added = json_set(before, "mcpServers", Some(&entry_json(&entry(), true))).expect("adds");
+        let added = json_set(before, "mcpServers", NAME, Some(&entry_json(&entry(), true))).expect("adds");
         assert!(added.contains("\"/a\": { \"allowedTools\": [] }"), "{added}");
         assert!(added.contains("\"github\""));
         let got = json_entry(&added, "mcpServers").expect("reads").expect("there");
         assert_eq!(got, entry());
         let keys: Vec<String> = serde_json::from_str::<Raw>(&added).expect("json").keys().cloned().collect();
         assert_eq!(keys, ["numStartups", "projects", "mcpServers"]);
-        let removed = json_set(&added, "mcpServers", None).expect("removes");
+        let removed = json_set(&added, "mcpServers", NAME, None).expect("removes");
         assert_eq!(removed, before);
-        assert_eq!(json_set(before, "mcpServers", None).expect("nothing to remove"), before);
+        assert_eq!(json_set(before, "mcpServers", NAME, None).expect("nothing to remove"), before);
     }
 
     #[test]
     fn json_starts_a_missing_file_and_refuses_broken_ones() {
-        let out = json_set("", "servers", Some(&entry_json(&entry(), true))).expect("new file");
+        let out = json_set("", "servers", NAME, Some(&entry_json(&entry(), true))).expect("new file");
         let v: Value = serde_json::from_str(&out).expect("json");
         assert_eq!(v["servers"]["threadline"]["type"], "stdio");
-        assert!(json_set("{ not json", "mcpServers", Some(&json!({}))).is_err());
-        assert!(json_set("{\"mcpServers\": []}", "mcpServers", Some(&json!({}))).is_err());
+        assert!(json_set("{ not json", "mcpServers", NAME, Some(&json!({}))).is_err());
+        assert!(json_set("{\"mcpServers\": []}", "mcpServers", NAME, Some(&json!({}))).is_err());
     }
 
     #[test]

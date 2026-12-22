@@ -5,7 +5,7 @@ import { create } from "zustand";
 export type Scope = "global" | "feature" | "review" | "composer" | "commit" | "terminal" | "files" | "map" | "packs" | "design" | "replay" | "gate";
 
 export type CommandId =
-  | "palette" | "shortcuts" | "jumpFeature" | "newFeature" | "allWork" | "allFeatures" | "back" | "settings" | "nextNeedsYou" | "ports"
+  | "palette" | "shortcuts" | "jumpFeature" | "newFeature" | "allWork" | "allFeatures" | "back" | "settings" | "agentTools" | "nextNeedsYou" | "ports"
   | "nextTab" | "prevTab" | "nextStep" | "toggleTerminal" | "chatTerminal" | "chatFocus" | "quickOpen" | "annotate"
   | "nextFile" | "prevFile" | "nextChange" | "prevChange" | "markViewed"
   | "send" | "newLine" | "recall" | "mention" | "insertPrompt" | "findChat" | "startSpec" | "commit" | "saveFile"
@@ -30,6 +30,7 @@ export const COMMANDS: CommandDef[] = [
   { id: "nextNeedsYou", scope: "global", keys: "Alt+ArrowDown" },
   { id: "back", scope: "global", keys: "Mod+[" },
   { id: "settings", scope: "global", keys: "Mod+," },
+  { id: "agentTools", scope: "global", keys: "Mod+Shift+T" },
   { id: "shortcuts", scope: "global", keys: "Mod+/" },
   { id: "ports", scope: "global", keys: "Mod+Alt+P" },
   { id: "nextTab", scope: "feature", keys: "Mod+Shift+]" },
