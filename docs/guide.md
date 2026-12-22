@@ -577,6 +577,24 @@ Threadline runs your own build and deploy commands. It never hosts your app.
 
   Before every push, add it to `.git/hooks/pre-push` (`threadline docs check || exit 1`). In CI, run it on a machine with Threadline installed; the output is one line per finding (`path:line  level  rule  message`) and a count. The Ship step of a feature shows the same check for its change.
 
+### Confluence
+
+Your team's Confluence pages open here the way Confluence shows them, next to the repository's own docs and Notion. Confluence Cloud only; Data Center and Server are not supported yet.
+
+**Connect once** in **Settings → Confluence** (the **Connect Confluence** line in the Docs strip goes there):
+
+1. Open [id.atlassian.com/manage-profile/security/api-tokens](https://id.atlassian.com/manage-profile/security/api-tokens) → **Create API token**. A classic token (no scopes) is the simplest; a token with scopes works too and is sent through Atlassian's gateway.
+2. Copy the token. Atlassian shows it once.
+3. Press **Connect** in Threadline, enter your site (`acme.atlassian.net`, or paste a link to any page of it), the email you sign in to Atlassian with, and the token. Threadline checks them with Confluence and keeps them in the macOS keychain, never in the repository, the app data or a log. You see exactly what your own account sees.
+
+**Sign in with an OAuth app instead** is for teams that prefer the browser sign-in. Atlassian's OAuth 2.0 (3LO) token step needs the client secret, so Threadline ships none. In the [developer console](https://developer.atlassian.com/console/myapps/) create an **OAuth 2.0 integration**, add the **Confluence API** with the granular scopes for pages, spaces, comments, attachments, users and hierarchy plus `search:confluence`, set the callback URL the card shows (`http://localhost:53117/callback`), and paste its client ID and secret once. The first Confluence site the sign-in allows is used. **Disconnect** removes the token and that secret.
+
+**Pick what a repository reads** on **Settings → Confluence → Add spaces or pages**: a whole space, or a page with the pages below it. Type words to find a page, or CQL such as `space = ENG and label = runbook`. The pages are read through Confluence's v2 API and kept on this Mac only.
+
+**Read.** The picked spaces and pages sit in the Docs left nav as a tree, under the site's name. A page shows its space and the pages above it, the last editor, the version and its labels, then the page itself: panels, expands, status lozenges, task lists, decisions, tables with merged and shaded cells, code, mentions, dates, columns, attached pictures and files, the contents list and child pages, Jira issues as chips. Links to pages that are read here open here. A macro Threadline can't draw keeps its place with **Open in Confluence**. The pages join search, areas, the health score, `threadline context` and Ask as Markdown.
+
+**Sync Confluence** in the Docs strip (or **Sync now** in Settings) reads again only the pages whose version moved; Docs also syncs when it opens and the last read is older than half an hour. When Confluence asks to slow down, a short wait is sat out and a long one is shown with the seconds; a token turned down and a page that is gone each get one card with the fix.
+
 ### Notion
 
 Your team's Notion pages can be docs here, next to the repository's own.
@@ -606,7 +624,7 @@ Docs itself keeps one line about Notion in its strip, **Notion · N pages · Syn
   - Columns, bookmarks, embeds, databases and sub-pages show as they do in Notion and can be moved with the handle, but are edited in Notion. Sub-pages and databases are never deleted from here.
   - Notion can't move a block or put one before a page's first block. Threadline writes such a block again together with the ones after it, so comments on those blocks are lost; edits anywhere else keep them.
 - They are docs like any other: sorted by type and purpose, linked to areas through the code they name in backticks, counted in the health score, found by search and ⌘K, part of `threadline context`, and marked **May be out of date** when the code they point at changed after they were read. **Open in Notion** is on the doc.
-- **Sync now** reads again only the pages whose edit time in Notion moved. Opening Docs does the same by itself when the last read is more than 30 minutes old. Notion cuts edit times to the minute, so a page read within two minutes of an edit is read once more next time. A copy you changed here is never replaced by a sync.
+- **Sync Confluence** in the Docs strip (or **Sync now** in Settings) reads again only the pages whose edit time in Notion moved. Opening Docs does the same by itself when the last read is more than 30 minutes old. Notion cuts edit times to the minute, so a page read within two minutes of an edit is read once more next time. A copy you changed here is never replaced by a sync.
 - When something stops it, one card says what to do: **Connect Notion first**, a page that **isn't shared with the integration** (add it under Connections, then **Try again**), **Notion asked to slow down** (short waits are sat out; a longer one shows the seconds), or **Notion turned the saved token down** (**Reconnect** and paste a new one). Pages already read stay.
 
 **Publish docs to the team**, per repository, under **Publish to Notion** on the same page:

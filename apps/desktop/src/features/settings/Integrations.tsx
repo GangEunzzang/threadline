@@ -3,6 +3,7 @@ import { useT, type Dict } from "../../shared/i18n";
 import { useRoute } from "../../shared/route";
 import { TrackerRows } from "../../shared/connect/Trackers";
 import { useEffect, useRef } from "react";
+import { ConfluencePane } from "../../shared/confluence";
 import { NotionPane } from "../../shared/notion";
 import styles from "./Settings.module.css";
 
@@ -26,10 +27,11 @@ export function Integrations({ repo }: { repo: RepoInfo }) {
   const go = useRoute((s) => s.go);
   const at = useRoute((s) => (s.view.name === "settings" ? s.view.at : undefined));
   const notion = useRef<HTMLElement>(null);
-  // Arriving for Notion scrolls its section into view inside the settings page, without moving the app's own panels.
+  const confluence = useRef<HTMLElement>(null);
+  // Arriving for Notion or Confluence scrolls its section into view inside the settings page, without moving the app's own panels.
   useEffect(() => {
-    const el = notion.current;
-    if (at !== "notion" || !el) return;
+    const el = at === "notion" ? notion.current : at === "confluence" ? confluence.current : null;
+    if (!el) return;
     for (let up = el.parentElement; up; up = up.parentElement) {
       if (up.scrollHeight > up.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(up).overflowY)) {
         up.scrollTo({ top: el.getBoundingClientRect().top - up.getBoundingClientRect().top + up.scrollTop - 16 });
@@ -48,6 +50,15 @@ export function Integrations({ repo }: { repo: RepoInfo }) {
       </section>
       <section className={styles.section} ref={notion} id="settings-notion" aria-label="Notion">
         <NotionPane repo={repo.path} />
+        <p className={styles.help}>
+          {t("docsFooter")}{" "}
+          <button className={styles.textLink} onClick={() => go({ name: "docs" })}>
+            {t("openDocs")}
+          </button>
+        </p>
+      </section>
+      <section className={styles.section} ref={confluence} id="settings-confluence" aria-label="Confluence">
+        <ConfluencePane repo={repo.path} />
         <p className={styles.help}>
           {t("docsFooter")}{" "}
           <button className={styles.textLink} onClick={() => go({ name: "docs" })}>
