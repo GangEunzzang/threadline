@@ -4,7 +4,7 @@ import { call, type FeatureView, type ReviewPack } from "@threadline/api-client"
 import { Button, Icon, Kbd, StatusIcon } from "@threadline/ui";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { doneWhenOf, statusOf } from "../../entities/feature";
-import { ScreensChanged } from "../../entities/map";
+import { CodeChanged, ScreensChanged, useCodeChangedTitle } from "../../entities/map";
 import { RunReplay } from "../../entities/run";
 import { useT, type Dict } from "../../shared/i18n";
 import { isSendKey } from "../../shared/isSendKey";
@@ -182,6 +182,8 @@ function Section({ title, meta, children }: { title: string; meta?: string; chil
 function PackBody({ pack, data, onSendBack, onApprove, busy, ship }: { pack: Pack; data: ReviewPack; onSendBack: () => void; onApprove: () => void; busy: boolean; ship: boolean }) {
   const t = useT(text);
   const open = useOpenFeature();
+  const codeTitle = useCodeChangedTitle();
+  const noScreens = data.screens.kind === "backend" && data.screens.screens.length === 0;
   const f = data.feature;
   const added = f.files.reduce((n, x) => n + x.added, 0);
   const removed = f.files.reduce((n, x) => n + x.removed, 0);
@@ -289,8 +291,10 @@ function PackBody({ pack, data, onSendBack, onApprove, busy, ship }: { pack: Pac
         </ul>
       </Section>
 
-      <Section title={t("screens")}>
-        {!data.screens.map_exists ? (
+      <Section title={noScreens ? codeTitle : t("screens")}>
+        {noScreens ? (
+          <CodeChanged domains={data.screens.domains} bare />
+        ) : !data.screens.map_exists ? (
           <p className={styles.muted}>{t("noMap")}</p>
         ) : data.screens.screens.length === 0 ? (
           <p className={styles.muted}>{t("noScreens")}</p>

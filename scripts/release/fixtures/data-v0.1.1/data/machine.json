@@ -1,0 +1,8 @@
+{
+  "keep_awake": "while_agents",
+  "user_tools": "tools",
+  "allow_user_mcp": false,
+  "parallel_agents": 2,
+  "start_at_login": false,
+  "sleep_after_min": 45
+}

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { lookAtChecks, watchedPrs } from "../lib/checks.mjs";
+import { snapHere } from "../lib/showcase.mjs";
 
 const PR = "https://github.com/e2e/shop/pull/7";
 
@@ -241,6 +242,7 @@ export default {
       await t.see("This repository has no origin to push to yet.");
       await t.see(t.page.getByRole("button", { name: "Publish to GitHub" }));
       if (await t.page.getByRole("button", { name: "Open pull request" }).isEnabled()) throw new Error("Open pull request is on without a remote");
+      await snapHere(t, "publish-offer");
     });
     await t.step("Signed out of the GitHub CLI: publishing offers the sign-in", async () => {
       await t.tap(t.page.getByRole("button", { name: "Publish to GitHub" }));
@@ -249,8 +251,21 @@ export default {
       await t.see("E2E0-CODE");
       await t.until(async () => !(await t.page.getByText("Publishing needs the GitHub CLI signed in.").isVisible()), { timeout: 20_000, what: "the sign-in to finish" });
     });
-    await t.step("Publish to GitHub", async () => {
+    await t.step("Publish to GitHub asks first: account, name, visibility and branch", async () => {
       await t.tap(t.page.getByRole("button", { name: "Publish to GitHub" }));
+      const dialog = t.page.getByRole("dialog", { name: /^Publish .+ to GitHub\?$/ });
+      await t.see(dialog);
+      for (const [label, value] of [["Account", /\S/], ["Repository", repo.split("/").pop()], ["Visibility", "Private"], ["Pushes", "main"]]) {
+        const row = dialog.locator("div").filter({ has: t.page.locator("dt", { hasText: label }) }).last();
+        await t.see(row.locator("dd").getByText(value).first());
+      }
+      if (t.calls("gh").some((c) => c.args[0] === "repo" && c.args[1] === "create")) throw new Error("gh repo create ran before the confirmation");
+      await snapHere(t, "publish-confirm");
+      await t.tap(dialog.getByRole("button", { name: "Cancel" }));
+      await t.page.waitForTimeout(300);
+      if (t.calls("gh").some((c) => c.args[0] === "repo" && c.args[1] === "create")) throw new Error("Cancel still published");
+      await t.tap(t.page.getByRole("button", { name: "Publish to GitHub" }));
+      await t.tap(dialog.getByRole("button", { name: "Publish privately" }));
       await t.until(async () => !(await t.rpc("ship.options", { repo: t.repo, id: (await t.rpc("features.list", { repo: t.repo }))[0].id })).no_origin, { what: "origin to be set" });
       const create = t.calls("gh").find((c) => c.args[0] === "repo" && c.args[1] === "create");
       if (!create?.args.includes("--private")) throw new Error(`gh got: ${create?.args.join(" ")}`);
@@ -258,6 +273,36 @@ export default {
       if (git(remote, "rev-parse", "main") !== git(repo, "rev-parse", "main")) throw new Error("main wasn't pushed");
       await t.see(t.page.getByRole("button", { name: "Open pull request" }), 10_000);
       await t.until(async () => !(await t.page.getByText("This repository has no origin to push to yet.").isVisible()), { what: "the fix to go away" });
+    });
+  },
+
+  "A record kept on this Mac folds publishing away": async (t) => {
+    const repo = t.fixture("pocket");
+    t.gh({ auth: true, replies: [{ args: "pr list", stdout: "[]" }] });
+    await t.open(repo);
+    await t.step("A sparse repository with no remote, its record kept on this Mac", async () => {
+      await t.rpc("record.set", { repo: t.repo, mode: "private", committed: "keep" });
+      t.scenario([{ mode: "edit", edits: { "mobile/notes.ts": "export const notes = [];\n" }, text: "Built it." }]);
+      const f = await t.feature("Keep notes\nPeople jot things down.\n\n## Done when\n- Notes are kept");
+      await t.goFeature(f.id);
+      await shipTab(t);
+      await t.see("Merge on this machine");
+    });
+    const fold = () => t.page.getByText("Put this repository on GitHub or add a remote");
+    await t.step("Publish to GitHub is not one click from Merge", async () => {
+      await t.see(fold());
+      if (await t.page.getByRole("button", { name: "Publish to GitHub" }).isVisible()) throw new Error("Publish to GitHub shows without opening the fold");
+      await snapHere(t, "publish-folded");
+    });
+    await t.step("Opening it still asks before anything leaves this Mac", async () => {
+      await t.tap(fold());
+      await t.tap(t.page.getByRole("button", { name: "Publish to GitHub" }));
+      const dialog = t.page.getByRole("dialog", { name: /^Publish .+ to GitHub\?$/ });
+      await t.see(dialog.getByText("Private", { exact: true }));
+      await t.see(dialog.getByText(/record stays on this Mac/));
+      await snapHere(t, "publish-confirm-private");
+      await t.tap(dialog.getByRole("button", { name: "Cancel" }));
+      if (t.calls("gh").some((c) => c.args[0] === "repo" && c.args[1] === "create")) throw new Error("gh repo create ran");
     });
   },
 

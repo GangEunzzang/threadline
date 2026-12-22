@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use tl_core::ask::{AskSource, Candidate, Chunk};
+use tl_core::ask::{AskSource, Candidate, Chunk, IndexedFile};
 use tl_core::ports::{PassageIndex, PortError, PortResult};
 use tl_core::session_search::indexable;
 
@@ -93,17 +93,19 @@ impl PassageIndex for PassageStore {
         (head, files)
     }
 
-    fn put(&self, repo: &str, path: &str, hash: &str, source: AskSource, chunks: &[Chunk]) -> PortResult<()> {
+    fn put(&self, repo: &str, files: &[IndexedFile]) -> PortResult<()> {
         let mut conn = self.conn()?;
         let tx = conn.transaction().map_err(err)?;
-        tx.execute("DELETE FROM passages WHERE repo = ?1 AND path = ?2", params![repo, path]).map_err(err)?;
-        tx.execute("INSERT OR REPLACE INTO files (repo, path, hash) VALUES (?1, ?2, ?3)", params![repo, path, hash]).map_err(err)?;
-        for c in chunks {
-            tx.execute(
-                "INSERT INTO passages (text, title, heading, repo, path, source, first, last) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![c.text, c.title, c.heading.as_deref().unwrap_or(""), repo, path, source.key(), c.start, c.end],
-            )
-            .map_err(err)?;
+        for f in files {
+            tx.execute("DELETE FROM passages WHERE repo = ?1 AND path = ?2", params![repo, f.path]).map_err(err)?;
+            tx.execute("INSERT OR REPLACE INTO files (repo, path, hash) VALUES (?1, ?2, ?3)", params![repo, f.path, f.hash]).map_err(err)?;
+            for c in &f.chunks {
+                tx.execute(
+                    "INSERT INTO passages (text, title, heading, repo, path, source, first, last) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![c.text, c.title, c.heading.as_deref().unwrap_or(""), repo, f.path, f.source.key(), c.start, c.end],
+                )
+                .map_err(err)?;
+            }
         }
         tx.commit().map_err(err)
     }
@@ -163,9 +165,9 @@ mod tests {
 
     fn seeded() -> PassageStore {
         let index = PassageStore::in_memory().expect("opens");
-        index.put("/r", "docs/orders.md", "h1", AskSource::Doc, &[chunk(Some("Refunds"), 4, "Refunds go back to the card within 30 days."), chunk(Some("Limits"), 9, "A list returns up to 50 orders. 환불 한도는 30일.")]).expect("put");
-        index.put("/r", "app/orders/service.py", "h2", AskSource::Code, &[chunk(None, 1, "def refund_order(order):\n    return gateway.refund(order.id)")]).expect("put");
-        index.put("/other", "docs/orders.md", "h9", AskSource::Doc, &[chunk(Some("Refunds"), 1, "Another repository's refunds.")]).expect("put");
+        index.put("/r", &[IndexedFile { path: "docs/orders.md".into(), hash: "h1".into(), source: AskSource::Doc, chunks: vec![chunk(Some("Refunds"), 4, "Refunds go back to the card within 30 days."), chunk(Some("Limits"), 9, "A list returns up to 50 orders. 환불 한도는 30일.")] }]).expect("put");
+        index.put("/r", &[IndexedFile { path: "app/orders/service.py".into(), hash: "h2".into(), source: AskSource::Code, chunks: vec![chunk(None, 1, "def refund_order(order):\n    return gateway.refund(order.id)")] }]).expect("put");
+        index.put("/other", &[IndexedFile { path: "docs/orders.md".into(), hash: "h9".into(), source: AskSource::Doc, chunks: vec![chunk(Some("Refunds"), 1, "Another repository's refunds.")] }]).expect("put");
         index
     }
 
@@ -195,7 +197,7 @@ mod tests {
         index.set_head("/r", "abc").expect("head");
         let (head, files) = index.state("/r");
         assert_eq!((head.as_deref(), files.len(), files.get("docs/orders.md").map(String::as_str)), (Some("abc"), 2, Some("h1")));
-        index.put("/r", "docs/orders.md", "h3", AskSource::Doc, &[chunk(Some("Returns"), 4, "Returns are free.")]).expect("put");
+        index.put("/r", &[IndexedFile { path: "docs/orders.md".into(), hash: "h3".into(), source: AskSource::Doc, chunks: vec![chunk(Some("Returns"), 4, "Returns are free.")] }]).expect("put");
         assert!(index.search("/r", &words(&["refunds"]), 10).expect("search").is_empty());
         assert_eq!(index.state("/r").1.get("docs/orders.md").map(String::as_str), Some("h3"));
         index.forget("/r", &words(&["app/orders/service.py"])).expect("forget");

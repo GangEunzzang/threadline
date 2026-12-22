@@ -1,0 +1,15 @@
+{
+  "about": "The short list the release gate runs against a built app (scripts/release-gate.mjs, docs/releasing.md). One journey per thing a release must never break. Keep it between 5 and 12; the full suite runs on every pull request.",
+  "journeys": [
+    { "screen": "first-run", "journey": "Open a local repository", "why": "The first thing anyone does" },
+    { "screen": "setup", "journey": "Set up a new repository", "why": "Setup writes the record every other screen reads" },
+    { "screen": "workspace", "journey": "Build a feature in the chat", "why": "The agent run, end to end" },
+    { "screen": "spec", "journey": "Edit and approve the spec", "why": "Spec is one of the four surfaces" },
+    { "screen": "design", "journey": "Draft three designs and approve one", "why": "Design is one of the four surfaces" },
+    { "screen": "changes", "journey": "Review the diff", "why": "Build is one of the four surfaces" },
+    { "screen": "map", "journey": "Run a screen's journeys", "why": "The map is one of the four surfaces" },
+    { "screen": "docs", "journey": "Read a doc", "why": "Docs pile up for every feature" },
+    { "screen": "ship", "journey": "Merge a feature on this Mac", "why": "Work has to land" },
+    { "screen": "cli", "journey": "Drive a feature from the terminal", "why": "Agents and scripts use the bundled command" }
+  ]
+}

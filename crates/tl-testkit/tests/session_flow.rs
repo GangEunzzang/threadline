@@ -17,6 +17,7 @@ thread_local! {
     static PROVIDER: Arc<tl_testkit::FakeProvider> = Arc::new(tl_testkit::FakeProvider::default());
     static VAULT: Arc<tl_testkit::FakeVault> = Arc::new(tl_testkit::FakeVault::default());
     static PROBES: Arc<tl_testkit::FakeProbes> = Arc::new(tl_testkit::FakeProbes::default());
+    static SCAN: std::cell::RefCell<Option<tl_core::domains::DomainScan>> = const { std::cell::RefCell::new(None) };
 }
 
 type Parts = (App, Prompts, Arc<Mutex<usize>>, Arc<tl_testkit::FakeProcesses>, Arc<tl_testkit::MemoryRuns>);
@@ -51,11 +52,15 @@ fn app_at(repo: &Path, agents: Vec<Arc<dyn tl_core::ports::AgentDriver>>, prompt
     let published = Arc::new(Mutex::new(0usize));
     let counter = published.clone();
     let clock: Arc<dyn tl_core::ports::Clock> = Arc::new(FixedClock::default());
+    let store = Arc::new(SqliteEventStore::in_memory().expect("store"));
+    if let Some(scan) = SCAN.with(|s| s.borrow_mut().take()) {
+        tl_core::ports::EventStore::set_domain_scan(store.as_ref(), &scan).expect("scan");
+    }
     let ports = Ports {
         passages: Arc::new(tl_core::ports::NoPassages),
         records: tl_core::ports::in_repo(),
         capture: Arc::new(tl_testkit::MemoryCapture::default()),
-        store: Arc::new(SqliteEventStore::in_memory().expect("store")),
+        store,
         specs: Arc::new(MemorySpecs::default()),
         vcs,
         clock: clock.clone(),
@@ -344,6 +349,45 @@ fn setup_detects_then_saves_the_team_config() {
     assert_eq!(saved.config.ignore, vec!["frontend/**".to_string()]);
 }
 
+fn backend_scan(screens: u32) -> tl_core::domains::DomainScan {
+    let endpoint = |method: &str, path: &str, file: &str| tl_core::domains::Endpoint { method: method.into(), path: path.into(), file: file.into(), line: 4, ..Default::default() };
+    tl_core::domains::DomainScan {
+        head: Some("abc".into()),
+        endpoints: vec![endpoint("GET", "/orders", "app/orders/router.py"), endpoint("POST", "/orders", "app/orders/router.py"), endpoint("GET", "/customers", "app/customers/router.py")],
+        folders: [("app/orders".to_string(), 4), ("app/customers".to_string(), 2)].into(),
+        screens,
+        scanned_ms: 1,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_backend_only_repository_skips_design_when_the_spec_names_no_screens() {
+    use tl_core::domains::RepoKind;
+    SCAN.with(|s| *s.borrow_mut() = Some(backend_scan(0)));
+    let (app, _, _) = app(vec![]);
+    assert_eq!(app.repo_kind(), RepoKind::Backend);
+    assert_eq!(app.domains_view().expect("domains").kind, RepoKind::Backend, "the map and the rest ask the same function");
+
+    let f = app.create_feature("Split the orders module\n\n## Screens\n- None\n\n## Done when\n- Tests pass\n").expect("creates");
+    let approved = app.approve_spec(&f.id).expect("approves");
+    assert_eq!(approved.stages[1].status, StageStatus::Skipped, "design is skipped on its own");
+    assert_ne!(approved.stages[2].status, StageStatus::Waiting, "build doesn't wait for a design");
+
+    let named = app.create_feature("Order receipt\n\n## Screens\n- New: Receipt\n\n## Done when\n- Shows the total\n").expect("creates");
+    assert_eq!(app.approve_spec(&named.id).expect("approves").stages[1].status, StageStatus::NeedsYou, "a spec that names a screen still gets the design step");
+
+    let screens = app.feature_screens(&f.id).expect("screens");
+    assert_eq!(screens.kind, RepoKind::Backend);
+    assert!(!screens.map_exists);
+
+    SCAN.with(|s| *s.borrow_mut() = Some(backend_scan(3)));
+    let (both, _, _) = self::app(vec![]);
+    assert_eq!(both.repo_kind(), RepoKind::Both);
+    let f = both.create_feature("Split the orders module\n\n## Done when\n- Tests pass\n").expect("creates");
+    assert_eq!(both.approve_spec(&f.id).expect("approves").stages[1].status, StageStatus::NeedsYou, "a repository with screens keeps the design step");
+}
+
 #[test]
 fn a_design_round_records_the_set_it_was_drawn_with() {
     let script = vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 10, cost_usd: None }];
@@ -509,6 +553,53 @@ fn terminal_preview_and_attachments() {
     app.send_message(&f.id, "Match this screenshot", options).expect("sends");
     let prompt = prompts.lock().expect("lock")[0].0.clone();
     assert!(prompt.contains("Attached files") && prompt.contains("/tmp/shots/login.png"));
+}
+
+/// Answers each run with the next reply, last one first.
+struct Replies(Mutex<Vec<String>>);
+
+impl tl_core::ports::AgentDriver for Replies {
+    fn id(&self) -> &'static str {
+        "claude_code"
+    }
+    fn label(&self) -> &'static str {
+        "Replies"
+    }
+    fn detect(&self) -> tl_core::ports::Detection {
+        tl_core::ports::Detection { agent: "claude_code".into(), label: "Replies".into(), installed: true, version: None, live_input: false }
+    }
+    fn start(&self, _req: tl_core::ports::RunRequest, sink: tl_core::ports::AgentSink) -> tl_core::ports::PortResult<Box<dyn tl_core::ports::RunHandle>> {
+        let summary = self.0.lock().expect("lock").pop();
+        sink(AgentEvent::Finished { ok: true, summary, duration_ms: 10, cost_usd: None });
+        Ok(Box::new(Never))
+    }
+}
+
+#[test]
+fn drafts_describe_the_change_not_the_last_reply() {
+    let repo = std::env::temp_dir().join(format!("tl-draft-words-{}", std::process::id()));
+    std::fs::create_dir_all(repo.join(".threadline/worktrees/FEAT-1")).expect("folder");
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let table = "Every test passed, and no code was changed.\n\n| Run | Result |\n|---|---|\n| unit | 42 passed |";
+    let agent: Arc<dyn tl_core::ports::AgentDriver> = Arc::new(Replies(Mutex::new(vec![table.to_string(), "Moved the order helpers into totals and tax modules.".to_string()])));
+    let vcs = Arc::new(FakeVcs::default());
+    *vcs.subjects.lock().expect("lock") = ["feat: export orders", "fix: round totals", "refactor: move the tax table"].map(String::from).to_vec();
+    let (app, ..) = app_at(&repo, vec![agent], prompts, Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), Arc::default(), None, vcs.clone(), Arc::new(MemoryConfig::default()));
+    let f = app.create_feature("Split the order helpers into modules\nThe order helpers sit in one long file.\n\n## Done when\n- Totals and tax each have a module\n").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
+    app.send_message(&f.id, "Run every test and show me a table", SendOptions::default()).expect("runs the tests");
+
+    let draft = app.commit_draft(&f.id).expect("draft");
+    assert_eq!(draft, "refactor: split the order helpers into modules\n\nThe order helpers sit in one long file.\n\n1 file changed (1 modified) in src, +4 -1.");
+    let pr = app.pr_draft(&f.id).expect("pull request text");
+    assert!(pr.body.contains("## What changed\n\nMoved the order helpers into totals and tax modules."), "{}", pr.body);
+    assert!(!pr.body.contains("no code was changed") && !pr.body.contains('|'), "{}", pr.body);
+
+    let report = app.report(tl_core::report::Period::ThisWeek);
+    let item = report.done.iter().chain(&report.doing).find(|i| i.key == f.id.to_string()).expect("the feature is in the report");
+    assert_eq!(item.summary, "Moved the order helpers into totals and tax modules. 1 file in src.");
+    assert!(!report.markdown.contains("no code was changed"), "{}", report.markdown);
 }
 
 #[test]
@@ -3306,7 +3397,7 @@ fn hand_commits_stage_parts_amend_and_rename_the_branch() {
     assert!(status.files[0].staged.is_some());
 
     let draft = app.commit_draft(&f.id).expect("draft");
-    assert_eq!(draft, "쿠폰 적용\n\nPercent codes multiply.");
+    assert_eq!(draft, "쿠폰 적용\n\n1 file changed (1 modified) in src, +4 -1.");
     app.save_config(&tl_core::RepoConfig { commit_message: Some("{id}: {title}\n\n{files}".into()), plain_branches: true, ..tl_core::RepoConfig::default() }).expect("saves");
     assert_eq!(app.commit_draft(&f.id).expect("draft"), "FEAT-1: 쿠폰 적용\n\n- src/lib.rs");
 

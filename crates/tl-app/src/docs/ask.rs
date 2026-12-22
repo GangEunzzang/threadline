@@ -8,6 +8,8 @@ use tl_core::ports::{AgentEvent, RunHandle, RunRequest};
 use tl_core::t;
 
 const KEPT: usize = 30;
+/// Files written to the index in one go.
+const BATCH: usize = 400;
 
 /// The questions asked since the service started, and the agents still answering.
 #[derive(Default)]
@@ -51,12 +53,23 @@ impl App {
         let full = was.as_deref() != Some(head.as_str()) || known.is_empty();
         let built = self.doc_index()?;
         let mut seen: HashSet<String> = HashSet::new();
+        let mut batch: Vec<ask::IndexedFile> = Vec::new();
         for (d, (_, text)) in built.docs.iter().zip(built.texts.iter()).filter(|(d, _)| !d.obsolete) {
             seen.insert(d.path.clone());
             let hash = tl_core::doc_index::text_hash(text);
             if known.get(&d.path) != Some(&hash) {
-                ports.passages.put(&repo, &d.path, &hash, source_of(d), &ask::chunk_doc(&d.title, text))?;
+                batch.push(ask::IndexedFile { path: d.path.clone(), hash, source: source_of(d), chunks: ask::chunk_doc(&d.title, text) });
             }
+        }
+        for (path, title, text) in self.unsaved_wiki() {
+            if seen.contains(&path) {
+                continue;
+            }
+            let hash = tl_core::doc_index::text_hash(&text);
+            if known.get(&path) != Some(&hash) {
+                batch.push(ask::IndexedFile { path: path.clone(), hash, source: AskSource::Wiki, chunks: ask::chunk_doc(&title, &text) });
+            }
+            seen.insert(path);
         }
         let files = ports.files.index(root).unwrap_or_default();
         let dirty: HashSet<String> = if full { HashSet::new() } else { ports.files.changes(root, None).into_iter().map(|c| c.path).collect() };
@@ -69,9 +82,14 @@ impl App {
             let Some(text) = ports.files.read(root, f).ok().filter(|c| !c.truncated).and_then(|c| c.body).filter(|b| !b.starts_with("data:") && b.len() <= ask::MAX_FILE_BYTES) else { continue };
             let hash = tl_core::doc_index::text_hash(&text);
             if known.get(f) != Some(&hash) {
-                ports.passages.put(&repo, f, &hash, AskSource::Code, &ask::chunk_code(&text))?;
+                batch.push(ask::IndexedFile { path: f.clone(), hash, source: AskSource::Code, chunks: ask::chunk_code(&text) });
+            }
+            if batch.len() >= BATCH {
+                ports.passages.put(&repo, &batch)?;
+                batch.clear();
             }
         }
+        ports.passages.put(&repo, &batch)?;
         let gone: Vec<String> = known.keys().filter(|p| !seen.contains(*p)).cloned().collect();
         if !gone.is_empty() {
             ports.passages.forget(&repo, &gone)?;

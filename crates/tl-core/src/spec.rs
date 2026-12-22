@@ -254,6 +254,30 @@ fn from_details(item: &DoneWhenItem, reports: &[CriterionStatus], keys: &[String
     })
 }
 
+/// Screens named under a "Screens" heading. A line that only says there are none ("None", "N/A", "없음") names nothing.
+pub fn screens(spec: &str) -> Vec<String> {
+    const NONE: &[&str] = &["none", "n/a", "na", "no screens", "no screen", "nothing", "없음", "해당 없음", "-"];
+    let mut inside = false;
+    let mut out = Vec::new();
+    for line in spec.lines() {
+        let t = line.trim();
+        if t.starts_with('#') {
+            inside = t.trim_start_matches('#').trim().eq_ignore_ascii_case("screens");
+            continue;
+        }
+        if !inside {
+            continue;
+        }
+        let item = t.strip_prefix("- ").or_else(|| t.strip_prefix("* ")).unwrap_or(t).trim();
+        let bare = item.split(['(', ':', '.', ',', ';']).next().unwrap_or(item).trim().to_lowercase();
+        let new_none = item.to_lowercase().strip_prefix("new:").is_some_and(|rest| NONE.contains(&rest.trim().trim_end_matches('.')));
+        if !item.is_empty() && !NONE.contains(&bare.as_str()) && !new_none {
+            out.push(item.to_string());
+        }
+    }
+    out
+}
+
 pub(crate) fn fenced<'a>(text: &'a str, lang: &str) -> Option<&'a str> {
     let open = format!("```{lang}");
     let start = text.rfind(&open)? + open.len();
@@ -337,6 +361,15 @@ pub fn without_blocks(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_spec_that_says_it_has_no_screens_names_none() {
+        assert_eq!(screens("Split the module\n\n## Screens\n- Checkout\n- New: Delivery slots\n\n## Risks\n- Slow feed\n"), vec!["Checkout", "New: Delivery slots"]);
+        for none in ["- None", "None (backend only)", "- N/A", "- 없음", "- ", "- none: no UI changes", "- New: none"] {
+            assert!(screens(&format!("Split the module\n\n## Screens\n{none}\n\n## Done when\n- Tests pass\n")).is_empty(), "{none}");
+        }
+        assert!(screens("Split the module\n\n## Done when\n- Tests pass\n").is_empty());
+    }
 
     #[test]
     fn reads_done_when_items() {
