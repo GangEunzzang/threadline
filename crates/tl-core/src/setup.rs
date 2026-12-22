@@ -52,6 +52,10 @@ pub struct RepoConfig {
     /// starter docs, and docs no rule can place are sorted. On unless the team turns it off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub docs_drafts: Option<bool>,
+    /// Look for clean-ups of the map and docs by itself when they change (one read-only agent run each time). Off unless the team turns it on;
+    /// **Tidy** asks for the same run by hand.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tidy_auto: bool,
     /// After the agent builds, run the journeys of the screens the feature changed. On unless the team turns it off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_runs: Option<bool>,

@@ -3504,6 +3504,9 @@ fn clean_ups_wait_for_review_apply_once_and_rejected_ones_stay_away() {
     let map = FeatureMap { areas: vec![MapArea { name: "Documents".into(), screens: vec![screen("docs", "Documents", false), screen("doc-id", "Id", false)] }, MapArea { name: "Auth".into(), screens: vec![screen("login", "Login", true)] }] };
     app.save_map(&map).expect("saves");
     app.after_map_drafted();
+    assert!(app.tidy_view().expect("view").proposals.is_empty() && !prompts.lock().expect("lock").iter().any(|p| p.0.contains("doc-id · \"Id\" · /doc-id")), "no clean-up run starts by itself unless setup asks for it");
+    app.save_config(&tl_core::RepoConfig { tidy_auto: true, ..tl_core::RepoConfig::default() }).expect("saves");
+    app.after_map_drafted();
     let view = app.tidy_view().expect("view");
     assert_eq!(view.proposals.iter().map(|p| p.reason.as_str()).collect::<Vec<_>>(), vec!["Opens from Documents", "Steps to restore a backup", "Describes the old checkout"]);
     assert!(!view.running && view.has_map && view.has_docs);

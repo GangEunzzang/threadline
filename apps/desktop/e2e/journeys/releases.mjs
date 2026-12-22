@@ -20,7 +20,7 @@ async function withEnvironments(t) {
 
 async function release(t, n, note) {
   await t.tap(t.page.getByRole("button", { name: "New release" }).first());
-  const box = t.page.getByLabel("Release note").last();
+  const box = t.page.getByLabel("Release note", { exact: true }).last();
   await box.waitFor();
   await box.fill(note);
   await t.tap(t.page.getByRole("button", { name: "Start release" }));

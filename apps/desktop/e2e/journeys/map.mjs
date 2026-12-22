@@ -575,7 +575,7 @@ writeFileSync(join(dir, "manifest.json"), JSON.stringify({ steps }));
     const screen = async (id) => (await map()).areas.flatMap((a) => a.screens.map((s) => ({ ...s, area: a.name }))).find((s) => s.id === id);
     const dialog = () => t.page.getByRole("dialog", { name: "Tidy suggestions" });
     await t.step("The sparse Expo app is looked over by itself", async () => {
-      await t.open(t.fixture("pocket"), { name: "map" });
+      await t.open(t.fixture("pocket", { files: { "threadline/config.json": { agent: "claude_code", app: "mobile", ignore: ["web/**"], tidy_auto: true } } }), { name: "map" });
       await t.see(t.page.getByRole("button", { name: /^Tidy · 6 suggestions/ }), 30_000);
       const prompt = t.calls("claude").map((c) => c.prompt ?? "").find((p) => p.includes("Tidy this project")) ?? "";
       if (!prompt.includes("invest-empty") || !prompt.includes("mobile/AGENTS.md")) throw new Error("the agent didn't get the map and docs");

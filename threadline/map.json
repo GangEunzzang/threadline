@@ -2418,7 +2418,7 @@
                 "Accept all",
                 "Look again"
               ],
-              "pass_when": "The agent is asked by itself once the docs index is built, unknown ids are left out, accepted changes land in threadline/map.json and threadline/docs.json in a commit of their own with the screens locked, the rejected one never comes back, and looking again finds nothing",
+              "pass_when": "With clean-ups without asking turned on in setup, the agent is asked by itself once the docs index is built, unknown ids are left out, accepted changes land in threadline/map.json and threadline/docs.json in a commit of their own with the screens locked, the rejected one never comes back, and looking again finds nothing",
               "watch_out": "Proposals are checked again when shown and when accepted: one that no longer fits (a screen gone or locked) is dropped, not applied.",
               "command": "node apps/desktop/e2e/run.mjs map"
             },

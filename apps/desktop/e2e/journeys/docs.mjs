@@ -145,7 +145,7 @@ export default {
     const reply = "Three clean-ups.\n```tidy\n" + JSON.stringify(items) + "\n```";
     t.scenario([{ mode: "plan", match: "Tidy this project", text: reply, result: reply }]);
     await t.step("Northwind's docs and map are looked over by themselves", async () => {
-      await richShop(t, { stages: false });
+      await richShop(t, { stages: false, tidy: true });
       await t.nav("Docs");
       await t.see(t.page.getByRole("button", { name: /^Tidy · 3 suggestions/ }), 30_000);
     });

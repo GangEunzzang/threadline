@@ -168,8 +168,8 @@ export default {
       const report = await t.rpc("repo.setup", { repo: t.repo });
       const url = report.detected?.preview?.url ?? report.config?.preview?.url ?? "";
       if (url !== "http://localhost:4173") throw new Error(`setup suggests ${JSON.stringify(report.detected?.preview ?? report.config?.preview)}`);
-      const values = await t.page.locator("input").evaluateAll((els) => els.map((e) => e.value));
-      if (!values.includes("http://localhost:4173")) throw new Error(`the setup screen shows ${values.join(", ")}`);
+      const values = () => t.page.locator("input").evaluateAll((els) => els.map((e) => e.value));
+      await t.until(async () => (await values()).includes("http://localhost:4173"), { what: "the preview address on the setup screen" });
     });
   },
   "Living map settings": async (t) => {

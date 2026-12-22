@@ -6,4 +6,4 @@
 .sep { color: var(--tl-line-strong); }
 .grow { flex: 1; }
 .body { flex: 1; min-height: 0; overflow: auto; }
-@container header (max-width: 880px) { .toolLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+@container header (max-width: 1100px) { .toolLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }

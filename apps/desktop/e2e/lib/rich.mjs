@@ -243,9 +243,10 @@ function mapOf(frames) {
 const send = (t, id, text) => t.rpc("message.send", { repo: t.repo, id, text, agent: null, allow_commands: null, attachments: [] });
 
 /** Builds Northwind and opens it. `stages: false` stops after the map runs (no features). */
-export async function richShop(t, { stages = true } = {}) {
+/** `tidy` turns on looking for clean-ups without asking, which setup leaves off. */
+export async function richShop(t, { stages = true, tidy = false } = {}) {
   const frames = await renderFrames(t);
-  const repo = t.fixture("shop", { files: { ...DOCS, ...SRC, "threadline/map.json": mapOf(frames), "threadline/config.json": { agent: "claude_code", checks: "npm test" } }, drop: ["docs/checkout.md"] });
+  const repo = t.fixture("shop", { files: { ...DOCS, ...SRC, "threadline/map.json": mapOf(frames), "threadline/config.json": { agent: "claude_code", checks: "npm test", ...(tidy ? { tidy_auto: true } : {}) } }, drop: ["docs/checkout.md"] });
   await t.open(repo);
   for (const a of AREAS) for (const [id] of a.screens) await t.rpc("map.run", { repo: t.repo, screen: id });
   await t.until(async () => {

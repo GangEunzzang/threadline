@@ -38,7 +38,7 @@ const text: Dict<
   | "folders" | "foldersBody" | "foldersSetup" | "foldersCopy" | "foldersHint" | "foldersShared" | "sharedHint"
   | "guides" | "guidesBody" | "guidesLabel" | "guidesFound"
   | "scope" | "scopeBody" | "scopeApp" | "scopeIgnore" | "scopeHint"
-  | "docs" | "docsBody" | "docsDraft" | "docsHint" | "docsIgnore" | "docsIgnoreHint" | "commits" | "commitsBody" | "commitsHint" | "recipeLabel" | "branchTitle" | "branchTitleLabel"
+  | "docs" | "docsBody" | "docsDraft" | "docsHint" | "tidy" | "tidyBody" | "tidyLabel" | "tidyHint" | "docsIgnore" | "docsIgnoreHint" | "commits" | "commitsBody" | "commitsHint" | "recipeLabel" | "branchTitle" | "branchTitleLabel"
   | "design" | "found" | "tokensAfter" | "andComponents" | "componentsAfter" | "foundEndTokens" | "foundEndComponents" | "noTokens"
   | "signedIn" | "runIt" | "trySample" | "startOwn" | "savedBefore" | "savedAfter" | "savedOnMac" | "record"
   | "environments" | "secrets" | "computer" | "foundList"
@@ -105,6 +105,10 @@ const text: Dict<
     docs: "Docs",
     docsBody: "Docs keep themselves: after a feature ships, an agent drafts edits to the docs it touches; a repository with no docs gets starter docs; new docs no rule can place are sorted. Drafts wait as one docs feature you ship.",
     docsDraft: "Keep docs up to date by themselves",
+    tidy: "Clean-ups",
+    tidyBody: "Look for clean-ups of the map and docs by itself when they change: screens to nest or rename, areas to merge, docs to move or retire. What it finds waits for your review.",
+    tidyLabel: "Look for clean-ups without asking",
+    tidyHint: "Each look is one read-only agent run on your plan. Off: Tidy on the Map and in Docs looks when you ask.",
     docsHint: "Each draft is one read-only agent run. Nothing reaches the repository until you ship it.",
     docsIgnore: "Paths Docs leaves out",
     docsIgnoreHint: "Docs already skips test folders such as fixtures/ and e2e/. Add more, comma-separated, or bring one back with !e2e.",
@@ -215,6 +219,10 @@ const text: Dict<
     docs: "문서",
     docsBody: "문서가 스스로 관리돼요. 기능을 출시하면 에이전트가 관련 문서 수정안을 만들고, 문서가 없는 저장소엔 시작 문서를, 분류되지 않은 새 문서는 정리해요. 수정안은 출시할 문서 기능 하나로 모여요.",
     docsDraft: "문서 자동 관리",
+    tidy: "정리",
+    tidyBody: "지도나 문서가 바뀌면 정리할 곳을 스스로 찾아요. 안으로 넣거나 이름을 바꿀 화면, 합칠 영역, 옮기거나 내릴 문서예요. 찾은 것은 검토를 기다려요.",
+    tidyLabel: "묻지 않고 정리할 곳 찾기",
+    tidyHint: "찾을 때마다 읽기 전용 에이전트를 한 번 실행해요. 끄면 지도와 문서의 정리를 누를 때만 찾아요.",
     docsHint: "만들 때마다 읽기 전용 에이전트를 한 번 실행해요. 출시하기 전에는 저장소에 아무것도 들어가지 않아요.",
     docsIgnore: "문서에서 뺄 경로",
     docsIgnoreHint: "fixtures/, e2e/ 같은 테스트 폴더는 이미 빠져요. 더 뺄 경로를 쉼표로 적거나 !e2e처럼 다시 넣을 수 있어요.",
@@ -630,6 +638,16 @@ function Form({ repo, report, noScreens, firstRun, closerRef, onSaveState, onDon
               aria-label={t("docsIgnore")}
             />
             <span className={styles.hint}>{t("docsIgnoreHint")}</span>
+          </Row>
+        )}
+        {rows.docs && (
+          <Row
+            state={config.tidy_auto ? "ok" : "optional"}
+            title={t("tidy")}
+            action={<button role="switch" aria-checked={!!config.tidy_auto} aria-label={t("tidyLabel")} className={config.tidy_auto ? styles.switchOn : styles.switch} onClick={() => set({ tidy_auto: !config.tidy_auto })} />}
+          >
+            <span>{t("tidyBody")}</span>
+            <span className={styles.hint}>{t("tidyHint")}</span>
           </Row>
         )}
         {rows.featureDocs && (
