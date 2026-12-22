@@ -669,7 +669,13 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::AgentsClis => json(repos.clis.views()),
         Request::AgentsSave { spec, editing } => json(repos.clis.save(spec, editing.as_deref())?),
         Request::AgentsRemove { agent } => json(repos.clis.remove(&agent)?),
-        Request::AgentsTry { spec } => json(repos.clis.try_spec(spec)),
+        Request::AgentsTry { spec, repo } => {
+            let (trial, run) = repos.clis.try_spec_run(spec);
+            if let (Some(run), Some(app)) = (run, repo.and_then(|r| repos.get(&r).ok())) {
+                app.note_side_run(tl_core::housekeeping::SideKind::AgentTrial, &run.agent, run.started_ms, run.duration_ms, trial.ok, run.cost_usd);
+            }
+            json(trial)
+        }
         Request::AgentsUpdates { refresh } => json(repos.clis.updates(refresh.unwrap_or(false))),
         Request::AgentsUpdate { agent } => json(repos.clis.update(&agent)?),
         Request::PluginsList => json(repos.plugins.list()),

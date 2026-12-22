@@ -1447,7 +1447,13 @@ pub enum Request {
     AgentsRemove { agent: String },
     /// Runs an agent entry once on a scratch folder, before it is saved.
     #[serde(rename = "agents.try")]
-    AgentsTry { spec: tl_core::agent_cli::AgentSpec },
+    AgentsTry {
+        spec: tl_core::agent_cli::AgentSpec,
+        /// The open repository, whose run ledger lists the trial.
+        #[serde(default)]
+        #[ts(optional)]
+        repo: Option<String>,
+    },
     /// Installed against newest versions. Kept for an hour unless `refresh`.
     #[serde(rename = "agents.updates")]
     AgentsUpdates { #[serde(default)] #[ts(optional)] refresh: Option<bool> },

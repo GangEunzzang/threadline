@@ -197,4 +197,18 @@ export default {
     });
     await snap(t, "agents-side-run-done", () => t.see(t.page.getByText("$0.12").first()));
   },
+  "Trying an agent entry is on the run ledger": async (t) => {
+    await t.open(t.fixture("pocket"));
+    await t.step("Try an entry that isn't saved yet", async () => {
+      const spec = { id: "plain", label: "Plain", command: "codex", args: ["exec", "{prompt}"], prompt: "argument", output: "text", version_args: ["--version"], install: {}, images: false };
+      const trial = await t.rpc("agents.try", { spec, repo: t.repo });
+      if (!trial.ok) throw new Error(`the trial failed: ${JSON.stringify(trial)}`);
+      const runs = (await t.rpc("runs.list", { repo: t.repo })).filter((r) => r.side === "agent_trial");
+      if (runs.length !== 1 || runs[0].agent !== "plain" || runs[0].ok !== true || runs[0].auto || runs[0].feature) throw new Error(`ledger: ${JSON.stringify(runs)}`);
+    });
+    await t.step("Agents lists it among the recent runs", async () => {
+      await t.nav("Agents");
+      await t.see(t.page.getByText("Trying an agent entry").first());
+    });
+  },
 };

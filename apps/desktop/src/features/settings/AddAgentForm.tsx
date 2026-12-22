@@ -112,7 +112,7 @@ function Segment<V extends string>({ label, value, options, onChange }: { label:
   );
 }
 
-export function AddAgentForm({ base, editing, onDone }: { base: AgentSpec | null; editing: string | null; onDone: () => void }) {
+export function AddAgentForm({ base, editing, repo, onDone }: { base: AgentSpec | null; editing: string | null; repo?: string; onDone: () => void }) {
   const t = useT(text);
   const client = useQueryClient();
   const [f, setF] = useState<FormState>(() => formOf(base));
@@ -123,7 +123,13 @@ export function AddAgentForm({ base, editing, onDone }: { base: AgentSpec | null
     setTrial(null);
   };
   const spec = specOf(f, base);
-  const tryIt = useMutation({ mutationFn: () => call("agents.try", { spec }), onSuccess: setTrial });
+  const tryIt = useMutation({
+    mutationFn: () => call("agents.try", { spec, repo }),
+    onSuccess: (result) => {
+      setTrial(result);
+      if (repo) void client.invalidateQueries({ queryKey: ["runs", repo] });
+    },
+  });
   const save = useMutation({
     mutationFn: () => call("agents.save", { spec, editing: editing ?? undefined }),
     onSuccess: (list) => {
