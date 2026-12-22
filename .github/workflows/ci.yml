@@ -279,6 +279,12 @@ jobs:
           name: e2e-daemon
           path: target/debug
       - run: chmod +x target/debug/threadline-daemon target/debug/threadline
+      - id: playwright
+        run: echo "version=$(node -p "require('./apps/desktop/package.json').devDependencies.playwright")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - run: pnpm --filter @threadline/desktop exec playwright install --with-deps --only-shell chromium
       - name: Real use on the messy backend, stand-in agent
         run: node apps/desktop/e2e/realuse/realuse.mjs --repo apps/desktop/e2e/fixtures/messy --agent fake --checks "python3 scripts/check.py --strict" --strict --out realuse-out
@@ -367,7 +373,7 @@ jobs:
   passed:
     name: PR checks passed
     if: always()
-    needs: [changes, guards, rust, rust-macos, linux-daemon, web, docs, e2e-daemon, release-checks, e2e, e2e-webkit, e2e-mac]
+    needs: [changes, guards, rust, rust-macos, linux-daemon, web, docs, e2e-daemon, release-checks, e2e, realuse, e2e-webkit, e2e-mac]
     runs-on: ubuntu-latest
     steps:
       - name: Every job that ran passed
