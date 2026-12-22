@@ -55,10 +55,6 @@ impl App {
 
     /// Adds a line the agent suggested to the spec, as a done-when item or a decision.
     pub fn add_to_spec(&self, id: &FeatureId, suggestion: &SpecSuggestion) -> AppResult<FeatureView> {
-        let feature = self.load(id)?;
-        if feature.spec_approved {
-            return Err(AppError::Rejected(t!("The spec is approved. Reopen it before editing.", "스펙을 승인했어요. 고치려면 먼저 다시 열어 주세요.")));
-        }
         let line = suggestion.text.trim();
         if line.is_empty() {
             return Err(AppError::Rejected(t!("There is nothing to add.", "추가할 내용이 없어요.")));
@@ -67,7 +63,12 @@ impl App {
             SuggestionKind::Criterion => "Done when",
             SuggestionKind::Decision => "Decisions",
         };
-        self.edit_spec(id, &tl_core::spec::with_item(&feature.spec, heading, line))
+        self.rewrite_spec(id, |feature| {
+            if feature.spec_approved {
+                return Err(AppError::Rejected(t!("The spec is approved. Reopen it before editing.", "스펙을 승인했어요. 고치려면 먼저 다시 열어 주세요.")));
+            }
+            Ok(tl_core::spec::with_item(&feature.spec, heading, line))
+        })
     }
 
     pub fn answer_question(&self, id: &FeatureId, question: &str, answer: &str) -> AppResult<FeatureView> {
@@ -84,10 +85,9 @@ impl App {
             .iter()
             .find(|q| q.id == question && q.answer.is_none())
             .ok_or_else(|| AppError::Rejected(t!("That question was already answered.", "이미 답한 질문이에요.")))?;
+        let asked = q.question.clone();
         self.record(id, EventKind::SpecAnswered { id: question.into(), answer: answer.into() })?;
-        let body = with_decision(&feature.spec, &q.question, answer);
-        self.record(id, EventKind::SpecEdited { body })?;
-        self.load(id)
+        self.rewrite_spec(id, |feature| Ok(with_decision(&feature.spec, &asked, answer)))
     }
 
     pub fn verify_spec(&self, id: &FeatureId) -> AppResult<FeatureView> {
@@ -107,6 +107,9 @@ impl App {
 /// Answers become part of the spec, under a Decisions heading.
 pub fn with_decision(spec: &str, question: &str, answer: &str) -> String {
     let line = format!("- {} → {}", question.trim(), answer);
+    if spec.lines().any(|l| l == line) {
+        return spec.to_string();
+    }
     match spec.find("## Decisions") {
         Some(at) => {
             let end = spec[at..].find("\n## ").map(|rel| at + rel).unwrap_or(spec.len());

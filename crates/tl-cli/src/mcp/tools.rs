@@ -1621,7 +1621,7 @@ fn edit_spec(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     let id = feature_id(args)?;
     let body = need(args, "spec")?.to_string();
     let repo = s.repo(args)?;
-    let f: FeatureView = parse(s.call(Request::SpecEdit { repo, id: id.clone(), body })?)?;
+    let f: FeatureView = parse(s.call(Request::SpecEdit { repo, id: id.clone(), body, base: None })?)?;
     Ok(feature_reply(&f, format!("{id} spec saved.")))
 }
 

@@ -18,6 +18,8 @@ pub type PortResult<T> = Result<T, PortError>;
 
 pub trait EventStore: Send + Sync {
     fn append(&self, feature: &FeatureId, kind: EventKind, at_ms: i64) -> PortResult<Event>;
+    /// Appends only while `after` is still the feature's newest event; `None` when something was written since.
+    fn append_after(&self, feature: &FeatureId, kind: EventKind, at_ms: i64, after: i64) -> PortResult<Option<Event>>;
     fn events(&self, feature: &FeatureId) -> PortResult<Vec<Event>>;
     fn feature_ids(&self) -> PortResult<Vec<FeatureId>>;
     /// Features pinned to the sidebar, in the order shown. Private to this machine.

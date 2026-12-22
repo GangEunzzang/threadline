@@ -15,13 +15,18 @@ impl App {
         self.load(&id)
     }
 
-    pub fn edit_spec(&self, id: &FeatureId, body: &str) -> AppResult<FeatureView> {
-        let feature = self.load(id)?;
-        if feature.spec_approved {
-            return Err(AppError::Rejected(t!("The spec is approved. Reopen it before editing.", "스펙을 승인했어요. 고치려면 먼저 다시 열어 주세요.")));
-        }
-        self.record(id, EventKind::SpecEdited { body: body.into() })?;
-        self.load(id)
+    /// `base` is the spec the editor's text was typed over. What was added to the spec since (an answer, a suggestion)
+    /// is kept instead of being overwritten by the older text.
+    pub fn edit_spec(&self, id: &FeatureId, body: &str, base: Option<&str>) -> AppResult<FeatureView> {
+        self.rewrite_spec(id, |feature| {
+            if feature.spec_approved {
+                return Err(AppError::Rejected(t!("The spec is approved. Reopen it before editing.", "스펙을 승인했어요. 고치려면 먼저 다시 열어 주세요.")));
+            }
+            Ok(match base {
+                Some(base) => tl_core::spec::rebase(base, body, &feature.spec),
+                None => body.to_string(),
+            })
+        })
     }
 
     pub fn approve_spec(&self, id: &FeatureId) -> AppResult<FeatureView> {

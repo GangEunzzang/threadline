@@ -70,7 +70,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         }
         Request::RepoLayout { repo } => json(repos.get(&repo)?.layout().map_err(e)?),
         Request::FeaturePartialCheckout { repo, id, folders } => json(repos.get(&repo)?.set_partial_checkout(&id, &folders).map_err(e)?),
-        Request::SpecEdit { repo, id, body } => json(repos.get(&repo)?.edit_spec(&id, &body).map_err(e)?),
+        Request::SpecEdit { repo, id, body, base } => json(repos.get(&repo)?.edit_spec(&id, &body, base.as_deref()).map_err(e)?),
         Request::SpecReview { repo, id } => json(repos.get(&repo)?.review_spec(&id).map_err(e)?),
         Request::SpecDraft { repo, id } => json(repos.get(&repo)?.draft_spec(&id).map_err(e)?),
         Request::SpecAnswer { repo, id, question, answer } => json(repos.get(&repo)?.answer_question(&id, &question, &answer).map_err(e)?),

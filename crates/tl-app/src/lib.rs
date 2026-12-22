@@ -291,6 +291,22 @@ impl App {
         Ok(event)
     }
 
+    /// Writes a spec built from the newest one. When anything was written to the feature in between, the body is built again
+    /// from what is there now, so two writers never drop each other's lines.
+    fn rewrite_spec(&self, id: &FeatureId, body: impl Fn(&FeatureView) -> AppResult<String>) -> AppResult<FeatureView> {
+        loop {
+            let events = self.inner.ports.store.events(id)?;
+            let feature = FeatureView::project(id, &events).ok_or_else(|| AppError::NotFound(id.clone()))?;
+            let last = events.last().map(|e| e.seq).unwrap_or(0);
+            let kind = self.inner.ports.redactor.mask_value(EventKind::SpecEdited { body: body(&feature)? });
+            if let Some(event) = self.inner.ports.store.append_after(id, kind, self.inner.ports.clock.now_ms(), last)? {
+                (self.inner.publish)(&event);
+                self.react(&event);
+                return self.load(id);
+            }
+        }
+    }
+
     /// Where one area's event starts work in another.
     fn react(&self, event: &Event) {
         if matches!(event.kind, EventKind::Shipped { .. }) {
