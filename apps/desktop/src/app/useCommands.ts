@@ -15,7 +15,7 @@ import { commandText } from "../shared/keymapText";
 import type { Command } from "./palette";
 
 const text: Dict<
-  | "work" | "workHint" | "done" | "doneHint" | "brief" | "briefHint" | "review" | "reviewHint" | "report" | "reportHint" | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "ports" | "portsHint" | "settings" | "settingsHint" | "docs" | "docsHint" | "rules" | "rulesHint" | "decisions" | "decisionsHint"
+  | "work" | "workHint" | "done" | "doneHint" | "brief" | "briefHint" | "review" | "reviewHint" | "report" | "reportHint" | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "ports" | "portsHint" | "settings" | "settingsHint" | "agentTools" | "agentToolsHint" | "docs" | "docsHint" | "rules" | "rulesHint" | "decisions" | "decisionsHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
   | "runAll" | "runFailing" | "runStale" | "runHint"
   | "runCommand" | "runCommandHint"
@@ -61,6 +61,8 @@ const text: Dict<
     ports: "Ports",
     portsHint: "Servers your features are running",
     settings: "Settings",
+    agentTools: "Tools for agents",
+    agentToolsHint: "MCP servers and skills",
     settingsHint: "Theme, notifications, folders",
     setup: "Repository setup",
     switchTo: "Switch to {name}",
@@ -128,6 +130,8 @@ const text: Dict<
     ports: "포트",
     portsHint: "기능이 실행 중인 서버",
     settings: "설정",
+    agentTools: "에이전트 도구",
+    agentToolsHint: "MCP 서버·스킬",
     settingsHint: "테마, 알림, 폴더",
     setup: "저장소 설정",
     switchTo: "{name} 저장소로 전환",
@@ -227,6 +231,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
     { id: "go-sessions", label: t("sessions"), hint: t("sessionsHint"), group: "Go to", run: () => go({ name: "sessions" }) },
     { id: "go-agents", label: t("agents"), hint: t("agentsHint"), group: "Go to", run: () => go({ name: "agents" }) },
     { id: "go-resources", label: t("resources"), hint: t("resourcesHint"), group: "Go to", run: () => go({ name: "resources" }) },
+    { id: "go-agent-tools", label: t("agentTools"), hint: keys("agentTools") ?? t("agentToolsHint"), group: "Go to", run: () => go({ name: "agent-tools" }) },
     { id: "go-ports", label: t("ports"), hint: keys("ports") ?? t("portsHint"), group: "Go to", run: () => go({ name: "ports" }) },
     { id: "go-settings", label: t("settings"), hint: keys("settings") ?? t("settingsHint"), group: "Go to", run: () => go({ name: "settings" }) },
     { id: "a-setup", label: t("setup"), group: "Actions", run: onSetup },

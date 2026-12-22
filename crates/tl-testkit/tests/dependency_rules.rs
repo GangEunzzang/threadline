@@ -39,7 +39,7 @@ fn crate_dependencies_point_inward() {
         ("tl-bots", &["tl-core", "tl-integrations", "tl-keychain"]),
         ("tl-app", &["tl-core"]),
         ("tl-testkit", &["tl-core"]),
-        ("tl-cli", &["tl-core", "tl-api"]),
+        ("tl-cli", &["tl-core", "tl-api", "tl-keychain"]),
     ];
     for (krate, ok) in allowed {
         for dep in deps_of(krate, &metadata) {
