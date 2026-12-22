@@ -1,0 +1,21 @@
+{
+  "agent": "claude_code",
+  "checks": "npm test",
+  "preview": {
+    "command": "npm start",
+    "url": "http://localhost:4173"
+  },
+  "automations": [
+    {
+      "id": "nightly-tidy",
+      "name": "Nightly tidy",
+      "prompt": "Tidy the cart code and keep the tests green",
+      "when": "schedule",
+      "schedule": "0 3 * * *",
+      "checks": false,
+      "finish": "draft_pr",
+      "missed": "run_once",
+      "near_limit": "wait"
+    }
+  ]
+}

@@ -39,6 +39,12 @@ impl App {
             return Err(AppError::Rejected(t!("Write the spec before approving it.", "승인하기 전에 스펙을 써 주세요.")));
         }
         self.record(id, EventKind::SpecApproved)?;
-        self.load(id)
+        let approved = self.load(id)?;
+        // Nothing to design: a repository with no screens and a spec that names none goes straight to build.
+        if crate::session::design_open(&approved) && self.repo_kind() == tl_core::domains::RepoKind::Backend && tl_core::spec::screens(&approved.spec).is_empty() {
+            self.record(id, EventKind::DesignSkipped)?;
+            return self.load(id);
+        }
+        Ok(approved)
     }
 }

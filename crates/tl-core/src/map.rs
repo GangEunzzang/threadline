@@ -220,6 +220,11 @@ pub struct FeatureScreens {
     pub screens: Vec<FeatureScreen>,
     pub queue: crate::evidence::QueueView,
     pub auto_runs: bool,
+    /// Whether the repository has screens at all; a backend-only one shows `domains` instead.
+    #[serde(default)]
+    pub kind: crate::domains::RepoKind,
+    #[serde(default)]
+    pub domains: Vec<crate::domains::TouchedDomain>,
 }
 
 impl MapScreen {

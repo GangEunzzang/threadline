@@ -1,5 +1,5 @@
 import { costlyFeature } from "../lib/costs.mjs";
-import { showcase, snap } from "../lib/showcase.mjs";
+import { showcase, snap, snapHere } from "../lib/showcase.mjs";
 
 const SCREENS = "A feature shows its screens before and after";
 const CART = `export function total(items) {
@@ -234,6 +234,56 @@ export default {
       ).catch(() => {
         throw new Error(`stage notes still in English after switching to Korean: ${english.join(", ")}`);
       });
+    });
+  },
+
+  "The commit message and the report tell what changed": async (t) => {
+    const commits = ["feat: export orders as CSV", "fix: round order totals", "refactor: move the tax table", "docs: describe the export"].map((message, i) => ({ message, files: { [`docs/notes-${i}.md`]: `${message}\n` } }));
+    const TABLE = "Every test passed, and no code was changed.\n\n| Run | Scope | Result |\n|---|---|---|\n| pytest | orders | 42 passed |\n";
+    let f;
+    await t.step("A backend change of three files, then a run that only ran the tests", async () => {
+      await t.open(t.fixture("api", { commits }));
+      t.scenario([
+        { mode: "edit", match: "Rerun the whole suite", edits: null, text: TABLE, result: TABLE },
+        {
+          mode: "edit",
+          match: "Build",
+          edits: { "app/orders/totals.py": "def total(lines):\n    return sum(l.price * l.qty for l in lines)\n", "app/orders/tax.py": "def tax(amount):\n    return round(amount * 0.1, 2)\n", "app/orders/__init__.py": "from .totals import total\nfrom .tax import tax\n" },
+          text: "Moved them.",
+          result: "Moved the order helpers into totals.py and tax.py.",
+        },
+      ]);
+      f = await t.feature("Split the order helpers into modules\nThe order helpers sit in one long file that nobody can find their way around.\n\n## Done when\n- Totals and tax each have a module\n");
+      await t.rpc("message.send", { repo: t.repo, id: f.id, text: "Rerun the whole suite", agent: null, allow_commands: null, attachments: [] });
+      await t.idle(f.id);
+      await t.goFeature(f.id);
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      await t.tap(t.page.getByRole("tab", { name: /^Commit/ }));
+    });
+    const box = () => t.page.getByPlaceholder("What this commit does");
+    await t.step("Write it for me follows the repository's commit style and the diff", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Stage all" }).first());
+      await t.until(async () => (await t.page.getByRole("checkbox", { checked: true }).count()) >= 3, { what: "three files staged" });
+      await t.tap(t.page.getByRole("button", { name: "Write it for me" }));
+      await t.until(async () => (await box().inputValue()).trim().length > 0, { what: "a drafted message" });
+      await snapHere(t, "commit-message");
+      const message = await box().inputValue();
+      const [subject, ...body] = message.split("\n");
+      if (subject !== "refactor: split the order helpers into modules") throw new Error(`subject: ${subject}`);
+      const rest = body.join("\n");
+      if (!rest.includes("The order helpers sit in one long file") || !rest.includes("3 files changed (2 added, 1 modified) in app/orders")) throw new Error(`body:\n${rest}`);
+      if (/\||no code was changed|passed/.test(message)) throw new Error(`the last reply reached the commit message:\n${message}`);
+    });
+    await t.step("The report says what the build did, with its three files", async () => {
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /^All work/ }));
+      await t.tap(t.page.getByRole("button", { name: "Write a report" }));
+      await t.see(t.page.getByRole("article", { name: "Report" }).getByText(/3 files in app\/orders/));
+      await snapHere(t, "report-sentence");
+      const day = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+      const report = await t.rpc("report.get", { repo: t.repo, from: day(Date.now() - 86_400_000), to: day(Date.now()) });
+      const item = [...report.done, ...report.doing].find((i) => i.key === f.id);
+      if (!item) throw new Error(`the feature isn't in the report: ${report.markdown}`);
+      if (item.summary !== "Moved the order helpers into totals.py and tax.py. 3 files in app/orders.") throw new Error(`summary: ${item.summary}`);
     });
   },
 

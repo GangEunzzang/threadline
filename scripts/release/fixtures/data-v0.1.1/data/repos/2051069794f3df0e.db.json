@@ -1,0 +1,178 @@
+{
+ "schema": [
+  "CREATE TABLE asleep (\n               id TEXT PRIMARY KEY,\n               part TEXT NOT NULL\n\n             )",
+  "CREATE TABLE events (\n               seq INTEGER PRIMARY KEY AUTOINCREMENT,\n               feature_id TEXT NOT NULL,\n               at_ms INTEGER NOT NULL,\n               v INTEGER NOT NULL,\n               kind TEXT NOT NULL\n             )",
+  "CREATE TABLE local_state (\n               key TEXT PRIMARY KEY,\n               value TEXT NOT NULL\n             )",
+  "CREATE TABLE pins (\n               position INTEGER PRIMARY KEY,\n               feature_id TEXT NOT NULL\n             )",
+  "CREATE TABLE prompts (\n               position INTEGER PRIMARY KEY,\n               id TEXT NOT NULL,\n               name TEXT NOT NULL,\n               text TEXT NOT NULL\n             )",
+  "CREATE TABLE term_layouts (\n               feature_id TEXT PRIMARY KEY,\n               layout TEXT NOT NULL\n             )",
+  "CREATE INDEX events_feature ON events(feature_id, seq)"
+ ],
+ "rows": {
+  "asleep": [],
+  "events": [
+   {
+    "seq": 1,
+    "feature_id": "FEAT-1",
+    "at_ms": 1797939316999,
+    "v": 1,
+    "kind": "{\"type\":\"feature_created\",\"title\":\"Add a wishlist button\",\"description\":\"Add a wishlist button\\n\\n## Done when\\n- \\n\\n## Out of scope\\n- \\n\"}"
+   },
+   {
+    "seq": 2,
+    "feature_id": "FEAT-1",
+    "at_ms": 1797939317000,
+    "v": 1,
+    "kind": "{\"type\":\"spec_edited\",\"body\":\"# Wishlist button\\n\\nShoppers save a product for later from its card.\\n\\n## Done when\\n- A card shows Save for later\\n- The saved count shows in the header\\n\"}"
+   },
+   {
+    "seq": 3,
+    "feature_id": "FEAT-1",
+    "at_ms": 1797939317000,
+    "v": 1,
+    "kind": "{\"type\":\"spec_approved\"}"
+   },
+   {
+    "seq": 4,
+    "feature_id": "FEAT-1",
+    "at_ms": 1797939317000,
+    "v": 1,
+    "kind": "{\"type\":\"design_skipped\"}"
+   },
+   {
+    "seq": 5,
+    "feature_id": "FEAT-1",
+    "at_ms": 1797939317001,
+    "v": 1,
+    "kind": "{\"type\":\"message_sent\",\"text\":\"Build it\"}"
+   },
+   {
+    "seq": 6,
+    "feature_id": "FEAT-1",
+    "at_ms": 1797939317058,
+    "v": 1,
+    "kind": "{\"type\":\"run_started\",\"run_id\":\"FEAT-1-run-5\",\"agent\":\"claude_code\",\"branch\":\"thread/feat-1-add-a-wishlist-button\",\"worktree\":\"{{ROOT}}/repos/shop/.threadline/worktrees/FEAT-1\",\"base\":\"c3c360504709cf05903f0ceb481ee2f36d4a0d69\",\"purpose\":\"build\"}"
+   },
+   {
+    "seq": 7,
+    "feature_id": "FEAT-1",
+    "at_ms": 1797939317058,
+    "v": 1,
+    "kind": "{\"type\":\"run_account\",\"run_id\":\"FEAT-1-run-5\",\"account\":\"system\"}"
+   },
+   {
+    "seq": 8,
+    "feature_id": "FEAT-1",
+    "at_ms": 1797939317134,
+    "v": 1,
+    "kind": "{\"type\":\"files_snapshot\",\"run_id\":\"FEAT-1-run-5\",\"commit\":\"b32f7229df18c253b19f8401d8ee39bff09e1960\"}"
+   },
+   {
+    "seq": 9,
+    "feature_id": "FEAT-1",
+    "at_ms": 1797939317176,
+    "v": 1,
+    "kind": "{\"type\":\"agent_session\",\"run_id\":\"FEAT-1-run-5\",\"session_id\":\"fake-6964\"}"
+   },
+   {
+    "seq": 10,
+    "feature_id": "FEAT-1",
+    "at_ms": 1797939317198,
+    "v": 1,
+    "kind": "{\"type\":\"agent_context\",\"run_id\":\"FEAT-1-run-5\",\"used\":1500,\"window\":null,\"model\":\"claude-fake\"}"
+   },
+   {
+    "seq": 11,
+    "feature_id": "FEAT-1",
+    "at_ms": 1797939317198,
+    "v": 1,
+    "kind": "{\"type\":\"agent_tool\",\"run_id\":\"FEAT-1-run-5\",\"tool\":\"Write\",\"target\":\"thread-feat-1-add-a-wishlist-button.txt\"}"
+   },
+   {
+    "seq": 12,
+    "feature_id": "FEAT-1",
+    "at_ms": 1797939317199,
+    "v": 1,
+    "kind": "{\"type\":\"agent_text\",\"run_id\":\"FEAT-1-run-5\",\"text\":\"Done.\"}"
+   },
+   {
+    "seq": 13,
+    "feature_id": "FEAT-1",
+    "at_ms": 1797939317199,
+    "v": 1,
+    "kind": "{\"type\":\"agent_usage\",\"run_id\":\"FEAT-1-run-5\",\"input_tokens\":1200,\"cached_input_tokens\":0,\"output_tokens\":300}"
+   },
+   {
+    "seq": 14,
+    "feature_id": "FEAT-1",
+    "at_ms": 1797939317245,
+    "v": 1,
+    "kind": "{\"type\":\"files_changed\",\"run_id\":\"FEAT-1-run-5\",\"files\":[{\"path\":\"thread-feat-1-add-a-wishlist-button.txt\",\"added\":2,\"removed\":0}]}"
+   },
+   {
+    "seq": 15,
+    "feature_id": "FEAT-1",
+    "at_ms": 1797939317246,
+    "v": 1,
+    "kind": "{\"type\":\"run_finished\",\"run_id\":\"FEAT-1-run-5\",\"ok\":true,\"summary\":\"Changed thread-feat-1-add-a-wishlist-button.txt.\",\"duration_ms\":64,\"cost_usd\":0.01}"
+   },
+   {
+    "seq": 16,
+    "feature_id": "FEAT-2",
+    "at_ms": 1797939317290,
+    "v": 1,
+    "kind": "{\"type\":\"feature_created\",\"title\":\"Show delivery estimates in the cart\",\"description\":\"Show delivery estimates in the cart\\n\\n## Done when\\n- \\n\\n## Out of scope\\n- \\n\"}"
+   },
+   {
+    "seq": 17,
+    "feature_id": "FEAT-2",
+    "at_ms": 1797939317290,
+    "v": 1,
+    "kind": "{\"type\":\"spec_edited\",\"body\":\"# Delivery estimates\\n\\n## Done when\\n- The cart shows a delivery date per item\\n\"}"
+   },
+   {
+    "seq": 18,
+    "feature_id": "FEAT-3",
+    "at_ms": 1797939317290,
+    "v": 1,
+    "kind": "{\"type\":\"feature_created\",\"title\":\"Export orders as CSV\",\"description\":\"Export orders as CSV\\n\\n## Done when\\n- \\n\\n## Out of scope\\n- \\n\"}"
+   }
+  ],
+  "local_state": [
+   {
+    "key": "automations",
+    "value": "{\"on\":[\"nightly-tidy\"],\"checked_ms\":{\"nightly-tidy\":1797939317293},\"runs\":[],\"seen_commit\":{},\"seen_prs\":{}}"
+   }
+  ],
+  "pins": [
+   {
+    "position": 0,
+    "feature_id": "FEAT-2"
+   },
+   {
+    "position": 1,
+    "feature_id": "FEAT-1"
+   }
+  ],
+  "prompts": [
+   {
+    "position": 0,
+    "id": "p1797939317291-0",
+    "name": "Fix checks",
+    "text": "Run the checks and fix what fails."
+   },
+   {
+    "position": 1,
+    "id": "p1797939317292-1",
+    "name": "Summarize what changed for the changelog.",
+    "text": "Summarize what changed for the changelog."
+   }
+  ],
+  "term_layouts": [
+   {
+    "feature_id": "FEAT-1",
+    "layout": "{\"tabs\":[],\"active\":null}"
+   }
+  ]
+ }
+}

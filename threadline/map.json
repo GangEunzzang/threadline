@@ -142,11 +142,48 @@
               "steps": [
                 "Sidebar → Repository setup",
                 "Change the checks command",
-                "Save and close",
+                "Close",
                 "Open it again in dark and in Korean"
               ],
               "pass_when": "The new command is saved in threadline/config.json",
               "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs setup"
+            },
+            {
+              "name": "Close keeps what you changed",
+              "steps": [
+                "Open a repository without threadline/config.json",
+                "Change the checks command and wait for Saved",
+                "Change it again and press Close right away",
+                "Open Repository setup again",
+                "Name an app folder that isn't there and press Close",
+                "Close an untouched first setup"
+              ],
+              "pass_when": "Every edit is in threadline/config.json without pressing a start button, the repository counts as set up after Close, and a change that can't be saved asks before it is dropped",
+              "watch_out": "Saving waits a moment after the last keystroke; Close saves at once",
+              "command": "node apps/desktop/e2e/run.mjs setup"
+            },
+            {
+              "name": "Keep on this Mac then Close",
+              "steps": [
+                "Open a repository whose remote belongs to someone else",
+                "Close without choosing",
+                "Open Repository setup, press Keep on this Mac then Close"
+              ],
+              "pass_when": "Closing before the choice writes nothing and the repository isn't set up yet; after Keep on this Mac, Close saves the setup in the app data and the repository has no threadline/ folder",
+              "watch_out": "",
+              "command": "node apps/desktop/e2e/run.mjs setup"
+            },
+            {
+              "name": "Set up a repository with only backend code",
+              "steps": [
+                "Open a FastAPI repository with no screens",
+                "Look at the rows and the ready count",
+                "Approve a spec that names no screens",
+                "Build it and open the Build tab"
+              ],
+              "pass_when": "Setup has no preview, device, journey or design rows and its count equals the checks shown; Design is skipped on approval; the build lists the domains it changed instead of asking for a screen map",
+              "watch_out": "The rows go once the code has been read, a second or so after opening",
               "command": "node apps/desktop/e2e/run.mjs setup"
             },
             {
@@ -1401,6 +1438,18 @@
               "pass_when": "The footer shows 3 runs, 1 retry, the summed tokens and the $0.84 Claude Code reported, and says the two Codex runs have no cost and why; Details lists the runs newest first with the retry marked and Time only for the run that reported nothing",
               "watch_out": "The fake Codex doesn't name its model, so its tokens have no price; that is the case being tested",
               "command": "node apps/desktop/e2e/run.mjs changes"
+            },
+            {
+              "name": "The commit message and the report tell what changed",
+              "steps": [
+                "Build a three-file backend change in a repository whose commits read feat:/fix:/refactor:",
+                "Send a second message that only runs the tests and answers with a results table",
+                "Build tab → Commit → Stage all → Write it for me",
+                "All work → Write a report"
+              ],
+              "pass_when": "The subject is refactor: split the order helpers into modules, the body is the spec's problem and \"3 files changed (2 added, 1 modified) in app/orders\", and the report says what the build did with its three files; neither repeats the test table or \"no code was changed\"",
+              "watch_out": "Only a run that changed the files speaks for the feature; a later run that changed nothing is ignored",
+              "command": "node apps/desktop/e2e/run.mjs changes"
             }
           ]
         },
@@ -1742,10 +1791,23 @@
               "steps": [
                 "Open Ship in a repository without origin",
                 "Press Publish to GitHub while signed out of the GitHub CLI, then Sign in with GitHub",
-                "Press Publish to GitHub"
+                "Press Publish to GitHub, read the dialog, Cancel",
+                "Press it again, then Publish privately"
               ],
-              "pass_when": "Instead of a red error, the pull request option offers Publish to GitHub; gh repo create --private runs, origin is set and main is pushed, and Open pull request turns on",
+              "pass_when": "Instead of a red error, the pull request option offers Publish to GitHub; the dialog names the account, the repository, Private and the branch pushed, and Cancel runs nothing; after Publish privately gh repo create --private runs, origin is set and main is pushed, and Open pull request turns on",
               "watch_out": "The gh stand-in makes a bare folder for the new repository",
+              "command": "node apps/desktop/e2e/run.mjs ship"
+            },
+            {
+              "name": "A record kept on this Mac folds publishing away",
+              "steps": [
+                "Open a sparse repository with no remote and keep its record on this Mac",
+                "Build a feature and open Ship",
+                "Open \"Put this repository on GitHub or add a remote\"",
+                "Press Publish to GitHub, then Cancel"
+              ],
+              "pass_when": "Publish to GitHub isn't visible until the fold is opened, the dialog says the record stays on this Mac, and gh repo create never runs",
+              "watch_out": "Runs on the pocket fixture",
               "command": "node apps/desktop/e2e/run.mjs ship"
             },
             {
@@ -1799,6 +1861,19 @@
               ],
               "pass_when": "Release 1 reaches production after approval; a rollback release puts release 1's commit live again as release 3",
               "watch_out": "Production always waits for approval. Roll back only shows for a release whose commit isn't the one live on production, so release 2 needs a new commit.",
+              "command": "node apps/desktop/e2e/run.mjs releases"
+            },
+            {
+              "name": "Release notes from shipped work",
+              "steps": [
+                "A tag, then a shipped feature and a fix",
+                "Releases → Draft notes",
+                "Edit, then write the changelog",
+                "A changelog in its own style keeps it",
+                "Dark"
+              ],
+              "pass_when": "Draft notes lists what shipped since the newest tag once each, a shipped feature under Added from its feature id and a fix commit under Fixed, with housekeeping commits left out; nothing is written until Create or Add to CHANGELOG.md, which puts the edited notes under Unreleased; a changelog with flat release lists gets flat lines in its own wording; threadline release-notes prints the draft and writes only with --write; the release_notes tool drafts the same",
+              "watch_out": "The notes go into the main checkout's CHANGELOG.md and are not committed for you.",
               "command": "node apps/desktop/e2e/run.mjs releases"
             }
           ]
@@ -2631,7 +2706,7 @@
                 "Dark"
               ],
               "pass_when": "The Wiki tab lists an architecture overview, a tour and a page per domain or map area, each written from the code with Mermaid diagrams; a file link opens the code at its line; Draft the text runs one read-only agent round whose prose is only saved after Accept; a commit regenerates the tables while the prose and hand-written notes stay; prose naming code that changed is flagged as a paragraph out of date; Draft this on a missing overview drafts that area's wiki page",
-              "watch_out": "Pages live in threadline/wiki/ between generated markers; a page without markers is hand-written and left alone. Prose is pinned to the code it names only once the page is in threadline/docs.json",
+              "watch_out": "A page is a file in threadline/wiki/ only once its text was accepted; until then it is kept in the app and the repository stays clean. A page without markers is hand-written and left alone. Prose is pinned to the code it names only once the page is in threadline/docs.json",
               "command": "node apps/desktop/e2e/run.mjs docs"
             },
             {
@@ -2650,6 +2725,21 @@
               ],
               "pass_when": "A question is looked up in the docs, rules, decisions and code on this Mac and the agent answers from the numbered passages only; each [n] opens its doc heading or its code at the line; a question nothing fits, or an answer that cites no passage, shows Not found in the docs or code; Save as a how-to starts a docs draft to review; ⌘K offers Ask the docs for a typed question; threadline docs ask (and threadline ask outside a feature) and the ask_docs tool give the same answer and sources; with no agent installed the ranked passages show with a card to set one up",
               "watch_out": "Inside a feature, threadline ask still asks the lead; use threadline docs ask there. The index lives in the app data, never in the repository.",
+              "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Export a docs site",
+              "steps": [
+                "Orders API → Docs → Export site",
+                "A preview with the sidebar, nothing installed",
+                "MkDocs: nav by purpose, front matter, diagrams kept",
+                "Starlight and Docusaurus get their own config",
+                "The repository itself is refused",
+                "threadline docs export, on a sparse app too",
+                "Dark"
+              ],
+              "pass_when": "Export site shows the pages and the sidebar in a preview that needs nothing installed; exporting writes, for the tool picked, its config with a sidebar grouped Home, Wiki, Tutorials, How-to guides, Reference, Explanation, every page with a title in its front matter, links between pages pointing at the exported pages, Mermaid fences untouched and preview.html; agent instruction files stay out; the repository's own root is refused; threadline docs export does the same from a terminal",
+              "watch_out": "Nothing is built or deployed. Links to code files keep their text only, since the code isn't part of the site.",
               "command": "node apps/desktop/e2e/run.mjs docs"
             }
           ]
@@ -2770,6 +2860,17 @@
               ],
               "pass_when": "The proposal quotes the sentence with the question before it; the thread lists it under Decisions caught here; keeping it writes doc/adr/0003-… in adr-tools style with Supersedes, and marks 0002 Superseded by 0003; the timeline filters and finds it; the briefing lists it under Decisions",
               "watch_out": "Nothing is written until Keep; dismissing hides a proposal on this Mac only. Decisions are caught by phrases, without an agent.",
+              "command": "node apps/desktop/e2e/run.mjs decisions"
+            },
+            {
+              "name": "A spec answer becomes a decision with a short title",
+              "steps": [
+                "Let the agent ask a long question about a spec and answer it",
+                "Open Decisions",
+                "Keep as a decision"
+              ],
+              "pass_when": "The proposal is titled by what was chosen (\"Change every caller and leave no re-exports behind\"), with the question as its context, and the record is doc/adr/0003-change-every-caller-and-leave-no-re-exports-behind.md",
+              "watch_out": "The title never ends in an ellipsis",
               "command": "node apps/desktop/e2e/run.mjs decisions"
             },
             {

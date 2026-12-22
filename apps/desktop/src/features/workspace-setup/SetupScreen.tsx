@@ -1,13 +1,18 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type RepoConfig, type RepoInfo, type SetupReport } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useState, type ReactNode } from "react";
+import { useEffect, useReducer, useRef, useState, type ReactNode, type RefObject } from "react";
+import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useT, type Dict } from "../../shared/i18n";
 import { GUIDE_URL } from "../../shared/links";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
+import { screenless, useRepoKind } from "../../shared/repoKind";
 import { useRoute } from "../../shared/route";
+import { useSetupDialog } from "../../shared/setupDialog";
 import { useTrySample } from "../../shared/useTrySample";
+import { Autosaver, type SaveState } from "./autosave";
+import { readyCount, type RowState } from "./ready";
 import { Environments } from "./Environments";
 import { ComputerApps } from "./ComputerApps";
 import { ConnectedRepos, useLinks } from "../../entities/api-links";
@@ -19,7 +24,7 @@ import { Starters, useStarters } from "./Starters";
 import { useRecord } from "../../shared/recordPlace";
 import { RecordMove, RecordPlace, recordNeedsYou } from "./RecordPlace";
 
-type State = "ok" | "fix" | "optional";
+type State = RowState;
 
 const text: Dict<
   | "ready" | "needsAttention" | "optional" | "progress" | "count"
@@ -34,7 +39,8 @@ const text: Dict<
   | "docs" | "docsBody" | "docsDraft" | "docsHint" | "docsIgnore" | "docsIgnoreHint" | "commits" | "commitsBody" | "commitsHint" | "recipeLabel" | "branchTitle" | "branchTitleLabel"
   | "design" | "found" | "tokensAfter" | "andComponents" | "componentsAfter" | "foundEndTokens" | "foundEndComponents" | "noTokens"
   | "signedIn" | "runIt" | "trySample" | "startOwn" | "savedBefore" | "savedAfter" | "savedOnMac" | "record"
-  | "environments" | "secrets" | "computer" | "saveClose"
+  | "environments" | "secrets" | "computer" | "foundList"
+  | "saving" | "saved" | "notSaved" | "unsavedTitle" | "unsavedBody" | "closeAnyway"
   | "guide" | "close" | "settingUp" | "setupTitle" | "almost" | "lead" | "looking" | "journeys"
 > = {
   en: {
@@ -115,14 +121,20 @@ const text: Dict<
     runIt: "Run it in a terminal, then come back.",
     trySample: "Try it with a sample feature",
     startOwn: "Start my own feature",
-    savedBefore: "Saved to ",
+    savedBefore: "Changes save as you make them, to ",
     savedAfter: ", so your team gets the same setup.",
-    savedOnMac: "Saved on this Mac only.",
+    savedOnMac: "Changes save as you make them, on this Mac only.",
+    foundList: "What Threadline found",
+    saving: "Saving…",
+    saved: "Saved",
+    notSaved: "Not saved: {why}",
+    unsavedTitle: "Close without saving?",
+    unsavedBody: "Your last changes couldn’t be saved, so closing drops them.",
+    closeAnyway: "Close without saving",
     record: "Threadline's record",
     environments: "Environments",
     computer: "Computer use",
     secrets: "Secrets and environment",
-    saveClose: "Save and close",
     guide: "Read the guide",
     close: "Close",
     settingUp: "Setting up {name}",
@@ -211,14 +223,20 @@ const text: Dict<
     runIt: "터미널에서 실행한 뒤 돌아와요.",
     trySample: "샘플 기능으로 해 보기",
     startOwn: "내 기능 시작하기",
-    savedBefore: "",
+    savedBefore: "바꾸는 대로 ",
     savedAfter: "에 저장돼 팀도 같은 설정을 써요.",
-    savedOnMac: "이 Mac에만 저장돼요.",
+    savedOnMac: "바꾸는 대로 이 Mac에만 저장돼요.",
+    foundList: "Threadline이 찾은 내용",
+    saving: "저장 중…",
+    saved: "저장됨",
+    notSaved: "저장 안 됨: {why}",
+    unsavedTitle: "저장하지 않고 닫을까요?",
+    unsavedBody: "마지막 변경을 저장하지 못했어요. 닫으면 그 변경은 사라져요.",
+    closeAnyway: "저장하지 않고 닫기",
     record: "Threadline 기록",
     environments: "환경",
     computer: "컴퓨터 사용",
     secrets: "비밀 값과 환경 변수",
-    saveClose: "저장하고 닫기",
     guide: "가이드 보기",
     close: "닫기",
     settingUp: "{name} 설정",
@@ -247,24 +265,51 @@ function Row({ state, title, children, action }: { state: State; title: string; 
   );
 }
 
-type Next = "sample" | "feature" | "list" | "stay";
+type Next = "sample" | "feature";
+type RowId = "repository" | "connected" | "record" | "agent" | "checks" | "autoRuns" | "mapFollows" | "autoRepair" | "preview" | "journeys" | "device" | "guides" | "folders" | "secrets" | "scope" | "docs" | "featureDocs" | "commits" | "branchTitle" | "environments" | "computer" | "design" | "github";
 
-function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; onDone: (next: Next) => void }) {
+type Saved = { state: SaveState; error: string | null };
+type Closer = () => Promise<boolean>;
+
+function Form({ repo, report, noScreens, firstRun, closerRef, onSaveState, onDone }: { repo: RepoInfo; report: SetupReport; noScreens: boolean; firstRun: boolean; closerRef: RefObject<Closer | null>; onSaveState: (saved: Saved) => void; onDone: (next: Next) => void }) {
   const t = useT(text);
   const client = useQueryClient();
   const [config, setConfig] = useState<RepoConfig>(report.config);
-  const save = useMutation({
-    mutationFn: (next: Next) => call("config.save", { repo: repo.path, config }).then((r) => ({ r, next })),
-    onSuccess: ({ r, next }) => {
-      client.setQueryData(keys.setup(repo.path), r);
-      void client.invalidateQueries({ queryKey: keys.releases(repo.path) });
-      onDone(next);
-    },
-  });
+  const [saver] = useState(
+    () =>
+      new Autosaver<RepoConfig>(report.config, (next) =>
+        call("config.save", { repo: repo.path, config: next }).then((r) => {
+          client.setQueryData(keys.setup(repo.path), r);
+          void client.invalidateQueries({ queryKey: keys.releases(repo.path) });
+        }),
+      ),
+  );
+  const [, changed] = useReducer((n: number) => n + 1, 0);
   const starters = useStarters(repo.path);
   const record = useRecord(repo.path);
   const links = useLinks(repo.path);
   const onMac = record.data?.mode === "private";
+  // A first setup is kept when it is closed, unless the record's place is still to be chosen: nothing goes into someone else's repository unasked.
+  const keepOnClose = firstRun && !recordNeedsYou(record.data);
+  useEffect(() => saver.set(config), [saver, config]);
+  useEffect(() => {
+    const told = () => {
+      changed();
+      onSaveState({ state: saver.state, error: saver.error });
+    };
+    const off = saver.subscribe(told);
+    return () => {
+      off();
+      void saver.flush();
+    };
+  }, [saver, onSaveState]);
+  useEffect(() => {
+    closerRef.current = () => saver.flush(keepOnClose);
+  }, [closerRef, saver, keepOnClose]);
+  const leave = async (next: Next) => {
+    if (await saver.flush(true)) onDone(next);
+  };
+  const busy = saver.state === "saving";
   const moved = () => {
     void client.invalidateQueries({ queryKey: keys.docs(repo.path) });
     void client.invalidateQueries({ queryKey: keys.system(repo.path) });
@@ -274,309 +319,371 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
   const set = (patch: Partial<RepoConfig>) => setConfig((c) => ({ ...c, ...patch }));
   const autoRuns = config.auto_runs !== false;
   const preview = config.preview ?? { command: "", url: "" };
-  const ready = [installed.length > 0, !!config.checks?.trim(), !!config.preview?.url, report.design.tokens.length > 0, !report.github_blocked];
-  const done = ready.filter(Boolean).length;
+  const rows: Record<RowId, State | null> = {
+    repository: "ok",
+    connected: links.data && links.data.repos.length > 0 ? "ok" : "optional",
+    record: recordNeedsYou(record.data) ? "fix" : "ok",
+    agent: installed.length > 0 ? "ok" : "fix",
+    checks: config.checks?.trim() ? "ok" : "fix",
+    autoRuns: noScreens ? null : autoRuns ? "ok" : "optional",
+    mapFollows: config.manual_map ? "optional" : "ok",
+    autoRepair: noScreens ? null : config.auto_repair ? "ok" : "optional",
+    preview: noScreens ? null : config.preview?.url ? "ok" : "optional",
+    journeys: noScreens ? null : starters.data?.some((s) => s.exists) ? "ok" : "optional",
+    device: noScreens ? null : config.platform ? "ok" : "optional",
+    guides: noScreens ? null : (config.design_guides?.length ?? 0) > 0 || (report.design.guides.length ?? 0) > 0 ? "ok" : "optional",
+    folders: config.setup?.trim() || (config.copy?.length ?? 0) > 0 || (config.shared?.length ?? 0) > 0 ? "ok" : "optional",
+    secrets: "optional",
+    scope: config.app?.trim() || (config.ignore?.length ?? 0) > 0 ? "ok" : "optional",
+    docs: config.docs_drafts !== false ? "ok" : "optional",
+    featureDocs: config.no_feature_docs ? "optional" : "ok",
+    commits: config.commit_message?.trim() ? "ok" : "optional",
+    branchTitle: "ok",
+    environments: (config.deploy?.environments.length ?? 0) > 0 ? "ok" : "optional",
+    computer: noScreens ? null : "optional",
+    design: noScreens ? null : report.design.tokens.length > 0 ? "ok" : "optional",
+    github: report.github_blocked ? "optional" : "ok",
+  };
+  const { done, total } = readyCount(Object.values(rows));
 
   return (
     <>
       <div className={styles.progress}>
-        <span role="progressbar" aria-valuenow={done} aria-valuemin={0} aria-valuemax={ready.length} aria-label={t("progress")} className={styles.track}>
-          <span className={`${styles.fill} ${styles[`fill${done}`]}`} />
+        <span role="progressbar" aria-valuenow={done} aria-valuemin={0} aria-valuemax={total} aria-label={t("progress")} className={styles.track}>
+          <span className={styles.fill} ref={(el) => el?.style.setProperty("--share", String(total ? done / total : 0))} />
         </span>
-        <span className={styles.count}>
-          {t("count", { done, total: ready.length })}
-        </span>
+        <span className={styles.count}>{t("count", { done, total })}</span>
       </div>
-      <ul className={styles.list}>
-        <Row state="ok" title={t("repository")}>
-          <span>
-            {report.branch === "HEAD" ? (
-              t("detached", { name: report.name })
-            ) : (
-              <>
-                {t("onBranch", { name: report.name })}
-                <code>{report.branch}</code>
-                {t("branchAfter")}
-              </>
-            )}
-            {report.clean ? t("clean") : t("dirty")}
-            {t("stays")}
-          </span>
-        </Row>
-        <Row state={links.data && links.data.repos.length > 0 ? "ok" : "optional"} title={t("connected")}>
-          <ConnectedRepos repo={repo.path} name={report.name} />
-        </Row>
-        <Row state={recordNeedsYou(record.data) ? "fix" : "ok"} title={t("record")} action={<RecordMove repo={repo.path} onMoved={moved} />}>
-          <RecordPlace repo={repo.path} />
-        </Row>
-        <Row
-          state={installed.length > 0 ? "ok" : "fix"}
-          title={t("agent")}
-          action={
-            installed.length > 1 && (
-              <select className={styles.select} value={config.agent ?? ""} onChange={(e) => set({ agent: e.target.value })} aria-label={t("defaultAgent")}>
-                {installed.map((a) => (
-                  <option key={a.agent} value={a.agent}>
-                    {a.label}
-                  </option>
-                ))}
-              </select>
-            )
-          }
-        >
-          {installed.length > 0
-            ? t.plural(installed.length, "installedOne", "installedMany", { list: installed.map((a) => `${a.label} ${a.version ?? ""}`.trim()).join(t("and")) })
-            : t("noAgent")}
-        </Row>
-        <Row state={config.checks?.trim() ? "ok" : "fix"} title={t("checks")}>
-          <span>{t("checksBody")}</span>
-          <input
-            className={styles.input}
-            value={config.checks ?? ""}
-            onChange={(e) => set({ checks: e.target.value })}
-            placeholder="npm test"
-            spellCheck={false}
-            aria-label={t("checksLabel")}
-          />
-        </Row>
-        <Row
-          state={autoRuns ? "ok" : "optional"}
-          title={t("autoRuns")}
-          action={
-            <button
-              role="switch"
-              aria-checked={autoRuns}
-              aria-label={t("autoRunsLabel")}
-              className={autoRuns ? styles.switchOn : styles.switch}
-              onClick={() => set({ auto_runs: !autoRuns })}
-            />
-          }
-        >
-          {t("autoRunsBody")}
-        </Row>
-        <Row
-          state={config.manual_map ? "optional" : "ok"}
-          title={t("mapFollows")}
-          action={<button role="switch" aria-checked={!config.manual_map} aria-label={t("mapFollows")} className={config.manual_map ? styles.switch : styles.switchOn} onClick={() => set({ manual_map: !config.manual_map })} />}
-        >
-          {t("mapFollowsBody")}
-        </Row>
-        <Row
-          state={config.auto_repair ? "ok" : "optional"}
-          title={t("autoRepair")}
-          action={<button role="switch" aria-checked={Boolean(config.auto_repair)} aria-label={t("autoRepair")} className={config.auto_repair ? styles.switchOn : styles.switch} onClick={() => set({ auto_repair: !config.auto_repair })} />}
-        >
-          {t("autoRepairBody")}
-        </Row>
-        <Row state={config.preview?.url ? "ok" : "optional"} title={t("preview")}>
-          <span>{t("previewBody")}</span>
-          <span className={styles.pair}>
-            <input
-              className={styles.input}
-              value={preview.command}
-              onChange={(e) => set({ preview: { ...preview, command: e.target.value } })}
-              placeholder="npm run dev"
-              spellCheck={false}
-              aria-label={t("previewCommand")}
-            />
-            <input
-              className={styles.input}
-              value={preview.url}
-              onChange={(e) => set({ preview: { ...preview, url: e.target.value } })}
-              placeholder="http://localhost:3000"
-              spellCheck={false}
-              aria-label={t("previewUrl")}
-            />
-          </span>
-        </Row>
-        <Row state={starters.data?.some((s) => s.exists) ? "ok" : "optional"} title={t("journeys")}>
-          <Starters repo={repo.path} />
-        </Row>
-        <Row state={config.platform ? "ok" : "optional"} title={t("device")}>
-          <DevicePlatform repo={repo.path} value={config.platform ?? null} onChange={(platform) => set({ platform })} />
-        </Row>
-        <Row state={(config.design_guides?.length ?? 0) > 0 || (report.design.guides.length ?? 0) > 0 ? "ok" : "optional"} title={t("guides")}>
-          <span>{t("guidesBody")}</span>
-          <input
-            className={styles.input}
-            value={(config.design_guides ?? []).join(", ")}
-            onChange={(e) => set({ design_guides: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
-            placeholder="~/design-system/docs/DESIGN-LANGUAGE.md"
-            spellCheck={false}
-            aria-label={t("guidesLabel")}
-          />
-          {report.design.guides.length > 0 && (
-            <span className={styles.hint}>
-              {t("guidesFound")}
-              <code>{report.design.guides.join(", ")}</code>
-            </span>
-          )}
-        </Row>
-        <Row state={config.setup?.trim() || (config.copy?.length ?? 0) > 0 || (config.shared?.length ?? 0) > 0 ? "ok" : "optional"} title={t("folders")}>
-          <span>{t("foldersBody")}</span>
-          <span className={styles.pair}>
-            <input
-              className={styles.input}
-              value={config.setup ?? ""}
-              onChange={(e) => set({ setup: e.target.value || null })}
-              placeholder="npm install"
-              spellCheck={false}
-              aria-label={t("foldersSetup")}
-            />
-            <input
-              className={styles.input}
-              value={(config.copy ?? []).join(", ")}
-              onChange={(e) => set({ copy: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
-              placeholder=".env, .env.local"
-              spellCheck={false}
-              aria-label={t("foldersCopy")}
-            />
-          </span>
-          <span className={styles.hint}>{t("foldersHint")}</span>
-          <span className={styles.hint}>{t("foldersShared")}</span>
-          <SharedFolders value={config.shared ?? []} onChange={(shared) => set({ shared })} />
-          <span className={styles.hint}>{t("sharedHint")}</span>
-        </Row>
-        <Row state="optional" title={t("secrets")}>
-          <SecretsEnv repo={repo.path} />
-        </Row>
-        <Row state={config.app?.trim() || (config.ignore?.length ?? 0) > 0 ? "ok" : "optional"} title={t("scope")}>
-          <span>{t("scopeBody")}</span>
-          <span className={styles.pair}>
-            <input
-              className={styles.input}
-              value={config.app ?? ""}
-              onChange={(e) => set({ app: e.target.value || null })}
-              placeholder="mobile"
-              spellCheck={false}
-              aria-label={t("scopeApp")}
-            />
-            <input
-              className={styles.input}
-              value={(config.ignore ?? []).join(", ")}
-              onChange={(e) => set({ ignore: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
-              placeholder="frontend/**"
-              spellCheck={false}
-              aria-label={t("scopeIgnore")}
-            />
-          </span>
-          <span className={styles.hint}>{t("scopeHint")}</span>
-        </Row>
-        <Row
-          state={config.docs_drafts !== false ? "ok" : "optional"}
-          title={t("docs")}
-          action={
-            <button
-              role="switch"
-              aria-checked={config.docs_drafts !== false}
-              aria-label={t("docsDraft")}
-              className={config.docs_drafts !== false ? styles.switchOn : styles.switch}
-              onClick={() => set({ docs_drafts: config.docs_drafts === false ? null : false })}
-            />
-          }
-        >
-          <span>{t("docsBody")}</span>
-          <span className={styles.hint}>{t("docsHint")}</span>
-          <input
-            className={styles.input}
-            value={(config.docs_ignore ?? []).join(", ")}
-            onChange={(e) => set({ docs_ignore: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
-            placeholder="notes/**"
-            spellCheck={false}
-            aria-label={t("docsIgnore")}
-          />
-          <span className={styles.hint}>{t("docsIgnoreHint")}</span>
-        </Row>
-        <Row
-          state={config.no_feature_docs ? "optional" : "ok"}
-          title={t("featureDocs")}
-          action={<button role="switch" aria-checked={!config.no_feature_docs} aria-label={t("featureDocsLabel")} className={config.no_feature_docs ? styles.switch : styles.switchOn} onClick={() => set({ no_feature_docs: !config.no_feature_docs })} />}
-        >
-          <span>{t("featureDocsBody")}</span>
-          {!config.no_feature_docs && (
-            <input
-              className={styles.input}
-              value={config.feature_docs_dir ?? ""}
-              onChange={(e) => set({ feature_docs_dir: e.target.value || null })}
-              placeholder="docs/features"
-              spellCheck={false}
-              aria-label={t("featureDocsDir")}
-            />
-          )}
-        </Row>
-        <Row state={config.commit_message?.trim() ? "ok" : "optional"} title={t("commits")}>
-          <span>{t("commitsBody")}</span>
-          <textarea
-            className={styles.recipe}
-            rows={3}
-            value={config.commit_message ?? ""}
-            onChange={(e) => set({ commit_message: e.target.value || null })}
-            placeholder={"{title}\n\n{summary}"}
-            spellCheck={false}
-            aria-label={t("recipeLabel")}
-          />
-        </Row>
-        <Row
-          state="ok"
-          title={t("branchTitle")}
-          action={
-            <button
-              role="switch"
-              aria-checked={!config.plain_branches}
-              aria-label={t("branchTitleLabel")}
-              className={config.plain_branches ? styles.switch : styles.switchOn}
-              onClick={() => set({ plain_branches: !config.plain_branches })}
-            />
-          }
-        >
-          <span>{t("commitsHint")}</span>
-        </Row>
-        <Row state={(config.deploy?.environments.length ?? 0) > 0 ? "ok" : "optional"} title={t("environments")}>
-          <Environments value={config.deploy} onChange={(deploy) => set({ deploy })} />
-        </Row>
-        <Row state="optional" title={t("computer")}>
-          <ComputerApps repo={repo.path} />
-        </Row>
-        <Row state={report.design.tokens.length > 0 ? "ok" : "optional"} title={t("design")}>
-          {report.design.tokens.length > 0 ? (
+      <ul className={styles.list} aria-label={t("foundList")}>
+        {rows.repository && (
+          <Row state={rows.repository} title={t("repository")}>
             <span>
-              {t("found")}
-              {report.design.tokens.map((tok, i) => (
-                <span key={tok}>
-                  {i > 0 && ", "}
-                  <code>{tok}</code>
-                </span>
-              ))}
-              {t("tokensAfter")}
-              {report.design.components && (
+              {report.branch === "HEAD" ? (
+                t("detached", { name: report.name })
+              ) : (
                 <>
-                  {t("andComponents")}
-                  <code>{report.design.components}</code>
-                  {t("componentsAfter")}
+                  {t("onBranch", { name: report.name })}
+                  <code>{report.branch}</code>
+                  {t("branchAfter")}
                 </>
               )}
-              {report.design.components ? t("foundEndComponents") : t("foundEndTokens")}
+              {report.clean ? t("clean") : t("dirty")}
+              {t("stays")}
             </span>
-          ) : (
-            t("noTokens")
-          )}
-        </Row>
-        <Row state={report.github_blocked ? "optional" : "ok"} title="GitHub">
-          <span>{report.github_blocked ?? t("signedIn")}</span>
-          {report.github_blocked?.includes("gh auth login") && <span className={styles.hint}>{t("runIt")}</span>}
-        </Row>
-      </ul>
-      {save.error && <Notice onDismiss={() => save.reset()}>{save.error.message}</Notice>}
-      <div className={styles.actions}>
-        {report.configured && (
-          <Button kind="primary" onClick={() => save.mutate("stay")} disabled={save.isPending}>
-            {t("saveClose")}
-          </Button>
+          </Row>
         )}
-        <Button kind={report.configured ? "secondary" : "primary"} onClick={() => save.mutate("sample")} disabled={save.isPending}>
+        {rows.connected && (
+          <Row state={rows.connected} title={t("connected")}>
+            <ConnectedRepos repo={repo.path} name={report.name} />
+          </Row>
+        )}
+        {rows.record && (
+          <Row state={rows.record} title={t("record")} action={<RecordMove repo={repo.path} onMoved={moved} />}>
+            <RecordPlace repo={repo.path} />
+          </Row>
+        )}
+        {rows.agent && (
+          <Row
+            state={rows.agent}
+            title={t("agent")}
+            action={
+              installed.length > 1 && (
+                <select className={styles.select} value={config.agent ?? ""} onChange={(e) => set({ agent: e.target.value })} aria-label={t("defaultAgent")}>
+                  {installed.map((a) => (
+                    <option key={a.agent} value={a.agent}>
+                      {a.label}
+                    </option>
+                  ))}
+                </select>
+              )
+            }
+          >
+            {installed.length > 0
+              ? t.plural(installed.length, "installedOne", "installedMany", { list: installed.map((a) => `${a.label} ${a.version ?? ""}`.trim()).join(t("and")) })
+              : t("noAgent")}
+          </Row>
+        )}
+        {rows.checks && (
+          <Row state={rows.checks} title={t("checks")}>
+            <span>{t("checksBody")}</span>
+            <input
+              className={styles.input}
+              value={config.checks ?? ""}
+              onChange={(e) => set({ checks: e.target.value })}
+              placeholder="npm test"
+              spellCheck={false}
+              aria-label={t("checksLabel")}
+            />
+          </Row>
+        )}
+        {rows.autoRuns && (
+          <Row
+            state={rows.autoRuns}
+            title={t("autoRuns")}
+            action={
+              <button
+                role="switch"
+                aria-checked={autoRuns}
+                aria-label={t("autoRunsLabel")}
+                className={autoRuns ? styles.switchOn : styles.switch}
+                onClick={() => set({ auto_runs: !autoRuns })}
+              />
+            }
+          >
+            {t("autoRunsBody")}
+          </Row>
+        )}
+        {rows.mapFollows && (
+          <Row
+            state={rows.mapFollows}
+            title={t("mapFollows")}
+            action={<button role="switch" aria-checked={!config.manual_map} aria-label={t("mapFollows")} className={config.manual_map ? styles.switch : styles.switchOn} onClick={() => set({ manual_map: !config.manual_map })} />}
+          >
+            {t("mapFollowsBody")}
+          </Row>
+        )}
+        {rows.autoRepair && (
+          <Row
+            state={rows.autoRepair}
+            title={t("autoRepair")}
+            action={<button role="switch" aria-checked={Boolean(config.auto_repair)} aria-label={t("autoRepair")} className={config.auto_repair ? styles.switchOn : styles.switch} onClick={() => set({ auto_repair: !config.auto_repair })} />}
+          >
+            {t("autoRepairBody")}
+          </Row>
+        )}
+        {rows.preview && (
+          <Row state={rows.preview} title={t("preview")}>
+            <span>{t("previewBody")}</span>
+            <span className={styles.pair}>
+              <input
+                className={styles.input}
+                value={preview.command}
+                onChange={(e) => set({ preview: { ...preview, command: e.target.value } })}
+                placeholder="npm run dev"
+                spellCheck={false}
+                aria-label={t("previewCommand")}
+              />
+              <input
+                className={styles.input}
+                value={preview.url}
+                onChange={(e) => set({ preview: { ...preview, url: e.target.value } })}
+                placeholder="http://localhost:3000"
+                spellCheck={false}
+                aria-label={t("previewUrl")}
+              />
+            </span>
+          </Row>
+        )}
+        {rows.journeys && (
+          <Row state={rows.journeys} title={t("journeys")}>
+            <Starters repo={repo.path} />
+          </Row>
+        )}
+        {rows.device && (
+          <Row state={rows.device} title={t("device")}>
+            <DevicePlatform repo={repo.path} value={config.platform ?? null} onChange={(platform) => set({ platform })} />
+          </Row>
+        )}
+        {rows.guides && (
+          <Row state={rows.guides} title={t("guides")}>
+            <span>{t("guidesBody")}</span>
+            <input
+              className={styles.input}
+              value={(config.design_guides ?? []).join(", ")}
+              onChange={(e) => set({ design_guides: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
+              placeholder="~/design-system/docs/DESIGN-LANGUAGE.md"
+              spellCheck={false}
+              aria-label={t("guidesLabel")}
+            />
+            {report.design.guides.length > 0 && (
+              <span className={styles.hint}>
+                {t("guidesFound")}
+                <code>{report.design.guides.join(", ")}</code>
+              </span>
+            )}
+          </Row>
+        )}
+        {rows.folders && (
+          <Row state={rows.folders} title={t("folders")}>
+            <span>{t("foldersBody")}</span>
+            <span className={styles.pair}>
+              <input
+                className={styles.input}
+                value={config.setup ?? ""}
+                onChange={(e) => set({ setup: e.target.value || null })}
+                placeholder="npm install"
+                spellCheck={false}
+                aria-label={t("foldersSetup")}
+              />
+              <input
+                className={styles.input}
+                value={(config.copy ?? []).join(", ")}
+                onChange={(e) => set({ copy: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
+                placeholder=".env, .env.local"
+                spellCheck={false}
+                aria-label={t("foldersCopy")}
+              />
+            </span>
+            <span className={styles.hint}>{t("foldersHint")}</span>
+            <span className={styles.hint}>{t("foldersShared")}</span>
+            <SharedFolders value={config.shared ?? []} onChange={(shared) => set({ shared })} />
+            <span className={styles.hint}>{t("sharedHint")}</span>
+          </Row>
+        )}
+        {rows.secrets && (
+          <Row state={rows.secrets} title={t("secrets")}>
+            <SecretsEnv repo={repo.path} />
+          </Row>
+        )}
+        {rows.scope && (
+          <Row state={rows.scope} title={t("scope")}>
+            <span>{t("scopeBody")}</span>
+            <span className={styles.pair}>
+              <input
+                className={styles.input}
+                value={config.app ?? ""}
+                onChange={(e) => set({ app: e.target.value || null })}
+                placeholder="mobile"
+                spellCheck={false}
+                aria-label={t("scopeApp")}
+              />
+              <input
+                className={styles.input}
+                value={(config.ignore ?? []).join(", ")}
+                onChange={(e) => set({ ignore: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
+                placeholder="frontend/**"
+                spellCheck={false}
+                aria-label={t("scopeIgnore")}
+              />
+            </span>
+            <span className={styles.hint}>{t("scopeHint")}</span>
+          </Row>
+        )}
+        {rows.docs && (
+          <Row
+            state={rows.docs}
+            title={t("docs")}
+            action={
+              <button
+                role="switch"
+                aria-checked={config.docs_drafts !== false}
+                aria-label={t("docsDraft")}
+                className={config.docs_drafts !== false ? styles.switchOn : styles.switch}
+                onClick={() => set({ docs_drafts: config.docs_drafts === false ? null : false })}
+              />
+            }
+          >
+            <span>{t("docsBody")}</span>
+            <span className={styles.hint}>{t("docsHint")}</span>
+            <input
+              className={styles.input}
+              value={(config.docs_ignore ?? []).join(", ")}
+              onChange={(e) => set({ docs_ignore: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
+              placeholder="notes/**"
+              spellCheck={false}
+              aria-label={t("docsIgnore")}
+            />
+            <span className={styles.hint}>{t("docsIgnoreHint")}</span>
+          </Row>
+        )}
+        {rows.featureDocs && (
+          <Row
+            state={rows.featureDocs}
+            title={t("featureDocs")}
+            action={<button role="switch" aria-checked={!config.no_feature_docs} aria-label={t("featureDocsLabel")} className={config.no_feature_docs ? styles.switch : styles.switchOn} onClick={() => set({ no_feature_docs: !config.no_feature_docs })} />}
+          >
+            <span>{t("featureDocsBody")}</span>
+            {!config.no_feature_docs && (
+              <input
+                className={styles.input}
+                value={config.feature_docs_dir ?? ""}
+                onChange={(e) => set({ feature_docs_dir: e.target.value || null })}
+                placeholder="docs/features"
+                spellCheck={false}
+                aria-label={t("featureDocsDir")}
+              />
+            )}
+          </Row>
+        )}
+        {rows.commits && (
+          <Row state={rows.commits} title={t("commits")}>
+            <span>{t("commitsBody")}</span>
+            <textarea
+              className={styles.recipe}
+              rows={3}
+              value={config.commit_message ?? ""}
+              onChange={(e) => set({ commit_message: e.target.value || null })}
+              placeholder={"{title}\n\n{summary}"}
+              spellCheck={false}
+              aria-label={t("recipeLabel")}
+            />
+          </Row>
+        )}
+        {rows.branchTitle && (
+          <Row
+            state={rows.branchTitle}
+            title={t("branchTitle")}
+            action={
+              <button
+                role="switch"
+                aria-checked={!config.plain_branches}
+                aria-label={t("branchTitleLabel")}
+                className={config.plain_branches ? styles.switch : styles.switchOn}
+                onClick={() => set({ plain_branches: !config.plain_branches })}
+              />
+            }
+          >
+            <span>{t("commitsHint")}</span>
+          </Row>
+        )}
+        {rows.environments && (
+          <Row state={rows.environments} title={t("environments")}>
+            <Environments value={config.deploy} onChange={(deploy) => set({ deploy })} />
+          </Row>
+        )}
+        {rows.computer && (
+          <Row state={rows.computer} title={t("computer")}>
+            <ComputerApps repo={repo.path} />
+          </Row>
+        )}
+        {rows.design && (
+          <Row state={rows.design} title={t("design")}>
+            {report.design.tokens.length > 0 ? (
+              <span>
+                {t("found")}
+                {report.design.tokens.map((tok, i) => (
+                  <span key={tok}>
+                    {i > 0 && ", "}
+                    <code>{tok}</code>
+                  </span>
+                ))}
+                {t("tokensAfter")}
+                {report.design.components && (
+                  <>
+                    {t("andComponents")}
+                    <code>{report.design.components}</code>
+                    {t("componentsAfter")}
+                  </>
+                )}
+                {report.design.components ? t("foundEndComponents") : t("foundEndTokens")}
+              </span>
+            ) : (
+              t("noTokens")
+            )}
+          </Row>
+        )}
+        {rows.github && (
+          <Row state={rows.github} title="GitHub">
+            <span>{report.github_blocked ?? t("signedIn")}</span>
+            {report.github_blocked?.includes("gh auth login") && <span className={styles.hint}>{t("runIt")}</span>}
+          </Row>
+        )}
+      </ul>
+      <div className={styles.actions}>
+        <Button kind={firstRun ? "primary" : "secondary"} onClick={() => void leave("sample")} disabled={busy}>
           {t("trySample")}
         </Button>
-        <Button onClick={() => save.mutate("feature")} disabled={save.isPending}>
+        <Button onClick={() => void leave("feature")} disabled={busy}>
           {t("startOwn")}
         </Button>
         <span className={styles.spacer} />
@@ -594,26 +701,52 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
   );
 }
 
+function SaveNote({ state, error }: { state: SaveState; error: string | null }) {
+  const t = useT(text);
+  return (
+    <span role="status" className={state === "failed" ? styles.saveFailed : styles.save}>
+      {state === "failed" ? t("notSaved", { why: error ?? "" }) : state === "saved" ? t("saved") : state === "idle" ? "" : t("saving")}
+    </span>
+  );
+}
+
 export function SetupScreen({ repo, onClose }: { repo: RepoInfo; onClose?: () => void }) {
   const t = useT(text);
   const report = useQuery({ queryKey: keys.setup(repo.path), queryFn: () => call("repo.setup", { repo: repo.path }), refetchOnMount: "always" });
+  const kind = useRepoKind(repo.path);
+  const waited = useWaited(repo.path, 6_000);
   const go = useRoute((s) => s.go);
   const sample = useTrySample();
+  const closer = useRef<Closer | null>(null);
+  const [save, setSave] = useState<Saved>({ state: "idle", error: null });
+  const [asking, setAsking] = useState(false);
+  const [firstRun, setFirstRun] = useState<boolean | null>(null);
+  // The form starts from a fresh reading, never a cached one: it saves what it holds.
+  const fresh = report.isFetchedAfterMount ? report.data : undefined;
+  if (firstRun === null && fresh) setFirstRun(!fresh.configured);
+  // Saving marks the repository as set up; the screen stays until it is closed.
+  const keepOpen = useSetupDialog((s) => s.setOpen);
+  useEffect(() => keepOpen(true), [keepOpen]);
   const done = (next: Next) => {
     onClose?.();
-    if (next === "stay") return;
     if (next === "sample") sample.mutate();
-    else go({ name: next === "feature" ? "new" : "features" });
+    else go({ name: "new" });
   };
+  const close = async () => {
+    if (!closer.current || (await closer.current())) onClose?.();
+    else setAsking(true);
+  };
+  const ready = fresh && firstRun !== null && (kind !== undefined || waited);
 
   return (
     <div className={styles.screen}>
       <div className={styles.top} data-tauri-drag-region>
+        <SaveNote state={save.state} error={save.error} />
         <a className={styles.link} href={GUIDE_URL} target="_blank" rel="noreferrer">
           {t("guide")}
         </a>
         {onClose && (
-          <Button kind="ghost" onClick={onClose}>
+          <Button kind="ghost" onClick={() => void close()}>
             {t("close")}
           </Button>
         )}
@@ -622,15 +755,31 @@ export function SetupScreen({ repo, onClose }: { repo: RepoInfo; onClose?: () =>
         <div className={styles.column}>
           <div className={styles.intro}>
             <span className={styles.eyebrow}>{t("settingUp", { name: repo.name })}</span>
-            <h1 className={styles.title}>{report.data?.configured ? t("setupTitle") : t("almost")}</h1>
+            <h1 className={styles.title}>{firstRun === false ? t("setupTitle") : t("almost")}</h1>
             <p className={styles.lead}>{t("lead")}</p>
           </div>
           {report.error && <Notice>{report.error.message}</Notice>}
-          {!report.data && !report.error && <p className={styles.note}>{t("looking")}</p>}
-          {report.data && <Form repo={repo} report={report.data} onDone={done} />}
+          {!ready && !report.error && <p className={styles.note}>{t("looking")}</p>}
+          {ready && <Form repo={repo} report={fresh} noScreens={screenless(kind)} firstRun={firstRun === true} closerRef={closer} onSaveState={setSave} onDone={done} />}
           {sample.error && <Notice onDismiss={() => sample.reset()}>{sample.error.message}</Notice>}
         </div>
       </main>
+      {asking && (
+        <ConfirmDialog title={t("unsavedTitle")} action={t("closeAnyway")} danger onConfirm={() => onClose?.()} onClose={() => setAsking(false)}>
+          <p className={styles.dialogLine}>{t("unsavedBody")}</p>
+          {save.error && <p className={styles.dialogWhy}>{save.error}</p>}
+        </ConfirmDialog>
+      )}
     </div>
   );
+}
+
+/** True once `ms` have passed for this key, so a slow reading of the code can't hold the screen back. */
+function useWaited(key: string, ms: number): boolean {
+  const [done, setDone] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setDone(key), ms);
+    return () => clearTimeout(timer);
+  }, [key, ms]);
+  return done === key;
 }
