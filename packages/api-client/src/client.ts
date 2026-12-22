@@ -39,6 +39,8 @@ import type { Briefing } from "./generated/Briefing";
 import type { ContextHook } from "./generated/ContextHook";
 import type { RuleHere } from "./generated/RuleHere";
 import type { RulesView } from "./generated/RulesView";
+import type { EnforceView } from "./generated/EnforceView";
+import type { CheckKind } from "./generated/CheckKind";
 import type { TidyView } from "./generated/TidyView";
 import type { SearchHit } from "./generated/SearchHit";
 import type { Detection } from "./generated/Detection";
@@ -152,6 +154,7 @@ import type { CommitStatus } from "./generated/CommitStatus";
 import type { FileChange } from "./generated/FileChange";
 import type { ReviewPoint } from "./generated/ReviewPoint";
 import type { ResourcesView } from "./generated/ResourcesView";
+import type { PortsView } from "./generated/PortsView";
 
 export type Results = {
   "daemon.info": DaemonInfo;
@@ -408,6 +411,14 @@ export type Results = {
   "rules.here": RuleHere[];
   "rules.summarise": RulesView;
   "rules.draft": RulesView;
+  "rules.enforce": EnforceView;
+  "rules.check.save": EnforceView;
+  "rules.check.remove": EnforceView;
+  "rules.check.suggest": CheckKind | null;
+  "rules.hooks": EnforceView;
+  "rules.correction.accept": EnforceView;
+  "rules.correction.dismiss": EnforceView;
+  "rules.correction.name": EnforceView;
   "context.get": Briefing;
   "context.pointer": string | null;
   "context.hook": ContextHook;
@@ -548,6 +559,8 @@ export type Results = {
   "resources.stop": null;
   "resources.wake": null;
   "resources.sleep_idle": number;
+  "ports.get": PortsView;
+  "ports.stop": null;
   "session.rewind_preview": RewindPreview;
   "session.rewind": FeatureView;
   "session.undo_rewind": FeatureView;

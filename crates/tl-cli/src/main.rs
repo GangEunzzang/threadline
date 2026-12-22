@@ -1,6 +1,8 @@
 mod args;
 mod attempts;
 mod browser;
+mod check_git;
+mod check_rules;
 mod client;
 mod context_hook;
 mod device;
@@ -188,6 +190,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["browser", rest @ ..] => browser::flags(rest.first().copied()),
         ["device", rest @ ..] => device::flags(rest.first().copied()),
         ["tidy", ..] => &["wait", "all"],
+        ["ports", ..] => &["all"],
         ["feature", "from", ..] => &["new"],
         ["search", ..] => &["all", "no-wait", "rebuild"],
         ["attempts", ..] => &["wait"],
@@ -339,6 +342,10 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             let brief: tl_core::context::Briefing = parse(v.clone())?;
             Ok(Out::new(v, tl_core::context::markdown(&brief).trim_end().to_string()))
         }
+        ["check-rules", ..] => {
+            let o = check_rules::run(&ctx.args)?;
+            Ok(Out { result: o.result, text: o.text, code: o.code })
+        }
         ["rules"] => {
             let repo = ctx.repo()?;
             let v = ctx.call(Request::RulesGet { repo })?;
@@ -346,6 +353,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         }
         ["tidy", verb @ ("accept" | "reject"), ids @ ..] => tidy_decide(ctx, *verb == "accept", ids),
         ["folder" | "worktree", ..] => folder(ctx),
+        ["ports"] | ["ports", _] => ports(ctx),
         ["diff", ..] => diff(ctx),
         ["terminals" | "terminal", rest @ ..] => terminals(ctx, rest),
         ["browser", "notes", rest @ ..] => browser_notes(ctx, rest),
@@ -533,7 +541,7 @@ fn ship(ctx: &mut Ctx) -> Result<Out, Fail> {
     if let Some(why) = blocked {
         return Err(Fail::new("blocked", why));
     }
-    let f: FeatureView = parse(ctx.call(Request::ShipRun { repo, id: id.clone(), method, text: None, draft: Some(ctx.args.flag("draft")) })?)?;
+    let f: FeatureView = parse(ctx.call(Request::ShipRun { repo, id: id.clone(), method, text: None, draft: Some(ctx.args.flag("draft")), allow_rules: None })?)?;
     let text = match f.shipped.as_ref() {
         Some(s) => format!("✓ {id} shipped to {}{}", s.target, s.url.as_deref().map(|u| format!(" · {u}")).unwrap_or_default()),
         None => format!("✓ {id} shipped."),
@@ -582,6 +590,22 @@ fn browser_notes(ctx: &mut Ctx, words: &[&str]) -> Result<Out, Fail> {
     let view: tl_core::app_notes::AppNotesView = parse(v)?;
     let (data, text) = browser::notes_reply(&view, all);
     Ok(Out::new(data, text))
+}
+
+/// Listening ports of the repository's features, of one feature, or with `--all` of every repository.
+fn ports(ctx: &mut Ctx) -> Result<Out, Fail> {
+    let id = match ctx.word(1) {
+        Some(w) => Some(place::feature_id(w).ok_or_else(|| Fail::usage(format!("{w} isn't a feature id. Use one like FEAT-3.")))?),
+        None => None,
+    };
+    let repo = if ctx.args.flag("all") && id.is_none() { None } else { Some(ctx.repo()?) };
+    let v = ctx.call(Request::PortsGet { repo, id: id.clone() })?;
+    let view: tl_core::PortsView = parse(v.clone())?;
+    let none = match &id {
+        Some(id) => format!("Nothing of {id} is listening."),
+        None => "No ports open. Servers started from a feature's terminals, preview, commands and agent runs show here.".to_string(),
+    };
+    Ok(Out::new(v, show::ports(&view, &none)))
 }
 
 fn terminals(ctx: &mut Ctx, words: &[&str]) -> Result<Out, Fail> {

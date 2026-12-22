@@ -254,6 +254,19 @@ GitHub and Gitea have been run end to end against real servers. GitLab, Bitbucke
 
 **Hibernate agents and dev servers idle for** 15 min, 30 min (the default), 1 h or **Never**. A preview server hibernates when the feature's preview, chat and terminal haven't been open for that long; an agent terminal (Claude Code or Codex in a pane) when nothing was typed into it or shown by it. A feature whose agent is working never hibernates, and plain shell terminals keep running. A hibernated feature keeps its chat, files and terminal history: opening the preview starts it again, and opening the terminal tab (or **Wake**) starts the agent again with `claude --resume` or `codex resume`, so the conversation goes on where it was. Hibernated parts stay listed, with the agent session each terminal resumes, even after the background service restarts.
 
+
+### Ports
+
+**Ports** in a feature's header lists the servers that feature is running on this Mac: the port, the address it listens on (`*` is every network interface), the command, who started it, its pid and how long it has been up. The count next to **Ports** is how many are open.
+
+- A server belongs to a feature when something Threadline started for it stands above the listening process: a terminal, an agent terminal, the preview, a command, an agent run or a journey run. A server whose starter has ended still counts while it runs in the feature's folder (**Feature folder**). Other programs on the Mac, and the helper ports Claude Code and Codex keep for themselves, are not listed.
+- Hover or focus a row for its actions: open it in the feature's **Browser** pane, open it in your browser, copy the address, or stop it. Stop asks first; it asks the process to quit and ends it after two seconds if it hasn't. Stopping the preview's or a command's port stops that preview or command, so its pane shows it stopped.
+- When two features want the same port and one of them is listening on it, a line with an orange dot names both: the other one also listens on it (on another address), couldn't start because the address was taken, or has a running preview whose address points at the port, so it shows the first feature's app.
+- **N ports open** in the header of Brief and All work, ⌘K **Ports** and ⌘⌥P (which opens the feature's own Ports while you are on one) list every repository's ports by feature.
+- From a terminal or an agent: `threadline ports`, `threadline ports FEAT-3`, `threadline ports --all`, each with `--json`; over MCP, `list_ports`.
+
+Ports are read with `lsof` and `ps` only while a ports view or count is on screen. Repositories on SSH hosts and cloud machines are left out, and so are ports Docker publishes (they belong to Docker, not to the process in the container).
+
 ### Dictation
 
 Hold **⌥Space** (or the microphone button next to **+**) in the message box, talk, and let go: the words go in where the cursor is. A quick tap starts listening and another tap stops it; **Esc** cancels. The bar above the message box shows the words as they come and how long you've talked.
@@ -489,6 +502,9 @@ Threadline runs your own build and deploy commands. It never hosts your app.
 - Cards at the top need an answer: two files that tell agents opposite things, the same rule stated twice, or a pointer to a file that isn't there. **Point to …** rewrites the pointer in the file; **Settle in a feature** starts a feature with the lines quoted; **Dismiss** hides the card on this Mac.
 - A repository with no instructions of its own offers **Draft AGENTS.md**: an agent reads the code for its commands, layout and conventions, and the draft shows on Docs to accept.
 - Map areas, docs and a feature's spec show **Rules that apply here**: files scoped to the place first, the ones that apply everywhere counted.
+- **Corrections you keep giving**: when you tell agents the same thing more than once ("don't add comments", "I said no comments", "why did you add comments again?"), in a feature's chat or in a session Threadline collected, a card groups them with the quotes and a 6-week trend. If a rule file already says it, the card points there and offers **Enforce**; otherwise it shows the line it would add to `AGENTS.md` (or your `CLAUDE.local.md` with **Personal**) as a diff, and **Add to AGENTS.md** writes it. **Name with agent** asks the agent for a better wording; nothing else here uses an agent.
+- **Enforce** next to a key rule (on the rule's page, or on a correction card) turns it into a check: a pattern added lines may not have (with the files it applies to), a pattern commit messages may not have (such as an AI co-author trailer), branches nobody commits on, files that must change together, the most comments added code may have, or a command that must pass. Checks are kept in `threadline/checks.json`, so the team and CI get them. **Enforced rules** lists each with where it runs, when it last blocked and how often you corrected agents about it.
+- **Install hooks** adds a few lines to the repository's pre-commit, commit-msg and pre-push hooks (husky's scripts in `.husky/` when it uses husky), next to what is already there; **Remove hooks** takes out only those lines. A commit that breaks a rule stops with one line naming the rule and its file. To let it through once, run the same command with `THREADLINE_OVERRIDE=<check id>`; it is logged, and agents can't do it. Threadline's own **Ship** runs the checks too, and CI can with `threadline check-rules --from origin/main`.
 - **Context for agents** at the bottom: `threadline context <area>` (and the MCP tool `get_context`) gives an agent the rules, docs, recent changes and open work for one place. The switch adds a session-start hook for Claude Code and Codex so a session started in this repository is told so in three lines. It is off until you turn it on. See [agents.md](agents.md).
 
 ## Docs
