@@ -10,12 +10,12 @@ import { editorExtensions } from "./nodes";
 import styles from "./Editor.module.css";
 
 const text: Dict<
-  | "placeholder" | "heading" | "summary" | "locked" | "kept" | "blocks" | "noBlock" | "text" | "textHint" | "h1" | "h2" | "h3" | "hHint" | "todo" | "todoHint" | "bullet" | "bulletHint" | "number" | "numberHint"
+  | "placeholder" | "heading" | "summary" | "locked" | "kept" | "lockedNotion" | "keptNotion" | "blocks" | "noBlock" | "text" | "textHint" | "h1" | "h2" | "h3" | "hHint" | "todo" | "todoHint" | "bullet" | "bulletHint" | "number" | "numberHint"
   | "toggle" | "toggleHint" | "quote" | "quoteHint" | "callout" | "calloutHint" | "divider" | "dividerHint" | "code" | "codeHint" | "table" | "tableHint" | "image" | "imageHint" | "page" | "pageHint"
   | "imageAsk" | "pageAsk" | "linkAsk" | "noPage" | "format" | "bold" | "italic" | "strike" | "inlineCode" | "link" | "handle" | "turnInto" | "duplicate" | "delete" | "tableTools" | "rowAdd" | "colAdd" | "rowDel" | "colDel" | "tableDel" | "blockMenu"
 > = {
   en: {
-    placeholder: "Type “/” for blocks", heading: "Heading", summary: "Toggle", locked: "Generated · kept current from the code", kept: "Kept as written", blocks: "Blocks", noBlock: "No block matches.",
+    placeholder: "Type “/” for blocks", heading: "Heading", summary: "Toggle", locked: "Generated · kept current from the code", kept: "Kept as written", lockedNotion: "A page of its own in Notion", keptNotion: "Shown as in Notion", blocks: "Blocks", noBlock: "No block matches.",
     text: "Text", textHint: "Plain writing", h1: "Heading 1", h2: "Heading 2", h3: "Heading 3", hHint: "A section title", todo: "To-do list", todoHint: "Boxes to tick", bullet: "Bulleted list", bulletHint: "A simple list", number: "Numbered list", numberHint: "A list in order",
     toggle: "Toggle", toggleHint: "Hide and show what is inside", quote: "Quote", quoteHint: "Someone’s words", callout: "Callout", calloutHint: "Make it stand out", divider: "Divider", dividerHint: "A line between parts", code: "Code", codeHint: "A block of code",
     table: "Table", tableHint: "Rows and columns", image: "Image", imageHint: "From an address", page: "Page link", pageHint: "Link to another doc",
@@ -25,7 +25,7 @@ const text: Dict<
     tableTools: "Table", rowAdd: "Add row", colAdd: "Add column", rowDel: "Delete row", colDel: "Delete column", tableDel: "Delete table",
   },
   ko: {
-    placeholder: "“/”를 눌러 블록 넣기", heading: "제목", summary: "토글", locked: "자동 생성 · 코드에 맞춰 유지돼요", kept: "쓴 그대로 유지", blocks: "블록", noBlock: "맞는 블록이 없어요.",
+    placeholder: "“/”를 눌러 블록 넣기", heading: "제목", summary: "토글", locked: "자동 생성 · 코드에 맞춰 유지돼요", kept: "쓴 그대로 유지", lockedNotion: "Notion의 별도 문서", keptNotion: "Notion과 같게 표시", blocks: "블록", noBlock: "맞는 블록이 없어요.",
     text: "텍스트", textHint: "일반 글", h1: "제목 1", h2: "제목 2", h3: "제목 3", hHint: "섹션 제목", todo: "할 일 목록", todoHint: "체크할 상자", bullet: "글머리 기호 목록", bulletHint: "간단한 목록", number: "번호 목록", numberHint: "순서가 있는 목록",
     toggle: "토글", toggleHint: "안의 내용을 접고 펼치기", quote: "인용", quoteHint: "누군가의 말", callout: "콜아웃", calloutHint: "눈에 띄게", divider: "구분선", dividerHint: "부분 사이의 선", code: "코드", codeHint: "코드 블록",
     table: "표", tableHint: "행과 열", image: "이미지", imageHint: "주소로 넣기", page: "문서 링크", pageHint: "다른 문서로 연결",
@@ -201,13 +201,15 @@ export type BlockEditorProps = {
   linkTo: (page: PageRef) => string;
   /** Where the click that opened the editor landed, so the caret starts there. */
   at?: { x: number; y: number } | null;
+  /** The document is a Notion page: its blocks keep their Notion ids and what Notion alone can show. */
+  notion?: boolean;
   onReady: (doc: PMNode) => void;
   onChange: (doc: PMNode) => void;
   onEscape: () => void;
 };
 
 /** The block editor: type in place, `/` for blocks, Markdown shortcuts, a handle on every block, a toolbar on selected text. */
-export function BlockEditor({ doc, label, renderRaw, pages, linkTo, at, onReady, onChange, onEscape }: BlockEditorProps) {
+export function BlockEditor({ doc, label, renderRaw, pages, linkTo, at, notion, onReady, onChange, onEscape }: BlockEditorProps) {
   const t = useT(text);
   const [, setTick] = useState(0);
   const [picked, setPicked] = useState(0);
@@ -218,12 +220,12 @@ export function BlockEditor({ doc, label, renderRaw, pages, linkTo, at, onReady,
   const keys = useRef<(e: KeyboardEvent) => boolean>(() => false);
   const [live] = useState(() => latest({ onChange, onReady, onEscape, renderRaw }));
   useEffect(() => live.set({ onChange, onReady, onEscape, renderRaw }));
-  const [extensions] = useState(() => editorExtensions({ placeholder: t("placeholder"), heading: t("heading"), summary: t("summary"), locked: t("locked"), kept: t("kept") }, (raw) => live.get().renderRaw(raw)));
+  const [extensions] = useState(() => editorExtensions({ placeholder: t("placeholder"), heading: t("heading"), summary: t("summary"), locked: t(notion ? "lockedNotion" : "locked"), kept: t(notion ? "keptNotion" : "kept") }, (raw) => live.get().renderRaw(raw), notion));
   const editor = useEditor({
     extensions,
     content: doc,
     editorProps: {
-      attributes: { class: `${docClass("page")} ${styles.surface}`, role: "textbox", "aria-multiline": "true", "aria-label": label, spellcheck: "false" },
+      attributes: { class: `${docClass("page")} ${styles.surface} ${notion ? styles.notionDoc : ""}`, role: "textbox", "aria-multiline": "true", "aria-label": label, spellcheck: "false" },
       handleKeyDown: (_view, e) => keys.current(e),
     },
     onCreate: ({ editor: e }) => live.get().onReady(e.getJSON() as PMNode),

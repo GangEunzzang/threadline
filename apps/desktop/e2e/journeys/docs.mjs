@@ -774,7 +774,9 @@ export default {
       await t.tap(article.getByText("Questions go to support."));
       await t.see(editor);
       await focused();
-      await t.page.keyboard.press("End");
+      const last = editor.locator("p", { hasText: "Questions go to support." });
+      const box = await last.boundingBox();
+      await last.click({ position: { x: box.width - 2, y: box.height - 6 } });
       await t.page.keyboard.type(" Or ask in chat.");
       await saved("Or ask in chat.");
       if (diff().join("\n") !== "-Questions go to support.\n+Questions go to support. Or ask in chat.") throw new Error(`the diff isn't one line:\n${diff().join("\n")}`);
