@@ -117,6 +117,9 @@ for (const t of (rule?.tools ?? []).filter((t) => !t.first)) {
 if (rule?.plan_done) say([{ type: "tool_use", id: "plan2", name: "TodoWrite", input: { todos: rule.plan.map((content, i) => ({ content, status: rule.plan_done[i] ?? "completed" })) } }]);
 const text = rule?.text ?? (rule?.ask ? rule.ask : mode === "plan" ? "Looks clear." : "Done.");
 say([{ type: "text", text }]);
+// A helper left running in the background: the agent reports a result while it waits, then wakes and reports another, as Claude Code does.
+const background = rule?.background;
+if (background) out({ type: "system", subtype: "task_started", task_id: "bg1", tool_use_id: "toolu_bg1", description: background.name ?? "npm test", task_type: "local_bash", is_backgrounded: true });
 const denials = (rule?.refuse ?? []).map((r) => ({ tool_name: r.tool ?? "Bash", tool_input: { command: r.command, file_path: r.path } }));
 out({
   type: "result",
@@ -134,4 +137,20 @@ out({
   permission_denials: denials,
   session_id: session,
 });
+if (background) {
+  await sleep(background.ms ?? 1500);
+  out({ type: "system", subtype: "task_notification", task_id: "bg1", tool_use_id: "toolu_bg1", status: "completed", summary: background.summary ?? "exit 0", usage: { duration_ms: background.ms ?? 1500 } });
+  say([{ type: "text", text: background.text ?? "The tests pass." }]);
+  out({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    result: background.result ?? background.text ?? "The tests pass.",
+    duration_ms: (rule?.sleep_ms ?? 20) + (background.ms ?? 1500),
+    total_cost_usd: background.cost ?? (rule?.cost ?? 0.01) + 0.01,
+    usage: { input_tokens: 200, cache_read_input_tokens: 0, output_tokens: 40 },
+    permission_denials: [],
+    session_id: session,
+  });
+}
 process.exit(rule?.exit ?? 0);

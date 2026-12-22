@@ -84,6 +84,7 @@ function seedRun(repo, { id, at, passed, videos }) {
   return dir;
 }
 
+// why: memory on This Mac is measured only on macOS.
 export const macOnly = ["Memory on This Mac with a report to copy"];
 
 export default {

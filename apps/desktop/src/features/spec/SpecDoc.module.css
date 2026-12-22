@@ -62,3 +62,4 @@
   .grid { grid-template-columns: minmax(0, 1fr); }
   .rail { border-left: 0; border-top: 1px solid var(--tl-line); }
 }
+.chipNone { display: inline-flex; align-items: center; min-height: 26px; color: var(--tl-sub); }

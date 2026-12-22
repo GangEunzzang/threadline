@@ -46,6 +46,7 @@ async function providersLoaded(t) {
   await t.until(async () => !(await t.page.getByText("Looking for Docker, gh and other CLIs…").isVisible()), { timeout: 20_000, what: "the providers to load" });
 }
 
+// why: the offer to install Docker is made only on macOS.
 export const macOnly = [NO_DOCKER];
 
 export default {

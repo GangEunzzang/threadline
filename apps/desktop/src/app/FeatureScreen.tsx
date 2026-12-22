@@ -629,6 +629,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
             repo={repo.path}
             feature={f}
             agents={agents.data ?? []}
+            openSpec={active === "spec" && !shown ? undefined : () => setTab("spec")}
             locked={
               <>
                 <span>{t("locked")}</span>

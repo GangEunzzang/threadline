@@ -1,0 +1,15 @@
+{
+  "inline-style": 0,
+  "journey-fixed-sleep": 26,
+  "journey-raised-timeout": 24,
+  "journey-hand-rolled-poll": 3,
+  "journey-unbounded-loop": 0,
+  "journey-skip-without-reason": 0,
+  "unit-test-skip": 0,
+  "rust-ignored-test": 2,
+  "rust-test-sleep": 31,
+  "request-path-unwrap": 0,
+  "lint-suppression": 31,
+  "todo-without-issue": 0,
+  "duplicate-figure": 0
+}

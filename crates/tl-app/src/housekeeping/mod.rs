@@ -1,8 +1,22 @@
 use tl_core::t;
 use crate::{App, AppError, AppResult};
 use std::path::Path;
-use tl_core::housekeeping::{finished_in, runs_in, Finished, FinishedKind, RunRecord, WorktreeInfo};
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use tl_core::housekeeping::{finished_in, runs_in, side_records, side_runs_from, side_runs_stored, Finished, FinishedKind, RunRecord, SideKind, SideRun, WorktreeInfo};
+use tl_core::ports::{AgentDriver, AgentEvent, AgentSink, PortResult, RunHandle, RunRequest};
 use tl_core::{EventKind, FeatureId};
+
+const SIDE_KEY: &str = "side_runs";
+/// Side runs this process started that haven't ended. One left open in the store by an earlier process has ended.
+static SIDE_LIVE: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static SIDE_WRITE: Mutex<()> = Mutex::new(());
+static SIDE_SEQ: AtomicU64 = AtomicU64::new(0);
+
+fn side_live(id: &str) -> bool {
+    SIDE_LIVE.lock().is_ok_and(|l| l.as_ref().is_some_and(|l| l.contains(id)))
+}
 
 const FINISHED_WINDOW_MS: i64 = 14 * 24 * 3_600_000;
 const FINISHED_MAX: usize = 300;
@@ -35,7 +49,7 @@ impl App {
         path.is_dir().then(|| WorktreeInfo {
             feature: f.id.clone(),
             title: f.title.clone(),
-            branch: format!("thread/{}-{}", f.id.as_str().to_lowercase(), crate::session::slug(&f.title)),
+            branch: tl_core::commit::branch_name(f.id.as_str(), &f.title, !self.plain_branches()),
             path: path.to_string_lossy().into_owned(),
             exists: true,
             shipped: false,
@@ -96,6 +110,74 @@ impl App {
         Ok(())
     }
 
+    fn side_runs(&self) -> Vec<SideRun> {
+        side_runs_from(self.inner.ports.store.local(SIDE_KEY).ok().flatten().as_deref())
+    }
+
+    fn edit_side_run(&self, id: &str, edit: impl FnOnce(&mut SideRun)) {
+        let Ok(_writing) = SIDE_WRITE.lock() else { return };
+        let mut runs = self.side_runs();
+        if let Some(run) = runs.iter_mut().find(|r| r.id == id) {
+            edit(run);
+        }
+        let _ = self.inner.ports.store.set_local(SIDE_KEY, &side_runs_stored(&runs));
+    }
+
+    /// Starts an agent for something other than a feature's spec, design or build, and keeps the run on the ledger:
+    /// what it was for, whether Threadline started it by itself, how long it took and what it cost.
+    pub(crate) fn start_side(&self, kind: SideKind, auto: bool, feature: Option<&FeatureId>, driver: &Arc<dyn AgentDriver>, request: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
+        let now = self.inner.ports.clock.now_ms();
+        let id = format!("{}#{now}-{}", self.repo().display(), SIDE_SEQ.fetch_add(1, Ordering::Relaxed));
+        let run = SideRun { id: id.clone(), kind, auto, feature: feature.cloned(), agent: driver.id().into(), started_ms: now, duration_ms: None, cost_usd: None, ok: None, model: request.model.model.clone(), input_tokens: None, cached_input_tokens: None, output_tokens: None };
+        if let Ok(_writing) = SIDE_WRITE.lock() {
+            let mut runs = self.side_runs();
+            runs.push(run);
+            let _ = self.inner.ports.store.set_local(SIDE_KEY, &side_runs_stored(&runs));
+        }
+        if let Ok(mut live) = SIDE_LIVE.lock() {
+            live.get_or_insert_with(HashSet::new).insert(id.clone());
+        }
+        let (app, key) = (self.clone(), id.clone());
+        let watched: AgentSink = Arc::new(move |event: AgentEvent| {
+            match &event {
+                AgentEvent::Usage(u) => app.edit_side_run(&key, |r| {
+                    r.input_tokens = Some(r.input_tokens.unwrap_or(0) + u.input_tokens);
+                    r.cached_input_tokens = Some(r.cached_input_tokens.unwrap_or(0) + u.cached_input_tokens);
+                    r.output_tokens = Some(r.output_tokens.unwrap_or(0) + u.output_tokens);
+                }),
+                AgentEvent::Context { model: Some(m), .. } => app.edit_side_run(&key, |r| r.model = Some(m.clone())),
+                AgentEvent::Finished { ok, duration_ms, cost_usd, .. } => {
+                    app.edit_side_run(&key, |r| {
+                        r.ok = Some(*ok);
+                        r.duration_ms = Some(*duration_ms);
+                        r.cost_usd = *cost_usd;
+                    });
+                    if let Ok(mut live) = SIDE_LIVE.lock()
+                        && let Some(live) = live.as_mut()
+                    {
+                        live.remove(&key);
+                    }
+                }
+                _ => {}
+            }
+            sink(event);
+        });
+        let started = driver.start(request, watched);
+        if started.is_err() {
+            if let Ok(mut live) = SIDE_LIVE.lock()
+                && let Some(live) = live.as_mut()
+            {
+                live.remove(&id);
+            }
+            if let Ok(_writing) = SIDE_WRITE.lock() {
+                let mut runs = self.side_runs();
+                runs.retain(|r| r.id != id);
+                let _ = self.inner.ports.store.set_local(SIDE_KEY, &side_runs_stored(&runs));
+            }
+        }
+        started
+    }
+
     /// Agent runs in this repository, or of one feature, newest first.
     pub fn runs(&self, only: Option<&FeatureId>, prices: &tl_core::cost::PriceTable) -> AppResult<Vec<RunRecord>> {
         let store = &self.inner.ports.store;
@@ -111,6 +193,8 @@ impl App {
             };
             out.extend(runs_in(&id, &title, &events, self.drafting(&id), prices));
         }
+        let side: Vec<SideRun> = self.side_runs().into_iter().filter(|s| only.is_none_or(|f| s.feature.as_ref() == Some(f))).collect();
+        out.extend(side_records(&side, |f| self.load(f).ok().map(|v| v.title), side_live, prices));
         out.sort_by_key(|r| std::cmp::Reverse(r.started_ms));
         Ok(out)
     }

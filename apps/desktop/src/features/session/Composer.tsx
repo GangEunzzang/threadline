@@ -645,6 +645,7 @@ export function Composer({
           <span className={chat.hint} title={hint}>
             {hint}
           </span>
+          <div className={chat.barBox}>
           <div className={chat.bar}>
             {!asking && (
               <>
@@ -688,6 +689,7 @@ export function Composer({
             <button className={chat.send} aria-label={t("send")} onClick={() => submit()} disabled={!draft.trim() || readingSpec || send.isPending || ask.isPending}>
               <Icon name="send" size={14} />
             </button>
+          </div>
           </div>
         </div>
       </div>

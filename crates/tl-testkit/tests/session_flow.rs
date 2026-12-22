@@ -517,6 +517,28 @@ fn build_replies_report_progress_per_criterion() {
 }
 
 #[test]
+fn a_report_on_a_nested_done_when_is_recorded_one_line_per_item() {
+    let reply = "Done.\n```criteria\n[{\"criterion\":\"The export respects the active filters\",\"status\":\"todo\",\"note\":\"date range is ignored\"},{\"criterion\":\"Orders export as CSV\",\"status\":\"done\",\"note\":\"text/csv\"}]\n```";
+    let (app, prompts, _) = app(vec![AgentEvent::Finished { ok: true, summary: Some(reply.into()), duration_ms: 1, cost_usd: None }]);
+    let f = app.create_feature("Export orders\n\n## Done when\n- Orders export as CSV\n  - One row per order\n  - Dates are ISO 8601\n- The export respects the active filters\n  - Status filter\n").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let view = app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
+    let prompt = prompts.lock().expect("lock")[0].0.clone();
+    assert!(prompt.contains("each of these 2 \"Done when\" items") && prompt.contains(&format!("- [{}] Orders export as CSV\n    One row per order", view.done_when.items[0].id)), "{prompt}");
+    assert_eq!((view.done_when.met, view.done_when.total), (1, 2));
+    assert_eq!(view.done_when.items[1].note, "date range is ignored");
+    let recorded = kinds(&app, &f.id).into_iter().find_map(|k| match k {
+        EventKind::CriteriaReport { items, .. } => Some(items),
+        _ => None,
+    });
+    let recorded = recorded.expect("a report");
+    assert_eq!(recorded.iter().map(|i| i.criterion.as_str()).collect::<Vec<_>>(), vec!["Orders export as CSV", "The export respects the active filters"]);
+    assert_eq!(recorded[0].id, view.done_when.items[0].id);
+    let draft = app.pr_draft(&f.id).expect("drafts");
+    assert!(draft.body.contains("- [x] Orders export as CSV\n- [ ] The export respects the active filters"), "{}", draft.body);
+}
+
+#[test]
 fn terminal_preview_and_attachments() {
     let (app, prompts, _) = app(vec![AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);
     let f = app.create_feature("Cancel reasons").expect("creates");
@@ -1104,7 +1126,7 @@ fn doc_drafts_are_listed_with_agent_runs_but_accepted_edits_are_not() {
     let runs = app.runs(None, &tl_core::cost::PriceTable::standard()).expect("runs");
     let docs: Vec<_> = runs.iter().filter(|r| r.purpose == tl_core::RunPurpose::Docs).collect();
     assert_eq!(docs.len(), 1);
-    assert_eq!((docs[0].feature.clone(), docs[0].ok, docs[0].duration_ms, docs[0].cost_usd), (id, Some(true), Some(5), Some(0.03)));
+    assert_eq!((docs[0].feature.clone(), docs[0].ok, docs[0].duration_ms, docs[0].cost_usd), (Some(id), Some(true), Some(5), Some(0.03)));
     assert!(runs.iter().all(|r| r.agent != "threadline"));
     assert_eq!(runs.len(), 2, "the build and the doc draft");
 }
@@ -1460,7 +1482,8 @@ fn a_release_deploys_smoke_runs_waits_for_approval_and_rolls_back() {
     let deploy_env = &ran.iter().find(|r| r.1 == "deploy staging").expect("deployed").2;
     assert!(deploy_env.contains(&("THREADLINE_REF".into(), r1.commit.clone())));
     assert!(deploy_env.contains(&("DEPLOY_TOKEN".into(), "dtok-FAKE-991".into())), "deploy commands get the repository's variables");
-    assert!(runs.runs.lock().expect("lock").iter().any(|r| r.target == "staging"), "the smoke run is kept as a map run");
+    let kept: Vec<(Option<tl_core::FeatureId>, String)> = runs.runs.lock().expect("lock").iter().map(|r| (r.feature.clone(), r.target.clone())).collect();
+    assert_eq!(kept, [(None, "staging".to_string())], "the smoke run is kept as a map run, and the build's own check doesn't start once the feature has shipped");
     assert_eq!(r1.steps[3].smoke.len(), 1);
 
     app.promote_release(1).expect("promotes");
@@ -3360,10 +3383,10 @@ fn hand_commits_stage_parts_amend_and_rename_the_branch() {
     let vcs = Arc::new(FakeVcs::default());
     let config = Arc::new(MemoryConfig::default());
     let (app, ..) = app_at(&repo, vec![agent], prompts, Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), Arc::default(), None, vcs.clone(), config);
-    let f = app.create_feature("쿠폰 적용").expect("creates");
+    let f = app.create_feature("Coupons 적용").expect("creates");
     app.approve_spec(&f.id).expect("approves");
     app.send_message(&f.id, "Build it", SendOptions::default()).expect("runs");
-    assert_eq!(app.feature(&f.id).expect("loads").last_run.expect("run").branch, "thread/feat-1-kupon-jeokyong");
+    assert_eq!(app.feature(&f.id).expect("loads").last_run.expect("run").branch, "thread/feat-1-coupons");
 
     let status = app.commit_status(&f.id).expect("status");
     assert_eq!(status.files.len(), 1);
@@ -3375,14 +3398,14 @@ fn hand_commits_stage_parts_amend_and_rename_the_branch() {
     assert!(status.files[0].staged.is_some());
 
     let draft = app.commit_draft(&f.id).expect("draft");
-    assert_eq!(draft, "쿠폰 적용\n\n1 file changed (1 modified) in src, +4 -1.");
+    assert_eq!(draft, "Coupons 적용\n\n1 file changed (1 modified) in src, +4 -1.");
     app.save_config(&tl_core::RepoConfig { commit_message: Some("{id}: {title}\n\n{files}".into()), plain_branches: true, ..tl_core::RepoConfig::default() }).expect("saves");
-    assert_eq!(app.commit_draft(&f.id).expect("draft"), "FEAT-1: 쿠폰 적용\n\n- src/lib.rs");
+    assert_eq!(app.commit_draft(&f.id).expect("draft"), "FEAT-1: Coupons 적용\n\n- src/lib.rs");
 
     let status = app.commit(&f.id, "FEAT-1: coupons", false).expect("commits");
     assert!(status.files.is_empty());
     assert_eq!(status.branch, "thread/feat-1", "plain branch names rename the branch before the commit");
-    assert_eq!(vcs.renames.lock().expect("lock").as_slice(), ["thread/feat-1-kupon-jeokyong -> thread/feat-1"]);
+    assert_eq!(vcs.renames.lock().expect("lock").as_slice(), ["thread/feat-1-coupons -> thread/feat-1"]);
     assert_eq!(status.head.expect("own commit").subject, "FEAT-1: coupons");
     app.commit(&f.id, "FEAT-1: coupons, fixed", true).expect("amends");
     let kinds: Vec<_> = app.thread(&f.id).expect("thread").into_iter().map(|e| e.kind).collect();
@@ -3504,6 +3527,13 @@ fn clean_ups_wait_for_review_apply_once_and_rejected_ones_stay_away() {
     let again = app.tidy().expect("runs again");
     assert!(again.proposals.is_empty(), "applied ones are already so and the rejected one stays away");
     assert!(app.accept_tidy(&[obsolete]).expect("accepts").applied == 0);
+
+    use tl_core::housekeeping::SideKind;
+    let ledger = app.runs(None, &tl_core::cost::PriceTable::standard()).expect("runs");
+    let tidies: Vec<_> = ledger.iter().filter(|r| r.side == Some(SideKind::Tidy)).map(|r| (r.auto, r.ok, r.feature.clone())).collect();
+    assert_eq!(tidies.len(), 2, "every run Threadline starts is on the ledger: {ledger:?}");
+    assert!(tidies.contains(&(true, Some(true), None)), "the one it started by itself says so");
+    assert!(tidies.contains(&(false, Some(true), None)));
 }
 
 fn two_agents(vcs: Arc<FakeVcs>) -> (App, Prompts, Prompts) {

@@ -1,6 +1,6 @@
 import type { DocEntry, FeatureView, MapView, ScreenView } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { buildIa, passes, specScreens, specSection, NO_FILTERS } from "./model";
+import { buildIa, passes, saysNoScreens, specScreens, specSection, NO_FILTERS } from "./model";
 
 const map = {
   exists: true,
@@ -25,6 +25,17 @@ describe("specScreens", () => {
     expect(specScreens(spec, refs)).toEqual({ ids: ["checkout", "cart"], fresh: ["Delivery slots", "Nowhere"] });
     expect(specSection(spec, "Risks")).toEqual(["Slow feed"]);
     expect(specSection("A\n\n## Done when\n- \n", "done when")).toEqual([]);
+  });
+});
+
+describe("saysNoScreens", () => {
+  it("reads a line that says there are none, in English or Korean", () => {
+    for (const line of ["None. This is a backend refactor.", "none", "No screens change", "N/A", "없음. 화면 변경이 없는 백엔드 작업이다.", "New: none"]) expect(saysNoScreens(line), line).toBe(true);
+    for (const line of ["Notifications", "No-show list", "Nonexistent page", "Home", "New: Stock alerts"]) expect(saysNoScreens(line), line).toBe(false);
+  });
+
+  it("is not a new screen in the spec", () => {
+    expect(specScreens("X\n\n## Screens\n- None. No screen changes.\n", [])).toEqual({ ids: [], fresh: [] });
   });
 });
 

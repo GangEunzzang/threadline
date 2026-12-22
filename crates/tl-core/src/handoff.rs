@@ -316,8 +316,8 @@ mod tests {
             EventKind::CriteriaReport {
                 purpose: RunPurpose::Build,
                 items: vec![
-                    CriterionStatus { criterion: "Reason is required".into(), status: CriterionState::Done, note: String::new() },
-                    CriterionStatus { criterion: "Reasons are saved".into(), status: CriterionState::Todo, note: "no API yet".into() },
+                    CriterionStatus { id: String::new(), criterion: "Reason is required".into(), status: CriterionState::Done, note: String::new() },
+                    CriterionStatus { id: String::new(), criterion: "Reasons are saved".into(), status: CriterionState::Todo, note: "no API yet".into() },
                 ],
             },
             EventKind::ChecksFinished { command: "pnpm test".into(), ok: false, output: String::new(), duration_ms: 1 },
@@ -389,8 +389,8 @@ mod tests {
             EventKind::CriteriaReport {
                 purpose: RunPurpose::Build,
                 items: vec![
-                    CriterionStatus { criterion: "A valid code lowers the total".into(), status: CriterionState::Done, note: String::new() },
-                    CriterionStatus { criterion: "An expired code shows why".into(), status: CriterionState::Todo, note: "no API".into() },
+                    CriterionStatus { id: String::new(), criterion: "A valid code lowers the total".into(), status: CriterionState::Done, note: String::new() },
+                    CriterionStatus { id: String::new(), criterion: "An expired code shows why".into(), status: CriterionState::Todo, note: "no API".into() },
                 ],
             },
             EventKind::RunFinished { run_id: rid, ok: false, summary: Some("You've hit your usage limit".into()), duration_ms: 1, cost_usd: None },

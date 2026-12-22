@@ -1481,6 +1481,7 @@ fn detail(f: &FeatureView, w: Option<&WorkersView>) -> Value {
         "spec_approved": f.spec_approved,
         "spec": f.spec,
         "criteria": f.criteria,
+        "done_when": f.done_when,
         "questions": f.questions.iter().map(|q| json!({ "id": q.id, "question": q.question, "options": q.options, "answer": q.answer })).collect::<Vec<_>>(),
         "design": design,
         "checks": f.checks.as_ref().map(|c| json!({ "command": c.command, "running": c.running, "ok": c.ok, "stale": c.stale, "output_tail": tail(&c.output, 20) })),

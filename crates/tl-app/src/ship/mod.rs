@@ -77,11 +77,10 @@ impl App {
             body.push_str("## Done when
 
 ");
-            for c in &feature.criteria {
-                let state = feature.progress.as_ref().and_then(|p| p.items.iter().find(|i| i.criterion.trim().eq_ignore_ascii_case(c.trim())));
-                let mark = if state.is_some_and(|s| s.status == tl_core::CriterionState::Done) { "x" } else { " " };
-                body.push_str(&format!("- [{mark}] {c}
-"));
+            for row in &feature.done_when.items {
+                let mark = if row.status == Some(tl_core::CriterionState::Done) { "x" } else { " " };
+                body.push_str(&format!("- [{mark}] {}
+", row.text));
             }
             body.push('\n');
         }
