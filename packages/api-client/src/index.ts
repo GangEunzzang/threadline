@@ -681,6 +681,7 @@ export type { NotionPlace } from "./generated/NotionPlace";
 export type { NotionProblem } from "./generated/NotionProblem";
 export type { NotionPublished } from "./generated/NotionPublished";
 export type { NotionRead } from "./generated/NotionRead";
+export type { DocSaved } from "./generated/DocSaved";
 export type { NotionPage } from "./generated/NotionPage";
 export type { NotionDatabase } from "./generated/NotionDatabase";
 export type { NotionDbRef } from "./generated/NotionDbRef";

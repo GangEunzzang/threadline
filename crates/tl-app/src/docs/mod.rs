@@ -367,6 +367,22 @@ impl App {
         self.inner.ports.docs.read(self.repo(), path)?.or_else(|| self.wiki_text(path)).ok_or_else(|| AppError::Rejected(t!("{path} isn't in the repository anymore.", "{path} 문서가 저장소에 더 이상 없어요.")))
     }
 
+    /// Writes a doc edited by hand, unless the file is no longer the one the edit started from (`base` is its hash then).
+    /// Without `base` the doc is new and must not exist yet.
+    pub fn save_doc(&self, path: &str, text: &str, base: Option<&str>) -> AppResult<tl_core::docs::DocSaved> {
+        use tl_core::docs::{content_hash, DocSaved};
+        let now = self.inner.ports.docs.read(self.repo(), path)?;
+        match (&now, base) {
+            (Some(t), Some(b)) if content_hash(t) == b => {}
+            (None, None) => {}
+            (Some(t), _) => return Ok(DocSaved { saved: false, hash: content_hash(t), theirs: Some(t.clone()) }),
+            (None, Some(_)) => return Err(AppError::Rejected(t!("{path} isn't in the repository anymore.", "{path} 문서가 저장소에 더 이상 없어요."))),
+        }
+        self.inner.ports.docs.write(self.repo(), path, text)?;
+        self.forget_doc_index();
+        Ok(DocSaved { saved: true, hash: content_hash(text), theirs: None })
+    }
+
     pub fn doc_image(&self, path: &str) -> AppResult<String> {
         Ok(self.inner.ports.docs.image(self.repo(), path)?)
     }

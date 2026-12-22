@@ -2832,6 +2832,33 @@
               "pass_when": "Export site shows the pages and the sidebar in a preview that needs nothing installed; exporting writes, for the tool picked, its config with a sidebar grouped Home, Wiki, Tutorials, How-to guides, Reference, Explanation, every page with a title in its front matter, links between pages pointing at the exported pages, Mermaid fences untouched and preview.html; agent instruction files stay out; the repository's own root is refused; threadline docs export does the same from a terminal",
               "watch_out": "Nothing is built or deployed. Links to code files keep their text only, since the code isn't part of the site.",
               "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Edit a doc in place",
+              "steps": [
+                "Open docs/returns.md and click into its text; type",
+                "Press / and pick Heading 2; type [] and > shortcuts",
+                "Select text: Italic from the toolbar, ⌘B, ⌘K for a link",
+                "/table, Add row, undo, Delete table",
+                "A block's handle: Duplicate, Delete, Heading 3",
+                "Select all and delete: the generated section stays",
+                "Esc; tick a to-do while reading; ⌘K opens the palette again",
+                "Reload with unsaved edits: Restore them",
+                "Change the file outside while editing"
+              ],
+              "pass_when": "Clicking a doc's text opens the block editor at the click; every change is saved to the Markdown file within a second and the status says Saved; the file's diff holds only the lines that were edited or added, and text that wasn't touched keeps its bytes (odd list markers, trailing spaces, front matter); / lists the blocks and filters as you type; [] and > make a to-do and a quote; the toolbar and ⌘B/⌘K format the selection without opening the app's palette; a table grows a row and undo takes it back; the handle duplicates, deletes and turns a block into another; a generated section is shown, can't be edited or deleted and is written back byte for byte; a to-do ticks while reading with one character changed; unsaved edits are offered back after a reload; a file changed on disk is never overwritten without asking",
+              "watch_out": "Blocks the editor has no type for (raw HTML, link definitions, mixed lists) are kept as written and shown, not edited. Edits go to the working tree; committing is still yours.",
+              "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Edit a doc on a sparse app",
+              "steps": [
+                "Open the pocket fixture's README → Edit",
+                "Type; Esc"
+              ],
+              "pass_when": "The README opens in the editor from the Edit button, typing changes exactly one line of the file, and Esc shows the saved text",
+              "watch_out": "The caret starts at the top when the editor is opened from the button instead of a click.",
+              "command": "node apps/desktop/e2e/run.mjs docs"
             }
           ]
         },

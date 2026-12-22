@@ -130,3 +130,6 @@
 .page .check:checked { box-shadow: none; background: var(--tl-accent) center / 12px no-repeat; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.4 2.4 4.6-5' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 .page .img { display: block; margin: 6px auto; }
 @media (prefers-reduced-motion: reduce) { .toggleMark svg, .lang { transition: none; } }
+.checkLive { cursor: pointer; }
+.checkLive:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 1px; }
+.page li[data-checked="true"] { color: var(--tl-muted); }

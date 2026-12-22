@@ -642,6 +642,9 @@ pub enum Request {
     DocsGet { repo: String },
     #[serde(rename = "docs.read")]
     DocsRead { repo: String, path: String },
+    /// Saves a doc edited by hand. `base` is the hash of the text the edit started from; a file that changed since is not overwritten.
+    #[serde(rename = "docs.save")]
+    DocsSave { repo: String, path: String, text: String, #[serde(default)] #[ts(optional)] base: Option<String> },
     #[serde(rename = "docs.image")]
     DocsImage { repo: String, path: String },
     #[serde(rename = "docs.search")]

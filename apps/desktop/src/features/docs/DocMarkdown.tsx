@@ -253,6 +253,26 @@ function calloutOf(quote: Tokens.Blockquote): { icon: string; tone?: string; lab
   return null;
 }
 
+const TASK = /^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s/;
+
+/** How many to-do boxes a piece of Markdown holds, counted the way `toggleTask` finds them. */
+export function countTasks(raw: string): number {
+  let fence: string | null = null;
+  let n = 0;
+  for (const line of raw.split("\n")) {
+    const mark = /^\s*(?:>\s*)*(```+|~~~+)/.exec(line)?.[1];
+    if (mark && (!fence || mark.startsWith(fence))) {
+      fence = fence ? null : mark.slice(0, 3);
+      continue;
+    }
+    if (!fence && TASK.test(line)) n++;
+  }
+  return n;
+}
+
+/** Lets the reader's to-do boxes be ticked: `base` is how many boxes come before these blocks in the doc. */
+type Tasks = { base: number; toggle: (n: number) => void };
+
 type Group = { kind: "token"; tok: Token } | { kind: "toggle"; summary: string; open: boolean; inner: Token[] };
 
 /** `<details>` and what it holds, down to its `</details>`, as one toggle; everything else as it came. */
@@ -285,15 +305,32 @@ function grouped(tokens: Token[]): Group[] {
   return out;
 }
 
-function Blocks({ tokens, ctx, ids, marks }: { tokens: Token[]; ctx: DocContext; ids: Map<Token, string>; marks?: (raw: string) => ReactNode }) {
+const sum = (list: { raw: string }[]) => list.reduce((n, x) => n + countTasks(x.raw), 0);
+
+/** How many to-do boxes come before each group, starting from `base`. */
+function taskStarts(groups: Group[], base: number): number[] {
+  const out: number[] = [];
+  let n = base;
+  for (const g of groups) {
+    out.push(n);
+    n += g.kind === "toggle" ? sum(g.inner) : countTasks(g.tok.raw);
+  }
+  return out;
+}
+
+function Blocks({ tokens, ctx, ids, marks, tasks }: { tokens: Token[]; ctx: DocContext; ids: Map<Token, string>; marks?: (raw: string) => ReactNode; tasks?: Tasks }) {
   const t = useT(text);
+  const groups = grouped(tokens);
+  const starts = tasks ? taskStarts(groups, tasks.base) : [];
   return (
     <>
-      {grouped(tokens).map((g, i) => {
+      {groups.map((g, i) => {
+        const before = starts[i] ?? 0;
+        const here = tasks && { base: before, toggle: tasks.toggle };
         if (g.kind === "toggle") {
           return (
             <Toggle key={i} summary={g.summary} open={g.open}>
-              <Blocks tokens={g.inner} ctx={ctx} ids={ids} />
+              <Blocks tokens={g.inner} ctx={ctx} ids={ids} tasks={here} />
             </Toggle>
           );
         }
@@ -302,7 +339,7 @@ function Blocks({ tokens, ctx, ids, marks }: { tokens: Token[]; ctx: DocContext;
         if (mark) {
           return (
             <div key={i} className={styles.marked}>
-              <Blocks tokens={[tok]} ctx={ctx} ids={ids} />
+              <Blocks tokens={[tok]} ctx={ctx} ids={ids} tasks={here} />
               {mark}
             </div>
           );
@@ -346,13 +383,13 @@ function Blocks({ tokens, ctx, ids, marks }: { tokens: Token[]; ctx: DocContext;
               return (
                 <Callout key={i} icon={callout.icon} tone={callout.tone}>
                   {callout.label && <p className={styles.calloutLabel}>{t(callout.label as "note")}</p>}
-                  <Blocks tokens={Lexer.lex(callout.source) as Token[]} ctx={ctx} ids={ids} />
+                  <Blocks tokens={Lexer.lex(callout.source) as Token[]} ctx={ctx} ids={ids} tasks={here} />
                 </Callout>
               );
             }
             return (
               <blockquote key={i}>
-                <Blocks tokens={(tok as Tokens.Blockquote).tokens} ctx={ctx} ids={ids} />
+                <Blocks tokens={(tok as Tokens.Blockquote).tokens} ctx={ctx} ids={ids} tasks={here} />
               </blockquote>
             );
           }
@@ -361,15 +398,28 @@ function Blocks({ tokens, ctx, ids, marks }: { tokens: Token[]; ctx: DocContext;
             const List = l.ordered ? "ol" : "ul";
             return (
               <List key={i} start={l.ordered && typeof l.start === "number" && l.start !== 1 ? l.start : undefined} className={l.items.some((it) => it.task) ? styles.tasks : undefined}>
-                {l.items.map((it, j) => (
-                  <li key={j}>
-                    {l.loose ? (
-                      <Blocks tokens={it.tokens} ctx={ctx} ids={ids} />
+                {l.items.map((it, j) => {
+                  // The item's own box is the first one in its text; boxes of nested lists follow it.
+                  const own = before + sum(l.items.slice(0, j));
+                  const inner = here && { base: own + (it.task ? 1 : 0), toggle: here.toggle };
+                  const box = (k: number, x: Token) =>
+                    here ? (
+                      <input key={k} type="checkbox" checked={(x as Tokens.Checkbox).checked} className={`${styles.check} ${styles.checkLive}`} onChange={() => here.toggle(own)} />
                     ) : (
-                      it.tokens.map((x, k) => (x.type === "text" || x.type === "checkbox" ? <Inline key={k} tokens={[x]} ctx={ctx} /> : <Blocks key={k} tokens={[x]} ctx={ctx} ids={ids} />))
-                    )}
-                  </li>
-                ))}
+                      <Inline key={k} tokens={[x]} ctx={ctx} />
+                    );
+                  // Only nested blocks hold further boxes; the item's own line was counted above.
+                  const nested = (k: number) => (inner?.base ?? 0) + sum(it.tokens.slice(0, k).filter((x) => x.type !== "checkbox" && x.type !== "text"));
+                  return (
+                    <li key={j} data-checked={it.task ? !!it.checked : undefined}>
+                      {it.tokens.map((x, k) => {
+                        if (x.type === "checkbox") return box(k, x);
+                        if (!l.loose && x.type === "text") return <Inline key={k} tokens={[x]} ctx={ctx} />;
+                        return <Blocks key={k} tokens={[x]} ctx={ctx} ids={ids} tasks={inner && { base: nested(k), toggle: inner.toggle }} />;
+                      })}
+                    </li>
+                  );
+                })}
               </List>
             );
           }
@@ -447,7 +497,7 @@ export const tintsClass = styles.tints ?? "";
 export const docClass = (variant?: "page") => (variant === "page" ? `${styles.doc} ${styles.page}` : (styles.doc ?? ""));
 
 /** Read-only rendering of a doc. With `diff`, each block is marked kept, added or removed. `marks` adds something after a top-level block, keyed by its Markdown with whitespace collapsed. */
-export function DocMarkdown({ source, diff, ctx, marks, variant }: { source?: string; diff?: DiffBlock[]; ctx: DocContext; marks?: (raw: string) => ReactNode; variant?: "page" }) {
+export function DocMarkdown({ source, diff, ctx, marks, variant, onToggleTask }: { source?: string; diff?: DiffBlock[]; ctx: DocContext; marks?: (raw: string) => ReactNode; variant?: "page"; onToggleTask?: (n: number) => void }) {
   const t = useT(text);
   const parts = useMemo(
     () => (diff ?? [{ kind: "same" as const, raw: source ?? "" }]).map((d) => ({ kind: d.kind, tokens: Lexer.lex(d.raw) as Token[] })),
@@ -458,7 +508,7 @@ export function DocMarkdown({ source, diff, ctx, marks, variant }: { source?: st
     <div className={docClass(variant)} data-selectable>
       {parts.map((p, i) =>
         p.kind === "same" ? (
-          <Blocks key={i} tokens={p.tokens} ctx={ctx} ids={ids} marks={marks} />
+          <Blocks key={i} tokens={p.tokens} ctx={ctx} ids={ids} marks={marks} tasks={onToggleTask && !diff ? { base: 0, toggle: onToggleTask } : undefined} />
         ) : (
           <div key={i} className={p.kind === "add" ? styles.add : styles.remove}>
             <span className={styles.srOnly}>{p.kind === "add" ? t("added") : t("removed")}</span>

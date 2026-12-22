@@ -68,6 +68,24 @@ pub struct DocHit {
     pub snippet: String,
 }
 
+/// What saving a doc edited by hand did.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct DocSaved {
+    /// False when the file changed since it was opened; nothing was written then.
+    pub saved: bool,
+    /// The hash of the file as it is now, to save against next time.
+    pub hash: String,
+    /// The file's text when it wasn't the text the edit started from.
+    pub theirs: Option<String>,
+}
+
+/// A hash of every byte of a doc, to tell whether the file is still the one an edit started from.
+pub fn content_hash(text: &str) -> String {
+    let h = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3));
+    format!("{h:016x}")
+}
+
 /// A doc edit an agent drafted after a feature shipped. `before` is empty for a new doc.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -596,6 +614,12 @@ pub fn wants_draft(events: &[Event]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn hashes_every_byte_of_a_doc_the_way_the_editor_does() {
+        assert_eq!(super::content_hash("a"), "af63dc4c8601ec8c");
+        assert_ne!(super::content_hash("a\n"), super::content_hash("a"), "a trailing newline is part of the file");
+    }
+
     use super::*;
     use crate::event::FileChange;
     use crate::ids::RunId;
