@@ -6,7 +6,7 @@ const SPEC = "Show the cart count in the header\nCustomers see how many items ar
 /** A Claude Code session started in a terminal in the repository, the way Claude Code keeps it on disk. */
 function seedClaudeSession(t, repo) {
   const cwd = realpathSync(repo);
-  const dir = join(t.work, "home", ".claude", "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"));
+  const dir = join(t.home, ".claude", "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"));
   mkdirSync(dir, { recursive: true });
   const at = (s) => new Date(Date.now() - 3_600_000 + s * 1000).toISOString();
   const lines = [
@@ -20,7 +20,7 @@ function seedClaudeSession(t, repo) {
 /** A longer terminal session: several asks, replies and tool calls, the way Claude Code keeps it on disk. */
 function seedSession(t, repo, id, title, turns) {
   const cwd = realpathSync(repo);
-  const dir = join(t.work, "home", ".claude", "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"));
+  const dir = join(t.home, ".claude", "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"));
   mkdirSync(dir, { recursive: true });
   const at = (s) => new Date(Date.now() - 7_200_000 + s * 1000).toISOString();
   const lines = turns.map((turn, i) =>
@@ -60,7 +60,7 @@ async function twoTurns(t) {
 /** The session file a run of a feature leaves: each run forks the chat, so the file repeats everything before it. */
 function seedRun(t, id, turns) {
   const cwd = realpathSync(t.repo);
-  const dir = join(t.work, "home", ".claude", "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"));
+  const dir = join(t.home, ".claude", "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"));
   mkdirSync(dir, { recursive: true });
   const at = (s) => new Date(Date.now() - 600_000 + s * 1000).toISOString();
   const lines = turns.map((turn, i) =>
