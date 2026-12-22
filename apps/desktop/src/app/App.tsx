@@ -27,6 +27,7 @@ import { useRepoHealth } from "../shared/repoHealth";
 import { RepoUnavailablePage } from "../shared/RepoUnavailable";
 import { keys } from "../shared/queryKeys";
 import { GLOBAL_VIEWS, useRoute, type View } from "../shared/route";
+import { useSessionJump } from "../shared/sessionJump";
 import { CommandPalette } from "./CommandPalette";
 import { startCrashCapture } from "./crashCapture";
 import { useLang, useT, type Dict } from "../shared/i18n";
@@ -173,6 +174,7 @@ function Screens() {
 
 
 function RepoScreens({ repo, view }: { repo: RepoInfo; view: View }) {
+  const sessionJumpAt = useSessionJump((s) => s.at);
   return (
     <>
       {view.name === "work" && <WorkScreen />}
@@ -203,7 +205,7 @@ function RepoScreens({ repo, view }: { repo: RepoInfo; view: View }) {
       {view.name === "releases" && <ReleasesScreen repo={repo} />}
       {view.name === "plugin" && <PluginPanelScreen key={view.id} repo={repo} id={view.id} />}
       {view.name === "automations" && <AutomationsScreen repo={repo} />}
-      {view.name === "sessions" && <SessionsScreen repo={repo} />}
+      {view.name === "sessions" && <SessionsScreen key={`${repo.path}:${sessionJumpAt}`} repo={repo} />}
     </>
   );
 }

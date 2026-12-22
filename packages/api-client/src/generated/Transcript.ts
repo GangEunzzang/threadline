@@ -6,4 +6,8 @@ export type Transcript = { summary: SessionSummary, turns: Array<SessionTurn>,
 /**
  * Older turns left out of `turns`.
  */
-omitted: number, };
+omitted: number, 
+/**
+ * Newer turns left out, when the transcript was opened around an older message.
+ */
+later: number, };

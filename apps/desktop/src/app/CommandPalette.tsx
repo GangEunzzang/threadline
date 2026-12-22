@@ -1,15 +1,18 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { call, type SearchHit } from "@threadline/api-client";
+import { call, type SearchHit, type SessionHit } from "@threadline/api-client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT, type Dict } from "../shared/i18n";
 import { useRoute } from "../shared/route";
 import styles from "./CommandPalette.module.css";
-import { domainHit, filterCommands, hitTarget, mergeResults, score, type Command } from "./palette";
+import { pastedLink } from "../entities/link";
+import { usePendingLink } from "../shared/pendingLink";
+import { useSessionJump } from "../shared/sessionJump";
+import { domainHit, filterCommands, hitTarget, linkRows, mergeResults, score, SESSION_RANK, sessionRow, type Command } from "./palette";
 
-const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "none" | "move" | "open" | "close" | "Features" | "Screens" | "Domains" | "Docs" | "Designs" | "Go to" | "Actions" | "screen" | "doc" | "heading" | "design" | "inDoc" | "domain" | "endpoint" | "table"> = {
+const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "none" | "move" | "open" | "close" | "Features" | "Screens" | "Domains" | "Docs" | "Designs" | "Sessions" | "Links" | "Go to" | "Actions" | "screen" | "doc" | "heading" | "design" | "inDoc" | "domain" | "endpoint" | "table" | "session" | "untitled" | "allSessions" | "allSessionsHint" | "linked" | "collected" | "start" | "startPr" | "startIssue"> = {
   en: {
     palette: "Command palette",
-    placeholder: "Search features, screens, endpoints, docs, pages and actions…",
+    placeholder: "Search features, screens, endpoints, docs, sessions, pages and actions…",
     jumpPlaceholder: "Jump to a feature…",
     search: "Search commands",
     none: "Nothing matches “{query}”.",
@@ -31,10 +34,21 @@ const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "non
     domain: "Domain",
     endpoint: "Endpoint",
     table: "Table",
+    Sessions: "Sessions",
+    session: "Session",
+    untitled: "Untitled session",
+    allSessions: "Search every agent session for “{query}”",
+    allSessionsHint: "Session history",
+    Links: "Links",
+    linked: "Linked",
+    collected: "Collected",
+    start: "New",
+    startPr: "Start a feature from pull request {name}",
+    startIssue: "Start a feature from issue {name}",
   },
   ko: {
     palette: "명령 팔레트",
-    placeholder: "기능, 화면, API, 문서, 페이지, 동작 검색…",
+    placeholder: "기능, 화면, API, 문서, 세션, 페이지, 동작 검색…",
     jumpPlaceholder: "기능으로 바로 가기…",
     search: "명령 검색",
     none: "“{query}”와 맞는 항목이 없어요.",
@@ -53,6 +67,17 @@ const text: Dict<"palette" | "placeholder" | "jumpPlaceholder" | "search" | "non
     heading: "문단",
     design: "디자인",
     inDoc: "{title} 안",
+    Sessions: "세션",
+    session: "세션",
+    untitled: "제목 없는 세션",
+    allSessions: "모든 에이전트 세션에서 “{query}” 찾기",
+    allSessionsHint: "세션 기록",
+    Links: "링크",
+    linked: "연결됨",
+    collected: "수집됨",
+    start: "새로",
+    startPr: "PR {name}에서 기능 시작",
+    startIssue: "이슈 {name}에서 기능 시작",
     domain: "도메인",
     endpoint: "API",
     table: "테이블",
@@ -102,10 +127,61 @@ export function CommandPalette({ commands, only, onClose }: { commands: Command[
       return [{ id: `hit-${h.kind}-${h.key}-${h.anchor ?? ""}`, label: h.title, hint, tag: t(h.kind as "screen"), group: target.group, rank: h.score, run: () => go(target.to) }];
     });
   }, [search.data, search.isPlaceholderData, asked, query, only, go, t]);
+  const repos = useRoute((s) => s.repos);
+  const setRepo = useRoute((s) => s.setRepo);
+  const jumpTo = useSessionJump((s) => s.set);
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    const id = window.setTimeout(() => setSaid(query.trim()), 280);
+    return () => window.clearTimeout(id);
+  }, [query]);
+  const sessions = useQuery({
+    queryKey: ["search-sessions", repo?.path ?? "", repos.map((r) => r.path), said],
+    queryFn: () => call("sessions.search", { search: { query: said, repos: [...new Set([repo?.path ?? "", ...repos.map((r) => r.path)])].filter(Boolean), limit: 6 } }),
+    enabled: !only && !!repo && said.length >= 2,
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
+  });
+  const sessionHits = useMemo(() => {
+    if (!query.trim() || only || !repo || said !== query.trim()) return [];
+    const found = (sessions.isPlaceholderData ? [] : (sessions.data?.hits ?? [])).map((h: SessionHit, i): Command => {
+      const row = sessionRow(h, t("untitled"), repo.path);
+      return {
+        ...row,
+        tag: t("session"),
+        group: "Sessions",
+        rank: SESSION_RANK - i,
+        run: () => {
+          const other = h.repo !== repo.path ? repos.find((r) => r.path === h.repo) : undefined;
+          if (other) setRepo(other);
+          jumpTo({ query: said, open: { agent: h.agent, id: h.id, ...(h.messages[0] ? { n: h.messages[0].n } : {}) } });
+          go({ name: "sessions" });
+        },
+      };
+    });
+    const all: Command = { id: "session-search-all", label: t("allSessions", { query: said }), hint: t("allSessionsHint"), group: "Sessions", rank: SESSION_RANK - 10, run: () => {
+      jumpTo({ query: said });
+      go({ name: "sessions" });
+    } };
+    return found.length > 0 ? [...found.slice(0, 3), all] : [];
+  }, [sessions.data, sessions.isPlaceholderData, said, query, only, repo, repos, setRepo, jumpTo, go, t]);
+  const pasted = !only && !!repo && pastedLink(asked) ? asked : "";
+  const linked = useQuery({ queryKey: ["links-find", repo?.path ?? "", pasted], queryFn: () => call("links.find", { repo: repo?.path ?? "", query: pasted }), enabled: !!pasted, retry: false, staleTime: 15_000 });
+  const setLink = usePendingLink((x) => x.set);
+  const linkHits = useMemo(() => {
+    if (!pasted || pasted !== query.trim() || !linked.data) return [];
+    const pr = linked.data.link.kind === "pull_request";
+    const openLink = (to: { name: "feature"; id: string } | { name: "thread"; id: string } | { name: "new"; link: string }) => {
+      if (to.name !== "new") return go(to);
+      setLink(to.link);
+      go({ name: "new" });
+    };
+    return linkRows(linked.data, pasted, (name) => t(pr ? "startPr" : "startIssue", { name })).map((r, i): Command => ({ id: r.id, label: r.label, hint: r.hint, tag: t(r.tag), group: "Links", rank: 100 - i, run: () => openLink(r.to) }));
+  }, [linked.data, pasted, query, go, setLink, t]);
   const results = useMemo(() => {
     const local = only ? commands.filter((c) => c.group === only) : commands;
-    return (query.trim() ? mergeResults(local, [...hits, ...domainHits], query) : filterCommands(local, query)).slice(0, 40);
-  }, [commands, only, query, hits, domainHits]);
+    return (query.trim() ? mergeResults(local, [...linkHits, ...hits, ...domainHits, ...sessionHits], query) : filterCommands(local, query)).slice(0, 40);
+  }, [commands, only, query, hits, domainHits, sessionHits, linkHits]);
   useEffect(() => {
     ref.current?.showModal();
   }, []);
