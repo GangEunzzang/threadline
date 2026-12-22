@@ -195,6 +195,15 @@ impl Stage for ShipStage {
             Some((ShipMethod::PullRequest, _)) if f.pr_closed => view(self.id(), StageStatus::NeedsYou, Say::new("ship_pr_closed"), t!("Pull request closed", "PR이 닫혔어요")),
             Some((ShipMethod::PullRequest, _)) if f.pr_failing => view(self.id(), StageStatus::Failed, Say::new("ship_ci_failed"), t!("CI checks failed", "CI 점검에 실패했어요")),
             Some((ShipMethod::PullRequest, _)) => view(self.id(), StageStatus::Waiting, Say::new("ship_pr_open"), t!("Pull request open", "PR을 열었어요")),
+            None if f.qa_done() && f.done_when_open.is_some() => {
+                let (met, total) = f.done_when_open.unwrap_or_default();
+                view(
+                    self.id(),
+                    StageStatus::NeedsYou,
+                    Say::new("ship_unmet").with("met", met).with("total", total),
+                    t!("{met} of {total} done-when items met", "완료 조건 {total}개 중 {met}개 충족"),
+                )
+            }
             None if f.qa_done() => view(self.id(), StageStatus::NeedsYou, Say::new("ship_ready"), t!("Ready to ship", "출시할 준비가 됐어요")),
             None => view(self.id(), StageStatus::Waiting, Say::new("waiting"), t!("Waiting", "대기 중이에요")),
         }

@@ -21,6 +21,8 @@ pub struct ThreadFacts {
     pub design_revising: Option<String>,
     pub open_questions: usize,
     pub verified_ok: Option<bool>,
+    /// Met and total "Done when" items, once an agent has reported and some are still open.
+    pub done_when_open: Option<(u32, u32)>,
     pub files_changed: usize,
     /// Design drafts in the changes, counted apart from `files_changed`.
     pub drafts_changed: usize,
@@ -347,7 +349,9 @@ pub struct FeatureView {
     /// Addresses attached to the feature, oldest first.
     #[serde(default)]
     pub references: Vec<crate::links::Reference>,
+    /// The text of each "Done when" item; `done_when` has the same items with the agent's report.
     pub criteria: Vec<String>,
+    pub done_when: crate::spec::DoneWhen,
     pub questions: Vec<QuestionView>,
     pub queued: Vec<QueuedMessage>,
     pub context: Option<crate::model::ContextView>,
@@ -647,7 +651,12 @@ impl FeatureView {
                 }
                 EventKind::CriteriaReport { purpose, items } => {
                     if *purpose == RunPurpose::Verify {
-                        facts.verified_ok = Some(!items.is_empty() && items.iter().all(|i| i.status == crate::spec::CriterionState::Done));
+                        let settled = crate::spec::done_when(&spec, Some(items));
+                        facts.verified_ok = Some(if settled.total == 0 {
+                            !items.is_empty() && items.iter().all(|i| i.status == crate::spec::CriterionState::Done)
+                        } else {
+                            settled.all_met()
+                        });
                     }
                     progress = Some(CriteriaView { purpose: *purpose, items: items.clone(), at_ms: e.at_ms });
                 }
@@ -975,7 +984,12 @@ impl FeatureView {
         let gate = crate::mailbox::open_gate(events);
         facts.gate = gate.is_some();
         facts.open_questions = questions.iter().filter(|q| q.answer.is_none()).count();
-        let criteria = crate::spec::criteria(&spec);
+        let done_when = crate::spec::done_when(&spec, progress.as_ref().map(|p| p.items.as_slice()));
+        let criteria: Vec<String> = done_when.items.iter().map(|r| r.text.clone()).collect();
+        if let Some(p) = progress.as_mut().filter(|_| done_when.total > 0) {
+            p.items = done_when.as_report();
+        }
+        facts.done_when_open = (done_when.reported && done_when.met < done_when.total).then_some((done_when.met, done_when.total));
         let stages: Vec<StageView> = registry().iter().map(|s| s.view(&facts)).collect();
         let group = if stages.iter().any(|s| s.status.wants_attention()) {
             FeatureGroup::NeedsYou
@@ -1009,6 +1023,7 @@ impl FeatureView {
             issue,
             references,
             criteria,
+            done_when,
             reviewing: facts.run_running && facts.run_purpose == RunPurpose::SpecReview,
             questions,
             queued,

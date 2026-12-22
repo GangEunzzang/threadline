@@ -7,6 +7,7 @@ import type { ComputerAccess } from "./ComputerAccess";
 import type { ContextView } from "./ContextView";
 import type { CriteriaView } from "./CriteriaView";
 import type { DesignView } from "./DesignView";
+import type { DoneWhen } from "./DoneWhen";
 import type { FeatureGroup } from "./FeatureGroup";
 import type { FeatureId } from "./FeatureId";
 import type { FileChange } from "./FileChange";
@@ -38,7 +39,11 @@ design_to_build: boolean, worktree_kept: boolean, issue: Issue | null,
 /**
  * Addresses attached to the feature, oldest first.
  */
-references: Array<Reference>, criteria: Array<string>, questions: Array<QuestionView>, queued: Array<QueuedMessage>, context: ContextView | null, 
+references: Array<Reference>, 
+/**
+ * The text of each "Done when" item; `done_when` has the same items with the agent's report.
+ */
+criteria: Array<string>, done_when: DoneWhen, questions: Array<QuestionView>, queued: Array<QueuedMessage>, context: ContextView | null, 
 /**
  * Claude's prompt cache after the latest run; sending before it lapses reuses it.
  */

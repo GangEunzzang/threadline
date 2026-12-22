@@ -47,3 +47,8 @@
 .skelLine[data-w="75"] { width: 75%; }
 .skelLine[data-w="85"] { width: 85%; }
 .skelLine[data-w="90"] { width: 90%; }
+.optionPicked, .optionPassed { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 10px; border-radius: var(--tl-radius-control); border: 1px solid var(--tl-line); font-size: var(--tl-size-meta); box-sizing: border-box; }
+.optionPicked { border-color: var(--tl-accent); background: var(--tl-accent-soft); color: var(--tl-accent-deep); font-weight: var(--tl-weight-medium); }
+.optionPassed { color: var(--tl-muted); }
+.ownAnswer, .ownEmpty { display: flex; align-items: center; gap: 6px; min-height: 30px; box-sizing: border-box; font-size: var(--tl-size-meta); }
+.ownAnswer { padding: 4px 10px; border-radius: var(--tl-radius-control); border: 1px solid var(--tl-accent); background: var(--tl-accent-soft); color: var(--tl-accent-deep); font-weight: var(--tl-weight-medium); }

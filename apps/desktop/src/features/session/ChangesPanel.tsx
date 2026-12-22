@@ -82,11 +82,6 @@ export function ChangesPanel({ repo, feature, wide, onWide, extra }: Props) {
         </div>
       )}
       {send.error && <Notice onDismiss={() => send.reset()}>{send.error.message}</Notice>}
-      {!wide && view === "review" && (
-        <div className={styles.criteria}>
-          <CriteriaList feature={feature} only="build" />
-        </div>
-      )}
       <span className={styles.viewRow}>
         <span className={styles.segment} role="tablist" aria-label={t("view")}>
           <button role="tab" aria-selected={view === "progress"} className={view === "progress" ? styles.segOn : styles.seg} onClick={() => setView("progress")}>
@@ -103,6 +98,11 @@ export function ChangesPanel({ repo, feature, wide, onWide, extra }: Props) {
         </span>
         {extra}
       </span>
+      {!wide && view !== "progress" && (
+        <div className={styles.criteria}>
+          <CriteriaList key={view} feature={feature} only="build" fold />
+        </div>
+      )}
       {view === "progress" ? (
         <ProgressPanel repo={repo} feature={feature} />
       ) : view === "commit" ? (

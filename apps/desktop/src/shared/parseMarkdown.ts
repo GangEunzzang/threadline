@@ -2,7 +2,8 @@ export type Inline = { kind: "text" | "strong" | "code"; text: string };
 export type MdBlock =
   | { kind: "p"; inline: Inline[] }
   | { kind: "h"; inline: Inline[] }
-  | { kind: "ul" | "ol"; items: Inline[][] }
+  | { kind: "ul" | "ol"; items: Inline[][]; depths: number[] }
+  | { kind: "table"; head: Inline[][]; rows: Inline[][][] }
   | { kind: "code"; text: string }
   | { kind: "hr" };
 
@@ -20,6 +21,16 @@ export function parseInline(text: string): Inline[] {
   if (last < text.length) out.push({ kind: "text", text: text.slice(last) });
   return out;
 }
+
+const BULLET = /^([-*+]|\d+\.)\s+/;
+const DIVIDER = /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/;
+
+function cells(line: string): string[] {
+  const inner = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+  return inner.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
+}
+
+const indentOf = (line: string) => (line.match(/^\s*/)?.[0] ?? "").replace(/\t/g, "    ").length;
 
 export function parseMarkdown(src: string): MdBlock[] {
   const lines = src.replace(/\r\n/g, "\n").split("\n");
@@ -43,16 +54,32 @@ export function parseMarkdown(src: string): MdBlock[] {
     } else if (/^#{1,6}\s/.test(trimmed)) {
       flush();
       blocks.push({ kind: "h", inline: parseInline(trimmed.replace(/^#+\s*/, "")) });
-    } else if (/^([-*]|\d+\.)\s+/.test(trimmed)) {
+    } else if (trimmed.includes("|") && DIVIDER.test((lines[i + 1] ?? "").trim()) && (lines[i + 1] ?? "").includes("|")) {
+      flush();
+      const head = cells(trimmed).map(parseInline);
+      const rows: Inline[][][] = [];
+      i++;
+      while (i + 1 < lines.length && (lines[i + 1] ?? "").trim().includes("|")) {
+        const row = cells(lines[++i] ?? "");
+        rows.push(head.map((_, c) => parseInline(row[c] ?? "")));
+      }
+      blocks.push({ kind: "table", head, rows });
+    } else if (BULLET.test(trimmed)) {
       flush();
       const ordered = /^\d+\./.test(trimmed);
       const items: Inline[][] = [];
-      while (i < lines.length && /^([-*]|\d+\.)\s+/.test((lines[i] ?? "").trim())) {
-        items.push(parseInline((lines[i] ?? "").trim().replace(/^([-*]|\d+\.)\s+/, "")));
+      const depths: number[] = [];
+      const levels: number[] = [];
+      while (i < lines.length && BULLET.test((lines[i] ?? "").trim())) {
+        const indent = indentOf(lines[i] ?? "");
+        while (levels.length > 0 && indent < (levels[levels.length - 1] ?? 0)) levels.pop();
+        if (levels.length === 0 || indent > (levels[levels.length - 1] ?? 0)) levels.push(indent);
+        items.push(parseInline((lines[i] ?? "").trim().replace(BULLET, "")));
+        depths.push(Math.min(levels.length - 1, 3));
         i++;
       }
       i--;
-      blocks.push({ kind: ordered ? "ol" : "ul", items });
+      blocks.push({ kind: ordered ? "ol" : "ul", items, depths });
     } else if (!trimmed) {
       flush();
     } else {

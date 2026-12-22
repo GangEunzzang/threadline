@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
+import { buildRule, NESTED_SPEC, shot } from "../lib/doneWhen.mjs";
 import { richShop } from "../lib/rich.mjs";
 
 const SPEC = "Show the cart count in the header\nCustomers see how many items are in the cart.\n\n## Done when\n- The header shows the count";
@@ -314,6 +315,84 @@ export default {
       if (await timer().count()) throw new Error("a timer shows for Codex");
     });
   },
+  "A reply reads cleanly in the chat": async (t) => {
+    await t.open(t.fixture("api"));
+    const chat = t.page.getByRole("region", { name: "Chat with the agent" });
+    await t.step("The agent answers with a table, line notes and a done-when report", async () => {
+      t.scenario([buildRule("done")]);
+      const f = await t.feature(NESTED_SPEC);
+      await t.goFeature(f.id);
+      await t.see(chat.getByText("3 of 3 done-when items met"));
+    });
+    await t.step("The table is a table", async () => {
+      await shot(t, "chat-light");
+      await t.see(chat.getByRole("columnheader", { name: "Scope" }));
+      await t.see(chat.getByRole("cell", { name: "12 passed" }));
+      if (await chat.getByText("|---|").count()) throw new Error("the table shows as raw Markdown");
+    });
+    await t.step("Blocks written for Threadline stay out of the reply", async () => {
+      const said = await chat.innerText();
+      for (const raw of ['"path"', '"criterion"', "```"]) if (said.includes(raw)) throw new Error(`the chat shows ${raw}`);
+      await t.see(chat.getByText("1 note on changed lines. See it in Changes."));
+    });
+    await t.step("Files with the same name show their folder", async () => {
+      for (const [path, label] of [["app/orders/router.py", "orders/router.py"], ["app/customers/router.py", "customers/router.py"], ["app/orders/export.py", "export.py"]]) {
+        const chip = (await chat.locator(`[title="${path}"]`).first().innerText()).trim();
+        if (!chip.startsWith(`${label}\n`) && !chip.startsWith(`${label} `) && !chip.startsWith(`${label}+`)) throw new Error(`${path} shows as "${chip}"`);
+      }
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.see(chat.getByRole("columnheader", { name: "Scope" }));
+      await shot(t, "chat-dark");
+    });
+  },
+
+  "The composer fits a narrow chat": async (t) => {
+    await t.open(t.fixture("pocket"));
+    const divider = t.page.getByRole("separator", { name: /Resize the chat/ });
+    const chat = t.page.getByRole("region", { name: "Chat with the agent" });
+    const fits = async () => {
+      const box = await chat.locator("#composer").evaluate((el) => {
+        const frame = el.closest("div[class*='composer']");
+        const send = [...frame.querySelectorAll("button")].at(-1);
+        const pick = frame.querySelector("button[aria-label^='Agent, model and permissions'] span");
+        const bar = send.parentElement;
+        const f = frame.getBoundingClientRect();
+        const s = send.getBoundingClientRect();
+        return { frame: f.right, send: s.right, sendW: s.width, spill: bar.scrollWidth - bar.clientWidth, pick: pick.clientWidth, cut: pick.scrollWidth - pick.clientWidth, label: pick.textContent };
+      });
+      if (box.send > box.frame - 4 || box.sendW < 28) throw new Error(`Send ends at ${Math.round(box.send)}px in a composer that ends at ${Math.round(box.frame)}px`);
+      if (box.spill > 1) throw new Error(`the composer's row spills ${box.spill}px`);
+      if (box.cut > 1 && box.pick < 44) throw new Error(`the model picker has ${box.pick}px for "${box.label}"`);
+    };
+    await t.step("A Claude run that leaves a weekly limit, context use and an hour-long cache", async () => {
+      t.scenario([{ mode: "edit", match: "Build it", text: "Built it.", limits: { five_hour: 0.42, seven_day: 0.58 }, usage: { input: 14000, output: 300, cache_ttl: "1h" } }]);
+      const f = await t.feature(SPEC);
+      await t.goFeature(f.id);
+      await t.see(t.page.getByRole("timer", { name: /Prompt cache/ }));
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+    });
+    for (const width of [1440, 1180]) {
+      await t.step(`${width}px wide with the chat at its narrowest`, async () => {
+        await t.page.setViewportSize({ width, height: 900 });
+        await t.see(divider);
+        await divider.focus();
+        for (let i = 0; i < 40; i++) await t.page.keyboard.press("ArrowLeft");
+        await t.page.waitForTimeout(300);
+        if ((await chat.boundingBox()).width > 420) throw new Error(`the chat is still ${(await chat.boundingBox()).width}px wide`);
+        await shot(t, `composer-${width}-light`);
+        await fits();
+      });
+    }
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.see(divider);
+      await fits();
+      await shot(t, "composer-dark");
+    });
+  },
+
   "Resize the chat beside the stage": async (t) => {
     await t.open(t.fixture("pocket"));
     const divider = t.page.getByRole("separator", { name: /Resize the chat/ });

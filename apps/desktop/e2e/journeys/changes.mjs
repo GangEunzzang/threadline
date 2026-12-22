@@ -1,4 +1,5 @@
 import { costlyFeature } from "../lib/costs.mjs";
+import { buildRule, NESTED_SPEC, shot } from "../lib/doneWhen.mjs";
 import { showcase, snap } from "../lib/showcase.mjs";
 
 const SCREENS = "A feature shows its screens before and after";
@@ -271,6 +272,96 @@ export default {
       await t.theme("dark");
       await t.tap(t.page.getByRole("tab", { name: /Build/ }));
       await t.see(t.page.getByText("Changed files"));
+    });
+  },
+
+  "Done when counts its top-level items everywhere": async (t) => {
+    await t.open(t.fixture("api"));
+    let f;
+    const panel = () => t.page.getByRole("region", { name: "Done when" });
+    await t.step("An agent builds a spec with nested done-when bullets and reports on its three items", async () => {
+      t.scenario([buildRule("done")]);
+      f = await t.feature(NESTED_SPEC);
+      await t.goFeature(f.id);
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      await t.see(/Claude Code · built in/);
+      await shot(t, "progress-light");
+      await t.see(panel().getByText("3 of 3 met"));
+      if ((await panel().getByRole("listitem").count()) !== 3) throw new Error(`${await panel().getByRole("listitem").count()} done-when rows, not 3`);
+    });
+    await t.step("Each item keeps its sub-bullets and its own evidence", async () => {
+      const second = panel().getByRole("listitem").nth(1);
+      const said = await second.innerText();
+      for (const part of ["The export respects the active filters", "Status filter", "Date range", "status and date range reach the query"]) {
+        if (!said.includes(part)) throw new Error(`the second item reads "${said}"`);
+      }
+    });
+    await t.step("The chat says the same count", async () => {
+      await t.see(t.page.getByRole("region", { name: "Chat with the agent" }).getByText("3 of 3 done-when items met"));
+      const view = await t.rpc("feature.get", { repo: t.repo, id: f.id });
+      if (view.done_when.total !== 3 || view.done_when.met !== 3 || view.criteria.length !== 3) throw new Error(JSON.stringify(view.done_when));
+    });
+    await t.step("On Changes the list folds to one line and the diff gets the room", async () => {
+      await t.tap(t.page.getByRole("tab", { name: /^Changes/ }));
+      await shot(t, "changes-light");
+      await t.see(t.page.getByRole("button", { name: /Done when.*3 of 3 met/ }));
+      if (await panel().getByRole("listitem").count()) throw new Error("the done-when items are open above the diff");
+      const diff = await t.page.getByRole("navigation", { name: "Changed files" }).boundingBox();
+      if (!diff || diff.height < 380) throw new Error(`the diff area is ${Math.round(diff?.height ?? 0)}px tall`);
+      await t.tap(t.page.getByRole("button", { name: /Done when.*3 of 3 met/ }));
+      await t.see(panel().getByText("Status filter"));
+      await t.tap(t.page.getByRole("button", { name: /Done when.*3 of 3 met/ }));
+    });
+    await t.step("Ship's gate agrees and says ready", async () => {
+      await t.tap(t.page.getByRole("tab", { name: /Checks/ }));
+      await t.tap(t.page.getByRole("button", { name: "Mark as verified" }));
+      await t.tap(t.page.getByRole("tab", { name: /Ship/ }));
+      await shot(t, "ship-light");
+      const gate = t.page.getByRole("region", { name: "Ready to merge" }).getByRole("listitem").filter({ hasText: "Every done-when item met" });
+      await t.see(gate.getByText("3 of 3"));
+      await t.see(gate.getByLabel("Done", { exact: true }));
+      await t.see(t.page.getByRole("tab", { name: /Ship/ }).getByText("Ready to ship"));
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("tab", { name: /Build/ }));
+      await t.see(panel().getByText("3 of 3 met"));
+      await shot(t, "progress-dark");
+      await t.tap(t.page.getByRole("tab", { name: /^Changes/ }));
+      await t.see(t.page.getByRole("button", { name: /Done when.*3 of 3 met/ }));
+      await shot(t, "changes-dark");
+      await t.theme("light");
+    });
+  },
+
+  "An unmet done-when item keeps Ship from saying ready": async (t) => {
+    await t.open(t.fixture("api"));
+    let f;
+    await t.step("The agent reports two of three items met", async () => {
+      t.scenario([buildRule("todo")]);
+      f = await t.feature(NESTED_SPEC);
+      await t.goFeature(f.id);
+      await t.see(t.page.getByRole("region", { name: "Chat with the agent" }).getByText("2 of 3 done-when items met"));
+    });
+    await t.step("Checks are verified by hand", async () => {
+      await t.tap(t.page.getByRole("tab", { name: /Checks/ }));
+      await t.tap(t.page.getByRole("button", { name: "Mark as verified" }));
+    });
+    await t.step("Ship names what is left instead of Ready to ship", async () => {
+      await t.tap(t.page.getByRole("tab", { name: /Ship/ }));
+      await shot(t, "ship-unmet-light");
+      const gate = t.page.getByRole("region", { name: "Ready to merge" }).getByRole("listitem").filter({ hasText: "Every done-when item met" });
+      await t.see(gate.getByText("2 of 3"));
+      await t.see(gate.getByLabel("Not done", { exact: true }));
+      await t.see(t.page.getByRole("tab", { name: /Ship/ }).getByText("2 of 3 done-when items met"));
+      if (await t.page.getByText("Ready to ship").count()) throw new Error("Ready to ship shows beside a red gate");
+      await t.see(t.page.getByRole("button", { name: "Merge into main" }));
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.tap(t.page.getByRole("tab", { name: /Ship/ }));
+      await t.see(t.page.getByRole("region", { name: "Ready to merge" }));
+      await shot(t, "ship-unmet-dark");
     });
   },
 

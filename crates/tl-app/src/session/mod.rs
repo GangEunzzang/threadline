@@ -387,7 +387,9 @@ impl App {
                             let _ = app.record(&feature_id, EventKind::SpecQuestions { questions });
                         }
                         RunPurpose::Build | RunPurpose::Verify => {
-                            if let Some(items) = tl_core::spec::criteria_block(&said) {
+                            if let Some(said_items) = tl_core::spec::criteria_block(&said) {
+                                let settled = app.load(&feature_id).map(|f| tl_core::spec::done_when(&f.spec, Some(&said_items))).unwrap_or_default();
+                                let items = if settled.total > 0 { settled.as_report() } else { said_items };
                                 let _ = app.record(&feature_id, EventKind::CriteriaReport { purpose, items });
                             }
                             if purpose == RunPurpose::Build

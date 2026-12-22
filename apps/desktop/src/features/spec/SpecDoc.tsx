@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { DecisionsHere } from "../../entities/decision";
+import { doneWhenOf } from "../../entities/feature";
 import { call, type FeatureView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useMemo, useState } from "react";
-import { iaText, mapScreens, ScreenShot, specScreens, specSection, useFeatureScreens, useMapView } from "../../entities/ia";
+import { iaText, mapScreens, saysNoScreens, ScreenShot, specScreens, specSection, useFeatureScreens, useMapView } from "../../entities/ia";
 import { useFeatureScreenRuns } from "../../entities/map";
 import { RulesHere } from "../../entities/rule";
 import { useT, type Dict } from "../../shared/i18n";
@@ -15,7 +16,7 @@ import { diffLines, parseSpec, specVersions, type SpecVersion } from "./model";
 import styles from "./SpecDoc.module.css";
 
 const text: Dict<
-  | "doneWhen" | "met" | "noReport" | "screens" | "newScreen" | "noScreens" | "decisions" | "noDecisions" | "journeys" | "history" | "v" | "request" | "agent"
+  | "doneWhen" | "met" | "noReport" | "screens" | "newScreen" | "noScreens" | "screensNone" | "decisions" | "noDecisions" | "journeys" | "history" | "v" | "request" | "agent"
   | "person" | "approved" | "current" | "back" | "changes" | "noChanges" | "rail" | "versionOf" | "passed" | "openScreen" | "done" | "partial" | "todo"
 > = {
   en: {
@@ -25,6 +26,7 @@ const text: Dict<
     screens: "Screens",
     newScreen: "New",
     noScreens: "No screens named yet",
+    screensNone: "This feature changes no screens",
     decisions: "Decisions",
     noDecisions: "None yet",
     journeys: "Journeys",
@@ -53,6 +55,7 @@ const text: Dict<
     screens: "화면",
     newScreen: "새 화면",
     noScreens: "아직 정한 화면 없음",
+    screensNone: "화면 변경 없음",
     decisions: "결정",
     noDecisions: "아직 없음",
     journeys: "사용 흐름",
@@ -86,6 +89,12 @@ function Section({ heading, body, screens }: { heading: string; body: string; sc
         <h3 className={styles.heading}>{heading}</h3>
         <div className={styles.chips}>
           {items.map((item) => {
+            if (saysNoScreens(item))
+              return (
+                <span key={item} className={styles.chipNone}>
+                  {item}
+                </span>
+              );
             const hit = screens.find((s) => item.toLowerCase().startsWith(s.name.toLowerCase()) && !/^new\s*:/i.test(item));
             return hit ? (
               <button key={item} className={styles.chip} onClick={() => go({ name: "screen", screen: hit.id })} title={t("openScreen", { name: hit.name })}>
@@ -122,30 +131,25 @@ function Rail({ repo, feature, versions, onVersion }: { repo: string; feature: F
   const runs = useFeatureScreenRuns(repo, feature.id);
   const afterOf = (id: string) => runs.data?.screens.find((x) => x.id === id)?.after;
   const fresh = specScreens(feature.spec, mapScreens(map.data?.map)).fresh;
-  const report = feature.progress;
-  const done = report?.items.filter((i) => i.status === "done").length ?? 0;
+  const doneWhen = doneWhenOf(feature);
   const decisions = specSection(feature.spec, "decisions");
   return (
     <aside className={styles.rail} aria-label={t("rail")}>
       <section className={styles.block}>
         <h3 className={styles.blockTitle}>
           {t("doneWhen")}
-          <span className={styles.blockMeta}>{report ? t("met", { done, total: feature.criteria.length }) : t("noReport")}</span>
+          <span className={styles.blockMeta}>{doneWhen.reported ? t("met", { done: doneWhen.met, total: doneWhen.total }) : t("noReport")}</span>
         </h3>
-        {report && <span className={styles.bar} role="presentation"><span className={styles.barFill} data-pct={Math.round((done / Math.max(1, feature.criteria.length)) * 10) * 10} /></span>}
+        {doneWhen.reported && <span className={styles.bar} role="presentation"><span className={styles.barFill} data-pct={Math.round((doneWhen.met / Math.max(1, doneWhen.total)) * 10) * 10} /></span>}
         <ul className={styles.checks}>
-          {feature.criteria.map((c, i) => {
-            const item = report?.items.find((x) => x.criterion.trim().toLowerCase() === c.trim().toLowerCase()) ?? report?.items[i];
-            const state = item?.status ?? null;
-            return (
-              <li key={c} className={styles.check} title={item?.note || undefined}>
-                <span className={`${styles.mark} ${state ? styles[state] : ""}`} aria-label={state ? t(state) : t("noReport")}>
-                  {state === "done" ? <Icon name="check" size={10} /> : state === "partial" ? "½" : null}
-                </span>
-                <span>{c}</span>
-              </li>
-            );
-          })}
+          {doneWhen.items.map((item) => (
+            <li key={item.id} className={styles.check} title={item.note || undefined}>
+              <span className={`${styles.mark} ${item.status ? styles[item.status] : ""}`} aria-label={item.status ? t(item.status) : t("noReport")}>
+                {item.status === "done" ? <Icon name="check" size={10} /> : item.status === "partial" ? "½" : null}
+              </span>
+              <span>{item.text}</span>
+            </li>
+          ))}
         </ul>
       </section>
       {feature.screen_checks.length > 0 && (
@@ -164,7 +168,7 @@ function Rail({ repo, feature, versions, onVersion }: { repo: string; feature: F
       )}
       <section className={styles.block}>
         <h3 className={styles.blockTitle}>{t("screens")}</h3>
-        {screens.length === 0 && fresh.length === 0 && <p className={styles.empty}>{t("noScreens")}</p>}
+        {screens.length === 0 && fresh.length === 0 && <p className={styles.empty}>{specSection(feature.spec, "screens").some(saysNoScreens) ? t("screensNone") : t("noScreens")}</p>}
         <div className={styles.thumbs}>
           {screens.map((s) => (
             <button key={s.id} className={styles.thumbCard} onClick={() => go({ name: "screen", screen: s.id })}>

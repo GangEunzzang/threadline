@@ -21,6 +21,9 @@ pub enum CriterionState {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct CriterionStatus {
+    /// The item's id from the spec, when the agent echoed it.
+    #[serde(default)]
+    pub id: String,
     pub criterion: String,
     pub status: CriterionState,
     #[serde(default)]
@@ -52,27 +55,203 @@ pub fn template(description: &str) -> String {
     format!("{description}\n\n## Done when\n- \n\n## Out of scope\n- \n")
 }
 
-/// Items under a "Done when" heading, as written.
-pub fn criteria(spec: &str) -> Vec<String> {
+/// One top-level bullet under "Done when". Bullets nested under it are its details, not items of their own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct DoneWhenItem {
+    /// Stable while the item's wording stays the same.
+    pub id: String,
+    pub text: String,
+    pub details: Vec<String>,
+}
+
+/// A "Done when" item with the agent's latest word on it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct DoneWhenRow {
+    pub id: String,
+    pub text: String,
+    pub details: Vec<String>,
+    /// None when the agent hasn't reported on this item.
+    pub status: Option<CriterionState>,
+    pub note: String,
+}
+
+/// The one count of "Done when" every screen shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct DoneWhen {
+    pub items: Vec<DoneWhenRow>,
+    pub met: u32,
+    pub total: u32,
+    /// An agent has reported at least once.
+    pub reported: bool,
+}
+
+impl DoneWhen {
+    pub fn all_met(&self) -> bool {
+        self.reported && self.total > 0 && self.met == self.total
+    }
+
+    /// The rows as a report, one per item, for an event or a prompt.
+    pub fn as_report(&self) -> Vec<CriterionStatus> {
+        self.items
+            .iter()
+            .map(|r| CriterionStatus { id: r.id.clone(), criterion: r.text.clone(), status: r.status.unwrap_or(CriterionState::Todo), note: r.note.clone() })
+            .collect()
+    }
+}
+
+fn bullet(line: &str) -> Option<&str> {
+    let t = line.trim_start();
+    if let Some(rest) = ["- ", "* ", "+ "].iter().find_map(|m| t.strip_prefix(m)) {
+        return Some(rest);
+    }
+    let digits = t.chars().take_while(|c| c.is_ascii_digit()).count();
+    if digits == 0 || digits > 3 {
+        return None;
+    }
+    t[digits..].strip_prefix(". ").or_else(|| t[digits..].strip_prefix(") "))
+}
+
+fn unchecked(item: &str) -> &str {
+    let t = item.trim();
+    ["[ ]", "[x]", "[X]"].iter().find_map(|m| t.strip_prefix(m)).unwrap_or(t).trim()
+}
+
+fn indent(line: &str) -> usize {
+    line.chars().take_while(|c| c.is_whitespace()).map(|c| if c == '\t' { 4 } else { 1 }).sum()
+}
+
+/// Letters and digits only, lower case: two spellings of one item compare equal.
+fn key(text: &str) -> String {
+    unchecked(text).chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect()
+}
+
+fn item_id(key: &str, taken: &[DoneWhenItem]) -> String {
+    let mut hash: u32 = 0x811c_9dc5;
+    for b in key.bytes() {
+        hash = (hash ^ u32::from(b)).wrapping_mul(0x0100_0193);
+    }
+    let base = format!("dw-{:06x}", hash & 0x00ff_ffff);
+    let mut id = base.clone();
+    let mut n = 2;
+    while taken.iter().any(|i| i.id == id) {
+        id = format!("{base}-{n}");
+        n += 1;
+    }
+    id
+}
+
+/// The "Done when" section, read once for every screen and prompt: top-level bullets are the items,
+/// and anything indented under one belongs to it.
+pub fn done_when_items(spec: &str) -> Vec<DoneWhenItem> {
     let mut inside = false;
-    let mut out = Vec::new();
+    let mut base: Option<usize> = None;
+    let mut out: Vec<DoneWhenItem> = Vec::new();
     for line in spec.lines() {
         let t = line.trim();
         if t.starts_with('#') {
             inside = t.trim_start_matches('#').trim().eq_ignore_ascii_case("done when");
+            base = None;
             continue;
         }
-        if !inside {
+        if !inside || t.is_empty() {
             continue;
         }
-        if let Some(item) = t.strip_prefix("- ").or_else(|| t.strip_prefix("* ")) {
-            let item = item.trim_start_matches("[ ]").trim_start_matches("[x]").trim();
-            if !item.is_empty() {
-                out.push(item.to_string());
+        let depth = indent(line);
+        let nested = base.is_some_and(|b| depth > b);
+        match bullet(line).map(unchecked) {
+            Some(text) if !nested => {
+                base = Some(base.map_or(depth, |b| b.min(depth)));
+                if !text.is_empty() {
+                    let id = item_id(&key(text), &out);
+                    out.push(DoneWhenItem { id, text: text.to_string(), details: Vec::new() });
+                }
+            }
+            found => {
+                let detail = found.unwrap_or(t);
+                if let Some(last) = out.last_mut().filter(|_| nested && !detail.is_empty()) {
+                    last.details.push(detail.to_string());
+                }
             }
         }
     }
     out
+}
+
+/// The text of each "Done when" item.
+pub fn criteria(spec: &str) -> Vec<String> {
+    done_when_items(spec).into_iter().map(|i| i.text).collect()
+}
+
+/// Puts a report on the spec's items: by id, then by wording, and by position only when the report has exactly one line per item.
+pub fn done_when(spec: &str, report: Option<&[CriterionStatus]>) -> DoneWhen {
+    let items = done_when_items(spec);
+    let reports = report.unwrap_or_default();
+    let keys: Vec<String> = reports.iter().map(|r| key(&r.criterion)).collect();
+    let mut used = vec![false; reports.len()];
+    let mut hits: Vec<Option<usize>> = vec![None; items.len()];
+    let claim = |hits: &mut Vec<Option<usize>>, used: &mut Vec<bool>, fits: &dyn Fn(&DoneWhenItem, usize) -> bool| {
+        for (i, item) in items.iter().enumerate() {
+            if hits[i].is_none()
+                && let Some(r) = (0..reports.len()).find(|&r| !used[r] && fits(item, r))
+            {
+                hits[i] = Some(r);
+                used[r] = true;
+            }
+        }
+    };
+    claim(&mut hits, &mut used, &|item, r| !reports[r].id.trim().is_empty() && reports[r].id.trim() == item.id);
+    claim(&mut hits, &mut used, &|item, r| !keys[r].is_empty() && keys[r] == key(&item.text));
+    claim(&mut hits, &mut used, &|item, r| {
+        let k = key(&item.text);
+        keys[r].chars().count().min(k.chars().count()) >= 12 && (keys[r].starts_with(&k) || k.starts_with(&keys[r]))
+    });
+    let names_a_detail = |r: usize| items.iter().flat_map(|i| &i.details).any(|d| !keys[r].is_empty() && key(d) == keys[r]);
+    if reports.len() == items.len() {
+        for i in 0..items.len() {
+            if hits[i].is_none() && !used[i] && !names_a_detail(i) {
+                hits[i] = Some(i);
+                used[i] = true;
+            }
+        }
+    }
+    let rows: Vec<DoneWhenRow> = items
+        .into_iter()
+        .zip(hits)
+        .map(|(item, hit)| {
+            let (status, note) = match hit {
+                Some(r) => (Some(reports[r].status), reports[r].note.trim().to_string()),
+                None => (from_details(&item, reports, &keys, &used), String::new()),
+            };
+            DoneWhenRow { id: item.id, text: item.text, details: item.details, status, note }
+        })
+        .collect();
+    let met = rows.iter().filter(|r| r.status == Some(CriterionState::Done)).count() as u32;
+    DoneWhen { total: rows.len() as u32, met, reported: report.is_some(), items: rows }
+}
+
+/// An agent that reported on an item's sub-bullets one by one still reported on the item.
+fn from_details(item: &DoneWhenItem, reports: &[CriterionStatus], keys: &[String], used: &[bool]) -> Option<CriterionState> {
+    let found: Vec<CriterionState> = item
+        .details
+        .iter()
+        .filter_map(|d| {
+            let k = key(d);
+            (0..reports.len()).find(|&r| !used[r] && !k.is_empty() && keys[r] == k).map(|r| reports[r].status)
+        })
+        .collect();
+    if found.is_empty() || found.len() < item.details.len() {
+        return (!found.is_empty()).then_some(CriterionState::Partial);
+    }
+    Some(if found.iter().all(|s| *s == CriterionState::Done) {
+        CriterionState::Done
+    } else if found.iter().all(|s| *s == CriterionState::Todo) {
+        CriterionState::Todo
+    } else {
+        CriterionState::Partial
+    })
 }
 
 pub(crate) fn fenced<'a>(text: &'a str, lang: &str) -> Option<&'a str> {
@@ -164,6 +343,76 @@ mod tests {
         let spec = "Cancel reasons\n\n## Done when\n- People pick a reason\n- [ ] Ops see a weekly count\n- \n\n## Out of scope\n- Refunds\n";
         assert_eq!(criteria(spec), vec!["People pick a reason", "Ops see a weekly count"]);
         assert!(criteria(&template("Just a line")).is_empty());
+    }
+
+    const NESTED: &str = "Export orders\n\n## Done when\n- Orders export as CSV\n  - One row per order\n  - Dates are ISO 8601\n- [ ] The export respects the **active** filters\n    * Status filter\n- A large export streams\n  It never loads every row.\n\n## Out of scope\n- Excel\n";
+
+    fn said(criterion: &str, status: CriterionState, note: &str) -> CriterionStatus {
+        CriterionStatus { id: String::new(), criterion: criterion.into(), status, note: note.into() }
+    }
+
+    #[test]
+    fn nested_bullets_belong_to_their_item() {
+        let items = done_when_items(NESTED);
+        assert_eq!(criteria(NESTED), vec!["Orders export as CSV", "The export respects the **active** filters", "A large export streams"]);
+        assert_eq!(items[0].details, vec!["One row per order", "Dates are ISO 8601"]);
+        assert_eq!(items[1].details, vec!["Status filter"]);
+        assert_eq!(items[2].details, vec!["It never loads every row."]);
+        assert_eq!(done_when(NESTED, None).total, 3);
+        assert!(!done_when(NESTED, None).reported);
+    }
+
+    #[test]
+    fn numbered_and_indented_lists_are_items_too() {
+        let spec = "## Done when\n  1. First\n     - a detail\n  2. Second\n";
+        let items = done_when_items(spec);
+        assert_eq!(items.iter().map(|i| i.text.as_str()).collect::<Vec<_>>(), vec!["First", "Second"]);
+        assert_eq!(items[0].details, vec!["a detail"]);
+    }
+
+    #[test]
+    fn item_ids_follow_the_wording_not_the_position() {
+        let before = done_when_items(NESTED);
+        let after = done_when_items(&NESTED.replace("- Orders export as CSV\n", "- Something new first\n- Orders export as CSV\n"));
+        assert_eq!(before[0].id, after[1].id);
+        assert_eq!(before[2].id, after[3].id);
+        let twice = done_when_items("## Done when\n- Same\n- Same\n");
+        assert_ne!(twice[0].id, twice[1].id);
+    }
+
+    #[test]
+    fn evidence_lands_on_the_item_it_names() {
+        let ids: Vec<String> = done_when_items(NESTED).into_iter().map(|i| i.id).collect();
+        let report = vec![
+            CriterionStatus { id: ids[2].clone(), criterion: "streams".into(), status: CriterionState::Todo, note: "loads every row".into() },
+            said("the export respects the active filters.", CriterionState::Done, "status reaches the query"),
+            said("Orders export as CSV", CriterionState::Done, "text/csv"),
+        ];
+        let view = done_when(NESTED, Some(&report));
+        assert_eq!((view.met, view.total, view.reported), (2, 3, true));
+        assert_eq!(view.items[0].note, "text/csv");
+        assert_eq!(view.items[1].note, "status reaches the query");
+        assert_eq!((view.items[2].status, view.items[2].note.as_str()), (Some(CriterionState::Todo), "loads every row"));
+        assert!(!view.all_met());
+    }
+
+    #[test]
+    fn a_report_of_another_length_is_never_matched_by_position() {
+        let report = vec![said("Rewrote the exporter", CriterionState::Done, "a"), said("Tidied imports", CriterionState::Done, "b")];
+        let view = done_when(NESTED, Some(&report));
+        assert_eq!(view.met, 0);
+        assert!(view.items.iter().all(|r| r.status.is_none() && r.note.is_empty()));
+        let reworded = vec![said("CSV export works", CriterionState::Done, "a"), said("Filters apply", CriterionState::Done, "b"), said("Streaming", CriterionState::Partial, "c")];
+        let view = done_when(NESTED, Some(&reworded));
+        assert_eq!((view.met, view.items[2].note.as_str()), (2, "c"));
+    }
+
+    #[test]
+    fn a_report_on_the_sub_bullets_counts_for_the_item() {
+        let report = vec![said("One row per order", CriterionState::Done, ""), said("Dates are ISO 8601", CriterionState::Done, ""), said("Status filter", CriterionState::Todo, "")];
+        let view = done_when(NESTED, Some(&report));
+        assert_eq!(view.items.iter().map(|r| r.status).collect::<Vec<_>>(), vec![Some(CriterionState::Done), Some(CriterionState::Todo), None]);
+        assert_eq!((view.met, view.total), (1, 3));
     }
 
     #[test]

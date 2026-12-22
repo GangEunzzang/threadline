@@ -473,6 +473,28 @@ fn build_replies_report_progress_per_criterion() {
 }
 
 #[test]
+fn a_report_on_a_nested_done_when_is_recorded_one_line_per_item() {
+    let reply = "Done.\n```criteria\n[{\"criterion\":\"The export respects the active filters\",\"status\":\"todo\",\"note\":\"date range is ignored\"},{\"criterion\":\"Orders export as CSV\",\"status\":\"done\",\"note\":\"text/csv\"}]\n```";
+    let (app, prompts, _) = app(vec![AgentEvent::Finished { ok: true, summary: Some(reply.into()), duration_ms: 1, cost_usd: None }]);
+    let f = app.create_feature("Export orders\n\n## Done when\n- Orders export as CSV\n  - One row per order\n  - Dates are ISO 8601\n- The export respects the active filters\n  - Status filter\n").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    let view = app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
+    let prompt = prompts.lock().expect("lock")[0].0.clone();
+    assert!(prompt.contains("each of these 2 \"Done when\" items") && prompt.contains(&format!("- [{}] Orders export as CSV\n    One row per order", view.done_when.items[0].id)), "{prompt}");
+    assert_eq!((view.done_when.met, view.done_when.total), (1, 2));
+    assert_eq!(view.done_when.items[1].note, "date range is ignored");
+    let recorded = kinds(&app, &f.id).into_iter().find_map(|k| match k {
+        EventKind::CriteriaReport { items, .. } => Some(items),
+        _ => None,
+    });
+    let recorded = recorded.expect("a report");
+    assert_eq!(recorded.iter().map(|i| i.criterion.as_str()).collect::<Vec<_>>(), vec!["Orders export as CSV", "The export respects the active filters"]);
+    assert_eq!(recorded[0].id, view.done_when.items[0].id);
+    let draft = app.pr_draft(&f.id).expect("drafts");
+    assert!(draft.body.contains("- [x] Orders export as CSV\n- [ ] The export respects the active filters"), "{}", draft.body);
+}
+
+#[test]
 fn terminal_preview_and_attachments() {
     let (app, prompts, _) = app(vec![AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);
     let f = app.create_feature("Cancel reasons").expect("creates");
