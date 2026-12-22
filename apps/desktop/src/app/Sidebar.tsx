@@ -9,11 +9,12 @@ import styles from "./Shell.module.css";
 import { showKeys, useBinding } from "../shared/keymap";
 import { panelsOf, usePlugins } from "../entities/plugin";
 import { useUnreadDoneCount } from "../features/work";
+import { usePopover } from "../shared/usePopover";
 
 const text: Dict<
   | "main" | "more" | "jump" | "features" | "waiting" | "designs" | "map" | "releases" | "automations" | "newFeature" | "guide" | "agents" | "settings" | "setup" | "shortcuts" | "docs" | "docsWaiting" | "rules" | "rulesWaiting" | "decisions" | "issues"
   | "sessions" | "plugins" | "pluginStopped"
-  | "everywhere" | "allWork" | "brief" | "needsYou" | "done" | "doneNew"
+  | "everywhere" | "allWork" | "brief" | "needsYou" | "done" | "doneNew" | "work" | "knowledge" | "history" | "newFeatureTitle"
 > = {
   en: {
     main: "Main",
@@ -46,6 +47,10 @@ const text: Dict<
     needsYou: "{n} waiting on you, every repository",
     done: "Done",
     doneNew: "{n} finished, not reviewed",
+    work: "Work",
+    knowledge: "Knowledge",
+    history: "History",
+    newFeatureTitle: "New feature ({keys})",
   },
   ko: {
     main: "메인",
@@ -78,6 +83,10 @@ const text: Dict<
     needsYou: "모든 저장소에서 {n}개가 나를 기다려요",
     done: "완료",
     doneNew: "확인 안 한 완료 {n}개",
+    work: "작업",
+    knowledge: "지식",
+    history: "기록",
+    newFeatureTitle: "새 기능 ({keys})",
   },
 };
 
@@ -87,6 +96,8 @@ export function Sidebar({ connection, waiting, needsYou, docChanges, rulesWaitin
   const t = useT(text);
   const paletteKeys = useBinding("palette");
   const shortcutKeys = useBinding("shortcuts");
+  const newKeys = useBinding("newFeature");
+  const { open: moreOpen, setOpen: setMoreOpen, root: moreRoot, button: moreButton } = usePopover<HTMLDivElement>();
   const guideOpen = useGuide((s) => s.open);
   const setGuide = useGuide((s) => s.setOpen);
   const view = useRoute((s) => s.view);
@@ -95,6 +106,12 @@ export function Sidebar({ connection, waiting, needsYou, docChanges, rulesWaitin
   const navItem = (on: boolean) => ({ className: on ? `${styles.navItem} ${styles.navActive}` : styles.navItem, "aria-current": on ? ("page" as const) : undefined });
   const onFeatures = view.name === "features" || view.name === "inbox" || view.name === "feature";
   const doneNew = useUnreadDoneCount(connection === "connected");
+  const onDone = view.name === "done" || view.name === "review";
+  const onMore = ["agents", "resources", "settings", "bots", "agent-tools", "shortcuts"].includes(view.name);
+  const pick = (fn: () => void) => () => {
+    setMoreOpen(false);
+    fn();
+  };
 
   return (
     <aside className={styles.sidebar} aria-label={t("main")}>
@@ -113,86 +130,98 @@ export function Sidebar({ connection, waiting, needsYou, docChanges, rulesWaitin
             </span>
           )}
         </button>
-        <button {...navItem(view.name === "done" || view.name === "review")} onClick={() => go({ name: "done" })}>
-          <Icon name="inbox" />
-          {t("done")}
-          {doneNew > 0 && (
-            <span className={styles.count} aria-label={t("doneNew", { n: doneNew })}>
-              {doneNew}
-            </span>
-          )}
-        </button>
+        {(doneNew > 0 || onDone) && (
+          <button {...navItem(onDone)} onClick={() => go({ name: "done" })}>
+            <Icon name="inbox" />
+            {t("done")}
+            {doneNew > 0 && (
+              <span className={styles.count} aria-label={t("doneNew", { n: doneNew })}>
+                {doneNew}
+              </span>
+            )}
+          </button>
+        )}
       </nav>
-      <RepoList connected={connection === "connected"} />
       <button className={styles.search} onClick={onPalette}>
         <Icon name="search" size={14} />
         <span className={styles.searchText}>{t("jump")}</span>
         <span className={styles.kbdHint}>{showKeys(paletteKeys)}</span>
       </button>
-      <nav className={styles.nav}>
-        <button {...navItem(onFeatures)} onClick={() => go({ name: "features" })}>
-          <Icon name="features" />
-          {t("features")}
-          {waiting > 0 && (
-            <span className={styles.count} aria-label={t("waiting", { n: waiting })}>
-              {waiting}
-            </span>
-          )}
-        </button>
-        <button {...navItem(view.name === "issues")} onClick={() => go({ name: "issues" })}>
-          <Icon name="issue" />
-          {t("issues")}
-        </button>
-        <button {...navItem(["designs", "design", "system", "system-start", "system-edit"].includes(view.name))} onClick={() => go({ name: "designs" })}>
-          <Icon name="image" />
-          {t("designs")}
-        </button>
-        <button {...navItem(view.name === "map" || view.name === "screen" || view.name === "domain")} onClick={() => go({ name: "map" })}>
-          <Icon name="branch" />
-          {t("map")}
-        </button>
-        <button {...navItem(view.name === "docs")} onClick={() => go({ name: "docs" })}>
-          <Icon name="docs" />
-          {t("docs")}
-          {docChanges > 0 && (
-            <span className={styles.count} aria-label={t("docsWaiting", { n: docChanges })}>
-              {docChanges}
-            </span>
-          )}
-        </button>
-        <button {...navItem(view.name === "rules")} onClick={() => go({ name: "rules" })}>
-          <Icon name="rules" />
-          {t("rules")}
-          {rulesWaiting > 0 && (
-            <span className={styles.count} aria-label={t("rulesWaiting", { n: rulesWaiting })}>
-              {rulesWaiting}
-            </span>
-          )}
-        </button>
-        <button {...navItem(view.name === "decisions")} onClick={() => go({ name: "decisions" })}>
-          <Icon name="decision" />
-          {t("decisions")}
-        </button>
-        <button {...navItem(view.name === "releases")} onClick={() => go({ name: "releases" })}>
-          <Icon name="release" />
-          {t("releases")}
-        </button>
-        <button {...navItem(view.name === "automations")} onClick={() => go({ name: "automations" })}>
-          <Icon name="clock" />
-          {t("automations")}
-        </button>
-        <button {...navItem(view.name === "sessions")} onClick={() => go({ name: "sessions" })}>
-          <Icon name="stack" />
-          {t("sessions")}
-        </button>
-        <button {...navItem(view.name === "new")} onClick={() => go({ name: "new" })}>
-          <Icon name="plus" />
-          {t("newFeature")}
-        </button>
-      </nav>
+      <RepoList connected={connection === "connected"} />
+      <div className={styles.groups}>
+        <nav className={styles.nav} aria-label={t("work")}>
+          <div className={styles.groupHead}>
+            <span className={styles.groupTitle}>{t("work")}</span>
+            <button className={styles.reposAdd} onClick={() => go({ name: "new" })} aria-label={t("newFeature")} aria-current={view.name === "new" ? "page" : undefined} title={t("newFeatureTitle", { keys: showKeys(newKeys) })}>
+              <Icon name="plus" size={13} />
+            </button>
+          </div>
+          <button {...navItem(onFeatures)} onClick={() => go({ name: "features" })}>
+            <Icon name="features" />
+            {t("features")}
+            {waiting > 0 && (
+              <span className={styles.count} aria-label={t("waiting", { n: waiting })}>
+                {waiting}
+              </span>
+            )}
+          </button>
+          <button {...navItem(view.name === "issues")} onClick={() => go({ name: "issues" })}>
+            <Icon name="issue" />
+            {t("issues")}
+          </button>
+          <button {...navItem(["designs", "design", "system", "system-start", "system-edit"].includes(view.name))} onClick={() => go({ name: "designs" })}>
+            <Icon name="image" />
+            {t("designs")}
+          </button>
+          <button {...navItem(view.name === "releases")} onClick={() => go({ name: "releases" })}>
+            <Icon name="release" />
+            {t("releases")}
+          </button>
+        </nav>
+        <nav className={styles.nav} aria-label={t("knowledge")}>
+          <span className={styles.groupTitle}>{t("knowledge")}</span>
+          <button {...navItem(view.name === "map" || view.name === "screen" || view.name === "domain")} onClick={() => go({ name: "map" })}>
+            <Icon name="branch" />
+            {t("map")}
+          </button>
+          <button {...navItem(view.name === "docs")} onClick={() => go({ name: "docs" })}>
+            <Icon name="docs" />
+            {t("docs")}
+            {docChanges > 0 && (
+              <span className={styles.count} aria-label={t("docsWaiting", { n: docChanges })}>
+                {docChanges}
+              </span>
+            )}
+          </button>
+          <button {...navItem(view.name === "rules")} onClick={() => go({ name: "rules" })}>
+            <Icon name="rules" />
+            {t("rules")}
+            {rulesWaiting > 0 && (
+              <span className={styles.count} aria-label={t("rulesWaiting", { n: rulesWaiting })}>
+                {rulesWaiting}
+              </span>
+            )}
+          </button>
+          <button {...navItem(view.name === "decisions")} onClick={() => go({ name: "decisions" })}>
+            <Icon name="decision" />
+            {t("decisions")}
+          </button>
+        </nav>
+        <nav className={styles.nav} aria-label={t("history")}>
+          <span className={styles.groupTitle}>{t("history")}</span>
+          <button {...navItem(view.name === "sessions")} onClick={() => go({ name: "sessions" })}>
+            <Icon name="stack" />
+            {t("sessions")}
+          </button>
+          <button {...navItem(view.name === "automations")} onClick={() => go({ name: "automations" })}>
+            <Icon name="clock" />
+            {t("automations")}
+          </button>
+        </nav>
+      </div>
       {panels.length > 0 && (
         <nav className={styles.nav} aria-label={t("plugins")}>
-          <span className={styles.navHeading}>{t("plugins")}</span>
+          <span className={styles.groupTitle}>{t("plugins")}</span>
           {panels.map((p) => (
             <button key={p.manifest.id} {...navItem(view.name === "plugin" && view.id === p.manifest.id)} onClick={() => go({ name: "plugin", id: p.manifest.id })}>
               <Icon name="bookmark" />
@@ -203,31 +232,41 @@ export function Sidebar({ connection, waiting, needsYou, docChanges, rulesWaitin
         </nav>
       )}
       <div className={styles.spacer} />
-      <nav className={styles.help} aria-label={t("more")}>
-        <button className={`${styles.navItem} ${guideOpen ? styles.navActive : ""}`} onClick={() => setGuide(!guideOpen)} aria-pressed={guideOpen}>
-          <Icon name="help" />
-          {t("guide")}
-        </button>
-        <button {...navItem(view.name === "agents" || view.name === "resources")} onClick={() => go({ name: "agents" })}>
-          <Icon name="agents" />
-          {t("agents")}
-        </button>
-        <button {...navItem(view.name === "settings" || view.name === "bots" || view.name === "agent-tools")} onClick={() => go({ name: "settings" })}>
-          <Icon name="settings" />
-          {t("settings")}
-        </button>
-        <button className={styles.navItem} onClick={onSetup}>
-          <Icon name="folder" />
-          {t("setup")}
-        </button>
-        <button className={styles.navItem} onClick={onShortcuts}>
-          <Icon name="keyboard" />
-          {t("shortcuts")}
-          <span className={styles.kbdHint}>{showKeys(shortcutKeys)}</span>
-        </button>
-      </nav>
       <UpdatePill />
-      <StatusRow connection={connection} />
+      <div className={styles.foot}>
+        <StatusRow connection={connection} />
+        <div className={styles.footMoreWrap} ref={moreRoot}>
+          <button ref={moreButton} className={`${styles.footMore} ${onMore || guideOpen ? styles.footMoreOn : ""}`} aria-label={t("more")} title={t("more")} aria-haspopup="menu" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
+            <Icon name="settings" />
+          </button>
+          {moreOpen && (
+            <div className={styles.footMenu} role="menu" aria-label={t("more")}>
+              <button role="menuitem" className={styles.footItem} aria-current={["settings", "bots", "agent-tools"].includes(view.name) ? "page" : undefined} onClick={pick(() => go({ name: "settings" }))}>
+                <Icon name="settings" />
+                <span className={styles.navLabel}>{t("settings")}</span>
+              </button>
+              <button role="menuitem" className={styles.footItem} aria-current={view.name === "agents" || view.name === "resources" ? "page" : undefined} onClick={pick(() => go({ name: "agents" }))}>
+                <Icon name="agents" />
+                <span className={styles.navLabel}>{t("agents")}</span>
+              </button>
+              <button role="menuitem" className={styles.footItem} onClick={pick(onSetup)}>
+                <Icon name="folder" />
+                <span className={styles.navLabel}>{t("setup")}</span>
+              </button>
+              <button role="menuitem" className={styles.footItem} onClick={pick(onShortcuts)}>
+                <Icon name="keyboard" />
+                <span className={styles.navLabel}>{t("shortcuts")}</span>
+                <span className={styles.kbdHint}>{showKeys(shortcutKeys)}</span>
+              </button>
+              <button role="menuitemcheckbox" aria-checked={guideOpen} className={styles.footItem} onClick={pick(() => setGuide(!guideOpen))}>
+                <Icon name="help" />
+                <span className={styles.navLabel}>{t("guide")}</span>
+                {guideOpen && <Icon name="check" size={12} />}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
     </aside>
   );
 }

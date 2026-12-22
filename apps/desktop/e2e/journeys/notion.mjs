@@ -969,10 +969,11 @@ export default {
     const ids = seedPages(notion);
     const main = t.page.getByRole("article");
     const strip = t.page.getByRole("toolbar", { name: "Docs health" });
-    await t.step("Before Notion is connected, Docs has one quiet link to it and Settings shows Notion’s own N", async () => {
+    const more = t.page.locator("main").getByRole("button", { name: "More", exact: true });
+    await t.step("Before Notion is connected, the Docs ⋯ menu has one quiet link to it and Settings shows Notion’s own N", async () => {
       await t.open(t.fixture());
       await t.nav("Docs");
-      await t.tap(strip.getByRole("button", { name: "Connect Notion" }));
+      await t.more("Connect Notion");
       const pane = t.page.getByRole("region", { name: "Notion", exact: true });
       await t.see(pane.getByRole("heading", { name: "Notion", exact: true }));
       const mark = (await row(t).locator("span[aria-hidden='true']").first().textContent())?.trim();
@@ -990,13 +991,16 @@ export default {
       await t.see("Page and its sub-pages · 5 pages read");
       await shots(t, "settings-notion");
     });
-    await t.step("Docs keeps one line about Notion, with Sync now; the form isn’t in Docs any more", async () => {
+    await t.step("Docs counts the Notion pages and keeps one line about Notion in ⋯, with Sync now; the form isn’t in Docs any more", async () => {
       await t.nav("Docs");
-      await t.see(strip.getByRole("button", { name: /^Notion · 5 pages · Synced / }));
+      await t.see(strip.getByText("Notion 5"));
+      await t.tap(more);
+      await t.see(t.page.getByRole("menuitem", { name: /^Notion · 5 pages · Synced / }));
+      await t.page.keyboard.press("Escape");
       if (await t.page.getByRole("button", { name: "Add pages" }).count()) throw new Error("the Notion form is still in Docs");
       notion.edit(ids.rollback, [b.p("Revert the tag, then tell support.")]);
       const before = (await view(t)).synced_ms;
-      await t.tap(strip.getByRole("button", { name: "Sync now" }));
+      await t.more("Sync now");
       await t.until(async () => {
         const v = await view(t);
         return !v.syncing && v.synced_ms !== before;

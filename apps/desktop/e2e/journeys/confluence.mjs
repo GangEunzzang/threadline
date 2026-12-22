@@ -163,7 +163,10 @@ export default {
     });
     await t.step("Docs has the space in the left nav as Confluence nests it, and one line about it", async () => {
       await t.nav("Docs");
-      await t.see(t.page.getByRole("button", { name: /^Confluence · 5 pages · Synced/ }));
+      await t.see(t.page.getByRole("toolbar", { name: "Docs health" }).getByText("Confluence 5"));
+      await t.tap(t.page.locator("main").getByRole("button", { name: "More", exact: true }));
+      await t.see(t.page.getByRole("menuitem", { name: /^Confluence · 5 pages · Synced/ }));
+      await t.page.keyboard.press("Escape");
       await t.see(leaf(t, "Engineering home"));
       await t.tap(tree(t).getByRole("button", { name: "Expand Engineering home" }));
       await t.see(leaf(t, "Release plan"));
@@ -202,7 +205,7 @@ export default {
       site.edit(ids.rollback, a.doc(a.panel("warning", [a.p("Roll back first, then page the on-call.")])));
       const before = (await view(t)).synced_ms;
       const reads = site.seen.length;
-      await t.tap(t.page.getByRole("button", { name: "Sync Confluence" }));
+      await t.more("Sync Confluence");
       await synced(t, before);
       const bodies = site.seen.slice(reads).filter((r) => /\/api\/v2\/pages\/\d+$/.test(r.path));
       if (bodies.length !== 1) throw new Error(`${bodies.length} pages were read again, not just the one that changed`);
@@ -309,10 +312,10 @@ export default {
   "Confluence on a repository with few docs": async (t) => {
     const site = await serverFor(t.name);
     const ids = seed(site);
-    await t.step("A sparse repository: connect from the Docs strip’s Connect Confluence line", async () => {
+    await t.step("A sparse repository: connect from Connect Confluence in the Docs ⋯ menu", async () => {
       await t.open(t.fixture("pocket"));
       await t.nav("Docs");
-      await t.tap(t.page.getByRole("button", { name: "Connect Confluence" }));
+      await t.more("Connect Confluence");
       await t.see(pane(t).getByRole("heading", { name: "Confluence", exact: true }));
       await t.see(row(t).getByText("Not connected"));
       await shots(t, "pocket-pane-off");

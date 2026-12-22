@@ -200,7 +200,8 @@ export default {
     await t.step("Pick 한국어", async () => {
       await t.tap(t.page.getByRole("radiogroup", { name: "Language", exact: true }).getByRole("radio", { name: "한국어" }));
       await t.see(t.page.getByRole("heading", { name: "모양" }));
-      await t.see(t.page.getByRole("button", { name: "설정", exact: true }).first());
+      await t.see(t.page.locator("aside").getByRole("button", { name: "도움말과 설정", exact: true }));
+      await t.see(t.page.locator("aside").getByRole("navigation", { name: "작업", exact: true }).getByRole("button", { name: "기능", exact: true }));
     });
     await t.step("Section titles are all Korean", async () => {
       const titles = await t.page.locator("main h2").allInnerTexts();

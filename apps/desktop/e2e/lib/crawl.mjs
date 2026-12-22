@@ -139,7 +139,7 @@ function sidebar() {
   if (!side) return [];
   const items = [...side.querySelectorAll("nav button")].filter((b) => !b.hasAttribute("aria-pressed") && b.getBoundingClientRect().height > 0);
   window.__crawlSide = items;
-  return items.map((b) => (b.textContent ?? "").replace(/\s+/g, " ").replace(/\d+$/, "").trim());
+  return items.map((b) => (b.textContent ?? "").replace(/\s+/g, " ").replace(/\d+$/, "").trim() || (b.getAttribute("aria-label") ?? ""));
 }
 
 export class Crawler {
@@ -304,7 +304,22 @@ export class Crawler {
         await this.calm();
       }
     }
+    if (!only) await this.gearPages(label);
     return entries;
+  }
+
+  /** The pages behind the gear menu at the bottom of the sidebar: Settings, then Agents. */
+  async gearPages(label) {
+    for (const i of [0, 1]) {
+      const gear = this.page.locator("aside button[aria-haspopup=menu]").last();
+      await gear.click();
+      const item = this.page.locator("aside [role=menu] button").nth(i);
+      this.where = `${label}${((await item.textContent()) ?? "").trim()}`;
+      this.inDialog = false;
+      await item.click();
+      await this.check("opened", null);
+      await this.explore();
+    }
   }
 
   /** Opens a view by route (e.g. a feature) and explores it. */

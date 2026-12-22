@@ -3,7 +3,7 @@ import { RunHistory } from "../features/session";
 import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureId, type FeatureView, type RepoInfo } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { IssueBadge } from "../entities/linear";
 import { GateCard, isDesignDraft, needOf, useInbox, usePins } from "../entities/feature";
 import { BehindBar, ChangesPanel, ChatColumn, HandoffButton, HandoffDialog, SessionSide, useFeature, useSessionPanel, useSessionSide } from "../features/session";
@@ -20,11 +20,11 @@ import { useCommandHandlers } from "../shared/keymap";
 import { useT, type Dict } from "../shared/i18n";
 import { Notice } from "../shared/Notice";
 import { keys } from "../shared/queryKeys";
-import { ScreenHeader, screenStyles } from "../shared/ScreenHeader";
+import { ScreenHeader } from "../shared/ScreenHeader";
 import { useRoute } from "../shared/route";
 import { OpenInButton } from "../features/open-in";
 import { LinkedRepos } from "../features/projects";
-import { LinksMenu } from "../entities/link";
+import { LinksPanel, linksOf } from "../entities/link";
 import { muteKey, useNotifyPrefs } from "../shared/notifyPrefs";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useSetupDialog } from "../shared/setupDialog";
@@ -47,7 +47,7 @@ type Tool = "preview" | "browser" | "device" | "terminal" | "ports" | "files" | 
 const text: Dict<
   | Tab | "shipped" | "working" | "subChat" | "subBelow" | "subDone" | "subWorking" | "nextStep" | "done" | "inProgress" | "loading"
   | "features" | "mutedTitle" | "muteTitle" | "muted" | "mute" | "preview" | "browser" | "browserTitle" | "agentDriving" | "device" | "deviceTitle" | "agentOnDevice" | "terminal" | "chat" | "locked" | "openSpec" | "details"
-  | "stages" | "waiting" | "limitHit" | "subLimit" | "pickAttempt" | "tryMany" | "tryManyTitle" | "handOff" | "handOffTitle" | "buildMessage" | "writeInChat" | "newFeature" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "workers" | "workersTitle" | "lead" | "leadTitle" | "files" | "filesTitle" | "runs" | "cloud" | "cloudTitle" | "more" | "collected" | "collectedTitle" | "ports" | "portsTitle"
+  | "stages" | "waiting" | "limitHit" | "subLimit" | "pickAttempt" | "tryMany" | "tryManyTitle" | "handOff" | "handOffTitle" | "buildMessage" | "writeInChat" | "newFeature" | "pin" | "pinned" | "pinTitle" | "pinnedTitle" | "pinFailed" | "workers" | "workersTitle" | "lead" | "leadTitle" | "files" | "filesTitle" | "runs" | "cloud" | "cloudTitle" | "more" | "collected" | "collectedTitle" | "ports" | "portsTitle" | "stage" | "stageTitle" | "panes" | "links" | "linksTitle" | "previewTitle" | "terminalTitle" | "runsTitle"
 > = {
   en: {
     spec: "Spec",
@@ -113,6 +113,14 @@ const text: Dict<
     cloudTitle: "Run this feature on a cloud machine",
     ports: "Ports",
     portsTitle: "Servers this feature is running, and their ports",
+    stage: "Stage",
+    stageTitle: "Spec, design, build, checks and ship",
+    panes: "What the right side shows",
+    links: "Links",
+    linksTitle: "Pull requests, issues and pages tied to this feature",
+    previewTitle: "The feature running in a preview",
+    terminalTitle: "A terminal in the feature folder",
+    runsTitle: "Every agent run of this feature, with time and cost",
   },
   ko: {
     spec: "스펙",
@@ -178,8 +186,34 @@ const text: Dict<
     cloudTitle: "이 기능을 클라우드 머신에서 실행",
     ports: "포트",
     portsTitle: "이 기능이 실행 중인 서버와 포트",
+    stage: "단계",
+    stageTitle: "스펙, 디자인, 빌드, 점검, 출시",
+    panes: "오른쪽 창에 보이는 것",
+    links: "링크",
+    linksTitle: "이 기능에 연결된 PR, 이슈, 페이지",
+    previewTitle: "기능을 실행한 미리보기",
+    terminalTitle: "기능 폴더의 터미널",
+    runsTitle: "이 기능의 에이전트 실행 기록, 시간과 비용",
   },
 };
+
+type PaneTitle = "previewTitle" | "browserTitle" | "deviceTitle" | "terminalTitle" | "filesTitle" | "runsTitle" | "workersTitle" | "portsTitle" | "cloudTitle";
+type PaneIcon = "globe" | "pointer" | "phone" | "terminal" | "files" | "clock" | "agents" | "ports" | "cloud";
+
+const PANES: { id: Tool; icon: PaneIcon; title: PaneTitle }[] = [
+  { id: "preview", icon: "globe", title: "previewTitle" },
+  { id: "browser", icon: "pointer", title: "browserTitle" },
+  { id: "device", icon: "phone", title: "deviceTitle" },
+  { id: "terminal", icon: "terminal", title: "terminalTitle" },
+  { id: "files", icon: "files", title: "filesTitle" },
+];
+
+const MORE_PANES: { id: Tool; icon: PaneIcon; title: PaneTitle }[] = [
+  { id: "runs", icon: "clock", title: "runsTitle" },
+  { id: "workers", icon: "agents", title: "workersTitle" },
+  { id: "ports", icon: "ports", title: "portsTitle" },
+  { id: "cloud", icon: "cloud", title: "cloudTitle" },
+];
 
 const TABS: { id: Tab; stage: string }[] = [
   { id: "spec", stage: "spec" },
@@ -442,6 +476,13 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- need is rebuilt each render; its text and ask time say when it changed
   }, [repo.path, f.id, needText, f.asked?.at_ms]);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [linksOpen, setLinksOpen] = useState(false);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const closeLinks = useCallback(() => {
+    setLinksOpen(false);
+    moreButton.current?.focus();
+  }, []);
+  const links = linksOf(f).length;
   const [tryMany, setTryMany] = useState(false);
   const [handingOff, setHandingOff] = useState(false);
   const attemptsOpen = useOpenAttempts(repo.path, f.id);
@@ -486,53 +527,83 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
                 }
               />
             )}
-            <LinksMenu repo={repo.path} feature={f} />
-            {!f.parent && (
-              <Button kind="ghost" title={t("workersTitle")} aria-pressed={shown === "workers"} icon={<Icon name="agents" size={14} />} onClick={() => setTool(shown === "workers" ? null : "workers")}>
-                <span className={screenStyles.toolLabel}>{t("workers")}</span>{f.workers.length > 0 && ` · ${f.workers.length}`}
-              </Button>
-            )}
             {lead && (
               <Button kind="ghost" title={t("leadTitle", { id: lead })} icon={<Icon name="branch" size={14} />} onClick={() => go({ name: "workers", id: lead })}>
                 {t("lead", { id: lead })}
               </Button>
             )}
-            <OpenInButton repo={repo.path} id={f.id} />
-            <span className={styles.toolSep} aria-hidden />
-            <Button kind="ghost" aria-pressed={shown === "preview"} icon={<Icon name="globe" size={14} />} onClick={() => setTool(shown === "preview" ? null : "preview")}>
-              <span className={screenStyles.toolLabel}>{t("preview")}</span>
-            </Button>
-            <Button
-              kind="ghost"
-              aria-pressed={shown === "browser"}
-              title={driving ? t("agentDriving") : t("browserTitle")}
-              icon={<Icon name="pointer" size={14} />}
-              onClick={() => setTool(shown === "browser" ? null : "browser")}
-            >
-              <span className={screenStyles.toolLabel}>{t("browser")}</span>
-              {driving && <span className={styles.driving} aria-label={t("agentDriving")} />}
-            </Button>
-            <Button kind="ghost" aria-pressed={shown === "device"} title={onDevice ? t("agentOnDevice") : t("deviceTitle")} icon={<Icon name="phone" size={14} />} onClick={() => setTool(shown === "device" ? null : "device")}>
-              <span className={screenStyles.toolLabel}>{t("device")}</span>
-              {onDevice && <span className={styles.driving} aria-label={t("agentOnDevice")} />}
-            </Button>
-            <Button kind="ghost" aria-pressed={shown === "files"} title={t("filesTitle")} icon={<Icon name="files" size={14} />} onClick={() => setTool(shown === "files" ? null : "files")}>
-              <span className={screenStyles.toolLabel}>{t("files")}</span>
-            </Button>
-            <Button kind="ghost" aria-pressed={shown === "terminal"} icon={<Icon name="terminal" size={14} />} onClick={() => setTool(shown === "terminal" ? null : "terminal")}>
-              <span className={screenStyles.toolLabel}>{t("terminal")}</span>
-            </Button>
-            <Button kind="ghost" aria-pressed={shown === "ports"} title={t("portsTitle")} icon={<Icon name="ports" size={14} />} onClick={() => setTool(shown === "ports" ? null : "ports")}>
-              <span className={screenStyles.toolLabel}>{t("ports")}</span>
-              {openPorts > 0 && <span className={styles.count}>{openPorts}</span>}
-            </Button>
-            <Button kind="ghost" aria-pressed={shown === "runs"} icon={<Icon name="clock" size={14} />} onClick={() => setTool(shown === "runs" ? null : "runs")}>
-              <span className={screenStyles.toolLabel}>{t("runs")}</span>
-            </Button>
+            {!f.parent && (f.workers.length > 0 || shown === "workers") && (
+              <button className={styles.chip} title={t("workersTitle")} aria-pressed={shown === "workers"} onClick={() => setTool(shown === "workers" ? null : "workers")}>
+                <Icon name="agents" size={12} />
+                {t("workers")}
+                {f.workers.length > 0 && <span className={styles.chipCount}>{f.workers.length}</span>}
+              </button>
+            )}
+            {(openPorts > 0 || shown === "ports") && (
+              <button className={styles.chip} title={t("portsTitle")} aria-pressed={shown === "ports"} onClick={() => setTool(shown === "ports" ? null : "ports")}>
+                <Icon name="ports" size={12} />
+                {t("ports")}
+                {openPorts > 0 && <span className={styles.chipCount}>{openPorts}</span>}
+              </button>
+            )}
+            <span className={styles.panes} role="group" aria-label={t("panes")}>
+              <button className={styles.pane} aria-pressed={!shown && !side} title={t("stageTitle")} onClick={() => setTool(null)}>
+                <Icon name="features" size={14} />
+                <span className={styles.paneLabel}>{t("stage")}</span>
+              </button>
+              {PANES.map((p) => {
+                const busy = p.id === "browser" ? driving : p.id === "device" ? onDevice : false;
+                const busyLabel = p.id === "browser" ? t("agentDriving") : t("agentOnDevice");
+                return (
+                  <button key={p.id} className={styles.pane} aria-pressed={shown === p.id} title={busy ? busyLabel : t(p.title)} onClick={() => setTool(shown === p.id ? null : p.id)}>
+                    <Icon name={p.icon} size={14} />
+                    <span className={styles.paneLabel}>{t(p.id)}</span>
+                    {busy && <span className={styles.driving} aria-label={busyLabel} />}
+                  </button>
+                );
+              })}
+            </span>
+            <OpenInButton repo={repo.path} id={f.id} labelClassName={styles.openLabel} />
             <span className={styles.more} ref={moreRef}>
-              <Button kind="ghost" className={styles.moreButton} aria-label={t("more")} title={t("more")} aria-haspopup="menu" aria-expanded={moreOpen} icon={<Icon name="more" size={14} />} onClick={() => setMoreOpen(!moreOpen)} />
+              <Button ref={moreButton} kind="ghost" className={styles.moreButton} aria-label={t("more")} title={t("more")} aria-haspopup="menu" aria-expanded={moreOpen} icon={<Icon name="more" size={14} />} onClick={() => (setLinksOpen(false), setMoreOpen(!moreOpen))} />
+              {linksOpen && <LinksPanel repo={repo.path} feature={f} onClose={closeLinks} />}
               {moreOpen && (
                 <span className={styles.moreMenu} role="menu" aria-label={t("more")}>
+                  <button
+                    role="menuitem"
+                    className={styles.moreItem}
+                    title={t("linksTitle")}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      setLinksOpen(true);
+                    }}
+                  >
+                    <Icon name="bookmark" size={14} />
+                    <span className={styles.moreLabel}>{t("links")}</span>
+                    {links > 0 && <span className={styles.moreCount}>{links}</span>}
+                  </button>
+                  {MORE_PANES.filter((p) => p.id !== "workers" || !f.parent).map((p) => {
+                    const n = p.id === "workers" ? f.workers.length : p.id === "ports" ? openPorts : 0;
+                    return (
+                      <button
+                        key={p.id}
+                        role="menuitemcheckbox"
+                        aria-checked={shown === p.id}
+                        className={styles.moreItem}
+                        title={t(p.title)}
+                        onClick={() => {
+                          setTool(shown === p.id ? null : p.id);
+                          setMoreOpen(false);
+                        }}
+                      >
+                        <Icon name={p.icon} size={14} />
+                        <span className={styles.moreLabel}>{t(p.id)}</span>
+                        {n > 0 && <span className={styles.moreCount}>{n}</span>}
+                        {shown === p.id && <Icon name="check" size={12} />}
+                      </button>
+                    );
+                  })}
+                  <span className={styles.moreRule} role="separator" />
                   {f.spec_approved && (
                     <button
                       role="menuitem"
@@ -575,20 +646,7 @@ function Workspace({ repo, f }: { repo: RepoInfo; f: FeatureView }) {
                       <span className={styles.moreLabel}>{t("collected")}</span>
                     </button>
                   )}
-                  <button
-                    role="menuitemcheckbox"
-                    aria-checked={shown === "cloud"}
-                    className={styles.moreItem}
-                    title={t("cloudTitle")}
-                    onClick={() => {
-                      setTool(shown === "cloud" ? null : "cloud");
-                      setMoreOpen(false);
-                    }}
-                  >
-                    <Icon name="cloud" size={14} />
-                    <span className={styles.moreLabel}>{t("cloud")}</span>
-                    {shown === "cloud" && <Icon name="check" size={12} />}
-                  </button>
+                  {(f.spec_approved || canTryMany || f.adopted_thread) && <span className={styles.moreRule} role="separator" />}
                   <button
                     role="menuitemcheckbox"
                     aria-checked={pinned}

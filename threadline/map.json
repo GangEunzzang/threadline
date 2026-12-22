@@ -140,7 +140,7 @@
             {
               "name": "Change the checks command later",
               "steps": [
-                "Sidebar → Repository setup",
+                "Sidebar gear → Repository setup",
                 "Change the checks command",
                 "Close",
                 "Open it again in dark and in Korean"
@@ -201,7 +201,7 @@
             {
               "name": "Get an Android emulator ready for map runs",
               "steps": [
-                "Sidebar → Repository setup",
+                "Sidebar gear → Repository setup",
                 "Device for map runs → Android",
                 "Install the SDK with Homebrew, then adb and the emulator",
                 "Create a virtual device",
@@ -253,7 +253,7 @@
               "name": "Review finished work in the Done inbox",
               "steps": [
                 "Two repositories; one feature built by the stand-in agent",
-                "Sidebar → Done",
+                "All work → Done inbox (or Done in the sidebar while something is unreviewed)",
                 "Select it → Mark reviewed",
                 "All → Select all → Archive → Undo",
                 "Mark unread → Mark all reviewed",
@@ -547,7 +547,7 @@
                 "A repository whose origin has the pull request's branch; gh is a stand-in",
                 "⌘K → paste the pull request's address → Enter",
                 "Start from this pull request",
-                "Links on the feature: attach and detach an address",
+                "⋯ → Links on the feature: attach and detach an address",
                 "⌘K → paste the address again",
                 "New feature → paste an issue's address"
               ],
@@ -561,7 +561,7 @@
                 "The sparse pocket repository → New feature",
                 "Type ABC-123",
                 "Start from this issue with no tracker connected",
-                "A feature → Links"
+                "A feature → ⋯ → Links"
               ],
               "pass_when": "The card names the issue, the failed start says what to connect with a way to Settings, and a feature without links says so",
               "watch_out": "",
@@ -669,6 +669,38 @@
               ],
               "pass_when": "the choice is offered only for a big repository, the feature folder is a sparse checkout of the picked folders while the main checkout keeps everything, Check out everything brings the rest back, and the CLI takes --only",
               "watch_out": "THREADLINE_LARGE_REPO_FILES lowers the size from which it is offered (20,000 tracked files by default)",
+              "command": "node apps/desktop/e2e/run.mjs features"
+            },
+            {
+              "name": "Navigation groups with one switcher",
+              "steps": [
+                "Open the sample shop with one feature",
+                "Read the sidebar: Work, Knowledge and History",
+                "Sidebar gear → Settings, Agents, Shortcuts, Getting started, Repository setup",
+                "+ on Work, then All work → Done inbox",
+                "A feature: the Stage · Preview · Browser · Device · Terminal · Files switcher, then ⋯ → Runs, Workers, Ports, Cloud and Links",
+                "Narrow the window to 1280 and 1024",
+                "Docs: the strip and its ⋯ menu",
+                "Dark mode"
+              ],
+              "pass_when": "Every page is in its group, the five rarely opened ones are behind the gear, Done shows only with something to review, the switcher says what the right side shows, no header button is cut off at 1024px, and the Docs strip has only Health, To review and Ask with the rest in ⋯",
+              "watch_out": "Workers and Ports are chips only above zero; with none they are in ⋯",
+              "command": "node apps/desktop/e2e/run.mjs features"
+            },
+            {
+              "name": "Navigation on a sparse repository",
+              "steps": [
+                "Open the sparse pocket repository with one feature",
+                "Read the sidebar: Work, Knowledge and History",
+                "Sidebar gear → Settings, Agents, Shortcuts, Getting started, Repository setup",
+                "+ on Work, then All work → Done inbox",
+                "A feature: the Stage · Preview · Browser · Device · Terminal · Files switcher, then ⋯ → Runs, Workers, Ports, Cloud and Links",
+                "Narrow the window to 1280 and 1024",
+                "Docs: the strip and its ⋯ menu",
+                "Dark mode"
+              ],
+              "pass_when": "Every page is in its group, the five rarely opened ones are behind the gear, Done shows only with something to review, the switcher says what the right side shows, no header button is cut off at 1024px, and the Docs strip has only Health, To review and Ask with the rest in ⋯",
+              "watch_out": "Workers and Ports are chips only above zero; with none they are in ⋯",
               "command": "node apps/desktop/e2e/run.mjs features"
             }
           ]
@@ -1700,7 +1732,7 @@
               "name": "Watch workers work live and open a failure",
               "steps": [
                 "A lead with three workers on it",
-                "Workers button opens the live view while they run",
+                "The Workers chip opens the live view while they run",
                 "All work shows the lead with its workers running",
                 "Dark mode while they run",
                 "A failed check raises View failure",
@@ -1783,7 +1815,7 @@
               "name": "Try two ways on a sparse repository and drop them",
               "steps": [
                 "An approved feature in the sparse Expo app",
-                "Workers → Try several ways with the defaults",
+                "⋯ → Workers → Try several ways with the defaults",
                 "Both attempts finish",
                 "Dark mode",
                 "Drop all"
@@ -2692,7 +2724,7 @@
               "name": "Connect a client app to its backend",
               "steps": [
                 "Open the ledger API and the ledger-web app",
-                "Sidebar → Repository setup on the API",
+                "Sidebar gear → Repository setup on the API",
                 "Read the suggestion and its reasons",
                 "Connect",
                 "Disconnect"
@@ -2810,7 +2842,7 @@
                 "Open Docs on Northwind after a commit that changes src/checkout",
                 "Check the types",
                 "Open Architecture",
-                "1 may be out of date",
+                "To review → 1 may be out of date",
                 "Draft update",
                 "Show all docs, open Gift wrapping, Change type → Spec",
                 "Dark, in Korean"
@@ -2823,7 +2855,7 @@
               "name": "Repo meta apart and starter docs",
               "steps": [
                 "Open Docs on an Expo app with CLAUDE.md, AGENTS.md and LICENSE.md",
-                "1 repo meta hidden, then Hide repo meta",
+                "⋯ → Show repo meta, then again to hide it",
                 "Open a copy with no Markdown",
                 "Wait for the starter docs",
                 "Open the starter docs feature",
@@ -2911,7 +2943,7 @@
                 "A feature changing it shows on its Ship step",
                 "Dark"
               ],
-              "pass_when": "The route the paragraph names is suggested as a pin to its handler; after the handler changes only that paragraph is flagged with the code diff, the strip counts it, docs check exits 1 with stale-pin in the terminal and over MCP and lists it in the health view; Draft rewrite starts one round with the old and new code; Still true clears it and the check exits 0; a feature changing the handler shows the stale paragraph in Docs check on its Ship step",
+              "pass_when": "The route the paragraph names is suggested as a pin to its handler; after the handler changes only that paragraph is flagged with the code diff, To review counts it, docs check exits 1 with stale-pin in the terminal and over MCP and lists it in the health view; Draft rewrite starts one round with the old and new code; Still true clears it and the check exits 0; a feature changing the handler shows the stale paragraph in Docs check on its Ship step",
               "watch_out": "Pins live in threadline/docs.json; a paragraph edited after the code changed counts as checked again.",
               "command": "node apps/desktop/e2e/run.mjs docs"
             },
@@ -2955,7 +2987,7 @@
             {
               "name": "Export a docs site",
               "steps": [
-                "Orders API → Docs → Export site",
+                "Orders API → Docs → ⋯ → Export site",
                 "A preview with the sidebar, nothing installed",
                 "MkDocs: nav by purpose, front matter, diagrams kept",
                 "Starlight and Docusaurus get their own config",
@@ -3014,7 +3046,7 @@
             {
               "name": "Connect Notion with a token",
               "steps": [
-                "Sidebar → Settings → Notion",
+                "Sidebar gear → Settings → Notion",
                 "Connect opens the guided card; Open Notion goes to the integrations page",
                 "Paste a wrong token, then the right one",
                 "Show what the integration can see; share one more page and Check again",
@@ -3170,15 +3202,15 @@
             {
               "name": "Docs and Notion in one place",
               "steps": [
-                "Docs → Connect Notion in the strip → Settings → Notion",
+                "Docs → ⋯ → Connect Notion → Settings → Notion",
                 "Connect; Add pages → Launch guide",
-                "Docs: the Notion line and Sync now",
+                "Docs → ⋯: the Notion line and Sync now",
                 "New page → Notion → under Launch guide → Create; type",
                 "New page → Repository → Create",
                 "Checkout → Move to Notion",
                 "Rollback plan → Copy into repo"
               ],
-              "pass_when": "The Notion form (workspace, pages read, publishing) is in Settings → Notion and no longer fills Docs; Docs keeps one line, Notion · N pages · Synced, with Sync now; the workspace avatar is Notion's N before connecting and the workspace's first letter or icon after, never No; New page makes a Notion page under the chosen parent or a Markdown file at the chosen path and opens it in the editor; Move to Notion makes the page and removes the file from the working tree; Copy into repo writes the page's text as Markdown without touching Notion",
+              "pass_when": "The Notion form (workspace, pages read, publishing) is in Settings → Notion and no longer fills Docs; Docs counts the Notion pages in its strip and keeps one line in ⋯, Notion · N pages · Synced, with Sync now; the workspace avatar is Notion's N before connecting and the workspace's first letter or icon after, never No; New page makes a Notion page under the chosen parent or a Markdown file at the chosen path and opens it in the editor; Move to Notion makes the page and removes the file from the working tree; Copy into repo writes the page's text as Markdown without touching Notion",
               "watch_out": "Older links to Docs → Notion land in Settings → Notion. Moving a doc removes the file but never commits.",
               "command": "node apps/desktop/e2e/run.mjs notion"
             },
@@ -3210,7 +3242,7 @@
             {
               "name": "Connect Confluence with an API token",
               "steps": [
-                "Sidebar → Settings → Confluence",
+                "Sidebar gear → Settings → Confluence",
                 "Connect opens the guided card; Open Atlassian goes to the API tokens page",
                 "Enter the site, the email and a wrong token, then the right one",
                 "Look again in Korean and dark",
@@ -3248,7 +3280,7 @@
             {
               "name": "Confluence on a repository with few docs",
               "steps": [
-                "Open the sparse pocket repository → Docs → Connect Confluence",
+                "Open the sparse pocket repository → Docs → ⋯ → Connect Confluence",
                 "Connect with a link to the site, an email and a token",
                 "Add spaces or pages → search Runbooks → add",
                 "Open Rollback from the tree"
@@ -4105,7 +4137,7 @@
             {
               "name": "See the installed agents",
               "steps": [
-                "Agents in the sidebar"
+                "Sidebar gear → Agents"
               ],
               "pass_when": "Claude Code and Codex show as installed with their versions; no runs yet",
               "watch_out": "The harness's stand-in CLIs report 2.1.0 and 0.180.0",
@@ -4369,7 +4401,7 @@
             {
               "name": "Walk every section",
               "steps": [
-                "Sidebar → Settings",
+                "Sidebar gear → Settings",
                 "Scroll through Appearance, Keyboard shortcuts, Notifications, Agents, Plugins, Privacy, Git hosts and Bots",
                 "Look again in dark"
               ],
@@ -4393,7 +4425,7 @@
             {
               "name": "Switch language and theme",
               "steps": [
-                "Sidebar → Settings",
+                "Sidebar gear → Settings",
                 "Language → 한국어",
                 "Theme → Dark",
                 "Back to English and Light"
@@ -4406,7 +4438,7 @@
               "name": "Korean reaches the text the service writes",
               "steps": [
                 "Open a feature with an approved spec",
-                "Sidebar → Settings → 한국어",
+                "Sidebar gear → Settings → 한국어",
                 "Back to the feature",
                 "Reload (the app starting again)"
               ],
@@ -4417,7 +4449,7 @@
             {
               "name": "Notifications and command defaults",
               "steps": [
-                "Sidebar → Settings",
+                "Sidebar gear → Settings",
                 "Turn notifications off",
                 "Turn off Allow commands by default",
                 "Keyboard shortcuts → Change"
@@ -4429,7 +4461,7 @@
             {
               "name": "Add a plain variable",
               "steps": [
-                "Sidebar → Repository setup → Secrets and environment",
+                "Sidebar gear → Repository setup → Secrets and environment",
                 "Name SHOP_REGION, Plain, value eu-west, Add",
                 "Remove it"
               ],
@@ -4440,7 +4472,7 @@
             {
               "name": "Keep a secret without the keychain",
               "steps": [
-                "Sidebar → Repository setup → Secrets and environment",
+                "Sidebar gear → Repository setup → Secrets and environment",
                 "Name SHOP_TOKEN, Keychain, value tok-e2e-123, Add",
                 "Remove it"
               ],
@@ -4451,7 +4483,7 @@
             {
               "name": "Git hosts for a repository without a remote",
               "steps": [
-                "Sidebar → Settings → Git hosts"
+                "Sidebar gear → Settings → Git hosts"
               ],
               "pass_when": "GitHub, GitLab and the other hosts are listed as not set up, with no load error",
               "watch_out": "",
@@ -4472,7 +4504,7 @@
             {
               "name": "Ping Discord and Slack when a feature waits on you",
               "steps": [
-                "Sidebar → Settings → Notifications",
+                "Sidebar gear → Settings → Notifications",
                 "Paste a Discord webhook, Save, Send test",
                 "Paste a Slack webhook, Save",
                 "Group pings: Right away",
@@ -4488,7 +4520,7 @@
             {
               "name": "A webhook that isn't one is turned down",
               "steps": [
-                "Sidebar → Settings → Notifications",
+                "Sidebar gear → Settings → Notifications",
                 "Paste https://example.com/hook as the Discord webhook and Save",
                 "Switch to Korean"
               ],
@@ -4499,7 +4531,7 @@
             {
               "name": "Tools for agents: one server for several agents",
               "steps": [
-                "Sidebar → Settings → Agents → Tools for agents (Open)",
+                "Sidebar gear → Settings → Agents → Tools for agents (Open)",
                 "Hover the github row and press + under Codex; look at the diff and Apply",
                 "Undo",
                 "Add server: search, npx -y @acme/search-mcp, SEARCH_API_KEY and REGION, for Claude Code, Codex and Cursor; Preview changes; Apply",
@@ -4513,7 +4545,7 @@
             {
               "name": "Tools for agents: install and export skills",
               "steps": [
-                "Sidebar → Settings → Tools for agents → Skills",
+                "Sidebar gear → Settings → Tools for agents → Skills",
                 "Install skill → a folder with a script → Review → Install",
                 "Install skill → a Git address holding two skills, then the same address with #skills/changelog → Install for Claude Code only",
                 "Select two skills → Export → a folder, as a zip"
@@ -4566,7 +4598,7 @@
             {
               "name": "Sign in to Linear in one click",
               "steps": [
-                "Sidebar → Settings → Issues",
+                "Sidebar gear → Settings → Issues",
                 "Linear shows Sign in; Paste a key instead opens the key form",
                 "Sign in opens the browser",
                 "Approve on the stand-in Linear sign-in page",
@@ -4581,7 +4613,7 @@
               "name": "Use a sign-in already on this Mac",
               "steps": [
                 "Start with LINEAR_API_KEY set",
-                "Sidebar → Settings → Issues",
+                "Sidebar gear → Settings → Issues",
                 "Use LINEAR_API_KEY",
                 "Look again in Korean"
               ],
@@ -4592,7 +4624,7 @@
             {
               "name": "Register GitLab once and sign in",
               "steps": [
-                "Sidebar → Settings → Git hosts",
+                "Sidebar gear → Settings → Git hosts",
                 "GitLab → Set up sign-in",
                 "Open GitLab, copy the callback URL",
                 "Enter the client ID → Save and sign in",
@@ -4606,7 +4638,7 @@
               "name": "GitHub signs in with a one-time code",
               "steps": [
                 "Start signed out of the gh stand-in",
-                "Sidebar → Settings → Git hosts",
+                "Sidebar gear → Settings → Git hosts",
                 "Sign in with GitHub",
                 "See the code and the device page open"
               ],
@@ -4630,7 +4662,7 @@
             {
               "name": "Turn on the phone companion and pair",
               "steps": [
-                "Sidebar → Settings → Phone",
+                "Sidebar gear → Settings → Phone",
                 "Turn Phone companion on",
                 "Pair a phone"
               ],
@@ -4653,7 +4685,7 @@
             {
               "name": "No phone paired yet",
               "steps": [
-                "Sidebar → Settings → Phone",
+                "Sidebar gear → Settings → Phone",
                 "Look in Korean too"
               ],
               "pass_when": "The companion is off by default and no phone is listed",
@@ -4679,7 +4711,7 @@
             {
               "name": "Add and run the example plugin",
               "steps": [
-                "Sidebar → Settings → Plugins",
+                "Sidebar gear → Settings → Plugins",
                 "Add the example",
                 "Turn Feature pulse on",
                 "Open panel",
@@ -4693,7 +4725,7 @@
             {
               "name": "Import a VS Code theme",
               "steps": [
-                "Sidebar → Settings → Appearance",
+                "Sidebar gear → Settings → Appearance",
                 "Import theme… with a VS Code color theme JSON",
                 "Use this theme",
                 "Reload",
@@ -4706,7 +4738,7 @@
             {
               "name": "Plugins in Korean",
               "steps": [
-                "Sidebar → Settings → Plugins",
+                "Sidebar gear → Settings → Plugins",
                 "Language → 한국어"
               ],
               "pass_when": "The empty plugin list and its buttons read in Korean",
@@ -4728,7 +4760,7 @@
             {
               "name": "Hosts from ssh config are suggested",
               "steps": [
-                "Sidebar → Settings → Remote hosts",
+                "Sidebar gear → Settings → Remote hosts",
                 "Add host",
                 "Look in Korean"
               ],
@@ -4739,7 +4771,7 @@
             {
               "name": "Test and add a host",
               "steps": [
-                "Sidebar → Settings → Remote hosts → Add host",
+                "Sidebar gear → Settings → Remote hosts → Add host",
                 "SSH address build-box, Test",
                 "Add",
                 "Remove",
@@ -4752,7 +4784,7 @@
             {
               "name": "An unreachable host explains itself",
               "steps": [
-                "Sidebar → Settings → Remote hosts → Add host",
+                "Sidebar gear → Settings → Remote hosts → Add host",
                 "SSH address gpu, Test"
               ],
               "pass_when": "A plain sentence (the host refused the connection) shows instead of ssh's raw error, and Add stays off",
@@ -4838,7 +4870,7 @@
               "name": "See a feature's ports and stop one",
               "steps": [
                 "A feature runs a server from a terminal and its preview",
-                "Ports in the feature's header",
+                "The Ports chip in the feature's header",
                 "Copy the address",
                 "Open in your browser",
                 "Start another feature's preview on the same port",
@@ -4856,7 +4888,7 @@
               "name": "Nothing listening on a sparse repository",
               "steps": [
                 "Open a feature of the sparse repository",
-                "Ports",
+                "⋯ → Ports",
                 "All work",
                 "⌘K → Ports",
                 "Switch to Korean"
@@ -4869,7 +4901,7 @@
               "name": "Ports can't be listed without lsof",
               "steps": [
                 "Start the service where lsof isn't found",
-                "Ports",
+                "⋯ → Ports",
                 "Check again"
               ],
               "pass_when": "Ports says what is missing and where macOS keeps it, with Check again, never a bare error",
@@ -4894,7 +4926,7 @@
             {
               "name": "Install the command-line tool",
               "steps": [
-                "Sidebar → Settings → Command line",
+                "Sidebar gear → Settings → Command line",
                 "Install command-line tool",
                 "Look in dark",
                 "Remove"
@@ -4941,7 +4973,7 @@
             {
               "name": "Connect AI agents in Settings",
               "steps": [
-                "Sidebar → Settings → AI agents",
+                "Sidebar gear → Settings → AI agents",
                 "Connect Claude Code",
                 "Connect Codex and Cursor",
                 "Start the MCP server from Claude Code's entry and list tools",

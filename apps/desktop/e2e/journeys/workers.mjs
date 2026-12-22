@@ -62,7 +62,7 @@ export default {
     });
     await t.step("Workers button opens the live view while they run", async () => {
       await t.goFeature(lead.id);
-      await t.tap(t.page.getByRole("button", { name: /^Workers/ }));
+      await t.pane("Workers");
       for (const title of ["API", "Cart", "Review"]) await row(t, title).waitFor();
       await row(t, "API").getByText("Working", { exact: true }).waitFor();
       await row(t, "API").getByText(/^\d{2}:\d{2}$/).waitFor();
@@ -142,7 +142,7 @@ export default {
       t.scenario([{ match: "Test the coupon", once: true, mode: "edit", step_ms: 2000, edits: { "src/coupon.test.js": "export const tested = true;\n" },
         tools: [{ name: "Read", target: "src/coupon.js", first: true }, { name: "Bash", target: "node --test src/coupon.test.js" }], text: "Checked the coupon." }]);
       await t.goFeature(lead.id);
-      await t.tap(t.page.getByRole("button", { name: /^Workers/ }));
+      await t.pane("Workers");
       await t.tap(t.page.getByRole("button", { name: "Add worker", exact: true }));
       const dialog = t.page.getByRole("dialog", { name: "Add a worker" });
       await dialog.getByLabel("Role").selectOption("test");
@@ -206,7 +206,7 @@ export default {
       await t.rpc("worker.start", { repo: t.repo, parent: lead.id, title: "Banner", task: "Show an alert banner on the home screen" });
       await t.rpc("worker.start", { repo: t.repo, parent: lead.id, title: "Limit", task: "Store the budget limit" });
       await t.goFeature(lead.id);
-      await t.tap(t.page.getByRole("button", { name: /^Workers/ }));
+      await t.pane("Workers");
     });
     await t.step("Live activity while one works and the other is done", async () => {
       await row(t, "Banner").getByText("Working", { exact: true }).waitFor();
@@ -243,7 +243,7 @@ export default {
       banner = await t.rpc("worker.start", { repo: t.repo, parent: lead.id, title: "Banner", task: "Show an alert banner on the home screen" });
       limit = await t.rpc("worker.start", { repo: t.repo, parent: lead.id, title: "Limit", task: "Store the budget limit", agent: "codex" });
       await t.goFeature(lead.id);
-      await t.tap(t.page.getByRole("button", { name: /^Workers/ }));
+      await t.pane("Workers");
       await row(t, "Banner").getByText("Working", { exact: true }).waitFor();
       await t.see("Messages");
     });

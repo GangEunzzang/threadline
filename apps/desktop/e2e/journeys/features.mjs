@@ -38,7 +38,118 @@ const BIN = process.env.THREADLINE_CLI_BIN ?? join(process.env.CARGO_TARGET_DIR 
 
 export const env = ({ journey }) => (journey === PARTIAL ? { THREADLINE_LARGE_REPO_FILES: "3" } : {});
 
+/** The tidied navigation on one fixture: sidebar groups, the gear menu, the feature header's switcher and ⋯, and the Docs strip. */
+async function tidyNav(t, fixture) {
+  const side = t.page.getByRole("complementary", { name: "Main", exact: true });
+  const header = t.page.locator("main header").first();
+  const pane = (name) => header.getByRole("group", { name: "What the right side shows" }).getByRole("button", { name, exact: true });
+  const pressed = (button, on) => t.until(async () => (await button.getAttribute("aria-pressed")) === String(on), { what: `${on ? "" : "not "}pressed` });
+  let f;
+  await t.step("The sidebar groups a repository's pages", async () => {
+    await t.open(t.fixture(fixture));
+    f = await t.feature("Show the cart count in the header", { build: false });
+    await t.page.reload();
+    const groups = { Work: ["Features", "Issues", "Designs", "Releases"], Knowledge: ["Map", "Docs", "Rules", "Decisions"], History: ["Sessions", "Automations"] };
+    for (const [group, pages] of Object.entries(groups)) {
+      const nav = side.getByRole("navigation", { name: group, exact: true });
+      await t.see(nav.getByRole("button", { name: pages[0] }).first());
+      const got = (await nav.getByRole("button").allInnerTexts()).map((x) => x.replace(/\s*\d+$/, "").trim()).filter(Boolean);
+      assert.deepEqual(got, pages);
+    }
+    assert.equal(await side.getByRole("button", { name: /^Done/ }).count(), 0, "Done shows with nothing to review");
+    for (const gone of ["Settings", "Agents", "Repository setup", "Getting started"]) assert.equal(await side.getByRole("button", { name: gone, exact: true }).count(), 0, `${gone} is still a sidebar row`);
+  });
+  await t.step("The gear opens Settings, Agents, Shortcuts, Getting started and Repository setup", async () => {
+    await t.nav("Settings");
+    await t.see(t.page.getByRole("heading", { name: "Appearance" }));
+    await t.nav("Agents");
+    await t.see(header.getByText("Agents", { exact: true }));
+    await t.nav("Shortcuts");
+    await t.see(t.page.getByRole("dialog", { name: "Keyboard shortcuts" }));
+    await t.page.keyboard.press("Escape");
+    await t.page.getByRole("dialog", { name: "Keyboard shortcuts" }).waitFor({ state: "detached" });
+    await t.nav("Getting started");
+    await t.see(t.page.getByRole("complementary", { name: "Getting started" }));
+    await t.nav("Getting started");
+    await t.page.getByRole("complementary", { name: "Getting started" }).waitFor({ state: "detached" });
+    await t.nav("Repository setup");
+    await t.tap(t.page.getByRole("button", { name: "Close", exact: true }));
+    await t.see(side.getByRole("button", { name: "Features" }).first());
+  });
+  await t.step("+ on Work starts a feature, and Done is in All work", async () => {
+    await t.tap(side.getByRole("navigation", { name: "Work", exact: true }).getByRole("button", { name: "New feature" }));
+    await t.see(t.page.getByRole("textbox", { name: "Describe the feature", exact: true }));
+    await t.tap(side.getByRole("button", { name: /^All work/ }));
+    await t.tap(t.page.locator("main").getByRole("button", { name: "Done inbox" }));
+    await t.see(header.getByText("Done", { exact: true }));
+    await t.see(side.getByRole("button", { name: /^Done/ }));
+  });
+  await t.step("A feature's header has one switcher; Links, Runs, Workers, Ports and Cloud are in ⋯", async () => {
+    await t.goFeature(f.id);
+    await pressed(pane("Stage"), true);
+    for (const name of ["Preview", "Browser", "Device", "Terminal", "Files"]) await t.see(pane(name));
+    await t.tap(pane("Terminal"));
+    await pressed(pane("Terminal"), true);
+    await pressed(pane("Stage"), false);
+    await t.tap(pane("Stage"));
+    await pressed(pane("Terminal"), false);
+    assert.equal(await header.getByRole("button", { name: /^(Workers|Ports)/ }).count(), 0, "a chip shows with nothing to count");
+    for (const name of ["Runs", "Workers", "Ports", "Cloud"]) {
+      await t.more(name);
+      await pressed(pane("Stage"), false);
+    }
+    await t.tap(pane("Stage"));
+    await t.more("Links");
+    await t.see(t.page.getByRole("dialog", { name: "Links" }));
+    await t.page.keyboard.press("Escape");
+    await t.page.getByRole("dialog", { name: "Links" }).waitFor({ state: "detached" });
+    await t.page.keyboard.press("ControlOrMeta+Alt+KeyP");
+    await pressed(header.getByRole("button", { name: /^Ports/ }), true);
+    await t.tap(pane("Stage"));
+  });
+  await t.step("Nothing in the header is cut off at 1280 or 1024 wide", async () => {
+    for (const width of [1280, 1024]) {
+      await t.page.setViewportSize({ width, height: 800 });
+      const out = await header.evaluate((h) => {
+        const box = h.getBoundingClientRect();
+        const cut = [...h.querySelectorAll("button")].filter((b) => {
+          const r = b.getBoundingClientRect();
+          return r.width > 0 && (r.right > box.right + 0.5 || r.left < box.left - 0.5);
+        }).length;
+        const title = h.querySelector("nav")?.getBoundingClientRect().width ?? 0;
+        return { cut, title: Math.round(title), overflow: h.scrollWidth - h.clientWidth };
+      });
+      assert.ok(out.cut === 0 && out.overflow <= 0 && out.title >= 160, `at ${width}px: ${JSON.stringify(out)}`);
+    }
+    const label = await pane("Terminal").boundingBox();
+    assert.ok(label && label.width < 40, "the switcher folds to icons at 1024px");
+    await t.page.setViewportSize({ width: 1440, height: 900 });
+  });
+  await t.step("Docs: Health, To review and Ask in the strip, the rest in ⋯", async () => {
+    await t.nav("Docs");
+    const strip = t.page.getByRole("toolbar", { name: "Docs health" });
+    await t.see(strip.getByRole("button", { name: "Ask" }));
+    await t.until(async () => (await t.rpc("docs.get", { repo: t.repo })).score !== null, { what: "the docs to be read", timeout: 20_000 });
+    const names = await strip.getByRole("button").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? e.textContent?.trim() ?? ""));
+    assert.ok(names.length <= 3 && names.every((n) => /^(Docs health |To review: |Ask$)/.test(n)), `the strip has ${JSON.stringify(names)}`);
+    await t.tap(t.page.locator("main").getByRole("button", { name: "More", exact: true }));
+    const menu = t.page.locator("main").getByRole("menu", { name: "More" });
+    for (const item of ["Tidy", "Export site", /Notion/, /Confluence/]) await t.see(menu.getByRole("menuitem", { name: item }).first());
+    await t.page.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+    await t.see(t.page.locator("main").getByRole("button", { name: "New page" }));
+  });
+  await t.step("Dark mode", async () => {
+    await t.theme("dark");
+    await t.goFeature(f.id);
+    await pressed(pane("Stage"), true);
+  });
+}
+
 export default {
+  "Navigation groups with one switcher": (t) => tidyNav(t, "shop"),
+  "Navigation on a sparse repository": (t) => tidyNav(t, "pocket"),
+
   [PARTIAL]: async (t) => {
     const repo = t.fixture("pocket", { files: { "web/index.html": "<h1>Pocket</h1>\n", "web/app.js": "console.log(1);\n", "docs/notes.md": "# Notes\n" } });
     let feature;
@@ -128,20 +239,22 @@ export default {
       if (f.references[0]?.url !== PR_URL || !f.spec.includes("From pull request #12") || !f.spec.includes("- unit tests")) throw new Error(`spec or link missing: ${JSON.stringify({ references: f.references, spec: f.spec })}`);
     });
     await t.step("Links on the feature", async () => {
-      await t.tap(t.page.getByRole("button", { name: "Links · 1" }));
+      await t.more("Links");
       const links = t.page.getByRole("dialog", { name: "Links" });
       await t.see(links.getByText("#12 · Stack coupons with free shipping"));
       await links.getByRole("textbox", { name: "Paste an address…" }).fill("https://example.com/pricing-notes?ref=chat");
       await t.tap(links.getByRole("button", { name: "Add" }));
       await t.see(links.getByText("example.com/pricing-notes"));
-      await t.see(t.page.getByRole("button", { name: "Links · 2" }));
+      await t.until(async () => (await t.rpc("feature.get", { repo: t.repo, id: "FEAT-1" })).references.length === 2, { what: "the second link" });
     });
     await t.step("Detach one", async () => {
       const links = t.page.getByRole("dialog", { name: "Links" });
       await links.getByText("example.com/pricing-notes").hover();
       await t.tap(links.getByRole("button", { name: "Remove example.com/pricing-notes" }));
-      await t.see(t.page.getByRole("button", { name: "Links · 1" }));
+      await links.getByText("example.com/pricing-notes").waitFor({ state: "detached" });
+      await t.until(async () => (await t.rpc("feature.get", { repo: t.repo, id: "FEAT-1" })).references.length === 1, { what: "one link left" });
       await t.page.keyboard.press("Escape");
+      await links.waitFor({ state: "detached" });
     });
     await t.step("The same address now jumps to the feature", async () => {
       await t.nav("Features");
@@ -170,7 +283,7 @@ export default {
     await t.step("Dark mode", async () => {
       await t.goFeature("FEAT-1");
       await t.theme("dark");
-      await t.tap(t.page.getByRole("button", { name: "Links · 1" }));
+      await t.more("Links");
       await t.see(t.page.getByRole("dialog", { name: "Links" }).getByText("#12 · Stack coupons with free shipping"));
     });
   },
@@ -195,7 +308,7 @@ export default {
       await t.theme("light");
       const f = await t.feature("Add a settings tab", { build: false });
       await t.goFeature(f.id);
-      await t.tap(t.page.getByRole("button", { name: "Links", exact: true }));
+      await t.more("Links");
       await t.see("No links yet. Paste a pull request, an issue or any page to find this feature by it later.");
     });
   },
@@ -218,7 +331,7 @@ export default {
       assert.equal(readFileSync(join(feature.last_run.worktree, "src/cart.js"), "utf8"), cart);
     });
     await t.step("Restore the cart and keep the tax change", async () => {
-      await t.tap(t.page.getByRole("button", { name: "Runs", exact: true }));
+      await t.more("Runs");
       await t.tap(t.page.getByRole("button", { name: "Restore files…", exact: true }));
       await t.page.getByRole("checkbox", { name: "src/tax.js", exact: true }).uncheck();
       await t.tap(t.page.getByRole("button", { name: "Rewind", exact: true }));

@@ -58,7 +58,7 @@ const portsOf = async (t, id) => (await t.rpc("ports.get", { repo: t.repo, id })
 
 async function openPorts(t, id) {
   await t.goFeature(id);
-  await t.tap(t.page.getByRole("button", { name: /^Ports/ }).first());
+  await t.pane("Ports");
 }
 
 /** A shell in the feature folder that runs the fixture's server on `port`. */

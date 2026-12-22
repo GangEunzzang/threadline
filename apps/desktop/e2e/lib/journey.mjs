@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { makeRepo } from "./repo.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const GEAR_MENU = new Set(["Settings", "Agents", "Repository setup", "Shortcuts", "Getting started", "설정", "에이전트", "저장소 설정", "단축키", "시작 가이드"]);
 
 /** What a journey gets: the page, the daemon, a fixture repository maker, and `step`, which records evidence. */
 export class Journey {
@@ -106,9 +107,30 @@ export class Journey {
     await this.page.reload();
   }
 
-  /** Goes to a sidebar entry by its label. */
+  /** Goes to a sidebar entry by its label; the ones in the gear menu at the bottom are opened through it. */
   async nav(label) {
+    if (GEAR_MENU.has(label)) {
+      const side = this.page.locator("aside");
+      await this.tap(side.getByRole("button", { name: /^(Help and settings|도움말과 설정)$/ }));
+      await this.tap(side.locator("[role=menu] button", { hasText: label }).first());
+      return;
+    }
     await this.tap(this.page.getByRole("button", { name: label, exact: true }).first());
+  }
+
+  /** Opens a feature pane that sits behind a count (Workers, Ports): its chip in the header when there is one, otherwise the ⋯ menu. */
+  async pane(name) {
+    await this.page.locator("main").getByRole("button", { name: /^(More|더 보기)$/ }).first().waitFor();
+    const chip = this.page.locator("header").getByRole("button", { name: new RegExp(`^${name}`) }).first();
+    if (await chip.isVisible().catch(() => false)) return this.tap(chip);
+    await this.more(name);
+  }
+
+  /** Picks an entry of the ⋯ menu in a screen's header (the feature screen, Docs). */
+  async more(name) {
+    const main = this.page.locator("main");
+    await this.tap(main.getByRole("button", { name: /^(More|더 보기)$/ }).first());
+    await this.tap(main.locator("[role=menu] button", { hasText: name }).first());
   }
 
   /** What the stand-in agents answer next; see fakes/scenario.mjs. */
