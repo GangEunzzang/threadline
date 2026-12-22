@@ -2,6 +2,7 @@ import { snap } from "../lib/showcase.mjs";
 
 const pill = (t) => t.page.getByTitle("What Threadline is using. Open Resources.").first();
 
+// why: the pill and the per-feature list read this machine's processes, which the service measures only on macOS.
 export const macOnly = ["Open Resources from the sidebar pill", "A working agent is listed by feature"];
 
 export default {

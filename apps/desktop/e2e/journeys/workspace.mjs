@@ -29,6 +29,7 @@ async function freePort() {
   });
 }
 
+// why: who holds a taken port is read with lsof and ps, as the Mac has them.
 export const macOnly = ["A preview port that's taken"];
 
 export default {
