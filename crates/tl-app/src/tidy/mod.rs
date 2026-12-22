@@ -15,7 +15,7 @@ impl App {
 
     fn tidy_inputs(&self) -> AppResult<(FeatureMap, Vec<DocEntry>, bool)> {
         let saved = self.inner.ports.maps.read(self.repo()).ok().flatten();
-        let has_map = saved.as_ref().is_some_and(|m| m.areas.iter().any(|a| !a.screens.is_empty()));
+        let has_map = saved.as_ref().is_some_and(|m| m.areas.iter().any(|a| !a.screens.is_empty())) || !self.domain_map().is_empty();
         let docs = self.doc_entries()?;
         Ok((saved.unwrap_or_default(), docs, has_map))
     }
@@ -24,7 +24,7 @@ impl App {
         let (map, docs, has_map) = self.tidy_inputs()?;
         let state = self.tidy_state();
         Ok(TidyView {
-            proposals: tidy::view(&state.pending, &map, &docs),
+            proposals: tidy::view(&state.pending, &map, &docs, &self.domain_map()),
             running: self.inner.tidying.lock().is_ok_and(|r| *r),
             ran_ms: state.ran_ms,
             note: state.note,
@@ -65,10 +65,11 @@ impl App {
         if !self.repo_config().ok().flatten().is_some_and(|c| c.docs_auto()) || self.inner.tidying.lock().map_or(true, |r| *r) {
             return;
         }
-        if map.areas.iter().all(|a| a.screens.is_empty()) && docs.is_empty() {
+        let domains = self.domain_map();
+        if map.areas.iter().all(|a| a.screens.is_empty()) && docs.is_empty() && domains.is_empty() {
             return;
         }
-        if self.tidy_state().seen.as_deref() == Some(tidy::fingerprint(map, docs).as_str()) {
+        if self.tidy_state().seen.as_deref() == Some(tidy::fingerprint(map, docs, &domains).as_str()) {
             return;
         }
         let _ = self.start_tidy(map, docs);
@@ -95,10 +96,12 @@ impl App {
             *running = true;
         }
         let mut state = self.tidy_state();
-        state.seen = Some(tidy::fingerprint(map, docs));
+        let found = self.domain_details();
+        let domains = found.as_ref().map(|f| f.map.clone()).unwrap_or_default();
+        state.seen = Some(tidy::fingerprint(map, docs, &domains));
         state.note = None;
         let _ = self.inner.ports.store.set_tidy(&state);
-        let mut text = prompt::tidy(map, docs);
+        let mut text = prompt::tidy(map, docs, found.as_deref());
         if tl_core::i18n::korean() {
             text.push_str("\n\n(Write each reason in Korean. Keep the JSON keys and ids in English.)");
         }
@@ -146,8 +149,9 @@ impl App {
         state.ran_ms = Some(self.inner.ports.clock.now_ms());
         match tidy::tidy_block(reply) {
             Some(said) => {
-                let fresh = tidy::propose(&said, &map, &docs, &state);
-                state.pending.retain(|p| tidy::check(&p.change, &map, &docs).is_some());
+                let domains = self.domain_map();
+                let fresh = tidy::propose(&said, &map, &docs, &domains, &state);
+                state.pending.retain(|p| tidy::check_in(&p.change, &map, &docs, &domains).is_some());
                 state.pending.extend(fresh);
                 state.note = None;
             }
@@ -173,7 +177,7 @@ impl App {
     pub fn accept_tidy(&self, ids: &[String]) -> AppResult<TidyApplied> {
         let (mut map, docs, _) = self.tidy_inputs()?;
         let mut state = self.tidy_state();
-        let picked: Vec<tidy::Pending> = tidy::view(&state.pending, &map, &docs).into_iter().filter(|p| ids.contains(&p.id)).filter_map(|p| state.pending.iter().find(|x| x.id == p.id).cloned()).collect();
+        let picked: Vec<tidy::Pending> = tidy::view(&state.pending, &map, &docs, &self.domain_map()).into_iter().filter(|p| ids.contains(&p.id)).filter_map(|p| state.pending.iter().find(|x| x.id == p.id).cloned()).collect();
         let (mut applied, mut skipped) = (0u32, ids.len() as u32 - picked.len().min(ids.len()) as u32);
         let mut map_changed = false;
         for p in picked.iter().filter(|p| p.change.group() == TidyGroup::Map) {
@@ -195,7 +199,17 @@ impl App {
             skipped += (doc_changes.len() - done) as u32;
             docs_changed = done > 0;
         }
+        let edits: Vec<tl_core::domains::DomainEdit> = picked.iter().filter_map(|p| p.change.domain_edit()).collect();
+        if !edits.is_empty() {
+            let done = self.apply_domain_edits(&edits, false, "Tidy the domain map")?;
+            applied += done;
+            skipped += edits.len() as u32 - done;
+        }
         state.pending.retain(|p| !ids.contains(&p.id));
+        if !edits.is_empty() && !(map_changed || docs_changed) {
+            let docs = self.doc_entries().unwrap_or_default();
+            state.seen = Some(tidy::fingerprint(&map, &docs, &self.domain_map()));
+        }
         if map_changed || docs_changed {
             let message = match (map_changed, docs_changed) {
                 (true, true) => "Tidy the map and docs",
@@ -204,7 +218,7 @@ impl App {
             };
             self.commit_tidy(message);
             let docs = self.doc_entries().unwrap_or_default();
-            state.seen = Some(tidy::fingerprint(&self.inner.ports.maps.read(self.repo()).ok().flatten().unwrap_or_default(), &docs));
+            state.seen = Some(tidy::fingerprint(&self.inner.ports.maps.read(self.repo()).ok().flatten().unwrap_or_default(), &docs, &self.domain_map()));
         }
         self.inner.ports.store.set_tidy(&state)?;
         Ok(TidyApplied { applied, skipped, view: self.tidy_view()? })

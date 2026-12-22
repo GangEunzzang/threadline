@@ -45,6 +45,20 @@ fn key_of(path: &str) -> String {
 }
 
 impl DesignBuild {
+    /// The option file a path the agent named stands for, when this build follows it. Agents name files by their whole path.
+    fn watched(&self, path: &str) -> Option<String> {
+        match &self.watch {
+            Watch::File(file) => path.ends_with(file.as_str()).then(|| file.clone()),
+            Watch::Dir(dir) => {
+                let at = path.rfind(dir.as_str())?;
+                let rel = &path[at..];
+                let name = rel.strip_prefix(dir.as_str())?.strip_prefix('/')?;
+                let stem = name.strip_suffix(".html")?;
+                (!stem.is_empty() && !stem.contains(['/', '.'])).then(|| rel.to_string())
+            }
+        }
+    }
+
     /// Reads the files that changed since the last look. `all` reads every file, for the last look of a run.
     fn sample(&self, app: &App, all: bool) {
         let designs = &app.inner.ports.designs;
@@ -111,6 +125,20 @@ impl App {
         });
     }
 
+    /// A file the agent is writing, before it is on disk: it counts as written from now.
+    pub(crate) fn note_draft(&self, id: &FeatureId, path: &str, text: &str) {
+        let Some(build) = self.inner.builds.lock().ok().and_then(|b| b.get(id).cloned()) else { return };
+        let Some(file) = build.watched(path) else { return };
+        let at = build.started.elapsed().as_millis().min(u32::MAX as u128) as u32;
+        let Ok(mut files) = build.files.lock() else { return };
+        let next = files.stamp + 1;
+        let track = files.by_path.entry(file).or_default();
+        if track.recorder.note(at, text) {
+            track.changed = next;
+            files.stamp = next;
+        }
+    }
+
     /// The run never started: nothing to follow.
     pub(crate) fn drop_build(&self, id: &FeatureId) {
         if let Some(build) = self.inner.builds.lock().ok().and_then(|mut b| b.remove(id)) {
@@ -125,7 +153,8 @@ impl App {
         build.sample(self, true);
         let Ok(mut files) = build.files.lock() else { return };
         for (path, track) in std::mem::take(&mut files.by_path) {
-            if track.recorder.is_empty() {
+            // A file that was started and never written leaves no recording.
+            if track.recorder.is_empty() || self.inner.ports.designs.draft(&build.worktree, &path).is_none() {
                 continue;
             }
             let _ = self.inner.ports.designs.write(&build.worktree, &timeline_path(&path), &track.recorder.finish().to_json());
@@ -154,6 +183,20 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_build_knows_its_files_by_the_whole_paths_agents_use() {
+        let build = |watch| DesignBuild { worktree: PathBuf::from("/w"), watch, started: Instant::now(), files: Mutex::default(), stop: AtomicBool::new(false) };
+        let round = build(Watch::Dir("threadline/designs/cart/v1".into()));
+        assert_eq!(round.watched("/private/w/threadline/designs/cart/v1/A.html").as_deref(), Some("threadline/designs/cart/v1/A.html"));
+        assert_eq!(round.watched("threadline/designs/cart/v1/B.html").as_deref(), Some("threadline/designs/cart/v1/B.html"));
+        assert!(round.watched("/w/threadline/designs/cart/v1/A.r2.html").is_none(), "a revision is not an option of the round");
+        assert!(round.watched("/w/threadline/designs/cart/v1/notes/A.html").is_none());
+        assert!(round.watched("/w/src/App.tsx").is_none());
+        let revision = build(Watch::File("threadline/designs/cart/v1/A.r2.html".into()));
+        assert_eq!(revision.watched("/w/threadline/designs/cart/v1/A.r2.html").as_deref(), Some("threadline/designs/cart/v1/A.r2.html"));
+        assert!(revision.watched("/w/threadline/designs/cart/v1/A.html").is_none());
+    }
 
     #[test]
     fn an_option_is_named_by_its_file() {

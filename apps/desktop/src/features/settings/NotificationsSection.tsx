@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { call, type PingKind, type PingPrefs, type PingTarget, type PingView, type RepoInfo } from "@threadline/api-client";
 import { Badge, Button } from "@threadline/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useT, type Dict } from "../../shared/i18n";
-import { muteKey, useNotifyPrefs } from "../../shared/notifyPrefs";
+import { muteKey, PAUSE_MS, pausedNow, useNotifyPrefs } from "../../shared/notifyPrefs";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
-import { ago } from "../../shared/time";
+import { ago, resetTime } from "../../shared/time";
 import { Toggle } from "./Toggle";
 import base from "./Settings.module.css";
 import styles from "./Notifications.module.css";
@@ -17,6 +17,7 @@ const text: Dict<
   | "quiet" | "quietMeta" | "from" | "to" | "group" | "groupMeta" | "now" | "s20" | "m1" | "m5"
   | "discord" | "discordMeta" | "discordHow" | "slack" | "slackMeta" | "slackHow" | "hookLabel" | "save" | "remove" | "test" | "sent" | "saved"
   | "useBot" | "useBotMeta" | "inChannel" | "whereTitle" | "brief" | "briefMeta" | "briefAt" | "viaBot" | "viaHook" | "channel" | "channelHint" | "on" | "loadFailed" | "retry" | "lastSent" | "lastFailed" | "botChannel"
+  | "menuBar" | "menuBarMeta" | "pause" | "pauseMeta" | "pausedUntil" | "pauseHour" | "resume"
 > = {
   en: {
     title: "Notifications",
@@ -79,6 +80,13 @@ const text: Dict<
     lastSent: "Last ping {when}",
     lastFailed: "{place} didn’t take the last ping: {error}",
     botChannel: "Invite the bot to the channel first.",
+    menuBar: "Show in the menu bar",
+    menuBarMeta: "How many features wait on you, with what is waiting, running and failed.",
+    pause: "Pause notifications",
+    pauseMeta: "Nothing is sent for an hour, and the menu bar count hides.",
+    pausedUntil: "Paused until {time}",
+    pauseHour: "Pause for 1 hour",
+    resume: "Resume",
   },
   ko: {
     title: "알림",
@@ -141,6 +149,13 @@ const text: Dict<
     lastSent: "마지막 알림 {when}",
     lastFailed: "{place}가 마지막 알림을 받지 못했어요: {error}",
     botChannel: "먼저 봇을 채널에 초대해 주세요.",
+    menuBar: "메뉴 막대에 표시",
+    menuBarMeta: "나를 기다리는 기능 수와 대기·실행 중·실패 목록",
+    pause: "알림 일시 중지",
+    pauseMeta: "1시간 동안 보내지 않고, 메뉴 막대 숫자도 숨겨요.",
+    pausedUntil: "{time}까지 일시 중지",
+    pauseHour: "1시간 일시 중지",
+    resume: "다시 받기",
   },
 };
 
@@ -221,6 +236,14 @@ export function NotificationsSection({ repo }: { repo: RepoInfo }) {
   const failed = v?.last?.failed[0];
   const place = (target: PingTarget) => (target === "discord" ? "Discord" : target === "slack" ? "Slack" : "macOS");
   const slackChannel = channel ?? p?.slack_channel ?? "";
+  const [now, setNow] = useState(() => Date.now());
+  const until = p?.paused_until_ms ?? null;
+  useEffect(() => {
+    if (until === null || until <= Date.now()) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), until - Date.now() + 50);
+    return () => window.clearTimeout(timer);
+  }, [until]);
+  const paused = !!p && pausedNow(p, now);
 
   return (
     <section className={base.section}>
@@ -270,6 +293,13 @@ export function NotificationsSection({ repo }: { repo: RepoInfo }) {
         <div className={base.row}>
           <span className={base.rowTitle}>{t("sound")}</span>
           <Toggle on={prefs.sound} onChange={(sound) => prefs.update({ sound })} label={t("soundLabel")} />
+        </div>
+        <div className={base.row}>
+          <span className={base.rowText}>
+            <span className={base.rowTitle}>{t("menuBar")}</span>
+            <span className={base.rowMeta}>{t("menuBarMeta")}</span>
+          </span>
+          <Toggle on={prefs.menuBar} onChange={(menuBar) => prefs.update({ menuBar })} label={t("menuBar")} />
         </div>
         {mutedHere.map((f) => (
           <div key={f.id} className={base.row}>
@@ -343,6 +373,22 @@ export function NotificationsSection({ repo }: { repo: RepoInfo }) {
                 </span>
               )}
               <Toggle on={!!p.quiet} onChange={(on) => change({ quiet: on ? { from: 22 * 60, to: 8 * 60 } : null })} label={t("quiet")} />
+            </div>
+            <div className={base.row}>
+              <span className={base.rowText}>
+                <span className={base.rowTitle}>{t("pause")}</span>
+                <span className={base.rowMeta}>{paused && until !== null ? t("pausedUntil", { time: resetTime(until, now) }) : t("pauseMeta")}</span>
+              </span>
+              <Button
+                disabled={save.isPending}
+                onClick={() => {
+                  const at = Date.now();
+                  setNow(at);
+                  change({ paused_until_ms: paused ? null : at + PAUSE_MS });
+                }}
+              >
+                {paused ? t("resume") : t("pauseHour")}
+              </Button>
             </div>
             <div className={base.row}>
               <span className={base.rowText}>
