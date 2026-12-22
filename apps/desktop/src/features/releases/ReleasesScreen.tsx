@@ -9,6 +9,7 @@ import { ago } from "../../shared/time";
 import { useReleases } from "./api";
 import { activeRelease } from "./model";
 import { NewRelease, PreviewBranch } from "./NewRelease";
+import { ReleaseNotes } from "./ReleaseNotes";
 import { ReleaseCard } from "./ReleaseCard";
 import styles from "./Releases.module.css";
 
@@ -172,6 +173,7 @@ export function ReleasesScreen({ repo }: { repo: RepoInfo }) {
           </div>
         )}
         {releases.isLoading && <Skeleton />}
+        {v && <ReleaseNotes repo={repo.path} />}
         {v && !configured && (
           <div className={styles.empty}>
             <h1 className={styles.hero}>{t("heroEmpty")}</h1>

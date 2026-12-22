@@ -6,3 +6,4 @@ export { ScreenCompare } from "./ScreenCompare";
 export { DiffShot, Regions } from "./DiffShot";
 export { changedPercent, groupScreens, isChanged, openChange, type ScreenGroups } from "./visual";
 export { ScreensChanged } from "./ScreensChanged";
+export { CodeChanged, useCodeChangedTitle } from "./CodeChanged";

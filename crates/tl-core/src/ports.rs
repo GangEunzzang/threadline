@@ -391,6 +391,14 @@ pub trait Vcs: Send + Sync {
     fn commit_staged(&self, _dir: &Path, _message: &str, _amend: bool) -> PortResult<String> {
         Err(PortError::new("not supported"))
     }
+    /// The newest tag reachable from HEAD and when its commit was made, in milliseconds.
+    fn last_tag(&self, _dir: &Path) -> Option<(String, i64)> {
+        None
+    }
+    /// When a tag's or a commit's commit was made, in milliseconds; none when it isn't in the repository.
+    fn commit_time(&self, _dir: &Path, _rev: &str) -> Option<i64> {
+        None
+    }
     /// Commits reachable from HEAD but not from `since`, oldest first, with the files each touched; an error when `since` isn't behind HEAD.
     fn commits_since(&self, _dir: &Path, _since: &str) -> PortResult<Vec<CommitFiles>> {
         Err(PortError::new("not supported"))
@@ -884,6 +892,11 @@ pub trait DocFiles: Send + Sync {
     fn reference(&self, _root: &Path, _scope: &crate::setup::ScanScope) -> crate::reference::ReferenceScan {
         Default::default()
     }
+    /// Writes an exported docs site into `dir`, a folder anywhere on this Mac: each text file, and each image copied from the repository.
+    /// Files already there that the export doesn't name are left alone. Returns the bytes written.
+    fn export_site(&self, _root: &Path, _dir: &Path, _files: &[crate::doc_site::SiteFile], _assets: &[(String, String)]) -> PortResult<u64> {
+        Err(PortError::new("not supported"))
+    }
     /// `threadline/docs.json`, when the repository has one.
     fn load_index(&self, _root: &Path) -> Option<crate::doc_index::DocIndex> {
         None
@@ -917,8 +930,8 @@ pub trait PassageIndex: Send + Sync {
     fn state(&self, _repo: &str) -> (Option<String>, std::collections::HashMap<String, String>) {
         Default::default()
     }
-    /// Replaces a file's passages.
-    fn put(&self, _repo: &str, _path: &str, _hash: &str, _source: crate::ask::AskSource, _chunks: &[crate::ask::Chunk]) -> PortResult<()> {
+    /// Replaces the passages of each file, all at once.
+    fn put(&self, _repo: &str, _files: &[crate::ask::IndexedFile]) -> PortResult<()> {
         Ok(())
     }
     fn forget(&self, _repo: &str, _paths: &[String]) -> PortResult<()> {

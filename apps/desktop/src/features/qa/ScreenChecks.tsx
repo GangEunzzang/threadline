@@ -98,6 +98,7 @@ export function ScreenChecks({ repo, feature }: { repo: string; feature: Feature
   const data = checks.data;
   const mine = data?.queue.current?.feature === feature.id || data?.queue.waiting.some((q) => q.feature === feature.id) || showsHere(data?.queue.ready, feature.id);
   const runnable = data?.screens.some((s) => s.runnable) ?? false;
+  if (data && data.kind === "backend" && data.screens.length === 0) return null;
   return (
     <section className={styles.spec} aria-label={t("title")}>
       <div className={styles.specHead}>
