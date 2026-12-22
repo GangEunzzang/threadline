@@ -724,6 +724,32 @@
               "pass_when": "The card moves at once and Linear has the new status; a refused move puts the card back, says which issue and why, and Retry sends it again; a rate limit shows one quiet note and the board stays as it was",
               "watch_out": "A card can only be dropped on a status its own team has.",
               "command": "node apps/desktop/e2e/run.mjs issues"
+            },
+            {
+              "name": "Edit an issue like a document",
+              "steps": [
+                "Issues → open an issue",
+                "Rename it; type into the description",
+                "Comment, reply, edit and delete a comment",
+                "Linear refuses a comment",
+                "Add a sub-issue and move it; add and remove a relation; add a link",
+                "A teammate comments and raises the priority in Linear",
+                "Dark mode"
+              ],
+              "pass_when": "The page shows the description, sub-issues with their progress, relations, links, history and comments; the title and the description reach Linear as written, with untouched Markdown left as it was; comments, replies, edits and deletes reach Linear; a refused comment is back in the box with the reason; the sub-issue, relation and link are in Linear; a teammate's comment and change show after the next read",
+              "watch_out": "The description is saved a moment after typing stops; a draft is kept on this Mac until Linear has it.",
+              "command": "node apps/desktop/e2e/run.mjs issues"
+            },
+            {
+              "name": "Create an issue from a template",
+              "steps": [
+                "A repository with nothing set up: Issues → C",
+                "Template → Bug report",
+                "Finish the title and Create issue"
+              ],
+              "pass_when": "The template fills the title, description, priority and labels; the created issue has them in Linear, is assigned to you from My issues, and shows in the list",
+              "watch_out": "Templates come from the Linear workspace; a team's own templates show only for that team.",
+              "command": "node apps/desktop/e2e/run.mjs issues"
             }
           ]
         }
