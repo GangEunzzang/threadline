@@ -423,7 +423,9 @@ pub enum Request {
     #[serde(rename = "branch.send_conflicts")]
     BranchSendConflicts { repo: String, id: FeatureId, files: Vec<String> },
     #[serde(rename = "design.start")]
-    DesignStart { repo: String, id: FeatureId, brief: String, allow_commands: Option<bool>, references: Option<Vec<String>> },
+    DesignStart { repo: String, id: FeatureId, brief: String, allow_commands: Option<bool>, references: Option<Vec<String>>, #[serde(default)] #[ts(optional)] set: Option<String> },
+    #[serde(rename = "design.set_pick")]
+    DesignSetPick { repo: String, id: FeatureId, set: String },
     #[serde(rename = "design.variants")]
     DesignVariants { repo: String, id: FeatureId, round: u32 },
     #[serde(rename = "design.file")]
@@ -443,7 +445,27 @@ pub enum Request {
     #[serde(rename = "designs.last_capture")]
     DesignsLastCapture { repo: String, screen: String },
     #[serde(rename = "ds.get")]
-    DsGet { repo: String },
+    DsGet { repo: String, #[serde(default)] #[ts(optional)] set: Option<String> },
+    #[serde(rename = "ds.sets")]
+    DsSets { repo: String, #[serde(default)] #[ts(optional)] feature: Option<FeatureId> },
+    #[serde(rename = "ds.set_create")]
+    DsSetCreate { repo: String, name: String, from: tl_core::SetFrom },
+    #[serde(rename = "ds.set_rename")]
+    DsSetRename { repo: String, set: String, name: String },
+    #[serde(rename = "ds.set_delete")]
+    DsSetDelete { repo: String, set: String },
+    #[serde(rename = "ds.set_default")]
+    DsSetDefault { repo: String, set: String },
+    #[serde(rename = "ds.set_app")]
+    DsSetApp { repo: String, set: String, app: Option<String> },
+    #[serde(rename = "ds.set_notes")]
+    DsSetNotes { repo: String, set: String, notes: String },
+    #[serde(rename = "ds.set_save")]
+    DsSetSave { repo: String, set: String, theme: Option<String>, tokens: Vec<TokenValue> },
+    #[serde(rename = "ds.set_export")]
+    DsSetExport { repo: String, set: String, file: String },
+    #[serde(rename = "ds.set_map")]
+    DsSetMap { repo: String, from: String, to: String, token: String, target: Option<String> },
     #[serde(rename = "ds.presets")]
     DsPresets,
     #[serde(rename = "ds.fork")]
