@@ -502,6 +502,11 @@ export default {
       if (notion.seen.filter((r) => r.method === "DELETE").length !== deletes) throw new Error("an unchanged block was deleted");
       if (!notion.text(page.page).join("\n").includes("Refunds go back to the card within a week.")) throw new Error(notion.text(page.page).join("\n"));
     });
+    await t.step("Opening Docs read Notion again by itself, since nothing had been read yet", async () => {
+      await t.until(async () => (await view(t)).synced_ms, { what: "Docs to read Notion by itself" });
+      const v = await synced(t);
+      if (v.issue || v.published.some((p) => p.state !== "current")) throw new Error(JSON.stringify([v.issue, v.published.map((p) => p.state)]));
+    });
     await t.step("Keep published pages in sync queues the next change for one click", async () => {
       await t.tap(t.page.getByRole("switch", { name: "Keep published pages in sync" }));
       await t.see("When a published doc changes, its update waits here for one click.");

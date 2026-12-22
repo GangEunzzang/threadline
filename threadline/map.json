@@ -2921,6 +2921,7 @@
                 "Switch Docs and Generated reference on and choose Engineering docs",
                 "Review and publish; Cancel; then publish",
                 "Change docs/checkout.md; Publish update from Needs a look",
+            "Docs reads Notion again by itself after the reload",
                 "Switch on Keep published pages in sync and change the doc again; Review updates",
                 "Unlink, then Use an existing page in the plan",
                 "Open Checkout in the docs list"
