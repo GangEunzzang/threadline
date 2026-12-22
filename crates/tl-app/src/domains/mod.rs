@@ -58,6 +58,11 @@ pub(crate) struct DomainsCache {
 }
 
 impl App {
+    /// Docs people wrote: generated reference pages list every domain and say nothing about one.
+    fn prose_docs(&self) -> Vec<tl_core::DocEntry> {
+        self.doc_entries().unwrap_or_default().into_iter().filter(|d| !d.generated).collect()
+    }
+
     fn domains_cache<T>(&self, with: impl FnOnce(&mut DomainsCache) -> T) -> Option<T> {
         self.inner.domains.lock().ok().map(|mut c| with(&mut c))
     }
@@ -360,7 +365,7 @@ impl App {
         let exists = !found.map.is_empty();
         let life = self.inner.ports.store.domain_living().unwrap_or_default();
         let (docs, words, commits) = if exists {
-            let docs = self.doc_entries().unwrap_or_default();
+            let docs = self.prose_docs();
             let words = self.domain_doc_words(&docs);
             (docs, words, self.commits_by_domain(&found.map))
         } else {
@@ -414,7 +419,7 @@ impl App {
         let (found, area, domain) = self.found_domain(id)?;
         let empty = DomainDetail::default();
         let detail = found.detail(id).unwrap_or(&empty);
-        let docs = self.doc_entries().unwrap_or_default();
+        let docs = self.prose_docs();
         let words = self.domain_doc_words(&docs);
         let mine = self.domain_docs(&domain, detail, &docs, &words);
         let life = self.inner.ports.store.domain_living().unwrap_or_default();
@@ -499,7 +504,7 @@ impl App {
                 models.push(ModelRef { name: written.clone(), role: role.to_string(), file, line });
             }
         }
-        let docs = self.doc_entries().unwrap_or_default();
+        let docs = self.prose_docs();
         let words = self.domain_doc_words(&docs);
         let mentions: Vec<DomainDoc> = docs.iter().filter(|d| !d.obsolete && words.get(&d.path).is_some_and(|w| w.contains(&key))).map(|d| DomainDoc { path: d.path.clone(), title: d.title.clone(), kind: d.kind, stale: d.stale.is_some(), changed_ms: d.changed_ms, mentions: 1 }).take(12).collect();
         Ok(EndpointDetail {
