@@ -29,9 +29,10 @@
 .composer:focus-within { border-color: var(--tl-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tl-accent) 18%, transparent); }
 .input { border: 0; resize: none; outline: none; background: transparent; line-height: 1.5; padding: 2px 0; max-height: 180px; }
 .input::placeholder { color: var(--tl-muted); }
-.bar { display: flex; align-items: center; gap: 6px; }
+.bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.barBox { container: composer / inline-size; }
 .hint { padding: 0 2px; font-size: var(--tl-size-meta); color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.send { width: 28px; height: 28px; border-radius: var(--tl-radius-control); border: 0; background: var(--tl-accent); color: var(--tl-accent-ink); display: grid; place-items: center; transition: opacity var(--tl-dur-fast) var(--tl-ease), background-color var(--tl-dur-fast) var(--tl-ease); }
+.send { flex: none; width: 28px; height: 28px; border-radius: var(--tl-radius-control); border: 0; background: var(--tl-accent); color: var(--tl-accent-ink); display: grid; place-items: center; transition: opacity var(--tl-dur-fast) var(--tl-ease), background-color var(--tl-dur-fast) var(--tl-ease); }
 .send:hover:not(:disabled) { background: color-mix(in srgb, var(--tl-accent), var(--tl-panel) 10%); }
 .send:disabled { opacity: 1; background: var(--tl-soft); color: var(--tl-muted); }
 .locked { margin: 0 16px 8px; display: flex; flex-direction: column; gap: 8px; font-size: var(--tl-size-meta); line-height: 1.5; color: var(--tl-muted); }
@@ -79,3 +80,7 @@
 .handoffNote summary { cursor: pointer; padding: var(--tl-space-4) var(--tl-space-5); color: var(--tl-accent-deep); font-weight: var(--tl-weight-medium); border-radius: var(--tl-radius-card); }
 .handoffNote summary:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 2px; }
 .handoffBody { padding: 0 var(--tl-space-5) var(--tl-space-4); max-height: 360px; overflow: auto; }
+.specDraft { display: inline-flex; align-items: center; gap: 6px; font-size: var(--tl-size-meta); color: var(--tl-muted); }
+.specOpen { border: 0; background: none; padding: 2px 4px; border-radius: var(--tl-radius-sm); font-size: var(--tl-size-meta); color: var(--tl-accent-deep); }
+.specOpen:hover { background: var(--tl-accent-soft); }
+.specOpen:focus-visible { outline: 2px solid var(--tl-focus); outline-offset: 1px; }

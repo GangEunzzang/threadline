@@ -139,6 +139,7 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `list_rules` | The agent rule files by layer, with their key rules and where they apply | `threadline rules` |
 | `ask_docs` | An answer to a question from the docs, reference, wiki, rules, decisions and code, with `[n]` sources (file and line); `passages_only` returns the ranked passages without an agent | `threadline docs ask "<question>" [--passages]` |
 | `docs_check` | Stale paragraphs pinned to code, broken links and anchors, references to code that is gone, style; `feature` limits it to one change | `threadline docs check [FEAT-n]` |
+| `release_notes` | Release notes drafted from shipped features, collected work and commits since the last tag (or `since`), in the changelog's style; `write` puts them under Unreleased | `threadline release-notes [--since <tag>] [--write]` |
 | `guide` | This manual | `threadline guide` |
 
 Every tool answers with a short summary for you to read and the same facts as compact JSON (`structuredContent`).

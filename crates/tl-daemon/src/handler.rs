@@ -21,7 +21,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
     let e = |err: tl_app::AppError| err.to_string();
     match req {
         Request::DaemonInfo => json(tl_api::DaemonInfo {
-            version: env!("CARGO_PKG_VERSION").into(),
+            version: tl_core::VERSION.into(),
             exe: std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
             started_ms: repos.started_ms,
             running: repos.running(),
@@ -446,6 +446,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DocsCheck { repo } => json(repos.get(&repo)?.check_docs().map_err(e)?),
         Request::DocsCheckFeature { repo, id } => json(repos.get(&repo)?.check_feature_docs(&id).map_err(e)?),
         Request::DocsRegenerate { repo } => json(repos.get(&repo)?.regenerate_reference().map_err(e)?),
+        Request::DocsSitePlan { repo, tool } => json(repos.get(&repo)?.site_plan(tool).map_err(e)?),
+        Request::DocsSiteExport { repo, tool, dir } => json(repos.get(&repo)?.export_site(tool, &dir).map_err(e)?),
+        Request::ReleaseNotes { repo, since } => json(repos.get(&repo)?.release_notes(since.as_deref()).map_err(e)?),
+        Request::ReleaseNotesWrite { repo, notes } => json(repos.get(&repo)?.write_release_notes(&notes).map_err(e)?),
         Request::DocsAsk { repo, question, passages_only } => json(repos.get(&repo)?.ask_docs(&question, passages_only.unwrap_or(false)).map_err(e)?),
         Request::DocsAsked { repo, id } => json(repos.get(&repo)?.asked(&id).map_err(e)?),
         Request::DocsAskStop { repo, id } => json(repos.get(&repo)?.stop_ask(&id).map_err(e)?),

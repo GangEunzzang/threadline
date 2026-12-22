@@ -413,7 +413,15 @@ fn codex_line(r: &mut Reading, v: &Value, query: &str) {
                 }
                 (Some("function_call" | "custom_tool_call"), _) => {
                     let name = s("name").unwrap_or("tool");
-                    let args = s("arguments").or(s("input")).and_then(|a| serde_json::from_str::<Value>(a).ok());
+                    let raw = s("arguments").or(s("input"));
+                    let args = raw.and_then(|a| serde_json::from_str::<Value>(a).ok());
+                    let calls = raw.filter(|_| args.is_none()).map(script_calls).unwrap_or_default();
+                    if !calls.is_empty() {
+                        for line in calls {
+                            r.said(TurnRole::Tool, line, query);
+                        }
+                        return;
+                    }
                     let input = args.as_ref().map(|a| match a.get("command") {
                         Some(Value::Array(parts)) => serde_json::json!({"command": parts.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")}),
                         _ => a.clone(),
@@ -425,6 +433,54 @@ fn codex_line(r: &mut Reading, v: &Value, query: &str) {
         }
         _ => {}
     }
+}
+
+/// A JavaScript string literal at the start of `text`, unescaped.
+fn literal(text: &str) -> Option<String> {
+    let mut chars = text.chars();
+    let quote = chars.next().filter(|q| matches!(q, '"' | '\'' | '`'))?;
+    let mut out = String::new();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => match chars.next()? {
+                'n' => out.push('\n'),
+                't' => out.push('\t'),
+                other => out.push(other),
+            },
+            c if c == quote => return Some(out),
+            c => out.push(c),
+        }
+    }
+    None
+}
+
+/// Codex 0.177 calls its tools from a short script (`tools.exec_command({cmd:"…"})`, `tools.apply_patch("…")`): one line for each call, named the way the other readers name them.
+fn script_calls(script: &str) -> Vec<String> {
+    const FILES: [(&str, &str); 3] = [("*** Update File: ", "Edit"), ("*** Add File: ", "Write"), ("*** Delete File: ", "Delete")];
+    let mut out = Vec::new();
+    let mut rest = script;
+    while let Some(at) = rest.find("tools.") {
+        rest = &rest[at + "tools.".len()..];
+        let name: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        let Some(args) = rest[name.len()..].strip_prefix('(') else { continue };
+        match name.as_str() {
+            "apply_patch" => {
+                let patch = literal(args).unwrap_or_default();
+                let files: Vec<String> = patch.lines().filter_map(|l| FILES.iter().find_map(|(mark, tool)| l.strip_prefix(mark).map(|f| format!("{tool} {}", f.trim())))).collect();
+                if files.is_empty() {
+                    out.push(name);
+                } else {
+                    out.extend(files.iter().map(|f| clip(f, 160)));
+                }
+            }
+            "exec_command" => {
+                let cmd = args.find("cmd").and_then(|i| args[i + 3..].trim_start_matches(['"', '\'']).trim_start().strip_prefix(':')).and_then(|v| literal(v.trim_start()));
+                out.push(clip(&format!("Bash {}", cmd.unwrap_or_default()), 160));
+            }
+            _ => out.push(name),
+        }
+    }
+    out
 }
 
 pub fn read_codex(path: &Path, query: &str) -> Option<Transcript> {

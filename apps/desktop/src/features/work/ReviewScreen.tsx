@@ -3,8 +3,8 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { call, type FeatureView, type ReviewPack } from "@threadline/api-client";
 import { Button, Icon, Kbd, StatusIcon } from "@threadline/ui";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { statusOf } from "../../entities/feature";
-import { ScreensChanged } from "../../entities/map";
+import { doneWhenOf, statusOf } from "../../entities/feature";
+import { CodeChanged, ScreensChanged, useCodeChangedTitle } from "../../entities/map";
 import { RunReplay } from "../../entities/run";
 import { useT, type Dict } from "../../shared/i18n";
 import { isSendKey } from "../../shared/isSendKey";
@@ -182,6 +182,8 @@ function Section({ title, meta, children }: { title: string; meta?: string; chil
 function PackBody({ pack, data, onSendBack, onApprove, busy, ship }: { pack: Pack; data: ReviewPack; onSendBack: () => void; onApprove: () => void; busy: boolean; ship: boolean }) {
   const t = useT(text);
   const open = useOpenFeature();
+  const codeTitle = useCodeChangedTitle();
+  const noScreens = data.screens.kind === "backend" && data.screens.screens.length === 0;
   const f = data.feature;
   const added = f.files.reduce((n, x) => n + x.added, 0);
   const removed = f.files.reduce((n, x) => n + x.removed, 0);
@@ -261,17 +263,14 @@ function PackBody({ pack, data, onSendBack, onApprove, busy, ship }: { pack: Pac
         <p className={styles.asked} data-selectable>
           {data.asked}
         </p>
-        {f.criteria.length > 0 && (
+        {doneWhenOf(f).total > 0 && (
           <ul className={styles.criteria}>
-            {f.criteria.map((c, i) => {
-              const status = f.progress?.items.find((x) => x.criterion === c)?.status;
-              return (
-                <li key={i} className={styles.criterion}>
-                  <Dot tone={status === "done" ? "ok" : status === "partial" ? "you" : "none"} />
-                  <span>{c}</span>
-                </li>
-              );
-            })}
+            {doneWhenOf(f).items.map((item) => (
+              <li key={item.id} className={styles.criterion}>
+                <Dot tone={item.status === "done" ? "ok" : item.status === "partial" ? "you" : "none"} />
+                <span>{item.text}</span>
+              </li>
+            ))}
           </ul>
         )}
       </Section>
@@ -292,8 +291,10 @@ function PackBody({ pack, data, onSendBack, onApprove, busy, ship }: { pack: Pac
         </ul>
       </Section>
 
-      <Section title={t("screens")}>
-        {!data.screens.map_exists ? (
+      <Section title={noScreens ? codeTitle : t("screens")}>
+        {noScreens ? (
+          <CodeChanged domains={data.screens.domains} bare />
+        ) : !data.screens.map_exists ? (
           <p className={styles.muted}>{t("noMap")}</p>
         ) : data.screens.screens.length === 0 ? (
           <p className={styles.muted}>{t("noScreens")}</p>

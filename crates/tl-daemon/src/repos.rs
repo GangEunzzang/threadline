@@ -435,6 +435,7 @@ impl Repos {
         }
         if let Ok(root) = tl_git::repo_root(Path::new(to)) {
             tl_core::ports::Records::moved(self.records.as_ref(), Path::new(from), Path::new(&root));
+            self.vault.moved(Path::new(from), Path::new(&root));
         }
         let (_, info) = self.open(to)?;
         self.forget(from);

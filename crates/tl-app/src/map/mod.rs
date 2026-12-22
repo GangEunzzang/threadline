@@ -313,7 +313,9 @@ impl App {
             })
             .collect();
         let auto_runs = self.auto_runs_on();
-        Ok(FeatureScreens { map_exists, screens, queue: self.queue_view(), auto_runs })
+        let kind = self.repo_kind();
+        let domains = self.domain_details().map(|found| tl_core::domains::touched(&found, &changed)).unwrap_or_default();
+        Ok(FeatureScreens { map_exists, screens, queue: self.queue_view(), auto_runs, kind, domains })
     }
 
     /// Queues every screen the feature changes to run in its folder, one at a time.

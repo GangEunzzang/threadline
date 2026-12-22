@@ -77,11 +77,10 @@ impl App {
             body.push_str("## Done when
 
 ");
-            for c in &feature.criteria {
-                let state = feature.progress.as_ref().and_then(|p| p.items.iter().find(|i| i.criterion.trim().eq_ignore_ascii_case(c.trim())));
-                let mark = if state.is_some_and(|s| s.status == tl_core::CriterionState::Done) { "x" } else { " " };
-                body.push_str(&format!("- [{mark}] {c}
-"));
+            for row in &feature.done_when.items {
+                let mark = if row.status == Some(tl_core::CriterionState::Done) { "x" } else { " " };
+                body.push_str(&format!("- [{mark}] {}
+", row.text));
             }
             body.push('\n');
         }
@@ -109,22 +108,32 @@ impl App {
         Ok(PrDraft { title: feature.title.clone(), body })
     }
 
-    /// What the agent said it did in its last build run.
+    /// What the agent said it did in the build run that made most of the feature's change.
+    /// A later run that changed nothing, or only touched it up, doesn't speak for the feature.
     pub(crate) fn build_summary(&self, id: &FeatureId) -> AppResult<String> {
         let mut build_runs = std::collections::HashSet::new();
-        let mut summary = String::new();
+        let mut moved: std::collections::HashMap<tl_core::RunId, u64> = std::collections::HashMap::new();
+        let mut files: Vec<tl_core::FileChange> = Vec::new();
+        let mut best = (0u64, String::new());
         for e in &self.inner.ports.store.events(id)? {
             match &e.kind {
                 EventKind::RunStarted { run_id, purpose: RunPurpose::Build, .. } => {
                     build_runs.insert(run_id.clone());
                 }
+                EventKind::FilesChanged { run_id, files: now } => {
+                    *moved.entry(run_id.clone()).or_default() += lines_moved(&files, now);
+                    files = now.clone();
+                }
                 EventKind::RunFinished { run_id, summary: Some(s), .. } if build_runs.contains(run_id) && !s.trim().is_empty() => {
-                    summary = tl_core::spec::without_blocks(s);
+                    let share = moved.remove(run_id).unwrap_or(0);
+                    if share > 0 && share >= best.0 {
+                        best = (share, tl_core::spec::without_blocks(s));
+                    }
                 }
                 _ => {}
             }
         }
-        Ok(summary)
+        Ok(best.1)
     }
 
     pub fn pr_status(&self, id: &FeatureId) -> AppResult<PrStatus> {
@@ -282,4 +291,20 @@ impl App {
         self.record(id, EventKind::Shipped { method, commit, target, url })?;
         self.load(id)
     }
+}
+
+/// How far a feature's diff moved between two readings of it: lines added or removed per file, and files that came or went.
+fn lines_moved(before: &[tl_core::FileChange], after: &[tl_core::FileChange]) -> u64 {
+    let size = |list: &[tl_core::FileChange], path: &str| list.iter().find(|f| f.path == path).map(|f| (u64::from(f.added), u64::from(f.removed)));
+    let mut paths: Vec<&str> = before.iter().chain(after).map(|f| f.path.as_str()).collect();
+    paths.sort_unstable();
+    paths.dedup();
+    paths
+        .into_iter()
+        .map(|p| match (size(before, p), size(after, p)) {
+            (Some(a), Some(b)) => a.0.abs_diff(b.0) + a.1.abs_diff(b.1),
+            (None, Some(n)) | (Some(n), None) => (n.0 + n.1).max(1),
+            (None, None) => 0,
+        })
+        .sum()
 }

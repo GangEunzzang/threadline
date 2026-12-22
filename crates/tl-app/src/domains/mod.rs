@@ -346,6 +346,17 @@ impl App {
         out
     }
 
+    /// Whether the repository has screens, backend code, or both. Setup, the Design step and a feature's
+    /// "what this changed" all ask here. `Unknown` until the code has been read once.
+    pub fn repo_kind(&self) -> RepoKind {
+        let Some(scan) = self.domain_scan() else {
+            self.start_domain_scan(None);
+            return RepoKind::Unknown;
+        };
+        let screens = scan.screens > 0 || self.inner.ports.maps.read(self.repo()).ok().flatten().is_some_and(|m| m.areas.iter().any(|a| !a.screens.is_empty()));
+        RepoKind::of(screens, self.assembled().is_some_and(|found| !found.map.is_empty()))
+    }
+
     pub fn domains_view(&self) -> AppResult<DomainsView> {
         let scanning = self.domains_cache(|c| c.reading).unwrap_or(false);
         let follows = self.domains_follow();
@@ -355,7 +366,6 @@ impl App {
         };
         let Some(found) = self.assembled() else { return Ok(DomainsView { scanning, follows, ..DomainsView::default() }) };
         let saved = self.saved_domains();
-        let screens = scan.screens > 0 || self.inner.ports.maps.read(self.repo()).ok().flatten().is_some_and(|m| m.areas.iter().any(|a| !a.screens.is_empty()));
         let exists = !found.map.is_empty();
         let life = self.inner.ports.store.domain_living().unwrap_or_default();
         let (docs, words, commits) = if exists {
@@ -384,7 +394,7 @@ impl App {
             })
             .collect();
         Ok(DomainsView {
-            kind: RepoKind::of(screens, exists),
+            kind: self.repo_kind(),
             exists,
             saved: saved.is_some(),
             scanning,

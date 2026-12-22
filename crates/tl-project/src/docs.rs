@@ -142,6 +142,30 @@ fn checked(path: &str) -> PortResult<&str> {
 }
 
 impl DocFiles for LocalDocs {
+    fn export_site(&self, root: &Path, dir: &Path, files: &[tl_core::doc_site::SiteFile], assets: &[(String, String)]) -> PortResult<u64> {
+        let err = |e: std::io::Error| tl_core::ports::PortError::new(format!("{}: {e}", dir.display()));
+        let mut bytes = 0u64;
+        for f in files.iter().filter(|f| tl_core::docs::safe_path(&f.path)) {
+            let to = dir.join(&f.path);
+            if let Some(parent) = to.parent() {
+                fs::create_dir_all(parent).map_err(err)?;
+            }
+            fs::write(&to, &f.text).map_err(err)?;
+            bytes += f.text.len() as u64;
+        }
+        for (from, to) in assets.iter().filter(|(from, to)| tl_core::docs::safe_path(from) && tl_core::docs::safe_path(to)) {
+            let (source, target) = (self.at(root, from), dir.join(to));
+            if !source.is_file() {
+                continue;
+            }
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).map_err(err)?;
+            }
+            bytes += fs::copy(&source, &target).map_err(err)?;
+        }
+        Ok(bytes)
+    }
+
     fn list(&self, root: &Path, scope: &ScanScope) -> Vec<DocEntry> {
         let mut files = Vec::new();
         crate::walk_files(root, 10, &mut files);

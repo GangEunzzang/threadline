@@ -50,7 +50,7 @@ impl App {
         FeatureWork {
             id: Some(f.id.clone()),
             title: f.title.clone(),
-            summary: if said.trim().is_empty() { f.spec.lines().filter(|l| l.trim() != f.title.trim()).collect::<Vec<_>>().join("\n") } else { said },
+            summary: if said.trim().is_empty() { tl_core::commit::spec_lead(&f.spec, &f.title) } else { said },
             pr,
             landed_ms: f.shipped.as_ref().filter(|s| s.landed()).map(|s| s.merged_ms.unwrap_or(s.at_ms)),
             started_ms: f.created_ms,
@@ -148,7 +148,7 @@ impl App {
         let cwd = self.repo().to_path_buf();
         let home = self.inner.ports.usage.home(driver.id(), &self.inner.ports.usage.choose(driver.id(), None, None));
         let request = RunRequest { env: self.repo_agent_env(&cwd).unwrap_or_default(), cwd, prompt: report::polish_prompt(markdown), resume_session: None, allow_commands: false, read_only: true, extra_dirs: Vec::new(), allowed_tools: Vec::new(), model, resume_at: None, fork_session: false, home, remote: None };
-        let handle = driver.start(request, sink)?;
+        let handle = self.start_side(tl_core::housekeeping::SideKind::ReportWording, false, None, &driver, request, sink)?;
         let (ok, reply) = rx.recv_timeout(POLISH_WAIT).map_err(|_| {
             handle.cancel();
             AppError::Rejected(t!("The agent took too long. The report is unchanged.", "에이전트가 너무 오래 걸려요. 보고서는 그대로예요."))

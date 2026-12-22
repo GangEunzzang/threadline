@@ -1,0 +1,60 @@
+{
+  "agent": "codex",
+  "version": "0.177.3",
+  "scenario": "apply-patch",
+  "recorded": "2026-12-22",
+  "command": [
+    "codex",
+    "exec",
+    "--json",
+    "--skip-git-repo-check",
+    "--dangerously-bypass-hook-trust",
+    "-c",
+    "sandbox_mode=\"workspace-write\"",
+    "-c",
+    "approval_policy=\"never\"",
+    "-c",
+    "sandbox_workspace_write.network_access=true",
+    "-"
+  ],
+  "prompt": "Use your apply_patch tool, and no shell command, to change the word red to blue in notes.txt. Its only line is `colour: red`.",
+  "exit": 0,
+  "files": [
+    "stream.jsonl",
+    "hooks.jsonl",
+    "session.jsonl"
+  ],
+  "expect": {
+    "stream": {
+      "ok": true,
+      "tools": [
+        [
+          "Edit",
+          "notes.txt"
+        ]
+      ],
+      "refused": []
+    },
+    "hooks": {
+      "states": [
+        "working",
+        "done"
+      ],
+      "files": [
+        "notes.txt"
+      ],
+      "title": "Use your apply_patch tool, and no shell command, to change the word red to blue in notes.txt. Its only line is `colour: red`."
+    },
+    "session": {
+      "tools": [
+        "Edit notes.txt"
+      ],
+      "files": [
+        "notes.txt"
+      ],
+      "prompts": [
+        "Use your apply_patch tool, and no shell command, to change the word red to blue in notes.txt. Its only line is `colour: red`."
+      ]
+    }
+  }
+}

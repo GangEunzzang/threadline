@@ -1,0 +1,57 @@
+{
+  "agent": "claude_code",
+  "version": "2.1.354",
+  "scenario": "max-turns",
+  "recorded": "2026-12-22",
+  "command": [
+    "claude",
+    "-p",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--verbose",
+    "--permission-mode",
+    "acceptEdits",
+    "--max-turns",
+    "1"
+  ],
+  "prompt": "In notes.txt change the word red to blue. Change nothing else and do not run any command.",
+  "exit": 1,
+  "files": [
+    "stream.jsonl",
+    "hooks.jsonl",
+    "session.jsonl"
+  ],
+  "expect": {
+    "stream": {
+      "ok": false,
+      "answer": "Reached maximum number of turns (1)",
+      "tools": [
+        [
+          "Read",
+          "/work/repo/notes.txt"
+        ]
+      ],
+      "refused": []
+    },
+    "hooks": {
+      "states": [
+        "working",
+        "gone"
+      ],
+      "title": "In notes.txt change the word red to blue. Change nothing else and do not run any command.",
+      "files": []
+    },
+    "session": {
+      "prompts": [
+        "In notes.txt change the word red to blue. Change nothing else and do not run any command."
+      ],
+      "tools": [
+        "Read /work/repo/notes.txt"
+      ],
+      "files": []
+    }
+  }
+}
