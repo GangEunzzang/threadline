@@ -97,6 +97,7 @@ There are no retries anywhere. A test that fails one time in ten is a bug in the
 
 - Wait for the thing, not for time. `t.until(fn, { what })` and locator waits say what they waited for when they time out; `waitForTimeout` says nothing and is either too short on CI or too long everywhere.
 - Read after the cause, not next to it. If a click starts something in the service, wait for its result (`t.until`) before reading the stand-in agent's calls, a file or the page.
+- `t.idle(id)` means "the last run has ended", and right after you start a run the last run is still the one before. When a step starts a new run (a handoff, a retry, a send), wait for that run by something only it has: its agent, a higher run count, its reply.
 - A click is not retried. Before clicking a point (a canvas, a design frame), wait until what is under it has stopped moving.
 - A wait over 30 seconds, a fixed sleep or a skipped journey needs its reason on the line: `// why: the first build compiles the sample app`. Without one it counts against a ratchet.
 
