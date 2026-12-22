@@ -57,7 +57,62 @@ async function twoTurns(t) {
   return f;
 }
 
+/** The session file a run of a feature leaves: each run forks the chat, so the file repeats everything before it. */
+function seedRun(t, id, turns) {
+  const cwd = realpathSync(t.repo);
+  const dir = join(t.work, "home", ".claude", "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"));
+  mkdirSync(dir, { recursive: true });
+  const at = (s) => new Date(Date.now() - 600_000 + s * 1000).toISOString();
+  const lines = turns.map((turn, i) =>
+    turn.user
+      ? { type: "user", cwd, entrypoint: "sdk-cli", gitBranch: "main", sessionId: id, timestamp: at(i * 10), message: { role: "user", content: turn.user } }
+      : { type: "assistant", cwd, sessionId: id, timestamp: at(i * 10), message: { model: "claude-fake", content: [{ type: "text", text: turn.agent }] } },
+  );
+  writeFileSync(join(dir, `${id}.jsonl`), lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
+}
+
 export default {
+  "A feature's chat is one search result": async (t) => {
+    const said = [{ user: "Draft the spec for FEAT-1. Write the done-when list and ask what is unclear." }, { agent: "The spec is drafted: the header shows the cart count." }];
+    const ids = [];
+    await t.step("A feature whose chat ran three times", async () => {
+      await t.open(t.fixture());
+      const f = await t.feature(SPEC, { build: false });
+      t.scenario([
+        { mode: "edit", match: "first", edits: { "src/header.js": "export const header = 1;\n" }, text: "First pass done." },
+        { mode: "edit", match: "second", edits: { "src/footer.js": "export const footer = 1;\n" }, text: "Second pass done." },
+        { mode: "edit", match: "third", edits: { "src/nav.js": "export const nav = 1;\n" }, text: "Third pass done." },
+      ]);
+      for (const n of ["first", "second", "third"]) {
+        await t.rpc("message.send", { repo: t.repo, id: f.id, text: `Do the ${n} pass on the cart badge`, agent: null, allow_commands: null, attachments: [] });
+        const id = (await t.idle(f.id)).last_run.session_id;
+        said.push({ user: `Do the ${n} pass on the cart badge` }, { agent: `${n[0].toUpperCase()}${n.slice(1)} pass done.` });
+        seedRun(t, id, said);
+        ids.push(id);
+      }
+      if (new Set(ids).size !== 3) throw new Error(`each run should leave its own session: ${ids}`);
+    });
+    await t.step("Search what was asked in the first run", async () => {
+      await t.nav("Sessions");
+      await t.page.getByRole("textbox", { name: "Search every message…" }).fill("cart badge");
+      await t.see(results(t).getByRole("listitem").first());
+      await t.see(results(t).getByRole("button", { name: "Show the cart count in the header", exact: true }));
+      const shown = await results(t).getByRole("listitem").count();
+      if (shown !== 1) throw new Error(`the same conversation shows ${shown} times`);
+      if (await results(t).getByText(/Draft the spec for FEAT-1/).count()) throw new Error("the result is titled with the prompt Threadline sent");
+    });
+    await t.step("It is the newest run, so nothing said is missing", async () => {
+      const page = await t.rpc("sessions.search", { search: { query: "cart badge", repos: [t.repo] } });
+      if (page.hits.length !== 1 || page.hits[0].id !== ids[2] || page.hits[0].matches !== 3) throw new Error(JSON.stringify(page.hits.map((h) => [h.id, h.title, h.matches])));
+      await t.tap(results(t).getByRole("button", { name: /You.*Do the third pass/ }));
+      await t.see(t.page.locator("[data-found]"));
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.page.getByRole("textbox", { name: "Search every message…" }).fill("cart badge");
+      await t.see(results(t).getByRole("button", { name: "Show the cart count in the header", exact: true }));
+    });
+  },
   "Find a session started outside": async (t) => {
     const repo = t.fixture();
     await t.step("Open Sessions", async () => {

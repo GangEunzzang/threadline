@@ -1,9 +1,9 @@
 import { execFile, execFileSync, spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { lookAtChecks, lookAway, notifications, runsFor, watchedPrs } from "../lib/checks.mjs";
-import { agentHomes, fireHook, outsideHistory, savedSession } from "../lib/outside.mjs";
+import { lookAtChecks, lookAway, notifications, watchedPrs } from "../lib/checks.mjs";
+import { agentHomes, agreeToHooks, collectWithHooks, fireHook, hooksDialog, outsideHistory, savedSession } from "../lib/outside.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const BIN = process.env.THREADLINE_CLI_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, "target"), "debug", "threadline");
@@ -92,7 +92,7 @@ async function collectedBackend(t, prs) {
   watchedPrs(t, prs);
   agentHomes(t);
   await t.open(repo);
-  await t.rpc("capture.set", { repo: t.repo, settings: COLLECT });
+  await collectWithHooks(t, COLLECT);
   await collected(t);
   await lookAtChecks(t);
 }
@@ -125,6 +125,7 @@ export default {
     await t.step("Turn collecting on for this repository", async () => {
       const section = main(t).getByRole("region", { name: /Work outside Threadline/ });
       await t.tap(section.getByRole("switch", { name: "Collect work done outside Threadline" }));
+      await agreeToHooks(t);
       const view = await collected(t);
       dataDir = dirname(dirname(view.stored.dir));
       await t.see(section.getByText(/9 commits · 4 pull requests · 1 saved session ·/), 15_000);
@@ -240,7 +241,7 @@ export default {
       agentHomes(t);
       await t.open(repo);
       savedSession(t, t.repo);
-      await t.rpc("capture.set", { repo: t.repo, settings: { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 } });
+      await collectWithHooks(t, { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 });
       const view = await collected(t);
       if (view.stored.sessions !== 1 || view.transcripts !== 1) throw new Error(`the saved session wasn't read: ${JSON.stringify(view)}`);
       dataDir = dirname(dirname(view.stored.dir));
@@ -520,11 +521,135 @@ export default {
       if (t.calls("gh").some((c) => c.cwd === lab && c.args[0] === "api")) throw new Error("GitHub was asked about a GitLab repository");
     });
   },
+  "Hooks go into the agent's settings only after you agree": async (t) => {
+    const MINE = JSON.stringify({ model: "opus", permissions: { allow: ["Bash(npm test:*)"] }, hooks: { Stop: [{ hooks: [{ type: "command", command: "echo mine" }] }] } }, null, 2) + "\n";
+    let settings;
+    const section = () => main(t).getByRole("region", { name: /Work outside Threadline/ });
+    const sw = () => section().getByRole("switch", { name: "Collect work done outside Threadline" });
+    const on = async () => (await t.rpc("capture.get", { repo: t.repo })).settings.on;
+    await t.step("A sparse app, and Claude Code settings with a hook of your own", async () => {
+      settings = join(t.home, ".claude", "settings.json");
+      mkdirSync(join(t.home, ".claude"), { recursive: true });
+      writeFileSync(settings, MINE);
+      await t.open(t.fixture("pocket"), { name: "settings" });
+      await section().scrollIntoViewIfNeeded();
+      await t.see(section().getByText(/Off\. Nothing is collected for this repository/));
+    });
+    await t.step("The switch shows exactly what it would write first", async () => {
+      await t.tap(sw());
+      const dialog = hooksDialog(t);
+      await t.see(dialog.getByText(settings));
+      await t.see(dialog.getByText(/Adds 6 hooks, on Notification, PostToolUse, SessionEnd, Stop, StopFailure, UserPromptSubmit\. Nothing else in the file changes/));
+      await t.see(dialog.getByText(/agent-hook claude_code/).first());
+      await t.see(dialog.getByText(/Nothing is written until you agree/));
+      if (readFileSync(settings, "utf8") !== MINE || (await on())) throw new Error("something was written before anyone agreed");
+    });
+    await t.step("Cancel: the switch stays off and the file is byte for byte the same", async () => {
+      await t.tap(hooksDialog(t).getByRole("button", { name: "Cancel" }));
+      await t.until(async () => !(await hooksDialog(t).isVisible()), { what: "the dialog to close" });
+      if ((await sw().getAttribute("aria-checked")) !== "false" || (await on())) throw new Error("collecting was turned on by declining");
+      if (readFileSync(settings, "utf8") !== MINE) throw new Error("the settings file changed after declining");
+      const direct = await t.client.send("agent_hooks.install", {});
+      if (direct.ok || readFileSync(settings, "utf8") !== MINE) throw new Error("the background service wrote hooks nobody agreed to");
+    });
+    await t.step("Collect without hooks: commits and pull requests only", async () => {
+      await t.tap(sw());
+      await t.tap(hooksDialog(t).getByRole("button", { name: "Collect without hooks" }));
+      await t.until(on, { what: "collecting to be on" });
+      await t.see(section().getByText(/Its hook isn't in yet, so only commits, pull requests and saved sessions are collected/));
+      if (readFileSync(settings, "utf8") !== MINE) throw new Error("hooks were written without consent");
+    });
+    await t.step("Turn on Claude Code's hook: agree, and yours stays", async () => {
+      await t.tap(section().getByRole("button", { name: "Turn on" }));
+      await agreeToHooks(t);
+      await t.see(section().getByText("Reporting", { exact: true }));
+      const now = JSON.parse(readFileSync(settings, "utf8"));
+      if (now.model !== "opus" || now.hooks.Stop[0].hooks[0].command !== "echo mine" || !JSON.stringify(now.hooks.SessionEnd).includes("agent-hook claude_code")) throw new Error(JSON.stringify(now));
+    });
+    await t.step("The same hooks aren't asked about twice", async () => {
+      await t.rpc("agent_hooks.uninstall", {});
+      if (JSON.stringify(JSON.parse(readFileSync(settings, "utf8"))) !== JSON.stringify(JSON.parse(MINE))) throw new Error("taking the hooks out left something behind");
+      await t.tap(sw());
+      await t.until(async () => !(await on()), { what: "collecting to be off" });
+      await t.tap(sw());
+      await t.until(on, { what: "collecting to be on again" });
+      await t.until(() => readFileSync(settings, "utf8").includes("agent-hook claude_code"), { what: "the hooks you agreed to before" });
+      if (await hooksDialog(t).isVisible()) throw new Error("asked again about the same hooks");
+    });
+    await t.step("A different file is a new question, in dark", async () => {
+      mkdirSync(join(t.home, ".codex"), { recursive: true });
+      await t.theme("dark");
+      await section().scrollIntoViewIfNeeded();
+      await t.tap(section().getByRole("button", { name: "Turn on" }));
+      await t.see(hooksDialog(t).getByText("New file"));
+      await t.see(hooksDialog(t).getByText(/agent-hook codex/).first());
+      if (existsSync(join(t.home, ".codex", "hooks.json"))) throw new Error("Codex's hooks were written before anyone agreed");
+    });
+    await t.step("Korean", async () => {
+      await t.tap(hooksDialog(t).getByRole("button", { name: "Cancel" }));
+      await t.lang("ko");
+      await t.theme("light");
+      await main(t).getByRole("region", { name: /Threadline 밖 작업/ }).scrollIntoViewIfNeeded();
+      await t.tap(main(t).getByRole("region", { name: /Threadline 밖 작업/ }).getByRole("button", { name: "켜기" }));
+      await t.see(t.page.getByRole("dialog", { name: "에이전트 설정에 Threadline 훅을 넣을까요?" }).getByRole("button", { name: "훅 넣기" }));
+    });
+  },
+  "A product name with a dash is not an issue key": async (t) => {
+    const section = () => main(t).getByRole("region", { name: /Work outside Threadline/ });
+    const pill = async (name) => Number((await main(t).getByRole("tab", { name: new RegExp(`^${name}`) }).innerText()).replace(/\D/g, ""));
+    const row = (name) => main(t).getByRole("button", { name: new RegExp(`Open collected work ${name}`) });
+    await t.step("History whose titles name a product and carry the issue in brackets", async () => {
+      const repo = t.fixture("pocket");
+      const then = new Date(Date.now() - 12 * 86_400_000).toISOString();
+      const titles = ["feat: ABC-5G export (XYZ-123) (#3)", "feat: ABC-5G results lookup (XYZ-123) (#4)", "fix: ABC-5G rounding (XYZ-140) (#5)", "chore: UTF-8 names in the SHA-256 sums (#6)"];
+      titles.forEach((title, i) => {
+        writeFileSync(join(repo, `notes-${i}.md`), `${title}\n`);
+        execFileSync("git", ["add", "-A"], { cwd: repo });
+        execFileSync("git", ["commit", "-q", "-m", title], { cwd: repo, env: { ...process.env, GIT_AUTHOR_DATE: then, GIT_COMMITTER_DATE: then } });
+      });
+      await t.open(repo, { name: "settings" });
+      await t.rpc("record.set", { repo: t.repo, mode: "private", committed: "keep" });
+      await collectWithHooks(t, { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 });
+      await collected(t);
+    });
+    await t.step("All work: one thread per bracketed key, and All counts every thread", async () => {
+      await allWork(t);
+      await t.see(row("XYZ-123"));
+      if (!(await row("XYZ-123").innerText()).includes("ABC-5G")) throw new Error(`the product name was cut out of the title: ${await row("XYZ-123").innerText()}`);
+      const ids = (await t.rpc("threads.list", { repo: t.repo })).map((x) => x.id).sort();
+      if (ids.some((id) => /ABC-5|UTF-8|SHA-256/.test(id)) || !ids.includes("issue:XYZ-140")) throw new Error(`threads: ${ids}`);
+      const [all, done] = [await pill("All"), await pill("Done")];
+      const cli = JSON.parse(await tl(t, "threads", "--json")).result.length;
+      if (all < done || all !== ids.length || all !== cli) throw new Error(`All ${all}, Done ${done}, threads ${ids.length}, command line ${cli}`);
+    });
+    await t.step("Settings: what is stored agrees with what was collected", async () => {
+      await t.tap(t.page.locator("aside").getByRole("button", { name: "Settings", exact: true }));
+      await section().scrollIntoViewIfNeeded();
+      await t.see(section().getByText(/5 commits · 4 pull requests · 0 saved sessions · read/));
+      await t.see(section().getByText(/^5 commits · 4 pull requests · [\d.]+ (B|KB|MB)$/));
+      if (await section().getByText("Nothing stored yet.").count()) throw new Error("says nothing is stored next to what was collected");
+    });
+    await t.step("Name the prefixes that count", async () => {
+      const field = section().getByLabel("Project prefixes");
+      await field.fill("ops");
+      await field.press("Enter");
+      await t.until(async () => (await t.rpc("capture.get", { repo: t.repo })).settings.issue_prefixes?.join() === "OPS", { what: "the prefixes to be saved" });
+      if ((await t.rpc("threads.list", { repo: t.repo })).some((x) => x.issue_key)) throw new Error("a key outside the named prefixes still made a thread");
+      await field.fill("xyz, ops");
+      await field.press("Enter");
+      await t.until(async () => (await t.rpc("threads.list", { repo: t.repo })).some((x) => x.issue_key === "XYZ-123"), { what: "XYZ keys to count again" });
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await allWork(t);
+      await t.see(row("XYZ-123"));
+    });
+  },
   "Collected work on a repository with only commits": async (t) => {
     await t.step("A sparse app: no remote, no pull requests, no agent sessions", async () => {
       await t.open(t.fixture("pocket", { commits: [{ message: "Tighten the budget rounding", files: { "mobile/src/budget.ts": "export const round = (n: number) => Math.round(n * 100) / 100;\n" } }] }));
       await t.rpc("record.set", { repo: t.repo, mode: "private", committed: "keep" });
-      await t.rpc("capture.set", { repo: t.repo, settings: { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 } });
+      await collectWithHooks(t, { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 });
       const view = await collected(t);
       if (view.commits !== 2 || view.prs !== 0 || !/no origin remote/.test(view.pr_note ?? "")) throw new Error(JSON.stringify(view));
     });

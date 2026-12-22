@@ -87,6 +87,8 @@ export type { BriefRule } from "./generated/BriefRule";
 export type { Briefing } from "./generated/Briefing";
 export type { ConsentAsk } from "./generated/ConsentAsk";
 export type { ContextHook } from "./generated/ContextHook";
+export type { HookPlan } from "./generated/HookPlan";
+export type { HookDiffLine } from "./generated/HookDiffLine";
 export type { FindingKind } from "./generated/FindingKind";
 export type { FindingLine } from "./generated/FindingLine";
 export type { Fit } from "./generated/Fit";

@@ -2,7 +2,8 @@ use indexmap::IndexMap;
 use serde_json::value::RawValue;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use tl_api::{AgentHook, AgentHooks};
+use crate::hook_consent::{self, Change};
+use tl_api::{AgentHook, AgentHooks, HookPlan};
 use tl_core::t;
 
 /// The variable Threadline sets in its own terminals; every hook it installs names it, which is how they're told apart.
@@ -86,22 +87,37 @@ fn chosen(agents: Option<&[String]>) -> Result<Vec<&'static HookAgent>, String> 
     }
 }
 
-/// Adds Threadline's hooks to every chosen agent that's on this Mac; others' hooks stay as they are.
-pub fn install(agents: Option<&[String]>) -> Result<AgentHooks, String> {
+/// What installing would change in the settings of every chosen agent that's on this Mac; others' hooks stay as they are.
+fn changes(agents: Option<&[String]>) -> Result<Vec<Change>, String> {
     let Some(bin) = crate::cli::bundled() else {
         return Err(t!("This copy of Threadline has no command-line tool for the hooks to call.", "이 Threadline에는 훅이 부를 명령줄 도구가 없어요."));
     };
     let home = home().ok_or("HOME isn't set.")?;
     let explicit = agents.is_some();
+    let mut out = Vec::new();
     for a in chosen(agents)? {
         let config = (a.config)(&home);
         if !explicit && !((a.home)(&home).is_dir() || config.is_file()) {
             continue;
         }
-        let text = read(&config)?;
-        let out = set(&text, a, Some(&bin)).map_err(|e| unreadable(&config, &e))?;
-        write(&config, &text, &out)?;
+        let before = read(&config)?;
+        let after = set(&before, a, Some(&bin)).map_err(|e| unreadable(&config, &e))?;
+        out.push(Change { agent: a.id, name: a.name, path: config, before, after });
     }
+    Ok(out)
+}
+
+pub fn plan(data_dir: &Path, agents: Option<&[String]>) -> Result<HookPlan, String> {
+    Ok(hook_consent::plan(data_dir, &changes(agents)?))
+}
+
+/// True when installing would add hooks the person hasn't agreed to.
+pub fn asks(data_dir: &Path, agents: Option<&[String]>) -> Result<bool, String> {
+    Ok(!hook_consent::agreed_to(data_dir, &changes(agents)?))
+}
+
+pub fn install(data_dir: &Path, agents: Option<&[String]>, consent: Option<&str>) -> Result<AgentHooks, String> {
+    hook_consent::apply(data_dir, changes(agents)?, consent)?;
     Ok(status())
 }
 

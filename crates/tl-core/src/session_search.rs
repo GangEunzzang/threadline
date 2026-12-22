@@ -103,6 +103,33 @@ pub struct SessionSearchPage {
     pub indexing: Option<IndexProgress>,
 }
 
+/// Each run of a feature forks its chat into a new session file that repeats what came before, so one conversation would show
+/// once per run. Keeps the newest session of each feature, in the place of the first, under the feature's title.
+pub fn fold_feature_sessions(hits: Vec<SessionHit>) -> Vec<SessionHit> {
+    let mut out: Vec<SessionHit> = Vec::new();
+    for mut hit in hits {
+        let Some(feature) = hit.feature.clone() else {
+            out.push(hit);
+            continue;
+        };
+        if let Some(title) = hit.feature_title.as_ref().filter(|t| !t.trim().is_empty()) {
+            hit.title = title.clone();
+        }
+        match out.iter_mut().find(|h| h.repo == hit.repo && h.feature.as_ref() == Some(&feature)) {
+            Some(kept) => {
+                if hit.updated_ms > kept.updated_ms {
+                    hit.started_ms = hit.started_ms.min(kept.started_ms);
+                    *kept = hit;
+                } else {
+                    kept.started_ms = kept.started_ms.min(hit.started_ms);
+                }
+            }
+            None => out.push(hit),
+        }
+    }
+    out
+}
+
 /// A session file as an agent saved it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SessionFile {
@@ -426,6 +453,32 @@ mod tests {
         assert_eq!(decode_cursor(None), 0);
         assert_eq!(page_limit(Some(500)), MAX_LIMIT);
         assert_eq!(page_limit(None), DEFAULT_LIMIT);
+    }
+
+    #[test]
+    fn a_feature_chat_forked_by_each_run_is_one_result() {
+        let hit = |id: &str, feature: Option<u32>, updated_ms: i64, repo: &str| SessionHit {
+            repo: repo.into(),
+            repo_name: "shop".into(),
+            agent: "claude_code".into(),
+            id: id.into(),
+            title: format!("Draft the spec for {id}"),
+            cwd: repo.into(),
+            branch: None,
+            origin: "cli".into(),
+            started_ms: updated_ms - 10,
+            updated_ms,
+            matches: 1,
+            messages: Vec::new(),
+            feature: feature.map(FeatureId::from_number),
+            feature_title: feature.map(|_| "Split the dependency module".to_string()),
+            thread: None,
+        };
+        let folded = fold_feature_sessions(vec![hit("spec", Some(1), 100, "/r/shop"), hit("loose", None, 90, "/r/shop"), hit("build", Some(1), 300, "/r/shop"), hit("checks", Some(1), 200, "/r/shop"), hit("other", Some(1), 50, "/r/api")]);
+        assert_eq!(folded.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(), ["build", "loose", "other"], "the newest run stands for the feature, where the first was");
+        assert_eq!(folded[0].title, "Split the dependency module", "named for the feature, not the prompt Threadline sent");
+        assert_eq!((folded[0].started_ms, folded[0].updated_ms), (90, 300));
+        assert_eq!(folded[1].title, "Draft the spec for loose");
     }
 
     #[test]

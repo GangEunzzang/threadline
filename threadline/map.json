@@ -447,6 +447,34 @@
               "command": "node apps/desktop/e2e/run.mjs threads"
             },
             {
+              "name": "Hooks go into the agent's settings only after you agree",
+              "steps": [
+                "A sparse app, and Claude Code settings that already hold a hook of your own",
+                "Settings → Work outside Threadline → the switch",
+                "Cancel",
+                "The switch again → Collect without hooks",
+                "Turn on next to Claude Code → Add hooks",
+                "Off and on again",
+                "Turn on next to Codex, in dark; then Korean"
+              ],
+              "pass_when": "The dialog names the settings file and the hooks and shows the lines it would add; cancelling leaves the switch off and the file byte for byte the same, and the background service refuses to install without the token of what was shown; agreeing adds Threadline's hooks next to yours; the same hooks aren't asked about twice, and a different file is",
+              "watch_out": "Every place that installs hooks (this switch, Settings → Agent hooks, the Terminal offer, Rules → context on start) goes through the same dialog and the same gate in the background service",
+              "command": "node apps/desktop/e2e/run.mjs threads"
+            },
+            {
+              "name": "A product name with a dash is not an issue key",
+              "steps": [
+                "A sparse app whose commit titles read ABC-5G … (XYZ-123), twelve days old",
+                "All work",
+                "Settings → Work outside Threadline",
+                "Project prefixes: ops, then xyz, ops",
+                "Dark"
+              ],
+              "pass_when": "Threads are XYZ-123 and XYZ-140 with the product name whole in the title, never ABC-5, UTF-8 or SHA-256; All is at least Done and equals `threadline threads`; What is stored lists the commits and pull requests that were collected; naming prefixes limits keys to them",
+              "watch_out": "All used to leave out work that landed more than a week ago, so it could be smaller than Done",
+              "command": "node apps/desktop/e2e/run.mjs threads"
+            },
+            {
               "name": "Collected work on a repository with only commits",
               "steps": [
                 "A sparse app with two commits, no remote and no agent sessions",
@@ -3047,6 +3075,18 @@
               ],
               "pass_when": "The transcript reads back and a feature is made from it",
               "watch_out": "Sessions are read from CLAUDE_CONFIG_DIR / CODEX_HOME; the harness points both at its own home",
+              "command": "node apps/desktop/e2e/run.mjs sessions"
+            },
+            {
+              "name": "A feature's chat is one search result",
+              "steps": [
+                "A feature whose chat ran a spec draft and three builds, each leaving its own session file",
+                "Sessions → search cart badge",
+                "Open what was asked in the third run",
+                "Dark"
+              ],
+              "pass_when": "One result, named for the feature and not for the prompt Threadline sent; it is the newest run's session, with every matching message",
+              "watch_out": "Each run forks the chat into a new session file that repeats everything before it",
               "command": "node apps/desktop/e2e/run.mjs sessions"
             },
             {

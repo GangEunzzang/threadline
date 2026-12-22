@@ -520,9 +520,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
             hook.on = app.rules_context_on_start();
             json(hook)
         }
-        Request::ContextOnStart { repo, on } => {
+        Request::ContextHookPlan { repo } => json(crate::context_hook::plan(&repos.data_dir, &repos.get(&repo)?.repo().to_string_lossy())?),
+        Request::ContextOnStart { repo, on, consent } => {
             let app = repos.get(&repo)?;
-            let hook = crate::context_hook::set(&repos.data_dir, &app.repo().to_string_lossy(), on)?;
+            let hook = crate::context_hook::set(&repos.data_dir, &app.repo().to_string_lossy(), on, consent.as_deref())?;
             app.set_rules_context_on_start(on).map_err(e)?;
             json(hook)
         }
@@ -810,7 +811,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         }
         Request::DeviceFrame { repo, id, after } => json(repos.devices.frame(&repo, id.as_str(), after)),
         Request::CaptureGet { repo } => json(repos.capture_view(&repo)?),
-        Request::CaptureSet { repo, settings } => json(repos.capture_set(&repo, settings)?),
+        Request::CaptureSet { repo, settings, consent } => json(repos.capture_set(&repo, settings, consent.as_deref())?),
         Request::CaptureCollect { repo } => {
             repos.get(&repo)?.collect(true);
             json(repos.capture_view(&repo)?)
@@ -844,7 +845,8 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ReportMark { repo, to_ms } => json(repos.get(&repo)?.mark_reported(to_ms).map_err(e)?),
         Request::ReportPolish { repo, markdown } => json(repos.get(&repo)?.polish_report(&markdown).map_err(e)?),
         Request::AgentHooksStatus => json(crate::agent_hooks::status()),
-        Request::AgentHooksInstall { agents } => json(crate::agent_hooks::install(agents.as_deref())?),
+        Request::AgentHooksPlan { agents } => json(crate::agent_hooks::plan(&repos.data_dir, agents.as_deref())?),
+        Request::AgentHooksInstall { agents, consent } => json(crate::agent_hooks::install(&repos.data_dir, agents.as_deref(), consent.as_deref())?),
         Request::AgentHooksUninstall { agents } => json(crate::agent_hooks::uninstall(agents.as_deref())?),
     }
 }

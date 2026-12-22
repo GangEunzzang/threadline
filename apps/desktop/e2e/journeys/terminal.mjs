@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { deflateSync, crc32 } from "node:zlib";
 import { mcp, tl } from "../lib/cli.mjs";
+import { agreeToHooks, hooksDialog } from "../lib/outside.mjs";
 import { env as browserEnv } from "./browser.mjs";
 
 export const env = (ctx) => (ctx.journey === "Open a path and an address from the output" ? browserEnv(ctx) : {});
@@ -235,6 +236,9 @@ export default {
     });
     await t.step("Turn on the hooks", async () => {
       await t.tap(t.page.getByRole("button", { name: "Turn on", exact: true }));
+      await t.see(hooksDialog(t).getByText(/agent-hook claude_code/).first());
+      if (readFileSync(settingsFile, "utf8").includes("THREADLINE_AGENT_HOOK")) throw new Error("the hooks were written before anyone agreed");
+      await agreeToHooks(t);
       await t.until(async () => !(await t.page.getByText(/See when Claude Code/).isVisible()), { what: "the offer to go" });
       const saved = JSON.parse(readFileSync(settingsFile, "utf8"));
       if (saved.model !== "opus" || !JSON.stringify(saved.hooks.Stop).includes("another-tool-hook")) throw new Error(`another tool's settings were lost: ${JSON.stringify(saved)}`);

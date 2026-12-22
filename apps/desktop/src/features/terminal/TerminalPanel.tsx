@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { call, type FeatureView, type SplitDir, type TermLayout, type TermPane, type TermTab } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { mostUrgent, missingHooks, ofFeature, TermAgentDot, useAgentHooks, useSetAgentHooks, useTermAgents, useTermAgentText } from "../../entities/term-agent";
+import { mostUrgent, missingHooks, ofFeature, TermAgentDot, planAgentHooks, useAgentHooks, useHookConsent, useSetAgentHooks, useTermAgents, useTermAgentText } from "../../entities/term-agent";
 import { Notice } from "../../shared/Notice";
 import { remoteOf } from "../../shared/projects";
 import { keys } from "../../shared/queryKeys";
@@ -19,7 +19,7 @@ const text: Dict<
   | "terminal" | "runsInFolder" | "runsInRepo" | "continue" | "continueTitle" | "openApp" | "openAppTitle" | "continueApp" | "continueAppTitle"
   | "tabs" | "newTab" | "addAgent" | "splitRight" | "splitDown" | "layout" | "closeTab" | "shell" | "chat" | "emptyTitle" | "empty"
   | "newShell" | "loading" | "agentsHere" | "agentsHereOne" | "working" | "idle" | "inPane" | "ended" | "sameFolder" | "resize"
-  | "hooksOffer" | "hooksOn" | "hooksLater"
+  | "hooksOffer" | "hooksOn" | "hooksLater" | "hooksWhy"
 > = {
   en: {
     terminal: "Terminal",
@@ -55,6 +55,7 @@ const text: Dict<
     hooksOffer: "See when {agents} in these terminals finish or need you. Threadline adds a small hook to their settings, next to any hooks already there. Settings → Agent hooks takes it out.",
     hooksOn: "Turn on",
     hooksLater: "Not now",
+    hooksWhy: "The hooks tell Threadline when an agent in these terminals is working, waiting for you or done. This is what goes into its settings:",
   },
   ko: {
     terminal: "터미널",
@@ -90,6 +91,7 @@ const text: Dict<
     hooksOffer: "이 터미널의 {agents}가 끝나거나 나를 기다릴 때 알 수 있어요. 각 설정에 작은 훅을 더하고, 이미 있는 훅은 그대로 둬요. 설정 → 에이전트 훅에서 뺄 수 있어요.",
     hooksOn: "켜기",
     hooksLater: "나중에",
+    hooksWhy: "훅은 이 터미널의 에이전트가 작업 중인지, 나를 기다리는지, 끝났는지 알려 줘요. 설정에 들어가는 내용은 이래요.",
   },
 };
 
@@ -124,6 +126,7 @@ export function TerminalPanel({ repo, feature, onOpenFile, onOpenUrl, onToChat }
   const stateText = useTermAgentText();
   const hooks = useAgentHooks(local);
   const setHooks = useSetAgentHooks();
+  const hookConsent = useHookConsent();
   const [later, setLater] = useState(() => localStorage.getItem(HOOKS_LATER) === "1");
   const missing = missingHooks(hooks.data);
   const offerHooks = local && !later && missing.length > 0;
@@ -209,14 +212,15 @@ export function TerminalPanel({ repo, feature, onOpenFile, onOpenUrl, onToChat }
         )}
       </div>
       {(openApp.error || save.error) && <Notice onDismiss={() => (openApp.reset(), save.reset())}>{(openApp.error ?? save.error)?.message ?? ""}</Notice>}
-      {setHooks.error && <Notice onDismiss={() => setHooks.reset()}>{setHooks.error.message}</Notice>}
+      {(setHooks.error ?? hookConsent.error) && <Notice onDismiss={() => (setHooks.reset(), hookConsent.reset())}>{(setHooks.error ?? hookConsent.error)?.message ?? ""}</Notice>}
+      {hookConsent.dialog}
       {offerHooks && (
         <Notice
           tone="info"
           onDismiss={hooksLater}
           action={
             <span className={styles.offerActions}>
-              <Button kind="primary" disabled={setHooks.isPending} onClick={() => setHooks.mutate({ on: true })}>
+              <Button kind="primary" disabled={setHooks.isPending || hookConsent.busy} onClick={() => void hookConsent.ask({ plan: () => planAgentHooks(), why: t("hooksWhy"), run: (consent) => setHooks.mutateAsync({ on: true, consent }) })}>
                 {t("hooksOn")}
               </Button>
               <Button kind="ghost" onClick={hooksLater}>

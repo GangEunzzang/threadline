@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLI } from "../lib/fleet.mjs";
 import { fakeHome, homeOf, rulesRepo } from "../lib/rules.mjs";
+import { collectWithHooks, hooksDialog } from "../lib/outside.mjs";
 
 export { env } from "../lib/rules.mjs";
 
@@ -74,7 +75,7 @@ export default {
       if (!out.includes(`${f.id} Retry failed sends`) || !out.includes(`${f.id} checks — \`false\` failed`)) throw new Error(out);
     });
     await t.step("Work collected outside Threadline is in it", async () => {
-      await t.rpc("capture.set", { repo: t.repo, settings: { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 } });
+      await collectWithHooks(t, { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 });
       await t.rpc("capture.collect", { repo: t.repo });
       const out = await t.until(async () => {
         const text = await tl(t, "context", "PAR-12");
@@ -107,6 +108,10 @@ export default {
     let command;
     await t.step("Turn it on", async () => {
       await t.tap(toggle());
+      const dialog = hooksDialog(t);
+      await t.see(dialog.getByText(/context-hook claude_code/));
+      if (ours().length) throw new Error("the hook was written before anyone agreed");
+      await t.tap(dialog.getByRole("button", { name: "Add hooks" }));
       await t.see(/Claude Code: a session-start hook in .*settings\.json/);
       await t.see(/Codex: not on this Mac/);
       const now = JSON.parse(readFileSync(settings, "utf8"));

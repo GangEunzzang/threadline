@@ -779,7 +779,10 @@ pub enum Request {
     ContextHookGet { repo: String },
     /// Turns the pointer on or off for the repository; the hook goes into the agents' own hook settings next to whatever is there.
     #[serde(rename = "context.on_start")]
-    ContextOnStart { repo: String, on: bool },
+    ContextOnStart { repo: String, on: bool, #[serde(default)] #[ts(optional)] consent: Option<String> },
+    /// What turning the pointer on would write into the agents' settings, to show before asking.
+    #[serde(rename = "context.hook_plan")]
+    ContextHookPlan { repo: String },
     /// Features, map screens, docs and their headings, and designs, ranked by how well they fit.
     #[serde(rename = "search.all")]
     SearchAll { repo: String, query: String },
@@ -1204,18 +1207,22 @@ pub enum Request {
     /// Whether each agent CLI reports to Threadline from its hooks.
     #[serde(rename = "agent_hooks.status")]
     AgentHooksStatus,
-    /// Adds Threadline's hooks to the agents' own hook settings, next to whatever is there.
+    /// What installing would write into the agents' settings, to show before asking.
+    #[serde(rename = "agent_hooks.plan")]
+    AgentHooksPlan { #[serde(default)] #[ts(optional)] agents: Option<Vec<String>> },
+    /// Adds Threadline's hooks to the agents' own hook settings, next to whatever is there. `consent` is the token of the plan the person agreed to.
     #[serde(rename = "agent_hooks.install")]
-    AgentHooksInstall { #[serde(default)] #[ts(optional)] agents: Option<Vec<String>> },
+    AgentHooksInstall { #[serde(default)] #[ts(optional)] agents: Option<Vec<String>>, #[serde(default)] #[ts(optional)] consent: Option<String> },
     /// Takes out only Threadline's hooks.
     #[serde(rename = "agent_hooks.uninstall")]
     AgentHooksUninstall { #[serde(default)] #[ts(optional)] agents: Option<Vec<String>> },
     /// What is collected for a repository from work done outside Threadline, and how much is stored.
     #[serde(rename = "capture.get")]
     CaptureGet { repo: String },
-    /// Saves the choice. Turning it on adds the agents' hooks and starts reading history, pull requests and saved sessions.
+    /// Saves the choice. Turning it on starts reading history, pull requests and saved sessions; the agents' hooks go in only with `consent`,
+    /// the token of the `agent_hooks.plan` the person agreed to, or when they agreed to the same hooks before.
     #[serde(rename = "capture.set")]
-    CaptureSet { repo: String, settings: tl_core::capture::CaptureSettings },
+    CaptureSet { repo: String, settings: tl_core::capture::CaptureSettings, #[serde(default)] #[ts(optional)] consent: Option<String> },
     /// Reads history, pull requests and saved sessions again now.
     #[serde(rename = "capture.collect")]
     CaptureCollect { repo: String },
@@ -1713,6 +1720,56 @@ pub struct ContextHook {
     /// False when this copy of Threadline has no command-line tool for the hook to call.
     pub ready: bool,
     pub agents: Vec<AgentHook>,
+}
+
+/// A hook Threadline would add to an agent's settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HookAdded {
+    pub event: String,
+    pub command: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum HookDiffKind {
+    Same,
+    Add,
+    Del,
+    /// Unchanged lines left out between two stretches.
+    Gap,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HookDiffLine {
+    pub kind: HookDiffKind,
+    pub text: String,
+}
+
+/// One agent settings file Threadline would change, and exactly how.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HookPlanFile {
+    pub agent: String,
+    pub name: String,
+    pub path: String,
+    /// The file doesn't exist yet.
+    pub creates: bool,
+    pub hooks: Vec<HookAdded>,
+    pub diff: Vec<HookDiffLine>,
+}
+
+/// What turning something on would write into the agents' own settings, shown before anything is written.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HookPlan {
+    /// Hand this back as `consent` to write exactly what was shown.
+    pub token: String,
+    /// False when nothing changes, or the person agreed to these same hooks in these files before.
+    pub needs_consent: bool,
+    pub files: Vec<HookPlanFile>,
 }
 
 pub type Keybindings = std::collections::BTreeMap<String, Option<String>>;
