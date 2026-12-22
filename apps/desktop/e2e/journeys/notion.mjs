@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { approve, b, CLIENT, seed, startNotion, TOKEN } from "../fakes/notion.mjs";
+import { mcp, tl } from "../lib/cli.mjs";
 
 const SHOTS = process.env.NOTION_SHOTS;
 
@@ -21,7 +22,7 @@ async function shots(t, name) {
   mkdirSync(SHOTS, { recursive: true });
   for (const theme of ["light", "dark"]) {
     await t.page.evaluate((th) => document.documentElement.setAttribute("data-theme", th), theme);
-    await t.page.waitForTimeout(300);
+    await t.page.waitForTimeout(300); // why: the theme's colour transition has no event to wait for; only runs when NOTION_SHOTS is set
     await t.page.screenshot({ path: join(SHOTS, `${name}-${theme}.png`) });
   }
   await t.page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
@@ -93,7 +94,7 @@ export default {
       await t.nav("Settings");
       await row(t).scrollIntoViewIfNeeded();
       await t.see(row(t).getByText("Not connected"));
-      await shots(t, "before-settings");
+      await shots(t, "settings-off");
     });
     await t.step("Connect opens the guided card", async () => {
       await t.tap(row(t).getByRole("button", { name: "Connect", exact: true }));
@@ -161,7 +162,7 @@ export default {
       await t.open(t.fixture());
       await connect(t);
       await t.nav("Docs");
-      await shots(t, "before-docs");
+      await shots(t, "docs-strip");
       await openPane(t);
       await t.see("No pages picked yet. Add the pages and databases this repository’s docs live in.");
       await shots(t, "pane-empty");
@@ -235,6 +236,19 @@ export default {
       if (page.title !== "Rotate the keys" || !page.markdown.includes("Every quarter.") || !page.path) throw new Error(JSON.stringify(page));
       const fresh = await t.rpc("notion.read", { target: ids.shared });
       if (!fresh.markdown.includes("Docs Threadline publishes for the team.") || fresh.path) throw new Error(JSON.stringify(fresh));
+      const status = (await tl(t, "", ["notion", "status"])).out;
+      if (!status.includes("Notion: connected to Acme as Threadline docs") || !status.includes("Reads: Team handbook (page), Runbooks (database) · 4 pages as docs")) throw new Error(status);
+      const listed = (await tl(t, "", ["notion", "search", "rotate"])).out;
+      if (!listed.includes("Rotate the keys") || !listed.startsWith("page  ")) throw new Error(listed);
+      const read = (await tl(t, "", ["notion", "read", page.path])).out;
+      if (!read.includes("# Rotate the keys") || !read.includes("owner: Grace")) throw new Error(read);
+      const m = await mcp(t);
+      const tools = (await m.request("tools/list")).tools.filter((x) => x.name.startsWith("notion_"));
+      if (tools.length !== 4 || tools.some((x) => x.name !== "notion_publish" && !x.annotations?.readOnlyHint)) throw new Error(JSON.stringify(tools.map((x) => [x.name, x.annotations])));
+      const hit = JSON.stringify(await m.tool("notion_search", { query: "handbook" }));
+      const text = JSON.stringify(await m.tool("notion_read", { target: ids.handbook }));
+      m.close();
+      if (!hit.includes("Team handbook") || !text.includes("Orders are exported every night.")) throw new Error(`${hit.slice(0, 300)} ${text.slice(0, 300)}`);
       if (notion.writes().length) throw new Error(`reading wrote to Notion: ${JSON.stringify(notion.writes())}`);
     });
     await t.step("Keeping them in the repository moves them under threadline/notion; removing a source removes its pages", async () => {
@@ -427,6 +441,14 @@ export default {
       if (plan.creates < 2 || plan.updates !== 0 || !plan.items.every((i) => i.blocks > 0 && i.place === "Engineering docs")) throw new Error(JSON.stringify(plan));
       const off = await t.rpc("notion.plan", { repo: t.repo, paths: ["threadline/wiki/index.md"] });
       if (off.items.length) throw new Error("a kind that is off was planned");
+      const dry = (await tl(t, "", ["notion", "publish", "--dry-run"])).out;
+      if (!/Plan: \d+ to create, 0 to update/.test(dry) || !dry.includes("create    docs/checkout.md") || !dry.includes("→ Engineering docs")) throw new Error(dry);
+      const bare = (await tl(t, "", ["notion", "publish", "docs/checkout.md"])).out;
+      if (!bare.includes("Nothing was published. Run it again with --confirm")) throw new Error(bare);
+      const m = await mcp(t);
+      const asked = JSON.stringify(await m.tool("notion_publish", { paths: ["docs/checkout.md"] }));
+      m.close();
+      if (!asked.includes("Nothing was published. Call again with confirm: true")) throw new Error(asked.slice(0, 400));
       if (notion.writes().length) throw new Error("planning wrote to Notion");
     });
     let page;
@@ -635,6 +657,21 @@ export default {
       const readme = v.published.find((p) => p.path === "README.md");
       if (notion.pages.get(readme.page).parent.data_source_id !== ids.decisions) throw new Error("not a row of the database");
       if (v.last_publish.failed.length) throw new Error(JSON.stringify(v.last_publish));
+    });
+    await t.step("From the command line: --confirm publishes the plan, and an agent’s confirm: true does too", async () => {
+      const file = join(t.repo, "README.md");
+      writeFileSync(file, `${readFileSync(file, "utf8").trimEnd()}\n\nReleased every Friday.\n`);
+      const done = (await tl(t, "", ["notion", "publish", "README.md", "--confirm"])).out;
+      if (!done.includes("Published: 0 created, 1 updated")) throw new Error(done);
+      const readme = (await view(t)).published.find((p) => p.path === "README.md");
+      if (!notion.text(readme.page).join("\n").includes("Released every Friday.")) throw new Error(notion.text(readme.page).join("\n"));
+      writeFileSync(file, `${readFileSync(file, "utf8").trimEnd()}\n\nHotfixes any day.\n`);
+      const m = await mcp(t);
+      const said = JSON.stringify(await m.tool("notion_publish", { paths: ["README.md"], confirm: true }));
+      m.close();
+      if (!said.includes("0 created, 1 updated") || !notion.text(readme.page).join("\n").includes("Hotfixes any day.")) throw new Error(said.slice(0, 400));
+      const again = (await tl(t, "", ["notion", "publish", "--confirm"])).out;
+      if (!again.includes("Nothing to publish")) throw new Error(again);
     });
   },
 };

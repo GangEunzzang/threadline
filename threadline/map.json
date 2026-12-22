@@ -2947,9 +2947,10 @@
               "steps": [
                 "Open the pocket fixture → Docs → Notion",
                 "Switch Docs on and choose the Decision log database",
-                "Review and publish; publish"
+                "Review and publish; publish",
+            "Change the README; threadline notion publish README.md --confirm; then the MCP tool with confirm: true"
               ],
-              "pass_when": "The plan lists the README and publishing adds it as a row of the database with nothing failed",
+              "pass_when": "The plan lists the README and publishing adds it as a row of the database with nothing failed; the command line and the MCP tool update that page in place only when confirmed",
               "watch_out": "A database destination needs its title property's name, read from the data source.",
               "command": "node apps/desktop/e2e/run.mjs notion"
             }
