@@ -12,7 +12,10 @@ import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useSetupDialog } from "../../shared/setupDialog";
 import { useDoc, useDocActions, useDocCheck, useDocs, useDocSearch } from "./api";
 import { PinsRail, usePinMarks } from "./Pins";
+import { SiteExport } from "./SiteExport";
+import { Ask } from "./Ask";
 import { ChangeReview } from "./ChangeReview";
+import { agentName } from "../../shared/agentName";
 import { DocInfo } from "./DocInfo";
 import { DocMarkdown, type DocContext } from "./DocMarkdown";
 import { DocsHealth } from "./DocsHealth";
@@ -27,7 +30,7 @@ const text: Dict<
   | "docs" | "search" | "searchLabel" | "clear" | "setup" | "reload" | "loadFailed" | "loadFailedTitle" | "pick" | "missing" | "accepted" | "open" | "dismissed" | "undo" | "otherChanges" | "change"
   | "notion" | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "totalOne" | "dupesOne" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
   | "pinsStale" | "pinsStaleOne" | "generatedTag" | "generatedTagHelp" | "score" | "scoreLabel" | "part_coverage" | "part_freshness" | "part_links" | "part_duplicates" | "part_orphans" | "byPurpose"
-  | "wikiSaved" | "wikiTitle" | "wikiBody" | "wikiBodyTour" | "wikiDraft" | "wikiRedraft" | "wikiDrafting" | "byWiki" | "closePeek"
+  | "exportSite" | "askDocs" | "wikiSaved" | "wikiTitle" | "wikiBody" | "wikiBodyTour" | "wikiDraft" | "wikiRedraft" | "wikiDrafting" | "byWiki" | "closePeek"
   | "modes" | "byType" | "bySite" | "byFolder" | "staleTitle" | "staleBody" | "staleBodyOne" | "staleBodyLater" | "draftUpdate" | "markReviewed" | "updating" | "stop" | "dupOf" | "openDup" | "inRules" | "andMore" | "sortAgent" | "sorting" | "starterReady" | "starterReadyBody" | "starterReadyBodyOne" | "starterDrafting" | "starterDraftingBody"
 > = {
   en: {
@@ -81,6 +84,8 @@ const text: Dict<
     bySite: "Site",
     byFolder: "Folders",
     byWiki: "Wiki",
+    askDocs: "Ask",
+    exportSite: "Export site",
     wikiTitle: "Tables and diagrams only so far",
     wikiBody: "This page is written from the code and kept current. An agent can draft the text above it: what this part is for and how it works. You review the draft before it’s saved.",
     wikiBodyTour: "This reading path comes from how the areas depend on each other. An agent can draft a short welcome above it. You review the draft before it’s saved.",
@@ -159,6 +164,8 @@ const text: Dict<
     bySite: "사이트",
     byFolder: "폴더",
     byWiki: "위키",
+    askDocs: "묻기",
+    exportSite: "사이트 내보내기",
     wikiTitle: "아직 표와 그림만 있어요",
     wikiBody: "이 문서는 코드에서 만들고 계속 맞춰요. 에이전트가 그 위에 글을 쓸 수 있어요. 이 부분이 무엇을 하고 어떻게 동작하는지요. 저장하기 전에 확인해요.",
     wikiBodyTour: "이 읽는 순서는 영역끼리 기대는 관계에서 나와요. 에이전트가 그 위에 짧은 안내를 쓸 수 있어요. 저장하기 전에 확인해요.",
@@ -281,7 +288,7 @@ function StaleCard({ doc, drafting, busy, onUpdate, onReviewed, onStop }: { doc:
   );
 }
 
-export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }: { repo: RepoInfo; path?: string; anchor?: string; view?: "health" | "notion" }) {
+export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q }: { repo: RepoInfo; path?: string; anchor?: string; view?: "health" | "ask" | "notion"; q?: string }) {
   const t = useT(text);
   const kindLabel = useKindLabel();
   const purposeLabel = usePurposeLabel();
@@ -334,15 +341,15 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
 
   const readme = all.find((d) => /^readme\.[a-z]+$/i.test(d.path)) ?? null;
   const fallback = readme?.path ?? visible[0]?.path ?? pending[0]?.change.path ?? null;
-  const chosen = routePath && (known.has(routePath) || pending.some((p) => p.change.path === routePath)) ? routePath : routePath && docs.isLoading ? routePath : fallback;
+  const chosen = routePath && (known.has(routePath) || wiki.some((p) => p.path === routePath) || pending.some((p) => p.change.path === routePath)) ? routePath : routePath && docs.isLoading ? routePath : fallback;
   const path = chosen;
   const changes = path ? openChanges(pending, path) : [];
   const change = changes.find((c) => changeKey(c) === picked) ?? changes[0] ?? null;
-  const exists = path ? known.has(path) : false;
+  const exists = path ? known.has(path) || wiki.some((p) => p.path === path) : false;
   const doc = useDoc(repo.path, exists ? path : null, all.find((d) => d.path === path)?.changed_ms);
   const current = exists ? (doc.isSuccess ? doc.data : undefined) : null;
   const entry = all.find((d) => d.path === path) ?? null;
-  const title = entry?.title ?? path ?? "";
+  const title = entry?.title ?? wiki.find((p) => p.path === path)?.title ?? path ?? "";
   const dup = entry?.dup_of ? all.find((d) => d.path === entry.dup_of) : null;
   const wikiPage = wiki.find((p) => p.path === path) ?? null;
   const updating = drafts.find((d) => d.doc === path && d.state === "drafting") ?? null;
@@ -432,13 +439,25 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
   }, [ready, anchor, mark, path, scrollTo, current, change]);
 
   const [tidying, setTidying] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const onDismissed = (p: PendingDocChange) => {
     dismiss.mutate({ id: p.feature, path: p.change.path }, { onSuccess: () => setUndo(p) });
   };
 
   const header = (
     <>
-      <ScreenHeader crumbs={path && all.length + pending.length > 0 ? [{ label: t("docs"), to: { name: "docs" } }, { label: title }] : [{ label: t("docs") }]} right={all.length > 0 && <TidyButton repo={repo.path} onOpen={() => setTidying(true)} />} />
+      <ScreenHeader crumbs={path && all.length + pending.length > 0 ? [{ label: t("docs"), to: { name: "docs" } }, { label: title }] : [{ label: t("docs") }]} right={
+          all.length > 0 && (
+            <>
+              <Button kind="ghost" icon={<Icon name="globe" size={14} />} onClick={() => setExporting(true)}>
+                {t("exportSite")}
+              </Button>
+              <TidyButton repo={repo.path} onOpen={() => setTidying(true)} />
+            </>
+          )
+        }
+      />
+      {exporting && <SiteExport repo={repo.path} onClose={() => setExporting(false)} />}
       {tidying && <TidyReview repo={repo.path} from="docs" onClose={() => setTidying(false)} />}
     </>
   );
@@ -596,6 +615,10 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
             {t("notion")}
           </button>
           <span className={styles.stripSpacer} />
+          <button className={styles.stripItem} aria-pressed={view === "ask"} onClick={() => go(view === "ask" ? { name: "docs", path: path ?? undefined } : { name: "docs", path: path ?? undefined, view: "ask" })}>
+            <Icon name="help" size={12} />
+            {t("askDocs")}
+          </button>
           {health && health.meta > 0 && (
             <button className={styles.stripItem} aria-pressed={showMeta} onClick={toggleMeta}>
               <Icon name="eyes" size={12} />
@@ -660,7 +683,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
               wiki={wiki}
               docs={visible}
               kindLabel={(k) => kindLabel(k)}
-              selected={showHealth || showNotion ? null : path}
+              selected={showHealth || showNotion || view === "ask" ? null : path}
               pending={pending}
               drafts={drafts}
               sources={docs.data?.sources ?? []}
@@ -680,6 +703,8 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
           <div ref={paneRef} className={styles.main}>
             {showNotion ? (
               <NotionPane repo={repo.path} />
+            ) : view === "ask" ? (
+              <Ask repo={repo.path} question={q} agentName={agentName} onOpenDoc={(p, a) => (open(p), setAnchor(a))} onSetUp={() => go({ name: "agents" })} />
             ) : showHealth && score ? (
               <>
                 {error && (
@@ -707,7 +732,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
                     <code className={styles.docPath}>{path}</code>
                     {entry && <span className={styles.kindTag}>{entry.placed === "guess" ? kindLabel("unsorted") : kindLabel(entry.kind, 1)}</span>}
                     {isNotionDoc(path) && <span className={styles.kindTag}>Notion</span>}
-                    {entry?.generated && (
+                    {(entry?.generated || (!entry && wikiPage)) && (
                       <span className={styles.kindTag} title={t("generatedTagHelp")}>
                         <Icon name="rotate" size={12} />
                         {t("generatedTag")}

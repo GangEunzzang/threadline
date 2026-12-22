@@ -85,6 +85,8 @@ pub struct Ports {
     pub runs: Arc<dyn MapRuns>,
     pub docs: Arc<dyn DocFiles>,
     pub files: Arc<dyn tl_core::ports::WorkFiles>,
+    /// Passages of the docs and code, for questions asked of them.
+    pub passages: Arc<dyn tl_core::ports::PassageIndex>,
     pub deployer: Arc<dyn tl_core::ports::Deployer>,
     pub releases: Arc<dyn tl_core::ports::ReleaseStore>,
     pub terminals: Arc<dyn tl_core::ports::Terminals>,
@@ -117,6 +119,8 @@ struct Inner {
     docs_gen: std::sync::atomic::AtomicU64,
     /// An agent is sorting docs no rule could place.
     docs_sorting: Mutex<bool>,
+    /// Questions asked of the docs and code, newest last.
+    doc_asks: Mutex<docs::AskBook>,
     /// The reference pages as last read from the code, and whether a read is going.
     reference: Mutex<docs::RefState>,
     /// Held while deciding whether to start starter docs, so two requests at once start one round.
@@ -230,6 +234,7 @@ impl App {
                 docs_cache: Mutex::new(None),
                 docs_gen: std::sync::atomic::AtomicU64::new(0),
                 docs_sorting: Mutex::new(false),
+                doc_asks: Mutex::new(Default::default()),
                 reference: Mutex::new(Default::default()),
                 docs_starting: Mutex::new(()),
                 domains: Mutex::new(Default::default()),

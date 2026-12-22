@@ -50,7 +50,7 @@ impl App {
         FeatureWork {
             id: Some(f.id.clone()),
             title: f.title.clone(),
-            summary: if said.trim().is_empty() { f.spec.lines().filter(|l| l.trim() != f.title.trim()).collect::<Vec<_>>().join("\n") } else { said },
+            summary: if said.trim().is_empty() { tl_core::commit::spec_lead(&f.spec, &f.title) } else { said },
             pr,
             landed_ms: f.shipped.as_ref().filter(|s| s.landed()).map(|s| s.merged_ms.unwrap_or(s.at_ms)),
             started_ms: f.created_ms,

@@ -1,0 +1,12 @@
+[
+  {
+    "path": "{{ROOT}}/repos/pocket",
+    "name": "pocket",
+    "branch": "main"
+  },
+  {
+    "path": "{{ROOT}}/repos/shop",
+    "name": "shop",
+    "branch": "main"
+  }
+]

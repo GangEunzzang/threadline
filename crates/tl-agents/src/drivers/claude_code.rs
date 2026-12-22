@@ -481,7 +481,7 @@ pub fn parse_line(line: &str) -> Vec<AgentEvent> {
             }
             events.push(AgentEvent::Finished {
                 ok: !v.get("is_error").and_then(Value::as_bool).unwrap_or(false),
-                summary: s("result").map(str::to_string),
+                summary: s("result").or_else(|| v.pointer("/errors/0").and_then(Value::as_str)).map(str::to_string),
                 duration_ms: v.get("duration_ms").and_then(Value::as_u64).unwrap_or(0),
                 cost_usd: v.get("total_cost_usd").and_then(Value::as_f64),
             });

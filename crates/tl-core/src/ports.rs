@@ -391,9 +391,21 @@ pub trait Vcs: Send + Sync {
     fn commit_staged(&self, _dir: &Path, _message: &str, _amend: bool) -> PortResult<String> {
         Err(PortError::new("not supported"))
     }
+    /// The newest tag reachable from HEAD and when its commit was made, in milliseconds.
+    fn last_tag(&self, _dir: &Path) -> Option<(String, i64)> {
+        None
+    }
+    /// When a tag's or a commit's commit was made, in milliseconds; none when it isn't in the repository.
+    fn commit_time(&self, _dir: &Path, _rev: &str) -> Option<i64> {
+        None
+    }
     /// Commits reachable from HEAD but not from `since`, oldest first, with the files each touched; an error when `since` isn't behind HEAD.
     fn commits_since(&self, _dir: &Path, _since: &str) -> PortResult<Vec<CommitFiles>> {
         Err(PortError::new("not supported"))
+    }
+    /// Subject lines of the newest commits reachable from `from`, newest first.
+    fn recent_subjects(&self, _dir: &Path, _from: &str, _count: u32) -> PortResult<Vec<String>> {
+        Ok(Vec::new())
     }
     /// The subject line of a commit.
     fn subject(&self, _dir: &Path, _commit: &str) -> PortResult<String> {
@@ -880,6 +892,11 @@ pub trait DocFiles: Send + Sync {
     fn reference(&self, _root: &Path, _scope: &crate::setup::ScanScope) -> crate::reference::ReferenceScan {
         Default::default()
     }
+    /// Writes an exported docs site into `dir`, a folder anywhere on this Mac: each text file, and each image copied from the repository.
+    /// Files already there that the export doesn't name are left alone. Returns the bytes written.
+    fn export_site(&self, _root: &Path, _dir: &Path, _files: &[crate::doc_site::SiteFile], _assets: &[(String, String)]) -> PortResult<u64> {
+        Err(PortError::new("not supported"))
+    }
     /// `threadline/docs.json`, when the repository has one.
     fn load_index(&self, _root: &Path) -> Option<crate::doc_index::DocIndex> {
         None
@@ -906,6 +923,33 @@ pub trait DocFiles: Send + Sync {
         Vec::new()
     }
 }
+
+/// Full text of a repository's docs and code in passages, kept on this Mac for questions asked of them.
+pub trait PassageIndex: Send + Sync {
+    /// The commit the index was last brought up to for a repository, and the hash each file was read at.
+    fn state(&self, _repo: &str) -> (Option<String>, std::collections::HashMap<String, String>) {
+        Default::default()
+    }
+    /// Replaces the passages of each file, all at once.
+    fn put(&self, _repo: &str, _files: &[crate::ask::IndexedFile]) -> PortResult<()> {
+        Ok(())
+    }
+    fn forget(&self, _repo: &str, _paths: &[String]) -> PortResult<()> {
+        Ok(())
+    }
+    fn set_head(&self, _repo: &str, _head: &str) -> PortResult<()> {
+        Ok(())
+    }
+    /// Passages naming any of the terms, best fit first.
+    fn search(&self, _repo: &str, _terms: &[String], _limit: usize) -> PortResult<Vec<crate::ask::Candidate>> {
+        Ok(Vec::new())
+    }
+}
+
+/// An index that keeps nothing.
+pub struct NoPassages;
+
+impl PassageIndex for NoPassages {}
 
 /// Files in a working folder, as the Files tab and file mentions see them.
 pub trait WorkFiles: Send + Sync {

@@ -343,6 +343,11 @@ fn named_areas(files: &HashSet<&str>) -> Vec<String> {
     top_areas(files).into_iter().map(|a| a.dir).filter(|d| d != ".").take(2).collect()
 }
 
+/// Up to two folders most of these files are in.
+pub fn areas_of<'a>(paths: impl Iterator<Item = &'a str>) -> Vec<String> {
+    named_areas(&paths.collect())
+}
+
 fn clip(text: &str, max: usize) -> String {
     if text.chars().count() <= max {
         return text.to_string();

@@ -63,6 +63,7 @@ fn parts_at(repo: &Path, store: Arc<SqliteEventStore>, terminals: Arc<FakeTermin
         redactor: Arc::new(tl_core::Redactor::default()),
         docs: Arc::new(tl_testkit::MemoryDocs::default()),
         files: Arc::new(tl_testkit::MemoryFiles::default()),
+        passages: Arc::new(tl_core::ports::NoPassages),
         terminals: terminals.clone(),
     };
     let app = App::new(repo, ports, Arc::new(|_: &tl_core::Event| {})).expect("app");

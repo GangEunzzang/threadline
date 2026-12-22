@@ -70,6 +70,14 @@ impl LocalVault {
     fn file(&self, repo: &Path) -> PathBuf {
         self.dir.join(format!("{}.json", repo_key(repo)))
     }
+
+    /// The repository's folder moved: its variable settings go with it. Keychain values stay under the old folder's name.
+    pub fn moved(&self, from: &Path, to: &Path) {
+        let (old, new) = (self.file(from), self.file(to));
+        if old != new && old.is_file() && !new.exists() {
+            let _ = fs::rename(old, new);
+        }
+    }
 }
 
 fn account(repo: &Path, name: &str) -> String {

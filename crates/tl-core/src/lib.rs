@@ -1,3 +1,9 @@
+/// The version this build goes out as: the release workflow sets `THREADLINE_VERSION`; other builds carry the workspace version.
+pub const VERSION: &str = match option_env!("THREADLINE_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 pub mod android;
 pub mod api_links;
 pub mod automation;
@@ -25,6 +31,7 @@ pub mod docs;
 pub mod doc_index;
 pub mod doc_health;
 pub mod doc_pins;
+pub mod doc_site;
 pub mod doc_check;
 pub mod reference;
 pub mod doc_nav;
@@ -42,6 +49,7 @@ pub mod event;
 pub mod evidence;
 pub mod feature;
 pub mod handoff;
+pub mod ask;
 pub mod attempts;
 pub mod device;
 pub mod ids;
@@ -64,6 +72,7 @@ pub mod project;
 pub mod remote;
 pub mod pr;
 pub mod release;
+pub mod release_notes;
 pub mod report;
 pub mod resources;
 pub mod listening;

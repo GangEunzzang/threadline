@@ -1,5 +1,9 @@
+mod ask;
 mod pins;
 mod prompt;
+mod site;
+
+pub(crate) use ask::AskBook;
 mod wiki;
 
 use crate::{App, AppError, AppResult};
@@ -222,9 +226,9 @@ impl App {
         let scan = Arc::new(self.inner.ports.docs.reference(self.repo(), &self.scan_scope()));
         let auto = self.repo_config().ok().flatten().is_some_and(|c| c.docs_auto());
         let pages = if auto { self.write_reference(&scan) } else { Vec::new() };
-        let wiki = if auto { self.write_wiki(&scan) } else { Vec::new() };
+        let (wiki, wiki_texts) = if auto { self.write_wiki(&scan) } else { Default::default() };
         if let Ok(mut state) = self.inner.reference.lock() {
-            *state = RefState { head: Some(head.to_string()), running: false, generated: pages, scan, wiki };
+            *state = RefState { head: Some(head.to_string()), running: false, generated: pages, scan, wiki, wiki_texts };
         }
     }
 
@@ -348,7 +352,7 @@ impl App {
     }
 
     pub fn read_doc(&self, path: &str) -> AppResult<String> {
-        self.inner.ports.docs.read(self.repo(), path)?.ok_or_else(|| AppError::Rejected(t!("{path} isn't in the repository anymore.", "{path} 문서가 저장소에 더 이상 없어요.")))
+        self.inner.ports.docs.read(self.repo(), path)?.or_else(|| self.wiki_text(path)).ok_or_else(|| AppError::Rejected(t!("{path} isn't in the repository anymore.", "{path} 문서가 저장소에 더 이상 없어요.")))
     }
 
     pub fn doc_image(&self, path: &str) -> AppResult<String> {
@@ -505,7 +509,7 @@ impl App {
             if changes.iter().any(|c| c.path == p.path) {
                 continue;
             }
-            let before = self.inner.ports.docs.read(root, &p.path).ok().flatten();
+            let before = self.inner.ports.docs.read(root, &p.path).ok().flatten().or_else(|| self.wiki_text(&p.path));
             let after = if tl_core::wiki::is_wiki_path(&p.path) { before.as_deref().zip(wiki::prose_of(p)).map(|(b, prose)| tl_core::wiki::with_prose(b, &prose)).filter(|a| Some(a.as_str()) != before.as_deref()) } else { docs::apply(before.as_deref(), p) };
             if let Some(after) = after {
                 changes.push(DocChange { path: p.path.clone(), reason: p.reason.trim().to_string(), before: before.unwrap_or_default(), after });
@@ -618,6 +622,8 @@ pub(crate) struct RefState {
     generated: Vec<GeneratedPage>,
     scan: Arc<reference::ReferenceScan>,
     pub(super) wiki: Vec<tl_core::wiki::WikiPageView>,
+    /// Wiki pages that aren't files in the repository yet, with their text.
+    pub(super) wiki_texts: Vec<(String, String)>,
 }
 
 pub(crate) struct Built {

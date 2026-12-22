@@ -203,6 +203,8 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["report", ..] => &["all", "plain", "mark"],
         ["docs", "check", ..] => &["strict"],
         ["notion", ..] => &["dry-run", "confirm"],
+        ["ask", ..] | ["docs", "ask", ..] => &["passages"],
+        ["release-notes", ..] => &["write"],
         ["orchestration", ..] => &["peek"],
         _ => &[],
     };
@@ -403,6 +405,28 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             let mut out = Out::new(done.clone(), show::notion_published(&done));
             out.code = u8::from(done["last_publish"]["failed"].as_array().is_some_and(|f| !f.is_empty()) || !done["issue"].is_null());
             Ok(out)
+        }
+        ["docs", "ask", words @ ..] => ask_docs(ctx, &words.join(" ")),
+        ["docs", "export", dir] => {
+            let tool = ctx.args.value("tool").unwrap_or("starlight");
+            let tool = tl_core::doc_site::SiteTool::parse(tool).ok_or_else(|| Fail::usage(format!("{tool} isn't a docs-site tool.")).with_fix("Use --tool starlight, docusaurus or mkdocs."))?;
+            let repo = ctx.repo()?;
+            let dir = std::path::absolute(dir).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| dir.to_string());
+            let v = ctx.call(Request::DocsSiteExport { repo, tool, dir })?;
+            let done: tl_core::doc_site::SiteExported = parse(v.clone())?;
+            Ok(Out::new(v, format!("Wrote {} pages ({} files, {} KB) for {} to {}
+Nothing was deployed. To see it:
+{}", done.pages, done.files, done.bytes.div_ceil(1024), done.tool.label(), done.dir, done.commands.iter().map(|c| format!("  {c}")).collect::<Vec<_>>().join("\n"))))
+        }
+        ["release-notes"] => {
+            let repo = ctx.repo()?;
+            let v = ctx.call(Request::ReleaseNotes { repo: repo.clone(), since: ctx.args.value("since").map(str::to_string) })?;
+            let draft: tl_core::release_notes::NotesDraft = parse(v.clone())?;
+            if ctx.args.flag("write") && !draft.items.is_empty() {
+                ctx.call(Request::ReleaseNotesWrite { repo, notes: draft.text.clone() })?;
+                return Ok(Out::new(v, format!("{}\nWritten to {}. Review and commit it.", tl_core::release_notes::compact(&draft).trim_end(), draft.path)));
+            }
+            Ok(Out::new(v, tl_core::release_notes::compact(&draft).trim_end().to_string()))
         }
         ["docs", "check", rest @ ..] => {
             let repo = ctx.repo()?;
@@ -1049,8 +1073,33 @@ fn wait(ctx: &mut Ctx) -> Result<Out, Fail> {
     }
 }
 
+fn ask_docs(ctx: &mut Ctx, question: &str) -> Result<Out, Fail> {
+    if question.trim().is_empty() {
+        return Err(Fail::usage("Ask a question.").with_fix("threadline docs ask \"how are refunds limited?\""));
+    }
+    let repo = ctx.repo()?;
+    let v = ctx.call(Request::DocsAsk { repo, question: question.to_string(), passages_only: Some(ctx.args.flag("passages")) })?;
+    let mut view: tl_core::ask::AskView = parse(v)?;
+    let timeout = timeout_secs(ctx)?.or(Some(180));
+    let started = Instant::now();
+    while view.state == tl_core::ask::AskState::Answering {
+        if timed_out(timeout, started) {
+            let repo = ctx.repo()?;
+            view = parse(ctx.call(Request::DocsAskStop { repo, id: view.id.clone() })?)?;
+            return Ok(still_waiting(serde_json::to_value(&view).unwrap_or_default(), tl_core::ask::compact(&view).trim_end().to_string()));
+        }
+        std::thread::sleep(Duration::from_millis(400));
+        let repo = ctx.repo()?;
+        view = parse(ctx.call(Request::DocsAsked { repo, id: view.id.clone() })?)?;
+    }
+    let mut out = Out::new(serde_json::to_value(&view).unwrap_or_default(), tl_core::ask::compact(&view).trim_end().to_string());
+    out.code = u8::from(view.not_found || view.state == tl_core::ask::AskState::Failed);
+    Ok(out)
+}
+
+/// Inside a feature this asks its lead or the person; anywhere else it asks the docs.
 fn ask(ctx: &mut Ctx, question: &str) -> Result<Out, Fail> {
-    let id = place::feature(None).map_err(no_feature)?;
+    let Ok(id) = place::feature(None) else { return ask_docs(ctx, question) };
     let timeout_s = ctx.args.value("timeout").map(|t| t.parse::<u32>().map_err(|_| Fail::usage("--timeout takes seconds, like 600."))).transpose()?;
     let repo = ctx.repo()?;
     let v = ctx.call(Request::WorkerAsk { repo, id, question: question.to_string(), timeout_s })?;

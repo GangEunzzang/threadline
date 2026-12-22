@@ -15,7 +15,7 @@ import { commandText } from "../shared/keymapText";
 import type { Command } from "./palette";
 
 const text: Dict<
-  | "work" | "workHint" | "done" | "doneHint" | "brief" | "briefHint" | "review" | "reviewHint" | "report" | "reportHint" | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "ports" | "portsHint" | "settings" | "settingsHint" | "agentTools" | "agentToolsHint" | "docs" | "docsHint" | "rules" | "rulesHint" | "decisions" | "decisionsHint"
+  | "work" | "workHint" | "done" | "doneHint" | "brief" | "briefHint" | "review" | "reviewHint" | "report" | "reportHint" | "askDocs" | "askDocsHint" | "features" | "newFeature" | "designs" | "system" | "map" | "mapHint" | "releases" | "releasesHint" | "automations" | "automationsHint" | "sessions" | "sessionsHint" | "agents" | "agentsHint" | "resources" | "resourcesHint" | "ports" | "portsHint" | "settings" | "settingsHint" | "agentTools" | "agentToolsHint" | "docs" | "docsHint" | "rules" | "rulesHint" | "decisions" | "decisionsHint"
   | "setup" | "switchTo" | "addRepo" | "hideGuide" | "showGuide" | "shortcuts" | "sample" | "themeSystem" | "themeLight" | "themeDark"
   | "runAll" | "runFailing" | "runStale" | "runHint"
   | "runCommand" | "runCommandHint"
@@ -44,6 +44,8 @@ const text: Dict<
     runHint: "Map · one after another",
     docs: "Docs",
     docsHint: "README and docs/, changes to review",
+    askDocs: "Ask the docs…",
+    askDocsHint: "A question answered from docs and code, with sources",
     rules: "Rules",
     rulesHint: "CLAUDE.md, AGENTS.md, skills and what they point to",
     decisions: "Decisions",
@@ -113,6 +115,8 @@ const text: Dict<
     runHint: "지도 · 하나씩 차례로",
     docs: "문서",
     docsHint: "README와 docs/, 검토할 변경",
+    askDocs: "문서에 묻기…",
+    askDocsHint: "문서와 코드에서 근거와 함께 답해요",
     rules: "규칙",
     rulesHint: "CLAUDE.md, AGENTS.md, 스킬과 가리키는 문서",
     decisions: "결정",
@@ -224,6 +228,7 @@ export function useCommands({ onSetup, onShortcuts, features }: Options): Comman
       { id: "a-run-stale", label: t("runStale"), hint: t("runHint"), group: "Actions", run: () => runAll("stale") },
     ] as Command[]) : []),
     { id: "go-docs", label: t("docs"), hint: t("docsHint"), group: "Go to", run: () => go({ name: "docs" }) },
+    { id: "ask-docs-open", label: t("askDocs"), hint: t("askDocsHint"), group: "Go to", run: () => go({ name: "docs", view: "ask" }) },
     { id: "go-rules", label: t("rules"), hint: t("rulesHint"), group: "Go to", run: () => go({ name: "rules" }) },
     { id: "go-decisions", label: t("decisions"), hint: t("decisionsHint"), group: "Go to", run: () => go({ name: "decisions" }) },
     { id: "go-releases", label: t("releases"), hint: t("releasesHint"), group: "Go to", run: () => go({ name: "releases" }) },

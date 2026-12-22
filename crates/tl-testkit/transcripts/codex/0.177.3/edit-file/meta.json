@@ -1,0 +1,61 @@
+{
+  "agent": "codex",
+  "version": "0.177.3",
+  "scenario": "edit-file",
+  "recorded": "2026-12-22",
+  "command": [
+    "codex",
+    "exec",
+    "--json",
+    "--skip-git-repo-check",
+    "--dangerously-bypass-hook-trust",
+    "-c",
+    "sandbox_mode=\"workspace-write\"",
+    "-c",
+    "approval_policy=\"never\"",
+    "-c",
+    "sandbox_workspace_write.network_access=true",
+    "-"
+  ],
+  "prompt": "In notes.txt change the word red to blue. Change nothing else.",
+  "exit": 0,
+  "files": [
+    "stream.jsonl",
+    "hooks.jsonl",
+    "session.jsonl"
+  ],
+  "expect": {
+    "stream": {
+      "ok": true,
+      "tools": [
+        [
+          "Bash",
+          "cat notes.txt"
+        ],
+        [
+          "Bash",
+          "python3 -c 'from pathlib import Path"
+        ]
+      ],
+      "refused": []
+    },
+    "hooks": {
+      "states": [
+        "working",
+        "done"
+      ],
+      "title": "In notes.txt change the word red to blue. Change nothing else.",
+      "files": []
+    },
+    "session": {
+      "prompts": [
+        "In notes.txt change the word red to blue. Change nothing else."
+      ],
+      "tools": [
+        "Bash cat notes.txt",
+        "Bash python3 -c 'from pathlib import Path"
+      ],
+      "files": []
+    }
+  }
+}

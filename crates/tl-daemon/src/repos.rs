@@ -133,6 +133,7 @@ pub struct Repos {
     pub notion: Arc<crate::notion::NotionDesk>,
     browser: Arc<tl_project::LocalBrowser>,
     probes: Arc<tl_checks::LocalProbes>,
+    passages: Arc<dyn tl_core::ports::PassageIndex>,
     vault: Arc<tl_project::LocalVault>,
     redactor: Arc<tl_core::Redactor>,
     /// Windows connected right now; with none, automation notices go to macOS directly.
@@ -223,6 +224,10 @@ impl Repos {
             desk: std::sync::OnceLock::new(),
             browser: Arc::new(tl_project::LocalBrowser::new(&data_dir)),
             probes: Arc::default(),
+            passages: match tl_store::PassageStore::open(&data_dir.join("docs-index.db")) {
+                Ok(index) => Arc::new(index),
+                Err(_) => Arc::new(tl_core::ports::NoPassages),
+            },
             vault,
             redactor,
             data_dir,
@@ -433,6 +438,7 @@ impl Repos {
         }
         if let Ok(root) = tl_git::repo_root(Path::new(to)) {
             tl_core::ports::Records::moved(self.records.as_ref(), Path::new(from), Path::new(&root));
+            self.vault.moved(Path::new(from), Path::new(&root));
         }
         let (_, info) = self.open(to)?;
         self.forget(from);
@@ -474,6 +480,7 @@ impl Repos {
             runs: Arc::new(tl_project::LocalRuns),
             docs: Arc::new(tl_project::LocalDocs::new(self.records.clone())),
             files: Arc::new(tl_project::LocalFiles::default()),
+            passages: self.passages.clone(),
             deployer: Arc::new(tl_deploy::CommandDeployer::default()),
             releases: Arc::new(tl_deploy::LocalReleases),
             terminals: self.terminals.clone(),
