@@ -48,31 +48,35 @@ type Saver = { changed: (next: string) => void; save: () => Promise<void>; keepM
 
 /** Saves the latest text shortly after it stops changing, one request at a time, and keeps a draft until the file has it. */
 function saver(repo: string, path: string, source: string, first: string, tell: (s: Status) => void, onSaved: (text: string) => void): Saver {
-  const s = { saved: source, base: contentHash(source), latest: first, timer: 0, busy: false, gone: false, conflict: false };
+  const s = { saved: source, base: contentHash(source), latest: first, timer: 0, gone: false, conflict: false };
   const say = (status: Status) => {
     s.conflict = status.state === "conflict";
     if (!s.gone) tell(status);
   };
-  const save = async (): Promise<void> => {
+  let running: Promise<void> | null = null;
+  /** Sends until the file has the latest text. Whoever asks while a send is on its way waits for that same run, so "saved" means saved. */
+  const save = (): Promise<void> => {
     window.clearTimeout(s.timer);
-    if (s.busy || s.latest === s.saved) return;
-    s.busy = true;
-    const sending = s.latest;
-    say({ state: "saving" });
-    try {
-      const done = await call("docs.save", { repo, path, text: sending, base: s.base });
-      s.busy = false;
-      if (!done.saved) return say({ state: "conflict", theirs: done.theirs ?? "" });
-      s.saved = sending;
-      s.base = done.hash;
-      if (s.latest === sending) clearDraft(repo, path);
-      onSaved(sending);
-      if (s.latest !== sending) return save();
-      say({ state: "saved" });
-    } catch (e) {
-      s.busy = false;
-      say({ state: "failed", error: e instanceof Error ? e.message : String(e) });
-    }
+    running ??= (async () => {
+      try {
+        while (s.latest !== s.saved) {
+          const sending = s.latest;
+          say({ state: "saving" });
+          const done = await call("docs.save", { repo, path, text: sending, base: s.base });
+          if (!done.saved) return say({ state: "conflict", theirs: done.theirs ?? "" });
+          s.saved = sending;
+          s.base = done.hash;
+          if (s.latest === sending) clearDraft(repo, path);
+          onSaved(sending);
+        }
+        if (!s.conflict) say({ state: "saved" });
+      } catch (e) {
+        say({ state: "failed", error: e instanceof Error ? e.message : String(e) });
+      }
+    })().finally(() => {
+      running = null;
+    });
+    return running;
   };
   return {
     save,
