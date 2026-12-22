@@ -943,6 +943,95 @@
           ]
         },
         {
+          "id": "design-image",
+          "name": "Design from an image",
+          "route": "feature · Design tab, designs, browser, map screen",
+          "files": [
+            "apps/desktop/src/features/design/StartFromImage.tsx",
+            "apps/desktop/src/features/design/FromImage.tsx",
+            "apps/desktop/src/features/design/ImageDrop.tsx",
+            "apps/desktop/src/shared/imageDesign.ts"
+          ],
+          "journeys": [
+            {
+              "name": "Rebuild a screenshot as an editable design",
+              "steps": [
+                "Open an approved feature (Design tab)",
+                "Choose an image under Start from an image",
+                "Write a direction, then Rebuild as a design",
+                "Switch to Overlay and move the slider",
+                "Dark mode",
+                "Edit this design"
+              ],
+              "pass_when": "The agent is sent the image and one file to write, the image shows beside the rebuilt design, and the design opens in the editor",
+              "watch_out": "The image is kept under .threadline/attachments, outside commits; removing it there leaves the design without its comparison",
+              "command": "node apps/desktop/e2e/run.mjs design-image"
+            },
+            {
+              "name": "Paste an image for another round",
+              "steps": [
+                "Open a feature that already has a design round",
+                "Paste an image (⌘V) on the Design step",
+                "Choose a text file instead",
+                "Rebuild as a design"
+              ],
+              "pass_when": "The dialog opens with the pasted image, a file that is not an image is refused in words, and round 2 is rebuilt",
+              "watch_out": "Paste is ignored while typing in a text field or when the clipboard carries text",
+              "command": "node apps/desktop/e2e/run.mjs design-image"
+            },
+            {
+              "name": "An agent that reads no images hands the design to one that does",
+              "steps": [
+                "Set the repository's agent to one that reads no images",
+                "Choose an image on the Design step",
+                "Use Claude Code for this design",
+                "Undo, then choose it again (dark mode)",
+                "Rebuild as a design"
+              ],
+              "pass_when": "The dialog says the agent can't read images, Rebuild stays off until another agent is picked, and the design runs on that agent only",
+              "watch_out": "The feature's other runs stay on its own agent",
+              "command": "node apps/desktop/e2e/run.mjs design-image"
+            },
+            {
+              "name": "Start a new feature from an image in Designs",
+              "steps": [
+                "Designs → From an image…",
+                "Choose a sketch",
+                "Create the feature",
+                "Approve the spec and open Design",
+                "Rebuild as a design",
+                "Dark mode"
+              ],
+              "pass_when": "With no approved feature the image starts a new one named after the file, waits on the Design step until the spec is approved, and is then rebuilt",
+              "watch_out": "Runs on the sparse Expo fixture, which has no design tokens",
+              "command": "node apps/desktop/e2e/run.mjs design-image"
+            },
+            {
+              "name": "Capture the running app as a design",
+              "steps": [
+                "Open a feature's Browser with the app running",
+                "Capture as a design",
+                "Rebuild as a design"
+              ],
+              "pass_when": "The picture of the page becomes the image of a new design round",
+              "watch_out": "Needs headless Chromium from Playwright; the pane's picture is the page at 1280×800",
+              "command": "node apps/desktop/e2e/run.mjs design-image"
+            },
+            {
+              "name": "Capture a map screen as a design",
+              "steps": [
+                "Run a screen's journey so it has a screenshot",
+                "Open the screen from the Map",
+                "Capture as a design",
+                "Rebuild as a design"
+              ],
+              "pass_when": "The screen's latest screenshot opens in the dialog with the newest approved feature picked, and is rebuilt for it",
+              "watch_out": "The button only shows once a run kept a screenshot",
+              "command": "node apps/desktop/e2e/run.mjs design-image"
+            }
+          ]
+        },
+        {
           "id": "design-editor",
           "name": "Design editor",
           "route": "feature · Design tab · Edit",

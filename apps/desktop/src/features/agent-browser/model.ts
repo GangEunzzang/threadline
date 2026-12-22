@@ -48,3 +48,16 @@ export function clock(ms: number): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
+
+/** What to call a capture of the page: its title, else the last part of its address. */
+export function pageName(title: string, url: string): string {
+  const named = title.trim();
+  if (named) return named.slice(0, 60);
+  try {
+    const u = new URL(url);
+    const last = u.pathname.split("/").filter(Boolean).pop();
+    return last ?? u.hostname;
+  } catch {
+    return "";
+  }
+}

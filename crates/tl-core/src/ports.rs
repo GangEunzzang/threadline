@@ -586,6 +586,14 @@ pub trait DesignFiles: Send + Sync {
     fn draft(&self, worktree: &Path, path: &str) -> Option<String> {
         self.read(worktree, path).ok()
     }
+    /// Keeps a copy of an image a design starts from in `dir` and returns where it is; an image already there stays.
+    fn keep_image(&self, image: &Path, _dir: &Path, _name: &str) -> PortResult<std::path::PathBuf> {
+        Ok(image.to_path_buf())
+    }
+    /// An image as a `data:` URL.
+    fn image_data(&self, _image: &Path) -> PortResult<String> {
+        Err(PortError::new("no images here"))
+    }
 }
 
 pub trait Captures: Send + Sync {
@@ -989,6 +997,10 @@ pub trait AgentDriver: Send + Sync {
     fn id(&self) -> &str;
     fn label(&self) -> &str;
     fn detect(&self) -> Detection;
+    /// Reads image files named in a prompt, so it can work from a screenshot.
+    fn sees_images(&self) -> bool {
+        true
+    }
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>>;
     /// Runs can continue a saved session by id.
     fn can_resume(&self) -> bool {

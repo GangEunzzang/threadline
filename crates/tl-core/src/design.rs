@@ -154,6 +154,61 @@ pub fn edits_message(key: &str, title: &str, path: &str, original: Option<&str>,
 
 pub const PINS_CONTRACT: &str = "If something in an option deserves my attention (a trade-off, a question, a part you weren't sure about), you may end your reply with at most 3 pins per option:\n```pins\n[{\"key\": \"A\", \"x\": 640, \"y\": 120, \"text\": \"<one short line>\"}]\n```\nx and y are CSS pixels in the 1280×800 window the option is drawn for, pointing at the part you mean.";
 
+/// The largest image a design can start from.
+pub const SOURCE_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
+
+/// The media type of an image a design can start from, by its file name.
+pub fn image_mime(path: &str) -> Option<&'static str> {
+    let ext = path.rsplit('.').next().filter(|e| *e != path)?.to_ascii_lowercase();
+    Some(match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        _ => return None,
+    })
+}
+
+/// An agent that can take a design from an image.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ImageAgent {
+    pub agent: String,
+    pub label: String,
+}
+
+/// Whether a feature's agent can rebuild an image as a design, and who else could.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ImageReady {
+    pub agent: String,
+    pub label: String,
+    pub installed: bool,
+    pub sees_images: bool,
+    /// Installed agents that read images, the feature's own first when it is one.
+    pub able: Vec<ImageAgent>,
+}
+
+impl ImageReady {
+    pub fn ready(&self) -> bool {
+        self.installed && self.sees_images
+    }
+
+    /// `(agent, label, installed, sees images)` of the feature's agent and of every agent on this Mac.
+    pub fn of(own: (&str, &str, bool, bool), all: &[(String, String, bool, bool)]) -> Self {
+        let mut able: Vec<ImageAgent> = all.iter().filter(|(_, _, installed, sees)| *installed && *sees).map(|(agent, label, _, _)| ImageAgent { agent: agent.clone(), label: label.clone() }).collect();
+        able.sort_by_key(|a| a.agent != own.0);
+        Self { agent: own.0.into(), label: own.1.into(), installed: own.2, sees_images: own.3, able }
+    }
+}
+
+/// What a round that started from an image is called when the person wrote nothing.
+pub fn image_name(path: &str) -> String {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    let stem = file.rsplit_once('.').map_or(file, |(s, _)| s);
+    if stem.starts_with("paste-") || stem.starts_with("design-source-") || stem.is_empty() { "image".into() } else { stem.into() }
+}
+
 /// Design options the agent drew; they go with the feature but aren't the build's changes.
 pub fn is_draft(path: &str) -> bool {
     path.starts_with("threadline/designs/")
@@ -162,6 +217,34 @@ pub fn is_draft(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_images_start_a_design() {
+        assert_eq!(image_mime("/tmp/Login.PNG"), Some("image/png"));
+        assert_eq!(image_mime("sketch.jpeg"), Some("image/jpeg"));
+        assert_eq!(image_mime("a.b/export.webp"), Some("image/webp"));
+        assert_eq!(image_mime("notes.pdf"), None);
+        assert_eq!(image_mime("png"), None, "a name with no extension is not an image");
+    }
+
+    #[test]
+    fn a_pasted_image_has_no_name_of_its_own() {
+        assert_eq!(image_name("/r/.threadline/attachments/SHOP-1/paste-1700.png"), "image");
+        assert_eq!(image_name("/Users/me/Desktop/Checkout sketch.jpg"), "Checkout sketch");
+    }
+
+    #[test]
+    fn the_agents_that_read_images_are_offered_own_first() {
+        let all = vec![("aider".to_string(), "Aider".to_string(), true, false), ("claude_code".to_string(), "Claude Code".to_string(), true, true), ("codex".to_string(), "Codex".to_string(), true, true), ("gemini".to_string(), "Gemini CLI".to_string(), false, true)];
+        let blind = ImageReady::of(("aider", "Aider", true, false), &all);
+        assert!(!blind.ready());
+        assert_eq!(blind.able.iter().map(|a| a.agent.as_str()).collect::<Vec<_>>(), ["claude_code", "codex"], "not installed and blind agents are left out");
+        let own = ImageReady::of(("codex", "Codex", true, true), &all);
+        assert!(own.ready());
+        assert_eq!(own.able[0].agent, "codex");
+        let none = ImageReady::of(("claude_code", "Claude Code", false, true), &[]);
+        assert!(!none.ready() && none.able.is_empty());
+    }
 
     fn keys() -> Vec<String> {
         ["A", "B", "C"].iter().map(|k| (*k).to_string()).collect()

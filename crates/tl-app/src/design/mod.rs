@@ -1,5 +1,6 @@
 mod build;
 mod edit;
+mod image;
 mod live;
 mod revise;
 use tl_core::t;
@@ -29,7 +30,7 @@ impl App {
             .and_then(|d| d.rounds.iter().rev().find(|r| !r.variants.is_empty()))
             .map(|r| round_dir(&screen, r.round));
         let brief = brief.trim().to_string();
-        let sent = self.record(id, EventKind::DesignRequested { round, screen, brief: brief.clone() })?;
+        let sent = self.record(id, EventKind::DesignRequested { round, screen, brief: brief.clone(), source: None })?;
         if !brief.is_empty() {
             self.record(id, EventKind::MessageSent { text: brief.clone() })?;
         }
@@ -96,7 +97,7 @@ impl App {
         let dir = round_dir(&screen, round);
         let (_, worktree, _, _) = self.ensure_worktree_for(id, &feature)?;
         let variant = self.inner.ports.designs.import_image(Path::new(&worktree), &dir, "A", Path::new(image))?;
-        self.record(id, EventKind::DesignRequested { round, screen, brief: format!("Imported {}", variant.title) })?;
+        self.record(id, EventKind::DesignRequested { round, screen, brief: format!("Imported {}", variant.title), source: None })?;
         self.record(id, EventKind::DesignRoundFinished { round, variants: vec![variant] })?;
         self.load(id)
     }

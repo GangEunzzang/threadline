@@ -649,6 +649,16 @@ If you skipped design or already approved one, press **Design again** on the Des
 
 On the Design step, **Add an image** adds a screenshot or a Figma export as an option, which you approve like the agent's options. To have the agent follow a Figma file, paste its link in the direction. When the spec has Done-when items, each option says which of them it shows.
 
+## Starting from an image
+
+To turn a picture into a design you can keep editing, use **Start from an image** on the Design step: paste it (⌘V), drop it, or press **Choose an image…**. A screenshot, a photo of a sketch and an export from another tool all work (PNG, JPEG, WebP or GIF, up to 20 MB). The agent rebuilds what it shows as one HTML design made of real elements, using your design tokens for colors, type, radii and spacing where they are close, and the image's own values where nothing is. Write a direction when you want something changed on the way.
+
+When it is done, the image sits beside the design. **Overlay** (or **O**) puts the image over the design with a slider between the two, which shows where they differ. **Edit this design** opens the result in the design editor; the usual pins, chat revisions and **Approve** work on it too. Pasting another image on the Design step starts another round.
+
+**From an image…** in Designs does the same from anywhere: pick a feature whose spec is approved, or **A new feature**, which is named after the file. A new feature keeps the image, and its Design step offers **Rebuild as a design** once the spec is approved. **Capture as a design** in a feature's Browser pane and under a map screen's screenshot starts from what the app shows now.
+
+The agent has to read the image. If the feature's agent isn't installed, or only reads text, a card says so and offers an installed agent that can, for this design only; the feature's other runs stay on its own agent. An agent you added yourself is taken to read images unless its entry says `images: false`. The image is kept in `.threadline/attachments/`, which is never committed.
+
 ## Designs
 
 **Designs** in the sidebar collects every design in this repository, from all features, filed under the map's screens: a design goes under the first screen its feature's spec names, or the screen its changes touched. The tree on the left picks an area's screen; **Any feature**, **All / Open / Shipped** and **Any time / 7 days / 30 days** narrow the gallery. Each card scrubs through its versions. Designs whose feature names no screen are under **Unsorted**, with **File under…**. As in Docs, each screen shows its count, **Hide empty screens** hides the ones with none, and a screen or filter that leaves nothing says so with **Show all designs**, **File a design here…** or **Clear filters**.

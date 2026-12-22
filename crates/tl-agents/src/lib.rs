@@ -143,6 +143,12 @@ mod tests {
     }
 
     #[test]
+    fn only_text_agents_are_marked_as_reading_no_images() {
+        let blind: Vec<String> = presets().into_iter().filter(|s| s.images == Some(false)).map(|s| s.id).collect();
+        assert_eq!(blind, ["aider"]);
+    }
+
+    #[test]
     fn a_custom_entry_replaces_the_preset_with_its_id() {
         let mine = AgentSpec { label: "Gemini (work)".into(), ..presets()[0].clone() };
         let added = AgentSpec { id: "mine".into(), label: "Mine".into(), command: "mine".into(), ..presets()[0].clone() };

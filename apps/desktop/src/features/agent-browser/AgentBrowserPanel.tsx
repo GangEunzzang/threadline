@@ -3,9 +3,11 @@ import { Button, Icon, StateCard } from "@threadline/ui";
 import { useEffect, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type WheelEvent } from "react";
 import { BlockerCards } from "../../entities/blocker";
 import { useT, type Dict } from "../../shared/i18n";
+import { useImageDesign } from "../../shared/imageDesign";
+import { imageDesignText } from "../../shared/imageDesignText";
 import { Notice } from "../../shared/Notice";
 import { nextFrame, sendInput, useAgentBrowser, useBrowserControl, useBrowserRun } from "./api";
-import { clock, driver, keyInput, recent, toPage, verb, type LogVerb } from "./model";
+import { clock, driver, keyInput, pageName, recent, toPage, verb, type LogVerb } from "./model";
 import styles from "./AgentBrowser.module.css";
 
 const text: Dict<
@@ -219,6 +221,8 @@ export function AgentBrowserPanel({ repo, feature, onSetup }: { repo: string; fe
   const frame = useFrames(repo, feature.id, !!s?.open);
   const [draft, setDraft] = useState<string | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
+  const st = useT(imageDesignText);
+  const openImage = useImageDesign((s) => s.open);
 
   if (!s) return <div className={styles.panel} />;
   const who = driver(s);
@@ -363,6 +367,16 @@ export function AgentBrowserPanel({ repo, feature, onSetup }: { repo: string; fe
             {s.console_errors}
           </span>
         )}
+        <button
+          type="button"
+          className={styles.tool}
+          aria-label={st("captureDesign")}
+          title={st("captureDesignTitle")}
+          disabled={!frame}
+          onClick={() => frame && openImage({ image: { name: pageName(s.tabs.find((tab) => tab.active)?.title ?? "", s.url) || st("screenshot"), dataUrl: `data:image/jpeg;base64,${frame.jpeg_base64}` }, feature: feature.id })}
+        >
+          <Icon name="image" size={14} />
+        </button>
         <button type="button" className={styles.tool} aria-label={t("close")} title={t("close")} onClick={() => run.mutate({ cmd: "close" })}>
           <Icon name="x" size={14} />
         </button>

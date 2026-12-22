@@ -23,6 +23,7 @@ import type { FeatureId } from "./generated/FeatureId";
 import type { DaemonInfo } from "./generated/DaemonInfo";
 import type { DesignSystemView } from "./generated/DesignSystemView";
 import type { DesignVariant } from "./generated/DesignVariant";
+import type { ImageReady } from "./generated/ImageReady";
 import type { BuildView } from "./generated/BuildView";
 import type { Timeline } from "./generated/Timeline";
 import type { DocHit } from "./generated/DocHit";
@@ -195,6 +196,9 @@ export type Results = {
   "term.run": ProcessView;
   "ship.draft": PrDraft;
   "design.import": FeatureView;
+  "design.from_image": FeatureView;
+  "design.image_ready": ImageReady;
+  "design.image": string;
   "design.reopen": FeatureView;
   "settings.locale": null;
   "machine.get": MachineView;

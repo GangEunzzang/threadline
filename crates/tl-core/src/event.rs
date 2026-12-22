@@ -129,7 +129,14 @@ pub enum EventKind {
         duration_ms: u64,
     },
     QaVerified,
-    DesignRequested { round: u32, screen: String, brief: String },
+    DesignRequested {
+        round: u32,
+        screen: String,
+        brief: String,
+        /// The image this round rebuilds as an editable design, when it started from one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source: Option<String>,
+    },
     DesignRoundFinished { round: u32, variants: Vec<DesignVariant> },
     DesignApproved { round: u32, key: String },
     DesignSkipped,

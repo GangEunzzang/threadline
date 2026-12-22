@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driver, keyInput, recent, toPage, verb } from "./model";
+import { driver, keyInput, pageName, recent, toPage, verb } from "./model";
 
 const key = (k: string, m: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }> = {}) => ({ key: k, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...m });
 
@@ -33,5 +33,12 @@ describe("agent browser", () => {
     expect(recent(log, 2).map((x) => x.at_ms)).toEqual([3, 2]);
     expect(verb(log[2]!)).toBe("other");
     expect(verb(log[1]!)).toBe("click");
+  });
+
+  it("names a capture after the page", () => {
+    expect(pageName(" Orders ", "http://localhost:3000/orders")).toBe("Orders");
+    expect(pageName("", "http://localhost:3000/orders/new")).toBe("new");
+    expect(pageName("", "http://localhost:3000/")).toBe("localhost");
+    expect(pageName("", "not an address")).toBe("");
   });
 });

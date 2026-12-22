@@ -226,6 +226,9 @@ pub struct DesignRound {
     pub revising: Option<String>,
     /// Every version of each revised option, oldest first; the last one per key is in `variants`.
     pub versions: Vec<VariantVersion>,
+    /// The image this round rebuilds as an editable design, when it started from one.
+    #[serde(default)]
+    pub source: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -580,10 +583,10 @@ impl FeatureView {
                     facts.qa_verified = true;
                     asked = None;
                 }
-                EventKind::DesignRequested { round, screen, brief } => {
+                EventKind::DesignRequested { round, screen, brief, source } => {
                     facts.design_rounds += 1;
                     let d = design.get_or_insert_with(|| DesignView { screen: screen.clone(), rounds: Vec::new(), approved: None, skipped: false, pins: Vec::new(), edits: Vec::new() });
-                    d.rounds.push(DesignRound { round: *round, at_ms: e.at_ms, brief: brief.clone(), running: true, variants: Vec::new(), revising: None, versions: Vec::new() });
+                    d.rounds.push(DesignRound { round: *round, at_ms: e.at_ms, brief: brief.clone(), running: true, variants: Vec::new(), revising: None, versions: Vec::new(), source: source.clone() });
                 }
                 EventKind::DesignRoundFinished { round, variants } => {
                     facts.design_ready = !variants.is_empty();

@@ -77,7 +77,7 @@ pub mod orchestration;
 pub mod ping;
 
 pub use automation::{Automation, AutomationNotice, AutomationRun, AutomationView, AutomationsView, Finish, Missed, NearLimit, RunOutcome, SkipReason, Trigger, WaitReason};
-pub use design::{DesignEdit, Pin, PinAuthor, VariantTarget};
+pub use design::{DesignEdit, ImageAgent, ImageReady, Pin, PinAuthor, VariantTarget};
 pub use design_system::{ComponentInfo, DesignSystemView, OffSystem, PresetInfo, SystemSource, Token, TokenKind, TokenValue};
 pub use docs::{DocChange, DocDraft, DocEntry, DocHit, DocSource, DocsReady, DocsView, DraftState, PendingDocChange};
 pub use evidence::{BatchItem, BatchOutcome, EvidenceStep, Hotspot, LiveStream, MapRun, QueueView, QueuedRun, RunBatch, RunScope, RunComparison, RunSummary, StepChange, StepPair, StepStatus, TestedCode};

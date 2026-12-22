@@ -12,6 +12,11 @@ import { Canvas } from "./Canvas";
 import { Compare } from "./Compare";
 import { DesignEditor } from "./editor";
 import { References } from "./References";
+import { useImageDesign } from "../../shared/imageDesign";
+import { RebuildingStrip, SourceCompare, WaitingImage } from "./FromImage";
+import { ImageDropRow, useImageIntake, usePasteImage } from "./ImageDrop";
+import { imageText } from "./imageText";
+import { imageDesignText } from "../../shared/imageDesignText";
 import styles from "./Design.module.css";
 import { DesignFrame } from "./DesignFrame";
 
@@ -155,6 +160,7 @@ function Start({ repo, feature }: { repo: string; feature: FeatureView }) {
   const start = useStartDesign(repo, feature.id);
   const skip = useSkipDesign(repo, feature.id);
   const importDesign = useImportDesign(repo, feature.id);
+  const openImage = useImageDesign((s) => s.open);
   const setup = useQuery({ queryKey: keys.setup(repo), queryFn: () => call("repo.setup", { repo }), staleTime: 60_000 });
   const tokens = setup.data?.design.tokens ?? [];
   return (
@@ -203,6 +209,8 @@ function Start({ repo, feature }: { repo: string; feature: FeatureView }) {
         placeholder={t("briefPlaceholder")}
       />
       <References repo={repo} feature={feature} value={references} onChange={setReferences} />
+      <WaitingImage repo={repo} feature={feature} ready />
+      <ImageDropRow paste onImage={(image) => openImage({ image, feature: feature.id })} />
       <div className={styles.startActions}>
         <Button kind="primary" icon={<Icon name="agents" size={14} />} disabled={start.isPending} onClick={() => start.mutate({ brief, references })}>
           {t("draft3")}
@@ -243,8 +251,15 @@ export function DesignPanel({ repo, feature, wide, onWide, onEditing }: { repo: 
     onEditing?.(false);
     onWide?.(wasWide.current);
   };
+  const it = useT(imageText);
+  const st = useT(imageDesignText);
+  const openImage = useImageDesign((s) => s.open);
+  const dialogOpen = useImageDesign((s) => s.request !== null);
   const design = feature.design;
   const rounds = design?.rounds ?? [];
+  const pasteHere = feature.spec_approved && rounds.length > 0 && !editing && !dialogOpen && !feature.last_run?.running;
+  const pasted = useImageIntake((image) => openImage({ image, feature: feature.id }));
+  usePasteImage(pasteHere, pasted.take, it("pasted"));
   const [picked, setPicked] = useState<number | null>(null);
   const [open, setOpen] = useState<DesignVariant | null>(null);
   const approve = useApproveDesign(repo, feature.id);
@@ -269,6 +284,7 @@ export function DesignPanel({ repo, feature, wide, onWide, onEditing }: { repo: 
       <div className={styles.empty}>
         <Icon name="image" size={20} color="var(--tl-muted)" />
         <p>{t("approveSpecFirst")}</p>
+        <WaitingImage repo={repo} feature={feature} ready={false} />
       </div>
     );
   }
@@ -311,6 +327,9 @@ export function DesignPanel({ repo, feature, wide, onWide, onEditing }: { repo: 
             {t("canvas")}
           </button>
         </span>
+        {!current?.running && (
+          <Button kind="ghost" aria-label={st("fromImage")} title={st("fromImageTitle")} icon={<Icon name="image" size={14} />} disabled={!!feature.last_run?.running} onClick={() => openImage({ feature: feature.id })} />
+        )}
         {onWide && (
           <Button kind="ghost" aria-pressed={!!wide} icon={<Icon name={wide ? "comment" : "splitRight"} size={14} />} onClick={() => onWide(!wide)}>
             {wide ? t("narrower") : t("wider")}
@@ -353,6 +372,11 @@ export function DesignPanel({ repo, feature, wide, onWide, onEditing }: { repo: 
       {design?.approved && <BeforeAfter repo={repo} feature={feature} />}
       {design?.approved && feature.build_started && <Compare repo={repo} feature={feature} />}
 
+      {pasted.problem && <Notice onDismiss={pasted.clear}>{pasted.problem}</Notice>}
+      {current?.source && current.running && <RebuildingStrip repo={repo} feature={feature} round={current} />}
+      {current?.source && !current.running && !open && current.variants[0] && (
+        <SourceCompare repo={repo} feature={feature} round={current} variant={current.variants[0]} onEdit={canEdit(current, current.variants[0]) ? () => edit(current.round, current.variants[0]!) : undefined} />
+      )}
       {open ? (
         <div className={styles.focus}>
           <div className={styles.focusBar}>
@@ -386,7 +410,7 @@ export function DesignPanel({ repo, feature, wide, onWide, onEditing }: { repo: 
           )
         ))
       )}
-      {current?.brief && !open && <p className={styles.brief2}>{current.brief.startsWith("Imported ") ? t("ownDesign") : t("askedFor", { brief: current.brief })}</p>}
+      {current?.brief && !open && !(current.source && current.brief.startsWith("From ")) && <p className={styles.brief2}>{current.brief.startsWith("Imported ") ? t("ownDesign") : t("askedFor", { brief: current.brief })}</p>}
       {(approve.error ?? skip.error) && <Notice onDismiss={() => (approve.reset(), skip.reset())}>{(approve.error ?? skip.error)?.message ?? ""}</Notice>}
 
       <footer className={styles.footer}>

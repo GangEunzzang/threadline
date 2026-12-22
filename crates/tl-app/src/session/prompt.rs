@@ -118,6 +118,54 @@ pub fn design(feature: &FeatureView, dir: &str, previous: Option<&str>, brief: &
     )
 }
 
+/// One option rebuilt from an image: real elements a person can go on editing, in the repository's own tokens.
+pub fn from_image(feature: &FeatureView, dir: &str, image: &str, note: &str, sources: &DesignSources) -> String {
+    let mut lines = vec![
+        format!("You are designing {}: {}. Do not build it yet and do not change application code.", feature.id, feature.title),
+        String::new(),
+        format!("Start from this image: {image}"),
+        "Open it and look at it before anything else. It may be a screenshot, a photo of a sketch, or an export from another design tool.".to_string(),
+        String::new(),
+        format!("Rebuild what it shows as ONE self-contained HTML file, {dir}/A.html, that a person can go on editing by hand:"),
+        "- every visible part is a real element: text as text, buttons as <button>, fields as <input>, lists and tables as their own elements, each with a class name that says what it is".to_string(),
+        "- never embed, link or trace the image itself: no <img> of it, no background image, no canvas, no base64 copy".to_string(),
+        "- keep its layout, hierarchy, proportions and wording; where a sketch is rough or a word can't be read, make the tidy version of what was clearly meant".to_string(),
+        "- icons become simple inline SVG; photos and illustrations become plain placeholder boxes of the same size".to_string(),
+        "- inline <style> only, no scripts, no external URLs".to_string(),
+        "- lay it out at the image's own width; when that is unclear, for a desktop window about 1280px wide".to_string(),
+        "- a <title> like \"A · Checkout\" naming the screen".to_string(),
+    ];
+    if sources.tokens.is_empty() {
+        lines.push("Colors, type and spacing: there are no design tokens here, so take them from the app's existing screens when it has any, else from the image.".to_string());
+    } else {
+        lines.push("Colors, type, radii and spacing come from the design tokens, not from the image's pixels: for each value in the image use the closest token (declare the tokens you use as CSS variables in :root with their exact values and refer to them with var()). Only where no token is close, keep the image's own value.".to_string());
+        lines.extend(sources.tokens.iter().map(|t| format!("Design tokens: {t} (use the exact values)")));
+    }
+    if !sources.guides.is_empty() {
+        lines.push("Design rules to follow where the image leaves a choice:".to_string());
+        lines.extend(sources.guides.iter().map(|g| format!("- {g}")));
+    }
+    if !sources.libraries.is_empty() {
+        lines.push(format!("UI kit: {}. Where the image shows one of its components, draw it the way the kit renders it and keep its name in the class name.", sources.libraries.join(", ")));
+    }
+    if let Some(c) = &sources.components {
+        lines.push(format!("App components: {c}"));
+    }
+    if !feature.spec.trim().is_empty() {
+        lines.push(String::new());
+        lines.push(format!("Approved spec, for what the screen is for (the image decides how it looks):\n{}", feature.spec.trim()));
+    }
+    if !note.trim().is_empty() {
+        lines.push(String::new());
+        lines.push(format!("My direction:\n{}", note.trim()));
+    }
+    lines.push(String::new());
+    lines.push("Then reply with one short line saying what you rebuilt and anything you had to guess.".to_string());
+    lines.push(String::new());
+    lines.push(PINS_CONTRACT.to_string());
+    lines.join("\n")
+}
+
 /// One option changes; the others and the app's own screens stay as they are.
 pub fn revision(feature: &FeatureView, variant: &DesignVariant, new_path: &str, brief: &str, sources: &DesignSources) -> String {
     let rules = if sources.guides.is_empty() {
@@ -295,7 +343,26 @@ pub fn handoff(feature: &FeatureView, events: &[tl_core::Event]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::handoff;
+    use super::{from_image, handoff};
+
+    #[test]
+    fn a_design_from_an_image_is_one_editable_file_in_the_tokens() {
+        let id = FeatureId::from_number(7);
+        let ev = |seq: i64, kind: EventKind| Event { seq, feature_id: id.clone(), at_ms: seq, v: 1, kind };
+        let feature = tl_core::FeatureView::project(&id, &[ev(1, EventKind::FeatureCreated { title: "Checkout".into(), description: "Pay in one step".into() })]).expect("feature");
+        let sources = tl_core::DesignSources { tokens: vec!["src/tokens.css".into()], components: Some("src/ui".into()), libraries: vec!["@acme/kit".into()], guides: vec!["docs/DESIGN.md".into()] };
+        let text = from_image(&feature, "threadline/designs/checkout/v1", "/r/.threadline/attachments/X-7/paste-1.png", "Keep the summary on the right", &sources);
+        assert!(text.contains("Start from this image: /r/.threadline/attachments/X-7/paste-1.png"));
+        assert!(text.contains("threadline/designs/checkout/v1/A.html"));
+        assert!(!text.contains("B.html"), "one design, not three options");
+        assert!(text.contains("never embed"));
+        assert!(text.contains("Design tokens: src/tokens.css (use the exact values)"));
+        assert!(text.contains("closest token"));
+        assert!(text.contains("- docs/DESIGN.md") && text.contains("@acme/kit") && text.contains("App components: src/ui"));
+        assert!(text.contains("My direction:\nKeep the summary on the right"));
+        let bare = from_image(&feature, "d", "/tmp/a.png", " ", &tl_core::DesignSources { tokens: vec![], components: None, libraries: vec![], guides: vec![] });
+        assert!(bare.contains("there are no design tokens here") && !bare.contains("My direction"));
+    }
     use tl_core::{Event, EventKind, FeatureId, FileChange, RunId, RunPurpose};
 
     #[test]

@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { call, type RepoInfo } from "@threadline/api-client";
 import { useEffect, useState } from "react";
 import { EditorScreen, StartScreen, SystemScreen } from "../features/design-system";
+import { StartFromImage } from "../features/design";
 import { DesignsScreen, ScreenDetail } from "../features/designs-library";
 import { ScreenPage } from "../features/screens";
 import { needOf } from "../entities/feature";
@@ -147,6 +148,7 @@ function Screens() {
 
   return (
     <div className={styles.shell}>
+      <StartFromImage repo={repo.path} />
       <Sidebar connection={connection} waiting={waiting} needsYou={needsYou} docChanges={docChanges} rulesWaiting={rulesWaiting} onSetup={() => setSetupOpen(true)} onShortcuts={() => setShortcuts(true)} onPalette={() => setPalette("all")} />
       <main className={styles.panel}>
         {connection === "lost" && (

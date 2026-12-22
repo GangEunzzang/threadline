@@ -88,6 +88,9 @@ export const commandText: Dict<CommandId | Scope> = {
     replayNext: "Forward one layer",
     replayPrev: "Back one layer",
     replayExit: "Back to editing",
+    designStep: "Design step",
+    designFromImage: "Start a design from the image on the clipboard",
+    designOverlay: "Lay the image over the rebuilt design, or set them side by side",
   },
   ko: {
     palette: "명령 팔레트",
@@ -175,5 +178,8 @@ export const commandText: Dict<CommandId | Scope> = {
     replayNext: "한 레이어 앞으로",
     replayPrev: "한 레이어 뒤로",
     replayExit: "편집으로 돌아가기",
+    designStep: "디자인 단계",
+    designFromImage: "클립보드의 이미지에서 디자인 시작",
+    designOverlay: "이미지를 다시 만든 디자인 위에 겹치거나 나란히 놓기",
   },
 };
