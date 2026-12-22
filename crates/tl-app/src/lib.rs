@@ -1,3 +1,4 @@
+pub mod api_links;
 pub mod blockers;
 pub mod bots;
 pub mod capture;
@@ -119,6 +120,7 @@ struct Inner {
     docs_starting: Mutex<()>,
     /// The last reading of a backend's code and what is derived from it.
     domains: Mutex<domains::DomainsCache>,
+    calls: Mutex<api_links::CallsCache>,
     /// An agent is looking for clean-ups of the map and docs index.
     tidying: Mutex<bool>,
     /// The rule files as last read, and the summaries being written.
@@ -227,6 +229,7 @@ impl App {
                 reference: Mutex::new(Default::default()),
                 docs_starting: Mutex::new(()),
                 domains: Mutex::new(Default::default()),
+                calls: Mutex::new(Default::default()),
                 tidying: Mutex::new(false),
                 rules: Mutex::new(Default::default()),
                 enforce: Mutex::new(Default::default()),

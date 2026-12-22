@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { call, type FeatureId, type MapScreen as Screen, type MapScreenView, type MapView, type ReadyGoal, type RepairState } from "@threadline/api-client";
 import { Badge, Button, type Tone } from "@threadline/ui";
+import { ScreenUses } from "../../entities/api-links";
 import { ScreenFeatures } from "../../entities/map";
 import { RunsPanel } from "../../entities/run";
 import { useT } from "../../shared/i18n";
@@ -167,6 +168,7 @@ export function ScreenDetail({ repo, screen, view, tab, onTab, onWatch, onRunAga
           )}
         </div>
       )}
+      {tab === "journeys" && <ScreenUses repo={repo} screen={screen.id} />}
       {tab === "journeys" && <ScreenFeatures repo={repo} screen={screen.id} changedBy={view?.changed_by ?? []} />}
       {tab === "journeys" && view?.last_run && (
         <details className={styles.output}>

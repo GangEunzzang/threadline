@@ -1,3 +1,4 @@
+mod calls;
 mod journeys;
 mod routes;
 mod shape;
@@ -168,6 +169,10 @@ impl FeatureMaps for LocalMaps {
         }
         let text = serde_json::to_string_pretty(map).map_err(|e| PortError(e.to_string()))?;
         fs::write(path, format!("{text}\n")).map_err(|e| PortError(e.to_string()))
+    }
+
+    fn scan_calls(&self, repo: &Path, scope: &ScanScope, map: &FeatureMap) -> tl_core::api_links::ClientScan {
+        calls::scan(repo, scope, map)
     }
 
     fn scan_domains(&self, repo: &Path, scope: &ScanScope) -> tl_core::domains::DomainScan {

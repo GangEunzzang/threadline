@@ -5,7 +5,7 @@ use tl_core::workspace::ProcessKind;
 use tl_core::{t, FeatureId};
 
 impl App {
-    fn repo_name(&self) -> String {
+    pub fn repo_name(&self) -> String {
         self.repo().file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
     }
 

@@ -331,6 +331,7 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::MapFollow { repo } => {
             let app = repos.get(&repo)?;
             app.follow_domains();
+            app.follow_calls();
             json(app.follow_code().map_err(e)?)
         }
         Request::MapUndoUpdate { repo, id } => json(repos.get(&repo)?.undo_map_update(id).map_err(e)?),
@@ -451,7 +452,26 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::DocsSort { repo } => json(repos.get(&repo)?.sort_docs().map_err(e)?),
         Request::DomainsGet { repo } => json(repos.get(&repo)?.domains_view().map_err(e)?),
         Request::DomainsDomain { repo, id, query, method, offset } => json(repos.get(&repo)?.domain_page(&id, query.as_deref().unwrap_or_default(), method.as_deref(), offset.unwrap_or(0)).map_err(e)?),
-        Request::DomainsEndpoint { repo, method, path } => json(repos.get(&repo)?.endpoint_detail(&method, &path).map_err(e)?),
+        Request::DomainsEndpoint { repo, method, path } => {
+            let app = repos.get(&repo)?;
+            let mut detail = app.endpoint_detail(&method, &path).map_err(e)?;
+            detail.callers = tl_app::api_links::endpoint_callers(&detail.endpoint, &app.link_side(), &crate::api_links::peers(repos, &repo));
+            json(detail)
+        }
+        Request::ApiLinksGet { repo } => json(crate::api_links::view(repos, &repo)?),
+        Request::ApiLinksScreen { repo, screen } => json(tl_app::api_links::screen_uses(&repos.get(&repo)?.link_side(), &screen, &crate::api_links::peers(repos, &repo))),
+        Request::ApiLinksImpact { repo, id, thread, reference, fresh } => {
+            let target = match (id, thread) {
+                (Some(id), _) => tl_app::api_links::ImpactTarget::Feature(id),
+                (None, Some(thread)) => tl_app::api_links::ImpactTarget::Thread(thread),
+                (None, None) => tl_app::api_links::ImpactTarget::Ref(reference.filter(|r| !r.trim().is_empty())),
+            };
+            json(repos.get(&repo)?.impact(&target, &crate::api_links::peers(repos, &repo), fresh.unwrap_or(false)).map_err(e)?)
+        }
+        Request::ApiLinksRescan { repo } => {
+            repos.get(&repo)?.rescan_calls();
+            json(crate::api_links::view(repos, &repo)?)
+        }
         Request::DomainsSource { repo, path, line } => json(repos.get(&repo)?.domain_source(&path, line).map_err(e)?),
         Request::DomainsSearch { repo, query, limit } => json(repos.get(&repo)?.search_domains(&query, limit.unwrap_or(20))),
         Request::DomainsEdit { repo, edit } => json(repos.get(&repo)?.edit_domains(&edit).map_err(e)?),

@@ -1,0 +1,17 @@
+{
+  "areas": [
+    {
+      "name": "Billing",
+      "screens": [
+        { "id": "dashboard", "name": "Dashboard", "route": "/", "files": ["app/page.tsx"], "journeys": [] },
+        { "id": "invoices", "name": "Invoices", "route": "/invoices", "files": ["app/invoices/page.tsx"], "journeys": [] },
+        { "id": "invoice", "name": "Invoice", "route": "/invoices/[id]", "files": ["app/invoices/[id]/page.tsx"], "journeys": [], "parent": "invoices" },
+        { "id": "customers", "name": "Customers", "route": "/customers", "files": ["app/customers/page.tsx"], "journeys": [] }
+      ]
+    },
+    {
+      "name": "Account",
+      "screens": [{ "id": "login", "name": "Sign in", "route": "/login", "files": ["app/login/page.tsx"], "journeys": [] }]
+    }
+  ]
+}

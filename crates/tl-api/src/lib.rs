@@ -667,6 +667,32 @@ pub enum Request {
     /// Closes an update's note; 0 closes all of them.
     #[serde(rename = "domains.seen")]
     DomainsSeen { repo: String, id: u32 },
+    /// How this repository's endpoints and calls meet the other repositories of its project, and repositories that seem to belong with it.
+    #[serde(rename = "api_links.get")]
+    ApiLinksGet { repo: String },
+    /// The endpoints a screen's code requests, placed in the backends of the project.
+    #[serde(rename = "api_links.screen")]
+    ApiLinksScreen { repo: String, screen: String },
+    /// What a change does across the project: a feature's, a collected thread's, or a branch, commit or `base..head`; the working folder when none is named.
+    #[serde(rename = "api_links.impact")]
+    ApiLinksImpact {
+        repo: String,
+        #[serde(default)]
+        #[ts(optional)]
+        id: Option<FeatureId>,
+        #[serde(default)]
+        #[ts(optional)]
+        thread: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        reference: Option<String>,
+        #[serde(default)]
+        #[ts(optional)]
+        fresh: Option<bool>,
+    },
+    /// Reads the repository's requests again now.
+    #[serde(rename = "api_links.rescan")]
+    ApiLinksRescan { repo: String },
     /// Drafts starter docs for a repository with none.
     #[serde(rename = "docs.start")]
     DocsStart { repo: String },
