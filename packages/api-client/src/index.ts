@@ -670,6 +670,8 @@ export type { RepoLayout } from "./generated/RepoLayout";
 export type { FolderCount } from "./generated/FolderCount";
 export type { ConfluenceChild } from "./generated/ConfluenceChild";
 export type { ConfluenceConnection } from "./generated/ConfluenceConnection";
+export type { ConfluenceConflict } from "./generated/ConfluenceConflict";
+export type { ConfluenceSaved } from "./generated/ConfluenceSaved";
 export type { ConfluenceDoc } from "./generated/ConfluenceDoc";
 export type { ConfluenceFile } from "./generated/ConfluenceFile";
 export type { ConfluenceFound } from "./generated/ConfluenceFound";

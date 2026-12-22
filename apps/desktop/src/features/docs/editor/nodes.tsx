@@ -73,7 +73,7 @@ const Tint = Mark.create({
 });
 
 /** A mention or an equation inside a line: kept as Notion gave it, shown as its text. */
-const InlineRaw = Node.create({
+export const InlineRaw = Node.create({
   name: "inlineRaw",
   group: "inline",
   inline: true,
@@ -236,8 +236,9 @@ const RawBlock = Node.create<RawOptions>({
 
 export type EditorLabels = { placeholder: string; heading: string; summary: string; locked: string; kept: string };
 
-export function editorExtensions(labels: EditorLabels, renderRaw: (raw: string) => ReactNode, notion = false): Extensions {
+export function editorExtensions(labels: EditorLabels, renderRaw: (raw: string) => ReactNode, notion = false, more: Extensions = []): Extensions {
   return [
+    ...more,
     ...(notion ? [UniqueKeys, Tint, InlineRaw] : []),
     StarterKit.configure({
       link: { openOnClick: false, autolink: true, HTMLAttributes: { class: doc.link } },

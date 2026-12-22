@@ -3,12 +3,12 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use tl_app::App;
-use tl_core::confluence::{adf_path, is_confluence_path, ConfluenceChild, ConfluenceFile, ConfluenceFound, ConfluenceIssue, ConfluencePage, ConfluencePlace, ConfluenceRead, ConfluenceState, ConfluenceView};
+use tl_core::confluence::{adf_path, is_confluence_path, ConfluenceChild, ConfluenceConflict, ConfluenceDoc, ConfluenceSaved, ConfluenceFile, ConfluenceFound, ConfluenceIssue, ConfluencePage, ConfluencePlace, ConfluenceRead, ConfluenceState, ConfluenceView};
 use tl_core::notion::NotionCrumb;
 use tl_core::ports::Clock;
 use tl_core::t;
 use tl_integrations::confluence::auth::Confluence;
-use tl_integrations::confluence::sync;
+use tl_integrations::confluence::sync::{self, From};
 use tl_integrations::confluence::{adf, cql_for, Fail, Shelf};
 
 pub struct ConfluenceDesk {
@@ -218,6 +218,122 @@ impl ConfluenceDesk {
         }
         let bytes = std::fs::read(&kept).map_err(|e| e.to_string())?;
         Ok(format!("data:{};base64,{}", if file.media_type.is_empty() { "application/octet-stream" } else { &file.media_type }, base64(&bytes)))
+    }
+
+    fn conflict(&self, state: &ConfluenceState, doc: &ConfluenceDoc, mine: &serde_json::Value, theirs: &serde_json::Value) -> ConfluenceConflict {
+        let author = theirs["version"]["authorId"].as_str().unwrap_or_default().to_string();
+        let editor = match state.people.get(&author) {
+            Some(name) => name.clone(),
+            None => self.link.with(|c| c.people(std::slice::from_ref(&author))).ok().and_then(|p| p.get(&author).cloned()).unwrap_or_default(),
+        };
+        ConfluenceConflict {
+            title: theirs["title"].as_str().unwrap_or(&doc.title).to_string(),
+            url: doc.url.clone(),
+            version: theirs["version"]["number"].as_u64().unwrap_or(0) as u32,
+            editor,
+            edited: theirs["version"]["createdAt"].as_str().unwrap_or_default().to_string(),
+            mine: adf::to_markdown(mine),
+            theirs: adf::to_markdown(&adf::of_page(theirs)),
+        }
+    }
+
+    /// Keeps a page as Confluence has it now and remembers it.
+    fn take(&self, app: &App, page: &serde_json::Value, source: &str, space: &str) -> Result<ConfluenceDoc, String> {
+        let mut state = app.confluence_state();
+        let author = page["version"]["authorId"].as_str().unwrap_or_default().to_string();
+        if !author.is_empty()
+            && !state.people.contains_key(&author)
+            && let Ok(found) = self.link.with(|c| c.people(std::slice::from_ref(&author)))
+        {
+            state.people.extend(found);
+        }
+        let head = app.notion_head();
+        let doc = self.link.with(|c| sync::keep(c, &state, &RepoShelf(app), page, From { source, space, head: &head, now: now() })).map_err(|f| f.text())?;
+        state.docs.insert(doc.page.clone(), doc.clone());
+        app.set_confluence_state(&state).map_err(|e| e.to_string())?;
+        app.confluence_changed();
+        Ok(doc)
+    }
+
+    /// Saves a page to Confluence as its next version. `base` is the version the edit was made on: when Confluence has moved past it,
+    /// nothing is written and both versions come back to choose from.
+    pub fn save(&self, app: &App, path: &str, adf_doc: &serde_json::Value, base: u32, title: Option<&str>) -> Result<ConfluenceSaved, String> {
+        let state = app.confluence_state();
+        let doc = state.docs.values().find(|d| d.path == path).cloned().ok_or_else(|| t!("{path} wasn't read from Confluence.", "{path}는 Confluence에서 가져온 문서가 아니에요."))?;
+        if adf_doc["type"] != "doc" || !adf_doc["content"].is_array() {
+            return Err(t!("That isn't a page document.", "페이지 문서가 아니에요."));
+        }
+        let remote = self.link.with(|c| c.page(&doc.page)).map_err(|f| f.text())?;
+        let at = remote["version"]["number"].as_u64().unwrap_or(0) as u32;
+        if at != base {
+            return Ok(ConfluenceSaved { doc: None, conflict: Some(self.conflict(&state, &doc, adf_doc, &remote)) });
+        }
+        let title = title.map(str::trim).filter(|t| !t.is_empty()).unwrap_or(&doc.title).to_string();
+        let page = match self.link.with(|c| c.update_page(&doc.page, &title, adf_doc, at + 1, "").and_then(|_| c.page(&doc.page))) {
+            Ok(p) => p,
+            Err(Fail::Conflict(_)) => {
+                let newer = self.link.with(|c| c.page(&doc.page)).map_err(|f| f.text())?;
+                return Ok(ConfluenceSaved { doc: None, conflict: Some(self.conflict(&state, &doc, adf_doc, &newer)) });
+            }
+            Err(f) => return Err(f.text()),
+        };
+        Ok(ConfluenceSaved { doc: Some(self.take(app, &page, &doc.source, &doc.space)?), conflict: None })
+    }
+
+    /// Reads one page again, taking Confluence's version over what is kept here.
+    pub fn refresh(&self, app: &App, path: &str) -> Result<ConfluenceDoc, String> {
+        let state = app.confluence_state();
+        let doc = state.docs.values().find(|d| d.path == path).cloned().ok_or_else(|| t!("{path} wasn't read from Confluence.", "{path}는 Confluence에서 가져온 문서가 아니에요."))?;
+        let page = self.link.with(|c| c.page(&doc.page)).map_err(|f| f.text())?;
+        self.take(app, &page, &doc.source, &doc.space)
+    }
+
+    /// Makes a page below a page read here. Nothing is made without `confirm`.
+    pub fn create(&self, app: &App, parent: &str, title: &str, adf_doc: &serde_json::Value, confirm: bool) -> Result<ConfluenceDoc, String> {
+        if !confirm {
+            return Err(t!("Creating a Confluence page needs a confirmation.", "Confluence 페이지를 만들려면 확인이 필요해요."));
+        }
+        let title = title.trim();
+        if title.is_empty() {
+            return Err(t!("Give the page a title.", "페이지 제목을 입력해 주세요."));
+        }
+        let state = app.confluence_state();
+        let above = state.docs.values().find(|d| d.page == parent || d.path == parent).cloned().ok_or_else(|| t!("Pick a page read from Confluence to put it under.", "Confluence에서 가져온 페이지 중 상위 페이지를 골라 주세요."))?;
+        let page = self.link.with(|c| {
+            let space = c.page(&above.page)?["spaceId"].as_str().unwrap_or_default().to_string();
+            let made = c.create_page(&space, Some(&above.page), title, adf_doc)?;
+            c.page(made["id"].as_str().unwrap_or_default())
+        });
+        let page = page.map_err(|f| match f {
+            Fail::Other(m) if m.to_lowercase().contains("title") => t!("Confluence already has a page called “{title}” in that space. Pick another title.", "그 스페이스에 이미 “{title}” 페이지가 있어요. 다른 제목을 골라 주세요."),
+            other => other.text(),
+        })?;
+        self.take(app, &page, &above.source, &above.space)
+    }
+
+    /// Copies a page into the repository as a Markdown doc of its own. The page in Confluence stays as it is.
+    pub fn copy_in(&self, app: &App, path: &str) -> Result<String, String> {
+        let state = app.confluence_state();
+        let doc = state.docs.values().find(|d| d.path == path).ok_or_else(|| t!("{path} wasn't read from Confluence.", "{path}는 Confluence에서 가져온 문서가 아니에요."))?;
+        let text = app.confluence_read(path).ok_or_else(|| t!("{} hasn't been read yet. Sync again.", "{} 문서를 아직 읽지 않았어요. 다시 동기화해 주세요.", doc.title))?;
+        let name = tl_core::notion::file_name(&doc.title, "");
+        let stem = name.trim_end_matches(".md").trim_matches('-');
+        let stem = if stem.is_empty() { "confluence-page" } else { stem };
+        let mut to = format!("docs/{stem}.md");
+        let mut n = 2;
+        while app.repo().join(&to).exists() {
+            to = format!("docs/{stem}-{n}.md");
+            n += 1;
+        }
+        let file = app.repo().join(&to);
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&file, format!("{}
+<!-- Copied from Confluence: {} (version {}) -->
+", text.trim_end(), doc.url, doc.version)).map_err(|e| e.to_string())?;
+        app.confluence_changed();
+        Ok(to)
     }
 
     /// A page as Markdown: the copy kept here when it was read in, else straight from Confluence.

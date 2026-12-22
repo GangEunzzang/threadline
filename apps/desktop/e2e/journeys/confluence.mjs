@@ -11,7 +11,7 @@ const serverFor = async (journey) => {
   if (!servers.has(journey)) servers.set(journey, await startConfluence());
   return servers.get(journey);
 };
-for (const name of ["Connect Confluence with an API token", "Read a Confluence space as its page tree", "A Confluence page reads like Confluence", "Confluence on a repository with few docs", "Fix what stops Confluence", "Sign in to Confluence with your own OAuth app"]) await serverFor(name);
+for (const name of ["Connect Confluence with an API token", "Read a Confluence space as its page tree", "A Confluence page reads like Confluence", "Confluence on a repository with few docs", "Fix what stops Confluence", "Sign in to Confluence with your own OAuth app", "Edit a Confluence page and save a new version", "Someone else saved the Confluence page first", "Create and copy Confluence pages"]) await serverFor(name);
 
 export const env = ({ journey }) => ({ THREADLINE_CONFLUENCE_BASE: servers.get(journey)?.url ?? "http://127.0.0.1:9", THREADLINE_OAUTH_PORT: "0" });
 
@@ -431,6 +431,200 @@ export default {
       await t.tap(row(t).getByRole("button", { name: "Disconnect" }));
       await t.see(row(t).getByText("Not connected"));
       if ((await t.rpc("confluence.connection")).browser_ready) throw new Error("the client secret outlived Disconnect");
+    });
+  },
+
+  "Edit a Confluence page and save a new version": async (t) => {
+    const site = await serverFor(t.name);
+    const ids = seed(site);
+    const editor = (title) => article(t).getByRole("textbox", { name: `Editing ${title}` });
+    await t.step("Open Order flow and press Edit: the page is in the block editor, nothing is sent", async () => {
+      await t.open(t.fixture());
+      await connect(t);
+      await openPane(t);
+      await pick(t, ["Engineering"]);
+      await t.nav("Docs");
+      await t.tap(tree(t).getByRole("button", { name: "Expand Engineering home" }));
+      await t.tap(leaf(t, "Order flow"));
+      await t.tap(article(t).getByRole("button", { name: "Edit", exact: true }));
+      await t.see(editor("Order flow"));
+      if (await article(t).getByRole("button", { name: "Save to Confluence" }).isEnabled()) throw new Error("Save is on before anything changed");
+    });
+    await t.step("Type a sentence, tick a task, add a panel with the slash menu", async () => {
+      await editor("Order flow").getByText("src/lib/total.ts").click();
+      await t.page.keyboard.press("End");
+      await t.page.keyboard.type(" Refunds take 14 days.");
+      await editor("Order flow").getByRole("checkbox").nth(1).check();
+      await editor("Order flow").getByText("Pack the parcel", { exact: true }).click();
+      await t.page.keyboard.press("End");
+      await t.page.keyboard.press("Enter");
+      await t.page.keyboard.press("Enter");
+      await t.page.keyboard.type("/callout");
+      await t.page.keyboard.press("Enter");
+      await t.page.keyboard.type("Ask before changing prices.");
+      await t.see(article(t).getByText("Not saved yet"));
+      await shots(t, "editing");
+      if (site.writes().length) throw new Error("typing wrote to Confluence");
+    });
+    await t.step("Save to Confluence: version 2, said beside the title", async () => {
+      await t.tap(article(t).getByRole("button", { name: "Save to Confluence" }));
+      await t.see(article(t).getByText("Saved to Confluence · v2"));
+      await t.see(article(t).getByText("Version 2"));
+      await t.see(article(t).getByText("Refunds take 14 days."));
+      await shots(t, "saved");
+      const puts = site.writes().filter((r) => r.method === "PUT");
+      if (puts.length !== 1 || puts[0].body.version.number !== 2) throw new Error(`saves: ${JSON.stringify(puts.map((r) => r.body.version))}`);
+      const now = site.pages.get(ids.flow);
+      const kinds = now.adf.content.map((n) => n.type).join();
+      if (kinds !== "heading,paragraph,taskList,panel") throw new Error(kinds);
+      if (now.adf.content[2].content.map((i) => i.attrs.state).join() !== "DONE,DONE" || now.adf.content[2].attrs.localId !== "tasks") throw new Error(JSON.stringify(now.adf.content[2]));
+      if (now.adf.content[3].attrs.panelType !== "info") throw new Error(JSON.stringify(now.adf.content[3]));
+      const code = now.adf.content[1].content.find((n) => n.text === "src/lib/total.ts");
+      if (code?.marks?.[0]?.type !== "code") throw new Error("the code mark was lost");
+    });
+    await t.step("A page full of macros: what the editor can’t edit is kept as it is, and goes back untouched", async () => {
+      const before = structuredClone(site.pages.get(ids.plan).adf);
+      await t.tap(leaf(t, "Release plan"));
+      await t.tap(article(t).getByRole("button", { name: "Edit", exact: true }));
+      const ed = editor("Release plan");
+      await t.see(ed);
+      await t.see(ed.getByText("Confluence macro · kept as it is").first());
+      if ((await ed.getByText("Kept as Confluence has it").count()) < 2) throw new Error("the layout and the decision aren't kept as blocks of their own");
+      await ed.getByRole("heading", { name: "Summary" }).click();
+      await t.page.keyboard.press("End");
+      await t.page.keyboard.type(" of the release");
+      await ed.getByRole("heading", { name: "Checklist" }).scrollIntoViewIfNeeded();
+      await shots(t, "editing-macros");
+      await t.tap(article(t).getByRole("button", { name: "Save to Confluence" }));
+      await t.see(article(t).getByText("Saved to Confluence · v2"));
+      const after = site.pages.get(ids.plan).adf;
+      if (after.content[1].content[0].text !== "Summary of the release") throw new Error(JSON.stringify(after.content[1]));
+      after.content[1].content[0].text = "Summary";
+      const differ = before.content.map((n, i) => (JSON.stringify(n) === JSON.stringify(after.content[i]) ? null : `${i}:${n.type}`)).filter(Boolean);
+      if (differ.length || after.content.length !== before.content.length) throw new Error(`these blocks changed on the way through the editor: ${differ.join(", ")}`);
+    });
+    await t.step("An edit that wasn’t saved is kept on this Mac and offered again", async () => {
+      await t.tap(leaf(t, "Order flow"));
+      await t.tap(article(t).getByRole("button", { name: "Edit", exact: true }));
+      await editor("Order flow").getByText("Ask before changing prices.").click();
+      await t.page.keyboard.press("End");
+      await t.page.keyboard.type(" Really.");
+      await t.see(article(t).getByText("Not saved yet"));
+      await t.page.reload();
+      await t.see("You have an edit of this page that wasn’t saved");
+      await shots(t, "draft");
+      await t.tap(t.page.getByRole("button", { name: "Continue editing" }));
+      await t.see(editor("Order flow").getByText("Ask before changing prices. Really."));
+      await t.tap(article(t).getByRole("button", { name: "Save to Confluence" }));
+      await t.see(article(t).getByText("Saved to Confluence · v3"));
+    });
+  },
+
+  "Someone else saved the Confluence page first": async (t) => {
+    const site = await serverFor(t.name);
+    const ids = seed(site);
+    const editor = () => article(t).getByRole("textbox", { name: "Editing Rollback" });
+    const type = async (words) => {
+      await t.tap(article(t).getByRole("button", { name: "Edit", exact: true }));
+      await editor().getByText(/Roll back/).first().click();
+      await t.page.keyboard.press("End");
+      await t.page.keyboard.type(words);
+    };
+    await t.step("Edit Rollback while a teammate saves version 2", async () => {
+      await t.open(t.fixture());
+      await connect(t);
+      await openPane(t);
+      await pick(t, ["Engineering"]);
+      await t.nav("Docs");
+      await t.tap(tree(t).getByRole("button", { name: "Expand Engineering home" }));
+      await t.tap(tree(t).getByRole("button", { name: "Expand Runbooks" }));
+      await t.tap(leaf(t, "Rollback"));
+      await type(" Then tell support.");
+      site.edit(ids.rollback, a.doc(a.panel("warning", [a.p("Roll back first, then page the on-call.")]), a.code("make rollback VERSION=previous", "bash")));
+    });
+    await t.step("Save shows both versions instead of writing over theirs", async () => {
+      await t.tap(article(t).getByRole("button", { name: "Save to Confluence" }));
+      const dialog = t.page.getByRole("dialog");
+      await t.see(dialog.getByRole("heading", { name: "“Rollback” was saved by someone else" }));
+      await t.see(dialog.getByText(/Confluence is at version 2 now, saved by Lee Park/));
+      await t.see(dialog.getByLabel("Your edit").getByText(/Then tell support\./));
+      await t.see(dialog.getByLabel("In Confluence · v2").getByText(/then page the on-call\./));
+      await shots(t, "conflict");
+      if (site.writes().some((r) => r.method === "PUT")) throw new Error("the save went through over a newer version");
+    });
+    await t.step("Save mine as v3 keeps my text; theirs stays in the history", async () => {
+      await t.tap(t.page.getByRole("dialog").getByRole("button", { name: "Save mine as v3" }));
+      await t.see(article(t).getByText("Saved to Confluence · v3"));
+      await t.see(article(t).getByText("Roll back before you debug. Then tell support."));
+      const page = site.pages.get(ids.rollback);
+      if (page.version.number !== 3 || !JSON.stringify(page.adf).includes("Then tell support.")) throw new Error(JSON.stringify(page.version));
+    });
+    await t.step("The next time, Take their version drops my edit and shows theirs", async () => {
+      await type(" And the customer.");
+      site.edit(ids.rollback, a.doc(a.panel("error", [a.p("Roll back, nothing else.")])));
+      await t.tap(article(t).getByRole("button", { name: "Save to Confluence" }));
+      await t.tap(t.page.getByRole("dialog").getByRole("button", { name: "Take their version" }));
+      await t.see(article(t).getByText("Roll back, nothing else."));
+      await t.see(article(t).getByText("Version 4"));
+      await t.see(article(t).getByText("Last edited by Lee Park"));
+      if (site.writes().filter((r) => r.method === "PUT").length !== 1) throw new Error("taking their version wrote to Confluence");
+      if (await t.page.getByText("You have an edit of this page that wasn’t saved").count()) throw new Error("the dropped edit is still offered");
+    });
+  },
+
+  "Create and copy Confluence pages": async (t) => {
+    const site = await serverFor(t.name);
+    const ids = seed(site);
+    await t.step("New page below Runbooks: made in Confluence, opened here, in the tree", async () => {
+      await t.open(t.fixture("pocket"));
+      await connect(t);
+      await openPane(t);
+      await pick(t, ["Engineering"]);
+      await t.nav("Docs");
+      await t.tap(tree(t).getByRole("button", { name: "Expand Engineering home" }));
+      await t.tap(leaf(t, "Runbooks"));
+      await t.tap(article(t).getByRole("button", { name: "New page below" }));
+      const dialog = t.page.getByRole("dialog");
+      await t.see(dialog.getByRole("heading", { name: "New Confluence page" }));
+      if (!(await dialog.getByRole("radio", { name: /^Runbooks/ }).isChecked())) throw new Error("the open page isn't the parent offered");
+      await dialog.getByLabel("Title").fill("Postmortems");
+      await shots(t, "new-page");
+      await t.tap(dialog.getByRole("button", { name: "Create page" }));
+      await t.see(article(t).getByRole("heading", { name: "Postmortems", level: 1 }));
+      await t.see(article(t).getByText("This page is empty in Confluence."));
+      await t.see(leaf(t, "Postmortems"));
+      const made = [...site.pages.values()].find((p) => p.title === "Postmortems");
+      if (made?.parentId !== ids.runbooks) throw new Error(JSON.stringify(made));
+    });
+    await t.step("Copy into the repo: a Markdown doc of its own, the page stays", async () => {
+      await t.tap(leaf(t, "Order flow"));
+      await t.tap(article(t).getByRole("button", { name: "Copy into the repo" }));
+      await t.see(t.page.getByText("docs/order-flow.md").first());
+      const text = readFileSync(join(t.repo, "docs", "order-flow.md"), "utf8");
+      if (!text.startsWith("# Order flow\n\n## Paid, then shipped") || !text.includes("- [x] Take payment") || !text.includes("Copied from Confluence: https://acme.atlassian.net/wiki/spaces/ENG/pages/")) throw new Error(text);
+      if (site.writes().some((r) => r.method === "PUT")) throw new Error("copying in wrote to Confluence");
+    });
+    await t.step("Copy that repo doc to Confluence under Runbooks: a page with real blocks", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Copy to Confluence" }));
+      const dialog = t.page.getByRole("dialog");
+      await t.see(dialog.getByRole("heading", { name: "Copy “Order flow” to Confluence" }));
+      await dialog.getByLabel("Title").fill("Order flow (from the repo)");
+      await dialog.getByRole("searchbox", { name: "Find a page" }).fill("Runb");
+      await t.tap(dialog.getByRole("radio", { name: /^Runbooks/ }));
+      await shots(t, "copy-out");
+      await t.tap(dialog.getByRole("button", { name: "Create page" }));
+      await t.see(article(t).getByRole("heading", { name: "Order flow (from the repo)", level: 1 }));
+      await t.see(article(t).getByRole("checkbox", { name: "Done" }).first());
+      const made = [...site.pages.values()].find((p) => p.title === "Order flow (from the repo)");
+      const kinds = made.adf.content.map((n) => n.type).join();
+      if (made.parentId !== ids.runbooks || !kinds.startsWith("heading,paragraph,taskList")) throw new Error(`${made.parentId} ${kinds}`);
+    });
+    await t.step("A title Confluence already has is said plainly", async () => {
+      await t.tap(article(t).getByRole("button", { name: "New page below" }));
+      const dialog = t.page.getByRole("dialog");
+      await dialog.getByLabel("Title").fill("   ");
+      if (await dialog.getByRole("button", { name: "Create page" }).isEnabled()) throw new Error("Create is on without a title");
+      await t.tap(dialog.getByRole("button", { name: "Cancel" }));
     });
   },
 };

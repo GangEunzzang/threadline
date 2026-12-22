@@ -453,6 +453,10 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ConfluenceSync { repo } => json(repos.confluence.sync(&repos.get(&repo)?)?),
         Request::ConfluencePage { repo, path } => json(repos.confluence.page(&repos.get(&repo)?, &path)?),
         Request::ConfluenceFile { repo, page, id } => json(repos.confluence.file(&repos.get(&repo)?, &page, &id)?),
+        Request::ConfluenceSave { repo, path, adf, base, title } => json(repos.confluence.save(&repos.get(&repo)?, &path, &adf, base, title.as_deref())?),
+        Request::ConfluenceRefresh { repo, path } => json(repos.confluence.refresh(&repos.get(&repo)?, &path)?),
+        Request::ConfluenceCreate { repo, parent, title, adf, confirm } => json(repos.confluence.create(&repos.get(&repo)?, &parent, &title, &adf, confirm)?),
+        Request::ConfluenceCopyIn { repo, path } => json(repos.confluence.copy_in(&repos.get(&repo)?, &path)?),
         Request::ConfluenceRead { repo, target } => {
             let app = match repo {
                 Some(r) => Some(repos.get(&r)?),
