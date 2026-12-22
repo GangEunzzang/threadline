@@ -1,0 +1,27 @@
+{
+ "schema": [
+  "CREATE TABLE asleep (\n               id TEXT PRIMARY KEY,\n               part TEXT NOT NULL\n\n             )",
+  "CREATE TABLE events (\n               seq INTEGER PRIMARY KEY AUTOINCREMENT,\n               feature_id TEXT NOT NULL,\n               at_ms INTEGER NOT NULL,\n               v INTEGER NOT NULL,\n               kind TEXT NOT NULL\n             )",
+  "CREATE TABLE local_state (\n               key TEXT PRIMARY KEY,\n               value TEXT NOT NULL\n             )",
+  "CREATE TABLE pins (\n               position INTEGER PRIMARY KEY,\n               feature_id TEXT NOT NULL\n             )",
+  "CREATE TABLE prompts (\n               position INTEGER PRIMARY KEY,\n               id TEXT NOT NULL,\n               name TEXT NOT NULL,\n               text TEXT NOT NULL\n             )",
+  "CREATE TABLE term_layouts (\n               feature_id TEXT PRIMARY KEY,\n               layout TEXT NOT NULL\n             )",
+  "CREATE INDEX events_feature ON events(feature_id, seq)"
+ ],
+ "rows": {
+  "asleep": [],
+  "events": [
+   {
+    "seq": 1,
+    "feature_id": "FEAT-1",
+    "at_ms": 1797939317291,
+    "v": 1,
+    "kind": "{\"type\":\"feature_created\",\"title\":\"Savings goal on Home\",\"description\":\"Savings goal on Home\\n\\n## Done when\\n- \\n\\n## Out of scope\\n- \\n\"}"
+   }
+  ],
+  "local_state": [],
+  "pins": [],
+  "prompts": [],
+  "term_layouts": []
+ }
+}

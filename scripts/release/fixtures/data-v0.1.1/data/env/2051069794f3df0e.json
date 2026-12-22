@@ -1,0 +1,13 @@
+{
+  "vars": [
+    {
+      "name": "SHOP_REGION",
+      "source": "plain",
+      "value": "eu-west"
+    }
+  ],
+  "files": [],
+  "feature_files": {},
+  "marked": {},
+  "agents": {}
+}
