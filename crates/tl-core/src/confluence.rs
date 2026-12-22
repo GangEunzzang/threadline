@@ -213,6 +213,31 @@ pub struct ConfluenceRead {
     pub markdown: String,
 }
 
+/// A newer version someone saved while this one was being edited, with both texts to choose from.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ConfluenceConflict {
+    pub title: String,
+    pub url: String,
+    /// The version Confluence is at now.
+    pub version: u32,
+    /// Who saved it, by display name.
+    pub editor: String,
+    pub edited: String,
+    /// What was about to be saved, as Markdown.
+    pub mine: String,
+    /// What Confluence has, as Markdown.
+    pub theirs: String,
+}
+
+/// What a save did: the page at its new version, or the conflict that stopped it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct ConfluenceSaved {
+    pub doc: Option<ConfluenceDoc>,
+    pub conflict: Option<ConfluenceConflict>,
+}
+
 /// What a repository shows about Confluence.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]

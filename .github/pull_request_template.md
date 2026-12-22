@@ -13,6 +13,7 @@
 - [ ] The test for this fails without the change (say which test, and that you saw it fail)
 - [ ] Tried in the running app, not only in tests (say what you did)
 - [ ] Journey added or changed for a user-visible change (`node apps/desktop/e2e/run.mjs <screen> --journey "<name>"`)
+- [ ] That journey also passes in WebKit, the engine of the app's window (`E2E_BROWSER=webkit node apps/desktop/e2e/run.mjs <screen> --journey "<name>"`)
 - [ ] Real-use run, when this touches setup, the map, docs, rules, collecting or the feature flow (docs/testing.md → Real use), on the sparse and the messy repository
 - [ ] `node scripts/ratchets.mjs` (no count went up; lower the baseline with `--update` when one fell)
 

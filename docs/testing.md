@@ -93,6 +93,18 @@ Journeys run in shards cut by time. `apps/desktop/e2e/timings.json` holds the se
 
 There are no retries anywhere. A test that fails one time in ten is a bug in the test or in the product, and both kinds have turned up: reproduce it by running that one test in a loop, find the race, and fix it there.
 
+## Before you open a pull request: your journeys, in WebKit too
+
+The app's window on macOS is WebKit, and CI runs most journeys in Chromium. A journey you added or changed has to pass in both before the pull request is opened:
+
+```sh
+pnpm --filter @threadline/desktop exec playwright install webkit        # once
+node apps/desktop/e2e/run.mjs <screen> --journey "<name>"
+E2E_BROWSER=webkit node apps/desktop/e2e/run.mjs <screen> --journey "<name>"
+```
+
+It fails on a page error too (`page errors:` in the output), not only on a failed step. Editors, focus, selection, clipboard, drag and scrolling are where the two engines differ; the first WebKit-only failure on main was an editor that set the caret before WebKit had moved focus. CI runs the crawler in WebKit on every UI change and the Docs, Features, Spec, Settings and Connections journeys in WebKit on main, so a journey on another screen is checked in WebKit only by you.
+
 ## Journeys that don't flake
 
 - Wait for the thing, not for time. `t.until(fn, { what })` and locator waits say what they waited for when they time out; `waitForTimeout` says nothing and is either too short on CI or too long everywhere.
