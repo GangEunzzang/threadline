@@ -2867,6 +2867,8 @@
           "name": "Notion",
           "route": "docs",
           "files": [
+            "apps/desktop/src/features/docs/NewPage.tsx",
+            "apps/desktop/src/features/docs/editor",
             "apps/desktop/src/features/docs/page",
             "apps/desktop/src/shared/notion",
             "crates/tl-app/src/notion.rs",
@@ -2878,7 +2880,7 @@
             {
               "name": "Connect Notion with a token",
               "steps": [
-                "Sidebar → Settings → Docs → Notion",
+                "Sidebar → Settings → Notion",
                 "Connect opens the guided card; Open Notion goes to the integrations page",
                 "Paste a wrong token, then the right one",
                 "Show what the integration can see; share one more page and Check again",
@@ -2892,7 +2894,7 @@
             {
               "name": "Read Notion pages as docs",
               "steps": [
-                "Docs → Notion → Add pages",
+                "Settings → Notion → Add pages",
                 "Search the picker, pick Team handbook and Runbooks",
                 "Open Team handbook in the docs list; Open in Notion",
                 "Search the docs for a word from the page",
@@ -2906,7 +2908,7 @@
             {
               "name": "Notion on a repository with few docs",
               "steps": [
-                "Open the pocket fixture → Docs → Notion",
+                "Open the pocket fixture → Settings → Notion",
                 "Connect with a token in the pane",
                 "Add pages → Runbooks",
                 "Open Restart the worker"
@@ -2932,7 +2934,7 @@
             {
               "name": "Sign in to Notion with a public integration",
               "steps": [
-                "Settings → Docs → Notion → Connect → Sign in with a public integration instead",
+                "Settings → Notion → Connect → Sign in with a public integration instead",
                 "Copy the redirect URL; enter the client ID and secret",
                 "Save and sign in opens Notion's sign-in",
                 "Approve on the stand-in page",
@@ -2945,7 +2947,7 @@
             {
               "name": "Publish docs to Notion with a preview",
               "steps": [
-                "Docs → Notion → Publish to Notion",
+                "Settings → Notion → Publish to Notion",
                 "Switch Docs and Generated reference on and choose Engineering docs",
                 "Review and publish; Cancel; then publish",
                 "Change docs/checkout.md; Publish update from Needs a look",
@@ -2974,7 +2976,7 @@
             {
               "name": "Publish from a repository with few docs",
               "steps": [
-                "Open the pocket fixture → Docs → Notion",
+                "Open the pocket fixture → Settings → Notion",
                 "Switch Docs on and choose the Decision log database",
                 "Review and publish; publish",
                 "Change the README; threadline notion publish README.md --confirm; then the MCP tool with confirm: true"
@@ -3029,6 +3031,31 @@
               ],
               "pass_when": "The row's page opens in the editor at the click, the edit reaches Notion as an update of that one block, the status says Synced to Notion · just now, and nothing is written into the repository",
               "watch_out": "A row's properties are shown above the text and are not edited here.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "Docs and Notion in one place",
+              "steps": [
+                "Docs → Connect Notion in the strip → Settings → Notion",
+                "Connect; Add pages → Launch guide",
+                "Docs: the Notion line and Sync now",
+                "New page → Notion → under Launch guide → Create; type",
+                "New page → Repository → Create",
+                "Checkout → Move to Notion",
+                "Rollback plan → Copy into repo"
+              ],
+              "pass_when": "The Notion form (workspace, pages read, publishing) is in Settings → Notion and no longer fills Docs; Docs keeps one line, Notion · N pages · Synced, with Sync now; the workspace avatar is Notion's N before connecting and the workspace's first letter or icon after, never No; New page makes a Notion page under the chosen parent or a Markdown file at the chosen path and opens it in the editor; Move to Notion makes the page and removes the file from the working tree; Copy into repo writes the page's text as Markdown without touching Notion",
+              "watch_out": "Older links to Docs → Notion land in Settings → Notion. Moving a doc removes the file but never commits.",
+              "command": "node apps/desktop/e2e/run.mjs notion"
+            },
+            {
+              "name": "New page on a repository with few docs",
+              "steps": [
+                "Open the pocket fixture → Docs → New page",
+                "Notion without a connection; then Repository → Create"
+              ],
+              "pass_when": "Without Notion connected the dialog says what to do first and Create stays off; a repository page is created at the offered path and opens in the editor",
+              "watch_out": "The offered folder is docs/ only when the repository already keeps docs there.",
               "command": "node apps/desktop/e2e/run.mjs notion"
             }
           ]

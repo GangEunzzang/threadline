@@ -97,6 +97,9 @@ pub struct NotionConnection {
     pub state: NotionLink,
     pub via: Option<NotionVia>,
     pub workspace: Option<String>,
+    /// The workspace's emoji or the address of its picture, when Notion gave one.
+    #[serde(default)]
+    pub icon: Option<String>,
     /// The integration's own name in Notion.
     pub integration: Option<String>,
     /// Pages and databases shared with the integration, as last counted.

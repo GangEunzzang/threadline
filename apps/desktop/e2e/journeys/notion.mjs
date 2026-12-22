@@ -12,7 +12,7 @@ const serverFor = async (journey) => {
   if (!servers.has(journey)) servers.set(journey, await startNotion());
   return servers.get(journey);
 };
-for (const name of ["Connect Notion with a token", "Read Notion pages as docs", "Notion on a repository with few docs", "Fix what stops Notion", "Sign in to Notion with a public integration", "Publish docs to Notion with a preview", "A page changed in Notion", "Publish from a repository with few docs", "Read a Notion page as a page", "A Notion database on a repository with few docs", "Edit a Notion page in place", "Edit a Notion row on a repository with few docs"]) await serverFor(name);
+for (const name of ["Connect Notion with a token", "Read Notion pages as docs", "Notion on a repository with few docs", "Fix what stops Notion", "Sign in to Notion with a public integration", "Publish docs to Notion with a preview", "A page changed in Notion", "Publish from a repository with few docs", "Read a Notion page as a page", "A Notion database on a repository with few docs", "Edit a Notion page in place", "Edit a Notion row on a repository with few docs", "Docs and Notion in one place", "New page on a repository with few docs"]) await serverFor(name);
 
 export const env = ({ journey }) => ({ THREADLINE_NOTION_BASE: servers.get(journey)?.url ?? "http://127.0.0.1:9", THREADLINE_OAUTH_PORT: "0" });
 
@@ -61,10 +61,12 @@ async function confirmPublish(t, name) {
   }, { what: "the publish to end" });
 }
 
+/** Settings → Notion: the workspace, the pages read and where docs are published. */
 async function openPane(t) {
-  await t.nav("Docs");
-  await t.tap(t.page.getByRole("button", { name: "Notion", exact: true }));
-  await t.see(t.page.getByRole("heading", { name: "Notion", exact: true }));
+  await t.nav("Settings");
+  const pane = t.page.getByRole("region", { name: "Notion", exact: true });
+  await t.see(pane.getByRole("heading", { name: "Notion", exact: true }));
+  await pane.scrollIntoViewIfNeeded();
 }
 
 async function connect(t) {
@@ -186,7 +188,7 @@ export default {
   "Read Notion pages as docs": async (t) => {
     const notion = await serverFor(t.name);
     const ids = seed(notion, { file: "src/cart.js" });
-    await t.step("Docs → Notion, connected, nothing picked yet", async () => {
+    await t.step("Settings → Notion, connected, nothing picked yet", async () => {
       await t.open(t.fixture());
       await connect(t);
       await t.nav("Docs");
@@ -220,7 +222,7 @@ export default {
       leftAlone(t, "Team handbook");
     });
     await t.step("They are docs: listed, rendered, with where they came from", async () => {
-      await t.tap(t.page.getByRole("button", { name: "Notion", exact: true }));
+      await t.nav("Docs");
       await t.tap(t.page.getByRole("button", { name: "Team handbook", exact: true }).first());
       await t.see(t.page.getByRole("heading", { name: "Team handbook", level: 1 }));
       await t.see("Orders are exported every night.");
@@ -313,7 +315,7 @@ export default {
       if (v.docs.length !== 2) throw new Error(JSON.stringify(v.docs.map((d) => d.title)));
       await t.see("Database · 2 pages read");
       await shots(t, "pocket-pane");
-      await t.tap(t.page.getByRole("button", { name: "Notion", exact: true }));
+      await t.nav("Docs");
       await t.tap(t.page.getByRole("button", { name: /Restart the worker/ }).first());
       await t.see("Run make restart and watch the queue.");
       await shots(t, "pocket-doc");
@@ -526,8 +528,8 @@ export default {
       if (notion.seen.filter((r) => r.method === "DELETE").length !== deletes) throw new Error("an unchanged block was deleted");
       if (!notion.text(page.page).join("\n").includes("Refunds go back to the card within a week.")) throw new Error(notion.text(page.page).join("\n"));
     });
-    await t.step("Opening Docs read Notion again by itself, since nothing had been read yet", async () => {
-      await t.until(async () => (await view(t)).synced_ms, { what: "Docs to read Notion by itself" });
+    await t.step("Opening the Notion settings read Notion again by itself, since nothing had been read yet", async () => {
+      await t.until(async () => (await view(t)).synced_ms, { what: "Notion to be read by itself" });
       const v = await synced(t);
       if (v.issue || v.published.some((p) => p.state !== "current")) throw new Error(JSON.stringify([v.issue, v.published.map((p) => p.state)]));
     });
@@ -565,7 +567,7 @@ export default {
       if (!notion.text(mine).join("\n").includes("within three days") || notion.titleOf(mine) !== "Checkout") throw new Error(notion.text(mine).join("\n"));
     });
     await t.step("The doc itself says it is in Notion", async () => {
-      await t.tap(t.page.getByRole("button", { name: "Notion", exact: true }));
+      await t.nav("Docs");
       await t.tap(t.page.getByRole("button", { name: /^Checkout/ }).first());
       await t.see("In Notion");
       await t.see(/Published now\. The page there matches this doc\./);
@@ -623,7 +625,7 @@ export default {
       await openPane(t);
       await syncNow(t);
       await t.see(t.page.locator('[data-doc="docs/checkout.md"]').getByText("Changed in Notion"));
-      await t.tap(t.page.getByRole("button", { name: "Notion", exact: true }));
+      await t.nav("Docs");
       await t.tap(t.page.getByRole("button", { name: /^Checkout/ }).first());
       await t.see("Someone edited the page in Notion and this copy differs. Compare them and pick one.");
       await shots(t, "conflict-doc");
@@ -960,6 +962,117 @@ export default {
     });
     await t.step("Nothing was written into the repository", async () => {
       leftAlone(t, "Tag v1.4.0");
+    });
+  },
+  "Docs and Notion in one place": async (t) => {
+    const notion = await serverFor(t.name);
+    const ids = seedPages(notion);
+    const main = t.page.getByRole("article");
+    const strip = t.page.getByRole("toolbar", { name: "Docs health" });
+    await t.step("Before Notion is connected, Docs has one quiet link to it and Settings shows Notion’s own N", async () => {
+      await t.open(t.fixture());
+      await t.nav("Docs");
+      await t.tap(strip.getByRole("button", { name: "Connect Notion" }));
+      const pane = t.page.getByRole("region", { name: "Notion", exact: true });
+      await t.see(pane.getByRole("heading", { name: "Notion", exact: true }));
+      const mark = (await row(t).locator("span[aria-hidden='true']").first().textContent())?.trim();
+      if (mark !== "N") throw new Error(`the avatar reads “${mark}”`);
+      await shots(t, "settings-off");
+    });
+    await t.step("Connected: the avatar is the workspace’s first letter, and the pages are picked in Settings", async () => {
+      await connect(t);
+      await t.page.reload();
+      await openPane(t);
+      await t.until(async () => (await row(t).locator("span[aria-hidden='true']").first().textContent())?.trim() === "A", { what: "the avatar to be the workspace's first letter" });
+      await pick(t, ["Launch guide"]);
+      const v = await synced(t);
+      if (v.docs.length !== 5) throw new Error(`read ${v.docs.length}`);
+      await t.see("Page and its sub-pages · 5 pages read");
+      await shots(t, "settings-notion");
+    });
+    await t.step("Docs keeps one line about Notion, with Sync now; the form isn’t in Docs any more", async () => {
+      await t.nav("Docs");
+      await t.see(strip.getByRole("button", { name: /^Notion · 5 pages · Synced / }));
+      if (await t.page.getByRole("button", { name: "Add pages" }).count()) throw new Error("the Notion form is still in Docs");
+      notion.edit(ids.rollback, [b.p("Revert the tag, then tell support.")]);
+      const before = (await view(t)).synced_ms;
+      await t.tap(strip.getByRole("button", { name: "Sync now" }));
+      await t.until(async () => {
+        const v = await view(t);
+        return !v.syncing && v.synced_ms !== before;
+      }, { what: "the sync to end" });
+      await t.tap(t.page.getByRole("region", { name: "Notion", exact: true }).getByRole("button", { name: "Rollback plan", exact: true }));
+      await t.see(main.getByText("Revert the tag, then tell support."));
+      await shots(t, "docs-line");
+    });
+    await t.step("New page → Notion, under the Launch guide: it is made there and opens ready to type", async () => {
+      await t.tap(t.page.getByRole("button", { name: "New page" }));
+      const dialog = t.page.getByRole("dialog", { name: "New page" });
+      await dialog.getByLabel("Title").fill("Release retro");
+      await t.tap(dialog.getByRole("radio", { name: "Notion" }));
+      await dialog.getByLabel("Under").selectOption({ label: "Launch guide · page" });
+      await shots(t, "new-page");
+      await t.tap(dialog.getByRole("button", { name: "Create" }));
+      const editor = main.getByRole("textbox", { name: "Editing Release retro" });
+      await t.see(editor);
+      const made = notion.find("Release retro");
+      if (!made || made.parent.page_id !== ids.guide) throw new Error(`the page wasn't made under the guide: ${JSON.stringify(made?.parent)}`);
+      await t.until(() => editor.evaluate((el) => document.activeElement === el), { what: "the caret to be in the new page" });
+      await t.page.keyboard.type("What went well.");
+      await t.until(() => notion.text(made.id).includes("paragraph: What went well."), { what: "the first line to reach Notion" });
+      await t.see(t.page.getByRole("region", { name: "Notion", exact: true }).getByRole("button", { name: "Release retro", exact: true }));
+    });
+    await t.step("New page → Repository: a Markdown file, opened in the editor", async () => {
+      await t.tap(t.page.getByRole("button", { name: "New page" }));
+      const dialog = t.page.getByRole("dialog", { name: "New page" });
+      await dialog.getByLabel("Title").fill("On-call notes");
+      if ((await dialog.getByLabel("File").inputValue()) !== "docs/on-call-notes.md") throw new Error(await dialog.getByLabel("File").inputValue());
+      await t.tap(dialog.getByRole("button", { name: "Create" }));
+      await t.see(main.getByRole("textbox", { name: "Editing On-call notes" }));
+      if (readFileSync(join(t.repo, "docs", "on-call-notes.md"), "utf8") !== "# On-call notes\n\n") throw new Error("the new file isn't a title and nothing else");
+      await t.tap(main.getByRole("button", { name: "Done", exact: true }));
+    });
+    await t.step("Move a repository doc to Notion: the page is made, the file leaves the working tree", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Checkout", exact: true }));
+      await t.tap(main.getByRole("button", { name: "Move to Notion" }));
+      const dialog = t.page.getByRole("dialog", { name: /Move “Checkout” to Notion/ });
+      await dialog.getByLabel("Under").selectOption({ label: "Launch guide · page" });
+      await t.tap(dialog.getByRole("button", { name: "Move to Notion" }));
+      await t.see(main.getByRole("navigation", { name: "Where this page is in Notion" }).getByRole("button", { name: /Launch guide/ }));
+      const moved = notion.find("Checkout");
+      if (!moved || !notion.text(moved.id).some((l) => l.includes("Each line is price times quantity."))) throw new Error("the doc's text isn't in Notion");
+      if (existsSync(join(t.repo, "docs", "checkout.md"))) throw new Error("the file is still in the working tree");
+      if (!execFileSync("git", ["status", "--porcelain"], { cwd: t.repo, encoding: "utf8" }).includes(" D docs/checkout.md")) throw new Error("git doesn't see the file as removed");
+    });
+    await t.step("Copy a Notion page into the repository: a Markdown file of its text, the page untouched", async () => {
+      await t.tap(t.page.getByRole("region", { name: "Notion", exact: true }).getByRole("button", { name: "Rollback plan", exact: true }));
+      const writes = notion.writes().length;
+      await t.tap(main.getByRole("button", { name: "Copy into repo" }));
+      const dialog = t.page.getByRole("dialog", { name: /Copy “Rollback plan” into the repository/ });
+      await t.tap(dialog.getByRole("button", { name: "Copy into the repository" }));
+      await t.until(() => existsSync(join(t.repo, "docs", "rollback-plan.md")), { what: "the copy to be written" });
+      const copy = readFileSync(join(t.repo, "docs", "rollback-plan.md"), "utf8");
+      if (!copy.startsWith("# Rollback plan\n\nRevert the tag, then tell support.") || copy.includes("notion_id")) throw new Error(copy);
+      if (notion.writes().length !== writes) throw new Error("copying wrote to Notion");
+      await t.see(main.getByText("docs/rollback-plan.md"));
+    });
+  },
+  "New page on a repository with few docs": async (t) => {
+    const main = t.page.getByRole("article");
+    await t.step("On the pocket fixture, New page offers the repository; Notion asks to be connected first", async () => {
+      await t.open(t.fixture("pocket"), { name: "docs" });
+      await t.tap(t.page.getByRole("button", { name: "New page" }));
+      const dialog = t.page.getByRole("dialog", { name: "New page" });
+      await t.tap(dialog.getByRole("radio", { name: "Notion" }));
+      await t.see(dialog.getByText("Connect Notion and pick at least one page or database first, so there is somewhere to put it."));
+      if (!(await dialog.getByRole("button", { name: "Create" }).isDisabled())) throw new Error("Create is offered with nowhere to put the page");
+      await shots(t, "pocket-new-page");
+      await t.tap(dialog.getByRole("radio", { name: "Repository" }));
+      await dialog.getByLabel("Title").fill("Release steps");
+      await t.tap(dialog.getByRole("button", { name: "Create" }));
+      const editor = main.getByRole("textbox", { name: "Editing Release steps" });
+      await t.see(editor);
+      await t.until(() => existsSync(join(t.repo, "release-steps.md")) || existsSync(join(t.repo, "docs", "release-steps.md")), { what: "the new file" });
     });
   },
 };

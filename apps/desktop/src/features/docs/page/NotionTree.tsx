@@ -2,6 +2,7 @@ import type { NotionView } from "@threadline/api-client";
 import { Icon } from "@threadline/ui";
 import { useMemo, useState } from "react";
 import { useT, type Dict } from "../../../shared/i18n";
+import { WorkspaceMark } from "../../../shared/notion";
 import { isImageIcon, notionTree, pathTo, type TreeNode } from "./notion";
 import styles from "./Tree.module.css";
 
@@ -91,9 +92,7 @@ export function NotionTree({ view, selected, database, onOpen, onDatabase }: { v
   return (
     <section className={styles.section} aria-label={t("notion")}>
       <h2 className={styles.head}>
-        <span className={styles.avatar} aria-hidden>
-          {[...workspace.trim()][0]?.toUpperCase() ?? "N"}
-        </span>
+        <WorkspaceMark name={view.connection.workspace} icon={view.connection.icon} small />
         <span className={styles.workspace}>{workspace}</span>
         <span className={styles.count}>{t.plural(view.docs.length, "pagesOne", "pages")}</span>
       </h2>

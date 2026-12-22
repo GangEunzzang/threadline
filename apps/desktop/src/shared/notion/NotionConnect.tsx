@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useT, type Dict } from "../i18n";
 import { Notice } from "../Notice";
 import { useNotionConnection, useNotionLink, useNotionSearch } from "./api";
+import { WorkspaceMark } from "./WorkspaceMark";
 import styles from "./Notion.module.css";
 
 const CREATE_URL = "https://www.notion.so/profile/integrations";
@@ -184,9 +185,7 @@ export function NotionConnect({ ask = 0 }: { /** Goes up each time something els
   return (
     <div data-service="notion">
       <div className={styles.row} ref={row}>
-        <span className={styles.mark} aria-hidden="true">
-          No
-        </span>
+        <WorkspaceMark name={on ? c?.workspace : null} icon={on ? c?.icon : null} />
         <span className={styles.rowText}>
           <span className={styles.rowTitle}>{t("title")}</span>
           <span className={`${styles.rowMeta} ${c?.state === "revoked" ? styles.bad : ""}`}>{meta}</span>

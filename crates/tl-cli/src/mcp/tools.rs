@@ -354,7 +354,7 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         name: "notion_publish",
         title: "Publish docs to Notion",
-        description: "Publishes docs to Notion. Without `confirm: true` it only returns the plan (a dry run): each doc with create, update, unchanged or skip, its block count and destination. With `confirm: true` it publishes that plan and waits. Only kinds the person switched on in Docs → Notion go out; pages Threadline created are edited in place and no other page is touched. `paths` limits it to those docs. Ask the person before confirming.",
+        description: "Publishes docs to Notion. Without `confirm: true` it only returns the plan (a dry run): each doc with create, update, unchanged or skip, its block count and destination. With `confirm: true` it publishes that plan and waits. Only kinds the person switched on in Settings → Notion go out; pages Threadline created are edited in place and no other page is touched. `paths` limits it to those docs. Ask the person before confirming.",
         schema: || schema(json!({ "paths": { "type": "array", "items": { "type": "string" } }, "confirm": { "type": "boolean", "description": "Must be true to write to Notion. Leave it out to see the plan." } }), &[]),
         read_only: false,
         destructive: false,

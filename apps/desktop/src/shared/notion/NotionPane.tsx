@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useT, type Dict } from "../i18n";
-import { useNotion, useNotionActions } from "./api";
+import { useNotion, useNotionActions, useNotionAutoSync } from "./api";
 import { NotionConnect } from "./NotionConnect";
 import { NotionIssueCard } from "./NotionIssueCard";
 import { NotionPublish } from "./NotionPublish";
@@ -12,13 +12,14 @@ const text: Dict<"title" | "sub" | "account"> = {
   ko: { title: "Notion", sub: "팀이 Notion에 둔 문서를 여기 문서로 읽고, 이 저장소의 문서를 팀에 게시해요.", account: "워크스페이스" },
 };
 
-/** Docs → Notion: the workspace, what is read from it and what goes out to it. */
+/** Settings → Notion: the workspace, what is read from it and what goes out to it. */
 export function NotionPane({ repo }: { repo: string }) {
   const t = useT(text);
   const notion = useNotion(repo);
   const actions = useNotionActions(repo);
   const [ask, setAsk] = useState(0);
   const view = notion.data;
+  useNotionAutoSync(repo, view);
   const c = view?.connection;
   const issue = c?.issue ?? view?.issue ?? (c && c.state === "off" && (view?.sources.length ?? 0) > 0 ? { kind: "not_connected" as const, message: "", retry_after: null, about: null } : null);
   return (
