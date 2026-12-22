@@ -17,7 +17,7 @@ import { AgentToolsScreen } from "../features/agent-tools";
 import { DomainScreen, MapScreen } from "../features/feature-map";
 import { DecisionsScreen } from "../features/decisions";
 import { IssuesScreen } from "../features/issues";
-import { DocsScreen, RulesScreen } from "../features/docs";
+import { DocsScreen, MarkdownField, MarkdownView, RulesScreen } from "../features/docs";
 import { ReleasesScreen } from "../features/releases";
 import { PluginPanelScreen } from "../features/plugins";
 import { SessionsScreen } from "../features/session-history";
@@ -179,6 +179,8 @@ function Screens() {
 }
 
 
+const ISSUE_PARTS = { Editor: MarkdownField, Rendered: MarkdownView };
+
 function RepoScreens({ repo, view }: { repo: RepoInfo; view: View }) {
   const sessionJumpAt = useSessionJump((s) => s.at);
   return (
@@ -211,7 +213,7 @@ function RepoScreens({ repo, view }: { repo: RepoInfo; view: View }) {
       {view.name === "docs" && <DocsScreen repo={repo} path={view.path} anchor={view.anchor} view={view.view} q={view.q} db={view.db} />}
       {view.name === "rules" && <RulesScreen repo={repo} file={view.file} />}
       {view.name === "decisions" && <DecisionsScreen repo={repo} id={view.id} />}
-      {view.name === "issues" && <IssuesScreen repo={repo} id={view.id} />}
+      {view.name === "issues" && <IssuesScreen repo={repo} id={view.id} parts={ISSUE_PARTS} />}
       {view.name === "releases" && <ReleasesScreen repo={repo} />}
       {view.name === "plugin" && <PluginPanelScreen key={view.id} repo={repo} id={view.id} />}
       {view.name === "automations" && <AutomationsScreen repo={repo} />}

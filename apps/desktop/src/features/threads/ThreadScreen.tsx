@@ -5,6 +5,7 @@ import { call, type CiView, type PrInfo, type PrWatch, type RepoInfo, type Sessi
 import { Badge, Button, Icon, StateCard } from "@threadline/ui";
 import { useState } from "react";
 import { asksAutoMerge, AutoMergeAsk, CiMark, CiProblemCard, PrChecks, useCi, watchedOf } from "../../entities/ci";
+import { IssueBadge } from "../../entities/linear";
 import { threadCounts, ThreadMark, useThread, useThreadStateText } from "../../entities/outside";
 import { TermAgentDot } from "../../entities/term-agent";
 import { agentName } from "../../shared/agentName";
@@ -452,6 +453,7 @@ export function ThreadScreen({ repo, id }: { repo: RepoInfo; id: string }) {
         right={
           thread && (
             <span className={styles.tools}>
+              {thread.issue_key && <IssueBadge repo={repo.path} issueKey={thread.issue_key} />}
               {thread.issue_url && (
                 <a className={styles.link} href={thread.issue_url} target="_blank" rel="noreferrer">
                   <Icon name="popOut" size={14} />

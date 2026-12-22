@@ -1,17 +1,24 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { LinearIssue, LinearView, RepoInfo } from "@threadline/api-client";
 import { Button, Icon, StateCard } from "@threadline/ui";
-import { useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useT } from "../../shared/i18n";
-import { Markdown } from "../../shared/Markdown";
+import { keys } from "../../shared/queryKeys";
+import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { ago } from "../../shared/time";
 import { useIssueEdit, useIssuePage } from "./api";
+import { IssueDescription } from "./IssueDescription";
+import { IssueLinks } from "./IssueLinks";
 import { IssuePicker, type PickKind } from "./IssuePicker";
+import { IssueWork, PostUpdate, StartWork, useIssueWork } from "./IssueWork";
+import { IssueThread } from "./IssueThread";
 import styles from "./Issues.module.css";
 import { EditFailure } from "./EditFailure";
-import { Avatar, Dot, LabelChip, PriorityIcon, progressOf, StateIcon } from "./marks";
+import { Avatar, Dot, LabelChip, PriorityIcon, progressOf, StateIcon } from "../../entities/linear";
 import { labelOf, stateOf } from "./model";
+import { hasWork } from "./work";
 import { text } from "./text";
 
 function Prop({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
@@ -75,13 +82,67 @@ export function Properties({ view, issue, onPick }: { view: LinearView; issue: L
   );
 }
 
+/** The title as a field that looks like a heading: Enter or leaving it saves, Esc puts the old one back. */
+function Title({ issue, onSave }: { issue: LinearIssue; onSave: (title: string) => void }) {
+  const t = useT(text);
+  const [value, setValue] = useState(issue.title);
+  const [seen, setSeen] = useState(issue.title);
+  const focused = useRef(false);
+  if (seen !== issue.title) {
+    setSeen(issue.title);
+    setValue(issue.title);
+  }
+  const commit = () => {
+    const next = value.trim();
+    if (!next) setValue(issue.title);
+    else if (next !== issue.title) onSave(next);
+  };
+  return (
+    <div className={styles.titleGrow} data-value={`${value} `}>
+      <textarea
+        className={styles.pageTitle}
+        rows={1}
+        value={value}
+        aria-label={t("titleLabel")}
+        onFocus={() => (focused.current = true)}
+        onChange={(e) => setValue(e.target.value.replace(/\n/g, " "))}
+        onBlur={() => {
+          focused.current = false;
+          commit();
+        }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "Enter") {
+            e.preventDefault();
+            e.currentTarget.blur();
+          } else if (e.key === "Escape") {
+            e.stopPropagation();
+            setValue(issue.title);
+            const el = e.currentTarget;
+            setTimeout(() => el.blur(), 0);
+          }
+        }}
+      />
+    </div>
+  );
+}
+
 export function IssuePage({ repo, view, id }: { repo: RepoInfo; view: LinearView; id: string }) {
   const t = useT(text);
+  const go = useRoute((s) => s.go);
+  const client = useQueryClient();
   const issue = view.issues.find((i) => i.key.toLowerCase() === id.toLowerCase() || i.id === id);
   const page = useIssuePage(issue?.id ?? id);
   const edit = useIssueEdit(repo.path);
-  const [picker, setPicker] = useState<PickKind | null>(null);
+  const [picker, setPicker] = useState<{ kind: PickKind; issue: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [sheet, setSheet] = useState<"start" | "post" | null>(null);
+  const { work, details, links } = useIssueWork(repo.path, issue);
+  const refetch = page.refetch;
+  const changed = issue?.updated_ms;
+  useEffect(() => {
+    if (changed) void refetch();
+  }, [changed, refetch]);
   const crumbs = [{ label: t("back"), to: { name: "issues" as const } }, { label: issue?.key ?? id }];
   if (!issue) {
     return (
@@ -97,7 +158,9 @@ export function IssuePage({ repo, view, id }: { repo: RepoInfo; view: LinearView
       </>
     );
   }
-  const description = page.data?.description ?? "";
+  const parent = view.issues.find((i) => i.id === issue.parent);
+  const feature = work?.features[0];
+  const picking = picker ? view.issues.find((i) => i.id === picker.issue) : undefined;
   return (
     <>
       <ScreenHeader
@@ -124,19 +187,59 @@ export function IssuePage({ repo, view, id }: { repo: RepoInfo; view: LinearView
               <Icon name="popOut" size={14} />
               {t("openInLinear")}
             </Button>
+            {work && hasWork(work) && (
+              <Button kind="ghost" onClick={() => setSheet("post")}>
+                <Icon name="comment" size={14} />
+                {t("postUpdate")}
+              </Button>
+            )}
+            {feature ? (
+              <Button kind="primary" onClick={() => go({ name: "feature", id: feature.id })}>
+                {t("openFeature")}
+              </Button>
+            ) : (
+              <Button kind="primary" disabled={!page.data} onClick={() => setSheet("start")}>
+                <Icon name="play" size={14} />
+                {t("startWork")}
+              </Button>
+            )}
           </>
         }
       />
       <div className={styles.page}>
         <main className={styles.pageMain}>
-          <h1 className={styles.pageTitle}>{issue.title}</h1>
-          <section className={styles.description} aria-label={t("description")}>
-            {page.isPending ? <span className={styles.bone} /> : description.trim() ? <Markdown text={description} /> : <p className={styles.propNone}>{t("noDescription")}</p>}
-          </section>
+          {parent && (
+            <p className={styles.parentLine}>
+              {t("subIssueOf")}
+              <button type="button" className={styles.parentLink} onClick={() => go({ name: "issues", id: parent.key })}>
+                <span className={styles.key}>{parent.key}</span>
+                {parent.title}
+              </button>
+            </p>
+          )}
+          <Title issue={issue} onSave={(title) => void edit(issue, { title })} />
+          {page.data ? (
+            <>
+              <IssueDescription key={issue.id} repo={repo.path} issue={issue} source={page.data.description} onSaved={(description) => client.setQueryData<typeof page.data>(keys.linearIssue(issue.id), (p) => (p ? { ...p, description } : p))} />
+              {work && <IssueWork repo={repo.path} work={work} details={details} links={links} />}
+              <IssueLinks repo={repo.path} view={view} issue={issue} page={page.data} onPick={(kind, target) => setPicker({ kind, issue: target.id })} />
+              <IssueThread repo={repo.path} view={view} issue={issue} page={page.data} />
+            </>
+          ) : page.error ? (
+            <StateCard size="inline" icon="alert" tone="bad" title={page.error.message} actions={<Button onClick={() => void page.refetch()}>{t("retry")}</Button>} />
+          ) : (
+            <div className={styles.skeleton} aria-busy="true">
+              <span className={styles.bone} />
+              <span className={styles.bone} />
+              <span className={styles.bone} />
+            </div>
+          )}
         </main>
-        <Properties view={view} issue={issue} onPick={setPicker} />
+        <Properties view={view} issue={issue} onPick={(kind) => setPicker({ kind, issue: issue.id })} />
       </div>
-      {picker && <IssuePicker view={view} issue={issue} kind={picker} onEdit={(patch) => void edit(issue, patch)} onClose={() => setPicker(null)} />}
+      {picker && picking && <IssuePicker view={view} issue={picking} kind={picker.kind} onEdit={(patch) => void edit(picking, patch)} onClose={() => setPicker(null)} />}
+      {sheet === "start" && page.data && <StartWork repo={repo.path} view={view} issue={issue} description={page.data.description} onClose={() => setSheet(null)} />}
+      {sheet === "post" && work && <PostUpdate repo={repo.path} issue={issue} work={work} details={details} links={links} onClose={() => setSheet(null)} />}
       <EditFailure />
     </>
   );

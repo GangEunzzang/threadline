@@ -269,19 +269,13 @@ export function BlockEditor({ doc, label, renderRaw, pages, linkTo, at, notion, 
         return;
       }
       started.current = true;
-      const hit = at ? editor.view.posAtCoords({ left: at.x, top: at.y }) : null;
-      if (!hit) {
-        editor.commands.focus("start", { scrollIntoView: false });
-        return;
-      }
-      editor
-        .chain()
-        .command(({ tr }) => {
-          tr.setSelection(Selection.near(tr.doc.resolve(hit.pos)));
-          return true;
-        })
-        .focus(undefined, { scrollIntoView: false })
-        .run();
+      // Straight to the view, with a transaction made from its state at this instant: taking focus can itself change the
+      // selection (WebKit does), and a transaction prepared before that no longer applies.
+      const view = editor.view;
+      view.focus();
+      const hit = at ? view.posAtCoords({ left: at.x, top: at.y }) : null;
+      const doc = view.state.doc;
+      view.dispatch(view.state.tr.setSelection(hit ? Selection.near(doc.resolve(Math.min(hit.pos, doc.content.size))) : Selection.atStart(doc)));
     };
     frame = window.requestAnimationFrame(start);
     return () => window.cancelAnimationFrame(frame);

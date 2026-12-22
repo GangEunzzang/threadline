@@ -1,5 +1,6 @@
-import type { LinearIssue, LinearPatch, LinearView } from "@threadline/api-client";
-import { Button } from "@threadline/ui";
+import { useQuery } from "@tanstack/react-query";
+import { call, type LinearIssue, type LinearPatch, type LinearTemplate, type LinearView } from "@threadline/api-client";
+import { Button, Icon } from "@threadline/ui";
 import { useEffect, useId, useRef, useState } from "react";
 import { useT } from "../../shared/i18n";
 import { showKeys } from "../../shared/keymap";
@@ -7,8 +8,9 @@ import { Notice } from "../../shared/Notice";
 import { useIssueCreate } from "./api";
 import { IssuePicker, type PickKind } from "./IssuePicker";
 import styles from "./Issues.module.css";
-import { Avatar, LabelChip, PriorityIcon, progressOf, StateIcon } from "./marks";
+import { Avatar, LabelChip, PriorityIcon, progressOf, StateIcon } from "../../entities/linear";
 import { applyPatch, labelOf, picked } from "./model";
+import { Picker } from "./Picker";
 import { text } from "./text";
 
 export type Start = { team?: string; state?: string; project?: string | null; cycle?: string | null; assignee?: string | null };
@@ -26,7 +28,9 @@ export function CreateIssue({ repo, view, start, onClose, onCreated }: { repo: s
   const ref = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState(() => blank(view, start));
   const [description, setDescription] = useState("");
-  const [picker, setPicker] = useState<PickKind | null>(null);
+  const [picker, setPicker] = useState<PickKind | "template" | null>(null);
+  const [template, setTemplate] = useState<LinearTemplate | null>(null);
+  const templates = useQuery({ queryKey: ["linear-templates"], queryFn: () => call("linear.templates"), staleTime: 5 * 60_000 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const titleId = useId();
@@ -43,7 +47,7 @@ export function CreateIssue({ repo, view, start, onClose, onCreated }: { repo: s
     setBusy(true);
     setError(null);
     const fields: LinearPatch = { state: draft.state || undefined, priority: draft.priority || undefined, labels: draft.labels.length ? draft.labels : undefined, assignee: draft.assignee ?? undefined, project: draft.project ?? undefined, cycle: draft.cycle ?? undefined, estimate: draft.estimate ?? undefined, description: description.trim() ? description : undefined };
-    create({ team: team.id, title: draft.title.trim(), fields }).then(
+    create({ team: team.id, title: draft.title.trim(), template: template?.id, fields }).then(
       (issue) => {
         onCreated(issue);
         ref.current?.close();
@@ -53,6 +57,14 @@ export function CreateIssue({ repo, view, start, onClose, onCreated }: { repo: s
         setBusy(false);
       },
     );
+  };
+  const usable = (templates.data ?? []).filter((x) => !x.team || x.team === draft.team);
+  const applyTemplate = (id: string) => {
+    const tpl = usable.find((x) => x.id === id) ?? null;
+    setTemplate(tpl);
+    if (!tpl) return;
+    setDraft((d) => ({ ...d, title: d.title.trim() ? d.title : tpl.title, priority: tpl.priority ?? d.priority, labels: tpl.labels.length ? tpl.labels : d.labels, state: tpl.state && team?.states.some((s) => s.id === tpl.state) ? tpl.state : d.state }));
+    setDescription((d) => (d.trim() ? d : tpl.description));
   };
   const setTeam = (id: string) => setDraft({ ...blank(view, { ...start, team: id, state: undefined }), title: draft.title, priority: draft.priority, assignee: draft.assignee });
   return (
@@ -83,6 +95,13 @@ export function CreateIssue({ repo, view, start, onClose, onCreated }: { repo: s
         <h2 id={titleId} className={styles.createTitle}>
           {t("createTitle")}
         </h2>
+        <span className={styles.grow} />
+        {usable.length > 0 && (
+          <button type="button" className={styles.chip} onClick={() => setPicker("template")}>
+            {template?.name ?? t("template")}
+            <Icon name="down" size={12} />
+          </button>
+        )}
       </div>
       <input className={styles.titleInput} autoFocus value={draft.title} placeholder={t("titlePlaceholder")} aria-label={t("titlePlaceholder")} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
       <textarea className={styles.descInput} value={description} rows={5} placeholder={t("descriptionPlaceholder")} aria-label={t("description")} onChange={(e) => setDescription(e.target.value)} />
@@ -100,7 +119,7 @@ export function CreateIssue({ repo, view, start, onClose, onCreated }: { repo: s
           {assignee?.name ?? t("assignee")}
         </button>
         <button type="button" className={styles.chip} onClick={() => setPicker("labels")}>
-          {draft.labels.length ? draft.labels.map((l) => labelOf(view, l)).map((l) => l && <LabelChip key={l.id} label={l} />) : t("labels")}
+          {draft.labels.length ? draft.labels.map((l) => labelOf(view, l)).map((l) => l && <LabelChip key={l.id} label={l} bare />) : t("labels")}
         </button>
         {view.projects.length > 0 && (
           <button type="button" className={styles.chip} onClick={() => setPicker("project")}>
@@ -118,7 +137,10 @@ export function CreateIssue({ repo, view, start, onClose, onCreated }: { repo: s
           <span className={styles.keyHintOn}>{showKeys("Mod+Enter")}</span>
         </Button>
       </div>
-      {picker && <IssuePicker view={view} issue={draft} kind={picker} onEdit={(patch) => setDraft((d) => applyPatch(d, patch))} onClose={() => setPicker(null)} />}
+      {picker === "template" && (
+        <Picker title={t("pickTemplate")} placeholder={t("type")} empty={t("nothing")} options={[{ id: "", label: t("noTemplate") }, ...usable.map((x) => ({ id: x.id, label: x.name }))]} selected={[template?.id ?? ""]} onPick={applyTemplate} onClose={() => setPicker(null)} />
+      )}
+      {picker && picker !== "template" && <IssuePicker view={view} issue={draft} kind={picker} onEdit={(patch) => setDraft((d) => applyPatch(d, patch))} onClose={() => setPicker(null)} />}
     </dialog>
   );
 }

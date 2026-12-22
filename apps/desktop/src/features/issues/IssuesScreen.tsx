@@ -16,8 +16,9 @@ import { EditFailure } from "./EditFailure";
 import { IssuePage } from "./IssuePage";
 import { IssuePicker, type PickKind } from "./IssuePicker";
 import styles from "./Issues.module.css";
-import { Avatar, Dot, LabelChip, PriorityIcon, progressOf, StateIcon } from "./marks";
+import { Avatar, Dot, LabelChip, PriorityIcon, progressOf, StateIcon } from "../../entities/linear";
 import { filterCount, flat, grouped, labelOf, NO_FILTERS, NOBODY, picked, PRIORITIES, stateFor, stateOf, type Filters, type Group, type Layout, type Tab } from "./model";
+import { PartsContext, type Parts } from "./parts";
 import { Picker, type Option } from "./Picker";
 import { text } from "./text";
 
@@ -257,7 +258,7 @@ function Skeleton({ line }: { line?: string }) {
 
 type FilterKind = "assignee" | "label" | "priority";
 
-export function IssuesScreen({ repo, id }: { repo: RepoInfo; id?: string }) {
+export function IssuesScreen({ repo, id, parts }: { repo: RepoInfo; id?: string; parts: Parts }) {
   const t = useT(text);
   const go = useRoute((s) => s.go);
   const { view, loading, sync, set } = useLinear(repo.path);
@@ -267,7 +268,7 @@ export function IssuesScreen({ repo, id }: { repo: RepoInfo; id?: string }) {
   const [cursor, setCursor] = useState<string | null>(null);
   const [picker, setPicker] = useState<{ kind: PickKind; issue: string } | null>(null);
   const [filterPicker, setFilterPicker] = useState<FilterKind | "project" | null>(null);
-  const [creating, setCreating] = useState<Start | null>(null);
+  const [creating, setCreating] = useState<Start | true | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [editTeams, setEditTeams] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -335,7 +336,7 @@ export function IssuesScreen({ repo, id }: { repo: RepoInfo; id?: string }) {
           if (!on("labels")) return;
           break;
         case "KeyC":
-          setCreating({});
+          setCreating(true);
           break;
         case "Slash":
           search.current?.focus();
@@ -408,7 +409,12 @@ export function IssuesScreen({ repo, id }: { repo: RepoInfo; id?: string }) {
       </>
     );
   }
-  if (id) return <IssuePage repo={repo} view={view} id={id} />;
+  if (id)
+    return (
+      <PartsContext.Provider value={parts}>
+        <IssuePage key={id} repo={repo} view={view} id={id} />
+      </PartsContext.Provider>
+    );
 
   const teams = picked(view);
   const project = view.projects.find((p) => p.id === prefs.project);
@@ -671,7 +677,7 @@ export function IssuesScreen({ repo, id }: { repo: RepoInfo; id?: string }) {
         <CreateIssue
           repo={repo.path}
           view={view}
-          start={creating}
+          start={creating === true ? startFor() : creating}
           onClose={() => setCreating(null)}
           onCreated={(issue) => {
             setCursor(issue.id);
