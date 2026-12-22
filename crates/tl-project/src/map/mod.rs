@@ -14,6 +14,7 @@ use std::sync::Arc;
 use tl_core::ports::{FeatureMaps, PortError, PortResult, Records};
 
 const FILE: &str = "threadline/map.json";
+const DOMAINS_FILE: &str = "threadline/domains.json";
 
 pub struct LocalMaps {
     records: Arc<dyn Records>,
@@ -150,6 +151,31 @@ impl FeatureMaps for LocalMaps {
 
     fn draft(&self, repo: &Path, test_command: Option<&str>, scope: &ScanScope) -> FeatureMap {
         draft(repo, test_command, scope)
+    }
+
+    fn read_domains(&self, repo: &Path) -> PortResult<Option<tl_core::domains::DomainMap>> {
+        match fs::read_to_string(self.records.path(repo, DOMAINS_FILE)) {
+            Ok(text) => serde_json::from_str(&text).map(Some).map_err(|e| PortError(format!("{DOMAINS_FILE}: {e}"))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(PortError(e.to_string())),
+        }
+    }
+
+    fn write_domains(&self, repo: &Path, map: &tl_core::domains::DomainMap) -> PortResult<()> {
+        let path = self.records.path(repo, DOMAINS_FILE);
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir).map_err(|e| PortError(e.to_string()))?;
+        }
+        let text = serde_json::to_string_pretty(map).map_err(|e| PortError(e.to_string()))?;
+        fs::write(path, format!("{text}\n")).map_err(|e| PortError(e.to_string()))
+    }
+
+    fn scan_domains(&self, repo: &Path, scope: &ScanScope) -> tl_core::domains::DomainScan {
+        let mut scan = crate::domains::scan(repo, scope);
+        if scan.is_backend() {
+            scan.screens = draft(repo, None, scope).areas.iter().map(|a| a.screens.len() as u32).sum();
+        }
+        scan
     }
 }
 

@@ -3,7 +3,7 @@ import type { TidyChange, TidyGroup, TidyProposal } from "@threadline/api-client
 export type TidyOp = TidyChange["op"];
 
 export function grouped(proposals: TidyProposal[]): { group: TidyGroup; items: TidyProposal[] }[] {
-  return (["map", "docs"] as const).map((group) => ({ group, items: proposals.filter((p) => p.group === group) })).filter((g) => g.items.length > 0);
+  return (["map", "domains", "docs"] as const).map((group) => ({ group, items: proposals.filter((p) => p.group === group) })).filter((g) => g.items.length > 0);
 }
 
 /** What the review shows for a run: the list, a run going with nothing yet, nothing found, or a failure. */

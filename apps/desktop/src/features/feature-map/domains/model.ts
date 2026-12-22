@@ -1,0 +1,104 @@
+import type { DomainAreaView, DomainCard, DomainChange, DomainUpdate, DomainsView, Table } from "@threadline/api-client";
+import { create } from "zustand";
+
+export type Filter = "all" | "changed" | "noDocs";
+
+/** Areas with only the domains a filter keeps; empty areas drop out. */
+export function filterAreas(areas: DomainAreaView[], filter: Filter, area: string | null): DomainAreaView[] {
+  const keep = (d: DomainCard) => (filter === "changed" ? d.commits > 0 : filter === "noDocs" ? d.docs === 0 : true);
+  return areas
+    .filter((a) => area === null || a.name === area)
+    .map((a) => ({ ...a, domains: a.domains.filter(keep) }))
+    .filter((a) => a.domains.length > 0);
+}
+
+export function counts(areas: DomainAreaView[]): { all: number; changed: number; noDocs: number } {
+  const all = areas.flatMap((a) => a.domains);
+  return { all: all.length, changed: all.filter((d) => d.commits > 0).length, noDocs: all.filter((d) => d.docs === 0).length };
+}
+
+/** How much of a domain its docs mention, 0 to 1; 0 when there is nothing to mention. */
+export function coverage(d: Pick<DomainCard, "covered" | "coverable">): number {
+  return d.coverable > 0 ? Math.min(1, d.covered / d.coverable) : 0;
+}
+
+/** Which map a repository shows: its screens, its domains, or both behind a switch. */
+export function mapMode(view: Pick<DomainsView, "kind" | "exists" | "scanning"> | undefined, screensExist: boolean): "screens" | "domains" | "both" | "wait" {
+  if (!view) return screensExist ? "screens" : "wait";
+  if (!view.exists) return view.scanning && !screensExist ? "wait" : "screens";
+  return screensExist || view.kind === "both" ? "both" : "domains";
+}
+
+export function changeCounts(changes: DomainChange[]): { added: number; removed: number; changed: number } {
+  const n = (kind: DomainChange["kind"]) => changes.filter((c) => c.kind === kind).length;
+  return { added: n("added"), removed: n("removed"), changed: n("changed") };
+}
+
+/** The domains an update touched, most changes first. */
+export function touched(update: DomainUpdate): { id: string; name: string; n: number }[] {
+  const by = new Map<string, { id: string; name: string; n: number }>();
+  for (const c of update.changes) {
+    const row = by.get(c.domain) ?? { id: c.domain, name: c.domain_name, n: 0 };
+    row.n += 1;
+    by.set(c.domain, row);
+  }
+  return [...by.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+}
+
+export type DiagramNode = { name: string; own: boolean; x: number; y: number; w: number };
+export type DiagramEdge = { from: string; to: string; kind: Table["relations"][number]["kind"]; x1: number; y1: number; x2: number; y2: number };
+export const NODE_H = 26;
+const GAP_Y = 12;
+const COL_GAP = 96;
+const CHAR = 6.6;
+const MOST = 14;
+export const BOW = 28;
+
+/** A small two-column picture: the domain's tables on the left, the tables they point at outside it on the right. */
+export function diagram(tables: Table[]): { nodes: DiagramNode[]; edges: DiagramEdge[]; width: number; height: number; more: number } {
+  const shown = tables.slice(0, MOST);
+  const own = new Set(shown.map((t) => t.name));
+  const outside: string[] = [];
+  for (const t of shown) for (const r of t.relations) if (!own.has(r.to) && !outside.includes(r.to) && outside.length < MOST) outside.push(r.to);
+  const width = (names: string[]) => Math.max(72, ...names.map((n) => Math.round(n.length * CHAR) + 20));
+  const leftW = width(shown.map((t) => t.name));
+  const rightW = outside.length ? width(outside) : 0;
+  const place = (names: string[], x: number, w: number, isOwn: boolean): DiagramNode[] => names.map((name, i) => ({ name, own: isOwn, x, y: i * (NODE_H + GAP_Y), w }));
+  // Links between two of the domain's own tables bow out to the left, so the left column sits in from the edge.
+  const inset = shown.some((t) => t.relations.some((r) => r.to !== t.name && own.has(r.to))) ? BOW : 0;
+  const nodes = [...place(shown.map((t) => t.name), inset, leftW, true), ...place(outside, inset + leftW + COL_GAP, rightW, false)];
+  const at = (name: string) => nodes.find((n) => n.name === name);
+  const edges: DiagramEdge[] = [];
+  for (const t of shown) {
+    const a = at(t.name);
+    for (const r of t.relations) {
+      const b = at(r.to);
+      if (!a || !b || a === b || edges.some((e) => (e.from === t.name && e.to === r.to) || (e.from === r.to && e.to === t.name))) continue;
+      const sameColumn = a.x === b.x;
+      edges.push({ from: t.name, to: r.to, kind: r.kind, x1: sameColumn ? a.x : a.x + a.w, y1: a.y + NODE_H / 2, x2: b.x, y2: b.y + NODE_H / 2 });
+    }
+  }
+  const rows = Math.max(shown.length, outside.length, 1);
+  return { nodes, edges, width: inset + leftW + (outside.length ? COL_GAP + rightW : 0), height: rows * (NODE_H + GAP_Y) - GAP_Y, more: tables.length - shown.length };
+}
+
+const TAB_KEY = "threadline.map.tab";
+
+function savedTabs(): Record<string, "screens" | "domains"> {
+  try {
+    return JSON.parse(localStorage.getItem(TAB_KEY) ?? "{}") as Record<string, "screens" | "domains">;
+  } catch {
+    return {};
+  }
+}
+
+/** Which map was last looked at in each repository that has both. */
+export const useMapTab = create<{ tabs: Record<string, "screens" | "domains">; set: (repo: string, tab: "screens" | "domains") => void }>((set) => ({
+  tabs: savedTabs(),
+  set: (repo, tab) =>
+    set((s) => {
+      const tabs = { ...s.tabs, [repo]: tab };
+      localStorage.setItem(TAB_KEY, JSON.stringify(tabs));
+      return { tabs };
+    }),
+}));
