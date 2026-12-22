@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { DecisionsHere } from "../../entities/decision";
 import { call, type FeatureView } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useMemo, useState } from "react";
@@ -195,6 +196,7 @@ function Rail({ repo, feature, versions, onVersion }: { repo: string; feature: F
             ))}
           </ul>
         )}
+        <DecisionsHere repo={repo} link={`feature:${feature.id}`} />
       </section>
       {versions.length > 0 && (
         <section className={styles.block}>

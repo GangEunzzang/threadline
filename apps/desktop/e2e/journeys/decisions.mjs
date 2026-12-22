@@ -1,0 +1,119 @@
+import { execFile } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
+const BIN = process.env.THREADLINE_CLI_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, "target"), "debug", "threadline");
+const SESSION = "dec15100-0000-4000-8000-000000000012";
+
+const ADR = {
+  ".adr-dir": "doc/adr\n",
+  "doc/adr/0001-record-architecture-decisions.md": "# 1. Record architecture decisions\n\nDate: 2025-10-01\n\n## Status\n\nAccepted\n\n## Context\n\nWe need to record the architectural decisions made on this project.\n\n## Decision\n\nWe will use Architecture Decision Records.\n\n## Consequences\n\nSee Michael Nygard's article.\n",
+  "doc/adr/0002-retry-failed-exports-in-process.md": "# 2. Retry failed exports in process\n\nDate: 2025-11-14\n\n## Status\n\nAccepted\n\n## Context\n\nExports sometimes fail when the storage is slow.\n\n## Decision\n\nThe export job retries three times in process before giving up.\n\n## Consequences\n\nA crash in the middle loses the export.\n",
+};
+
+/** A Claude Code session saved on disk in which the person settles how failed exports are retried. */
+function decidingSession(t, cwd) {
+  const dir = join(t.home, ".claude", "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"));
+  mkdirSync(dir, { recursive: true });
+  const at = (min) => new Date(Date.now() - min * 60_000).toISOString();
+  const line = (v) => JSON.stringify({ sessionId: SESSION, cwd, gitBranch: "mina/abc-12-export-retries", entrypoint: "cli", ...v });
+  const user = (min, content) => line({ type: "user", timestamp: at(min), message: { role: "user", content } });
+  const said = (min, text) => line({ type: "assistant", timestamp: at(min), message: { role: "assistant", model: "claude-fable-5", content: [{ type: "text", text }] } });
+  writeFileSync(
+    join(dir, `${SESSION}.jsonl`),
+    [
+      user(40, "How should failed exports be retried? A crash in the middle loses them today."),
+      said(39, "Two options: a retry table the worker polls, or retrying in process with backoff."),
+      user(35, "Let's go with a retry table for failed exports, because a crash must not lose an export."),
+      said(34, "I'll add the table and the worker."),
+    ].join("\n") + "\n",
+  );
+}
+
+function tl(t, ...args) {
+  return new Promise((resolve, reject) => {
+    const env = { ...process.env, THREADLINE_SOCKET: t.client.sock };
+    for (const k of ["THREADLINE_FEATURE", "THREADLINE_REPO", "THREADLINE_PANE"]) delete env[k];
+    execFile(BIN, args, { cwd: t.repo, env, timeout: 60_000 }, (err, stdout, stderr) => (err ? reject(new Error(`threadline ${args.join(" ")}: ${stderr || stdout || err.message}`.slice(0, 600))) : resolve(stdout)));
+  });
+}
+
+const card = (t) => t.page.getByRole("region", { name: "Use a retry table for failed exports" });
+
+export default {
+  "Decisions caught in work become records": async (t) => {
+    await t.open(t.fixture("api", { files: ADR }), { name: "features" });
+    decidingSession(t, t.repo);
+    await t.rpc("capture.set", { repo: t.repo, settings: { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 } });
+    await t.rpc("capture.collect", { repo: t.repo });
+    await t.until(async () => {
+      const v = await t.rpc("capture.get", { repo: t.repo });
+      return !v.collecting && v.transcripts >= 1;
+    }, { what: "the saved session to be read" });
+    await t.step("Decisions shows what was decided in a session", async () => {
+      await t.nav("Decisions");
+      await t.see(card(t).getByText(/Let's go with a retry table for failed exports/));
+      await t.see(card(t).getByText(/How should failed exports be retried/));
+      await t.see(card(t).getByText("Goes into doc/adr"));
+      await t.see(t.page.getByRole("button", { name: /Retry failed exports in process/ }));
+    });
+    await t.step("Dark mode shows the proposal", async () => {
+      await t.theme("dark");
+      await t.see(card(t).getByText(/Let's go with a retry table for failed exports/));
+    });
+    const here = () => t.page.getByRole("region", { name: "Decisions caught here" });
+    await t.step("The thread it came from shows it too", async () => {
+      await t.theme("light");
+      await t.tap(card(t).getByRole("button", { name: /Session · Claude Code/ }));
+      await t.see(here().getByText("Use a retry table for failed exports"));
+    });
+    await t.step("Review opens it on Decisions", async () => {
+      await t.tap(here().getByRole("button", { name: "Review: Use a retry table for failed exports" }));
+      await t.see(card(t).getByLabel("Title"));
+    });
+    await t.step("Keep it, replacing the old decision", async () => {
+      await card(t).getByLabel("Replaces").selectOption({ label: "2. Retry failed exports in process" });
+      await t.tap(card(t).getByRole("button", { name: "Keep as a decision" }));
+      await card(t).waitFor({ state: "detached" });
+      const path = join(t.repo, "doc/adr/0003-use-a-retry-table-for-failed-exports.md");
+      if (!existsSync(path)) throw new Error("the record wasn't written in the repository's adr-tools style");
+      const text = readFileSync(path, "utf8");
+      for (const want of ["# 3. Use a retry table for failed exports", "## Status\n\nAccepted\n\nSupersedes [Retry failed exports in process](0002-retry-failed-exports-in-process.md)", "## Context", "## Consequences\n\nBecause a crash must not lose an export."]) if (!text.includes(want)) throw new Error(`the record lacks ${JSON.stringify(want)}:\n${text}`);
+      const old = readFileSync(join(t.repo, "doc/adr/0002-retry-failed-exports-in-process.md"), "utf8");
+      if (!old.includes("## Status\n\nSuperseded by [3. Use a retry table for failed exports](0003-use-a-retry-table-for-failed-exports.md)")) throw new Error(`the old record wasn't marked superseded:\n${old}`);
+    });
+    await t.step("The timeline filters by status and finds by words", async () => {
+      const timeline = t.page.getByRole("region", { name: "Decisions", exact: true });
+      await t.tap(timeline.getByRole("tab", { name: /Superseded/ }));
+      await t.see(timeline.getByRole("button", { name: /Retry failed exports in process/ }));
+      if (await timeline.getByRole("button", { name: /Use a retry table/ }).count()) throw new Error("an accepted decision shows under Superseded");
+      await t.tap(timeline.getByRole("tab", { name: /^All/ }));
+      await timeline.getByLabel("Search decisions").fill("retry table");
+      await t.tap(timeline.getByRole("button", { name: /Use a retry table for failed exports/ }));
+      await t.see(timeline.getByRole("button", { name: "Retry failed exports in process" }));
+    });
+    await t.step("Agents get it in their briefing", async () => {
+      const brief = await tl(t, "context", "retry table");
+      if (!brief.includes("## Decisions") || !brief.includes("3. Use a retry table for failed exports (accepted)")) throw new Error(`the briefing has no decision:\n${brief}`);
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.page.getByRole("region", { name: "Decisions", exact: true }).getByLabel("Search decisions").fill("");
+      await t.see(t.page.getByRole("button", { name: /Record architecture decisions/ }));
+    });
+  },
+
+  "Decisions on a sparse repository": async (t) => {
+    await t.open(t.fixture("pocket"), { name: "decisions" });
+    await t.step("Nothing recorded yet says how decisions arrive", async () => {
+      await t.see(t.page.getByRole("heading", { name: "No decisions recorded yet" }));
+      await t.see(/shows here as a draft to keep/);
+    });
+    await t.step("Dark mode", async () => {
+      await t.theme("dark");
+      await t.see(t.page.getByRole("heading", { name: "No decisions recorded yet" }));
+    });
+  },
+};
