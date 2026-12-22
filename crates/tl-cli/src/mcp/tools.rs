@@ -650,6 +650,15 @@ pub const TOOLS: &[Tool] = &[
         run: |s, a| super::browser::run(s, a, "eval"),
     },
     Tool {
+        name: "browser_notes",
+        title: "Read notes on the app",
+        description: "The notes the person pinned to elements of the running app (Annotate in the Preview or Browser pane) and hasn't sent yet. Each has its number, what they wrote, the page, the element's CSS selector and words, its box, the source file and component when the page says, and a picture of the element. Pass `resolve` with note numbers to mark them done once you've made the change; `all` also lists sent and resolved notes.",
+        schema: || with_id(json!({ "all": { "type": "boolean" }, "resolve": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "Note numbers to mark done." } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: super::browser::notes,
+    },
+    Tool {
         name: "browser_close",
         title: "Close the browser",
         description: "Closes the feature's browser and its tabs.",

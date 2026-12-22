@@ -5,6 +5,7 @@ pub mod bot;
 pub mod agent_cli;
 pub mod blocker;
 pub mod agent_browser;
+pub mod app_notes;
 pub mod branch;
 pub mod capture;
 pub mod ci;

@@ -8,6 +8,7 @@ use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tl_core::app_notes::{page_key, AppNote, NoteAnchor, NoteBox, NotePin};
 use tl_core::agent_browser::{BrowserActor, BrowserCmd, BrowserFrame, BrowserInput, BrowserLogEntry, BrowserReply, BrowserState};
 use tl_core::blocker::{Blocker, BlockerFix, FixAction};
 use tl_core::t;
@@ -236,6 +237,32 @@ impl Browsers {
         if changed {
             self.log(repo, id, BrowserLogEntry { at_ms: now_ms(), by: BrowserActor::You, kind: if you { "take_over".into() } else { "hand_back".into() }, target: None, ok: true, detail: None });
         }
+    }
+
+    /// The element under a point, for a note. Reading the page isn't driving it, so this works while an agent does.
+    pub fn probe(&self, repo: &str, id: &str, x: f64, y: f64, deep: bool) -> Result<Option<NoteAnchor>, String> {
+        let browser = self.live(repo, id).ok_or("The browser isn't open.")?;
+        browser.anchor_at(x, y, deep)
+    }
+
+    /// Where the notes written on the page that's open are in the window now.
+    pub fn pins(&self, repo: &str, id: &str, notes: &[AppNote]) -> Vec<NotePin> {
+        let Some(browser) = self.live(repo, id) else { return Vec::new() };
+        let page = page_key(&browser.page().1);
+        let here: Vec<(u32, &NoteAnchor)> = notes.iter().filter(|n| n.resolved_ms.is_none() && page_key(&n.anchor.url) == page).map(|n| (n.id, &n.anchor)).collect();
+        if here.is_empty() {
+            return Vec::new();
+        }
+        browser.locate(&here).unwrap_or_default()
+    }
+
+    pub fn crop(&self, repo: &str, id: &str, rect: &NoteBox) -> Option<String> {
+        self.live(repo, id)?.crop(rect).ok()
+    }
+
+    /// Tells the panes that something they show about this feature's browser changed.
+    pub fn changed(&self, repo: &str, id: &str) {
+        (self.notify)(repo, id);
     }
 
     /// The newest picture after `after`; asking keeps the live picture on.

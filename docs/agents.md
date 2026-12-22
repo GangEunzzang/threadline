@@ -97,6 +97,7 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `browser_wait` | Until text shows or goes, a selector is visible, the URL matches, or the next load | `threadline browser wait --text "Saved"` |
 | `browser_tabs` | List, open, switch and close tabs | `threadline browser tabs` / `tab new` / `tab switch 2` |
 | `browser_eval` | Run JavaScript on the app under development (localhost or the preview only) | `threadline browser eval "document.title"` |
+| `browser_notes` | Notes the person pinned to elements of the running app and hasn't sent: selector, source file, picture; `resolve` marks them done | `threadline browser notes` / `notes resolve 2` |
 | `browser_close` | Close the feature's browser | `threadline browser close` |
 | `device_list` / `device_attach` | Simulators, emulators and devices on this Mac; attach a booted one | `threadline device list` / `device attach [name]` |
 | `device_snapshot` | The screen as an accessibility tree with refs (`e3`) to tap | `threadline device snapshot [--interactive]` |

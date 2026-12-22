@@ -3,6 +3,7 @@
 use crate::args::Args;
 use crate::fail::Fail;
 use tl_core::agent_browser::{parse_ref, BrowserCmd};
+use tl_core::app_notes::{listing, AppNote, AppNotesView};
 
 fn looks_like_target(w: &str) -> bool {
     parse_ref(w).is_some() || w.starts_with(['#', '.', '[']) || w.contains("::")
@@ -110,6 +111,20 @@ fn absolute(p: &str) -> String {
     std::env::current_dir().map(|d| d.join(path).to_string_lossy().into_owned()).unwrap_or_else(|_| p.to_string())
 }
 
+/// What `browser notes` answers: the notes still waiting (every note with `all`), as text and as JSON.
+pub fn notes_reply(view: &AppNotesView, all: bool) -> (serde_json::Value, String) {
+    let shown: Vec<&AppNote> = view.notes.iter().filter(|n| all || n.unsent()).collect();
+    (serde_json::json!({ "notes": shown, "unsent": view.unsent }), listing(&shown, all))
+}
+
+/// The note numbers after `resolve` or `reopen`.
+pub fn note_numbers(words: &[&str]) -> Result<Vec<u32>, Fail> {
+    if words.is_empty() {
+        return Err(Fail::usage("Name the note: threadline browser notes resolve 2"));
+    }
+    words.iter().map(|w| w.trim_start_matches('#').parse::<u32>().map_err(|_| Fail::usage(format!("Notes go by number, like 2, not {w}.")))).collect()
+}
+
 /// Flags each browser command takes, beyond the global ones.
 pub fn flags(sub: Option<&str>) -> &'static [&'static str] {
     match sub {
@@ -118,6 +133,7 @@ pub fn flags(sub: Option<&str>) -> &'static [&'static str] {
         Some("console") => &["errors", "clear"],
         Some("network") => &["clear"],
         Some("wait") => &["navigation"],
+        Some("notes") => &["all"],
         _ => &[],
     }
 }
@@ -199,5 +215,26 @@ mod tests {
         assert_eq!(cmd("browser screenshot /tmp/a.png --full").ok(), Some(BrowserCmd::Screenshot { path: Some("/tmp/a.png".into()), full: true }));
         assert!(matches!(cmd("browser screenshot shot.png"), Ok(BrowserCmd::Screenshot { path: Some(p), .. }) if p.ends_with("/shot.png") && p.starts_with('/')));
         assert_eq!(flags(Some("console")), ["errors", "clear"]);
+    }
+
+    #[test]
+    fn notes_list_what_waits_and_take_numbers() {
+        use tl_core::app_notes::{AppNotes, NoteAnchor, NoteSurface};
+        let mut notes = AppNotes::default();
+        let anchor = |sel: &str| NoteAnchor { selector: sel.into(), url: "http://localhost:3000/".into(), ..NoteAnchor::default() };
+        notes.add("Make it primary", anchor("#pay"), NoteSurface::Browser, None, 1);
+        notes.add("Done already", anchor("#total"), NoteSurface::Preview, None, 2);
+        notes.set_resolved(2, true, 3);
+        let view = AppNotesView { unsent: 1, notes: notes.notes };
+        let (data, text) = notes_reply(&view, false);
+        assert_eq!(data["notes"].as_array().map(Vec::len), Some(1));
+        assert!(text.starts_with("1. Make it primary") && !text.contains("Done already"));
+        let (data, text) = notes_reply(&view, true);
+        assert_eq!(data["notes"].as_array().map(Vec::len), Some(2));
+        assert!(text.contains("2. (resolved) Done already"));
+        assert_eq!(note_numbers(&["2", "#3"]).ok(), Some(vec![2, 3]));
+        assert!(note_numbers(&[]).is_err());
+        assert!(note_numbers(&["two"]).is_err());
+        assert_eq!(flags(Some("notes")), ["all"]);
     }
 }

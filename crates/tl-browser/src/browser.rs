@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tl_core::agent_browser::{parse_ref, BrowserCmd, BrowserFrame, BrowserInput, BrowserReply, BrowserTab};
+use tl_core::app_notes::{NoteAnchor, NoteBox, NotePin};
 
 pub const WIDTH: u32 = 1280;
 pub const HEIGHT: u32 = 800;
@@ -832,6 +833,43 @@ impl Browser {
             }
             BrowserCmd::Close => ok("Closed the browser.".into(), Value::Null, None),
         }
+    }
+
+    fn anchored(&self, body: &str) -> Result<Value, String> {
+        let script = format!("(async () => {{ {}\nconst A = window.__threadlineAnchor; {body} }})()", tl_core::app_notes::ANCHOR_JS);
+        match self.eval(&script)? {
+            Value::String(s) => serde_json::from_str(&s).map_err(|e| e.to_string()),
+            _ => Ok(Value::Null),
+        }
+    }
+
+    /// The element under a point of the window, named so it can be found again; `deep` also looks for its source file.
+    pub fn anchor_at(&self, x: f64, y: f64, deep: bool) -> Result<Option<NoteAnchor>, String> {
+        let source = if deep { "Object.assign(d, await A.source(el));" } else { "" };
+        let v = self.anchored(&format!("const el = A.at({x}, {y}); if (!el) return 'null'; const d = A.describe(el); {source} return JSON.stringify(d);"))?;
+        Ok(serde_json::from_value(v).ok())
+    }
+
+    /// Where each note's element is in the window now.
+    pub fn locate(&self, notes: &[(u32, &NoteAnchor)]) -> Result<Vec<NotePin>, String> {
+        let list: Vec<Value> = notes.iter().map(|(id, a)| json!({ "id": id, "selector": a.selector, "text": a.text, "tag": a.tag })).collect();
+        let v = self.anchored(&format!("return JSON.stringify(A.locate({}));", Value::Array(list)))?;
+        serde_json::from_value(v).map_err(|e| e.to_string())
+    }
+
+    /// A PNG of one rectangle of the window, with a little room around it.
+    pub fn crop(&self, rect: &NoteBox) -> Result<String, String> {
+        const PAD: f64 = 12.0;
+        let scroll = self.eval("JSON.stringify([window.scrollX, window.scrollY])").ok().and_then(|v| v.as_str().and_then(|s| serde_json::from_str::<(f64, f64)>(s).ok())).unwrap_or((0.0, 0.0));
+        let x = (f64::from(rect.x) - PAD).max(0.0);
+        let y = (f64::from(rect.y) - PAD).max(0.0);
+        let width = (f64::from(rect.x) + f64::from(rect.width) + PAD).min(f64::from(WIDTH)) - x;
+        let height = (f64::from(rect.y) + f64::from(rect.height) + PAD).min(f64::from(HEIGHT)) - y;
+        if width < 1.0 || height < 1.0 {
+            return Err("That element isn't in the window.".into());
+        }
+        let shot = self.call("Page.captureScreenshot", json!({ "format": "png", "clip": { "x": x + scroll.0, "y": y + scroll.1, "width": width, "height": height, "scale": 1 } }))?;
+        shot["data"].as_str().map(str::to_string).ok_or_else(|| "The browser gave no picture.".into())
     }
 
     pub fn input(&self, input: &BrowserInput) -> Result<String, String> {
