@@ -2,7 +2,11 @@ import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+<<<<<<< HEAD
 import { collectWithHooks } from "../lib/outside.mjs";
+=======
+import { snapHere } from "../lib/showcase.mjs";
+>>>>>>> origin/main
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const BIN = process.env.THREADLINE_CLI_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, "target"), "debug", "threadline");
@@ -103,6 +107,37 @@ export default {
       await t.theme("dark");
       await t.page.getByRole("region", { name: "Decisions", exact: true }).getByLabel("Search decisions").fill("");
       await t.see(t.page.getByRole("button", { name: /Record architecture decisions/ }));
+    });
+  },
+
+  "A spec answer becomes a decision with a short title": async (t) => {
+    const QUESTION = "Should the old import paths keep working through re-exports from the root module, or should every caller be changed to import from the new modules directly?";
+    const ANSWER = "Change every caller and leave no re-exports behind, so there is exactly one place each helper is imported from";
+    await t.open(t.fixture("api", { files: ADR }), { name: "features" });
+    let f;
+    await t.step("Answer a long question the agent asked about the spec", async () => {
+      t.scenario([{ mode: "plan", match: "Review the spec", text: "One gap.", result: `One gap.\n\`\`\`questions\n${JSON.stringify([{ id: "q1", question: QUESTION, options: [ANSWER, "Keep re-exports"] }])}\n\`\`\`` }]);
+      f = await t.feature("Split the order helpers into modules\nOne long file.\n\n## Done when\n- Totals and tax each have a module\n", { approve: false });
+      await t.rpc("spec.review", { repo: t.repo, id: f.id });
+      await t.until(async () => (await t.rpc("feature.get", { repo: t.repo, id: f.id })).questions.length === 1, { what: "the question" });
+      await t.rpc("spec.answer", { repo: t.repo, id: f.id, question: "q1", answer: ANSWER });
+    });
+    const TITLE = "Change every caller and leave no re-exports behind";
+    await t.step("Decisions proposes it under a title that reads as the decision", async () => {
+      await t.nav("Decisions");
+      await t.see(t.page.getByText(/Should the old import paths keep working/).first());
+      await snapHere(t, "decision-title");
+      const proposal = t.page.getByRole("region", { name: TITLE });
+      await t.see(proposal);
+      await t.see(proposal.getByText(/Should the old import paths keep working/));
+      const view = await t.rpc("decisions.get", { repo: t.repo });
+      const draft = view.proposals.find((p) => p.title === TITLE);
+      if (!draft) throw new Error(`titles: ${view.proposals.map((p) => p.title).join(" | ")}`);
+    });
+    await t.step("Keeping it writes a file with a short name", async () => {
+      await t.tap(t.page.getByRole("region", { name: TITLE }).getByRole("button", { name: "Keep as a decision" }));
+      await t.until(() => existsSync(join(t.repo, "doc/adr/0003-change-every-caller-and-leave-no-re-exports-behind.md")), { what: "the record file" });
+      await t.see(t.page.getByRole("region", { name: "Decisions", exact: true }).getByRole("button", { name: new RegExp(TITLE) }));
     });
   },
 

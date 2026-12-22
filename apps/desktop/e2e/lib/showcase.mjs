@@ -225,3 +225,18 @@ export async function snap(t, name, ready) {
   await t.theme("light");
   await ready();
 }
+
+/** Light and dark screenshots of the page as it stands, for states a reload would lose (a dialog, typed text). */
+export async function snapHere(t, name) {
+  const dir = process.env.MAP_SHOTS;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  const was = await t.page.evaluate(() => document.documentElement.dataset.theme ?? "");
+  const set = (id) => t.page.evaluate((v) => (v ? (document.documentElement.dataset.theme = v) : delete document.documentElement.dataset.theme), id);
+  for (const theme of ["light", "dark"]) {
+    await set(theme);
+    await t.page.waitForTimeout(300);
+    await t.page.screenshot({ path: join(dir, `${name}-${theme}.png`) });
+  }
+  await set(was);
+}

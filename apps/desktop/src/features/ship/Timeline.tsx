@@ -1,4 +1,7 @@
-import type { Event, FeatureId } from "@threadline/api-client";
+import { useQuery } from "@tanstack/react-query";
+import { call, type Event, type FeatureId, type RunRecord } from "@threadline/api-client";
+import { keys } from "../../shared/queryKeys";
+import { money, total } from "../../shared/runCost";
 import { ago } from "../../shared/time";
 import { tr, useT, type Dict } from "../../shared/i18n";
 import { useThreadEvents } from "./api";
@@ -24,8 +27,8 @@ const text: Dict<
     merged: "Merged into {target}",
     pr: "Pull request opened or updated",
     released: "Released to {env} (release {n})",
-    runsOne: "Agent built it over {n} run",
-    runs: "Agent built it over {n} runs",
+    runsOne: "Agent worked on it in {n} run",
+    runs: "Agent worked on it over {n} runs",
     docApplied: "Doc change to {path} added from {source}",
     label: "How this feature got here",
     title: "How it got here",
@@ -69,12 +72,10 @@ const text: Dict<
 
 type Step = { key: string; at: number; text: string };
 
-export function steps(events: Event[]): Step[] {
+/** The feature's milestones in order. The run count and cost come from the run ledger, the same rows the usage line and Agents add up. */
+export function steps(events: Event[], runs: RunRecord[] = []): Step[] {
   const t = tr(text);
   const out: Step[] = [];
-  let runs = 0;
-  let cost = 0;
-  let firstRun = 0;
   for (const e of events) {
     const k = e.kind;
     const push = (text: string) => out.push({ key: `${e.seq}`, at: e.at_ms, text });
@@ -96,15 +97,6 @@ export function steps(events: Event[]): Step[] {
         break;
       case "design_skipped":
         push(t("designSkipped"));
-        break;
-      case "run_started":
-        if (k.purpose === "build" && k.agent !== "threadline") {
-          runs += 1;
-          if (!firstRun) firstRun = e.at_ms;
-        }
-        break;
-      case "run_finished":
-        cost += k.cost_usd ?? 0;
         break;
       case "checks_finished":
         push(t(k.ok ? "checksPassed" : "checksFailed"));
@@ -148,8 +140,11 @@ export function steps(events: Event[]): Step[] {
         break;
     }
   }
-  if (runs > 0) {
-    out.push({ key: "runs", at: firstRun, text: `${t.plural(runs, "runsOne", "runs")}${cost > 0 ? ` · $${cost.toFixed(2)}` : ""}` });
+  if (runs.length > 0) {
+    const sum = total(runs);
+    const estimated = runs.some((r) => r.cost_source === "table");
+    const cost = sum.priced > 0 ? ` · ${estimated ? "~" : ""}${money(sum.cost)}` : "";
+    out.push({ key: "runs", at: Math.min(...runs.map((r) => r.started_ms)), text: `${t.plural(sum.runs, "runsOne", "runs")}${cost}` });
     out.sort((a, b) => a.at - b.at);
   }
   return out;
@@ -158,7 +153,8 @@ export function steps(events: Event[]): Step[] {
 export function Timeline({ repo, id }: { repo: string; id: FeatureId }) {
   const t = useT(text);
   const thread = useThreadEvents(repo, id);
-  const list = steps(thread.data ?? []);
+  const runs = useQuery({ queryKey: keys.runs(repo, id), queryFn: () => call("runs.list", { repo, feature: id }) });
+  const list = steps(thread.data ?? [], runs.data ?? []);
   if (list.length === 0) return null;
   return (
     <section className={styles.card} aria-label={t("label")}>

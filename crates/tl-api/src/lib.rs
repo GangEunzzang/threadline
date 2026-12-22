@@ -601,6 +601,18 @@ pub enum Request {
     DocsCheckFeature { repo: String, id: FeatureId },
     #[serde(rename = "docs.regenerate")]
     DocsRegenerate { repo: String },
+    /// What exporting the docs as a static site for a tool would write: sidebar, files and a preview. Nothing is written.
+    #[serde(rename = "docs.site_plan")]
+    DocsSitePlan { repo: String, tool: tl_core::doc_site::SiteTool },
+    /// Writes the docs as a site into a folder on this Mac. Nothing is built, published or deployed.
+    #[serde(rename = "docs.site_export")]
+    DocsSiteExport { repo: String, tool: tl_core::doc_site::SiteTool, dir: String },
+    /// Release notes drafted from what shipped since the last tag (or `since`), in the changelog's own style. Nothing is written.
+    #[serde(rename = "release.notes")]
+    ReleaseNotes { repo: String, #[serde(default)] #[ts(optional)] since: Option<String> },
+    /// Writes reviewed notes into the changelog's Unreleased section.
+    #[serde(rename = "release.notes_write")]
+    ReleaseNotesWrite { repo: String, notes: String },
     /// Asks a question of the docs, rules, decisions and code: the passages found, and the agent's answer from them with citations.
     /// `passages_only` skips the agent. The answer arrives later: read it with `docs.asked`.
     #[serde(rename = "docs.ask")]

@@ -1,7 +1,7 @@
 use crate::{App, AppError, AppResult};
 use std::path::{Path, PathBuf};
-use tl_core::commit::{branch_name, render_recipe, RecipeVars, DEFAULT_RECIPE};
-use tl_core::{t, CommitStatus, EventKind, FeatureId, FeatureView, HeadCommit, RunState};
+use tl_core::commit::{branch_name, draft_body, draft_subject, render_recipe, subject_style, RecipeVars, DEFAULT_RECIPE};
+use tl_core::{t, CommitStatus, EventKind, FeatureId, FeatureView, HeadCommit, RunState, WorkFile};
 
 impl App {
     fn work_folder(&self, id: &FeatureId) -> AppResult<(FeatureView, RunState, PathBuf)> {
@@ -81,14 +81,24 @@ impl App {
         self.commit_status(id)
     }
 
-    /// A commit message from the repository's recipe, filled from the agent's summary and the staged files.
+    /// A commit message from the spec and the diff: the subject in the repository's own style, then what the feature is for and what the staged files change.
+    /// What the agent last said is left out; a reply to a later question isn't a description of the change.
     pub fn commit_draft(&self, id: &FeatureId) -> AppResult<String> {
-        let (feature, _, dir) = self.work_folder(id)?;
-        let staged: Vec<String> = self.inner.ports.vcs.work_status(&dir)?.into_iter().filter(|f| f.staged.is_some()).map(|f| f.path).collect();
+        let (feature, run, dir) = self.work_folder(id)?;
+        let vcs = &self.inner.ports.vcs;
+        let all = vcs.work_status(&dir)?;
+        let staged: Vec<WorkFile> = all.iter().filter(|f| f.staged.is_some()).cloned().collect();
+        let files = if staged.is_empty() { all } else { staged.clone() };
+        let paths: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
+        let staged: Vec<String> = staged.into_iter().map(|f| f.path).collect();
         let recipe = self.inner.ports.config.read(&self.inner.repo).ok().flatten().and_then(|c| c.commit_message).filter(|r| !r.trim().is_empty());
-        let summary = self.build_summary(id)?;
+        let summary = draft_body(&feature.spec, &feature.title, &files);
         let issue = feature.issue.as_ref().map(|i| i.closing_line()).unwrap_or_default();
-        let vars = RecipeVars { id: id.as_str(), title: &feature.title, summary: &summary, files: &staged, issue: &issue };
+        let subject = match recipe {
+            Some(_) => feature.title.clone(),
+            None => draft_subject(&feature.title, &paths, subject_style(&vcs.recent_subjects(&dir, &run.base, 30).unwrap_or_default())),
+        };
+        let vars = RecipeVars { id: id.as_str(), title: &subject, summary: &summary, files: &staged, issue: &issue };
         Ok(render_recipe(recipe.as_deref().unwrap_or(DEFAULT_RECIPE), &vars))
     }
 

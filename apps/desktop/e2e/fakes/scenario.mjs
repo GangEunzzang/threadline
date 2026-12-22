@@ -4,7 +4,9 @@
 //   "refuse": [{ "tool": "Bash", "command": "npm i x" }], "limits": { "five_hour": 0.4, "seven_day": 0.9, "hit": false },
 //   "usage": { "input": 1200, "output": 300, "cache_ttl": "5m" | "1h" }, "result": "summary", "error": true, "sleep_ms": 500, "env": ["NAME"],
 //   "tools": [{ "name": "Read", "target": "a.ts" }], "step_ms": 300, "plan_done": ["completed", "in_progress"],
-//   "chunks": { "path": ["first piece", "next piece"] }, "chunk_ms": 120 }] }
+//   "chunks": { "path": ["first piece", "next piece"] }, "chunk_ms": 120, "cost": 0.4,
+//   "background": { "ms": 1500, "name": "npm test", "text": "what it says once the helper ends", "cost": 0.5 } }] }
+// `background` leaves a helper running when the first result is reported and reports a second result, with the run's cost so far, once it ends.
 // `chunks` files are written a piece at a time, one file after another, the way a file grows while an agent writes it.
 // With "stream": true the pieces arrive as the input of a Write tool call that is still streaming, and the file is written whole at the end,
 // the way Claude Code does it when it is started with --include-partial-messages.

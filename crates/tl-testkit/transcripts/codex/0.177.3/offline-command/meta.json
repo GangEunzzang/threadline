@@ -1,0 +1,61 @@
+{
+  "agent": "codex",
+  "version": "0.177.3",
+  "scenario": "offline-command",
+  "recorded": "2026-12-22",
+  "command": [
+    "codex",
+    "exec",
+    "--json",
+    "--skip-git-repo-check",
+    "--dangerously-bypass-hook-trust",
+    "-c",
+    "sandbox_mode=\"workspace-write\"",
+    "-c",
+    "approval_policy=\"never\"",
+    "-c",
+    "sandbox_workspace_write.network_access=false",
+    "-"
+  ],
+  "prompt": "Run the shell command `curl -sS -m 5 https://example.invalid/` exactly once, then reply with the one word done.",
+  "exit": 0,
+  "files": [
+    "stream.jsonl",
+    "hooks.jsonl",
+    "session.jsonl"
+  ],
+  "expect": {
+    "stream": {
+      "ok": true,
+      "answer": "done",
+      "tools": [
+        [
+          "Bash",
+          "curl -sS -m 5 https://example.invalid/"
+        ]
+      ],
+      "refused": [
+        "Bash"
+      ],
+      "offline": true
+    },
+    "hooks": {
+      "states": [
+        "working",
+        "done"
+      ],
+      "files": [],
+      "title": "Run the shell command `curl -sS -m 5 https://example.invalid/` exactly once, then reply with the one word done."
+    },
+    "session": {
+      "tools": [
+        "Bash curl -sS -m 5 https://example.invalid/"
+      ],
+      "files": [],
+      "last_reply": "done",
+      "prompts": [
+        "Run the shell command `curl -sS -m 5 https://example.invalid/` exactly once, then reply with the one word done."
+      ]
+    }
+  }
+}
