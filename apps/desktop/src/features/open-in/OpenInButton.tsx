@@ -13,7 +13,7 @@ const text: Dict<"openIn" | "opening" | "more" | "title" | "dismiss" | "editor" 
   ko: { openIn: "{app}에서 열기", opening: "여는 중…", more: "다른 앱에서 열기", title: "기능 폴더 열기", dismiss: "닫기", editor: "편집기", terminal: "터미널", finder: "Finder" },
 };
 
-export function OpenInButton({ repo, id }: { repo: string; id: FeatureId }) {
+export function OpenInButton({ repo, id, labelClassName = screenStyles.toolLabel }: { repo: string; id: FeatureId; labelClassName?: string }) {
   const t = useT(text);
   const remote = !!remoteOf(repo);
   const local = useOpenApps();
@@ -59,7 +59,7 @@ export function OpenInButton({ repo, id }: { repo: string; id: FeatureId }) {
     <div className={styles.wrap} ref={wrap}>
       <span className={styles.split}>
         <Button kind="ghost" className={styles.main} title={t("title")} icon={<Icon name="folder" size={14} />} disabled={open.isPending || apps.isLoading} onClick={() => go(app)}>
-          <span className={screenStyles.toolLabel}>{open.isPending ? t("opening") : t("openIn", { app: APP_LABELS[app] })}</span>
+          <span className={labelClassName}>{open.isPending ? t("opening") : t("openIn", { app: APP_LABELS[app] })}</span>
         </Button>
         {installed.length > 1 && (
           <Button kind="ghost" className={styles.chev} aria-label={t("more")} aria-haspopup="menu" aria-expanded={menu} disabled={open.isPending} onClick={() => setMenu(!menu)}>

@@ -3,13 +3,14 @@ import { Button, Icon, StateCard } from "@threadline/ui";
 import { call } from "@threadline/api-client";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useIa } from "../../entities/ia";
-import { TidyButton, TidyReview } from "../../entities/tidy";
+import { TidyButton, TidyReview, useTidy } from "../../entities/tidy";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { RulesHere } from "../../entities/rule";
 import { Source } from "../../entities/source";
 import { ScreenHeader } from "../../shared/ScreenHeader";
+import { usePopover } from "../../shared/usePopover";
 import { useSetupDialog } from "../../shared/setupDialog";
 import { useDoc, useDocActions, useDocCheck, useDocs, useDocSearch } from "./api";
 import { PinsRail, usePinMarks } from "./Pins";
@@ -47,6 +48,7 @@ const text: Dict<
   | "docs" | "search" | "searchLabel" | "clear" | "setup" | "reload" | "loadFailed" | "loadFailedTitle" | "pick" | "missing" | "accepted" | "open" | "dismissed" | "undo" | "otherChanges" | "change"
   | "notion" | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "totalOne" | "dupesOne" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
   | "pinsStale" | "pinsStaleOne" | "generatedTag" | "generatedTagHelp" | "score" | "scoreLabel" | "part_coverage" | "part_freshness" | "part_links" | "part_duplicates" | "part_orphans" | "byPurpose"
+  | "review" | "reviewLabel" | "reviewMenu" | "more" | "tidy" | "countsNotion" | "countsConfluence" | "metaShow"
   | "exportSite" | "askDocs" | "wikiSaved" | "wikiTitle" | "wikiBody" | "wikiBodyTour" | "wikiDraft" | "wikiRedraft" | "wikiDrafting" | "byWiki" | "closePeek"
   | "confluenceLine" | "confluenceLineOne" | "confluenceSyncNow" | "confluenceReading" | "confluenceConnect" | "confluenceNeeds" | "confluenceOpen"
   | "newPage" | "moveToNotion" | "copyToRepo" | "notionLine" | "notionLineOne" | "notionSyncNow" | "notionReading" | "notionConnect" | "notionNeeds" | "notionOpen"
@@ -78,6 +80,14 @@ const text: Dict<
     startDraft: "Draft starter docs",
     startSetup: "Choose folders",
     health: "Docs health",
+    review: "To review",
+    reviewLabel: "To review: {n}",
+    reviewMenu: "Docs to review",
+    more: "More",
+    tidy: "Tidy",
+    countsNotion: "Notion {n}",
+    countsConfluence: "Confluence {n}",
+    metaShow: "Show repo meta",
     notion: "Notion",
     fromNotion: "Read from Notion. Edits made there come in with the next sync.",
     syncedWhen: "Synced {when}",
@@ -191,6 +201,14 @@ const text: Dict<
     startDraft: "시작 문서 만들기",
     startSetup: "폴더 고르기",
     health: "문서 상태",
+    review: "살펴볼 것",
+    reviewLabel: "살펴볼 것 {n}개",
+    reviewMenu: "살펴볼 문서",
+    more: "더 보기",
+    tidy: "정리",
+    countsNotion: "Notion {n}",
+    countsConfluence: "Confluence {n}",
+    metaShow: "저장소 메타 보기",
     notion: "Notion",
     fromNotion: "Notion에서 가져왔어요. Notion에서 수정하면 다음 동기화 때 반영돼요.",
     syncedWhen: "{when} 동기화",
@@ -626,6 +644,17 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
 
   const [tidying, setTidying] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const { open: moreOpen, setOpen: setMoreOpen, root: moreRoot, button: moreButton } = usePopover<HTMLSpanElement>();
+  const { open: reviewOpen, setOpen: setReviewOpen, root: reviewRoot, button: reviewButton } = usePopover<HTMLSpanElement>();
+  const tidyCount = useTidy(repo.path).data?.proposals.length ?? 0;
+  const notionOn = notion.data?.connection.state === "connected" && notion.data.sources.length > 0;
+  const notionIssue = !!(notion.data?.issue || notion.data?.connection.issue);
+  const confluenceOn = confluence.data?.connection.state === "connected" && confluence.data.sources.length > 0;
+  const confluenceIssue = !!(confluence.data?.issue || confluence.data?.connection.issue);
+  const inMore = (fn: () => void) => () => {
+    setMoreOpen(false);
+    fn();
+  };
   const onDismissed = (p: PendingDocChange) => {
     dismiss.mutate({ id: p.feature, path: p.change.path }, { onSuccess: () => setUndo(p) });
   };
@@ -633,17 +662,87 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
   const header = (
     <>
       <ScreenHeader crumbs={showDb ? [{ label: t("docs"), to: { name: "docs" } }, { label: showDb.title }] : path && all.length + pending.length > 0 ? [{ label: t("docs"), to: { name: "docs" } }, { label: title }] : [{ label: t("docs") }]} right={
-          all.length > 0 && (
             <>
-              <Button kind="ghost" icon={<Icon name="plus" size={14} />} onClick={() => setMaking({ kind: "new" })}>
-                {t("newPage")}
-              </Button>
-              <Button kind="ghost" icon={<Icon name="globe" size={14} />} onClick={() => setExporting(true)}>
-                {t("exportSite")}
-              </Button>
-              <TidyButton repo={repo.path} onOpen={() => setTidying(true)} />
+              {all.length > 0 && (
+                <Button kind="ghost" icon={<Icon name="plus" size={14} />} onClick={() => setMaking({ kind: "new" })}>
+                  {t("newPage")}
+                </Button>
+              )}
+              {all.length > 0 && tidyCount > 0 && <TidyButton repo={repo.path} onOpen={() => setTidying(true)} />}
+              <span className={styles.menuWrap} ref={moreRoot}>
+                <Button ref={moreButton} kind="ghost" className={styles.moreButton} aria-label={t("more")} title={t("more")} aria-haspopup="menu" aria-expanded={moreOpen} icon={<Icon name="more" size={14} />} onClick={() => setMoreOpen(!moreOpen)} />
+                {moreOpen && (
+                  <span className={styles.menu} role="menu" aria-label={t("more")}>
+                    {all.length > 0 && (
+                      <button role="menuitem" className={styles.menuItem} onClick={inMore(() => setTidying(true))}>
+                        <Icon name="tidy" size={14} />
+                        <span className={styles.menuLabel}>{t("tidy")}</span>
+                        {tidyCount > 0 && <span className={styles.menuCount}>{tidyCount}</span>}
+                      </button>
+                    )}
+                    {health && health.unsorted > 0 && (
+                      <button role="menuitem" className={styles.menuItem} disabled={docs.data?.sorting || actions.sort.isPending} onClick={inMore(() => actions.sort.mutate())}>
+                        <Icon name="rotate" size={14} />
+                        <span className={styles.menuLabel}>{docs.data?.sorting ? t("sorting") : t("sortAgent")}</span>
+                      </button>
+                    )}
+                    {all.length > 0 && (
+                      <button role="menuitem" className={styles.menuItem} onClick={inMore(() => setExporting(true))}>
+                        <Icon name="globe" size={14} />
+                        <span className={styles.menuLabel}>{t("exportSite")}</span>
+                      </button>
+                    )}
+                    {health && health.meta > 0 && (
+                      <button role="menuitemcheckbox" aria-checked={showMeta} className={styles.menuItem} onClick={inMore(toggleMeta)}>
+                        <Icon name="eyes" size={14} />
+                        <span className={styles.menuLabel}>{t("metaShow")}</span>
+                        <span className={styles.menuCount}>{health.meta}</span>
+                        {showMeta && <Icon name="check" size={12} />}
+                      </button>
+                    )}
+                    {all.length > 0 && <span className={styles.menuRule} role="separator" />}
+                    <button role="menuitem" className={styles.menuItem} title={t("notionOpen")} onClick={inMore(() => go({ name: "settings", at: "notion" }))}>
+                      <Icon name="settings" size={14} />
+                      <span className={styles.menuLabel}>
+                        {notionIssue
+                          ? t("notionNeeds")
+                          : notionOn && notion.data
+                            ? notion.data.syncing
+                              ? t("notionReading")
+                              : t.plural(notion.data.docs.length, "notionLineOne", "notionLine", { when: notion.data.synced_ms ? relativeTime(notion.data.synced_ms) : "…" })
+                            : t("notionConnect")}
+                      </span>
+                      {notionIssue && <span className={styles.youDot} aria-hidden />}
+                    </button>
+                    {notionOn && notion.data && (
+                      <button role="menuitem" className={styles.menuItem} disabled={notion.data.syncing || notion.data.pushing || notionActions.sync.isPending} onClick={inMore(() => notionActions.sync.mutate())}>
+                        <Icon name="rotate" size={14} />
+                        <span className={styles.menuLabel}>{t("notionSyncNow")}</span>
+                      </button>
+                    )}
+                    <button role="menuitem" className={styles.menuItem} title={t("confluenceOpen")} onClick={inMore(() => go({ name: "settings", at: "confluence" }))}>
+                      <Icon name="settings" size={14} />
+                      <span className={styles.menuLabel}>
+                        {confluenceIssue
+                          ? t("confluenceNeeds")
+                          : confluenceOn && confluence.data
+                            ? confluence.data.syncing
+                              ? t("confluenceReading")
+                              : t.plural(confluence.data.docs.length, "confluenceLineOne", "confluenceLine", { when: confluence.data.synced_ms ? relativeTime(confluence.data.synced_ms) : "…" })
+                            : t("confluenceConnect")}
+                      </span>
+                      {confluenceIssue && <span className={styles.youDot} aria-hidden />}
+                    </button>
+                    {confluenceOn && confluence.data && (
+                      <button role="menuitem" className={styles.menuItem} disabled={confluence.data.syncing || confluenceActions.sync.isPending} onClick={inMore(() => confluenceActions.sync.mutate())}>
+                        <Icon name="rotate" size={14} />
+                        <span className={styles.menuLabel}>{t("confluenceSyncNow")}</span>
+                      </button>
+                    )}
+                  </span>
+                )}
+              </span>
             </>
-          )
         }
       />
       {exporting && <SiteExport repo={repo.path} onClose={() => setExporting(false)} />}
@@ -773,12 +872,23 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
     );
   }
 
-  const strip: { key: DocFilter; label: string; tone?: "you" }[] = [
-    ...(health && health.stale > 0 ? [{ key: "stale" as const, label: t("stale", { n: health.stale }), tone: "you" as const }] : []),
-    ...(staleParagraphs > 0 ? [{ key: "pins" as const, label: t.plural(staleParagraphs, "pinsStaleOne", "pinsStale"), tone: "you" as const }] : []),
-    ...(health && health.unsorted > 0 ? [{ key: "unsorted" as const, label: t("unsorted", { n: health.unsorted }) }] : []),
-    ...(health && health.duplicates > 0 ? [{ key: "dup" as const, label: t.plural(health.duplicates, "dupesOne", "dupes") }] : []),
+  const strip: { key: DocFilter; label: string; n: number; tone?: "you" }[] = [
+    ...(health && health.stale > 0 ? [{ key: "stale" as const, label: t("stale", { n: health.stale }), n: health.stale, tone: "you" as const }] : []),
+    ...(staleParagraphs > 0 ? [{ key: "pins" as const, label: t.plural(staleParagraphs, "pinsStaleOne", "pinsStale"), n: staleParagraphs, tone: "you" as const }] : []),
+    ...(health && health.unsorted > 0 ? [{ key: "unsorted" as const, label: t("unsorted", { n: health.unsorted }), n: health.unsorted }] : []),
+    ...(health && health.duplicates > 0 ? [{ key: "dup" as const, label: t.plural(health.duplicates, "dupesOne", "dupes"), n: health.duplicates }] : []),
   ];
+  const uncovered = health && health.screens > 0 ? health.screens_without_docs : 0;
+  const toReview = strip.reduce((n, s) => n + s.n, 0) + uncovered + (notionIssue ? 1 : 0) + (confluenceIssue ? 1 : 0);
+  const inReview = (fn: () => void) => () => {
+    setReviewOpen(false);
+    fn();
+  };
+  const counts = [
+    t.plural(health?.total ?? all.length, "totalOne", "total"),
+    ...(notionOn && notion.data ? [t("countsNotion", { n: notion.data.docs.length })] : []),
+    ...(confluenceOn && confluence.data ? [t("countsConfluence", { n: confluence.data.docs.length })] : []),
+  ].join(" · ");
 
   return (
     <>
@@ -786,83 +896,65 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view, q
       <div className={styles.page}>
         <div className={styles.strip} role="toolbar" aria-label={t("health")}>
           {score && (
-            <>
-              <button
-                className={styles.scoreButton}
-                aria-pressed={showHealth}
-                aria-label={t("scoreLabel", { n: score.score })}
-                title={score.parts.map((p) => `${t(`part_${p.part}`)} ${p.points}/${p.weight}`).join(" · ")}
-                onClick={() => go(showHealth ? { name: "docs", path: path ?? undefined } : { name: "docs", path: path ?? undefined, view: "health" })}
-              >
-                <span className={`${styles.bandDot} ${styles[`band_${band(score.score)}`]}`} aria-hidden />
-                <span className={styles.scoreNumber}>{t("score", { n: score.score })}</span>
+            <button
+              className={styles.scoreButton}
+              aria-pressed={showHealth}
+              aria-label={t("scoreLabel", { n: score.score })}
+              title={score.parts.map((p) => `${t(`part_${p.part}`)} ${p.points}/${p.weight}`).join(" · ")}
+              onClick={() => go(showHealth ? { name: "docs", path: path ?? undefined } : { name: "docs", path: path ?? undefined, view: "health" })}
+            >
+              <span className={`${styles.bandDot} ${styles[`band_${band(score.score)}`]}`} aria-hidden />
+              <span className={styles.scoreNumber}>{t("score", { n: score.score })}</span>
+            </button>
+          )}
+          {toReview > 0 && (
+            <span className={styles.menuWrap} ref={reviewRoot}>
+              <button ref={reviewButton} className={styles.stripItem} aria-label={t("reviewLabel", { n: toReview })} aria-haspopup="menu" aria-expanded={reviewOpen} aria-pressed={filter !== "all"} onClick={() => setReviewOpen(!reviewOpen)}>
+                <span className={strip.some((s) => s.tone) || notionIssue || confluenceIssue ? styles.youDot : styles.quietDot} aria-hidden />
+                {t("review")}
+                <span className={styles.stripCount}>{toReview}</span>
+                <Icon name="down" size={12} />
               </button>
-              <span className={styles.stripRule} aria-hidden />
-            </>
+              {reviewOpen && (
+                <span className={`${styles.menu} ${styles.menuLeft}`} role="menu" aria-label={t("reviewMenu")}>
+                  {strip.map((s) => (
+                    <button key={s.key} role="menuitemcheckbox" aria-checked={filter === s.key} className={styles.menuItem} onClick={inReview(() => setFilter(filter === s.key ? "all" : s.key))}>
+                      <span className={s.tone ? styles.youDot : styles.quietDot} aria-hidden />
+                      <span className={styles.menuLabel}>{s.label}</span>
+                      {filter === s.key && <Icon name="check" size={12} />}
+                    </button>
+                  ))}
+                  {uncovered > 0 && health && (
+                    <button role="menuitem" className={styles.menuItem} onClick={inReview(() => go({ name: "map" }))}>
+                      <span className={styles.quietDot} aria-hidden />
+                      <span className={styles.menuLabel}>{t("uncovered", { n: health.screens_without_docs, total: health.screens })}</span>
+                      <Icon name="arrowRight" size={12} />
+                    </button>
+                  )}
+                  {notionIssue && (
+                    <button role="menuitem" className={styles.menuItem} onClick={inReview(() => go({ name: "settings", at: "notion" }))}>
+                      <span className={styles.youDot} aria-hidden />
+                      <span className={styles.menuLabel}>{t("notionNeeds")}</span>
+                      <Icon name="arrowRight" size={12} />
+                    </button>
+                  )}
+                  {confluenceIssue && (
+                    <button role="menuitem" className={styles.menuItem} onClick={inReview(() => go({ name: "settings", at: "confluence" }))}>
+                      <span className={styles.youDot} aria-hidden />
+                      <span className={styles.menuLabel}>{t("confluenceNeeds")}</span>
+                      <Icon name="arrowRight" size={12} />
+                    </button>
+                  )}
+                </span>
+              )}
+            </span>
           )}
-          <span className={styles.stripTotal}>{t.plural(health?.total ?? all.length, "totalOne", "total")}</span>
-          {strip.map((s) => (
-            <button key={s.key} className={styles.stripItem} aria-pressed={filter === s.key} onClick={() => setFilter(filter === s.key ? "all" : s.key)}>
-              {s.tone && <span className={styles.youDot} aria-hidden />}
-              {s.label}
-            </button>
-          ))}
-          {health && health.unsorted > 0 && (
-            <button className={styles.stripItem} disabled={docs.data?.sorting || actions.sort.isPending} onClick={() => actions.sort.mutate()}>
-              <Icon name="rotate" size={12} />
-              {docs.data?.sorting ? t("sorting") : t("sortAgent")}
-            </button>
-          )}
-          {health && health.screens > 0 && (
-            <button className={styles.stripItem} onClick={() => go({ name: "map" })}>
-              {t("uncovered", { n: health.screens_without_docs, total: health.screens })}
-            </button>
-          )}
-          <button className={styles.stripItem} title={t("notionOpen")} onClick={() => go({ name: "settings", at: "notion" })}>
-            {(notion.data?.issue || notion.data?.connection.issue) && <span className={styles.youDot} aria-hidden />}
-            <Icon name="globe" size={12} />
-            {notion.data?.issue || notion.data?.connection.issue
-              ? t("notionNeeds")
-              : notion.data?.connection.state === "connected" && notion.data.sources.length > 0
-                ? notion.data.syncing
-                  ? t("notionReading")
-                  : t.plural(notion.data.docs.length, "notionLineOne", "notionLine", { when: notion.data.synced_ms ? relativeTime(notion.data.synced_ms) : "…" })
-                : t("notionConnect")}
-          </button>
-          {notion.data?.connection.state === "connected" && notion.data.sources.length > 0 && (
-            <button className={styles.stripItem} disabled={notion.data.syncing || notion.data.pushing || notionActions.sync.isPending} onClick={() => notionActions.sync.mutate()}>
-              <Icon name="rotate" size={12} />
-              {t("notionSyncNow")}
-            </button>
-          )}
-          <button className={styles.stripItem} title={t("confluenceOpen")} onClick={() => go({ name: "settings", at: "confluence" })}>
-            {(confluence.data?.issue || confluence.data?.connection.issue) && <span className={styles.youDot} aria-hidden />}
-            <Icon name="globe" size={12} />
-            {confluence.data?.issue || confluence.data?.connection.issue
-              ? t("confluenceNeeds")
-              : confluence.data?.connection.state === "connected" && confluence.data.sources.length > 0
-                ? confluence.data.syncing
-                  ? t("confluenceReading")
-                  : t.plural(confluence.data.docs.length, "confluenceLineOne", "confluenceLine", { when: confluence.data.synced_ms ? relativeTime(confluence.data.synced_ms) : "…" })
-                : t("confluenceConnect")}
-          </button>
-          {confluence.data?.connection.state === "connected" && confluence.data.sources.length > 0 && (
-            <button className={styles.stripItem} disabled={confluence.data.syncing || confluenceActions.sync.isPending} onClick={() => confluenceActions.sync.mutate()}>
-              <Icon name="rotate" size={12} />
-              {t("confluenceSyncNow")}
-            </button>
-          )}
+          <span className={styles.stripTotal}>{counts}</span>
           <span className={styles.stripSpacer} />
           <button className={styles.stripItem} aria-pressed={view === "ask"} onClick={() => go(view === "ask" ? { name: "docs", path: path ?? undefined } : { name: "docs", path: path ?? undefined, view: "ask" })}>
             <Icon name="help" size={12} />
             {t("askDocs")}
           </button>
-          {health && health.meta > 0 && (
-            <button className={styles.stripItem} aria-pressed={showMeta} onClick={toggleMeta}>
-              <Icon name="eyes" size={12} />
-              {showMeta ? t("metaShown") : t("metaHidden", { n: health.meta })}
-            </button>
-          )}
         </div>
         <div className={styles.layout}>
           <aside ref={sideRef} className={styles.side}>

@@ -191,8 +191,12 @@ const rpc = async (method, params) => {
 const body = () => page.locator("body").innerText();
 const button = (name, exact = true) => page.getByRole("button", { name, exact }).first();
 const visible = (locator, timeout = 1500) => locator.waitFor({ state: "visible", timeout }).then(() => true, () => false);
+const GEAR_MENU = new Set(["Settings", "Agents", "Repository setup"]);
 const nav = async (name) => {
-  await button(name).click();
+  if (GEAR_MENU.has(name)) {
+    await page.locator("aside").getByRole("button", { name: "Help and settings" }).click();
+    await page.locator("aside [role=menu] button", { hasText: name }).first().click();
+  } else await button(name).click();
   await sleep(800);
 };
 async function until(fn, { timeout = 30_000, every = 300, what = "a condition" } = {}) {

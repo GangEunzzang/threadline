@@ -108,7 +108,8 @@ export default {
       await t.see(about.getByRole("button", { name: /^Cart/ }));
     });
     await t.step("It may be out of date", async () => {
-      await t.tap(t.page.getByRole("button", { name: "1 may be out of date" }));
+      await t.tap(t.page.getByRole("button", { name: /^To review: \d+$/ }));
+      await t.tap(t.page.getByRole("menuitemcheckbox", { name: "1 may be out of date" }));
       await t.see(t.page.getByRole("region", { name: "May be out of date" }));
       await t.see(t.page.getByRole("region", { name: "May be out of date" }).getByText("src/checkout"));
     });
@@ -168,7 +169,7 @@ export default {
     });
     await t.step("Dark", async () => {
       await t.theme("dark");
-      await t.tap(t.page.getByRole("button", { name: "Tidy", exact: true }));
+      await t.more("Tidy");
       await t.see(t.page.getByRole("dialog", { name: "Tidy suggestions" }).getByText("Nothing to tidy"));
     });
   },
@@ -180,9 +181,10 @@ export default {
       if (await t.page.getByRole("region", { name: "Repo meta" }).count()) throw new Error("repo meta shows before it's asked for");
     });
     await t.step("Show repo meta", async () => {
-      await t.tap(t.page.getByRole("button", { name: "1 repo meta hidden" }));
+      await t.more("Show repo meta");
       await t.see(t.page.getByRole("region", { name: "Repo meta" }).getByText("MIT License"));
-      await t.tap(t.page.getByRole("button", { name: "Hide repo meta" }));
+      await t.more("Show repo meta");
+      await t.page.getByRole("region", { name: "Repo meta" }).waitFor({ state: "detached" });
     });
     await t.step("A copy with no docs drafts starter docs by itself", async () => {
       const reply = docsBlock([
@@ -363,7 +365,9 @@ export default {
       await t.tap(orders());
       await t.see(flag(), 20_000);
       await t.see(flag().getByText(/limit: int = 50/).first());
-      await t.see(t.page.getByRole("button", { name: "1 paragraph out of date" }));
+      await t.tap(t.page.getByRole("button", { name: /^To review: \d+$/ }));
+      await t.see(t.page.getByRole("menuitemcheckbox", { name: "1 paragraph out of date" }));
+      await t.page.keyboard.press("Escape");
     });
     await t.step("threadline docs check and the docs_check tool", async () => {
       const r = await check();
@@ -494,7 +498,11 @@ export default {
       writeFileSync(service, readFileSync(service, "utf8").replace("return [o for o in ORDERS if status is None or o.status == status]", "return [o for o in ORDERS if status is None or o.status == status.lower()]"));
       git(t.repo, "commit", "-qam", "Match the status in any case");
       await t.page.reload();
-      await t.see(t.page.getByRole("button", { name: "1 paragraph out of date" }), 30_000);
+      await t.see(t.page.getByRole("button", { name: /^To review: \d+$/ }), 30_000);
+      await t.until(async () => (await t.rpc("docs.get", { repo: t.repo })).docs.some((d) => d.stale_pins === 1), { what: "the stale paragraph", timeout: 30_000 });
+      await t.tap(t.page.getByRole("button", { name: /^To review: \d+$/ }));
+      await t.see(t.page.getByRole("menuitemcheckbox", { name: "1 paragraph out of date" }), 30_000);
+      await t.page.keyboard.press("Escape");
       await t.tap(tab());
       await t.tap(t.page.getByRole("button", { name: /^Orders/ }).first());
       await t.see(t.page.getByRole("region", { name: "The code this paragraph describes changed" }), 20_000);
@@ -658,7 +666,7 @@ export default {
         return !v.reading_code && v.wiki.length > 0;
       }, { what: "the generated pages", timeout: 30_000 });
       await t.page.reload();
-      await t.tap(t.page.getByRole("button", { name: "Export site" }));
+      await t.more("Export site");
       await t.see(dialog());
     });
     await t.step("A preview with the sidebar, nothing installed", async () => {
@@ -712,7 +720,7 @@ export default {
     await t.step("Dark", async () => {
       await t.page.keyboard.press("Escape");
       await t.theme("dark");
-      await t.tap(t.page.getByRole("button", { name: "Export site" }));
+      await t.more("Export site");
       await t.see(t.page.frameLocator('iframe[title="Preview"]').getByRole("heading", { name: "Orders API" }), 20_000);
     });
   },

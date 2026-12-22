@@ -16,14 +16,14 @@ import { ScreenHeader, screenStyles } from "../../shared/ScreenHeader";
 import { gapSummary, money, spent, total } from "../../shared/runCost";
 import { relativeTime } from "../../shared/time";
 import { CollectedCard } from "./Collected";
-import { useAllFeatures, useRunsByFeature } from "./data";
+import { useAllFeatures, useRunsByFeature, useUnreadDoneCount } from "./data";
 import { branchOf, filterCounts, FILTERS, inProgress, matches, rowsOf, sortRows, type Filter, type WorkRow } from "./model";
 import styles from "./Work.module.css";
 
 const text: Dict<
   | "title" | "needOne" | "needMany" | "working" | "nothing" | "summary" | "filters" | "all" | "needs" | "running" | "review" | "done"
   | "who_running" | "who_crew" | "who_terminal" | "who_queued" | "who_you" | "who_idle" | "who_done" | "emptyTitle" | "emptyBody" | "newFeature" | "none_all" | "none_needs"
-  | "none_running" | "none_review" | "none_done" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "open" | "pr" | "noBranch" | "allRepos" | "repository" | "cost" | "costTitle" | "costCell" | "reviewFinished" | "writeReport"
+  | "none_running" | "none_review" | "none_done" | "showAll" | "loadFailed" | "retry" | "slow" | "keys" | "open" | "pr" | "noBranch" | "allRepos" | "repository" | "cost" | "costTitle" | "costCell" | "reviewFinished" | "writeReport" | "doneInbox" | "doneInboxNew"
   | "source" | "src_all" | "src_native" | "src_collected" | "find" | "findLabel" | "none_found" | "clearFind" | "offerTitle" | "offerBody" | "offerAction" | "offerLater"
 > = {
   en: {
@@ -51,6 +51,8 @@ const text: Dict<
     newFeature: "New feature",
     reviewFinished: "Review finished",
     writeReport: "Write a report",
+    doneInbox: "Done inbox",
+    doneInboxNew: "Done inbox · {n} finished, not reviewed",
     none_all: "Nothing here yet.",
     none_needs: "Nothing needs you.",
     none_running: "No agent is running.",
@@ -107,6 +109,8 @@ const text: Dict<
     newFeature: "새 기능",
     reviewFinished: "끝난 작업 검토",
     writeReport: "보고서 쓰기",
+    doneInbox: "완료함",
+    doneInboxNew: "완료함 · 확인 안 한 완료 {n}개",
     none_all: "아직 작업이 없어요",
     none_needs: "나를 기다리는 일 없음",
     none_running: "실행 중인 에이전트 없음",
@@ -282,6 +286,7 @@ export function WorkScreen() {
   const selected = available.some((load) => load.repo.path === repository) ? repository : "";
   const loads = selected ? available.filter((load) => load.repo.path === selected) : available;
   const [filter, setFilter] = useState<Filter>("all");
+  const doneNew = useUnreadDoneCount(true);
   const [showCost, setShowCost] = useState(() => localStorage.getItem(COST_KEY) === "true");
   const runs = useRunsByFeature(showCost);
   const terminals = useTermAgents().data;
@@ -349,20 +354,28 @@ export function WorkScreen() {
       <ScreenHeader
         crumbs={[{ label: t("title") }]}
         right={
-          !empty && (
-            <span className={styles.headActions}>
-              <PortsLink />
+          <span className={styles.headActions}>
+            {!empty && <PortsLink />}
+            {!empty && (
               <Button kind="ghost" icon={<Icon name="docs" size={14} />} onClick={() => go({ name: "report" })}>
                 {t("writeReport")}
               </Button>
+            )}
+            <Button kind="ghost" icon={<Icon name="inbox" size={14} />} aria-label={doneNew > 0 ? t("doneInboxNew", { n: doneNew }) : undefined} onClick={() => go({ name: "done" })}>
+              {t("doneInbox")}
+              {doneNew > 0 && ` · ${doneNew}`}
+            </Button>
+            {!empty && (
               <Button kind="ghost" icon={<Icon name="eyes" size={14} />} onClick={() => go({ name: "review" })}>
                 {t("reviewFinished")}
               </Button>
+            )}
+            {!empty && (
               <Button kind="primary" icon={<Icon name="plus" size={14} />} onClick={() => go({ name: "new" })}>
                 {t("newFeature")}
               </Button>
-            </span>
-          )
+            )}
+          </span>
         }
       />
       <div className={`${screenStyles.body} ${styles.page}`}>

@@ -362,7 +362,9 @@ export default {
     await t.step("Korean, dark", async () => {
       await t.theme("dark");
       await t.lang("ko");
-      await t.tap(t.page.locator("aside").getByRole("button", { name: /^완료/ }));
+      if (await t.page.locator("aside").getByRole("button", { name: /^완료/ }).count()) throw new Error("Done stays in the sidebar with nothing left to review");
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /^전체 작업/ }));
+      await t.tap(main(t).getByRole("button", { name: "완료함" }));
       await t.see("모두 확인함");
       await t.tap(t.page.getByRole("tab", { name: /^전체/ }));
       await t.see(main(t).getByText("빌드 완료").first());
@@ -391,7 +393,7 @@ export default {
       await t.see(main(t).getByRole("button", { name: "New feature" }));
     });
     await t.step("Done is empty too", async () => {
-      await t.tap(t.page.locator("aside").getByRole("button", { name: /^Done/ }));
+      await t.tap(main(t).getByRole("button", { name: "Done inbox" }));
       await t.see("Nothing finished yet");
     });
     await t.step("Empty, Korean and dark", async () => {

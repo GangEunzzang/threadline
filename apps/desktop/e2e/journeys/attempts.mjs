@@ -154,7 +154,7 @@ export default {
       await t.goFeature(f.id);
     });
     await t.step("Workers → Try several ways with the defaults", async () => {
-      await t.tap(t.page.getByRole("button", { name: /^Workers/ }));
+      await t.pane("Workers");
       await t.tap(t.page.getByRole("button", { name: "Try several ways" }));
       const dialog = t.page.getByRole("dialog", { name: "Try several ways" });
       await dialog.getByRole("textbox", { name: "Task" }).fill("Show the balance on the home tab");
@@ -176,7 +176,7 @@ export default {
       await t.tap(t.page.getByRole("dialog", { name: "Drop all attempts?" }).getByRole("button", { name: "Drop attempts" }));
       await t.until(async () => (await attemptsOf(t, f.id)).groups[0]?.closed, { what: "the attempts to close" });
       await t.see(t.page.getByText("Dropped the attempts").first());
-      await t.tap(t.page.getByRole("button", { name: /^Workers/ }));
+      await t.pane("Workers");
       await t.see(t.page.getByRole("region", { name: "Earlier attempts" }).getByText("Dropped all 2"));
       const lead = await t.rpc("feature.get", { repo: t.repo, id: f.id });
       if (lead.last_run) throw new Error("nothing was built in the feature");
