@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { call, type RepoInfo } from "@threadline/api-client";
+import { call, type RepoInfo, type RunRecord } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useT, type Dict } from "../../shared/i18n";
 import { Notice } from "../../shared/Notice";
@@ -16,6 +16,7 @@ const text: Dict<
   | "agents" | "workingOne" | "workingMany" | "noneWorking" | "started" | "stop" | "spendIn" | "version" | "installed" | "notInstalled" | "missing"
   | "today" | "week" | "runs" | "spendHelp" | "recent" | "noRuns" | "running" | "done" | "failed" | "secs" | "mins"
   | "resources" | "build" | "design" | "specReview" | "specAsk" | "specCheck" | "docs" | "limits" | "refresh" | "limitsHelp" | "noAgents" | "compact"
+  | "tidy" | "ruleSummary" | "ruleName" | "reportWording" | "reviewReply" | "docsAnswer" | "docsSort" | "byItself" | "repoWide"
 > = {
   en: {
     agents: "Agents",
@@ -52,6 +53,15 @@ const text: Dict<
     docs: "Doc changes",
     compact: "Compact chat",
     resources: "Resources",
+    tidy: "Clean-ups for the map and docs",
+    ruleSummary: "Rule file summary",
+    ruleName: "Name for a rule",
+    reportWording: "Report wording",
+    reviewReply: "Reply to a review comment",
+    docsAnswer: "Answer from the docs",
+    docsSort: "Sorting docs",
+    byItself: "Started by Threadline",
+    repoWide: "Whole repository",
   },
   ko: {
     agents: "에이전트",
@@ -88,14 +98,45 @@ const text: Dict<
     docs: "문서 변경",
     compact: "대화 줄이기",
     resources: "리소스",
+    tidy: "지도와 문서 정리안",
+    ruleSummary: "규칙 파일 요약",
+    ruleName: "규칙 이름 짓기",
+    reportWording: "보고서 문장 다듬기",
+    reviewReply: "리뷰 댓글 답글",
+    docsAnswer: "문서에서 답 찾기",
+    docsSort: "문서 분류",
+    byItself: "Threadline이 시작",
+    repoWide: "저장소 전체",
   },
 };
 
 const PURPOSE = { build: "build", design: "design", spec_review: "specReview", spec_ask: "specAsk", verify: "specCheck", docs: "docs", compact: "compact" } as const;
+const SIDE = { tidy: "tidy", rule_summary: "ruleSummary", rule_name: "ruleName", report_wording: "reportWording", review_reply: "reviewReply", docs_answer: "docsAnswer", docs_sort: "docsSort" } as const;
 const money = (n: number) => `$${n.toFixed(2)}`;
+
+/** What the run is and who started it. A run of the whole repository has no feature to open. */
+function RunText({ r, title, meta }: { r: RunRecord; title: string; meta: string }) {
+  const go = useRoute((s) => s.go);
+  const feature = r.feature;
+  const body = (
+    <>
+      <span className={styles.rowTitle}>{title}</span>
+      <span className={styles.rowMeta}>{meta}</span>
+    </>
+  );
+  if (!feature) return <div className={styles.rowStill}>{body}</div>;
+  return (
+    <button className={styles.rowText} onClick={() => go({ name: "feature", id: feature })}>
+      {body}
+    </button>
+  );
+}
 
 export function AgentsScreen({ repo }: { repo: RepoInfo }) {
   const t = useT(text);
+  const what = (r: RunRecord) => (r.side ? t(SIDE[r.side]) : t(PURPOSE[r.purpose]));
+  const title = (r: RunRecord) => (r.feature ? `${r.feature} · ${r.title}` : what(r));
+  const meta = (r: RunRecord, when: string) => [agentName(r.agent), r.feature ? what(r) : t("repoWide"), r.auto ? t("byItself") : null, when].filter(Boolean).join(" · ");
   const secs = (ms: number | null) => (ms == null ? "" : ms < 60_000 ? t("secs", { n: Math.round(ms / 1000) }) : t("mins", { n: Math.round(ms / 60_000) }));
   const client = useQueryClient();
   const go = useRoute((s) => s.go);
@@ -130,17 +171,12 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
               {running.map((r) => (
                 <div key={`${r.feature}-${r.started_ms}`} className={styles.row}>
                   <span className={styles.pulse} aria-hidden />
-                  <button className={styles.rowText} onClick={() => go({ name: "feature", id: r.feature })}>
-                    <span className={styles.rowTitle}>
-                      {r.feature} · {r.title}
-                    </span>
-                    <span className={styles.rowMeta}>
-                      {agentName(r.agent)} · {t(PURPOSE[r.purpose])} · {t("started", { when: relativeTime(r.started_ms) })}
-                    </span>
-                  </button>
-                  <Button icon={<Icon name="stop" size={12} />} onClick={() => stop.mutate(r.feature)} disabled={stop.isPending}>
-                    {t("stop")}
-                  </Button>
+                  <RunText r={r} title={title(r)} meta={meta(r, t("started", { when: relativeTime(r.started_ms) }))} />
+                  {r.feature && !r.side && (
+                    <Button icon={<Icon name="stop" size={12} />} onClick={() => r.feature && stop.mutate(r.feature)} disabled={stop.isPending}>
+                      {t("stop")}
+                    </Button>
+                  )}
                 </div>
               ))}
             </div>
@@ -210,14 +246,7 @@ export function AgentsScreen({ repo }: { repo: RepoInfo }) {
             {list.length === 0 && <p className={styles.none}>{t("noRuns")}</p>}
             {list.slice(0, 50).map((r) => (
               <div key={`${r.feature}-${r.started_ms}`} className={styles.row}>
-                <button className={styles.rowText} onClick={() => go({ name: "feature", id: r.feature })}>
-                  <span className={styles.rowTitle}>
-                    {r.feature} · {r.title}
-                  </span>
-                  <span className={styles.rowMeta}>
-                    {agentName(r.agent)} · {t(PURPOSE[r.purpose])} · {relativeTime(r.started_ms)}
-                  </span>
-                </button>
+                <RunText r={r} title={title(r)} meta={meta(r, relativeTime(r.started_ms))} />
                 <span className={styles.num}>{secs(r.duration_ms)}</span>
                 <span className={styles.num}>{r.cost_usd != null ? money(r.cost_usd) : ""}</span>
                 <span className={r.ok === null ? styles.stateRun : r.ok ? styles.stateOk : styles.stateBad}>{r.ok === null ? t("running") : r.ok ? t("done") : t("failed")}</span>

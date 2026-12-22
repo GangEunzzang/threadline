@@ -94,7 +94,7 @@ impl App {
         let model = self.repo_config().ok().flatten().and_then(|c| c.models.get(driver.id()).cloned()).unwrap_or_default();
         let home = self.inner.ports.usage.home(driver.id(), &self.inner.ports.usage.choose(driver.id(), None, None));
         let request = RunRequest { env: Vec::new(), cwd: worktree.into(), prompt, resume_session: None, allow_commands: false, read_only: true, extra_dirs: Vec::new(), allowed_tools: Vec::new(), model, resume_at: None, fork_session: false, home, remote: None };
-        match driver.start(request, sink) {
+        match self.start_side(tl_core::housekeeping::SideKind::ReviewReply, false, Some(id), &driver, request, sink) {
             Ok(handle) => {
                 if let Ok(mut d) = self.inner.reply_drafts.lock()
                     && let Some(slot) = d.get_mut(&key)

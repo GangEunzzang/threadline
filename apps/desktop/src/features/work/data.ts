@@ -94,6 +94,7 @@ export function useRunsByFeature(enabled: boolean): Map<string, RunRecord[]> | n
   const out = new Map<string, RunRecord[]>();
   loads.forEach((l, i) => {
     for (const r of l.data ?? []) {
+      if (!r.feature) continue;
       const key = `${repos[i]?.path}#${r.feature}`;
       out.set(key, [...(out.get(key) ?? []), r]);
     }

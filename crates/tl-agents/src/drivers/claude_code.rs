@@ -4,7 +4,7 @@ use serde_json::Value;
 use std::io::Write;
 use std::process::ChildStdin;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tl_core::model::{AgentModels, ModelChoice, ModelOption};
 use crate::usage::time_ms;
 use std::path::{Path, PathBuf};
@@ -62,6 +62,24 @@ impl AgentDriver for ClaudeCode {
         let mut tools: std::collections::HashMap<String, (String, Option<Value>)> = std::collections::HashMap::new();
         // Refusals are reported as they happen and again in the result; each rule is told once per run.
         let mut told = std::collections::HashSet::new();
+        let hold = Arc::new(Mutex::new(Hold::default()));
+        let (waiting, ending) = (hold.clone(), hold.clone());
+        let outer = sink.clone();
+        // The process can end, or go quiet, while a result is held back for helpers; either way the run ends with that result.
+        let sink: AgentSink = Arc::new(move |event| match event {
+            AgentEvent::Finished { ok, summary, duration_ms, cost_usd } => {
+                let Ok(mut h) = ending.lock() else { return };
+                if h.ended {
+                    return;
+                }
+                h.ended = true;
+                let (ok, summary, cost_usd) = h.held.take().unwrap_or((ok, summary, cost_usd));
+                drop(h);
+                outer(AgentEvent::Finished { ok, summary, duration_ms, cost_usd });
+            }
+            other => outer(other),
+        });
+        let watcher = (sink.clone(), turns.clone());
         let (child, stdin) = spawn(BIN, &args, crate::process::Launch::of(&req, HOME_ENV), sink, move |line, sink| {
             if let Some(summary) = compact_summary(line)
                 && let Some(AgentEvent::Compacted { before_tokens, after_tokens, .. }) = compacting.take()
@@ -105,6 +123,9 @@ impl AgentDriver for ClaudeCode {
                 }
             }
             let mut done = false;
+            if let Ok(mut h) = waiting.lock() {
+                h.heard = Instant::now();
+            }
             for event in parse_line(line) {
                 match event {
                     AgentEvent::Refused { ref rule, .. } if !told.insert(rule.clone()) => {}
@@ -115,11 +136,43 @@ impl AgentDriver for ClaudeCode {
                         if let Some(id) = last_message.take() {
                             sink(AgentEvent::Checkpoint(id));
                         }
-                        if !reader.lock().map(|mut t| t.turn_ended()).unwrap_or(true) {
+                        if reader.lock().is_ok_and(|t| t.unread > 0 && t.replayed) {
                             continue;
+                        }
+                        // Claude Code reports a result each time it goes idle, and again after a background helper wakes it.
+                        let watch = match waiting.lock() {
+                            Ok(mut h) if !h.open.is_empty() => {
+                                h.held = Some((ok, summary.clone(), cost_usd));
+                                Some(!std::mem::replace(&mut h.watched, true))
+                            }
+                            _ => None,
+                        };
+                        if let Some(first) = watch {
+                            if first {
+                                watch_hold(waiting.clone(), watcher.0.clone(), watcher.1.clone(), started);
+                            }
+                            continue;
+                        }
+                        if let Ok(mut t) = reader.lock() {
+                            t.turn_ended();
+                        }
+                        if let Ok(mut h) = waiting.lock() {
+                            h.held = None;
                         }
                         done = true;
                         sink(AgentEvent::Finished { ok, summary, duration_ms: started.elapsed().as_millis() as u64, cost_usd });
+                    }
+                    AgentEvent::TaskStarted { ref id, .. } => {
+                        if let Ok(mut h) = waiting.lock() {
+                            h.open.insert(id.clone());
+                        }
+                        sink(event);
+                    }
+                    AgentEvent::TaskFinished { ref id, .. } => {
+                        if let Ok(mut h) = waiting.lock() {
+                            h.open.remove(id);
+                        }
+                        sink(event);
                     }
                     compacted @ AgentEvent::Compacted { .. } => compacting = Some(compacted),
                     other => sink(other),
@@ -281,6 +334,51 @@ impl Context {
             _ => None,
         }
     }
+}
+
+/// How long a held result waits with nothing heard from the agent: while helpers run, and once the last one ended.
+const HOLD_LIMIT: Duration = Duration::from_secs(600);
+const HOLD_SETTLE: Duration = Duration::from_secs(20);
+
+/// A result that came while background helpers were still running. The run is not over until they are,
+/// so the result waits for the one that follows them.
+struct Hold {
+    open: std::collections::HashSet<String>,
+    held: Option<(bool, Option<String>, Option<f64>)>,
+    heard: Instant,
+    watched: bool,
+    ended: bool,
+}
+
+impl Default for Hold {
+    fn default() -> Self {
+        Self { open: Default::default(), held: None, heard: Instant::now(), watched: false, ended: false }
+    }
+}
+
+impl Hold {
+    /// True when the held result has waited long enough to stand as the run's end.
+    fn overdue(&self, now: Instant) -> bool {
+        self.held.is_some() && now.duration_since(self.heard) >= if self.open.is_empty() { HOLD_SETTLE } else { HOLD_LIMIT }
+    }
+}
+
+fn watch_hold(hold: Arc<Mutex<Hold>>, sink: AgentSink, turns: Arc<Mutex<Turns>>, started: Instant) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(1));
+        let Ok(h) = hold.lock() else { return };
+        if h.ended {
+            return;
+        }
+        if h.overdue(Instant::now()) {
+            drop(h);
+            if let Ok(mut t) = turns.lock() {
+                t.stdin = None;
+            }
+            sink(AgentEvent::Finished { ok: true, summary: None, duration_ms: started.elapsed().as_millis() as u64, cost_usd: None });
+            return;
+        }
+    });
 }
 
 /// Messages written to a running session. Claude Code echoes each one back once it reads it,
@@ -786,6 +884,20 @@ pub(crate) fn parse_usage(v: &Value) -> Vec<LimitWindow> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_result_waits_while_helpers_run_but_not_for_ever() {
+        let now = Instant::now();
+        let mut hold = Hold { heard: now, ..Default::default() };
+        assert!(!hold.overdue(now + HOLD_LIMIT), "nothing is held");
+        hold.open.insert("toolu_1".into());
+        hold.held = Some((true, Some("Waiting for the tests.".into()), Some(2.4)));
+        assert!(!hold.overdue(now + HOLD_SETTLE), "a helper is still running");
+        assert!(hold.overdue(now + HOLD_LIMIT));
+        hold.open.clear();
+        assert!(!hold.overdue(now + Duration::from_secs(1)), "the agent gets a moment to report what the helper found");
+        assert!(hold.overdue(now + HOLD_SETTLE));
+    }
 
     #[test]
     fn reads_the_account_limits() {
