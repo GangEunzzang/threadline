@@ -674,6 +674,227 @@ pub struct LinearView {
     pub moves: Vec<LinearAutoMove>,
 }
 
+/// What a command or an agent asks for in words: names, not Linear's ids.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LinearAsk {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub state: Option<String>,
+    /// `none`, `urgent`, `high`, `medium`, `low` or 0–4.
+    pub priority: Option<String>,
+    /// `me`, `none`, or a name, short name or email.
+    pub assignee: Option<String>,
+    pub labels: Option<Vec<String>>,
+    /// The team's key, for a new issue.
+    pub team: Option<String>,
+    /// The parent issue's key.
+    pub parent: Option<String>,
+}
+
+/// `ABC-123`: letters and digits, a dash, digits.
+pub fn looks_like_key(word: &str) -> bool {
+    word.split_once('-').is_some_and(|(team, n)| !team.is_empty() && team.chars().all(|c| c.is_ascii_alphanumeric()) && team.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+}
+
+pub const PRIORITY_NAMES: [&str; 5] = ["No priority", "Urgent", "High", "Medium", "Low"];
+
+pub fn priority_of(word: &str) -> Option<u8> {
+    match word.trim().to_lowercase().as_str() {
+        "0" | "none" | "no priority" => Some(0),
+        "1" | "urgent" => Some(1),
+        "2" | "high" => Some(2),
+        "3" | "medium" | "normal" => Some(3),
+        "4" | "low" => Some(4),
+        _ => None,
+    }
+}
+
+/// The one of `all` a word names: its exact name whatever the case, else the only one whose name contains it.
+fn named<'a, T>(all: &'a [T], word: &str, names: impl Fn(&'a T) -> Vec<&'a str>) -> Option<&'a T> {
+    let w = word.trim().to_lowercase();
+    if let Some(exact) = all.iter().find(|x| names(x).iter().any(|n| n.to_lowercase() == w)) {
+        return Some(exact);
+    }
+    let mut partial = all.iter().filter(|x| names(x).iter().any(|n| n.to_lowercase().contains(&w)));
+    match (partial.next(), partial.next()) {
+        (Some(one), None) if !w.is_empty() => Some(one),
+        _ => None,
+    }
+}
+
+impl LinearView {
+    /// An issue by its key or id, whatever the case.
+    pub fn issue(&self, key: &str) -> Option<&LinearIssue> {
+        self.issues.iter().find(|i| i.key.eq_ignore_ascii_case(key.trim()) || i.id == key)
+    }
+
+    pub fn team(&self, id: &str) -> Option<&LinearTeam> {
+        self.teams.iter().find(|t| t.id == id)
+    }
+
+    pub fn state(&self, issue: &LinearIssue) -> Option<&LinearState> {
+        self.team(&issue.team)?.states.iter().find(|s| s.id == issue.state)
+    }
+
+    fn state_name(&self, team: &str, id: &str) -> String {
+        self.team(team).and_then(|t| t.states.iter().find(|s| s.id == id)).map(|s| s.name.clone()).unwrap_or_default()
+    }
+
+    pub fn person(&self, id: Option<&str>) -> String {
+        id.and_then(|id| self.people.iter().find(|p| p.id == id)).map_or_else(|| "nobody".to_string(), |p| p.name.clone())
+    }
+
+    fn label_names(&self, ids: &[String]) -> String {
+        let all = || self.labels.iter().chain(self.teams.iter().flat_map(|t| t.labels.iter()));
+        let names: Vec<&str> = ids.iter().filter_map(|id| all().find(|l| &l.id == id).map(|l| l.name.as_str())).collect();
+        if names.is_empty() { "none".to_string() } else { names.join(", ") }
+    }
+
+    /// Turns names into Linear's ids for an issue of `team`. An unknown name is refused with the names that exist.
+    pub fn resolve(&self, team: &LinearTeam, ask: &LinearAsk) -> Result<LinearPatch, String> {
+        let mut patch = LinearPatch { title: ask.title.clone().filter(|t| !t.trim().is_empty()), description: ask.description.clone(), ..Default::default() };
+        if let Some(word) = &ask.state {
+            let state = named(&team.states, word, |s| vec![s.name.as_str()]).ok_or_else(|| format!("{} has no status \"{word}\". Its statuses: {}.", team.key, team.states.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(", ")))?;
+            patch.state = Some(state.id.clone());
+        }
+        if let Some(word) = &ask.priority {
+            patch.priority = Some(priority_of(word).ok_or_else(|| format!("\"{word}\" isn't a priority. Use none, urgent, high, medium or low."))?);
+        }
+        if let Some(word) = &ask.assignee {
+            match word.trim().to_lowercase().as_str() {
+                "none" | "nobody" | "unassigned" => patch.clear.get_or_insert_with(Vec::new).push(LinearField::Assignee),
+                "me" => patch.assignee = Some(self.workspace.as_ref().map(|w| w.me.clone()).ok_or("Linear hasn't said who you are yet.")?),
+                _ => {
+                    let person = named(&self.people, word, |p| vec![p.name.as_str(), p.handle.as_str(), p.email.as_str()]).ok_or_else(|| format!("Nobody in the workspace matches \"{word}\" alone. Use me, none, or a full name or email."))?;
+                    patch.assignee = Some(person.id.clone());
+                }
+            }
+        }
+        if let Some(words) = &ask.labels {
+            let all: Vec<&LinearLabel> = self.labels.iter().chain(team.labels.iter()).collect();
+            let mut ids = Vec::new();
+            for word in words {
+                let label = named(&all, word, |l| vec![l.name.as_str()]).ok_or_else(|| format!("{} has no label \"{word}\". Its labels: {}.", team.key, all.iter().map(|l| l.name.as_str()).collect::<Vec<_>>().join(", ")))?;
+                ids.push(label.id.clone());
+            }
+            patch.labels = Some(ids);
+        }
+        if let Some(key) = &ask.parent {
+            patch.parent = Some(self.issue(key).ok_or_else(|| format!("No issue {key} in the teams this repository shows."))?.id.clone());
+        }
+        Ok(patch)
+    }
+
+    /// A new issue from names: the team by its key, or the only team the repository shows.
+    pub fn draft(&self, ask: &LinearAsk) -> Result<LinearDraft, String> {
+        let picked: Vec<&LinearTeam> = self.teams.iter().filter(|t| self.picked.contains(&t.id)).collect();
+        let keys = || picked.iter().map(|t| t.key.as_str()).collect::<Vec<_>>().join(", ");
+        let team = match &ask.team {
+            Some(key) => picked.iter().find(|t| t.key.eq_ignore_ascii_case(key.trim())).copied().ok_or_else(|| format!("This repository doesn't show a team {key}. Its teams: {}.", keys()))?,
+            None => match picked.as_slice() {
+                [only] => *only,
+                [] => return Err("This repository shows no Linear team yet. Pick teams in Threadline → Issues.".to_string()),
+                _ => return Err(format!("Which team? This repository shows {}.", keys())),
+            },
+        };
+        let title = ask.title.clone().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).ok_or("A new issue needs a title.")?;
+        let mut fields = self.resolve(team, ask)?;
+        fields.title = None;
+        Ok(LinearDraft { team: team.id.clone(), title, template: None, fields })
+    }
+
+    /// What a patch would change on an issue, one line each, in words.
+    pub fn changes(&self, issue: &LinearIssue, patch: &LinearPatch) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Some(t) = patch.title.as_ref().filter(|t| **t != issue.title) {
+            out.push(format!("title: {} → {t}", issue.title));
+        }
+        if let Some(s) = patch.state.as_ref().filter(|s| **s != issue.state) {
+            out.push(format!("status: {} → {}", self.state_name(&issue.team, &issue.state), self.state_name(&issue.team, s)));
+        }
+        if let Some(p) = patch.priority.filter(|p| *p != issue.priority) {
+            out.push(format!("priority: {} → {}", PRIORITY_NAMES[usize::from(issue.priority.min(4))], PRIORITY_NAMES[usize::from(p.min(4))]));
+        }
+        let unassign = patch.clear.as_ref().is_some_and(|c| c.contains(&LinearField::Assignee)) && issue.assignee.is_some();
+        if unassign || patch.assignee.as_ref().is_some_and(|a| Some(a) != issue.assignee.as_ref()) {
+            out.push(format!("assignee: {} → {}", self.person(issue.assignee.as_deref()), self.person(patch.assignee.as_deref())));
+        }
+        if let Some(l) = patch.labels.as_ref().filter(|l| **l != issue.labels) {
+            out.push(format!("labels: {} → {}", self.label_names(&issue.labels), self.label_names(l)));
+        }
+        if patch.description.is_some() {
+            out.push("description: replaced".to_string());
+        }
+        if let Some(p) = &patch.parent {
+            out.push(format!("parent: {}", self.issues.iter().find(|i| &i.id == p).map_or(p.as_str(), |i| i.key.as_str())));
+        }
+        out
+    }
+
+    /// One issue as one line: key, status, priority, assignee and title.
+    pub fn line(&self, issue: &LinearIssue) -> String {
+        format!("{:<9} {:<13} {:<8} {:<16} {}", issue.key, self.state_name(&issue.team, &issue.state), PRIORITY_NAMES[usize::from(issue.priority.min(4))].replace("No priority", "-"), self.person(issue.assignee.as_deref()).replace("nobody", "-"), issue.title)
+    }
+
+    /// An issue as Markdown an agent can read in one go: its fields, description, sub-issues, relations, links and comments.
+    pub fn markdown(&self, page: &LinearIssuePage) -> String {
+        let i = &page.issue;
+        let team = self.team(&i.team);
+        let mut out = format!("# {} {}\n\n", i.key, i.title);
+        let mut fields = vec![format!("Status: {}", self.state_name(&i.team, &i.state)), format!("Priority: {}", PRIORITY_NAMES[usize::from(i.priority.min(4))]), format!("Assignee: {}", self.person(i.assignee.as_deref())), format!("Labels: {}", self.label_names(&i.labels))];
+        if let Some(c) = i.cycle.as_ref().and_then(|c| team?.cycles.iter().find(|x| &x.id == c)) {
+            fields.push(format!("Cycle: {}", c.name.clone().unwrap_or_else(|| format!("Cycle {}", c.number))));
+        }
+        if let Some(p) = i.project.as_ref().and_then(|p| self.projects.iter().find(|x| &x.id == p)) {
+            fields.push(format!("Project: {}", p.name));
+        }
+        if let Some(e) = i.estimate {
+            fields.push(format!("Estimate: {e}"));
+        }
+        if let Some(parent) = i.parent.as_ref().and_then(|p| self.issues.iter().find(|x| &x.id == p)) {
+            fields.push(format!("Parent: {} {}", parent.key, parent.title));
+        }
+        if !i.branch.is_empty() {
+            fields.push(format!("Branch: {}", i.branch));
+        }
+        fields.push(format!("Link: {}", i.url));
+        out.push_str(&fields.iter().map(|f| format!("- {f}\n")).collect::<String>());
+        if !page.description.trim().is_empty() {
+            out.push_str(&format!("\n## Description\n\n{}\n", page.description.trim()));
+        }
+        let children: Vec<&LinearIssue> = self.issues.iter().filter(|c| c.parent.as_deref() == Some(i.id.as_str())).collect();
+        if !children.is_empty() {
+            out.push_str("\n## Sub-issues\n\n");
+            out.push_str(&children.iter().map(|c| format!("- {} {} ({})\n", c.key, c.title, self.state_name(&c.team, &c.state))).collect::<String>());
+        }
+        if !page.relations.is_empty() {
+            out.push_str("\n## Relations\n\n");
+            for r in &page.relations {
+                let word = match r.kind {
+                    LinearRelationKind::Blocks => "Blocks",
+                    LinearRelationKind::BlockedBy => "Blocked by",
+                    LinearRelationKind::Related => "Related to",
+                    LinearRelationKind::Duplicate => "Duplicate of",
+                    LinearRelationKind::DuplicatedBy => "Duplicated by",
+                };
+                out.push_str(&format!("- {word} {} {}\n", r.key, r.title));
+            }
+        }
+        if !page.attachments.is_empty() {
+            out.push_str("\n## Links\n\n");
+            out.push_str(&page.attachments.iter().map(|a| format!("- [{}]({})\n", if a.title.is_empty() { &a.url } else { &a.title }, a.url)).collect::<String>());
+        }
+        if !page.comments.is_empty() {
+            out.push_str("\n## Comments\n");
+            for c in &page.comments {
+                let reply = if c.parent.is_some() { " (reply)" } else { "" };
+                out.push_str(&format!("\n**{}**{reply}:\n\n{}\n", self.person(c.user.as_deref()), c.body.trim()));
+            }
+        }
+        out.trim_end().to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -802,5 +1023,80 @@ mod tests {
         assert_eq!(LinearSignal::of([Draft]), None);
         assert_eq!(LinearSignal::of([Closed]), None);
         assert_eq!(LinearSignal::of([]), None);
+    }
+
+    fn workspace() -> LinearView {
+        let mut team = team();
+        team.key = "ABC".into();
+        team.labels = vec![LinearLabel { id: "l-design".into(), name: "Design".into(), color: String::new() }];
+        let person = |id: &str, name: &str, handle: &str| LinearPerson { id: id.into(), name: name.into(), handle: handle.into(), email: format!("{handle}@acme.dev"), avatar: None, active: true };
+        LinearView {
+            link: LinearLink::Connected,
+            workspace: Some(LinearWorkspace { name: "Acme".into(), url_key: "acme".into(), me: "u1".into() }),
+            people: vec![person("u1", "Ada Lovelace", "ada"), person("u2", "Grace Hopper", "grace"), person("u3", "Grace Murray", "gm")],
+            teams: vec![team],
+            picked: vec!["t1".into()],
+            labels: vec![LinearLabel { id: "l-bug".into(), name: "Bug".into(), color: String::new() }],
+            issues: vec![LinearIssue { id: "1".into(), key: "ABC-1".into(), title: "Bulk export".into(), state: "todo".into(), team: "t1".into(), assignee: Some("u2".into()), priority: 3, labels: vec!["l-bug".into()], ..Default::default() }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn names_become_ids_and_an_unknown_name_is_refused_with_what_exists() {
+        let view = workspace();
+        let team = &view.teams[0];
+        let ask = LinearAsk { state: Some("in review".into()), priority: Some("High".into()), assignee: Some("me".into()), labels: Some(vec!["design".into(), "bug".into()]), ..Default::default() };
+        let patch = view.resolve(team, &ask).expect("resolve");
+        assert_eq!((patch.state.as_deref(), patch.priority, patch.assignee.as_deref(), patch.labels.as_deref()), (Some("review"), Some(2), Some("u1"), Some(&["l-design".to_string(), "l-bug".to_string()][..])));
+        assert_eq!(view.resolve(team, &LinearAsk { state: Some("prog".into()), ..Default::default() }).expect("partial").state.as_deref(), Some("prog"));
+        assert_eq!(view.resolve(team, &LinearAsk { assignee: Some("none".into()), ..Default::default() }).expect("clear").clear, Some(vec![LinearField::Assignee]));
+        assert_eq!(view.resolve(team, &LinearAsk { assignee: Some("grace@acme.dev".into()), ..Default::default() }).expect("email").assignee.as_deref(), Some("u2"));
+        assert!(view.resolve(team, &LinearAsk { assignee: Some("grace".into()), ..Default::default() }).expect("exact handle").assignee.as_deref() == Some("u2"));
+        assert!(view.resolve(team, &LinearAsk { assignee: Some("Grace M".into()), ..Default::default() }).is_ok());
+        assert!(view.resolve(team, &LinearAsk { assignee: Some("gra".into()), ..Default::default() }).is_err());
+        let err = view.resolve(team, &LinearAsk { state: Some("Blocked".into()), ..Default::default() }).expect_err("no such status");
+        assert!(err.contains("ABC has no status \"Blocked\"") && err.contains("In Review"), "{err}");
+        assert!(view.resolve(team, &LinearAsk { priority: Some("asap".into()), ..Default::default() }).is_err());
+        assert!(view.resolve(team, &LinearAsk { labels: Some(vec!["nope".into()]), ..Default::default() }).is_err());
+    }
+
+    #[test]
+    fn a_change_is_told_in_words_before_it_is_made() {
+        let view = workspace();
+        let issue = &view.issues[0];
+        let patch = view.resolve(&view.teams[0], &LinearAsk { state: Some("In Review".into()), priority: Some("urgent".into()), assignee: Some("me".into()), labels: Some(vec!["Design".into()]), ..Default::default() }).expect("resolve");
+        assert_eq!(view.changes(issue, &patch), ["status: Todo → In Review", "priority: Medium → Urgent", "assignee: Grace Hopper → Ada Lovelace", "labels: Bug → Design"]);
+        let same = view.resolve(&view.teams[0], &LinearAsk { state: Some("todo".into()), priority: Some("3".into()), ..Default::default() }).expect("resolve");
+        assert!(view.changes(issue, &same).is_empty());
+        assert_eq!(view.changes(issue, &LinearPatch { clear: Some(vec![LinearField::Assignee]), ..Default::default() }), ["assignee: Grace Hopper → nobody"]);
+    }
+
+    #[test]
+    fn a_new_issue_needs_a_title_and_a_team_it_can_tell() {
+        let mut view = workspace();
+        let draft = view.draft(&LinearAsk { title: Some(" Retry exports ".into()), priority: Some("low".into()), ..Default::default() }).expect("draft");
+        assert_eq!((draft.team.as_str(), draft.title.as_str(), draft.fields.priority, draft.fields.title.as_deref()), ("t1", "Retry exports", Some(4), None));
+        assert!(view.draft(&LinearAsk::default()).expect_err("no title").contains("title"));
+        assert!(view.draft(&LinearAsk { title: Some("x".into()), team: Some("OPS".into()), ..Default::default() }).expect_err("unknown team").contains("ABC"));
+        view.picked.clear();
+        assert!(view.draft(&LinearAsk { title: Some("x".into()), ..Default::default() }).is_err());
+    }
+
+    #[test]
+    fn an_issue_reads_as_one_page_of_markdown() {
+        let view = workspace();
+        let page = LinearIssuePage {
+            issue: view.issues[0].clone(),
+            description: "## Why\n\nBecause.".into(),
+            comments: vec![LinearComment { id: "c1".into(), body: "Stream it.".into(), user: Some("u1".into()), parent: None, url: String::new(), created_ms: 0, edited_ms: None }],
+            relations: vec![LinearRelation { id: "r".into(), kind: LinearRelationKind::BlockedBy, issue: "9".into(), key: "ABC-9".into(), title: "Slow list".into() }],
+            ..Default::default()
+        };
+        let md = view.markdown(&page);
+        assert!(md.starts_with("# ABC-1 Bulk export\n\n- Status: Todo\n- Priority: Medium\n- Assignee: Grace Hopper\n- Labels: Bug\n"), "{md}");
+        assert!(md.contains("## Description\n\n## Why\n\nBecause.") && md.contains("- Blocked by ABC-9 Slow list") && md.ends_with("**Ada Lovelace**:\n\nStream it."), "{md}");
+        assert!(view.line(&view.issues[0]).starts_with("ABC-1     Todo          Medium   Grace Hopper     Bulk export"), "{}", view.line(&view.issues[0]));
+        assert!(looks_like_key("ABC-123") && looks_like_key("eng2-7") && !looks_like_key("Looks-good") && !looks_like_key("-12") && !looks_like_key("ABC-"));
     }
 }

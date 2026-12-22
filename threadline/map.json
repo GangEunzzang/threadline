@@ -682,7 +682,8 @@
             "crates/tl-core/src/linear.rs",
             "crates/tl-daemon/src/linear.rs",
             "crates/tl-integrations/src/linear",
-            "apps/desktop/src/entities/linear"
+            "apps/desktop/src/entities/linear",
+            "crates/tl-cli/src/linear.rs"
           ],
           "journeys": [
             {
@@ -790,6 +791,18 @@
               ],
               "pass_when": "Nothing is moved until a move is turned on; the sheet points out Linear's own GitHub integration and both boxes start off; turning them on moves nothing that already had a pull request; a newly opened pull request moves its issue to In Review once, a person moving it back is left alone, and the merge moves it to Done; the sheet lists both moves with the reason; the report groups entries under their cycle",
               "watch_out": "Moves follow what happens after they are turned on, not what was already there.",
+              "command": "node apps/desktop/e2e/run.mjs issues"
+            },
+            {
+              "name": "Agents read and write issues with confirm",
+              "steps": [
+                "threadline linear status, list --mine, list <words> and show <KEY>",
+                "threadline linear update, comment and create without --confirm, then with it",
+                "Over MCP: linear_issues and linear_issue, then linear_update and linear_comment without and with confirm: true",
+                "Look at the Issues screen"
+              ],
+              "pass_when": "Reading never writes; update, comment and create say in words what they would do and change nothing until --confirm or confirm: true; an unknown status is refused with the team's statuses; the writes reach Linear once each and show in the Issues screen",
+              "watch_out": "Without a key, show, update and comment use the issue of the current feature or the key in the current branch name.",
               "command": "node apps/desktop/e2e/run.mjs issues"
             }
           ]

@@ -8,6 +8,7 @@ mod context_hook;
 mod device;
 mod fail;
 mod hook;
+mod linear;
 mod live;
 mod mailbox;
 mod mcp;
@@ -203,6 +204,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["report", ..] => &["all", "plain", "mark"],
         ["docs", "check", ..] => &["strict"],
         ["notion", ..] => &["dry-run", "confirm"],
+        ["linear", ..] => &["confirm", "mine", "closed"],
         ["confluence", ..] => &["dry-run", "confirm"],
         ["ask", ..] | ["docs", "ask", ..] => &["passages"],
         ["release-notes", ..] => &["write"],
@@ -362,6 +364,50 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             let v = ctx.call(Request::ContextGet { repo, query: query.join(" "), budget })?;
             let brief: tl_core::context::Briefing = parse(v.clone())?;
             Ok(Out::new(v, tl_core::context::markdown(&brief).trim_end().to_string()))
+        }
+        ["linear", rest @ ..] => {
+            let repo = ctx.repo()?;
+            let confirm = ctx.args.flag("confirm");
+            let how = "Run it again with --confirm to do it.";
+            let value = |name: &str| ctx.args.value(name).map(str::to_string);
+            let ask = tl_core::linear::LinearAsk {
+                title: value("title"),
+                description: value("description"),
+                state: value("state"),
+                priority: value("priority"),
+                assignee: value("assignee"),
+                labels: value("labels").map(|l| l.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()),
+                team: value("team"),
+                parent: value("parent"),
+            };
+            let which = linear::Which { mine: ctx.args.flag("mine"), closed: ctx.args.flag("closed"), state: ask.state.clone(), assignee: ask.assignee.clone(), query: rest.iter().skip(1).copied().collect::<Vec<_>>().join(" ") };
+            let text = value("text");
+            let mut hints: Vec<String> = Vec::new();
+            if let Ok(id) = place::feature(None)
+                && let Ok(feature) = ctx.feature(&id)
+            {
+                hints.extend(feature.issue.map(|i| i.key));
+            }
+            hints.extend(place::branch());
+            let rest: Vec<String> = rest.iter().map(|w| w.to_string()).collect();
+            let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
+            let mut call = |req: Request| ctx.call(req);
+            let said = match rest.as_slice() {
+                [] | ["status"] => linear::status(&mut call, &repo)?,
+                ["list", ..] => linear::list(&mut call, &repo, &which)?,
+                ["show"] => linear::show(&mut call, &repo, None, &hints)?,
+                ["show", key] => linear::show(&mut call, &repo, Some(key), &hints)?,
+                ["create", words @ ..] => {
+                    let ask = tl_core::linear::LinearAsk { title: ask.title.clone().or_else(|| (!words.is_empty()).then(|| words.join(" "))), ..ask };
+                    linear::create(&mut call, &repo, &ask, confirm, how)?
+                }
+                ["update"] => linear::update(&mut call, &repo, None, &hints, &ask, confirm, how)?,
+                ["update", key] => linear::update(&mut call, &repo, Some(key), &hints, &ask, confirm, how)?,
+                ["comment", key, words @ ..] if tl_core::linear::looks_like_key(key) => linear::comment(&mut call, &repo, Some(key), &hints, &text.unwrap_or_else(|| words.join(" ")), confirm, how)?,
+                ["comment", words @ ..] => linear::comment(&mut call, &repo, None, &hints, &text.unwrap_or_else(|| words.join(" ")), confirm, how)?,
+                _ => return Err(Fail::usage("Use threadline linear status, list, show, create, update or comment.")),
+            };
+            Ok(Out::new(said.data, said.text))
         }
         ["confluence"] | ["confluence", "status"] => {
             let v = match ctx.repo() {

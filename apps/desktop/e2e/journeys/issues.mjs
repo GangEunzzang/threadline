@@ -1,13 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { KEY, seed, startLinear } from "../fakes/linear.mjs";
+import { mcp, tl } from "../lib/cli.mjs";
 import { collectWithHooks, outsideHistory } from "../lib/outside.mjs";
 
 const SHOTS = process.env.LINEAR_SHOTS;
 
 /** One stand-in workspace per journey, so what one journey writes never shows in another. */
 const servers = new Map();
-const NAMES = ["Connect Linear from the Issues screen", "Work through issues with the keyboard", "Move issues on the board", "Edit an issue like a document", "Create an issue from a template", "An issue and its work in Threadline", "Start work from an issue", "Status moves only when turned on"];
+const NAMES = ["Connect Linear from the Issues screen", "Work through issues with the keyboard", "Move issues on the board", "Edit an issue like a document", "Create an issue from a template", "An issue and its work in Threadline", "Start work from an issue", "Status moves only when turned on", "Agents read and write issues with confirm"];
 for (const name of NAMES) servers.set(name, await startLinear(name === "An issue and its work in Threadline" ? seed({ key: "ENG", startAt: 41 }) : name === "Status moves only when turned on" ? seed({ key: "ENG", startAt: 41, github: true }) : seed()));
 
 const dirs = new Map();
@@ -590,6 +591,70 @@ export default {
       };
       const report = await t.rpc("report.get", { repo: t.repo, from: day(Date.now() - 2 * 86400e3), to: day(Date.now()) });
       if (!/### Cycle 12\n\n- \*\*ENG-41 /.test(report.markdown) || !report.markdown.includes("### No cycle")) throw new Error(report.markdown);
+    });
+  },
+
+  "Agents read and write issues with confirm": async (t) => {
+    const linear = servers.get(t.name);
+    const writes = () => linear.world.seen.filter((x) => ["IssueUpdate", "IssueCreate", "CommentCreate"].includes(x.op)).length;
+    await t.step("threadline linear status, list and show read without writing", async () => {
+      await connected(t, "pocket");
+      const status = (await tl(t, "", ["linear", "status"])).out;
+      if (!status.includes("Linear: connected to Acme as Ada Lovelace") || !status.includes("Teams here: Product (ABC)") || !status.includes("Status moves by Threadline: off")) throw new Error(status);
+      const mine = (await tl(t, "", ["linear", "list", "--mine"])).out;
+      if (!/ABC-1\s+In Progress\s+High\s+Ada Lovelace\s+Bulk export of orders/.test(mine) || mine.includes("ABC-3 ") || mine.includes("ABC-12")) throw new Error(mine);
+      const found = JSON.parse((await tl(t, "", ["linear", "list", "refund", "--json"])).out);
+      if ((found.result ?? found).issues.map((i) => i.key).sort().join() !== "ABC-10,ABC-11") throw new Error(JSON.stringify(found));
+      const shown = (await tl(t, "", ["linear", "show", "abc-1"])).out;
+      if (!shown.startsWith("# ABC-1 Bulk export of orders") || !shown.includes("- Status: In Progress") || !shown.includes("## Description") || !shown.includes("- Blocked by ABC-5 Slow order list above 10k rows") || !shown.includes("**Grace Hopper**:\n\nDo we cap the file size, or stream it?")) throw new Error(shown);
+      if (writes()) throw new Error("reading wrote to Linear");
+    });
+    await t.step("update, comment and create say what they would do, and do it only with --confirm", async () => {
+      const plan = (await tl(t, "", ["linear", "update", "ABC-2", "--state", "in review", "--priority", "high", "--assignee", "grace"])).out;
+      if (!plan.includes("Would change ABC-2") || !plan.includes("status: Todo → In Review") || !plan.includes("priority: Urgent → High") || !plan.includes("assignee: Ada Lovelace → Grace Hopper") || !plan.includes("Nothing was changed in Linear. Run it again with --confirm to do it.")) throw new Error(plan);
+      const note = (await tl(t, "", ["linear", "comment", "ABC-2", "Fixed in #42; ready for QA."])).out;
+      if (!note.includes("Would comment on ABC-2") || !note.includes("Fixed in #42; ready for QA.")) throw new Error(note);
+      const draft = (await tl(t, "", ["linear", "create", "Export as XLSX", "--priority", "low", "--labels", "feature"])).out;
+      if (!draft.includes("Would create in ABC: Export as XLSX") || !draft.includes("priority: low")) throw new Error(draft);
+      if (writes()) throw new Error("a command wrote to Linear without --confirm");
+      const wrong = await tl(t, "", ["linear", "update", "ABC-2", "--state", "Blocked", "--confirm"], { fails: true });
+      if (wrong.code === 0 || !`${wrong.out}${wrong.err}`.includes('ABC has no status "Blocked"') || writes()) throw new Error(JSON.stringify(wrong));
+      await tl(t, "", ["linear", "update", "ABC-2", "--state", "in review", "--confirm"]);
+      await tl(t, "", ["linear", "comment", "ABC-2", "Fixed in #42; ready for QA.", "--confirm"]);
+      const made = (await tl(t, "", ["linear", "create", "Export as XLSX", "--priority", "low", "--labels", "feature", "--confirm"])).out;
+      if (!made.includes("Created ABC-17 Export as XLSX")) throw new Error(made);
+      const two = linear.issue("ABC-2");
+      if (two.state.id !== "s-review" || !linear.world.comments.some((c) => c.issue === two.id && c.body === "Fixed in #42; ready for QA.") || linear.issue("ABC-17")?.priority !== 4 || !linear.issue("ABC-17").labelIds.includes("l-feat") || writes() !== 3) throw new Error(`writes: ${writes()}`);
+    });
+    await t.step("An agent over MCP reads freely and writes only with confirm: true", async () => {
+      const m = await mcp(t);
+      try {
+        const tools = (await m.request("tools/list")).tools;
+        const linearTools = tools.filter((x) => x.name.startsWith("linear_"));
+        if (linearTools.map((x) => x.name).sort().join() !== "linear_comment,linear_create,linear_issue,linear_issues,linear_update") throw new Error(linearTools.map((x) => x.name).join());
+        if (!linearTools.filter((x) => x.name === "linear_issues" || x.name === "linear_issue").every((x) => x.annotations?.readOnlyHint === true)) throw new Error("a read tool isn't marked read-only");
+        const before = writes();
+        const list = await m.tool("linear_issues", { repo: t.repo, state: "In Review" });
+        if (!list.content[0].text.includes("ABC-2 ")) throw new Error(list.content[0].text);
+        const issue = await m.tool("linear_issue", { repo: t.repo, key: "ABC-2" });
+        if (!issue.content[0].text.includes("Fixed in #42; ready for QA.")) throw new Error(issue.content[0].text);
+        const plan = await m.tool("linear_update", { repo: t.repo, key: "ABC-2", state: "Done" });
+        if (!plan.content[0].text.includes("status: In Review → Done") || !plan.content[0].text.includes("confirm: true") || plan.structuredContent?.updated !== false) throw new Error(JSON.stringify(plan));
+        const say = await m.tool("linear_comment", { repo: t.repo, key: "ABC-2", body: "Merged; closing." });
+        if (say.structuredContent?.posted !== false) throw new Error(JSON.stringify(say));
+        if (writes() !== before) throw new Error("an MCP tool wrote to Linear without confirm: true");
+        await m.tool("linear_update", { repo: t.repo, key: "ABC-2", state: "Done", confirm: true });
+        await m.tool("linear_comment", { repo: t.repo, key: "ABC-2", body: "Merged; closing.", confirm: true });
+        if (linear.issue("ABC-2").state.id !== "s-done" || !linear.world.comments.some((c) => c.body === "Merged; closing.") || writes() !== before + 2) throw new Error(`writes: ${writes() - before}`);
+      } finally {
+        m.close();
+      }
+    });
+    await t.step("The Issues screen shows what the agent did", async () => {
+      await t.rpc("linear.sync", { repo: t.repo, force: true });
+      await t.tap(t.page.getByRole("tab", { name: "All issues" }));
+      await t.see(group(t, "Done").locator('[data-issue="ABC-2"]'), 20_000);
+      await t.see(row(t, "ABC-17").getByRole("button", { name: "Export as XLSX" }));
     });
   },
 };

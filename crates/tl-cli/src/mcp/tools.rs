@@ -406,6 +406,51 @@ pub const TOOLS: &[Tool] = &[
         run: notion_publish,
     },
     Tool {
+        name: "linear_issues",
+        title: "List Linear issues",
+        description: "Issues of the Linear teams this repository shows, from what Threadline keeps on this Mac: key, status, priority, assignee, title, link and suggested branch. Open issues unless `closed` is true. `mine` keeps yours; `state` a status by name; `assignee` a person (`me`, `none`, a name or email); `query` words in the title or key. Read-only.",
+        schema: || schema(json!({ "mine": { "type": "boolean" }, "closed": { "type": "boolean" }, "state": { "type": "string" }, "assignee": { "type": "string" }, "query": { "type": "string" } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: linear_issues,
+    },
+    Tool {
+        name: "linear_issue",
+        title: "Read a Linear issue",
+        description: "One Linear issue as Markdown: status, priority, assignee, labels, cycle, project, description, sub-issues, relations, links and comments. `key` is like ABC-123; without it, the issue of the feature you are in or the one your branch names. Read-only.",
+        schema: || schema(json!({ "key": { "type": "string" } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: linear_issue,
+    },
+    Tool {
+        name: "linear_create",
+        title: "Create a Linear issue",
+        description: "Creates an issue in Linear, visible to the whole team. Without `confirm: true` it only says what would be created. `title` is needed; `team` is the team key when the repository shows several; `state`, `assignee` (`me`, a name or email) and `labels` are given by name, `priority` as none, urgent, high, medium or low, `parent` as an issue key. Ask the person before confirming.",
+        schema: || schema(json!({ "title": { "type": "string" }, "description": { "type": "string", "description": "Markdown" }, "team": { "type": "string" }, "state": { "type": "string" }, "priority": { "type": "string" }, "assignee": { "type": "string" }, "labels": { "type": "array", "items": { "type": "string" } }, "parent": { "type": "string" }, "confirm": { "type": "boolean", "description": "Must be true to write to Linear. Leave it out to see what would be created." } }), &["title"]),
+        read_only: false,
+        destructive: false,
+        run: linear_create,
+    },
+    Tool {
+        name: "linear_update",
+        title: "Change a Linear issue",
+        description: "Changes an issue in Linear, visible to the whole team: `title`, `description` (replaces it), `state`, `priority`, `assignee` (`me`, `none`, a name or email) and `labels` (replaces them), each by name. Without `confirm: true` it only lists what would change, as `status: Todo → In Review`. `key` is like ABC-123; without it, the issue of your feature or branch. Ask the person before confirming.",
+        schema: || schema(json!({ "key": { "type": "string" }, "title": { "type": "string" }, "description": { "type": "string" }, "state": { "type": "string" }, "priority": { "type": "string" }, "assignee": { "type": "string" }, "labels": { "type": "array", "items": { "type": "string" } }, "confirm": { "type": "boolean", "description": "Must be true to write to Linear. Leave it out to see what would change." } }), &[]),
+        read_only: false,
+        destructive: false,
+        run: linear_update,
+    },
+    Tool {
+        name: "linear_comment",
+        title: "Comment on a Linear issue",
+        description: "Posts a comment on a Linear issue as the person, visible to the whole team. Without `confirm: true` it only shows the comment. `body` is Markdown. `key` is like ABC-123; without it, the issue of your feature or branch. Ask the person before confirming.",
+        schema: || schema(json!({ "key": { "type": "string" }, "body": { "type": "string" }, "confirm": { "type": "boolean", "description": "Must be true to post. Leave it out to see the comment first." } }), &["body"]),
+        read_only: false,
+        destructive: false,
+        run: linear_comment,
+    },
+    Tool {
         name: "ask_docs",
         title: "Ask the docs",
         description: "Answers a question about the repository from its docs, generated reference, wiki, rules, decisions and code. Passages are found by full-text search on this Mac; Threadline's agent answers from them only and cites each as [n] with file and line, or says it is not found rather than guessing. `passages_only` skips the agent and returns the ranked passages, which is faster when you can read them yourself.",
@@ -2082,6 +2127,68 @@ fn notion_publish(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
     }
     let done = s.call(Request::NotionPublish { repo, paths: wanted, confirm: true, wait: Some(true) })?;
     Ok(Reply::new(show::notion_published(&done), done))
+}
+
+const LINEAR_CONFIRM: &str = "Call again with confirm: true to do it, once the person agrees.";
+
+fn linear_ask(args: &Value) -> tl_core::linear::LinearAsk {
+    let word = |key: &str| text(args, key).map(str::to_string);
+    tl_core::linear::LinearAsk {
+        title: word("title"),
+        description: args.get("description").and_then(Value::as_str).map(str::to_string),
+        state: word("state"),
+        priority: word("priority"),
+        assignee: word("assignee"),
+        labels: args.get("labels").and_then(Value::as_array).map(|a| a.iter().filter_map(|l| l.as_str().map(str::to_string)).collect()),
+        team: word("team"),
+        parent: word("parent"),
+    }
+}
+
+/// Where the agent is working, for the issue it means when it names none: its feature's issue, then its branch.
+fn linear_hints(s: &mut Session, repo: &str) -> Vec<String> {
+    let mut hints = Vec::new();
+    if let Ok(id) = place::feature(None)
+        && let Ok(feature) = s.feature(repo, &id)
+    {
+        hints.extend(feature.issue.map(|i| i.key));
+    }
+    hints.extend(place::branch());
+    hints
+}
+
+fn linear_issues(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let which = crate::linear::Which { mine: flag(args, "mine"), closed: flag(args, "closed"), state: text(args, "state").map(str::to_string), assignee: text(args, "assignee").map(str::to_string), query: text(args, "query").unwrap_or_default().to_string() };
+    let said = crate::linear::list(&mut |req| s.call(req), &repo, &which)?;
+    Ok(Reply::new(said.text, said.data))
+}
+
+fn linear_issue(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let hints = linear_hints(s, &repo);
+    let said = crate::linear::show(&mut |req| s.call(req), &repo, text(args, "key"), &hints)?;
+    Ok(Reply::new(said.text, said.data))
+}
+
+fn linear_create(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let said = crate::linear::create(&mut |req| s.call(req), &repo, &linear_ask(args), args["confirm"] == true, LINEAR_CONFIRM)?;
+    Ok(Reply::new(said.text, said.data))
+}
+
+fn linear_update(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let hints = linear_hints(s, &repo);
+    let said = crate::linear::update(&mut |req| s.call(req), &repo, text(args, "key"), &hints, &linear_ask(args), args["confirm"] == true, LINEAR_CONFIRM)?;
+    Ok(Reply::new(said.text, said.data))
+}
+
+fn linear_comment(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let hints = linear_hints(s, &repo);
+    let said = crate::linear::comment(&mut |req| s.call(req), &repo, text(args, "key"), &hints, need(args, "body")?, args["confirm"] == true, LINEAR_CONFIRM)?;
+    Ok(Reply::new(said.text, said.data))
 }
 
 fn release_notes(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
