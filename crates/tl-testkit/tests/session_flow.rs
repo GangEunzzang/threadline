@@ -489,6 +489,53 @@ fn terminal_preview_and_attachments() {
     assert!(prompt.contains("Attached files") && prompt.contains("/tmp/shots/login.png"));
 }
 
+/// Answers each run with the next reply, last one first.
+struct Replies(Mutex<Vec<String>>);
+
+impl tl_core::ports::AgentDriver for Replies {
+    fn id(&self) -> &'static str {
+        "claude_code"
+    }
+    fn label(&self) -> &'static str {
+        "Replies"
+    }
+    fn detect(&self) -> tl_core::ports::Detection {
+        tl_core::ports::Detection { agent: "claude_code".into(), label: "Replies".into(), installed: true, version: None, live_input: false }
+    }
+    fn start(&self, _req: tl_core::ports::RunRequest, sink: tl_core::ports::AgentSink) -> tl_core::ports::PortResult<Box<dyn tl_core::ports::RunHandle>> {
+        let summary = self.0.lock().expect("lock").pop();
+        sink(AgentEvent::Finished { ok: true, summary, duration_ms: 10, cost_usd: None });
+        Ok(Box::new(Never))
+    }
+}
+
+#[test]
+fn drafts_describe_the_change_not_the_last_reply() {
+    let repo = std::env::temp_dir().join(format!("tl-draft-words-{}", std::process::id()));
+    std::fs::create_dir_all(repo.join(".threadline/worktrees/FEAT-1")).expect("folder");
+    let prompts: Prompts = Arc::new(Mutex::new(Vec::new()));
+    let table = "Every test passed, and no code was changed.\n\n| Run | Result |\n|---|---|\n| unit | 42 passed |";
+    let agent: Arc<dyn tl_core::ports::AgentDriver> = Arc::new(Replies(Mutex::new(vec![table.to_string(), "Moved the order helpers into totals and tax modules.".to_string()])));
+    let vcs = Arc::new(FakeVcs::default());
+    *vcs.subjects.lock().expect("lock") = ["feat: export orders", "fix: round totals", "refactor: move the tax table"].map(String::from).to_vec();
+    let (app, ..) = app_at(&repo, vec![agent], prompts, Arc::new(tl_testkit::FakeDeployer::default()), Arc::new(tl_testkit::MemoryDocs::default()), Arc::default(), None, vcs.clone(), Arc::new(MemoryConfig::default()));
+    let f = app.create_feature("Split the order helpers into modules\nThe order helpers sit in one long file.\n\n## Done when\n- Totals and tax each have a module\n").expect("creates");
+    app.approve_spec(&f.id).expect("approves");
+    app.send_message(&f.id, "Build it", SendOptions::default()).expect("builds");
+    app.send_message(&f.id, "Run every test and show me a table", SendOptions::default()).expect("runs the tests");
+
+    let draft = app.commit_draft(&f.id).expect("draft");
+    assert_eq!(draft, "refactor: split the order helpers into modules\n\nThe order helpers sit in one long file.\n\n1 file changed (1 modified) in src, +4 -1.");
+    let pr = app.pr_draft(&f.id).expect("pull request text");
+    assert!(pr.body.contains("## What changed\n\nMoved the order helpers into totals and tax modules."), "{}", pr.body);
+    assert!(!pr.body.contains("no code was changed") && !pr.body.contains('|'), "{}", pr.body);
+
+    let report = app.report(tl_core::report::Period::ThisWeek);
+    let item = report.done.iter().chain(&report.doing).find(|i| i.key == f.id.to_string()).expect("the feature is in the report");
+    assert_eq!(item.summary, "Moved the order helpers into totals and tax modules. 1 file in src.");
+    assert!(!report.markdown.contains("no code was changed"), "{}", report.markdown);
+}
+
 #[test]
 fn pull_request_text_status_feedback_and_repush() {
     let reply = "Added reasons.\n```criteria\n[{\"criterion\":\"People pick a reason\",\"status\":\"done\"}]\n```";
@@ -3284,7 +3331,7 @@ fn hand_commits_stage_parts_amend_and_rename_the_branch() {
     assert!(status.files[0].staged.is_some());
 
     let draft = app.commit_draft(&f.id).expect("draft");
-    assert_eq!(draft, "쿠폰 적용\n\nPercent codes multiply.");
+    assert_eq!(draft, "쿠폰 적용\n\n1 file changed (1 modified) in src, +4 -1.");
     app.save_config(&tl_core::RepoConfig { commit_message: Some("{id}: {title}\n\n{files}".into()), plain_branches: true, ..tl_core::RepoConfig::default() }).expect("saves");
     assert_eq!(app.commit_draft(&f.id).expect("draft"), "FEAT-1: 쿠폰 적용\n\n- src/lib.rs");
 

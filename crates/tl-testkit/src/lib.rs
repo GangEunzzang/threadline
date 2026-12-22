@@ -416,6 +416,8 @@ pub struct FakeVcs {
     pub restored: Mutex<Vec<String>>,
     pub worktrees: Mutex<Vec<String>>,
     pub commits: Mutex<Vec<String>>,
+    /// The repository's history before the feature, newest first.
+    pub subjects: Mutex<Vec<String>>,
     pub merges: Mutex<Vec<String>>,
     pub dirty: AtomicBool,
     pub snapshots: Mutex<Vec<String>>,
@@ -581,6 +583,9 @@ impl Vcs for FakeVcs {
             c.push(message.into());
         }
         Ok("c0mm1t".into())
+    }
+    fn recent_subjects(&self, _dir: &Path, _from: &str, count: u32) -> PortResult<Vec<String>> {
+        Ok(self.subjects.lock().map(|s| s.iter().take(count as usize).cloned().collect()).unwrap_or_default())
     }
     fn subject(&self, _dir: &Path, _commit: &str) -> PortResult<String> {
         Ok(self.commits.lock().ok().and_then(|c| c.last().cloned()).unwrap_or_else(|| "Earlier work".into()).lines().next().unwrap_or_default().to_string())
