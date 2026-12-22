@@ -182,7 +182,7 @@ async function readyShot(t, name, back) {
 
 const readyPanel = (t) => t.page.getByRole("alert").or(t.page.getByRole("status")).filter({ has: t.page.getByRole("list", { name: /What the runs need|실행에 필요한 것/ }) });
 
-// READY_PORT reads the real listener with lsof and ps, as the Mac has them.
+// why: installing Docker is offered only on macOS, and READY_PORT reads the real listener with lsof and ps, as the Mac has them.
 export const macOnly = [DOCKER_MISSING, READY_PORT];
 
 /** The adb starter Threadline writes, with a few steps for the shop's Home journey. */
