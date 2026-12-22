@@ -168,6 +168,11 @@ impl PullRequests for Github {
         Ok(status)
     }
 
+    fn details(&self, dir: &Path, url: &str) -> PortResult<tl_core::links::PrDetails> {
+        let v = self.json(dir, &["pr", "view", url, "--json", "number,title,body,url,headRefName,baseRefName,state,isCrossRepository"])?;
+        Ok(parse_details(&v))
+    }
+
     fn merge(&self, dir: &Path, url: &str, style: MergeStyle, auto: bool) -> PortResult<()> {
         let mut args = vec!["pr", "merge", url, style.flag()];
         if auto {
@@ -321,6 +326,20 @@ fn review_comments_path(url: &str) -> Option<String> {
 
 fn text(v: &Value, key: &str) -> String {
     v.get(key).and_then(|x| x.as_str()).unwrap_or_default().to_string()
+}
+
+pub(crate) fn parse_details(v: &Value) -> tl_core::links::PrDetails {
+    let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();
+    tl_core::links::PrDetails {
+        number: v["number"].as_u64().unwrap_or_default(),
+        title: text("title"),
+        body: text("body"),
+        url: text("url"),
+        head: text("headRefName"),
+        base: text("baseRefName"),
+        state: text("state"),
+        fork: v["isCrossRepository"].as_bool().unwrap_or(false),
+    }
 }
 
 pub(crate) fn parse_status(url: &str, v: &Value) -> PrStatus {
