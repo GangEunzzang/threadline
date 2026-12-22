@@ -676,6 +676,16 @@ pub enum Request {
     /// Asks the agent to name the rule a group of corrections amounts to.
     #[serde(rename = "rules.correction.name")]
     RulesCorrectionName { repo: String, id: String },
+    /// Decision records with their status, and decisions caught in sessions, spec answers and pull requests waiting to be written.
+    #[serde(rename = "decisions.get")]
+    DecisionsGet { repo: String },
+    /// Writes a proposal, as edited, as a decision record in the repository's style.
+    #[serde(rename = "decisions.accept")]
+    DecisionsAccept { repo: String, draft: tl_core::decisions::DecisionDraft },
+    #[serde(rename = "decisions.dismiss")]
+    DecisionsDismiss { repo: String, id: String },
+    #[serde(rename = "decisions.status")]
+    DecisionsStatus { repo: String, path: String, status: tl_core::decisions::DecisionStatus },
     #[serde(rename = "context.get")]
     ContextGet { repo: String, #[serde(default)] query: String, #[serde(default)] #[ts(optional)] budget: Option<u32> },
     /// The few lines an agent gets when a session starts in the repository; null unless the repository turned it on.

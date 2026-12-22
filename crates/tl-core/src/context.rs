@@ -79,6 +79,9 @@ pub struct Briefing {
     /// Work collected from sessions, commits and pull requests outside Threadline, when the repository collects it.
     #[serde(default)]
     pub threads: Vec<BriefItem>,
+    /// Decision records about the place asked about, accepted ones first.
+    #[serde(default)]
+    pub decisions: Vec<BriefItem>,
     pub open: Vec<BriefItem>,
     pub failing: Vec<BriefItem>,
     pub budget: u32,
@@ -98,6 +101,8 @@ pub struct Sources<'a> {
     pub history: &'a [Commit],
     /// Collected work threads, newest first.
     pub threads: &'a [BriefItem],
+    /// Decision records, accepted ones first; `paths` holds the code of their areas.
+    pub decisions: &'a [BriefItem],
     pub open: &'a [BriefItem],
     pub failing: &'a [BriefItem],
 }
@@ -256,7 +261,8 @@ fn gather(query: &str, s: &Sources) -> Briefing {
         items.iter().filter(|i| whole || near(&i.paths) || has_words(&format!("{} {}", i.what, i.detail), &words) || (target.kind == TargetKind::Issue && i.what.to_ascii_uppercase().starts_with(&target.label))).take(MAX_ITEMS).cloned().collect()
     };
     let (threads, open, failing) = (pick(s.threads), pick(s.open), pick(s.failing));
-    Briefing { query: query.trim().to_string(), target, rules, docs, changes, threads, open, failing, budget: 0, tokens: 0, trimmed: false }
+    let decisions: Vec<BriefItem> = s.decisions.iter().filter(|d| (!whole && near(&d.paths)) || has_words(&format!("{} {}", d.what, d.detail), &words) || (whole && !d.paths.is_empty())).take(MAX_ITEMS).cloned().collect();
+    Briefing { query: query.trim().to_string(), target, rules, docs, changes, threads, decisions, open, failing, budget: 0, tokens: 0, trimmed: false }
 }
 
 /// A rough token count: four bytes a token, which also holds for Korean text.
@@ -334,10 +340,11 @@ pub fn markdown(b: &Briefing) -> String {
     section("Rules (most specific first)", b.rules.iter().flat_map(|r| std::iter::once(rule_head(r)).chain(r.lines.iter().map(|l| format!("  - {l}")))).collect());
     section("Docs", b.docs.iter().map(doc_line).collect());
     section("Recent changes", b.changes.iter().map(change_line).collect());
+    section("Decisions", b.decisions.iter().map(item_line).collect());
     section("Work threads", b.threads.iter().map(item_line).collect());
     section("Open work", b.open.iter().map(item_line).collect());
     section("Failing checks", b.failing.iter().map(item_line).collect());
-    if b.rules.is_empty() && b.docs.is_empty() && b.changes.is_empty() && b.threads.is_empty() && b.open.is_empty() && b.failing.is_empty() {
+    if b.rules.is_empty() && b.docs.is_empty() && b.changes.is_empty() && b.threads.is_empty() && b.decisions.is_empty() && b.open.is_empty() && b.failing.is_empty() {
         out.push_str("\nThreadline has nothing on this yet: no rule, doc, commit or open work matches.\n");
     }
     out.push_str(&footer(b));
@@ -393,9 +400,12 @@ pub fn brief(query: &str, budget: u32, s: &Sources) -> Briefing {
     for (i, t) in full.threads.iter().enumerate() {
         parts.push((if i < 3 { 3 } else { 5 }, 5, i, 0, tokens(&item_line(t)) + 1));
     }
+    for (i, d) in full.decisions.iter().enumerate() {
+        parts.push((if i < 3 { 2 } else { 4 }, 6, i, 0, tokens(&item_line(d)) + 1));
+    }
     parts.sort();
 
-    let trimmed_shell = Briefing { budget, trimmed: true, rules: Vec::new(), docs: Vec::new(), changes: Vec::new(), threads: Vec::new(), open: Vec::new(), failing: Vec::new(), ..full.clone() };
+    let trimmed_shell = Briefing { budget, trimmed: true, rules: Vec::new(), docs: Vec::new(), changes: Vec::new(), threads: Vec::new(), decisions: Vec::new(), open: Vec::new(), failing: Vec::new(), ..full.clone() };
     let fixed = tokens(&head(&trimmed_shell)) + tokens(&footer(&trimmed_shell)) + 8;
     let mut left = budget.saturating_sub(fixed);
     let mut kept: Vec<(u8, usize, usize)> = Vec::new();
@@ -422,6 +432,7 @@ pub fn brief(query: &str, budget: u32, s: &Sources) -> Briefing {
     out.open = full.open.iter().enumerate().filter(|(i, _)| has(3, *i, 0)).map(|(_, w)| w.clone()).collect();
     out.failing = full.failing.iter().enumerate().filter(|(i, _)| has(4, *i, 0)).map(|(_, f)| f.clone()).collect();
     out.threads = full.threads.iter().enumerate().filter(|(i, _)| has(5, *i, 0)).map(|(_, t)| t.clone()).collect();
+    out.decisions = full.decisions.iter().enumerate().filter(|(i, _)| has(6, *i, 0)).map(|(_, d)| d.clone()).collect();
     out.tokens = tokens(&markdown(&out));
     out
 }
@@ -473,6 +484,7 @@ mod tests {
         docs: Vec<DocEntry>,
         history: Vec<Commit>,
         threads: Vec<BriefItem>,
+        decisions: Vec<BriefItem>,
         open: Vec<BriefItem>,
         failing: Vec<BriefItem>,
         map: FeatureMap,
@@ -480,7 +492,7 @@ mod tests {
 
     impl Fixture {
         fn sources(&self) -> Sources<'_> {
-            Sources { rules: &self.rules, areas: &self.areas, map: &self.map, files: &self.files, docs: &self.docs, history: &self.history, threads: &self.threads, open: &self.open, failing: &self.failing }
+            Sources { rules: &self.rules, areas: &self.areas, map: &self.map, files: &self.files, docs: &self.docs, history: &self.history, threads: &self.threads, decisions: &self.decisions, open: &self.open, failing: &self.failing }
         }
     }
 
@@ -513,10 +525,21 @@ mod tests {
                 BriefItem { what: "ABC-123 Retry waiting messages".into(), detail: "in review, 2 sessions, 3 commits, PR #41".into(), paths: strs(&["app/notification"]) },
                 BriefItem { what: "ABC-200 Chat search".into(), detail: "local, 1 session, 1 commit".into(), paths: strs(&["app/chat"]) },
             ],
+            decisions: vec![BriefItem { what: "0002 Use the outbox table for retries (accepted)".into(), detail: "docs/decisions/0002-use-the-outbox-table-for-retries.md".into(), paths: strs(&["app/notification", "api/notification"]) }],
             open: vec![BriefItem { what: "FEAT-3 Retry failed sends".into(), detail: "building".into(), paths: strs(&["app/notification/outbox.py"]) }, BriefItem { what: "FEAT-4 Chat search".into(), detail: "spec".into(), paths: strs(&["app/chat/service.py"]) }],
             failing: vec![BriefItem { what: "FEAT-3 checks".into(), detail: "pytest tests/notification failed".into(), paths: strs(&["app/notification/outbox.py"]) }],
             map: FeatureMap::default(),
         }
+    }
+
+    #[test]
+    fn decisions_come_with_their_area() {
+        let f = fixture();
+        let here = brief("notification", 4000, &f.sources());
+        assert_eq!(here.decisions.len(), 1);
+        assert!(markdown(&here).contains("## Decisions\n- 0002 Use the outbox table for retries (accepted)"));
+        assert!(brief("app/chat", 4000, &f.sources()).decisions.is_empty());
+        assert_eq!(brief("outbox retries", 4000, &f.sources()).decisions.len(), 1);
     }
 
     #[test]

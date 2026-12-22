@@ -31,6 +31,7 @@ pub mod ship;
 pub mod spec;
 pub mod tidy;
 pub mod rules;
+pub mod decisions;
 pub mod usage;
 
 use std::collections::HashMap;
@@ -121,6 +122,8 @@ struct Inner {
     /// The rule files as last read, and the summaries being written.
     rules: Mutex<rules::RulesState>,
     enforce: Mutex<rules::EnforceState>,
+    /// Decision records written here, until the file index catches up.
+    decisions_written: Mutex<Vec<String>>,
     /// Whether the repository's agent was found, by agent, and when that was checked.
     agent_found: Mutex<Option<(std::time::Instant, String, bool)>>,
     queue: Mutex<map::Queue>,
@@ -224,6 +227,7 @@ impl App {
                 tidying: Mutex::new(false),
                 rules: Mutex::new(Default::default()),
                 enforce: Mutex::new(Default::default()),
+                decisions_written: Mutex::new(Vec::new()),
                 agent_found: Mutex::new(None),
                 fetched: Mutex::new(HashMap::new()),
                 pr_polls: Mutex::new(HashMap::new()),

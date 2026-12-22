@@ -173,6 +173,9 @@ pub struct RulesLocal {
     /// Names an agent gave groups of corrections, by id.
     #[serde(default)]
     pub correction_names: BTreeMap<String, String>,
+    /// Decision proposals dismissed or already written, by id.
+    #[serde(default)]
+    pub decisions_dismissed: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

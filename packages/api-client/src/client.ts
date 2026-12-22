@@ -40,6 +40,7 @@ import type { ContextHook } from "./generated/ContextHook";
 import type { RuleHere } from "./generated/RuleHere";
 import type { RulesView } from "./generated/RulesView";
 import type { EnforceView } from "./generated/EnforceView";
+import type { DecisionsView } from "./generated/DecisionsView";
 import type { CheckKind } from "./generated/CheckKind";
 import type { TidyView } from "./generated/TidyView";
 import type { SearchHit } from "./generated/SearchHit";
@@ -424,6 +425,10 @@ export type Results = {
   "rules.correction.accept": EnforceView;
   "rules.correction.dismiss": EnforceView;
   "rules.correction.name": EnforceView;
+  "decisions.get": DecisionsView;
+  "decisions.accept": DecisionsView;
+  "decisions.dismiss": DecisionsView;
+  "decisions.status": DecisionsView;
   "context.get": Briefing;
   "context.pointer": string | null;
   "context.hook": ContextHook;
