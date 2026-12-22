@@ -11,7 +11,7 @@ const text: Dict<"title" | "done" | "change"> = {
   ko: { title: "키보드 단축키", done: "완료", change: "단축키 바꾸기" },
 };
 
-const SCOPES: Scope[] = ["global", "feature", "review", "design", "replay", "terminal", "files", "composer", "commit", "map", "packs"];
+const SCOPES: Scope[] = ["global", "feature", "review", "design", "replay", "terminal", "files", "composer", "commit", "map", "packs", "gate"];
 
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   const t = useT(text);

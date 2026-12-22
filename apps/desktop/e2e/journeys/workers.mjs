@@ -1,6 +1,22 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
+const BIN = process.env.THREADLINE_CLI_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, "target"), "debug", "threadline");
+
+/** `threadline …` as the agent of feature `id` runs it. */
+function tl(t, id, ...args) {
+  return new Promise((resolve, reject) => {
+    const env = { ...process.env, THREADLINE_SOCKET: t.client.sock, THREADLINE_REPO: t.repo, THREADLINE_FEATURE: id };
+    execFile(BIN, args, { cwd: t.repo, env, timeout: 120_000 }, (err, stdout, stderr) => {
+      if (err && err.code !== 3) reject(new Error(`threadline ${args.join(" ")}: ${stderr || stdout || err.message}`.slice(0, 800)));
+      else resolve({ out: stdout.trim(), code: err?.code ?? 0 });
+    });
+  });
+}
 
 const CART_CHECK = [
   'import { readFileSync, writeFileSync } from "node:fs";',
@@ -208,6 +224,85 @@ export default {
       await t.theme("dark");
       await row(t, "Banner").waitFor();
       await row(t, "Limit").getByText("Done", { exact: true }).waitFor({ timeout: 20_000 });
+    });
+  },
+
+  "Agents message each other and wait on your decision": async (t) => {
+    await t.open(t.fixture("pocket"));
+    let lead;
+    let banner;
+    let limit;
+    const mail = (who) => t.page.getByRole("region", { name: "Messages", exact: true }).getByRole("listitem").filter({ hasText: who });
+    await t.step("A lead with a Claude Code and a Codex worker", async () => {
+      lead = await t.feature("Budget alerts\nWarn when a category goes over its budget.", { build: false });
+      t.scenario([
+        { match: "alert banner", mode: "edit", sleep_ms: 90_000, tools: [{ name: "Read", target: "mobile/src/app/index.tsx", first: true }], text: "Working on the banner." },
+        { match: "budget limit", mode: "edit", sleep_ms: 90_000, tools: [{ name: "Read", target: "mobile/app.json", first: true }], text: "Working on the limit." },
+        { mode: "plan", text: "Noted.", result: "Noted." },
+      ]);
+      banner = await t.rpc("worker.start", { repo: t.repo, parent: lead.id, title: "Banner", task: "Show an alert banner on the home screen" });
+      limit = await t.rpc("worker.start", { repo: t.repo, parent: lead.id, title: "Limit", task: "Store the budget limit", agent: "codex" });
+      await t.goFeature(lead.id);
+      await t.tap(t.page.getByRole("button", { name: /^Workers/ }));
+      await row(t, "Banner").getByText("Working", { exact: true }).waitFor();
+      await t.see("Messages");
+    });
+    await t.step("A worker reports and asks the lead from the command line", async () => {
+      const report = await tl(t, banner.id, "orchestration", "report", "Banner component drafted");
+      assert.match(report.out, new RegExp(`report to ${lead.id}`));
+      const asking = tl(t, limit.id, "orchestration", "ask", "Monthly or weekly limits?", "--timeout", "60");
+      await mail("Monthly or weekly limits?").waitFor({ timeout: 15_000 });
+      await mail("Banner component drafted").getByText("reported", { exact: true }).waitFor();
+      const inbox = await tl(t, lead.id, "orchestration", "inbox");
+      assert.match(inbox.out, /Monthly or weekly limits\?/);
+      const reply = await tl(t, lead.id, "orchestration", "reply", limit.id, "Monthly, reset on the 1st");
+      assert.match(reply.out, /answered its wait/);
+      const answered = await asking;
+      assert.equal(answered.code, 0);
+      assert.equal(answered.out, "Monthly, reset on the 1st");
+      await mail("Monthly, reset on the 1st").getByText("Answered", { exact: true }).waitFor();
+    });
+    await t.step("You message a worker from the Workers view", async () => {
+      const box = t.page.getByRole("region", { name: "Messages", exact: true });
+      await box.getByLabel("Send to").selectOption(banner.id);
+      await box.getByLabel("Message", { exact: true }).fill("Use the warning colour, not red");
+      await box.getByLabel("Message", { exact: true }).press("Enter");
+      await mail("Use the warning colour, not red").getByText("You", { exact: true }).waitFor();
+      const inbox = JSON.parse((await tl(t, banner.id, "orchestration", "inbox", "--json")).out);
+      assert.ok(inbox.result.mail.some((m) => m.text === "Use the warning colour, not red" && m.from === null), "the worker's inbox has it");
+    });
+    let gate;
+    await t.step("A worker stops for your decision", async () => {
+      gate = tl(t, banner.id, "orchestration", "gate", "Show the banner on every screen or only on Home?", "--options", "Every screen|Only Home", "--timeout", "120");
+      const card = t.page.getByRole("region", { name: /Needs your decision: Show the banner/ });
+      await card.waitFor({ timeout: 15_000 });
+      await row(t, "Banner").getByText("Needs you", { exact: true }).waitFor();
+      await t.see(t.page.getByRole("button", { name: "Decide for Banner", exact: true }));
+    });
+    await t.step("The decision waits on Brief and All work too", async () => {
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /^Brief/ }));
+      await t.page.getByRole("region", { name: /Needs your decision: Show the banner/ }).waitFor();
+      await t.tap(t.page.locator("aside").getByRole("button", { name: /^All work/ }));
+      await t.page.getByRole("region", { name: /Needs your decision: Show the banner/ }).waitFor();
+    });
+    await t.step("Dark mode", async () => {
+      await t.page.evaluate(([repo, id]) => localStorage.setItem(`threadline.view.${repo}`, JSON.stringify({ name: "workers", id })), [t.repo, lead.id]);
+      await t.theme("dark");
+      await t.page.getByRole("region", { name: /Needs your decision: Show the banner/ }).waitFor();
+      await mail("Monthly, reset on the 1st").waitFor();
+    });
+    await t.step("Pick an option with its number and the agent goes on", async () => {
+      await t.theme("light");
+      const card = t.page.getByRole("region", { name: /Needs your decision: Show the banner/ });
+      await card.getByRole("button", { name: /Every screen/ }).focus();
+      await t.page.keyboard.press("2");
+      const decided = await gate;
+      assert.equal(decided.code, 0);
+      assert.match(decided.out, /Only Home/);
+      await card.waitFor({ state: "detached", timeout: 10_000 });
+      await row(t, "Banner").getByText("Working", { exact: true }).waitFor();
+      await t.see(/You decided for Banner: Only Home/);
+      await t.rpc("workers.stop", { repo: t.repo, id: lead.id });
     });
   },
 };

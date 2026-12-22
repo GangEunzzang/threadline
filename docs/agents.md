@@ -91,6 +91,10 @@ Both talk to the Threadline background service on this Mac and start it when it 
 | `get_attempts` | The attempts side by side: state, files and lines changed, checks, last reply, recommendation | `threadline attempts FEAT-3` |
 | `compare_attempts` | A read-only agent compares the finished attempts and recommends one, with reasons | `threadline attempts compare FEAT-3` |
 | `pick_attempt` | Keep one attempt (its changes go into the feature) or drop all; other folders are removed (needs `confirm: true`) | `threadline attempts pick FEAT-5` |
+| `mail_inbox` | A feature's messages in its lead's mailbox: questions, reports, replies, notes from the person | `threadline orchestration inbox` |
+| `mail_send` | Message the lead or a worker (`send`, `report`, `reply`); it reaches its session now or on its next turn | `threadline orchestration send FEAT-4 "…"` |
+| `mail_ask` | Ask the lead (or `to`) and wait for its reply | `threadline orchestration ask "…"` |
+| `open_gate` | Stop the task for a decision only the person can make, with options | `threadline orchestration gate "…" --options "A\|B"` |
 | `hand_off` | Draft a handoff note, or hand the feature to another agent or a fresh session with it | `threadline handoff FEAT-3 --to codex` |
 | `browser_open` | Start the feature's headless browser and open a URL, else its preview | `threadline browser open [url]` |
 | `browser_navigate` | Go to a URL, back, forward or reload | `threadline browser goto <url>` / `back` / `forward` / `reload` |
@@ -339,7 +343,7 @@ With `--json`, a failed command prints `{"ok": false, "error": {"code", "message
 | `needs_confirm` | `ship` or `merge_pr` without `confirm: true` | Ask the person, then call again with `confirm: true` |
 | `failed` | Anything else | Read the message; retry once |
 
-Exit codes: 0 ok, 1 failed (also failing checks or journeys), 2 usage, 3 `ask` got no answer yet, 124 `wait` timed
+Exit codes: 0 ok, 1 failed (also failing checks or journeys), 2 usage, 3 `ask` or `gate` got no answer yet, 124 `wait` timed
 out while the work goes on.
 
 ## Inside a Threadline run
@@ -370,7 +374,30 @@ and branch, started from your branch, and its agent starts right away:
 - Read a worker's result: `threadline feature show FEAT-4` (its last reply is under "Said").
 - Bring its changes into your folder, then check them: `threadline diff FEAT-4 | git apply`
 - Write progress to the log the person sees: `threadline note "API done, starting UI"`.
+- Message a worker while it works: `threadline orchestration send FEAT-4 "Rebase on FEAT-5's result first"`. It goes
+  straight into its session when its agent takes input mid-turn, else as its next turn; an idle worker wakes up with it.
+  Claude Code and Codex workers read each other's messages the same way.
+- Read what workers sent you: `threadline orchestration inbox`. Answer a question a worker asked you with
+  `threadline orchestration reply FEAT-4 "Use the refunds table"`; a worker waiting on it gets the answer at once.
 - Send a worker more work: `threadline run FEAT-4 "Also handle expired cards"`. Stop one: `threadline stop FEAT-4`.
+
+### Message your lead (you are a worker)
+
+    threadline orchestration ask "Which table holds refunds?"      # waits for the lead's reply (--to FEAT-n, --timeout)
+    threadline orchestration report "API done, starting tests"     # progress; wakes the lead
+    threadline orchestration inbox                                 # what the lead, other workers or the person sent you
+
+A reply that comes after `ask` gave up arrives as your next message. `ask` exits 3 when no reply came.
+
+### Stop for the person's decision
+
+Some calls are not an agent's to make: dropping data, changing scope, spending money, picking between two designs.
+Open a gate; your feature waits on the person until they pick, with a card in the app and a notification:
+
+    threadline orchestration gate "Drop the legacy_orders column?" --options "Drop it|Keep it"
+
+It waits up to 10 minutes and prints the decision. If none came, it exits 3: finish your turn saying you wait for the
+decision; it arrives as your next message. Only the person resolves a gate.
 
 ### Ask (you are a worker, or you need the person)
 
@@ -406,6 +433,7 @@ arrives as your next message. When you are done, end with a short summary of wha
     threadline tidy accept <id>…       apply proposals and commit them (--all for every one); threadline tidy reject <id>… turns them down
     threadline attempts start FEAT-4   run the same task on 2–4 attempts (--agents claude,codex[:model], --prompt)
     threadline attempts FEAT-4         the attempts side by side; attempts diff/compare/pick/drop act on them
+    threadline orchestration inbox     messages to and from this feature; ask, report, reply FEAT-n, send FEAT-n, gate "…" --options "A|B"
     threadline handoff FEAT-4 --to codex  hand off with a written note (--draft prints it, --note-file sends yours)
     threadline browser open [url]      the feature's headless browser: open, goto, back, reload, snapshot, click, fill,
                                        type, select, press, scroll, screenshot, console, network, wait, tabs, tab, eval, close

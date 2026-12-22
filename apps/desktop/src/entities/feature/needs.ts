@@ -9,7 +9,7 @@ export type Need = { kind: "approve" | "decide" | "failed" | "ready"; text: stri
 const text: Dict<
   | "specWaiting" | "approveSpec" | "specEmpty" | "writeSpec" | "answerOne" | "answerMany" | "answer" | "noDesigns" | "openDesign" | "designsReady" | "pickDesign" | "designOrSkip" | "decide"
   | "runFailed" | "replyInChat" | "tellAgent" | "writeInChat" | "startBuilding" | "checksFailed" | "seeChecks" | "runChecksOn" | "runChecks"
-  | "readyToShip" | "shipIt" | "limitHit" | "limitResets" | "asked" | "permission" | "computer" | "ciFailed" | "seePr" | "prClosed"
+  | "readyToShip" | "shipIt" | "limitHit" | "limitResets" | "asked" | "permission" | "computer" | "ciFailed" | "seePr" | "prClosed" | "gate"
 > = {
   en: {
     specWaiting: "Spec waiting for your approval",
@@ -44,6 +44,7 @@ const text: Dict<
     ciFailed: "CI checks failed on the pull request",
     seePr: "See pull request",
     prClosed: "Pull request closed without merging",
+    gate: "Needs your decision: {question}",
   },
   ko: {
     specWaiting: "스펙 승인을 기다려요",
@@ -78,6 +79,7 @@ const text: Dict<
     ciFailed: "PR의 CI 점검에 실패했어요",
     seePr: "PR 보기",
     prClosed: "PR이 병합되지 않고 닫혔어요",
+    gate: "결정 필요: {question}",
   },
 };
 
@@ -105,6 +107,7 @@ export function needOf(f: FeatureView): Need | null {
     if (f.reviewing) return { kind: "approve", text: t("specWaiting"), action: t("approveSpec"), tab: "spec" };
     return { kind: "approve", text: t("specWaiting"), action: t("approveSpec"), tab: "spec", approve: true };
   }
+  if (f.gate) return { kind: "decide", text: t("gate", { question: f.gate.question }), action: t("decide"), tab: "changes", chat: true };
   if (f.asked) {
     const text =
       f.asked.kind === "question" ? t("asked", { question: f.asked.text }) : f.asked.kind === "computer" ? t("computer", { app: f.asked.text }) : t("permission", { what: f.asked.text });

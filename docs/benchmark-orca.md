@@ -46,6 +46,7 @@ Feature IDs point to [features.md](features.md).
 | Search the full text of every agent session, across repositories, from the app and the CLI | APP-30 (covered; also over MCP, and it opens the hit at the message) |
 | Start a workspace from a pull request or issue address, and attach references (URLs, issue keys) to find work by | INT-9, INT-10 (covered) |
 | Hand a session to another agent (or a fresh one) in the same worktree with a written handoff note, also when an agent hits its limit | BD-12 (covered) |
+| Orchestration messages between agents (ask, report, reply, send, inbox), waking the recipient, and decision gates that hold a task until the person picks | BD-13, BD-14 (covered; one mailbox per lead feature, shown in the Workers view, with gate cards in Workers, All work and the Brief) |
 | One list of MCP servers for every agent, and skills installed and shared in one place | APP-35 (covered; writes each agent's own settings with a diff and undo, secrets in the Keychain) |
 
 ## Take for operations before the first public release

@@ -28,3 +28,11 @@ export function useStopAll(repo: string, id: FeatureId) {
     onSuccess: () => client.invalidateQueries({ queryKey: keys.workers(repo, id) }),
   });
 }
+
+export function useSendMail(repo: string, lead: FeatureId) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ to, text }: { to: FeatureId; text: string }) => call("mail.send", { repo, to, kind: "send", text }),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.workers(repo, lead) }),
+  });
+}

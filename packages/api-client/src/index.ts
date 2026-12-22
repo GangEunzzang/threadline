@@ -1,5 +1,12 @@
 export { call, daemonConnected, onDaemonEvent, onDaemonStatus, heartbeat, recordCrash, RpcError, type Method, type Results, type ParamsOf } from "./client";
 export type { DaemonEvent } from "./generated/DaemonEvent";
+export type { Mail } from "./generated/Mail";
+export type { MailKind } from "./generated/MailKind";
+export type { MailAsked } from "./generated/MailAsked";
+export type { Delivery } from "./generated/Delivery";
+export type { Inbox } from "./generated/Inbox";
+export type { GateView } from "./generated/GateView";
+export type { GateOpened } from "./generated/GateOpened";
 export type { AttemptAgent } from "./generated/AttemptAgent";
 export type { AttemptSpec } from "./generated/AttemptSpec";
 export type { AttemptView } from "./generated/AttemptView";

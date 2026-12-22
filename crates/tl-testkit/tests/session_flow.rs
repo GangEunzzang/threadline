@@ -2546,6 +2546,73 @@ fn a_lead_starts_a_worker_that_asks_and_gets_its_answer() {
 }
 
 #[test]
+fn the_lead_and_its_workers_message_each_other_and_wait_on_the_persons_decision() {
+    use std::time::Duration;
+    use tl_app::orchestration::WorkerRequest;
+    use tl_core::mailbox::{Delivery, MailKind};
+    use tl_core::orchestration::{LogKind, WorkState};
+    let (app, agent, lead) = held(true);
+    let w = app.start_worker(&lead, WorkerRequest { task: "Add the refunds API".into(), ..WorkerRequest::default() }).expect("starts").id;
+    let received = |needle: &str| agent.received.lock().expect("lock").iter().any(|m| m.contains(needle));
+
+    let report = app.send_mail(Some(&w), &lead, MailKind::Report, "Half done", None).expect("reports");
+    assert_eq!(report.delivery, Delivery::Live, "the running lead gets it in its session");
+    assert!(received("Progress from FEAT-2 (worker, Claude Code):\nHalf done"));
+    assert_eq!(app.send_mail(None, &w, MailKind::Send, "Keep it small", None).expect("sends").delivery, Delivery::Live);
+    assert!(received("Message from the person:\nKeep it small"));
+    assert!(app.send_mail(Some(&w), &w, MailKind::Send, "me", None).is_err(), "not to itself");
+    let stranger = app.create_feature("Something else").expect("creates").id;
+    assert!(app.send_mail(Some(&w), &stranger, MailKind::Send, "hi", None).is_err(), "only within the team");
+
+    let asker = {
+        let (app, w) = (app.clone(), w.clone());
+        std::thread::spawn(move || app.ask_agent(&w, None, "Which table holds refunds?", Duration::from_secs(5)))
+    };
+    until(|| app.inbox(&lead, false).is_ok_and(|i| i.mail.iter().any(|m| m.kind == MailKind::Ask)));
+    assert!(received("Question from FEAT-2") && received("threadline orchestration reply FEAT-2"));
+    assert_eq!(WorkState::of(&app.feature(&w).expect("loads")), WorkState::Working, "asking the lead doesn't wait on you");
+    let reply = app.send_mail(Some(&lead), &w, MailKind::Reply, "The refunds table", None).expect("replies");
+    assert_eq!(reply.delivery, Delivery::Answered);
+    let (asked, answer) = asker.join().expect("joins").expect("asks");
+    assert_eq!((asked.to, answer.as_deref()), (lead.clone(), Some("The refunds table")));
+
+    let inbox = app.inbox(&lead, true).expect("inbox");
+    assert_eq!((inbox.mail.len(), inbox.unread), (3, 0));
+    assert_eq!(app.inbox(&lead, false).expect("again").unread, 0, "read once listed");
+    assert_eq!(app.inbox(&w, false).expect("worker").unread, 2);
+
+    agent.finish("API done");
+    let woke = app.send_mail(Some(&lead), &w, MailKind::Send, "Also handle partial refunds", None).expect("wakes");
+    assert_eq!(woke.delivery, Delivery::Started);
+    assert!(agent.prompts.lock().expect("lock").last().expect("prompt").0.contains("Also handle partial refunds"));
+
+    let gate = {
+        let (app, w) = (app.clone(), w.clone());
+        std::thread::spawn(move || app.open_gate(&w, "Refund to the card or store credit?", &["Card".into(), "Store credit".into()], Duration::from_secs(5)))
+    };
+    until(|| app.feature(&w).is_ok_and(|f| f.gate.is_some()));
+    let waiting = app.feature(&w).expect("loads");
+    assert_eq!(WorkState::of(&waiting), WorkState::NeedsYou);
+    assert!(waiting.stages.iter().any(|s| s.say.code == "build_gate"));
+    assert!(app.open_gate(&w, "Another?", &[], Duration::ZERO).is_err(), "one decision at a time");
+    app.resolve_gate(&w, "Card", Some("Only for orders under 30 days")).expect("decides");
+    let (_, choice) = gate.join().expect("joins").expect("gates");
+    assert_eq!(choice.as_deref(), Some("The person decided \"Refund to the card or store credit?\": Card\nOnly for orders under 30 days"));
+    assert_eq!(WorkState::of(&app.feature(&w).expect("loads")), WorkState::Working);
+    assert!(app.resolve_gate(&w, "Card", None).is_err(), "already decided");
+
+    let (_, none) = app.open_gate(&w, "Ship today?", &["Yes".into(), "No".into()], Duration::ZERO).expect("opens without waiting");
+    assert_eq!(none, None);
+    app.resolve_gate(&w, "No", None).expect("decides later");
+    assert!(received("The person decided \"Ship today?\": No"), "a decision after the wait goes into the session");
+
+    let view = app.workers(&lead).expect("view");
+    assert_eq!(view.mail.len(), 5);
+    let kinds: Vec<LogKind> = view.log.iter().map(|l| l.kind).filter(|k| matches!(k, LogKind::Gate | LogKind::Decided)).collect();
+    assert_eq!(kinds, [LogKind::Gate, LogKind::Decided, LogKind::Gate, LogKind::Decided]);
+}
+
+#[test]
 fn workers_wait_for_their_dependencies_and_a_free_slot_and_nest_three_deep() {
     use tl_app::orchestration::WorkerRequest;
     use tl_core::orchestration::{DropReason, LogKind, WorkState};

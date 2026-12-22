@@ -1,0 +1,17 @@
+.card { box-sizing: border-box; display: flex; flex-direction: column; gap: var(--tl-space-4); min-width: 0; padding: var(--tl-space-5) var(--tl-space-6); background: var(--tl-raised); border-radius: var(--tl-radius-card); box-shadow: var(--tl-shadow); }
+.card:focus-within { box-shadow: var(--tl-shadow), inset 0 0 0 1px var(--tl-you-line); }
+.compact { padding: var(--tl-space-4) var(--tl-space-5); gap: var(--tl-space-3); }
+.head { display: flex; align-items: center; gap: var(--tl-space-3); min-width: 0; }
+.icon { display: inline-flex; flex: none; color: var(--tl-you); }
+.kicker { flex: none; color: var(--tl-sub); font-size: var(--tl-size-meta); font-weight: var(--tl-weight-medium); }
+.who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tl-muted); font-size: var(--tl-size-meta); }
+.who::before { content: "·"; margin-right: var(--tl-space-3); }
+.question { margin: 0; color: var(--tl-ink); font-size: var(--tl-size-body); font-weight: var(--tl-weight-medium); line-height: 1.5; overflow-wrap: anywhere; }
+.options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tl-space-3); }
+.num { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; margin-right: var(--tl-space-3); border-radius: var(--tl-radius-sm); box-shadow: inset 0 0 0 1px var(--tl-line); background: var(--tl-sunken); color: var(--tl-muted); font-size: var(--tl-size-micro); font-variant-numeric: tabular-nums; }
+.hint { margin-left: auto; color: var(--tl-muted); font-size: var(--tl-size-micro); white-space: nowrap; }
+.field { flex: 1; min-width: 160px; box-sizing: border-box; height: var(--tl-control); padding: 0 var(--tl-space-4); border-radius: var(--tl-radius-control); border: 1px solid var(--tl-line); background: var(--tl-raised); color: var(--tl-ink); font: inherit; font-size: var(--tl-size-body); }
+.field:focus { outline: 2px solid var(--tl-focus); outline-offset: -1px; }
+.flat { background: none; border-radius: 0; box-shadow: none; padding: var(--tl-space-5) var(--tl-space-5) var(--tl-space-5) var(--tl-space-5); }
+.flat:focus-within { box-shadow: none; background: var(--tl-hover); }
+.flat + *, * + .flat { box-shadow: inset 0 1px 0 var(--tl-line); }
