@@ -101,7 +101,7 @@ export default {
       await t.see(panel.getByText("CurrentStaff", { exact: true }));
       await t.see(panel.getByRole("region", { name: "Source: api/invoices/staff.py" }).getByText("send_invoice"));
       await t.see(panel.getByText("app/invoices/scheme/invoice.py:14"));
-      await t.see(panel.getByText(/Nothing outside this repository is known to call it/));
+      await t.see(panel.getByText(/No connected repository calls it/));
     });
     await shots(t, "endpoint");
     await t.step("A model opens where it is defined", async () => {

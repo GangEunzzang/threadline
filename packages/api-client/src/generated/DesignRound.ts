@@ -14,4 +14,8 @@ revising: string | null,
 /**
  * Every version of each revised option, oldest first; the last one per key is in `variants`.
  */
-versions: Array<VariantVersion>, };
+versions: Array<VariantVersion>, 
+/**
+ * The image this round rebuilds as an editable design, when it started from one.
+ */
+source: string | null, };

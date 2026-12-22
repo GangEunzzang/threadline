@@ -468,6 +468,16 @@ A repository with no screens still gets a map. Threadline reads the code, withou
 - **What is saved.** `threadline/domains.json` holds areas, names and folders only, so it stays a few kilobytes on a backend with thousands of endpoints. Endpoints and tables are always read from the code.
 - **Search.** ⌘K finds domains by name, endpoints by path and tables by name. From a terminal: `threadline domains`, `threadline domains show <id>`, `threadline domains find <text>` and `threadline endpoint POST /orders/{id}/refund` (the parameter can be called anything).
 
+### Connected repositories
+
+A product is usually several repositories: a backend and the web and mobile apps that call it. Connect them and the map crosses the gap.
+
+- **Connect.** Repository setup → **Connected repositories**. Repositories you have opened in Threadline that seem to belong with this one are suggested with the reason (for example “11 of shop-web’s 12 API calls reach this repository’s endpoints”); press **Connect**, or pick one from the list. Connected repositories form a project, the same one Settings → Projects shows.
+- **Called by.** Open an endpoint on the domain map: the panel lists the screens of the connected apps that call it, with repository, file and line. A call no screen reaches is listed as a module.
+- **Uses.** Open a screen on a client app's map: it lists the endpoints its code requests, each with its domain. A call no handler answers has a red dot.
+- **What a change reaches.** A feature's Ship step and a collected thread show **Reaches other repositories** when the change removes, moves or changes an endpoint (its request model, response model or guard), with the screens that call it today, and when a client change adds a call that no backend answers. From a terminal: `threadline impact`, `threadline impact <branch>` or `threadline impact main..HEAD`; it exits 1 when a screen or module is reached, so it can gate a push.
+- **How it reads.** Nothing is run. Calls are found by their shape (`fetch`, axios and ky instances, RTK Query, SWR, generated OpenAPI clients, XHR) in JavaScript and TypeScript, base URLs come from constants and env files, and `/users/${id}` meets `/users/{user_id}`. A URL built at run time is not seen.
+
 ## Releases
 
 Threadline runs your own build and deploy commands. It never hosts your app.
@@ -693,6 +703,16 @@ If you skipped design or already approved one, press **Design again** on the Des
 ## Your own mockups
 
 On the Design step, **Add an image** adds a screenshot or a Figma export as an option, which you approve like the agent's options. To have the agent follow a Figma file, paste its link in the direction. When the spec has Done-when items, each option says which of them it shows.
+
+## Starting from an image
+
+To turn a picture into a design you can keep editing, use **Start from an image** on the Design step: paste it (⌘V), drop it, or press **Choose an image…**. A screenshot, a photo of a sketch and an export from another tool all work (PNG, JPEG, WebP or GIF, up to 20 MB). The agent rebuilds what it shows as one HTML design made of real elements, using your design tokens for colors, type, radii and spacing where they are close, and the image's own values where nothing is. Write a direction when you want something changed on the way.
+
+When it is done, the image sits beside the design. **Overlay** (or **O**) puts the image over the design with a slider between the two, which shows where they differ. **Edit this design** opens the result in the design editor; the usual pins, chat revisions and **Approve** work on it too. Pasting another image on the Design step starts another round.
+
+**From an image…** in Designs does the same from anywhere: pick a feature whose spec is approved, or **A new feature**, which is named after the file. A new feature keeps the image, and its Design step offers **Rebuild as a design** once the spec is approved. **Capture as a design** in a feature's Browser pane and under a map screen's screenshot starts from what the app shows now.
+
+The agent has to read the image. If the feature's agent isn't installed, or only reads text, a card says so and offers an installed agent that can, for this design only; the feature's other runs stay on its own agent. An agent you added yourself is taken to read images unless its entry says `images: false`. The image is kept in `.threadline/attachments/`, which is never committed.
 
 ## Designs
 

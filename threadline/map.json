@@ -1002,6 +1002,96 @@
           ]
         },
         {
+          "id": "design-image",
+          "name": "Design from an image",
+          "route": "feature · Design tab, designs, browser, map screen",
+          "files": [
+            "apps/desktop/src/features/design/StartFromImage.tsx",
+            "apps/desktop/src/features/design/FromImage.tsx",
+            "apps/desktop/src/features/design/ImageDrop.tsx",
+            "apps/desktop/src/shared/imageDesign.ts"
+          ],
+          "journeys": [
+            {
+              "name": "Rebuild a screenshot as an editable design",
+              "steps": [
+                "Open an approved feature (Design tab)",
+                "Choose an image under Start from an image",
+                "Write a direction, then Rebuild as a design",
+                "Switch to Overlay and move the slider",
+                "Dark mode",
+                "Edit this design"
+              ],
+              "pass_when": "The agent is sent the image and one file to write, the image shows beside the rebuilt design, and the design opens in the editor",
+              "watch_out": "The image is kept under .threadline/attachments, outside commits; removing it there leaves the design without its comparison",
+              "command": "node apps/desktop/e2e/run.mjs design-image"
+            },
+            {
+              "name": "Paste an image for another round",
+              "steps": [
+                "Open a feature that already has a design round",
+                "Paste an image into the chat: it attaches there",
+                "Paste an image (⌘V) on the Design step",
+                "Choose a text file instead",
+                "Rebuild as a design"
+              ],
+              "pass_when": "The dialog opens with the pasted image, a file that is not an image is refused in words, and round 2 is rebuilt",
+              "watch_out": "Paste is ignored while typing in a text field or when the clipboard carries text",
+              "command": "node apps/desktop/e2e/run.mjs design-image"
+            },
+            {
+              "name": "An agent that reads no images hands the design to one that does",
+              "steps": [
+                "Set the repository's agent to one that reads no images",
+                "Choose an image on the Design step",
+                "Use Claude Code for this design",
+                "Undo, then choose it again (dark mode)",
+                "Rebuild as a design"
+              ],
+              "pass_when": "The dialog says the agent can't read images, Rebuild stays off until another agent is picked, and the design runs on that agent only",
+              "watch_out": "The feature's other runs stay on its own agent",
+              "command": "node apps/desktop/e2e/run.mjs design-image"
+            },
+            {
+              "name": "Start a new feature from an image in Designs",
+              "steps": [
+                "Designs → From an image…",
+                "Choose a sketch",
+                "Create the feature",
+                "Approve the spec and open Design",
+                "Rebuild as a design",
+                "Dark mode"
+              ],
+              "pass_when": "With no approved feature the image starts a new one named after the file, waits on the Design step until the spec is approved, and is then rebuilt",
+              "watch_out": "Runs on the sparse Expo fixture, which has no design tokens",
+              "command": "node apps/desktop/e2e/run.mjs design-image"
+            },
+            {
+              "name": "Capture the running app as a design",
+              "steps": [
+                "Open a feature's Browser with the app running",
+                "Capture as a design",
+                "Rebuild as a design"
+              ],
+              "pass_when": "The picture of the page becomes the image of a new design round",
+              "watch_out": "Needs headless Chromium from Playwright; the pane's picture is the page at 1280×800",
+              "command": "node apps/desktop/e2e/run.mjs design-image"
+            },
+            {
+              "name": "Capture a map screen as a design",
+              "steps": [
+                "Run a screen's journey so it has a screenshot",
+                "Open the screen from the Map",
+                "Capture as a design",
+                "Rebuild as a design"
+              ],
+              "pass_when": "The screen's latest screenshot opens in the dialog with the newest approved feature picked, and is rebuilt for it",
+              "watch_out": "The button only shows once a run kept a screenshot",
+              "command": "node apps/desktop/e2e/run.mjs design-image"
+            }
+          ]
+        },
+        {
           "id": "design-editor",
           "name": "Design editor",
           "route": "feature · Design tab · Edit",
@@ -2281,6 +2371,85 @@
               "pass_when": "The Map shows a Screens/Domains switch, Screens first; Domains lists Orders with its endpoints under /api/orders.",
               "watch_out": "The switch remembers the last map looked at per repository.",
               "command": "node apps/desktop/e2e/run.mjs domains"
+            }
+          ]
+        },
+        {
+          "id": "api-links",
+          "name": "Links between repositories",
+          "route": "map",
+          "files": [
+            "apps/desktop/src/entities/api-links",
+            "crates/tl-app/src/api_links",
+            "crates/tl-core/src/api_links.rs",
+            "crates/tl-daemon/src/api_links.rs",
+            "crates/tl-project/src/map/calls.rs",
+            "apps/desktop/e2e/fixtures/ledger-web"
+          ],
+          "parent": "map",
+          "journeys": [
+            {
+              "name": "Connect a client app to its backend",
+              "steps": [
+                "Open the ledger API and the ledger-web app",
+                "Sidebar → Repository setup on the API",
+                "Read the suggestion and its reasons",
+                "Connect",
+                "Disconnect"
+              ],
+              "pass_when": "Repository setup suggests the web app because 11 of its 12 API calls reach the API's endpoints, Connect makes one project of the two and the row reads Client app · 12 API calls · 11 matched · 1 with no endpoint, and Disconnect empties the list again.",
+              "watch_out": "Other repositories are read in the background, so the suggestion takes a moment. Only repositories opened in Threadline before are looked at.",
+              "command": "node apps/desktop/e2e/run.mjs api-links"
+            },
+            {
+              "name": "An endpoint lists the screens that call it",
+              "steps": [
+                "Connect the API and the web app",
+                "Map → Invoices → POST …/send",
+                "Read Called by",
+                "Open POST /api/v1/staff/invoices",
+                "Run threadline endpoint"
+              ],
+              "pass_when": "Called by names the Invoice screen of the web app with src/api/invoices.ts:21, a call no screen reaches shows as a module, and threadline endpoint prints the same caller.",
+              "watch_out": "A call is followed up the import graph by the name of the function it sits in, so a barrel file or a hook in between still leads to the right screen.",
+              "command": "node apps/desktop/e2e/run.mjs api-links"
+            },
+            {
+              "name": "A screen lists the endpoints it uses",
+              "steps": [
+                "Connect the web app and the API",
+                "Map → Invoice",
+                "Read Uses",
+                "Delete the project and open Invoice again",
+                "Open Repository setup from the card"
+              ],
+              "pass_when": "Uses lists four requests: three on endpoints of the Invoices domain and one, …/archive, marked as answered by no handler; with nothing connected the calls stay as written and a card opens Repository setup.",
+              "watch_out": "The path shown is the backend's full path once a call is placed, and the path as written in the client until then.",
+              "command": "node apps/desktop/e2e/run.mjs api-links"
+            },
+            {
+              "name": "A change shows the screens it reaches",
+              "steps": [
+                "Connect the API and the web app",
+                "A feature removes, moves and changes invoice endpoints",
+                "Open its Ship step",
+                "Run threadline impact on the working folder",
+                "Commit, run threadline impact HEAD and the endpoint_impact tool"
+              ],
+              "pass_when": "Ship shows Reaches other repositories with the three touched endpoints, the Invoice screen under the removed and the moved one, and the call that already reached nothing; threadline impact prints the same and exits 1; the MCP tool answers for the commit.",
+              "watch_out": "The code before the change is read from a copy of the base commit, so the first look takes a moment on a large backend.",
+              "command": "node apps/desktop/e2e/run.mjs api-links"
+            },
+            {
+              "name": "A sparse app with no API calls connects quietly",
+              "steps": [
+                "Open the pocket Expo app and the ledger API",
+                "Repository setup → pick the API → Connect",
+                "Ask for a screen's uses and for the impact"
+              ],
+              "pass_when": "The API shows as Backend · 24 endpoints, the Expo app's screens have no Uses, and threadline impact says a change there reaches no other repository.",
+              "watch_out": "Nothing is suggested for an app that makes no calls; it is connected by picking it.",
+              "command": "node apps/desktop/e2e/run.mjs api-links"
             }
           ]
         }

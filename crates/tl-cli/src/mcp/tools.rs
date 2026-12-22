@@ -417,6 +417,15 @@ pub const TOOLS: &[Tool] = &[
         run: find_endpoint,
     },
     Tool {
+        name: "endpoint_impact",
+        title: "What a change reaches in connected repositories",
+        description: "For a change to a backend: the endpoints it removes, moves or changes (request, response or guard), each with the screens and modules of the connected client repositories that call it today (repo, screen, file and line). For a change to a client app: new calls that no connected backend answers. `broken` also lists calls that already reach no endpoint. Looks at the working folder against the default branch unless `ref` (a branch, a commit or base..head), `id` (a feature) or `thread` (a collected thread) is given. Repositories are connected as a project in Repository setup; `checked` names the ones looked at.",
+        schema: || schema(json!({ "ref": { "type": "string", "description": "A branch, a commit, or base..head." }, "id": { "type": "string", "description": "A feature id like FEAT-3." }, "thread": { "type": "string", "description": "A collected thread id from work_threads." } }), &[]),
+        read_only: true,
+        destructive: false,
+        run: endpoint_impact,
+    },
+    Tool {
         name: "work_threads",
         title: "Work collected outside Threadline",
         description: "Threads of work done outside Threadline (Claude Code and Codex sessions in other terminals, commits, pull requests), grouped by issue key, else branch, else pull request. Pass `find` (an issue key like ENG-482, a pull request number like #32 or its address, or text) to narrow it. Each thread has id, title, issue_key, state (waiting, working, in_review, local, merged, quiet), its sessions, pull requests, commit count and the folders it changed. Empty until collecting is turned on for the repository in Settings.",
@@ -1854,6 +1863,14 @@ fn find_endpoint(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
             Ok(Reply::new(show::domain_hits(&list, "No endpoint has that path."), list))
         }
     }
+}
+
+fn endpoint_impact(s: &mut Session, args: &Value) -> Result<Reply, Fail> {
+    let repo = s.repo(args)?;
+    let id = args["id"].as_str().and_then(tl_core::FeatureId::parse);
+    let text = |k: &str| args[k].as_str().map(str::trim).filter(|v| !v.is_empty()).map(String::from);
+    let v = s.call(Request::ApiLinksImpact { repo, id, thread: text("thread"), reference: text("ref"), fresh: Some(true) })?;
+    Ok(Reply::new(show::impact(&v), v))
 }
 
 fn get_context(s: &mut Session, args: &Value) -> Result<Reply, Fail> {

@@ -80,6 +80,7 @@ fn watch_pull_requests(repos: Arc<Repos>) {
             app.prepare_report_if_due();
             let _ = app.follow_code();
             app.follow_domains();
+            app.follow_calls();
         }
     });
 }

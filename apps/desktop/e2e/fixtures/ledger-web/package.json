@@ -1,0 +1,15 @@
+{
+  "name": "ledger-web",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.0.0",
+    "axios": "^1.7.0",
+    "next": "^15.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

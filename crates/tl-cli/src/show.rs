@@ -421,6 +421,52 @@ pub fn endpoint(v: &serde_json::Value) -> String {
     for d in v["docs"].as_array().into_iter().flatten() {
         out.push(format!("Doc: {}", d["path"].as_str().unwrap_or_default()));
     }
+    for c in v["callers"].as_array().into_iter().flatten() {
+        out.push(format!("Called by: {}", caller(c)));
+    }
+    out.join("\n")
+}
+
+fn caller(c: &serde_json::Value) -> String {
+    let s = |k: &str| c[k].as_str().unwrap_or_default();
+    let what = if c["screen"].is_null() { "module" } else { "screen" };
+    format!("{} · {what} {}  {}:{}", s("repo"), s("name"), s("file"), c["line"])
+}
+
+/// What a change does across the repositories of a project.
+pub fn impact(v: &serde_json::Value) -> String {
+    let list = |k: &str| v[k].as_array().cloned().unwrap_or_default();
+    let (changes, broken, checked) = (list("changes"), list("broken"), list("checked"));
+    let names: Vec<&str> = checked.iter().filter_map(serde_json::Value::as_str).collect();
+    if v["applies"] == false {
+        return "This repository has no endpoints and makes no API calls, so a change here reaches no other repository.".to_string();
+    }
+    let mut out = Vec::new();
+    if changes.is_empty() && broken.is_empty() {
+        out.push("No endpoint was removed, moved or changed, and no new call misses a backend.".to_string());
+    }
+    for c in &changes {
+        let s = |k: &str| c[k].as_str().unwrap_or_default();
+        let detail = c["detail"].as_str().map(|d| if c["kind"] == "moved" { format!(" → {d}") } else { format!(" ({d})") }).unwrap_or_default();
+        out.push(format!("{} {} {}{detail}  {}:{}", s("kind"), s("method"), s("path"), s("file"), c["line"]));
+        let callers = c["callers"].as_array().cloned().unwrap_or_default();
+        if callers.is_empty() {
+            out.push("  nothing in the connected repositories calls it".to_string());
+        }
+        out.extend(callers.iter().map(|x| format!("  {}", caller(x))));
+    }
+    if !broken.is_empty() {
+        out.push("Calls that reach no endpoint:".to_string());
+        out.extend(broken.iter().map(|b| format!("  {} {} (meant for {})  {}", b["method"].as_str().unwrap_or_default(), b["path"].as_str().unwrap_or_default(), b["backend"].as_str().unwrap_or_default(), caller(&b["caller"]))));
+    }
+    out.push(match (names.is_empty(), v["screens"].as_u64().unwrap_or(0)) {
+        (true, _) => "No repository is connected to this one. Connect its backend or client apps in Repository setup to see what a change reaches.".to_string(),
+        (false, 0) => format!("Checked {}: no screen is affected.", names.join(", ")),
+        (false, n) => format!("Checked {}: {n} screen{} affected.", names.join(", "), if n == 1 { "" } else { "s" }),
+    });
+    if v["scanning"] == true {
+        out.push("Some code is still being read; run it again in a moment.".to_string());
+    }
     out.join("\n")
 }
 

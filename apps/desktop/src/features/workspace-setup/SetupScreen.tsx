@@ -10,6 +10,7 @@ import { useRoute } from "../../shared/route";
 import { useTrySample } from "../../shared/useTrySample";
 import { Environments } from "./Environments";
 import { ComputerApps } from "./ComputerApps";
+import { ConnectedRepos, useLinks } from "../../entities/api-links";
 import { SharedFolders } from "./SharedFolders";
 import styles from "./Setup.module.css";
 import { SecretsEnv } from "./SecretsEnv";
@@ -22,7 +23,7 @@ type State = "ok" | "fix" | "optional";
 
 const text: Dict<
   | "ready" | "needsAttention" | "optional" | "progress" | "count"
-  | "repository" | "detached" | "onBranch" | "branchAfter" | "clean" | "dirty" | "stays"
+  | "repository" | "connected" | "detached" | "onBranch" | "branchAfter" | "clean" | "dirty" | "stays"
   | "agent" | "defaultAgent" | "and" | "installedOne" | "installedMany" | "noAgent"
   | "checks" | "checksBody" | "checksLabel" | "autoRuns" | "autoRunsBody" | "autoRunsLabel"
   | "mapFollows" | "mapFollowsBody" | "autoRepair" | "autoRepairBody" | "featureDocs" | "featureDocsBody" | "featureDocsLabel" | "featureDocsDir"
@@ -43,6 +44,7 @@ const text: Dict<
     progress: "Setup progress",
     count: "{done} of {total} ready",
     repository: "Repository",
+    connected: "Connected repositories",
     detached: "{name} is on a detached HEAD",
     onBranch: "{name} on ",
     branchAfter: "",
@@ -138,6 +140,7 @@ const text: Dict<
     progress: "설정 진행 상황",
     count: "{total}개 중 {done}개 준비됨",
     repository: "저장소",
+    connected: "연결된 저장소",
     detached: "{name} · 분리된 HEAD",
     onBranch: "{name} · ",
     branchAfter: " 브랜치",
@@ -260,6 +263,7 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
   });
   const starters = useStarters(repo.path);
   const record = useRecord(repo.path);
+  const links = useLinks(repo.path);
   const onMac = record.data?.mode === "private";
   const moved = () => {
     void client.invalidateQueries({ queryKey: keys.docs(repo.path) });
@@ -298,6 +302,9 @@ function Form({ repo, report, onDone }: { repo: RepoInfo; report: SetupReport; o
             {report.clean ? t("clean") : t("dirty")}
             {t("stays")}
           </span>
+        </Row>
+        <Row state={links.data && links.data.repos.length > 0 ? "ok" : "optional"} title={t("connected")}>
+          <ConnectedRepos repo={repo.path} name={report.name} />
         </Row>
         <Row state={recordNeedsYou(record.data) ? "fix" : "ok"} title={t("record")} action={<RecordMove repo={repo.path} onMoved={moved} />}>
           <RecordPlace repo={repo.path} />

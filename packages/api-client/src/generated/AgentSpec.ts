@@ -42,4 +42,8 @@ list_models?: Array<string>, install: InstallSource, docs?: string,
 /**
  * What the person needs before it can run, e.g. signing in once in a terminal.
  */
-setup_note?: string, };
+setup_note?: string, 
+/**
+ * False when it can't read image files named in a prompt; left out, it can.
+ */
+images?: boolean, };

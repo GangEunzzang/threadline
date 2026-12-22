@@ -1,11 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { call, type RepoInfo, type ScreenVersion } from "@threadline/api-client";
 import { Badge, Button, Icon, StatusIcon, type Tone } from "@threadline/ui";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { headline, statusOf } from "../../entities/feature";
 import { iaText, mapKey, ScreenShot, ScreenTree, specSection, useIa, type Place } from "../../entities/ia";
 import { DesignFrame } from "../../shared/DesignFrame";
 import { useT, type Dict } from "../../shared/i18n";
+import { useImageDesign } from "../../shared/imageDesign";
+import { imageDesignText } from "../../shared/imageDesignText";
 import { Notice } from "../../shared/Notice";
 import { keys } from "../../shared/queryKeys";
 import { useRoute } from "../../shared/route";
@@ -114,10 +116,22 @@ export function ScreenPage({ repo, screen: id, fallback }: { repo: RepoInfo; scr
   const client = useQueryClient();
   const { ia, map, loading, error } = useIa(repo.path);
   const run = useMutation({ mutationFn: () => call("map.run", { repo: repo.path, screen: id }), onSuccess: (v) => client.setQueryData(mapKey(repo.path), v) });
+  const st = useT(imageDesignText);
+  const openImage = useImageDesign((s) => s.open);
+  const [capturing, setCapturing] = useState(false);
   if (error) return <Notice>{error.message}</Notice>;
   if (loading) return <p className={styles.loading}>{t("loading")}</p>;
   const node = ia.screen(id);
   const ref = map?.map.areas.flatMap((a) => a.screens).find((s) => s.id === id);
+  const captureDesign = async (runId: string, cover: string) => {
+    setCapturing(true);
+    try {
+      const dataUrl = await client.fetchQuery({ queryKey: ["runFile", repo.path, runId, cover], queryFn: () => call("map.run_file", { repo: repo.path, run: runId, name: cover }), staleTime: Infinity });
+      openImage({ image: { name: node?.name ?? st("screenshot"), dataUrl } });
+    } finally {
+      setCapturing(false);
+    }
+  };
   if (!node || !ref) return <>{fallback}</>;
   const view = map?.screens.find((s) => s.id === id);
   const health = view?.health ?? "untested";
@@ -156,6 +170,13 @@ export function ScreenPage({ repo, screen: id, fallback }: { repo: RepoInfo; scr
               <Card title={t("now")}>
                 <ScreenShot repo={repo.path} map={map} id={id} className={styles.shot} />
                 {!view?.latest && <p className={styles.muted}>{t("noRun")}</p>}
+                {view?.latest?.cover && (
+                  <div>
+                    <Button title={st("captureDesignTitle")} icon={<Icon name="image" size={13} />} disabled={capturing} onClick={() => void captureDesign(view.latest!.id, view.latest!.cover!)}>
+                      {st("captureDesign")}
+                    </Button>
+                  </div>
+                )}
               </Card>
               <Card title={t("history")} count={versions.length}>
                 {versions.length === 0 ? (

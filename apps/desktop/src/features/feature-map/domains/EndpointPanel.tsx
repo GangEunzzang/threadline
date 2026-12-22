@@ -1,6 +1,12 @@
 import { Icon } from "@threadline/ui";
+<<<<<<< HEAD
 import { useState } from "react";
 import { Source } from "../../../entities/source";
+=======
+import { useMemo, useState } from "react";
+import { CallerRows } from "../../../entities/api-links";
+import { highlightLines, languageOf } from "../../../shared/highlight";
+>>>>>>> origin/main
 import { useT } from "../../../shared/i18n";
 import { Notice } from "../../../shared/Notice";
 import { useRoute } from "../../../shared/route";
@@ -97,16 +103,7 @@ export function EndpointPanel({ repo, method, path, onClose }: { repo: string; m
             {detail.data.callers.length === 0 ? (
               <p className={styles.muted}>{t("callersNone")}</p>
             ) : (
-              <ul className={styles.rows}>
-                {detail.data.callers.map((c) => (
-                  <li key={`${c.repo}-${c.file}-${c.line}`} className={styles.row}>
-                    <span className={styles.rowTitle}>{c.name}</span>
-                    <code className={styles.rowMeta}>
-                      {c.repo} · {c.file}:{c.line}
-                    </code>
-                  </li>
-                ))}
-              </ul>
+              <CallerRows callers={detail.data.callers} />
             )}
           </section>
         </>

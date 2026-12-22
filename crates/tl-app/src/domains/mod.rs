@@ -4,7 +4,7 @@ use std::sync::Arc;
 use tl_core::capture::CommitInfo;
 use tl_core::domains::{
     self, apply_edit, assemble, changelog_entry, diff, doc_belongs, doc_words, mentioned, model_name, path_key, pr_in_subject, Assembled, Domain, DomainAreaView, DomainCard, DomainDetail, DomainDoc, DomainEdit, DomainHit, DomainLiving, DomainMap, DomainMark, DomainPage,
-    DomainScan, DomainThread, DomainUpdate, DomainWork, DomainsView, Endpoint, EndpointCaller, EndpointDetail, ModelRef, Owners, RepoKind, TableUse,
+    DomainScan, DomainThread, DomainUpdate, DomainWork, DomainsView, EndpointDetail, ModelRef, Owners, RepoKind, TableUse,
 };
 use tl_core::living::{feature_in_subject, ChangeCause};
 use tl_core::t;
@@ -293,12 +293,6 @@ impl App {
         tl_core::rules::rules_for(&self.rules_built().files, &domain.dirs, Some(area)).into_iter().take(RULES_SHOWN).collect()
     }
 
-    /// What calls an endpoint from outside this repository. Empty until repositories are connected: the cross-repo
-    /// index fills this with the screens and modules of other repositories that request the path.
-    fn endpoint_callers(&self, _endpoint: &Endpoint) -> Vec<EndpointCaller> {
-        Vec::new()
-    }
-
     fn domain_docs(&self, domain: &Domain, detail: &DomainDetail, docs: &[DocEntry], words: &Words) -> Vec<DomainDoc> {
         docs.iter()
             .filter(|d| !d.obsolete && doc_belongs(domain, &d.path, &d.refs))
@@ -513,7 +507,7 @@ impl App {
             domain_name: domain.name.clone(),
             models,
             docs: mentions,
-            callers: self.endpoint_callers(endpoint),
+            callers: Vec::new(),
             siblings: detail.endpoints.iter().filter(|e| e.file == endpoint.file).count().saturating_sub(1) as u32,
         })
     }
@@ -538,6 +532,7 @@ impl App {
         self.assembled().map(|f| f.map.clone()).unwrap_or_default()
     }
 
+<<<<<<< HEAD
     /// The domains as read at the current commit: a reading that is due is started, and one going is waited for.
     pub(crate) fn domains_at_head(&self) -> Option<Arc<Assembled>> {
         if self.domain_scan().is_none() {
@@ -557,6 +552,9 @@ impl App {
     }
 
     pub(crate) fn domain_details(&self) -> Option<Arc<Assembled>> {
+=======
+    pub fn domain_details(&self) -> Option<Arc<Assembled>> {
+>>>>>>> origin/main
         self.assembled()
     }
 

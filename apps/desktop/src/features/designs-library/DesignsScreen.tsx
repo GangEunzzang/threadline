@@ -4,6 +4,8 @@ import { useState } from "react";
 import { EmptyPlace, FileHere, FileUnder, FilterBar, iaText, NO_FILTERS, passes, ScreenTree, useFileUnder, useIa, useNothingText, type Filters, type Ia, type Place } from "../../entities/ia";
 import { DesignFrame } from "../../shared/DesignFrame";
 import { useT, type Dict } from "../../shared/i18n";
+import { useImageDesign } from "../../shared/imageDesign";
+import { imageDesignText } from "../../shared/imageDesignText";
 import { Notice } from "../../shared/Notice";
 import { useRoute } from "../../shared/route";
 import { ScreenHeader } from "../../shared/ScreenHeader";
@@ -125,6 +127,8 @@ export function DesignsScreen({ repo }: { repo: RepoInfo }) {
   const t = useT(text);
   const go = useRoute((s) => s.go);
   const { ia, map, features, loading, error } = useIa(repo.path);
+  const st = useT(imageDesignText);
+  const openImage = useImageDesign((s) => s.open);
   const [place, setPlace] = useState<Place>({ kind: "all" });
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const ok = (d: ScreenView) => passes(filters, { features: d.versions.map((v) => v.feature), shipped: d.status === "live", at: d.latest.at_ms });
@@ -140,7 +144,19 @@ export function DesignsScreen({ repo }: { repo: RepoInfo }) {
   const here = place.kind === "all" ? total : place.kind === "unsorted" ? ia.unsorted.designs.length : (ia.screen(place.id)?.designs.length ?? 0);
   return (
     <>
-      <ScreenHeader crumbs={[{ label: t("designs") }]} right={<Button icon={<Icon name="image" size={14} />} onClick={() => go({ name: "system" })}>{t("designSystem")}</Button>} />
+      <ScreenHeader
+        crumbs={[{ label: t("designs") }]}
+        right={
+          <>
+            <Button title={st("fromImageTitle")} icon={<Icon name="plus" size={14} />} onClick={() => openImage()}>
+              {st("fromImage")}
+            </Button>
+            <Button icon={<Icon name="image" size={14} />} onClick={() => go({ name: "system" })}>
+              {t("designSystem")}
+            </Button>
+          </>
+        }
+      />
       <div className={styles.body}>
         <ScreenTree ia={ia} map={map} at={place} onPick={setPlace} count={count} unsorted={ia.unsorted.designs.filter(ok).length} />
         <div className={styles.main}>

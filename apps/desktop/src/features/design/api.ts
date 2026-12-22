@@ -133,3 +133,28 @@ export function useMatchDesign(repo: string, id: FeatureId) {
     call("message.send", { repo, id, text, agent: null, allow_commands: true, attachments: [shot] }),
   );
 }
+
+export function useImageReady(repo: string, id: FeatureId | null) {
+  return useQuery({ queryKey: ["design-image-ready", repo, id], queryFn: () => call("design.image_ready", { repo, id: id! }), enabled: id != null, staleTime: 30_000 });
+}
+
+/** An image of the feature as a `data:` URL: what a round started from, or one waiting for the design step. */
+export function useDesignImage(repo: string, id: FeatureId, path: string | null | undefined) {
+  return useQuery({ queryKey: ["design-image", repo, id, path], queryFn: () => call("design.image", { repo, id, path: path! }), enabled: !!path, staleTime: Infinity, retry: false });
+}
+
+/** Saves pixels among the feature's attachments and returns the file's path. */
+export function keepImage(repo: string, id: FeatureId, png: string) {
+  return call("attach.paste", { repo, id, png_base64: png });
+}
+
+export function useFromImage(repo: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, image, note, agent }: { id: FeatureId; image: string; note: string; agent?: string }) => call("design.from_image", { repo, id, image, note, agent, allow_commands: true }),
+    onSuccess: (view) => {
+      client.setQueryData(keys.feature(repo, view.id), view);
+      void client.invalidateQueries({ queryKey: keys.features(repo) });
+    },
+  });
+}

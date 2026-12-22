@@ -99,6 +99,13 @@ pub trait EventStore: Send + Sync {
     fn set_domain_scan(&self, _scan: &crate::domains::DomainScan) -> PortResult<()> {
         Ok(())
     }
+    /// What reading the code found about the requests it makes to backends.
+    fn client_scan(&self) -> PortResult<Option<crate::api_links::ClientScan>> {
+        Ok(None)
+    }
+    fn set_client_scan(&self, _scan: &crate::api_links::ClientScan) -> PortResult<()> {
+        Ok(())
+    }
     fn domain_living(&self) -> PortResult<crate::domains::DomainLiving> {
         Ok(Default::default())
     }
@@ -327,6 +334,18 @@ pub trait Vcs: Send + Sync {
     /// Merges `git_ref` into the checkout at `dir`; on conflicts the merge is undone and the files are listed.
     fn merge_in(&self, _dir: &Path, _git_ref: &str, _message: &str) -> PortResult<crate::branch::MergeIn> {
         Ok(crate::branch::MergeIn::Merged)
+    }
+    /// The newest commit two refs share.
+    fn merge_base_of(&self, _repo: &Path, _a: &str, _b: &str) -> PortResult<String> {
+        Err(PortError::new("not supported"))
+    }
+    /// Paths that differ between two commits.
+    fn changed_between(&self, _repo: &Path, _base: &str, _head: &str) -> PortResult<Vec<String>> {
+        Err(PortError::new("not supported"))
+    }
+    /// Writes the files of a commit into an empty folder, without touching any checkout.
+    fn export_tree(&self, _repo: &Path, _git_ref: &str, _into: &Path) -> PortResult<()> {
+        Err(PortError::new("not supported"))
     }
     /// The newest commit of `upstream` that the checkout at `dir` already contains.
     fn merge_base(&self, _dir: &Path, _upstream: &str) -> PortResult<String> {
@@ -634,6 +653,14 @@ pub trait DesignFiles: Send + Sync {
     fn draft(&self, worktree: &Path, path: &str) -> Option<String> {
         self.read(worktree, path).ok()
     }
+    /// Keeps a copy of an image a design starts from in `dir` and returns where it is; an image already there stays.
+    fn keep_image(&self, image: &Path, _dir: &Path, _name: &str) -> PortResult<std::path::PathBuf> {
+        Ok(image.to_path_buf())
+    }
+    /// An image as a `data:` URL.
+    fn image_data(&self, _image: &Path) -> PortResult<String> {
+        Err(PortError::new("no images here"))
+    }
 }
 
 pub trait Captures: Send + Sync {
@@ -792,6 +819,10 @@ pub trait FeatureMaps: Send + Sync {
     /// Reads the code without running it: endpoints with their full paths, tables, jobs and outside calls.
     fn scan_domains(&self, _repo: &Path, _scope: &crate::setup::ScanScope) -> crate::domains::DomainScan {
         crate::domains::DomainScan::default()
+    }
+    /// Reads a client app's code for the requests it makes, each with the screens of `map` whose code reaches it.
+    fn scan_calls(&self, _repo: &Path, _scope: &crate::setup::ScanScope, _map: &crate::map::FeatureMap) -> crate::api_links::ClientScan {
+        crate::api_links::ClientScan::default()
     }
 }
 
@@ -1102,6 +1133,10 @@ pub trait AgentDriver: Send + Sync {
     fn id(&self) -> &str;
     fn label(&self) -> &str;
     fn detect(&self) -> Detection;
+    /// Reads image files named in a prompt, so it can work from a screenshot.
+    fn sees_images(&self) -> bool {
+        true
+    }
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>>;
     /// Runs can continue a saved session by id.
     fn can_resume(&self) -> bool {

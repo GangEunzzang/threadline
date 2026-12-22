@@ -584,6 +584,27 @@ impl Vcs for GitCli {
         git(worktree, &["push", "--quiet", "--force-with-lease", "-u", "origin", branch]).map(|_| ())
     }
 
+    fn merge_base_of(&self, repo: &Path, a: &str, b: &str) -> PortResult<String> {
+        git(repo, &["merge-base", a, b])
+    }
+
+    fn changed_between(&self, repo: &Path, base: &str, head: &str) -> PortResult<Vec<String>> {
+        Ok(git(repo, &["diff", "--name-only", base, head])?.lines().map(String::from).collect())
+    }
+
+    fn export_tree(&self, repo: &Path, git_ref: &str, into: &Path) -> PortResult<()> {
+        use std::process::Stdio;
+        std::fs::create_dir_all(into).map_err(|e| PortError::new(e.to_string()))?;
+        let mut archive = Command::new("git").args(["archive", "--format=tar", git_ref]).current_dir(repo).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| PortError::new(format!("git: {e}")))?;
+        let out = archive.stdout.take().ok_or_else(|| PortError::new("git archive: no output"))?;
+        let unpacked = Command::new("tar").args(["-x", "-f", "-"]).current_dir(into).stdin(out).stderr(Stdio::null()).status();
+        let archived = archive.wait();
+        match (archived, unpacked) {
+            (Ok(a), Ok(t)) if a.success() && t.success() => Ok(()),
+            _ => Err(PortError::new(format!("git archive {git_ref}: couldn't write the files"))),
+        }
+    }
+
     fn merge_base(&self, dir: &Path, upstream: &str) -> PortResult<String> {
         git(dir, &["merge-base", "HEAD", upstream])
     }

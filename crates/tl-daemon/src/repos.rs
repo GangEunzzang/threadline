@@ -125,6 +125,7 @@ pub struct Repos {
     pub pings: Arc<crate::pings::Pings>,
     pub desk: std::sync::OnceLock<Arc<tl_app::bots::BotDesk>>,
     pub projects: crate::projects::Projects,
+    pub suggester: Arc<crate::api_links::Suggester>,
     pub remotes: Arc<crate::remote::Remotes>,
     /// Sign-ins to git hosts and issue trackers.
     pub connections: tl_integrations::connect::Connections,
@@ -199,6 +200,7 @@ impl Repos {
             devices,
             connections: tl_integrations::connect::Connections::system(),
             projects,
+            suggester: Arc::default(),
             remotes,
             clis,
             plugins,
@@ -533,6 +535,10 @@ impl Repos {
     }
 
     /// Names of every repository this Mac has opened, so crash reports can leave them out.
+    pub fn maps(&self) -> tl_project::LocalMaps {
+        tl_project::LocalMaps::new(self.records.clone())
+    }
+
     pub fn repo_names(&self) -> Vec<String> {
         let mut names: Vec<String> = self.saved_recent().into_iter().map(|r| r.name).collect();
         if let Ok(apps) = self.apps.lock() {

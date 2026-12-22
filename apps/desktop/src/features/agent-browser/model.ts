@@ -61,3 +61,15 @@ export function ratio(frame: { width: number; height: number } | null, state: { 
   return w > 0 && h > 0 ? w / h : 1.6;
 }
 
+/** What to call a capture of the page: its title, else the last part of its address. */
+export function pageName(title: string, url: string): string {
+  const named = title.trim();
+  if (named) return named.slice(0, 60);
+  try {
+    const u = new URL(url);
+    const last = u.pathname.split("/").filter(Boolean).pop();
+    return last ?? u.hostname;
+  } catch {
+    return "";
+  }
+}
