@@ -19,7 +19,8 @@ export type Key =
   | "template" | "noTemplate" | "pickTemplate" | "changeFailed"
   | "inThreadline" | "noWork" | "startWork" | "openFeature" | "startTitle" | "startBody" | "startMove" | "startAssign" | "start" | "starting" | "startFailed"
   | "sessionsCommits" | "pullRequests" | "docsTouched" | "pr_open" | "pr_draft" | "pr_merged" | "pr_closed"
-  | "postUpdate" | "postTitle" | "postNote" | "post" | "posting" | "preview" | "write" | "updateHeading" | "updateTotals" | "updateCommits" | "commitsOnly" | "whatChanged" | "decisions" | "ci_running" | "ci_failed" | "ci_passed" | "ci_ready" | "posted";
+  | "postUpdate" | "postTitle" | "postNote" | "post" | "posting" | "preview" | "write" | "updateHeading" | "updateTotals" | "updateCommits" | "commitsOnly" | "whatChanged" | "decisions" | "ci_running" | "ci_failed" | "ci_passed" | "ci_ready" | "posted"
+  | "automation" | "autoTitle" | "autoBody" | "autoOpen" | "autoMerge" | "autoGithub" | "autoRecent" | "autoNone" | "sig_pr_open" | "sig_merged" | "autoMoved" | "noSuchState" | "close";
 
 export const text: Dict<Key> = {
   en: {
@@ -227,6 +228,19 @@ export const text: Dict<Key> = {
     ci_passed: "checks passing",
     ci_ready: "ready to merge",
     posted: "Posted to {key}",
+    automation: "Automation…",
+    autoTitle: "Status moves Threadline makes by itself",
+    autoBody: "Off unless you turn them on, per team, for this repository. Each move is made once: if someone moves the issue back, Threadline leaves it. Issues whose pull requests are already open or merged are left where they are.",
+    autoOpen: "When a pull request opens for an issue, move it to {state}",
+    autoMerge: "When its pull requests have merged, move it to {state}",
+    autoGithub: "Linear's own GitHub integration is connected to this workspace and may already move issues on pull requests. Leave these off unless it doesn't.",
+    autoRecent: "Recent moves",
+    autoNone: "Threadline has not moved any issue yet.",
+    sig_pr_open: "pull request opened",
+    sig_merged: "pull requests merged",
+    autoMoved: "{key} → {to}",
+    noSuchState: "no such status in this team",
+    close: "Close",
   },
   ko: {
     issues: "이슈",
@@ -433,5 +447,18 @@ export const text: Dict<Key> = {
     ci_passed: "검사 통과",
     ci_ready: "병합 준비됨",
     posted: "{key}에 게시됨",
+    automation: "자동화…",
+    autoTitle: "Threadline이 스스로 하는 상태 이동",
+    autoBody: "켜기 전에는 꺼져 있고, 이 저장소에서 팀별로 정해요. 이동은 한 번만 하고, 누군가 이슈를 되돌리면 그대로 둬요. 이미 풀 리퀘스트가 열려 있거나 병합된 이슈는 건드리지 않아요.",
+    autoOpen: "이슈의 풀 리퀘스트가 열리면 {state}(으)로 이동",
+    autoMerge: "풀 리퀘스트가 모두 병합되면 {state}(으)로 이동",
+    autoGithub: "이 워크스페이스에는 Linear의 GitHub 연동이 연결돼 있어 이미 이슈를 옮기고 있을 수 있어요. 그렇지 않을 때만 켜 주세요.",
+    autoRecent: "최근 이동",
+    autoNone: "Threadline이 옮긴 이슈가 아직 없어요.",
+    sig_pr_open: "풀 리퀘스트 열림",
+    sig_merged: "풀 리퀘스트 병합됨",
+    autoMoved: "{key} → {to}",
+    noSuchState: "이 팀에 해당 상태 없음",
+    close: "닫기",
   },
 };

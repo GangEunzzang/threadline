@@ -776,6 +776,21 @@
               "pass_when": "Neither box is ticked until the person ticks it; Start makes a feature with the issue as its spec and moves the issue once in Linear; the feature shows the issue's status, and the issue then offers Open feature instead of Start work",
               "watch_out": "The boxes are remembered per repository; an issue already assigned to you or already started greys its box out.",
               "command": "node apps/desktop/e2e/run.mjs issues"
+            },
+            {
+              "name": "Status moves only when turned on",
+              "steps": [
+                "A backend with open and merged pull requests under ENG keys; connect Linear; read",
+                "Issues → ⋯ → Automation…",
+                "Turn both moves on",
+                "A pull request opens for ENG-43",
+                "A teammate moves ENG-43 back to Todo",
+                "The pull request merges",
+                "Group the report by cycle"
+              ],
+              "pass_when": "Nothing is moved until a move is turned on; the sheet points out Linear's own GitHub integration and both boxes start off; turning them on moves nothing that already had a pull request; a newly opened pull request moves its issue to In Review once, a person moving it back is left alone, and the merge moves it to Done; the sheet lists both moves with the reason; the report groups entries under their cycle",
+              "watch_out": "Moves follow what happens after they are turned on, not what was already there.",
+              "command": "node apps/desktop/e2e/run.mjs issues"
             }
           ]
         }

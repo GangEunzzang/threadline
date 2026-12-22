@@ -453,6 +453,7 @@ export type Results = {
   "linear.connect": LinearView;
   "linear.disconnect": LinearView;
   "linear.teams": LinearView;
+  "linear.auto": LinearView;
   "linear.issue": LinearIssuePage;
   "linear.update": LinearIssue;
   "linear.create": LinearIssue;

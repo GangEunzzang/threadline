@@ -539,6 +539,97 @@ impl LinearCache {
     }
 }
 
+/// Status moves Threadline makes for a team by itself. Both are off until the person turns them on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct LinearAuto {
+    /// A pull request for the issue was opened: move it to the team's review status.
+    #[serde(default)]
+    pub on_pr_open: bool,
+    /// Every pull request for the issue merged: move it to the team's done status.
+    #[serde(default)]
+    pub on_merge: bool,
+}
+
+impl LinearAuto {
+    pub fn any(&self) -> bool {
+        self.on_pr_open || self.on_merge
+    }
+}
+
+/// What the work on an issue says about it, strongest last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum LinearSignal {
+    PrOpen,
+    Merged,
+}
+
+impl LinearSignal {
+    /// The signal a set of pull requests gives: open while any is open, merged once at least one merged and none is open. Drafts and closed ones say nothing.
+    pub fn of(states: impl IntoIterator<Item = crate::capture::PrState>) -> Option<Self> {
+        use crate::capture::PrState;
+        let (mut open, mut merged) = (false, false);
+        for s in states {
+            match s {
+                PrState::Open => open = true,
+                PrState::Merged => merged = true,
+                PrState::Draft | PrState::Closed => {}
+            }
+        }
+        if open {
+            Some(Self::PrOpen)
+        } else {
+            merged.then_some(Self::Merged)
+        }
+    }
+}
+
+/// A status move Threadline made by itself, kept so the person can see what happened and why.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct LinearAutoMove {
+    pub key: String,
+    pub title: String,
+    /// The status it was moved to, by name.
+    pub to: String,
+    pub signal: LinearSignal,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub at_ms: i64,
+}
+
+impl LinearTeam {
+    /// Where an issue goes when its pull request opens: a started status named for review, else the last started one.
+    pub fn review_state(&self) -> Option<&LinearState> {
+        let started = || self.states.iter().filter(|s| s.kind == LinearStateKind::Started);
+        started().find(|s| s.name.to_lowercase().contains("review")).or_else(|| started().max_by(|a, b| a.position.total_cmp(&b.position)))
+    }
+
+    /// Where an issue goes when its work merged: the first completed status.
+    pub fn done_state(&self) -> Option<&LinearState> {
+        self.states.iter().filter(|s| s.kind == LinearStateKind::Completed).min_by(|a, b| a.position.total_cmp(&b.position))
+    }
+}
+
+/// The status to move an issue to for a signal, or none: the move is switched off, was already made for this signal or a stronger one
+/// (so a person who moved the issue back is not fought), the issue is closed, or it is already there or further along.
+pub fn auto_move(auto: &LinearAuto, team: &LinearTeam, issue: &LinearIssue, signal: LinearSignal, applied: Option<LinearSignal>) -> Option<String> {
+    if applied.is_some_and(|a| a >= signal) {
+        return None;
+    }
+    let (on, target) = match signal {
+        LinearSignal::PrOpen => (auto.on_pr_open, team.review_state()),
+        LinearSignal::Merged => (auto.on_merge, team.done_state()),
+    };
+    let target = target.filter(|_| on)?;
+    let now = team.states.iter().find(|s| s.id == issue.state)?;
+    if !now.kind.open() || (target.kind, target.position) <= (now.kind, now.position) {
+        return None;
+    }
+    Some(target.id.clone())
+}
+
 /// What a repository keeps about Linear on this Mac.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -546,6 +637,15 @@ pub struct LinearRepo {
     /// The teams whose issues this repository shows.
     #[serde(default)]
     pub teams: Vec<String>,
+    /// Per team: the status moves Threadline makes by itself.
+    #[serde(default)]
+    pub auto: BTreeMap<String, LinearAuto>,
+    /// Per issue: the last signal acted on, or seen when a move was switched on.
+    #[serde(default)]
+    pub applied: BTreeMap<String, LinearSignal>,
+    /// The latest moves Threadline made by itself, newest first.
+    #[serde(default)]
+    pub moves: Vec<LinearAutoMove>,
 }
 
 /// Linear as a repository's Issues screen shows it.
@@ -568,6 +668,10 @@ pub struct LinearView {
     pub problem: Option<LinearProblem>,
     /// The workspace has Linear's own GitHub integration.
     pub github: bool,
+    /// Per team: the status moves Threadline makes by itself. A team not named has none.
+    pub auto: BTreeMap<String, LinearAuto>,
+    /// The latest moves Threadline made by itself, newest first.
+    pub moves: Vec<LinearAutoMove>,
 }
 
 #[cfg(test)]
@@ -620,5 +724,83 @@ mod tests {
         assert!(LinearPatch::default().is_empty());
         let draft = LinearDraft { team: "t1".into(), title: "New".into(), template: None, fields: LinearPatch { labels: Some(vec!["l1".into()]), ..Default::default() } };
         assert_eq!(draft.input(), serde_json::json!({ "teamId": "t1", "title": "New", "labelIds": ["l1"] }));
+    }
+
+    fn team() -> LinearTeam {
+        let state = |id: &str, name: &str, kind, position| LinearState { id: id.into(), name: name.into(), kind, color: String::new(), position };
+        LinearTeam {
+            id: "t1".into(),
+            states: vec![
+                state("back", "Backlog", LinearStateKind::Backlog, 0.0),
+                state("todo", "Todo", LinearStateKind::Unstarted, 1.0),
+                state("prog", "In Progress", LinearStateKind::Started, 2.0),
+                state("review", "In Review", LinearStateKind::Started, 3.0),
+                state("done", "Done", LinearStateKind::Completed, 4.0),
+                state("shipped", "Shipped", LinearStateKind::Completed, 5.0),
+                state("cancel", "Canceled", LinearStateKind::Canceled, 6.0),
+            ],
+            ..Default::default()
+        }
+    }
+
+    fn at(state: &str) -> LinearIssue {
+        LinearIssue { id: "1".into(), state: state.into(), team: "t1".into(), ..Default::default() }
+    }
+
+    const BOTH: LinearAuto = LinearAuto { on_pr_open: true, on_merge: true };
+
+    #[test]
+    fn nothing_moves_until_the_person_turns_a_move_on() {
+        let team = team();
+        assert_eq!(auto_move(&LinearAuto::default(), &team, &at("todo"), LinearSignal::PrOpen, None), None);
+        assert_eq!(auto_move(&LinearAuto { on_merge: true, ..Default::default() }, &team, &at("todo"), LinearSignal::PrOpen, None), None);
+        assert_eq!(auto_move(&LinearAuto { on_pr_open: true, ..Default::default() }, &team, &at("review"), LinearSignal::Merged, None), None);
+    }
+
+    #[test]
+    fn an_opened_pull_request_moves_to_review_and_a_merge_to_done() {
+        let team = team();
+        assert_eq!(auto_move(&BOTH, &team, &at("todo"), LinearSignal::PrOpen, None).as_deref(), Some("review"));
+        assert_eq!(auto_move(&BOTH, &team, &at("prog"), LinearSignal::PrOpen, None).as_deref(), Some("review"));
+        assert_eq!(auto_move(&BOTH, &team, &at("review"), LinearSignal::Merged, Some(LinearSignal::PrOpen)).as_deref(), Some("done"));
+        assert_eq!(auto_move(&BOTH, &team, &at("back"), LinearSignal::Merged, None).as_deref(), Some("done"));
+    }
+
+    #[test]
+    fn an_issue_is_never_moved_backwards_or_out_of_a_closed_status() {
+        let team = team();
+        assert_eq!(auto_move(&BOTH, &team, &at("review"), LinearSignal::PrOpen, None), None);
+        assert_eq!(auto_move(&BOTH, &team, &at("done"), LinearSignal::PrOpen, None), None);
+        assert_eq!(auto_move(&BOTH, &team, &at("shipped"), LinearSignal::Merged, None), None);
+        assert_eq!(auto_move(&BOTH, &team, &at("cancel"), LinearSignal::Merged, None), None);
+        assert_eq!(auto_move(&BOTH, &team, &at("gone"), LinearSignal::Merged, None), None);
+    }
+
+    #[test]
+    fn a_move_is_made_once_so_a_person_who_moves_it_back_is_not_fought() {
+        let team = team();
+        assert_eq!(auto_move(&BOTH, &team, &at("todo"), LinearSignal::PrOpen, Some(LinearSignal::PrOpen)), None);
+        assert_eq!(auto_move(&BOTH, &team, &at("prog"), LinearSignal::Merged, Some(LinearSignal::Merged)), None);
+        assert_eq!(auto_move(&BOTH, &team, &at("todo"), LinearSignal::PrOpen, Some(LinearSignal::Merged)), None);
+    }
+
+    #[test]
+    fn a_team_without_a_review_status_uses_its_last_started_one() {
+        let mut team = team();
+        team.states.retain(|s| s.id != "review");
+        assert_eq!(auto_move(&BOTH, &team, &at("todo"), LinearSignal::PrOpen, None).as_deref(), Some("prog"));
+        assert_eq!(auto_move(&BOTH, &team, &at("prog"), LinearSignal::PrOpen, None), None);
+        team.states.retain(|s| s.kind != LinearStateKind::Completed);
+        assert_eq!(auto_move(&BOTH, &team, &at("prog"), LinearSignal::Merged, None), None);
+    }
+
+    #[test]
+    fn pull_requests_say_open_while_any_is_open_and_merged_only_when_none_is() {
+        use crate::capture::PrState::{Closed, Draft, Merged, Open};
+        assert_eq!(LinearSignal::of([Merged, Open, Merged]), Some(LinearSignal::PrOpen));
+        assert_eq!(LinearSignal::of([Merged, Closed]), Some(LinearSignal::Merged));
+        assert_eq!(LinearSignal::of([Draft]), None);
+        assert_eq!(LinearSignal::of([Closed]), None);
+        assert_eq!(LinearSignal::of([]), None);
     }
 }
