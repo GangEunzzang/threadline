@@ -46,6 +46,9 @@ pub struct DocEntry {
     pub purpose_reason: String,
     #[serde(default)]
     pub purpose_placed: crate::doc_index::Placed,
+    /// Threadline wrote it from the code and keeps it current; text outside its markers is the person's.
+    #[serde(default)]
+    pub generated: bool,
     /// Paragraphs pinned to code that changed since they were last checked.
     #[serde(default)]
     pub stale_pins: u32,
@@ -139,6 +142,15 @@ pub struct DocsView {
     pub ready: Vec<DocsReady>,
     #[serde(default)]
     pub score: crate::doc_health::DocsScore,
+    /// Reference pages written from the code.
+    #[serde(default)]
+    pub generated: Vec<crate::reference::GeneratedPage>,
+    /// Docs with paragraphs pinned to code, or that name code they could be pinned to.
+    #[serde(default)]
+    pub pins: Vec<crate::doc_pins::DocPins>,
+    /// The code is being read for the reference pages.
+    #[serde(default)]
+    pub reading_code: bool,
 }
 
 /// An unshipped feature that carries doc edits, waiting to be shipped.
@@ -191,7 +203,7 @@ pub fn is_doc(rel: &str, scope: &ScanScope) -> bool {
     if !is_markdown(rel) || scope.docs_ignores(rel, TEST_DIRS) || !safe_path(rel) {
         return false;
     }
-    if rel == MAP_CHANGELOG || crate::rules::is_team_rule(rel) {
+    if rel == MAP_CHANGELOG || crate::reference::is_generated_path(rel) || crate::rules::is_team_rule(rel) {
         return true;
     }
     let parts: Vec<&str> = rel.split('/').collect();

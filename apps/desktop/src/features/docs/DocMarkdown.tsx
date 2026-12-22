@@ -1,16 +1,60 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Lexer, type Token, type Tokens } from "marked";
-import { Fragment, useMemo, type ReactNode } from "react";
+import { Icon } from "@threadline/ui";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { useMermaid } from "../../shared/mermaid";
 import { useT, type Dict } from "../../shared/i18n";
 import { useDocImage } from "./api";
 import { highlightCode, type CodePart } from "../../shared/highlight";
 import { resolveLink, uniqueSlugger, type DiffBlock } from "./model";
 import styles from "./DocMarkdown.module.css";
 
-const text: Dict<"added" | "removed" | "notDoc" | "outside" | "noImage"> = {
-  en: { added: "Added", removed: "Removed", notDoc: "Only Markdown docs open here", outside: "This link points outside the repository", noImage: "Image not found: {path}" },
-  ko: { added: "추가", removed: "삭제", notDoc: "여기서는 마크다운 문서만 열려요", outside: "저장소 밖을 가리키는 링크예요", noImage: "이미지를 찾지 못했어요: {path}" },
+const text: Dict<"added" | "removed" | "notDoc" | "outside" | "noImage" | "copy" | "copied" | "drawing" | "diagram"> = {
+  en: { added: "Added", removed: "Removed", notDoc: "Only Markdown docs open here", outside: "This link points outside the repository", noImage: "Image not found: {path}", copy: "Copy", copied: "Copied", drawing: "Drawing…", diagram: "Diagram" },
+  ko: { added: "추가", removed: "삭제", notDoc: "여기서는 마크다운 문서만 열려요", outside: "저장소 밖을 가리키는 링크예요", noImage: "이미지를 찾지 못했어요: {path}", copy: "복사", copied: "복사함", drawing: "그리는 중…", diagram: "다이어그램" },
 };
+
+const METHOD = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|ANY)\s+(\S.*)$/;
+const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "ANY"]);
+
+function MethodChip({ method }: { method: string }) {
+  return <span className={`${styles.method} ${styles[`method_${method.toLowerCase()}`] ?? ""}`}>{method}</span>;
+}
+
+function CodeBlock({ code, lang }: { code: string; lang?: string }) {
+  const t = useT(text);
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className={styles.codeBlock}>
+      <pre className={styles.pre}>
+        <Code text={code} lang={lang} />
+      </pre>
+      <button
+        className={styles.copy}
+        aria-label={copied ? t("copied") : t("copy")}
+        title={copied ? t("copied") : t("copy")}
+        onClick={() =>
+          void navigator.clipboard.writeText(code).then(() => {
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1500);
+          })
+        }
+      >
+        <Icon name={copied ? "check" : "copy"} size={12} />
+      </button>
+    </div>
+  );
+}
+
+function Diagram({ source }: { source: string }) {
+  const t = useT(text);
+  const drawn = useMermaid(source);
+  if (drawn && "error" in drawn) return <CodeBlock code={source} lang="mermaid" />;
+  if (!drawn) return <p className={styles.drawing}>{t("drawing")}</p>;
+  return <div className={styles.diagram} role="img" aria-label={t("diagram")} dangerouslySetInnerHTML={{ __html: drawn.svg }} />;
+}
+
+const plainText = (tokens: Token[]): string => tokens.map((t) => ("tokens" in t && t.tokens ? plainText(t.tokens) : "text" in t ? String(t.text) : "")).join("");
 
 export type DocContext = {
   repo: string;
@@ -149,10 +193,21 @@ function Inline({ tokens, ctx }: { tokens: Token[]; ctx: DocContext }) {
   );
 }
 
-function Blocks({ tokens, ctx, ids }: { tokens: Token[]; ctx: DocContext; ids: Map<Token, string> }) {
+const collapse = (s: string) => s.split(/\s+/).filter(Boolean).join(" ");
+
+function Blocks({ tokens, ctx, ids, marks }: { tokens: Token[]; ctx: DocContext; ids: Map<Token, string>; marks?: (raw: string) => ReactNode }) {
   return (
     <>
       {tokens.map((tok, i) => {
+        const mark = marks && tok.type !== "space" && tok.type !== "def" ? marks(collapse(tok.raw)) : null;
+        if (mark) {
+          return (
+            <div key={i} className={styles.marked}>
+              <Blocks tokens={[tok]} ctx={ctx} ids={ids} />
+              {mark}
+            </div>
+          );
+        }
         switch (tok.type) {
           case "space":
           case "def":
@@ -160,9 +215,17 @@ function Blocks({ tokens, ctx, ids }: { tokens: Token[]; ctx: DocContext; ids: M
           case "heading": {
             const h = tok as Tokens.Heading;
             const Tag = `h${Math.min(Math.max(h.depth, 1), 6)}` as "h1";
+            const route = h.depth >= 2 ? METHOD.exec(h.text.trim()) : null;
             return (
-              <Tag key={i} id={ids.get(tok)}>
-                <Inline tokens={h.tokens} ctx={ctx} />
+              <Tag key={i} id={ids.get(tok)} className={route ? styles.endpoint : undefined}>
+                {route ? (
+                  <>
+                    <MethodChip method={route[1] ?? ""} />
+                    <span className={styles.route}>{route[2]}</span>
+                  </>
+                ) : (
+                  <Inline tokens={h.tokens} ctx={ctx} />
+                )}
               </Tag>
             );
           }
@@ -170,12 +233,10 @@ function Blocks({ tokens, ctx, ids }: { tokens: Token[]; ctx: DocContext; ids: M
             return <p key={i}><Inline tokens={(tok as Tokens.Paragraph).tokens} ctx={ctx} /></p>;
           case "text":
             return <p key={i}>{"tokens" in tok && tok.tokens ? <Inline tokens={tok.tokens} ctx={ctx} /> : decodeEntities(tok.text)}</p>;
-          case "code":
-            return (
-              <pre key={i} className={styles.pre}>
-                <Code text={(tok as Tokens.Code).text} lang={(tok as Tokens.Code).lang} />
-              </pre>
-            );
+          case "code": {
+            const c = tok as Tokens.Code;
+            return c.lang === "mermaid" ? <Diagram key={i} source={c.text} /> : <CodeBlock key={i} code={c.text} lang={c.lang} />;
+          }
           case "hr":
             return <hr key={i} />;
           case "checkbox":
@@ -221,11 +282,14 @@ function Blocks({ tokens, ctx, ids }: { tokens: Token[]; ctx: DocContext; ids: M
                   <tbody>
                     {tb.rows.map((row, r) => (
                       <tr key={r}>
-                        {row.map((c, j) => (
-                          <td key={j} className={align(c.align)}>
-                            <Inline tokens={c.tokens} ctx={ctx} />
-                          </td>
-                        ))}
+                        {row.map((c, j) => {
+                          const cellText = plainText(c.tokens).trim();
+                          return (
+                            <td key={j} className={align(c.align)}>
+                              {METHODS.has(cellText) ? <MethodChip method={cellText} /> : <Inline tokens={c.tokens} ctx={ctx} />}
+                            </td>
+                          );
+                        })}
                       </tr>
                     ))}
                   </tbody>
@@ -267,8 +331,8 @@ function headingIds(parts: { kind: DiffBlock["kind"]; tokens: Token[] }[]): Map<
   return ids;
 }
 
-/** Read-only rendering of a doc. With `diff`, each block is marked kept, added or removed. */
-export function DocMarkdown({ source, diff, ctx }: { source?: string; diff?: DiffBlock[]; ctx: DocContext }) {
+/** Read-only rendering of a doc. With `diff`, each block is marked kept, added or removed. `marks` adds something after a top-level block, keyed by its Markdown with whitespace collapsed. */
+export function DocMarkdown({ source, diff, ctx, marks }: { source?: string; diff?: DiffBlock[]; ctx: DocContext; marks?: (raw: string) => ReactNode }) {
   const t = useT(text);
   const parts = useMemo(
     () => (diff ?? [{ kind: "same" as const, raw: source ?? "" }]).map((d) => ({ kind: d.kind, tokens: Lexer.lex(d.raw) as Token[] })),
@@ -279,7 +343,7 @@ export function DocMarkdown({ source, diff, ctx }: { source?: string; diff?: Dif
     <div className={styles.doc} data-selectable>
       {parts.map((p, i) =>
         p.kind === "same" ? (
-          <Blocks key={i} tokens={p.tokens} ctx={ctx} ids={ids} />
+          <Blocks key={i} tokens={p.tokens} ctx={ctx} ids={ids} marks={marks} />
         ) : (
           <div key={i} className={p.kind === "add" ? styles.add : styles.remove}>
             <span className={styles.srOnly}>{p.kind === "add" ? t("added") : t("removed")}</span>

@@ -26,6 +26,10 @@ purpose: Purpose | null,
  */
 purpose_reason: string, purpose_placed: Placed, 
 /**
+ * Threadline wrote it from the code and keeps it current; text outside its markers is the person's.
+ */
+generated: boolean, 
+/**
  * Paragraphs pinned to code that changed since they were last checked.
  */
 stale_pins: number, };

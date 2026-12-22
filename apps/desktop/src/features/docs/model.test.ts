@@ -1,8 +1,8 @@
 import type { DocEntry, PendingDocChange } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { band, buildTree, byKind, byPurpose, draftArea, changeKey, countChanges, diffBlocks, docBody, filterDocs, withTitle, navPaths, openChanges, resolveLink, uniqueSlugger } from "./model";
+import { band, buildTree, lineDiff, byKind, byPurpose, draftArea, changeKey, countChanges, diffBlocks, docBody, filterDocs, withTitle, navPaths, openChanges, resolveLink, uniqueSlugger } from "./model";
 
-const doc = (path: string, title: string, more: Partial<DocEntry> = {}): DocEntry => ({ path, title, changed_ms: null, kind: "guide", summary: "", areas: [], screens: [], features: [], refs: [], stale: null, dup_of: null, placed: "rules", obsolete: false, purpose: null, purpose_reason: "", purpose_placed: "rules", stale_pins: 0, ...more });
+const doc = (path: string, title: string, more: Partial<DocEntry> = {}): DocEntry => ({ path, title, changed_ms: null, kind: "guide", summary: "", areas: [], screens: [], features: [], refs: [], stale: null, dup_of: null, placed: "rules", obsolete: false, purpose: null, purpose_reason: "", purpose_placed: "rules", stale_pins: 0, generated: false, ...more });
 
 describe("buildTree", () => {
   it("puts root docs first with README on top, then folders", () => {
@@ -126,5 +126,11 @@ describe("byPurpose", () => {
     expect([band(92), band(64), band(12)]).toEqual(["ok", "you", "bad"]);
     expect(draftArea("area:Checkout")).toBe("Checkout");
     expect(draftArea("docs/a.md")).toBeNull();
+  });
+});
+
+describe("lineDiff", () => {
+  it("lines up kept, removed and added lines, removals first", () => {
+    expect(lineDiff("a\nb\nc", "a\nB\nc").map((l) => `${l.kind}:${l.text}`)).toEqual(["same:a", "remove:b", "add:B", "same:c"]);
   });
 });

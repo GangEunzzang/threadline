@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { DaemonEvent } from "./generated/DaemonEvent";
 import type { RecordView } from "./generated/RecordView";
+import type { DocCheckReport } from "./generated/DocCheckReport";
 import type { CaptureView } from "./generated/CaptureView";
 import type { LiveSession } from "./generated/LiveSession";
 import type { WorkThread } from "./generated/WorkThread";
@@ -370,6 +371,10 @@ export type Results = {
   "docs.restore": DocsView;
   "docs.file": DocsView;
   "docs.gap": DocsView;
+  "docs.regenerate": DocsView;
+  "docs.pin": DocsView;
+  "docs.check": DocCheckReport;
+  "docs.check_feature": DocCheckReport;
   "docs.reviewed": DocsView;
   "docs.update": DocsView;
   "docs.start": DocsView;

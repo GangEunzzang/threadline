@@ -9,7 +9,8 @@ import { useRoute } from "../../shared/route";
 import { RulesHere } from "../../entities/rule";
 import { ScreenHeader } from "../../shared/ScreenHeader";
 import { useSetupDialog } from "../../shared/setupDialog";
-import { useDoc, useDocActions, useDocs, useDocSearch } from "./api";
+import { useDoc, useDocActions, useDocCheck, useDocs, useDocSearch } from "./api";
+import { PinsRail, usePinMarks } from "./Pins";
 import { ChangeReview } from "./ChangeReview";
 import { DocInfo } from "./DocInfo";
 import { DocMarkdown, type DocContext } from "./DocMarkdown";
@@ -23,7 +24,7 @@ import styles from "./Docs.module.css";
 const text: Dict<
   | "docs" | "search" | "searchLabel" | "clear" | "setup" | "reload" | "loadFailed" | "loadFailedTitle" | "pick" | "missing" | "accepted" | "open" | "dismissed" | "undo" | "otherChanges" | "change"
   | "startTitle" | "startHelp" | "startDraft" | "startSetup" | "health" | "total" | "totalOne" | "dupesOne" | "stale" | "unsorted" | "dupes" | "uncovered" | "metaHidden" | "metaShown" | "showAll"
-  | "score" | "scoreLabel" | "part_coverage" | "part_freshness" | "part_links" | "part_duplicates" | "part_orphans" | "byPurpose"
+  | "pinsStale" | "pinsStaleOne" | "generatedTag" | "generatedTagHelp" | "score" | "scoreLabel" | "part_coverage" | "part_freshness" | "part_links" | "part_duplicates" | "part_orphans" | "byPurpose"
   | "modes" | "byType" | "bySite" | "byFolder" | "staleTitle" | "staleBody" | "staleBodyOne" | "staleBodyLater" | "draftUpdate" | "markReviewed" | "updating" | "stop" | "dupOf" | "openDup" | "inRules" | "andMore" | "sortAgent" | "sorting" | "starterReady" | "starterReadyBody" | "starterReadyBodyOne" | "starterDrafting" | "starterDraftingBody"
 > = {
   en: {
@@ -58,6 +59,10 @@ const text: Dict<
     metaHidden: "{n} repo meta hidden",
     metaShown: "Hide repo meta",
     showAll: "Show all docs",
+    pinsStale: "{n} paragraphs out of date",
+    pinsStaleOne: "1 paragraph out of date",
+    generatedTag: "Generated",
+    generatedTagHelp: "Written from the code and kept current; your text above or below the markers stays",
     score: "Health {n}",
     scoreLabel: "Docs health {n} of 100. Show the breakdown and gaps",
     part_coverage: "Coverage",
@@ -122,6 +127,10 @@ const text: Dict<
     metaHidden: "저장소 메타 {n}개 숨김",
     metaShown: "저장소 메타 숨기기",
     showAll: "문서 모두 보기",
+    pinsStale: "오래된 문단 {n}",
+    pinsStaleOne: "오래된 문단 1",
+    generatedTag: "자동 생성",
+    generatedTagHelp: "코드에서 만들고 계속 맞춰요. 표시 위아래에 쓴 내용은 남아요",
     score: "상태 {n}",
     scoreLabel: "문서 상태 100점 중 {n}. 세부 점수와 빈칸 보기",
     part_coverage: "범위",
@@ -157,6 +166,12 @@ const text: Dict<
 };
 
 const UNDO_MS = 10_000;
+
+/** Words from a block that read the same in the rendered doc, to find and scroll to it. */
+function jumpText(block: string): string {
+  const plain = block.replace(/^#+\s*/, "").replace(/[`*_]/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
+  return plain.split(/\s+/).slice(0, 6).join(" ");
+}
 const MODE = "threadline.docs.mode";
 const META = "threadline.docs.meta";
 
@@ -296,12 +311,16 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
   const changes = path ? openChanges(pending, path) : [];
   const change = changes.find((c) => changeKey(c) === picked) ?? changes[0] ?? null;
   const exists = path ? known.has(path) : false;
-  const doc = useDoc(repo.path, exists ? path : null);
+  const doc = useDoc(repo.path, exists ? path : null, all.find((d) => d.path === path)?.changed_ms);
   const current = exists ? (doc.isSuccess ? doc.data : undefined) : null;
   const entry = all.find((d) => d.path === path) ?? null;
   const title = entry?.title ?? path ?? "";
   const dup = entry?.dup_of ? all.find((d) => d.path === entry.dup_of) : null;
   const updating = drafts.find((d) => d.doc === path && d.state === "drafting") ?? null;
+  const docPins = docs.data?.pins.find((p) => p.path === path);
+  const staleParagraphs = all.reduce((n, d) => n + d.stale_pins, 0);
+  const marks = usePinMarks(docPins, actions.pin.isPending, !!updating, (op) => path && actions.pin.mutate({ path, op }));
+  const check = useDocCheck(repo.path, view === "health");
 
   const open = useCallback(
     (next: string, needle?: string) => {
@@ -392,8 +411,8 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
       {tidying && <TidyReview repo={repo.path} from="docs" onClose={() => setTidying(false)} />}
     </>
   );
-  const error = actions.gap.error ?? draft.error ?? stop.error ?? search.error ?? actions.file.error ?? actions.reviewed.error ?? actions.update.error ?? actions.start.error ?? actions.sort.error ?? dismiss.error ?? restore.error;
-  const clearErrors = () => [actions.gap, draft, stop, actions.file, actions.reviewed, actions.update, actions.start, actions.sort, dismiss, restore].forEach((m) => m.reset());
+  const error = actions.pin.error ?? actions.regenerate.error ?? actions.gap.error ?? draft.error ?? stop.error ?? search.error ?? actions.file.error ?? actions.reviewed.error ?? actions.update.error ?? actions.start.error ?? actions.sort.error ?? dismiss.error ?? restore.error;
+  const clearErrors = () => [actions.pin, actions.regenerate, actions.gap, draft, stop, actions.file, actions.reviewed, actions.update, actions.start, actions.sort, dismiss, restore].forEach((m) => m.reset());
 
   if (docs.isLoading) {
     return (
@@ -498,6 +517,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
 
   const strip: { key: DocFilter; label: string; tone?: "you" }[] = [
     ...(health && health.stale > 0 ? [{ key: "stale" as const, label: t("stale", { n: health.stale }), tone: "you" as const }] : []),
+    ...(staleParagraphs > 0 ? [{ key: "pins" as const, label: t.plural(staleParagraphs, "pinsStaleOne", "pinsStale"), tone: "you" as const }] : []),
     ...(health && health.unsorted > 0 ? [{ key: "unsorted" as const, label: t("unsorted", { n: health.unsorted }) }] : []),
     ...(health && health.duplicates > 0 ? [{ key: "dup" as const, label: t.plural(health.duplicates, "dupesOne", "dupes") }] : []),
   ];
@@ -629,7 +649,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
                     <Notice onDismiss={clearErrors}>{error.message}</Notice>
                   </div>
                 )}
-                <DocsHealth score={score} docs={all} drafts={drafts} busy={actions.gap.isPending} onOpen={(p) => open(p)} onDraft={(area, need) => actions.gap.mutate({ area, need })} onStop={(id) => stop.mutate(id)} onTidy={() => setTidying(true)} />
+                <DocsHealth check={check.data ?? null} checking={check.isFetching} score={score} docs={all} drafts={drafts} busy={actions.gap.isPending} onOpen={(p) => open(p)} onDraft={(area, need) => actions.gap.mutate({ area, need })} onStop={(id) => stop.mutate(id)} onTidy={() => setTidying(true)} />
               </>
             ) : (
             <div className={styles.docGrid}>
@@ -648,6 +668,12 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
                   <div className={styles.docMeta}>
                     <code className={styles.docPath}>{path}</code>
                     {entry && <span className={styles.kindTag}>{entry.placed === "guess" ? kindLabel("unsorted") : kindLabel(entry.kind, 1)}</span>}
+                    {entry?.generated && (
+                      <span className={styles.kindTag} title={t("generatedTagHelp")}>
+                        <Icon name="rotate" size={12} />
+                        {t("generatedTag")}
+                      </span>
+                    )}
                     {entry?.kind === "agent" && (
                       <Button kind="ghost" icon={<Icon name="rules" size={14} />} onClick={() => go({ name: "rules", file: entry.path })}>
                         {t("inRules")}
@@ -687,7 +713,7 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
                     onDismissed={onDismissed}
                   />
                 ) : current !== undefined && current !== null ? (
-                  <DocMarkdown source={withTitle(docBody(current), title)} ctx={ctx} />
+                  <DocMarkdown source={withTitle(docBody(current), title)} ctx={ctx} marks={marks} />
                 ) : (
                   exists &&
                   doc.isLoading && (
@@ -708,7 +734,15 @@ export function DocsScreen({ repo, path: routePath, anchor: routeAnchor, view }:
                   onFile={(place) => actions.file.mutate({ path: entry.path, ...place })}
                   onScreen={(id) => go({ name: "screen", screen: id })}
                   onFeature={(id) => go({ name: "feature", id })}
-                  footer={<RulesHere repo={repo.path} where={{ doc: entry.path }} compact />}
+                  footer={
+                    <>
+                      <PinsRail pins={docPins} busy={actions.pin.isPending} onOp={(op) => actions.pin.mutate({ path: entry.path, op })} onJump={(p) => setMark({ path: entry.path, query: jumpText(p.block) })} />
+                      <RulesHere repo={repo.path} where={{ doc: entry.path }} compact />
+                    </>
+                  }
+                  generated={docs.data?.generated.find((g) => g.path === entry.path)}
+                  regenerating={actions.regenerate.isPending}
+                  onRegenerate={() => actions.regenerate.mutate()}
                 />
               )}
             </div>

@@ -42,6 +42,9 @@ pub struct RepoConfig {
     /// Paths Docs leaves out on top of `ignore`, e.g. `notes/**`. `!e2e` brings back a folder Docs skips by default (test fixtures and e2e).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub docs_ignore: Vec<String>,
+    /// Terms, banned words and heading case the docs check holds the docs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub docs_style: Option<crate::doc_check::DocStyle>,
     /// Design rules the agent reads before drawing (files or folders, in or outside the repository), e.g. a design system's DESIGN-LANGUAGE.md.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub design_guides: Vec<String>,

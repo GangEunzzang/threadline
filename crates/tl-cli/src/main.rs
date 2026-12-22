@@ -191,6 +191,7 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
         ["attempts", ..] => &["wait"],
         ["handoff", ..] => &["draft", "keep-running"],
         ["report", ..] => &["all", "plain", "mark"],
+        ["docs", "check", ..] => &["strict"],
         _ => &[],
     };
     if let Some(flag) = ctx.args.unknown_flags(known) {
@@ -333,6 +334,20 @@ fn run(ctx: &mut Ctx) -> Result<Out, Fail> {
             let v = ctx.call(Request::ContextGet { repo, query: query.join(" "), budget })?;
             let brief: tl_core::context::Briefing = parse(v.clone())?;
             Ok(Out::new(v, tl_core::context::markdown(&brief).trim_end().to_string()))
+        }
+        ["docs", "check", rest @ ..] => {
+            let repo = ctx.repo()?;
+            let v = match rest.first() {
+                Some(id) => {
+                    let id = tl_core::FeatureId::parse(id).ok_or_else(|| Fail::usage(format!("{id} isn't a feature id.")).with_fix("threadline docs check FEAT-3"))?;
+                    ctx.call(Request::DocsCheckFeature { repo, id })?
+                }
+                None => ctx.call(Request::DocsCheck { repo })?,
+            };
+            let report: tl_core::doc_check::CheckReport = parse(v.clone())?;
+            let mut out = Out::new(v, report.compact().trim_end().to_string());
+            out.code = u8::from(report.errors > 0 || ctx.args.flag("strict") && report.warnings > 0);
+            Ok(out)
         }
         ["rules"] => {
             let repo = ctx.repo()?;

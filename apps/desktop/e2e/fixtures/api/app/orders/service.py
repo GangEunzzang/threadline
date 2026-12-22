@@ -15,3 +15,7 @@ def find_orders(status: str | None = None) -> list[Order]:
 
 def get_order(order_id: int) -> Order | None:
     return next((o for o in ORDERS if o.id == order_id), None)
+
+
+def next_id() -> int:
+    return max(o.id for o in ORDERS) + 1

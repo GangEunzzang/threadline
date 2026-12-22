@@ -497,6 +497,20 @@ Threadline runs your own build and deploy commands. It never hosts your app.
   - If the doc changed after the draft, accepting is blocked so your newer edits aren't lost. **Draft again** drafts from the current text.
   - **Stop** ends a draft in progress; **Draft again** retries one that failed or stopped.
   - Each draft is listed under **Agents** with its time and cost, and counts toward spend.
+- **Health n** at the start of the strip scores the docs out of 100 and opens the health view: coverage per area (an overview, a reference and a how-to), freshness, links, copies and orphans, then each area's gaps with **Draft this**, the docs check, broken links and docs nothing links to. **Purpose** in the nav groups docs as tutorials, how-to guides, reference and explanation.
+- **Generated** pages under `threadline/reference/` (API, database, environment variables, command line) are written from the code and rewritten when it moves. Write your own notes above or below the generated markers; they stay.
+- **Pinned to code** in **About this doc** pins a paragraph to the function or lines it describes; Threadline suggests pins from the code it names. When that code changes, the paragraph shows the change beside it with **Still true** and **Draft rewrite**.
+- **Docs check** runs the same checks anywhere:
+
+      threadline docs check            # every doc; exit 1 on errors
+      threadline docs check FEAT-3     # only what a feature's change touches
+      threadline docs check --strict   # style warnings fail too
+
+  It reports stale pinned paragraphs, broken links and heading anchors, references to files and symbols that are gone, and the team's style from `docs_style` in `threadline/config.json`:
+
+      "docs_style": { "terms": { "e-mail": "email" }, "banned": ["simply"], "heading_case": "sentence", "level": "warning" }
+
+  Before every push, add it to `.git/hooks/pre-push` (`threadline docs check || exit 1`). In CI, run it on a machine with Threadline installed; the output is one line per finding (`path:line  level  rule  message`) and a count. The Ship step of a feature shows the same check for its change.
 
 ## Command line and workers
 

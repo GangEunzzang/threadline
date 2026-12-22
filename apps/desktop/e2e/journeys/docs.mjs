@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { git } from "../lib/repo.mjs";
 import { richShop } from "../lib/rich.mjs";
+import { execFile } from "node:child_process";
+import { BIN, mcp } from "../lib/cli.mjs";
 
 const docsBlock = (changes) => "One doc describes the cart total.\n\n```docs\n" + JSON.stringify(changes) + "\n```";
 
@@ -281,10 +283,131 @@ export default {
       const gaps = t.page.getByRole("region", { name: "Gaps" });
       await t.see(gaps.getByRole("listitem", { name: /^Missions: \d+ of 100/ }));
       await t.see(gaps.getByRole("button", { name: "Draft this" }).first());
+      if (await t.page.getByRole("button", { name: "API reference", exact: true }).count()) throw new Error("an empty reference page was generated for an app without an API");
     });
     await t.step("Dark", async () => {
       await t.theme("dark");
       await t.see(t.page.getByRole("heading", { name: "Docs health" }));
+    });
+  },
+
+  "Reference docs from code": async (t) => {
+    const api = () => t.page.getByRole("button", { name: "API reference", exact: true });
+    await t.step("Orders API's docs", async () => {
+      await t.open(t.fixture("api"), { name: "docs" });
+      await t.see(api(), 20_000);
+    });
+    await t.step("API reference", async () => {
+      await t.tap(api());
+      await t.see(t.page.getByRole("heading", { name: "POST /orders" }));
+      await t.see(t.page.getByRole("heading", { name: "GET /orders/{order_id}" }));
+      await t.see(t.page.getByText("Generated", { exact: true }).first());
+      await t.see(t.page.getByRole("cell", { name: "order_id" }).first());
+      await t.see(t.page.getByRole("button", { name: "Copy" }).first());
+      const about = t.page.getByRole("complementary", { name: "About this doc" });
+      await t.see(about.getByText(/From FastAPI routers · 5 endpoints/));
+    });
+    await t.step("Database reference", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Database reference", exact: true }));
+      await t.see(t.page.getByRole("img", { name: "Diagram" }), 20_000);
+      await t.see(t.page.getByRole("link", { name: "customers.id" }));
+    });
+    await t.step("Environment and commands", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Environment variables", exact: true }));
+      await t.see(t.page.getByRole("cell", { name: "ORDERS_DATABASE_URL" }));
+      await t.see(t.page.getByText("Postgres the service stores orders in"));
+      await t.tap(t.page.getByRole("button", { name: "Command line", exact: true }));
+      await t.see(t.page.getByRole("heading", { name: "orders seed" }));
+    });
+    await t.step("A new endpoint after a commit, hand-written note kept", async () => {
+      const page = join(t.repo, "threadline/reference/api.md");
+      writeFileSync(page, readFileSync(page, "utf8").replace("# API reference\n\n", "# API reference\n\nAsk the team before adding an endpoint.\n\n"));
+      const router = join(t.repo, "app/orders/router.py");
+      writeFileSync(router, readFileSync(router, "utf8") + '\n\n@router.delete("/{order_id}", status_code=204)\ndef cancel_order(order_id: int) -> None:\n    """Cancel an open order."""\n');
+      git(t.repo, "commit", "-qam", "Cancel orders");
+      await t.until(async () => (await t.rpc("docs.get", { repo: t.repo })).generated.some((g) => g.page === "api" && g.items === 6), { what: "the API page regenerated", timeout: 20_000 });
+      await t.page.reload();
+      await t.tap(api());
+      await t.see(t.page.getByRole("heading", { name: "DELETE /orders/{order_id}" }), 15_000);
+      await t.see(t.page.getByText("Ask the team before adding an endpoint."));
+    });
+    await t.step("Dark", async () => {
+      await t.theme("dark");
+      await t.see(t.page.getByRole("heading", { name: "DELETE /orders/{order_id}" }));
+    });
+  },
+
+  "Docs pinned to code": async (t) => {
+    const orders = () => t.page.getByRole("button", { name: "Orders", exact: true });
+    const about = () => t.page.getByRole("complementary", { name: "About this doc" });
+    const flag = () => t.page.getByRole("region", { name: "The code this paragraph describes changed" });
+    const check = () =>
+      new Promise((resolve) => {
+        execFile(BIN, ["docs", "check", "--repo", t.repo], { cwd: t.repo, env: { ...process.env, THREADLINE_SOCKET: t.client.sock }, timeout: 120_000 }, (err, stdout, stderr) => resolve({ out: stdout + stderr, code: err?.code ?? 0 }));
+      });
+    await t.step("Orders API's docs", async () => {
+      await t.open(t.fixture("api"), { name: "docs" });
+      await t.tap(orders());
+      await t.see(about().getByText("Pinned to code"), 20_000);
+    });
+    await t.step("Pin the suggested handler", async () => {
+      await t.tap(about().getByRole("button", { name: "Pin", exact: true }).first());
+      await t.until(() => JSON.parse(readFileSync(join(t.repo, "threadline/docs.json"), "utf8")).docs.some((d) => d.path === "docs/orders.md" && d.pins?.some((p) => p.symbol === "list_orders")), { what: "the pin in threadline/docs.json" });
+      await t.see(t.page.getByLabel("Pinned to app/orders/router.py#list_orders"));
+    });
+    await t.step("Change the pinned code and commit", async () => {
+      const router = join(t.repo, "app/orders/router.py");
+      writeFileSync(router, readFileSync(router, "utf8").replace("def list_orders(status: str | None = None) -> list[dict]:\n    return [o.__dict__ for o in service.find_orders(status)]", "def list_orders(status: str | None = None, limit: int = 50) -> list[dict]:\n    return [o.__dict__ for o in service.find_orders(status)][:limit]"));
+      git(t.repo, "commit", "-qam", "Limit the order list");
+      await t.page.reload();
+      await t.tap(orders());
+      await t.see(flag(), 20_000);
+      await t.see(flag().getByText(/limit: int = 50/).first());
+      await t.see(t.page.getByRole("button", { name: "1 paragraph out of date" }));
+    });
+    await t.step("threadline docs check and the docs_check tool", async () => {
+      const r = await check();
+      if (r.code !== 1 || !/docs\/orders\.md:3 +error +stale-pin/.test(r.out)) throw new Error(`docs check: ${r.code} ${r.out}`);
+      const m = await mcp(t);
+      const reply = await m.tool("docs_check", {});
+      m.close();
+      if (!JSON.stringify(reply).includes("stale-pin")) throw new Error("the docs_check tool missed the stale paragraph");
+    });
+    await t.step("Docs check in the health view", async () => {
+      await t.tap(t.page.getByRole("button", { name: /^Docs health \d+ of 100/ }));
+      await t.see(t.page.getByRole("region", { name: "Docs check" }).getByText(/The code this paragraph describes changed/), 20_000);
+      await t.tap(t.page.getByRole("button", { name: /^Docs health \d+ of 100/ }));
+    });
+    await t.step("Draft a rewrite of that paragraph", async () => {
+      const reply = docsBlock([{ path: "docs/orders.md", reason: "The list now stops at a limit", edits: [{ find: "`GET /orders` lists orders, optionally by `status`.", replace: "`GET /orders` lists up to `limit` orders (50 by default), optionally by `status`." }] }]);
+      t.scenario([{ mode: "plan", match: "One paragraph of the doc docs/orders.md", text: reply, result: reply }]);
+      await t.tap(orders());
+      await t.tap(flag().getByRole("button", { name: "Draft rewrite" }));
+      await t.see(t.page.getByRole("button", { name: /docs\/orders\.md/ }).first(), 30_000);
+      const prompt = t.calls("claude").map((c) => c.prompt ?? "").find((p) => p.includes("One paragraph of the doc")) ?? "";
+      if (!prompt.includes("limit: int = 50") || !prompt.includes("service.find_orders(status)]")) throw new Error("the rewrite didn't get the old and new code");
+    });
+    await t.step("Still true", async () => {
+      await t.tap(t.page.getByRole("button", { name: "Dismiss", exact: true }));
+      await t.tap(orders());
+      await t.tap(flag().getByRole("button", { name: "Still true" }));
+      await t.until(async () => (await flag().count()) === 0, { what: "the flag to clear" });
+      const r = await check();
+      if (r.code !== 0) throw new Error(`docs check still fails: ${r.out}`);
+    });
+    await t.step("A feature changing it shows on its Ship step", async () => {
+      t.scenario([{ mode: "edit", edits: { "app/orders/router.py": readFileSync(join(t.repo, "app/orders/router.py"), "utf8").replace("[:limit]", "[: max(limit, 1)]") }, text: "Kept at least one." }]);
+      const f = await t.feature("Always list at least one order\nAn empty page confuses people.");
+      await t.goFeature(f.id);
+      await t.see("Kept at least one.", 30_000);
+      await t.tap(t.page.getByRole("tab", { name: /Ship/ }));
+      await t.see(t.page.getByRole("region", { name: "Docs check" }).getByText("docs/orders.md:3"), 20_000);
+    });
+    await t.step("Dark", async () => {
+      await t.theme("dark");
+      await t.nav("Docs");
+      await t.tap(orders());
+      await t.see(about().getByText("Pinned to code"));
     });
   },
 };

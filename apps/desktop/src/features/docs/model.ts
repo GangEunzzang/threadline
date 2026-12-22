@@ -223,10 +223,11 @@ export function navPaths(items: NavItem[], out = new Set<string>()): Set<string>
   return out;
 }
 
-export type DocFilter = "all" | "stale" | "unsorted" | "dup";
+export type DocFilter = "all" | "stale" | "unsorted" | "dup" | "pins";
 
 export function filterDocs(docs: DocEntry[], f: DocFilter): DocEntry[] {
   if (f === "stale") return docs.filter((d) => d.stale);
+  if (f === "pins") return docs.filter((d) => d.stale_pins > 0);
   if (f === "unsorted") return docs.filter((d) => d.placed === "guess");
   if (f === "dup") return docs.filter((d) => d.dup_of);
   return docs;
@@ -277,4 +278,31 @@ export function draftArea(doc: string | null | undefined): string | null {
 /** Areas with something to fix, weakest first. */
 export function withGaps(areas: AreaHealth[]): AreaHealth[] {
   return areas.filter((a) => a.gaps.length > 0);
+}
+
+export type DiffLine = { kind: "same" | "add" | "remove"; text: string };
+
+/** Lines of `before` and `after`, lined up so each is kept, removed or added. */
+export function lineDiff(before: string, after: string): DiffLine[] {
+  const a = before.split("\n");
+  const b = after.split("\n");
+  const lcs: number[][] = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) lcs[i]![j] = a[i] === b[j] ? lcs[i + 1]![j + 1]! + 1 : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!);
+  const out: DiffLine[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) {
+      out.push({ kind: "same", text: a[i]! });
+      i++;
+      j++;
+    } else if (i < a.length && (j === b.length || lcs[i + 1]![j]! >= lcs[i]![j + 1]!)) {
+      out.push({ kind: "remove", text: a[i]! });
+      i++;
+    } else {
+      out.push({ kind: "add", text: b[j]! });
+      j++;
+    }
+  }
+  return out;
 }

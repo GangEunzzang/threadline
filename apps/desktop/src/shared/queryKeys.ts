@@ -31,6 +31,7 @@ export const keys = {
   doc: (repo: string, path: string) => ["doc", repo, path] as const,
   docImage: (repo: string, path: string) => ["doc-image", repo, path] as const,
   docSearch: (repo: string, query: string) => ["doc-search", repo, query] as const,
+  docCheck: (repo: string, feature?: string) => ["doc-check", repo, feature ?? ""] as const,
   releases: (repo: string) => ["releases", repo] as const,
   releaseDraft: (repo: string) => ["release-draft", repo] as const,
   pins: (repo: string) => ["pins", repo] as const,

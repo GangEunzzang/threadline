@@ -2277,6 +2277,37 @@
               "pass_when": "Pocket's map areas without docs are listed as gaps with Draft this, nothing is blank",
               "watch_out": "Pocket's docs live under mobile/ and name few files.",
               "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Reference docs from code",
+              "steps": [
+                "Orders API → Docs",
+                "API reference",
+                "Database reference",
+                "Environment and commands",
+                "A new endpoint after a commit, hand-written note kept",
+                "Dark"
+              ],
+              "pass_when": "API, database, environment and command pages are generated from the FastAPI routers, SQLAlchemy tables, settings class, .env.example and typer app, marked Generated, with method chips, an ER diagram and copy buttons; after a commit adds an endpoint the page shows it and keeps the line written above the markers",
+              "watch_out": "Pages live in threadline/reference/ through the record, so Keep on this Mac keeps them out of the repository.",
+              "command": "node apps/desktop/e2e/run.mjs docs"
+            },
+            {
+              "name": "Docs pinned to code",
+              "steps": [
+                "Orders API → Docs → Orders",
+                "Pin the suggested handler",
+                "Change the pinned code and commit",
+                "threadline docs check and the docs_check tool",
+                "Docs check in the health view",
+                "Draft a rewrite of that paragraph",
+                "Still true",
+                "A feature changing it shows on its Ship step",
+                "Dark"
+              ],
+              "pass_when": "The route the paragraph names is suggested as a pin to its handler; after the handler changes only that paragraph is flagged with the code diff, the strip counts it, docs check exits 1 with stale-pin in the terminal and over MCP and lists it in the health view; Draft rewrite starts one round with the old and new code; Still true clears it and the check exits 0; a feature changing the handler shows the stale paragraph in Docs check on its Ship step",
+              "watch_out": "Pins live in threadline/docs.json; a paragraph edited after the code changed counts as checked again.",
+              "command": "node apps/desktop/e2e/run.mjs docs"
             }
           ]
         },

@@ -111,6 +111,8 @@ struct Inner {
     docs_cache: Mutex<Option<docs::DocsCache>>,
     /// An agent is sorting docs no rule could place.
     docs_sorting: Mutex<bool>,
+    /// The reference pages as last read from the code, and whether a read is going.
+    reference: Mutex<docs::RefState>,
     /// Held while deciding whether to start starter docs, so two requests at once start one round.
     docs_starting: Mutex<()>,
     /// The last reading of a backend's code and what is derived from it.
@@ -217,6 +219,7 @@ impl App {
                 doc_drafts: Mutex::new(HashMap::new()),
                 docs_cache: Mutex::new(None),
                 docs_sorting: Mutex::new(false),
+                reference: Mutex::new(Default::default()),
                 docs_starting: Mutex::new(()),
                 domains: Mutex::new(Default::default()),
                 tidying: Mutex::new(false),

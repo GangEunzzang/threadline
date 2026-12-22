@@ -159,7 +159,14 @@ impl App {
         let vcs = &self.inner.ports.vcs;
         let before = vcs.head(self.repo()).ok();
         self.reindex_docs();
-        let paths = [super::MAP_FILE, CHANGELOG, DOCS_INDEX];
+        let mut paths: Vec<String> = [super::MAP_FILE, CHANGELOG, DOCS_INDEX].iter().map(|p| p.to_string()).collect();
+        for page in tl_core::reference::RefPage::ALL {
+            let p = page.path();
+            if self.repo().join(&p).is_file() && vcs.track(self.repo(), &p).is_ok() {
+                paths.push(p);
+            }
+        }
+        let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
         if vcs.commit_paths(self.repo(), &paths, message).unwrap_or(false) && life.head.is_some() && life.head == before {
             life.head = vcs.head(self.repo()).ok();
         }

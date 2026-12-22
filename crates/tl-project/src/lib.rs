@@ -394,6 +394,7 @@ fn design_guides(dir: &Path, libraries: &[String]) -> Vec<String> {
     found
 }
 mod docs;
+pub mod reference;
 pub use docs::LocalDocs;
 
 /// APFS clones cost no space until a file changes, so each folder still owns its copy. A link is used when

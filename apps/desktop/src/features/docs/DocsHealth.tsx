@@ -1,4 +1,4 @@
-import type { AreaHealth, DocDraft, DocEntry, DocsScore, FeatureId, GapKind, ScorePart } from "@threadline/api-client";
+import type { AreaHealth, DocCheckReport, DocDraft, DocEntry, DocsScore, FeatureId, GapKind, ScorePart } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useLayoutEffect, useRef } from "react";
 import { useT, type Dict } from "../../shared/i18n";
@@ -11,6 +11,7 @@ const text: Dict<
   | "coverageDetail" | "coverageNone" | "freshnessDetail" | "linksDetail" | "linksNone" | "duplicatesDetail" | "orphansDetail"
   | "gaps" | "noGaps" | "noGapsBody" | "no_docs" | "no_overview" | "no_reference" | "no_how_to" | "stale" | "staleOne" | "broken" | "brokenOne" | "duplicatesGap"
   | "draft" | "drafting" | "stop" | "tidy" | "brokenTitle" | "orphansTitle" | "anchor" | "areaScore" | "more"
+  | "errorsOne" | "errors" | "warningsOne" | "warnings" | "docsOne" | "docsN" | "pinsOne" | "pinsN" | "checkTitle" | "checkSummary" | "checking" | "checkClean" | "checkHint" | "error" | "warning"
 > = {
   en: {
     title: "Docs health",
@@ -56,6 +57,21 @@ const text: Dict<
     anchor: "No such heading",
     areaScore: "{name}: {score} of 100",
     more: "and {n} more",
+    checkTitle: "Docs check",
+    checkSummary: "{errors}, {warnings} in {docs} · {pins}",
+    errorsOne: "1 error",
+    errors: "{n} errors",
+    warningsOne: "1 warning",
+    warnings: "{n} warnings",
+    docsOne: "1 doc",
+    docsN: "{n} docs",
+    pinsOne: "1 pinned paragraph",
+    pinsN: "{n} pinned paragraphs",
+    checking: "Checking…",
+    checkClean: "No problems in {docs} docs and {pins} pinned paragraphs.",
+    checkHint: "The same check runs with threadline docs check, in CI or before a push.",
+    error: "Error",
+    warning: "Warning",
   },
   ko: {
     title: "문서 상태",
@@ -101,6 +117,21 @@ const text: Dict<
     anchor: "없는 제목",
     areaScore: "{name}: 100점 중 {score}",
     more: "외 {n}개",
+    checkTitle: "문서 검사",
+    checkSummary: "{docs}에서 {errors}, {warnings} · {pins}",
+    errorsOne: "오류 1",
+    errors: "오류 {n}",
+    warningsOne: "경고 1",
+    warnings: "경고 {n}",
+    docsOne: "문서 1개",
+    docsN: "문서 {n}개",
+    pinsOne: "고정 문단 1개",
+    pinsN: "고정 문단 {n}개",
+    checking: "검사하는 중…",
+    checkClean: "문서 {docs}개와 고정 문단 {pins}개에 문제 없음",
+    checkHint: "같은 검사를 threadline docs check로 CI나 push 전에 돌릴 수 있어요.",
+    error: "오류",
+    warning: "경고",
   },
 };
 
@@ -120,6 +151,8 @@ function Bar({ value }: { value: number }) {
 }
 
 type Props = {
+  check: DocCheckReport | null;
+  checking: boolean;
   score: DocsScore;
   docs: DocEntry[];
   drafts: DocDraft[];
@@ -131,7 +164,7 @@ type Props = {
 };
 
 /** The docs' score with its parts, each area's gaps with a way to draft what's missing, and the links and docs that lead nowhere. */
-export function DocsHealth({ score, docs, drafts, busy, onOpen, onDraft, onStop, onTidy }: Props) {
+export function DocsHealth({ check, checking, score, docs, drafts, busy, onOpen, onDraft, onStop, onTidy }: Props) {
   const t = useT(text);
   const tone = band(score.score);
   const title = (path: string) => docs.find((d) => d.path === path)?.title ?? path;
@@ -259,6 +292,40 @@ export function DocsHealth({ score, docs, drafts, busy, onOpen, onDraft, onStop,
             })}
           </ul>
         )}
+      </section>
+
+      <section className={styles.healthSection} aria-label={t("checkTitle")}>
+        <h2 className={styles.healthH2}>{t("checkTitle")}</h2>
+        {!check ? (
+          <p className={styles.muted}>{t("checking")}</p>
+        ) : check.findings.length === 0 ? (
+          <div className={styles.healthEmpty}>
+            <Icon name="check" size={14} />
+            <span>{t("checkClean", { docs: check.docs, pins: check.pins })}</span>
+          </div>
+        ) : (
+          <>
+            <p className={styles.muted}>
+              {t("checkSummary", { errors: t.plural(check.errors, "errorsOne", "errors"), warnings: t.plural(check.warnings, "warningsOne", "warnings"), docs: t.plural(check.docs, "docsOne", "docsN"), pins: t.plural(check.pins, "pinsOne", "pinsN") })}
+              {checking ? ` · ${t("checking")}` : ""}
+            </p>
+            <ul className={styles.plainList}>
+              {check.findings.slice(0, 60).map((f, i) => (
+                <li key={`${f.doc}:${f.line}:${f.rule}:${i}`}>
+                  <button className={styles.listRow} onClick={() => onOpen(f.doc)} title={`${f.doc}:${f.line}`}>
+                    <span className={`${styles.bandDot} ${f.level === "error" ? styles.band_bad : styles.band_you}`} aria-label={t(f.level)} />
+                    <span className={styles.findingDoc}>{title(f.doc)}</span>
+                    <span className={styles.ellipsis}>{f.message}</span>
+                    <span className={styles.rowMeta}>
+                      {f.rule.replace(/_/g, "-")} · :{f.line}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <p className={styles.muted}>{t("checkHint")}</p>
       </section>
 
       {score.broken.length > 0 && (

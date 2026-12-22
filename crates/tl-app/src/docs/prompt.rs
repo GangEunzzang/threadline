@@ -142,3 +142,27 @@ pub fn gap(ask: &GapAsk) -> String {
          {REPLY}",
     )
 }
+
+pub fn rewrite(doc: &DocEntry, pin: &tl_core::doc_pins::PinView) -> String {
+    let target = match &pin.symbol {
+        Some(s) => format!("{} ({s})", pin.now_file.as_deref().unwrap_or(&pin.file)),
+        None => format!("{} lines {}-{}", pin.now_file.as_deref().unwrap_or(&pin.file), pin.now_start, pin.now_end),
+    };
+    format!(
+        "One paragraph of the doc {path} (\"{title}\") is pinned to code that changed: {target}. Rewrite only that paragraph so it is true of the code now.\n\n\
+         The paragraph:\n~~~\n{block}\n~~~\n\n\
+         The code when the paragraph was written:\n~~~\n{before}\n~~~\n\n\
+         The code now:\n~~~\n{after}\n~~~\n\n\
+         Read {path} and that code in this checkout. Do not change any files: only reply with the proposed edit.\n\n\
+         Rules:\n\
+         - Edit only that paragraph of {path}; its \"find\" is text from the paragraph as it is in the file.\n\
+         - Keep the doc's voice, language and formatting. Change only what the code now does differently.\n\
+         - If the paragraph is still right, return an empty list.\n\n\
+         {REPLY}",
+        path = doc.path,
+        title = doc.title,
+        block = pin.block,
+        before = pin.before.as_deref().unwrap_or("-"),
+        after = pin.after.as_deref().unwrap_or("-"),
+    )
+}

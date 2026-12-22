@@ -1,4 +1,4 @@
-import type { DocEntry, DocKind, FeatureView, MapView, Purpose } from "@threadline/api-client";
+import type { DocEntry, DocKind, FeatureView, GeneratedPage, MapView, Purpose } from "@threadline/api-client";
 import { Button, Icon } from "@threadline/ui";
 import { useState, type ReactNode } from "react";
 import { KINDS, mapScreens } from "../../entities/ia";
@@ -11,10 +11,19 @@ import { usePurposeLabel } from "./purposes";
 import styles from "./Docs.module.css";
 
 const text: Dict<
-  | "purpose" | "changePurpose" | "noPurpose" | "purposeWhy" | "about" | "type" | "unsorted" | "pickType" | "area" | "none" | "screens" | "noScreens" | "linkScreen" | "features" | "refs" | "more" | "changed" | "unknown" | "changeType" | "status" | "obsolete"
+  | "generated" | "generatedFrom" | "generatedHelp" | "regenerate" | "regenerating" | "items_api" | "items_database" | "items_environment" | "items_cli" | "purpose" | "changePurpose" | "noPurpose" | "purposeWhy" | "about" | "type" | "unsorted" | "pickType" | "area" | "none" | "screens" | "noScreens" | "linkScreen" | "features" | "refs" | "more" | "changed" | "unknown" | "changeType" | "status" | "obsolete"
 > = {
   en: {
     about: "About this doc",
+    generated: "Generated",
+    generatedFrom: "From {source}",
+    generatedHelp: "Written from the code and rewritten when the code moves. Text between the markers is replaced; anything you add above or below them is kept.",
+    regenerate: "Regenerate now",
+    regenerating: "Reading the code…",
+    items_api: "{n} endpoints",
+    items_database: "{n} tables",
+    items_environment: "{n} variables",
+    items_cli: "{n} commands",
     purpose: "Purpose",
     changePurpose: "Change purpose",
     noPurpose: "Not for readers",
@@ -38,6 +47,15 @@ const text: Dict<
   },
   ko: {
     about: "문서 정보",
+    generated: "자동 생성",
+    generatedFrom: "{source}에서",
+    generatedHelp: "코드에서 만들고 코드가 바뀌면 다시 써요. 표시 사이 내용은 바뀌고, 위아래에 직접 쓴 내용은 그대로 남아요.",
+    regenerate: "지금 다시 만들기",
+    regenerating: "코드 읽는 중…",
+    items_api: "엔드포인트 {n}개",
+    items_database: "테이블 {n}개",
+    items_environment: "변수 {n}개",
+    items_cli: "명령 {n}개",
     purpose: "목적",
     changePurpose: "목적 바꾸기",
     noPurpose: "독자용 아님",
@@ -103,10 +121,13 @@ type Props = {
   onFeature: (id: string) => void;
   /** Shown under the properties, such as the rules that apply to the doc. */
   footer?: ReactNode;
+  generated?: GeneratedPage;
+  regenerating?: boolean;
+  onRegenerate?: () => void;
 };
 
 /** The doc's properties beside it: its type, area, the screens and features it covers, the files it points at. */
-export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature, footer }: Props) {
+export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature, footer, generated, regenerating, onRegenerate }: Props) {
   const t = useT(text);
   const kindLabel = useKindLabel();
   const purposeLabel = usePurposeLabel();
@@ -117,6 +138,21 @@ export function DocInfo({ doc, map, features, busy, onFile, onScreen, onFeature,
   const refs = allRefs ? doc.refs : doc.refs.slice(0, 6);
   return (
     <aside className={styles.rail} aria-label={t("about")}>
+      {doc.generated && (
+        <div className={styles.propBlock} title={t("generatedHelp")}>
+          <span className={styles.propLabel}>{t("generated")}</span>
+          {generated && (
+            <span className={styles.propValue}>
+              {t("generatedFrom", { source: generated.source.replace(/`/g, "") })} · {t(`items_${generated.page}`, { n: generated.items })}
+            </span>
+          )}
+          {onRegenerate && (
+            <Button kind="ghost" className={styles.propAction} icon={<Icon name="rotate" size={12} />} disabled={regenerating} onClick={onRegenerate}>
+              {regenerating ? t("regenerating") : t("regenerate")}
+            </Button>
+          )}
+        </div>
+      )}
       <div className={styles.prop}>
         <span className={styles.propLabel}>{t("type")}</span>
         <Menu
