@@ -656,6 +656,16 @@ pub struct RunRequest {
     pub remote: Option<crate::cloud::RemoteExec>,
 }
 
+/// Set in a run's environment to ask for files as the agent writes them, before they are on disk, from agents that can report that.
+/// It travels there so a run request keeps the shape every caller builds.
+pub const STREAM_WRITES: &str = "THREADLINE_STREAM_WRITES";
+
+impl RunRequest {
+    pub fn streams_writes(&self) -> bool {
+        self.env.iter().any(|(name, _)| name == STREAM_WRITES)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct ProcessView {
@@ -947,6 +957,8 @@ pub enum AgentEvent {
     Limits { windows: Vec<crate::usage::LimitWindow>, hit: bool, resets_ms: Option<i64> },
     /// Tokens this run used.
     Usage(TokenUsage),
+    /// A file the agent is writing, as far as it has come; it is not on disk yet.
+    Draft { path: String, text: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

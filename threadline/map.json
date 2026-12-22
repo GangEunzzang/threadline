@@ -1017,7 +1017,8 @@
           "files": [
             "apps/desktop/src/features/design/assembly",
             "crates/tl-core/src/timeline.rs",
-            "crates/tl-app/src/design/build.rs"
+            "crates/tl-app/src/design/build.rs",
+            "crates/tl-agents/src/drivers/drafts.rs"
           ],
           "journeys": [
             {
@@ -1031,6 +1032,18 @@
               ],
               "pass_when": "Option A gains layers a few at a time with its styles applied and no markup in its text, the caption counts them, each option has its own layer list, a recording with every moment of the file growing is saved beside each design, and a second round assembles the same way",
               "watch_out": "The stand-in agent writes each file a few hundred characters at a time, cutting tags in half; only whole nodes may reach the page",
+              "command": "node apps/desktop/e2e/run.mjs design-assembly"
+            },
+            {
+              "name": "An option assembles while the agent is still typing it",
+              "steps": [
+                "Open an approved feature (Design tab)",
+                "Draft 3 designs with an agent that streams its Write call",
+                "Watch option A before its file is written",
+                "Wait for the run to end"
+              ],
+              "pass_when": "Layers of option A are on the canvas and still coming while the file does not exist yet, the design run was started with partial messages on, and the recording follows the typing",
+              "watch_out": "Only Claude Code reports a tool call's input while it streams; other agents' options assemble when their file lands",
               "command": "node apps/desktop/e2e/run.mjs design-assembly"
             },
             {
