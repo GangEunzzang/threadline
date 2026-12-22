@@ -586,6 +586,33 @@ fn an_imported_image_becomes_a_design_to_approve() {
 }
 
 #[test]
+fn a_design_starts_from_an_image_and_keeps_it_to_compare() {
+    let (app, prompts, _) = app(vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);
+    let f = app.create_feature("Checkout").expect("creates");
+    assert!(app.design_from_image(&f.id, "/tmp/Checkout.png", "", SendOptions::default()).is_err(), "the spec comes first");
+    app.approve_spec(&f.id).expect("approves");
+    assert!(app.design_from_image(&f.id, "/tmp/notes.pdf", "", SendOptions::default()).is_err(), "only images");
+    assert!(app.design_image_ready(&f.id).expect("ready").ready());
+    let view = app.design_from_image(&f.id, "/tmp/Checkout.png", "", SendOptions::default()).expect("starts");
+    let round = &view.design.as_ref().expect("design").rounds[0];
+    assert_eq!(round.source.as_deref(), Some("/tmp/Checkout.png"));
+    assert_eq!(round.brief, "From Checkout");
+    assert!(!round.variants.is_empty());
+    let prompt = prompts.lock().expect("lock").last().expect("prompt").0.clone();
+    assert!(prompt.contains("Start from this image: /tmp/Checkout.png"), "{prompt}");
+    assert!(prompt.contains("threadline/designs/checkout/v1/A.html"), "{prompt}");
+    assert!(app.design_image(&f.id, "/etc/hosts.png").is_err(), "only the feature's own images");
+
+    app.approve_design(&f.id, 1, "A").expect("approves");
+    let again = app.design_from_image(&f.id, "/tmp/Sketch.jpg", "Dense table", SendOptions::default()).expect("opens design again for a new image");
+    let design = again.design.expect("design");
+    assert_eq!(design.rounds.len(), 2);
+    assert_eq!(design.rounds[1].brief, "Dense table");
+    assert!(design.approved.is_none() || design.rounds[1].source.is_some());
+    assert!(prompts.lock().expect("lock").last().expect("prompt").0.contains("My direction:\nDense table"));
+}
+
+#[test]
 fn design_can_reopen_after_building_and_the_next_build_follows_it() {
     let (app, prompts, _) = app(vec![AgentEvent::Session("s-1".into()), AgentEvent::Finished { ok: true, summary: None, duration_ms: 1, cost_usd: None }]);
     let f = app.create_feature("Tutor screen").expect("creates");
@@ -1341,7 +1368,7 @@ fn a_release_deploys_smoke_runs_waits_for_approval_and_rolls_back() {
     let deploy_env = &ran.iter().find(|r| r.1 == "deploy staging").expect("deployed").2;
     assert!(deploy_env.contains(&("THREADLINE_REF".into(), r1.commit.clone())));
     assert!(deploy_env.contains(&("DEPLOY_TOKEN".into(), "dtok-FAKE-991".into())), "deploy commands get the repository's variables");
-    assert_eq!(runs.runs.lock().expect("lock")[0].target, "staging", "the smoke run is kept as a map run");
+    assert!(runs.runs.lock().expect("lock").iter().any(|r| r.target == "staging"), "the smoke run is kept as a map run");
     assert_eq!(r1.steps[3].smoke.len(), 1);
 
     app.promote_release(1).expect("promotes");

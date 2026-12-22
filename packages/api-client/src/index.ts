@@ -354,6 +354,8 @@ export type { RunSummary } from "./generated/RunSummary";
 export type { StepStatus } from "./generated/StepStatus";
 export type { Pin } from "./generated/Pin";
 export type { PinAuthor } from "./generated/PinAuthor";
+export type { ImageReady } from "./generated/ImageReady";
+export type { ImageAgent } from "./generated/ImageAgent";
 export type { PinView } from "./generated/PinView";
 export type { DesignEdit } from "./generated/DesignEdit";
 export type { DesignSetsView } from "./generated/DesignSetsView";

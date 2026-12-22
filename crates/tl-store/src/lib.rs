@@ -533,6 +533,38 @@ impl DesignFiles for RepoDesignFiles {
         Ok(DesignVariant { key: key.into(), title, path: format!("{dir}/{key}.html"), covers: Vec::new(), route: None, files: Vec::new() })
     }
 
+    fn keep_image(&self, image: &Path, dir: &Path, name: &str) -> PortResult<std::path::PathBuf> {
+        let shown = image.to_string_lossy();
+        let Some(_) = tl_core::design::image_mime(&shown) else {
+            return Err(err(t!("Pick a PNG, JPEG, WebP or GIF image.", "PNG, JPEG, WebP, GIF 이미지를 골라 주세요.")));
+        };
+        let size = fs::metadata(image).map_err(|_| err(t!("That image can't be read: {shown}", "이미지를 읽을 수 없어요: {shown}")))?.len();
+        if size == 0 {
+            return Err(err(t!("That image is empty.", "빈 이미지예요.")));
+        }
+        if size > tl_core::design::SOURCE_IMAGE_BYTES {
+            return Err(err(t!("That image is too large. Use one under 20 MB.", "이미지가 너무 커요. 20 MB보다 작은 이미지를 써 주세요.")));
+        }
+        if image.parent().is_some_and(|p| p == dir) {
+            return Ok(image.to_path_buf());
+        }
+        fs::create_dir_all(dir).map_err(err)?;
+        let ext = image.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+        let out = dir.join(format!("{name}.{ext}"));
+        fs::copy(image, &out).map_err(err)?;
+        Ok(out)
+    }
+
+    fn image_data(&self, image: &Path) -> PortResult<String> {
+        use base64::Engine;
+        let mime = tl_core::design::image_mime(&image.to_string_lossy()).ok_or_else(|| err(t!("Pick a PNG, JPEG, WebP or GIF image.", "PNG, JPEG, WebP, GIF 이미지를 골라 주세요.")))?;
+        let bytes = fs::read(image).map_err(|_| err(t!("The image is no longer there.", "이미지가 더 이상 없어요.")))?;
+        if bytes.len() as u64 > tl_core::design::SOURCE_IMAGE_BYTES {
+            return Err(err(t!("That image is too large. Use one under 20 MB.", "이미지가 너무 커요. 20 MB보다 작은 이미지를 써 주세요.")));
+        }
+        Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)))
+    }
+
     fn drafts(&self, worktree: &Path, dir: &str) -> Vec<(String, u64)> {
         let Ok(entries) = fs::read_dir(worktree.join(dir)) else { return Vec::new() };
         let mut out: Vec<(String, u64)> = entries
@@ -704,6 +736,27 @@ mod tests {
         assert!(html.contains("data:image/png;base64,iVBORw=="));
         assert_eq!(RepoDesignFiles.variants(&d, "threadline/designs/login/v1")[0].title, "A · Login screen");
         assert!(RepoDesignFiles.import_image(&d, "x", "A", &d.join("a.txt")).is_err());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn keeps_the_image_a_design_starts_from() {
+        let d = std::env::temp_dir().join(format!("tl-src-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).expect("dir");
+        let img = d.join("Checkout sketch.JPG");
+        fs::write(&img, [0xFFu8, 0xD8, 0xFF]).expect("img");
+        let kept = d.join("kept");
+        let out = RepoDesignFiles.keep_image(&img, &kept, "design-source-1").expect("keeps");
+        assert_eq!(out, kept.join("design-source-1.jpg"));
+        assert_eq!(RepoDesignFiles.keep_image(&out, &kept, "design-source-2").expect("stays"), out, "an image already there is not copied again");
+        assert_eq!(RepoDesignFiles.image_data(&out).expect("reads"), "data:image/jpeg;base64,/9j/");
+        fs::write(d.join("notes.txt"), "x").expect("txt");
+        assert!(RepoDesignFiles.keep_image(&d.join("notes.txt"), &kept, "n").is_err(), "not an image");
+        fs::write(d.join("empty.png"), "").expect("empty");
+        assert!(RepoDesignFiles.keep_image(&d.join("empty.png"), &kept, "n").is_err(), "an empty file");
+        assert!(RepoDesignFiles.keep_image(&d.join("gone.png"), &kept, "n").is_err(), "a missing file");
+        assert!(RepoDesignFiles.image_data(&d.join("gone.png")).is_err());
         let _ = fs::remove_dir_all(&d);
     }
 

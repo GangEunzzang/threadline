@@ -37,6 +37,10 @@ impl AgentDriver for Generic {
         Detection { agent: self.spec.id.clone(), label: self.spec.label.clone(), installed, version, live_input: self.spec.prompt.live() }
     }
 
+    fn sees_images(&self) -> bool {
+        self.spec.images != Some(false)
+    }
+
     fn start(&self, req: RunRequest, sink: AgentSink) -> PortResult<Box<dyn RunHandle>> {
         let session = req.resume_session.as_deref().filter(|s| !s.starts_with(LOCAL));
         let args = self.spec.run_args(&req.prompt, session, req.read_only, req.allow_commands, req.model.model.as_deref());

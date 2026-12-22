@@ -817,6 +817,7 @@ impl App {
                 _ => self.load(id),
             },
             RunPurpose::Design => match self.started_by(id, run_id)? {
+                Some(EventKind::DesignRequested { brief, source: Some(image), .. }) => self.design_from_image(id, &image, if brief == format!("From {}", tl_core::design::image_name(&image)) { "" } else { brief.as_str() }, options),
                 Some(EventKind::DesignRequested { brief, .. }) => self.request_design(id, &brief, options),
                 Some(EventKind::DesignRevisionRequested { round, key, brief, .. }) => self.revise_design(id, &VariantTarget { round, key }, &brief, options),
                 _ => self.load(id),

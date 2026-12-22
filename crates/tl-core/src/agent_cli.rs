@@ -107,6 +107,10 @@ pub struct AgentSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub setup_note: Option<String>,
+    /// False when it can't read image files named in a prompt; left out, it can.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub images: Option<bool>,
 }
 
 fn default_version_args() -> Vec<String> {
@@ -304,6 +308,7 @@ mod tests {
             install: InstallSource::default(),
             docs: None,
             setup_note: None,
+            images: None,
         }
     }
 

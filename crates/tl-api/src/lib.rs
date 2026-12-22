@@ -227,6 +227,15 @@ pub enum Request {
     DesignReopen { repo: String, id: FeatureId },
     #[serde(rename = "design.import")]
     DesignImport { repo: String, id: FeatureId, image: String },
+    /// Asks the agent to rebuild an image as one editable design. `agent` overrides the feature's agent for this run.
+    #[serde(rename = "design.from_image")]
+    DesignFromImage { repo: String, id: FeatureId, image: String, #[serde(default)] #[ts(optional)] note: Option<String>, #[serde(default)] #[ts(optional)] agent: Option<String>, #[serde(default)] #[ts(optional)] allow_commands: Option<bool> },
+    /// Whether the feature's agent can work from an image, and which installed agents can.
+    #[serde(rename = "design.image_ready")]
+    DesignImageReady { repo: String, id: FeatureId },
+    /// An image a design round started from, or one waiting among the feature's attachments, as a `data:` URL.
+    #[serde(rename = "design.image")]
+    DesignImage { repo: String, id: FeatureId, path: String },
     /// Every agent account with who is signed in, its plan and limits.
     #[serde(rename = "accounts.list")]
     AccountsList { #[serde(default)] #[ts(optional)] refresh: Option<bool> },

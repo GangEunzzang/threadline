@@ -96,6 +96,9 @@ export const commandText: Dict<CommandId | Scope> = {
     gate: "Decision card",
     gatePick: "Pick option 1–6",
     gateNote: "Add a note to the decision",
+    designStep: "Design step",
+    designFromImage: "Start a design from the image on the clipboard",
+    designOverlay: "Lay the image over the rebuilt design, or set them side by side",
   },
   ko: {
     palette: "명령 팔레트",
@@ -191,5 +194,8 @@ export const commandText: Dict<CommandId | Scope> = {
     gate: "결정 카드",
     gatePick: "선택지 1–6 고르기",
     gateNote: "결정에 메모 달기",
+    designStep: "디자인 단계",
+    designFromImage: "클립보드의 이미지에서 디자인 시작",
+    designOverlay: "이미지를 다시 만든 디자인 위에 겹치거나 나란히 놓기",
   },
 };

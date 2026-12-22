@@ -172,6 +172,12 @@ pub fn handle(repos: &Repos, req: Request) -> Result<Value, String> {
         Request::ReferencesRemove { repo, id, url } => json(repos.get(&repo)?.remove_reference(&id, &url).map_err(e)?),
         Request::DesignReopen { repo, id } => json(repos.get(&repo)?.reopen_design(&id).map_err(e)?),
         Request::DesignImport { repo, id, image } => json(repos.get(&repo)?.import_design(&id, &image).map_err(e)?),
+        Request::DesignFromImage { repo, id, image, note, agent, allow_commands } => {
+            let options = SendOptions { agent, allow_commands: allow_commands.unwrap_or(true), ..SendOptions::default() };
+            json(repos.get(&repo)?.design_from_image(&id, &image, note.as_deref().unwrap_or_default(), options).map_err(e)?)
+        }
+        Request::DesignImageReady { repo, id } => json(repos.get(&repo)?.design_image_ready(&id).map_err(e)?),
+        Request::DesignImage { repo, id, path } => json(repos.get(&repo)?.design_image(&id, &path).map_err(e)?),
         Request::AccountsList { refresh } => json(repos.usage.accounts(refresh.unwrap_or(false))),
         Request::AccountsAdd { agent } => {
             let account = repos.usage.add_account(&agent).map_err(e)?;

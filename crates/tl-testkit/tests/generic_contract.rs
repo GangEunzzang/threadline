@@ -156,6 +156,7 @@ fn spec(command: String, args: &[&str], prompt: PromptIn, output: OutputFormat) 
         install: Default::default(),
         docs: None,
         setup_note: None,
+        images: None,
     }
 }
 

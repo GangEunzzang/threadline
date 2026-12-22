@@ -48,6 +48,7 @@
   install: { brew: aider, github: Aider-AI/aider, tag_prefix: v, script: "python3 -m pip install aider-install && aider-install", self_update: ["--upgrade"] }
   docs: https://aider.chat/docs/scripting.html
   setup_note: Set an API key for your model, such as ANTHROPIC_API_KEY or OPENAI_API_KEY.
+  images: false
 
 - id: cursor
   label: Cursor Agent
