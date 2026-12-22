@@ -86,13 +86,33 @@ pub fn render_recipe(recipe: &str, vars: &RecipeVars) -> String {
     out.join("\n")
 }
 
-/// The branch name a feature gets: `thread/feat-3-coupons-in-cart`, or `thread/feat-3` when titles are left out.
+/// The longest a branch name's words from the title get.
+const BRANCH_WORDS_MAX: usize = 32;
+
+/// The branch name a feature gets: `thread/feat-3-coupons-in-cart`, or `thread/feat-3` when titles are left out
+/// or the title has no words a branch can carry as they are. A romanized title is long and nobody reads it back.
 pub fn branch_name(id: &str, title: &str, with_title: bool) -> String {
     let id = id.to_lowercase();
-    if !with_title {
-        return format!("thread/{id}");
+    match branch_words(title).filter(|_| with_title) {
+        Some(words) => format!("thread/{id}-{words}"),
+        None => format!("thread/{id}"),
     }
-    format!("thread/{id}-{}", slug(title))
+}
+
+/// Up to five of the title's own ASCII words, cut at a word so the whole stays short. None when it has fewer than three such letters.
+fn branch_words(title: &str) -> Option<String> {
+    let lower = title.to_lowercase();
+    let mut out = String::new();
+    for word in lower.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty() && w.is_ascii()).take(5) {
+        if !out.is_empty() && out.len() + 1 + word.len() > BRANCH_WORDS_MAX {
+            break;
+        }
+        if !out.is_empty() {
+            out.push('-');
+        }
+        out.extend(word.chars().take(BRANCH_WORDS_MAX));
+    }
+    (out.len() >= 3).then_some(out)
 }
 
 /// Up to five lowercase ASCII words from the title; Korean is romanized.
@@ -140,7 +160,12 @@ mod tests {
     #[test]
     fn branch_names_follow_the_title() {
         assert_eq!(branch_name("FEAT-3", "Add coupons to the cart page now please", true), "thread/feat-3-add-coupons-to-the-cart");
-        assert_eq!(branch_name("FEAT-3", "쿠폰 적용", true), "thread/feat-3-kupon-jeokyong");
+        assert_eq!(branch_name("FEAT-3", "쿠폰 적용", true), "thread/feat-3");
+        assert_eq!(branch_name("FEAT-1", "지점 의존성 조립 모듈을 하위 도메인으로 나누기", true), "thread/feat-1");
+        assert_eq!(branch_name("FEAT-3", "쿠폰 API 적용 v2", true), "thread/feat-3-api-v2", "the words it can carry");
+        assert_eq!(branch_name("FEAT-3", "G 결과", true), "thread/feat-3");
+        assert_eq!(branch_name("FEAT-3", "Internationalization infrastructure reorganization everywhere", true), "thread/feat-3-internationalization");
+        assert_eq!(branch_name("FEAT-3", &"x".repeat(80), true), format!("thread/feat-3-{}", "x".repeat(32)));
         assert_eq!(branch_name("FEAT-3", "쿠폰 적용", false), "thread/feat-3");
         assert_eq!(slug("!!!"), "feature");
         assert_eq!(romanize("한글 UI"), "hangeul UI");

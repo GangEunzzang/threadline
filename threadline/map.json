@@ -3408,6 +3408,29 @@
               "pass_when": "The failed run shows a Sign in button that opens the sign-in sheet for Claude Code",
               "watch_out": "Matches Not logged in, Invalid API key, expired OAuth tokens and codex login",
               "command": "node apps/desktop/e2e/run.mjs agents"
+            },
+            {
+              "name": "A run with a background helper ends once and costs one number",
+              "steps": [
+                "Approve a spec",
+                "Build; the agent starts npm test in the background and reports in before it ends",
+                "Wait for the helper",
+                "Ship, then Done, then Agents"
+              ],
+              "pass_when": "The run reads as working until the helper ends, is on the ledger once at $0.65, Ship's How it got here and the usage line both say 1 run and $0.65, Done has one Build done and Agents lists the run once with a spend that matches the ledger",
+              "watch_out": "Claude Code reports a result each time it goes idle and again after a background helper wakes it; each carries the run's cost so far, so they must never be added up",
+              "command": "node apps/desktop/e2e/run.mjs agents"
+            },
+            {
+              "name": "A run Threadline starts by itself shows on Agents with its cost",
+              "steps": [
+                "Open a repository that keeps its docs up to date",
+                "Open Docs; Threadline starts looking for clean-ups",
+                "Agents"
+              ],
+              "pass_when": "Agents shows the clean-up run working with Started by Threadline, and after it ends Recent runs keeps it with its $0.12 and the ledger has it once",
+              "watch_out": "Runs for the whole repository have no feature to open and no Stop button",
+              "command": "node apps/desktop/e2e/run.mjs agents"
             }
           ]
         },
