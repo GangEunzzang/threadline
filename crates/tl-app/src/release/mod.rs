@@ -1,3 +1,4 @@
+mod notes;
 mod pipeline;
 
 use crate::{App, AppError, AppResult};
