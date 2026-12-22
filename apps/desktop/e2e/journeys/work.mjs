@@ -3,7 +3,7 @@ import { renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { lookAtChecks, lookAway, notifications, watchedPrs } from "../lib/checks.mjs";
-import { agentHomes, outsideHistory, savedSession } from "../lib/outside.mjs";
+import { agentHomes, collectWithHooks, outsideHistory, savedSession } from "../lib/outside.mjs";
 import { REVIEW_PACKS } from "../lib/reviewPacks.mjs";
 import { costlyFeature } from "../lib/costs.mjs";
 
@@ -86,7 +86,7 @@ export default {
       agentHomes(t);
       await t.open(repo);
       savedSession(t, t.repo);
-      await t.rpc("capture.set", { repo: t.repo, settings: { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 } });
+      await collectWithHooks(t, { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 });
       await t.until(async () => {
         const v = await t.rpc("capture.get", { repo: t.repo });
         return !v.collecting && v.collected_ms ? v : null;

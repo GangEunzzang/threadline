@@ -16,6 +16,9 @@ export function useRuleText(repo: string, path: string | null) {
   return useQuery({ queryKey: keys.ruleText(repo, path ?? ""), queryFn: () => call("rules.read", { repo, path: path ?? "" }), enabled: !!path, retry: false });
 }
 
+/** What turning the session-start pointer on would write into the agents' settings. */
+export const planContextHook = (repo: string) => call("context.hook_plan", { repo });
+
 export function useContextHook(repo: string) {
   return useQuery({ queryKey: keys.contextHook(repo), queryFn: () => call("context.hook", { repo }) });
 }
@@ -43,7 +46,7 @@ export function useRuleActions(repo: string) {
         void client.invalidateQueries({ queryKey: keys.features(repo) });
       },
     }),
-    onStart: useMutation({ mutationFn: (on: boolean) => call("context.on_start", { repo, on }), onSuccess: putHook }),
+    onStart: useMutation({ mutationFn: ({ on, consent }: { on: boolean; consent?: string }) => call("context.on_start", { repo, on, ...(consent ? { consent } : {}) }), onSuccess: putHook }),
   };
 }
 

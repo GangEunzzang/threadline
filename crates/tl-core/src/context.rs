@@ -127,9 +127,7 @@ fn issue_key(q: &str) -> Option<String> {
     {
         return Some(q.to_string());
     }
-    let (head, tail) = q.split_once('-')?;
-    let ok = !head.is_empty() && head.len() <= 10 && head.chars().all(|c| c.is_ascii_alphanumeric()) && head.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit());
-    ok.then(|| q.to_ascii_uppercase())
+    crate::links::issue_key(q)
 }
 
 fn names_issue(subject: &str, issue: &str) -> bool {

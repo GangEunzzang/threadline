@@ -5,6 +5,7 @@ import { callsYou, replace } from "./model";
 
 export { callsYou, missingHooks, mostUrgent, ofFeature, rollUp, type RollUp } from "./model";
 export { TermAgentDot, termAgentText, useTermAgentText } from "./TermAgentDot";
+export { HookConsentDialog, useHookConsent } from "./HookConsent";
 
 export function useTermAgents(enabled = true) {
   return useQuery({ queryKey: keys.termAgents, queryFn: () => call("term_agents.list"), enabled, staleTime: Infinity });
@@ -21,10 +22,14 @@ export function useAgentHooks(enabled = true) {
   return useQuery({ queryKey: keys.agentHooks, queryFn: () => call("agent_hooks.status"), enabled, staleTime: 60_000 });
 }
 
+/** What installing the hooks would write, for the consent dialog. */
+export const planAgentHooks = (agents?: string[]) => call("agent_hooks.plan", agents ? { agents } : {});
+
 export function useSetAgentHooks() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ on, agents }: { on: boolean; agents?: string[] }) => call(on ? "agent_hooks.install" : "agent_hooks.uninstall", agents ? { agents } : {}),
+    mutationFn: ({ on, agents, consent }: { on: boolean; agents?: string[]; consent?: string }) =>
+      on ? call("agent_hooks.install", { ...(agents ? { agents } : {}), ...(consent ? { consent } : {}) }) : call("agent_hooks.uninstall", agents ? { agents } : {}),
     onSuccess: (v) => client.setQueryData(keys.agentHooks, v),
   });
 }

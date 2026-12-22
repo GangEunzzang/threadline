@@ -1,9 +1,10 @@
-use crate::agent_hooks::{claude_dir, codex_dir, home, read, unreadable, write};
+use crate::agent_hooks::{claude_dir, codex_dir, home, read, unreadable};
 use indexmap::IndexMap;
 use serde_json::value::RawValue;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use tl_api::{AgentHook, ContextHook};
+use crate::hook_consent::{self, Change};
+use tl_api::{AgentHook, ContextHook, HookPlan};
 use tl_core::t;
 
 /// The file `threadline context-hook` reads to learn which repositories asked for the pointer, without waking the service.
@@ -165,33 +166,45 @@ pub fn status(data_dir: &Path, repo: &str) -> ContextHook {
     ContextHook { on, ready: cli.is_some(), agents }
 }
 
-/// Turns the pointer on or off for one repository. The agents' session-start hook goes in with the first repository and out with the last; other hooks stay as they are.
-pub fn set(data_dir: &Path, repo: &str, on: bool) -> Result<ContextHook, String> {
+fn changes(data_dir: &Path, repos: &[String]) -> Result<Vec<Change>, String> {
     let cli = crate::cli::bundled();
-    if on && cli.is_none() {
-        return Err(t!("This copy of Threadline has no command-line tool for the hook to call.", "이 Threadline에는 훅이 부를 명령줄 도구가 없어요."));
-    }
-    let mut repos = listed(data_dir);
-    repos.retain(|r| r != repo);
-    if on {
-        repos.push(repo.to_string());
-    }
     let home = home().ok_or("HOME isn't set.")?;
+    let mut out = Vec::new();
     for a in TARGETS {
         let config = (a.config)(&home);
         let present = (a.home)(&home).is_dir() || config.is_file();
         if repos.is_empty() && !config.is_file() || !repos.is_empty() && !present {
             continue;
         }
-        let text = read(&config)?;
+        let before = read(&config)?;
         let wanted = cli.as_deref().filter(|_| !repos.is_empty()).map(|cli| command(cli, data_dir, a.id));
-        let out = merge(&text, wanted.as_deref()).map_err(|e| unreadable(&config, &e))?;
-        if out.trim().is_empty() && config.is_file() {
-            std::fs::remove_file(&config).map_err(|e| format!("{}: {e}", config.display()))?;
-        } else {
-            write(&config, &text, &out)?;
-        }
+        let after = merge(&before, wanted.as_deref()).map_err(|e| unreadable(&config, &e))?;
+        out.push(Change { agent: a.id, name: a.name, path: config, before, after });
     }
+    Ok(out)
+}
+
+fn with(data_dir: &Path, repo: &str, on: bool) -> Vec<String> {
+    let mut repos = listed(data_dir);
+    repos.retain(|r| r != repo);
+    if on {
+        repos.push(repo.to_string());
+    }
+    repos
+}
+
+/// What turning the pointer on for this repository would write into the agents' settings.
+pub fn plan(data_dir: &Path, repo: &str) -> Result<HookPlan, String> {
+    Ok(hook_consent::plan(data_dir, &changes(data_dir, &with(data_dir, repo, true))?))
+}
+
+/// Turns the pointer on or off for one repository. The agents' session-start hook goes in with the first repository and out with the last; other hooks stay as they are.
+pub fn set(data_dir: &Path, repo: &str, on: bool, consent: Option<&str>) -> Result<ContextHook, String> {
+    if on && crate::cli::bundled().is_none() {
+        return Err(t!("This copy of Threadline has no command-line tool for the hook to call.", "이 Threadline에는 훅이 부를 명령줄 도구가 없어요."));
+    }
+    let repos = with(data_dir, repo, on);
+    hook_consent::apply(data_dir, changes(data_dir, &repos)?, consent)?;
     save(data_dir, &repos)?;
     Ok(status(data_dir, repo))
 }

@@ -1,6 +1,6 @@
-import type { FeatureView, RepoInfo, StageView } from "@threadline/api-client";
+import type { FeatureView, RepoInfo, StageView, WorkThread } from "@threadline/api-client";
 import { describe, expect, it } from "vitest";
-import { branchOf, crewOf, isUnreadDone, matches, rowsOf, sortRows, whoOf } from "./model";
+import { branchOf, crewOf, filterCounts, FILTERS, inProgress, isUnreadDone, matches, rowsOf, sortRows, whoOf } from "./model";
 
 const repo: RepoInfo = { path: "/r/shop", name: "shop", branch: "main" };
 
@@ -43,11 +43,21 @@ describe("all work", () => {
       feature("SHIP", { group: "shipped" }),
     ]);
     const ids = (f: Parameters<typeof matches>[1]) => rows.filter((r) => matches(r, f)).map((r) => r.f.id);
-    expect(ids("all")).toEqual(["NEED", "RUN", "PR"]);
+    expect(ids("all")).toEqual(["NEED", "RUN", "PR", "SHIP"]);
     expect(ids("needs")).toEqual(["NEED"]);
     expect(ids("running")).toEqual(["RUN"]);
     expect(ids("review")).toEqual(["PR"]);
     expect(ids("done")).toEqual(["SHIP"]);
+  });
+
+  it("counts every filter from one place, and All is never smaller than another", () => {
+    const rows = rowsOf(repo, [feature("NEED", { stages: stages({ spec: "needs_you" }) }), feature("SHIP", { group: "shipped" })]);
+    const thread = (state: string, n: number) => ({ id: `pr:${n}`, state, adopted: null }) as unknown as WorkThread;
+    const threads = [...Array.from({ length: 396 }, (_, n) => thread("merged", n)), thread("in_review", 900), thread("working", 901)];
+    const counts = filterCounts(rows, threads);
+    expect(counts).toEqual({ all: 400, needs: 1, running: 1, review: 1, done: 397 });
+    for (const f of FILTERS) expect(counts.all).toBeGreaterThanOrEqual(counts[f]);
+    expect(inProgress(rows, threads)).toBe(3);
   });
 
   it("puts what waits on you first, then running work, newest first", () => {

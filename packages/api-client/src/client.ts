@@ -51,6 +51,7 @@ import type { EndpointDetail } from "./generated/EndpointDetail";
 import type { TidyApplied } from "./generated/TidyApplied";
 import type { Briefing } from "./generated/Briefing";
 import type { ContextHook } from "./generated/ContextHook";
+import type { HookPlan } from "./generated/HookPlan";
 import type { RuleHere } from "./generated/RuleHere";
 import type { RulesView } from "./generated/RulesView";
 import type { EnforceView } from "./generated/EnforceView";
@@ -499,6 +500,7 @@ export type Results = {
   "context.get": Briefing;
   "context.pointer": string | null;
   "context.hook": ContextHook;
+  "context.hook_plan": HookPlan;
   "context.on_start": ContextHook;
   "tidy.get": TidyView;
   "tidy.run": TidyView;
@@ -623,6 +625,7 @@ export type Results = {
   "report.mark": ReportSettings;
   "report.polish": string;
   "agent_hooks.status": AgentHooks;
+  "agent_hooks.plan": HookPlan;
   "agent_hooks.install": AgentHooks;
   "agent_hooks.uninstall": AgentHooks;
   "agent_browser.get": BrowserState;

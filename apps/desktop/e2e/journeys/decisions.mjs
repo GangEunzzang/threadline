@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { collectWithHooks } from "../lib/outside.mjs";
 import { snapHere } from "../lib/showcase.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
@@ -47,7 +48,7 @@ export default {
   "Decisions caught in work become records": async (t) => {
     await t.open(t.fixture("api", { files: ADR }), { name: "features" });
     decidingSession(t, t.repo);
-    await t.rpc("capture.set", { repo: t.repo, settings: { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 } });
+    await collectWithHooks(t, { on: true, issue_pattern: "[A-Z][A-Z0-9]+-\\d+", backfill_days: 30 });
     await t.rpc("capture.collect", { repo: t.repo });
     await t.until(async () => {
       const v = await t.rpc("capture.get", { repo: t.repo });
