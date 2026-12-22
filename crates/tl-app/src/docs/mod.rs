@@ -92,6 +92,11 @@ impl App {
         let _ = self.doc_index();
     }
 
+    /// The domains docs are scored per: the saved map, else the one drafted from the last reading of the code.
+    fn read_domains(&self) -> Option<tl_core::domains::DomainMap> {
+        self.inner.ports.maps.read_domains(self.repo()).ok().flatten().or_else(|| Some(self.domain_map())).filter(|d| !d.is_empty())
+    }
+
     /// The docs index, rebuilt only when HEAD, a doc, the map, the index or the features changed; then it keeps itself up to date.
     fn doc_index(&self) -> AppResult<Arc<Built>> {
         let ports = &self.inner.ports;
@@ -101,6 +106,7 @@ impl App {
         let read_at = self.inner.reference.lock().ok().and_then(|s| s.head.clone());
         if let Some(c) = cached.as_ref().filter(|c| c.head == ports.vcs.head(root).unwrap_or_default() && c.features == features_n && c.built.ref_head == read_at)
             && (c.at.elapsed() < FRESH || (c.at.elapsed() < STILL && ports.docs.stamp(root, &c.paths) == c.stamp))
+            && !(c.built.score.source == "folders" && self.read_domains().is_some())
         {
             return Ok(c.built.clone());
         }
@@ -128,7 +134,7 @@ impl App {
         let site = tl_core::doc_nav::site_nav(&ports.docs.site_configs(root), &titles);
         let head = ports.vcs.head(root).unwrap_or_default();
         let paths: Vec<String> = docs.iter().map(|d| d.path.clone()).collect();
-        let domains = ports.maps.read_domains(root).ok().flatten();
+        let domains = self.read_domains();
         let (areas, source) = health_areas(&map, domains.as_ref(), &files);
         let mut listed = std::collections::HashSet::new();
         if let Some(s) = &site {

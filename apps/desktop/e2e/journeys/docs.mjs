@@ -305,7 +305,7 @@ export default {
       await t.see(t.page.getByRole("cell", { name: "order_id" }).first());
       await t.see(t.page.getByRole("button", { name: "Copy" }).first());
       const about = t.page.getByRole("complementary", { name: "About this doc" });
-      await t.see(about.getByText(/From FastAPI routers · 5 endpoints/));
+      await t.see(about.getByText(/From FastAPI routes · 5 endpoints/));
     });
     await t.step("Database reference", async () => {
       await t.tap(t.page.getByRole("button", { name: "Database reference", exact: true }));

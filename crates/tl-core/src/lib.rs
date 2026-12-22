@@ -22,6 +22,7 @@ pub mod crash;
 pub mod design_system;
 pub mod timeline;
 pub mod docs;
+pub mod doc_anchor;
 pub mod doc_index;
 pub mod doc_health;
 pub mod doc_pins;

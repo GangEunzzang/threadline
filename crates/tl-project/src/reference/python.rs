@@ -1,12 +1,11 @@
-//! Python: FastAPI routers and their prefixes, pydantic models, SQLAlchemy / SQLModel / Django tables, settings classes,
+//! Python: pydantic models and the names signatures use for them, SQLAlchemy / SQLModel / Django tables, settings classes,
 //! environment reads, and click, typer and argparse commands.
 
 use super::text::*;
 use super::Found;
+use super::params::PyTypes;
 use std::collections::{HashMap, HashSet};
-use tl_core::reference::{ApiOp, CliCommand, Column, DbTable, EnvVar, Field, Schema};
-
-const METHODS: &[&str] = &["get", "post", "put", "patch", "delete", "head", "options"];
+use tl_core::reference::{CliCommand, Column, DbTable, EnvVar, Field, Schema};
 
 struct Class<'a> {
     name: String,
@@ -111,81 +110,14 @@ fn module_of(path: &str) -> String {
     path.trim_end_matches(".py").trim_end_matches("/__init__").replace('/', ".")
 }
 
-struct Py<'a> {
-    files: Vec<(&'a str, &'a str)>,
-    modules: HashMap<String, &'a str>,
-}
-
-impl<'a> Py<'a> {
-    /// The file a dotted module name means, allowing for a source folder above the package.
-    fn file(&self, module: &str) -> Option<&'a str> {
-        if let Some(f) = self.modules.get(module) {
-            return Some(f);
-        }
-        let tail = format!(".{module}");
-        self.modules.iter().filter(|(m, _)| m.ends_with(&tail)).map(|(_, f)| *f).min_by_key(|f| f.len())
-    }
-}
-
-/// `alias -> (module, name)`; a plain `import a.b as c` has an empty name.
-fn imports(text: &str) -> HashMap<String, (String, String)> {
-    let mut out = HashMap::new();
-    let mut lines = text.lines().peekable();
-    while let Some(l) = lines.next() {
-        let t = l.trim();
-        if let Some(rest) = t.strip_prefix("from ") {
-            let Some((module, names)) = rest.split_once(" import ") else { continue };
-            let mut names = names.trim().to_string();
-            if names.starts_with('(') {
-                while !names.contains(')') {
-                    let Some(n) = lines.next() else { break };
-                    names.push_str(n.trim());
-                }
-            }
-            for n in names.trim_matches(['(', ')']).split(',') {
-                let n = n.trim();
-                if n.is_empty() {
-                    continue;
-                }
-                let (name, alias) = n.split_once(" as ").map(|(a, b)| (a.trim(), b.trim())).unwrap_or((n, n));
-                out.insert(alias.to_string(), (module.trim().to_string(), name.to_string()));
-            }
-        } else if let Some(rest) = t.strip_prefix("import ") {
-            for n in rest.split(',') {
-                let n = n.trim();
-                let (module, alias) = n.split_once(" as ").map(|(a, b)| (a.trim(), b.trim())).unwrap_or((n, n.split('.').next().unwrap_or(n)));
-                out.insert(alias.to_string(), (module.to_string(), String::new()));
-            }
-        }
-    }
-    out
-}
-
-#[derive(Clone, Debug, Default)]
-struct Router {
-    prefix: String,
-    tags: Vec<String>,
-    /// The router this one is included in, with the prefix the include adds.
-    parent: Option<((String, String), String, Vec<String>)>,
-}
-
-/// A router included in another: the child, the parent as `file\0var`, the prefix and the tags the include adds.
-type Include = ((String, String), String, String, Vec<String>);
-
-fn list_strings(v: Option<String>) -> Vec<String> {
-    v.map(|s| strings(&s)).unwrap_or_default()
-}
-
 pub fn scan(files: &[(String, String)], found: &mut Found) {
     let py: Vec<(&str, &str)> = files.iter().filter(|(p, _)| p.ends_with(".py")).map(|(p, t)| (p.as_str(), t.as_str())).collect();
     if py.is_empty() {
         return;
     }
-    let ctx = Py { modules: py.iter().map(|(p, _)| (module_of(p), *p)).collect(), files: py.clone() };
-
     let mut schema_names: HashSet<String> = HashSet::new();
     let mut all: Vec<(&str, Class)> = Vec::new();
-    for (path, text) in &ctx.files {
+    for (path, text) in &py {
         for c in classes(text) {
             all.push((path, c));
         }
@@ -219,202 +151,46 @@ pub fn scan(files: &[(String, String)], found: &mut Found) {
         settings(path, c, found);
     }
 
-    let mut routers: HashMap<(String, String), Router> = HashMap::new();
-    let mut pending: Vec<Include> = Vec::new();
-    for (path, text) in &ctx.files {
-        let imp = imports(text);
-        for l in text.lines() {
-            let t = l.trim();
-            let var = ident(t);
-            let after = t[var.len()..].trim_start();
-            if !var.is_empty() && after.starts_with('=') && !after.starts_with("==") {
-                let rhs = after[1..].trim_start();
-                for ctor in ["APIRouter(", "FastAPI(", "fastapi.APIRouter(", "fastapi.FastAPI("] {
-                    if rhs.starts_with(ctor) {
-                        let parts = args(balanced(rhs, ctor.len() - 1));
-                        routers.insert((path.to_string(), var.to_string()), Router { prefix: kwarg(&parts, "prefix").map(|p| unquote(&p)).unwrap_or_default(), tags: list_strings(kwarg(&parts, "tags")), parent: None });
-                    }
-                }
-            }
-        }
-        for at in find_all(text, ".include_router(") {
-            let owner = ident(text[..at].rsplit(|c: char| !(c.is_alphanumeric() || c == '_')).next().unwrap_or(""));
-            let parts = args(balanced(text, at + ".include_router".len()));
-            let Some(target) = parts.first() else { continue };
-            let prefix = kwarg(&parts, "prefix").map(|p| unquote(&p)).unwrap_or_default();
-            if let Some(key) = resolve(&ctx, path, &imp, target) {
-                pending.push((key, format!("{path}\u{0}{owner}"), prefix, list_strings(kwarg(&parts, "tags"))));
-            }
-        }
-    }
-    for (child, parent, prefix, tags) in pending {
-        let (pf, pv) = parent.split_once('\u{0}').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or_default();
-        let r = routers.entry(child).or_default();
-        if r.parent.is_none() {
-            r.parent = Some(((pf, pv), prefix, tags));
-        }
-    }
-    let full = |key: &(String, String)| -> (String, Vec<String>) {
-        let mut parts: Vec<String> = Vec::new();
-        let mut tags: Vec<String> = Vec::new();
-        let mut at = Some(key.clone());
-        let mut hops = 0;
-        while let Some(k) = at.take() {
-            let Some(r) = routers.get(&k) else { break };
-            parts.push(r.prefix.clone());
-            tags.extend(r.tags.iter().cloned());
-            if let Some((p, pre, more)) = &r.parent {
-                parts.push(pre.clone());
-                tags.extend(more.iter().cloned());
-                at = Some(p.clone());
-            }
-            hops += 1;
-            if hops > 8 {
-                break;
-            }
-        }
-        (parts.into_iter().rev().collect::<String>(), tags)
-    };
-
-    for (path, text) in &ctx.files {
-        for (at, _) in text.match_indices('@') {
-            let line_start = text[..at].rfind('\n').map(|i| i + 1).unwrap_or(0);
-            if !text[line_start..at].trim().is_empty() {
-                continue;
-            }
-            let rest = &text[at + 1..];
-            let var = ident(rest);
-            let Some(m) = rest[var.len()..].strip_prefix('.') else { continue };
-            let method = ident(m);
-            if !METHODS.contains(&method) && method != "api_route" {
-                continue;
-            }
-            let open = at + 1 + var.len() + 1 + method.len();
-            if text.as_bytes().get(open) != Some(&b'(') {
-                continue;
-            }
-            let key = (path.to_string(), var.to_string());
-            if !routers.contains_key(&key) {
-                continue;
-            }
-            let parts = args(balanced(text, open));
-            let route = parts.first().filter(|p| !p.contains('=') || p.starts_with(['"', '\''])).map(|p| unquote(p)).or_else(|| kwarg(&parts, "path").map(|p| unquote(&p))).unwrap_or_default();
-            let methods: Vec<String> = if method == "api_route" { list_strings(kwarg(&parts, "methods")).into_iter().map(|m| m.to_ascii_uppercase()).collect() } else { vec![method.to_ascii_uppercase()] };
-            let (prefix, mut tags) = full(&key);
-            tags.extend(list_strings(kwarg(&parts, "tags")));
-            let Some(def_at) = text[open..].find("def ").map(|i| open + i) else { continue };
-            let name = ident(&text[def_at + 4..]);
-            let Some(sig_open) = text[def_at..].find('(').map(|i| def_at + i) else { continue };
-            let sig = balanced(text, sig_open);
-            let after_sig = &text[sig_open + sig.len() + 2..];
-            let returns = after_sig.trim_start().strip_prefix("->").map(|r| r.split(':').next().unwrap_or("").trim().to_string()).filter(|r| !r.is_empty() && r != "None");
-            let body_line = after_sig.split_once('\n').map(|(_, b)| b).unwrap_or("").trim_start();
-            let doc = [("\"\"\"", "\"\"\""), ("'''", "'''")].iter().find_map(|(o, c)| body_line.strip_prefix(o).map(|b| b.split(c).next().unwrap_or("").lines().next().unwrap_or("").trim().to_string())).filter(|d| !d.is_empty());
-            let full_path = format!("{prefix}{route}");
-            let full_path = if full_path.is_empty() { "/".to_string() } else { full_path };
-            let mut params = Vec::new();
-            let mut body = None;
-            let mut auth = Vec::new();
-            for p in args(sig) {
-                let p = p.trim();
-                if p.is_empty() || p == "self" || p.starts_with('*') || p == "/" {
-                    continue;
-                }
-                let pname = ident(p).to_string();
-                let rest = p[pname.len()..].trim_start();
-                let (kind, default) = match rest.strip_prefix(':') {
-                    Some(r) => match split_default(r) {
-                        Some((k, d)) => (k.trim().to_string(), Some(d.trim().to_string())),
-                        None => (r.trim().to_string(), None),
-                    },
-                    None => (String::new(), rest.strip_prefix('=').map(|d| d.trim().to_string())),
-                };
-                let dep = default.as_deref().filter(|d| d.starts_with("Depends(") || d.starts_with("Security(")).map(String::from).or_else(|| kind.contains("Depends(").then(|| kind.clone()));
-                if let Some(d) = dep {
-                    let target = d.split_once("Depends(").or_else(|| d.split_once("Security(")).map(|(_, r)| ident(r.trim()).to_string()).unwrap_or_default();
-                    let lower = format!("{target} {pname}").to_ascii_lowercase();
-                    if ["user", "auth", "token", "current", "admin", "permission", "scope", "role"].iter().any(|w| lower.contains(w)) && !target.is_empty() {
-                        auth.push(target);
-                    }
-                    continue;
-                }
-                if ["Request", "Response", "BackgroundTasks", "WebSocket", "Session", "AsyncSession"].iter().any(|k| kind.trim() == *k || kind.ends_with(&format!(".{k}"))) {
-                    continue;
-                }
-                let kind = kind.strip_prefix("Annotated[").map(|k| k.split(',').next().unwrap_or(k).trim().to_string()).unwrap_or(kind);
-                let base = kind.trim().trim_end_matches(" | None").trim_start_matches("Optional[").trim_end_matches(']').to_string();
-                if schema_names.contains(&base) || default.as_deref().is_some_and(|d| d.starts_with("Body(")) {
-                    if body.is_none() {
-                        body = Some(base.clone());
-                    }
-                    continue;
-                }
-                let place = if full_path.contains(&format!("{{{pname}}}")) || default.as_deref().is_some_and(|d| d.starts_with("Path(")) {
-                    "path"
-                } else if default.as_deref().is_some_and(|d| d.starts_with("Header(")) {
-                    "header"
-                } else {
-                    "query"
-                };
-                let (dflt, note, required) = match default.as_deref() {
-                    Some(d) => field_default(d),
-                    None => (None, None, !optional(&kind)),
-                };
-                params.push(Field { name: pname, kind: kind.trim().to_string(), required: required || place == "path", default: dflt.filter(|d| d != "None"), note, place: Some(place.into()) });
-            }
-            let summary = kwarg(&parts, "summary").map(|s| unquote(&s)).or(doc).or_else(|| Some(name.replace('_', " ")).filter(|s| !s.is_empty()).map(|s| {
-                let mut c = s.chars();
-                c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
-            }));
-            let response = kwarg(&parts, "response_model").or(returns).filter(|r| r != "None");
-            for m in methods {
-                found.api.push(ApiOp { method: m, path: full_path.clone(), summary: summary.clone(), params: params.clone(), body: body.clone(), response: response.clone(), tags: dedup(tags.clone()), auth: auth.clone(), file: path.to_string(), line: line_of(text, at) });
-            }
-            found.api_from.insert("FastAPI routers".into());
-        }
+    for (path, text) in &py {
         env_reads(path, text, found);
         cli(path, text, found, files);
     }
 }
 
-fn dedup(v: Vec<String>) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for x in v {
-        if !out.contains(&x) {
-            out.push(x);
+/// Module-level names a signature may use in place of what they stand for: `CurrentUser = Annotated[User, Depends(...)]`,
+/// `Paging = Depends(paging)`, and which classes are request models or enums.
+pub(super) fn types(files: &[(String, String)], schemas: &[Schema]) -> PyTypes {
+    let mut out = PyTypes { models: schemas.iter().map(|s| s.name.clone()).collect(), ..PyTypes::default() };
+    for (_, text) in files.iter().filter(|(p, _)| p.ends_with(".py")) {
+        let mut at = 0;
+        for line in text.split_inclusive('\n') {
+            let start = at;
+            at += line.len();
+            let head = line.strip_prefix("type ").unwrap_or(line);
+            let name = ident(head);
+            if name.is_empty() || line.starts_with([' ', '\t']) {
+                continue;
+            }
+            let rest = head[name.len()..].trim_start();
+            let rest = rest.strip_prefix(':').map(|r| r.trim_start().trim_start_matches("typing.").trim_start_matches("TypeAlias").trim_start()).unwrap_or(rest);
+            let Some(value) = rest.strip_prefix('=').filter(|v| !v.starts_with('=')).map(str::trim_start) else { continue };
+            let callee = value.split(['[', '(']).next().unwrap_or("").trim();
+            let known = ["Annotated", "Depends", "Security", "Query", "Path", "Header", "Cookie", "Body", "Form", "File"].contains(&callee.rsplit('.').next().unwrap_or(callee));
+            let Some(open) = value.find(['[', '(']).filter(|_| known) else { continue };
+            let from = start + (line.len() - value.len()) + open;
+            if let Some((inner, _)) = crate::domains::text::balanced(text, from) {
+                let (o, c) = if value.as_bytes()[open] == b'[' { ('[', ']') } else { ('(', ')') };
+                let whole = format!("{}{o}{}{c}", callee.rsplit('.').next().unwrap_or(callee), super::params::without_py_comments(inner).split_whitespace().collect::<Vec<_>>().join(" "));
+                out.aliases.entry(name.to_string()).or_insert(whole);
+            }
+        }
+        for c in classes(text) {
+            if c.bases.iter().any(|b| b.ends_with("Enum")) {
+                out.enums.insert(c.name);
+            }
         }
     }
     out
-}
-
-/// The router a reference in `path` means: a local variable, or a module's `router` through the imports.
-fn resolve(ctx: &Py, path: &str, imp: &HashMap<String, (String, String)>, expr: &str) -> Option<(String, String)> {
-    let expr = expr.trim();
-    let (head, tail) = match expr.rsplit_once('.') {
-        Some((h, t)) => (h, Some(t)),
-        None => (expr, None),
-    };
-    match tail {
-        None => {
-            if let Some((module, name)) = imp.get(head) {
-                let sub = if name.is_empty() { module.clone() } else { format!("{module}.{name}") };
-                if let Some(f) = ctx.file(&sub).filter(|_| !name.is_empty()) {
-                    return Some((f.to_string(), "router".into()));
-                }
-                return ctx.file(module).map(|f| (f.to_string(), if name.is_empty() { "router".into() } else { name.clone() }));
-            }
-            Some((path.to_string(), head.to_string()))
-        }
-        Some(var) => {
-            let first = head.split('.').next().unwrap_or(head);
-            let module = match imp.get(first) {
-                Some((m, n)) if n.is_empty() => format!("{m}{}", &head[first.len()..]),
-                Some((m, n)) => format!("{m}.{n}{}", &head[first.len()..]),
-                None => head.to_string(),
-            };
-            ctx.file(&module).map(|f| (f.to_string(), var.to_string()))
-        }
-    }
 }
 
 fn tables(path: &str, c: &Class, found: &mut Found) {
@@ -668,28 +444,21 @@ mod tests {
     }
 
     #[test]
-    fn reads_a_fastapi_service() {
+    fn reads_models_and_the_names_signatures_use() {
         let f = files(&[
-            ("app/main.py", "from fastapi import FastAPI\nfrom app.orders.router import router as orders\nfrom app.api import customers\n\napp = FastAPI()\napp.include_router(orders, prefix=\"/orders\", tags=[\"orders\"])\napp.include_router(customers.router, prefix=\"/customers\")\n\n@app.get(\"/health\")\ndef health() -> dict:\n    return {}\n"),
-            ("app/orders/router.py", "from fastapi import APIRouter, Depends, Query\nfrom app.orders.schemas import OrderIn, Order\nfrom app.auth import current_user\n\nrouter = APIRouter()\n\n@router.get(\"/{order_id}\", response_model=Order)\ndef read_order(order_id: int, user=Depends(current_user)):\n    \"\"\"Read one order.\"\"\"\n    return {}\n\n@router.post(\"\", status_code=201)\nasync def create_order(\n    payload: OrderIn,\n    notify: bool = Query(False, description=\"Email the customer\"),\n) -> Order:\n    return payload\n"),
-            ("app/orders/schemas.py", "from pydantic import BaseModel, Field\n\nclass OrderIn(BaseModel):\n    customer_id: int\n    total: Decimal = Field(..., description=\"With two places\")\n    note: str | None = None\n\nclass Order(OrderIn):\n    id: int\n"),
-            ("app/api/customers.py", "from fastapi import APIRouter\nrouter = APIRouter(prefix=\"/v1\")\n\n@router.get(\"/{customer_id}\")\ndef read_customer(customer_id: int):\n    pass\n"),
+            ("app/orders/schemas.py", "from pydantic import BaseModel, Field\n\nclass OrderIn(BaseModel):\n    customer_id: int\n    total: Decimal = Field(..., description=\"With two places\")\n    note: str | None = None\n\nclass Order(OrderIn):\n    id: int\n\nclass OrderState(str, Enum):\n    open = \"open\"\n"),
+            ("app/deps.py", "from typing import Annotated\n\nCurrentAdmin = Annotated[\n    Admin,\n    Depends(get_current_admin),  # signed in\n]\nDbSession: TypeAlias = Annotated[AsyncSession, Depends(get_db)]\ntype PageSize = Annotated[int, Query(ge=1)]\nAdminDep = Depends(get_current_admin)\nLIMIT = 20\nrouter = APIRouter(prefix=\"/x\")\n"),
         ]);
         let mut found = Found::default();
         scan(&f, &mut found);
-        let mut ops: Vec<(String, String)> = found.api.iter().map(|o| (o.method.clone(), o.path.clone())).collect();
-        ops.sort();
-        assert_eq!(ops, vec![("GET".into(), "/customers/v1/{customer_id}".into()), ("GET".into(), "/health".into()), ("GET".into(), "/orders/{order_id}".into()), ("POST".into(), "/orders".into())]);
-        let read = found.api.iter().find(|o| o.path == "/orders/{order_id}").expect("read");
-        assert_eq!((read.summary.as_deref(), read.response.as_deref(), read.auth.clone(), read.tags.clone()), (Some("Read one order."), Some("Order"), vec!["current_user".to_string()], vec!["orders".to_string()]));
-        assert_eq!(read.params[0], Field { name: "order_id".into(), kind: "int".into(), required: true, place: Some("path".into()), ..Field::default() });
-        let create = found.api.iter().find(|o| o.method == "POST").expect("create");
-        assert_eq!((create.body.as_deref(), create.response.as_deref()), (Some("OrderIn"), Some("Order")));
-        assert_eq!(create.params[0].name, "notify");
-        assert_eq!((create.params[0].place.as_deref(), create.params[0].default.as_deref(), create.params[0].note.as_deref()), (Some("query"), Some("False"), Some("Email the customer")));
         let order_in = found.schemas.iter().find(|s| s.name == "OrderIn").expect("schema");
         assert_eq!(order_in.fields.iter().map(|f| (f.name.as_str(), f.required)).collect::<Vec<_>>(), vec![("customer_id", true), ("total", true), ("note", false)]);
         assert!(found.schemas.iter().any(|s| s.name == "Order"), "a subclass of a model is a model");
+        let t = types(&f, &found.schemas);
+        let mut names: Vec<(&str, &str)> = t.aliases.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        names.sort();
+        assert_eq!(names, vec![("AdminDep", "Depends(get_current_admin)"), ("CurrentAdmin", "Annotated[Admin, Depends(get_current_admin),]"), ("DbSession", "Annotated[AsyncSession, Depends(get_db)]"), ("PageSize", "Annotated[int, Query(ge=1)]")]);
+        assert!(t.models.contains("Order") && t.enums.contains("OrderState") && !t.models.contains("OrderState"));
     }
 
     #[test]

@@ -1,0 +1,20 @@
+[
+  {
+    "message": "Add DOCK-9X scanner readings lookup (ABC-101)",
+    "files": {
+      "docs/scanners.md": "# Scanners\n\nThe DOCK-9X sends a reading for every barcode.\n"
+    }
+  },
+  {
+    "message": "ABC-102 Round pick list weights (#12)",
+    "files": {
+      "app/pick_lists/weights.py": "def rounded(grams: int) -> int:\n    return round(grams, -1)\n"
+    }
+  },
+  {
+    "message": "Track shipments for the carrier site (ABC-103) (#13)",
+    "files": {
+      "app/shipments/tracking.py": "def tracking_url(code: str) -> str:\n    return f\"/external/shipments/{code}\"\n"
+    }
+  }
+]

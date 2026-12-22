@@ -211,41 +211,14 @@ pub struct BrokenLink {
     pub anchor: bool,
 }
 
-/// GitHub-style heading ids, the same as the Docs screen gives them.
+/// A heading's id on GitHub, the same as the Docs screen gives it.
 pub fn slug(text: &str) -> String {
-    text.trim().to_lowercase().chars().filter(|c| c.is_alphanumeric() || c.is_whitespace() || *c == '_' || *c == '-').map(|c| if c.is_whitespace() { '-' } else { c }).collect()
+    crate::doc_anchor::github_slug(text)
 }
 
-/// Every heading id a doc has, with `-1`, `-2` for repeats.
+/// Every id a link to a heading of this doc may use, under any of the renderers `doc_anchor` knows.
 pub fn anchors(text: &str) -> HashSet<String> {
-    let mut seen: HashMap<String, u32> = HashMap::new();
-    let mut out = HashSet::new();
-    for (_, h) in headings(text) {
-        let base = slug(&h);
-        let n = seen.entry(base.clone()).or_insert(0);
-        out.insert(if *n == 0 { base.clone() } else { format!("{base}-{n}") });
-        *n += 1;
-    }
-    let mut fence = false;
-    for line in text.lines() {
-        let t = line.trim();
-        if t.starts_with("```") || t.starts_with("~~~") {
-            fence = !fence;
-        }
-        if fence {
-            continue;
-        }
-        for attr in ["id=\"", "name=\""] {
-            let mut rest = t;
-            while let Some(at) = rest.find(attr) {
-                let after = &rest[at + attr.len()..];
-                let Some(end) = after.find('"') else { break };
-                out.insert(after[..end].to_string());
-                rest = &after[end..];
-            }
-        }
-    }
-    out
+    crate::doc_anchor::anchors(text)
 }
 
 /// Each `](target)` outside code with its 1-based line.
@@ -370,8 +343,7 @@ impl<'a> LinkTargets<'a> {
             }
             if let Some(a) = anchor.filter(|a| !a.is_empty())
                 && let Some(known) = self.anchors.get(found.as_str())
-                && !known.contains(&percent_decode(a).to_lowercase())
-                && !known.contains(&percent_decode(a))
+                && !crate::doc_anchor::resolves(known, &percent_decode(a))
             {
                 broken.push(BrokenLink { doc: doc.to_string(), line, target: target.clone(), anchor: true });
             }
@@ -436,7 +408,15 @@ pub fn code_areas(files: &[String]) -> Vec<HealthArea> {
     list.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     list.truncate(16);
     list.sort_by(|a, b| a.0.cmp(&b.0));
-    list.into_iter().map(|(dir, _)| HealthArea { name: dir.rsplit('/').next().unwrap_or(&dir).replace(['_', '-'], " "), dirs: vec![dir] }).collect()
+    let mut out: Vec<HealthArea> = Vec::new();
+    for (dir, _) in list {
+        let name = dir.rsplit('/').next().unwrap_or(&dir).replace(['_', '-'], " ");
+        match out.iter_mut().find(|a| a.name == name) {
+            Some(a) => a.dirs.push(dir),
+            None => out.push(HealthArea { name, dirs: vec![dir] }),
+        }
+    }
+    out
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -712,6 +692,23 @@ mod tests {
         let (broken, to) = targets.check("docs/a.md", a);
         assert_eq!(broken.iter().map(|b| (b.target.as_str(), b.anchor, b.line)).collect::<Vec<_>>(), vec![("missing.md", false, 3), ("#nope", true, 3), ("img/lost.png", false, 4)]);
         assert_eq!(to, vec!["docs/b.md", "docs/site/setup.mdx"]);
+    }
+
+    #[test]
+    fn folders_of_one_name_are_one_area() {
+        let files: Vec<String> = ["api/shipments/admin.py", "api/shipments/external.py", "app/shipments/service.py", "app/shipments/models.py", "app/pick_lists/models.py", "app/pick_lists/schemas.py"].iter().map(|s| s.to_string()).collect();
+        let areas = code_areas(&files);
+        assert_eq!(areas.iter().map(|a| (a.name.as_str(), a.dirs.clone())).collect::<Vec<_>>(), vec![("shipments", vec!["api/shipments".to_string(), "app/shipments".to_string()]), ("pick lists", vec!["app/pick_lists".to_string()])]);
+    }
+
+    #[test]
+    fn links_to_numbered_and_non_latin_headings_are_not_broken() {
+        let files: Vec<String> = ["docs/rules.md", "docs/index.md"].iter().map(|s| s.to_string()).collect();
+        let rules = "# 규칙\n\n## 1. Error code 규칙\n\n### 1.2 이름 짓기\n\n## インストール方法\n\n## `orders-v2` 내보내기 (beta)\n\n## FAQ\n\n## FAQ\n";
+        let index = "[a](rules.md#1-error-code-규칙) [b](rules.md#12-이름-짓기) [c](rules.md#%EC%9D%B4%EB%A6%84-%EC%A7%93%EA%B8%B0) [d](rules.md#インストール方法) [e](rules.md#orders-v2-내보내기-beta) [f](rules.md#faq-1) [g](rules.md#_1-error-code-규칙)\n[bad](rules.md#2-error-code-규칙) [bad](rules.md#faq-2)\n";
+        let docs = [("docs/rules.md", rules), ("docs/index.md", index)];
+        let (broken, _) = LinkTargets::new(&files, &docs).check("docs/index.md", index);
+        assert_eq!(broken.iter().map(|b| (b.target.as_str(), b.line)).collect::<Vec<_>>(), vec![("rules.md#2-error-code-규칙", 2), ("rules.md#faq-2", 2)]);
     }
 
     fn doc(path: &str, purpose: Option<Purpose>, areas: &[&str]) -> DocEntry {

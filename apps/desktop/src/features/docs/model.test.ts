@@ -1,6 +1,9 @@
 import type { DocEntry, PendingDocChange } from "@threadline/api-client";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { Lexer, type Tokens } from "marked";
 import { describe, expect, it } from "vitest";
-import { band, buildTree, lineDiff, byKind, byPurpose, draftArea, changeKey, countChanges, diffBlocks, docBody, filterDocs, withTitle, navPaths, openChanges, resolveLink, uniqueSlugger } from "./model";
+import { band, buildTree, lineDiff, byKind, byPurpose, draftArea, changeKey, countChanges, diffBlocks, docBody, filterDocs, withTitle, navPaths, openChanges, resolveLink, uniqueSlugger, findHeading, headingId } from "./model";
 
 const doc = (path: string, title: string, more: Partial<DocEntry> = {}): DocEntry => ({ path, title, changed_ms: null, kind: "guide", summary: "", areas: [], screens: [], features: [], refs: [], stale: null, dup_of: null, placed: "rules", obsolete: false, purpose: null, purpose_reason: "", purpose_placed: "rules", stale_pins: 0, generated: false, ...more });
 
@@ -37,6 +40,30 @@ describe("uniqueSlugger", () => {
     expect(slug("Install & run!")).toBe("install--run");
     expect(slug("설치 방법")).toBe("설치-방법");
     expect(slug("Install & run!")).toBe("install--run-1");
+    expect(slug("install--run-1")).toBe("install--run-1-1");
+  });
+
+  it("gives every heading shape the id the docs check expects", () => {
+    const cases: [string, string][] = JSON.parse(readFileSync(resolve(process.cwd(), "../../crates/tl-core/src/fixtures/heading_ids.json"), "utf8"));
+    expect(cases.length).toBeGreaterThan(30);
+    for (const [heading, id] of cases) {
+      const tok = Lexer.lex(`## ${heading}\n\n[ref]: https://example.com\n`)[0] as Tokens.Heading;
+      expect(headingId(tok), heading).toBe(id);
+    }
+  });
+});
+
+describe("findHeading", () => {
+  const ids = ["1-error-code-규칙", "12-naming-rules", "setup", "whats-new", "faq", "faq-1"];
+  it("finds the heading a link means, however its renderer wrote the id", () => {
+    expect(findHeading(ids, "1-error-code-규칙")).toBe("1-error-code-규칙");
+    expect(findHeading(ids, "1-error-code-%EA%B7%9C%EC%B9%99")).toBe("1-error-code-규칙");
+    expect(findHeading(ids, "error-code-규칙")).toBe("1-error-code-규칙");
+    expect(findHeading(ids, "_1-2-naming-rules")).toBe("12-naming-rules");
+    expect(findHeading(ids, "Setup")).toBe("setup");
+    expect(findHeading(ids, "what-s-new")).toBe("whats-new");
+    expect(findHeading(ids, "faq-1")).toBe("faq-1");
+    expect(findHeading(ids, "missing")).toBeNull();
   });
 });
 

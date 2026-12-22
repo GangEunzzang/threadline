@@ -333,7 +333,7 @@ function headingIds(parts: { kind: DiffBlock["kind"]; tokens: Token[] }[]): Map<
   const slug = uniqueSlugger();
   const walk = (tokens: Token[]) => {
     for (const tok of tokens) {
-      if (tok.type === "heading") ids.set(tok, slug((tok as Tokens.Heading).text.replace(/[*_`]/g, "")));
+      if (tok.type === "heading") ids.set(tok, slug(tok as Tokens.Heading));
       else if (tok.type === "blockquote") walk((tok as Tokens.Blockquote).tokens);
     }
   };

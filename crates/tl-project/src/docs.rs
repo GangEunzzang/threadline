@@ -252,7 +252,7 @@ impl DocFiles for LocalDocs {
     fn stamp(&self, root: &Path, paths: &[String]) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        for p in paths.iter().map(String::as_str).chain(["threadline/map.json", "threadline/config.json", INDEX]) {
+        for p in paths.iter().map(String::as_str).chain(["threadline/map.json", "threadline/domains.json", "threadline/config.json", INDEX]) {
             let m = fs::metadata(self.at(root, p)).ok();
             (p, m.as_ref().map(|m| m.len()), m.and_then(|m| m.modified().ok())).hash(&mut h);
         }

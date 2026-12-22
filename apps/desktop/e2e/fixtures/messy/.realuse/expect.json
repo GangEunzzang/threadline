@@ -1,0 +1,70 @@
+{
+  "endpoints": 14,
+  "tables": 4,
+  "endpoint_paths": [
+    "GET /health",
+    "GET /api/v1/admin/shipments",
+    "POST /api/v1/admin/shipments",
+    "GET /api/v1/admin/shipments/{shipment_id}",
+    "PATCH /api/v1/admin/shipments/{shipment_id}/state",
+    "DELETE /api/v1/admin/shipments/{shipment_id}",
+    "GET /api/v1/admin/scanners/{scanner_id}/readings",
+    "GET /api/v1/admin/scanners/{scanner_id}/readings/{reading_id}",
+    "POST /api/v1/admin/scanners/{scanner_id}/readings/import",
+    "GET /api/v1/admin/pick-lists",
+    "POST /api/v1/admin/pick-lists",
+    "PUT /api/v1/admin/pick-lists/{pick_list_id}",
+    "GET /api/v1/external/shipments/{tracking_code}",
+    "POST /api/v1/external/shipments/{tracking_code}/delivered"
+  ],
+  "docs_check_errors": [
+    "docs/operations.md: runbooks/missing.md",
+    "docs/operations.md: conventions.md#2-없는-제목"
+  ],
+  "never_parameters": [
+    "admin",
+    "db",
+    "request",
+    "response",
+    "tasks",
+    "service",
+    "api_key",
+    "filters"
+  ],
+  "parameters": {
+    "GET /api/v1/admin/shipments": [
+      "state:query",
+      "carrier:query",
+      "page_size:query",
+      "page:query"
+    ],
+    "POST /api/v1/admin/shipments": [
+      "idempotency-key:header"
+    ],
+    "PATCH /api/v1/admin/shipments/{shipment_id}/state": [
+      "shipment_id:path",
+      "state:query",
+      "session_id:cookie",
+      "dry_run:query"
+    ],
+    "DELETE /api/v1/admin/shipments/{shipment_id}": [
+      "shipment_id:path",
+      "reason:query"
+    ],
+    "POST /api/v1/admin/scanners/{scanner_id}/readings/import": [
+      "scanner_id:path",
+      "file:form"
+    ],
+    "POST /api/v1/external/shipments/{tracking_code}/delivered": [
+      "tracking_code:path",
+      "signed_by:query"
+    ]
+  },
+  "rule_files": [
+    "AGENTS.md",
+    ".claude/CLAUDE.md"
+  ],
+  "not_issue_keys": [
+    "DOCK-9"
+  ]
+}

@@ -1,5 +1,5 @@
 import type { AreaHealth, DocEntry, DocKind, GapKind, NavItem, PendingDocChange, Purpose } from "@threadline/api-client";
-import { Lexer } from "marked";
+import { Lexer, type Token, type Tokens } from "marked";
 import { KINDS } from "../../entities/ia";
 
 export type TreeNode = { kind: "folder"; name: string; path: string; children: TreeNode[] } | { kind: "doc"; name: string; doc: DocEntry };
@@ -65,22 +65,63 @@ export function resolveLink(from: string, href: string): LinkTarget {
   return { kind: "file", path, line: line ? Number(line[1]) : 1 };
 }
 
-/** GitHub-style heading ids, so links like `guide.md#install` land on the heading. */
+/** GitHub's heading ids, so links like `guide.md#install` land on the heading. */
 export function slugify(text: string): string {
   return text
     .trim()
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
-    .replace(/\s/g, "-");
+    .replace(/[^\p{L}\p{M}\p{Nd}\p{Pc}\- ]/gu, "")
+    .replace(/ /g, "-");
+}
+
+const unescape = (s: string) => s.replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, e: string) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " })[e] ?? "");
+
+/** A heading as a reader sees it: link labels and code without their marks, no tags or images. */
+export function headingText(tokens: Token[] | undefined): string {
+  let out = "";
+  for (const t of tokens ?? []) {
+    if (t.type === "image" || t.type === "html") continue;
+    if (t.type === "codespan" || t.type === "escape") out += unescape((t as Tokens.Codespan).text);
+    else if ("tokens" in t && t.tokens) out += headingText(t.tokens);
+    else if (t.type === "text") out += unescape((t as Tokens.Text).text);
+    else if (t.type === "br") out += " ";
+  }
+  return out;
+}
+
+/** The id GitHub gives a heading, before repeats are numbered. */
+export function headingId(heading: Tokens.Heading): string {
+  return slugify(headingText(heading.tokens).replace(/\s*\{:?\s*#[^\s}]+[^}]*\}\s*$/, ""));
+}
+
+const loose = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/** The heading a link's `#anchor` means among `ids`: exact first, then the ids other renderers would have given it. */
+export function findHeading(ids: string[], anchor: string): string | null {
+  let a = anchor;
+  try {
+    a = decodeURIComponent(anchor);
+  } catch {
+    a = anchor;
+  }
+  const want = loose(a);
+  const unnumbered = (s: string) => loose(s).replace(/^\p{N}+/u, "");
+  return ids.find((i) => i === a) ?? ids.find((i) => i === a.toLowerCase()) ?? (want ? (ids.find((i) => loose(i) === want) ?? ids.find((i) => unnumbered(i) === unnumbered(a) && unnumbered(a) !== "")) : undefined) ?? null;
 }
 
 export function uniqueSlugger() {
   const seen = new Map<string, number>();
-  return (text: string) => {
-    const base = slugify(text);
-    const n = seen.get(base) ?? 0;
-    seen.set(base, n + 1);
-    return n === 0 ? base : `${base}-${n}`;
+  const used = new Set<string>();
+  return (heading: string | Tokens.Heading) => {
+    const base = typeof heading === "string" ? slugify(heading) : headingId(heading);
+    let id = base;
+    while (used.has(id)) {
+      const n = (seen.get(base) ?? 0) + 1;
+      seen.set(base, n);
+      id = `${base}-${n}`;
+    }
+    used.add(id);
+    return id;
   };
 }
 
