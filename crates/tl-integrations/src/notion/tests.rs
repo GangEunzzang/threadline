@@ -455,3 +455,30 @@ fn a_token_is_checked_saved_in_the_vault_and_removed_on_disconnect() {
     assert!(vault.get("notion").is_none() && vault.get("notion.client").is_none(), "disconnecting removes every secret");
     let _: Value = json!(null);
 }
+
+#[test]
+fn a_browser_sign_in_that_ran_out_is_renewed_once() {
+    let fake = Arc::new(FakeNotion::default());
+    workspace(&fake);
+    let vault = Arc::new(MemoryVault::default());
+    vault.set("notion", Some(&json!({ "token": TOKEN, "via": "browser", "refresh": "rt-1" }).to_string())).expect("vault");
+    let notion = Notion::new(fake.clone(), vault.clone(), "http://notion.test", 0);
+    notion.register("id-1", "secret-1").expect("register");
+    {
+        let mut w = fake.0.lock().expect("w");
+        w.revoked = true;
+        w.refresh = Some("rt-1".into());
+    }
+    let (found, _) = notion.search("handbook", None).expect("renewed and asked again");
+    assert_eq!(found.len(), 1);
+    assert_eq!(notion.connection().state, NotionLink::Connected);
+    let saved: Value = serde_json::from_str(&vault.get("notion").expect("saved")).expect("json");
+    assert_eq!(saved["refresh"], "rt-next", "the new refresh token replaces the used one");
+
+    fake.0.lock().expect("w").revoked = true;
+    fake.0.lock().expect("w").refresh = None;
+    assert_eq!(notion.search("", None).expect_err("can't renew"), Fail::Unauthorized);
+    assert_eq!(notion.connection().state, NotionLink::Revoked);
+    let token_only = Notion::new(fake.clone(), Arc::new(MemoryVault::default()), "http://notion.test", 0);
+    assert!(!token_only.renew(), "a pasted token has nothing to renew with");
+}

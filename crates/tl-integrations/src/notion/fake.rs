@@ -22,6 +22,8 @@ pub struct World {
     pub limit_next: u32,
     pub retry_after: u64,
     pub revoked: bool,
+    /// A refresh token the sign-in endpoint takes once, bringing a revoked token back.
+    pub refresh: Option<String>,
     pub page_size: usize,
     pub log: Vec<String>,
 }
@@ -207,6 +209,15 @@ impl Http for FakeNotion {
         let (path, query) = req.url.split_once("/v1/").map(|(_, p)| p).unwrap_or_default().split_once('?').map(|(p, q)| (p.to_string(), q.to_string())).unwrap_or_else(|| (req.url.split_once("/v1/").map(|(_, p)| p.to_string()).unwrap_or_default(), String::new()));
         w.log.push(format!("{} {path}", req.method));
         let auth = req.headers.iter().find(|(k, _)| k == "Authorization").map(|(_, v)| v.as_str()).unwrap_or_default();
+        if path == "oauth/token" {
+            let sent = req.body.as_ref().and_then(|b| b["refresh_token"].as_str()).map(String::from);
+            if !auth.starts_with("Basic ") || sent.is_none() || sent != w.refresh {
+                return Ok(fail(400, "invalid_grant", "Invalid refresh token."));
+            }
+            w.refresh = Some("rt-next".into());
+            w.revoked = false;
+            return Ok(Response { status: 200, body: json!({ "access_token": TOKEN, "refresh_token": "rt-next", "workspace_name": "Acme" }) });
+        }
         if w.revoked || auth != format!("Bearer {TOKEN}") {
             return Ok(fail(401, "unauthorized", "API token is invalid."));
         }

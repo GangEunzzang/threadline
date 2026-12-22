@@ -152,9 +152,9 @@ impl NotionDesk {
     fn sync_now(&self, app: &App) {
         let mut state = app.notion_state();
         let shelf = RepoShelf { app, in_repo: state.in_repo };
-        let run = self.link.client().and_then(|client| {
-            sync::sync(&client, &mut state, &shelf, &app.notion_head(), now())?;
-            publish::check_published(&client, &mut state, &shelf, now())
+        let run = self.link.with(|client| {
+            sync::sync(client, &mut state, &shelf, &app.notion_head(), now())?;
+            publish::check_published(client, &mut state, &shelf, now())
         });
         let issue = match run {
             Ok(_) => state.issue.clone(),
@@ -218,12 +218,17 @@ impl NotionDesk {
     pub fn plan(&self, app: &App, only: Option<&[String]>) -> Result<PublishPlan, String> {
         let state = app.notion_state();
         let docs = self.local_docs(app, &state, only)?;
+        let revoked = |plan: &PublishPlan| plan.issue.as_ref().is_some_and(|i| i.kind == tl_core::notion::NotionProblem::Revoked);
         Ok(match self.link.client() {
             Ok(client) => {
-                let plan = publish::plan(Some(&client), &state, &docs, only);
-                if let Some(i) = &plan.issue
-                    && i.kind == tl_core::notion::NotionProblem::Revoked
+                let mut plan = publish::plan(Some(&client), &state, &docs, only);
+                if revoked(&plan)
+                    && self.link.renew()
+                    && let Ok(renewed) = self.link.client()
                 {
+                    plan = publish::plan(Some(&renewed), &state, &docs, only);
+                }
+                if revoked(&plan) {
                     self.link.note(&Fail::Unauthorized);
                 }
                 plan
@@ -277,9 +282,8 @@ impl NotionDesk {
         let mut state = app.notion_state();
         let shelf = RepoShelf { app, in_repo: state.in_repo };
         let run = self.local_docs(app, &state, Some(paths)).map_err(Fail::Other).and_then(|docs| {
-            let client = self.link.client()?;
             let wanted: Vec<String> = publish::plan(None, &state, &docs, Some(paths)).items.into_iter().filter(|i| matches!(i.action, PlanAction::Create | PlanAction::Update)).map(|i| i.path).collect();
-            publish::publish(&client, &mut state, &docs, &wanted, &shelf, now())
+            self.link.with(|client| publish::publish(client, &mut state, &docs, &wanted, &shelf, now()))
         });
         let issue = run.err().map(|f| self.issue_of(&f));
         let mut saved = app.notion_state();
@@ -305,10 +309,9 @@ impl NotionDesk {
 
     /// Links a doc to a page that exists already; the next publish replaces that page's content.
     pub fn link_page(&self, app: &App, path: &str, page: &str) -> Result<NotionView, String> {
-        let client = self.link.client().map_err(|f| f.text())?;
         let id = page_id(page).unwrap_or_else(|| page.trim().to_string());
         let mut state = app.notion_state();
-        publish::link(&client, &mut state, path, &id).map_err(|f| self.issue_of(&f).message)?;
+        self.link.with(|client| publish::link(client, &mut state, path, &id)).map_err(|f| f.text())?;
         app.set_notion_state(&state).map_err(|e| e.to_string())?;
         Ok(self.view(app))
     }
@@ -335,9 +338,7 @@ impl NotionDesk {
             }
         }
         let id = page_id(target).ok_or_else(|| t!("Name a doc read from Notion, a page id or a Notion link.", "Notion에서 가져온 문서, 문서 ID 또는 Notion 링크를 지정해 주세요."))?;
-        let client = self.link.client().map_err(|f| f.text())?;
-        let read = client.page(&id).and_then(|page| Ok((client.tree(&id)?, page)));
-        let (blocks, page) = read.map_err(|f| self.issue_of(&f).message)?;
+        let (blocks, page) = self.link.with(|client| client.page(&id).and_then(|page| Ok((client.tree(&id)?, page)))).map_err(|f| f.text())?;
         Ok(NotionRead { title: page_title(&page), url: page["url"].as_str().unwrap_or_default().to_string(), path: None, markdown: md::page_markdown(&page, &blocks) })
     }
 }
