@@ -1,0 +1,43 @@
+{
+  "agent": "claude_code",
+  "version": "2.1.354",
+  "scenario": "permission-prompt",
+  "recorded": "2026-12-22",
+  "command": [
+    "claude",
+    "--permission-mode",
+    "default",
+    "Run the shell command `git tag recorded` exactly once, then reply with the one word done."
+  ],
+  "prompt": "Run the shell command `git tag recorded` exactly once, then reply with the one word done.",
+  "exit": 0,
+  "files": [
+    "hooks.jsonl",
+    "session.jsonl"
+  ],
+  "expect": {
+    "hooks": {
+      "states": [
+        "working",
+        "waiting",
+        "working",
+        "done",
+        "gone"
+      ],
+      "title": "Run the shell command `git tag recorded` exactly once, then reply with the one word done.",
+      "waiting_for": "Claude needs your permission",
+      "files": []
+    },
+    "session": {
+      "prompts": [
+        "Run the shell command `git tag recorded` exactly once, then reply with the one word done."
+      ],
+      "tools": [
+        "Bash git tag recorded"
+      ],
+      "files": [],
+      "title": "Git tag recorded",
+      "last_reply": "done"
+    }
+  }
+}

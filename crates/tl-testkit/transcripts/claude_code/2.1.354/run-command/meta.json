@@ -1,0 +1,59 @@
+{
+  "agent": "claude_code",
+  "version": "2.1.354",
+  "scenario": "run-command",
+  "recorded": "2026-12-22",
+  "command": [
+    "claude",
+    "-p",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--verbose",
+    "--permission-mode",
+    "acceptEdits",
+    "--allowedTools",
+    "Bash"
+  ],
+  "prompt": "Run the shell command `cat notes.txt` exactly once, then reply with only what it printed.",
+  "exit": 0,
+  "files": [
+    "stream.jsonl",
+    "hooks.jsonl",
+    "session.jsonl"
+  ],
+  "expect": {
+    "stream": {
+      "ok": true,
+      "answer": "colour: red",
+      "tools": [
+        [
+          "Bash",
+          "cat notes.txt"
+        ]
+      ],
+      "refused": []
+    },
+    "hooks": {
+      "states": [
+        "working",
+        "done",
+        "gone"
+      ],
+      "title": "Run the shell command `cat notes.txt` exactly once, then reply with only what it printed.",
+      "files": []
+    },
+    "session": {
+      "prompts": [
+        "Run the shell command `cat notes.txt` exactly once, then reply with only what it printed."
+      ],
+      "tools": [
+        "Bash cat notes.txt"
+      ],
+      "files": [],
+      "last_reply": "colour: red"
+    }
+  }
+}
