@@ -18,6 +18,14 @@ pub struct Agents {
     updates: Mutex<HashMap<String, AgentUpdate>>,
 }
 
+/// One **Try it** run of an agent entry, for the run ledger.
+pub struct TrialRun {
+    pub agent: String,
+    pub started_ms: i64,
+    pub duration_ms: u64,
+    pub cost_usd: Option<f64>,
+}
+
 fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
@@ -131,14 +139,25 @@ impl Agents {
     }
 
     /// Runs the entry once, read-only, in an empty scratch folder, and reports what came back.
-    pub fn try_spec(&self, spec: AgentSpec) -> AgentTrial {
+    /// The trial, and the run it made when the agent was started: when, how long and what it said it cost.
+    pub fn try_spec_run(&self, spec: AgentSpec) -> (AgentTrial, Option<TrialRun>) {
         let problems = spec.problems(&[]);
         if let Some(first) = problems.into_iter().next() {
-            return AgentTrial { ok: false, lines: Vec::new(), error: Some(first) };
+            return (AgentTrial { ok: false, lines: Vec::new(), error: Some(first) }, None);
         }
+        let agent = spec.id.clone();
+        let started_ms = now_ms();
+        let began = Instant::now();
+        let trial = self.try_checked(spec);
+        let run = trial.1.then(|| TrialRun { agent, started_ms, duration_ms: began.elapsed().as_millis() as u64, cost_usd: trial.2 });
+        (trial.0, run)
+    }
+
+    /// The trial, whether the agent was started, and its reported cost.
+    fn try_checked(&self, spec: AgentSpec) -> (AgentTrial, bool, Option<f64>) {
         let dir = std::env::temp_dir().join(format!("threadline-try-{}", now_ms()));
         if std::fs::create_dir_all(&dir).is_err() || std::fs::write(dir.join("README.md"), "# Sample\n\nA scratch folder for trying an agent.\n").is_err() {
-            return AgentTrial { ok: false, lines: Vec::new(), error: Some(t!("Couldn't make a scratch folder.", "임시 폴더를 만들지 못했어요.")) };
+            return (AgentTrial { ok: false, lines: Vec::new(), error: Some(t!("Couldn't make a scratch folder.", "임시 폴더를 만들지 못했어요.")) }, false, None);
         }
         let driver = tl_agents::Generic::new(spec);
         let events: Arc<Mutex<Vec<AgentEvent>>> = Arc::default();
@@ -162,7 +181,7 @@ impl Agents {
             Ok(h) => h,
             Err(e) => {
                 let _ = std::fs::remove_dir_all(&dir);
-                return AgentTrial { ok: false, lines: Vec::new(), error: Some(e.to_string()) };
+                return (AgentTrial { ok: false, lines: Vec::new(), error: Some(e.to_string()) }, false, None);
             }
         };
         let until = Instant::now() + Duration::from_secs(120);
@@ -187,10 +206,12 @@ impl Agents {
                 _ => None,
             })
             .collect();
-        match events.iter().find_map(|e| if let AgentEvent::Finished { ok, summary, .. } = e { Some((*ok, summary.clone())) } else { None }) {
+        let cost = events.iter().find_map(|e| if let AgentEvent::Finished { cost_usd, .. } = e { *cost_usd } else { None });
+        let trial = match events.iter().find_map(|e| if let AgentEvent::Finished { ok, summary, .. } = e { Some((*ok, summary.clone())) } else { None }) {
             Some((true, _)) => AgentTrial { ok: true, lines, error: None },
             Some((false, summary)) => AgentTrial { ok: false, lines, error: Some(summary.unwrap_or_else(|| t!("It stopped with an error.", "오류로 멈췄어요."))) },
             None => AgentTrial { ok: false, lines, error: Some(t!("No answer within 2 minutes.", "2분 안에 답이 없었어요.")) },
-        }
+        };
+        (trial, true, cost)
     }
 }

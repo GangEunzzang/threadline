@@ -298,7 +298,7 @@ export function SettingsScreen({ repo }: { repo: RepoInfo }) {
         <HostsSection />
         <PhoneSection />
         <AccountsSection />
-        <AgentClisSection />
+        <AgentClisSection repo={repo.path} />
         <AgentToolsSection repo={repo} />
         <PluginsSection />
         <CliSection />

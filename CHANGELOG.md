@@ -185,6 +185,8 @@ All notable changes are listed here. Threadline follows [semantic versioning](ht
 
 ### Fixed
 
+- **A pin or filing made while Docs was reading is kept.** Docs saves its index by itself when the code moves; a reading that began before you pinned a paragraph could finish after and write the index without the pin. It now leaves the file alone when it changed underneath it.
+- **Trying an agent entry is on the run ledger.** **Try it on a sample** in Settings → Agents starts a real agent run; with a repository open it is now listed on Agents under Recent runs as "Trying an agent entry", with its time and cost.
 - **A command that has just ended has all of its output.** A check or preview command was reported finished the moment its process exited, while its last lines were still in the pipe, so reading it right then could miss them. It is finished once the output is read (or half a second later, when a helper it left behind keeps the pipe open).
 - **Updating from main and moving a stacked branch work without a git name.** On a machine where git has no `user.email`, the merge or rebase Threadline runs failed and was reported as "Couldn't merge". They are now made as Threadline, like its other commits.
 - **The Browser pane gets its first picture.** When the first still was refused while the page was loading and the page then never repainted, the pane stayed on "Waiting for the first picture…". It now asks again until there is one.

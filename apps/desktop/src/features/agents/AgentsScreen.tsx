@@ -16,7 +16,7 @@ const text: Dict<
   | "agents" | "workingOne" | "workingMany" | "noneWorking" | "started" | "stop" | "spendIn" | "version" | "installed" | "notInstalled" | "missing"
   | "today" | "week" | "runs" | "spendHelp" | "recent" | "noRuns" | "running" | "done" | "failed" | "secs" | "mins"
   | "resources" | "build" | "design" | "specReview" | "specAsk" | "specCheck" | "docs" | "limits" | "refresh" | "limitsHelp" | "noAgents" | "compact"
-  | "tidy" | "ruleSummary" | "ruleName" | "reportWording" | "reviewReply" | "docsAnswer" | "docsSort" | "byItself" | "repoWide"
+  | "tidy" | "ruleSummary" | "ruleName" | "reportWording" | "reviewReply" | "docsAnswer" | "docsSort" | "agentTrial" | "byItself" | "repoWide"
 > = {
   en: {
     agents: "Agents",
@@ -60,6 +60,7 @@ const text: Dict<
     reviewReply: "Reply to a review comment",
     docsAnswer: "Answer from the docs",
     docsSort: "Sorting docs",
+    agentTrial: "Trying an agent entry",
     byItself: "Started by Threadline",
     repoWide: "Whole repository",
   },
@@ -105,13 +106,14 @@ const text: Dict<
     reviewReply: "리뷰 댓글 답글",
     docsAnswer: "문서에서 답 찾기",
     docsSort: "문서 분류",
+    agentTrial: "에이전트 항목 시험 실행",
     byItself: "Threadline이 시작",
     repoWide: "저장소 전체",
   },
 };
 
 const PURPOSE = { build: "build", design: "design", spec_review: "specReview", spec_ask: "specAsk", verify: "specCheck", docs: "docs", compact: "compact" } as const;
-const SIDE = { tidy: "tidy", rule_summary: "ruleSummary", rule_name: "ruleName", report_wording: "reportWording", review_reply: "reviewReply", docs_answer: "docsAnswer", docs_sort: "docsSort" } as const;
+const SIDE = { tidy: "tidy", rule_summary: "ruleSummary", rule_name: "ruleName", report_wording: "reportWording", review_reply: "reviewReply", docs_answer: "docsAnswer", docs_sort: "docsSort", agent_trial: "agentTrial" } as const;
 const money = (n: number) => `$${n.toFixed(2)}`;
 
 /** What the run is and who started it. A run of the whole repository has no feature to open. */
